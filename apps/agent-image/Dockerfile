@@ -2,7 +2,7 @@
 # lore-api chart). node:22-bookworm already carries git, curl and sed, which the
 # subsystem's git credential helper needs; this layer adds the tools the agent
 # prompts and hooks lean on. The subsystem brings its own supervisor.
-FROM node:22-bookworm
+FROM node:22-bookworm AS agent
 
 ARG YQ_VERSION=v4.54.1
 ARG YQ_SHA256_AMD64=8e34fc298390875de416e6a4afcb8cabeceb25d9aa8506c1a2f9353cf702ea5f
@@ -47,3 +47,23 @@ RUN set -eu; \
 COPY --from=eclipse-temurin:21-jdk /opt/java/openjdk /opt/java/openjdk
 ENV JAVA_HOME=/opt/java/openjdk
 ENV PATH="${JAVA_HOME}/bin:${PATH}"
+
+# Language-specific execution images (specs/lore-agents): each keeps every tool
+# above and adds its toolchain. The last stage is the default, so a build with
+# no --target still yields the lore-agent image.
+FROM agent AS node
+# node and npm come with the node:22 base.
+
+FROM agent AS python
+RUN set -eu; \
+	export DEBIAN_FRONTEND=noninteractive; \
+	apt-get update; \
+	apt-get install -y --no-install-recommends python3-pip python3-venv; \
+	rm -rf /var/lib/apt/lists/*
+
+FROM agent AS go
+COPY --from=golang:1.23-bookworm /usr/local/go /usr/local/go
+ENV GOROOT=/usr/local/go
+ENV PATH="${GOROOT}/bin:${PATH}"
+
+FROM agent

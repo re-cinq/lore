@@ -39,6 +39,54 @@ jobs:
         java -version && javac -version
     secrets: inherit
 
+  build-node:
+    if: vars.LORE_MIRROR != 'true'
+    uses: ./.github/workflows/_build-image.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image_name: re-cinq/lore-agent-node
+      context: apps/agent-image
+      dockerfile: apps/agent-image/Dockerfile
+      target: node
+      smoke_command: >-
+        gh --version && git --version && jq --version && yq --version &&
+        node --version && npm --version
+    secrets: inherit
+
+  build-python:
+    if: vars.LORE_MIRROR != 'true'
+    uses: ./.github/workflows/_build-image.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image_name: re-cinq/lore-agent-python
+      context: apps/agent-image
+      dockerfile: apps/agent-image/Dockerfile
+      target: python
+      smoke_command: >-
+        gh --version && git --version && jq --version && yq --version &&
+        python3 --version && python3 -m pip --version
+    secrets: inherit
+
+  build-go:
+    if: vars.LORE_MIRROR != 'true'
+    uses: ./.github/workflows/_build-image.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image_name: re-cinq/lore-agent-go
+      context: apps/agent-image
+      dockerfile: apps/agent-image/Dockerfile
+      target: go
+      smoke_command: >-
+        gh --version && git --version && jq --version && yq --version &&
+        go version
+    secrets: inherit
+
   deploy:
     concurrency:
       group: deploy-lore-agent

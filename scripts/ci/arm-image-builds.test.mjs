@@ -89,17 +89,36 @@ test("the merge job runs on main only, creates the manifest index and fails unle
   assert.match(run, /grep -qx linux\/arm64/);
 });
 
-test("the shared build is a workflow_call taking image name, dockerfile, context and build args and returning the merge job's image_tag", () => {
+test("the shared build is a workflow_call taking image name, dockerfile, context, target and build args and returning the merge job's image_tag", () => {
   const call = sharedBuild.on.workflow_call;
 
   assert.deepEqual(
     Object.keys(call.inputs).filter((name) => name !== "smoke_command"),
-    ["image_name", "dockerfile", "context", "build_args"],
+    ["image_name", "dockerfile", "context", "target", "build_args"],
   );
   assert.equal(
     call.outputs.image_tag.value,
     "${{ jobs.merge.outputs.image_tag }}",
   );
+});
+
+test("the shared build passes its target input to the smoke, push-by-digest and no-push builds", () => {
+  const names = [
+    "Build for the smoke test",
+    "Build and push by digest",
+    "Build (no push)",
+  ];
+
+  assert.deepEqual(
+    stepUsing("build", "docker/build-push-action").map((step) => step.name),
+    names,
+  );
+
+  for (const name of names) {
+    const step = stepsOf("build").find((entry) => entry.name === name);
+
+    assert.equal(step?.with.target, "${{ inputs.target }}", name);
+  }
 });
 
 test("all five image workflows build through the shared build with packages: write", () => {

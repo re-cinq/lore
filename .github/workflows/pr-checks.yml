@@ -225,7 +225,7 @@ jobs:
           # and verifies that gh CLI is available inside it. Runs on ubuntu-latest
           # which has Docker installed. No workspace deps — no build step needed.
           - name: agent-image
-            test: npx vitest run apps/agent-image/agent-image.acceptance.test.ts
+            test: npx vitest run apps/agent-image/agent-image.acceptance.test.ts && npx vitest run apps/agent-image/image-variants.acceptance.test.ts
           # Guard: fails if any *.test.* or *.spec.* file has no CI runner.
           # Pure node script — no build needed.
           - name: orphaned-tests

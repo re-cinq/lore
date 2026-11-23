@@ -13,6 +13,11 @@ on:
         required: false
         type: string
         default: '.'
+      target:
+        description: 'Dockerfile stage to build; empty builds the last stage'
+        required: false
+        type: string
+        default: ''
       build_args:
         required: false
         type: string
@@ -62,6 +67,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           load: true
           tags: smoke:${{ matrix.suffix }}
+          target: ${{ inputs.target }}
           build-args: ${{ inputs.build_args }}
 
       - name: Smoke test
@@ -81,6 +87,7 @@ jobs:
           file: ${{ inputs.dockerfile }}
           platforms: ${{ matrix.platform }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ inputs.image_name }},push-by-digest=true,name-canonical=true,push=true
+          target: ${{ inputs.target }}
           build-args: ${{ inputs.build_args }}
 
       # On non-main refs: build only, no push.
@@ -92,6 +99,7 @@ jobs:
           file: ${{ inputs.dockerfile }}
           platforms: ${{ matrix.platform }}
           push: false
+          target: ${{ inputs.target }}
           build-args: ${{ inputs.build_args }}
 
       - name: Export digest
