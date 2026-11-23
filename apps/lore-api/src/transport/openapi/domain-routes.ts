@@ -67,6 +67,8 @@ export const BODYLESS_WRITES = new Set<string>([
   "POST /api/auth/logout",
   // The plan and its current status are the path param; the route reopens it only when approved.
   "POST /api/repos/{owner}/{repo}/plans/{id}/author-waiting",
+  // The repo is the path param; the key is minted for it and its GitHub ids are read from GitHub.
+  "POST /api/repos/{owner}/{repo}/ci-token",
 ]);
 
 /** Look up the documented body for a write route with no `zodValidate` schema. */

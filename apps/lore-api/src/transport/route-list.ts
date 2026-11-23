@@ -9,6 +9,7 @@ import { reposRoutes } from "./routes/repos/repos.js";
 import { repoRecordRoute } from "./routes/repos/repo-record.js";
 import { orgSettingsRoutes } from "./routes/repos/org-settings.js";
 import { repoSettingsRoute } from "./routes/repos/repo-settings.js";
+import { repoCiTokenRoute } from "./routes/repos/ci-token.js";
 import { utopiaRoutes } from "./routes/repos/utopia/routes.js";
 import { prStatusRoute } from "./routes/repos/pr-status.js";
 import { pullFilesRoute } from "./routes/repos/pull-files.js";
@@ -168,6 +169,7 @@ function repoRoutes(getPool: PoolGetter): ServerRoute[] {
     repoRecordRoute(),
     ...orgSettingsRoutes(getPool),
     repoSettingsRoute(getPool),
+    repoCiTokenRoute(getPool),
     ...utopiaRoutes(getPool),
     prStatusRoute(getPool),
     ...githubRoutes(),

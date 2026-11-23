@@ -4,7 +4,14 @@ TMP_BODY="$(mktemp)"
 trap 'rm -f "$TMP_BODY"' EXIT
 
 API_URL="${LORE_API_URL:?LORE_API_URL must be set}"
-TOKEN="${LORE_INGEST_TOKEN:?LORE_INGEST_TOKEN must be set}"
+# A read-scoped token of the smoke test's own. The repository's LORE_INGEST_TOKEN
+# secret is its CI key, which may call only the CI routes; it stays the fallback
+# until LORE_SMOKE_TOKEN is set, so a deploy before that still smoke-tests.
+TOKEN="${LORE_SMOKE_TOKEN:-${LORE_INGEST_TOKEN:-}}"
+if [ -z "$TOKEN" ]; then
+  echo "[smoke] LORE_SMOKE_TOKEN must be set" >&2
+  exit 1
+fi
 FAILURES=0
 
 pass() { echo "  ✓ $1"; }

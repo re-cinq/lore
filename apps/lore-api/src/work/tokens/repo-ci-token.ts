@@ -1,0 +1,81 @@
+// A repository's own CI key: a stored `ci` token bound to the repository's GitHub numeric id (FR-078), which onboarding writes into the repository's LORE_INGEST_TOKEN secret in place of the shared admin token (FR-277, FR-278, FR-492).
+import type { Pool } from "pg";
+import { runInTransaction } from "@re-cinq/lore-shared";
+import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
+import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
+import { mintApiToken } from "./mint-token.js";
+
+/** A repository's GitHub numeric id and its owner's, as GitHub answers them. */
+export interface RepoIdentity {
+  id: string;
+  ownerId: string;
+}
+
+export type RepoIdentityOf = (repo: string) => Promise<RepoIdentity>;
+
+const SELECT_REPO = `SELECT github_id FROM lore.repos WHERE full_name = $1`;
+const SELECT_OTHER_WITH_ID = `SELECT full_name FROM lore.repos WHERE github_id = $1 AND full_name <> $2`;
+const RECORD_IDENTITY = `UPDATE lore.repos SET github_id = $2, owner_id = $3 WHERE full_name = $1`;
+const REVOKE_PREVIOUS = `UPDATE pipeline.api_tokens SET revoked_at = now()
+  WHERE kind = 'ci' AND github_repo_id = $1 AND revoked_at IS NULL`;
+
+/** Mints the repository's CI key and revokes every earlier one, so a repository holds one working key; a row without its GitHub ids gets them first (FR-051). */
+export async function rotateRepoCiToken(
+  pool: Pool,
+  repo: string,
+  identityOf: RepoIdentityOf,
+  createdBy: string,
+): Promise<string> {
+  const githubRepoId = await repoIdOf(pool, repo, identityOf);
+
+  return runInTransaction(pool, async (tx) => {
+    await tx.query(REVOKE_PREVIOUS, [githubRepoId]);
+    const { token } = await mintApiToken(tx, {
+      name: `ci:${repo}`,
+      scopes: ["write"],
+      createdBy,
+      expiresAt: null,
+      kind: "ci",
+      githubRepoId,
+    });
+
+    return token;
+  });
+}
+
+/** The row's recorded GitHub id, or GitHub's answer recorded on it; refused when no row holds the repository, or another row already holds its id (FR-053). */
+async function repoIdOf(
+  pool: Pool,
+  repo: string,
+  identityOf: RepoIdentityOf,
+): Promise<string> {
+  const { rows } = await pool.query<{ github_id: string | null }>(SELECT_REPO, [
+    repo,
+  ]);
+
+  enforceTrue(rows.length === 1, apiError(404), "repo not onboarded");
+  const recorded = rows[0].github_id;
+
+  if (recorded) {
+    return recorded;
+  }
+
+  return recordIdentity(pool, repo, await identityOf(repo));
+}
+
+async function recordIdentity(
+  pool: Pool,
+  repo: string,
+  identity: RepoIdentity,
+): Promise<string> {
+  const { rows } = await pool.query(SELECT_OTHER_WITH_ID, [identity.id, repo]);
+
+  enforceTrue(
+    rows.length === 0,
+    apiError(409),
+    "another repository row holds this repository's GitHub id",
+  );
+  await pool.query(RECORD_IDENTITY, [repo, identity.id, identity.ownerId]);
+
+  return identity.id;
+}

@@ -3,6 +3,8 @@ import type { AuditLogEntry } from "../../outbound/project/audit/audit-port.js";
 import { LORE_INGEST_WORKFLOW_PATH } from "../ingest-workflow.js";
 import { enrolRepo, type EnrolRepoDeps } from "./enrol-repo.js";
 
+const REPO_OWNED = ".github/ISSUE_TEMPLATE/config.yml";
+
 const TARGET = {
   repo: "re-cinq/app",
   branch: "lore/onboard/1234abcd",
@@ -64,6 +66,7 @@ function scene(overrides: Partial<EnrolRepoDeps> = {}) {
         return Promise.resolve();
       },
     },
+    ciKey: () => Promise.resolve("repo-ci-key"),
     issues: {
       createLabels: (seed) => {
         labels.push(...seed.map((label) => label.name));
@@ -157,23 +160,26 @@ describe("enrolRepo", () => {
     ]);
   });
 
-  it("writes LORE_STATION_TOKEN as the repo secret when set, since stations' own LORE_INGEST_TOKEN is not a lore-api token", async () => {
-    process.env.LORE_STATION_TOKEN = "lore-api-token";
+  it("writes the repository's own CI key as the repo secret, never the shared admin token the deployment holds", async () => {
+    process.env.LORE_STATION_TOKEN = "lore-api-admin-token";
     const { deps, secretValues } = scene();
 
     await enrolRepo(deps, TARGET);
 
-    expect(secretValues).toEqual(["lore-api-token"]);
+    expect(secretValues).toEqual(["repo-ci-key"]);
   });
 
-  it("reports an unset LORE_INGEST_TOKEN as a gap instead of writing an empty secret", async () => {
-    delete process.env.LORE_INGEST_TOKEN;
-    const { deps, configured } = scene();
+  it("reports a CI key lore-api could not mint as a gap and leaves the repo secret as it is", async () => {
+    const { deps, configured } = scene({
+      ciKey: () => Promise.reject(new Error("lore-api answered 503")),
+    });
 
     const { attention } = await enrolRepo(deps, TARGET);
 
     expect(configured).toEqual(["LORE_INGEST_URL=https://lore.example.test"]);
-    expect(attention).toContain("`LORE_INGEST_TOKEN` is not configured");
+    expect(attention).toContain(
+      "the repository's CI key could not be minted, so the `LORE_INGEST_TOKEN` repo secret was left as it is: lore-api answered 503",
+    );
   });
 
   it("creates all eight triage:* labels on a freshly enrolled repository", async () => {
@@ -198,5 +204,50 @@ describe("enrolRepo", () => {
         `expected triage label "${label}" to be created`,
       ).toContain(label);
     }
+  });
+
+  it("writes the ingest variable and secret again on every enrolment, without reading what the repository holds", async () => {
+    const { deps, configured } = scene();
+
+    await enrolRepo(deps, TARGET);
+    await enrolRepo(deps, TARGET);
+
+    expect(configured).toEqual([
+      "LORE_INGEST_URL=https://lore.example.test",
+      "LORE_INGEST_TOKEN",
+      "LORE_INGEST_URL=https://lore.example.test",
+      "LORE_INGEST_TOKEN",
+    ]);
+  });
+
+  it("reports an unset deployment LORE_INGEST_URL as a gap instead of writing an empty variable", async () => {
+    delete process.env.LORE_INGEST_URL;
+    const { deps, configured } = scene();
+
+    const { attention } = await enrolRepo(deps, TARGET);
+
+    expect(configured).toEqual(["LORE_INGEST_TOKEN"]);
+    expect(attention).toContain("`LORE_INGEST_URL` is not configured");
+  });
+
+  it("skips a repo-owned file the branch already holds without reporting a gap", async () => {
+    const { deps, commits } = scene({
+      repo: {
+        read: (path) =>
+          Promise.resolve(path === REPO_OWNED ? "the repo's own" : null),
+        commitFile: (branch, path) => {
+          commits.push(`${branch} ${path}`);
+
+          return Promise.resolve();
+        },
+      },
+    });
+
+    const { attention, committed } = await enrolRepo(deps, TARGET);
+
+    expect({
+      skipped: !committed.includes(REPO_OWNED),
+      attention,
+    }).toEqual({ skipped: true, attention: "" });
   });
 });

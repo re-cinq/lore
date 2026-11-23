@@ -14,6 +14,7 @@ import {
 import {
   configureIngestCallback,
   logIngestConfigResult,
+  type CiKeySource,
   type IngestCallbackSettings,
 } from "./onboard-ingest-callback.js";
 import {
@@ -24,6 +25,8 @@ import {
 export interface EnrolRepoDeps {
   repo: ScaffoldRepo;
   settings: IngestCallbackSettings;
+  /** The repository's own CI key, written as its LORE_INGEST_TOKEN secret. */
+  ciKey: CiKeySource;
   issues: LabelIssues;
   audit: AuditWriter;
 }
@@ -46,9 +49,7 @@ export async function enrolRepo(
   target: EnrolTarget,
 ): Promise<Enrolment> {
   await createDispatchLabels(deps.issues, target.repo);
-  const configFailures = await configureIngestCallback(deps.settings);
-
-  logIngestConfigResult(target.repo, configFailures);
+  const configFailures = await configureCallback(deps, target.repo);
   const { committed, failures } = await commitOnboardScaffold(
     deps.repo,
     target.branch,
@@ -62,6 +63,20 @@ export async function enrolRepo(
   await auditGaps(deps, target, gaps);
 
   return { committed, attention: onboardAttentionSection(gaps) };
+}
+
+async function configureCallback(
+  deps: EnrolRepoDeps,
+  repo: string,
+): Promise<string[]> {
+  const configFailures = await configureIngestCallback(
+    deps.settings,
+    deps.ciKey,
+  );
+
+  logIngestConfigResult(repo, configFailures);
+
+  return configFailures;
 }
 
 function auditGaps(

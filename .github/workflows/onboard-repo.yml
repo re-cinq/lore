@@ -23,12 +23,17 @@ jobs:
           fi
 
       - name: Trigger onboarding via Lore API
+        # /api/onboard needs the admin scope. LORE_INGEST_TOKEN is this repository's CI key, which may call only the CI routes.
         env:
-          LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}
+          LORE_ADMIN_TOKEN: ${{ secrets.LORE_ADMIN_TOKEN }}
           LORE_API_URL: ${{ vars.LORE_API_URL || 'https://your-lore-api.example.com' }}
         run: |
+          if [ -z "${LORE_ADMIN_TOKEN}" ]; then
+            echo "::error::Set the LORE_ADMIN_TOKEN repository secret to an admin-scoped Lore token"
+            exit 1
+          fi
           RESPONSE=$(curl -sf -X POST \
-            -H "Authorization: Bearer ${LORE_INGEST_TOKEN}" \
+            -H "Authorization: Bearer ${LORE_ADMIN_TOKEN}" \
             -H "Content-Type: application/json" \
             -d "{\"repo\": \"${{ inputs.repo }}\"}" \
             "${LORE_API_URL}/api/onboard")

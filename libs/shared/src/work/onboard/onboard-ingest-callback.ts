@@ -2,6 +2,9 @@
 
 import { errorMessage } from "../../lib/error-classify.js";
 
+/** Mints the repository's own CI key (FR-078), the value of its LORE_INGEST_TOKEN secret in place of the shared admin token (FR-277, FR-278, FR-492). */
+export type CiKeySource = () => Promise<string>;
+
 /** The slice of `project.settings` the callback writes through. */
 export interface IngestCallbackSettings {
   setRepoVariable(name: string, value: string): Promise<void>;
@@ -11,11 +14,12 @@ export interface IngestCallbackSettings {
 /** Point the repo's workflows back at Lore, BEFORE the PR opens so a failure here is still reportable in the PR body. An unset value is never written as an empty variable — that would leave lore-ingest.yml failing on a blank URL while looking configured. */
 export async function configureIngestCallback(
   settings: IngestCallbackSettings,
+  ciKey: CiKeySource,
 ): Promise<string[]> {
   const failures: string[] = [];
 
   await setIngestVariable(settings, failures);
-  await setIngestSecret(settings, failures);
+  await setIngestSecret(settings, ciKey, failures);
 
   return failures;
 }
@@ -45,26 +49,35 @@ async function setIngestVariable(
 
 async function setIngestSecret(
   settings: IngestCallbackSettings,
+  ciKey: CiKeySource,
   failures: string[],
 ): Promise<void> {
-  // Inside stations LORE_INGEST_TOKEN is the Floor token, which lore-api rejects with 403; LORE_STATION_TOKEN is lore-api's.
-  const token = process.env.LORE_STATION_TOKEN ?? process.env.LORE_INGEST_TOKEN;
+  const key = await mintedKey(ciKey, failures);
 
-  if (!token) {
-    failures.push(
-      "`LORE_INGEST_TOKEN` is not configured on the Lore deployment — set the repo secret manually, or every ingest call will be rejected with 401",
-    );
-
+  if (!key) {
     return;
   }
-
   await settings
-    .setRepoSecret("LORE_INGEST_TOKEN", token)
+    .setRepoSecret("LORE_INGEST_TOKEN", key)
     .catch((err: unknown) =>
       failures.push(
         `the \`LORE_INGEST_TOKEN\` repo secret could not be set: ${errorMessage(err)}`,
       ),
     );
+}
+
+/** The repository's fresh CI key, or null with the reason recorded as a gap, so the secret it already holds stays. */
+function mintedKey(
+  ciKey: CiKeySource,
+  failures: string[],
+): Promise<string | null> {
+  return ciKey().catch((err: unknown) => {
+    failures.push(
+      `the repository's CI key could not be minted, so the \`LORE_INGEST_TOKEN\` repo secret was left as it is: ${errorMessage(err)}`,
+    );
+
+    return null;
+  });
 }
 
 /** Ingest-callback configuration is fail-soft; only the log line differs on success vs. partial failure. */

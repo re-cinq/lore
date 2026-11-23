@@ -157,4 +157,5 @@ jobs:
         run: bash scripts/smoke-test.sh
         env:
           LORE_API_URL: ${{ vars.LORE_API_URL }}
+          LORE_SMOKE_TOKEN: ${{ secrets.LORE_SMOKE_TOKEN }}
           LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}

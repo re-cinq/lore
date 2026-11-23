@@ -18,6 +18,7 @@ import { commitFile } from "@re-cinq/lore-shared/project/lib/platform-github-rep
 import type { ScaffoldRepo } from "@re-cinq/lore-shared/onboard/onboard-scaffold.js";
 import { Octokit } from "octokit";
 import { projectFor } from "../../outbound/project-boot.js";
+import { mintRepoCiKey } from "../../outbound/repo-ci-key.js";
 import { pipeline } from "../../outbound/queues.js";
 
 export interface EnrolDeps {
@@ -33,6 +34,7 @@ const productionDeps: EnrolDeps = {
       {
         repo: credential ? committingAs(repo, credential, target.repo) : repo,
         settings,
+        ciKey: () => mintRepoCiKey(target.repo),
         issues,
         audit: (entry) => pipeline().audit.write(entry),
       },
