@@ -62,7 +62,8 @@ function readsOver(request: Requester, token: string): UtopiaReads {
   };
 }
 
-function nullWhenNotFound(failure: unknown): null {
+/** A 404 reads as null: the base holds no live item under that id. */
+export function nullWhenNotFound(failure: unknown): null {
   if (failure instanceof UtopiaError && failure.status === 404) {
     return null;
   }

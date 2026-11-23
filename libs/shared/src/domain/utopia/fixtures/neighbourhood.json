@@ -1,0 +1,88 @@
+{
+  "nodes": [
+    {
+      "id": "7a3e0000-0000-4000-8000-000000000064",
+      "name": "re-cinq/lore:specs/utopia-graph-mirror/spec.md#s0003",
+      "type_key": "statement",
+      "type_label": "Statement",
+      "color": "#64748b",
+      "shape": "circle",
+      "degree": 4,
+      "disambiguator": null
+    },
+    {
+      "id": "7a3e0000-0000-4000-8000-00000000012c",
+      "name": "re-cinq/lore:specs/utopia-graph-mirror/spec.md#reads",
+      "type_key": "section",
+      "type_label": "Section",
+      "color": "#64748b",
+      "shape": "circle",
+      "degree": 12,
+      "disambiguator": null
+    },
+    {
+      "id": "7a3e0000-0000-4000-8000-0000000000c8",
+      "name": "re-cinq/lore:libs/shared/src/outbound/utopia/utopia-reads.test.ts::returns null on a 404 from by-external-id",
+      "type_key": "test",
+      "type_label": "Test",
+      "color": "#64748b",
+      "shape": "circle",
+      "degree": 3,
+      "disambiguator": null
+    }
+  ],
+  "edges": [
+    {
+      "id": "7a3e0000-0000-4000-8000-000000000191",
+      "source": "7a3e0000-0000-4000-8000-00000000012c",
+      "target": "7a3e0000-0000-4000-8000-000000000064",
+      "predicate": "contains",
+      "label": "contains",
+      "said_as": null,
+      "inferred": false,
+      "derived": false,
+      "qualifiers": [],
+      "statement_qualifiers": [],
+      "rule": null,
+      "premises": [],
+      "valid_from": null,
+      "valid_to": null,
+      "holds_from": "2026-11-20T09:14:07.311Z",
+      "holds_to": null,
+      "confidence": 1.0,
+      "contested": false,
+      "blocked": false
+    },
+    {
+      "id": "7a3e0000-0000-4000-8000-000000000192",
+      "source": "7a3e0000-0000-4000-8000-000000000064",
+      "target": "7a3e0000-0000-4000-8000-0000000000c8",
+      "predicate": "validated_by",
+      "label": "validated_by",
+      "said_as": null,
+      "inferred": false,
+      "derived": false,
+      "qualifiers": [],
+      "statement_qualifiers": [
+        {
+          "role": "label",
+          "value": {
+            "value": "returns null on a 404 from by-external-id"
+          },
+          "entity_id": null,
+          "entity_name": null,
+          "chunk_ids": ["7a3e0000-0000-4000-8000-000000000385"]
+        }
+      ],
+      "rule": null,
+      "premises": [],
+      "valid_from": null,
+      "valid_to": null,
+      "holds_from": "2026-11-20T09:14:07.311Z",
+      "holds_to": null,
+      "confidence": 1.0,
+      "contested": false,
+      "blocked": false
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "entities": [
+    {
+      "id": "7a3e0000-0000-4000-8000-00000000044c",
+      "name": "re-cinq/lore:specs/a-100/spec.md#s0001",
+      "fact_count": 3
+    },
+    {
+      "id": "7a3e0000-0000-4000-8000-00000000044d",
+      "name": "re-cinq/lore:specs/a-101/spec.md#s0001",
+      "fact_count": 3
+    },
+    {
+      "id": "7a3e0000-0000-4000-8000-00000000044e",
+      "name": "re-cinq/lore:specs/a-102/spec.md#s0001",
+      "fact_count": 3
+    }
+  ],
+  "total": 103,
+  "missing": {
+    "relation_type_id": "7a3e0000-0000-4000-8000-00000000000b",
+    "phrases": ["validated_by", "validated by"]
+  }
+}

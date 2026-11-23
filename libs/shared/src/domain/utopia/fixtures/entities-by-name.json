@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "id": "7a3e0000-0000-4000-8000-000000000064",
+      "name": "re-cinq/lore:specs/utopia-graph-mirror/spec.md#s0003",
+      "type_key": "statement",
+      "type_label": "Statement",
+      "color": "#64748b",
+      "shape": "circle",
+      "degree": 4,
+      "disambiguator": null
+    }
+  ],
+  "total": 1
+}

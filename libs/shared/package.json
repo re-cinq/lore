@@ -347,6 +347,10 @@
       "types": "./dist/outbound/utopia/utopia-reads.d.ts",
       "default": "./dist/outbound/utopia/utopia-reads.js"
     },
+    "./utopia/utopia-graph-reads.js": {
+      "types": "./dist/outbound/utopia/utopia-graph-reads.d.ts",
+      "default": "./dist/outbound/utopia/utopia-graph-reads.js"
+    },
     "./utopia/read-shapes.js": {
       "types": "./dist/domain/utopia/read-shapes.d.ts",
       "default": "./dist/domain/utopia/read-shapes.js"

@@ -72,7 +72,7 @@ export interface UtopiaSession {
   cleanupMissing(kbId: string, sourceId: string): Promise<void>;
   reExtractSource(kbId: string, sourceId: string): Promise<void>;
   renameSource(kbId: string, sourceId: string, name: string): Promise<void>;
-  /** Removes the source with every document it holds. */
+  /** Removes the source alone: Utopia keeps the documents it held, and their facts, in the base with no source; tombstone them and `cleanupMissing` first to remove them. */
   deleteSource(kbId: string, sourceId: string): Promise<void>;
 }
 

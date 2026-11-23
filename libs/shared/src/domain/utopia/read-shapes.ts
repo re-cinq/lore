@@ -107,3 +107,200 @@ const DOC_ID = /^doc:(.+)$/;
 export function docPathOf(externalId: string): string | null {
   return DOC_ID.exec(externalId)?.[1] ?? null;
 }
+
+// The graph reads of Utopia v0.1.0-re.37: `GET /kbs/{id}/ontology` (ontology_routes.rs), `GET /kbs/{id}/entities` and `/entities/{entity_id}` and `/graph/neighborhood` (graph_routes.rs, `GraphNode`, `EntityFact`, `GraphEdge` of utopia-core models.rs), and the instance list of one type with its optional `missing` echo.
+
+const ontologyTypeSchema = z
+  .object({ id: z.string(), key: z.string(), label: z.string() })
+  .transform(({ id, key, label }) => ({ id, key, label }));
+
+const ontologySchema = z
+  .object({
+    entity_types: z.array(ontologyTypeSchema),
+    relation_types: z.array(ontologyTypeSchema),
+  })
+  .transform((ontology) => ({
+    entityTypes: ontology.entity_types,
+    relationTypes: ontology.relation_types,
+  }));
+
+export type OntologyType = z.output<typeof ontologyTypeSchema>;
+
+export type Ontology = z.output<typeof ontologySchema>;
+
+export function parseOntology(json: unknown): Ontology {
+  return ontologySchema.parse(json);
+}
+
+/** The type a class or relation name resolves to, by its key or its label, ignoring case: Lore pushes the label (`CodeDefinition`), Utopia keys it in snake case (`code_definition`). */
+export function ontologyTypeOf(
+  types: OntologyType[],
+  name: string,
+): OntologyType | null {
+  const wanted = name.toLowerCase();
+
+  return (
+    types.find((type) =>
+      [type.key, type.label].some((given) => given.toLowerCase() === wanted),
+    ) ?? null
+  );
+}
+
+const entityNodeSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    type_key: z.string().nullable(),
+    type_label: z.string().nullable(),
+    degree: z.number(),
+  })
+  .transform((node) => ({
+    id: node.id,
+    name: node.name,
+    typeKey: node.type_key,
+    typeLabel: node.type_label,
+    degree: node.degree,
+  }));
+
+export type EntityNode = z.output<typeof entityNodeSchema>;
+
+const entityMatchesSchema = z.object({
+  entities: z.array(entityNodeSchema),
+  total: z.number(),
+});
+
+export type EntityMatches = z.output<typeof entityMatchesSchema>;
+
+export function parseEntityMatches(json: unknown): EntityMatches {
+  return entityMatchesSchema.parse(json);
+}
+
+/** A typed qualifier names its ontology key, a statement qualifier the role word the push gave it; either holds a value or an entity. */
+const qualifierSchema = z
+  .object({
+    key: z.string().optional(),
+    role: z.string().optional(),
+    value: z.unknown().nullable().optional(),
+    entity_name: z.string().nullable().optional(),
+  })
+  .transform((qualifier) => ({
+    key: qualifier.key ?? qualifier.role ?? "",
+    value: qualifier.value ?? null,
+    entityName: qualifier.entity_name ?? null,
+  }));
+
+export type FactQualifier = z.output<typeof qualifierSchema>;
+
+const qualifierLists = {
+  qualifiers: z.array(qualifierSchema).default([]),
+  statement_qualifiers: z.array(qualifierSchema).default([]),
+};
+
+const entityFactSchema = z
+  .object({
+    id: z.string(),
+    direction: z.enum(["out", "in"]),
+    predicate_key: z.string().nullable(),
+    other_id: z.string().nullable(),
+    other_name: z.string().nullable(),
+    other_type: z.string().nullable(),
+    object_value: z.unknown().nullable(),
+    recorded_at: z.string(),
+    document_ids: z.array(z.string()),
+    ...qualifierLists,
+  })
+  .transform((fact) => ({
+    id: fact.id,
+    direction: fact.direction,
+    predicate: fact.predicate_key,
+    otherId: fact.other_id,
+    otherName: fact.other_name,
+    otherType: fact.other_type,
+    value: fact.object_value ?? null,
+    recordedAt: fact.recorded_at,
+    documentIds: fact.document_ids,
+    qualifiers: [...fact.qualifiers, ...fact.statement_qualifiers],
+  }));
+
+export type EntityFact = z.output<typeof entityFactSchema>;
+
+const entityDetailSchema = z.object({
+  entity: entityNodeSchema,
+  facts: z.array(entityFactSchema),
+});
+
+export type EntityDetail = z.output<typeof entityDetailSchema>;
+
+/** Every live asserted fact of the entity in both directions; what the reasoner derived stays out. */
+export function parseEntityDetail(json: unknown): EntityDetail {
+  return entityDetailSchema.parse(json);
+}
+
+const instanceSchema = z
+  .object({ id: z.string(), name: z.string(), fact_count: z.number() })
+  .transform(({ id, name, fact_count }) => ({
+    id,
+    name,
+    factCount: fact_count,
+  }));
+
+export type EntityInstance = z.output<typeof instanceSchema>;
+
+const instancePageSchema = z
+  .object({
+    entities: z.array(instanceSchema),
+    total: z.number(),
+    missing: z
+      .object({
+        relation_type_id: z.string().nullable(),
+        phrases: z.array(z.string()),
+      })
+      .optional(),
+  })
+  .transform((page) => ({
+    entities: page.entities,
+    total: page.total,
+    missing: page.missing
+      ? {
+          relationTypeId: page.missing.relation_type_id,
+          phrases: page.missing.phrases,
+        }
+      : null,
+  }));
+
+export type InstancePage = z.output<typeof instancePageSchema>;
+
+export function parseInstancePage(json: unknown): InstancePage {
+  return instancePageSchema.parse(json);
+}
+
+const graphEdgeSchema = z
+  .object({
+    id: z.string(),
+    source: z.string(),
+    target: z.string(),
+    predicate: z.string().nullable(),
+    derived: z.boolean(),
+    ...qualifierLists,
+  })
+  .transform((edge) => ({
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    predicate: edge.predicate,
+    derived: edge.derived,
+    qualifiers: [...edge.qualifiers, ...edge.statement_qualifiers],
+  }));
+
+export type NeighbourEdge = z.output<typeof graphEdgeSchema>;
+
+const neighbourhoodSchema = z.object({
+  nodes: z.array(entityNodeSchema),
+  edges: z.array(graphEdgeSchema),
+});
+
+export type Neighbourhood = z.output<typeof neighbourhoodSchema>;
+
+export function parseNeighbourhood(json: unknown): Neighbourhood {
+  return neighbourhoodSchema.parse(json);
+}
