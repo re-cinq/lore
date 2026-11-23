@@ -43,7 +43,7 @@ interface TxHandle {
   active: boolean;
 }
 
-describe("Sign-out lock and unknown refresh outcomes (FR-338, FR-340, FR-341, FR-015, FR-016, FR-471, FR-472)", () => {
+describe("Sign-out lock and unknown refresh outcomes (FR-338, FR-340, FR-341, FR-015, FR-016, FR-471, FR-472, FR-439)", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: BASE_NOW_MS, toFake: ["Date"] });
     configureEnv();
@@ -204,86 +204,38 @@ describe("Sign-out lock and unknown refresh outcomes (FR-338, FR-340, FR-341, FR
   it.each(["timeout", "lost-connection", "5xx"])(
     "ends the session, deletes its stored tokens, announces the end, and refuses subsequent requests with 401 when a sent refresh gets %s",
     async (kind) => {
-      const endedAnnouncements: string[] = [];
-      const unsubscribe = onSessionEnded((id) => {
-        endedAnnouncements.push(id);
+      const { sessionId, ...outcome } = await runUnknownRefreshScenario(() =>
+        unknownOutcomeAnswer(kind),
+      );
+
+      expect(outcome).toEqual({
+        refreshRefused: true,
+        commitsDuringRefresh: [
+          { revoked: false, storedTokenRows: 1 },
+          { revoked: true, storedTokenRows: 0 },
+        ],
+        snapshots: [{ id: sessionId, revoked: true, storedTokenRows: 0 }],
+        meStatusAfter: 401,
       });
-      const harness = createHarness(() => unknownOutcomeAnswer(kind));
-
-      try {
-        const { sessionId, sessionToken } = await signIn(
-          harness.server,
-          harness.state,
-        );
-        const refreshStatus = await statusOf(
-          freshAccessToken(harness.pool, sessionId),
-        );
-        const meAfter = await harness.server.inject({
-          method: "GET",
-          url: "/api/auth/me",
-          headers: { authorization: `Bearer ${sessionToken}` },
-        });
-
-        expect({
-          refreshRefused: refreshStatus === 401 || refreshStatus === 503,
-          revoked: harness.state.apiTokens[0]?.revoked_at !== null,
-          storedTokenRows: harness.state.sessionTokens.length,
-          endedAnnouncements,
-          meStatusAfter: meAfter.statusCode,
-        }).toEqual({
-          refreshRefused: true,
-          revoked: true,
-          storedTokenRows: 0,
-          endedAnnouncements: [sessionId],
-          meStatusAfter: 401,
-        });
-      } finally {
-        unsubscribe();
-      }
     },
   );
 
   it.each([400, 401, 403, 429])(
     "ends the session, deletes its stored tokens, announces the end, and refuses subsequent requests with 401 when GitHub answers a refresh with 4xx %i other than refresh-token refusal",
     async (status) => {
-      const endedAnnouncements: string[] = [];
-      const unsubscribe = onSessionEnded((id) => {
-        endedAnnouncements.push(id);
-      });
-      const harness = createHarness(() =>
+      const { sessionId, ...outcome } = await runUnknownRefreshScenario(() =>
         jsonResponse(nonRefusal4xxBody(status), status),
       );
 
-      try {
-        const { sessionId, sessionToken } = await signIn(
-          harness.server,
-          harness.state,
-        );
-        const refreshStatus = await statusOf(
-          freshAccessToken(harness.pool, sessionId),
-        );
-        const meAfter = await harness.server.inject({
-          method: "GET",
-          url: "/api/auth/me",
-          headers: { authorization: `Bearer ${sessionToken}` },
-        });
-
-        expect({
-          refreshRefused: refreshStatus === 401 || refreshStatus === 503,
-          revoked: harness.state.apiTokens[0]?.revoked_at !== null,
-          storedTokenRows: harness.state.sessionTokens.length,
-          endedAnnouncements,
-          meStatusAfter: meAfter.statusCode,
-        }).toEqual({
-          refreshRefused: true,
-          revoked: true,
-          storedTokenRows: 0,
-          endedAnnouncements: [sessionId],
-          meStatusAfter: 401,
-        });
-      } finally {
-        unsubscribe();
-      }
+      expect(outcome).toEqual({
+        refreshRefused: true,
+        commitsDuringRefresh: [
+          { revoked: false, storedTokenRows: 1 },
+          { revoked: true, storedTokenRows: 0 },
+        ],
+        snapshots: [{ id: sessionId, revoked: true, storedTokenRows: 0 }],
+        meStatusAfter: 401,
+      });
     },
   );
 
@@ -297,45 +249,65 @@ describe("Sign-out lock and unknown refresh outcomes (FR-338, FR-340, FR-341, FR
   ])(
     "ends the session, deletes its stored tokens, announces the end, and refuses subsequent requests with 401 when GitHub answers a refresh with 2xx whose body is %s",
     async (shape) => {
-      const endedAnnouncements: string[] = [];
-      const unsubscribe = onSessionEnded((id) => {
-        endedAnnouncements.push(id);
+      const { sessionId, ...outcome } = await runUnknownRefreshScenario(() =>
+        malformedPairAnswer(shape),
+      );
+
+      expect(outcome).toEqual({
+        refreshRefused: true,
+        commitsDuringRefresh: [
+          { revoked: false, storedTokenRows: 1 },
+          { revoked: true, storedTokenRows: 0 },
+        ],
+        snapshots: [{ id: sessionId, revoked: true, storedTokenRows: 0 }],
+        meStatusAfter: 401,
       });
-      const harness = createHarness(() => malformedPairAnswer(shape));
-
-      try {
-        const { sessionId, sessionToken } = await signIn(
-          harness.server,
-          harness.state,
-        );
-        const refreshStatus = await statusOf(
-          freshAccessToken(harness.pool, sessionId),
-        );
-        const meAfter = await harness.server.inject({
-          method: "GET",
-          url: "/api/auth/me",
-          headers: { authorization: `Bearer ${sessionToken}` },
-        });
-
-        expect({
-          refreshRefused: refreshStatus === 401 || refreshStatus === 503,
-          revoked: harness.state.apiTokens[0]?.revoked_at !== null,
-          storedTokenRows: harness.state.sessionTokens.length,
-          endedAnnouncements,
-          meStatusAfter: meAfter.statusCode,
-        }).toEqual({
-          refreshRefused: true,
-          revoked: true,
-          storedTokenRows: 0,
-          endedAnnouncements: [sessionId],
-          meStatusAfter: 401,
-        });
-      } finally {
-        unsubscribe();
-      }
     },
   );
 });
+
+async function runUnknownRefreshScenario(onRefresh: RefreshHandler) {
+  const snapshots: Array<{
+    id: string;
+    revoked: boolean;
+    storedTokenRows: number;
+  }> = [];
+  const harness = createHarness(onRefresh);
+  const unsubscribe = onSessionEnded((id) => {
+    snapshots.push({
+      id,
+      revoked: harness.state.apiTokens[0]?.revoked_at !== null,
+      storedTokenRows: harness.state.sessionTokens.length,
+    });
+  });
+
+  try {
+    const { sessionId, sessionToken } = await signIn(
+      harness.server,
+      harness.state,
+    );
+    const commitsBeforeRefresh = harness.commits.length;
+    const refreshStatus = await statusOf(
+      freshAccessToken(harness.pool, sessionId),
+    );
+    const commitsDuringRefresh = harness.commits.slice(commitsBeforeRefresh);
+    const meAfter = await harness.server.inject({
+      method: "GET",
+      url: "/api/auth/me",
+      headers: { authorization: `Bearer ${sessionToken}` },
+    });
+
+    return {
+      sessionId,
+      refreshRefused: refreshStatus === 401 || refreshStatus === 503,
+      commitsDuringRefresh,
+      snapshots,
+      meStatusAfter: meAfter.statusCode,
+    };
+  } finally {
+    unsubscribe();
+  }
+}
 
 async function refreshEndedWhileWaitingForLock(
   harness: ReturnType<typeof createHarness>,
@@ -533,13 +505,22 @@ function createHarness(onRefresh: RefreshHandler) {
     sessionTokens: [],
     handoffs: new Map(),
   };
+  const commits: Array<{ revoked: boolean; storedTokenRows: number }> = [];
   const lockWaiters: Array<() => void> = [];
-  const pool = createLockingPool(state, () => {
-    const notify = lockWaiters.shift();
+  const pool = createLockingPool(state, {
+    onLockWait: () => {
+      const notify = lockWaiters.shift();
 
-    if (notify) {
-      notify();
-    }
+      if (notify) {
+        notify();
+      }
+    },
+    onCommit: () => {
+      commits.push({
+        revoked: state.apiTokens.some((row) => row.revoked_at !== null),
+        storedTokenRows: state.sessionTokens.length,
+      });
+    },
   });
   const refreshTokensSent: string[] = [];
 
@@ -552,6 +533,7 @@ function createHarness(onRefresh: RefreshHandler) {
     server,
     pool,
     state,
+    commits,
     refreshTokensSent,
     nextLockWaiter: () =>
       new Promise<void>((resolve) => {
@@ -665,26 +647,45 @@ async function signIn(
   return { sessionId, sessionToken: payload.token };
 }
 
-function createLockingPool(committed: PoolState, onLockWait: () => void): Pool {
+function createLockingPool(
+  committed: PoolState,
+  hooks: { onLockWait: () => void; onCommit: () => void },
+): Pool {
   const pool = makePool();
   const locks = new Map<string, LockOwner>();
 
   pool.connect.mockImplementation(async () =>
-    createTxClient(committed, locks, onLockWait),
+    createTxClient(committed, locks, hooks),
   );
 
   pool.query.mockImplementation(
-    async (rawSql: string, params: unknown[] = []) =>
-      executeSql(committed, String(rawSql).trim(), params, null),
+    async (rawSql: string, params: unknown[] = []) => {
+      const sql = String(rawSql).trim();
+      const result = executeSql(committed, sql, params, null);
+
+      if (isTopLevelMutation(sql)) {
+        hooks.onCommit();
+      }
+
+      return result;
+    },
   );
 
   return pool as unknown as Pool;
 }
 
+function isTopLevelMutation(sql: string): boolean {
+  return (
+    sql.startsWith("INSERT") ||
+    sql.startsWith("UPDATE") ||
+    sql.startsWith("DELETE")
+  );
+}
+
 function createTxClient(
   committed: PoolState,
   locks: Map<string, LockOwner>,
-  onLockWait: () => void,
+  hooks: { onLockWait: () => void; onCommit: () => void },
 ) {
   const tx: TxHandle = {
     txId: randomUUID(),
@@ -697,7 +698,12 @@ function createTxClient(
     query: async (rawSql: string, params: unknown[] = []) =>
       runTxClientQuery(
         tx,
-        { committed, locks, onLockWait },
+        {
+          committed,
+          locks,
+          onLockWait: hooks.onLockWait,
+          onCommit: hooks.onCommit,
+        },
         String(rawSql).trim(),
         params,
       ),
@@ -720,12 +726,13 @@ async function runTxClientQuery(
     committed: PoolState;
     locks: Map<string, LockOwner>;
     onLockWait: () => void;
+    onCommit: () => void;
   },
   sql: string,
   params: unknown[],
 ) {
   if (TX_CONTROL.has(sql)) {
-    return applyTxControl(tx, ctx.committed, ctx.locks, sql);
+    return applyTxControl(tx, ctx, sql);
   }
   const lockKey = lockKeyFor(sql, params, ctx.committed, tx.writes);
 
@@ -743,8 +750,11 @@ async function runTxClientQuery(
 
 function applyTxControl(
   tx: TxHandle,
-  committed: PoolState,
-  locks: Map<string, LockOwner>,
+  ctx: {
+    committed: PoolState;
+    locks: Map<string, LockOwner>;
+    onCommit: () => void;
+  },
   sql: string,
 ) {
   if (sql === "BEGIN") {
@@ -756,12 +766,13 @@ function applyTxControl(
 
   if (sql === "COMMIT") {
     for (const write of tx.writes) {
-      write(committed);
+      write(ctx.committed);
     }
+    ctx.onCommit();
   }
   tx.writes.length = 0;
   tx.active = false;
-  releaseLocks(locks, tx.txId, tx.heldLocks);
+  releaseLocks(ctx.locks, tx.txId, tx.heldLocks);
 
   return { rows: [] };
 }

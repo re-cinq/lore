@@ -10,6 +10,7 @@ export const UserSessionTokenSchema = z.object({
   encryptedTokens: z.string(),
   accessTokenExpiresAt: z.date().nullable(),
   refreshTokenExpiresAt: z.date().nullable(),
+  refreshingUntil: z.date().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -21,6 +22,7 @@ export const USER_SESSION_TOKEN_COLUMNS = {
   encryptedTokens: "encrypted_tokens",
   accessTokenExpiresAt: "access_token_expires_at",
   refreshTokenExpiresAt: "refresh_token_expires_at",
+  refreshingUntil: "refreshing_until",
   createdAt: "created_at",
   updatedAt: "updated_at",
 } as const satisfies ColumnMap<UserSessionToken>;

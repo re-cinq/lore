@@ -36,7 +36,9 @@ export interface GithubRepo {
 const REPOS_QUERY =
   "per_page=100&affiliation=owner,collaborator,organization_member";
 const MAX_REPO_PAGES = 10;
-const TIMEOUT_MS = 10_000;
+
+/** How long a request to GitHub may take before it is abandoned. */
+export const TIMEOUT_MS = 10_000;
 
 const userHeaders = (token: string) => ({
   Authorization: `Bearer ${token}`,

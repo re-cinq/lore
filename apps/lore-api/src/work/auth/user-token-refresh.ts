@@ -9,11 +9,13 @@ import {
   USER_SESSION_TOKEN_TABLE as TABLE,
 } from "@re-cinq/lore-shared/models/user-session-token.js";
 import {
+  TIMEOUT_MS,
   refreshUserTokenOrRefuse,
   RefreshTokenRefused,
   type GithubTokenPair,
   type TokenRefresh,
 } from "../../outbound/github-user-client.js";
+import { connectionNeverOpened } from "./refresh-connection.js";
 import { announceSessionEnded } from "./session-ended.js";
 import { decryptTokenPair, encryptTokenPair } from "./token-cipher.js";
 
@@ -22,15 +24,25 @@ export const REFRESH_MARGIN_MS = 5 * 60_000;
 interface StoredRow {
   encryptedTokens: string;
   accessTokenExpiresAt: Date | null;
+  refreshTokenExpiresAt?: Date | null;
+  refreshingUntil?: Date | null;
 }
 
-const SELECT = `SELECT ${COLUMNS.encryptedTokens} AS "encryptedTokens", ${COLUMNS.accessTokenExpiresAt} AS "accessTokenExpiresAt"
+const SELECT = `SELECT ${COLUMNS.encryptedTokens} AS "encryptedTokens", ${COLUMNS.accessTokenExpiresAt} AS "accessTokenExpiresAt",
+  ${COLUMNS.refreshTokenExpiresAt} AS "refreshTokenExpiresAt", ${COLUMNS.refreshingUntil} AS "refreshingUntil"
   FROM ${TABLE} WHERE ${COLUMNS.tokenId} = $1`;
 /** A session marked ended (its API token revoked) reads as holding no stored token, even while a row remains (FR-015, FR-341). */
 const SELECT_LIVE = `${SELECT} AND EXISTS (
   SELECT 1 FROM pipeline.api_tokens WHERE id = $1 AND revoked_at IS NULL)`;
 const REPLACE = `UPDATE ${TABLE} SET ${COLUMNS.encryptedTokens} = $2, ${COLUMNS.accessTokenExpiresAt} = $3,
-  ${COLUMNS.refreshTokenExpiresAt} = $4, ${COLUMNS.updatedAt} = now() WHERE ${COLUMNS.tokenId} = $1`;
+  ${COLUMNS.refreshTokenExpiresAt} = $4, ${COLUMNS.refreshingUntil} = NULL, ${COLUMNS.updatedAt} = now() WHERE ${COLUMNS.tokenId} = $1`;
+
+/** Takes the same parameters as REPLACE, the row's own values rewritten, so the mark is one write of the row (FR-393). */
+const SET_MARK = `UPDATE ${TABLE} SET ${COLUMNS.encryptedTokens} = $2, ${COLUMNS.accessTokenExpiresAt} = $3,
+  ${COLUMNS.refreshTokenExpiresAt} = $4, ${COLUMNS.refreshingUntil} = $5 WHERE ${COLUMNS.tokenId} = $1`;
+
+/** The refreshing mark's deadline: the time it is set plus the refresh request's timeout plus one minute (FR-440). */
+const MARK_GRACE_MS = 60_000;
 
 const DELETE = `DELETE FROM ${TABLE} WHERE ${COLUMNS.tokenId} = $1`;
 
@@ -54,6 +66,15 @@ export async function freshAccessToken(
 
 class UnknownRefreshOutcome extends Error {}
 
+/** A refreshing mark's deadline passed with no new pair stored: the refresh's outcome is unknown (FR-397). */
+class RefreshMarkExpired extends Error {}
+
+const MARK_POLL_MS = 50;
+const MARK_WAIT = Symbol("refresh in flight");
+
+/** The refresh request never left (FR-227): the rolled-back transaction leaves the mark set, so it is cleared in a write of its own (FR-228). */
+class RefreshNeverSent extends Error {}
+
 interface CompleteTokenPair extends GithubTokenPair {
   expiresIn: number;
   refreshToken: string;
@@ -67,11 +88,61 @@ async function refreshOrEndSession(
   refresh: RefreshCall,
 ): Promise<string> {
   try {
-    return await runInTransaction(pool, (tx) =>
-      refreshLocked(tx, tokenId, settings, refresh),
-    );
+    return await markThenRefresh(pool, tokenId, settings, refresh);
   } catch (error) {
+    await clearMarkWhenNeverSent(pool, tokenId, error);
+
     return endSessionOnTerminalRefresh(pool, tokenId, error);
+  }
+}
+
+async function markThenRefresh(
+  pool: Pool,
+  tokenId: string,
+  settings: RefreshSettings,
+  refresh: RefreshCall,
+): Promise<string> {
+  const due = await markWhenNotInFlight(pool, tokenId, settings);
+
+  if (typeof due === "string") {
+    return due;
+  }
+
+  return runInTransaction(pool, (tx) =>
+    sendAndStore(tx, tokenId, settings, refresh),
+  );
+}
+
+/** Polls while another refresh's mark is within its deadline (FR-442). */
+async function markWhenNotInFlight(
+  pool: Pool,
+  tokenId: string,
+  settings: RefreshSettings,
+): Promise<string | StoredRow> {
+  let due = await runInTransaction(pool, (tx) =>
+    markRefreshing(tx, tokenId, settings),
+  );
+
+  while (due === MARK_WAIT) {
+    await new Promise((resolve) => setTimeout(resolve, MARK_POLL_MS));
+    due = await runInTransaction(pool, (tx) =>
+      markRefreshing(tx, tokenId, settings),
+    );
+  }
+
+  return due;
+}
+
+async function clearMarkWhenNeverSent(
+  pool: Pool,
+  tokenId: string,
+  error: unknown,
+): Promise<void> {
+  if (error instanceof RefreshNeverSent) {
+    const row = await readRow(pool, SELECT_LIVE, tokenId);
+
+    await setMark(pool, tokenId, row, null);
+    throw apiError(503)(error.message);
   }
 }
 
@@ -87,7 +158,10 @@ async function endSessionOnTerminalRefresh(
     );
   }
 
-  if (error instanceof UnknownRefreshOutcome) {
+  if (
+    error instanceof UnknownRefreshOutcome ||
+    error instanceof RefreshMarkExpired
+  ) {
     await endSession(pool, tokenId);
     throw apiError(503)("GitHub gave no new token pair");
   }
@@ -124,19 +198,66 @@ export async function signOutSession(
   });
 }
 
-/** Another request may have refreshed while this one waited for the lock: then its pair is the one to use (FR-225). */
-async function refreshLocked(
+/** Another request may have refreshed while this one waited for the lock: then its pair is the one to use (FR-225). Otherwise the mark is committed before the request leaves (FR-393). */
+async function markRefreshing(
   tx: PgPool,
   tokenId: string,
   settings: RefreshSettings,
-  refresh: RefreshCall,
-): Promise<string> {
+): Promise<string | StoredRow | typeof MARK_WAIT> {
   const locked = await readRow(tx, `${SELECT_LIVE} FOR UPDATE`, tokenId);
 
   if (!isDue(locked)) {
     return accessTokenOf(locked, settings);
   }
 
+  if (locked.refreshingUntil) {
+    return waitOrExpire(locked.refreshingUntil);
+  }
+
+  await setMark(
+    tx,
+    tokenId,
+    locked,
+    new Date(Date.now() + TIMEOUT_MS + MARK_GRACE_MS),
+  );
+
+  return locked;
+}
+
+/** Another refresh's mark: wait while it is in time (FR-442), end the session once it has passed (FR-397). */
+function waitOrExpire(deadline: Date): typeof MARK_WAIT {
+  enforceTrue(
+    deadline.getTime() > Date.now(),
+    RefreshMarkExpired,
+    "the refreshing mark passed its deadline",
+  );
+
+  return MARK_WAIT;
+}
+
+function setMark(
+  db: Pick<PgPool, "query">,
+  tokenId: string,
+  row: StoredRow,
+  deadline: Date | null,
+): Promise<unknown> {
+  return db.query(SET_MARK, [
+    tokenId,
+    row.encryptedTokens,
+    row.accessTokenExpiresAt,
+    row.refreshTokenExpiresAt ?? null,
+    deadline,
+  ]);
+}
+
+/** Holds the session's token row lock while the request is out, then stores the new pair and clears the mark in the same transaction (FR-224, FR-441). A session ended meanwhile finds no live row and calls nothing (FR-341). */
+async function sendAndStore(
+  tx: PgPool,
+  tokenId: string,
+  settings: RefreshSettings,
+  refresh: RefreshCall,
+): Promise<string> {
+  const locked = await readRow(tx, `${SELECT_LIVE} FOR UPDATE`, tokenId);
   const pair = await newPairFor(locked, settings, refresh);
 
   await tx.query(REPLACE, [
@@ -173,9 +294,11 @@ function refreshOrRefuseUnreachable(
   request: TokenRefresh,
 ): Promise<GithubTokenPair | null> {
   return refresh(request).catch((error: unknown) => {
-    if (connectionNeverOpened(error)) {
-      throw apiError(503)("GitHub could not be reached to refresh the token");
-    }
+    enforceTrue(
+      !connectionNeverOpened(error),
+      RefreshNeverSent,
+      "GitHub could not be reached to refresh the token",
+    );
 
     if (error instanceof RefreshTokenRefused) {
       throw error;
@@ -245,19 +368,4 @@ function refreshSettings(): RefreshSettings {
   );
 
   return { key, clientId, clientSecret };
-}
-
-const NEVER_CONNECTED = new Set([
-  "ECONNREFUSED",
-  "ENOTFOUND",
-  "EAI_AGAIN",
-  "ENETUNREACH",
-  "EHOSTUNREACH",
-]);
-
-/** The request never reached GitHub: the connection could not be opened (FR-227). */
-function connectionNeverOpened(error: unknown): boolean {
-  const cause = (error as { cause?: { code?: unknown } } | null)?.cause;
-
-  return error instanceof TypeError && NEVER_CONNECTED.has(String(cause?.code));
 }

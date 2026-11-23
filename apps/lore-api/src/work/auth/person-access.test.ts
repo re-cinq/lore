@@ -79,6 +79,18 @@ describe("revokePersonAccess", () => {
       },
       {
         sql: expect.stringMatching(
+          /SELECT 1 FROM pipeline\.user_session_tokens\s+WHERE token_id IN \(SELECT id FROM pipeline\.api_tokens WHERE github_id = \$1\) FOR UPDATE/,
+        ),
+        params: [4242],
+      },
+      {
+        sql: expect.stringMatching(
+          /DELETE FROM pipeline\.user_session_tokens\s+WHERE token_id IN \(SELECT id FROM pipeline\.api_tokens WHERE github_id = \$1\)/,
+        ),
+        params: [4242],
+      },
+      {
+        sql: expect.stringMatching(
           /UPDATE pipeline\.api_tokens SET revoked_at = now\(\)\s+WHERE github_id = \$1 AND revoked_at IS NULL/,
         ),
         params: [4242],

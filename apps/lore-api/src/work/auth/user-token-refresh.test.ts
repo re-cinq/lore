@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { encryptTokenPair } from "./token-cipher.js";
 import { personGithubEnv } from "./person-github-env.js";
 import { freshAccessToken } from "./user-token-refresh.js";
+import { RefreshTokenRefused } from "../../outbound/github-user-client.js";
 
 const KEY = "0123456789abcdef".repeat(4);
 const NOW = new Date("2026-11-22T10:00:00Z");
@@ -43,7 +44,7 @@ function poolHolding(readings: StoredRow[]) {
       return { rows: [remaining.shift() ?? readings.at(-1)] };
     }
 
-    if (sql.includes("UPDATE pipeline.user_session_tokens")) {
+    if (isPairReplacement(sql, params)) {
       updates.push(params);
     }
     events.push(statement);
@@ -57,6 +58,12 @@ function poolHolding(readings: StoredRow[]) {
   } as unknown as Pool;
 
   return { pool, events, updates };
+}
+
+function isPairReplacement(sql: string, params: unknown[]): boolean {
+  return (
+    sql.includes("UPDATE pipeline.user_session_tokens") && params.length === 4
+  );
 }
 
 function isSessionTokenRead(sql: string): boolean {
@@ -126,6 +133,10 @@ describe("freshAccessToken", () => {
         "read",
         "BEGIN",
         "read locked",
+        "UPDATE pipeline.user_session_tokens",
+        "COMMIT",
+        "BEGIN",
+        "read locked",
         "github",
         "UPDATE pipeline.user_session_tokens",
         "COMMIT",
@@ -187,6 +198,39 @@ describe("freshAccessToken", () => {
       updates: [],
       events: [
         "read",
+        "BEGIN",
+        "read locked",
+        "UPDATE pipeline.user_session_tokens",
+        "COMMIT",
+        "BEGIN",
+        "read locked",
+        "ROLLBACK",
+        "BEGIN",
+        "UPDATE pipeline.api_tokens",
+        "DELETE FROM",
+        "COMMIT",
+      ],
+    });
+  });
+
+  it("refuses with 401, stores nothing, and revokes the session and deletes its stored row in one commit when GitHub refuses the refresh token", async () => {
+    const { pool, events, updates } = poolHolding([rowExpiringIn(1)]);
+    const outcome = await freshAccessToken(pool, "s-1", async () => {
+      throw new RefreshTokenRefused();
+    }).then(
+      () => 200,
+      (err: { output: { statusCode: number } }) => err.output.statusCode,
+    );
+
+    expect({ outcome, updates, events }).toEqual({
+      outcome: 401,
+      updates: [],
+      events: [
+        "read",
+        "BEGIN",
+        "read locked",
+        "UPDATE pipeline.user_session_tokens",
+        "COMMIT",
         "BEGIN",
         "read locked",
         "ROLLBACK",

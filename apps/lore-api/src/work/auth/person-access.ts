@@ -49,7 +49,7 @@ export async function revokePersonAccess(
   return ended.length;
 }
 
-/** Adds one to the person's generation and revokes their tokens, answering the ids of the rows it revoked. */
+/** Adds one to the person's generation, takes each session's token-row lock and deletes its stored tokens, and revokes their tokens, answering the ids of the rows it revoked. */
 async function revokeRows(
   tx: Pick<PgPool, "query">,
   githubId: number,
@@ -60,6 +60,7 @@ async function revokeRows(
          ON CONFLICT (github_id) DO UPDATE SET generation = pipeline.person_generations.generation + 1`,
     [githubId],
   );
+  await deleteStoredTokens(tx, githubId);
   const { rows } = await tx.query<{ id: string }>(
     `UPDATE pipeline.api_tokens SET revoked_at = now()
          WHERE github_id = $1 AND revoked_at IS NULL
@@ -68,6 +69,23 @@ async function revokeRows(
   );
 
   return rows;
+}
+
+/** Takes each of the person's session token-row locks, then deletes the stored tokens behind them (FR-339, FR-340). */
+async function deleteStoredTokens(
+  tx: Pick<PgPool, "query">,
+  githubId: number,
+): Promise<void> {
+  await tx.query(
+    `SELECT 1 FROM pipeline.user_session_tokens
+         WHERE token_id IN (SELECT id FROM pipeline.api_tokens WHERE github_id = $1) FOR UPDATE`,
+    [githubId],
+  );
+  await tx.query(
+    `DELETE FROM pipeline.user_session_tokens
+         WHERE token_id IN (SELECT id FROM pipeline.api_tokens WHERE github_id = $1)`,
+    [githubId],
+  );
 }
 
 type SessionState = Pick<ApiToken, "revokedAt" | "expiresAt" | "generation">;

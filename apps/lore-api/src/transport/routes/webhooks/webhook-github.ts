@@ -14,11 +14,17 @@ import { rawBody } from "@re-cinq/lore-shared/http/raw-body.js";
 import { recordWebhookEvent } from "@re-cinq/lore-shared/otel/metrics.js";
 import { GITHUB_WEBHOOK_PATH } from "../../http/rate-limit.js";
 import { zodResponse } from "../../http/zod-response.js";
+import { revokePersonAccess } from "../../../work/auth/person-access.js";
 import { eventReporterFor } from "../event-reporter.js";
 
 const CapturedSchema = z.object({
   captured: z.number(),
   events: z.array(z.string()),
+});
+
+const RevocationSchema = z.object({
+  action: z.string(),
+  sender: z.object({ id: z.number() }),
 });
 
 // Auth-exempt: GitHub verifies itself via the HMAC signature. The body is read raw because the signature covers its bytes, and GitHub's payloads outgrow the JSON limit of the other routes.
@@ -45,7 +51,10 @@ export function githubWebhookRoute(getPool: () => Pool | null): ServerRoute {
 // Inserts run SEQUENTIALLY so a partial failure is a 5xx the sender redelivers whole; every insert is idempotent on the delivery id, so the redelivery is free.
 function captureDelivery(getPool: () => Pool | null): Lifecycle.Method {
   return async (request, h) => {
-    const events = deliveredEvents(request.headers, rawBody(request));
+    const raw = rawBody(request);
+    const events = deliveredEvents(request.headers, raw);
+
+    await revokeIfAnnounced(getPool(), request.headers, raw);
     const reporter = eventReporterFor(getPool());
 
     for (const event of events) {
@@ -59,6 +68,46 @@ function captureDelivery(getPool: () => Pool | null): Lifecycle.Method {
 
     return h.response(body).code(202);
   };
+}
+
+async function revokeIfAnnounced(
+  pool: Pool | null,
+  headers: Record<string, unknown>,
+  raw: string,
+): Promise<void> {
+  const githubId = revokedAuthorizationOf(headers, raw);
+
+  if (githubId === null) {
+    return;
+  }
+  enforceTrue(pool, apiError(503), "database unavailable");
+  await revokePersonAccess(pool, githubId);
+}
+
+/** The GitHub id of the person whose `github_app_authorization` revocation this delivery announces, else null (FR-018). Read only after the signature verified. */
+function revokedAuthorizationOf(
+  headers: Record<string, unknown>,
+  raw: string,
+): number | null {
+  if (headers["x-github-event"] !== "github_app_authorization") {
+    return null;
+  }
+  const parsed = RevocationSchema.safeParse(safeJson(raw));
+
+  if (!parsed.success || parsed.data.action !== "revoked") {
+    return null;
+  }
+  const { sender } = parsed.data;
+
+  return sender.id;
+}
+
+function safeJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
 }
 
 function deliveredEvents(headers: Record<string, unknown>, raw: string) {
