@@ -3134,6 +3134,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/webhook/github-app": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * POST /api/webhook/github-app
+     * @description Request body is verified and parsed by the handler (HMAC/form-encoded), not JSON.
+     */
+    post: operations["post_api_webhook_github-app"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/webhook/incident": {
     parameters: {
       query?: never;
@@ -4266,6 +4286,9 @@ export interface components {
       token: string;
       /** Format: date-time */
       expires_at: string;
+    };
+    GitHubAppDeliveryAccepted: {
+      revoked: boolean;
     };
     GitHubDeliveryCaptured: {
       captured: number;
@@ -13452,6 +13475,30 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["GitHubDeliveryCaptured"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  "post_api_webhook_github-app": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Whether the delivery revoked a person's access */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitHubAppDeliveryAccepted"];
         };
       };
       400: components["responses"]["BadRequest"];

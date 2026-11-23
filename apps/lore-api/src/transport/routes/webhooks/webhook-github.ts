@@ -85,7 +85,7 @@ async function revokeIfAnnounced(
 }
 
 /** The GitHub id of the person whose `github_app_authorization` revocation this delivery announces, else null (FR-018). Read only after the signature verified. */
-function revokedAuthorizationOf(
+export function revokedAuthorizationOf(
   headers: Record<string, unknown>,
   raw: string,
 ): number | null {

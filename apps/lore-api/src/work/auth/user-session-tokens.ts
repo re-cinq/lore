@@ -28,3 +28,11 @@ export async function storeUserSessionTokens(
     tokens.refreshTokenExpiresAt,
   ]);
 }
+
+const DELETE_EXPIRED = `DELETE FROM ${TABLE}
+  WHERE ${COLUMNS.tokenId} IN (SELECT id FROM pipeline.api_tokens WHERE expires_at < $1)`;
+
+/** Drops the stored pair of every session whose token row has expired; running it again changes nothing more (FR-021). */
+export async function deleteExpiredSessionTokens(db: PgPool): Promise<void> {
+  await db.query(DELETE_EXPIRED, [new Date()]);
+}

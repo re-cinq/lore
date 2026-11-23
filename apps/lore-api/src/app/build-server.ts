@@ -24,6 +24,7 @@ import { createRepoAccess } from "../work/auth/repo-access.js";
 import { personGithubEnv } from "../work/auth/person-github-env.js";
 import { repoAccessPorts } from "../outbound/repo-access-ports.js";
 import { deleteExpiredHandoffs } from "../work/auth/login-handoffs.js";
+import { deleteExpiredSessionTokens } from "../work/auth/user-session-tokens.js";
 import { runRepoOf } from "../work/auth/run-repo.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { zodFailAction } from "../transport/http/zod-validate.js";
@@ -143,6 +144,9 @@ function registerHandoffCleanup(
     if (pool) {
       deleteExpiredHandoffs(pool).catch((error: unknown) =>
         console.warn("[login-handoffs] cleanup failed", error),
+      );
+      deleteExpiredSessionTokens(pool).catch((error: unknown) =>
+        console.warn("[session-tokens] cleanup failed", error),
       );
     }
   }, HANDOFF_CLEANUP_INTERVAL_MS);

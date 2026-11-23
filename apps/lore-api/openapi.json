@@ -13998,6 +13998,40 @@
         "description": "Request body is verified and parsed by the handler (HMAC/form-encoded), not JSON."
       }
     },
+    "/api/webhook/github-app": {
+      "post": {
+        "operationId": "post_api_webhook_github-app",
+        "summary": "POST /api/webhook/github-app",
+        "tags": ["Webhooks"],
+        "security": [],
+        "x-rate-limit-bucket": "webhook",
+        "responses": {
+          "202": {
+            "description": "Whether the delivery revoked a person's access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAppDeliveryAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "description": "Request body is verified and parsed by the handler (HMAC/form-encoded), not JSON."
+      }
+    },
     "/api/webhook/incident": {
       "post": {
         "operationId": "post_api_webhook_incident",
@@ -18269,6 +18303,16 @@
           }
         },
         "required": ["token", "expires_at"],
+        "additionalProperties": false
+      },
+      "GitHubAppDeliveryAccepted": {
+        "type": "object",
+        "properties": {
+          "revoked": {
+            "type": "boolean"
+          }
+        },
+        "required": ["revoked"],
         "additionalProperties": false
       },
       "GitHubDeliveryCaptured": {

@@ -60,6 +60,7 @@ import { onboardRoute } from "./routes/repos/onboard.js";
 import { blockedReasonsRoutes } from "./routes/blocked-reasons.js";
 import { slackWebhookRoute } from "./routes/webhooks/webhook-slack.js";
 import { githubWebhookRoute } from "./routes/webhooks/webhook-github.js";
+import { githubAppWebhookRoute } from "./routes/webhooks/webhook-github-app.js";
 import { slackEventsRoute } from "./routes/webhooks/webhook-slack-events.js";
 import { incidentWebhookRoute } from "./routes/webhooks/webhook-incident.js";
 import { repoWebhookRoutes } from "./routes/webhooks/webhook.js";
@@ -279,6 +280,7 @@ function webhookRoutes(getPool: PoolGetter): ServerRoute[] {
   return [
     slackWebhookRoute(),
     githubWebhookRoute(getPool),
+    githubAppWebhookRoute(getPool),
     slackEventsRoute(),
     incidentWebhookRoute(getPool),
     ...repoWebhookRoutes(),
