@@ -7,13 +7,7 @@ import { findRepoRoot } from "../../lib/repo-root.js";
 import { dgraphReachable } from "../../lib/dgraph-test-gate.js";
 import { overlayScope } from "../../domain/spec-trace/trace-scope.js";
 import { upsertByXid } from "../../outbound/spec-trace/dgraph-upsert.js";
-import {
-  upsertOverlay,
-  readOverlay,
-  dropOverlay,
-  listOverlays,
-  pruneOverlays,
-} from "./overlay.js";
+import { upsertOverlay, readOverlay, dropOverlay } from "./overlay.js";
 
 const DGRAPH_HTTP = process.env.DGRAPH_HTTP ?? "http://localhost:8081";
 const APPLIER = join(
@@ -67,9 +61,10 @@ describe.skipIf(!reachable)("overlay lifecycle (live Dgraph)", () => {
     await upsertOverlay(client, scope, { headCommit: "first" });
     await upsertOverlay(client, scope, { headCommit: "second" });
 
-    expect(await listOverlays(client, repo)).toEqual([
-      expect.objectContaining({ branch: "feat/x", headCommit: "second" }),
-    ]);
+    expect(await readOverlay(client, repo, "feat/x")).toMatchObject({
+      branch: "feat/x",
+      headCommit: "second",
+    });
 
     await dropOverlay(client, repo, "feat/x");
   });
@@ -106,25 +101,6 @@ describe.skipIf(!reachable)("overlay lifecycle (live Dgraph)", () => {
       await dropOverlay(client, `spec-trace/${randomUUID()}`, "feat/none"),
     ).toBe(0);
   });
-
-  it("lists only the overlays of the repo it was asked about", async () => {
-    const repo = `spec-trace/${randomUUID()}`;
-    const other = `spec-trace/${randomUUID()}`;
-
-    await upsertOverlay(client, overlayScope(repo, "feat/x"), {
-      headCommit: "sha",
-    });
-    await upsertOverlay(client, overlayScope(other, "feat/x"), {
-      headCommit: "sha",
-    });
-
-    expect(await listOverlays(client, repo)).toEqual([
-      expect.objectContaining({ repo, branch: "feat/x" }),
-    ]);
-
-    await dropOverlay(client, repo, "feat/x");
-    await dropOverlay(client, other, "feat/x");
-  });
 });
 
 async function readNode(
@@ -146,43 +122,3 @@ async function readNode(
     await txn.discard().catch(() => {});
   }
 }
-
-describe.skipIf(!reachable)("pruneOverlays (live Dgraph)", () => {
-  const client = new dgraph.DgraphClient(
-    new dgraph.DgraphClientStub(DGRAPH_HTTP),
-  );
-
-  beforeAll(() => {
-    execFileSync("bash", [APPLIER], {
-      env: { ...process.env, DGRAPH_HTTP },
-      stdio: "pipe",
-    });
-  });
-
-  it("drops an overlay written before the cutoff", async () => {
-    const repo = `spec-trace/${randomUUID()}`;
-
-    await upsertOverlay(client, overlayScope(repo, "feat/old"), {
-      headCommit: "sha",
-      at: new Date("2020-01-01T00:00:00.000Z"),
-    });
-
-    expect({
-      dropped: await pruneOverlays(client, repo, new Date("2021-01-01Z")),
-      left: await listOverlays(client, repo),
-    }).toEqual({ dropped: 1, left: [] });
-  });
-
-  it("keeps an overlay written after the cutoff, because its branch may still be pushing", async () => {
-    const repo = `spec-trace/${randomUUID()}`;
-
-    await upsertOverlay(client, overlayScope(repo, "feat/new"), {
-      headCommit: "sha",
-      at: new Date("2026-01-01T00:00:00.000Z"),
-    });
-
-    expect(await pruneOverlays(client, repo, new Date("2021-01-01Z"))).toBe(0);
-
-    await dropOverlay(client, repo, "feat/new");
-  });
-});

@@ -118,33 +118,4 @@ describe.skipIf(!reachable)("ingestSpecTrace (live Dgraph)", () => {
       cov: [],
     });
   });
-
-  it("writes Coverage with a COVERS edge to a File node via ingestCoverageReport when kind is coverage, with no pre-seeding or AST", async () => {
-    const repo = `spec-trace/${randomUUID()}`;
-
-    createdRepo = repo;
-
-    await ingestSpecTrace(dgraphClient, repo, "coverage", {
-      commit: "abc",
-      coverage: [
-        {
-          test: "covers widget",
-          covered: [{ file: "src/widget.ts", startLine: 5, endLine: 10 }],
-        },
-      ],
-    });
-
-    const graph = (await readGraph(
-      `query q($repo: string) {
-        cov(func: eq(Coverage.repo, $repo)) {
-          Coverage.covers { File.xid }
-        }
-      }`,
-      { $repo: repo },
-    )) as { cov?: Record<string, unknown>[] };
-
-    expect(graph.cov?.[0]?.["Coverage.covers"]).toEqual([
-      { "File.xid": `${repo}|src/widget.ts` },
-    ]);
-  });
 });

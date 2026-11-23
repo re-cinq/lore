@@ -36,16 +36,6 @@ const READ_QUERY = `query q($xid: string) {
   ov(func: eq(Overlay.xid, $xid)) { ${OVERLAY_FIELDS} }
 }`;
 
-const LIST_QUERY = `query q($repo: string) {
-  ov(func: eq(Overlay.repo, $repo)) { ${OVERLAY_FIELDS} }
-}`;
-
-const STALE_QUERY = `query q($repo: string, $cutoff: string) {
-  ov(func: eq(Overlay.repo, $repo)) @filter(lt(Overlay.written_at, $cutoff)) {
-    ${OVERLAY_FIELDS}
-  }
-}`;
-
 /** Stamps the branch's overlay anchor with the head its chunks are expressed in — the overlay's answer to `Repo.trace_commit`. */
 export async function upsertOverlay(
   dgraph: DgraphClientPort,
@@ -73,14 +63,6 @@ export async function readOverlay(
   return rows.length ? rows[0] : null;
 }
 
-/** Every overlay a repo currently holds — one per branch that has pushed a report. */
-export async function listOverlays(
-  dgraph: DgraphClientPort,
-  repo: string,
-): Promise<OverlayRecord[]> {
-  return queryOverlays(dgraph, LIST_QUERY, { $repo: repo });
-}
-
 /** Deletes everything the branch's overlay anchors plus the anchor itself, and reports how many nodes went. Safe to call twice: a branch with no overlay drops nothing. */
 export async function dropOverlay(
   dgraph: DgraphClientPort,
@@ -92,24 +74,6 @@ export async function dropOverlay(
   await deleteUids(dgraph, uids);
 
   return uids.length;
-}
-
-/** The safety net for a branch whose drop never ran — it never opened a PR, the event was lost — reaping every overlay the repo has not restamped since `cutoff`. Returns how many it dropped. */
-export async function pruneOverlays(
-  dgraph: DgraphClientPort,
-  repo: string,
-  cutoff: Date,
-): Promise<number> {
-  const stale = await queryOverlays(dgraph, STALE_QUERY, {
-    $repo: repo,
-    $cutoff: cutoff.toISOString(),
-  });
-
-  for (const overlay of stale) {
-    await dropOverlay(dgraph, repo, overlay.branch);
-  }
-
-  return stale.length;
 }
 
 /** Runs one of this module's overlay queries and shapes every row it returns. */

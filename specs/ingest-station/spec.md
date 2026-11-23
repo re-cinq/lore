@@ -41,7 +41,7 @@ home for per-unit isolation, hard deadlines, and kill-that-kills is a station po
   params; the embedder threads through `IngestGraphPorts.embed` (station pods
   have no GCP ADC — provider wiring lands with FR4); payload kinds reject loudly
   until FR3.
-  ([`ingest-graph-task.test.ts@a8ebea92`](libs/shared/src/work/spec-trace/ingest-graph-task.test.ts#L160), [`ingest-spec-trace.test.ts@4a1831f8`](libs/shared/src/work/spec-trace/ingest-spec-trace.test.ts#L63), [`ingest-spec-trace.test.ts@bfc7d7c1`](libs/shared/src/work/spec-trace/ingest-spec-trace.test.ts#L122), [`ingest-spec-trace-unknown-kind.test.ts@91e011c6`](libs/shared/src/work/spec-trace/ingest-spec-trace-unknown-kind.test.ts#L10); implemented by `ingest.ts:71`)
+  ([`ingest-spec-trace.test.ts@4a1831f8`](libs/shared/src/work/spec-trace/ingest-spec-trace.test.ts#L63), [`ingest-spec-trace-unknown-kind.test.ts@91e011c6`](libs/shared/src/work/spec-trace/ingest-spec-trace-unknown-kind.test.ts#L10); implemented by `ingest.ts:71`)
 
 - **FR2 — dispatch.** A single-node detect-shaped assembly line definition
   (`libs/assembly-lines/src/assembly-lines/ingest.yaml`, node type `ingest`) rides

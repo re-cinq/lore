@@ -131,6 +131,13 @@ auto-retry). For an idempotent, content-hash-gated markdown parse that re-runs o
 the next ingest, the log line + audit row suffice — the same trade the
 test-report lane already accepts.
 
+> Update (2026-11-23, re-cinq/lore#5074): the names above describe a path that is gone.
+> `dispatchSpecTrace`, `runIngestGraph` and `projectRepoGraph` no longer exist: the
+> Floor that hosted the dispatcher was deleted on 2026-10-02, and the runner it called
+> was deleted as dead code. CI's `lore-code-trace` binary posts changed specs, ADRs
+> and test reports to lore-api's delta route (`POST /api/repos/:o/:r/ingest`), and a
+> test report reaches the graph through `ingestSpecTrace`.
+
 ## Alternatives Considered
 
 - **Server-side derivation at ingest.** Let the agent load spec links and stamp

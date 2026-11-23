@@ -1,4 +1,4 @@
-/** Reference extractor: second tree-sitter pass over a code file that finds imported symbols which are actually called, yielding cross-file call-site data for the CodeChunk.references edge. */
+/** Reference extractor: tree-sitter pass over a code file that reads its symbols, the identifiers each calls and its named imports, and locates a test registration's call. */
 
 import Parser from "web-tree-sitter";
 import { createRequire } from "node:module";
@@ -9,12 +9,6 @@ import { anchorHashOf } from "../../domain/anchor-hash.js";
 import { definitionsOf, type Definition } from "./definition-readers.js";
 
 const require = createRequire(import.meta.url);
-
-/** A named import that is also called within the same file. */
-export interface ImportedCallSite {
-  name: string;
-  fromPath: string;
-}
 
 // ── Shared parser (singleton, re-uses the chunker pattern) ──────────
 
@@ -32,34 +26,6 @@ const EXT_TO_WASM: Record<string, string> = {
   ".mts": "tree-sitter-typescript.wasm",
   ".cts": "tree-sitter-typescript.wasm",
 };
-
-/** The named imports `source` actually calls, paired with the path each came from; an unsupported extension yields none. */
-export async function extractImportedCallSites(
-  ext: string,
-  source: string,
-): Promise<ImportedCallSite[]> {
-  // Parser.init() must run before a grammar wasm can load, or the load throws and reads as "unsupported extension".
-  const parser = await ensureParser();
-  const lang = await loadGrammar(ext);
-
-  if (!lang) {
-    return [];
-  }
-
-  parser.setLanguage(lang);
-  const tree = parser.parse(source);
-  const root = tree.rootNode;
-  const called = collectCalledIdentifiers(root);
-
-  const sites = importStatements(root).flatMap((stmt) =>
-    calledImportsOf(stmt, called),
-  );
-
-  // The tree lives in the wasm heap, outside the garbage collector: a repo-wide pass that never frees it grows lore-api's memory one file at a time.
-  tree.delete();
-
-  return sites;
-}
 
 export type CodeSymbolKind =
   "class" | "method" | "function" | "interface" | "type" | "enum";
@@ -273,22 +239,6 @@ function walk(node: Parser.SyntaxNode, visit: (n: Parser.SyntaxNode) => void) {
   }
 }
 
-/** The named imports of one import statement that the file actually calls. */
-function calledImportsOf(
-  stmt: Parser.SyntaxNode,
-  called: Set<string>,
-): ImportedCallSite[] {
-  const fromPath = importSource(stmt);
-
-  if (!fromPath) {
-    return [];
-  }
-
-  return namedImportSpecifiers(stmt)
-    .filter((name) => called.has(name))
-    .map((name) => ({ name, fromPath }));
-}
-
 /** The module path string from an `import_statement` node (strips surrounding quotes). */
 function importSource(stmt: Parser.SyntaxNode): string {
   const strNode = stmt.namedChildren.find((c) => c.type === "string");
@@ -300,11 +250,6 @@ function importSource(stmt: Parser.SyntaxNode): string {
   const frag = strNode.namedChildren.find((c) => c.type === "string_fragment");
 
   return frag ? frag.text : strNode.text.slice(1, -1);
-}
-
-/** All named-import specifier local names in a single import statement node. */
-function namedImportSpecifiers(stmt: Parser.SyntaxNode): string[] {
-  return importSpecifiers(stmt).map(localName).filter(Boolean);
 }
 
 /** The `import_specifier` nodes of one import statement's `{ ... }` clause. */

@@ -87,23 +87,6 @@ function implChunkInScope(
   );
 }
 
-/** CodeChunks in `file` whose line range overlaps any changed range → their statements. */
-export async function implementedByImpact(
-  dgraph: DgraphClientPort,
-  repo: string,
-  file: string,
-  ranges: [number, number][],
-): Promise<Array<ImpactStatement & { xid: string }>> {
-  const { statements } = await implementedByImpactAndXids(
-    dgraph,
-    repo,
-    file,
-    ranges,
-  );
-
-  return statements;
-}
-
 interface GraphTestChunk {
   "TestChunk.file_path"?: string;
   "TestChunk.test_name"?: string;

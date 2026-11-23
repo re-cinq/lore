@@ -6,7 +6,6 @@ import { randomUUID } from "node:crypto";
 import * as dgraph from "dgraph-js-http";
 import { projectSpecFile } from "./project-spec-file.js";
 import { ingestCoverageReport } from "./ingest-coverage.js";
-import { driftCheckFile } from "./drift-check-file.js";
 import { makeDeleteRepoNodes } from "../../outbound/spec-trace/test-helpers/delete-repo-nodes.js";
 import { dgraphReachable } from "../../lib/dgraph-test-gate.js";
 import { mainScope } from "../../domain/spec-trace/trace-scope.js";
@@ -63,27 +62,6 @@ describe.skipIf(!reachable)(
       { alias: "files", type: "File" },
     ]);
 
-    async function enrichCodeChunk(
-      xid: string,
-      fields: Record<string, unknown>,
-    ): Promise<void> {
-      const txn = dgraphClient.newTxn();
-
-      try {
-        const res = await txn.queryWithVars(
-          `query cc($xid: string){ cc(func: eq(CodeChunk.xid, $xid), first: 1) { uid } }`,
-          { $xid: xid },
-        );
-        const uid = (res.data as { cc?: { uid: string }[] }).cc?.[0]?.uid;
-
-        if (uid) {
-          await txn.mutate({ setJson: { uid, ...fields }, commitNow: true });
-        }
-      } finally {
-        await txn.discard().catch(() => {});
-      }
-    }
-
     let createdRepo = "";
 
     afterEach(async () => {
@@ -97,7 +75,7 @@ describe.skipIf(!reachable)(
       return rows?.[0];
     }
 
-    it("projects a Ruby-linked spec to file+line nodes, covers by line overlap, and drifts on a code change", async () => {
+    it("projects a Ruby-linked spec to file+line nodes and covers by line overlap", async () => {
       const repo = `lang-e2e/${randomUUID()}`;
 
       createdRepo = repo;
@@ -137,11 +115,6 @@ describe.skipIf(!reachable)(
         },
       ]);
 
-      await enrichCodeChunk(codeChunkXid, {
-        "CodeChunk.end_line": 20,
-        "CodeChunk.content_hash": "OLDHASH",
-      });
-
       await ingestCoverageReport(
         dgraphClient,
         { scope: mainScope(repo), tool: "lcov", commit: "c1" },
@@ -165,30 +138,6 @@ describe.skipIf(!reachable)(
           "Coverage.covers|ranges": "12-18",
         },
       ]);
-
-      await driftCheckFile(
-        repo,
-        "src/widget.rb",
-        [
-          {
-            filePath: "src/widget.rb",
-            startLine: 12,
-            endLine: 18,
-            contentHash: "NEWHASH",
-          },
-        ],
-        dgraphClient,
-      );
-
-      const drifted = (await readGraph(
-        `query q($sx: string){ stmt(func: eq(Statement.xid, $sx)){ Statement.drifted Statement.drift_reason } }`,
-        { $sx: statementXid },
-      )) as { stmt?: Record<string, unknown>[] };
-
-      expect(firstRow(drifted.stmt)).toMatchObject({
-        "Statement.drifted": true,
-        "Statement.drift_reason": "code-content-changed (src/widget.rb)",
-      });
     });
   },
 );

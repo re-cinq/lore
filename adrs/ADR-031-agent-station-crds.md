@@ -286,6 +286,11 @@ Detailed FRs/AC belong to a speckit feature under `specs/` when this amendment i
 accepted; scope note lives in
 [`specs/spec-traceability-graph/spec.md`](../specs/spec-traceability-graph/spec.md) open question 8.
 
+> Update (2026-11-23, re-cinq/lore#5074): the ingest station was never built this way.
+> `dispatchSpecTrace` and `runIngestGraph` named above no longer exist: specs, ADRs and
+> test reports reach the graph through lore-api's delta route
+> (`POST /api/repos/:o/:r/ingest`), which CI's `lore-code-trace` binary calls.
+
 ## Amendment (2026-08): agents consume `resources.mcp_servers`
 
 The recipe's `resources.mcp_servers` (defined in [ADR-030](./ADR-030-agent-definition-recipe-and-tool-seam.md))

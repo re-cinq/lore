@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { selectIngestFiles } from "./ingest-graph-task.js";
+import { selectIngestFiles } from "./ingest-graph-registry.js";
 
 describe("selectIngestFiles for the code kind", () => {
   const TREE = [

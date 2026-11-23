@@ -6,7 +6,7 @@ for the cluster, client, and vector conventions). Markdown stays the
 source of truth; these nodes are rebuilt from segmentation + parsed links
 + AST chunks + coverage on every ingest. Deleting the whole graph and
 re-running the units reproduces it exactly — **and** the inverse holds:
-`recomputeSpecFile()` walks the graph back to a `spec.md` that hashes to
+`recomputeFile()` walks the graph back to a `spec.md` that hashes to
 the same `Spec.content_hash` it was projected from (round-trip invariant).
 The projection is lossless by construction, not by promise.
 
@@ -250,7 +250,7 @@ The schema declares `CodeChunk.references` and `CodeChunk.imports` as reversible
 
 Statements reached via `~CodeChunk.references` are annotated `indirect` and rendered at `notice` annotation level rather than `warning` in the PR diff comment. ([validated by renders indirect statements as notice-level rather than warning so they appear in a quieter PR section @10291c0d](libs/shared/src/work/spec-trace/trace-impact.test.ts#L185), [validated by surfaces a caller statement as indirect when only the callee chunk is changed (one-hop reference expansion) @6295506d](libs/shared/src/work/spec-trace/trace-impact.test.ts#L534))
 
-The reference extractor identifies imported symbols that are actually called in a TypeScript/JavaScript source file and returns their names paired with the module path they were imported from. ([validated by returns imported symbol names and their source paths when those symbols are called in a TypeScript source file @6a71f3fe](libs/shared/src/work/spec-trace/reference-extractor.test.ts#L69), [validated by omits imported symbols that are never called in the file @3e44f44b](libs/shared/src/work/spec-trace/reference-extractor.test.ts#L92), [validated by returns an empty array for a file with no import declarations @6d0dc40a](libs/shared/src/work/spec-trace/reference-extractor.test.ts#L108))
+_(Retired 2026-11-23, re-cinq/lore#5074: the code it describes had no caller and was deleted.)_ The reference extractor identifies imported symbols that are actually called in a TypeScript/JavaScript source file and returns their names paired with the module path they were imported from.
 
 ### Code projection (issue #1992)
 
@@ -261,9 +261,9 @@ sends the repository's TypeScript and JavaScript source (tests, `.d.ts`, `node_m
 like every other projection. ([validated by TestSelectDocPathsPicksSourceButNotTestsDeclarationsOrBuildOutputForCode @9968c878](apps/lore-code-trace/docs_test.go#L31), [validated by routes src/runner.ts to the code projector and src/old.ts to the code prune @2b9eb7d5](apps/lore-api/src/transport/routes/ingest/ingest-delta.test.ts#L330))
 
 lore-api parses each file with tree-sitter into its top-level functions,
-function-valued constants and classes, with the bare identifiers each one calls. ([validated by returns helper, advance and Runner with their line ranges and the identifiers each calls @55788c6d](libs/shared/src/work/spec-trace/reference-extractor.test.ts#L136), [validated by maps the local name next to nextTransition imported from ./transition.js @68af8954](libs/shared/src/work/spec-trace/reference-extractor.test.ts#L154))
+function-valued constants and classes, with the bare identifiers each one calls. ([validated by returns helper, advance and Runner with their line ranges and the identifiers each calls @55788c6d](libs/shared/src/work/spec-trace/reference-extractor.test.ts#L83), [validated by maps the local name next to nextTransition imported from ./transition.js @68af8954](libs/shared/src/work/spec-trace/reference-extractor.test.ts#L101))
 
-A file in a language with no grammar yet yields no definitions and no imports. ([validated by returns no symbols for an unsupported .py file @f089b187](libs/shared/src/work/spec-trace/reference-extractor.test.ts#L167))
+A file in a language with no grammar yet yields no definitions and no imports. ([validated by returns no symbols for an unsupported .py file @f089b187](libs/shared/src/work/spec-trace/reference-extractor.test.ts#L114))
 
 Each definition becomes one `CodeChunk` keyed `<repo>|code|<module path without extension>#<symbol>`,
 and a call to a sibling definition or to a named import from a relative path becomes a
@@ -333,21 +333,21 @@ branch names nothing; both are `main`'s. ([validated by returns undefined for a 
 ### Anchor and lifecycle
 
 The overlay anchor records the branch and the head commit its line numbers are
-expressed in — the overlay's answer to `Repo.trace_commit`. ([validated by reads back the branch and head commit an upserted overlay was stamped with @86b18f28](libs/shared/src/work/spec-trace/overlay.test.ts#L40))
+expressed in — the overlay's answer to `Repo.trace_commit`. ([validated by reads back the branch and head commit an upserted overlay was stamped with @86b18f28](libs/shared/src/work/spec-trace/overlay.test.ts#L34))
 
-A branch that never wrote one reads back as absent rather than as an error. ([validated by returns null for a branch that never wrote an overlay @73a69222](libs/shared/src/work/spec-trace/overlay.test.ts#L57))
+A branch that never wrote one reads back as absent rather than as an error. ([validated by returns null for a branch that never wrote an overlay @73a69222](libs/shared/src/work/spec-trace/overlay.test.ts#L51))
 
 A second push to the same branch restamps the existing anchor rather than adding
-a second overlay — and every run on the branch pushes to that one anchor. ([validated by restamps head commit on a second push to the branch rather than creating a second overlay @24e207ec](libs/shared/src/work/spec-trace/overlay.test.ts#L63))
+a second overlay — and every run on the branch pushes to that one anchor. ([validated by restamps head commit on a second push to the branch rather than creating a second overlay @24e207ec](libs/shared/src/work/spec-trace/overlay.test.ts#L57))
 
 Dropping an overlay deletes every node it anchors and the anchor itself, so a
-closed branch leaves nothing behind. ([validated by deletes the anchored chunks and the anchor, leaving no overlay for the branch @b8f3f55a](libs/shared/src/work/spec-trace/overlay.test.ts#L77))
+closed branch leaves nothing behind. ([validated by deletes the anchored chunks and the anchor, leaving no overlay for the branch @b8f3f55a](libs/shared/src/work/spec-trace/overlay.test.ts#L72))
 
 The drop is safe to repeat: a branch with no overlay drops nothing and reports
-zero. ([validated by drops nothing and reports zero for a branch with no overlay @89c61627](libs/shared/src/work/spec-trace/overlay.test.ts#L104))
+zero. ([validated by drops nothing and reports zero for a branch with no overlay @89c61627](libs/shared/src/work/spec-trace/overlay.test.ts#L99))
 
-Listing overlays is scoped to one repo, so a sweep for one repo's abandoned
-branches never sees another's. ([validated by lists only the overlays of the repo it was asked about @b34b8d6b](libs/shared/src/work/spec-trace/overlay.test.ts#L110))
+_(Retired 2026-11-23, re-cinq/lore#5074: the code it describes had no caller and was deleted.)_ Listing overlays is scoped to one repo, so a sweep for one repo's abandoned
+branches never sees another's.
 
 ### What an overlay ingest writes
 
@@ -411,15 +411,21 @@ whether or not an external floor is configured. ([validated by claims only the p
 
 A closed PR that names no head branch asks for nothing. ([validated by drops nothing for a closed pull request that names no head branch @15f9dcb8](apps/stations/src/events/repo-handlers.test.ts#L207))
 
-The drop can still be missed — a branch that never opened a PR, a lost event —
+_(Retired 2026-11-23, re-cinq/lore#5074: the code it describes had no caller and was deleted.)_ The drop can still be missed — a branch that never opened a PR, a lost event —
 so a retention sweep reaps every overlay a repo has not restamped since a
 cutoff. A branch still pushing restamps its own anchor on every push, so an old
-stamp means nobody is. ([validated by drops an overlay written before the cutoff @12fa3575](libs/shared/src/work/spec-trace/overlay.test.ts#L162))
+stamp means nobody is.
 
-An overlay stamped after the cutoff is kept, because its branch may still be
-pushing. ([validated by keeps an overlay written after the cutoff, because its branch may still be pushing @99c1869b](libs/shared/src/work/spec-trace/overlay.test.ts#L176))
+_(Retired 2026-11-23, re-cinq/lore#5074: the code it describes had no caller and was deleted.)_ An overlay stamped after the cutoff is kept, because its branch may still be
+pushing.
 
 ## Failures
+
+> Retired 2026-11-23 (re-cinq/lore#5074): nothing has written a `Failure` node since
+> the `failure` ingest kind lost its caller with Lore's own Floor (2026-10-02). The
+> projection, the parsing of tool output and the resolution described in this section
+> were deleted as dead code; the read goes in re-cinq/lore#5075. The section records the
+> design as it was built.
 
 `fix-ci` gets three attempts per ticket and every one of them starts cold, with
 no idea that this exact error in this exact file has been fixed before. The
@@ -432,63 +438,63 @@ implicated, carrying the sha of the attempt that later went green.
 
 The parse is deterministic and covers the tools the validate step actually runs.
 A `tsc` diagnostic yields its file and line in both the parenthesized and the
-colon form. ([validated by returns src/foo.ts line 12 for a tsc parenthesized diagnostic @b5923b28](libs/shared/src/work/spec-trace/failure-sites.test.ts#L5), [validated by returns src/foo.ts line 12 for the tsc colon diagnostic variant @b508d93f](libs/shared/src/work/spec-trace/failure-sites.test.ts#L13))
+colon form.
 
 An eslint stylish block attributes its indented rows to the bare path header
-above them, and switches file when the next header appears. ([validated by attributes eslint stylish rows to the bare path header above them @30623dba](libs/shared/src/work/spec-trace/failure-sites.test.ts#L21), [validated by switches file when a second eslint stylish path header appears @8bcb0e63](libs/shared/src/work/spec-trace/failure-sites.test.ts#L35))
+above them, and switches file when the next header appears.
 
 The eslint compact form, a go test failure block, a go build diagnostic, a
-vitest `FAIL` header and a stack frame inside parentheses each yield their file. ([validated by returns src/foo.ts line 12 for an eslint compact/unix row @9eb38913](libs/shared/src/work/spec-trace/failure-sites.test.ts#L49), [validated by returns foo_test.go line 42 for a go test failure block @cec03461](libs/shared/src/work/spec-trace/failure-sites.test.ts#L55), [validated by returns ./pkg/foo.go line 12 for a go build diagnostic @c58a5134](libs/shared/src/work/spec-trace/failure-sites.test.ts#L66), [validated by returns the vitest FAIL header file with no line @3850d244](libs/shared/src/work/spec-trace/failure-sites.test.ts#L72), [validated by returns src/foo.ts line 12 for a stack frame inside parentheses @70a8032b](libs/shared/src/work/spec-trace/failure-sites.test.ts#L78))
+vitest `FAIL` header and a stack frame inside parentheses each yield their file.
 
 Frames inside `node_modules` are dropped, and so is any path whose extension is
 not a supported source extension — the graph is intra-repo, and a dependency's
-internals implicate nothing anyone here can fix. ([validated by drops frames inside node_modules @92e7e590](libs/shared/src/work/spec-trace/failure-sites.test.ts#L84), [validated by drops a path whose extension is not a supported source extension @0bee45a9](libs/shared/src/work/spec-trace/failure-sites.test.ts#L95))
+internals implicate nothing anyone here can fix.
 
 One path reported at two different lines is two sites; the same path and line
-reported twice is one. ([validated by returns two entries for one path reported at two different lines @02b22870](libs/shared/src/work/spec-trace/failure-sites.test.ts#L99), [validated by returns one entry for the same path and line reported twice @77624cda](libs/shared/src/work/spec-trace/failure-sites.test.ts#L108))
+reported twice is one.
 
 Output naming no file yields nothing rather than throwing, whether it is empty,
-prose, or not a string at all. ([validated by returns an empty array for an empty string @d75a2eb5](libs/shared/src/work/spec-trace/failure-sites.test.ts#L116), [validated by returns an empty array for prose naming no file @f6fda6e1](libs/shared/src/work/spec-trace/failure-sites.test.ts#L120), [validated by returns an empty array for a non-string input @f32cc341](libs/shared/src/work/spec-trace/failure-sites.test.ts#L126))
+prose, or not a string at all.
 
 ### Which failures name code
 
 The failure taxonomy is infra-shaped and has no code class, so a validate, lint,
 typecheck or test failure arrives as `unknown`. Only `unknown` — and a failure
-predating the taxonomy — can implicate a file. ([validated by returns true for unknown @b881bd61](libs/shared/src/work/spec-trace/failure-sites.test.ts#L132), [validated by returns true for null and undefined @81d6ceba](libs/shared/src/work/spec-trace/failure-sites.test.ts#L136))
+predating the taxonomy — can implicate a file.
 
 Every explicitly infra or account class implicates no file, and a class outside
-the taxonomy fails closed. ([validated by returns false for every infra or account failure class @267b038a](libs/shared/src/work/spec-trace/failure-sites.test.ts#L141), [validated by returns false for a class outside the taxonomy @8e034935](libs/shared/src/work/spec-trace/failure-sites.test.ts#L156))
+the taxonomy fails closed.
 
 ### The node
 
-A typecheck failure projects one `Failure` edged to the file its output named, ([validated by projects a typecheck failure with an edge to the file its output named @0b7fabc8](libs/shared/src/work/spec-trace/failure-nodes.test.ts#L55))
+A typecheck failure projects one `Failure` edged to the file its output named,
 
-A query for that file returns it. ([validated by returns the projected failure to a query for the file it named @58f14184](libs/shared/src/work/spec-trace/failure-nodes.test.ts#L65))
+A query for that file returns it.
 
-An infra failure projects nothing. ([validated by projects nothing for an infra failure, which implicates no file @298f636a](libs/shared/src/work/spec-trace/failure-nodes.test.ts#L84))
+An infra failure projects nothing.
 
 So does a code-class failure whose output names no file: a `Failure` joined to
-nothing would be noise in every later query. ([validated by projects nothing for a code-class failure whose output names no file @3a213d8b](libs/shared/src/work/spec-trace/failure-nodes.test.ts#L96))
+nothing would be noise in every later query.
 
 Where a code chunk's line range contains the failing line, the failure is edged
-to the chunk as well as the file. ([validated by links the code chunk whose line range contains the failing line @14e80b45](libs/shared/src/work/spec-trace/failure-nodes.test.ts#L108))
+to the chunk as well as the file.
 
 The node is keyed on the station-run attempt, so a redelivered terminal event
-updates one failure rather than creating a second. ([validated by re-projecting the same station run leaves one failure, not two @ea17c7f2](libs/shared/src/work/spec-trace/failure-nodes.test.ts#L123))
+updates one failure rather than creating a second.
 
-A file no failure ever named returns nothing. ([validated by returns nothing for a file no failure ever named @7d553f9c](libs/shared/src/work/spec-trace/failure-nodes.test.ts#L135))
+A file no failure ever named returns nothing.
 
 ### Resolution
 
 When a later attempt on the same node succeeds, its sha is stamped onto the
 failures the earlier attempts left. The pair — what failed, and the commit that
 ended it — is what a future `fix-ci` actually wants; the DIFF is never stored,
-because the agent can `git show` the sha. ([validated by stamps the sha of the attempt that went green onto the earlier failure @bf6d120d](libs/shared/src/work/spec-trace/failure-nodes.test.ts#L151))
+because the agent can `git show` the sha.
 
-A run that left no failure on that node has nothing to stamp. ([validated by stamps nothing when the run had no failure on that node @dc4d9624](libs/shared/src/work/spec-trace/failure-nodes.test.ts#L169))
+A run that left no failure on that node has nothing to stamp.
 
 Failures older than the retention cutoff are reaped; past that the retrospective
-episode carries the lesson in prose. ([validated by drops a failure older than the cutoff and keeps a newer one @a0473734](libs/shared/src/work/spec-trace/failure-nodes.test.ts#L186))
+episode carries the lesson in prose.
 
 ### How it reaches the graph
 
@@ -516,27 +522,30 @@ belong to nothing.
 An ingest run's own node outcomes are never recorded: recording one starts
 another ingest run, whose outcome would start the next, forever.
 
-The ingest lane records a failed node against the file its output named. ([validated by records a failed node against the file its output named @1557d17a](libs/shared/src/work/spec-trace/ingest-failure-kind.test.ts#L49))
+The ingest lane records a failed node against the file its output named.
 
 The instant a failure happened crosses that lane as an ISO string, not a Date,
-because the payload is JSON — so the projection accepts either and normalizes. ([validated by records a failure whose occurredAt crossed the ingest JSON as a string @7905d5fc](libs/shared/src/work/spec-trace/ingest-failure-kind.test.ts#L83))
+because the payload is JSON — so the projection accepts either and normalizes.
 
 It writes no overlay while doing so: a failure is a fact about the repo's
-history that outlives the run, not a branch snapshot. ([validated by writes no overlay for a failure, which is a fact about the repo and not a branch snapshot @25ac5894](libs/shared/src/work/spec-trace/ingest-failure-kind.test.ts#L59))
+history that outlives the run, not a branch snapshot.
 
-A later success on the same node stamps the resolving sha. ([validated by stamps the resolving sha when a later attempt on the same node succeeds @1a200c0f](libs/shared/src/work/spec-trace/ingest-failure-kind.test.ts#L67))
+A later success on the same node stamps the resolving sha.
 
 ### Retention
 
+> Retired 2026-11-23 (re-cinq/lore#5074): the retention sweep had no caller and was
+> deleted. The section records the design as it was built.
+
 Overlays and failures are both run-scoped, so they age out on the same window
-the run's telemetry keeps: fourteen days. ([validated by defaults to the same fourteen days the run telemetry keeps @fc359cf0](libs/shared/src/work/spec-trace/graph-retention.test.ts#L34))
+the run's telemetry keeps: fourteen days.
 
-The cutoff is that window before the instant the reap runs. ([validated by is the retention window before the given instant @06df93ac](libs/shared/src/work/spec-trace/graph-retention.test.ts#L28))
+The cutoff is that window before the instant the reap runs.
 
-One pass reaps both kinds for a repo. ([validated by reaps an expired overlay and an expired failure in one pass @f6fceae8](libs/shared/src/work/spec-trace/graph-retention.test.ts#L51))
+One pass reaps both kinds for a repo.
 
 Anything inside the window is left alone — an overlay there may belong to a run
-still pushing. ([validated by leaves an overlay and a failure inside the window alone @b23c8134](libs/shared/src/work/spec-trace/graph-retention.test.ts#L76))
+still pushing.
 
 The reap rides the ingest that already holds a graph client for the repo rather
 than a cron nobody wires. That is deliberate: `agent_run_events.pruneOld` shipped
@@ -660,9 +669,7 @@ from the graph — the inverse of the Block projection, and **document-agnostic*
    `reassembleBlocks` them — rejoin the verbatim `Block.text`s with `"\n"`,
    the exact inverse of the line-partition `segmentBlocks` performed.
 
-`recomputeSpecFile(repo, file_path, dgraph)` is a thin alias of `recomputeFile`
-([validated by `delegates to recomputeFile.` @46d4c9e2](libs/shared/src/outbound/spec-trace/recompute-spec-file.acceptance.test.ts#L5))
-(specs and ADRs reconstruct through the same reader).
+Specs and ADRs reconstruct through the same reader. ([validated by reassembles rows in ordinal order regardless of query order @6087326a](libs/shared/src/outbound/spec-trace/recompute-spec-file.test.ts#L30))
 
 **Round-trip invariant — byte-exact:** `recomputeFile(...) === content` and
 therefore `sha256(recompute) === content_hash`. Because the Block layer stores

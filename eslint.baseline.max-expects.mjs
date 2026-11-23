@@ -170,12 +170,10 @@ export const MAX_EXPECTS_BASELINE = [
   "libs/shared/src/work/feature-planning/decomposition-plan.test.ts",
   "libs/shared/src/work/ingest-workflow.test.ts",
   "libs/shared/src/work/repo-validation/repo-validation.test.ts",
-  "libs/shared/src/work/spec-trace/format-drift-report.test.ts",
   "libs/shared/src/work/spec-trace/language-agnostic-e2e.test.ts",
   "libs/shared/src/work/spec-trace/project-spec-file.test.ts",
   "libs/shared/src/work/spec-trace/projection-hash-gate.test.ts",
   "libs/shared/src/work/spec-trace/prune-removed-docs.test.ts",
   "libs/shared/src/work/spec-trace/prune-test-files.test.ts",
   "libs/shared/src/work/spec-trace/trace-impact.test.ts",
-  "libs/shared/src/work/spec-trace/trace-link-rank.test.ts",
 ];

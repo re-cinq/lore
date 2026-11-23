@@ -16,7 +16,7 @@ import {
 import { adrNumberFromPath } from "./adr-refs.js";
 import { firstOf } from "./uid-refs.js";
 
-// ADRs are not embedded, so `embed` in the options is ignored; the shape matches IngestKindDef.project alongside projectSpecFile.
+// ADRs are not embedded, so `embed` in the options is ignored; the shape matches projectSpecFile.
 export async function projectAdrFile(
   document: SourceDocument,
   dgraph: DgraphClientPort,

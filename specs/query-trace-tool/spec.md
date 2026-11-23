@@ -144,15 +144,15 @@ source file in `path`. It reads through the Project's trace view, like every
 other `/trace` kind: the failure reader sits beside the other graph reads in the
 outbound tier, so a deployment's trace port answers it wherever the graph lives. ([validated by forwards o/r with src/a.ts, advance with callees, nextTransition with callers, and limit 3 to the port @949295ff](libs/shared/src/outbound/project/trace/trace.test.ts#L82))
 
-A request naming no source file is refused. ([validated by returns 400 when no path names the source file @dfdc967a](apps/lore-api/src/transport/routes/trace/trace-failures-touching.test.ts#L37))
+A request naming no source file is refused. ([validated by returns 400 when no path names the source file @dfdc967a](apps/lore-api/src/transport/routes/trace/trace-failures-touching.test.ts#L33))
 
-The route returns the recorded failures under a `failures` key. ([validated by returns the validate failure recorded on src/widget.ts under a failures key @7101c4b9](apps/lore-api/src/transport/routes/trace/trace-failures-touching.test.ts#L65))
+_(Retired 2026-11-23, re-cinq/lore#5074: nothing writes failure records since the `failure` ingest kind was deleted; the read goes in re-cinq/lore#5075.)_ The route returns the recorded failures under a `failures` key.
 
 It asks the trace port with the repo and the requested path. ([validated by forwards o/r with src/a.ts, advance with callees, nextTransition with callers, and limit 3 to the port @949295ff](libs/shared/src/outbound/project/trace/trace.test.ts#L82))
 
 With no graph configured it returns an empty list rather than failing — the
 same degradation the impact route makes, because an absent graph is a missing
-convenience, not a broken build. ([validated by returns an empty list when no Dgraph client is configured @bd0819ef](apps/lore-api/src/transport/routes/trace/trace-failures-touching.test.ts#L44))
+convenience, not a broken build. ([validated by returns an empty list when no Dgraph client is configured @bd0819ef](apps/lore-api/src/transport/routes/trace/trace-failures-touching.test.ts#L40))
 
 The tool lists each failure with its node, its attempt, the commit it failed on
 and the sha that later fixed it. ([validated by lists each failure with its node, attempt, commit and the sha that fixed it @316ac693](libs/server-core/src/work/spec-trace/query-trace.test.ts#L408))

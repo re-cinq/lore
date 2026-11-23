@@ -18,21 +18,12 @@ export {
 } from "../domain/spec-trace/spec-anchor.js";
 export {
   ingestSpecTrace,
-  PAYLOAD_INGEST_KINDS,
   type SpecTraceOutcome,
 } from "./spec-trace/ingest-spec-trace.js";
-export {
-  pruneGraphRetention,
-  retentionCutoff,
-  GRAPH_RETENTION_DAYS,
-  type GraphRetentionResult,
-} from "./spec-trace/graph-retention.js";
 export {
   upsertOverlay,
   readOverlay,
   dropOverlay,
-  listOverlays,
-  pruneOverlays,
   type OverlayRecord,
 } from "./spec-trace/overlay.js";
 export {
@@ -56,7 +47,7 @@ export { codeDefinitionsOf } from "./spec-trace/code-definitions.js";
 export {
   failuresTouching,
   type FailureHit,
-} from "./spec-trace/failure-nodes.js";
+} from "../outbound/spec-trace/failure-reads.js";
 export {
   mainScope,
   overlayScope,
@@ -112,11 +103,6 @@ export {
   type RingStatement,
 } from "../outbound/spec-trace/spec-graph.js";
 export {
-  planTraceUnits,
-  runTraceUnits,
-  type TraceUnit,
-} from "./spec-trace/trace-units.js";
-export {
   computeImpact,
   buildImpactAnnotations,
   buildImpactComment,
@@ -144,16 +130,4 @@ export {
   type GraphContextResult,
   type GraphSignal,
 } from "../outbound/spec-trace/graph-context.js";
-export {
-  runIngestGraph,
-  selectIngestFiles,
-  summarizeIngest,
-  chunkGlobsForKind,
-  INGEST_KINDS,
-  type IngestKind,
-  type IngestGraphParams,
-  type IngestGraphSummary,
-  type IngestGraphPorts,
-  type IngestKindDef,
-} from "./spec-trace/ingest-graph-task.js";
 export { parseIngestPatterns } from "./spec-trace/ingest-patterns.js";

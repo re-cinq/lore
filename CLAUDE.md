@@ -173,21 +173,15 @@ repos declare a list. Absent manifest → graceful fallback to pattern
 detection + bulk upload. Schema/loader: `libs/shared/src/domain/test-command-manifest.ts`
 (`resolveTestCommandManifest`, `decideTestInterfaceCheck`, `isManifestDeclared`).
 
-**Ingest endpoints** (write-scope bearer auth). Each fires a fire-and-forget
-`triggerAgentSpecTrace` to the coordinator's `/api/trigger/spec-trace`, which
-`dispatchSpecTrace` routes by kind family: **repo-read** kinds (`specs`/`adrs`)
-read the repo at the posted commit and project via `runIngestGraph`
-(`projectRepoGraph`); **payload** kinds run `ingestSpecTrace` → `ingestTestReport` /
-`ingestCoverageReport`. Idempotent via xid upserts; no-ops when the coordinator
-env (or `LORE_DGRAPH_HTTP`) is unset. **Doc projection is CI-driven, not a
-pipeline task** (ADR-023): the repo's `lore-ingest.yml` fans out one job per kind
-(`matrix: [specs, adrs]`) that POSTs `ingest-graph`. Test projection is CI-driven
-too — but via the portable **lore-code-trace binary**, not an mcp route. None of the
+**Ingest endpoints** (write-scope bearer auth). Projection is CI-driven, not a
+pipeline task (ADR-023): the repo's `lore-ingest.yml` and `lore-tests.yml` run the
+portable **lore-code-trace binary**, which posts changed specs, ADRs and test
+reports to lore-api's delta route; a test report reaches the graph through
+`ingestSpecTrace` → `ingestTestReport`. Idempotent via xid upserts. None of the
 three (specs/adrs/tests) is a pipeline task.
-- `POST /api/repos/:o/:r/ingest-graph` — `{kinds[], commit, force?}`. Docs-only:
-  `specs`/`adrs` fire the spec-trace trigger per kind (no task); any other kind is
-  rejected `400` (test projection is CI-only via the lore-code-trace binary).
-  Scope `write`. `apps/lore-api/src/transport/routes/ingest/ingest-graph.ts`.
+- `POST /api/repos/:o/:r/ingest-graph` — retired: answers `410` with what replaced it,
+  for workflows written before the delta route.
+  `apps/lore-api/src/transport/routes/ingest/ingest-graph.ts`.
 - **Test ingest = lore-api's delta route.** The `lore-code-trace` binary runs the repo's suite
   in CI and posts what changed to `POST /api/repos/:o/:r/ingest` (after reading
   `GET /api/repos/:o/:r/ingest-state`), which writes the graph. The Floor's `ci-tests`
