@@ -5,7 +5,11 @@ import type { ServerRoute } from "@hapi/hapi";
 import { z } from "zod";
 import { listTasks } from "@re-cinq/lore-server-core/features/pipeline/pipeline.js";
 import { bearerScope } from "../../http/bearer-scope.js";
-import { repoLevel, SPANS_REPOS } from "../../http/repo-guard.js";
+import {
+  readableReposOf,
+  repoLevel,
+  SPANS_REPOS,
+} from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { clampedLimit, offsetParam } from "../common-schemas.js";
 
@@ -54,7 +58,12 @@ async function serveListTasks(
   const { status, limit, offset } = request.query as unknown as ListTasksQuery;
 
   try {
-    const result = await listTasks(status, limit, offset);
+    const result = await listTasks(
+      status,
+      limit,
+      offset,
+      readableReposOf(request),
+    );
 
     return h.response({ ...result, limit, offset });
   } catch (err) {

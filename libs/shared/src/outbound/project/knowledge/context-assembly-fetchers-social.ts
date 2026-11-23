@@ -18,14 +18,17 @@ import type { SourceFetcher } from "./context-assembly-fetchers-types.js";
 async function fetchGraph(
   pool: PgPool,
   query: string,
-  repo: string | undefined,
+  scope: { repo?: string; readableRepos?: string[] | null },
 ): Promise<FetchResult> {
   try {
     const seen = new Set<string>();
     const sources: SourceItem[] = [];
 
     for (const word of graphEntityCandidates(query)) {
-      const graphResults = await queryLiveGraph(pool, { entity: word, repo });
+      const graphResults = await queryLiveGraph(pool, {
+        ...scope,
+        entity: word,
+      });
 
       addUniqueGraphLines(graphResults, seen, sources);
     }
@@ -138,7 +141,11 @@ function toIncidentItem(incident: Incident): SourceItem {
 }
 
 export const socialFetchers: Record<string, SourceFetcher> = {
-  graph: (pool, query, repo) => fetchGraph(pool, query, repo),
+  graph: (pool, query, repo, reader) =>
+    fetchGraph(pool, query, {
+      repo,
+      readableRepos: reader?.readableRepos,
+    }),
 
   async cross_repo(pool, query, repo): Promise<FetchResult> {
     if (!repo) {

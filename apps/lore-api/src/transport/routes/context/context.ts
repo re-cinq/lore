@@ -24,7 +24,7 @@ import { z } from "zod";
 import { ContextTemplateSchema } from "@re-cinq/lore-shared/context-template.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { mirrorWritable } from "../../http/repo-alias.js";
-import { repoLevel } from "../../http/repo-guard.js";
+import { readableReposOf, repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { repoFullName, boolFlag } from "../common-schemas.js";
 
@@ -49,6 +49,7 @@ const ContextQuery = z.object({
 });
 
 type ContextQuery = z.infer<typeof ContextQuery>;
+type ScopedQuery = ContextQuery & { readableRepos: string[] | null };
 
 const SEPARATOR = "\n\n---\n\n";
 // The same chars-per-token heuristic the assembly engine's truncateText uses.
@@ -108,9 +109,7 @@ async function serveContext(
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
   const pool = getPool();
-  const q = (request.method === "post"
-    ? request.payload
-    : request.query) as unknown as ContextQuery;
+  const q = queryOf(request);
 
   try {
     // Without a query there is nothing to assemble AGAINST — the repo's stored context is returned as-is.
@@ -120,10 +119,21 @@ async function serveContext(
       });
     }
 
-    return h.response(await assembledResponse(pool, q));
+    return h.response(await assembledResponse(pool, scopedQuery(request, q)));
   } catch (err) {
     return h.response({ error: errorMessage(err) }).code(500);
   }
+}
+
+function queryOf(request: Request): ContextQuery {
+  return (request.method === "post"
+    ? request.payload
+    : request.query) as unknown as ContextQuery;
+}
+
+/** A query that names no repository reads only the ones the person can read. */
+function scopedQuery(request: Request, q: ContextQuery): ScopedQuery {
+  return { ...q, readableRepos: q.repo ? null : readableReposOf(request) };
 }
 
 /** No-query path: repo chunks within budget, or null when repo/pool is missing. */
@@ -176,7 +186,7 @@ function joinWithinBudget(contents: string[], maxChars: number): string | null {
 }
 
 /** The block for a query: the context builder's when the request names backend lore-v2 and a model is named for it, else the template assembly (#4090). `text` is nulled when empty rather than served as an empty string: a caller distinguishes "assembled nothing" from "assembled blank", and only the first is worth telling an agent about. */
-async function assembledResponse(pool: Pool, q: ContextQuery) {
+async function assembledResponse(pool: Pool, q: ScopedQuery) {
   const query = q.query as string;
   const startedAt = Date.now();
   const result = await builtOrAssembled(
@@ -232,7 +242,7 @@ function builderRequest(q: ContextQuery, query: string) {
 async function reportedTemplateAssembly(
   pool: Pool,
   query: string,
-  q: ContextQuery,
+  q: ScopedQuery,
 ) {
   const repo = q.repo || undefined;
   const scope = await assemblyScope(pool, repo, storeOf(q.backend));
@@ -242,13 +252,20 @@ async function reportedTemplateAssembly(
     () =>
       templateAssembly(pool, query, {
         ...scope,
+        ...assemblyArguments(q),
         repo,
-        template: q.template,
-        maxTokens: q.max_tokens,
-        agentId: q.agent_id,
-        crossRepoRequested: q.cross_repo,
       }),
   );
+}
+
+function assemblyArguments(q: ScopedQuery) {
+  return {
+    template: q.template,
+    maxTokens: q.max_tokens,
+    agentId: q.agent_id,
+    crossRepoRequested: q.cross_repo,
+    readableRepos: q.readableRepos,
+  };
 }
 
 /** Nothing to say when the builder is off: the template assembly's own line already reports the call. */

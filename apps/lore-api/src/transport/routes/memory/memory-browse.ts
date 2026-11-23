@@ -10,14 +10,14 @@ import type {
 import { zodResponse } from "../../http/zod-response.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel, SPANS_REPOS } from "../../http/repo-guard.js";
+import { readableLower } from "./readable-lower.js";
+import { listEpisodesRoute } from "./memory-episodes.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { DB_UNAVAILABLE } from "../common-schemas.js";
 import {
   GraphBrowseQuery,
-  EpisodesQuery,
   PoolListSchema,
   PoolDetailSchema,
-  EpisodePageSchema,
   GraphBrowseSchema,
 } from "./memory-browse-schemas.js";
 import {
@@ -43,20 +43,6 @@ export function memoryBrowseRoutes(getPool: () => Pool | null): ServerRoute[] {
     listMemoriesRoute(getPool),
   ];
 }
-
-const GRAPH_STATS_SQL = `
-        SELECT
-          (SELECT count(*)::int FROM memory.entities) as entity_count,
-          (SELECT count(*)::int FROM memory.edges WHERE valid_to IS NULL) as active_edge_count,
-          (SELECT count(*)::int FROM memory.edges WHERE valid_to IS NOT NULL) as invalidated_edge_count
-      `;
-
-const ENTITY_TYPES_SQL = `
-        SELECT entity_type, count(*)::int as cnt
-          FROM memory.entities
-         GROUP BY entity_type
-         ORDER BY cnt DESC
-      `;
 
 function graphBrowseRoute(getPool: () => Pool | null): ServerRoute {
   return {
@@ -86,40 +72,104 @@ async function serveGraphBrowse(
 ): Promise<ResponseObject> {
   const { entity, type, show_invalid } =
     request.query as unknown as GraphBrowseQuery;
-
-  const { rows: statRows } = await pool.query(GRAPH_STATS_SQL);
-  const { rows: entityTypes } = await pool.query(ENTITY_TYPES_SQL);
-  const { rows: entities } = await readEntities(pool, type);
+  const readable = readableLower(request);
+  const { rows: statRows } = await readGraphStats(pool, readable);
+  const { rows: entityTypes } = await readEntityTypes(pool, readable);
+  const { rows: entities } = await readEntities(pool, type, readable);
 
   return h.response({
     stats: statRows[0] ?? {},
     entity_types: entityTypes,
     entities,
-    edges: await readEdgesFor(pool, { entity, show_invalid }),
+    edges: await readEdgesFor(pool, { entity, show_invalid, readable }),
   });
+}
+
+const GRAPH_STATS_SQL = `
+        SELECT
+          (SELECT count(*)::int FROM memory.entities) as entity_count,
+          (SELECT count(*)::int FROM memory.edges WHERE valid_to IS NULL) as active_edge_count,
+          (SELECT count(*)::int FROM memory.edges WHERE valid_to IS NOT NULL) as invalidated_edge_count
+      `;
+
+// $1 is the signed-in person's lower-cased readable repository list.
+const SCOPED_GRAPH_STATS_SQL = `
+        SELECT
+          (SELECT count(*)::int FROM memory.entities
+            WHERE lower(repo) = ANY($1::text[])) as entity_count,
+          (SELECT count(*)::int FROM memory.edges e
+            JOIN memory.entities src ON src.id = e.source_id
+            JOIN memory.entities tgt ON tgt.id = e.target_id
+            WHERE e.valid_to IS NULL
+              AND lower(src.repo) = ANY($1::text[]) AND lower(tgt.repo) = ANY($1::text[])) as active_edge_count,
+          (SELECT count(*)::int FROM memory.edges e
+            JOIN memory.entities src ON src.id = e.source_id
+            JOIN memory.entities tgt ON tgt.id = e.target_id
+            WHERE e.valid_to IS NOT NULL
+              AND lower(src.repo) = ANY($1::text[]) AND lower(tgt.repo) = ANY($1::text[])) as invalidated_edge_count
+      `;
+
+function readGraphStats(pool: Pool, readable: string[] | null) {
+  if (!readable) {
+    return pool.query(GRAPH_STATS_SQL);
+  }
+
+  return pool.query(SCOPED_GRAPH_STATS_SQL, [readable]);
+}
+
+function readEntityTypes(pool: Pool, readable: string[] | null) {
+  const where = readable ? "WHERE lower(repo) = ANY($1::text[])" : "";
+
+  return pool.query(
+    `SELECT entity_type, count(*)::int as cnt
+       FROM memory.entities
+       ${where}
+      GROUP BY entity_type
+      ORDER BY cnt DESC`,
+    readable ? [readable] : [],
+  );
 }
 
 function readEntities(
   pool: Pool,
   type: string | undefined,
+  readable: string[] | null,
 ): Promise<{ rows: Record<string, unknown>[] }> {
+  const { where, params } = entityWhere(type, readable);
+
   return pool.query(
     `SELECT en.id, en.name, en.entity_type, en.repo, en.updated_at,
                 (SELECT count(*)::int FROM memory.edges e
                   WHERE (e.source_id = en.id OR e.target_id = en.id)
                     AND e.valid_to IS NULL) as edge_count
            FROM memory.entities en
-           ${type ? "WHERE en.entity_type = $1" : ""}
+           ${where}
           ORDER BY en.updated_at DESC
           LIMIT 50`,
-    type ? [type] : [],
+    params,
   );
+}
+
+function entityWhere(type: string | undefined, readable: string[] | null) {
+  const active = [
+    [type, "en.entity_type = $N"],
+    [readable, "lower(en.repo) = ANY($N::text[])"],
+  ].filter(([value]) => value);
+  const clauses = active.map(([, sql], index) =>
+    String(sql).replace("$N", `$${index + 1}`),
+  );
+
+  return {
+    where: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "",
+    params: active.map(([value]) => value),
+  };
 }
 
 /** Which entity's edges to read, and whether invalidated ones count. */
 interface EdgeScope {
   entity?: string | undefined;
   show_invalid?: boolean | undefined;
+  readable: string[] | null;
 }
 
 /** Only a SELECTED entity has edges to show — unselected, this is the explorer's costliest query, so it is not run at all. */
@@ -127,17 +177,22 @@ async function readEdgesFor(
   pool: Pool,
   scope: EdgeScope,
 ): Promise<Record<string, unknown>[]> {
-  const { entity } = scope;
+  const { entity, readable } = scope;
 
   if (!entity) {
     return [];
   }
-  const { rows } = await pool.query(edgesSql(scope), [entity]);
+  const params = readable ? [entity, readable] : [entity];
+  const { rows } = await pool.query(edgesSql(scope), params);
 
   return rows;
 }
 
-function edgesSql({ show_invalid }: EdgeScope): string {
+function edgesSql({ show_invalid, readable }: EdgeScope): string {
+  const repoClause = readable
+    ? "AND (lower(s.repo) = ANY($2::text[]) AND lower(t.repo) = ANY($2::text[]))"
+    : "";
+
   return `SELECT s.name as source_name, s.entity_type as source_type,
                       e.relation_type, t.name as target_name, t.entity_type as target_type,
                       e.valid_from, e.valid_to,
@@ -147,6 +202,7 @@ function edgesSql({ show_invalid }: EdgeScope): string {
                  JOIN memory.entities t ON t.id = e.target_id
                  LEFT JOIN memory.episodes ep ON ep.id = e.source_episode_id
                 WHERE (LOWER(s.name) = LOWER($1) OR LOWER(t.name) = LOWER($1))
+                  ${repoClause}
                   ${show_invalid ? "" : "AND e.valid_to IS NULL"}
                 ORDER BY e.valid_from DESC
                 LIMIT 50`;
@@ -232,82 +288,4 @@ async function readPoolEntries(pool: Pool, poolId: unknown) {
   );
 
   return rows;
-}
-
-function listEpisodesRoute(getPool: () => Pool | null): ServerRoute {
-  return {
-    method: "GET",
-    path: "/api/episodes",
-    options: zodResponse(
-      {
-        ...bearerScope("read"),
-        ...repoLevel("read", SPANS_REPOS),
-        validate: { query: zodValidate(EpisodesQuery) },
-      },
-      EpisodePageSchema,
-      { name: "EpisodePage", description: "A page of ingested episodes" },
-    ),
-    handler: withPool(getPool, serveEpisodeList),
-  };
-}
-
-/** Recent episodes — the raw text facts were extracted FROM, which is what makes an extracted fact auditable. */
-async function serveEpisodeList(
-  pool: Pool,
-  request: Request,
-  h: ResponseToolkit,
-): Promise<ResponseObject> {
-  const { source, agent, limit, offset } =
-    request.query as unknown as EpisodesQuery;
-  const { where, params } = episodeFilter(source, agent);
-  const total = await readEpisodeCount(pool, where, params);
-  const { rows: episodes } = await pool.query(
-    episodePageSql(where, params.length),
-    [...params, limit, offset],
-  );
-
-  return h.response({ episodes, total });
-}
-
-function episodeFilter(source: string | undefined, agent: string | undefined) {
-  const conditions: string[] = [];
-  const params: unknown[] = [];
-
-  if (source?.trim()) {
-    params.push(source.trim());
-    conditions.push(`e.source = $${params.length}`);
-  }
-
-  if (agent?.trim()) {
-    params.push(agent.trim());
-    conditions.push(`e.agent_id = $${params.length}`);
-  }
-
-  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
-
-  return { where, params };
-}
-
-async function readEpisodeCount(
-  pool: Pool,
-  where: string,
-  params: unknown[],
-): Promise<number> {
-  const { rows } = await pool.query<{ count: number }>(
-    `SELECT count(*)::int as count FROM memory.episodes e ${where}`,
-    params,
-  );
-
-  return rows[0]?.count ?? 0;
-}
-
-function episodePageSql(where: string, paramCount: number): string {
-  return `SELECT e.id, e.agent_id, e.source, e.ref,
-            LEFT(e.content, 300) as content_preview,
-            (SELECT count(*)::int FROM memory.facts f WHERE f.episode_id = e.id) as fact_count,
-            e.created_at
-       FROM memory.episodes e
-       ${where}
-      ORDER BY e.created_at DESC
-      LIMIT $${paramCount + 1} OFFSET $${paramCount + 2}`;
 }

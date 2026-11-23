@@ -231,6 +231,26 @@ describe("chunk browse reads", () => {
       });
     });
 
+    // eslint-disable-next-line re-lint/max-comment-lines
+    // lore:validates specs/github-decides-repo-access/spec.md#SC-018
+    it("reads only the repositories a signed-in person can read when no repo is named", async () => {
+      const pool = poolWithSchemas(["platform"], ["platform"]);
+      const response = await buildServer(() => pool as never).inject({
+        method: "GET",
+        url: "/api/chunks/by-path?path=specs%2Fx%2Fspec.md",
+        auth: {
+          strategy: "bearer-scope",
+          credentials: { scope: ["read"], user: { repos: ["Acme/A"] } },
+        },
+      });
+      const union = pool.query.mock.calls.find(([sql]) =>
+        String(sql).includes("file_path"),
+      );
+
+      expect(response.statusCode).toBe(200);
+      expect(union?.[1]).toContainEqual(["acme/a"]);
+    });
+
     it("requires a path", async () => {
       expect((await get("/api/chunks/by-path")).statusCode).toBe(400);
     });

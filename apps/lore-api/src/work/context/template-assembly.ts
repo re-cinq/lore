@@ -20,6 +20,7 @@ export interface AssembleOptions {
   agentId?: string;
   crossRepoRequested: boolean;
   backend?: KnowledgeBackend;
+  readableRepos?: string[] | null;
 }
 
 export interface AssemblyScope {
@@ -65,6 +66,7 @@ async function engineOptions(
     debug: true,
     graph: traceFromEnv(process.env),
     backend: opts.backend,
+    readableRepos: opts.readableRepos,
     ...(await utopiaAssemblyOptions(pool, repo, opts.settings.utopiaMirror)),
   };
 }

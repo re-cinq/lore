@@ -46,10 +46,31 @@ describe("GET /api/graph", () => {
         entity: "auth-service",
         relationType: "uses",
         repo: "o/r",
+        readableRepos: null,
         includeInvalidated: false,
       },
     ]);
     expect(res.result).toEqual(rows);
+  });
+
+  // eslint-disable-next-line re-lint/max-comment-lines
+  // lore:validates specs/github-decides-repo-access/spec.md#SC-018
+  it("limits the graph to the repositories a signed-in person can read", async () => {
+    vi.mocked(queryLiveGraph).mockResolvedValue([] as any);
+    const pool = makePool();
+
+    await buildServer(() => pool as any).inject({
+      method: "GET",
+      url: "/api/graph?entity=x",
+      auth: {
+        strategy: "bearer-scope",
+        credentials: { scope: ["read"], user: { repos: ["acme/a"] } },
+      },
+    });
+
+    expect(vi.mocked(queryLiveGraph).mock.calls[0]?.[1]).toMatchObject({
+      readableRepos: ["acme/a"],
+    });
   });
 
   it("parses include_invalidated=true", async () => {
@@ -63,6 +84,7 @@ describe("GET /api/graph", () => {
         entity: "x",
         relationType: undefined,
         repo: undefined,
+        readableRepos: null,
         includeInvalidated: true,
       },
     ]);

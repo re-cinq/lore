@@ -5,7 +5,7 @@ import {
   createPipelineTask,
   retryPipelineTask,
   getPipelineTask,
-  listPipelineTasks,
+  listPipelineTasksIn,
   recordTaskEvent,
   updateTaskStatus as sharedUpdateTaskStatus,
   cancelPipelineTask,
@@ -40,8 +40,9 @@ export const listTasks = (
   status?: string,
   limit = 50,
   offset = 0,
+  readableRepos: string[] | null = null,
 ): Promise<{ tasks: TaskListRow[]; total: number }> =>
-  listPipelineTasks(getPool(), status, limit, offset);
+  listPipelineTasksIn(getPool(), { status, readableRepos }, { limit, offset });
 export const recordEvent = (
   taskId: string,
   fromStatus: string | null,

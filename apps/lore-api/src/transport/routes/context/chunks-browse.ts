@@ -300,14 +300,17 @@ async function serveChunksByPath(
 ): Promise<ResponseObject> {
   const { path, repo } = request.query as unknown as ByPathQuery;
 
-  return h.response({ chunks: await readChunksByPath(pool, path, repo) });
+  return h.response({
+    chunks: await readChunksByPath(pool, path, repo, readableReposOf(request)),
+  });
 }
 
 /** Every chunk ingested from one file. A file path is unique per repo but NOT across them, so the global view spans all schemas and returns the repo on each row for the caller to group by. */
 async function readChunksByPath(
   pool: Pool,
   path: string,
-  repo?: string,
+  repo: string | undefined,
+  readable: string[] | null,
 ): Promise<unknown[]> {
   const { getChunkSchemas, repoSchema } = schemaReaders(pool);
 
@@ -321,7 +324,7 @@ async function readChunksByPath(
     return rows;
   }
 
-  return readUnionChunksByPath(pool, await getChunkSchemas(), path);
+  return readUnionChunksByPath(pool, await getChunkSchemas(), path, readable);
 }
 
 /** One file path read across every team schema — the path is unique per repo but not across them. */
@@ -329,11 +332,14 @@ async function readUnionChunksByPath(
   pool: Pool,
   schemas: string[],
   path: string,
+  readable: string[] | null,
 ): Promise<unknown[]> {
+  const readableLower = readable?.map((name) => name.toLowerCase()) ?? null;
   const union = buildChunkUnionQuery(schemas, (schema, offset) => ({
     sql: `SELECT id, content_type, content, metadata, repo
-                  FROM ${schema}.chunks WHERE file_path = $${offset}`,
-    params: [path],
+                  FROM ${schema}.chunks WHERE file_path = $${offset}
+                   AND ($${offset + 1}::text[] IS NULL OR lower(repo) = ANY($${offset + 1}::text[]))`,
+    params: [path, readableLower],
   }));
 
   if (union === null) {

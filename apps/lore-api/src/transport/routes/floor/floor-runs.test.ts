@@ -67,4 +67,31 @@ describe("GET /api/floor-runs", () => {
       asked: [{ repo: "re-cinq/lore", status: "running" }],
     });
   });
+
+  it("lists only runs of repositories the signed-in person can read", async () => {
+    const server = Hapi.server();
+
+    server.auth.scheme("stub", () => ({
+      authenticate: (_r, h) =>
+        h.authenticated({
+          credentials: { scope: ["read"], user: { repos: ["acme/a"] } },
+        }),
+    }));
+    server.auth.strategy("bearer-scope", "stub");
+    server.auth.default("bearer-scope");
+    server.route(
+      floorRunsRoute(async () => ({
+        runs: [
+          { id: "run-a", repo: "Acme/A" },
+          { id: "run-b", repo: "other/b" },
+        ] as never,
+        next_cursor: null,
+      })),
+    );
+    const res = await server.inject("/api/floor-runs");
+
+    expect(
+      (res.result as { runs: Array<{ id: string }> }).runs.map((r) => r.id),
+    ).toEqual(["run-a"]);
+  });
 });

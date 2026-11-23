@@ -474,6 +474,39 @@ describe("assembly-line reads", () => {
     });
   });
 
+  describe("GET /api/assembly-runs readable repos", () => {
+    // eslint-disable-next-line re-lint/max-comment-lines
+    // lore:validates specs/github-decides-repo-access/spec.md#SC-018
+    it("lists only runs of repositories the signed-in person can read", async () => {
+      const runs = new InMemoryAssemblyRuns();
+
+      await runs.start({ blueprintName: "code-review", repo: "other/b" });
+      const pool = makePool();
+      const server = Hapi.server();
+
+      server.auth.scheme("stub", () => ({
+        authenticate: (_r, h) =>
+          h.authenticated({
+            credentials: { scope: ["read"], user: { repos: ["acme/a"] } },
+          }),
+      }));
+      server.auth.strategy("bearer-scope", "stub");
+      server.auth.default("bearer-scope");
+      pool.query.mockResolvedValue({ rows: [] });
+      server.route(assemblyLineRoutes(() => pool as never, runs));
+
+      const visible = await runs.start({
+        blueprintName: "code-review",
+        repo: "Acme/A",
+      });
+      const res = await server.inject("/api/assembly-runs");
+
+      expect(
+        (res.result as { runs: Array<{ id: string }> }).runs.map((r) => r.id),
+      ).toEqual([visible]);
+    });
+  });
+
   describe("GET /api/assembly-lines/{id}", () => {
     it("carries the graph clone and the definition_name alias", async () => {
       const runs = new InMemoryAssemblyRuns();

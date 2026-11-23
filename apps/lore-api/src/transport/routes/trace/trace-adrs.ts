@@ -1,9 +1,15 @@
 import { zodResponse } from "../../http/zod-response.js";
 import { z } from "zod";
-import type { ResponseObject, ResponseToolkit, ServerRoute } from "@hapi/hapi";
-import { createDgraphClient, listAllAdrDocuments } from "@re-cinq/lore-shared";
+import type {
+  Request,
+  ResponseObject,
+  ResponseToolkit,
+  ServerRoute,
+} from "@hapi/hapi";
+import { listAllAdrDocuments } from "@re-cinq/lore-shared";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel, SPANS_REPOS } from "../../http/repo-guard.js";
+import { serveReadableList } from "./only-readable.js";
 
 /** GET /api/trace/adrs — cross-repo ADR list for the global viewer (not per-repo, so not via Project). */
 /** Every ADR the graph holds; empty when no graph is configured. */
@@ -23,23 +29,14 @@ export function traceAdrsRoute(): ServerRoute {
         description: "Every ADR in the traceability graph",
       },
     ),
-    handler: (_request, h) => serveAdrList(h),
+    handler: (request, h) => serveAdrList(request, h),
   };
 }
 
-/** Every adr the graph holds. A deployment with no graph configured answers with an empty list rather than an error — the global viewer is readable before any projection has run. */
-async function serveAdrList(h: ResponseToolkit): Promise<ResponseObject> {
-  const dgraph = createDgraphClient(process.env);
-
-  if (!dgraph) {
-    return h.response({ adrs: [] });
-  }
-
-  try {
-    return h.response({ adrs: await listAllAdrDocuments(dgraph) });
-  } catch (err) {
-    return h
-      .response({ error: err instanceof Error ? err.message : String(err) })
-      .code(500);
-  }
+/** Every adr the graph holds that the person can read. A deployment with no graph configured answers with an empty list rather than an error — the global viewer is readable before any projection has run. */
+function serveAdrList(
+  request: Request,
+  h: ResponseToolkit,
+): Promise<ResponseObject> {
+  return serveReadableList(request, h, "adrs", listAllAdrDocuments);
 }

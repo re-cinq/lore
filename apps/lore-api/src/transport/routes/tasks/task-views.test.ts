@@ -98,6 +98,33 @@ describe("task view reads", () => {
     });
   });
 
+  describe("GET /api/agent-activity readable repos", () => {
+    // eslint-disable-next-line re-lint/max-comment-lines
+    // lore:validates specs/github-decides-repo-access/spec.md#SC-018
+    it("limits agent activity to the repositories a signed-in person can read", async () => {
+      const pool = makePool();
+
+      pool.query.mockResolvedValue({ rows: [] });
+      const res = await buildServer(() => pool as never).inject({
+        method: "GET",
+        url: "/api/agent-activity",
+        auth: {
+          strategy: "bearer-scope",
+          credentials: { scope: ["read"], user: { repos: ["Acme/A"] } },
+        },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const [sql, params] = pool.query.mock.calls[0];
+
+      expect({
+        taskSide: sql.includes("lower(t.target_repo) = ANY($1)"),
+        memorySide: sql.includes("lower(repo) = ANY($1)"),
+        params,
+      }).toEqual({ taskSide: true, memorySide: true, params: [["acme/a"]] });
+    });
+  });
+
   describe("GET /api/tasks/{id}/runtime", () => {
     it("returns the task's events and llm calls", async () => {
       const pool = makePool();

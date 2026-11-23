@@ -14,7 +14,16 @@ import type {
   ServerRoute,
 } from "@hapi/hapi";
 import { bearerScope } from "../../http/bearer-scope.js";
-import { repoLevel, SPANS_REPOS } from "../../http/repo-guard.js";
+import {
+  readableReposOf,
+  repoLevel,
+  SPANS_REPOS,
+} from "../../http/repo-guard.js";
+import {
+  lowerRepos,
+  scopeLlmCalls,
+  type ReadableRepos,
+} from "../../../work/analytics/readable-scope.js";
 import { withPool } from "../with-pool.js";
 
 // The analytics screen's six reads, one caller (old month-to-date /api/spend moved into /api/analytics/spend-window); job_runs alone derives from the pipeline.job_runs model, not an inline aggregate.
@@ -83,11 +92,11 @@ async function serveAnalyticsOverview(
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
-  return h.response(await overviewSections(pool));
+  return h.response(await overviewSections(pool, readableReposOf(request)));
 }
 
 /** The dashboard's six sections. Run together: they are independent reads and the page shows all of them at once, so serialising them would make the slowest one the sum of all six. */
-async function overviewSections(pool: Pool) {
+async function overviewSections(pool: Pool, readable: ReadableRepos) {
   const [
     summaryRows,
     usageByTaskType,
@@ -95,7 +104,7 @@ async function overviewSections(pool: Pool) {
     dailyUsage,
     latencyStats,
     jobRuns,
-  ] = await overviewQueries(pool);
+  ] = await overviewQueries(pool, readable);
 
   return {
     task_summary: summaryRows[0] ?? null,
@@ -107,43 +116,55 @@ async function overviewSections(pool: Pool) {
   };
 }
 
-function overviewQueries(pool: Pool) {
+function overviewQueries(pool: Pool, readable: ReadableRepos) {
+  const names = readable ? [lowerRepos(readable)] : [];
+  const tasks = (sql: string) => rows(pool, sql, names);
+  const calls = (sql: string) => {
+    const scoped = scopeLlmCalls(sql, [], readable);
+
+    return rows(pool, scoped.sql, scoped.params);
+  };
+
   return Promise.all([
-    rows(pool, TASK_SUMMARY_SQL),
-    rows(pool, USAGE_BY_TASK_TYPE_SQL),
-    rows(pool, USAGE_BY_REPO_SQL),
-    rows(pool, DAILY_USAGE_SQL),
-    rows(pool, TOOL_LATENCY_SQL),
-    rows(pool, RECENT_JOB_RUNS_SQL),
+    tasks(taskSummarySql(readable ? "lower(target_repo) = ANY($1)" : "TRUE")),
+    tasks(
+      usageByTaskTypeSql(readable ? "lower(t.target_repo) = ANY($1)" : "TRUE"),
+    ),
+    tasks(usageByRepoSql(readable ? "lower(t.target_repo) = ANY($1)" : "TRUE")),
+    calls(DAILY_USAGE_SQL),
+    rows(pool, TOOL_LATENCY_SQL, []),
+    rows(pool, RECENT_JOB_RUNS_SQL, []),
   ]);
 }
 
-async function rows(pool: Pool, sql: string) {
-  return (await pool.query(sql)).rows;
+async function rows(pool: Pool, sql: string, params: unknown[]) {
+  return (await pool.query(sql, params)).rows;
 }
 
-const TASK_SUMMARY_SQL = `SELECT
+const taskSummarySql = (scope: string) => `SELECT
           count(*) as total,
           count(*) FILTER (WHERE status = 'pr-created' OR status = 'merged') as succeeded,
           count(*) FILTER (WHERE status = 'failed') as failed,
           count(*) FILTER (WHERE status = 'pending' OR status = 'queued' OR status = 'running') as active
-        FROM pipeline.tasks`;
+        FROM pipeline.tasks
+        WHERE ${scope}`;
 
-const USAGE_BY_TASK_TYPE_SQL = `SELECT
+const usageByTaskTypeSql = (scope: string) => `SELECT
           t.task_type,
           count(DISTINCT t.id) as task_count,
           COALESCE(SUM(lc.input_tokens), 0) as total_input_tokens,
           COALESCE(SUM(lc.output_tokens), 0) as total_output_tokens
         FROM pipeline.tasks t
         LEFT JOIN pipeline.llm_calls lc ON lc.task_id = t.id
+        WHERE ${scope}
         GROUP BY t.task_type
         ORDER BY task_count DESC`;
 
-const USAGE_BY_REPO_SQL = `SELECT
+const usageByRepoSql = (scope: string) => `SELECT
           t.target_repo,
           count(DISTINCT t.id) as task_count
         FROM pipeline.tasks t
-        WHERE t.target_repo IS NOT NULL
+        WHERE t.target_repo IS NOT NULL AND ${scope}
         GROUP BY t.target_repo
         ORDER BY task_count DESC`;
 

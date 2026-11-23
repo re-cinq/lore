@@ -104,6 +104,7 @@ const MEMORY_LIST_SQL = `SELECT m.id, m.key, m.value, m.version, m.created_at, m
        FROM memory.memories m
       WHERE m.agent_id = $1 AND m.is_deleted = FALSE
         AND (m.expires_at IS NULL OR m.expires_at > now())
+        AND ($3::text[] IS NULL OR lower(m.repo) = ANY($3::text[]))
       ORDER BY m.created_at DESC
       LIMIT $2`;
 
@@ -138,7 +139,11 @@ async function serveMemoryList(
   const { rows: memories } = await pool.query<{
     id: string;
     has_facts: boolean;
-  }>(MEMORY_LIST_SQL, [agent, limit]);
+  }>(MEMORY_LIST_SQL, [
+    agent,
+    limit,
+    readableReposOf(request)?.map((name) => name.toLowerCase()) ?? null,
+  ]);
 
   return h.response({ memories: await withHistory(pool, memories) });
 }

@@ -95,6 +95,7 @@ describe("GET /api/context", () => {
         graph: null,
         backend: "utopia",
         utopiaReads: null,
+        readableRepos: null,
       },
     ]);
     expect(res.result).toEqual({

@@ -9,7 +9,11 @@ import type {
 } from "@hapi/hapi";
 import { z } from "zod";
 import { bearerScope } from "../../http/bearer-scope.js";
-import { repoLevel, SPANS_REPOS } from "../../http/repo-guard.js";
+import {
+  readableReposOf,
+  repoLevel,
+  SPANS_REPOS,
+} from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import {
   ANALYTICS_PERIODS,
@@ -51,7 +55,9 @@ async function serveAnalytics(
   const { period } = request.query as unknown as AnalyticsQuery;
 
   try {
-    return h.response(await pipelineAnalytics(pool, period));
+    return h.response(
+      await pipelineAnalytics(pool, period, readableReposOf(request)),
+    );
   } catch (err) {
     return h.response({ error: errorMessage(err) }).code(500);
   }

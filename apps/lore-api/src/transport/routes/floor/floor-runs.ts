@@ -8,7 +8,7 @@ import type { FloorRunPageQuery } from "../../../work/floor/floor-run-reader.js"
 import { FloorRunPageSchema } from "../../../work/floor/floor-run-rows.js";
 import { repoFullName } from "../common-schemas.js";
 import { bearerScope } from "../../http/bearer-scope.js";
-import { repoLevel } from "../../http/repo-guard.js";
+import { readableReposOf, repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 
@@ -55,6 +55,27 @@ export function floorRunsRoute(pageOf: FloorRunPageOf): ServerRoute {
         "One page of the external floor's runs, newest first, each with its mini pipeline",
     }),
     handler: async (request: Request, h: ResponseToolkit) =>
-      h.response(await pageOf(request.query as FloorRunPageQuery)),
+      h.response(
+        readablePage(
+          await pageOf(request.query as FloorRunPageQuery),
+          readableReposOf(request),
+        ),
+      ),
+  };
+}
+
+/** A person reads only runs of repositories on their sign-in list (SC-018); a service token (null) reads every run. */
+function readablePage(
+  page: z.infer<typeof FloorRunPageSchema>,
+  readable: string[] | null,
+): z.infer<typeof FloorRunPageSchema> {
+  if (readable === null) {
+    return page;
+  }
+  const allowed = new Set(readable.map((repo) => repo.toLowerCase()));
+
+  return {
+    ...page,
+    runs: page.runs.filter((run) => allowed.has(run.repo.toLowerCase())),
   };
 }

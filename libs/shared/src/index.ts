@@ -4,6 +4,7 @@ export {
   retryTask as retryPipelineTask,
   getTask as getPipelineTask,
   listTasks as listPipelineTasks,
+  listTasksIn as listPipelineTasksIn,
   recordEvent as recordTaskEvent,
   setTaskStatus,
   cancelTask as cancelPipelineTask,

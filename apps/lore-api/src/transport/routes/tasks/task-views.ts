@@ -10,7 +10,11 @@ import type {
 import { selectList } from "@re-cinq/lore-shared/lib/row.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { bearerScope } from "../../http/bearer-scope.js";
-import { repoLevel, SPANS_REPOS } from "../../http/repo-guard.js";
+import {
+  readableReposOf,
+  repoLevel,
+  SPANS_REPOS,
+} from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { taskRepoByParamId } from "./task-repo.js";
 import { DB_UNAVAILABLE } from "../common-schemas.js";
@@ -125,14 +129,16 @@ function taskStatsRoute(getPool: () => Pool | null): ServerRoute {
     method: "GET",
     path: "/api/task-stats",
     options: TASK_STATS_OPTIONS,
-    handler: async (_request, h) => {
+    handler: async (request, h) => {
       const pool = getPool();
 
       enforceTrue(pool, apiError(503), DB_UNAVAILABLE);
+      const readable = readableReposOf(request);
       const { rows } = await pool.query(
         `SELECT count(*)::int as total,
                 count(*) FILTER (WHERE created_at > current_date)::int as today
-           FROM pipeline.tasks`,
+           FROM pipeline.tasks${readable ? " WHERE lower(target_repo) = ANY($1)" : ""}`,
+        readable ? [readable.map((name) => name.toLowerCase())] : [],
       );
 
       return h.response(rows[0] ?? { total: 0, today: 0 });
@@ -165,24 +171,41 @@ async function serveAgentActivity(
 ): Promise<ResponseObject> {
   const { repo } = request.query as unknown as AgentActivityQuery;
 
-  const { rows } = await pool.query(agentActivitySql(repo), repo ? [repo] : []);
+  const readable = repo ? null : readableReposOf(request);
+  const { rows } = await pool.query(
+    agentActivitySql(repo, readable),
+    repoParams(repo, readable),
+  );
 
   return h.response({ agents: rows });
 }
 
-function agentActivitySql(repo: string | undefined): string {
+function repoParams(
+  repo: string | undefined,
+  readable: string[] | null,
+): unknown[] {
+  if (repo) {
+    return [repo];
+  }
+
+  return readable ? [readable.map((name) => name.toLowerCase())] : [];
+}
+
+/** The FULL OUTER JOIN is the point: an agent that only wrote memories never appears in pipeline.tasks, and one that only ran tasks never appears in memory.memories. The cost aggregate stays SQL-side rather than shipping the whole pipeline history to Node per row. */
+function agentActivitySql(
+  repo: string | undefined,
+  readable: string[] | null,
+): string {
   return `WITH task_agents AS (
-           ${taskAgentsCte(repo)}
+           ${taskAgentsCte(repo, readable)}
          ),
          mem_agents AS (
-           ${memoryAgentsCte(repo)}
+           ${memoryAgentsCte(repo, readable)}
          )
          SELECT COALESCE(ta.agent_id, ma.agent_id)           as agent_id,
                 COALESCE(ta.task_count, 0)                   as task_count,
                 COALESCE(ta.cost_usd, 0)                     as cost_usd,
-                ta.created_by,
-                ta.reason_type,
-                ta.reason,
+                ta.created_by, ta.reason_type, ta.reason,
                 COALESCE(ma.memory_count, 0)                 as memory_count,
                 GREATEST(ta.last_task_at, ma.last_memory_at) as last_active
            FROM task_agents ta
@@ -190,9 +213,11 @@ function agentActivitySql(repo: string | undefined): string {
           ORDER BY last_active DESC NULLS LAST`;
 }
 
-/** The FULL OUTER JOIN is the point: an agent that only wrote memories never appears in pipeline.tasks, and one that only ran tasks never appears in memory.memories. The cost aggregate stays SQL-side rather than shipping the whole pipeline history to Node per row. */
 /** An agent's task side: how much it ran, what it cost, and the most recent thing it was asked to do. The `reason` columns take the LATEST row rather than aggregating — a list of every description would be unreadable, and the newest one is what explains why the agent is on screen. */
-function taskAgentsCte(repo: string | undefined): string {
+function taskAgentsCte(
+  repo: string | undefined,
+  readable: string[] | null,
+): string {
   return `SELECT t.agent_id,
                   count(DISTINCT t.id)::int              as task_count,
                   COALESCE(SUM(lc.cost_usd), 0)::float   as cost_usd,
@@ -203,17 +228,33 @@ function taskAgentsCte(repo: string | undefined): string {
              FROM pipeline.tasks t
              LEFT JOIN pipeline.llm_calls lc ON lc.task_id = t.id
             WHERE t.agent_id IS NOT NULL
-              ${repo ? "AND t.target_repo = $1" : ""}
+              ${repoFilter("t.target_repo", repo, readable)}
             GROUP BY t.agent_id`;
 }
 
+/** One repo when named, else only the repositories a person can read (a service token reads every row). */
+function repoFilter(
+  column: string,
+  repo: string | undefined,
+  readable: string[] | null,
+): string {
+  if (repo) {
+    return `AND ${column} = $1`;
+  }
+
+  return readable ? `AND lower(${column}) = ANY($1)` : "";
+}
+
 /** An agent's memory side. Separate from tasks because the two do not imply each other: an agent can write memory without ever running a task, and the FULL OUTER JOIN below is what keeps both visible. */
-function memoryAgentsCte(repo: string | undefined): string {
+function memoryAgentsCte(
+  repo: string | undefined,
+  readable: string[] | null,
+): string {
   return `SELECT agent_id, count(*)::int as memory_count,
                   max(created_at) as last_memory_at
              FROM memory.memories
             WHERE is_deleted = FALSE
-              ${repo ? "AND repo = $1" : ""}
+              ${repoFilter("repo", repo, readable)}
             GROUP BY agent_id`;
 }
 

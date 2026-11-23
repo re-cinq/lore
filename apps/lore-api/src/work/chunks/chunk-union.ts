@@ -67,7 +67,10 @@ function composeUnion(
 ): string {
   const unionSql = parts.join(" UNION ALL ");
 
-  return order ? `${unionSql}${orderClause(order)}` : unionSql;
+  // One branch already carries its own ORDER BY/LIMIT; PostgreSQL refuses a second one after it.
+  return order && parts.length > 1
+    ? `${unionSql}${orderClause(order)}`
+    : unionSql;
 }
 
 const enforcePositiveInteger = (limit: number): void => {

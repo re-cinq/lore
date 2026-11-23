@@ -37,26 +37,62 @@ export type TaskListRow = Pick<
   | "updated_at"
 >;
 
-export async function listTasks(
+export function listTasks(
   pool: PgPool,
   status?: string,
   limit = 50,
   offset = 0,
 ): Promise<{ tasks: TaskListRow[]; total: number }> {
-  const where = status ? "WHERE status = $1" : "";
-  const params: unknown[] = status ? [status] : [];
-  const limitIdx = params.push(limit);
-  const offsetIdx = params.push(offset);
+  return listTasksIn(pool, { status }, { limit, offset });
+}
+
+/** Which tasks a list covers: one status, and/or only the repositories a person can read (null = every repository). */
+export interface TaskScope {
+  status?: string;
+  readableRepos?: string[] | null;
+}
+
+/** A page of the tasks inside `scope`, newest first. */
+export async function listTasksIn(
+  pool: PgPool,
+  scope: TaskScope,
+  page: { limit: number; offset: number },
+): Promise<{ tasks: TaskListRow[]; total: number }> {
+  const { where, params: filter } = scopeFilter(scope);
+  const params = [...filter];
+  const limitIdx = params.push(page.limit);
+  const offsetIdx = params.push(page.offset);
   const { rows } = await pool.query<TaskListRow>(
     listTasksSql(where, limitIdx, offsetIdx),
     params,
   );
-  const total = await countTasks(pool, where, status);
+  const total = await countTasks(pool, where, filter);
 
   return { tasks: rows, total };
 }
 
-/** The page projection; LIMIT/OFFSET placeholder positions shift with the optional status filter, so they are passed in rather than hardcoded. */
+/** The WHERE clause and its parameters for a scope; placeholder numbers follow the order the conditions are added. */
+function scopeFilter(scope: TaskScope): { where: string; params: unknown[] } {
+  const params: unknown[] = [];
+  const conditions: string[] = [];
+
+  if (scope.status) {
+    conditions.push(`status = $${params.push(scope.status)}`);
+  }
+
+  if (scope.readableRepos) {
+    const names = scope.readableRepos.map((name) => name.toLowerCase());
+
+    conditions.push(`lower(target_repo) = ANY($${params.push(names)})`);
+  }
+
+  return {
+    where: conditions.length ? `WHERE ${conditions.join(" AND ")}` : "",
+    params,
+  };
+}
+
+/** The page projection; LIMIT/OFFSET placeholder positions shift with the optional filters, so they are passed in rather than hardcoded. */
 function listTasksSql(
   where: string,
   limitIdx: number,
@@ -72,11 +108,11 @@ function listTasksSql(
 async function countTasks(
   pool: PgPool,
   where: string,
-  status?: string,
+  filter: unknown[],
 ): Promise<number> {
   const { rows } = await pool.query(
     `SELECT count(*)::int as total FROM pipeline.tasks ${where}`,
-    status ? [status] : [],
+    filter,
   );
 
   return rows[0].total as number;

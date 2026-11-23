@@ -87,6 +87,8 @@ export interface AssembleOptions {
   graph?: GraphContextSource | null;
   /** Assemble without recording that anything was retrieved: for measuring what an agent would get (context evals), not for an agent. */
   passive?: boolean;
+  /** Memories, episodes and graph edges of other repositories are left out when a list is given. */
+  readableRepos?: string[] | null;
   /** Which store answers (ADR-052 amendment 2026-10-16); "lore" when absent. */
   backend?: KnowledgeBackend;
   /** Utopia's read client; null on a deployment without one. */
@@ -156,14 +158,14 @@ async function assembleFromLore(
 async function readLoreSections(
   pool: PgPool,
   run: AssemblyRun,
-  { repo, agentId, graph, passive }: AssembleOptions,
+  options: AssembleOptions,
 ) {
   const { query } = run;
   // Freshness is read BEFORE the sections: it tells the caller its context may be out of date, which matters most when the assembly otherwise succeeded.
-  const ingestFreshness = await resolveFreshness(pool, repo);
+  const ingestFreshness = await resolveFreshness(pool, options.repo);
   const fetched = await fetchSections(
     run,
-    loreSectionReader({ pool, graph, query, repo, agentId, passive }),
+    loreSectionReader(sectionContextOf(pool, query, options)),
   );
   const { freshness, degraded } = withEmbedderBanner(ingestFreshness);
 
@@ -196,6 +198,16 @@ async function assembleFromUtopia(
   return annotate(assembled.result, trace, emptyAssembledRefs);
 }
 
+function sectionContextOf(
+  pool: PgPool,
+  query: string,
+  options: AssembleOptions,
+): SectionFetchContext {
+  const { graph, repo, agentId, passive, readableRepos } = options;
+
+  return { pool, query, graph, repo, agentId, passive, readableRepos };
+}
+
 function utopiaArmFrom(options: AssembleOptions) {
   const { utopiaReads, utopiaMirror, utopiaMemories, utopiaFiles } = options;
 
@@ -209,6 +221,7 @@ interface SectionFetchContext {
   repo?: string;
   agentId?: string;
   passive?: boolean;
+  readableRepos?: string[] | null;
 }
 
 function loreSectionReader(ctx: SectionFetchContext): SectionReader {
@@ -230,6 +243,7 @@ async function fetchSectionSource(
     return fetcher(ctx.pool, ctx.query, ctx.repo, {
       agentId: ctx.agentId,
       passive: ctx.passive,
+      readableRepos: ctx.readableRepos,
     });
   }
 

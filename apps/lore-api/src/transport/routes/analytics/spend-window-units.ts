@@ -4,6 +4,10 @@ import {
   githubHostPattern,
   githubUrls,
 } from "@re-cinq/lore-shared/github-host.js";
+import {
+  queryScopedCalls,
+  type ReadableRepos,
+} from "../../../work/analytics/readable-scope.js";
 import type { SpendWindow } from "./spend-window-db.js";
 import {
   TICKET_COSTS_SQL,
@@ -37,9 +41,15 @@ export function unitCostReads(
 }
 
 /** What one ticket, one PR's reviews and one node visit cost over the window — five independent reads, run together. */
-export async function readUnitCosts(pool: Pool, win: SpendWindow) {
+export async function readUnitCosts(
+  pool: Pool,
+  win: SpendWindow,
+  readable: ReadableRepos = null,
+) {
   const [tickets, perPr, byLine, byModel, nodes] = await Promise.all(
-    unitCostReads(win).map(({ sql, params }) => pool.query(sql, params)),
+    unitCostReads(win).map((read) =>
+      queryScopedCalls(pool, read.sql, read.params, readable),
+    ),
   );
 
   return {

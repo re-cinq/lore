@@ -1,6 +1,7 @@
 /** The four raw vector/keyword SQL search queries behind {@link searchMemories} — memories and facts, each by vector distance and by full-text (`tsquery`) match. */
 
 import type { PgPool } from "../../memory-store.js";
+import { REF_REPO_PATTERN } from "../../../domain/utopia/memory/memory-documents.js";
 
 export interface RankedRow {
   key: string;
@@ -36,6 +37,7 @@ const VECTOR_MEMORIES_SQL = `
       AND (m.expires_at IS NULL OR m.expires_at > now())
       AND ($2::text IS NULL OR m.agent_id = $2)
       AND ($3::uuid IS NULL OR m.pool_id = $3)
+      AND ($4::text[] IS NULL OR lower(m.repo) = ANY($4::text[]))
     LIMIT 20`;
 
 // A memory's key is part of its text for search — `session-summary/2026-09-09-ci-judged-implementation-loop` is often the most distinctive thing about it.
@@ -51,6 +53,7 @@ const KEYWORD_MEMORIES_SQL = `
       AND ${MEMORY_TSV} @@ websearch_to_tsquery('english', $1)
       AND ($2::text IS NULL OR m.agent_id = $2)
       AND ($3::uuid IS NULL OR m.pool_id = $3)
+      AND ($4::text[] IS NULL OR lower(m.repo) = ANY($4::text[]))
     LIMIT 20`;
 
 /** A fact extracted from an episode is reported as that episode; one written against a memory is a plain fact. */
@@ -64,8 +67,12 @@ const FACT_SELECT = `
            ${FACT_SOURCE} as source,
            f.confidence,`;
 
+/** The repository a fact belongs to: its memory's, else the one its episode's ref names. */
+const FACT_REPO = `COALESCE(m.repo, substring(e.ref from '${REF_REPO_PATTERN}'))`;
+
 // The kind filter lives in SQL, under the LIMIT: filtered in memory, a request for episodes would return only the episodes that survived a top-20 shared with every fact.
-const FACT_SOURCE_GATE = `AND ($4::text[] IS NULL OR ${FACT_SOURCE} = ANY($4::text[]))`;
+const FACT_SOURCE_GATE = `AND ($4::text[] IS NULL OR ${FACT_SOURCE} = ANY($4::text[]))
+      AND ($5::text[] IS NULL OR lower(${FACT_REPO}) = ANY($5::text[]))`;
 
 const FACT_JOINS = `
     FROM memory.facts f
@@ -96,35 +103,49 @@ ${FACT_JOINS}
 export async function vectorSearchMemories(
   pool: PgPool,
   embeddingStr: string,
-  agentId: string | null,
-  poolId: string | null,
+  { agent, poolId, readableRepos }: MemoryScope,
 ): Promise<RankedRow[]> {
   const { rows } = await pool.query<SearchSqlRow>(VECTOR_MEMORIES_SQL, [
     embeddingStr,
-    agentId,
+    agent,
     poolId,
+    lowered(readableRepos),
   ]);
 
   return rows.map(toRankedRow);
 }
 
 /** What narrows a fact search: whose facts, whether superseded ones count, and which kinds (`fact` / `episode`) the caller wants — null for both. */
+/** What narrows a memory search: whose memories, which shared pool, and which repositories (null: all). */
+export interface MemoryScope {
+  agent: string | null;
+  poolId: string | null;
+  readableRepos?: string[] | null;
+}
+
+/** The repository names as the SQL compares them: lower-cased, and null when every repository is readable. */
+function lowered(repos: string[] | null | undefined): string[] | null {
+  return repos ? repos.map((r) => r.toLowerCase()) : null;
+}
+
 export interface FactScope {
   agent: string | null;
   includeInvalidated: boolean;
   sources: string[] | null;
+  readableRepos?: string[] | null;
 }
 
 export async function vectorSearchFacts(
   pool: PgPool,
   embeddingStr: string,
-  { agent, includeInvalidated, sources }: FactScope,
+  { agent, includeInvalidated, sources, readableRepos = null }: FactScope,
 ): Promise<RankedRow[]> {
   const { rows } = await pool.query<SearchSqlRow>(VECTOR_FACTS_SQL, [
     embeddingStr,
     agent,
     includeInvalidated,
     sources,
+    lowered(readableRepos),
   ]);
 
   return rows.map(toFactRow);
@@ -134,13 +155,13 @@ export async function vectorSearchFacts(
 export async function keywordSearchMemories(
   pool: PgPool,
   termsQuery: string,
-  agentId: string | null,
-  poolId: string | null,
+  { agent, poolId, readableRepos }: MemoryScope,
 ): Promise<RankedRow[]> {
   const { rows } = await pool.query<SearchSqlRow>(KEYWORD_MEMORIES_SQL, [
     termsQuery,
-    agentId,
+    agent,
     poolId,
+    lowered(readableRepos),
   ]);
 
   return rows.map(toRankedRow);
@@ -149,13 +170,14 @@ export async function keywordSearchMemories(
 export async function keywordSearchFacts(
   pool: PgPool,
   termsQuery: string,
-  { agent, includeInvalidated, sources }: FactScope,
+  { agent, includeInvalidated, sources, readableRepos = null }: FactScope,
 ): Promise<RankedRow[]> {
   const { rows } = await pool.query<SearchSqlRow>(KEYWORD_FACTS_SQL, [
     termsQuery,
     agent,
     includeInvalidated,
     sources,
+    lowered(readableRepos),
   ]);
 
   return rows.map(toFactRow);

@@ -35,20 +35,20 @@ describe("GET /api/tasks", () => {
       total: 1,
     } as never);
     await get("/api/tasks?status=pending&limit=5");
-    expect(listTasks).toHaveBeenCalledWith("pending", 5, 0);
+    expect(listTasks).toHaveBeenCalledWith("pending", 5, 0, null);
   });
 
   it("caps limit at 100", async () => {
     vi.mocked(listTasks).mockResolvedValue({ tasks: [], total: 0 });
     await get("/api/tasks?limit=999");
-    expect(listTasks).toHaveBeenCalledWith(undefined, 100, 0);
+    expect(listTasks).toHaveBeenCalledWith(undefined, 100, 0, null);
   });
 
   it("defaults to limit 20 offset 0 and echoes them", async () => {
     vi.mocked(listTasks).mockResolvedValue({ tasks: [], total: 0 });
     const res = await get("/api/tasks");
 
-    expect(listTasks).toHaveBeenCalledWith(undefined, 20, 0);
+    expect(listTasks).toHaveBeenCalledWith(undefined, 20, 0, null);
     expect(res.result).toMatchObject({ limit: 20, offset: 0 });
   });
 
@@ -59,7 +59,7 @@ describe("GET /api/tasks", () => {
     } as never);
     const res = await get("/api/tasks?limit=5&offset=10");
 
-    expect(listTasks).toHaveBeenCalledWith(undefined, 5, 10);
+    expect(listTasks).toHaveBeenCalledWith(undefined, 5, 10, null);
     expect(res.result).toEqual({
       tasks: [{ id: 2 }],
       total: 7,

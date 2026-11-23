@@ -3,6 +3,11 @@ import type { z } from "zod";
 import type { SpendWindowSchema } from "./spend-window-schema.js";
 import { vendorSplit } from "../../../work/analytics/vendor-split.js";
 import { optionalTableRows, type SpendWindow } from "./spend-window-db.js";
+import {
+  queryScopedCalls,
+  scopeLlmCalls,
+  type ReadableRepos,
+} from "../../../work/analytics/readable-scope.js";
 import type { FloorCosts } from "./spend-window-compute.js";
 import {
   TOTALS_SQL,
@@ -31,21 +36,15 @@ export async function readLlmSpend(
   pool: Pool,
   win: SpendWindow,
   floor: FloorCosts | null,
+  readable: ReadableRepos = null,
 ) {
-  const b = await llmBreakdowns(pool, win);
-  const byCluster = await readByCluster(pool, win.fromTs, win.toTs);
-  const { by_billing_mode, floor_unavailable } = await resolveBillingMode(
-    b,
-    floor,
-    win,
-  );
+  const b = await llmBreakdowns(pool, win, readable);
 
   return {
     ...b.totals,
     ...llmCuts(b),
-    by_cluster: byCluster,
-    by_billing_mode,
-    floor_unavailable,
+    by_cluster: await readByCluster(pool, win.fromTs, win.toTs, readable),
+    ...(await resolveBillingMode(b, floor, win)),
   };
 }
 
@@ -142,15 +141,14 @@ export function billingModeSplit(
 }
 
 /** The seven breakdowns plus the recorded billing_mode split — they are independent reads over the same window. `by_kind` is the only view that separates code-review lines from tasks and memory jobs. */
-async function llmBreakdowns(pool: Pool, win: SpendWindow) {
+async function llmBreakdowns(
+  pool: Pool,
+  win: SpendWindow,
+  readable: ReadableRepos,
+) {
   const params: [string, string] = [win.fromTs, win.toTs];
   const [totals, byBlueprint, byRepo, byModel, byKind, daily, byTaskType] =
-    await breakdownQueries(pool, params);
-  const byBillingMode = await optionalTableRows<BillingModeRow>(
-    pool,
-    BY_BILLING_MODE_SQL,
-    params,
-  );
+    await breakdownQueries(pool, params, readable);
 
   return {
     totals: totals.rows[0] as LlmTotals,
@@ -160,38 +158,69 @@ async function llmBreakdowns(pool: Pool, win: SpendWindow) {
     byKind: byKind.rows,
     daily: daily.rows,
     byTaskType: byTaskType.rows,
-    byBillingMode,
+    byBillingMode: await readBillingModes(pool, params, readable),
   };
 }
 
-function breakdownQueries(pool: Pool, params: [string, string]) {
+function breakdownQueries(
+  pool: Pool,
+  params: [string, string],
+  readable: ReadableRepos,
+) {
+  const run = (sql: string) => queryScopedCalls(pool, sql, params, readable);
+
   return Promise.all([
-    pool.query(TOTALS_SQL, params),
-    pool.query(BY_BLUEPRINT_SQL, params),
-    pool.query(BY_REPO_SQL, params),
-    pool.query(BY_MODEL_SQL, params),
-    pool.query(BY_KIND_SQL, params),
-    pool.query(DAILY_SQL, params),
-    pool.query(BY_TASK_TYPE_SQL, params),
+    run(TOTALS_SQL),
+    run(BY_BLUEPRINT_SQL),
+    run(BY_REPO_SQL),
+    run(BY_MODEL_SQL),
+    run(BY_KIND_SQL),
+    run(DAILY_SQL),
+    run(BY_TASK_TYPE_SQL),
   ]);
 }
 
 /** LEFT JOINs on purpose: a direct-API call has no cluster_agent_id and must land in the null bucket, not be dropped by an inner join; optionalTableRows since station_runs/cluster_agents are migration-gated. */
-async function readByCluster(pool: Pool, fromTs: string, toTs: string) {
+async function readByCluster(
+  pool: Pool,
+  fromTs: string,
+  toTs: string,
+  readable: ReadableRepos,
+) {
   return optionalTableRows<{
     cluster: string | null;
     calls: number;
     cost_usd: number;
-  }>(
-    pool,
-    `SELECT ca.name AS cluster,
+  }>(pool, ...scopedArgs(BY_CLUSTER_SQL, [fromTs, toTs], readable));
+}
+
+const BY_CLUSTER_SQL = `SELECT ca.name AS cluster,
             COUNT(*)::int AS calls, SUM(lc.cost_usd)::float8 AS cost_usd
        FROM pipeline.llm_calls lc
        LEFT JOIN pipeline.station_runs sr
          ON sr.station_run_id = lc.station_run_id
        LEFT JOIN pipeline.cluster_agents ca ON ca.id = sr.cluster_agent_id
       WHERE lc.created_at >= $1 AND lc.created_at < $2
-      GROUP BY ca.name ORDER BY cost_usd DESC`,
-    [fromTs, toTs],
+      GROUP BY ca.name ORDER BY cost_usd DESC`;
+
+/** The query text and parameters of a read of pipeline.llm_calls limited to readable repositories. */
+function scopedArgs(
+  sql: string,
+  params: unknown[],
+  readable: ReadableRepos,
+): [string, unknown[]] {
+  const scoped = scopeLlmCalls(sql, params, readable);
+
+  return [scoped.sql, scoped.params];
+}
+
+async function readBillingModes(
+  pool: Pool,
+  params: [string, string],
+  readable: ReadableRepos,
+) {
+  return optionalTableRows<BillingModeRow>(
+    pool,
+    ...scopedArgs(BY_BILLING_MODE_SQL, params, readable),
   );
 }

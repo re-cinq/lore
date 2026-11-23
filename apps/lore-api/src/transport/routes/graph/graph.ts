@@ -12,7 +12,7 @@ import type {
 import { z } from "zod";
 import { queryLiveGraph } from "@re-cinq/lore-server-core/features/memory/graph.js";
 import { bearerScope } from "../../http/bearer-scope.js";
-import { repoLevel } from "../../http/repo-guard.js";
+import { readableReposOf, repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { repoFullName, boolFlag } from "../common-schemas.js";
 
@@ -60,7 +60,10 @@ async function serveGraph(
   enforceTrue(pool, apiError(503), "knowledge graph requires PostgreSQL");
 
   try {
-    const options = graphOptions(request.query as unknown as GraphQuery);
+    const options = {
+      ...graphOptions(request.query as unknown as GraphQuery),
+      readableRepos: readableReposOf(request),
+    };
 
     return h.response(await queryLiveGraph(pool, options));
   } catch (err) {

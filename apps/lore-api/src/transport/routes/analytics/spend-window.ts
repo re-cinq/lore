@@ -7,7 +7,11 @@ import type {
 } from "@hapi/hapi";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { bearerScope } from "../../http/bearer-scope.js";
-import { repoLevel, SPANS_REPOS } from "../../http/repo-guard.js";
+import {
+  readableReposOf,
+  repoLevel,
+  SPANS_REPOS,
+} from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { spendInterval } from "../../../work/analytics/compute-cost.js";
 import { SpendWindowSchema } from "./spend-window-schema.js";
@@ -70,7 +74,9 @@ async function serveSpendWindow(
     deps,
   );
 
-  return h.response(await spendWindowBody(pool, win, deps)).code(200);
+  return h
+    .response(await spendWindowBody(pool, win, deps, readableReposOf(request)))
+    .code(200);
 }
 
 /** The window to report on, as INCLUSIVE day bounds — `[from 00:00, to + 1 day)`. A bad range is the caller's error (400), not a server failure, which is why the parse is caught here rather than left to the error shaper. */
@@ -99,14 +105,15 @@ async function spendWindowBody(
   pool: Pool,
   win: SpendWindow,
   deps: SpendWindowDeps,
+  readable: string[] | null,
 ) {
   return {
     interval: win.interval,
-    llm: await readLlmSpend(pool, win, deps.floor),
+    llm: await readLlmSpend(pool, win, deps.floor, readable),
     billed: await readAnthropicSpend(pool, win),
     gcp: await readCloudSpend(pool, win, "gcp"),
     compute: await readComputeSpend(pool, win, deps),
-    unit_costs: await readUnitCosts(pool, win),
+    unit_costs: await readUnitCosts(pool, win, readable),
     azure: await readCloudSpend(pool, win, "azure"),
   };
 }

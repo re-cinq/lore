@@ -9,7 +9,7 @@ import type {
 } from "@hapi/hapi";
 import { z } from "zod";
 import { bearerScope } from "../../http/bearer-scope.js";
-import { repoLevel } from "../../http/repo-guard.js";
+import { readableReposOf, repoLevel } from "../../http/repo-guard.js";
 import { RUN_RECORD } from "../../http/run-repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
@@ -130,7 +130,7 @@ async function serveRunList(
   const query = request.query as unknown as RunsQuery;
 
   try {
-    const runs = await runListRows(pool, portOf(pool, query), query);
+    const runs = await runListRows(pool, portOf(pool, query), query, request);
 
     return h.response({ runs });
   } catch (err) {
@@ -147,14 +147,31 @@ async function runListRows(
   pool: Pool,
   port: AssemblyRunsPort,
   query: RunsQuery,
+  request: Request,
 ) {
-  const selected = await selectRuns(port, query);
+  const selected = readableRuns(
+    await selectRuns(port, query),
+    readableReposOf(request),
+  );
   const enrichment = await enrichmentsFor(pool, selected);
 
   // A task-centric caller gets the graph so it can draw the DAG; a plain page does not.
   return query.task_id === undefined
     ? selected.map((run) => toRunRow(run, enrichment.get(run.id)))
     : selected.map((run) => toRunRowWithGraph(run, enrichment.get(run.id)));
+}
+
+/** A person reads only runs of repositories on their sign-in list, whichever filter named the page (SC-018); a service token (null) reads every run. */
+function readableRuns<T extends { repo?: string | null }>(
+  runs: T[],
+  readable: string[] | null,
+): T[] {
+  if (readable === null) {
+    return runs;
+  }
+  const allowed = new Set(readable.map((repo) => repo.toLowerCase()));
+
+  return runs.filter((run) => allowed.has((run.repo ?? "").toLowerCase()));
 }
 
 /** A task-centric caller DRAWS the run it gets back, so it needs the full record; a browse page renders tables that never touch the graph, so it gets summaries. */

@@ -100,9 +100,7 @@ describe("buildChunkUnionQuery", () => {
     });
 
     expect(result).toEqual({
-      sql:
-        "(SELECT id FROM platform.chunks WHERE content_type = $1 ORDER BY ingested_at DESC, id DESC LIMIT 50)" +
-        " ORDER BY ingested_at DESC, id DESC LIMIT 50",
+      sql: "(SELECT id FROM platform.chunks WHERE content_type = $1 ORDER BY ingested_at DESC, id DESC LIMIT 50)",
       params: ["task"],
     });
   });

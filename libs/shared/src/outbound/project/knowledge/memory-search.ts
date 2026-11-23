@@ -1,6 +1,5 @@
 /** Semantic search over agent memories via RRF (vector + keyword). */
 
-import { getQueryEmbedding } from "../../embeddings/embedding-service.js";
 import { resolveAgentId } from "../../agent-id.js";
 import {
   diversify,
@@ -8,15 +7,9 @@ import {
   weightByConfidence,
   normalizeMemoryScores,
 } from "../../../domain/memory-ranking.js";
-import { keyTermsQuery } from "../../../domain/key-terms.js";
 import type { PgPool } from "../../memory-store.js";
-import {
-  vectorSearchMemories,
-  vectorSearchFacts,
-  keywordSearchMemories,
-  keywordSearchFacts,
-  type RankedRow,
-} from "./memory-search-queries.js";
+import type { RankedRow } from "./memory-search-queries.js";
+import { keywordSearchBoth, vectorSearchBoth } from "./memory-search-legs.js";
 import { augmentWithGraphNeighbors } from "./memory-search-graph-augment.js";
 
 // ── Types ────────────────────────────────────────────────────────────
@@ -49,14 +42,17 @@ export interface MemorySearchOptions {
   sources?: MemorySearchResult["source"][];
   /** Read without leaving a trace: no retrieval strengthening and no audit row. For measuring retrieval, where no agent is using what comes back, so nothing should rank higher for having been found. */
   passive?: boolean;
+  /** Keep only rows of these repositories (compared lower-cased); null or absent reads every repository. Rows that name no repository are not kept when a list is given. */
+  readableRepos?: string[] | null;
 }
 
 /** The (agent, pool, invalidated-visibility) scope shared by every memory/fact search call. */
-interface SearchScope {
+export interface SearchScope {
   agent: string | null;
   poolId: string | null;
   includeInvalidated: boolean;
   sources: MemorySearchResult["source"][] | null;
+  readableRepos: string[] | null;
 }
 
 interface ResolvedSearchOptions {
@@ -68,6 +64,7 @@ interface ResolvedSearchOptions {
   graphAugmentEnabled: boolean;
   sources?: MemorySearchResult["source"][];
   passive: boolean;
+  readableRepos: string[] | null;
 }
 
 export async function searchMemories(
@@ -107,6 +104,7 @@ function resolveSearchOptions(
     graphAugmentEnabled: options.graphAugment ?? false,
     sources: options.sources,
     passive: options.passive ?? false,
+    readableRepos: options.readableRepos ?? null,
   };
 }
 
@@ -124,13 +122,20 @@ function searchIdentities(resolved: ResolvedSearchOptions): {
 async function resolveScope(
   pool: PgPool,
   agent: string | null,
-  { poolName, includeInvalidated, sources }: ResolvedSearchOptions,
+  options: ResolvedSearchOptions,
 ): Promise<SearchScope | null> {
+  const { poolName, includeInvalidated, readableRepos } = options;
   const poolId = await resolvePoolId(pool, poolName);
 
   return poolNotFound(poolName, poolId)
     ? null
-    : { agent, poolId, includeInvalidated, sources: sources ?? null };
+    : {
+        agent,
+        poolId,
+        includeInvalidated,
+        sources: options.sources ?? null,
+        readableRepos,
+      };
 }
 
 /** Resolves pool name to pool_id when provided. */
@@ -231,56 +236,6 @@ function boundOf(leg: RankedRow[]): number | undefined {
   return leg.length >= VECTOR_LEG_SIZE && similarities.length > 0
     ? Math.min(...similarities)
     : undefined;
-}
-
-/** Attempts a query embedding; an unavailable embedding yields no vector hits (keyword search still runs). */
-async function vectorSearchBoth(
-  pool: PgPool,
-  query: string,
-  scope: SearchScope,
-): Promise<[RankedRow[], RankedRow[]]> {
-  const embedding = await getQueryEmbedding(query);
-
-  if (!embedding) {
-    return [[], []];
-  }
-  const embeddingStr = `[${embedding.join(",")}]`;
-
-  return Promise.all([
-    wantsKind(scope, "memory")
-      ? vectorSearchMemories(pool, embeddingStr, scope.agent, scope.poolId)
-      : [],
-    wantsKind(scope, "fact", "episode")
-      ? vectorSearchFacts(pool, embeddingStr, scope)
-      : [],
-  ]);
-}
-
-/** Keyword search always runs (fallback when embedding unavailable), on the query's distinctive terms rather than the sentence. */
-async function keywordSearchBoth(
-  pool: PgPool,
-  query: string,
-  scope: SearchScope,
-): Promise<[RankedRow[], RankedRow[]]> {
-  const terms = keyTermsQuery(query);
-
-  return Promise.all([
-    wantsKind(scope, "memory")
-      ? keywordSearchMemories(pool, terms, scope.agent, scope.poolId)
-      : [],
-    wantsKind(scope, "fact", "episode")
-      ? keywordSearchFacts(pool, terms, scope)
-      : [],
-  ]);
-}
-
-function wantsKind(
-  scope: SearchScope,
-  ...kinds: MemorySearchResult["source"][]
-): boolean {
-  return (
-    scope.sources === null || kinds.some((k) => scope.sources?.includes(k))
-  );
 }
 
 /** Strengthen what was retrieved, audit the search, and hand the results back unchanged. */

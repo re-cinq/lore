@@ -6,6 +6,8 @@ export interface SourceReader {
   agentId?: string;
   /** Read only: a source that records its retrievals must not record this one. */
   passive?: boolean;
+  /** Repositories the reader may read; absent or null means every repository. */
+  readableRepos?: string[] | null;
 }
 
 /** Signature every named context source (repo/code/adrs/memories/graph/...) implements. */
