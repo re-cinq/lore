@@ -258,6 +258,23 @@ describe("pushStatements", () => {
   });
 });
 
+const TOKEN_REFUSED = {
+  failure:
+    "the Utopia token is not a valid bearer: it must be visible ASCII characters only",
+  requests: 0,
+};
+
+const refusalFor = async (token: string) => ({
+  failure: await client()
+    .withCredential(token)
+    .listKnowledgeBases("ws-1")
+    .then(
+      () => "",
+      (error: Error) => error.message,
+    ),
+  requests: seen.length,
+});
+
 describe("withCredential", () => {
   it("lists a workspace's knowledge bases under the session token", async () => {
     const kbs = await client()
@@ -280,15 +297,38 @@ describe("withCredential", () => {
     });
   });
 
-  it("creates a knowledge base of kind knowledge with no ontology packs", async () => {
+  it("creates a restricted knowledge base of kind knowledge with no ontology packs", async () => {
     const kb = await client()
       .withCredential("jwt-1")
       .createKnowledgeBase("ws-1", "re-cinq/lore");
 
     expect({ kb, body: JSON.parse(seen[0].body) }).toEqual({
       kb: { id: "kb-2", name: "re-cinq/lore" },
-      body: { name: "re-cinq/lore", kind: "knowledge", ontology_packs: [] },
+      body: {
+        name: "re-cinq/lore",
+        visibility: "restricted",
+        kind: "knowledge",
+        ontology_packs: [],
+      },
     });
+  });
+
+  it("creates an open knowledge base when asked for one", async () => {
+    await client()
+      .withCredential("jwt-1")
+      .createKnowledgeBase("ws-1", "Workspace default", "open");
+
+    expect(JSON.parse(seen[0].body)).toMatchObject({ visibility: "open" });
+  });
+
+  it("refuses a token with a newline before any request, with a message that holds no part of it", async () => {
+    expect(await refusalFor("jwt-line\nsecret-part")).toEqual(TOKEN_REFUSED);
+  });
+
+  it("refuses a token with a non-ASCII character before any request, with a message that holds no part of it", async () => {
+    expect(await refusalFor("jwt-line\u00e9secret-part")).toEqual(
+      TOKEN_REFUSED,
+    );
   });
 
   it("imports the ontology as a multipart turtle file named lore-ontology.ttl", async () => {

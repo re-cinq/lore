@@ -285,6 +285,13 @@ lore-platform:
       enabled: false
       # Utopia's Service is named utopia, in the release namespace.
       apiUrl: http://utopia.lore-floor.svc.cluster.local
+      # Optional, both together: the Secret holding the Lore person's Utopia
+      # write token (key `token`) and the id of a workspace kept for Lore alone.
+      # Lore then creates each repo's knowledge base there, restricted to its
+      # member list. That person is a workspace admin, not a system admin
+      # (docs/install/aks.md, "Optional: Utopia").
+      # tokenSecret: utopia-token
+      # workspaceId: ""
     floor:
       enabled: true
       # Must equal floor.api.baseUrl.

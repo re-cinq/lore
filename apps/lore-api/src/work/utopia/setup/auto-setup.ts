@@ -18,11 +18,7 @@ import {
   clearUtopiaCursors,
   saveUtopiaMirrorSettings,
 } from "../../../outbound/utopia/sources.js";
-import {
-  installOntology,
-  setUpRepoInUtopia,
-  storeUtopiaSetup,
-} from "./setup.js";
+import { installOntology, setUpAndStoreRepo } from "./setup.js";
 
 const settingUp = new Map<string, Promise<string>>();
 const upgrading = new Map<string, Promise<void>>();
@@ -224,12 +220,10 @@ async function setUpAndStore(
   repo: string,
   env: UtopiaEnv,
 ): Promise<string> {
-  const settings = await setUpRepoInUtopia(loreSession(env), {
+  const settings = await setUpAndStoreRepo(pool, loreSession(env), {
     repo,
     workspaceId: env.UTOPIA_WORKSPACE_ID!,
   });
-
-  await storeUtopiaSetup(pool, repo, settings);
 
   return settings.kb_id;
 }

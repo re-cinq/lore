@@ -164,6 +164,16 @@ release is deployed, leave `UTOPIA_WORKSPACE_ID` unset. The token acts as that
 person and can never do more than they can, and every base it creates is in
 Utopia's audit log under their name.
 
+Every base Lore creates is `restricted`: only the people on its member list, and
+Utopia's system admins, read it (specs/utopia-graph-mirror FR5.6). The person who
+creates a base is its admin, so the Lore person reads and creates sources in every
+base this token made. Keep that person out of Utopia's system admins. A base a
+person set up by hand, and every existing base after the token moves to another
+person, needs the Lore person added under the base's Members in Utopia, or the
+token no longer finds it. lore-api logs a `[utopia]` line at start for each of its
+bases that is open, is its workspace's default base, or is not listed for the
+token. Moving such bases to restricted ones is a separate step, not covered yet.
+
 ESO mirrors it into the `utopia-token` Secret in `lore-api` (key `token`), read
 as `UTOPIA_TOKEN`. The reference is `optional`, so it can be seeded after the
 chart change: until it is, lore-api starts without `UTOPIA_TOKEN` and sets no

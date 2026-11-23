@@ -28,6 +28,20 @@ export async function utopiaBaseFor(
   return rows.at(0)?.kb_id ?? null;
 }
 
+export interface StoredBase {
+  name: string;
+  kb_id: string;
+}
+
+/** Every knowledge base Lore set up, by the name it is kept under, in name order. */
+export async function listUtopiaBases(pool: Pool): Promise<StoredBase[]> {
+  const { rows } = await pool.query<StoredBase>(
+    "SELECT name, kb_id FROM lore.utopia_bases ORDER BY lower(name)",
+  );
+
+  return rows;
+}
+
 /** Merged at both levels, not replaced: the settings block carries everything else the repo was configured with, and the utopia block carries the walks' cursors, which a setup or an ontology upgrade must not wipe. */
 export async function saveUtopiaMirrorSettings(
   pool: Pool,

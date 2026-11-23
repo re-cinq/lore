@@ -25,9 +25,17 @@ let refusedPaths: string[] = [];
 let server: Server;
 let autoEnv: Record<string, string>;
 
+const WORKSPACE_BASES = [
+  { id: "kb-general", name: "General", is_default: true },
+];
+
 const ANSWERS: Record<string, unknown> = {
-  "GET /api/v1/workspaces/ws-lore/kbs": [],
-  "POST /api/v1/workspaces/ws-lore/kbs": { id: "kb-new", name: "re-cinq/lore" },
+  "GET /api/v1/workspaces/ws-lore/kbs": WORKSPACE_BASES,
+  "POST /api/v1/workspaces/ws-lore/kbs": {
+    id: "kb-new",
+    name: "re-cinq/lore",
+    visibility: "restricted",
+  },
   "POST /api/v1/kbs/kb-new/ontology/imports": { import_id: "imp-1", plan: {} },
   "POST /api/v1/kbs/kb-1/ontology/imports": { import_id: "imp-2", plan: {} },
   "PATCH /api/v1/kbs/kb-1/sources/src-git-history": { id: "src-git-history" },
@@ -178,7 +186,7 @@ describe("knowledgeBaseToMirror", () => {
     const retried = await mirrorOf(pool, "re-cinq/lore", null);
 
     expect({ failure, writesAfterFailure, retried }).toEqual({
-      failure: "utopia answered 403: []",
+      failure: `utopia answered 403: ${JSON.stringify(WORKSPACE_BASES)}`,
       writesAfterFailure: 0,
       retried: "kb-new",
     });

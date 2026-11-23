@@ -176,6 +176,10 @@ floor:
 # With tokenSecret (the Secret holding a Utopia write token under `token`) and
 # workspaceId set, a repo's first spec/ADR ingest creates its knowledge base in
 # that workspace; empty, a person sets each repo up through the setup route.
+# Each base is created restricted: only its member list reads it. The token's
+# person must be an admin of the workspace (not a Utopia system admin) and on the
+# member list of every base Lore reads, which it is for each base it creates.
+# Keep a workspace for Lore alone: everyone who signs in joins the oldest one.
 utopia:
   enabled: false
   apiUrl: http://utopia.utopia.svc.cluster.local

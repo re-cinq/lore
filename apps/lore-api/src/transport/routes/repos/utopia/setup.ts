@@ -20,14 +20,16 @@ import { bearerScope } from "../../../http/bearer-scope.js";
 import { repoLevel } from "../../../http/repo-guard.js";
 import { zodValidate } from "../../../http/zod-validate.js";
 import { withPool } from "../../with-pool.js";
-import {
-  setUpRepoInUtopia,
-  storeUtopiaSetup,
-} from "../../../../work/utopia/setup/setup.js";
+import { setUpAndStoreRepo } from "../../../../work/utopia/setup/setup.js";
+
+/** A bearer sent in a header: visible ASCII only, so a token is refused here, before it can reach a request or an error message. */
+export const SessionToken = z
+  .string()
+  .regex(/^[\x21-\x7e]+$/, "must be a token of visible ASCII characters");
 
 const UtopiaSetupBody = z.object({
   /** A person's Utopia session JWT; used for this call and never stored. */
-  session_token: z.string().min(1),
+  session_token: SessionToken,
   workspace_id: z.string().min(1),
 });
 
@@ -47,7 +49,7 @@ const SETUP_DOC: ZodResponseOptions = {
   name: "UtopiaSetupResult",
   description:
     "The repo's Utopia knowledge base and the ontology version it holds, now in its settings",
-  errors: [400, 404],
+  errors: [400, 404, 409],
 };
 
 /** POST /api/repos/{owner}/{repo}/utopia/setup — the repo's Utopia knowledge base and ontology, recorded in its settings (specs/utopia-graph-mirror). */
@@ -70,12 +72,10 @@ async function serveUtopiaSetup(
   const session = configuredUtopia().withCredential(body.session_token);
 
   await enforceRepoHeld(pool, repo);
-  const settings = await setUpRepoInUtopia(session, {
+  const settings = await setUpAndStoreRepo(pool, session, {
     repo,
     workspaceId: body.workspace_id,
   });
-
-  await storeUtopiaSetup(pool, repo, settings);
 
   return h.response(settings);
 }

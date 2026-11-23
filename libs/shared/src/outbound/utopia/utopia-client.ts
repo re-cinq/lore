@@ -6,6 +6,7 @@ import {
   type SourceConfig,
 } from "./utopia-source-requests.js";
 import { enforceTrue } from "../../lib/enforce.js";
+import { enforceBearer } from "./utopia-bearer.js";
 import { wireBody, type PushItem } from "../../domain/utopia/statements.js";
 import type { IngestDocument } from "../../domain/utopia/memory/memory-documents.js";
 
@@ -37,16 +38,24 @@ export interface DocumentPushOutcome {
   action: PushAction | "moved";
 }
 
+/** `open`: every member of the base's workspace reads it; `restricted`: only the people on the base's own member list (Utopia `migrations/0001_core.sql`). */
+export type KnowledgeBaseVisibility = "open" | "restricted";
+
 export interface KnowledgeBase {
   id: string;
   name: string;
+  visibility?: KnowledgeBaseVisibility;
+  /** The first base made in a workspace: Utopia keeps it `open` for good and refuses to delete it. */
+  is_default?: boolean;
 }
 
 export interface UtopiaSession {
   listKnowledgeBases(workspaceId: string): Promise<KnowledgeBase[]>;
+  /** Restricted unless told otherwise: its creator is its admin and no one else of the workspace sees it. */
   createKnowledgeBase(
     workspaceId: string,
     name: string,
+    visibility?: KnowledgeBaseVisibility,
   ): Promise<KnowledgeBase>;
   importOntology(
     kbId: string,
@@ -243,6 +252,7 @@ async function send(
   options: RequestOptions,
   timeoutMs: number,
 ): Promise<Answer> {
+  enforceBearer(options.token);
   const response = await fetch(url, {
     method: options.method ?? "POST",
     signal: AbortSignal.timeout(timeoutMs),
@@ -280,8 +290,8 @@ function sessionOf(request: Requester, bearer: string): UtopiaSession {
 
   return {
     listKnowledgeBases: (workspaceId) => listKnowledgeBases(call, workspaceId),
-    createKnowledgeBase: (workspaceId, name) =>
-      createKnowledgeBase(call, workspaceId, name),
+    createKnowledgeBase: (workspaceId, name, visibility = "restricted") =>
+      createKnowledgeBase(call, workspaceId, { name, visibility }),
     importOntology: (kbId, turtle, filename) =>
       importOntology(call, kbId, { turtle, filename }),
     bindKindWord: (kbId, word, classKey) =>
@@ -303,11 +313,11 @@ function listKnowledgeBases(
 function createKnowledgeBase(
   { request, bearer }: SessionCall,
   workspaceId: string,
-  name: string,
+  wanted: { name: string; visibility: KnowledgeBaseVisibility },
 ): Promise<KnowledgeBase> {
   return request<KnowledgeBase>(`/workspaces/${workspaceId}/kbs`, {
     token: bearer,
-    json: { name, kind: "knowledge", ontology_packs: [] },
+    json: { ...wanted, kind: "knowledge", ontology_packs: [] },
   });
 }
 

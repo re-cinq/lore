@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import pg from "pg";
 import {
   clearUtopiaCursors,
+  listUtopiaBases,
   saveUtopiaBase,
   saveUtopiaCommitsHead,
   saveUtopiaMirrorSettings,
@@ -81,6 +82,17 @@ describe("lore.utopia_bases and the utopia settings block", () => {
       read: await utopiaBaseFor(pool, "it-utopia/lore"),
       missing: await utopiaBaseFor(pool, "it-utopia/ghost"),
     }).toEqual({ read: "kb-2", missing: null });
+  });
+
+  it("lists every saved base with its knowledge base in name order", async () => {
+    await saveUtopiaBase(pool, "it-utopia/b-list", "kb-b");
+    await saveUtopiaBase(pool, "it-utopia/A-list", "kb-a");
+    const listed = await listUtopiaBases(pool);
+
+    expect(listed.filter((base) => base.name.endsWith("-list"))).toEqual([
+      { name: "it-utopia/A-list", kb_id: "kb-a" },
+      { name: "it-utopia/b-list", kb_id: "kb-b" },
+    ]);
   });
 
   it("grants lore every privilege and lore_ui none", async () => {

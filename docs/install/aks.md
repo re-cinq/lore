@@ -197,9 +197,13 @@ Utopia mirrors each repository's specs and ADRs into a knowledge graph.
 1. Your cloud admin registers an app in your tenant, single tenant, with the redirect URI `https://<utopia host>/api/v1/auth/oidc/callback`, and creates a client secret.
 2. On that app, the admin adds the optional ID-token claims `email` and `xms_edov` (under Token configuration, or in the app manifest). `xms_edov` is Microsoft's statement that the owner of the email's domain is verified. Utopia opens an account only when it is true, because Entra does not verify the `email` claim by itself.
 3. In the values file, set the issuer `https://login.microsoftonline.com/<tenant GUID>/v2.0` (the GUID, not the domain) and `allowedDomains` in `global.oidc`, and the same two values in `utopia.oidc`. The client ID and secret go in `secrets.oidc`.
-4. After the install, sign in at `https://<utopia host>`. Under Administration, tab Models, enter the chat and embedding deployments of your Foundry resource. Without them Utopia stores documents and extracts nothing.
+4. After the install, sign in at `https://<utopia host>` and create Lore's workspace, as described next, before you configure any models.
 
-Lore's write token for Utopia is made once by hand. Sign in to Utopia as the person you keep for Lore, who must be an admin of the workspace, and under Account, Agents & tokens, issue a personal access token with scope `write` and no knowledge-base limit. Store it and tell lore-api where it is:
+Give Lore a Utopia workspace of its own. Everyone who signs in to Utopia becomes a member of its oldest workspace, so create a new one and add as members only the person you keep for Lore and the people who may read every repository Lore mirrors. Lore creates each repository's knowledge base `restricted`: only the people on that base's member list, and Utopia's system admins, can read it, and the Lore person is on it as the admin of every base it creates. The first base of a workspace becomes its default base, which Utopia keeps open to every member of the workspace for good, so Lore creates an empty base named `Workspace default (kept empty by Lore)` first in an empty workspace. Leave that base empty.
+
+Then switch to Lore's workspace and, under Administration, tab Models, enter the chat and embedding deployments of your Foundry resource. Utopia keeps the model settings per workspace, and a new workspace does not take them over from another one, so enter them in Lore's workspace (and in any other workspace whose bases should be extracted). Without them Utopia stores Lore's documents and extracts nothing.
+
+Lore's write token for Utopia is made once by hand. Sign in to Utopia as the person you keep for Lore. That person must be an admin of Lore's workspace and should not be a Utopia system admin: the first person ever to sign in becomes one, so do not use that account. Under Account, Agents & tokens, issue a personal access token with scope `write`, no knowledge-base limit (a limited token cannot create a base) and an expiry you will rotate within, never `0`. Store it and tell lore-api where it is:
 
 ```bash
 read -rs UTOPIA_TOKEN
@@ -208,6 +212,12 @@ unset UTOPIA_TOKEN
 ```
 
 Then set `lore-platform.lore-api.utopia.tokenSecret: utopia-token` and `lore-platform.lore-api.utopia.workspaceId` (the id in the workspace's Utopia URL, `/workspaces/<id>`) in `my-values.yaml` and run the upgrade below. Without the token Lore still starts, and a person sets each repository's knowledge base up by hand.
+
+Lore's token reads, and creates sources in, only the bases whose member list holds the Lore person (a source's own push key keeps working either way). That is true of every base Lore created with this token. If a person sets a repository up by hand, or you issue the token to another person later, add the Lore person to each existing base under the base's Members in Utopia, or Lore finds nothing in it.
+
+When lore-api starts it logs a line starting `[utopia]` for each of its bases that every member of the workspace can read (`is open`, or `is its workspace's default base`) and for each base its token cannot see (`is not listed`). Bases created by a Lore release before 2026-11-23 are open. Moving them to restricted bases is a separate step that this release does not cover yet.
+
+Setup refuses with 409 instead of guessing: `utopia_base_open` when the base it would use is open (restrict it in Utopia first; a workspace's default base cannot be restricted), and `utopia_base_not_listed` when the base Lore already records for the repository is not visible to the account whose token you sent (run setup as a member of that base, or add the account to its members in Utopia).
 
 ## Upgrade
 
