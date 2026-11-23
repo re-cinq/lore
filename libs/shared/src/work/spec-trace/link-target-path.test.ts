@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { repoRelativeLinkTarget } from "./link-target-path.js";
+import { repoRelativeLinkTarget } from "../../domain/spec-trace/link-target-path.js";
 
 describe("repoRelativeLinkTarget", () => {
   it("returns a repo-relative target unchanged", () => {

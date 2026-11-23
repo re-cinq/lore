@@ -33,7 +33,7 @@ const build = (
   tests: TestDescriptor[],
   results: TaggedRunResult[] = [],
   definitions: TestReportInput["definitions"] = new Map(),
-) => testReportItems({ repo: "re-cinq/lore", tests, results, definitions });
+) => buildAll(tests, results, definitions).filter((part) => !isLines(part));
 
 const coveringRunner = (shift: number) =>
   build(
@@ -442,3 +442,93 @@ describe("testReportItems with titles that differ only by case and whitespace", 
     });
   });
 });
+
+describe("testReportItems lines", () => {
+  it("returns test:src/a.test.ts#483b3bb1.lines with line_start 4, line_end 9 and ranges src/runner.ts:40-62 and src/z.ts:3-5 after the test's item", () => {
+    const pushed = buildAll(
+      [ROUNDS_TEST],
+      passing([
+        { file: "src/z.ts", startLine: 3, endLine: 5 },
+        { file: "src/runner.ts", startLine: 40, endLine: 55 },
+        { file: "src/runner.ts", startLine: 56, endLine: 62 },
+      ]),
+    );
+
+    expect(pushed.slice(1)).toEqual([
+      {
+        externalId: "test:src/a.test.ts#483b3bb1.lines",
+        e: [[ROUNDS, "Test", true]],
+        s: [
+          attribute(ROUNDS, "line_start", "4"),
+          attribute(ROUNDS, "line_end", "9"),
+          attribute(ROUNDS, "ranges", "src/runner.ts:40-62"),
+          attribute(ROUNDS, "ranges", "src/z.ts:3-5"),
+        ],
+      },
+    ]);
+  });
+
+  it("returns an equal test item and a changed lines item when step and its covered lines move down 5 lines", () => {
+    const runnerAt = (shift: number) =>
+      buildAll(
+        [ROUNDS_TEST],
+        passing([
+          { file: "src/runner.ts", startLine: 40 + shift, endLine: 55 + shift },
+        ]),
+        new Map([["src/runner.ts", [{ symbol: "step", start: 38, end: 70 }]]]),
+      );
+    const moved = runnerAt(5);
+    const kept = runnerAt(0);
+
+    expect({
+      test: moved.filter((pushed) => !isLines(pushed)),
+      ranges: relationsOf(moved.filter(isLines), "ranges"),
+    }).toEqual({
+      test: kept.filter((pushed) => !isLines(pushed)),
+      ranges: [attribute(ROUNDS, "ranges", "src/runner.ts:45-60")],
+    });
+  });
+
+  it("returns no lines item for a test the runner gave no line and no covered range", () => {
+    const pushed = linesOf(
+      [{ ...ROUNDS_TEST, startLine: undefined, endLine: undefined }],
+      passing(null),
+    );
+
+    expect(pushed).toEqual([]);
+  });
+
+  it("splits the ranges of a test covering 400 files into #hash.lines, #hash.lines.2 and #hash.lines.3, each within the push limits", () => {
+    const pushed = linesOf([ROUNDS_TEST], passing(coveringFiles(400)));
+
+    expect({
+      ids: pushed.map((part) => part.externalId),
+      fits: pushed.map(fitsOneItem),
+      ranges: relationsOf(pushed, "ranges").length,
+    }).toEqual({
+      ids: [
+        "test:src/a.test.ts#483b3bb1.lines",
+        "test:src/a.test.ts#483b3bb1.lines.2",
+        "test:src/a.test.ts#483b3bb1.lines.3",
+      ],
+      fits: [true, true, true],
+      ranges: 400,
+    });
+  });
+});
+
+function buildAll(
+  tests: TestDescriptor[],
+  results: TaggedRunResult[] = [],
+  definitions: TestReportInput["definitions"] = new Map(),
+): StatementItem[] {
+  return testReportItems({ repo: "re-cinq/lore", tests, results, definitions });
+}
+
+function isLines(pushed: StatementItem): boolean {
+  return /\.lines(\.\d+)?$/.test(pushed.externalId);
+}
+
+function linesOf(...args: Parameters<typeof buildAll>): StatementItem[] {
+  return buildAll(...args).filter(isLines);
+}

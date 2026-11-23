@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { parseAdrRefs, adrNumberFromPath } from "./adr-refs.js";
+import {
+  parseAdrRefs,
+  adrNumberFromPath,
+} from "../../domain/spec-trace/adr-refs.js";
 
 describe("parseAdrRefs", () => {
   it("extracts distinct ADR numbers, normalizing zero-padding", () => {

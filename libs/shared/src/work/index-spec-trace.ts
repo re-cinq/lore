@@ -130,4 +130,7 @@ export {
   type GraphContextResult,
   type GraphSignal,
 } from "../outbound/spec-trace/graph-context.js";
-export { parseIngestPatterns } from "./spec-trace/ingest-patterns.js";
+export {
+  matchesAnyGlob,
+  parseIngestPatterns,
+} from "./spec-trace/ingest-patterns.js";

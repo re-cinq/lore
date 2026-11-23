@@ -332,7 +332,7 @@ lore:line_end a owl:DatatypeProperty ;
 lore:ranges a owl:DatatypeProperty ;
   rdfs:label "ranges" ;
   utopia:role "range" ;
-  rdfs:comment "Line ranges a test executes in a file, as 'a-b,c-d'." ;
+  rdfs:comment "Line ranges a test executes in a file, as '<path>:a-b,c-d', one value per covered file." ;
   rdfs:domain lore:Test ;
   rdfs:range xsd:string .
 

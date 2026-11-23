@@ -5,7 +5,7 @@ import {
   type DgraphClientPort,
 } from "../../outbound/spec-trace/deps.js";
 import { withTxn } from "../../outbound/spec-trace/dgraph-upsert.js";
-import { parseAdrRefs } from "./adr-refs.js";
+import { parseAdrRefs } from "../../domain/spec-trace/adr-refs.js";
 import { plannedLinks, type PlannedLinks } from "./project-spec-file-links.js";
 import {
   readAdrUidsByNumber,

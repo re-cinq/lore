@@ -1,0 +1,191 @@
+// The spec page's document read (`TraceDocument`), derived from what the mirror holds instead of from the graph: the `doc:<path>` text the docs source keeps whole gives the title, the sections, every statement with its kind, testability and links, and the default branch's test report in `pipeline.test_reports` gives the tests that anchor a statement and whether one failed. Nothing here is pushed per statement: the markdown already says it.
+
+import {
+  buildIntroOrdinals,
+  classifyByHeuristic,
+  segmentStatements,
+  type Statement as Segment,
+} from "../../spec-segment.js";
+import { isAcceptanceCriteriaHeading } from "../../spec-trace/acceptance-criteria-heading.js";
+import {
+  basename,
+  coverageOf,
+  stateOf,
+  type TraceDocument,
+  type TraceSection,
+  type TraceStatement,
+} from "../../spec-trace/assemble-trace-document.js";
+import { fileName, statementName } from "../names.js";
+import {
+  adrLinksOf,
+  anchoredTestsOf,
+  codeLinksOf,
+  testLinksOf,
+  type AnchoredTests,
+  type ReportedRun,
+} from "./mirrored-links.js";
+
+export interface MirroredDocument {
+  repo: string;
+  path: string;
+  /** The `doc:<path>` text as pushed: its location header, a blank line, then the file. */
+  text: string;
+  /** The ADR documents the base holds: a statement naming ADR-N is decided_by the one numbered N. */
+  adrPaths: readonly string[];
+  /** The default branch's latest test report, when CI has sent one. */
+  run?: ReportedRun;
+}
+
+interface Derivation {
+  input: MirroredDocument;
+  segments: Segment[];
+  sectionUids: Map<string, string>;
+  anchored: Map<number, AnchoredTests>;
+}
+
+export function mirroredTraceDocument(input: MirroredDocument): TraceDocument {
+  const file = fileOfDocText(input.text);
+  const segments = segmentStatements(file);
+  const statementSegments = segments.filter(
+    (segment) => !isAcceptanceCriteriaHeading(segment.enclosingHeading),
+  );
+  const sections = sectionsOf(input, statementSegments);
+  const derivation: Derivation = {
+    input,
+    segments,
+    sectionUids: new Map(sections.map((s) => [s.heading, s.uid])),
+    anchored: anchoredTestsOf(input.path, input.run),
+  };
+
+  return documentOf(
+    input.path,
+    firstHeading(file),
+    sections,
+    statementsOf(derivation),
+  );
+}
+
+/** The file as it stands: the `doc:` text leads it with `File:`, `Repository:`, `Kind:` and maybe `Status:` and `Amended:` lines, then one blank line. */
+export function fileOfDocText(text: string): string {
+  const blank = text.indexOf("\n\n");
+
+  return /^File: /.test(text) && blank >= 0 ? text.slice(blank + 2) : text;
+}
+
+/** The document's first `# ` heading, which the graph keeps as the spec's title. */
+function firstHeading(file: string): string | null {
+  return /^#\s+(.+?)\s*$/m.exec(file)?.[1] ?? null;
+}
+
+/** One section per distinct heading a statement sits under, in document order, as the graph's projection writes them. */
+function sectionsOf(
+  input: MirroredDocument,
+  statementSegments: Segment[],
+): TraceSection[] {
+  const headings = new Set(
+    statementSegments
+      .map((segment) => segment.enclosingHeading)
+      .filter((heading): heading is string => heading !== null),
+  );
+
+  return [...headings].map((heading, ordinal) => ({
+    uid: `${fileName(input.repo, input.path)}#section-${ordinal}`,
+    heading,
+    ordinal,
+  }));
+}
+
+function statementsOf(derivation: Derivation): TraceStatement[] {
+  const intro = buildIntroOrdinals(derivation.segments);
+  const statements = derivation.segments.map((segment) =>
+    isAcceptanceCriteriaHeading(segment.enclosingHeading)
+      ? criterionOf(derivation, segment)
+      : statementOf(derivation, segment, intro),
+  );
+
+  return statements.sort((left, right) => left.ordinal - right.ordinal);
+}
+
+function statementOf(
+  derivation: Derivation,
+  segment: Segment,
+  intro: Set<number>,
+): TraceStatement {
+  const { input, sectionUids, anchored } = derivation;
+  const testability = classifyByHeuristic(segment, intro).testability;
+  const tests = anchored.get(segment.ordinal);
+  const links = statementLinks(input, segment.text, tests);
+
+  return {
+    ...segmentFields(input, segment),
+    kind: segment.kind,
+    testability,
+    sectionUid: sectionUids.get(segment.enclosingHeading ?? ""),
+    state: stateOf(testability, links),
+    ...(tests === undefined ? {} : { violated: tests.violated }),
+    links,
+  };
+}
+
+/** What a statement and a criterion share: the id its `stmt:` item names it by, its ordinal and its words. */
+function segmentFields(
+  input: MirroredDocument,
+  segment: Segment,
+): Pick<TraceStatement, "uid" | "ordinal" | "text"> {
+  return {
+    uid: statementName(input.repo, input.path, segment.ordinal),
+    ordinal: segment.ordinal,
+    text: segment.text.trim(),
+  };
+}
+
+function statementLinks(
+  input: MirroredDocument,
+  text: string,
+  tests: AnchoredTests | undefined,
+): TraceStatement["links"] {
+  return [
+    ...testLinksOf(input.path, text, tests),
+    ...codeLinksOf(input.path, text),
+    ...adrLinksOf(text, input.adrPaths),
+  ];
+}
+
+/** An acceptance criterion carries its test and code links only, and no kind or testability of its own: the graph keeps it apart from the statements. */
+function criterionOf({ input }: Derivation, segment: Segment): TraceStatement {
+  const links = [
+    ...testLinksOf(input.path, segment.text, undefined),
+    ...codeLinksOf(input.path, segment.text),
+  ];
+
+  const fields = segmentFields(input, segment);
+
+  return {
+    ...fields,
+    uid: `${fields.uid}-ac`,
+    kind: "acceptance-criterion",
+    state: stateOf(undefined, links),
+    links,
+  };
+}
+
+function documentOf(
+  path: string,
+  title: string | null,
+  sections: TraceSection[],
+  statements: TraceStatement[],
+): TraceDocument {
+  return {
+    filePath: path,
+    title: title?.trim() || cardTitle(path, sections),
+    description: statements.at(0)?.text ?? "",
+    sections,
+    statements,
+    coverage: coverageOf(statements),
+  };
+}
+
+/** The first section's heading, else the file's name, for a document with no `# ` title. */
+function cardTitle(path: string, sections: TraceSection[]): string {
+  return sections.at(0)?.heading ?? basename(path);
+}

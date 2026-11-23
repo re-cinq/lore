@@ -23,6 +23,7 @@ import {
   type Statement,
   type StatementItem,
 } from "../statements.js";
+import { rangesByFile, testLinesItems, type LineRange } from "./test-lines.js";
 
 export interface TestReportInput {
   repo: string;
@@ -35,11 +36,6 @@ export interface TestReportInput {
 /** One definition of a source file and the lines it spans. */
 export interface CodeSpan {
   symbol: string;
-  start: number;
-  end: number;
-}
-
-interface LineRange {
   start: number;
   end: number;
 }
@@ -101,7 +97,7 @@ function hashOf(descriptor: TestDescriptor): string {
   );
 }
 
-/** One test's items: its head and attributes in every item, the files it covers packed after them; a test that covers hundreds of files spans `#hash`, `#hash.2`, … instead of overflowing one. */
+/** One test's items: its head and attributes in every item, the files it covers packed after them; a test that covers hundreds of files spans `#hash`, `#hash.2`, … instead of overflowing one. Its lines and covered ranges follow in `#hash.lines`. */
 function testItems(
   input: TestReportInput,
   path: string,
@@ -109,19 +105,28 @@ function testItems(
   resultById: Map<string, TaggedRunResult>,
 ): StatementItem[] {
   const test = testName(input.repo, path, titleOf(group[0]));
-  const results = group.flatMap((descriptor) => {
+  const results = resultsOf(group, resultById);
+  const head = testHead(input, path, group, results);
+  const covered = results.flatMap((result) => result.covered ?? []);
+  const externalId = `test:${path}#${hashOf(group[0])}`;
+
+  return [
+    ...splitToFit(externalId, coverParts(input, test, covered), (part) =>
+      joinFragments(head, part),
+    ),
+    ...testLinesItems({ test, externalId, descriptor: group[0], covered }),
+  ];
+}
+
+function resultsOf(
+  group: TestDescriptor[],
+  resultById: Map<string, TaggedRunResult>,
+): TaggedRunResult[] {
+  return group.flatMap((descriptor) => {
     const result = resultById.get(descriptor.id);
 
     return result ? [result] : [];
   });
-  const head = testHead(input, path, group, results);
-  const covered = results.flatMap((result) => result.covered ?? []);
-
-  return splitToFit(
-    `test:${path}#${hashOf(group[0])}`,
-    coverParts(input, test, covered),
-    (part) => joinFragments(head, part),
-  );
 }
 
 /** The file's head, the first descriptor's attributes, the other descriptors' titles as known_as, and the group's outcome when any member ran. */
@@ -296,29 +301,4 @@ function innermostAt(
     );
 
   return overlapping.filter((definition) => !holdsAnother(definition));
-}
-
-/** Each file's covered ranges sorted by path and line, with overlapping and adjacent ranges merged into one. */
-function rangesByFile(covered: CoveredChunk[]): Map<string, LineRange[]> {
-  const sorted = [...covered].sort(
-    (a, b) => a.file.localeCompare(b.file) || a.startLine - b.startLine,
-  );
-  const byFile = new Map<string, LineRange[]>();
-
-  for (const chunk of sorted) {
-    const ranges = byFile.get(chunk.file) ?? [];
-    const last = ranges.at(-1);
-
-    byFile.set(
-      chunk.file,
-      last && chunk.startLine <= last.end + 1
-        ? [
-            ...ranges.slice(0, -1),
-            { start: last.start, end: Math.max(last.end, chunk.endLine) },
-          ]
-        : [...ranges, { start: chunk.startLine, end: chunk.endLine }],
-    );
-  }
-
-  return byFile;
 }

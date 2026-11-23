@@ -197,7 +197,8 @@ function docTitle(specTitle: string | undefined, cardTitle: string): string {
   return specTitle?.trim() || cardTitle;
 }
 
-function coverageOf(statements: TraceStatement[]): TraceCoverage {
+/** The counts a document's card shows: narrative statements are untestable, the rest are covered when a test links them. */
+export function coverageOf(statements: TraceStatement[]): TraceCoverage {
   const untestable = statements.filter((s) => s.state === "narrative").length;
   const covered = statements.filter((s) => s.state === "tested").length;
   const testable = statements.length - untestable;
@@ -233,7 +234,8 @@ function linksOf(stmt: LinkableRow): TraceLinkRef[] {
   return [...testLinks(stmt.vb), ...codeLinks(stmt.ib), ...adrLinks(stmt.db)];
 }
 
-function stateOf(
+/** Narrative when untestable, else tested when a test links it. */
+export function stateOf(
   testability: string | undefined,
   links: TraceLinkRef[],
 ): StatementState {

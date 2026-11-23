@@ -327,6 +327,18 @@
       "types": "./dist/domain/utopia/test-coverage/test-report-statements.d.ts",
       "default": "./dist/domain/utopia/test-coverage/test-report-statements.js"
     },
+    "./utopia/test-lines.js": {
+      "types": "./dist/domain/utopia/test-coverage/test-lines.d.ts",
+      "default": "./dist/domain/utopia/test-coverage/test-lines.js"
+    },
+    "./utopia/coverage-backfill-summary.js": {
+      "types": "./dist/domain/utopia/test-coverage/coverage-backfill-summary.d.ts",
+      "default": "./dist/domain/utopia/test-coverage/coverage-backfill-summary.js"
+    },
+    "./utopia/mirrored-trace-document.js": {
+      "types": "./dist/domain/utopia/docs/mirrored-trace-document.d.ts",
+      "default": "./dist/domain/utopia/docs/mirrored-trace-document.js"
+    },
     "./utopia/utopia-client.js": {
       "types": "./dist/outbound/utopia/utopia-client.d.ts",
       "default": "./dist/outbound/utopia/utopia-client.js"

@@ -1,0 +1,119 @@
+import { describe, it, expect } from "vitest";
+import type { MirrorOutcome } from "@re-cinq/lore-shared/utopia/push-items.js";
+import {
+  backfillCoverage,
+  type CoverageBackfillDeps,
+  type ReportedRun,
+} from "./backfill-coverage.js";
+
+const TREE = [
+  "src/a.ts",
+  "src/b.ts",
+  "src/held.ts",
+  "src/a.test.ts",
+  "src/held.test.ts",
+];
+
+const RUN: ReportedRun = {
+  commit: "report-sha",
+  tests: [
+    { id: "a1", name: "adds", file: "src/a.test.ts" },
+    { id: "a2", name: "subtracts", file: "src/a.test.ts" },
+    { id: "h1", name: "holds", file: "src/held.test.ts" },
+    { id: "g1", name: "went", file: "src/gone.test.ts" },
+  ],
+  outcomes: { a1: true, a2: false, h1: true, g1: true },
+};
+
+const created = (count: number): MirrorOutcome => ({
+  items: count,
+  created: count,
+  updated: 0,
+  unchanged: 0,
+  failed: [],
+});
+
+function fakeDeps(
+  overrides: Partial<CoverageBackfillDeps> = {},
+  files: Record<string, string> = { "src/a.ts": "a", "src/b.ts": "b" },
+) {
+  const calls: { code: string[]; tests: unknown[] } = { code: [], tests: [] };
+  const deps: CoverageBackfillDeps = {
+    files: {
+      defaultBranch: async () => "main",
+      headSha: async (branch) => `${branch}-head`,
+      tree: async () => TREE,
+      read: async (path) => files[path] ?? null,
+    },
+    mirrored: async (key) => key.includes("held"),
+    mirrorCode: async (file) => {
+      calls.code.push(file.path);
+
+      return created(2);
+    },
+    mirrorTests: async (run) => {
+      calls.tests.push(run);
+
+      return created(run.tests.length);
+    },
+    latestRun: async () => RUN,
+    ...overrides,
+  };
+
+  return { deps, calls };
+}
+
+describe("backfillCoverage", () => {
+  it("mirrors src/a.ts and src/b.ts at main-head and the tests of src/a.test.ts, leaving src/held.ts and src/held.test.ts the ledger holds and src/gone.test.ts the head no longer has", async () => {
+    const { deps, calls } = fakeDeps();
+
+    expect({ summary: await backfillCoverage(deps), code: calls.code }).toEqual(
+      {
+        summary: {
+          commit: "main-head",
+          report_commit: "report-sha",
+          code: { files: 2, skipped: 1, created: 4, updated: 0, unchanged: 0 },
+          tests: { files: 1, skipped: 1, created: 2, updated: 0, unchanged: 0 },
+          failed: [],
+        },
+        code: ["src/a.ts", "src/b.ts"],
+      },
+    );
+  });
+
+  it("pushes each test of src/a.test.ts with its outcome and no covered lines", async () => {
+    const { deps, calls } = fakeDeps();
+
+    await backfillCoverage(deps);
+
+    expect(calls.tests).toEqual([
+      {
+        tests: RUN.tests.slice(0, 2),
+        results: [
+          { id: "a1", passed: true, covered: null },
+          { id: "a2", passed: false, covered: null },
+        ],
+      },
+    ]);
+  });
+
+  it("names src/b.ts, which the head does not hold, under failed while src/a.ts still lands", async () => {
+    const { deps, calls } = fakeDeps({}, { "src/a.ts": "a" });
+    const summary = await backfillCoverage(deps);
+
+    expect({ failed: summary.failed, code: calls.code }).toEqual({
+      failed: ["src/b.ts: not found at main-head"],
+      code: ["src/a.ts"],
+    });
+  });
+
+  it("answers no tests and a null report commit when CI has sent main no report", async () => {
+    const { deps } = fakeDeps({ latestRun: async () => null });
+    const summary = await backfillCoverage(deps);
+
+    expect({ report: summary.report_commit, tests: summary.tests }).toEqual({
+      report: null,
+      tests: { files: 0, skipped: 0, created: 0, updated: 0, unchanged: 0 },
+    });
+  });
+});

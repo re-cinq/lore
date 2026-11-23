@@ -2548,6 +2548,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/{owner}/{repo}/utopia/backfill/coverage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/repos/{owner}/{repo}/utopia/backfill/coverage */
+    post: operations["post_api_repos_owner_repo_utopia_backfill_coverage"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/repos/{owner}/{repo}/utopia/commits": {
     parameters: {
       query?: never;
@@ -6988,6 +7005,25 @@ export interface components {
       unchanged: number;
       failed: string[];
       skipped?: string;
+    };
+    UtopiaCoverageBackfillSummary: {
+      commit: string;
+      report_commit: string | null;
+      code: {
+        files: number;
+        skipped: number;
+        created: number;
+        updated: number;
+        unchanged: number;
+      };
+      tests: {
+        files: number;
+        skipped: number;
+        created: number;
+        updated: number;
+        unchanged: number;
+      };
+      failed: string[];
     };
     UtopiaMemorySummary: {
       memories: {
@@ -12225,6 +12261,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["UtopiaBackfillSummary"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  post_api_repos_owner_repo_utopia_backfill_coverage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The head the source files were read at, the report the tests came from, the files mirrored and left alone per kind with Utopia's created/updated/unchanged item counts, and each file or item that did not land */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UtopiaCoverageBackfillSummary"];
         };
       };
       400: components["responses"]["BadRequest"];

@@ -11,7 +11,7 @@ import {
   replaceEdge,
   withTxn,
 } from "../../outbound/spec-trace/dgraph-upsert.js";
-import { parseAdrRefs } from "./adr-refs.js";
+import { parseAdrRefs } from "../../domain/spec-trace/adr-refs.js";
 import {
   projectDocumentBlocks,
   pruneOrphanBlocksByFile,

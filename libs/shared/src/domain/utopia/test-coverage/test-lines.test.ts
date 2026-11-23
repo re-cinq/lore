@@ -1,0 +1,48 @@
+import { describe, it, expect } from "vitest";
+import { parseRangesValue, rangesCover, rangesValue } from "./test-lines.js";
+
+const VALUES = ["src/runner.ts:40-62,80-81", "src/z.ts:3-5"];
+
+describe("parseRangesValue", () => {
+  it("reads src/runner.ts:40-62,80-81 back as the file and its two ranges", () => {
+    expect(parseRangesValue("src/runner.ts:40-62,80-81")).toEqual({
+      path: "src/runner.ts",
+      ranges: [
+        { start: 40, end: 62 },
+        { start: 80, end: 81 },
+      ],
+    });
+  });
+
+  it("returns null for a value with no file or no range", () => {
+    expect([parseRangesValue("40-62"), parseRangesValue("src/a.ts:")]).toEqual([
+      null,
+      null,
+    ]);
+  });
+
+  it("returns the value rangesValue wrote for a path holding a colon", () => {
+    const ranges = [{ start: 1, end: 2 }];
+
+    expect(parseRangesValue(rangesValue("docs/a:b.ts", ranges))).toEqual({
+      path: "docs/a:b.ts",
+      ranges,
+    });
+  });
+});
+
+describe("rangesCover", () => {
+  it("is true for src/runner.ts line 62 and line 80, the edges of two ranges", () => {
+    expect([
+      rangesCover(VALUES, "src/runner.ts", 62),
+      rangesCover(VALUES, "src/runner.ts", 80),
+    ]).toEqual([true, true]);
+  });
+
+  it("is false for src/runner.ts line 70 between its ranges and for src/x.ts, which no value names", () => {
+    expect([
+      rangesCover(VALUES, "src/runner.ts", 70),
+      rangesCover(VALUES, "src/x.ts", 4),
+    ]).toEqual([false, false]);
+  });
+});

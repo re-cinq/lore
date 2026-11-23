@@ -26,6 +26,7 @@ const SPEC_ADMIN_ROUTES: readonly string[] = [
   "POST /api/repos/{owner}/{repo}/webhook/ensure",
   "POST /api/repos/{owner}/{repo}/utopia/setup",
   "POST /api/repos/{owner}/{repo}/utopia/backfill",
+  "POST /api/repos/{owner}/{repo}/utopia/backfill/coverage",
   "POST /api/repos/{owner}/{repo}/utopia/reset",
   "POST /api/repos/{owner}/{repo}/utopia/commits",
   "POST /api/repos/{owner}/{repo}/utopia/memory",
@@ -446,6 +447,12 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
   "POST /api/repos/{owner}/{repo}/utopia/backfill": {
     defaultLevel: "admin",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/utopia/backfill` }),
+  },
+  "POST /api/repos/{owner}/{repo}/utopia/backfill/coverage": {
+    defaultLevel: "admin",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/utopia/backfill/coverage`,
+    }),
   },
   "POST /api/repos/{owner}/{repo}/utopia/commits": {
     defaultLevel: "admin",

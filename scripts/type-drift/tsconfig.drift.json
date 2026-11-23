@@ -62,6 +62,15 @@
       "@re-cinq/lore-shared/utopia/test-report-statements.js": [
         "../../libs/shared/src/domain/utopia/test-coverage/test-report-statements.ts"
       ],
+      "@re-cinq/lore-shared/utopia/test-lines.js": [
+        "../../libs/shared/src/domain/utopia/test-coverage/test-lines.ts"
+      ],
+      "@re-cinq/lore-shared/utopia/coverage-backfill-summary.js": [
+        "../../libs/shared/src/domain/utopia/test-coverage/coverage-backfill-summary.ts"
+      ],
+      "@re-cinq/lore-shared/utopia/mirrored-trace-document.js": [
+        "../../libs/shared/src/domain/utopia/docs/mirrored-trace-document.ts"
+      ],
       "@re-cinq/lore-shared/utopia/tracker-text.js": [
         "../../libs/shared/src/domain/utopia/github/tracker-text.ts"
       ],

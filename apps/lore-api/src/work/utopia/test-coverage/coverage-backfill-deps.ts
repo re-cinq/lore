@@ -1,0 +1,93 @@
+// The GitHub reads, the ledger, the test report and the mirrors a repo's code and test backfill runs on, wired as an ingest wires them.
+
+import { parseTestDescriptors } from "@re-cinq/lore-shared";
+import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
+import { mirrorCodeFiles } from "@re-cinq/lore-shared/utopia/mirror-code.js";
+import { mirrorTestReport } from "@re-cinq/lore-shared/utopia/mirror-test-report.js";
+import type { MirrorOutcome } from "@re-cinq/lore-shared/utopia/push-items.js";
+import type { LedgeredMirrorDeps } from "@re-cinq/lore-shared/utopia/push-items.js";
+import { PgTestReports } from "@re-cinq/lore-shared/project/test-reports/test-reports-pg.js";
+import type { Pool } from "pg";
+import { projectFor } from "../../../outbound/project-boot.js";
+import {
+  pushedItemsFor,
+  savePushedItems,
+} from "../../../outbound/utopia/pushed-items.js";
+import { kindMirrorDeps, sweepKindSource } from "../kind-source.js";
+import { repoKnowledgeBase } from "../repo-mirror.js";
+import type { CoverageBackfillDeps, ReportedRun } from "./backfill-coverage.js";
+
+/** Null when the repo has no knowledge base and the deployment cannot set one up. */
+export async function coverageBackfillDepsFor(
+  pool: Pool,
+  repo: string,
+): Promise<CoverageBackfillDeps | null> {
+  if (!(await repoKnowledgeBase(pool, repo))) {
+    return null;
+  }
+  const { repo: files } = await projectFor(repo);
+  const reports = new PgTestReports(pool);
+
+  return {
+    files,
+    mirrored: async (key) => (await pushedItemsFor(pool, repo, key)).length > 0,
+    ...coverageMirrors(pool, repo),
+    latestRun: (branch) => latestRunOf(reports, repo, branch),
+  };
+}
+
+/** A source file and a run of tests, each pushed as an ingest pushes them. */
+function coverageMirrors(
+  pool: Pool,
+  repo: string,
+): Pick<CoverageBackfillDeps, "mirrorCode" | "mirrorTests"> {
+  return {
+    mirrorCode: (file) =>
+      withMirror(pool, repo, (deps) =>
+        mirrorCodeFiles(deps, { repo, files: [file] }),
+      ),
+    mirrorTests: (run) =>
+      withMirror(pool, repo, (deps) =>
+        mirrorTestReport(deps, { repo, ...run }),
+      ),
+  };
+}
+
+/** The repo's test-coverage source with the ledger and the sweep an ingest's mirror keeps. */
+async function withMirror(
+  pool: Pool,
+  repo: string,
+  mirror: (deps: LedgeredMirrorDeps) => Promise<MirrorOutcome>,
+): Promise<MirrorOutcome> {
+  const deps = await kindMirrorDeps(pool, repo, "test-coverage");
+
+  enforceTrue(deps, Error, `${repo} has no Utopia test-coverage source`);
+
+  return mirror({
+    ...deps,
+    ledger: {
+      pushedFor: (key) => pushedItemsFor(pool, repo, key),
+      record: (key, ids) => savePushedItems(pool, repo, key, ids),
+    },
+    sweepMissing: () => sweepKindSource(pool, repo, "test-coverage"),
+  });
+}
+
+/** The branch's newest report, completed with the files earlier reports of the branch ran; its descriptors read again, since the row keeps them as CI sent them. */
+async function latestRunOf(
+  reports: PgTestReports,
+  repo: string,
+  branch: string,
+): Promise<ReportedRun | null> {
+  const latest = await reports.latestForBranch(repo, branch);
+  const report =
+    latest && (await reports.forCommitWithHistory(repo, latest.commit));
+
+  return report
+    ? {
+        commit: report.commit,
+        tests: parseTestDescriptors(report.tests),
+        outcomes: report.outcomes,
+      }
+    : null;
+}

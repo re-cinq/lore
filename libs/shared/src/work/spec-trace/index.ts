@@ -1,4 +1,4 @@
-export * from "./adr-refs.js";
+export * from "../../domain/spec-trace/adr-refs.js";
 export * from "./code-chunk-release.js";
 export * from "./coverage-ranges.js";
 export * from "./definition-readers.js";
@@ -19,7 +19,7 @@ export * from "./ingest-graph-registry.js";
 export * from "./ingest-test-report-chunks.js";
 export * from "./ingest-test-report-groups.js";
 export * from "./ingest-test-report.js";
-export * from "./link-target-path.js";
+export * from "../../domain/spec-trace/link-target-path.js";
 export * from "./project-blocks.js";
 export * from "./project-spec-file-context.js";
 export * from "./project-spec-file-links.js";

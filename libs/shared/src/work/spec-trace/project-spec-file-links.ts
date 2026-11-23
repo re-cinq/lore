@@ -14,7 +14,7 @@ import {
   replaceEdge,
   type SpecTraceNodeType,
 } from "../../outbound/spec-trace/dgraph-upsert.js";
-import { repoRelativeLinkTarget } from "./link-target-path.js";
+import { repoRelativeLinkTarget } from "../../domain/spec-trace/link-target-path.js";
 import { fileScopedTestChunkXid } from "./test-chunk-identity.js";
 import { gcOrphanChunks } from "./gc-orphan-chunks.js";
 import { resolveAnchorLine } from "../../domain/spec-trace/resolve-anchor-line.js";

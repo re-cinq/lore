@@ -33,7 +33,7 @@ function pushClient(answer: (pushed: PushItem) => PushAction) {
 }
 
 describe("mirrorTestReport", () => {
-  it("pushes one item per test and counts created and updated", async () => {
+  it("pushes one item and one lines item per test and counts created and updated", async () => {
     const client = pushClient((candidate) =>
       candidate.externalId.startsWith("test:src/a.test.ts")
         ? "created"
@@ -45,11 +45,14 @@ describe("mirrorTestReport", () => {
       outcome,
       ids: client.pushed.map((candidate) => candidate.externalId),
     }).toEqual({
-      outcome: { items: 3, created: 2, updated: 1, unchanged: 0, failed: [] },
+      outcome: { items: 6, created: 4, updated: 2, unchanged: 0, failed: [] },
       ids: [
         "test:src/a.test.ts#l3",
+        "test:src/a.test.ts#l3.lines",
         "test:src/a.test.ts#f73f547f",
+        "test:src/a.test.ts#f73f547f.lines",
         "test:src/b.test.ts#l4",
+        "test:src/b.test.ts#l4.lines",
       ],
     });
   });
@@ -74,13 +77,19 @@ describe("mirrorTestReport", () => {
       ids: client.pushed.map((candidate) => candidate.externalId),
     }).toEqual({
       outcome: {
-        items: 3,
-        created: 2,
+        items: 6,
+        created: 5,
         updated: 0,
         unchanged: 0,
         failed: ["test:src/a.test.ts#l3: utopia answered 422: bad entity"],
       },
-      ids: ["test:src/a.test.ts#f73f547f", "test:src/b.test.ts#l4"],
+      ids: [
+        "test:src/a.test.ts#l3.lines",
+        "test:src/a.test.ts#f73f547f",
+        "test:src/a.test.ts#f73f547f.lines",
+        "test:src/b.test.ts#l4",
+        "test:src/b.test.ts#l4.lines",
+      ],
     });
   });
 });
@@ -159,9 +168,14 @@ describe("mirrorTestReport with a ledger", () => {
     expect(Object.fromEntries(ledger.byPath)).toEqual({
       "test:src/a.test.ts": [
         "test:src/a.test.ts#l3",
+        "test:src/a.test.ts#l3.lines",
         "test:src/a.test.ts#f73f547f",
+        "test:src/a.test.ts#f73f547f.lines",
       ],
-      "test:src/b.test.ts": ["test:src/b.test.ts#l4"],
+      "test:src/b.test.ts": [
+        "test:src/b.test.ts#l4",
+        "test:src/b.test.ts#l4.lines",
+      ],
     });
   });
 

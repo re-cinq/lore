@@ -13,7 +13,7 @@ import {
   upsertByXid,
   deletePredicate,
 } from "../../outbound/spec-trace/dgraph-upsert.js";
-import { adrNumberFromPath } from "./adr-refs.js";
+import { adrNumberFromPath } from "../../domain/spec-trace/adr-refs.js";
 import { firstOf } from "./uid-refs.js";
 
 // ADRs are not embedded, so `embed` in the options is ignored; the shape matches projectSpecFile.

@@ -140,8 +140,14 @@ describe("mirrorReportFor", () => {
       seen,
       pushed: bodies.map((body) => body.external_id),
     }).toEqual({
-      seen: ["POST /api/v1/sources/src-cov/statements Bearer utp_cov"],
-      pushed: ["test:src/a.test.ts#483b3bb1"],
+      seen: [
+        "POST /api/v1/sources/src-cov/statements Bearer utp_cov",
+        "POST /api/v1/sources/src-cov/statements Bearer utp_cov",
+      ],
+      pushed: [
+        "test:src/a.test.ts#483b3bb1",
+        "test:src/a.test.ts#483b3bb1.lines",
+      ],
     });
   });
 
@@ -153,6 +159,7 @@ describe("mirrorReportFor", () => {
     expect({ seen, created: bodies[0] }).toEqual({
       seen: [
         "POST /api/v1/kbs/kb-1/sources Bearer utp_pat_lore",
+        "POST /api/v1/sources/src-new/statements Bearer utp_new",
         "POST /api/v1/sources/src-new/statements Bearer utp_new",
       ],
       created: {
@@ -168,7 +175,7 @@ describe("mirrorReportFor", () => {
 
     await expect(mirrorReportFor("re-cinq/lore", REPORT)).rejects.toThrow(
       new Error(
-        "1 of 1 items failed: test:src/a.test.ts#483b3bb1: duplicate, another document in the knowledge base holds the same content",
+        "2 of 2 items failed: test:src/a.test.ts#483b3bb1: duplicate, another document in the knowledge base holds the same content",
       ),
     );
   });
