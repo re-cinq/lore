@@ -21,7 +21,7 @@ skills/
   acme-review.md             a catalogue skill of your own, or your version of a shipped one
 ```
 
-The template [re-cinq/lore-assembly-lines](https://github.com/re-cinq/lore-assembly-lines) holds a copy of every shipped pipeline and agent in this layout.
+The template [re-cinq/lore-assembly-lines](https://github.com/re-cinq/lore-assembly-lines) holds every shipped pipeline, agent and catalogue skill in this layout, with `skills/<name>.md` for a skill and `agent-skills/` as a reference copy Lore does not read from a pack. Lore generates it: every merge to Lore's main writes it, and each release tags it with the release's version. Nobody edits it by hand, so a pull request there is overwritten. To bring a newer release into your own pack, compare with the tag of your release; do not copy files out of a Lore checkout.
 
 Files at the top of the repository, under `docs/` and under a folder whose name starts with a dot are ignored, so a README or a CI workflow is fine. Inside a line folder, a markdown or YAML file at any other path is refused, so a misspelt `assembly-line.yml` or `agent/` folder shows up instead of quietly doing nothing.
 

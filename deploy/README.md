@@ -94,7 +94,17 @@ install guide name no release.
    that tag if one exists, and creates the release otherwise. Utopia's chart
    comes from the git tag `v<utopia.image.tag>` of re-cinq/utopia, so that tag
    must exist, and the floor chart version in `deploy/install/Chart.yaml` must
-   be published.
+   be published. Its `pack-tag` job also puts the same tag on
+   re-cinq/lore-assembly-lines, the template of client packs
+   (`scripts/ci/publish-pack.sh --tag`); main of that repository does not move.
+
+The template is generated from Lore: `.github/workflows/pack-publish.yml` pushes
+the export (`npm run pack:export -w apps/lore-api`) straight to its main on every
+merge to `main`. Both jobs mint a GitHub App token from the secrets
+`LORE_PACK_PUBLISH_APP_ID` and `LORE_PACK_PUBLISH_APP_PRIVATE_KEY`, an App with
+contents write on that repository only. Set the repository variable
+`LORE_PACK_PUBLISH_HOLD` to `true` to hold both, for an embargoed prompt or hook
+fix; the next merge after unsetting it publishes everything held back.
 
 To check the packaging before tagging, run
 `bash scripts/ci/package-install-chart.sh v0.0.0 /tmp/chart` and then

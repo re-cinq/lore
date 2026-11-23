@@ -1,0 +1,67 @@
+name: Pack publish
+
+# re-cinq/lore-assembly-lines is generated from Lore and never edited by hand.
+# On every merge to main this exports the lines, agents and skills Lore ships
+# (`pack:export`), lints the export the way a pack is linted, and pushes it
+# straight to the shared repository's main (scripts/ci/publish-pack.sh): Lore
+# wins, so a file Lore no longer ships is deleted there. release.yml's `pack-tag`
+# job puts a release's tag on the same repository.
+#
+# Set the repository variable LORE_PACK_PUBLISH_HOLD to `true` to hold the
+# publish, for an embargoed prompt or hook fix; unset it to resume, and the next
+# merge (or a manual run) publishes everything held back.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Queued, never cancelled: each run publishes the head it was started on.
+concurrency:
+  group: pack-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: vars.LORE_MIRROR != 'true' && vars.LORE_PACK_PUBLISH_HOLD != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install deps
+        run: npm ci --ignore-scripts
+
+      - name: Build the libraries the export reads
+        run: npm run build -w @re-cinq/lore-shared && npm run build -w @re-cinq/lore-assembly-lines
+
+      - name: Export the pack
+        run: npm run pack:export -w apps/lore-api -- "$RUNNER_TEMP/pack"
+
+      - name: Lint the export
+        run: npm run pack:lint -w apps/lore-api -- "$RUNNER_TEMP/pack"
+
+      # The write token exists only from here, after every npm install and tool run.
+      - uses: actions/create-github-app-token@67018539274d69449ef7c02e8e71183d1719ab42 # v2.1.4
+        id: token
+        with:
+          app-id: ${{ secrets.LORE_PACK_PUBLISH_APP_ID }}
+          private-key: ${{ secrets.LORE_PACK_PUBLISH_APP_PRIVATE_KEY }}
+          owner: re-cinq
+          repositories: lore-assembly-lines
+
+      - name: Publish to the shared repository
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          LORE_COMMIT_SUBJECT: ${{ github.event.head_commit.message }}
+        run: bash scripts/ci/publish-pack.sh "$RUNNER_TEMP/pack" "$GITHUB_SHA"
