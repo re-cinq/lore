@@ -101,7 +101,8 @@ Exit code: `0` on success, `1` on any fatal error
 | `LORE_API_URL`         | Base URL of lore-api (`--post`): the incremental ingest for the test report, and the only path for `docs`. |
 | `LORE_WEBHOOK_URL`     | Legacy: the chunked fallback's base URL. Its server (Lore's own Floor) was deleted on 2026-10-02.       |
 | `LORE_INGEST_TOKEN`    | Bearer token for the ingest POST (`--post` only, required).                                               |
-| `LORE_TRACE_TIMEOUT_MS`| Per-command timeout for `list` and each `run`, in ms. Default 120000. CI sets 600000 for cold runners.    |
+| `LORE_TRACE_TIMEOUT_MS`| Timeout for each `run`, in ms. Default 120000. CI sets 600000 for cold runners.                           |
+| `LORE_TRACE_LIST_TIMEOUT_MS`| Timeout for `list`, which walks the whole suite, in ms. Default 1800000. A timeout stops the command's whole process group and reports `timed out after …`. |
 | `LORE_DB_HOST`         | If set, the binary **refuses to run** — trust-boundary parity with the TS runner: repo commands execute only in a trusted sandbox (CI/local), never the shared server. |
 
 ## Run

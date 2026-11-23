@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Real shell commands (printf emitting the contract JSON) stand in for a repo's
@@ -301,5 +302,53 @@ func TestBuildReportFallsBackToRunPerFileWhenRunManyFails(t *testing.T) {
 	}
 	if len(report.Results) != 1 || !report.Results[0].Passed {
 		t.Errorf("results = %+v", report.Results)
+	}
+}
+
+// The list walks the whole suite, so it outlives the per-test-file limit.
+func TestBuildReportListsPastThePerTestTimeout(t *testing.T) {
+	t.Setenv("LORE_TRACE_TIMEOUT_MS", "100")
+	listJSON := `[{"id":"slow::1","name":"1","file":"slow_test.go"}]`
+	m := Manifest{
+		List:           "sleep 0.5; printf '%s' '" + listJSON + "'",
+		Run:            `printf '%s' '{"passed":true,"covered":[]}'`,
+		CoverageFormat: "json",
+		Cwd:            ".",
+	}
+
+	report, err := buildReport(context.Background(), m, t.TempDir(), reportMeta{}, everyTest, 2, io.Discard)
+	if err != nil {
+		t.Fatalf("a list slower than the per-test limit failed: %v", err)
+	}
+
+	got := []string{}
+	for _, result := range report.Results {
+		got = append(got, result.ID)
+	}
+	if len(report.Tests) != 1 || strings.Join(got, ",") != "slow::1" {
+		t.Errorf("tests %d, results %v, want 1 test with result [slow::1]", len(report.Tests), got)
+	}
+}
+
+// A child holding stdout open must not stretch the list past its limit, and the
+// error names the timeout rather than a kill signal.
+func TestBuildReportStopsListAtListTimeout(t *testing.T) {
+	t.Setenv("LORE_TRACE_LIST_TIMEOUT_MS", "200")
+	m := Manifest{
+		List:           "(sleep 5; echo []) & wait",
+		Run:            `printf '%s' '{"passed":true,"covered":[]}'`,
+		CoverageFormat: "json",
+		Cwd:            ".",
+	}
+
+	started := time.Now()
+	_, err := buildReport(context.Background(), m, t.TempDir(), reportMeta{}, everyTest, 2, io.Discard)
+	elapsed := time.Since(started)
+
+	if err == nil || !strings.Contains(err.Error(), "list command failed: timed out after 200ms") {
+		t.Errorf("error = %v, want it to contain %q", err, "list command failed: timed out after 200ms")
+	}
+	if elapsed >= 2*time.Second {
+		t.Errorf("returned after %v, want under 2s", elapsed)
 	}
 }

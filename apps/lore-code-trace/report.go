@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -85,7 +87,7 @@ func buildReport(ctx context.Context, m Manifest, cwd string, meta reportMeta, s
 		return TestReport{}, fmt.Errorf("test-command manifest entry has no 'list' command; it runs whole and cannot enumerate tests")
 	}
 
-	listOut, err := runCommand(ctx, m.List, runCwd, timeout)
+	listOut, err := runCommand(ctx, m.List, runCwd, listTimeout())
 	if err != nil {
 		return TestReport{}, fmt.Errorf("list command failed: %w", err)
 	}
@@ -323,16 +325,40 @@ func runCommandWithInput(ctx context.Context, command, cwd string, timeout time.
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
-	if err := cmd.Run(); err != nil {
-		return out.Bytes(), fmt.Errorf("%w: %s", err, strings.TrimSpace(errb.String()))
+	killGroupOnCancel(cmd)
+	err := cmd.Run()
+	if err == nil {
+		return out.Bytes(), nil
 	}
-	return out.Bytes(), nil
+	if errors.Is(cctx.Err(), context.DeadlineExceeded) {
+		return out.Bytes(), fmt.Errorf("timed out after %s", timeout)
+	}
+	return out.Bytes(), fmt.Errorf("%w: %s", err, strings.TrimSpace(errb.String()))
 }
 
-// traceTimeout honours LORE_TRACE_TIMEOUT_MS (default 120s), matching the TS runner.
+// killGroupOnCancel kills the whole process group, not just sh: a child that
+// inherited stdout used to keep Wait blocked past the deadline. WaitDelay
+// bounds the pipe wait for any straggler that escaped the group.
+func killGroupOnCancel(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = time.Second
+}
+
+// traceTimeout bounds one test file's run: LORE_TRACE_TIMEOUT_MS, 120s by default, matching the TS runner.
 func traceTimeout() time.Duration {
-	if ms, err := strconv.Atoi(os.Getenv("LORE_TRACE_TIMEOUT_MS")); err == nil && ms > 0 {
+	return durationFromEnv("LORE_TRACE_TIMEOUT_MS", 120*time.Second)
+}
+
+// listTimeout bounds the list on its own: it walks the whole suite, a run only one file.
+func listTimeout() time.Duration {
+	return durationFromEnv("LORE_TRACE_LIST_TIMEOUT_MS", 30*time.Minute)
+}
+
+// durationFromEnv reads a positive count of milliseconds, else the fallback.
+func durationFromEnv(name string, fallback time.Duration) time.Duration {
+	if ms, err := strconv.Atoi(os.Getenv(name)); err == nil && ms > 0 {
 		return time.Duration(ms) * time.Millisecond
 	}
-	return 120 * time.Second
+	return fallback
 }
