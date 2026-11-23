@@ -239,16 +239,4 @@ describe("the briefs", () => {
       ].join("\n"),
     );
   });
-
-  it("says a statement drifted from the code when the projection flagged it and no test fails", async () => {
-    const drifted = statement({ ordinal: 2, drifted: true });
-    const found = await findDrift(
-      sources([doc("specs/cart/spec.md", [drifted])]),
-      3,
-    );
-
-    expect(driftBrief(found)).toContain(
-      "  - Why: the projection flagged this statement as drifted from the code",
-    );
-  });
 });

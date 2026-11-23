@@ -2,11 +2,7 @@ import { formatTraceQuery } from "./query-trace-document.js";
 
 export { formatTraceQuery };
 
-import type {
-  TraceDocument,
-  CoveringTest,
-  FailureHit,
-} from "@re-cinq/lore-shared";
+import type { TraceDocument, CoveringTest } from "@re-cinq/lore-shared";
 import type { ProxyResult } from "../../outbound/proxy.js";
 
 export interface QueryTraceArgs {
@@ -19,8 +15,6 @@ export interface QueryTraceArgs {
   depth?: number;
   /** Path of the COVERED source file — asks which tests exercise it, not which statements describe it. */
   tests_covering?: string;
-  /** Path of a source file — asks what has already failed on it, and what fixed it. */
-  failures_touching?: string;
   /** "10-20,30-40": narrows `tests_covering` to spans of that file. */
   ranges?: string;
   /** Reads that branch's overlay instead of main. */
@@ -46,16 +40,12 @@ export async function runQueryTrace(
   return routeQuery(repo, args, deps);
 }
 
-/** One branch per question the tool can be asked: what has failed here, what covers here, who calls this, or what does this spec claim. */
+/** One branch per question the tool can be asked: what covers here, who calls this, or what does this spec claim. */
 function routeQuery(
   repo: string,
   args: QueryTraceArgs,
   deps: QueryTraceDeps,
 ): Promise<string> {
-  if (args.failures_touching) {
-    return failuresTouchingQuery(repo, args, deps);
-  }
-
   if (args.tests_covering) {
     return testsCoveringQuery(repo, args, deps);
   }
@@ -218,59 +208,3 @@ function coveringLine(test: CoveringTest): string {
 
   return `- ${test.testFile} — ${validates}${overlay}`;
 }
-
-/** What has already failed on this file — the question `fix-ci` asks before starting cold. */
-async function failuresTouchingQuery(
-  repo: string,
-  args: QueryTraceArgs,
-  deps: QueryTraceDeps,
-): Promise<string> {
-  const path = args.failures_touching ?? "";
-  const result = await deps.proxyGet(
-    `/api/repos/${repo}/trace/failures-touching?path=${encodeURIComponent(path)}`,
-  );
-
-  if (!result.ok) {
-    return formatProxyFailure(result);
-  }
-  const { failures } = JSON.parse(result.body) as { failures: FailureHit[] };
-
-  return formatFailures(failures, path);
-}
-
-// A clean file is an ANSWER — "nothing has failed here" is what tells the caller its breakage is new — so it gets a sentence, never an empty string.
-function formatFailures(hits: FailureHit[], path: string): string {
-  if (hits.length === 0) {
-    return `No recorded failures on ${path}.`;
-  }
-
-  return [
-    `Failures recorded on ${path} (${hits.length}), newest first:`,
-    ...hits.map(failureLine),
-  ].join("\n");
-}
-
-/** One failure condensed to a recognizable line: what failed, on which attempt, and whether anything ever ended it. */
-function failureLine(hit: FailureHit): string {
-  const status = hit.resolvedByCommit
-    ? `fixed by ${hit.resolvedByCommit}`
-    : "still open";
-
-  return `- [${hit.failureClass}] ${hit.nodeId} #${hit.iteration} at ${hit.commit} — ${detailPreview(hit.failureDetail)} — ${status}`;
-}
-
-/** The detail's first line, capped — recognition needs the opening message; the rest is in the run's pod logs. */
-function detailPreview(detail: string): string {
-  const [opening = ""] = detail.split("\n");
-  const line = opening.trim();
-
-  if (!line) {
-    return "(no detail)";
-  }
-
-  return line.length > DETAIL_PREVIEW_MAX
-    ? `${line.slice(0, DETAIL_PREVIEW_MAX)}…`
-    : line;
-}
-
-const DETAIL_PREVIEW_MAX = 120;

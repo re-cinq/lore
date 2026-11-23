@@ -71,19 +71,6 @@ const validKindPayloads = [
       },
     ],
   },
-  {
-    failures: [
-      {
-        stationRunId: "sr-1",
-        nodeId: "validate",
-        iteration: 1,
-        failureClass: "lint",
-        failureDetail: "err",
-        commit: "abc",
-        occurredAt: "2026-01-01T00:00:00Z",
-      },
-    ],
-  },
   { callers: [{ filePath: "src/a.ts", symbol: "fn", startLine: 5 }] },
 ];
 

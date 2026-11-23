@@ -7,7 +7,6 @@ import type {
   SpecGraph,
   SpecRing,
   CoveringTest,
-  FailureHit,
   CodeCaller,
   GraphContextBlock,
 } from "./trace-port.js";
@@ -58,10 +57,6 @@ export class NoGraphTrace implements TracePort {
 
   async statementsAt(): Promise<LinkedStatement[]> {
     throw this.refusal();
-  }
-
-  async failuresTouching(): Promise<FailureHit[]> {
-    return [];
   }
 
   async callers(): Promise<CodeCaller[]> {

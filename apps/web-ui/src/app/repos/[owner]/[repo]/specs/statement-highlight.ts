@@ -3,11 +3,11 @@
 import type { Root, Text, Element, ElementContent, RootContent } from "hast";
 import type { StatementState } from "./SpecDetails";
 
-/** Per-statement facets (ordinal, state, drifted) bundled to avoid positional args at call sites. */
+/** Per-statement facets (ordinal, state, violated) bundled to avoid positional args at call sites. */
 interface MarkMeta {
   ordinal: number;
   state: StatementState;
-  drifted?: boolean;
+  violated?: boolean;
 }
 
 /** The statements to highlight, longest matcher first (so a longer statement claims its text before a shorter one that is a prefix of it), plus the set already claimed in this pass. */
@@ -18,7 +18,7 @@ interface HighlightState {
     matcher: string;
     plain: string;
     state: StatementState;
-    drifted?: boolean;
+    violated?: boolean;
   }[];
   used: Set<number>;
 }
@@ -28,7 +28,7 @@ export interface HighlightStatement {
   ordinal: number;
   text: string;
   state: StatementState;
-  drifted?: boolean;
+  violated?: boolean;
 }
 
 export function buildHighlighter(statements: HighlightStatement[]) {
@@ -55,7 +55,7 @@ function matcherState(statements: HighlightStatement[]): HighlightState {
     matcher: matcherText(s.text) || s.text,
     plain: plainText(s.text),
     state: s.state,
-    drifted: s.drifted,
+    violated: s.violated,
   }));
 
   return {
@@ -141,7 +141,7 @@ function overrideIfTestLinked(
   node: Element,
 ): MarkMeta {
   if (s.state !== "tested" && elementHasTestLink(node)) {
-    return { ordinal: s.ordinal, state: "tested", drifted: s.drifted };
+    return { ordinal: s.ordinal, state: "tested", violated: s.violated };
   }
 
   return s;
@@ -277,11 +277,11 @@ function markProps(meta: MarkMeta) {
     className: [
       "stmt",
       `stmt-${meta.state}`,
-      ...(meta.drifted ? ["stmt-drifted"] : []),
+      ...(meta.violated ? ["stmt-violated"] : []),
     ],
     dataOrdinal: String(meta.ordinal),
     dataState: meta.state,
-    ...(meta.drifted ? { dataDrifted: "true" } : {}),
+    ...(meta.violated ? { dataViolated: "true" } : {}),
   };
 }
 

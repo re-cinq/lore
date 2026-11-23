@@ -16,7 +16,7 @@ function doc(overrides: Partial<TraceDocument> = {}): TraceDocument {
 }
 
 describe("formatTraceQuery", () => {
-  it("with no selector, lists coverage then violated, drifted, untested statements in that order", () => {
+  it("with no selector, lists coverage then violated, untested statements in that order", () => {
     const out = formatTraceQuery(
       doc({
         title: "Auth",
@@ -36,14 +36,6 @@ describe("formatTraceQuery", () => {
             links: [],
           },
           {
-            uid: "0x3",
-            ordinal: 3,
-            text: "is drifted",
-            state: "tested",
-            drifted: true,
-            links: [],
-          },
-          {
             uid: "0x4",
             ordinal: 4,
             text: "is violated",
@@ -58,9 +50,7 @@ describe("formatTraceQuery", () => {
 
     expect(out).toContain("Auth");
     expect(out).toContain("2/3");
-    const order = ["is violated", "is drifted", "is untested"].map((t) =>
-      out.indexOf(t),
-    );
+    const order = ["is violated", "is untested"].map((t) => out.indexOf(t));
 
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order.every((i) => i >= 0)).toBe(true);
@@ -145,7 +135,7 @@ describe("formatTraceQuery", () => {
     expect(formatTraceQuery(doc({ statements: [] }))).toMatch(/no graph data/i);
   });
 
-  it("with no selector and no violated, drifted, or untested statements, says so", () => {
+  it("with no selector and no violated or untested statements, says so", () => {
     const out = formatTraceQuery(
       doc({
         statements: [
@@ -161,7 +151,7 @@ describe("formatTraceQuery", () => {
       }),
     );
 
-    expect(out).toContain("No violated, drifted, or untested statements.");
+    expect(out).toContain("No violated or untested statements.");
   });
 
   it("with a selector matching nothing, returns a no-match message", () => {
@@ -375,89 +365,6 @@ describe("runQueryTrace tests_covering", () => {
         detectRepo: () => null,
       },
     );
-
-    expect(out).toBe(
-      "Lore API unreachable for lore-query-trace: connect ECONNREFUSED.",
-    );
-  });
-});
-
-describe("runQueryTrace failures_touching", () => {
-  const failing = (failures: unknown[]): ProxyResult => ({
-    ok: true,
-    body: JSON.stringify({ failures }),
-  });
-
-  const hit = {
-    stationRunId: "sr-1",
-    nodeId: "validate",
-    iteration: 1,
-    failureClass: "lint",
-    failureDetail: "src/a.ts:12 no-unused-vars\n  at Linter.verify",
-    commit: "a1b2c3d",
-    occurredAt: "2026-09-09T10:00:00.000Z",
-    resolvedByCommit: "e4f5a6b",
-  };
-
-  const ask = (proxyGet: (p: string) => Promise<ProxyResult>) =>
-    runQueryTrace(
-      { repo: "o/r", failures_touching: "src/a.ts" },
-      { proxyGet, detectRepo: () => null },
-    );
-
-  it("lists each failure with its node, attempt, commit and the sha that fixed it", async () => {
-    const out = await ask(async () => failing([hit]));
-
-    expect(out).toBe(
-      [
-        "Failures recorded on src/a.ts (1), newest first:",
-        "- [lint] validate #1 at a1b2c3d — src/a.ts:12 no-unused-vars — fixed by e4f5a6b",
-      ].join("\n"),
-    );
-  });
-
-  it("marks a failure with no resolving commit as still open", async () => {
-    const out = await ask(async () =>
-      failing([{ ...hit, resolvedByCommit: undefined }]),
-    );
-
-    expect(out).toContain("— still open");
-  });
-
-  it("renders a no-recorded-failures sentence for an empty list", async () => {
-    const out = await ask(async () => failing([]));
-
-    expect(out).toBe("No recorded failures on src/a.ts.");
-  });
-
-  it("truncates a detail longer than 120 characters to one capped line", async () => {
-    const out = await ask(async () =>
-      failing([{ ...hit, failureDetail: "x".repeat(200) }]),
-    );
-
-    expect(out).toContain(`${"x".repeat(120)}…`);
-  });
-
-  it("proxies a GET to the repo's failures-touching route with the path url-encoded", async () => {
-    let requested = "";
-
-    await ask(async (p) => {
-      requested = p;
-
-      return failing([]);
-    });
-
-    expect(requested).toBe(
-      "/api/repos/o/r/trace/failures-touching?path=src%2Fa.ts",
-    );
-  });
-
-  it("reports the proxy failure rather than throwing when the api is unreachable for failures_touching", async () => {
-    const out = await ask(async () => ({
-      ok: false,
-      reason: "unreachable",
-      detail: "connect ECONNREFUSED",
-    }));
 
     expect(out).toBe(
       "Lore API unreachable for lore-query-trace: connect ECONNREFUSED.",

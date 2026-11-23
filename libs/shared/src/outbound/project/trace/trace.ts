@@ -11,7 +11,6 @@ import type {
   SpecRing,
   CoveringTest,
   CoverageTarget,
-  FailureHit,
   CallDirection,
   CodeCaller,
   GraphContextBlock,
@@ -75,11 +74,6 @@ export class TraceView {
   /** The spec statements that reach a span of one file on main: validated by a test there, implemented by code there, or covered by a test that runs it. */
   statementsAt(span: LineSpan): Promise<LinkedStatement[]> {
     return this.port.statementsAt(this.fullName, span);
-  }
-
-  /** Failures recorded against a source file, newest first. */
-  failuresTouching(path: string): Promise<FailureHit[]> {
-    return this.port.failuresTouching(this.fullName, path);
   }
 
   /** One hop of the call graph from `symbol`: its callers, or with `callees` the definitions it calls. */

@@ -286,13 +286,6 @@ describe("the delivering recipes", () => {
       optional: dod.includes("or the repository's equivalent suffix"),
     }).toEqual({ required: true, optional: false });
   });
-
-  it("has fix-ci ask what failed on a path before it reads any file", () => {
-    const fix = promptOf("loop-fix-ci");
-
-    expect(fix).toContain("failures_touching");
-    expect(fix).toContain("still open");
-  });
 });
 
 describe("the fix-ci recipe and a named failed step", () => {

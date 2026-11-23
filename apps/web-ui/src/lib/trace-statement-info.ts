@@ -9,7 +9,6 @@ export interface GraphStatement {
   testability?: string;
   state: TraceStatementState;
   links: TraceLinkRef[];
-  drifted?: boolean;
   violated?: boolean;
 }
 
@@ -29,7 +28,7 @@ function statementInfo(statement: GraphStatement): StatementInfo {
     text: statement.text,
     kind: statement.kind ?? "",
     state: statement.state,
-    drifted: Boolean(statement.drifted || statement.violated),
+    violated: Boolean(statement.violated),
     category: statement.testability ?? null,
     testLinks: testLinks.map((link) => ({
       label: link.label,

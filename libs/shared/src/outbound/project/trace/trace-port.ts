@@ -12,7 +12,6 @@ import type {
   LinkedStatement,
   LineSpan,
 } from "../../spec-trace/statements-at.js";
-import type { FailureHit } from "../../spec-trace/failure-reads.js";
 import type {
   CallDirection,
   CodeCaller,
@@ -27,7 +26,6 @@ export type {
   SpecRing,
   CoveringTest,
   CoverageTarget,
-  FailureHit,
   CallDirection,
   CodeCaller,
   GraphContextBlock,
@@ -59,8 +57,6 @@ export interface TracePort {
     target: CoverageTarget,
     branch?: string,
   ): Promise<CoveringTest[]>;
-  /** Failures recorded against a source file, newest first, each with the sha that ended it when one did. */
-  failuresTouching(repo: string, path: string): Promise<FailureHit[]>;
   /** One hop of the call graph: the definitions that call `symbol`, or that it calls. */
   callers(
     repo: string,

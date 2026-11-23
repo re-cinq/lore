@@ -37,7 +37,6 @@ const TRACE_KINDS = new Set([
   "graph",
   "ring",
   "tests-covering",
-  "failures-touching",
   "callers",
 ]);
 
@@ -78,9 +77,6 @@ const PATH_KINDS: Record<
   ring: (trace, filePath) => trace.ring(filePath),
   source: async (trace, filePath) => ({ source: await trace.source(filePath) }),
   "tests-covering": testsCoveringResult,
-  "failures-touching": async (trace, filePath) => ({
-    failures: await trace.failuresTouching(filePath),
-  }),
   graph: (trace, filePath) => trace.graph(filePath),
 };
 

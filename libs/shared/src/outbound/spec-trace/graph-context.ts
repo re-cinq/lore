@@ -1,9 +1,9 @@
-/** graph-context-assembly — pure, deterministic projection of coupled spec Statements into a ranked (violated > drifted > untested > normal), deduplicated, budget-capped context block; the I/O wrapper runs the DQL, this projects its result. */
+/** graph-context-assembly — pure, deterministic projection of coupled spec Statements into a ranked (violated > untested > normal), deduplicated, budget-capped context block; the I/O wrapper runs the DQL, this projects its result. */
 
 import type { DgraphClientPort } from "./deps.js";
 import { withTxn } from "./dgraph-upsert.js";
 
-export type GraphSignal = "violated" | "drifted" | "untested" | "normal";
+export type GraphSignal = "violated" | "untested" | "normal";
 
 export interface GraphContextStatement {
   xid: string;
@@ -28,7 +28,6 @@ interface StmtRow {
   "Statement.xid"?: string;
   "Statement.text"?: string;
   "Statement.testability"?: string;
-  "Statement.drifted"?: boolean;
   "Statement.violated"?: boolean;
   spec?: { "Spec.file_path"?: string; "Spec.title"?: string };
   section?: { "Section.heading"?: string };
@@ -46,9 +45,8 @@ export interface GraphContextResult {
 
 const SIGNAL_RANK: Record<GraphSignal, number> = {
   violated: 0,
-  drifted: 1,
-  untested: 2,
-  normal: 3,
+  untested: 1,
+  normal: 2,
 };
 
 /** Default budget cap on ranked statements — a token-budget proxy for the assembled block. */
@@ -66,7 +64,7 @@ const GRAPH_CONTEXT_DQL = `query gc($repo: string) {
     Spec.title
     stmts: ~Statement.spec @filter(has(Statement.validated_by) OR has(Statement.implemented_by) OR has(Statement.decided_by)) {
       uid
-      Statement.xid Statement.text Statement.testability Statement.drifted Statement.violated
+      Statement.xid Statement.text Statement.testability Statement.violated
       section: Statement.section { Section.heading }
       vb: Statement.validated_by { TestChunk.file_path TestChunk.test_name TestChunk.start_line }
       db: Statement.decided_by { ADR.file_path }
@@ -167,15 +165,12 @@ function specFieldsOf(row: StmtRow): { specPath: string; specTitle: string } {
   };
 }
 
-/** The highest-priority condition a statement meets: violated > drifted > untested > normal. */
+/** The highest-priority condition a statement meets: violated > untested > normal. */
 function signalOf(row: StmtRow): GraphSignal {
   if (row["Statement.violated"]) {
     return "violated";
   }
 
-  if (row["Statement.drifted"]) {
-    return "drifted";
-  }
   const tests = row.vb ?? [];
 
   if (row["Statement.testability"] !== "untestable" && tests.length === 0) {

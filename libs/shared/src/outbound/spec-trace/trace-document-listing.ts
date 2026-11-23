@@ -33,7 +33,7 @@ const TRACE_DOC_DQL = `query traceDoc($xid: string) {
     sections: Spec.sections { uid Section.heading Section.ordinal Section.level }
     stmts: ~Statement.spec {
       uid
-      Statement.ordinal Statement.text Statement.kind Statement.testability Statement.drifted Statement.violated
+      Statement.ordinal Statement.text Statement.kind Statement.testability Statement.violated
       sec: Statement.section { uid }
       vb: Statement.validated_by { uid TestChunk.file_path TestChunk.test_name TestChunk.start_line }
       ib: Statement.implemented_by { uid CodeChunk.file_path CodeChunk.symbol_name CodeChunk.start_line }

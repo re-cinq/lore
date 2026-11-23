@@ -137,7 +137,7 @@ describe("decideGraphDrift", () => {
 
   it("is clean when every statement is satisfied (the healthz case)", () => {
     const doc = traceDoc([
-      stmt({ ordinal: 1, violated: false, drifted: false }),
+      stmt({ ordinal: 1, violated: false }),
       stmt({ uid: "0x2", ordinal: 2, violated: false }),
     ]);
 
@@ -168,13 +168,6 @@ describe("decideGraphDrift", () => {
       reason: "violated",
       section: "Behavior",
     });
-  });
-
-  it("flags a drifted statement", () => {
-    const d = decideGraphDrift(traceDoc([stmt({ drifted: true })]));
-
-    expect(d.drifted).toBe(true);
-    expect(d.statements[0]?.reason).toBe("drifted");
   });
 });
 

@@ -57,11 +57,6 @@ describe("TraceView.testsCovering", () => {
 describe("TraceView graph reads", () => {
   const recorded: unknown[][] = [];
   const port = {
-    failuresTouching: async (...args: unknown[]) => {
-      recorded.push(["failuresTouching", ...args]);
-
-      return [];
-    },
     callers: async (...args: unknown[]) => {
       recorded.push(["callers", ...args]);
 
@@ -79,16 +74,14 @@ describe("TraceView graph reads", () => {
     },
   } as unknown as TracePort;
 
-  it("forwards o/r with src/a.ts, advance with callees, nextTransition with callers, and limit 3 to the port", async () => {
+  it("forwards o/r, advance with callees, nextTransition with callers, and limit 3 to the port", async () => {
     const view = new TraceView("o/r", port);
 
-    await view.failuresTouching("src/a.ts");
     await view.callers("advance", "callees");
     await view.callers("nextTransition");
     await view.graphContext({ limit: 3 });
 
     expect(recorded).toEqual([
-      ["failuresTouching", "o/r", "src/a.ts"],
       ["callers", "o/r", "advance", "callees"],
       ["callers", "o/r", "nextTransition", "callers"],
       ["graphContext", "o/r", { limit: 3 }],

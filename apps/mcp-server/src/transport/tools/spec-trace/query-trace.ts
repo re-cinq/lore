@@ -20,12 +20,6 @@ const QUERY_TRACE_INPUT = {
     .describe(
       "Source file path whose covering tests you want, e.g. 'src/auth/token.ts'. Answers 'which tests exercise this code', the mirror of the spec read.",
     ),
-  failures_touching: z
-    .string()
-    .optional()
-    .describe(
-      "Source file path whose past failures you want, e.g. 'src/auth/token.ts'. Answers 'what has already broken here, and what fixed it' — ask before diagnosing a red run cold.",
-    ),
   ranges: z
     .string()
     .optional()
@@ -64,12 +58,25 @@ const QUERY_TRACE_INPUT = {
     ),
 };
 
+/** What a call naming the retired `failures_touching` gets back, so a prompt that still asks for it reads why and goes on. */
+export const FAILURES_TOUCHING_RETIRED =
+  "lore-query-trace no longer answers `failures_touching`: Lore keeps no failure history, so there is nothing to look up. Continue from the current CI output: read the failing job's log and the files it names.";
+
 export function registerQueryTraceTool(server: McpServer, mode: ServerMode) {
-  server.tool(
+  server.registerTool(
     "lore-query-trace",
-    `READ side of spec-traceability: returns per-statement coverage for a spec — which tests validate each statement and which are drifted or violated. Read-only; executes and builds nothing. The graph is (re)projected by CI — specs/adrs on push, tests via lore-tests.yml — not by an MCP tool. Instead: to enumerate or run tests locally use lore_list_tests / lore_run_test.`,
-    { ...QUERY_TRACE_INPUT, repo: repoParam(mode) },
-    async (args) => withRepo(args, mode, queryTrace),
+    {
+      description: `READ side of spec-traceability: returns per-statement coverage for a spec — which tests validate each statement and which are violated. Read-only; executes and builds nothing. The graph is (re)projected by CI — specs/adrs on push, tests via lore-tests.yml — not by an MCP tool. Instead: to enumerate or run tests locally use lore_list_tests / lore_run_test.`,
+      // Loose, so an argument the schema does not name, such as the retired `failures_touching`, reaches the handler instead of being dropped.
+      inputSchema: z.looseObject({
+        ...QUERY_TRACE_INPUT,
+        repo: repoParam(mode),
+      }),
+    },
+    async (args) =>
+      "failures_touching" in args
+        ? textResult(FAILURES_TOUCHING_RETIRED)
+        : withRepo(args, mode, queryTrace),
   );
 }
 
@@ -87,10 +94,10 @@ function traceGet(args: QueryTraceArgs & { repo: string }) {
   return isLiveRead(args) ? proxyGetApi : cachedTraceGet(args.repo);
 }
 
-// A spec read is stable between CI reprojections; an overlay and a failure list both change under the caller mid-run, so those reads go uncached.
+// A spec read is stable between CI reprojections; an overlay changes under the caller mid-run, so that read goes uncached.
 
 function isLiveRead(args: QueryTraceArgs): boolean {
-  return Boolean(args.tests_covering || args.failures_touching);
+  return Boolean(args.tests_covering);
 }
 
 /** Cached for 10 minutes and keyed on the PATH alone, deliberately: the graph is reprojected by CI on push, so within a working session the same spec gives the same answer. */

@@ -22,7 +22,7 @@ sections:
     max_tokens: 3000
 
   # Spec statements + tests coupled to this repo's code, ranked by collision
-  # signal (violated > drifted > untested). Deterministic; empty when the
+  # signal (violated > untested). Deterministic; empty when the
   # spec-traceability graph (LORE_DGRAPH_HTTP) is not wired.
   - header: "Coupled Spec & Tests"
     source: coupling

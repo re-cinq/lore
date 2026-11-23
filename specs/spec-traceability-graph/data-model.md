@@ -246,7 +246,7 @@ The schema declares `Spec.blocks` as a uid list predicate and adds it to the Spe
 
 The schema declares `CodeChunk.references` and `CodeChunk.imports` as reversible uid list predicates (`[uid] @reverse @count`). ([validated by declares CodeChunk.references and CodeChunk.imports as uid list predicates for the call graph @fe892028](libs/shared/src/outbound/setup-spec-trace-schema.test.ts#L199))
 
-`lore-query-trace` routes a `callers_of` query to a callers endpoint rather than the trace/document endpoint. ([validated by routes a callers_of query to a callers endpoint rather than the document endpoint @b18c8f2c](libs/server-core/src/work/spec-trace/query-trace.test.ts#L286))
+`lore-query-trace` routes a `callers_of` query to a callers endpoint rather than the trace/document endpoint. ([validated by routes a callers_of query to a callers endpoint rather than the document endpoint @b18c8f2c](libs/server-core/src/work/spec-trace/query-trace.test.ts#L276))
 
 Statements reached via `~CodeChunk.references` are annotated `indirect` and rendered at `notice` annotation level rather than `warning` in the PR diff comment. ([validated by renders indirect statements as notice-level rather than warning so they appear in a quieter PR section @10291c0d](libs/shared/src/work/spec-trace/trace-impact.test.ts#L185), [validated by surfaces a caller statement as indirect when only the callee chunk is changed (one-hop reference expansion) @6295506d](libs/shared/src/work/spec-trace/trace-impact.test.ts#L534))
 

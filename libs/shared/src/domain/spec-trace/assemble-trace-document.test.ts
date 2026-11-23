@@ -132,7 +132,6 @@ describe("assembleTraceDocument", () => {
               "Statement.ordinal": 1,
               "Statement.text": "Token rotates hourly",
               "Statement.testability": "testable",
-              "Statement.drifted": true,
               "Statement.violated": true,
               sec: { uid: "0xs1" },
               vb: [
@@ -170,7 +169,6 @@ describe("assembleTraceDocument", () => {
     ]);
     expect(doc.statements[0]).toMatchObject({
       sectionUid: "0xs1",
-      drifted: true,
       violated: true,
       links: [
         {

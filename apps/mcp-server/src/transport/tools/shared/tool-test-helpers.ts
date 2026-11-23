@@ -23,18 +23,34 @@ export function checkedToolHandlers(
   return registeredTools(
     register,
     mode,
-    (handler, schema) => async (args) => handler(z.object(schema).parse(args)),
+    (handler, schema) => async (args) =>
+      handler(objectSchemaOf(schema).parse(args)),
   );
+}
+
+type ToolSchema = z.ZodRawShape | z.ZodObject;
+type Wrap = (handler: ToolHandler, schema: ToolSchema) => ToolHandler;
+
+function objectSchemaOf(schema: ToolSchema): z.ZodObject {
+  return schema instanceof z.ZodObject ? schema : z.object(schema);
 }
 
 /** Every tool `register` adds, each handler passed through `wrap` with the schema it was registered with. */
 function registeredTools(
   register: Register,
   mode: ServerMode,
-  wrap: (handler: ToolHandler, schema: z.ZodRawShape) => ToolHandler,
+  wrap: Wrap,
 ): Record<string, ToolHandler> {
   const handlers: Record<string, ToolHandler> = {};
-  const fakeServer = {
+
+  register(fakeServerOf(handlers, wrap) as never, mode);
+
+  return handlers;
+}
+
+/** Takes both ways a tool registers: `tool(name, description, shape, handler)` and `registerTool(name, { inputSchema }, handler)`. */
+function fakeServerOf(handlers: Record<string, ToolHandler>, wrap: Wrap) {
+  return {
     tool(
       toolName: string,
       _desc: string,
@@ -43,9 +59,12 @@ function registeredTools(
     ) {
       handlers[toolName] = wrap(handler, schema);
     },
+    registerTool(
+      toolName: string,
+      config: { inputSchema: ToolSchema },
+      handler: ToolHandler,
+    ) {
+      handlers[toolName] = wrap(handler, config.inputSchema);
+    },
   };
-
-  register(fakeServer as never, mode);
-
-  return handlers;
 }

@@ -35,7 +35,6 @@ export interface TraceStatement {
   state: TraceStatementState;
   sectionUid?: string;
   links: TraceLinkRef[];
-  drifted?: boolean;
   violated?: boolean;
 }
 
@@ -64,6 +63,6 @@ export interface StatementInfo {
   category: string | null;
   /** Parsed test links from the trailing parenthetical; empty for non-tested states. */
   testLinks: TestLinkRef[];
-  /** Graph-sourced — the statement's graph node is violated/drifted. */
-  drifted?: boolean;
+  /** Graph-sourced — a test that validates the statement failed on the last run. */
+  violated?: boolean;
 }

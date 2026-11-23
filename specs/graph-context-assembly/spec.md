@@ -22,13 +22,12 @@ honored."* Two failure modes follow:
 - **Constraint loss.** The ADR that decided a boundary is scattered far
   from the code it governs, so an agent re-litigates a settled decision.
 - **No signal ordering.** A spec statement whose contract is *broken*
-  (`violated`) or whose link points at moved code (`drifted`) is the
-  single highest-value thing to hand an agent about to touch coupled
+  (`violated`) is the single highest-value thing to hand an agent about to touch coupled
   code — but it is not *similar* to the query, so similarity search
   never ranks it first.
 
 The traceability graph already holds the missing structure: each
-`Statement` carries its testability, its `violated`/`drifted` flags, the
+`Statement` carries its testability, its `violated` flag, the
 tests that `validated_by` it, and the ADR that `decided_by` it. The
 context assembler should project that structure into a ranked,
 deduplicated, budget-capped block — **deterministically, zero-LLM**.
@@ -47,38 +46,37 @@ The projection and its wrapper live in
 ## Acceptance Criteria
 
 A statement's signal is the highest-priority condition it meets, in the
-order `violated` > `drifted` > `untested` > `normal`.
-([validated by ranks statements violated > drifted > untested > normal and dedups by xid @859954b2](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L5))
+order `violated` > `untested` > `normal`.
+([validated by ranks statements violated > untested > normal and dedups by xid @495afebe](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L5))
 
 Statements are ranked by signal descending, so a `violated` statement
-precedes a `drifted` one and both precede an `untested` or `normal`
-statement.
-([validated by ranks statements violated > drifted > untested > normal and dedups by xid @859954b2](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L5))
+precedes an `untested` or `normal` statement.
+([validated by ranks statements violated > untested > normal and dedups by xid @495afebe](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L5))
 
 A `Statement` reachable through more than one seed appears once in the
 block, deduplicated by its `Statement.xid`.
-([validated by ranks statements violated > drifted > untested > normal and dedups by xid @859954b2](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L5))
+([validated by ranks statements violated > untested > normal and dedups by xid @495afebe](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L5))
 
 A testable statement carrying no `validated_by` test link has signal
 `untested`; an `untestable` statement is `normal` regardless of its
 links.
-([validated by classifies an untestable statement as normal regardless of links @f2ec84a4](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L95))
+([validated by classifies an untestable statement as normal regardless of links @f2ec84a4](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L76))
 
 The block exposes the distinct ADR file paths across all ranked
 statements as `adrRefs`, in first-appearance order after ranking.
-([validated by `collects per-statement links and distinct block-level adrRefs and testSelectors` @211c713a](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L114))
+([validated by `collects per-statement links and distinct block-level adrRefs and testSelectors` @211c713a](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L95))
 
 The block exposes the distinct test file paths across all ranked
 statements as `testSelectors`.
-([validated by `collects per-statement links and distinct block-level adrRefs and testSelectors` @211c713a](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L114))
+([validated by `collects per-statement links and distinct block-level adrRefs and testSelectors` @211c713a](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L95))
 
 When the ranked statements exceed the budget limit, the block keeps the
 highest-signal `limit` statements and reports `truncated: true`.
-([validated by keeps the highest-signal limit statements and reports truncated when over budget @f7a3978b](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L167))
+([validated by keeps the highest-signal limit statements and reports truncated when over budget @f7a3978b](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L148))
 
 An empty query result projects to an empty block with no statements, no
 refs, and `truncated: false`.
-([validated by `projects an empty result to an empty block` @450f0ea2](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L200))
+([validated by `projects an empty result to an empty block` @450f0ea2](libs/shared/src/outbound/spec-trace/graph-context.test.ts#L181))
 
 ### Wiring into `lore_assemble_context`
 

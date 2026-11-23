@@ -26,7 +26,6 @@ export interface TraceStatement {
   testability?: string;
   sectionUid?: string;
   state: StatementState;
-  drifted?: boolean;
   violated?: boolean;
   links: TraceLinkRef[];
 }
@@ -79,7 +78,6 @@ interface SpecRow {
     "Statement.text"?: string;
     "Statement.kind"?: string;
     "Statement.testability"?: string;
-    "Statement.drifted"?: boolean;
     "Statement.violated"?: boolean;
     sec?: { uid: string };
     vb?: ValidatedByRow[];
@@ -224,7 +222,6 @@ function traceStatementOf(
     testability: st["Statement.testability"],
     sectionUid: st.sec?.uid,
     state: stateOf(st["Statement.testability"], links),
-    drifted: st["Statement.drifted"],
     violated: st["Statement.violated"],
     links,
   };

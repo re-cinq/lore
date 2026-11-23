@@ -1,4 +1,4 @@
-// Finds the statements of a repository's specs that have drifted (a test bound to one fails, or the projection flagged it) and hands them on as the drift brief. No model call: the traceability graph is the judge.
+// Finds the statements of a repository's specs that have drifted (a test bound to one fails) and hands them on as the drift brief. No model call: the traceability graph is the judge.
 import {
   defineStation,
   type Handle,

@@ -15,7 +15,6 @@ interface GraphStatement {
     line?: number;
     detail?: string;
   }>;
-  drifted?: boolean;
   violated?: boolean;
 }
 
@@ -72,14 +71,14 @@ describe("toStatementInfo", () => {
     ]);
   });
 
-  it("sets drifted true when the statement is violated even if drifted is unset", () => {
+  it("sets violated true when the graph statement is violated", () => {
     const statements: GraphStatement[] = [
       { ordinal: 1, text: "x", state: "tested", links: [], violated: true },
     ];
 
     const result: StatementInfo[] = toStatementInfo(statements);
 
-    expect(result[0].drifted).toBe(true);
+    expect(result[0].violated).toBe(true);
   });
 
   it("reads hash a3f9c1d2 from a hashed label and null from a plain one", () => {

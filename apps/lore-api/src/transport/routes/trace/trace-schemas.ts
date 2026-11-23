@@ -24,7 +24,6 @@ const TraceStatementSchema = z.object({
   state: z.enum(["tested", "untested", "narrative"]),
   sectionUid: z.string().optional(),
   links: z.array(TraceLinkRefSchema),
-  drifted: z.boolean().optional(),
   violated: z.boolean().optional(),
 });
 
@@ -140,20 +139,6 @@ export const TraceReadSchema = z.union([
         statement: z.string().optional(),
         origin: z.enum(["main", "overlay"]),
         ranges: z.array(z.tuple([z.number(), z.number()])),
-      }),
-    ),
-  }),
-  z.object({
-    failures: z.array(
-      z.object({
-        stationRunId: z.string(),
-        nodeId: z.string(),
-        iteration: z.number(),
-        failureClass: z.string(),
-        failureDetail: z.string(),
-        commit: z.string(),
-        occurredAt: z.string(),
-        resolvedByCommit: z.string().optional(),
       }),
     ),
   }),

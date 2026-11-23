@@ -27835,9 +27835,6 @@
                         "additionalProperties": false
                       }
                     },
-                    "drifted": {
-                      "type": "boolean"
-                    },
                     "violated": {
                       "type": "boolean"
                     }
@@ -28057,55 +28054,6 @@
               }
             },
             "required": ["tests"],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "failures": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "stationRunId": {
-                      "type": "string"
-                    },
-                    "nodeId": {
-                      "type": "string"
-                    },
-                    "iteration": {
-                      "type": "number"
-                    },
-                    "failureClass": {
-                      "type": "string"
-                    },
-                    "failureDetail": {
-                      "type": "string"
-                    },
-                    "commit": {
-                      "type": "string"
-                    },
-                    "occurredAt": {
-                      "type": "string"
-                    },
-                    "resolvedByCommit": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "stationRunId",
-                    "nodeId",
-                    "iteration",
-                    "failureClass",
-                    "failureDetail",
-                    "commit",
-                    "occurredAt"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": ["failures"],
             "additionalProperties": false
           },
           {

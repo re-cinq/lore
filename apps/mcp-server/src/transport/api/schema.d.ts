@@ -6868,7 +6868,6 @@ export interface components {
               line?: number;
               detail?: string;
             }[];
-            drifted?: boolean;
             violated?: boolean;
           }[];
           coverage: {
@@ -6937,18 +6936,6 @@ export interface components {
             /** @enum {string} */
             origin: "main" | "overlay";
             ranges: [number, number][];
-          }[];
-        }
-      | {
-          failures: {
-            stationRunId: string;
-            nodeId: string;
-            iteration: number;
-            failureClass: string;
-            failureDetail: string;
-            commit: string;
-            occurredAt: string;
-            resolvedByCommit?: string;
           }[];
         }
       | {

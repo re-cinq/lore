@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { assembleGraphContext, fetchGraphContext } from "./graph-context.js";
 
 describe("assembleGraphContext", () => {
-  it("ranks statements violated > drifted > untested > normal and dedups by xid", () => {
+  it("ranks statements violated > untested > normal and dedups by xid", () => {
     const block = assembleGraphContext({
       q: [
         {
@@ -31,24 +31,6 @@ describe("assembleGraphContext", () => {
             "Spec.file_path": "specs/auth/spec.md",
             "Spec.title": "Auth",
           },
-        },
-        {
-          uid: "0xd",
-          "Statement.xid": "r|s|2",
-          "Statement.text": "drifted",
-          "Statement.testability": "testable",
-          "Statement.drifted": true,
-          spec: {
-            "Spec.file_path": "specs/auth/spec.md",
-            "Spec.title": "Auth",
-          },
-          vb: [
-            {
-              "TestChunk.file_path": "drift.test.ts",
-              "TestChunk.test_name": "d",
-              "TestChunk.start_line": 9,
-            },
-          ],
         },
         {
           uid: "0xv",
@@ -86,7 +68,6 @@ describe("assembleGraphContext", () => {
       block.statements.map((s) => ({ xid: s.xid, signal: s.signal })),
     ).toEqual([
       { xid: "r|s|1", signal: "violated" },
-      { xid: "r|s|2", signal: "drifted" },
       { xid: "r|s|3", signal: "untested" },
       { xid: "r|s|4", signal: "normal" },
     ]);

@@ -45,10 +45,6 @@ export {
 } from "./spec-trace/project-code-file.js";
 export { codeDefinitionsOf } from "./spec-trace/code-definitions.js";
 export {
-  failuresTouching,
-  type FailureHit,
-} from "../outbound/spec-trace/failure-reads.js";
-export {
   mainScope,
   overlayScope,
   overlayBranchOf,

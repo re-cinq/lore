@@ -43,10 +43,10 @@ function summary(doc: TraceDocument): string {
 
 // Worst first: sorted by SIGNAL then ordinal, so a violated statement outranks a merely untested one wherever it sits in the document.
 function attentionSection(doc: TraceDocument): string[] {
-  const flagged = doc.statements.filter((s) => signalRank(s) < 3);
+  const flagged = doc.statements.filter((s) => signalRank(s) < 2);
 
   if (flagged.length === 0) {
-    return ["", "No violated, drifted, or untested statements."];
+    return ["", "No violated or untested statements."];
   }
   const worstFirst = [...flagged].sort(
     (a, b) => signalRank(a) - signalRank(b) || a.ordinal - b.ordinal,
@@ -60,15 +60,7 @@ function attentionSection(doc: TraceDocument): string[] {
 }
 
 function attentionTag(statement: TraceStatement): string {
-  if (statement.violated) {
-    return "violated";
-  }
-
-  if (statement.drifted) {
-    return "drifted";
-  }
-
-  return "untested";
+  return statement.violated ? "violated" : "untested";
 }
 
 /** Signal priority for the summary — the collisions worth surfacing first. */
@@ -77,15 +69,11 @@ function signalRank(s: TraceStatement): number {
     return 0;
   }
 
-  if (s.drifted) {
+  if (s.state === "untested") {
     return 1;
   }
 
-  if (s.state === "untested") {
-    return 2;
-  }
-
-  return 3;
+  return 2;
 }
 
 /** A statement matches when the selector equals its ordinal, else case-insensitive substring of its text. */
@@ -117,12 +105,9 @@ function detail(statement: TraceStatement): string {
   ].join("\n");
 }
 
-// Flags are ADDITIVE to the state, never replacing it — a covered statement that has since drifted is still covered, and hiding that would misreport the coverage figure.
+// Flags are ADDITIVE to the state, never replacing it — a covered statement whose test now fails is still covered, and hiding that would misreport the coverage figure.
 function statementHeader(statement: TraceStatement): string {
-  const flags = [
-    statement.violated && "⚠ violated",
-    statement.drifted && "⚠ drifted",
-  ].filter(Boolean);
+  const flags = [statement.violated && "⚠ violated"].filter(Boolean);
 
   return `#${statement.ordinal} (${statement.state}${flags.length ? `, ${flags.join(", ")}` : ""})`;
 }

@@ -18,11 +18,11 @@ export function StatementPopover({
 }: StatementViewProps) {
   return (
     <>
-      {statement.drifted && (
-        <div className={styles.popoverDrift}>
-          <strong>Drifted</strong>
+      {statement.violated && (
+        <div className={styles.popoverViolated}>
+          <strong>Violated</strong>
           <div className={styles.popoverHint}>
-            The implementation changed since the validating test last passed.
+            A test that validates this statement failed on the last run.
           </div>
         </div>
       )}

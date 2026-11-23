@@ -75,7 +75,7 @@ describe("SpecDetails v3 (markdown-driven)", () => {
     expect(links[1].textContent).toEqual("t2");
   });
 
-  it("marks a drifted statement with data-drifted true on its mark", () => {
+  it("marks a violated statement with data-violated true on its mark", () => {
     const md =
       "## Acceptance Criteria\n\n- Claims a pending task. ([t](src/x.test.ts#L1))\n";
     const statements = [
@@ -85,15 +85,17 @@ describe("SpecDetails v3 (markdown-driven)", () => {
         kind: "list-item",
         state: "tested",
         testLinks: [{ label: "t", path: "src/x.test.ts", line: 1, hash: null }],
-        drifted: true,
+        violated: true,
       }),
     ];
     const { container } = renderSpec(md, statements);
 
-    expect(container.querySelector('mark[data-drifted="true"]')).not.toBeNull();
+    expect(
+      container.querySelector('mark[data-violated="true"]'),
+    ).not.toBeNull();
   });
 
-  it("adds the stmt-drifted class to a drifted statement mark", () => {
+  it("adds the stmt-violated class to a violated statement mark", () => {
     const md =
       "## Acceptance Criteria\n\n- Claims a pending task. ([t](src/x.test.ts#L1))\n";
     const statements = [
@@ -103,13 +105,13 @@ describe("SpecDetails v3 (markdown-driven)", () => {
         kind: "list-item",
         state: "tested",
         testLinks: [{ label: "t", path: "src/x.test.ts", line: 1, hash: null }],
-        drifted: true,
+        violated: true,
       }),
     ];
     const { container } = renderSpec(md, statements);
-    const mark = container.querySelector('mark[data-drifted="true"]');
+    const mark = container.querySelector('mark[data-violated="true"]');
 
-    expect(mark?.className).toContain("stmt-drifted");
+    expect(mark?.className).toContain("stmt-violated");
   });
 
   it("wraps an unlinked testable statement with stmt-untested (red)", () => {
@@ -264,7 +266,7 @@ describe("SpecDetails v3 (markdown-driven)", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
-  it("surfaces a drift notice in the popover for a drifted statement", () => {
+  it("surfaces a violated notice in the popover for a violated statement", () => {
     const md =
       "## Acceptance Criteria\n\n- Claims a pending task. ([t](src/x.test.ts#L1))\n";
     const statements = [
@@ -274,13 +276,13 @@ describe("SpecDetails v3 (markdown-driven)", () => {
         kind: "list-item",
         state: "tested",
         testLinks: [{ label: "t", path: "src/x.test.ts", line: 1, hash: null }],
-        drifted: true,
+        violated: true,
       }),
     ];
     const { container } = renderSpec(md, statements);
 
     fireEvent.mouseOver(container.querySelector('mark[data-ordinal="0"]')!);
-    expect(screen.getByRole("tooltip").textContent).toMatch(/drift/i);
+    expect(screen.getByRole("tooltip").textContent).toMatch(/violated/i);
   });
 
   it("does NOT render the legacy tests[] list, the legacy TestLink prop, or list-only/legacy badges", () => {

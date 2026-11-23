@@ -27,10 +27,6 @@ import {
   type LineSpan,
 } from "../../spec-trace/statements-at.js";
 import {
-  failuresTouching,
-  type FailureHit,
-} from "../../spec-trace/failure-reads.js";
-import {
   callersOf,
   type CallDirection,
   type CodeCaller,
@@ -87,10 +83,6 @@ export class DgraphTrace implements TracePort {
 
   statementsAt(repo: string, span: LineSpan): Promise<LinkedStatement[]> {
     return statementsAt(this.dgraph, repo, span);
-  }
-
-  failuresTouching(repo: string, path: string): Promise<FailureHit[]> {
-    return failuresTouching(this.dgraph, repo, path);
   }
 
   callers(

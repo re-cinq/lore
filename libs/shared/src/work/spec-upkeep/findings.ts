@@ -1,4 +1,4 @@
-// What a repository's specs need, read from the traceability graph with no model call: statements a failing test or the projection says have drifted, and testable statements no test validates. Each is rendered as the brief the upkeep agent works from.
+// What a repository's specs need, read from the traceability graph with no model call: statements a failing test says have drifted, and testable statements no test validates. Each is rendered as the brief the upkeep agent works from.
 import { enforceTrue } from "../../lib/enforce.js";
 import type { TraceDocument } from "../../domain/spec-trace/assemble-trace-document.js";
 import {
@@ -100,7 +100,6 @@ function untestedOf(doc: TraceDocument): UnlinkedStatement[] {
 
 const WHY: Record<DriftedStatement["reason"], string> = {
   violated: "a test bound to this statement fails",
-  drifted: "the projection flagged this statement as drifted from the code",
 };
 
 export function driftBrief(drifted: readonly DriftedSpec[]): string {

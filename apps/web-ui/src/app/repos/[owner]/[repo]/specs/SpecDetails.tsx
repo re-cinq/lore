@@ -245,6 +245,6 @@ function highlightInput(statements: StatementInfo[]) {
     ordinal: statement.ordinal,
     text: statement.text,
     state: statement.state,
-    drifted: statement.drifted,
+    violated: statement.violated,
   }));
 }

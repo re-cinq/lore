@@ -12,10 +12,9 @@ import { mkItem, extractKeyTerms } from "./context-assembly-items.js";
 /** The one trace read the coupling source needs, so any trace port (or a literal answering it) can serve it. */
 export type GraphContextSource = Pick<TracePort, "graphContext">;
 
-// Coupled-statement signal → relevance score, so violations/drift sort to the top.
+// Coupled-statement signal → relevance score, so violations sort to the top.
 const COUPLING_SIGNAL_SCORE: Record<string, number> = {
   violated: 1.0,
-  drifted: 0.66,
   untested: 0.33,
   normal: 0.1,
 };

@@ -57,7 +57,7 @@ export interface DriftedStatement {
   text: string;
   ordinal: number;
   section?: string;
-  reason: "violated" | "drifted";
+  reason: "violated";
   links: { kind: string; label: string; path?: string; line?: number }[];
 }
 
@@ -68,10 +68,10 @@ export interface GraphDriftDecision {
   statements: DriftedStatement[];
 }
 
-// A statement drifts when a binding test fails (`violated`) or the projection flagged it (`drifted`); deterministic, no LLM. Link-rot is owned by the validate pass, not here.
+// A statement drifts when a binding test fails (`violated`); deterministic, no LLM. Link-rot is owned by the validate pass, not here.
 export function decideGraphDrift(doc: TraceDocument): GraphDriftDecision {
   const headingByUid = new Map(doc.sections.map((s) => [s.uid, s.heading]));
-  const drifted = doc.statements.filter((s) => s.violated || s.drifted);
+  const drifted = doc.statements.filter((s) => s.violated);
   const statements = drifted.map((s) => toDriftedStatement(s, headingByUid));
 
   return {
@@ -92,7 +92,7 @@ function toDriftedStatement(
     section: statement.sectionUid
       ? headingByUid.get(statement.sectionUid)
       : undefined,
-    reason: statement.violated ? "violated" : "drifted",
+    reason: "violated",
     links: statement.links.map((l) => ({
       kind: l.kind,
       label: l.label,
