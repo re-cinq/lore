@@ -368,7 +368,7 @@ lore-api has no route that merges a pull request at a person's request today; th
 - **SC-022**: A change a person asks lore-api to make on GitHub appears on GitHub as made by that person, and a person GitHub would refuse is refused.
 - **SC-023**: With lore-api running as two replicas, a session ended on one closes that session's live connections on the other.
 - **SC-031**: An install whose App lacks the permission Members (read), or that lacks any setting or Secret key the new mode needs (the App's client id or secret, the token encryption key, the App webhook's signing secret, the OAuth App's pair kept for a rollback), fails the upgrade before lore-api is stopped, and goes on serving with every session intact.
-- **SC-032**: A person who signs in or mints a token at the moment they are found removed ends with no session and no token.
+- **SC-032**: A person who signs in or mints a token at the moment they are found removed ends with no session and no token ([validated by leaves a person with no active session when sign-in finishes concurrently with or after the person is found removed @fa5d0aba](apps/lore-api/src/integration-tests/removal-race-sc032.acceptance.test.ts#L77), [validated by leaves a person with no active session and no active minted token when POST /api/tokens runs at the moment the person is found removed @56d4e671](apps/lore-api/src/integration-tests/removal-race-sc032.acceptance.test.ts#L137), [validated by blocks concurrent sign-in and token mint on the person's PostgreSQL advisory lock until removal commits, then rejects both with 401 and writes no active row @45f79be8](apps/lore-api/src/integration-tests/removal-race-sc032.acceptance.test.ts#L192)).
 
 ## Assumptions
 

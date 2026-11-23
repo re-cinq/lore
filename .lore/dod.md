@@ -1,33 +1,26 @@
 # Definition of Done
 
-> A person who cannot read a repository gets none of its rows from a route that takes the repository in a query or whose answer spans repositories.
+> A person who signs in or mints a token at the moment they are found removed ends with no session and no token.
 
-**Strategy: `direct`** — Every query-parameter and `SPANS_REPOS` route already runs behind `registerRepoGuard` (`apps/lore-api/src/transport/http/repo-guard.ts`), which exposes `readableReposOf(request)`, so acceptance tests in `apps/lore-api/src/integration-tests/repo-read-scoping.acceptance.test.ts` call the real routes directly against Postgres and Dgraph and fail today wherever a handler omits `readableReposOf(request)`. The red bar is CI's to show because this pod has no PostgreSQL or Dgraph server (`localhost:5432` ECONNREFUSED); CI job `integration` in `.github/workflows/test-integration.yml` runs `npx vitest run --config vitest.integration.config.ts` against migrated PostgreSQL and Dgraph.
+**Strategy: `direct`** — `buildServer`, `/api/auth/callback`, `/api/auth/redeem`, `/api/tokens`, `revokePersonAccess`, and `makerStillMember` already expose the full HTTP sign-in, token-minting, and PostgreSQL advisory-lock (`pg_advisory_xact_lock`) seams against PostgreSQL and `globalThis.fetch`.
+
+The red/green bar is CI's to show because PostgreSQL is not running in this pod; the CI job that runs these tests is `Integration Tests / integration` (`.github/workflows/test-integration.yml`, step `Run integration tests`).
 
 ## Done when these pass
 
-- [ ] **returns a person with no read access to B none of B's rows from every repository-in-query route** — verifies 403 when `?repo=B` is named on any query route, and verifies zero rows of B (while preserving A's rows) when `repo` is omitted on `/api/chunks`, `/api/chunks/by-path`, `/api/search-context`, `/api/memory-search`, `/api/graph`, `/api/agent-activity`, `/api/assembly-runs`, `/api/assembly-lines`, `/api/context`, `/api/repo-status`, and `/api/floor-runs`
-  `apps/lore-api/src/integration-tests/repo-read-scoping.acceptance.test.ts`
-
-- [ ] **returns a person with no read access to B none of B's rows from every route whose answer spans repositories** — verifies zero rows, counts, or spend attributed to B (while preserving A's) across `/api/repos`, `/api/inbox`, `/api/tasks`, `/api/task-stats`, `/api/analytics`, `/api/analytics-overview`, `/api/analytics/spend-window`, `/api/episodes`, `/api/memories`, `/api/graph-browse`, `/api/trace/specs`, and `/api/trace/adrs`
-  `apps/lore-api/src/integration-tests/repo-read-scoping.acceptance.test.ts`
+- [ ] **leaves a person with no active session when sign-in finishes concurrently with or after the person is found removed** — proves concurrent and late `/api/auth/redeem` calls racing with `makerStillMember` finding the person removed leave zero unrevoked sessions for that person while keeping bystander org members intact
+  `apps/lore-api/src/integration-tests/removal-race-sc032.acceptance.test.ts`
+- [ ] **leaves a person with no active session and no active minted token when POST /api/tokens runs at the moment the person is found removed** — proves concurrent `POST /api/tokens` from a fresh session racing with removal and direct `POST /api/tokens` from a stale session both leave zero active sessions and zero active minted tokens for the removed person
+  `apps/lore-api/src/integration-tests/removal-race-sc032.acceptance.test.ts`
+- [ ] **blocks concurrent sign-in and token mint on the person's PostgreSQL advisory lock until removal commits, then rejects both with 401 and writes no active row** — proves `/api/auth/redeem` and `POST /api/tokens` serialize on `pg_advisory_xact_lock($1::bigint)` against real PostgreSQL, reject with 401 once removal commits, and leave zero active rows
+  `apps/lore-api/src/integration-tests/removal-race-sc032.acceptance.test.ts`
 
 ## Facets
 
-- [x] Filter `GET /api/chunks/by-path` (`chunks-browse.ts`) by `readableReposOf(request)` when `repo` is omitted (preserving `GET /api/chunk-types` per FR-265)
-- [x] Filter `GET /api/graph` (`graph.ts` / `queryLiveGraph`) by `readableReposOf(request)` when `repo` is omitted
-- [x] Filter `GET /api/agent-activity` (`task-views.ts`) task and memory CTEs by `readableReposOf(request)` when `repo` is omitted
-- [x] Filter `GET /api/assembly-runs` and `/api/assembly-lines` (`assembly-lines.ts`, including `?task_id=`) by `readableReposOf(request)`
-- [x] Fix `/api/chunks` 500 "multiple ORDER BY clauses not allowed" for a single-schema union (`chunk-union.ts`)
-- [x] Filter `GET /api/context` (`context.ts` / `templateAssembly`) by `readableReposOf(request)` when `repo` is omitted
-- [x] Filter `GET /api/floor-runs` (`floor-runs.ts`) returned `runs` by `readableReposOf(request)`
-- [x] Filter `GET /api/tasks` (`list-tasks.ts`) and `GET /api/task-stats` (`task-views.ts`) by `readableReposOf(request)`
-- [x] Filter `GET /api/analytics` (`analytics.ts`), `GET /api/analytics-overview` (`spend.ts`), and `GET /api/analytics/spend-window` (`spend-window.ts`) by `readableReposOf(request)`
-- [x] Filter `GET /api/episodes`, `GET /api/graph-browse` (`memory-browse.ts`), and `GET /api/memories` (`memory-search-routes.ts`) by `readableReposOf(request)`
-- [x] Filter `GET /api/trace/specs` (`trace-specs.ts`) and `GET /api/trace/adrs` (`trace-adrs.ts`) by `readableReposOf(request)`
+- [ ] Run `apps/lore-api/src/integration-tests/removal-race-sc032.acceptance.test.ts` against CI's PostgreSQL in `Integration Tests / integration` and fix any real-DB, lock-ordering, or caller integration failure it surfaces
+- [ ] Verify the `SC-032` links in `specs/github-decides-repo-access/spec.md` resolve and pass `pr-checks` + `test-integration`
 
 ## Out of scope
 
-- `GET /api/chunk-types` without `repo` (FR-265 explicitly specifies it returns content types of every repository)
-- Path/payload/record routes (`{ from: "path" | "payload" | "record" }`) covered by `repo-guard.acceptance.test.ts` and `route-levels.acceptance.test.ts`
-- `POST /api/floor-runs/stream-token` and `POST /api/assembly-runs/{id}/cancel` (no repository rows returned)
+- Revocation via the `github_app_authorization` webhook event (`FR-391`, `FR-435`, tracked separately)
+- Other success criteria from #79 (`SC-003`, `SC-004`, `SC-005`, `SC-006`, `SC-007`, `SC-011`, `SC-021`, `SC-022`, `SC-023`, `SC-026`, `SC-031`)
