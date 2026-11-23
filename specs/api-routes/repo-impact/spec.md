@@ -27,7 +27,7 @@ diff's changed ranges and returns the `ImpactReport` plus pre-shaped Checks-API
 - **Method + path**: `POST /api/repos/:owner/:repo/impact`
   (regex `^/api/repos/[^/]+/[^/]+/impact(\?|$)`).
   Implemented by the [route registration](../../../apps/lore-api/src/app/build-server.ts)
-  dispatching to the [`handleImpactRoute` handler @c26f2be2](../../../apps/lore-api/src/transport/routes/impact/impact.ts#L55).
+  dispatching to the [`handleImpactRoute` handler @c26f2be2](../../../apps/lore-api/src/transport/routes/impact/impact.ts#L71).
 - **Auth scope**: `write`. Matched by `SCOPE_OVERRIDES`
   (`/api/repos/[^/]+/[^/]+/impact(\?|$|/)` → `write`). The write scope reflects
   the privileged ingest surface, **not** test execution — a graph read is not
@@ -77,7 +77,9 @@ so the client can decide per file whether its diff is comparable. Scope `read`.
 Returns `200 { graphCommit, graphCommitAt, source }`, with
 `{ graphCommit: null, source: "none" }` both for a repo that has never been
 stamped and for a Dgraph outage — a missing baseline degrades the check, it does
-not fail it. Implemented by [`impactBaseRoute@a254c7db`](../../../apps/lore-api/src/transport/routes/impact/impact-base.ts#L21).
+not fail it. *(amended 2026-11-23)* With no Dgraph configured the baseline is the
+`test-report` pointer in `pipeline.ingest_state`, the commit of the last
+default-branch test report ingested, with `source: "ingest-state"`. Implemented by [`impactBaseRoute@28d1faaf`](../../../apps/lore-api/src/transport/routes/impact/impact-base.ts#L25).
 
 ## Behavior
 
@@ -148,11 +150,13 @@ With Dgraph unconfigured, the route fails soft to `200` with
 
 A request with an unknown token is rejected with 401. ([validated by `returns 401 when the token is unknown` @dd6a040c](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L46))
 
+With no Dgraph configured, `GET …/impact/base` answers the `test-report` pointer of `pipeline.ingest_state` and the time it moved, and a failed read of it answers `{ graphCommit: null, source: "none" }`. ([validated by answers the test-report pointer of o/r and when it moved as the baseline when Dgraph is not configured @0257f617](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L50), [validated by reads the test-report kind of o/r from pipeline.ingest_state @0bfe7716](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L62), [validated by returns a null baseline rather than an error when reading pipeline.ingest_state fails @bf3afe08](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L74))
+
 An unparseable request body is rejected with a native 400 (ADR-034 hapi payload parse). ([validated by `impact-route.test.ts@d41c84e1`](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L70))
 
 The body accepts a `docs[]` array carrying the head text of changed spec/ADR files, forwarded to `computeImpact` as `ImpactOptions.docs` for the statement-identity coupling. Like `files`, it is validated as `unknown` and degrades to `[]` rather than 400ing, so a client sending a shape this server does not understand still gets an advisory answer. ([validated by `impact-route.test.ts@47357f42`](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L56))
 
-`GET …/impact/base` serves the graph baseline and answers `{ graphCommit: null, source: "none" }` rather than erroring when Dgraph is unconfigured, so a missing baseline degrades the check instead of failing it; a request without a token is rejected. ([validated by `impact-base-route@95d36b64`](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L30), [validated by `impact-base-route.test.ts@dd6a040c`](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L37))
+`GET …/impact/base` serves the graph baseline and answers `{ graphCommit: null, source: "none" }` rather than erroring when Dgraph is unconfigured and no test report has been ingested, so a missing baseline degrades the check instead of failing it; a request without a token is rejected. ([validated by `impact-base-route@95d36b64`](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L43), [validated by `impact-base-route.test.ts@dd6a040c`](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L101), [validated by returns a null baseline rather than an error when Dgraph is not configured and no database is available @16f00e2c](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L88))
 
 A client that does not declare `protocol: 2` has its findings suppressed and is told why, because a diff taken against the base-branch tip carries every commit merged to the base since the branch point. ([validated by `trace-impact@fc1866a3`](libs/shared/src/work/spec-trace/trace-impact.test.ts#L818), [validated by `trace-impact@7aafc60c`](libs/shared/src/work/spec-trace/trace-impact.test.ts#L831))
 

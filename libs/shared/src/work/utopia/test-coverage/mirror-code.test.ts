@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { mirrorCodeFiles, tombstoneCodeFiles } from "./mirror-code.js";
+import {
+  mirrorCodeFiles,
+  sourceDefinitionsOf,
+  tombstoneCodeFiles,
+} from "./mirror-code.js";
 import { MAX_CODE_FILE_CHARS } from "../../spec-trace/project-code-file.js";
 import { relation, type PushItem } from "../../../domain/utopia/statements.js";
 import type { PushAction } from "../../../outbound/utopia/utopia-client.js";
@@ -127,6 +131,90 @@ describe("tombstoneCodeFiles", () => {
       ],
       recorded: { "code:src/gone.ts": [], "code:src/old.ts": [] },
       sweeps: 1,
+    });
+  });
+});
+
+const CLASS_RUNNER = [
+  "export class Runner {",
+  "  step(state: number) { return state + 1; }",
+  "}",
+].join("\n");
+
+const SOURCES: Record<string, string> = {
+  "src/runner.ts": CLASS_RUNNER,
+  "src/huge.ts": `export const big = 1;\n${"x".repeat(MAX_CODE_FILE_CHARS)}`,
+  "src/empty.ts": "",
+};
+
+describe("sourceDefinitionsOf", () => {
+  it("returns Runner at 1-3 and Runner.step at 2-2 for src/runner.ts, and nothing for a gone, oversized or empty file", async () => {
+    const definitions = await sourceDefinitionsOf(
+      async (path) => SOURCES[path] ?? null,
+      ["src/runner.ts", "src/absent.ts", "src/huge.ts", "src/empty.ts"],
+    );
+
+    expect(definitions).toEqual(
+      new Map([
+        [
+          "src/runner.ts",
+          [
+            { symbol: "Runner", start: 1, end: 3 },
+            { symbol: "Runner.step", start: 2, end: 2 },
+          ],
+        ],
+      ]),
+    );
+  });
+
+  it("reads src/runner.ts once when the report covers it twice", async () => {
+    const reads: string[] = [];
+
+    await sourceDefinitionsOf(
+      async (path) => {
+        reads.push(path);
+
+        return SOURCES[path] ?? null;
+      },
+      ["src/runner.ts", "src/runner.ts"],
+    );
+
+    expect(reads).toEqual(["src/runner.ts"]);
+  });
+
+  it("keeps Runner and Runner.step for src/runner.ts and leaves out src/broken.ts when its read rejects", async () => {
+    const definitions = await sourceDefinitionsOf(
+      async (path) =>
+        path === "src/broken.ts"
+          ? Promise.reject(new Error("GitHub 502"))
+          : (SOURCES[path] ?? null),
+      ["src/broken.ts", "src/runner.ts"],
+    );
+
+    expect([...definitions.keys()]).toEqual(["src/runner.ts"]);
+  });
+
+  it("reads no ninth file while one of the first eight is still being read, so at most eight texts are held at once", async () => {
+    const paths = Array.from({ length: 9 }, (_, n) => `src/f${n}.ts`);
+    const reads: string[] = [];
+    let release = () => undefined as void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const done = sourceDefinitionsOf(async (path) => {
+      reads.push(path);
+      await (path === "src/f7.ts" ? held : undefined);
+
+      return CLASS_RUNNER;
+    }, paths);
+
+    for (let tick = 0; tick < 20; tick += 1) {
+      await Promise.resolve();
+    }
+    const whileHeld = [...reads];
+
+    release();
+    expect({ whileHeld, definitions: (await done).size }).toEqual({
+      whileHeld: paths.slice(0, 8),
+      definitions: 9,
     });
   });
 });

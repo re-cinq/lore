@@ -391,7 +391,7 @@ describe("POST /api/repos/{owner}/{repo}/ingest", () => {
     });
 
     expect({ mirrored: deps.mirrored, projectedBeforeMirror }).toEqual({
-      mirrored: [["mirrorReport", "re-cinq/lore", { report }]],
+      mirrored: [["mirrorReport", "re-cinq/lore", { report, commit: SHA_B }]],
       projectedBeforeMirror: [["ingestReport"]],
     });
   });
@@ -596,19 +596,6 @@ describe("POST /api/repos/{owner}/{repo}/ingest", () => {
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.payload)).toMatchObject({ state: "unrecorded" });
     expect(deps.calls.length).toBeGreaterThan(0);
-  });
-
-  it("returns 503 with a clear message when no graph store is configured", async () => {
-    const deps = { ...fakeDeps(), dgraph: () => null };
-    const res = await post(await serverWith(deps), {
-      kind: "specs",
-      commit: SHA_B,
-      base_commit: null,
-      files: [],
-    });
-
-    expect(res.statusCode).toBe(503);
-    expect(JSON.parse(res.payload).error).toContain("LORE_DGRAPH_HTTP");
   });
 
   it("a non-migration error reading the stored commit surfaces as a 500", async () => {
@@ -997,6 +984,251 @@ describe("POST /api/repos/{owner}/{repo}/ingest from a branch", () => {
       ["ingestReport", "re-cinq/lore", reportFor("main")],
       ["pruneTests", "re-cinq/lore", ["gone.test.ts"]],
     ]);
+  });
+});
+
+describe("POST /api/repos/{owner}/{repo}/ingest with no graph store configured", () => {
+  const graphless = (graph: { tests?: string[] } = {}) => ({
+    ...fakeDeps(graph),
+    dgraph: () => null,
+  });
+  const mainReport = {
+    commit: SHA_B,
+    branch: "main",
+    tests: [{ id: "a.test.ts::t", name: "t", file: "a.test.ts" }],
+    results: [{ id: "a.test.ts::t", passed: true, covered: [] }],
+  };
+  const advancedTo = (issued: Issued[]) =>
+    issued
+      .filter((q) => /INSERT INTO pipeline\.ingest_state/.test(q.sql))
+      .map((q) => q.params[2]);
+
+  it("answers 200 for a specs delta, projects nothing and advances the state to the delta's commit", async () => {
+    const deps = graphless();
+    const issued: Issued[] = [];
+    const res = await post(await serverWith(deps, casAdvances, issued), {
+      kind: "specs",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      files: [{ path: "specs/x/spec.md", content: "# X\n" }],
+    });
+
+    expect({
+      status: res.statusCode,
+      body: JSON.parse(res.payload),
+      graphWrites: deps.calls,
+      advancedTo: advancedTo(issued),
+    }).toEqual({
+      status: 200,
+      body: {
+        kind: "specs",
+        commit: SHA_B,
+        state: "advanced",
+        projected: 0,
+        deleted: 0,
+        test_chunks: 0,
+        pruned_test_files: 0,
+      },
+      graphWrites: [],
+      advancedTo: [SHA_B],
+    });
+  });
+
+  it("refuses a stale base with a 409 naming the current commit, and mirrors, advances and stamps nothing, with no graph store", async () => {
+    const deps = graphless();
+    const issued: Issued[] = [];
+    const stale: Array<[RegExp, unknown[]]> = [
+      [/INSERT INTO pipeline\.ingest_state/, []],
+      [/SELECT commit_sha/, [{ commit_sha: SHA_B }]],
+    ];
+    const res = await post(await serverWith(deps, stale, issued), {
+      kind: "specs",
+      commit: "c".repeat(40),
+      base_commit: SHA_A,
+      files: [{ path: "specs/x/spec.md", content: "# X\n" }],
+      deleted: ["specs/old/spec.md"],
+    });
+
+    expect({
+      status: res.statusCode,
+      current: JSON.parse(res.payload).current,
+      mirrored: deps.mirrored,
+      advancedTo: advancedTo(issued),
+      ingested: deps.ingested,
+    }).toEqual({
+      status: 409,
+      current: SHA_B,
+      mirrored: [],
+      advancedTo: [],
+      ingested: [],
+    });
+  });
+
+  it("mirrors the changed spec at the delta's commit and unmirrors the deleted one with no graph store", async () => {
+    const deps = graphless();
+
+    await post(await serverWith(deps, casAdvances), {
+      kind: "specs",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      files: [{ path: "specs/x/spec.md", content: "# X\n" }],
+      deleted: ["specs/old/spec.md"],
+    });
+
+    expect(deps.mirrored).toEqual([
+      [
+        "mirrorDoc",
+        "re-cinq/lore",
+        {
+          path: "specs/x/spec.md",
+          content: "# X\n",
+          kind: "spec",
+          commit: SHA_B,
+        },
+      ],
+      ["unmirrorDoc", "re-cinq/lore", "specs/old/spec.md"],
+    ]);
+  });
+
+  it("mirrors src/runner.ts and tombstones src/old.ts for a code delta with no graph store", async () => {
+    const deps = graphless();
+    const files = [{ path: "src/runner.ts", content: "export {};" }];
+
+    await post(await serverWith(deps, casAdvances), {
+      kind: "code",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      files,
+      deleted: ["src/old.ts"],
+    });
+
+    expect({ mirrored: deps.mirrored, graphWrites: deps.calls }).toEqual({
+      mirrored: [
+        ["mirrorCode", "re-cinq/lore", { files }],
+        ["unmirrorCode", "re-cinq/lore", ["src/old.ts"]],
+      ],
+      graphWrites: [],
+    });
+  });
+
+  it("saves a main test report to pipeline.test_reports, mirrors it at the delta's commit and advances the state with no graph store", async () => {
+    const deps = graphless();
+    const issued: Issued[] = [];
+    const res = await post(await serverWith(deps, casAdvances, issued), {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      report: mainReport,
+    });
+
+    expect({
+      state: JSON.parse(res.payload).state,
+      savedReport: issued.some((q) => /pipeline\.test_reports/.test(q.sql)),
+      mirrored: deps.mirrored,
+      advancedTo: advancedTo(issued),
+    }).toEqual({
+      state: "advanced",
+      savedReport: true,
+      mirrored: [
+        ["mirrorReport", "re-cinq/lore", { report: mainReport, commit: SHA_B }],
+      ],
+      advancedTo: [SHA_B],
+    });
+  });
+
+  it("tombstones only the deleted gone.test.ts of a full test report with no graph store, as no graph lists what else went away", async () => {
+    const deps = graphless({ tests: ["kept.test.ts", "vanished.test.ts"] });
+    const res = await post(await serverWith(deps, casAdvances), {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      deleted: ["gone.test.ts"],
+      present: ["kept.test.ts"],
+    });
+
+    expect({
+      body: JSON.parse(res.payload),
+      mirrored: deps.mirrored,
+    }).toMatchObject({
+      body: { test_chunks: 0, pruned_test_files: 1 },
+      mirrored: [["unmirrorTests", "re-cinq/lore", ["gone.test.ts"]]],
+    });
+  });
+
+  it("mirrors a main test report at the commit the report names when it differs from the delta's, with no graph store", async () => {
+    const deps = graphless();
+    const report = { ...mainReport, commit: "c".repeat(40) };
+
+    await post(await serverWith(deps, casAdvances), {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      report,
+    });
+
+    expect(deps.mirrored).toEqual([
+      ["mirrorReport", "re-cinq/lore", { report, commit: "c".repeat(40) }],
+    ]);
+  });
+
+  it("refuses a test-report delta whose report is null with a 400, and saves, mirrors, advances and stamps nothing, with no graph store", async () => {
+    const deps = graphless();
+    const issued: Issued[] = [];
+    const res = await post(await serverWith(deps, casAdvances, issued), {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      report: null,
+    });
+
+    expect({
+      status: res.statusCode,
+      writes: issued.filter((q) => /INSERT/.test(q.sql)),
+      mirrored: deps.mirrored,
+      ingested: deps.ingested,
+    }).toEqual({ status: 400, writes: [], mirrored: [], ingested: [] });
+  });
+
+  it("saves a feat/x report to pipeline.test_reports and answers overlay with no graph store", async () => {
+    const deps = graphless();
+    const issued: Issued[] = [];
+    const res = await post(await serverWith(deps, casAdvances, issued), {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      report: { ...mainReport, branch: "feat/x" },
+    });
+
+    expect({
+      status: res.statusCode,
+      body: JSON.parse(res.payload),
+      savedReport: issued.some((q) => /pipeline\.test_reports/.test(q.sql)),
+    }).toEqual({
+      status: 200,
+      body: {
+        kind: "test-report",
+        commit: SHA_B,
+        state: "overlay",
+        projected: 0,
+        deleted: 0,
+        test_chunks: 0,
+        pruned_test_files: 0,
+      },
+      savedReport: true,
+    });
+  });
+
+  it("stamps the repo as ingested once a delta advances the state with no graph store", async () => {
+    const deps = graphless();
+
+    await post(await serverWith(deps, casAdvances), {
+      kind: "adrs",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      files: [],
+    });
+
+    expect(deps.ingested).toEqual(["re-cinq/lore"]);
   });
 });
 

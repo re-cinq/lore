@@ -15,7 +15,11 @@ import type {
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { INGEST_DELTA_KINDS } from "./ingest-kinds.js";
-import { defaultDeps, type IngestDeltaDeps } from "./ingest-delta-deps.js";
+import {
+  defaultDeps,
+  graphOrSkipped,
+  type IngestDeltaDeps,
+} from "./ingest-delta-deps.js";
 import { applyDocDelta } from "./ingest-doc-delta.js";
 import { goneTestFiles } from "./ingest-report-gone.js";
 import { mirrorReportDelta } from "./ingest-report-mirror.js";
@@ -91,12 +95,12 @@ export function ingestDeltaRoute(
     path: "/api/repos/{owner}/{repo}/ingest",
     options: INGEST_DELTA_OPTIONS,
     handler: withPool(getPool, (pool, request, h) =>
-      serveIngestDelta(pool, deps, request, h),
+      serveIngestDelta(pool, graphOrSkipped(deps), request, h),
     ),
   };
 }
 
-/** Guard, then project — a default-branch delta settles the stored pointer after projecting, a branch's delta writes its overlay and settles nothing. A refused delta writes nothing. */
+/** Guard, then project — a default-branch delta settles the stored pointer after projecting, a branch's delta writes its overlay and settles nothing. A refused delta writes nothing. A deployment with no graph store skips the projection and does the rest. */
 async function serveIngestDelta(
   pool: Pool,
   deps: IngestDeltaDeps,
@@ -106,7 +110,7 @@ async function serveIngestDelta(
   const body = request.payload as IngestDeltaBody;
   const repo = `${request.params.owner}/${request.params.repo}`;
 
-  await assertDeltaAcceptable(pool, deps, repo, body);
+  await assertDeltaAcceptable(pool, repo, body);
 
   const overlayBranch = await overlayBranchOfDelta(deps, repo, body);
 
@@ -183,11 +187,10 @@ async function mainDeltaResult(
 /** Every reason to refuse a delta BEFORE projecting any of it. The stale-base check is the race detection: two CI runs diffing the same base would each project against a commit the other has moved past, so the loser must re-fetch and re-diff. */
 async function assertDeltaAcceptable(
   pool: Pool,
-  deps: IngestDeltaDeps,
   repo: string,
   body: IngestDeltaBody,
 ): Promise<void> {
-  assertDeltaSupported(deps, body.kind);
+  assertKnownKind(body.kind);
   assertReportIdentity(body);
 
   const current = await storedCommit(pool, repo, body.kind);
@@ -199,17 +202,11 @@ async function assertDeltaAcceptable(
   );
 }
 
-/** A kind this deployment can actually project, into a graph store that exists. */
-function assertDeltaSupported(deps: IngestDeltaDeps, kind: string): void {
+function assertKnownKind(kind: string): void {
   enforceTrue(
     INGEST_DELTA_KINDS.has(kind),
     apiError(400),
     `unknown kind "${kind}" — expected one of ${[...INGEST_DELTA_KINDS].join(", ")}`,
-  );
-  enforceTrue(
-    deps.dgraph(),
-    apiError(503),
-    "no graph store configured — LORE_DGRAPH_HTTP is unset on this deployment",
   );
 }
 

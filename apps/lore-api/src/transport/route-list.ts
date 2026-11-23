@@ -290,7 +290,7 @@ function webhookRoutes(getPool: PoolGetter): ServerRoute[] {
 function traceRoutes(getPool: PoolGetter): ServerRoute[] {
   return [
     impactRoute(),
-    impactBaseRoute(),
+    impactBaseRoute(getPool),
     traceRoute(),
     explainCodeRoute(),
     chunksRoute(),

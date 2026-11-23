@@ -1,18 +1,23 @@
 // The ingest-side door for test runs and source files: a default-branch test report and a code delta are pushed to the repo's `test-coverage` Utopia source when its knowledge base can be had, a failed item failing the ingest so it is logged and counted.
 
-import type { TestReportInput } from "@re-cinq/lore-shared/utopia/test-report-statements.js";
+import type {
+  CodeSpan,
+  TestReportInput,
+} from "@re-cinq/lore-shared/utopia/test-report-statements.js";
 import {
   mirrorTestReport,
   tombstoneTestFiles,
 } from "@re-cinq/lore-shared/utopia/mirror-test-report.js";
 import {
   mirrorCodeFiles,
+  sourceDefinitionsOf,
   tombstoneCodeFiles,
   type CodeDeltaInput,
 } from "@re-cinq/lore-shared/utopia/mirror-code.js";
 import { codeDefinitionsOf, createDgraphClient } from "@re-cinq/lore-shared";
 import { getPool } from "@re-cinq/lore-server-core/platform/db.js";
 import { utopiaConfigured } from "@re-cinq/lore-shared/utopia/utopia-client.js";
+import { projectFor } from "../../../outbound/project-boot.js";
 import { kindMirrorDeps, sweepKindSource } from "../kind-source.js";
 import {
   pushedItemsFor,
@@ -20,9 +25,10 @@ import {
 } from "../../../outbound/utopia/pushed-items.js";
 import { settled } from "../repo-mirror.js";
 
-/** A test report as the delta route received it. Its items name no commit, so an unchanged test re-pushes byte for byte. */
+/** A test report as the delta route received it, and the commit it ran at, where its covered files are read when no graph holds their definitions. Its items name no commit, so an unchanged test re-pushes byte for byte. */
 export interface MirroredReport {
   report: unknown;
+  commit: string;
 }
 
 /** A code delta's files as the delta route received them. */
@@ -30,13 +36,13 @@ export type MirroredCode = Omit<CodeDeltaInput, "repo">;
 
 export async function mirrorReportFor(
   repo: string,
-  { report }: MirroredReport,
+  { report, commit }: MirroredReport,
 ): Promise<void> {
   const run = { repo, ...reportRuns(report) };
   const deps = run.tests.length > 0 ? await coverageDepsFor(repo) : null;
 
   if (deps) {
-    const definitions = await coveredDefinitions(repo, run.results);
+    const definitions = await coveredDefinitions(repo, commit, run.results);
 
     settled(
       await mirrorTestReport(
@@ -47,19 +53,36 @@ export async function mirrorReportFor(
   }
 }
 
-/** The graph's definitions of every file the report covers, which name its covered lines; none without a graph, and each test then covers its files. */
+/** The definitions of every file the report covers, which name its covered lines: the graph's when there is one, else each file's own, parsed at the report's commit. */
 async function coveredDefinitions(
   repo: string,
+  commit: string,
   results: TestReportInput["results"],
 ): Promise<NonNullable<TestReportInput["definitions"]>> {
   const dgraph = createDgraphClient();
-  const paths = results.flatMap((result) =>
-    (result.covered ?? []).map((chunk) => chunk.file),
-  );
+  const paths = [
+    ...new Set(
+      results.flatMap((result) =>
+        (result.covered ?? []).map((chunk) => chunk.file),
+      ),
+    ),
+  ];
 
-  return dgraph
-    ? codeDefinitionsOf(dgraph, repo, [...new Set(paths)])
-    : new Map();
+  if (dgraph) {
+    return codeDefinitionsOf(dgraph, repo, paths);
+  }
+
+  return paths.length > 0 ? definitionsAt(repo, commit, paths) : new Map();
+}
+
+async function definitionsAt(
+  repo: string,
+  commit: string,
+  paths: string[],
+): Promise<Map<string, CodeSpan[]>> {
+  const { repo: files } = await projectFor(repo);
+
+  return sourceDefinitionsOf((path) => files.read(path, commit), paths);
 }
 
 /** The ids last pushed per test or source file, and the sweep that deletes what a tombstone only marked. */

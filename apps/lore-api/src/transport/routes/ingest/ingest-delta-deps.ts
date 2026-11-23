@@ -162,6 +162,39 @@ const UTOPIA_MIRROR: Pick<
   unmirrorCode: unmirrorCodeFor,
 };
 
+type GraphWrites = Pick<
+  IngestDeltaDeps,
+  keyof DocDeps | "ingestReport" | "pruneTests" | "listTests"
+>;
+
+/** What a deployment with no graph store writes to it: nothing, and it holds nothing to prune against. */
+const NO_GRAPH: GraphWrites = {
+  projectSpec: async () => ({ projected: false }),
+  projectAdr: async () => ({ projected: false }),
+  projectCode: async () => ({ projected: false }),
+  listSpecs: async () => [],
+  listAdrs: async () => [],
+  listCode: async () => [],
+  deleteSpec: async () => undefined,
+  deleteAdr: async () => undefined,
+  deleteCode: async () => undefined,
+  ingestReport: async () => ({
+    kind: "test-report",
+    testChunks: 0,
+    validatedBy: 0,
+    violated: 0,
+    coverageNodes: 0,
+    coversEdges: 0,
+  }),
+  pruneTests: async () => ({ prunedChunks: 0 }),
+  listTests: async () => [],
+};
+
+/** The deps one delta runs with: as given when a graph store is configured, else with every graph write skipped, so the pointer, the report evidence and the Utopia mirror go on without it. */
+export function graphOrSkipped(deps: IngestDeltaDeps): IngestDeltaDeps {
+  return deps.dgraph() ? deps : { ...deps, ...NO_GRAPH };
+}
+
 /** The production deps, with the dgraph client created once and shared by every projector. */
 export const defaultDeps = (): IngestDeltaDeps => {
   let client: DgraphClientPort | null | undefined;

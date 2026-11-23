@@ -13,12 +13,26 @@ import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
 const pool = makePool();
+const sourceReads: string[] = [];
+
+const RUNNER_SOURCE = [
+  "export class Runner {",
+  "  step(state: number) { return state + 1; }",
+  "}",
+].join("\n");
 
 vi.mock("@re-cinq/lore-server-core/platform/db.js", () => ({
   getPool: () => pool,
 }));
 vi.mock("../../../outbound/project-boot.js", () => ({
   projectFor: async () => ({
+    repo: {
+      read: async (path: string, ref: string) => {
+        sourceReads.push(`${path}@${ref}`);
+
+        return path === "src/runner.ts" ? RUNNER_SOURCE : null;
+      },
+    },
     settings: {
       rawSettings: async () => ({
         utopia: {
@@ -87,6 +101,7 @@ afterAll(() => new Promise<void>((r) => server.close(() => r())));
 beforeEach(() => {
   seen.length = 0;
   bodies.length = 0;
+  sourceReads.length = 0;
   answer = { action: "created" };
   heldCoverageSource = true;
   vi.stubEnv("UTOPIA_TOKEN", "utp_pat_lore");
@@ -110,6 +125,7 @@ afterEach(() => {
 });
 
 const REPORT = {
+  commit: "c".repeat(40),
   report: {
     tests: [
       {
@@ -195,6 +211,59 @@ describe("mirrorReportFor", () => {
     await mirrorReportFor("re-cinq/lore", REPORT);
 
     expect(seen).toEqual([]);
+  });
+});
+
+const COVERING_REPORT = {
+  commit: "c".repeat(40),
+  report: {
+    tests: REPORT.report.tests,
+    results: [
+      {
+        id: "src/a.test.ts::counts rounds",
+        passed: true,
+        covered: [
+          { file: "src/runner.ts", startLine: 2, endLine: 2 },
+          { file: "src/gone.ts", startLine: 1, endLine: 4 },
+        ],
+      },
+    ],
+  },
+};
+
+const coversOf = (body: Record<string, unknown>) =>
+  (body.s as unknown[][])
+    .filter((row) => row[2] === "covers")
+    .map((row) => row[3])
+    .sort();
+
+describe("mirrorReportFor with no graph store", () => {
+  beforeEach(() => {
+    vi.stubEnv("LORE_DGRAPH_HTTP", "");
+  });
+
+  it("names the covered line 2 of src/runner.ts by Runner.step and covers the unreadable src/gone.ts whole", async () => {
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT);
+
+    expect(coversOf(bodies[0])).toEqual([
+      "re-cinq/lore:src/gone.ts",
+      "re-cinq/lore:src/runner.ts#Runner.step",
+    ]);
+  });
+
+  it("reads src/runner.ts and src/gone.ts at the report's commit", async () => {
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT);
+
+    expect(sourceReads.sort()).toEqual([
+      `src/gone.ts@${"c".repeat(40)}`,
+      `src/runner.ts@${"c".repeat(40)}`,
+    ]);
+  });
+
+  it("reads no source when the report's results cover nothing", async () => {
+    await mirrorReportFor("re-cinq/lore", REPORT);
+
+    expect(sourceReads).toEqual([]);
   });
 });
 

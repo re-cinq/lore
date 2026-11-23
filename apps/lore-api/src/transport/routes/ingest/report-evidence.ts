@@ -22,9 +22,10 @@ type ReportedTests = ReturnType<typeof parseTestDescriptors>;
 const parsedByReport = new WeakMap<object, ReportedTests>();
 
 export function assertReportIdentity(body: ReportEnvelope): void {
-  if (body.kind !== "test-report" || !body.report) {
+  if (body.kind !== "test-report" || body.report === undefined) {
     return;
   }
+  assertReportObject(body.report);
   const report = body.report as EvidenceReport;
   const tests = reportedTests(report);
   const enriched = tests.some((test) => test.execution);
@@ -35,6 +36,15 @@ export function assertReportIdentity(body: ReportEnvelope): void {
     "execution evidence must name the envelope commit",
   );
   assertCompleteFiles(tests);
+}
+
+/** A test-report delta may leave `report` out, as a deletion-only delta does; one it names must be a report object, so `null`, a string or an array is refused before anything is written. */
+function assertReportObject(report: unknown): void {
+  enforceTrue(
+    typeof report === "object" && report !== null && !Array.isArray(report),
+    apiError(400),
+    "report must be a test report object when present",
+  );
 }
 
 /** A chunk can carry thousands of descriptors; the identity check and the save share one parse of them. */
