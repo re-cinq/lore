@@ -50,8 +50,6 @@ const STATION_EXACT_ALLOWLIST = new Set<string>([
   "GET /api/repos/{owner}/{repo}/trace/{kind}",
 ]);
 
-const OPTIONAL_READ_MIRROR_ROUTES = new Set<string>(["GET /api/context"]);
-
 const PLAN_ID = "0f3c2a2e-6b1a-4c5e-9d2f-1a2b3c4d5e6f";
 
 const ROUTE_PROBE_OVERRIDES: Record<string, RouteProbe> = {
@@ -303,15 +301,11 @@ async function probeRejectedVariants(
 }
 
 function bearerRoutesOutsideAllowlist(routes: RequestRoute[]): RequestRoute[] {
-  return routes.filter((route) => {
-    const key = routeKey(route);
-
-    return (
+  return routes.filter(
+    (route) =>
       Boolean(route.settings.auth?.strategies?.includes("bearer-scope")) &&
-      !isStationAllowedRoute(route) &&
-      !OPTIONAL_READ_MIRROR_ROUTES.has(key)
-    );
-  });
+      !isStationAllowedRoute(route),
+  );
 }
 
 function isStationAllowedRoute(route: RequestRoute): boolean {
