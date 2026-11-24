@@ -182,6 +182,7 @@ export {
 
 // The implementation loop's backlog: pure queue ordering + label taxonomy (FR1).
 export * from "./work/backlog/index.js";
+export { writtenDependencies } from "./domain/backlog/ticket-dependencies.js";
 
 // Subject-key formatting functions for API query construction (FR6.51).
 export {
