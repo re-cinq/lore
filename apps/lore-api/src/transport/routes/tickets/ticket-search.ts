@@ -15,7 +15,7 @@ import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
-import { kindSourceFor } from "../../../outbound/utopia/kind-sources.js";
+import { kindSourceIdsFor } from "../../../outbound/utopia/kind-sources.js";
 import {
   githubFailureResponse,
   onboardedProject,
@@ -136,7 +136,7 @@ async function issueHitsOf(
   const mirror = UtopiaMirrorSettingsSchema.safeParse(
     (await project.settings.rawSettings())?.utopia,
   );
-  const issuesSource = pool && (await kindSourceFor(pool, repo, "issues"));
+  const issuesSource = pool && (await kindSourceIdsFor(pool, repo, "issues"));
   const reads = utopiaReadsFrom(process.env);
 
   if (!mirror.success || !issuesSource || !reads) {

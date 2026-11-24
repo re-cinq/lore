@@ -1,4 +1,13 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from "vitest";
 import { createServer, type Server } from "node:http";
 import type { Pool } from "pg";
 import { metrics } from "@opentelemetry/api";
@@ -11,6 +20,7 @@ import {
 } from "@opentelemetry/sdk-metrics";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
+import { sealPushKey } from "../../outbound/utopia/push-keys.js";
 import { knowledgeBaseToMirror } from "./repo-mirror.js";
 
 const ENV = { UTOPIA_API_URL: "http://utopia.test" };
@@ -268,7 +278,7 @@ describe("knowledgeBaseToMirror on a base set up at ontology version 1", () => {
 });
 
 describe("knowledgeBaseToMirror on a base whose git-history and github sources still extract", () => {
-  const poolHoldingSources = () => {
+  const poolHoldingSources = (key = "utp_k") => {
     const pool = makePool();
 
     pool.query.mockImplementation(async (sql: string, params: string[]) => {
@@ -276,13 +286,33 @@ describe("knowledgeBaseToMirror on a base whose git-history and github sources s
 
       return {
         rows: isSourceRead
-          ? [{ id: `src-${params[1]}`, key: "utp_k", kbId: "kb-1" }]
+          ? [{ id: `src-${params[1]}`, key, kbId: "kb-1" }]
           : [],
       };
     });
 
     return pool;
   };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("patches the five history sources of kb-1 to extract false when their stored keys are sealed and LORE_USER_TOKEN_ENCRYPTION_KEY is unset", async () => {
+    const sealed = sealPushKey("utp_k", "0123456789abcdef".repeat(4));
+
+    vi.stubEnv("LORE_USER_TOKEN_ENCRYPTION_KEY", undefined);
+    await mirrorOf(poolHoldingSources(sealed), "re-cinq/lore", SPLIT_SETTINGS);
+
+    expect(sealed).toMatch(/^v1:/);
+    expect(seen.sort()).toEqual([
+      "PATCH /api/v1/kbs/kb-1/sources/src-git-history Bearer utp_pat_lore",
+      "PATCH /api/v1/kbs/kb-1/sources/src-github Bearer utp_pat_lore",
+      "PATCH /api/v1/kbs/kb-1/sources/src-issues Bearer utp_pat_lore",
+      "PATCH /api/v1/kbs/kb-1/sources/src-pull-requests Bearer utp_pat_lore",
+      "PATCH /api/v1/kbs/kb-1/sources/src-releases Bearer utp_pat_lore",
+    ]);
+  });
 
   it("patches the five history sources of kb-1 to extract false once for two concurrent ingests, then stores sources_extract_off", async () => {
     const pool = poolHoldingSources();

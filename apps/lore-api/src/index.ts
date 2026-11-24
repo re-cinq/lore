@@ -24,7 +24,10 @@ import { setGitHubInstallationsPool } from "./outbound/github-client.js";
 import { createRequire } from "node:module";
 import { reportServiceStart } from "@re-cinq/lore-shared/project/service-versions/package-versions.js";
 import { PgServiceVersions } from "@re-cinq/lore-shared/project/service-versions/service-versions-pg.js";
-import { checkUtopiaBasesAtBoot } from "./app/utopia-at-boot.js";
+import {
+  checkUtopiaBasesAtBoot,
+  settleUtopiaPushKeysAtBoot,
+} from "./app/utopia-at-boot.js";
 import {
   backfillRepoIdentitiesAtBoot,
   refreshDefaultBranchesAtBoot,
@@ -75,7 +78,7 @@ async function main() {
   await listenThenRefreshBranches();
 }
 
-/** Once the port is open, the repository rows' default branches are brought up to GitHub's in the background: GitHub never holds the start. */
+/** Once the port is open, the repository rows' default branches are brought up to GitHub's in the background: GitHub never holds the start. The stored Utopia push keys are settled in the background too, after a delay that lets the pod this one replaces stop first. */
 function listenThenRefreshBranches(): Promise<void> {
   const pool = state.pool;
 
@@ -83,6 +86,7 @@ function listenThenRefreshBranches(): Promise<void> {
     () => startHttpServer(getPool),
     async () => {
       if (pool) {
+        void settleUtopiaPushKeysAtBoot(pool);
         await refreshDefaultBranchesAtBoot(pool);
       }
     },

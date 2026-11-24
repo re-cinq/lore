@@ -5,6 +5,7 @@ import {
   beforeAll,
   afterAll,
   beforeEach,
+  afterEach,
   vi,
 } from "vitest";
 import { createServer, type IncomingMessage, type Server } from "node:http";
@@ -21,7 +22,12 @@ vi.mock("../../outbound/project-boot.js", () => ({
   }),
 }));
 
-import { kindSourceOf, lazyKindDocumentDeps } from "./kind-source.js";
+import { sealPushKey } from "../../outbound/utopia/push-keys.js";
+import {
+  kindSourceOf,
+  lazyKindDocumentDeps,
+  sweepKindSource,
+} from "./kind-source.js";
 
 const seen: string[] = [];
 const bodies: unknown[] = [];
@@ -39,7 +45,9 @@ const readBody = (req: IncomingMessage) =>
 beforeAll(async () => {
   server = createServer(async (req, res) => {
     seen.push(`${req.method} ${req.url} ${req.headers.authorization}`);
-    bodies.push(JSON.parse(await readBody(req)));
+    const body = await readBody(req);
+
+    bodies.push(body ? JSON.parse(body) : null);
     res.setHeader("content-type", "application/json");
     res.end(
       JSON.stringify({ ingest_token: "utp_new", source: { id: "src-new" } }),
@@ -310,5 +318,26 @@ describe("kindSourceOf settings", () => {
     await kindSourceOf(asPool(pool), "re-cinq/lore", "docs", env);
 
     expect(settingWrites(pool)).toEqual([]);
+  });
+});
+
+describe("sweepKindSource", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("cleans up src-docs of kb-1 under utp_pat_lore when its stored key is sealed and LORE_USER_TOKEN_ENCRYPTION_KEY is unset", async () => {
+    const sealed = sealPushKey("utp_d", "0123456789abcdef".repeat(4));
+    const pool = poolHolding({
+      kindSources: [{ ...STORED_DOCS, key: sealed }],
+    });
+
+    vi.stubEnv("LORE_USER_TOKEN_ENCRYPTION_KEY", undefined);
+    await sweepKindSource(asPool(pool), "re-cinq/lore", "docs", env);
+
+    expect(sealed).toMatch(/^v1:/);
+    expect(seen).toEqual([
+      "POST /api/v1/kbs/kb-1/sources/src-docs/missing/cleanup Bearer utp_pat_lore",
+    ]);
   });
 });

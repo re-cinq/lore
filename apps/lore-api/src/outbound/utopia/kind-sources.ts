@@ -1,7 +1,19 @@
-// The Utopia source of each mirrored kind of each repo (lore.utopia_kind_sources, migration 0114, specs/utopia-graph-mirror FR18). The keys are credentials no route answers, so they are kept apart from lore.repos.settings, which read-scope routes serve whole.
+// The Utopia source of each mirrored kind of each repo (lore.utopia_kind_sources, migration 0114, specs/utopia-graph-mirror FR18). The keys are credentials no route answers, so they are kept apart from lore.repos.settings, which read-scope routes serve whole, and sealed at rest (FR18.2a).
 
 import type { Pool } from "pg";
 import type { UtopiaSource } from "@re-cinq/lore-shared/utopia/utopia-client.js";
+import {
+  openPushKey,
+  pushKeyCipherKey,
+  pushKeySealingKey,
+  sealPushKey,
+} from "./push-keys.js";
+
+/** A stored source's id and the knowledge base it belongs to, read without its push key. */
+export interface StoredSourceIds {
+  id: string;
+  kbId: string;
+}
 
 /** A source and the knowledge base it belongs to, so a source is reused only in the base it was made in. */
 export interface StoredSource extends UtopiaSource {
@@ -33,11 +45,12 @@ export interface KindSourceKey {
   kbId: string;
 }
 
-/** One row per repo and kind, matched without regard to case, so a source saved again replaces the key the row held. */
+/** One row per repo and kind, matched without regard to case, so a source saved again replaces the key the row held. The key is stored sealed under the deployment's token encryption key when it sets one and does not keep keys plain. */
 export async function saveKindSource(
   pool: Pool,
   { repo, kind, kbId }: KindSourceKey,
   source: UtopiaSource,
+  cipherKey = pushKeySealingKey(),
 ): Promise<void> {
   await pool.query(
     `INSERT INTO lore.utopia_kind_sources (repo, kind, kb_id, source_id, source_key)
@@ -45,22 +58,40 @@ export async function saveKindSource(
      ON CONFLICT ((lower(repo)), kind) DO UPDATE
        SET kb_id = EXCLUDED.kb_id, source_id = EXCLUDED.source_id,
            source_key = EXCLUDED.source_key, updated_at = now()`,
-    [repo, kind, kbId, source.id, source.key],
+    [repo, kind, kbId, source.id, sealPushKey(source.key, cipherKey)],
   );
 }
 
+/** The stored source's ids for a caller that only names it to Utopia: its push key is not read, so no token encryption key is needed (FR18.2a). */
+export async function kindSourceIdsFor(
+  pool: Pool,
+  repo: string,
+  kind: MirrorKind,
+): Promise<StoredSourceIds | null> {
+  const { rows } = await pool.query<StoredSourceIds>(
+    `SELECT source_id AS id, kb_id AS "kbId"
+       FROM lore.utopia_kind_sources WHERE lower(repo) = lower($1) AND kind = $2`,
+    [repo, kind],
+  );
+
+  return rows.at(0) ?? null;
+}
+
+/** The stored source with its push key opened, for the push that uses the key. */
 export async function kindSourceFor(
   pool: Pool,
   repo: string,
   kind: MirrorKind,
+  cipherKey = pushKeyCipherKey(),
 ): Promise<StoredSource | null> {
   const { rows } = await pool.query<StoredSource>(
     `SELECT source_id AS id, source_key AS key, kb_id AS "kbId"
        FROM lore.utopia_kind_sources WHERE lower(repo) = lower($1) AND kind = $2`,
     [repo, kind],
   );
+  const row = rows.at(0);
 
-  return rows.at(0) ?? null;
+  return row ? { ...row, key: openPushKey(row.key, cipherKey) } : null;
 }
 
 /** Forgets the repo's source of a kind, after the source itself was deleted in Utopia. */

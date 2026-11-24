@@ -16,11 +16,11 @@ import {
   utopiaMemoryHits,
   type MemorySourceIds,
 } from "@re-cinq/lore-shared/project/knowledge/memory-search-utopia.js";
+import { memorySourceIdsFor } from "../../../outbound/utopia/memory-sources.js";
 import {
-  memorySourceFor,
-  type StoredMemorySource,
-} from "../../../outbound/utopia/memory-sources.js";
-import { kindSourceFor } from "../../../outbound/utopia/kind-sources.js";
+  kindSourceIdsFor,
+  type StoredSourceIds,
+} from "../../../outbound/utopia/kind-sources.js";
 import { projectFor } from "../../../outbound/project-boot.js";
 import { orgMemoryBase } from "./utopia-memory-base.js";
 
@@ -107,7 +107,7 @@ function baseNames(repo: string | undefined, env: UtopiaEnv): string[] {
   ];
 }
 
-const idOf = (source: StoredMemorySource | null): string | null =>
+const idOf = (source: StoredSourceIds | null): string | null =>
   source?.id ?? null;
 
 /** The base's stored sources and the knowledge base they are in; null when neither kind was ever pushed. */
@@ -116,8 +116,8 @@ async function storedSources(
   base: string,
 ): Promise<SearchableBase | null> {
   const [memories, episodes] = await Promise.all([
-    memorySourceFor(pool, base, "memories"),
-    memorySourceFor(pool, base, "episodes"),
+    memorySourceIdsFor(pool, base, "memories"),
+    memorySourceIdsFor(pool, base, "episodes"),
   ]);
   const kbId = (memories ?? episodes)?.kbId;
 
@@ -164,8 +164,8 @@ async function withKindSources(
     return mirror;
   }
   const [coverage, history] = await Promise.all([
-    kindSourceFor(pool, repo, "test-coverage"),
-    kindSourceFor(pool, repo, "git-history"),
+    kindSourceIdsFor(pool, repo, "test-coverage"),
+    kindSourceIdsFor(pool, repo, "git-history"),
   ]);
 
   return {

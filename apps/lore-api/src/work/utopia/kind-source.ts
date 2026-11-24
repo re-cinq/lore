@@ -16,6 +16,7 @@ import type { Pool } from "pg";
 import {
   EXTRACTION_OFF_KINDS,
   kindSourceFor,
+  kindSourceIdsFor,
   saveKindSource,
   type KindSourceKey,
   type MirrorKind,
@@ -109,7 +110,7 @@ export async function sweepKindSource(
   kind: MirrorKind,
   env: UtopiaEnv = process.env,
 ): Promise<void> {
-  const stored = await kindSourceFor(pool, repo, kind);
+  const stored = await kindSourceIdsFor(pool, repo, kind);
 
   if (!stored) {
     return;

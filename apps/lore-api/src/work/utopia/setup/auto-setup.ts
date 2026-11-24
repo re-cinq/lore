@@ -11,7 +11,7 @@ import type { Pool } from "pg";
 import {
   deleteKindSource,
   EXTRACTION_OFF_KINDS,
-  kindSourceFor,
+  kindSourceIdsFor,
   type MirrorKind,
 } from "../../../outbound/utopia/kind-sources.js";
 import {
@@ -175,7 +175,7 @@ async function sourceInBase(
   kind: MirrorKind,
   kbId: string,
 ) {
-  const stored = await kindSourceFor(pool, repo, kind);
+  const stored = await kindSourceIdsFor(pool, repo, kind);
 
   return stored?.kbId === kbId ? stored : null;
 }
@@ -188,7 +188,7 @@ async function patchStoredSources(
 ): Promise<number> {
   const session = loreSession(env);
   const stored = await Promise.all(
-    EXTRACTION_OFF_KINDS.map((kind) => kindSourceFor(pool, repo, kind)),
+    EXTRACTION_OFF_KINDS.map((kind) => kindSourceIdsFor(pool, repo, kind)),
   );
   const inBase = stored.filter((source) => source?.kbId === kbId);
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { IssueRef } from "@re-cinq/lore-shared";
 import type { SearchHit } from "@re-cinq/lore-shared/utopia/read-shapes.js";
 
@@ -44,20 +44,21 @@ vi.mock("@re-cinq/lore-shared/utopia/utopia-reads.js", () => ({
 }));
 
 import { buildServer } from "../../../app/build-server.js";
+import { sealPushKey } from "../../../outbound/utopia/push-keys.js";
 import {
   useRateLimitSafeClock,
   AUTH,
   LEGACY_TOKEN,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
-const issuesSourcePool = () => ({
+const issuesSourcePool = (key = "k") => ({
   query: async () => ({
-    rows: [{ id: ISSUES_SOURCE, key: "k", kbId: "kb-1" }],
+    rows: [{ id: ISSUES_SOURCE, key, kbId: "kb-1" }],
   }),
 });
 
-const get = (query: string) =>
-  buildServer(() => issuesSourcePool() as never).inject({
+const get = (query: string, key?: string) =>
+  buildServer(() => issuesSourcePool(key) as never).inject({
     method: "GET",
     url: `/api/repos/${REPO}/tickets/search?${query}`,
     headers: AUTH,
@@ -82,6 +83,10 @@ describe("GET /api/repos/{owner}/{repo}/tickets/search", () => {
     process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
     world.settings = { utopia: { kb_id: "kb-1" } };
     world.hits = [hit(30, 0.4), hit(12, 0.9)];
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("returns closed #12 then open #30 with GitHub's state, title and labels", async () => {
@@ -138,6 +143,19 @@ describe("GET /api/repos/{owner}/{repo}/tickets/search", () => {
 
     expect(JSON.parse(res.payload)).toMatchObject({
       tickets: [{ number: 30 }],
+    });
+  });
+
+  it("answers 200 with #12 and #30 when the issues source's stored key is sealed and LORE_USER_TOKEN_ENCRYPTION_KEY is unset", async () => {
+    const sealed = sealPushKey("utp_issues", "0123456789abcdef".repeat(4));
+
+    vi.stubEnv("LORE_USER_TOKEN_ENCRYPTION_KEY", undefined);
+    const res = await get("query=search", sealed);
+
+    expect(sealed).toMatch(/^v1:/);
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.payload)).toMatchObject({
+      tickets: [{ number: 12 }, { number: 30 }],
     });
   });
 

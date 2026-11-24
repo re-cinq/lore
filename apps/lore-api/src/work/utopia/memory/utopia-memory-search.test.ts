@@ -1,8 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import type { Pool } from "pg";
 import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 import type { SearchHit } from "@re-cinq/lore-shared/utopia/read-shapes.js";
 import type { UtopiaReads } from "@re-cinq/lore-shared/utopia/utopia-reads.js";
+import { sealPushKey } from "../../../outbound/utopia/push-keys.js";
 import {
   searchUtopiaMemories,
   utopiaAssemblyOptions,
@@ -99,6 +100,34 @@ const ask = (
 });
 
 describe("searchUtopiaMemories", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("answers the org base's hit when its memories and episodes sources hold sealed keys and LORE_USER_TOKEN_ENCRYPTION_KEY is unset", async () => {
+    const sealed = sealPushKey("utp_mem", "0123456789abcdef".repeat(4));
+    const sealedIn = (id: string) => ({ ...stored(id, "kb-org"), key: sealed });
+    const { reads } = readsAnswering({
+      "kb-org": [hit("memory:a/org-note", "org-note\n\nv", 0.9, "mem-org")],
+    });
+
+    vi.stubEnv("LORE_USER_TOKEN_ENCRYPTION_KEY", undefined);
+    const answer = await searchUtopiaMemories(
+      poolHolding({
+        "re-cinq/memory": {
+          memories: sealedIn("mem-org"),
+          episodes: sealedIn("epi-org"),
+        },
+      }),
+      reads,
+      ask(),
+      ENV,
+    );
+
+    expect(sealed).toMatch(/^v1:/);
+    expect(answer?.map(({ key }) => key)).toEqual(["org-note"]);
+  });
+
   it("searches the repo base kb-repo and the org base kb-org for re-cinq/lore and answers both bases' hits best first", async () => {
     const { reads, searched } = readsAnswering({
       "kb-repo": [hit("memory:a/repo-note", "repo-note\n\nv", 0.4, "mem-repo")],
@@ -251,5 +280,25 @@ describe("utopiaAssemblyOptions", () => {
 
   it("leaves the mirror as it is when the repo has no test-coverage or git-history source", async () => {
     expect((await optionsWith({})).utopiaMirror).toEqual(mirror);
+  });
+
+  it("reads the repo's kind-source rows without selecting their push keys", async () => {
+    const pool = makePool();
+
+    await utopiaAssemblyOptions(
+      pool as unknown as Pool,
+      "re-cinq/lore",
+      mirror,
+      ENV,
+    );
+
+    expect(
+      pool.query.mock.calls
+        .map(([sql]) => String(sql))
+        .filter((sql) => sql.includes("utopia_kind_sources")),
+    ).toEqual([
+      expect.not.stringContaining("source_key"),
+      expect.not.stringContaining("source_key"),
+    ]);
   });
 });
