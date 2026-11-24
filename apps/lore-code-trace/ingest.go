@@ -90,13 +90,37 @@ const deltaPostAttempts = 7
 
 func (e retryExhaustedError) Unwrap() []error { return []error{errRetryExhausted, e.cause} }
 
+// repoNotOnboardedCode is the code lore-api puts in the 404 of an ingest route
+// for a repository it has not onboarded (specs/machine-callers-own-credentials
+// FR-497). A 404 without it is a route an older lore-api does not serve.
+const repoNotOnboardedCode = "repo_not_onboarded"
+
+// errRepoNotOnboarded marks lore-api's refusal of a repository it has not
+// onboarded: nothing this run could retry or fall back to would be accepted.
+var errRepoNotOnboarded = errors.New("repository not onboarded in Lore")
+
+// notOnboardedError reads a 404's body and answers a clear error when lore-api
+// says the repository is not onboarded, or nil for any other 404.
+func notOnboardedError(repo string, body io.Reader) error {
+	raw, _ := io.ReadAll(io.LimitReader(body, 4096))
+	var refusal struct {
+		Code string `json:"code"`
+	}
+	if json.Unmarshal(raw, &refusal) != nil || refusal.Code != repoNotOnboardedCode {
+		return nil
+	}
+	return fmt.Errorf("%w: %s must be onboarded in Lore before its CI can ingest into it", errRepoNotOnboarded, repo)
+}
+
 func repoURL(apiBase, repo, tail string) string {
 	return apiBase + "/api/repos/" + repo + tail
 }
 
 // fetchIngestState answers the last-ingested commit for this repo and kind, or
 // nil when there is none — and nil, too, when the route does not exist yet: "no
-// recorded state" and "no state endpoint" both mean diff against nothing.
+// recorded state" and "no state endpoint" both mean diff against nothing. A 404
+// that says the repository is not onboarded is an error, so no full ingest is
+// prepared for a repository lore-api will refuse.
 func fetchIngestState(ctx context.Context, apiBase, token, repo, kind string, client *http.Client) (*string, error) {
 	q := url.Values{"kind": {kind}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
@@ -111,6 +135,9 @@ func fetchIngestState(ctx context.Context, apiBase, token, repo, kind string, cl
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
+		if err := notOnboardedError(repo, resp.Body); err != nil {
+			return nil, err
+		}
 		io.Copy(io.Discard, resp.Body)
 		return nil, nil
 	}
@@ -201,6 +228,9 @@ func sendIngestDelta(ctx context.Context, apiBase, token, repo string, body []by
 		io.Copy(io.Discard, resp.Body)
 		return nil, false
 	case resp.StatusCode == http.StatusNotFound:
+		if err := notOnboardedError(repo, resp.Body); err != nil {
+			return err, false
+		}
 		io.Copy(io.Discard, resp.Body)
 		return fmt.Errorf("incremental ingest route not found: lore-api does not serve /api/repos/.../ingest"), false
 	case resp.StatusCode == http.StatusConflict:

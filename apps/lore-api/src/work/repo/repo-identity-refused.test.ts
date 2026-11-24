@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
-import { repoIdentityRefused } from "./repo-identity-refused.js";
+import { repoIdentityRefused, repoOnboarded } from "./repo-identity-refused.js";
 
 describe("repoIdentityRefused", () => {
   // eslint-disable-next-line re-lint/max-comment-lines
@@ -39,5 +39,22 @@ describe("repoIdentityRefused", () => {
       ok: false,
       unknown: false,
     });
+  });
+
+  it("finds a repository onboarded when it has a row in any letter case, and leaves a server with no database to its route", async () => {
+    const pool = makePool();
+
+    pool.__client.query.mockImplementation(
+      async (_sql: string, params: string[]) => ({
+        rows: params[0].toLowerCase() === "acme/app" ? [{ onboarded: 1 }] : [],
+      }),
+    );
+    const onboarded = repoOnboarded(() => pool as never);
+
+    expect({
+      held: await onboarded("ACME/App"),
+      unknown: await onboarded("e2e-other/unknown-repo"),
+      noDatabase: await repoOnboarded(() => null)("e2e-other/unknown-repo"),
+    }).toEqual({ held: true, unknown: false, noDatabase: true });
   });
 });

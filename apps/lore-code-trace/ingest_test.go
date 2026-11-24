@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -631,5 +635,215 @@ func TestPostIngestDeltaNeverRetriesItsOwnTimeout(t *testing.T) {
 
 	if err == nil || calls != 1 {
 		t.Fatalf("err = %v after %d calls, want the timeout after exactly one", err, calls)
+	}
+}
+
+func notOnboardedServer(t *testing.T, calls *int) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		*calls++
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		json.NewEncoder(w).Encode(map[string]any{"error": "repository not onboarded", "code": repoNotOnboardedCode})
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestFetchIngestStateRefusesARepositoryLoreHasNotOnboarded(t *testing.T) {
+	calls := 0
+	srv := notOnboardedServer(t, &calls)
+
+	got, err := fetchIngestState(context.Background(), srv.URL, "tok", "e2e-other/unknown-repo", testReportKind, srv.Client())
+	if !errors.Is(err, errRepoNotOnboarded) || got != nil {
+		t.Fatalf("got %v, err = %v, want the not-onboarded error", got, err)
+	}
+	if !strings.Contains(err.Error(), "e2e-other/unknown-repo must be onboarded in Lore") {
+		t.Fatalf("err = %q, want it to name the repository and say it must be onboarded", err)
+	}
+}
+
+func TestFetchIngestStateTreatsA404WithoutTheOnboardingCodeAsNoState(t *testing.T) {
+	// An older lore-api answers its own JSON 404 for a route it does not serve.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		json.NewEncoder(w).Encode(map[string]any{"statusCode": 404, "error": "Not Found"})
+	}))
+	defer srv.Close()
+
+	got, err := fetchIngestState(context.Background(), srv.URL, "tok", "re-cinq/lore", testReportKind, srv.Client())
+	if err != nil || got != nil {
+		t.Fatalf("got %v, err = %v, want no state and no error", got, err)
+	}
+}
+
+func TestPostIngestDeltaRefusesARepositoryLoreHasNotOnboardedWithoutRetrying(t *testing.T) {
+	noRetrySleep(t)
+	calls := 0
+	srv := notOnboardedServer(t, &calls)
+
+	err := postIngestDelta(context.Background(), srv.URL, "tok", "e2e-other/unknown-repo",
+		ingestDelta{Kind: "test-report", Commit: "abc123", Report: report()}, srv.Client())
+	if !errors.Is(err, errRepoNotOnboarded) || errors.Is(err, errRetryExhausted) {
+		t.Fatalf("err = %v, want the not-onboarded error and no exhausted retry", err)
+	}
+	if calls != 1 || !strings.Contains(err.Error(), "e2e-other/unknown-repo must be onboarded in Lore") {
+		t.Fatalf("calls = %d, err = %q, want one call and a message naming the repository", calls, err)
+	}
+}
+
+func TestPostIngestDeltaKeepsAPlain404AsAMissingRoute(t *testing.T) {
+	noRetrySleep(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "not found", http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	err := deltaTo(srv)
+	if err == nil || errors.Is(err, errRepoNotOnboarded) || !strings.Contains(err.Error(), "incremental ingest route not found") {
+		t.Fatalf("err = %v, want the missing-route error", err)
+	}
+}
+
+func TestDeltaFlowPreparesNoFullIngestForARepositoryLoreHasNotOnboarded(t *testing.T) {
+	calls, prepared, posted := 0, 0, 0
+	srv := notOnboardedServer(t, &calls)
+
+	err := runDeltaFlow(context.Background(), deltaDeps{
+		fetchState: func(ctx context.Context) (*string, error) {
+			return fetchIngestState(ctx, srv.URL, "tok", "e2e-other/unknown-repo", testReportKind, srv.Client())
+		},
+		reachable:    func(string) bool { return false },
+		changedSince: func(string) ([]string, []string, error) { prepared++; return nil, nil, nil },
+		tracked:      func() ([]string, error) { prepared++; return nil, nil },
+		post:         func(context.Context, ingestDelta) error { posted++; return nil },
+	}, report())
+	if !errors.Is(err, errRepoNotOnboarded) || prepared != 0 || posted != 0 {
+		t.Fatalf("err = %v, prepared = %d, posted = %d, want the not-onboarded error before anything is prepared", err, prepared, posted)
+	}
+}
+
+func TestDocsFlowPreparesNothingForARepositoryLoreHasNotOnboarded(t *testing.T) {
+	calls, prepared, posted := 0, 0, 0
+	srv := notOnboardedServer(t, &calls)
+
+	err := runDocsFlow(context.Background(), docsDeps{
+		fetchState: func(ctx context.Context) (*string, error) {
+			return fetchIngestState(ctx, srv.URL, "tok", "e2e-other/unknown-repo", "specs", srv.Client())
+		},
+		reachable:    func(string) bool { return false },
+		changedSince: func(string) ([]string, []string, error) { prepared++; return nil, nil, nil },
+		tracked:      func() ([]string, error) { prepared++; return nil, nil },
+		read:         func(string) (string, error) { prepared++; return "", nil },
+		post:         func(context.Context, docDelta) error { posted++; return nil },
+	}, docsRun{kind: "specs", commit: "abc123"})
+	if !errors.Is(err, errRepoNotOnboarded) || prepared != 0 || posted != 0 {
+		t.Fatalf("err = %v, prepared = %d, posted = %d, want the not-onboarded error before anything is prepared", err, prepared, posted)
+	}
+}
+
+func TestScopeBaseStopsTheTestRunForARepositoryLoreHasNotOnboarded(t *testing.T) {
+	calls := 0
+	srv := notOnboardedServer(t, &calls)
+	var logw strings.Builder
+
+	base, err := scopeBase(context.Background(), t.TempDir(), func(ctx context.Context) (*string, error) {
+		return fetchIngestState(ctx, srv.URL, "tok", "e2e-other/unknown-repo", testReportKind, srv.Client())
+	}, &logw)
+	if !errors.Is(err, errRepoNotOnboarded) || base != "" {
+		t.Fatalf("base = %q, err = %v, want the not-onboarded error", base, err)
+	}
+}
+
+func TestScopeBaseRunsEveryTestWhenTheStateIsUnreadable(t *testing.T) {
+	var logw strings.Builder
+
+	base, err := scopeBase(context.Background(), t.TempDir(), func(context.Context) (*string, error) {
+		return nil, errors.New("ingest state returned 503")
+	}, &logw)
+	if err != nil || base != "" || !strings.Contains(logw.String(), "running every test") {
+		t.Fatalf("base = %q, err = %v, log = %q, want no base, no error and the warning", base, err, logw.String())
+	}
+}
+
+func fullPostRepo(t *testing.T, apiURL string) (dir, marker string) {
+	t.Helper()
+	t.Setenv("LORE_DB_HOST", "")
+	t.Setenv("LORE_CI_AUTH", "")
+	t.Setenv("LORE_API_URL", apiURL)
+	t.Setenv("LORE_INGEST_TOKEN", "tok")
+	marker = filepath.Join(t.TempDir(), "tests-ran")
+	dir = repoWithManifest(t, fmt.Sprintf(`list: "touch %[1]s && printf '%%s' '[{\"id\":\"x::1\",\"name\":\"1\",\"file\":\"a.go\"}]'"
+run: "touch %[1]s && printf '%%s' '{\"passed\":true,\"covered\":[]}' # {selector}"
+coverage_format: json
+`, marker))
+	return dir, marker
+}
+
+func TestFullPostRunsNoTestsAndPostsNothingForARepositoryLoreHasNotOnboarded(t *testing.T) {
+	calls := 0
+	srv := notOnboardedServer(t, &calls)
+	dir, marker := fullPostRepo(t, srv.URL)
+
+	err := run(dir, true, true, io.Discard)
+	if !errors.Is(err, errRepoNotOnboarded) {
+		t.Fatalf("err = %v, want the not-onboarded error", err)
+	}
+	if _, statErr := os.Stat(marker); !errors.Is(statErr, os.ErrNotExist) || calls != 1 {
+		t.Fatalf("tests ran (%v) or calls = %d, want no test run and only the ingest-state call", statErr, calls)
+	}
+}
+
+func TestFullPostStillRunsEveryTestWhenIngestStateIsAPlain404(t *testing.T) {
+	posted := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		posted++
+		json.NewEncoder(w).Encode(map[string]any{"state": "advanced"})
+	}))
+	defer srv.Close()
+	dir, marker := fullPostRepo(t, srv.URL)
+
+	if err := run(dir, true, true, io.Discard); err != nil {
+		t.Fatalf("err = %v, want the full run to post", err)
+	}
+	if _, statErr := os.Stat(marker); statErr != nil || posted == 0 {
+		t.Fatalf("tests ran: %v, posted = %d, want the full suite run and posted", statErr, posted)
+	}
+}
+
+func TestFullPostRunsEveryTestWhenIngestStateDoesNotAnswerWithinTheCheckTimeout(t *testing.T) {
+	prev := onboardedCheckTimeout
+	onboardedCheckTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { onboardedCheckTimeout = prev })
+	var gets, posted atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posted.Add(1)
+			json.NewEncoder(w).Encode(map[string]any{"state": "advanced"})
+			return
+		}
+		if gets.Add(1) == 1 {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(10 * time.Second):
+			}
+			return
+		}
+		http.Error(w, "not found", http.StatusNotFound)
+	}))
+	t.Cleanup(srv.Close)
+	dir, marker := fullPostRepo(t, srv.URL)
+
+	started := time.Now()
+	err := run(dir, true, true, io.Discard)
+	if elapsed := time.Since(started); err != nil || elapsed > 5*time.Second {
+		t.Fatalf("err = %v after %v, want the full run to go on past the check timeout", err, elapsed)
+	}
+	if _, statErr := os.Stat(marker); statErr != nil || posted.Load() == 0 {
+		t.Fatalf("tests ran: %v, posted = %d, want the full suite run and posted", statErr, posted.Load())
 	}
 }

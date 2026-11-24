@@ -19,6 +19,8 @@ export type RepoSource =
 export interface RepoDeclaration {
   level: RepoLevel;
   source: RepoSource;
+  /** The route serves only a repository Lore has onboarded (FR-497). */
+  onboarded?: true;
 }
 
 /** Read the repository declaration stamped on a route by `repoLevel`, if any. */

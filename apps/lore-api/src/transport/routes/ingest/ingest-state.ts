@@ -10,7 +10,7 @@ import type {
   ServerRoute,
 } from "@hapi/hapi";
 import { bearerScope } from "../../http/bearer-scope.js";
-import { repoLevel } from "../../http/repo-guard.js";
+import { onboardedRepoLevel } from "../../http/onboarded-repo-guard.js";
 import { INGEST_DELTA_KINDS } from "./ingest-kinds.js";
 import { withPool } from "../with-pool.js";
 import { storedCommit } from "./ingest-delta-state.js";
@@ -27,12 +27,12 @@ export function ingestStateRoute(getPool: () => Pool | null): ServerRoute {
     method: "GET",
     path: "/api/repos/{owner}/{repo}/ingest-state",
     options: zodResponse(
-      { ...bearerScope("read"), ...repoLevel("read") },
+      { ...bearerScope("read"), ...onboardedRepoLevel("read") },
       IngestStateSchema,
       {
         name: "IngestState",
         description: "The last commit ingested for a repo and kind",
-        errors: [400],
+        errors: [400, 404],
       },
     ),
     handler: withPool(getPool, serveIngestState),

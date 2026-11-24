@@ -13,7 +13,7 @@ import type {
   ServerRoute,
 } from "@hapi/hapi";
 import { bearerScope } from "../../http/bearer-scope.js";
-import { repoLevel } from "../../http/repo-guard.js";
+import { onboardedRepoLevel } from "../../http/onboarded-repo-guard.js";
 import { INGEST_DELTA_KINDS } from "./ingest-kinds.js";
 import {
   defaultDeps,
@@ -74,7 +74,7 @@ const IngestDeltaResultSchema = z.object({
 const INGEST_DELTA_OPTIONS = zodResponse(
   {
     ...bearerScope("write"),
-    ...repoLevel("write"),
+    ...onboardedRepoLevel("write"),
     payload: { maxBytes: MAX_INGEST_DELTA_BODY_BYTES },
     validate: { payload: zodValidate(IngestDeltaBody) },
   },
@@ -82,7 +82,7 @@ const INGEST_DELTA_OPTIONS = zodResponse(
   {
     name: "IngestDeltaResult",
     description: "What one incremental ingest delta changed in the graph",
-    errors: [400, 409],
+    errors: [400, 404, 409],
   },
 );
 

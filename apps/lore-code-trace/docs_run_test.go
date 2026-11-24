@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -277,5 +278,24 @@ func TestRunDocsPostRefusesWithNoStoredTokenAndNoIdentityEndpoint(t *testing.T) 
 
 	if err == nil || !strings.Contains(err.Error(), "LORE_INGEST_TOKEN") {
 		t.Fatalf("err = %v, want it to name LORE_INGEST_TOKEN", err)
+	}
+}
+
+func TestRunDocsStopsAtTheFirstRefusalOfARepositoryLoreHasNotOnboarded(t *testing.T) {
+	dir := docsRepo(t)
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		w.WriteHeader(http.StatusNotFound)
+		json.NewEncoder(w).Encode(map[string]any{"error": "repository not onboarded", "code": repoNotOnboardedCode})
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("LORE_API_URL", srv.URL)
+	t.Setenv("LORE_INGEST_TOKEN", "tok")
+	t.Setenv("LORE_CI_AUTH", "")
+
+	err := runDocs(dir, docsOptions{post: true}, io.Discard)
+	if !errors.Is(err, errRepoNotOnboarded) || requests != 1 {
+		t.Fatalf("err = %v, requests = %d, want the not-onboarded error after one request", err, requests)
 	}
 }

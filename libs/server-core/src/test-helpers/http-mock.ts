@@ -110,10 +110,12 @@ export interface MockPool {
   __client: MockPoolClient;
 }
 
-/** A pg Pool mock — `query` is a vi.fn; `connect` returns a client mock. */
+/** A pg Pool mock — `query` is a vi.fn; `connect` returns a client mock, whose read of whether a repository is onboarded finds its row. */
 export function makePool(): MockPool {
   const client = {
-    query: vi.fn().mockResolvedValue({ rows: [] }),
+    query: vi.fn(async (sql: unknown) => ({
+      rows: String(sql).includes("AS onboarded") ? [{ onboarded: 1 }] : [],
+    })),
     release: vi.fn(),
   };
   const pool = {

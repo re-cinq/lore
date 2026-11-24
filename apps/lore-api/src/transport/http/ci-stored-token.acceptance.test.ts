@@ -257,6 +257,33 @@ describe("Repository stored CI token kind and authorization", () => {
     });
   });
 
+  it("refuses a repository's stored ci token for a repository Lore has not onboarded before it writes anything", async () => {
+    const { server, sqlCalls } = createServerWith({
+      repos: [ACME_REPO, OTHER_REPO],
+      tokens: BASE_TOKENS,
+    });
+
+    const statuses = await probeRepoCiRoutes(
+      server,
+      CI_TOKEN_ACME,
+      "e2e-other/unknown-repo",
+    );
+
+    expect({
+      statuses,
+      mutations: sqlCalls.filter(isIngestMutationOrStateQuery),
+    }).toEqual({
+      statuses: {
+        legacyIngest: 403,
+        deltaIngest: 403,
+        ingestState: 403,
+        impactBase: 403,
+        impact: 403,
+      },
+      mutations: [],
+    });
+  });
+
   it("refuses a request on the ci routes with no bearer or a made-up stored ci token", async () => {
     const { server, sqlCalls } = createServerWith({
       repos: [ACME_REPO, OTHER_REPO],
@@ -573,6 +600,11 @@ function createServerWith(options: {
       rows: queryRowsFor(sql, params, options.repos, options.tokens),
     });
   });
+  pool.__client.query.mockImplementation(
+    async (rawSql: string, params?: unknown[]) => ({
+      rows: repoRowsFor(String(rawSql), params, options.repos),
+    }),
+  );
   setPool(pool as never);
 
   return { server: buildServer(() => pool as never), pool, sqlCalls };

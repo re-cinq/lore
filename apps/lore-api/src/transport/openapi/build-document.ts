@@ -71,7 +71,14 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH"]);
 
 const ERROR_SCHEMA: JsonSchema = {
   type: "object",
-  properties: { error: { type: "string" } },
+  properties: {
+    error: { type: "string" },
+    code: {
+      type: "string",
+      description:
+        "A machine-readable reason, on the refusals that define one: `repo_not_onboarded` is the 404 of a route that serves only a repository Lore has onboarded",
+    },
+  },
   required: ["error"],
 };
 

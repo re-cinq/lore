@@ -54,7 +54,11 @@ func runDocs(startDir string, opts docsOptions, stdout io.Writer) error {
 	failures := []error{}
 	for _, kind := range docKinds {
 		run := docsRun{kind: kind, commit: commit, patterns: patterns[kind], force: opts.force}
-		if err := runDocsFlow(ctx, docsDepsFor(root, apiBase, token, repo, kind, client), run); err != nil {
+		err := runDocsFlow(ctx, docsDepsFor(root, apiBase, token, repo, kind, client), run)
+		if errors.Is(err, errRepoNotOnboarded) {
+			return err
+		}
+		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", kind, err))
 			continue
 		}

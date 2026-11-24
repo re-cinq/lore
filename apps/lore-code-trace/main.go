@@ -140,10 +140,19 @@ func run(startDir string, post, full bool, stdout io.Writer) error {
 
 	ctx := context.Background()
 	ingestedBase := ""
-	if post && !full && apiBase != "" {
-		ingestedBase = scopeBase(ctx, root, func(ctx context.Context) (*string, error) {
+	if post && apiBase != "" {
+		fetchState := func(ctx context.Context) (*string, error) {
 			return fetchIngestState(ctx, apiBase, token, repo, testReportKind, deltaClient)
-		}, os.Stderr)
+		}
+		var err error
+		if full {
+			err = refuseIfNotOnboarded(ctx, fetchState)
+		} else {
+			ingestedBase, err = scopeBase(ctx, root, fetchState, os.Stderr)
+		}
+		if err != nil {
+			return err
+		}
 	}
 	combined, everyManifestNarrowed, err := buildCombinedReport(ctx, manifests, root, ingestedBase, reportMeta{Commit: commit, Branch: branch}, os.Stderr)
 	if err != nil {

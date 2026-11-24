@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // testScope is the set of test files a run executes. Running the whole suite to
@@ -70,15 +72,37 @@ func scopeFor(ctx context.Context, m Manifest, cwd, base string, logw io.Writer)
 // scopeBase is the commit Lore last absorbed, which a run may narrow its tests
 // against: the delta it posts is diffed from the same commit. A failed fetch or
 // a base this checkout cannot reach (a force-push, a shallow clone) gives no
-// base, and the run covers every test.
-func scopeBase(ctx context.Context, root string, fetchState func(context.Context) (*string, error), logw io.Writer) string {
+// base, and the run covers every test. A repository lore-api has not onboarded
+// stops the run here, before any test runs.
+func scopeBase(ctx context.Context, root string, fetchState func(context.Context) (*string, error), logw io.Writer) (string, error) {
 	state, err := fetchState(ctx)
+	if errors.Is(err, errRepoNotOnboarded) {
+		return "", err
+	}
 	if err != nil {
 		fmt.Fprintf(logw, "[lore-code-trace] ingest state unreadable — running every test: %v\n", err)
-		return ""
+		return "", nil
 	}
 	if state == nil || !commitReachable(root, *state) {
-		return ""
+		return "", nil
 	}
-	return *state
+	return *state, nil
+}
+
+// onboardedCheckTimeout bounds refuseIfNotOnboarded's one request on its own,
+// so a lore-api that does not answer holds a --full run for seconds, not for
+// the half hour a delta upload may take.
+var onboardedCheckTimeout = 30 * time.Second
+
+// refuseIfNotOnboarded asks for the ingest state before a --full run's tests,
+// only to stop when lore-api has not onboarded the repository: a --full run
+// covers every test whatever the state, so the answer narrows nothing, and any
+// other failure, a timeout included, leaves the run as it was.
+func refuseIfNotOnboarded(ctx context.Context, fetchState func(context.Context) (*string, error)) error {
+	checkCtx, cancel := context.WithTimeout(ctx, onboardedCheckTimeout)
+	defer cancel()
+	if _, err := fetchState(checkCtx); errors.Is(err, errRepoNotOnboarded) {
+		return err
+	}
+	return nil
 }
