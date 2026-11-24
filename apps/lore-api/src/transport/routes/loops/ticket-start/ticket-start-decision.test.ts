@@ -24,6 +24,7 @@ function scene(overrides: Partial<TicketStartDeps["guards"]> = {}) {
       isOnboarded: async () => true,
       listIssues: async () => [issue(9)],
       openBlockers: async () => [],
+      getIssue: async () => null,
       activeTaskByIssue: async () => null,
       openPrForBranch: async () => null,
       ...overrides,

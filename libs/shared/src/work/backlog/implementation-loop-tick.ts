@@ -1,4 +1,3 @@
-import { implementationLoopBranch } from "../../outbound/project/assembly-runs/subject-keys.js";
 import type { EventHandler } from "../../outbound/project/events/drain-loop.js";
 import type { IssueRef } from "../../outbound/project/lib/github-port.js";
 import {
@@ -8,11 +7,17 @@ import {
   type CapRoom,
   type TickBudget,
 } from "./open-prs-cap.js";
-import { decideBranchResume, type OpenPr } from "./resume-branch.js";
-import { UPKEEP_ENTRY } from "./loop-pr-upkeep.js";
+import type { OpenPr } from "./resume-branch.js";
 import { orderBacklog, type RankingCriterion } from "./select-next-issue.js";
-import { candidateGuardOf } from "./ticket-guards.js";
-import { implementationTicketDescription } from "./ticket-description.js";
+
+import {
+  startFirstDependency,
+  type PromotionPorts,
+} from "./dependency-promotion.js";
+import { startTicket } from "./start-ticket.js";
+import { candidateHoldOf } from "./ticket-guards.js";
+
+export { startTicket };
 
 /** Narrow data slice so the tick is testable without the kernel (specs/implementation-loop FR2). */
 export interface LoopTickDeps {
@@ -50,6 +55,8 @@ export interface LoopTickDeps {
   ): Promise<{ number: number; url: string } | null>;
   /** Numbers of the open issues linked as blocking this one; asked only of a ticket that carries blocked-by links. */
   openBlockers(repo: string, issueNumber: number): Promise<number[]>;
+  /** One issue as GitHub holds it; null when it is not there. A rejection means GitHub could not answer. */
+  getIssue(repo: string, issueNumber: number): Promise<IssueRef | null>;
   /** What happens once the ticket's task exists. Where Lore's own Floor walks the loop this does nothing, because its worker claims the pending task; where the external floor does, this starts the run. */
   started(ticket: StartedTicket): Promise<void>;
 }
@@ -152,6 +159,7 @@ interface WalkOutcome {
   /** Of the started, those the cap did not already count. */
   added: number;
   guarded: number[];
+  startedIssues: Set<number>;
 }
 
 /** Asks each candidate's guard at most once and starts the unguarded ones as it meets them, until `slots` are started. Walks past guarded tickets rather than stopping on the first one — returning on the guarded HEAD froze the backlog behind one unmerged PR twice (27h 2026-08-30, overnight 2026-09-02). */
@@ -160,43 +168,96 @@ async function walkBacklog(
   { repo, ordered }: BacklogWalk,
   deps: LoopTickDeps,
 ): Promise<WalkOutcome> {
-  const outcome: WalkOutcome = { started: 0, added: 0, guarded: [] };
+  const outcome = emptyOutcome();
 
   for (const candidate of ordered) {
     if (outcome.started === slots) {
       break;
     }
 
-    if (capAdmits(cap, candidate.number, outcome.added)) {
-      await visitCandidate(repo, candidate, { deps, outcome, cap });
+    const context = { deps, outcome, cap };
+
+    if (admits(context, candidate.number)) {
+      await visitCandidate(repo, candidate, context);
     }
   }
 
   return outcome;
 }
 
-/** Starts the candidate when no guard holds it; one an earlier task holds is noted for the no-pick line. */
+function emptyOutcome(): WalkOutcome {
+  return { started: 0, added: 0, guarded: [], startedIssues: new Set() };
+}
+
+interface VisitContext {
+  deps: LoopTickDeps;
+  outcome: WalkOutcome;
+  cap: CapRoom;
+}
+
+/** Whether the cap has room for the ticket and this tick has not started it already. */
+function admits({ outcome, cap }: VisitContext, issueNumber: number): boolean {
+  return (
+    !outcome.startedIssues.has(issueNumber) &&
+    capAdmits(cap, issueNumber, outcome.added)
+  );
+}
+
+/** Starts the candidate when no guard holds it; one an earlier task holds is noted for the no-pick line, and one that waits on open dependencies gives its slot to the first of them the loop can start. */
 async function visitCandidate(
   repo: string,
   candidate: IssueRef,
-  {
-    deps,
-    outcome,
-    cap,
-  }: { deps: LoopTickDeps; outcome: WalkOutcome; cap: CapRoom },
+  context: VisitContext,
 ): Promise<void> {
-  const guard = await candidateGuardOf(repo, candidate, deps);
+  const { deps, outcome } = context;
+  const hold = await candidateHoldOf(repo, candidate, deps);
 
-  if (guard === "active_task") {
+  if (hold.guard === "active_task") {
     outcome.guarded.push(candidate.number);
   }
 
-  if (guard !== null) {
-    return;
+  if (hold.guard === "open_blocker") {
+    await startDependencyOf(repo, candidate, hold.waitsOn, context);
   }
-  await startTicket(repo, candidate, deps);
+
+  if (hold.guard === null) {
+    await startCounted(repo, candidate, context);
+  }
+}
+
+async function startDependencyOf(
+  repo: string,
+  waiting: IssueRef,
+  waitsOn: number[],
+  context: VisitContext,
+): Promise<void> {
+  const ports = promotionPortsOf(repo, context, waiting.number);
+
+  await startFirstDependency(repo, { waiting: waiting.number, waitsOn }, ports);
+}
+
+function promotionPortsOf(
+  repo: string,
+  context: VisitContext,
+  waiting: number,
+): PromotionPorts {
+  return {
+    visited: new Set([waiting]),
+    deps: context.deps,
+    admits: (issueNumber) => admits(context, issueNumber),
+    start: (ticket) => startCounted(repo, ticket, context),
+  };
+}
+
+async function startCounted(
+  repo: string,
+  ticket: IssueRef,
+  { deps, outcome, cap }: VisitContext,
+): Promise<void> {
+  await startTicket(repo, ticket, deps);
   outcome.started++;
-  outcome.added += cap.counted.has(candidate.number) ? 0 : 1;
+  outcome.startedIssues.add(ticket.number);
+  outcome.added += cap.counted.has(ticket.number) ? 0 : 1;
 }
 
 const VALID_RANKING_CRITERIA = new Set<string>([
@@ -238,108 +299,4 @@ function logNoPick(repo: string, guarded: number[]): void {
   console.log(
     `[implementation-loop] ${repo}: no pick — ${guarded.length} eligible ticket(s), all awaiting an earlier task (${guarded.map((n) => `#${n}`).join(", ")})`,
   );
-}
-
-/** Mints the ticket's task and hands it to whoever starts it, on its own branch and continuing the work the branch already has. */
-export async function startTicket(
-  repo: string,
-  picked: IssueRef,
-  deps: LoopTickDeps,
-): Promise<void> {
-  const branch = implementationLoopBranch(picked.number);
-  const resume = await resolveResume(repo, picked, branch, deps);
-
-  await dispatchLoopTask({ repo, picked, branch, resume }, deps);
-}
-
-interface LoopDispatchInput {
-  repo: string;
-  picked: IssueRef;
-  branch: string;
-  resume: ReturnType<typeof decideBranchResume>;
-}
-
-/** Creates the backlog task, stamps the issue link onto it, and hands it to whoever starts it. A ticket whose pull request is open and ready for review continues at `sync-pr`, where its pull request is: starting it at the line's entry made `dod` judge the finished branch and close re-cinq/Otto #326 as "already resolved" while its pull request still had review findings to address (2026-10-25). */
-async function dispatchLoopTask(
-  input: LoopDispatchInput,
-  deps: LoopTickDeps,
-): Promise<void> {
-  const { repo, picked, branch, resume } = input;
-  const description = implementationTicketDescription(picked);
-  const taskId = await mintTask(input, description, deps);
-  const openPr = resume.resume ? resume.openPr : null;
-
-  logDispatch(input, taskId);
-  await deps.started({
-    repo,
-    taskId,
-    branch,
-    issue: picked,
-    description,
-    openPr,
-    ...(openPr?.draft === false ? { entry: UPKEEP_ENTRY } : {}),
-  });
-}
-
-async function mintTask(
-  input: LoopDispatchInput,
-  description: string,
-  deps: LoopTickDeps,
-): Promise<string> {
-  const { repo, picked } = input;
-  const task = await deps.createTask({
-    description,
-    taskType: "implementation-loop",
-    targetRepo: repo,
-    createdBy: "implementation-loop",
-    contextBundle: loopContextBundle(picked, input.branch),
-  });
-
-  await deps.setTaskColumns(task.task_id, {
-    issue_number: picked.number,
-    ...(picked.url ? { issue_url: picked.url } : {}),
-  });
-
-  return task.task_id;
-}
-
-function logDispatch(input: LoopDispatchInput, taskId: string): void {
-  const { repo, picked, branch, resume } = input;
-
-  console.log(
-    `[implementation-loop] ${repo}: picked #${picked.number} as task ${taskId}` +
-      (resume.resume ? ` (continuing ${branch})` : ""),
-  );
-}
-
-function loopContextBundle(
-  picked: IssueRef,
-  branch: string,
-): Record<string, unknown> {
-  return {
-    github_issue_number: picked.number,
-    ...(picked.url ? { github_issue_url: picked.url } : {}),
-    branch,
-  };
-}
-
-/** Continuing a branch is silent by design: the run is started with the branch's pull request, and GitHub is told nothing. Deleting the branch is the owner's restart lever. */
-async function resolveResume(
-  repo: string,
-  picked: IssueRef,
-  branch: string,
-  deps: LoopTickDeps,
-): Promise<ReturnType<typeof decideBranchResume>> {
-  const [branchExists, openPr, branchMerged] = await Promise.all([
-    deps.branchExists(repo, branch),
-    deps.openPrForBranch(repo, branch),
-    deps.branchMerged(repo, branch),
-  ]);
-
-  return decideBranchResume({
-    branchExists,
-    branchMerged,
-    issueLabels: picked.labels,
-    openPr,
-  });
 }
