@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import type { RunView } from "@re-cinq/floor-client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RunFilter, RunPage, RunView } from "@re-cinq/floor-client";
 import { LORE_BLOCKED_LABEL } from "./labels.js";
 import {
   reapStuckLoopTasks,
@@ -33,6 +33,31 @@ function run(overrides: Partial<RunView> = {}): RunView {
     ...overrides,
   };
 }
+
+const EMPTY_PAGE: RunPage = { items: [], nextCursor: null };
+
+const runOf = (taskId: string) =>
+  run({
+    id: `run-${taskId}`,
+    startItems: { task_id: { kind: "value", ref: taskId, by: "lore" } },
+  });
+
+function loreFailingOnPageTwo(
+  filter: RunFilter,
+  page?: { cursor?: string },
+): Promise<RunPage> {
+  if (!("repo" in filter) || filter.repo !== "github.com/re-cinq/lore") {
+    return Promise.resolve(EMPTY_PAGE);
+  }
+
+  return page?.cursor
+    ? Promise.reject(new Error("floor timed out"))
+    : Promise.resolve({ items: [runOf("task-other")], nextCursor: "page-2" });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function deps(
   overrides: Partial<Omit<LoopReapDeps, "tasks">> = {},
@@ -130,6 +155,122 @@ describe("reapStuckLoopTasks", () => {
     await reapStuckLoopTasks(d);
 
     expect(flipped).toEqual([]);
+  });
+
+  it("leaves a task alone when its run is on page two of the floor's list, behind a run of task-2", async () => {
+    const otherTaskRun = run({
+      id: "run-2",
+      startItems: { task_id: { kind: "value", ref: "task-2", by: "lore" } },
+    });
+    const { deps: d, flipped } = deps({
+      floor: {
+        runs: {
+          list: async (_filter, page) =>
+            page?.cursor === "page-2"
+              ? { items: [run()], nextCursor: null }
+              : { items: [otherTaskRun], nextCursor: "page-2" },
+        },
+      },
+    });
+
+    await reapStuckLoopTasks(d);
+
+    expect(flipped).toEqual([]);
+  });
+
+  it("walks re-cinq/lore's loop runs once for its 3 stuck tasks and stops at page two, where the last of their runs is", async () => {
+    const cursorsAsked: Array<string | undefined> = [];
+    const pages: Record<string, RunPage> = {
+      first: {
+        items: [runOf("task-1"), runOf("task-2")],
+        nextCursor: "page-2",
+      },
+      "page-2": { items: [runOf("task-3")], nextCursor: "page-3" },
+    };
+    const { deps: d, flipped } = deps(
+      {
+        floor: {
+          runs: {
+            list: async (_filter, page) => {
+              cursorsAsked.push(page?.cursor);
+
+              return pages[page?.cursor ?? "first"] ?? EMPTY_PAGE;
+            },
+          },
+        },
+      },
+      {
+        findStuckRunning: async () =>
+          ["task-1", "task-2", "task-3"].map((id) => task({ id })),
+      },
+    );
+
+    await reapStuckLoopTasks(d);
+
+    expect({ cursorsAsked, flipped }).toEqual({
+      cursorsAsked: [undefined, "page-2"],
+      flipped: [],
+    });
+  });
+
+  it("leaves a task alone when the walk stops at the 100-page cap without finding its run", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let pagesRead = 0;
+    const { deps: d, flipped } = deps({
+      floor: {
+        runs: {
+          list: async () => ({
+            items: [runOf(`other-${++pagesRead}`)],
+            nextCursor: `page-${pagesRead + 1}`,
+          }),
+        },
+      },
+    });
+
+    await reapStuckLoopTasks(d);
+
+    expect({ pagesRead, flipped }).toEqual({ pagesRead: 100, flipped: [] });
+  });
+
+  it("leaves a task alone when the floor hands back cursor page-2 a second time before its run turned up", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { deps: d, flipped } = deps({
+      floor: {
+        runs: {
+          list: async () => ({
+            items: [runOf("task-2")],
+            nextCursor: "page-2",
+          }),
+        },
+      },
+    });
+
+    await reapStuckLoopTasks(d);
+
+    expect(flipped).toEqual([]);
+  });
+
+  it("reaps acme/widgets' orphaned task-b though reading re-cinq/lore's loop runs fails on page two", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { deps: d, flipped } = deps(
+      {
+        floor: {
+          runs: {
+            list: loreFailingOnPageTwo,
+          },
+        },
+      },
+      {
+        findStuckRunning: async () => [
+          task({ id: "task-a" }),
+          task({ id: "task-b", target_repo: "acme/widgets", issue_number: 7 }),
+        ],
+      },
+    );
+
+    await reapStuckLoopTasks(d);
+
+    expect(flipped.map(({ id }) => id)).toEqual(["task-b"]);
   });
 
   it("reaps the task when the only floor run found belongs to a different task_id", async () => {

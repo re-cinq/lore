@@ -186,6 +186,24 @@ describe("openFloorTicketRuns", () => {
     expect(open.map(({ id }) => id)).toEqual(["run-7"]);
   });
 
+  it("answers ticket runs 7 and 9 on page two, behind 50 upkeep runs filling page one", async () => {
+    const upkeep = Array.from({ length: 50 }, (_, index) =>
+      loopRun(`run-upkeep-${index}`, `upkeep-${index}`),
+    );
+    const { floor } = recordedPlanFloor({
+      runs: [
+        ...upkeep,
+        loopRun("run-7", "ticket-7"),
+        loopRun("run-9", "ticket-9"),
+      ],
+      runsPerPage: 50,
+    });
+
+    const open = await openFloorTicketRuns(floor, "acme/widgets");
+
+    expect(open.map(({ id }) => id)).toEqual(["run-7", "run-9"]);
+  });
+
   it("answers nothing when the repository has no loop run open", async () => {
     const { floor } = recordedPlanFloor();
 

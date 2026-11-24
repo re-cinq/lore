@@ -16,6 +16,7 @@ import {
   type UpkeepFacts,
 } from "@re-cinq/lore-shared/backlog/loop-pr-upkeep.js";
 import { floorRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
+import { everyFloorRun } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
 import {
   ciConclusionOf,
   ciJudgedSha,
@@ -182,15 +183,13 @@ async function upkeepEach(scope: Scope, pulls: PullRef[]): Promise<void> {
   );
 }
 
+/** Every open loop run of the repository, on whichever page of the floor's list: a run past the first page still works its branch. */
 async function openLoopRuns({ repo, deps }: Scope) {
-  const { runs } = deps.floor();
-  const { items: openRuns } = await runs.list({
+  return everyFloorRun(deps.floor().runs, {
     repo: floorRepoOf(repo),
     line: LOOP_LINE,
     open: true,
   });
-
-  return openRuns;
 }
 
 /** A run is working the branch: its parked wait hears the verdict now rather than at the next tick. */

@@ -13,6 +13,7 @@ import {
   type RoundHandoff,
 } from "@re-cinq/lore-shared/ci-wait/round-brief.js";
 import { loreRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
+import { walkFloorRuns } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
 import { reportToVisit } from "@re-cinq/lore-shared/floor/floor-report.js";
 import { errorMessage } from "@re-cinq/lore-shared/lib/error-classify.js";
 import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
@@ -95,10 +96,8 @@ export async function floorCiWaitSweep(deps: FloorCiWaitDeps): Promise<string> {
 }
 
 async function parkedCiWaits(floor: CiWaitFloor): Promise<CiWait[]> {
-  const pages = await Promise.all(
-    FLOOR_CI_WAIT_LINES.map((line) => floor.runs.list({ line, open: true })),
-  );
-  const runs = pages.flatMap(({ items: openRuns }) => openRuns);
+  const pages = await Promise.all(FLOOR_CI_WAIT_LINES.map(openRunsOf(floor)));
+  const runs = pages.flat();
   const waits = await Promise.all(
     runs.map(async (run) =>
       ciWaitOf(run, await floor.stationRuns.list({ run: run.id })),
@@ -106,6 +105,21 @@ async function parkedCiWaits(floor: CiWaitFloor): Promise<CiWait[]> {
   );
 
   return waits.filter((wait) => wait !== null);
+}
+
+/** Every page of a line's open runs: a run parked past the first page is judged like any other. A walk the page cap stopped short still judges the runs it read, since a wait left unjudged only waits for the next sweep. */
+function openRunsOf(floor: CiWaitFloor) {
+  return async (line: string): Promise<RunView[]> => {
+    const openRuns: RunView[] = [];
+
+    await walkFloorRuns(floor.runs, { line, open: true }, (page) => {
+      openRuns.push(...page);
+
+      return false;
+    });
+
+    return openRuns;
+  };
 }
 
 function ciWaitOf(run: RunView, visits: VisitView[]): CiWait | null {

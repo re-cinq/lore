@@ -7,6 +7,7 @@ import {
   gitItem,
   valueItem,
 } from "../../outbound/floor/floor-items.js";
+import { everyFloorRun } from "../../outbound/floor/floor-run-pages.js";
 import { startValueOf } from "../../outbound/floor/run-start-items.js";
 import { startLine } from "../review/floor-line-start.js";
 import type { StartedTicket } from "./implementation-loop-tick.js";
@@ -135,12 +136,12 @@ export function isTicketRun(run: RunView): boolean {
   );
 }
 
-/** The repository's open ticket runs: what keeps the tick from starting more than `implementation_loop.max_parallel`. */
+/** The repository's open ticket runs, over every page of the floor's list: what keeps the tick from starting more than `implementation_loop.max_parallel`. */
 export async function openFloorTicketRuns(
   floor: LoopRunsFloor,
   repo: string,
 ): Promise<RunView[]> {
-  const { items: openRuns } = await floor.runs.list({
+  const openRuns = await everyFloorRun(floor.runs, {
     repo: floorRepoOf(repo),
     line: LOOP_LINE,
     open: true,

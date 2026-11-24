@@ -13,6 +13,8 @@ export interface PlanFloorScene {
   visits?: Record<string, VisitView[]>;
   /** The node ids of the line version every run walks; the planning line's own nodes when absent. */
   lineNodes?: string[];
+  /** Runs per page of the run list, handing out `page-<n>` cursors; one page holds them all when absent. */
+  runsPerPage?: number;
 }
 
 const PLANNING_NODES = ["analyze", "sketch", "author"];
@@ -83,10 +85,7 @@ export function recordedPlanFloor(scene: PlanFloorScene = {}): RecordedFloor {
 type Answer = (url: URL, scene: PlanFloorScene) => unknown;
 
 const ANSWERS: Partial<Record<string, Answer>> = {
-  "/assembly-runs": (url, scene) => ({
-    items: runsAsked(url, scene),
-    nextCursor: null,
-  }),
+  "/assembly-runs": (url, scene) => pageOfRuns(url, scene),
   "/station-runs": (url, scene) => ({
     items: scene.visits?.[url.searchParams.get("run") ?? ""] ?? [],
   }),
@@ -120,6 +119,20 @@ const startedOf: Answer = (_url, scene) => {
     ? { run: open, joined: true }
     : { run: planRun({ id: "run-new" }), joined: false };
 };
+
+function pageOfRuns(url: URL, scene: PlanFloorScene) {
+  const asked = runsAsked(url, scene);
+  const size = scene.runsPerPage ?? Math.max(asked.length, 1);
+  const cursor = url.searchParams.get("cursor");
+  const page = Number(cursor?.slice("page-".length));
+  const start = Number.isNaN(page) ? 0 : (page - 1) * size;
+  const more = start + size < asked.length;
+
+  return {
+    items: asked.slice(start, start + size),
+    nextCursor: more ? `page-${start / size + 2}` : null,
+  };
+}
 
 function runsAsked(url: URL, scene: PlanFloorScene): RunView[] {
   const { searchParams } = url;

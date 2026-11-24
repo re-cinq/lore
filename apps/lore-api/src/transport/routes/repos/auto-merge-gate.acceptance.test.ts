@@ -81,4 +81,42 @@ describe("disarmAutoMerge", () => {
     ]);
     expect(cancelled).toEqual(["PR_42", "PR_43"]);
   });
+
+  it("disarms pull request 142 whose auto-merge run is on page 101, past the page cap other walks stop at", async () => {
+    const listMock = vi.mocked(floorClient().runs.list);
+    const cancelled: string[] = [];
+
+    listMock.mockReset();
+    listMock.mockImplementation(async (_filter, page) => {
+      const number = Number(page?.cursor?.slice("page-".length) ?? 1);
+
+      return number < 101
+        ? {
+            items: [
+              run(`https://github.com/re-cinq/lore/pull/${1000 + number}`),
+            ],
+            nextCursor: `page-${number + 1}`,
+          }
+        : {
+            items: [run("https://github.com/re-cinq/lore/pull/142")],
+            nextCursor: null,
+          };
+    });
+    vi.mocked(projectFor).mockResolvedValue({
+      pulls: {
+        list: async () => [
+          { number: 142, nodeId: "PR_142", author: "gedaiu", autoMerge: true },
+        ],
+        cancelAutoMerge: async (nodeId: string) => {
+          cancelled.push(nodeId);
+        },
+      },
+      audit: { write: async () => {} },
+    } as never);
+    vi.mocked(loreAppLogin).mockResolvedValue("lore-agent[bot]");
+
+    await disarmAutoMerge("re-cinq/lore");
+
+    expect(cancelled).toEqual(["PR_142"]);
+  });
 });

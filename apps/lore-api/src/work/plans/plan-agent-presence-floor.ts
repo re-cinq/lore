@@ -1,5 +1,6 @@
 // The planning agent's presence following the external floor this process is configured with.
 import type { FloorClient } from "@re-cinq/floor-client";
+import { everyFloorRun } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
 import {
   PLANNING_LINE,
   PlanAgentPresence,
@@ -32,18 +33,11 @@ export function planAgentPresenceOn(
 async function openPlanningRunIds(
   floor: Pick<FloorClient, "runs">,
 ): Promise<string[]> {
-  const ids: string[] = [];
-  let cursor: string | undefined;
+  const openRuns = await everyFloorRun(
+    floor.runs,
+    { line: PLANNING_LINE, open: true },
+    { limit: RUNS_PER_PAGE },
+  );
 
-  do {
-    const page = await floor.runs.list(
-      { line: PLANNING_LINE, open: true },
-      { limit: RUNS_PER_PAGE, cursor },
-    );
-
-    ids.push(...page.items.map((run) => run.id));
-    cursor = page.nextCursor ?? undefined;
-  } while (cursor);
-
-  return ids;
+  return openRuns.map((run) => run.id);
 }

@@ -1,5 +1,7 @@
 // Nothing moves a `pipeline.tasks` row of task_type `implementation-loop` off `running` except a settled-run event arriving from the floor (ADR-049) — so a dispatch that crashes before the floor ever registers a run leaves the task stuck at `running` forever, with no trace and no retry. This sweep catches exactly that: tasks `running` for longer than a floor run could plausibly take to even start, with no matching run on the floor at all.
+import { errorMessage } from "../../lib/error-classify.js";
 import { floorRepoOf } from "../../outbound/floor/floor-items.js";
+import { walkFloorRuns } from "../../outbound/floor/floor-run-pages.js";
 import { startValueOf } from "../../outbound/floor/run-start-items.js";
 import type { StuckRunningTask } from "../../outbound/project/tasks/task-store-port.js";
 import { LOOP_LINE, type LoopRunsFloor } from "./floor-loop.js";
@@ -49,36 +51,69 @@ export async function reapStuckLoopTasks(deps: LoopReapDeps): Promise<string> {
     LOOP_LINE,
     STUCK_AFTER_MINUTES,
   );
+  const orphaned = await orphanedOf(deps.floor, stuck);
   const results = await Promise.all(
-    stuck.map((task) => reapIfOrphaned(deps, task)),
+    orphaned.map((task) => reapOne(deps, task)),
   );
   const reaped = results.filter(Boolean).length;
 
   return `reaped ${reaped} of ${stuck.length} stuck task(s)`;
 }
 
-async function reapIfOrphaned(
-  deps: LoopReapDeps,
-  task: StuckTask,
-): Promise<boolean> {
-  if (await hasFloorRun(deps.floor, task)) {
-    return false;
-  }
+/** The stuck tasks the floor has no run for, each repository's loop runs walked once for all of its stuck tasks; one repository's failed read holds back only its own tasks. */
+async function orphanedOf(
+  floor: LoopRunsFloor,
+  stuck: readonly StuckTask[],
+): Promise<StuckTask[]> {
+  const repos = [...new Set(stuck.map((task) => task.target_repo))];
+  const perRepo = await Promise.all(
+    repos.map((repo) =>
+      orphanedOrNoneIn(
+        floor,
+        repo,
+        stuck.filter((task) => task.target_repo === repo),
+      ),
+    ),
+  );
 
-  return reapOne(deps, task);
+  return perRepo.flat();
 }
 
-/** Any run at all — open or finished — carrying this task's id as its `task_id` start item means the floor DOES know about it: leave it alone (either it's genuinely still working, or its settlement is the delivery-reaper's job to redeliver, not this sweep's). */
-async function hasFloorRun(
+/** A repository whose runs could not be read reaps nothing this sweep: the next sweep asks again. */
+async function orphanedOrNoneIn(
   floor: LoopRunsFloor,
-  task: StuckTask,
-): Promise<boolean> {
-  const { items: floorRuns } = await floor.runs.list({
-    repo: floorRepoOf(task.target_repo),
-    line: LOOP_LINE,
-  });
+  repo: string,
+  tasks: readonly StuckTask[],
+): Promise<StuckTask[]> {
+  try {
+    return await orphanedIn(floor, repo, tasks);
+  } catch (err) {
+    console.error(
+      `[loop-reap] could not read ${repo}'s loop runs; its ${tasks.length} stuck task(s) wait for the next sweep: ${errorMessage(err)}`,
+    );
 
-  return floorRuns.some((run) => startValueOf(run, "task_id") === task.id);
+    return [];
+  }
+}
+
+/** Any run at all — open or finished, on whichever page of the floor's list — carrying a task's id as its `task_id` start item means the floor DOES know about it: leave it alone (either it's genuinely still working, or its settlement is the delivery-reaper's job to redeliver, not this sweep's). A walk that stopped short of the list's end (the page cap, or a cursor already followed) proves no run absent, so it reaps nothing. */
+async function orphanedIn(
+  floor: LoopRunsFloor,
+  repo: string,
+  tasks: readonly StuckTask[],
+): Promise<StuckTask[]> {
+  const unseen = new Set(tasks.map(({ id }) => id));
+  const walk = await walkFloorRuns(
+    floor.runs,
+    { repo: floorRepoOf(repo), line: LOOP_LINE },
+    (page) => {
+      page.forEach((run) => unseen.delete(startValueOf(run, "task_id") ?? ""));
+
+      return unseen.size === 0;
+    },
+  );
+
+  return walk.truncated ? [] : tasks.filter(({ id }) => unseen.has(id));
 }
 
 async function reapOne(deps: LoopReapDeps, task: StuckTask): Promise<boolean> {

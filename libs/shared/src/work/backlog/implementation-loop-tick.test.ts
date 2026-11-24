@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { enforceTrue } from "../../lib/enforce.js";
+import {
+  planRun,
+  recordedPlanFloor,
+} from "../../outbound/floor/recorded-plan-floor.js";
 import type { IssueRef } from "../../outbound/project/lib/github-port.js";
+import { openFloorTicketRuns } from "./floor-loop.js";
 import {
   createImplementationLoopTickHandler,
   type LoopTickDeps,
@@ -46,6 +51,27 @@ function deps(overrides: Partial<LoopTickDeps> = {}) {
   };
 
   return { deps: { ...base, ...overrides }, minted, columns, started };
+}
+
+function floorWithTicketRunsOnPageTwo() {
+  const loopRun = (id: string, backlog: string) =>
+    planRun({
+      id,
+      lineId: "implementation-loop",
+      startItems: { backlog: { kind: "value", ref: backlog, by: "lore" } },
+    });
+  const upkeep = Array.from({ length: 50 }, (_, index) =>
+    loopRun(`run-upkeep-${index}`, `upkeep-${index}`),
+  );
+
+  return recordedPlanFloor({
+    runs: [
+      ...upkeep,
+      loopRun("run-3", "ticket-3"),
+      loopRun("run-5", "ticket-5"),
+    ],
+    runsPerPage: 50,
+  }).floor;
 }
 
 async function loggedLines(run: () => Promise<void>): Promise<string[]> {
@@ -141,6 +167,21 @@ describe("createImplementationLoopTickHandler", () => {
   it("starts nothing for a repo with 2 open ticket runs when max_parallel is 2", async () => {
     const d = deps({
       countOpenTicketRuns: async () => 2,
+      rawSettings: async () => ({
+        implementation_loop: { enabled: true, max_parallel: 2 },
+      }),
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(d.started).toEqual([]);
+  });
+
+  it("starts nothing when max_parallel is 2 and the 2 open ticket runs sit on page two, behind 50 upkeep runs", async () => {
+    const floor = floorWithTicketRunsOnPageTwo();
+    const d = deps({
+      countOpenTicketRuns: async (repo) =>
+        (await openFloorTicketRuns(floor, repo)).length,
       rawSettings: async () => ({
         implementation_loop: { enabled: true, max_parallel: 2 },
       }),

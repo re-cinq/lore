@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { hasOpenFloorRunForTask } from "./floor-task-runs.js";
 import type { RunView } from "@re-cinq/floor-client";
 import { recordedFloor } from "./recorded-floor.js";
 import { planRun, recordedPlanFloor } from "./recorded-plan-floor.js";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function loopRunFor(taskId: string): RunView {
   return planRun({
@@ -17,6 +21,35 @@ function floorAnswering({ loop }: { loop: RunView[] }) {
     items: path.includes("line=implementation-loop") ? loop : [],
     nextCursor: null,
   })).floor;
+}
+
+function floorPagingLoopRuns(pages: {
+  first: RunView[];
+  second: RunView[];
+  afterSecond?: string;
+}) {
+  return recordedFloor(({ path }) => {
+    if (!path.includes("line=implementation-loop")) {
+      return { items: [], nextCursor: null };
+    }
+
+    return path.includes("cursor=page-2")
+      ? { items: pages.second, nextCursor: pages.afterSecond ?? null }
+      : { items: pages.first, nextCursor: "page-2" };
+  }).floor;
+}
+
+function floorWithEndlessLoopRuns() {
+  let page = 0;
+
+  return recordedFloor(({ path }) => {
+    if (!path.includes("line=implementation-loop")) {
+      return { items: [], nextCursor: null };
+    }
+    page++;
+
+    return { items: [loopRunFor("task-2")], nextCursor: `page-${page + 1}` };
+  }).floor;
 }
 
 describe("hasOpenFloorRunForTask", () => {
@@ -47,6 +80,33 @@ describe("hasOpenFloorRunForTask", () => {
 
   it("answers true while an open implementation-loop run was started with task-1, though it is keyed on the backlog", async () => {
     const floor = floorAnswering({ loop: [loopRunFor("task-1")] });
+
+    expect(await hasOpenFloorRunForTask(floor, "task-1")).toBe(true);
+  });
+
+  it("answers true while the open implementation-loop run started with task-1 is on page two, behind one of task-2", async () => {
+    const floor = floorPagingLoopRuns({
+      first: [loopRunFor("task-2")],
+      second: [loopRunFor("task-1")],
+    });
+
+    expect(await hasOpenFloorRunForTask(floor, "task-1")).toBe(true);
+  });
+
+  it("answers true when the open implementation-loop runs go on past 100 pages without task-1's, since the floor may still be working on it", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const floor = floorWithEndlessLoopRuns();
+
+    expect(await hasOpenFloorRunForTask(floor, "task-1")).toBe(true);
+  });
+
+  it("answers true when the open implementation-loop runs repeat cursor page-2 without task-1's, since the pages after it were never read", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const floor = floorPagingLoopRuns({
+      first: [loopRunFor("task-2")],
+      second: [loopRunFor("task-3")],
+      afterSecond: "page-2",
+    });
 
     expect(await hasOpenFloorRunForTask(floor, "task-1")).toBe(true);
   });

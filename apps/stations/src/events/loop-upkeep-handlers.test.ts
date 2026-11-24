@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   planRun,
+  planVisit,
   recordedPlanFloor,
 } from "@re-cinq/lore-shared/floor/recorded-plan-floor.js";
+import {
+  floorCiWaitSweep,
+  type CiWaitFloor,
+} from "../work/pr-ready-check/floor-ci-wait.js";
 import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import {
   LOOP_UPKEEP_EVENTS,
   loopUpkeepHandlers,
+  type LoopUpkeepDeps,
   type UpkeepProject,
 } from "./loop-upkeep-handlers.js";
 
@@ -49,13 +55,14 @@ interface SceneInput {
   loreReview?: "failure" | "neutral" | "success";
   pastRuns?: ReturnType<typeof planRun>[];
   ticketComments?: Array<{ created_at: string; body: string }>;
+  runsPerPage?: number;
+  visits?: Record<string, ReturnType<typeof planVisit>[]>;
+  judgeOn?: (floor: CiWaitFloor) => LoopUpkeepDeps["judgeParked"];
 }
 
 function scene(input: SceneInput = {}) {
   const pulls = input.pulls ?? [pull()];
-  const recorded = recordedPlanFloor({
-    runs: [...(input.openRuns ?? []), ...(input.pastRuns ?? [])],
-  });
+  const recorded = recordedFloorOf(input);
   const judged: number[] = [];
   const parked: Array<[string, number, string]> = [];
   const project: UpkeepProject = {
@@ -127,11 +134,7 @@ function scene(input: SceneInput = {}) {
     floor: () => recorded.floor,
     project: async () => project,
     latestLoopTaskByIssue: async () => ({ id: "task-1" }),
-    judgeParked: async (_repo, prNumber) => {
-      judged.push(prNumber);
-
-      return "judged";
-    },
+    judgeParked: judgeParkedOf(input, recorded.floor, judged),
   });
   const starts = () =>
     recorded.requests
@@ -157,7 +160,35 @@ function scene(input: SceneInput = {}) {
       pr_numbers: numbers,
     });
 
-  return { push, suite, starts, judged, parked, handlers };
+  const reports = () =>
+    recorded.requests
+      .filter(({ path }) => path === "/events")
+      .map(({ body }) => body as { payload: { visitId: string } });
+
+  return { push, suite, starts, judged, parked, handlers, reports };
+}
+
+function recordedFloorOf(input: SceneInput) {
+  return recordedPlanFloor({
+    runs: [...(input.openRuns ?? []), ...(input.pastRuns ?? [])],
+    ...(input.runsPerPage ? { runsPerPage: input.runsPerPage } : {}),
+    ...(input.visits ? { visits: input.visits } : {}),
+  });
+}
+
+function judgeParkedOf(
+  input: SceneInput,
+  floor: CiWaitFloor,
+  judged: number[],
+): LoopUpkeepDeps["judgeParked"] {
+  return (
+    input.judgeOn?.(floor) ??
+    (async (_repo, prNumber) => {
+      judged.push(prNumber);
+
+      return "judged";
+    })
+  );
 }
 
 const gaveUp = (prNumber: number, createdAt: string) =>
@@ -170,6 +201,31 @@ const gaveUp = (prNumber: number, createdAt: string) =>
     finishedAt: createdAt,
     outcome: "iteration_max",
   });
+
+const PARKED_ON_PR_12 = [
+  planVisit("open-pr", {
+    outcome: "success",
+    produced: { pr_url: "https://github.com/acme/widgets/pull/12" },
+  }),
+  planVisit("await-pr", null),
+];
+
+const openRunsElsewhere = (count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    planRun({ id: `run-other-${index}`, lineId: "implementation-loop" }),
+  );
+
+const judgedGreenOn =
+  (floor: CiWaitFloor): LoopUpkeepDeps["judgeParked"] =>
+  (repo, prNumber) =>
+    floorCiWaitSweep({
+      floor,
+      judge: async () => null,
+      judgePr: async () => ({ outcome: "success", args: {} }),
+      judgeMerge: async () => null,
+      prState: async () => "open",
+      only: (wait) => wait.repo === repo && wait.prNumber === prNumber,
+    });
 
 describe("loopUpkeepHandlers", () => {
   it("answers github.push and github.check_suite.completed, the two events it asks the bus for", () => {
@@ -198,6 +254,27 @@ describe("loopUpkeepHandlers", () => {
     await push("main");
 
     expect({ starts: starts(), judged }).toEqual({ starts: [], judged: [12] });
+  });
+
+  it("delivers the verdict to the await-pr visit of the open run on issue 7's branch when the run is on page two, behind 50 open runs on other branches", async () => {
+    const { push, starts, reports } = scene({
+      mergeState: "behind",
+      openRuns: [...openRunsElsewhere(50), LOOP_RUN_ON_7],
+      runsPerPage: 50,
+      visits: { "run-7": PARKED_ON_PR_12 },
+      judgeOn: judgedGreenOn,
+    });
+
+    await push("main");
+
+    expect({ starts: starts(), reports: reports() }).toEqual({
+      starts: [],
+      reports: [
+        expect.objectContaining({
+          payload: expect.objectContaining({ visitId: "visit-await-pr" }),
+        }),
+      ],
+    });
   });
 
   it("starts nothing for pull request 12 whose only red check is Lore's own lore/code-review", async () => {

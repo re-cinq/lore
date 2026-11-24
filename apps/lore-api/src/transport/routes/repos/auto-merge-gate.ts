@@ -7,6 +7,7 @@ import {
   floorRepoOf,
   parsePullRequestUrl,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
+import { everyFloorRun } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
 import { startValue } from "@re-cinq/lore-shared/review/floor-review-runs.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import { projectFor } from "../../../outbound/project-boot.js";
@@ -46,26 +47,19 @@ async function disarmArmedPulls(repo: string): Promise<number[]> {
   return disarmLorePulls({ pulls, audit, appLogin, loopPulls });
 }
 
-/** The pull requests the loop's runs were started for, paginating until all runs are enumerated. */
+/** The pull requests the loop's runs were started for, paginating until all runs are enumerated: disarming must reach every pull request the loop armed, so this walk has no page cap. */
 async function loopPullsOf(repo: string): Promise<Set<number>> {
   if (!floorConfigured()) {
     return new Set();
   }
 
-  const pullNumbers: number[] = [];
-  let cursor: string | undefined;
+  const loopRuns = await everyFloorRun(
+    floorClient().runs,
+    { repo: floorRepoOf(repo), line: AUTO_MERGE_LINE },
+    { limit: LOOP_RUNS_READ, maxPages: Infinity },
+  );
 
-  do {
-    const { items: loopRuns, nextCursor } = await floorClient().runs.list(
-      { repo: floorRepoOf(repo), line: AUTO_MERGE_LINE },
-      { limit: LOOP_RUNS_READ, ...(cursor !== undefined ? { cursor } : {}) },
-    );
-
-    pullNumbers.push(...prNumbersFromRuns(loopRuns));
-    cursor = nextCursor ?? undefined;
-  } while (cursor !== undefined);
-
-  return new Set(pullNumbers);
+  return new Set(prNumbersFromRuns(loopRuns));
 }
 
 function prNumbersFromRuns(
