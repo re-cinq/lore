@@ -219,6 +219,10 @@ rendered_has "$split" "mcpAuthTokenSecret moves only the inbound bearer to its o
 rendered_has "$installed" "the install gives the gateway its own inbound token" \
 	'.kind == "Deployment" and .metadata.name == "lore-mcp-gateway" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_MCP_AUTH_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-mcp-auth-token"])'
 
+echo "step 3 oauth rollback"
+rendered_has "$installed" "the install values wire GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET from lore-github-oauth next to the Step 3 App settings (FR-147)" \
+	'.kind == "Deployment" and .metadata.name == "lore-api" and ([.spec.template.spec.containers[0].env[] | select(.name == "GITHUB_APP_CLIENT_ID" or .name == "GITHUB_APP_CLIENT_SECRET") | .valueFrom.secretKeyRef.name] == ["github-app-credentials", "github-app-credentials"]) and ([.spec.template.spec.containers[0].env[] | select(.name == "GITHUB_OAUTH_CLIENT_ID" or .name == "GITHUB_OAUTH_CLIENT_SECRET") | .valueFrom.secretKeyRef.name] == ["lore-github-oauth", "lore-github-oauth"])'
+
 echo "the five copies of the shared helpers stay identical"
 helpers="$(sha256sum "$chart"/charts/*/templates/_lore.tpl | cut -d' ' -f1 | sort -u | wc -l)"
 if [[ "$helpers" == 1 ]]; then render_ok "every subchart's _lore.tpl is the same file"; else render_fail "the subcharts' _lore.tpl files differ"; fi
