@@ -15,19 +15,39 @@ export interface UpgradeCleanupInput {
   fetch?: typeof fetch;
 }
 
+const CLEANUP_DONE_VERSION = "step3/upgrade-cleanup";
+
 // Every failure before the wait ends leaves all database rows untouched.
 export async function runUpgradeCleanup(
   input: UpgradeCleanupInput,
 ): Promise<void> {
+  if (await cleanupDone(input.pool)) {
+    return;
+  }
+
   const doFetch = input.fetch ?? kubeFetch;
 
   await scaleToZero(doFetch, input);
   await waitForZeroPods(doFetch, input);
+  // One statement, so a revoke that fails records no marker and the next upgrade cleans up again.
   await input.pool.query(
-    `UPDATE pipeline.api_tokens SET revoked_at = now()
-     WHERE revoked_at IS NULL AND github_id IS NULL
-       AND kind IN ('user', 'service')`,
+    `WITH revoked AS (
+       UPDATE pipeline.api_tokens SET revoked_at = now()
+       WHERE revoked_at IS NULL AND github_id IS NULL
+         AND kind IN ('user', 'service')
+     )
+     INSERT INTO lore.schema_migrations (version) VALUES ($1)`,
+    [CLEANUP_DONE_VERSION],
   );
+}
+
+async function cleanupDone(pool: Pool): Promise<boolean> {
+  const { rows } = await pool.query(
+    "SELECT version FROM lore.schema_migrations WHERE version = $1",
+    [CLEANUP_DONE_VERSION],
+  );
+
+  return rows.length > 0;
 }
 
 async function scaleToZero(

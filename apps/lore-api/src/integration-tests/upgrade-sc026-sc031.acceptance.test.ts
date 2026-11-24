@@ -297,6 +297,7 @@ async function runCleanupWhileOutgoingSignsIn(
   let outgoingSessionId = "";
   let outgoingHandoffCode = "";
 
+  await forgetCleanupDone(pool);
   const kube = await startMockKubeServer({
     actions: [],
     podSnapshots: [[{ metadata: { name: "lore-api-outgoing-pod" } }], []],
@@ -441,6 +442,7 @@ async function cleanupDatabase(
       [githubIds],
     );
   }
+  await forgetCleanupDone(pool);
   await pool.query("DELETE FROM lore.login_handoffs WHERE return_url = $1", [
     `${UI_URL}/sc026-upgrade`,
   ]);
@@ -870,4 +872,10 @@ function exitCodeOf(error: unknown): number {
   const failed = error as { code?: number | string };
 
   return typeof failed.code === "number" ? failed.code : 1;
+}
+
+async function forgetCleanupDone(pool: pg.Pool): Promise<void> {
+  await pool.query("DELETE FROM lore.schema_migrations WHERE version = $1", [
+    "step3/upgrade-cleanup",
+  ]);
 }

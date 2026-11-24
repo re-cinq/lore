@@ -108,7 +108,9 @@ function recordingPool(): { pool: Pool; writes: string[] } {
   const writes: string[] = [];
   const pool = {
     query: (sql: string) => {
-      writes.push(sql);
+      if (!/^\s*SELECT/i.test(sql)) {
+        writes.push(sql);
+      }
 
       return Promise.resolve({ rows: [], rowCount: 0 });
     },
