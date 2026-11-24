@@ -22,8 +22,8 @@
 ## Facets
 
 - [x] Retain the latest `AppStartupFindings | null` (and whether the startup check has run) in memory in `apps/lore-api/src/app/app-startup-checks.ts` when `checkAppAtStartup()` resolves from `build-server.ts`.
-- [ ] (route, route-list and ORG_WIDE_ROUTES done; openapi.json and schema.d.ts still to regenerate — pod could not run gen-openapi or openapi-typescript) Add `GET /api/github/app-health` (`bearerScope("admin")`, OpenAPI schema) under `apps/lore-api/src/transport/routes/github-installations/`, mount it in `route-list.ts`, add it to `ORG_WIDE_ROUTES` in `route-levels.acceptance.test.ts`, and regenerate `apps/lore-api/openapi.json` and `apps/web-ui/src/lib/api/schema.d.ts`.
-- [ ] Add `fetchAppHealth()` in `apps/web-ui/src/lib/api/github-installations.ts` and wire it through `apps/web-ui/src/app/settings/page.tsx` and `SettingsView.tsx` into `GithubConnectSection.tsx` to render one line per missing permission and the missing-webhook line when `checked` is true.
+- [ ] (schema.d.ts has GithubAppHealth by hand; openapi.json path + schemas still to regenerate; route, route-list and ORG_WIDE_ROUTES done; openapi.json and schema.d.ts still to regenerate — pod could not run gen-openapi or openapi-typescript) Add `GET /api/github/app-health` (`bearerScope("admin")`, OpenAPI schema) under `apps/lore-api/src/transport/routes/github-installations/`, mount it in `route-list.ts`, add it to `ORG_WIDE_ROUTES` in `route-levels.acceptance.test.ts`, and regenerate `apps/lore-api/openapi.json` and `apps/web-ui/src/lib/api/schema.d.ts`.
+- [x] Add `fetchAppHealth()` in `apps/web-ui/src/lib/api/github-installations.ts` and wire it through `apps/web-ui/src/app/settings/page.tsx` and `SettingsView.tsx` into `GithubConnectSection.tsx` to render one line per missing permission and the missing-webhook line when `checked` is true.
 
 ## Out of scope
 

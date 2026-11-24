@@ -3,7 +3,10 @@ import { formatSlackPeople, parseSlackPeople } from "@/lib/slack-people";
 import { getTaskStats } from "@/lib/api/tasks";
 import { getOrgSettings, putOrgSettings } from "@/lib/api/repos";
 import { getPack, packCardState, syncPackNow } from "@/lib/api/pack";
-import { listGithubInstallations } from "@/lib/api/github-installations";
+import {
+  fetchAppHealth,
+  listGithubInstallations,
+} from "@/lib/api/github-installations";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { githubHost, githubUrls } from "@/lib/github-host";
@@ -73,11 +76,15 @@ function viewDataFrom(
 
 /** What the page is connected to: GitHub accounts and the client's pack repo. */
 function integrationsFrom(
-  loaded: Pick<SettingsViewProps, "githubInstallations" | "packSync">,
+  loaded: Pick<
+    SettingsViewProps,
+    "githubInstallations" | "packSync" | "appHealth"
+  >,
 ) {
   return {
     githubInstallations: loaded.githubInstallations,
     githubInstallUrl: installUrlFromEnv(),
+    appHealth: loaded.appHealth,
     packSync: loaded.packSync,
     githubWebUrl: githubUrls(githubHost()).web,
   };
@@ -97,11 +104,12 @@ function serviceChoicesFrom(settingsMap: Record<string, string>) {
 
 /** Everything the settings page renders from, read in one place so the page itself is the wiring. */
 async function loadSettingsPageData() {
-  const [org, stats, github, pack] = await Promise.all([
+  const [org, stats, github, pack, health] = await Promise.all([
     getOrgSettings(),
     getTaskStats(),
     listGithubInstallations(),
     getPack(),
+    fetchAppHealth(),
   ]);
   const settingsMap = settingsMapFrom(org);
 
@@ -111,6 +119,7 @@ async function loadSettingsPageData() {
     taskStats: taskStatsFrom(stats),
     approvalConfig: resolveApprovalConfig(settingsMap),
     githubInstallations: github.status === "ok" ? github.data : [],
+    appHealth: health.status === "ok" ? health.data : null,
     packSync: pack.status === "ok" ? packCardState(pack.data) : null,
   };
 }

@@ -1,6 +1,7 @@
 import type { components } from "@/lib/api/schema";
 import Icon from "@/components/Icon";
 import { SettingsCard } from "@/components/SettingsCard";
+import type { AppHealth } from "@/lib/api/github-installations";
 import styles from "./GithubConnectSection.module.css";
 
 export type GithubInstallationRow = components["schemas"]["GithubInstallation"];
@@ -10,27 +11,53 @@ export interface GithubConnectSectionProps {
   installations: GithubInstallationRow[];
   /** Where an admin installs the GitHub App on another account; null when the App's slug is not configured. */
   installUrl: string | null;
+  /** What lore-api's start-up check found missing on the App (FR-146); absent when it could not be read. */
+  appHealth?: AppHealth | null;
 }
 
 /** The Connect GitHub section of the settings page (specs/4-ux-repo-onboarding FR-8): the accounts Lore can serve repos for. */
 export default function GithubConnectSection({
   installations,
   installUrl,
+  appHealth,
 }: GithubConnectSectionProps) {
   return (
     <SettingsCard
       id="set-github"
       title="GitHub"
-      action={
-        installUrl && (
-          <a href={installUrl} className={styles.installLink}>
-            Install on another account
-          </a>
-        )
-      }
+      action={installUrl && <InstallLink href={installUrl} />}
     >
+      <AppHealthWarnings appHealth={appHealth} />
       <InstallationList installations={installations} />
     </SettingsCard>
+  );
+}
+
+function InstallLink({ href }: { href: string }) {
+  return (
+    <a href={href} className={styles.installLink}>
+      Install on another account
+    </a>
+  );
+}
+
+/** One line per App permission or webhook setting lore-api found missing; nothing before the check has run. */
+function AppHealthWarnings({
+  appHealth,
+}: Pick<GithubConnectSectionProps, "appHealth">) {
+  if (!appHealth?.checked) {
+    return null;
+  }
+
+  return (
+    <ul>
+      {appHealth.missing_permissions.map((permission) => (
+        <li key={permission}>The App lacks the permission {permission}</li>
+      ))}
+      {appHealth.webhook_url_set === false && (
+        <li>The App has no webhook address</li>
+      )}
+    </ul>
   );
 }
 

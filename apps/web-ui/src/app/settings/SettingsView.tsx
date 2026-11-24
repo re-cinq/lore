@@ -15,6 +15,7 @@ import type { PackSync } from "@/lib/api/pack";
 import GithubConnectSection, {
   type GithubInstallationRow,
 } from "./GithubConnectSection";
+import type { AppHealth } from "@/lib/api/github-installations";
 import styles from "./SettingsView.module.css";
 
 export interface SettingsApprovalConfig {
@@ -57,6 +58,8 @@ export interface SettingsViewProps {
   githubInstallations: GithubInstallationRow[];
   /** Where an admin installs the GitHub App on another account; null while its slug is not configured. */
   githubInstallUrl: string | null;
+  /** The start-up findings on the App's permissions and webhook (FR-146). */
+  appHealth?: AppHealth | null;
 }
 
 const PACK_NAV_ITEM: SettingsNavItem = { id: "set-pack", label: "Pack" };
@@ -83,6 +86,7 @@ export default function SettingsView(props: SettingsViewProps) {
         <GithubConnectSection
           installations={props.githubInstallations}
           installUrl={props.githubInstallUrl}
+          appHealth={props.appHealth}
         />
         <PlatformSections {...props} />
         <ApprovalGatesForm {...props} />

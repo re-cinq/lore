@@ -4297,6 +4297,11 @@ export interface components {
     GithubFile: {
       content: string;
     };
+    GithubAppHealth: {
+      checked: boolean;
+      missing_permissions: string[];
+      webhook_url_set: boolean | null;
+    };
     GithubInstallation: {
       installation_id: string;
       account_login: string;
