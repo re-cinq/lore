@@ -342,6 +342,20 @@ describe("the graph job's fetch step", () => {
     expect(result.stdout).toContain("::error::LORE_INGEST_TOKEN");
   });
 
+  it("goes on to fetch with LORE_INGEST_TOKEN empty when LORE_CI_AUTH is identity", () => {
+    const { result } = runScript(script, {
+      LORE_INGEST_TOKEN: "",
+      LORE_CI_AUTH: "identity",
+      CURL_STUB_EXIT: "22",
+    });
+
+    expect({
+      status: result.status,
+      refusedForToken: result.stdout.includes("::error::LORE_INGEST_TOKEN"),
+      reachedFetch: result.stdout.includes("could not be fetched from Lore"),
+    }).toEqual({ status: 0, refusedForToken: false, reachedFetch: true });
+  });
+
   it("exits 0 with ::warning and leaves no binary behind when Lore cannot be reached", () => {
     const { result, workDir } = runScript(script, { CURL_STUB_EXIT: "22" });
 

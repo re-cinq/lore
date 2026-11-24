@@ -36,13 +36,21 @@ describe("LORE_TESTS_INSTRUCTION", () => {
   });
 
   it("passes LORE_API_URL bound the way lore-ingest.yml binds its URL, never the unset LORE_WEBHOOK_URL (#1203)", () => {
-    expect(
-      [
+    expect({
+      bindsApiUrl: LORE_TESTS_INSTRUCTION.includes(
         "LORE_API_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}",
+      ),
+      forbidsWebhookUrl: LORE_TESTS_INSTRUCTION.includes(
         "Do not pass `LORE_WEBHOOK_URL`",
-      ].filter((fragment) => !LORE_TESTS_INSTRUCTION.includes(fragment)),
-    ).toEqual([]);
-    expect(LORE_TESTS_INSTRUCTION).not.toContain("vars.LORE_WEBHOOK_URL");
+      ),
+      mentionsWebhookVar: LORE_TESTS_INSTRUCTION.includes(
+        "vars.LORE_WEBHOOK_URL",
+      ),
+    }).toEqual({
+      bindsApiUrl: true,
+      forbidsWebhookUrl: true,
+      mentionsWebhookVar: false,
+    });
   });
 
   it("checks out full history so the orchestrator can diff against the last ingested commit", () => {
@@ -50,12 +58,14 @@ describe("LORE_TESTS_INSTRUCTION", () => {
   });
 
   it("gives each download 7 attempts 30 seconds apart, and skips the run when one still fails", () => {
-    expect(
-      [
+    expect({
+      retriesDownload: LORE_TESTS_INSTRUCTION.includes(
         "curl --connect-timeout 20 --retry 6 --retry-delay 30 --retry-all-errors",
+      ),
+      skipsOnFailure: LORE_TESTS_INSTRUCTION.includes(
         "a download that still fails warns and skips the run",
-      ].filter((fragment) => !LORE_TESTS_INSTRUCTION.includes(fragment)),
-    ).toEqual([]);
+      ),
+    }).toEqual({ retriesDownload: true, skipsOnFailure: true });
   });
 
   it("tells authors to grant id-token write and contents read, and never to read the ingest secret", () => {

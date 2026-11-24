@@ -149,6 +149,7 @@ jobs:
 
       - name: Fetch lore-code-trace
         env:
+          LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}
           LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}
           LORE_INGEST_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
         run: |
@@ -159,8 +160,9 @@ jobs:
             exit 1
           fi
           # Same class of misconfiguration: an unset token means every POST is
-          # rejected with 401, which must never pass as a green run.
-          if [ -z "${LORE_INGEST_TOKEN}" ]; then
+          # rejected with 401, which must never pass as a green run. A
+          # repository on identity tokens holds no such secret.
+          if [ "${LORE_CI_AUTH}" != "identity" ] && [ -z "${LORE_INGEST_TOKEN}" ]; then
             echo "::error::LORE_INGEST_TOKEN repository secret is not set - specs and ADRs were NOT projected"
             exit 1
           fi
