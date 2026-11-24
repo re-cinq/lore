@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import type { UnlinkedSpec } from "@re-cinq/lore-shared/spec-upkeep/findings.js";
 import { detectUnlinkedHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const UNLINKED: UnlinkedSpec = {
   specPath: "specs/cart/spec.md",
@@ -34,6 +35,7 @@ function scene(found: UnlinkedSpec[] | Error, driftCount = "0") {
     handle(
       {
         visitId: "visit-unlinked",
+        ...runCoordinates,
         iteration: 1,
         needs: {
           target: "https://github.com/acme/widgets@lore/spec-upkeep/2026-10-05",

@@ -3,6 +3,7 @@ import type { Handle } from "@re-cinq/floor-station";
 import { visitBag } from "../visit-bag.fixtures.js";
 import { qaGateHandle } from "./station.js";
 import type { CoverageDeps } from "../coverage-deps.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const QUESTIONS = [
   {
@@ -96,6 +97,7 @@ function visitsOf({ spent = 0, recheck }: Scene) {
 
 const brief = {
   visitId: "visit-gate",
+  ...runCoordinates,
   iteration: 1,
   needs: { qa_questions: "blob://q", qa_answers: "blob://a" },
 };

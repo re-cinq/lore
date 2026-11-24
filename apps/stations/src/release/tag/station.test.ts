@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import { InMemoryGitHubReleases } from "@re-cinq/lore-shared/project/lib/github-release-memory.js";
 import { releaseTagHandle, NOT_A_TAG_REQUEST } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const REPO = "re-cinq/lore";
 const RELEASE_SHA = "bbb222";
@@ -24,6 +25,7 @@ function scene(bumpFile: string) {
 
 const brief = (needs: Record<string, string>) => ({
   visitId: "0b0e6b1e-0000-4000-8000-000000000004",
+  ...runCoordinates,
   iteration: 1,
   needs: { release_repo: REPO, release_sha: RELEASE_SHA, ...needs },
 });
@@ -131,6 +133,7 @@ describe("the release-tag station", () => {
       await handle(
         {
           visitId: "0b0e6b1e-0000-4000-8000-000000000005",
+          ...runCoordinates,
           iteration: 1,
           needs: { release_repo: REPO },
         },

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import type { EnrolTarget } from "@re-cinq/lore-shared/onboard/enrol-repo.js";
 import { enrolHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const TOOLS: Tools = {
   read: () => Promise.resolve(Buffer.from("")),
@@ -12,6 +13,7 @@ const TOOLS: Tools = {
 
 const BRIEF = {
   visitId: "visit-enrol",
+  ...runCoordinates,
   iteration: 1,
   needs: {
     target: "https://github.com/re-cinq/app@lore/onboard/app-1234abcd",

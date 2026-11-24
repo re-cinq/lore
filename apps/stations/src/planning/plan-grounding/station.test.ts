@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import { GROUND_PREFIX, type PlanEdit } from "../plan-findings-ops.js";
 import { planGroundingHandle, type PlanGroundingDeps } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const PLAN_ID = "3b3a67af";
 const TARGET = "https://github.com/re-cinq/lore@main";
@@ -44,7 +45,12 @@ function scene(
   return { handle: planGroundingHandle(deps), tools, edits };
 }
 
-const brief = { visitId: "visit-ground", iteration: 1, needs: NEEDS };
+const brief = {
+  visitId: "visit-ground",
+  ...runCoordinates,
+  iteration: 1,
+  needs: NEEDS,
+};
 
 describe("planGroundingHandle", () => {
   it("puts a blocker on the section naming a retired component and reports success", async () => {

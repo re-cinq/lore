@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import type { CoverageDeps, RunVisit } from "../../planning/coverage-deps.js";
 import { issueCoverageHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const SPEC_PATH = "specs/live/spec.md";
 const SPEC = [
@@ -117,7 +118,12 @@ function scene(
 }
 
 function brief(needs: Record<string, string> = NEEDS) {
-  return { visitId: "visit-issue-coverage", iteration: 1, needs };
+  return {
+    visitId: "visit-issue-coverage",
+    ...runCoordinates,
+    iteration: 1,
+    needs,
+  };
 }
 
 describe("issueCoverageHandle", () => {

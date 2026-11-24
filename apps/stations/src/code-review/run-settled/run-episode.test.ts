@@ -8,6 +8,7 @@ import {
   type AgentReport,
   type RunEpisode,
 } from "./run-episode.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const TOOLS: Tools = {
   read: () => Promise.resolve(Buffer.from("")),
@@ -53,6 +54,8 @@ function visit(overrides: Partial<VisitView> = {}): VisitView {
     requestedBy: null,
     branch: null,
     deadline: null,
+    openedAt: "2026-10-15T09:00:00.000Z",
+    finishedAt: null,
     resumedFrom: null,
     agentSettings: {
       model: "gemini-3.1-pro-preview",
@@ -236,6 +239,7 @@ function scene(
     handle(
       {
         visitId: "visit-settled",
+        ...runCoordinates,
         iteration: 1,
         needs: {
           run_id: "run-1",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import { storyMarker } from "@re-cinq/lore-shared/feature-planning/plan-issues.js";
 import { specTicketsIssuesHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const WIDGET_PATH = "specs/widget/spec.md";
 const GADGET_PATH = "specs/gadget/spec.md";
@@ -213,6 +214,7 @@ async function file(project: never, run: Run = {}) {
   })(
     {
       visitId: "visit-issues",
+      ...runCoordinates,
       iteration: 1,
       needs: {
         target: "https://github.com/re-cinq/lore@main",

@@ -5,6 +5,7 @@ import type { CheckRunInput } from "@re-cinq/lore-shared/project/lib/github-port
 import type { CreateReviewInput } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { runSettledHandle, type RunSettledDeps } from "./station.js";
 import type { FailedAgentVisit } from "./run-settled.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const PR_URL = "https://github.com/re-cinq/lore/pull/412";
 
@@ -99,6 +100,7 @@ function scene(
 function brief(lineId: string, outcome: string) {
   return {
     visitId: "visit-1",
+    ...runCoordinates,
     iteration: 1,
     needs: { run_id: "run-1", line_id: lineId, outcome },
   };

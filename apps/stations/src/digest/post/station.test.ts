@@ -4,6 +4,7 @@ import { InMemoryDigestPosts } from "@re-cinq/lore-shared/project/digest-posts/d
 import { InMemorySlackPoster } from "@re-cinq/lore-shared/project/notify/slack-poster-memory.js";
 import { encodeDigestRepos } from "@re-cinq/lore-shared/digest/codec.js";
 import { digestPostHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const NOW = new Date("2026-10-01T07:05:00Z");
 
@@ -41,7 +42,7 @@ function scene(
 const brief = (
   needs: Record<string, string>,
   visitId = "0b0e6b1e-0000-4000-8000-000000000001",
-) => ({ visitId, iteration: 1, needs });
+) => ({ visitId, ...runCoordinates, iteration: 1, needs });
 
 describe("the digest-post station", () => {
   it("posts the refined message into channel C123 and records re-cinq/lore as posted", async () => {

@@ -5,6 +5,7 @@ import type {
   ReviewComment,
 } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { readReviewHandle, type ReviewReadingPulls } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const tools: Tools = {
   read: async () => Buffer.from(""),
@@ -14,7 +15,7 @@ const tools: Tools = {
 };
 
 function briefOf(needs: Record<string, string>): Brief {
-  return { visitId: "v1", iteration: 1, needs };
+  return { visitId: "v1", ...runCoordinates, iteration: 1, needs };
 }
 
 function fakePulls(

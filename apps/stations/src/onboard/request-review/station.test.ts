@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import { requestReviewHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const TOOLS: Tools = {
   read: () => Promise.resolve(Buffer.from("")),
@@ -11,6 +12,7 @@ const TOOLS: Tools = {
 
 const BRIEF = {
   visitId: "visit-review",
+  ...runCoordinates,
   iteration: 1,
   needs: { pr_url: "https://github.com/re-cinq/app/pull/42" },
 };

@@ -94,7 +94,7 @@ The `AgentRunEventRow` type is canonical in `libs/shared` and hand-mirrored in
 `apps/web-ui`, with a type-only drift guard under `scripts/type-drift/`. ([validated by `run-stream-types.test.ts@ec694200`](apps/web-ui/src/lib/run-stream-types.test.ts#L28), [`run-stream-types.test.ts@148d4472`](apps/web-ui/src/lib/run-stream-types.test.ts#L68))
 
 The definition DAG is laid out and rendered by hand in SVG, with no new
-dependency. ([validated by `dag-layout.test.ts@670ad774`](apps/web-ui/src/lib/dag-layout.test.ts#L45), [`dag-layout.test.ts@7b8f62cc`](apps/web-ui/src/lib/dag-layout.test.ts#L243))
+dependency. ([validated by `dag-layout.test.ts@670ad774`](apps/web-ui/src/lib/dag-layout.test.ts#L23))
 
 ## Consequences
 

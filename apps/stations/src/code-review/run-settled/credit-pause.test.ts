@@ -8,6 +8,7 @@ import {
   planVisit,
 } from "@re-cinq/lore-shared/floor/recorded-plan-floor.js";
 import { pausingLoopsOnCredit } from "./credit-pause.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const TOOLS: Tools = {
   read: () => Promise.resolve(Buffer.from("")),
@@ -45,6 +46,7 @@ function scene(lineId: string, outcome: string, visits: VisitView[]) {
     handle(
       {
         visitId: "visit-1",
+        ...runCoordinates,
         iteration: 1,
         needs: { run_id: "run-1", line_id: lineId, outcome },
       },

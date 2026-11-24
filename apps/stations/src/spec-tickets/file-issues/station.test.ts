@@ -4,6 +4,7 @@ import {
   specTicketsIssuesHandle,
   type SpecTicketsIssuesDeps,
 } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const DECOMPOSITION = JSON.stringify({
   stories: [
@@ -33,6 +34,7 @@ const LABELS = ["area:web-ui", "area:floor", "lore-managed", "user-story"];
 function brief() {
   return {
     visitId: "visit-issues",
+    ...runCoordinates,
     iteration: 1,
     needs: {
       target: "https://github.com/re-cinq/lore@main",

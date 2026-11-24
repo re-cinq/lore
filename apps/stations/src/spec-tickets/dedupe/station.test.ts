@@ -6,6 +6,7 @@ import type {
 } from "@re-cinq/lore-shared/project/lib/station-http.js";
 import { describe, expect, it } from "vitest";
 import { dedupeHandle, type DedupeDeps } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 function planned(id: string, title: string) {
   return {
@@ -112,6 +113,7 @@ function scene(deps: SceneDeps, specPath?: string) {
     handle(
       {
         visitId: "dedupe-1",
+        ...runCoordinates,
         iteration: 1,
         needs: {
           target: "https://github.com/acme/widget@main",

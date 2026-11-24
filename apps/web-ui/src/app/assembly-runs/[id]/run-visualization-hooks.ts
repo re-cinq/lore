@@ -1,94 +1,56 @@
-// Derived-state hooks for RunVisualizationPanel: each takes the panel's raw state and memoizes one view of it (the ticking clock, the executed-path graph, the selected node's detail).
-import { useEffect, useMemo, useState } from "react";
+// Derived-state hooks for RunVisualizationPanel: each takes the panel's raw state and memoizes one view of it (the floor-graph inputs, the selected node's detail).
+import { useMemo } from "react";
 import type { AssemblyLineDefinition } from "@/lib/assembly-line-definition";
 import type { AssemblyRunNode } from "@/lib/assembly-runs";
 import type { NodeRunState } from "@/lib/run-event-reducer";
 import { takenEdgeKeys } from "@/lib/run-taken-edges";
 import { latestRowByNode } from "@/lib/run-replay-view";
-import { deriveVisibleGraph, type RunData } from "@/lib/graph-view-model";
 import { stepViews } from "@/lib/step-presenter";
 import {
-  buildRunData,
-  computeGraphMode,
   computeHasRunData,
   pickSelectedState,
 } from "./run-visualization-selectors";
+import { floorLineOf, liveVisitsOf, waitingOf } from "./floor-graph-line";
 
-/** A running node's duration is `now` minus its start — without a clock a stalled node would look identical to a live one. Ticks once a second while the run is live. */
-export function useNowTicker({ live }: { live: boolean }): string {
-  const [now, setNow] = useState(() => new Date().toISOString());
-
-  useEffect(() => {
-    if (!live) {
-      return;
-    }
-
-    const id = setInterval(() => setNow(new Date().toISOString()), 1000);
-
-    return () => clearInterval(id);
-  }, [live]);
-
-  return now;
-}
-
-/** The graph the page draws: which nodes ran and what each was told. */
+/** The graph the page draws: the line, and every visit the run made. */
 interface RunGraphInput {
   nodes: readonly AssemblyRunNode[];
   definition: AssemblyLineDefinition | null;
-  runStatus: string;
-  runIsLive: boolean;
-  selectedNodeId: string | null;
-  showOutcomes: boolean;
   nodeStates: Readonly<Record<string, NodeRunState>>;
-  takenEdges: RunData["taken"];
 }
 
+/** The graph the page draws. Every visit goes in, not the latest per node: floor counts visits per station, and a station the live state has running is open before its row arrives. */
 export function useRunGraph(input: RunGraphInput) {
-  const { nodes, definition, nodeStates, showOutcomes } = input;
+  const { nodes, definition, nodeStates } = input;
   const hasRunData = computeHasRunData(nodes.length, nodeStates);
   const latestRows = useMemo(() => latestRowByNode(nodes), [nodes]);
-  const runData = useRunData({ ...input, latestRows });
-  const visibleGraph = useVisibleGraph({
-    definition,
+  const floor = useFloorGraphInputs(input);
+
+  return {
     hasRunData,
-    runData,
-    showOutcomes,
-  });
-
-  return { hasRunData, visibleGraph, latestRows };
+    latestRows,
+    ...floor,
+    nodeCount: definition?.nodes.length ?? 0,
+  };
 }
 
-/** The graph as drawn. A run with no rows yet passes `null` run data on purpose — the definition alone renders as the plain shape of the line, rather than as every node wrongly reporting "not started". */
-function useVisibleGraph(input: {
-  definition: AssemblyLineDefinition | null;
-  hasRunData: boolean;
-  runData: RunData;
-  showOutcomes: boolean;
-}) {
-  const { definition, hasRunData, runData } = input;
-  const graphMode = computeGraphMode(input);
-
-  return useMemo(
-    () =>
-      deriveVisibleGraph(definition, hasRunData ? runData : null, graphMode),
-    [definition, hasRunData, runData, graphMode],
+/** What floor-graph draws from: the line, its waiting stations and every visit. Each is memoized on what it is built from, since floor-graph relayouts when the line's identity changes. */
+function useFloorGraphInputs({ nodes, definition, nodeStates }: RunGraphInput) {
+  const floorDefinition = useMemo(
+    () => (definition ? floorLineOf(definition) : null),
+    [definition],
   );
-}
-
-type RunDataInput = Pick<
-  RunGraphInput,
-  "nodes" | "nodeStates" | "takenEdges" | "runStatus"
-> & { latestRows: ReturnType<typeof latestRowByNode> };
-
-/** The graph as the live rows describe it. */
-function useRunData(input: RunDataInput): RunData {
-  const { nodes, nodeStates, latestRows, takenEdges, runStatus } = input;
-
-  return useMemo<RunData>(
-    () =>
-      buildRunData({ nodes, nodeStates, latestRows, takenEdges, runStatus }),
-    [nodes, nodeStates, latestRows, takenEdges, runStatus],
+  const floorWaiting = useMemo(
+    () => (definition ? waitingOf(definition) : undefined),
+    [definition],
   );
+  const floorRun = useMemo(() => {
+    const visits = liveVisitsOf(nodes, nodeStates);
+
+    return visits.length > 0 ? { visits } : undefined;
+  }, [nodes, nodeStates]);
+
+  return { floorDefinition, floorWaiting, floorRun };
 }
 
 interface SelectedNodeInput {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import type { RunView } from "@re-cinq/floor-client";
 import { runSettledHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const TOOLS: Tools = {
   read: () => Promise.resolve(Buffer.from("")),
@@ -36,6 +37,7 @@ function scene(
       runSettledHandle(deps as never)(
         {
           visitId: "v-1",
+          ...runCoordinates,
           iteration: 1,
           needs: {
             run_id: "run-triage-1",

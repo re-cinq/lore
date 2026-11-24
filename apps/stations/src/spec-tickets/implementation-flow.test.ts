@@ -14,6 +14,7 @@ import type { CoverageDeps, RunVisit } from "../planning/coverage-deps.js";
 import { verifyImplementationHandle } from "./verify-implementation/station.js";
 import { specTicketsIssuesHandle } from "./file-issues/station.js";
 import { issueCoverageHandle } from "./issue-coverage/station.js";
+import { runCoordinates } from "../test-helpers/brief.fixtures.js";
 
 const PATH = "specs/widget/spec.md";
 const SPEC =
@@ -157,7 +158,7 @@ function scene(
     merge_sha: "merge123",
     decomposition: "input",
   };
-  const brief = { visitId: "verify-1", iteration: 1, needs };
+  const brief = { visitId: "verify-1", ...runCoordinates, iteration: 1, needs };
   const verify = () => verifyImplementationHandle(deps)(brief, tools);
   const file = () =>
     specTicketsIssuesHandle({

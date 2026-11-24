@@ -6,6 +6,7 @@ import {
   type OpenSpecPrDeps,
   type OpenSpecPrProject,
 } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const TOOLS: Tools = {
   read: () => Promise.resolve(Buffer.from("")),
@@ -15,7 +16,12 @@ const TOOLS: Tools = {
 };
 
 function brief(target = "https://github.com/re-cinq/lore@spec/widget") {
-  return { visitId: "visit-pr", iteration: 1, needs: { target } };
+  return {
+    visitId: "visit-pr",
+    ...runCoordinates,
+    iteration: 1,
+    needs: { target },
+  };
 }
 
 function openedTitleFor(planTitle: string): Promise<string> {
@@ -38,6 +44,7 @@ function openedTitleFor(planTitle: string): Promise<string> {
 function briefTitled(planTitle: string) {
   return {
     visitId: "visit-pr",
+    ...runCoordinates,
     iteration: 1,
     needs: {
       target: "https://github.com/re-cinq/lore@spec/widget",
@@ -309,6 +316,7 @@ const COVERAGE =
 function coveredBrief() {
   return {
     visitId: "visit-pr",
+    ...runCoordinates,
     iteration: 1,
     needs: {
       target: "https://github.com/re-cinq/lore@spec/widget",

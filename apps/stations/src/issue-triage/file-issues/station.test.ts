@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import { triageFileIssuesHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const DECOMPOSITION = JSON.stringify({
   stories: [
@@ -25,6 +26,7 @@ const DECOMPOSITION = JSON.stringify({
 
 const BRIEF = {
   visitId: "visit-triage-issues",
+  ...runCoordinates,
   iteration: 1,
   needs: {
     target: "https://github.com/re-cinq/lore@main",

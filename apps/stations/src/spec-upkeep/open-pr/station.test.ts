@@ -5,6 +5,7 @@ import type {
   PullRef,
 } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { openUpkeepPrHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const BRANCH = "lore/spec-upkeep/2026-10-05";
 const PR_URL = "https://github.com/acme/widgets/pull/42";
@@ -21,6 +22,7 @@ function tools(prBody: string): Tools {
 function brief(needs: Record<string, string> = {}) {
   return {
     visitId: "visit-open-pr",
+    ...runCoordinates,
     iteration: 1,
     needs: { target: `https://github.com/acme/widgets@${BRANCH}`, ...needs },
   };

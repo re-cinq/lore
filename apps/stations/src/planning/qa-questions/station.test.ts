@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import { qaQuestionsHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const PLAN = {
   plan_url: "https://lore.example/plans/p1",
@@ -40,6 +41,7 @@ function scene(files: Record<string, string>) {
 
 const briefOf = (needs: Record<string, string>) => ({
   visitId: "visit-questions",
+  ...runCoordinates,
   iteration: 1,
   needs,
 });

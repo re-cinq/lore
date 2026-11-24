@@ -5,6 +5,7 @@ import {
   NOT_A_RELEASE,
   type ReleaseCollectDeps,
 } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const PR_7 = {
   repo: "re-cinq/lore",
@@ -52,6 +53,7 @@ function scene(over: Partial<ReleaseCollectDeps> = {}) {
 
 const brief = (needs: Record<string, string>) => ({
   visitId: "0b0e6b1e-0000-4000-8000-000000000003",
+  ...runCoordinates,
   iteration: 1,
   needs,
 });

@@ -54,7 +54,7 @@ export interface RunVisualizationPanelProps {
 export default function RunVisualizationPanel(
   props: RunVisualizationPanelProps,
 ) {
-  const view = useRunVisualization(props, props.nodeModels);
+  const view = useRunVisualization(props);
   const focus = useInspectorFocus(view.selectedNodeId, view.node.selectedRows);
   const side = useResizablePanelWidth();
   const drawer = useDiffDrawer();
@@ -142,11 +142,10 @@ function centerSlot({ page, inspector, focus, drawer }: ColumnSources) {
   );
 }
 
-/** The run facts the graph section shows beside the view: the definition, how the run ended, and why it is where it is. */
+/** The run facts the graph section shows beside the view: how the run ended, and why it is where it is. */
 function graphProps(props: RunVisualizationPanelProps) {
   return {
     header: props.header,
-    definition: props.definition,
     runOutcome: props.runOutcome ?? null,
     reason: props.reason,
   };
@@ -156,7 +155,6 @@ interface RunGraphProps {
   view: RunView;
   /** The page's header, above the graph it introduces. */
   header?: ReactNode;
-  definition: RunVisualizationPanelProps["definition"];
   runOutcome: string | null;
   reason: string | null;
 }
@@ -177,14 +175,12 @@ function RunGraph({ view, ...facts }: Omit<RunGraphProps, "header">) {
       chipState={view.chipState}
       runOutcome={facts.runOutcome}
       reason={facts.reason}
-      graph={view.graph.visibleGraph}
-      definition={facts.definition}
+      floorDefinition={view.graph.floorDefinition}
+      floorRun={view.graph.floorRun}
+      floorWaiting={view.graph.floorWaiting}
       onSelectNode={view.setSelectedNodeId}
       selectedNodeId={view.selectedNodeId}
-      nodeMeta={view.nodeMeta}
       hasRunData={view.graph.hasRunData}
-      showOutcomes={view.showOutcomes}
-      onToggleOutcomes={() => view.setShowOutcomes((shown) => !shown)}
     />
   );
 }

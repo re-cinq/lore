@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import { assembleHandle, type AssembleDeps, type RunVisit } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const SPEC_PATH = "specs/widget/spec.md";
 const SPEC =
@@ -65,6 +66,7 @@ function scene(
     committed,
     brief: {
       visitId: "visit-assemble",
+      ...runCoordinates,
       iteration: 1,
       needs: {
         target: "https://github.com/re-cinq/lore@spec/widget",

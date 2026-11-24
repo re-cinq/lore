@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import { markReadyHandle, type MarkReadyPulls } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const PR_URL = "https://github.com/re-cinq/app/pull/42";
 
@@ -16,6 +17,7 @@ function tools(prBody: string): Tools {
 function brief(needs: Record<string, string> = {}) {
   return {
     visitId: "visit-mark-ready",
+    ...runCoordinates,
     iteration: 1,
     needs: { pr_url: PR_URL, task_id: "task-1", ...needs },
   };
