@@ -3681,7 +3681,7 @@
       "get": {
         "operationId": "get_api_github_app-health",
         "summary": "GET /api/github/app-health",
-        "tags": ["Repositories"],
+        "tags": ["Other"],
         "security": [
           {
             "bearerAuth": []
@@ -18382,14 +18382,7 @@
             }
           },
           "webhook_url_set": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": ["boolean", "null"]
           }
         },
         "required": ["checked", "missing_permissions", "webhook_url_set"],
