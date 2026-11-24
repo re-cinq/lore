@@ -8,7 +8,8 @@ import type {
   ResponseToolkit,
   ServerRoute,
 } from "@hapi/hapi";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
+import { secretEquals } from "@re-cinq/lore-shared/lib/secret-equals.js";
 import { z } from "zod";
 import { formatZodError } from "../../http/zod-validate.js";
 import { rawBody } from "@re-cinq/lore-shared/http/raw-body.js";
@@ -74,7 +75,7 @@ function credentialsPresented(
   const signatureOk =
     !!secret && verifyPagerDutySignature(secret, signature, body);
   const presented = presentedToken(request);
-  const tokenOk = !!token && !!presented && safeEqual(presented, token);
+  const tokenOk = !!token && !!presented && secretEquals(presented, token);
 
   return signatureOk || tokenOk;
 }
@@ -112,16 +113,8 @@ export function verifyPagerDutySignature(
   return header.split(",").some((part) => {
     const [version, sig] = part.trim().split("=");
 
-    return version === "v1" && !!sig && safeEqual(sig, expected);
+    return version === "v1" && !!sig && secretEquals(sig, expected);
   });
-}
-
-// Constant-time string compare; length-guarded since timingSafeEqual throws on unequal buffers.
-function safeEqual(a: string, b: string): boolean {
-  const aBuf = Buffer.from(a);
-  const bBuf = Buffer.from(b);
-
-  return aBuf.length === bBuf.length && timingSafeEqual(aBuf, bBuf);
 }
 
 /** Parses the already-verified body and records it. Reached only after the signature check, so nothing here re-reads or re-serializes the raw payload. */

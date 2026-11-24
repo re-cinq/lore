@@ -1,10 +1,20 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createHmac } from "node:crypto";
+import { secretEquals } from "@re-cinq/lore-shared/lib/secret-equals.js";
 import { buildServer } from "../../../app/build-server.js";
 import {
   makePool,
   useRateLimitSafeClock,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
+
+vi.mock("@re-cinq/lore-shared/lib/secret-equals.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@re-cinq/lore-shared/lib/secret-equals.js")
+    >();
+
+  return { secretEquals: vi.fn(actual.secretEquals) };
+});
 
 const originalEnv = { ...process.env };
 const SECRET = "pd-webhook-secret";
@@ -65,6 +75,33 @@ describe("POST /api/webhook/incident", () => {
     );
 
     expect(res.statusCode).toBe(401);
+  });
+
+  it("compares a presented bearer with LORE_INCIDENT_WEBHOOK_TOKEN through the constant-time secretEquals", async () => {
+    const res = await post(
+      { repo: "o/r" },
+      {
+        pool: makePool(),
+        headers: { authorization: `Bearer ${TOKEN}-and-more` },
+      },
+    );
+
+    expect(res.statusCode).toBe(401);
+    expect(secretEquals).toHaveBeenCalledWith(`${TOKEN}-and-more`, TOKEN);
+  });
+
+  it("compares a PagerDuty signature with the expected one through the constant-time secretEquals", async () => {
+    delete process.env.LORE_INCIDENT_WEBHOOK_TOKEN;
+    process.env.LORE_INCIDENT_WEBHOOK_SECRET = SECRET;
+    const payload = JSON.stringify({ repo: "o/r" });
+    const signatureHex = sign(payload).slice("v1=".length);
+    const res = await post(payload, {
+      pool: makePool(),
+      headers: { "x-pagerduty-signature": sign(payload) },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(secretEquals).toHaveBeenCalledWith(signatureHex, signatureHex);
   });
 
   it("accepts a valid PagerDuty HMAC signature", async () => {

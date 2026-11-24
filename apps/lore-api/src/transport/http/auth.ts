@@ -2,6 +2,7 @@
 
 import type { Pool } from "pg";
 import { createHash } from "node:crypto";
+import { secretEquals } from "@re-cinq/lore-shared/lib/secret-equals.js";
 import {
   reposSessionMayOpen,
   refreshedSession,
@@ -152,14 +153,14 @@ interface TokenRow {
   expiresAt: Date | null;
 }
 
-// Resolves a bearer token to its principal (null if missing/invalid/revoked/expired); the legacy LORE_INGEST_TOKEN resolves to full access, and to no person, without a DB hit.
+// Resolves a bearer token to its principal (null if missing/invalid/revoked/expired); the legacy LORE_INGEST_TOKEN, compared in constant time, resolves to full access, and to no person, without a DB hit.
 export async function resolvePrincipal(
   pool: Pool | null,
   bearerToken: string,
 ): Promise<Principal | null> {
   const legacyToken = process.env.LORE_INGEST_TOKEN;
 
-  if (legacyToken && bearerToken === legacyToken) {
+  if (legacyToken && secretEquals(bearerToken, legacyToken)) {
     return { scopes: ALL_SCOPES, user: null, tokenHash: null };
   }
 

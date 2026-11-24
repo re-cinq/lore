@@ -1220,9 +1220,19 @@ share one persistence surface instead of inline SQL. ([validated by `awaitingApp
   `sanitizeContent()` / `redactSecrets()` strip API keys, JWTs, private keys,
   connection strings, and bearer tokens before storage in the org-wide
   database. ([validated by `redact.test.ts@17019aa0`](libs/shared/src/lib/redact.test.ts#L5), [`redact.test.ts@b12695e0`](libs/shared/src/lib/redact.test.ts#L78))
-- Centralized auth in `routes.ts`: every `/api/*` route enforces bearer
-  token validation. Supports legacy single token (`LORE_INGEST_TOKEN`)
-  and per-client scoped tokens with SHA-256 hashes. ([validated by `auth.test.ts@0a431a42`](apps/lore-api/src/transport/http/auth.test.ts#L91), [`bearer-scope.test.ts@31dccb5a`](apps/lore-api/src/transport/http/bearer-scope.test.ts#L41), [returns 401 {error:invalid token} when the token is not legacy and pool is null @c3e14276](apps/lore-api/src/transport/http/bearer-scope.test.ts#L48), [returns 401 when the DB has no matching token @e9c72e57](apps/lore-api/src/transport/http/bearer-scope.test.ts#L59), [grants any scope when the DB token has admin @501ec804](apps/lore-api/src/transport/http/bearer-scope.test.ts#L87), [returns 403 when the DB token lacks the scope the route needs @821fa09b](apps/lore-api/src/transport/http/bearer-scope.test.ts#L100), [returns 503 when the token lookup query throws @99216f9c](apps/lore-api/src/transport/http/bearer-scope.test.ts#L113), [grants access via the legacy token without hitting the DB @f03de842](apps/lore-api/src/transport/http/bearer-scope.test.ts#L126))
+- Centralized auth in `apps/lore-api/src/transport/http/bearer-scope.ts`
+  and `apps/lore-api/src/transport/http/auth.ts`: every `/api/*` route
+  enforces bearer token validation through the bearer-scope strategy, with
+  two exceptions. The `/api/plans` routes are held to the same bearer tokens
+  by the plan route guard (see `specs/github-decides-repo-access/spec.md`).
+  The routes registered `auth: false` authenticate on their own (see their
+  specs): the incident, GitHub, GitHub App and Slack webhooks by a signature
+  or a shared token, the sign-in login, callback and redeem routes, and the
+  floor git-credential route by its own bearer; `/healthz` and `/dist` are
+  outside `/api/`. Supports legacy single token (`LORE_INGEST_TOKEN`),
+  compared with the presented bearer in constant time through the shared
+  `secretEquals` (a bearer that only starts with it is not that token),
+  and per-client scoped tokens with SHA-256 hashes. ([validated by `auth.test.ts@0a431a42`](apps/lore-api/src/transport/http/auth.test.ts#L121), [validated by registers every /api/* route outside /api/plans with the bearer-scope strategy, except the listed routes registered auth: false @480ca3d0](apps/lore-api/src/app/build-server.test.ts#L159), [validated by compares the bearer with LORE_INGEST_TOKEN through the constant-time secretEquals @78678413](apps/lore-api/src/transport/http/auth.test.ts#L97), [validated by looks up a bearer that only starts with LORE_INGEST_TOKEN in the DB instead of granting full access @5a92b38f](apps/lore-api/src/transport/http/auth.test.ts#L106), [`bearer-scope.test.ts@31dccb5a`](apps/lore-api/src/transport/http/bearer-scope.test.ts#L41), [returns 401 {error:invalid token} when the token is not legacy and pool is null @c3e14276](apps/lore-api/src/transport/http/bearer-scope.test.ts#L48), [returns 401 when the DB has no matching token @e9c72e57](apps/lore-api/src/transport/http/bearer-scope.test.ts#L59), [grants any scope when the DB token has admin @501ec804](apps/lore-api/src/transport/http/bearer-scope.test.ts#L87), [returns 403 when the DB token lacks the scope the route needs @821fa09b](apps/lore-api/src/transport/http/bearer-scope.test.ts#L100), [returns 503 when the token lookup query throws @99216f9c](apps/lore-api/src/transport/http/bearer-scope.test.ts#L113), [grants access via the legacy token without hitting the DB @f03de842](apps/lore-api/src/transport/http/bearer-scope.test.ts#L126))
 - Rate limiting: 30/min webhooks, 60/min task ops, 200/min other, 600/min
   for a person's web session token instead of that 200,
   (in-memory sliding window), counted per principal rather than per route

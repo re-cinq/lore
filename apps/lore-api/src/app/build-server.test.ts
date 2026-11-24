@@ -142,3 +142,34 @@ function sessionPool(sessionId: string, now: Date): pg.Pool {
 
   return pool;
 }
+
+describe("buildServer route authentication", () => {
+  const SELF_AUTHENTICATING_ROUTES = [
+    "get /api/auth/callback",
+    "get /api/auth/login",
+    "post /api/auth/redeem",
+    "post /api/floor/git-credential",
+    "post /api/webhook/github",
+    "post /api/webhook/github-app",
+    "post /api/webhook/incident",
+    "post /api/webhook/slack",
+    "post /api/webhook/slack-events",
+  ];
+
+  it("registers every /api/* route outside /api/plans with the bearer-scope strategy, except the listed routes registered auth: false", () => {
+    const apiRoutes = buildServer(() => null)
+      .table()
+      .filter((r) => r.path.startsWith("/api/"))
+      .filter((r) => !r.path.startsWith("/api/plans"));
+    const unguarded = apiRoutes.filter(
+      (r) => !r.settings.auth?.strategies?.includes("bearer-scope"),
+    );
+
+    expect(unguarded.map((r) => `${r.method} ${r.path}`).sort()).toEqual(
+      SELF_AUTHENTICATING_ROUTES,
+    );
+    expect(unguarded.map((r): unknown => r.settings.auth)).toEqual(
+      SELF_AUTHENTICATING_ROUTES.map(() => false),
+    );
+  });
+});

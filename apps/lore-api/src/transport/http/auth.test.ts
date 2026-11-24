@@ -4,12 +4,22 @@ import {
   makePool,
   useRateLimitSafeClock,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
+import { secretEquals } from "@re-cinq/lore-shared/lib/secret-equals.js";
 import {
   rateLimit,
   rateWindowCount,
   resolveTokenScopes,
   validateClientToken,
 } from "./auth.js";
+
+vi.mock("@re-cinq/lore-shared/lib/secret-equals.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@re-cinq/lore-shared/lib/secret-equals.js")
+    >();
+
+  return { secretEquals: vi.fn(actual.secretEquals) };
+});
 
 const originalEnv = { ...process.env };
 const ALL_SCOPES = ["read", "write", "task", "webhook", "admin"];
@@ -82,6 +92,26 @@ describe("resolveTokenScopes", () => {
       await resolveTokenScopes(pool as never, "legacy-full-access"),
     ).toEqual(ALL_SCOPES);
     expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  it("compares the bearer with LORE_INGEST_TOKEN through the constant-time secretEquals", async () => {
+    await resolveTokenScopes(null, "presented-bearer");
+
+    expect(secretEquals).toHaveBeenCalledWith(
+      "presented-bearer",
+      "legacy-full-access",
+    );
+  });
+
+  it("looks up a bearer that only starts with LORE_INGEST_TOKEN in the DB instead of granting full access", async () => {
+    const pool = makePool();
+
+    pool.query.mockResolvedValue({ rows: [] });
+
+    expect(
+      await resolveTokenScopes(pool as never, "legacy-full-access-and-more"),
+    ).toBeNull();
+    expect(pool.query).toHaveBeenCalled();
   });
 
   it("returns null for a non-legacy token when the pool is null", async () => {
