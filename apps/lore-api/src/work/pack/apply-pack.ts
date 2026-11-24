@@ -1,12 +1,15 @@
 import { isDeepStrictEqual } from "node:util";
-import type { Pipeline, Put } from "@re-cinq/floor-pipeline";
+import {
+  settingsWithEnvironment,
+  type Pipeline,
+  type Put,
+} from "@re-cinq/floor-pipeline";
 import { PackSyncStateSchema, type PackSyncState } from "@re-cinq/lore-shared";
 import type { FloorAgentSettings } from "@re-cinq/lore-shared/project/agents/pipeline-agents.js";
 import type { FetchedPack } from "./fetch-pack.js";
 import type { PackConfig } from "@re-cinq/lore-shared/pack-config.js";
 import { droppedBy } from "./pack-dropped.js";
 import { putSkills, type SkillPorts } from "./apply-skills.js";
-import { settingsWithEnvironment } from "../floor/seed-floor-pipelines.js";
 import {
   packOverlay,
   type PackOverlay,

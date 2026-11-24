@@ -1,4 +1,4 @@
-import { isPackFile } from "./pack-paths.js";
+import { isPackFile } from "./pack-loader.js";
 import type { PackConfig } from "@re-cinq/lore-shared/pack-config.js";
 
 /** What the pack repository answers, whichever git host holds it. */

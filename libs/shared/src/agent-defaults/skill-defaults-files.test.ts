@@ -5,7 +5,7 @@ import {
 } from "./skill-defaults-files.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { readAgentDefaultFile } from "../domain/agent-defaults/agent-default-file.js";
+import { readLoreAgentFile as readAgentDefaultFile } from "../domain/agent-defaults/agent-definition-row.js";
 import { hasValidHelpBlock } from "./skill-help-block.js";
 import {
   attributionFactsOf,

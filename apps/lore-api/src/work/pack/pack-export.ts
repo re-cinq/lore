@@ -1,4 +1,6 @@
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
+import { COLLECTION_SETTINGS_FILE } from "@re-cinq/floor-pipeline";
+import { LORE_HOST_KEYS } from "@re-cinq/lore-shared";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 
 export interface NamedText {
@@ -14,16 +16,18 @@ export interface PackExportSources {
   templates: { readme: string; setup: string };
 }
 
-export const LINES_TABLE_PLACEHOLDER = "<!-- lines-and-agents -->";
-
-const NO_AGENT_CELL = "none, every step is Lore's own code";
+/** Tells floor which frontmatter keys of an agent file are Lore's own. */
+const COLLECTION_SETTINGS = fileOf(
+  COLLECTION_SETTINGS_FILE,
+  stringify({ host_keys: [...LORE_HOST_KEYS] }),
+);
 
 interface LineAgents {
   line: string;
   agents: string[];
 }
 
-/** The files of the Lore pack: every shipped line with the agents it names, the catalogue skills, the baked skills and hooks, and the README and setup guide rendered from their templates. */
+/** The files of the Lore pack: every shipped line with the agents it names, the catalogue skills, the baked skills and hooks, and the README and setup guide as their templates. */
 export function packExport(sources: PackExportSources): Map<string, string> {
   const lines = linesWithAgents(sources.lines);
 
@@ -38,20 +42,14 @@ export function packExport(sources: PackExportSources): Map<string, string> {
     ...sources.agentSkills.map(({ path, text }) =>
       fileOf(`agent-skills/${path}`, text),
     ),
-    fileOf("README.md", readmeOf(sources.templates, lines)),
+    COLLECTION_SETTINGS,
+    fileOf("README.md", sources.templates.readme),
     fileOf("docs/setup.md", sources.templates.setup),
   ]);
 }
 
 function fileOf(path: string, text: string): [string, string] {
   return [path, text];
-}
-
-function readmeOf(
-  { readme }: PackExportSources["templates"],
-  lines: LineAgents[],
-): string {
-  return readme.replace(LINES_TABLE_PLACEHOLDER, linesTable(lines));
 }
 
 function agentFiles(
@@ -106,13 +104,4 @@ function textOfAgent(agents: NamedText[], name: string): string {
   );
 
   return agent.text;
-}
-
-function linesTable(lines: LineAgents[]): string {
-  const rows = lines.map(
-    ({ line, agents }) =>
-      `| ${line} | ${agents.length > 0 ? agents.join(", ") : NO_AGENT_CELL} |`,
-  );
-
-  return ["| Line | Agents |", "| --- | --- |", ...rows].join("\n");
 }

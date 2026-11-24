@@ -8,16 +8,17 @@ import {
   importPipeline,
   pipelineOf,
   readPipelineFile,
+  settingsWithEnvironment,
+  withEnvironment,
   type Pipeline,
   type PipelineFile,
   type Put,
 } from "@re-cinq/floor-pipeline";
-import {
-  withAgentDefinitions,
-  type FloorAgentSettings,
-} from "@re-cinq/lore-shared/project/agents/pipeline-agents.js";
+import { withAgentDefinitions } from "@re-cinq/lore-shared/project/agents/pipeline-agents.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { floorClientFrom } from "@re-cinq/lore-shared/floor/floor-client.js";
+
+export { settingsWithEnvironment, withEnvironment };
 
 export interface PipelineText {
   name: string;
@@ -33,21 +34,6 @@ export interface SeedDeps {
   heldAgentDefinitions(): Promise<string[]>;
   /** Puts a pipeline's definitions and answers for each whether the floor already held that content. */
   importPipeline(pipeline: Pipeline): Promise<Put[]>;
-}
-
-const PLACEHOLDER = /\$\{([A-Z][A-Z0-9_]*)\}/g;
-
-export function withEnvironment(
-  yamlText: string,
-  env: Record<string, string | undefined>,
-): string {
-  return yamlText.replace(PLACEHOLDER, (_placeholder, name: string) => {
-    const value = env[name];
-
-    enforceTrue(value, Error, `${name} is not set, and a pipeline names it`);
-
-    return value;
-  });
 }
 
 /** A shipped pipeline file as the floor is given it: each agent a station names built from its agent-defaults .md, and the environment filled in over the pipeline and every agent's settings, never a prompt. */
@@ -81,37 +67,6 @@ function definitionsWithEnvironment(
       ]),
     )
   );
-}
-
-export function settingsWithEnvironment(
-  settings: unknown,
-  env: Record<string, string | undefined>,
-): FloorAgentSettings {
-  const { prompt, ...rest } = settings as FloorAgentSettings;
-
-  return { ...(filledIn(rest, env) as typeof rest), prompt };
-}
-
-function filledIn(
-  value: unknown,
-  env: Record<string, string | undefined>,
-): unknown {
-  if (typeof value === "string") {
-    return withEnvironment(value, env);
-  }
-
-  if (Array.isArray(value)) {
-    return value.map((element) => filledIn(element, env));
-  }
-
-  return value && typeof value === "object"
-    ? Object.fromEntries(
-        Object.entries(value).map(([key, field]) => [
-          key,
-          filledIn(field, env),
-        ]),
-      )
-    : value;
 }
 
 export interface SeedFailure {

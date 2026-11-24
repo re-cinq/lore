@@ -204,14 +204,17 @@ layers:
       - lib
       - test-helpers
       - "@re-cinq/floor-client"
+      - "@re-cinq/floor-pipeline"
     work:
       - outbound
       - domain
       - lib
       - test-helpers
       - "@re-cinq/floor-client"
+    # The agent-file format is floor-pipeline's readAgentFile: parsing only.
     domain:
       - lib
+      - "@re-cinq/floor-pipeline"
     lib: []
     agent-defaults:
       - domain
@@ -237,6 +240,7 @@ layers:
   libs/assembly-lines:
     ".":
       - relay
+      - "@re-cinq/floor-pipeline"
       - "@re-cinq/lore-assembly-lines"
       - "@re-cinq/lore-shared"
     relay:

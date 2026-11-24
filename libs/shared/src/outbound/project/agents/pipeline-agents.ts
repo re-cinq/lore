@@ -3,8 +3,8 @@
 import { enforceTrue } from "../../../lib/enforce.js";
 import {
   floorSettingsOf,
-  type FloorAgentSettings,
-} from "../../../domain/agent-defaults/agent-default-file.js";
+  type AgentFileSettings as FloorAgentSettings,
+} from "@re-cinq/floor-pipeline";
 import { loadAgentDefaultFiles } from "./agent-defaults-files.js";
 
 export type { FloorAgentSettings };

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { DECOMPOSITION_EXAMPLE } from "./decomposition-instructions.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { parseAgentDefaultFile } from "../agent-defaults/agent-default-file.js";
+import { parseAgentDefaultFile } from "../agent-defaults/agent-definition-row.js";
 import { parseDecomposition } from "./decomposition-result.js";
 
 const DECOMPOSITION_INSTRUCTIONS =

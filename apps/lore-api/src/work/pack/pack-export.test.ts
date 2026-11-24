@@ -43,7 +43,7 @@ const SOURCES: PackExportSources = {
     { path: "skills/lore-context/SKILL.md", text: "# context\n" },
   ],
   templates: {
-    readme: "# Pack\n\n<!-- lines-and-agents -->\n\nEnd.\n",
+    readme: "# Pack\n",
     setup: "# Setup\n",
   },
 };
@@ -85,22 +85,16 @@ describe("packExport", () => {
     );
   });
 
-  it("lists code-review and its agents in the README table", () => {
-    expect(exported.get("README.md")).toContain(
-      "| code-review | review-reader, review-product |",
+  it("writes floor-collection.yaml naming execution_mode and review_required as host keys", () => {
+    expect(exported.get("floor-collection.yaml")).toEqual(
+      "host_keys:\n  - execution_mode\n  - review_required\n",
     );
   });
 
-  it("writes none for a line with no agent", () => {
-    expect(exported.get("README.md")).toContain(
-      "| merge | none, every step is Lore's own code |",
-    );
-  });
-
-  it("fills the README placeholder and leaves the setup guide as the template", () => {
+  it("writes the README and the setup guide as their templates", () => {
     expect({
-      placeholderLeft: exported.get("README.md")?.includes("lines-and-agents"),
+      readme: exported.get("README.md"),
       setup: exported.get("docs/setup.md"),
-    }).toEqual({ placeholderLeft: false, setup: "# Setup\n" });
+    }).toEqual({ readme: "# Pack\n", setup: "# Setup\n" });
   });
 });

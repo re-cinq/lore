@@ -4,8 +4,14 @@ import { hasValidHelpBlock } from "@re-cinq/lore-shared/agent-defaults/skill-hel
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { SKILL_NAME } from "@re-cinq/lore-shared/models/skill-definition.js";
 import type { PackFile } from "./fetch-pack.js";
-import { skillFileOf } from "./pack-paths.js";
-import { attempt, type Refusal } from "./pack-refusal.js";
+import { attempt, type Refusal } from "@re-cinq/floor-pipeline";
+
+const SKILL_FILE = /^skills\/([^/]+)\.md$/;
+
+/** The name a `skills/<name>.md` file carries, valid or not. */
+export function skillFileOf(path: string): string | undefined {
+  return SKILL_FILE.exec(path)?.[1];
+}
 
 export type SkillSource = "pack-new" | "replaced";
 

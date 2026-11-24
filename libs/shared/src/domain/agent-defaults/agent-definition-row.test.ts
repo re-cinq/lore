@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  floorSettingsOf,
-  parseAgentDefaultFile,
-  readAgentDefaultFile,
-} from "./agent-default-file.js";
+import { parseAgentDefaultFile } from "./agent-definition-row.js";
 
 const REVIEW = [
   "---",
@@ -81,29 +77,6 @@ describe("parseAgentDefaultFile", () => {
   it("refuses general.md with no frontmatter", () => {
     expect(() => parseAgentDefaultFile("general", "Do it.\n")).toThrow(
       new Error("general.md: missing the --- frontmatter block"),
-    );
-  });
-});
-
-describe("floorSettingsOf", () => {
-  it("builds review's floor settings from model, image, timeout, prices and config in the file's order, prompt last, review_required left out", () => {
-    const settings = floorSettingsOf(readAgentDefaultFile("review", REVIEW));
-
-    expect(JSON.stringify(settings)).toEqual(
-      JSON.stringify({
-        model: "gemini-4-argon",
-        image: "${LORE_AGENT_IMAGE}",
-        timeout_minutes: 25,
-        prices: {
-          "gemini-4-argon": { input_per_million: 2, output_per_million: 10 },
-        },
-        config: {
-          max_turns: 150,
-          skills_source: "${LORE_SKILLS_URL}",
-          env: { LORE_TEST_POLICY: "none" },
-        },
-        prompt: "Review the pull request.\n\nTask: {description}\n",
-      }),
     );
   });
 });

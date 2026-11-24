@@ -3,11 +3,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { ParsedAgentFile } from "@re-cinq/floor-pipeline";
 import {
-  readAgentDefaultFile,
+  readLoreAgentFile,
   rowOf,
-  type AgentDefaultFile,
-} from "../../../domain/agent-defaults/agent-default-file.js";
+} from "../../../domain/agent-defaults/agent-definition-row.js";
 import type { ResolvedAgentDefinition } from "../../../domain/models/agent-definition.js";
 
 const SHIPPED_DIR = fileURLToPath(
@@ -22,11 +22,11 @@ export function loadAgentDefaults(
 
 export function loadAgentDefaultFiles(
   dir: string = SHIPPED_DIR,
-): AgentDefaultFile[] {
+): ParsedAgentFile[] {
   return readdirSync(dir)
     .filter((file) => file.endsWith(".md"))
     .map((file) =>
-      readAgentDefaultFile(
+      readLoreAgentFile(
         basename(file, ".md"),
         readFileSync(join(dir, file), "utf-8"),
       ),

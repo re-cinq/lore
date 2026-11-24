@@ -25,52 +25,21 @@ The template [re-cinq/lore-assembly-lines](https://github.com/re-cinq/lore-assem
 
 Files at the top of the repository, under `docs/` and under a folder whose name starts with a dot are ignored, so a README or a CI workflow is fine. Inside a line folder, a markdown or YAML file at any other path is refused, so a misspelt `assembly-line.yml` or `agent/` folder shows up instead of quietly doing nothing.
 
-### Three kinds of agent file
+### Lines and agents
 
-| File | What it does | Later Lore improvements |
-| ---- | ------------ | ----------------------- |
-| `agents/<agent>.extra.md` | Plain text appended to the shipped prompt of `<agent>`, after a blank line. | Kept: the shipped prompt still updates under your text. |
-| `agents/<agent>.md` for a shipped agent | Replaces that agent's definition completely. | Lost: you own the prompt from now on. |
-| `agents/<agent>.md` for an agent nothing ships | A new agent. | Not applicable. |
+A line folder is a floor collection: `assembly-line.yaml` (or the older `pipeline.yaml`), `agents/<agent>.md` for a full definition and `agents/<agent>.extra.md` for text appended to a shipped agent's prompt. Floor reads and checks them; the format, every frontmatter key and every refusal are in floor's [agent file reference](https://re-cinq.github.io/floor/specs/agent-file/) and the [floor-pipeline README](https://github.com/re-cinq/floor/tree/main/packages/pipeline#readme). Lore passes floor its shipped agents and lines, and two keys of its own, `execution_mode` and `review_required`, which the pack's `floor-collection.yaml` names under `host_keys`.
 
-A full definition is a markdown file with the agent's settings as frontmatter and its prompt as the body, the same format as the shipped files in `libs/shared/src/agent-defaults/`:
+What Lore adds on top:
 
-```markdown
----
-image: ghcr.io/acme/agent:2
-timeout_minutes: 10
-model: claude-sonnet-4-6
----
-Work the ticket. Follow the Acme naming rules.
-```
-
-`image`, `timeout_minutes` and the prompt body are required. A value in the settings may name an environment variable of the Lore install as `${NAME}`; it is filled in when the pack is applied. Variables are filled into settings only, never into the prompt.
-
-An extension may contradict the shipped prompt. That is allowed: you own the behaviour that results and you test it. Lore does not check the two for consistency.
-
-### Assembly lines
-
-`<folder>/assembly-line.yaml` is an assembly line in the same format as the shipped files in `libs/assembly-lines/src/floor-pipelines/`. A pack written before the rename keeps working: `<folder>/pipeline.yaml` is still read as the same file. A folder that holds both is refused for `pipeline.yaml` and `assembly-line.yaml` is applied. The `line.id` must equal the folder name. Every agent a station names must be shipped by Lore or defined by the pack.
-
-A folder named like a shipped pipeline holds your version of that line, and it replaces Lore's on the floor. You own that line from then on. Lore's later changes to it do not reach the install until you copy them into the pack, and a broken version can stop the work the line does, such as code review or the implementation loop. Lore's boot puts its shipped pipelines on the floor, but it skips a line your pack replaced, so a restart never puts Lore's version back in front of yours.
-
-A station with the same name in two pipelines is one station on the floor. If your version of one line changes a station another shipped line also uses, copy that line too, or the next boot can put Lore's station back until the pack syncs again.
+- An `.extra.md` keeps later Lore improvements: the shipped prompt still updates under your text. A full `<agent>.md` for a shipped agent replaces it, and you own the prompt from then on.
+- A setting may name an install environment variable as `${NAME}`; Lore fills it in when it applies the pack, never into a prompt.
+- A folder named like a shipped line replaces Lore's on the floor, and Lore's boot skips it, so a restart never puts Lore's version back. Lore's later changes to that line do not reach you until you copy them. A station with the same name in two lines is one station on the floor, so if your version changes a station another shipped line uses, copy that line too.
 
 A pipeline that needs your own code uses a `kind: service` station. Lore runs none of your code; see [A custom stations service](#a-custom-stations-service).
 
 ## Refusals
 
-Each file is checked on its own. A refused file is recorded with its reason and the rest of the pack is still applied. Lore refuses:
-
-- a markdown or YAML file in a line folder at a path Lore does not read, such as `assembly-line.yml`, `agent/reviewer.md`, `skills/acme/SKILL.md` or `skills/assembly-line.yaml`;
-- a folder that holds both `assembly-line.yaml` and `pipeline.yaml` (the message says `the folder F holds its line twice: assembly-line.yaml is read, so remove pipeline.yaml`);
-- a pipeline whose `line.id` is not the folder name, or that two folders define;
-- a pipeline that is not valid, or that names an agent neither Lore nor the pack provides;
-- an `.extra.md` for an agent nothing ships;
-- an agent file that is not valid markdown with frontmatter, or that lacks `image`, `timeout_minutes` or a prompt;
-- an agent given both as `<agent>.md` and `<agent>.extra.md`, or defined in two folders;
-- an agent file naming an environment variable the install does not set;
-- a `skills/<name>.md` whose name is not lower-case letters, digits and hyphens, or that lacks a lore-help block with a `**Summary.**` line and a `**Usage:**` line.
+Each file is checked on its own. A refused file is recorded with its reason and the rest of the pack is still applied. Floor's reference lists what it refuses in a line folder. Lore adds the `skills/` refusals below.
 
 The refused files and their reasons show on the Pack card of the Settings page and are stored with the last sync in the `pack.sync` setting, which `GET /api/pack` returns.
 
@@ -92,7 +61,7 @@ Applying is idempotent: only a file whose content changed produces a new agent o
 
 `skills/<name>.md` is a catalogue skill in the format of the shipped files in `libs/shared/src/agent-defaults/skills/`: optional frontmatter with `description` and `model`, a `# Title` heading, and the lore-help block between `<!-- lore-help:begin -->` and `<!-- lore-help:end -->`. A name Lore ships replaces that skill; any other name adds a skill. The skill is written to the organisation catalogue only when its title, description, model or content differs from what is there, and the row keeps its Enabled flag.
 
-`skills` and `agent-skills` are reserved folder names, never a line folder. Inside `skills/` only `<name>.md` is read; any other path is refused. Everything under `agent-skills/` is ignored.
+`skills` and `agent-skills` are reserved folder names, never a line folder; floor leaves both to Lore. Inside `skills/` only `<name>.md` is read; any other path is refused, as is a name that is not lower-case letters, digits and hyphens, or a file without a lore-help block holding a `**Summary.**` and a `**Usage:**` line. Everything under `agent-skills/` is ignored.
 
 Two limits to know:
 
@@ -142,7 +111,7 @@ The linter applies exactly the checks above to a local directory. It needs no fl
 npm run pack:lint -w apps/lore-api -- /path/to/pack
 ```
 
-It prints each refused file with its reason, exits 1 when any file is refused and 0 otherwise. In your pack repository's CI, with a checkout of Lore beside it:
+It runs floor's collection checks with Lore's shipped catalog and host keys, plus Lore's skill checks. It prints each refused file with its reason, exits 1 when any file is refused and 0 otherwise. In your pack repository's CI, with a checkout of Lore beside it:
 
 ```yaml
 name: pack-lint

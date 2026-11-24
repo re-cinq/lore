@@ -1,6 +1,7 @@
 import type { PackSyncState } from "@re-cinq/lore-shared";
+import { agentFileOf, pipelineFolderOf } from "@re-cinq/floor-pipeline";
 import type { PackOverlay } from "./pack-loader.js";
-import { agentFileOf, pipelineFolderOf, skillFileOf } from "./pack-paths.js";
+import { skillFileOf } from "./pack-skills.js";
 
 interface Dropped {
   /** Named by the last sync, absent from the pack now. */

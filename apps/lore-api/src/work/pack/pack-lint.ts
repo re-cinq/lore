@@ -1,10 +1,12 @@
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+  collectionFilesIn,
+  type CollectionFile,
+} from "@re-cinq/floor-pipeline";
 import { shippedCatalog } from "./production-pack-deps.js";
-import { isPackFile } from "./pack-paths.js";
-import { packOverlay, type PackOverlay } from "./pack-loader.js";
-import type { PackFile } from "./fetch-pack.js";
+import { isPackFile, packOverlay, type PackOverlay } from "./pack-loader.js";
 
 /** Stands in for the install's environment: whether a variable is set there is not the pack's to know. */
 const ANY_ENVIRONMENT_VARIABLE = new Proxy<Record<string, string | undefined>>(
@@ -55,18 +57,21 @@ function summaryOf(counts: PackOverlay["counts"]): string {
   return `pack ok: ${counts.agents} agents, ${counts.pipelines} pipelines, ${counts.extensions} extensions, ${counts.skills} skills`;
 }
 
-async function packFilesIn(root: string): Promise<PackFile[]> {
-  const entries = await readdir(root, { recursive: true, withFileTypes: true });
+/** Floor reads the collection's files; Lore adds what its own `skills/` folder holds. */
+async function packFilesIn(root: string): Promise<CollectionFile[]> {
+  return [...(await collectionFilesIn(root)), ...(await skillFilesIn(root))];
+}
+
+async function skillFilesIn(root: string): Promise<CollectionFile[]> {
+  const entries = await readdir(join(root, "skills"), {
+    recursive: true,
+    withFileTypes: true,
+  }).catch(() => []);
   const paths = entries
     .filter((entry) => entry.isFile())
-    .map((entry) =>
-      join(entry.parentPath, entry.name)
-        .slice(root.length)
-        .replace(/^[\\/]+/, "")
-        .split("\\")
-        .join("/"),
-    )
-    .filter((path) => isPackFile(path) && !path.startsWith(".git/"));
+    .map((entry) => relative(root, join(entry.parentPath, entry.name)))
+    .map((path) => path.split(sep).join("/"))
+    .filter(isPackFile);
 
   return Promise.all(
     paths.map(async (path) => ({

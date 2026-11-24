@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { shippedAgentPrompts } from "@re-cinq/lore-shared/project/agents/pipeline-agents.js";
-import { pipelineProblems } from "./pipeline-lint.js";
+import { pipelineProblems } from "@re-cinq/floor-pipeline";
 
 interface Edge {
   from: string;
