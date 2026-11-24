@@ -108,6 +108,16 @@ async function emitFrame(frame: RunStreamFrame) {
   });
 }
 
+async function clickStation(name: string) {
+  const station = await screen.findByRole("button", {
+    name: new RegExp(`^${name},`),
+  });
+
+  await act(async () => {
+    fireEvent.click(station);
+  });
+}
+
 async function settle() {
   for (let i = 0; i < 8; i++) {
     await act(async () => {
@@ -371,7 +381,9 @@ describe("heatmap wiring and the live clock", () => {
 
 describe("run-graph verdict on a finished run (regression)", () => {
   const nodeOutcome = (container: HTMLElement, id: string) =>
-    container.querySelector(`[data-node="${id}"]`)?.getAttribute("data-outcome");
+    container
+      .querySelector(`[data-node="${id}"]`)
+      ?.getAttribute("data-outcome");
 
   it("marks a failed review with its recorded outcome, not its clean pod exit", async () => {
     stubHistory([
@@ -469,7 +481,6 @@ describe("stream give-up and history polling", () => {
     await settle();
     await dropSocket(6);
 
-
     asked.length = 0;
     page = [eventRow({ id: "6", nodeId: "validate", eventType: "init" })];
 
@@ -495,13 +506,7 @@ describe("node inspector", () => {
   }
 
   async function selectNode(name: string) {
-    const station = await screen.findByRole("button", {
-      name: new RegExp(`^${name},`),
-    });
-
-    await act(async () => {
-      fireEvent.click(station);
-    });
+    await clickStation(name);
   }
 
   function walkRow(over: Partial<AssemblyRunNode>): AssemblyRunNode {
@@ -563,9 +568,9 @@ describe("node inspector", () => {
       screen.getByRole("region", { name: "implement inspector" }),
     ).toBeInTheDocument();
     expect(
-      (
-        await screen.findByRole("button", { name: /^implement,/ })
-      ).getAttribute("aria-pressed"),
+      (await screen.findByRole("button", { name: /^implement,/ })).getAttribute(
+        "aria-pressed",
+      ),
     ).toBe("true");
   });
 
@@ -771,11 +776,7 @@ describe("node inspector", () => {
 
 describe("a node's input opens its transcript", () => {
   async function selectNode(name: string) {
-    await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", { name: new RegExp(`^${name},`) }),
-      );
-    });
+    await clickStation(name);
   }
 
   const withInput = (input: AssemblyRunNode["input"]) => [
@@ -900,11 +901,7 @@ describe("Run this station", () => {
   }
 
   async function select(name: string) {
-    await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", { name: new RegExp(`^${name},`) }),
-      );
-    });
+    await clickStation(name);
   }
 
   it("offers neither retry nor Run this station on a node of a finished run Lore's own engine walked", async () => {
@@ -984,11 +981,7 @@ describe("agent edit link", () => {
   });
 
   async function select(name: string) {
-    await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", { name: new RegExp(`^${name},`) }),
-      );
-    });
+    await clickStation(name);
   }
 
   it("links an agent node's card header to its resolved agents editor, live run included", async () => {
@@ -1222,13 +1215,7 @@ describe("the attempt column by station kind", () => {
       />,
     );
     await settle();
-    const station = await screen.findByRole("button", {
-      name: new RegExp(`^${nodeId},`),
-    });
-
-    await act(async () => {
-      fireEvent.click(station);
-    });
+    await clickStation(nodeId);
   }
 
   it("shows ground, a service node, its error in an Outcome card and no Show select", async () => {
@@ -1255,7 +1242,10 @@ describe("the attempt column by station kind", () => {
   });
 
   it("draws approve's graph card as waiting, not open, while a person has the move", async () => {
-    await renderAndSelect([visitRow({ nodeId: "approve", outcome: null })], "approve");
+    await renderAndSelect(
+      [visitRow({ nodeId: "approve", outcome: null })],
+      "approve",
+    );
     const card = await screen.findByRole("button", { name: /^approve,/ });
 
     expect({
