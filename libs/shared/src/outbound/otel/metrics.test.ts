@@ -17,6 +17,7 @@ import {
   recordToolCall,
   recordUtopiaMirrorFailure,
   recordContextAssembly,
+  recordRefusedRequest,
   recordWebhookEvent,
   traceHttp,
 } from "./metrics.js";
@@ -137,6 +138,19 @@ describe("lore metrics", () => {
 
     expect(point).toMatchObject({
       attributes: { backend: "utopia", outcome: "empty" },
+      value: 1,
+    });
+  });
+
+  // eslint-disable-next-line re-lint/max-comment-lines
+  // lore:validates specs/github-decides-repo-access/spec.md#FR-130
+  it("counts a refused request with the reason repository_not_allowed", async () => {
+    recordRefusedRequest("repository_not_allowed");
+
+    const [point] = points("lore.auth.refusals", await collected());
+
+    expect(point).toMatchObject({
+      attributes: { reason: "repository_not_allowed" },
       value: 1,
     });
   });

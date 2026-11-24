@@ -1,4 +1,5 @@
 // The routes under /api/plans name a plan, not a repository, so the repository guard cannot see them. This guard finds the plan's repository and asks the guard's own question (FR-488, FR-489).
+import { recordRefusedRequest } from "@re-cinq/lore-shared/otel/metrics.js";
 import type { Lifecycle, Request, RequestRoute, Server } from "@hapi/hapi";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
@@ -66,7 +67,7 @@ function carryPrincipal(
 function enforceScope(request: Request, scopes: TokenScope[]): void {
   enforceTrue(
     isRead(request) || mayChange(scopes),
-    apiError(403),
+    refusedScope,
     "insufficient scope",
   );
 }
@@ -82,7 +83,7 @@ async function enforceRepoOpen(
       repo,
       isRead(request) ? "read" : "write",
     ),
-    apiError(403),
+    refusedRepo,
     "repository not allowed",
   );
 }
@@ -152,4 +153,16 @@ function stampPlanRoute(route: RequestRoute, recordSource: RepoSource): void {
   const { app } = repoLevel(isRead(route) ? "read" : "write", source);
 
   route.settings.app = { ...(route.settings.app as object), ...app };
+}
+
+function refusedRepo(message: string) {
+  recordRefusedRequest("repository_not_allowed");
+
+  return apiError(403)(message);
+}
+
+function refusedScope(message: string) {
+  recordRefusedRequest("insufficient_scope");
+
+  return apiError(403)(message);
 }

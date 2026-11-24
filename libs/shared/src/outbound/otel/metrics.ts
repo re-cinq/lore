@@ -2,6 +2,7 @@
 
 import { metrics, type Meter, type MeterProvider } from "@opentelemetry/api";
 import { floorRepoOf } from "../floor/floor-items.js";
+import { authInstruments } from "./auth-instruments.js";
 import { modelVendor } from "../llm/model-vendor.js";
 
 const GAP_THRESHOLD = 0.72;
@@ -133,6 +134,26 @@ export function recordWebhookEvent(eventName: string): void {
   instruments().webhookEvents.add(1, { event: eventName });
 }
 
+/** Why lore-api refused a request: no credential, a credential it does not know, a scope the route needs, a repository the caller may not reach, or a rate limit. */
+export type RefusalReason =
+  | "missing_token"
+  | "invalid_token"
+  | "insufficient_scope"
+  | "repository_not_allowed"
+  | "rate_limited";
+
+export function recordRefusedRequest(reason: RefusalReason): void {
+  instruments().authRefusals.add(1, { reason });
+}
+
+export function recordTokenRefreshFailure(): void {
+  instruments().tokenRefreshFailures.add(1);
+}
+
+export function recordRevocationFailure(): void {
+  instruments().revocationFailures.add(1);
+}
+
 export function recordUtopiaMirrorFailure(repo: string): void {
   instruments().utopiaMirrorFailures.add(1, { repo });
 }
@@ -194,6 +215,7 @@ function instrumentsOf(meter: Meter) {
     ...recordInstruments(meter),
     ...stationInstruments(meter),
     ...floorInstruments(meter),
+    ...authInstruments(meter),
     ...llmInstruments(meter),
     ...billingInstruments(meter),
   };

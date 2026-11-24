@@ -1,5 +1,6 @@
 // A person's session may reach a repository's routes only when they can open the repository (ADR-053). One guard for every route that names the repository in its path, so a route added later is covered without asking.
 
+import { recordRefusedRequest } from "@re-cinq/lore-shared/otel/metrics.js";
 import type {
   Request,
   ResponseToolkit,
@@ -69,7 +70,7 @@ export async function enforceRepoOpen(
   }
   enforceTrue(
     await repoAccessOf(request).canOpen(principalOf(request), repo, level),
-    apiError(403),
+    refusedRepo,
     "repository not allowed",
   );
 }
@@ -93,7 +94,7 @@ async function enforceRepoReachable(
   }
   enforceTrue(
     repo.toLowerCase() === ci.repository.toLowerCase(),
-    apiError(403),
+    refusedRepo,
     "repository not allowed",
   );
 }
@@ -159,4 +160,10 @@ function fieldNamed(
   const named = (holder as Record<string, unknown> | null)?.[source.name];
 
   return typeof named === "string" && named ? named : null;
+}
+
+function refusedRepo(message: string) {
+  recordRefusedRequest("repository_not_allowed");
+
+  return apiError(403)(message);
 }

@@ -9,6 +9,7 @@ import { MAX_SERVER_BODY_BYTES } from "@re-cinq/lore-shared/http/body-limits.js"
 import { githubSignature } from "@re-cinq/lore-shared/http/github-delivery.js";
 import { verifyGitHubSignature } from "@re-cinq/lore-shared/http/github-signature.js";
 import { rawBody } from "@re-cinq/lore-shared/http/raw-body.js";
+import { recordRevocationFailure } from "@re-cinq/lore-shared/otel/metrics.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { revokePersonAccess } from "../../../work/auth/person-access.js";
 import { revokedAuthorizationOf } from "./webhook-github.js";
@@ -47,12 +48,24 @@ function handleDelivery(getPool: () => Pool | null): Lifecycle.Method {
     if (githubId !== null) {
       const pool = getPool();
 
-      enforceTrue(pool, apiError(503), "database unavailable");
-      await revokePersonAccess(pool, githubId);
+      await revokeOrCount(pool, githubId);
     }
 
     return h.response({ revoked: githubId !== null }).code(202);
   };
+}
+
+async function revokeOrCount(
+  pool: Pool | null,
+  githubId: number,
+): Promise<void> {
+  try {
+    enforceTrue(pool, apiError(503), "database unavailable");
+    await revokePersonAccess(pool, githubId);
+  } catch (error) {
+    recordRevocationFailure();
+    throw error;
+  }
 }
 
 // Either the current or the previous secret verifies, so a rotation drops no delivery (FR-020).

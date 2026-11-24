@@ -15,6 +15,7 @@ import {
   type GithubTokenPair,
   type TokenRefresh,
 } from "../../outbound/github-user-client.js";
+import { recordTokenRefreshFailure } from "@re-cinq/lore-shared/otel/metrics.js";
 import { connectionNeverOpened } from "./refresh-connection.js";
 import { announceSessionEnded } from "./session-ended.js";
 import { decryptTokenPair, encryptTokenPair } from "./token-cipher.js";
@@ -90,6 +91,7 @@ async function refreshOrEndSession(
   try {
     return await markThenRefresh(pool, tokenId, settings, refresh);
   } catch (error) {
+    recordTokenRefreshFailure();
     await clearMarkWhenNeverSent(pool, tokenId, error);
 
     return endSessionOnTerminalRefresh(pool, tokenId, error);

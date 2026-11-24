@@ -340,9 +340,9 @@ The release being replaced knows nothing of the new mode, so nothing in the data
 
 #### What operators can see
 
-- **FR-130**: lore-api exports a count of refused requests by reason.
-- **FR-131**: lore-api exports a count of failed token refreshes.
-- **FR-133**: lore-api exports a count of failed revocation events.
+- **FR-130**: lore-api exports a count of refused requests by reason. ([validated by exports a Prometheus counter of refused auth and repo-guard requests labeled by refusal reason @08fb1f91](apps/lore-api/src/transport/routes/auth/auth-metrics.acceptance.test.ts#L59), [validated by counts a refused request with the reason repository_not_allowed @f8606dca](libs/shared/src/outbound/otel/metrics.test.ts#L147))
+- **FR-131**: lore-api exports a count of failed token refreshes. ([validated by exports a Prometheus counter of failed user-token refresh attempts @263c7642](apps/lore-api/src/transport/routes/auth/auth-metrics.acceptance.test.ts#L92))
+- **FR-133**: lore-api exports a count of failed revocation events. ([validated by exports a Prometheus counter of failed revocation events @41296bce](apps/lore-api/src/transport/routes/auth/auth-metrics.acceptance.test.ts#L113))
 
 ### Step 4: callers that are not people
 

@@ -12,6 +12,10 @@ import type {
 } from "@hapi/hapi";
 import type { Pool } from "pg";
 import {
+  recordRefusedRequest,
+  type RefusalReason,
+} from "@re-cinq/lore-shared/otel/metrics.js";
+import {
   resolvePrincipal,
   type CiIdentity,
   type Principal,
@@ -30,8 +34,13 @@ export function bearerScope(
 }
 
 // `apiError` owns the error envelope format to prevent drift between auth/zod/routes.
-const denied = (statusCode: 401 | 403, error: string): Boom.Boom =>
-  apiError(statusCode)(error);
+const denied =
+  (statusCode: 401 | 403, reason: RefusalReason) =>
+  (error: string): Boom.Boom => {
+    recordRefusedRequest(reason);
+
+    return apiError(statusCode)(error);
+  };
 
 async function authenticateBearer(
   request: Request,
@@ -40,11 +49,11 @@ async function authenticateBearer(
 ) {
   const bearer = bearerOf(request);
 
-  enforceTrue(bearer, (message) => denied(401, message), "unauthorized");
+  enforceTrue(bearer, denied(401, "missing_token"), "unauthorized");
 
   const principal = await principalFor(request, pool, bearer);
 
-  enforceTrue(principal, (message) => denied(401, message), "invalid token");
+  enforceTrue(principal, denied(401, "invalid_token"), "invalid token");
 
   enforceAuthorization(request, principal);
 
@@ -101,7 +110,7 @@ function enforceCiIdentityRoute(
       (refs !== undefined && ciIdentity.stored === true) ||
       (refs === "default" &&
         ciIdentity.ref === `refs/heads/${ciIdentity.defaultBranch}`),
-    (message) => denied(403, message),
+    denied(403, "insufficient_scope"),
     "identity token not allowed on this route",
   );
 }
@@ -161,7 +170,7 @@ function enforceRouteScope(request: Request, scopes: TokenScope[]): void {
 
   enforceTrue(
     !(required && !scopes.includes("admin") && !scopes.includes(required)),
-    (message) => denied(403, message),
+    denied(403, "insufficient_scope"),
     "insufficient scope",
   );
 }
