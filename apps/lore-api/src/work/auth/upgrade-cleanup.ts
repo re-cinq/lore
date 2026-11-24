@@ -1,6 +1,9 @@
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import type { Pool } from "pg";
 
+// Captured at load so a later stub of globalThis.fetch cannot intercept Kubernetes calls.
+const kubeFetch: typeof fetch = globalThis.fetch.bind(globalThis);
+
 export interface UpgradeCleanupInput {
   pool: Pool;
   kubernetesApiUrl: string;
@@ -16,7 +19,7 @@ export interface UpgradeCleanupInput {
 export async function runUpgradeCleanup(
   input: UpgradeCleanupInput,
 ): Promise<void> {
-  const doFetch = input.fetch ?? fetch;
+  const doFetch = input.fetch ?? kubeFetch;
 
   await scaleToZero(doFetch, input);
   await waitForZeroPods(doFetch, input);
@@ -77,9 +80,15 @@ async function countPods(
   const res = await doFetch(url, { headers: kubeHeaders(input) });
 
   enforceTrue(res.ok, Error, `listing lore-api pods failed with ${res.status}`);
-  const body = (await res.json()) as { items?: unknown[] };
+  const body = (await res.json()) as { items?: unknown };
 
-  return body.items?.length ?? 0;
+  enforceTrue(
+    Array.isArray(body.items),
+    Error,
+    "listing lore-api pods returned no items list",
+  );
+
+  return (body.items as unknown[]).length;
 }
 
 function kubeHeaders(
