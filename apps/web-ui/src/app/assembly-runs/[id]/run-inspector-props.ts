@@ -81,8 +81,6 @@ function pageFacts(page: RunDetailPage) {
 }
 
 function viewFacts(view: InspectorView) {
-  const { nodes } = view.graph.visibleGraph;
-
   return {
     selectedNodeId: view.selectedNodeId,
     latestRows: view.graph.latestRows,
@@ -90,6 +88,6 @@ function viewFacts(view: InspectorView) {
     selectedAttempts: view.node.selectedAttempts,
     nodeInputs: view.node.nodeInputs,
     selectedState: view.node.selected,
-    visibleNodeCount: nodes.length,
+    visibleNodeCount: view.graph.nodeCount,
   };
 }

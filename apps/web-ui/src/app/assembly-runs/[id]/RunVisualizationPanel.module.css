@@ -140,21 +140,6 @@
   font-style: italic;
 }
 
-.outcomesToggle {
-  display: inline-block;
-  margin: var(--space-2) 0 var(--space-5);
-  padding: var(--space-2) var(--space-4);
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 6px);
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-  cursor: pointer;
-}
-.outcomesToggle:hover {
-  color: var(--text);
-  border-color: var(--border-hover);
-}
 
 /* ---- Lore v2: the graph and the run's cards on the surface, the side panel read as the station drawer, logs on navy. ---- */
 :global([data-theme-family="lore"]) .panel {
@@ -221,21 +206,6 @@
   50% {
     opacity: 0.35;
   }
-}
-:global([data-theme-family="lore"]) .outcomesToggle {
-  min-height: var(--space-7);
-  margin: var(--space-4) 0 0;
-  padding: var(--space-2) var(--space-5);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--pill-bg);
-  color: var(--pill-fg);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-medium);
-}
-:global([data-theme-family="lore"]) .outcomesToggle:hover {
-  background: var(--pill-bg-hover);
-  color: var(--pill-fg);
 }
 :global([data-theme-family="lore"]) .hint {
   font-style: normal;

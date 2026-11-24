@@ -1,4 +1,4 @@
-// The panel's derived view (run-viz FR4.14): the reducer the stream feeds, the click-or-automatic node selection, the graph and the facts line — every hook RunVisualizationPanel reads, kept apart from the markup it renders.
+// The panel's derived view (run-viz FR4.14): the reducer the stream feeds, the click-or-automatic node selection and the graph — every hook RunVisualizationPanel reads, kept apart from the markup it renders.
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import type { AssemblyRunNode } from "@/lib/assembly-runs";
 import { autoSelectNodeId, effectiveSelection } from "@/lib/run-auto-select";
@@ -8,16 +8,11 @@ import {
   withVisitRows,
   type RunLiveState,
 } from "@/lib/run-event-reducer";
-import { formatNodeMeta, nodeBadgeMeta } from "@/lib/run-node-badge";
 import { latestRowByNode } from "@/lib/run-replay-view";
 import type { RunStreamEvent } from "@/lib/run-stream-types";
 import { isTerminalRunStatus } from "@/lib/run-stream-presenter";
 import { useRunStream } from "./use-run-history";
-import {
-  useNowTicker,
-  useRunGraph,
-  useSelectedNode,
-} from "./run-visualization-hooks";
+import { useRunGraph, useSelectedNode } from "./run-visualization-hooks";
 import type { RunVisualizationPanelProps } from "./RunVisualizationPanel";
 
 type RunVisualizationInput = Pick<
@@ -25,15 +20,11 @@ type RunVisualizationInput = Pick<
   "runId" | "runStatus" | "definition" | "nodes" | "reason" | "onFrame"
 >;
 
-export function useRunVisualization(
-  input: RunVisualizationInput,
-  nodeModels: RunVisualizationPanelProps["nodeModels"],
-) {
+export function useRunVisualization(input: RunVisualizationInput) {
   const focus = useRunFocus(input);
   const { run, toggles, sources, selectedNodeId } = focus;
   const nodeAndGraph = useNodeAndGraph(run, {
     selectedNodeId,
-    showOutcomes: toggles.showOutcomes,
     nodeStates: sources.state.nodeStates,
   });
 
@@ -41,7 +32,6 @@ export function useRunVisualization(
     ...toggles,
     ...nodeAndGraph,
     ...sources,
-    ...useNodeMetaLine(focus, nodeModels),
     selectedNodeId,
   };
 }
@@ -66,45 +56,22 @@ function useRunFocus(input: RunVisualizationInput) {
   return { run, toggles, sources, latestRows, selectedNodeId };
 }
 
-/** The selected node resolves FIRST: the graph needs its taken edges to decide which paths to draw, so the two cannot be swapped or run independently. */
+/** The selected node's detail and the graph's inputs, both read from the same rows and node states. */
 function useNodeAndGraph(run: RunFacts, view: NodeAndGraphView) {
   const node = useSelectedNode({
     ...run,
     selectedNodeId: view.selectedNodeId,
     nodeStates: view.nodeStates,
   });
-  const graph = useRunGraph({
-    ...run,
-    selectedNodeId: view.selectedNodeId,
-    showOutcomes: view.showOutcomes,
-    nodeStates: view.nodeStates,
-    takenEdges: node.takenEdges,
-  });
+  const graph = useRunGraph({ ...run, nodeStates: view.nodeStates });
 
   return { node, graph };
-}
-
-/** The ticking clock and the facts line it feeds. */
-function useNodeMetaLine(
-  focus: ReturnType<typeof useRunFocus>,
-  nodeModels: RunVisualizationPanelProps["nodeModels"],
-) {
-  const now = useNowTicker({ live: focus.run.runIsLive });
-  const nodeMeta = useNodeMeta(
-    focus.sources.state,
-    focus.latestRows,
-    nodeModels,
-    now,
-  );
-
-  return { now, nodeMeta };
 }
 
 /** What the viewer has selected or expanded. None of it is derived from the run, so it survives every live event. */
 function useViewToggles() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [showAllFiles, setShowAllFiles] = useState(false);
-  const [showOutcomes, setShowOutcomes] = useState(false);
   const toggleShowAllFiles = useCallback(
     () => setShowAllFiles((shown) => !shown),
     [],
@@ -115,8 +82,6 @@ function useViewToggles() {
     setSelectedNodeId,
     showAllFiles,
     toggleShowAllFiles,
-    showOutcomes,
-    setShowOutcomes,
   };
 }
 
@@ -131,7 +96,6 @@ interface RunFacts {
 
 interface NodeAndGraphView {
   selectedNodeId: string | null;
-  showOutcomes: boolean;
   nodeStates: RunLiveState["nodeStates"];
 }
 
@@ -184,27 +148,6 @@ function useSelection(
   }, [run.definition, state.nodeStates, userPick, latestRows]);
 }
 
-/** The facts line for every node the run knows. */
-function useNodeMeta(
-  state: RunLiveState,
-  latestRows: Map<string, AssemblyRunNode>,
-  nodeModels: RunVisualizationPanelProps["nodeModels"],
-  now: string,
-): Record<string, string> {
-  return useMemo(() => {
-    const ids = new Set([
-      ...Object.keys(state.nodeStates),
-      ...latestRows.keys(),
-    ]);
-
-    const sources = { state, latestRows, models: nodeModels, now };
-
-    return Object.fromEntries(
-      [...ids].map((id) => [id, metaLineFor(id, sources)]),
-    );
-  }, [state, latestRows, nodeModels, now]);
-}
-
 function reducePanel(state: RunLiveState, action: PanelAction): RunLiveState {
   return "visitRows" in action
     ? withVisitRows(state, action.visitRows)
@@ -217,26 +160,4 @@ function useVisitRowReseed(
   visitRows: readonly AssemblyRunNode[],
 ): void {
   useEffect(() => dispatch({ visitRows }), [dispatch, visitRows]);
-}
-
-/** What every node's facts line is read from. */
-interface MetaSources {
-  state: RunLiveState;
-  latestRows: Map<string, AssemblyRunNode>;
-  models: RunVisualizationPanelProps["nodeModels"];
-  now: string;
-}
-
-/** One node's facts line: model · duration · visits, as the graph draws it. */
-function metaLineFor(id: string, sources: MetaSources): string {
-  const { state, latestRows, models, now } = sources;
-
-  return formatNodeMeta(
-    nodeBadgeMeta({
-      row: latestRows.get(id),
-      state: state.nodeStates[id],
-      model: models?.[id],
-      now,
-    }),
-  );
 }

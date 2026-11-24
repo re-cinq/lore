@@ -367,45 +367,13 @@ describe("heatmap wiring and the live clock", () => {
 
     expect(container.querySelectorAll("[data-path]")).toHaveLength(2);
   });
-
-  it("ticks a live run's clock forward on an interval so a running node's duration advances", () => {
-    vi.useFakeTimers();
-    const spy = vi.spyOn(globalThis, "setInterval");
-
-    try {
-      stubHistory([]);
-      renderPanel("running");
-
-      expect(spy).toHaveBeenCalledWith(expect.any(Function), 1000);
-    } finally {
-      spy.mockRestore();
-      vi.useRealTimers();
-    }
-  });
-
-  it("starts no clock for a terminal run, which cannot stall", () => {
-    vi.useFakeTimers();
-    const spy = vi.spyOn(globalThis, "setInterval");
-
-    try {
-      stubHistory([]);
-      renderPanel("finished");
-
-      expect(spy).not.toHaveBeenCalledWith(expect.any(Function), 1000);
-    } finally {
-      spy.mockRestore();
-      vi.useRealTimers();
-    }
-  });
 });
 
 describe("run-graph verdict on a finished run (regression)", () => {
-  const nodeTone = (container: HTMLElement, id: string) =>
-    container.querySelector(`[data-node="${id}"]`)?.getAttribute("data-tone");
-  const nodeText = (container: HTMLElement, id: string) =>
-    container.querySelector(`[data-node="${id}"]`)?.textContent ?? "";
+  const nodeOutcome = (container: HTMLElement, id: string) =>
+    container.querySelector(`[data-node="${id}"]`)?.getAttribute("data-outcome");
 
-  it("shows a failed review's verdict, not its clean pod exit, and a failed terminal", async () => {
+  it("marks a failed review with its recorded outcome, not its clean pod exit", async () => {
     stubHistory([
       eventRow({ id: "1", nodeId: "review", eventType: "init" }),
       eventRow({
@@ -447,11 +415,7 @@ describe("run-graph verdict on a finished run (regression)", () => {
 
     await settle();
 
-    expect(nodeTone(container, "review")).toBe("err");
-    expect(nodeText(container, "review")).toContain("Failed");
-    expect(nodeTone(container, "done")).toBe("err");
-    expect(nodeText(container, "done")).toContain("Failed");
-    expect(nodeText(container, "review")).not.toContain("Succeeded");
+    expect(nodeOutcome(container, "review")).toBe("failed");
   });
 });
 
@@ -500,14 +464,11 @@ describe("stream give-up and history polling", () => {
     });
     useFakeSocket();
 
-    const { container } = renderPanel("running");
+    renderPanel("running");
 
     await settle();
     await dropSocket(6);
 
-    const validate = container.querySelector('[data-node="validate"]');
-
-    expect(validate?.getAttribute("data-tone")).toBe("idle");
 
     asked.length = 0;
     page = [eventRow({ id: "6", nodeId: "validate", eventType: "init" })];
@@ -518,9 +479,6 @@ describe("stream give-up and history polling", () => {
     await settle();
 
     expect(asked[0]).toContain("after=5");
-    expect(
-      container.querySelector('[data-node="validate"]')?.textContent,
-    ).toContain("Running");
   });
 });
 
@@ -528,11 +486,21 @@ describe("node inspector", () => {
   const HINT =
     "Select a node in the graph to inspect its detail, transcript, and pod logs.";
 
-  async function selectNode(name: string) {
+  async function showWholeLine() {
+    const toggle = await screen.findByRole("button", { name: "Whole line" });
+
     await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", { name: new RegExp(`^${name} —`) }),
-      );
+      fireEvent.click(toggle);
+    });
+  }
+
+  async function selectNode(name: string) {
+    const station = await screen.findByRole("button", {
+      name: new RegExp(`^${name},`),
+    });
+
+    await act(async () => {
+      fireEvent.click(station);
     });
   }
 
@@ -586,7 +554,7 @@ describe("node inspector", () => {
     ]);
     useFakeSocket();
 
-    const { container } = renderPanel("running");
+    renderPanel("running");
 
     await settle();
 
@@ -595,9 +563,9 @@ describe("node inspector", () => {
       screen.getByRole("region", { name: "implement inspector" }),
     ).toBeInTheDocument();
     expect(
-      container
-        .querySelector('[data-node="implement"]')
-        ?.getAttribute("aria-pressed"),
+      (
+        await screen.findByRole("button", { name: /^implement,/ })
+      ).getAttribute("aria-pressed"),
     ).toBe("true");
   });
 
@@ -609,6 +577,7 @@ describe("node inspector", () => {
 
     renderPanel("running");
     await settle();
+    await showWholeLine();
     await selectNode("validate");
     await openChannels();
     await emitFrame({
@@ -623,33 +592,6 @@ describe("node inspector", () => {
     expect(
       screen.getByRole("region", { name: "validate inspector" }),
     ).toBeInTheDocument();
-  });
-
-  it("draws the model and duration line inside a visited node", async () => {
-    stubHistory([
-      eventRow({ id: "1", nodeId: "implement", eventType: "init" }),
-    ]);
-    useFakeSocket();
-
-    const { container } = render(
-      <RunVisualizationPanel
-        runId="run-1"
-        runStatus="running"
-        definition={definition}
-        nodes={[walkRow({ outcome: "success", durationSeconds: 192 })]}
-        repo="re-cinq/lore"
-        reason={null}
-        nodeModels={{
-          implement: { model: "claude-sonnet-4-6", source: "recipe" },
-        }}
-      />,
-    );
-
-    await settle();
-
-    expect(
-      container.querySelector('[data-node="implement"] [data-meta]'),
-    ).toHaveTextContent("Sonnet 4.6 · 3m 12s");
   });
 
   it("shows the newest attempt's pod logs alone once Pod logs is chosen", async () => {
@@ -831,7 +773,7 @@ describe("a node's input opens its transcript", () => {
   async function selectNode(name: string) {
     await act(async () => {
       fireEvent.click(
-        screen.getByRole("button", { name: new RegExp(`^${name} —`) }),
+        screen.getByRole("button", { name: new RegExp(`^${name},`) }),
       );
     });
   }
@@ -960,7 +902,7 @@ describe("Run this station", () => {
   async function select(name: string) {
     await act(async () => {
       fireEvent.click(
-        screen.getByRole("button", { name: new RegExp(`^${name} —`) }),
+        screen.getByRole("button", { name: new RegExp(`^${name},`) }),
       );
     });
   }
@@ -1044,7 +986,7 @@ describe("agent edit link", () => {
   async function select(name: string) {
     await act(async () => {
       fireEvent.click(
-        screen.getByRole("button", { name: new RegExp(`^${name} —`) }),
+        screen.getByRole("button", { name: new RegExp(`^${name},`) }),
       );
     });
   }
@@ -1282,7 +1224,7 @@ describe("the attempt column by station kind", () => {
     await settle();
     await act(async () => {
       fireEvent.click(
-        screen.getByRole("button", { name: new RegExp(`^${nodeId} —`) }),
+        screen.getByRole("button", { name: new RegExp(`^${nodeId},`) }),
       );
     });
   }

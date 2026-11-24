@@ -13,6 +13,8 @@ export default defineConfig({
     },
   },
   test: {
+    // The package ships extensionless ESM imports, which Node cannot resolve; Vite can once it processes the package itself.
+    server: { deps: { inline: ["@re-cinq/floor-graph"] } },
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
     // The prompt editor's caret colour is asserted against CodeMirror's own theme, so its module CSS is loaded.

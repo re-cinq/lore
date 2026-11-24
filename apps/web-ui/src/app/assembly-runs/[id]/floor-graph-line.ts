@@ -1,6 +1,7 @@
 // Lore's line as @re-cinq/floor-graph draws it: lore's node types folded into floor's three kinds of worker.
 import type { AssemblyLineDefinition as FloorLine, Visit } from "@re-cinq/floor-graph";
 import type { AssemblyRunNode } from "@/lib/assembly-run-rows";
+import type { NodeRunState } from "@/lib/run-event-reducer";
 import type {
   AssemblyLineDefinition,
   DefinitionEdge,
@@ -43,6 +44,20 @@ export function visitsOf(rows: readonly AssemblyRunNode[]): Visit[] {
   return rows.map(({ nodeId, iteration, outcome }) =>
     outcome === null ? { nodeId, iteration, open: true } : { nodeId, iteration, outcome, open: false },
   );
+}
+
+/** The visits plus every station the live state has running before its visit row arrived, so it reads as open at once. */
+export function liveVisitsOf(
+  rows: readonly AssemblyRunNode[],
+  nodeStates: Readonly<Record<string, NodeRunState>>,
+): Visit[] {
+  const visits = visitsOf(rows);
+  const recorded = new Set(visits.map(({ nodeId, iteration }) => `${nodeId}#${iteration}`));
+  const runningAhead = Object.entries(nodeStates)
+    .filter(([nodeId, { status, iteration }]) => status === "running" && !recorded.has(`${nodeId}#${iteration}`))
+    .map(([nodeId, { iteration }]) => ({ nodeId, iteration, open: true }));
+
+  return [...visits, ...runningAhead];
 }
 
 function floorNodeOf(node: DefinitionNode): FloorLine["nodes"][number] {
