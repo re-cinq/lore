@@ -1,5 +1,5 @@
 const DEPENDENCY_PHRASE =
-  /\b(?:depends\s+on|blocked\s+by|after|needs|requires)\b:?\s+(#\d+(?:\s*(?:,|and|&)?\s*#\d+)*)/gi;
+  /\b(?:depends\s+on|blocked\s+by|after|needs|requires)\b:?[^\S\r\n]+(#\d+(?:\s*(?:,|and|&)?\s*#\d+)*)/gi;
 
 const FENCED_CODE_BLOCK = /^(```|~~~)[\s\S]*?^\1.*$/gm;
 
