@@ -107,7 +107,7 @@ platform:
     # webhook-secret reuses the repository webhooks' secret: the App's webhook is set to the same value.
     - name: github-app-credentials
       namespace: lore-api
-      keys: {app-id: lore-github-app-id, private-key: lore-github-app-private-key, installation-id: lore-github-app-installation-id, client-id: lore-github-app-client-id, client-secret: lore-github-app-client-secret, webhook-secret: lore-webhook-secret}
+      keys: {app-id: lore-github-app-id, private-key: lore-github-app-private-key, installation-id: lore-github-app-installation-id, client-id: lore-github-app-client-id, client-secret: lore-github-app-client-secret, webhook-secret: lore-github-app-webhook-secret}
     # The key that encrypts the GitHub token kept per session (FR-025); a Secret of its own.
     - name: lore-user-token-key
       namespace: lore-api
