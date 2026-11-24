@@ -1,13 +1,14 @@
-// The repository's lore.repos row, written at onboarding with GitHub's numeric ids, refused when those ids would clash with another row's or its own (FR-050, FR-053).
+// The repository's lore.repos row, written at onboarding with GitHub's numeric ids and default branch, refused when those ids would clash with another row's or its own (FR-050, FR-053).
 import type { PoolClient } from "pg";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
+import type { RepoIdentity } from "../tokens/repo-ci-token.js";
 
 export interface RepoRow {
   fullName: string;
   owner: string;
   name: string;
-  github?: { id: string; ownerId: string };
+  github?: RepoIdentity;
 }
 
 const SELECT_OTHER_HOLDER = `SELECT full_name FROM lore.repos WHERE github_id = $1 AND lower(full_name) <> lower($2)`;
@@ -19,11 +20,11 @@ export async function upsertRepo(
 ): Promise<string> {
   await enforceIdUnclaimed(client, fullName, github);
   const { rows } = await client.query<{ id: string }>(
-    `INSERT INTO lore.repos (owner, name, full_name, github_id, owner_id) VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (full_name) DO UPDATE SET onboarded_at = now(), github_id = COALESCE(lore.repos.github_id, EXCLUDED.github_id), owner_id = COALESCE(lore.repos.owner_id, EXCLUDED.owner_id)
+    `INSERT INTO lore.repos (owner, name, full_name, github_id, owner_id, default_branch) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (full_name) DO UPDATE SET onboarded_at = now(), github_id = COALESCE(lore.repos.github_id, EXCLUDED.github_id), owner_id = COALESCE(lore.repos.owner_id, EXCLUDED.owner_id), default_branch = COALESCE(EXCLUDED.default_branch, lore.repos.default_branch)
        WHERE lore.repos.github_id IS NULL OR EXCLUDED.github_id IS NULL OR lore.repos.github_id = EXCLUDED.github_id
        RETURNING id`,
-    [owner, name, fullName, github?.id ?? null, github?.ownerId ?? null],
+    upsertParams({ fullName, owner, name, github }),
   );
 
   enforceTrue(
@@ -33,6 +34,21 @@ export async function upsertRepo(
   );
 
   return rows[0].id;
+}
+
+const NO_GITHUB_ANSWER = { id: null, ownerId: null, defaultBranch: null };
+
+function upsertParams({ fullName, owner, name, github }: RepoRow): unknown[] {
+  const answer = github ?? NO_GITHUB_ANSWER;
+
+  return [
+    owner,
+    name,
+    fullName,
+    answer.id,
+    answer.ownerId,
+    answer.defaultBranch,
+  ];
 }
 
 async function enforceIdUnclaimed(

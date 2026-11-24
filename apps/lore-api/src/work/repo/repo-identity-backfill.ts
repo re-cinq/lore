@@ -9,10 +9,11 @@ import {
 const SELECT_UNRESOLVED = `SELECT full_name FROM lore.repos WHERE github_id IS NULL OR owner_id IS NULL`;
 
 // An id another row already holds is not recorded: both rows would then be refused (FR-053), so this row stays without one for an operator.
-const RECORD_IDENTITY = `UPDATE lore.repos r SET github_id = COALESCE(r.github_id, $2), owner_id = COALESCE(r.owner_id, $3)
+const RECORD_IDENTITY = `UPDATE lore.repos r SET github_id = COALESCE(r.github_id, $2), owner_id = COALESCE(r.owner_id, $3),
+    default_branch = CASE WHEN COALESCE(r.github_id, $2) = $2 THEN $4 ELSE r.default_branch END
   WHERE r.full_name = $1 AND NOT EXISTS (SELECT 1 FROM lore.repos o WHERE o.github_id = $2 AND o.full_name <> $1)`;
 
-/** Records GitHub's ids on every row that lacks them and returns the rows left without, which stay refused (FR-051, FR-052). */
+/** Records GitHub's ids and default branch on every row that lacks the ids and returns the rows left without, which stay refused (FR-051, FR-052). */
 export async function backfillRepoIdentities(
   pool: Pool,
   identityOf: RepoIdentityOf = githubIdentity,
@@ -41,6 +42,7 @@ async function recordedIdentity(
     repo,
     identity.id,
     identity.ownerId,
+    identity.defaultBranch,
   ]);
 
   return Boolean(rowCount);

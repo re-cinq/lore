@@ -11,6 +11,7 @@ import { useMirrorOwner } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { loadDefaultTemplates } from "@re-cinq/lore-server-core/features/context/context-assembly.js";
 import { enforceBootEnv } from "./app/boot-env.js";
 import { startHttpServer } from "./app/http-server.js";
+import { listenThenRefresh } from "./app/listen-then-refresh.js";
 import { dbConfigFromEnv } from "@re-cinq/lore-shared/db/pg-pool.js";
 import { seedFloor, migrateFloor, syncPackAtBoot } from "./app/seed-floor.js";
 import { packManagedNames } from "@re-cinq/lore-shared/project/settings/pack-sync-store.js";
@@ -24,7 +25,10 @@ import { createRequire } from "node:module";
 import { reportServiceStart } from "@re-cinq/lore-shared/project/service-versions/package-versions.js";
 import { PgServiceVersions } from "@re-cinq/lore-shared/project/service-versions/service-versions-pg.js";
 import { checkUtopiaBasesAtBoot } from "./app/utopia-at-boot.js";
-import { backfillRepoIdentitiesAtBoot } from "./app/repo-identity-at-boot.js";
+import {
+  backfillRepoIdentitiesAtBoot,
+  refreshDefaultBranchesAtBoot,
+} from "./app/repo-identity-at-boot.js";
 
 // The bundled packages GET /api/versions lists for lore-api, as this module resolves them.
 const LORE_API_REPORT = {
@@ -68,7 +72,21 @@ async function main() {
     await migrateAndReport(state.pool);
   }
 
-  await startHttpServer(getPool);
+  await listenThenRefreshBranches();
+}
+
+/** Once the port is open, the repository rows' default branches are brought up to GitHub's in the background: GitHub never holds the start. */
+function listenThenRefreshBranches(): Promise<void> {
+  const pool = state.pool;
+
+  return listenThenRefresh(
+    () => startHttpServer(getPool),
+    async () => {
+      if (pool) {
+        await refreshDefaultBranchesAtBoot(pool);
+      }
+    },
+  );
 }
 
 /** The floor's migrations and the repository rows' GitHub ids, then lore-api's row in lore.service_versions: the build it runs. Who can read Lore's Utopia bases is checked in the background. */

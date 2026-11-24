@@ -1,7 +1,17 @@
-import { describe, expect, it } from "vitest";
-import { githubNamesAnotherId } from "./github-repo-identity.js";
+import { describe, expect, it, vi } from "vitest";
+import { getOctokit } from "../../outbound/github-client.js";
+import {
+  githubIdentity,
+  githubNamesAnotherId,
+} from "./github-repo-identity.js";
 
-const answers = (id: string) => async () => ({ id, ownerId: "2001" });
+vi.mock("../../outbound/github-client.js", () => ({ getOctokit: vi.fn() }));
+
+const answers = (id: string) => async () => ({
+  id,
+  ownerId: "2001",
+  defaultBranch: "main",
+});
 const noAnswer = async (): Promise<never> => {
   throw new Error("Not Found");
 };
@@ -17,5 +27,26 @@ describe("githubNamesAnotherId", () => {
       ),
       unanswered: await githubNamesAnotherId("acme/app", "1001", noAnswer),
     }).toEqual({ sameId: false, anotherId: true, unanswered: true });
+  });
+});
+
+describe("githubIdentity", () => {
+  it("answers the repository's GitHub id, its owner's id and its default branch from one repository lookup that carries the caller's signal", async () => {
+    const signal = new AbortController().signal;
+    const get = vi.fn(async (_params: unknown) => ({
+      data: { id: 1001, owner: { id: 2001 }, default_branch: "trunk" },
+    }));
+
+    vi.mocked(getOctokit).mockResolvedValue({
+      rest: { repos: { get } },
+    } as never);
+
+    expect({
+      identity: await githubIdentity("acme/app", signal),
+      asked: get.mock.calls,
+    }).toEqual({
+      identity: { id: "1001", ownerId: "2001", defaultBranch: "trunk" },
+      asked: [[{ owner: "acme", repo: "app", request: { signal } }]],
+    });
   });
 });

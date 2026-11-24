@@ -1,16 +1,21 @@
 import { errorMessage } from "@re-cinq/lore-shared";
 import { getOctokit } from "../../outbound/github-client.js";
-import type { RepoIdentityOf } from "../tokens/repo-ci-token.js";
+import type { RepoIdentity, RepoIdentityOf } from "../tokens/repo-ci-token.js";
 
-/** GitHub's ids for a repository, read through the App, which may read during a person's request. */
-export const githubIdentity: RepoIdentityOf = async (repo) => {
+/** GitHub's ids and default branch for a repository, read through the App, which may read during a person's request. */
+export const githubIdentity: RepoIdentityOf = async (repo, signal) => {
   const [owner, name] = repo.split("/");
   const { repos } = (await getOctokit({ repo })).rest;
-  const { data: repository } = await repos.get({ owner, repo: name });
+  const { data: repository } = await repos.get({
+    owner,
+    repo: name,
+    request: { signal },
+  });
 
   return {
     id: String(repository.id),
     ownerId: String(repository.owner.id),
+    defaultBranch: repository.default_branch,
   };
 };
 
@@ -18,11 +23,9 @@ export const githubIdentity: RepoIdentityOf = async (repo) => {
 export async function resolvedGithubIdentity(
   fullName: string,
   identityOf: RepoIdentityOf = githubIdentity,
-): Promise<{ id: string; ownerId: string } | undefined> {
+): Promise<RepoIdentity | undefined> {
   try {
-    const { id, ownerId } = await identityOf(fullName);
-
-    return { id, ownerId };
+    return await identityOf(fullName);
   } catch (err) {
     console.error(
       `[repo-identity] No GitHub id for ${fullName}:`,

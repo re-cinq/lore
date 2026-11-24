@@ -3,12 +3,17 @@ import type { Pool } from "pg";
 import { hashToken } from "./mint-token.js";
 import { rotateRepoCiToken, type RepoIdentity } from "./repo-ci-token.js";
 
-const ACME_APP: RepoIdentity = { id: "101", ownerId: "7" };
+const ACME_APP: RepoIdentity = {
+  id: "101",
+  ownerId: "7",
+  defaultBranch: "develop",
+};
 
 interface RepoRow {
   full_name: string;
   github_id: string | null;
   owner_id: string | null;
+  default_branch: string | null;
 }
 
 interface TokenRow {
@@ -71,7 +76,11 @@ function answerRepos(repos: RepoRow[], sql: string, params: unknown[]) {
   if (sql.startsWith("UPDATE lore.repos SET github_id")) {
     const row = repos.find((r) => r.full_name === params[0]);
 
-    Object.assign(row ?? {}, { github_id: params[1], owner_id: params[2] });
+    Object.assign(row ?? {}, {
+      github_id: params[1],
+      owner_id: params[2],
+      default_branch: params[3],
+    });
   }
 
   return [];
@@ -82,6 +91,7 @@ function acmeApp(githubId: string | null = null): RepoRow {
     full_name: "acme/app",
     github_id: githubId,
     owner_id: githubId ? ACME_APP.ownerId : null,
+    default_branch: githubId ? ACME_APP.defaultBranch : null,
   };
 }
 
@@ -129,7 +139,7 @@ describe("rotateRepoCiToken", () => {
     expect(tokens.map((t) => t.revoked)).toEqual([true, false]);
   });
 
-  it("records the repository's GitHub ids from GitHub when its row has none, asking GitHub once", async () => {
+  it("records the repository's GitHub ids and default branch from GitHub when its row has none, asking GitHub once", async () => {
     const { pool, repos } = fakeLore([acmeApp()]);
     const { identityOf, asked } = askingGitHub();
 

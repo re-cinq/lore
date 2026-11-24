@@ -5,17 +5,22 @@ import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { mintApiToken } from "./mint-token.js";
 
-/** A repository's GitHub numeric id and its owner's, as GitHub answers them. */
+/** A repository's GitHub numeric id, its owner's and its default branch, as GitHub answers them. */
 export interface RepoIdentity {
   id: string;
   ownerId: string;
+  defaultBranch: string;
 }
 
-export type RepoIdentityOf = (repo: string) => Promise<RepoIdentity>;
+/** Asks GitHub for the repository's identity; a signal, when given, ends a lookup that takes too long. */
+export type RepoIdentityOf = (
+  repo: string,
+  signal?: AbortSignal,
+) => Promise<RepoIdentity>;
 
 const SELECT_REPO = `SELECT github_id FROM lore.repos WHERE full_name = $1`;
 const SELECT_OTHER_WITH_ID = `SELECT full_name FROM lore.repos WHERE github_id = $1 AND full_name <> $2`;
-const RECORD_IDENTITY = `UPDATE lore.repos SET github_id = $2, owner_id = $3 WHERE full_name = $1`;
+const RECORD_IDENTITY = `UPDATE lore.repos SET github_id = $2, owner_id = $3, default_branch = $4 WHERE full_name = $1`;
 const REVOKE_PREVIOUS = `UPDATE pipeline.api_tokens SET revoked_at = now()
   WHERE kind = 'ci' AND github_repo_id = $1 AND revoked_at IS NULL`;
 
@@ -75,7 +80,12 @@ async function recordIdentity(
     apiError(409),
     "another repository row holds this repository's GitHub id",
   );
-  await pool.query(RECORD_IDENTITY, [repo, identity.id, identity.ownerId]);
+  await pool.query(RECORD_IDENTITY, [
+    repo,
+    identity.id,
+    identity.ownerId,
+    identity.defaultBranch,
+  ]);
 
   return identity.id;
 }

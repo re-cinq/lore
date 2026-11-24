@@ -35,7 +35,7 @@ function lore() {
   server.route(
     repoCiTokenRoute(
       () => pool,
-      async () => ({ id: "101", ownerId: "7" }),
+      async () => ({ id: "101", ownerId: "7", defaultBranch: "main" }),
     ),
   );
   server.route({
