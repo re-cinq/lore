@@ -28,7 +28,9 @@ Open **GitHub → Organization settings → Developer settings → GitHub Apps �
 | Callback URL | `https://<api host>/api/auth/callback`. On the **API** host: lore-api runs the sign-in |
 | Expire user authorization tokens | **on** |
 | Request user authorization (OAuth) during installation | off |
-| Webhook → Active | **off**. Lore installs a webhook on each repository itself when the repository is onboarded |
+| Webhook → Active | **on** |
+| Webhook URL | `https://<api host>/api/webhook/github-app`. On the **API** host. This is the App's own webhook, which tells Lore when the App is uninstalled or loses access; Lore still installs a webhook on each repository itself when the repository is onboarded |
+| Webhook secret | a random string (`openssl rand -hex 32`). Keep it: it goes in the Secret `github-app-credentials` under the key `webhook-secret` (`GITHUB_APP_WEBHOOK_SECRET`), and it is not `lore-webhook-secret` |
 | Where can this GitHub App be installed? | Only on this account |
 
 ### Permissions
@@ -60,7 +62,7 @@ Under **Organization permissions**, set one:
 | ---------- | ------ | ---------------------- |
 | Members | Read-only | at sign-in, asks GitHub whether the person is a member of `<org>`. Without it GitHub answers 403 and nobody can sign in: the error page says the App cannot ask GitHub about membership |
 
-Leave the other organization permissions and every **Account permission** at "No access". Under **Subscribe to events**, tick nothing: the events reach Lore through the webhook it creates on each repository.
+Leave the other organization permissions and every **Account permission** at "No access". Under **Subscribe to events**, tick nothing: repository events reach Lore through the webhook it creates on each repository, and the App webhook delivers the App's own installation events.
 
 Agents get no credential of their own. For each run Lore gives the agent a short-lived token of this App's installation, for the one repository it works in and narrowed to Contents, Issues, Pull requests and Workflows. An agent never holds the Secrets, Webhooks or Checks permission.
 
@@ -86,6 +88,18 @@ What you now have, and where it goes in `my-values.yaml`:
 | Organization name | `lore-platform.lore-api.env.GITHUB_ORG` |
 
 The two IDs are numbers. Write them with or without quotes.
+
+### Checklist: settings Lore cannot read back
+
+lore-api cannot read these App settings back from GitHub, so a wrong one shows up only when someone tries to sign in. Check each one on the App's settings page before switching the new mode on:
+
+- [ ] **Callback URL** is `https://<api host>/api/auth/callback`.
+- [ ] **Client ID** is the App's client ID (it starts with `Iv`), not the App ID, and is set as `secrets.githubApp.clientId`.
+- [ ] **Client secret** is generated under **Client secrets** and set as `secrets.githubApp.clientSecret`.
+- [ ] **Expire user authorization tokens** is on.
+- [ ] **Webhook URL** is `https://<api host>/api/webhook/github-app`.
+- [ ] **Webhook secret** is the App webhook's signing secret, the same value as `webhook-secret` in `github-app-credentials`.
+- [ ] **Members (read)**, the organization permission, is granted: an organization owner must approve it, or the App cannot verify organization membership at sign-in.
 
 ## 2. Sign in through the App
 
