@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "node",
+    setupFiles: ["../../tools/vitest/test-database-guard.ts"],
     exclude: ["dist/**", "node_modules/**"],
     coverage: {
       provider: "v8",

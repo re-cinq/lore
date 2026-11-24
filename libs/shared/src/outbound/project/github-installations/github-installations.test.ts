@@ -7,17 +7,13 @@ import type {
   GithubInstallationsRepository,
   UpsertGithubInstallationInput,
 } from "./github-installations-port.js";
+import { probeTestDatabase, testDatabase } from "../../../lib/test-database.js";
 
 const INSTALLED_AT = new Date("2026-09-10T20:00:00.000Z");
 const WIDENED_AT = new Date("2026-09-11T09:30:00.000Z");
 
-const PG_CONFIG = {
-  host: process.env.PGHOST ?? "localhost",
-  port: Number(process.env.PGPORT ?? 5432),
-  database: process.env.PGDATABASE ?? "lore",
-  user: process.env.PGUSER ?? "lore",
-  password: process.env.PGPASSWORD ?? "lore",
-};
+const TEST_DB = testDatabase();
+const PG_CONFIG = TEST_DB.config;
 
 async function pgAvailable(): Promise<{ ok: boolean; why: string }> {
   let probe: Pool | undefined;
@@ -41,7 +37,7 @@ async function pgAvailable(): Promise<{ ok: boolean; why: string }> {
   }
 }
 
-const pg = await pgAvailable();
+const pg = await probeTestDatabase(TEST_DB, pgAvailable);
 const pool = pg.ok ? new Pool(PG_CONFIG) : undefined;
 const pgInstallationIds: string[] = [];
 

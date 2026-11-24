@@ -8,14 +8,10 @@ import {
   NOT_A_REPO_NAME_COLUMNS,
   REPO_KEYED_TABLES,
 } from "./repo-move-registry.js";
+import { probeTestDatabase, testDatabase } from "../../../lib/test-database.js";
 
-const PG_CONFIG = {
-  host: process.env.PGHOST ?? "localhost",
-  port: Number(process.env.PGPORT ?? 5432),
-  database: process.env.PGDATABASE ?? "lore",
-  user: process.env.PGUSER ?? "lore",
-  password: process.env.PGPASSWORD ?? "lore",
-};
+const TEST_DB = testDatabase();
+const PG_CONFIG = TEST_DB.config;
 
 async function pgAvailable(): Promise<{ ok: boolean; why: string }> {
   const probe = new Pool({ ...PG_CONFIG, connectionTimeoutMillis: 1000 });
@@ -35,7 +31,7 @@ async function pgAvailable(): Promise<{ ok: boolean; why: string }> {
   }
 }
 
-const pgProbe = await pgAvailable();
+const pgProbe = await probeTestDatabase(TEST_DB, pgAvailable);
 const pg = pgProbe.ok;
 const pool = new Pool(PG_CONFIG);
 const scenes: Scene[] = [];

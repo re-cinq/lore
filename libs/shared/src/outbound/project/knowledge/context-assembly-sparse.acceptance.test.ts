@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { enforceTrue } from "../../../lib/enforce.js";
 import { hybridChunkSearch } from "./context-assembly-chunk-search.js";
+import { probeTestDatabase, testDatabase } from "../../../lib/test-database.js";
 
 const SCHEMA = `hybrid_leg_acc_${randomBytes(4).toString("hex")}`;
 const DIMS = 768;
@@ -19,13 +20,8 @@ vi.mock("../chunks/chunk-schema.js", () => ({
   resolveChunkSchemaForRepo: vi.fn(async () => SCHEMA),
 }));
 
-const PG_CONFIG = {
-  host: process.env.PGHOST ?? "localhost",
-  port: Number(process.env.PGPORT ?? 5432),
-  database: process.env.PGDATABASE ?? "lore",
-  user: process.env.PGUSER ?? "lore",
-  password: process.env.PGPASSWORD ?? "lore",
-};
+const TEST_DB = testDatabase();
+const PG_CONFIG = TEST_DB.config;
 
 const literal = (v: number[]) => `[${v.join(",")}]`;
 
@@ -44,7 +40,7 @@ async function pgAvailable(): Promise<{ ok: boolean; why: string }> {
   }
 }
 
-const pg = await pgAvailable();
+const pg = await probeTestDatabase(TEST_DB, pgAvailable);
 const pool = new Pool({
   ...PG_CONFIG,
   options: "-c enable_seqscan=off -c enable_bitmapscan=off",

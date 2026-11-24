@@ -132,7 +132,7 @@ function configureEnv(): void {
   process.env.LORE_API_URL = LORE_API_URL;
   process.env.LORE_STATION_TOKEN = STATION_TOKEN;
   process.env.LORE_INGEST_URL = "https://lore.test/ingest";
-  process.env.LORE_DB_HOST = "127.0.0.1";
+  process.env.LORE_DB_HOST = "enrol-test-database.invalid";
   process.env.LORE_DB_PORT = "5432";
   process.env.LORE_DB_NAME = "lore";
   process.env.LORE_DB_USER = "lore";

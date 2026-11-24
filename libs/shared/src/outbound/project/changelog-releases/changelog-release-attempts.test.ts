@@ -4,14 +4,10 @@ import { Pool } from "pg";
 import { InMemoryChangelogReleases } from "./changelog-releases-memory.js";
 import { PgChangelogReleases } from "./changelog-releases-pg.js";
 import type { ChangelogReleasesPort } from "./changelog-releases-port.js";
+import { probeTestDatabase, testDatabase } from "../../../lib/test-database.js";
 
-const PG_CONFIG = {
-  host: process.env.PGHOST ?? "localhost",
-  port: Number(process.env.PGPORT ?? 5432),
-  database: process.env.PGDATABASE ?? "lore",
-  user: process.env.PGUSER ?? "lore",
-  password: process.env.PGPASSWORD ?? "lore",
-};
+const TEST_DB = testDatabase();
+const PG_CONFIG = TEST_DB.config;
 
 async function pgAvailable(): Promise<{ ok: boolean; why: string }> {
   let probe: Pool | undefined;
@@ -36,7 +32,7 @@ async function pgAvailable(): Promise<{ ok: boolean; why: string }> {
   }
 }
 
-const pg = await pgAvailable();
+const pg = await probeTestDatabase(TEST_DB, pgAvailable);
 
 describe("the release schedule attempts Postgres adapter is actually exercised", () => {
   it(

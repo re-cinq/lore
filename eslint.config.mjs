@@ -10,6 +10,7 @@ import reLint from "@re-cinq/eslint-plugin-re-lint";
 import { MAX_EXPECTS_BASELINE } from "./eslint.baseline.max-expects.mjs";
 import { NO_STRANDED_DOC_COMMENT_BASELINE } from "./eslint.baseline.no-stranded-doc-comment.mjs";
 import noStrandedDocComment from "./scripts/eslint-rules/no-stranded-doc-comment.mjs";
+import noMisplacedSpecLinks from "./scripts/eslint-rules/no-misplaced-spec-links.mjs";
 
 /**
  * Repo-wide ESLint (flat config). One common linter across every package plus the
@@ -19,6 +20,7 @@ import noStrandedDocComment from "./scripts/eslint-rules/no-stranded-doc-comment
 const lorePlugin = {
   rules: {
     "no-stranded-doc-comment": noStrandedDocComment,
+    "no-misplaced-spec-links": noMisplacedSpecLinks,
   },
 };
 
@@ -693,22 +695,42 @@ export default tseslint.config(
       "re-lint/no-rotten-spec-links": "error",
     },
   },
+  // The two link mistakes the CI `spec-links` job fails a pull request for that
+  // no rule above reports: a test link with text after it in its statement (it
+  // validates nothing) and a `#Lnn` past the end of the cited file. Read with the
+  // same parser lore-api answers that job with, so a local run and an editor see
+  // them before the push. The globs are the doc kinds in `.lore/ingest.yml`.
+  {
+    files: ["specs/**/*.md", "adrs/**/*.md", ".specify/**/*.md"],
+    language: "markdown/gfm",
+    plugins: { markdown, lore: lorePlugin },
+    rules: {
+      "lore/no-misplaced-spec-links": [
+        "error",
+        { repoRoot: import.meta.dirname },
+      ],
+    },
+  },
   // Every markdown link to a repo file, wherever docs live. `require-spec-link`
   // resolves the validated-by form from the TEST's side — whether each test is
   // linked — and nothing asks whether each link lands. A rename sweep rewrites a
   // dead link as faithfully as a live one, which is how two stale references
   // survived the tier migration. The queue is drained, so this errors: a link
-  // that no longer lands is a defect, not a backlog item.
+  // that no longer lands is a defect, not a backlog item. The `.specify`
+  // templates link `./spec.md` and `./plan.md` beside the spec they generate,
+  // which do not exist next to the template, so they are left out.
   {
     files: [
       "specs/**/*.md",
       "adrs/**/*.md",
+      ".specify/**/*.md",
       "docs/**/*.md",
       "runbooks/**/*.md",
       "apps/*/README.md",
       "libs/*/README.md",
       "CLAUDE.md",
     ],
+    ignores: [".specify/templates/**"],
     language: "markdown/gfm",
     plugins: { markdown, "re-lint": reLint },
     rules: { "re-lint/no-dead-md-links": "error" },

@@ -115,5 +115,8 @@ jobs:
           # per-file coverage runs headroom over the 120s default.
           LORE_TRACE_TIMEOUT_MS: "600000"
           FULL: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--full' || '' }}
+          # The postgres service above is a throwaway test database: without this
+          # opt-in every database-backed suite skips (libs/shared/src/lib/test-database.ts).
+          LORE_TEST_DATABASE: "1"
         run: |
           ./lore-code-trace --post ${FULL} || echo "::warning::Lore test ingest failed"

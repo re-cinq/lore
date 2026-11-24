@@ -15,6 +15,10 @@ import {
   AUTH,
   LEGACY_TOKEN,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
+import {
+  probeTestDatabase,
+  testDatabase,
+} from "@re-cinq/lore-shared/lib/test-database.js";
 
 vi.mock("../../../outbound/project-boot.js", () => ({
   projectFor: vi.fn(async () => ({
@@ -28,13 +32,8 @@ vi.mock("../../../outbound/github-client.js", () => ({
   isAppConfigured: vi.fn().mockReturnValue(true),
 }));
 
-const PG_CONFIG = {
-  host: process.env.PGHOST ?? "localhost",
-  port: Number(process.env.PGPORT ?? 5432),
-  database: process.env.PGDATABASE ?? "lore",
-  user: process.env.PGUSER ?? "lore",
-  password: process.env.PGPASSWORD ?? "lore",
-};
+const TEST_DB = testDatabase();
+const PG_CONFIG = TEST_DB.config;
 const OWNER = "test-mirror-route";
 
 async function pgAvailable(): Promise<{ ok: boolean; why: string }> {
@@ -55,7 +54,7 @@ async function pgAvailable(): Promise<{ ok: boolean; why: string }> {
   }
 }
 
-const pgProbe = await pgAvailable();
+const pgProbe = await probeTestDatabase(TEST_DB, pgAvailable);
 const pgReady = pgProbe.ok;
 const pool = new Pool(PG_CONFIG);
 const originalEnv = { ...process.env };

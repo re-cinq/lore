@@ -13,7 +13,7 @@ async function dgraphReachable(): Promise<boolean> {
   }
 }
 
-// Excludes dist/** so the suite doesn't need npm run build first (matches agent/mcp configs); setupFiles installs the No-LLM guard.
+// Excludes dist/** so the suite doesn't need npm run build first (matches agent/mcp configs); setupFiles installs the test-database connection guard and the No-LLM guard.
 export default defineConfig(async () => {
   const dgraphUp = await dgraphReachable();
 
@@ -23,7 +23,10 @@ export default defineConfig(async () => {
     test: {
       globals: true,
       environment: "node",
-      setupFiles: ["./vitest.setup.ts"],
+      setupFiles: [
+        "../../tools/vitest/test-database-guard.ts",
+        "./vitest.setup.ts",
+      ],
       exclude: ["dist/**", "node_modules/**"],
       // ~2 dozen suites share ONE real Dgraph; serialize files when it's reachable (local dev) to avoid flaky races, else full parallelism.
       fileParallelism: !dgraphUp,

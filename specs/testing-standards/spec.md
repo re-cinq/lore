@@ -4,7 +4,7 @@
 |----------|--------------------------------|
 | Feature  | Testing Standards              |
 | Branch   | improve-web-ui                 |
-| Status   | Draft                          |
+| Status   | In Progress                    |
 | Created  | 2026-05-29                     |
 | Owner    | Platform Engineering           |
 | Target   | Ongoing convention             |
@@ -131,6 +131,37 @@ DB-backed tests live under `mcp-server/src/__tests__/integration/`, run via
 `vitest.integration.config.ts`, and are excluded from the default `vitest run`.
 They execute in `test-integration.yml` with a Postgres service, never in the
 unit matrix.
+
+A test never writes to a developer's own database. Suites that write to Postgres
+`DELETE` and `TRUNCATE` what they wrote, and a laptop running Lore has its real
+database on `localhost:5432`, so such a suite takes its connection from
+`testDatabase()` in `libs/shared/src/lib/test-database.ts` and never reads
+`PG*` with defaults of its own. Underneath, `tools/vitest/test-database-guard.ts`
+refuses every pg connection a test opens without the opt-in. CI opts in on the
+Postgres services of `test-integration.yml` and `lore-tests.yml`.
+
+- Without the opt-in a database-backed suite skips with one line naming
+  `LORE_TEST_DATABASE=1`, and its own probe never runs, so nothing connects. ([validated by skips with the opt-in reason when the environment names no test database @acee2a7d](libs/shared/src/lib/test-database.test.ts#L12), [validated by skips for PGDATABASE=lore without LORE_TEST_DATABASE=1 @d203e0d3](libs/shared/src/lib/test-database.test.ts#L19), [validated by skips for LORE_TEST_DATABASE=true, which is not the opt-in value 1 @c93aa847](libs/shared/src/lib/test-database.test.ts#L25), [validated by answers the opt-in reason without running the probe when the environment did not opt in @a90ea253](libs/shared/src/lib/test-database.test.ts#L72))
+- With `LORE_TEST_DATABASE=1` the suite connects where `PGHOST`, `PGPORT`,
+  `PGDATABASE`, `PGUSER` and `PGPASSWORD` say, `localhost:5432` database `lore`
+  when they say nothing, and its probe decides whether the schema is there. ([validated by returns the PG* config when LORE_TEST_DATABASE=1 @a7d5b87b](libs/shared/src/lib/test-database.test.ts#L31), [validated by returns localhost:5432 database lore when LORE_TEST_DATABASE=1 names nothing else @6cb95116](libs/shared/src/lib/test-database.test.ts#L53), [validated by answers the probe's own finding when LORE_TEST_DATABASE=1 @6dcf98d7](libs/shared/src/lib/test-database.test.ts#L81))
+- A `PGDATABASE` ending in `_test` opts in on its own. ([validated by opts in for PGDATABASE=lore_test without LORE_TEST_DATABASE @5adab54f](libs/shared/src/lib/test-database.test.ts#L63))
+- A suite whose own probe finds no usable database names the reason in a test
+  of its own, and that test fails with the reason when
+  `LORE_REQUIRE_PG_CONTRACT=1`, before any connection when the opt-in is
+  missing. ([validated by test-paths.acceptance.test.ts:26 @2181b834](libs/shared/src/domain/test-paths.acceptance.test.ts#L26), [validated by postgres-memory-store.test.ts:32 @2181b834](libs/shared/src/outbound/postgres-memory-store.test.ts#L32), [validated by project.integration.test.ts:33 @2181b834](libs/shared/src/outbound/project/lib/project.integration.test.ts#L33))
+- lore-api's integration suite (`vitest.integration.config.ts`, the
+  `LORE_DB_*` files under `apps/lore-api/src/integration-tests/`) stops in its global setup,
+  before any file opens a pool, unless `LORE_TEST_DATABASE=1` or a
+  `LORE_DB_NAME` ending in `_test` opts in. ([validated by refuses LORE_DB_NAME=lore without LORE_TEST_DATABASE=1, naming the opt-in @4c945fbc](libs/shared/src/lib/test-database.test.ts#L92), [validated by accepts LORE_TEST_DATABASE=1 and a LORE_DB_NAME ending in _test @4b3c9075](libs/shared/src/lib/test-database.test.ts#L102), [validated by stops the run when LORE_DB_NAME=lore and LORE_TEST_DATABASE is unset @cc820cef](apps/lore-api/src/integration-test-database.test.ts#L9), [validated by lets the run start when LORE_TEST_DATABASE=1 @b74be0d4](apps/lore-api/src/integration-test-database.test.ts#L16))
+- Under every workspace's `vitest` run (shared, assembly-lines, server-core,
+  stations, lore-api, mcp-server) a pg client opens no connection unless
+  `LORE_TEST_DATABASE=1` or the client names a database ending in `_test`: its
+  `connect` fails at once with an error naming the host, port, database and
+  the opt-in, through the callback `pg.Pool` passes or as a rejected promise,
+  so a test that builds its own pool with pg's `localhost:5432` default or a
+  hard-coded host never reaches a developer's database. A `_test` name in `PGDATABASE` does not open a client configured for another database. ([validated by rejects a promise-style connect to database lore without opening it when the environment did not opt in @9e065a84](libs/shared/src/lib/test-database.test.ts#L131), [validated by hands the refusal to a connect callback, as pg.Pool passes one @8330c010](libs/shared/src/lib/test-database.test.ts#L142), [validated by opens the connection when LORE_TEST_DATABASE=1 or the client names a _test database @6f511ac2](libs/shared/src/lib/test-database.test.ts#L153), [validated by refuses a real pg client in this workspace that names database lore without the opt-in @a9f5337f](libs/shared/src/lib/test-database.test.ts#L198), [validated by refuses a client configured for database lore even when PGDATABASE names a _test database @bb6e36a4](libs/shared/src/lib/test-database.test.ts#L168))
+- The guard wraps pg's client once, however many test files load the setup. ([validated by wraps a client class once when the setup file runs for every test file @021b0729](libs/shared/src/lib/test-database.test.ts#L180))
 
 ## CI Contract
 

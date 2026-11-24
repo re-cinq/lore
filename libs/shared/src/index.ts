@@ -244,6 +244,7 @@ export * from "./domain/run-graph.js";
 export * from "./domain/spec-judge-signals.js";
 export * from "./lib/backoff.js";
 export * from "./lib/dgraph-test-gate.js";
+export * from "./lib/test-database.js";
 export * from "./lib/djb2.js";
 export * from "./lib/enforce.js";
 export * from "./lib/internal-token.js";

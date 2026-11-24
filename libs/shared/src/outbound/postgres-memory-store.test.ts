@@ -2,29 +2,37 @@ import { describe, it, expect, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { PostgresMemoryStore } from "./postgres-memory-store.js";
+import { probeTestDatabase, testDatabase } from "../lib/test-database.js";
 
-const PG_CONFIG = {
-  host: "localhost",
-  port: 5432,
-  database: "lore",
-  user: "postgres",
-  password: "lore",
-};
+const TEST_DB = testDatabase();
+const PG_CONFIG = TEST_DB.config;
 
-async function pgReachable(): Promise<boolean> {
+async function pgMigrated(): Promise<{ ok: boolean; why: string }> {
+  const probe = new Pool({ ...PG_CONFIG, connectionTimeoutMillis: 1000 });
+
   try {
-    const probe = new Pool({ ...PG_CONFIG, connectionTimeoutMillis: 1000 });
+    const { rows } = await probe.query<{ present: boolean }>(
+      `SELECT to_regclass('memory.memories') IS NOT NULL AS present`,
+    );
 
-    await probe.query("select 1");
+    return rows[0]?.present
+      ? { ok: true, why: "" }
+      : { ok: false, why: "memory.memories is absent, schema not applied" };
+  } catch (err) {
+    return { ok: false, why: `unreachable: ${(err as Error).message}` };
+  } finally {
     await probe.end();
-
-    return true;
-  } catch {
-    return false;
   }
 }
 
-const reachable = await pgReachable();
+const pg = await probeTestDatabase(TEST_DB, pgMigrated);
+const reachable = pg.ok;
+
+describe("the live Postgres memory store is actually exercised", () => {
+  it(pg.ok ? "runs against Postgres" : `SKIPPED — ${pg.why}`, () => {
+    expect(pg.ok || process.env.LORE_REQUIRE_PG_CONTRACT !== "1").toBe(true);
+  });
+});
 
 describe.skipIf(!reachable)(
   "PostgresMemoryStore.writeMemory (live Postgres)",

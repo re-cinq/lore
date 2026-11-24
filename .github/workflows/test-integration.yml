@@ -91,7 +91,10 @@ jobs:
       # The port contract suite (specs/6-dark-factory FR6.43) runs its Postgres
       # half only against a migrated database. LORE_REQUIRE_PG_CONTRACT makes a
       # skip here a FAILURE — this job is the environment that is supposed to
-      # exercise the SQL, so it must never quietly stop.
+      # exercise the SQL, so it must never quietly stop. LORE_TEST_DATABASE names
+      # this service's database as one the suites may write to; without it every
+      # database-backed suite skips (libs/shared/src/lib/test-database.ts), so a
+      # developer's own Postgres on localhost:5432 is never touched by default.
       - name: Port contract suite against real Postgres
         env:
           PGHOST: localhost
@@ -100,6 +103,7 @@ jobs:
           PGPASSWORD: test
           PGDATABASE: lore
           LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
         run: npx vitest run --root libs/shared src/outbound/project/assembly-runs/assembly-runs.contract.test.ts
 
       - name: Changelog releases store against real Postgres
@@ -110,6 +114,7 @@ jobs:
           PGPASSWORD: test
           PGDATABASE: lore
           LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
         run: npx vitest run --root libs/shared src/outbound/project/changelog-releases/changelog-releases.test.ts
 
       - name: Release schedule attempts against real Postgres
@@ -120,6 +125,7 @@ jobs:
           PGPASSWORD: test
           PGDATABASE: lore
           LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
         run: npx vitest run --root libs/shared src/outbound/project/changelog-releases/changelog-release-attempts.test.ts
 
       - name: Public mirror lookup and index against real Postgres
@@ -130,6 +136,7 @@ jobs:
           PGPASSWORD: test
           PGDATABASE: lore
           LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
         run: npx vitest run --root libs/shared src/outbound/project/settings/settings-mirror-owner.contract.test.ts
 
       - name: Public mirror rename repoint against real Postgres
@@ -140,6 +147,7 @@ jobs:
           PGPASSWORD: test
           PGDATABASE: lore
           LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
         run: npx vitest run --root libs/shared src/outbound/project/settings/settings-rename-mirror.contract.test.ts
 
       - name: Public mirror knowledge move against real Postgres
@@ -150,6 +158,7 @@ jobs:
           PGPASSWORD: test
           PGDATABASE: lore
           LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
         run: npx vitest run --root libs/shared src/outbound/project/settings/repo-move.contract.test.ts
 
       - name: Settings route mirror checks against real Postgres
@@ -161,6 +170,7 @@ jobs:
           PGPASSWORD: test
           PGDATABASE: lore
           LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
         run: npx vitest run src/transport/routes/repos/repo-settings-mirror.test.ts
 
       - name: Mirror absent from repo lists against real Postgres
@@ -171,6 +181,7 @@ jobs:
           PGPASSWORD: test
           PGDATABASE: lore
           LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
         run: npx vitest run --root libs/shared src/outbound/project/settings/settings-mirror-absent.contract.test.ts
 
       - name: Mirror absent from API repo readers against real Postgres
@@ -182,6 +193,7 @@ jobs:
           PGPASSWORD: test
           PGDATABASE: lore
           LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
         run: npx vitest run src/transport/routes/repos/repo-mirror-absent.contract.test.ts
 
       # TEST_PATH_SQL_PATTERN must match the same paths as isTestFile — the
@@ -196,6 +208,7 @@ jobs:
           PGPASSWORD: test
           PGDATABASE: lore
           LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
         run: npx vitest run --root libs/shared src/domain/test-paths.acceptance.test.ts
 
       # The live-Dgraph suites moved here from the pr-checks `shared` matrix
@@ -226,4 +239,5 @@ jobs:
           LORE_DB_NAME: lore
           LORE_DB_USER: lore
           LORE_DB_PASSWORD: test
+          LORE_TEST_DATABASE: "1"
         run: npx vitest run --config vitest.integration.config.ts

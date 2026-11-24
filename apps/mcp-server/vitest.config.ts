@@ -7,7 +7,10 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "node",
-    setupFiles: ["./vitest.setup.ts"],
+    setupFiles: [
+      "../../tools/vitest/test-database-guard.ts",
+      "./vitest.setup.ts",
+    ],
     exclude: ["src/integration-tests/**", "dist/**", "node_modules/**"],
     // Gated on the tool folder only; the rest of the adapter has no gate yet.
     coverage: {

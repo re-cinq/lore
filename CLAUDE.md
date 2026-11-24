@@ -145,7 +145,7 @@ status pill — a stale header misreports the org's backlog.
   - **`/lore-suggest-links`** (subscription-billed, on-demand, single-spec) — Claude Code skill that walks through the same judge pipeline locally and opens a PR against the spec's repo. See `specs/local-link-suggester/`. Subscription tokens, no API spend.
   - **`spec-upkeep`** (weekly, on the external floor, `specs/external-floor` FR14) — finds testable un-linked statements from the traceability graph and adds the links in the pull request it opens. It replaced the `spec-coverage-backfill` line, whose tick was removed on 2026-10-02.
 
-  A broken link is caught by the `spec-links` check on the pull request that breaks it; the daily and post-ingest validate pass on Lore's own Floor was removed on 2026-10-02 (FR16.6). See `specs/spec-test-coverage/`.
+  A broken link is caught by the `spec-links` check on the pull request that breaks it; the daily and post-ingest validate pass on Lore's own Floor was removed on 2026-10-02 (FR16.6). See `specs/spec-test-coverage/`. Two of its findings are also an **error** in a local `eslint` run on specs and ADRs, through the same parser: `lore/no-misplaced-spec-links` (`scripts/eslint-rules/no-misplaced-spec-links.mjs`) reports a test link with text after it in its statement (it validates nothing; the link group always ends the statement) and a `#Lnn` past the end of the cited file.
 - `libs/server-core/src/work/context/context-assembly.ts` — context assembly with YAML templates
 - `libs/server-core/templates/` — YAML context assembly templates (default, review, implementation, research)
 - `libs/shared/src/work/repo-validation/repo-validation.ts` — deterministic validation (lint/typecheck detection for Node/Go/Python/Rust)
@@ -370,6 +370,26 @@ config resolves `@re-cinq/lore-*` imports to the package's `src` through
 `tools/vitest/workspace-source.ts` (aliases derived from each export map), so a
 change in `libs/shared` is visible to a stations test without rebuilding — the
 rebuild is the 950 MB step that OOM-killed agent pods on 2026-09-13.
+
+**Database-backed tests never use your Postgres by default.** The contract and
+integration suites that write to Postgres (and `DELETE`/`TRUNCATE` what they
+wrote) take their connection from `testDatabase()` in
+`libs/shared/src/lib/test-database.ts` and skip, naming the reason, unless the
+environment opts in with `LORE_TEST_DATABASE=1` or a `PGDATABASE` ending in
+`_test`. The `localhost:5432` database `npm start` runs is never written by a
+test run. To run them, start a throwaway Postgres on another port and point
+`PG*` at it (`PGPORT=55432 PGDATABASE=lore_test npm test -w @re-cinq/lore-shared`);
+CI opts in on the Postgres services of `test-integration.yml` and
+`lore-tests.yml`. A new database-backed suite takes its config from that helper
+rather than reading `PG*` with its own defaults. Underneath, every Node
+workspace's `vitest` config loads `tools/vitest/test-database-guard.ts`, which
+makes a pg client's `connect` fail at once, naming the opt-in, unless
+`LORE_TEST_DATABASE=1` or the client names a `_test` database, so a test that
+builds its own pool (pg's `localhost:5432` default, a hard-coded host) cannot
+reach your database either. lore-api's integration suite
+(`npx vitest run --config vitest.integration.config.ts`, the `LORE_DB_*` files
+under `apps/lore-api/src/integration-tests/`) stops in its global setup unless
+`LORE_TEST_DATABASE=1` or a `LORE_DB_NAME` ending in `_test` opts in.
 
 ## GKE Deployment
 
