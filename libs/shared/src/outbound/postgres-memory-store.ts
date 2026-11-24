@@ -1,4 +1,4 @@
-/** Postgres implementation of the MemoryStore seam, wrapping an injected pg pool; the only backend today — Dgraph arrives as a sibling implementation without touching callers. */
+/** Postgres implementation of the MemoryStore seam, wrapping an injected pg pool; the only backend. */
 
 import { runInTransaction } from "./db/pg-transaction.js";
 import type {

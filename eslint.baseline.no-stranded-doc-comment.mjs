@@ -32,7 +32,6 @@ export const NO_STRANDED_DOC_COMMENT_BASELINE = [
   "libs/shared/src/domain/spec-trace/line-range.ts",
   "libs/shared/src/domain/spec-trace/test-declarations.ts",
   "libs/shared/src/domain/spec-trace/trace-scope.ts",
-  "libs/shared/src/outbound/dgraph-vector.ts",
   "libs/shared/src/outbound/project/assembly-runs/assembly-runs-pg-lifecycle.ts",
   "libs/shared/src/outbound/project/assembly-runs/parked-node.ts",
   "libs/shared/src/outbound/project/chunks/chunks-memory-relocate.ts",

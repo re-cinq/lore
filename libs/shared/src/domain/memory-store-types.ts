@@ -21,7 +21,7 @@ export function hasConnect(
   return typeof (p as { connect?: unknown }).connect === "function";
 }
 
-/** The Dgraph client port the Dgraph backend depends on; the real dgraph-js-http DgraphClient satisfies it structurally. */
+/** The Dgraph client port the spec-trace graph code depends on; the real dgraph-js-http DgraphClient satisfies it structurally. */
 export interface DgraphTxn {
   queryWithVars(
     query: string,
@@ -51,7 +51,7 @@ export interface WriteResult {
 export type MemoryRecord = Record<string, unknown>;
 
 export interface MemoryStore {
-  readonly backend: "postgres" | "dgraph";
+  readonly backend: "postgres";
 
   writeMemory(input: {
     key: string;

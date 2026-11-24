@@ -1,5 +1,5 @@
 import { enforceTrue } from "../lib/enforce.js";
-/** Memory store abstraction, the seam Lore's memory layer talks to; both Postgres and Dgraph backends are wired, selected via LORE_MEMORY_BACKEND without touching callers. */
+/** Memory store abstraction, the seam Lore's memory layer talks to; Postgres is its only backend. */
 
 // Ports + shapes (PgPool/MemoryTxClient/hasConnect/DgraphTxn/DgraphClientPort/WriteResult/MemoryRecord/MemoryStore) live in memory-store-types.ts, re-exported for import-path back-compat.
 export {
@@ -12,54 +12,16 @@ export {
   type MemoryRecord,
   type MemoryStore,
 } from "../domain/memory-store-types.js";
-import type {
-  DgraphClientPort,
-  PgPool,
-  MemoryStore,
-} from "../domain/memory-store-types.js";
+import type { PgPool, MemoryStore } from "../domain/memory-store-types.js";
 
 // ── Selection ────────────────────────────────────────────────────────
 
 import { PostgresMemoryStore } from "./postgres-memory-store.js";
-import { DgraphMemoryStore } from "./dgraph-memory-store.js";
 
-export function selectMemoryStore(clients: {
-  pgPool?: unknown;
-  dgraph?: unknown;
-}): MemoryStore {
-  const backend = process.env.LORE_MEMORY_BACKEND ?? "postgres";
+export function selectMemoryStore(clients: { pgPool?: unknown }): MemoryStore {
+  enforceTrue(clients.pgPool, Error, "selectMemoryStore needs a pgPool client");
 
-  if (backend === "dgraph") {
-    return dgraphStore(clients.dgraph);
-  }
-
-  if (backend !== "postgres") {
-    throw new Error(
-      `Unknown LORE_MEMORY_BACKEND="${backend}" (valid: postgres, dgraph)`,
-    );
-  }
-
-  return postgresStore(clients.pgPool);
-}
-
-function dgraphStore(dgraph: unknown): MemoryStore {
-  enforceTrue(
-    dgraph,
-    Error,
-    "LORE_MEMORY_BACKEND=dgraph but no dgraph client provided",
-  );
-
-  return new DgraphMemoryStore(dgraph as DgraphClientPort);
-}
-
-function postgresStore(pgPool: unknown): MemoryStore {
-  enforceTrue(
-    pgPool,
-    Error,
-    "LORE_MEMORY_BACKEND=postgres but no pgPool client provided",
-  );
-
-  return new PostgresMemoryStore(pgPool as PgPool);
+  return new PostgresMemoryStore(clients.pgPool as PgPool);
 }
 
 // ── Singleton ────────────────────────────────────────────────────────

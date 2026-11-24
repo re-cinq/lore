@@ -162,7 +162,6 @@ export const MAX_EXPECTS_BASELINE = [
   "libs/shared/src/outbound/spec-trace/dgraph-upsert.test.ts",
   "libs/shared/src/pr-template.test.ts",
   "libs/shared/src/transport/http/bearer.test.ts",
-  "libs/shared/src/work/backfill-parity.test.ts",
   "libs/shared/src/work/chunker.test.ts",
   "libs/shared/src/work/detect/spec-coverage-backfill.test.ts",
   "libs/shared/src/work/detect/spec-coverage-validate.test.ts",

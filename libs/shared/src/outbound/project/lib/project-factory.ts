@@ -57,7 +57,7 @@ async function registerStoredPorts(
   { pgPool, dgraphClient, providers }: StoredPortDeps,
 ): Promise<void> {
   const [bridge, store, tasks, chunks, runs, trace] = await storedModules();
-  const memory = store.selectMemoryStore({ pgPool, dgraph: dgraphClient });
+  const memory = store.selectMemoryStore({ pgPool });
 
   ports.set("memory", new bridge.MemoryStoreBridge(memory));
   ports.set("tasks", new tasks.PgTaskStore(pgPool));

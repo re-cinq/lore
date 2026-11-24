@@ -225,15 +225,6 @@ describe.skipIf(!reachable)(
       expect(after).toEqual(before);
     });
 
-    it("coexists with the memory schema — Memory.xid stays intact on the shared cluster", async () => {
-      const { schema } = await querySchema(
-        "schema(pred: [Memory.xid]) {index upsert}",
-      );
-      const byPred = Object.fromEntries(schema.map((s) => [s.predicate, s]));
-
-      expect(byPred["Memory.xid"]).toMatchObject({ index: true, upsert: true });
-    });
-
     it("declares Overlay.xid as a hash upsert index so a branch's overlay upserts independently of main", async () => {
       const { schema } = await querySchema(
         "schema(pred: [Overlay.xid, Overlay.branch, Overlay.head_commit]) {index upsert tokenizer}",

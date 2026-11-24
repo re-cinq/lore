@@ -208,7 +208,7 @@ function localSteps(context: StepContext): Step[] {
           "bash",
           [
             "-c",
-            'DGRAPH_HTTP="$LORE_DGRAPH_HTTP" bash scripts/infra/setup-memory-dgraph-schema.sh && DGRAPH_HTTP="$LORE_DGRAPH_HTTP" bash scripts/infra/setup-spec-trace-schema.sh',
+            'DGRAPH_HTTP="$LORE_DGRAPH_HTTP" bash scripts/infra/setup-spec-trace-schema.sh',
           ],
           context,
         ),

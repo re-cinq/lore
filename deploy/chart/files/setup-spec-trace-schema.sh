@@ -3,10 +3,10 @@ set -euo pipefail
 
 # Apply the spec-traceability-graph Dgraph DQL schema — the type system +
 # predicate/index definitions from specs/spec-traceability-graph/data-model.md —
-# to a running Dgraph Alpha. Sibling of scripts/infra/setup-memory-dgraph-schema.sh.
+# to a running Dgraph Alpha.
 #
-# Additive: Dgraph's /alter merges this with the memory schema already present
-# in the shared cluster (no data touched, indexes converge to the declared set).
+# Additive: Dgraph's /alter merges this with the schema already present
+# (no data touched, indexes converge to the declared set).
 # Idempotent: re-applying the same schema is a no-op.
 #
 # Targets the Alpha HTTP endpoint (default: local dev on :8081 — see

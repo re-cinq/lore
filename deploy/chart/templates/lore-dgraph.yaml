@@ -128,12 +128,10 @@ metadata:
   name: lore-dgraph-schema
   namespace: lore-dgraph
 data:
-  setup-memory-dgraph-schema.sh: |
-{{ .Files.Get "files/setup-memory-dgraph-schema.sh" | indent 4 }}
   setup-spec-trace-schema.sh: |
 {{ .Files.Get "files/setup-spec-trace-schema.sh" | indent 4 }}
 ---
-# Applies both schemas after every sync; idempotent. An Argo CD PostSync hook,
+# Applies the spec-trace schema after every sync; idempotent. An Argo CD PostSync hook,
 # and a Helm post-install/upgrade hook for a plain helm install.
 apiVersion: batch/v1
 kind: Job
@@ -187,10 +185,10 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          # An image that already holds curl: the scripts run under its sh.
+          # An image that already holds curl: the script runs under its sh.
           command: ["/bin/sh", "-c"]
           args:
-            - sh /schema/setup-memory-dgraph-schema.sh && sh /schema/setup-spec-trace-schema.sh
+            - sh /schema/setup-spec-trace-schema.sh
           env:
             - name: DGRAPH_HTTP
               value: http://lore-dgraph-alpha.lore-dgraph.svc.cluster.local:8080

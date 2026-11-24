@@ -13,7 +13,7 @@
 #
 # NOTE: Dgraph Alpha's HTTP port is published on the host as :8081 (not :8080)
 # so it never collides with the local agent's :8080 in the full `npm start`
-# stack. gRPC stays on :9080 (what the DgraphMemoryStore client uses).
+# stack. gRPC stays on :9080; Lore's client talks HTTP only.
 # Override the host HTTP port if needed: DGRAPH_HTTP_PORT=8090 docker compose up
 
 services:
@@ -42,7 +42,7 @@ services:
     container_name: lore-dgraph
     ports:
       - "${DGRAPH_HTTP_PORT:-8081}:8080"   # HTTP / admin / health (8081 host → avoid agent's 8080)
-      - "9080:9080"                         # gRPC — the DgraphMemoryStore client
+      - "9080:9080"                         # gRPC
     volumes:
       - ../.lore-dgraphdata:/dgraph
     healthcheck:

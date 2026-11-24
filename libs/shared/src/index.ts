@@ -98,23 +98,6 @@ export {
   memoryListScope,
 } from "./outbound/postgres-memory-store.js";
 export { runInTransaction } from "./outbound/db/pg-transaction.js";
-export { ShadowMemoryStore } from "./outbound/shadow-memory-store.js";
-export {
-  DgraphMemoryStore,
-  type GraphHop,
-} from "./outbound/dgraph-memory-store.js";
-export { toVectorLiteral, newUid } from "./outbound/dgraph-vector.js";
-export { withTxn } from "./outbound/dgraph-txn.js";
-export {
-  findLatestLive,
-  type MemoryRow,
-} from "./outbound/dgraph-memory-queries.js";
-export { flattenHops } from "./outbound/dgraph-graph-hops.js";
-export { contradictionNodes } from "./outbound/dgraph-fact-contradictions.js";
-export { searchMemories as dgraphSearchMemories } from "./outbound/dgraph-search.js";
-export { writeMemory as dgraphWriteMemory } from "./outbound/dgraph-memory-crud.js";
-export { persistFact as dgraphPersistFact } from "./outbound/dgraph-fact-episode.js";
-export { upsertEdge as dgraphUpsertEdge } from "./outbound/dgraph-graph-edges.js";
 export {
   rrfMerge,
   RRF_K,
@@ -125,20 +108,6 @@ export {
   type RankedItem,
 } from "./domain/memory-ranking.js";
 
-export {
-  backfillMemoryToDgraph,
-  type BackfillReport,
-} from "./work/backfill-memory.js";
-
-export {
-  evaluateParityGates,
-  jaccard,
-  meanTopkJaccard,
-  type ParitySummary,
-  type GateResult,
-} from "./work/backfill-parity.js";
-
-export { auditDgraphAcl } from "./outbound/dgraph-acl-policy.js";
 export { createDgraphClient } from "./outbound/dgraph-client.js";
 export { setupSpecTraceSchema } from "./outbound/setup-spec-trace-schema.js";
 export {

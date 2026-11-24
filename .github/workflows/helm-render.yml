@@ -15,7 +15,6 @@ on:
       - 'scripts/ci/package-install-chart.sh'
       - 'scripts/ci/check-install-pins.sh'
       - 'scripts/ci/stamp-image-tags.sh'
-      - 'scripts/infra/setup-memory-dgraph-schema.sh'
       - 'scripts/infra/setup-spec-trace-schema.sh'
       - '.github/workflows/helm-render.yml'
   workflow_dispatch:

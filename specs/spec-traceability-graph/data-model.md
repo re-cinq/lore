@@ -137,7 +137,7 @@ Spec.content_hash:    string .                       # projection freshness gate
 Spec.feature:         uid @reverse .                  # the feature folder this md belongs to
 Spec.blocks:          [uid] @reverse @count .
 
-The schema declares `Spec.blocks` as a uid list predicate and adds it to the Spec type. ([validated by declares Spec.blocks as a uid list predicate @3739b33f](libs/shared/src/outbound/setup-spec-trace-schema.acceptance.test.ts#L255), [validated by lists Spec.blocks in the Spec type @471e9ca5](libs/shared/src/outbound/setup-spec-trace-schema.acceptance.test.ts#L270), [validated by calls alter with a schema declaring Spec.blocks as a uid list predicate and listing it in the Spec type @d2b82134](libs/shared/src/outbound/setup-spec-trace-schema.applier.test.ts#L81))
+The schema declares `Spec.blocks` as a uid list predicate and adds it to the Spec type. ([validated by declares Spec.blocks as a uid list predicate @3739b33f](libs/shared/src/outbound/setup-spec-trace-schema.acceptance.test.ts#L246), [validated by lists Spec.blocks in the Spec type @471e9ca5](libs/shared/src/outbound/setup-spec-trace-schema.acceptance.test.ts#L261), [validated by calls alter with a schema declaring Spec.blocks as a uid list predicate and listing it in the Spec type @d2b82134](libs/shared/src/outbound/setup-spec-trace-schema.applier.test.ts#L81))
 Spec.sections:        [uid] @reverse @count .
 Spec.acceptance_criteria: [uid] @reverse @count .
 
@@ -241,7 +241,7 @@ ADR.supersedes:         [uid] @reverse @count .        # reverse = superseded_by
 ```
 
 
-The schema declares `Spec.blocks` as a uid list predicate and adds it to the Spec type. ([validated by declares Spec.blocks as a uid list predicate @3739b33f](libs/shared/src/outbound/setup-spec-trace-schema.acceptance.test.ts#L255), [validated by lists Spec.blocks in the Spec type @471e9ca5](libs/shared/src/outbound/setup-spec-trace-schema.acceptance.test.ts#L270), [validated by calls alter with a schema declaring Spec.blocks as a uid list predicate and listing it in the Spec type @d2b82134](libs/shared/src/outbound/setup-spec-trace-schema.applier.test.ts#L81))
+The schema declares `Spec.blocks` as a uid list predicate and adds it to the Spec type. ([validated by declares Spec.blocks as a uid list predicate @3739b33f](libs/shared/src/outbound/setup-spec-trace-schema.acceptance.test.ts#L246), [validated by lists Spec.blocks in the Spec type @471e9ca5](libs/shared/src/outbound/setup-spec-trace-schema.acceptance.test.ts#L261), [validated by calls alter with a schema declaring Spec.blocks as a uid list predicate and listing it in the Spec type @d2b82134](libs/shared/src/outbound/setup-spec-trace-schema.applier.test.ts#L81))
 ## Call graph (cross-file symbol references)
 
 The schema declares `CodeChunk.references` and `CodeChunk.imports` as reversible uid list predicates (`[uid] @reverse @count`). ([validated by declares CodeChunk.references and CodeChunk.imports as uid list predicates for the call graph @fe892028](libs/shared/src/outbound/setup-spec-trace-schema.test.ts#L199))
@@ -313,10 +313,10 @@ type, so the same projection code hangs nodes off `Repo` on `main` and off
 
 `Overlay.xid` is a hash upsert index and `Overlay.branch` /
 `Overlay.head_commit` are indexed, so a branch's overlay is found by name and
-the commit its ranges are expressed in is queryable. ([validated by declares Overlay.xid as a hash upsert index so a branch's overlay upserts independently of main @52dc18ed](libs/shared/src/outbound/setup-spec-trace-schema.test.ts#L237))
+the commit its ranges are expressed in is queryable. ([validated by declares Overlay.xid as a hash upsert index so a branch's overlay upserts independently of main @52dc18ed](libs/shared/src/outbound/setup-spec-trace-schema.test.ts#L228))
 
 The `Overlay` node carries the same chunk container edges the `Repo` root does —
-`test_chunks`, `code_chunks`, `coverage`, `files` — as reversible uid lists. ([validated by declares the Overlay chunk edges as uid lists so a branch's nodes hang off it instead of the Repo root @ca6ca4ee](libs/shared/src/outbound/setup-spec-trace-schema.test.ts#L251))
+`test_chunks`, `code_chunks`, `coverage`, `files` — as reversible uid lists. ([validated by declares the Overlay chunk edges as uid lists so a branch's nodes hang off it instead of the Repo root @ca6ca4ee](libs/shared/src/outbound/setup-spec-trace-schema.test.ts#L242))
 
 ### Which branch is an overlay
 
