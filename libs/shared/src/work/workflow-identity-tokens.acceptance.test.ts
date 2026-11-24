@@ -360,6 +360,122 @@ describe("Workflow identity tokens (T008)", () => {
       queryImpact: "${{ vars.LORE_CI_AUTH }}",
     });
   });
+
+  it("ingest step refuses to post when GitHub's identity-token endpoint errors", async () => {
+    const script = extractStepScript(
+      parseWorkflow(LORE_INGEST_WORKFLOW_CONTENT).jobs?.ingest?.steps,
+      "Notify Lore to ingest",
+    );
+    const harness = await startLoreHarness({
+      tokens: [],
+      oidcAnswers: [{ status: 500, body: { error: "boom" } }],
+    });
+
+    try {
+      const outcome = await runStepScript(script, {
+        LORE_CI_AUTH: "identity",
+        LORE_INGEST_URL: harness.baseUrl,
+        LORE_INGEST_TOKEN: "",
+        ACTIONS_ID_TOKEN_REQUEST_URL: `${harness.baseUrl}/oidc?api-version=2.0`,
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: "actions-req-token",
+        FILES: '["specs/example.md"]',
+      });
+
+      expect({
+        failed: outcome.exitCode !== 0,
+        loreCalls: harness.exchanges.filter((ex) => ex.kind !== "oidc"),
+      }).toEqual({ failed: true, loreCalls: [] });
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it("ingest step refuses to post when GitHub's identity-token answer holds no token", async () => {
+    const script = extractStepScript(
+      parseWorkflow(LORE_INGEST_WORKFLOW_CONTENT).jobs?.ingest?.steps,
+      "Notify Lore to ingest",
+    );
+    const harness = await startLoreHarness({
+      tokens: [],
+      oidcAnswers: [{ status: 200, body: { notValue: "x" } }],
+    });
+
+    try {
+      const outcome = await runStepScript(script, {
+        LORE_CI_AUTH: "identity",
+        LORE_INGEST_URL: harness.baseUrl,
+        LORE_INGEST_TOKEN: "",
+        ACTIONS_ID_TOKEN_REQUEST_URL: `${harness.baseUrl}/oidc?api-version=2.0`,
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: "actions-req-token",
+        FILES: '["specs/example.md"]',
+      });
+
+      expect({
+        failed: outcome.exitCode !== 0,
+        loreCalls: harness.exchanges.filter((ex) => ex.kind !== "oidc"),
+      }).toEqual({ failed: true, loreCalls: [] });
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it("ingest step refuses to post when the run has no identity-token request URL", async () => {
+    const script = extractStepScript(
+      parseWorkflow(LORE_INGEST_WORKFLOW_CONTENT).jobs?.ingest?.steps,
+      "Notify Lore to ingest",
+    );
+    const harness = await startLoreHarness({ tokens: [TOKEN_ONE] });
+
+    try {
+      const outcome = await runStepScript(script, {
+        LORE_CI_AUTH: "identity",
+        LORE_INGEST_URL: harness.baseUrl,
+        LORE_INGEST_TOKEN: "",
+        FILES: '["specs/example.md"]',
+      });
+
+      expect({
+        failed: outcome.exitCode !== 0,
+        exchanges: harness.exchanges,
+      }).toEqual({ failed: true, exchanges: [] });
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it("trace-impact query reports unavailable, sending no token, when GitHub's identity-token endpoint errors", async () => {
+    const queryScript = extractStepScript(
+      parseWorkflow(TRACE_IMPACT_WORKFLOW_CONTENT).jobs?.impact?.steps,
+      "Query Lore impact",
+    );
+    const harness = await startLoreHarness({
+      tokens: [],
+      oidcAnswers: [
+        { status: 500, body: { error: "boom" } },
+        { status: 500, body: { error: "boom" } },
+      ],
+      impactAnswers: [
+        { status: 401, body: { error: "no token" } },
+        { status: 401, body: { error: "no token" } },
+      ],
+    });
+
+    try {
+      const outcome = await runTraceStep(queryScript, harness.baseUrl);
+
+      expect({
+        status: impactStatusOf(outcome),
+        impactAuth: harness.exchanges
+          .filter((ex) => ex.kind === "impact")
+          .map((ex) => ex.authHeader?.trim()),
+      }).toEqual({
+        status: "unavailable",
+        impactAuth: ["Bearer", "Bearer"],
+      });
+    } finally {
+      await harness.close();
+    }
+  });
 });
 
 function readIdTokenPermission(
@@ -505,10 +621,12 @@ interface HarnessState {
   ingestAnswers: RouteAnswer[];
   baseAnswers: RouteAnswer[];
   impactAnswers: RouteAnswer[];
+  oidcAnswers: RouteAnswer[];
 }
 
 async function startLoreHarness(config: {
   tokens: string[];
+  oidcAnswers?: RouteAnswer[];
   ingestAnswers?: RouteAnswer[];
   baseAnswers?: RouteAnswer[];
   impactAnswers?: RouteAnswer[];
@@ -519,6 +637,7 @@ async function startLoreHarness(config: {
     ingestAnswers: [...(config.ingestAnswers ?? [])],
     baseAnswers: [...(config.baseAnswers ?? [])],
     impactAnswers: [...(config.impactAnswers ?? [])],
+    oidcAnswers: [...(config.oidcAnswers ?? [])],
   };
 
   const server = createServer((httpRequest, httpResponse) => {
@@ -577,6 +696,12 @@ function resolveHarnessAnswer(
       authHeader,
       audience: parsedUrl.searchParams.get("audience"),
     });
+
+    const scripted = state.oidcAnswers.shift();
+
+    if (scripted) {
+      return scripted;
+    }
 
     return {
       status: 200,
