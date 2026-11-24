@@ -3681,7 +3681,7 @@
       "get": {
         "operationId": "get_api_github_app-health",
         "summary": "GET /api/github/app-health",
-        "tags": ["Other"],
+        "tags": ["Repositories"],
         "security": [
           {
             "bearerAuth": []
