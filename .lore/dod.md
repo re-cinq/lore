@@ -9,25 +9,25 @@
 - [x] **ingest job grants id-token write, requests an identity token with the install address as audience, and sends it on POST /api/ingest** — Verifies `LORE_INGEST_WORKFLOW_CONTENT` grants `id-token: write` and executes `Notify Lore to ingest` with `LORE_CI_AUTH=identity` and empty `LORE_INGEST_TOKEN` against a local OIDC + ingest server (FR-316).
   `libs/shared/src/work/workflow-identity-tokens.acceptance.test.ts`
 
-- [ ] **lore-tests instruction tells authors to grant id-token write and contents read and not to read LORE_INGEST_TOKEN** — Verifies `LORE_TESTS_INSTRUCTION` instructs authors to grant `id-token: write` and `contents: read` and not to read `LORE_INGEST_TOKEN` (FR-317).
+- [x] **lore-tests instruction tells authors to grant id-token write and contents read and not to read LORE_INGEST_TOKEN** — Verifies `LORE_TESTS_INSTRUCTION` instructs authors to grant `id-token: write` and `contents: read` and not to read `LORE_INGEST_TOKEN` (FR-317).
   `libs/shared/src/work/workflow-identity-tokens.acceptance.test.ts`
 
-- [ ] **trace-impact workflow grants id-token write beside existing permissions and does not read LORE_INGEST_TOKEN** — Verifies `TRACE_IMPACT_WORKFLOW_CONTENT` declares `id-token: write` alongside `contents: read`, `checks: write`, `pull-requests: write` and does not reference `LORE_INGEST_TOKEN` (FR-318).
+- [x] **trace-impact workflow grants id-token write beside existing permissions and does not read LORE_INGEST_TOKEN** — Verifies `TRACE_IMPACT_WORKFLOW_CONTENT` declares `id-token: write` alongside `contents: read`, `checks: write`, `pull-requests: write` and does not reference `LORE_INGEST_TOKEN` (FR-318).
   `libs/shared/src/work/workflow-identity-tokens.acceptance.test.ts`
 
-- [ ] **each Lore-calling step in trace-impact asks GitHub for an identity token with the install address as audience before calling Lore** — Runs `Read graph baseline` and `Query Lore impact` from `TRACE_IMPACT_WORKFLOW_CONTENT` against a local OIDC + Lore server and verifies each requests an identity token with `audience=<install URL>` immediately before its Lore call (FR-369).
+- [x] **each Lore-calling step in trace-impact asks GitHub for an identity token with the install address as audience before calling Lore** — Runs `Read graph baseline` and `Query Lore impact` from `TRACE_IMPACT_WORKFLOW_CONTENT` against a local OIDC + Lore server and verifies each requests an identity token with `audience=<install URL>` immediately before its Lore call (FR-369).
   `libs/shared/src/work/workflow-identity-tokens.acceptance.test.ts`
 
-- [ ] **a trace-impact step answered 401 requests a new identity token and sends the request once more** — Runs both trace-impact Lore steps against `401` responses and verifies a single fresh token request and single retry, stopping after one retry when `401` persists (FR-370).
+- [x] **a trace-impact step answered 401 requests a new identity token and sends the request once more** — Runs both trace-impact Lore steps against `401` responses and verifies a single fresh token request and single retry, stopping after one retry when `401` persists (FR-370).
   `libs/shared/src/work/workflow-identity-tokens.acceptance.test.ts`
 
-- [ ] **installed workflows pass vars.LORE_CI_AUTH to each step that calls Lore** — Verifies `LORE_INGEST_WORKFLOW_CONTENT` (`Notify Lore to ingest`, `Project specs and ADRs into the graph`) and `TRACE_IMPACT_WORKFLOW_CONTENT` (`Read graph baseline`, `Query Lore impact`) pass `LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}` (FR-450).
+- [x] **installed workflows pass vars.LORE_CI_AUTH to each step that calls Lore** — Verifies `LORE_INGEST_WORKFLOW_CONTENT` (`Notify Lore to ingest`, `Project specs and ADRs into the graph`) and `TRACE_IMPACT_WORKFLOW_CONTENT` (`Read graph baseline`, `Query Lore impact`) pass `LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}` (FR-450).
   `libs/shared/src/work/workflow-identity-tokens.acceptance.test.ts`
 
 ## Facets
 
 - [x] Update `LORE_INGEST_WORKFLOW_CONTENT` (`libs/shared/src/work/ingest-workflow.ts`) and bump `LORE_INGEST_WORKFLOW_VERSION`: grant `id-token: write` (with `contents: read`), pass `LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}` to Lore-calling steps, and request an identity token from `ACTIONS_ID_TOKEN_REQUEST_URL` (`audience=${LORE_INGEST_URL}`) in `Notify Lore to ingest`; keep `.github/workflows/lore-ingest.yml`, `scripts/onboarding-templates/.github/workflows/lore-ingest.yml`, `apps/web-ui/src/lib/ingest-workflow.ts`, and `libs/shared/src/work/ingest-workflow.test.ts` in sync.
-- [ ] Update `TRACE_IMPACT_WORKFLOW_CONTENT` (`libs/shared/src/work/trace-impact-workflow.ts`) and bump `TRACE_IMPACT_WORKFLOW_VERSION`: add `id-token: write`, drop `LORE_INGEST_TOKEN`, pass `LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}`, and fetch an identity token before each Lore call (`Read graph baseline` and `Query Lore impact`) with a single `401` refresh-and-retry; keep `.github/workflows/lore-trace-impact.yml`, `apps/web-ui/src/lib/trace-impact-workflow.ts`, `libs/shared/src/work/trace-impact-workflow.test.ts`, and `libs/shared/src/work/trace-impact-workflow.parity.test.ts` in sync.
+- [x] Update `TRACE_IMPACT_WORKFLOW_CONTENT` (`libs/shared/src/work/trace-impact-workflow.ts`) and bump `TRACE_IMPACT_WORKFLOW_VERSION`: add `id-token: write`, drop `LORE_INGEST_TOKEN`, pass `LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}`, and fetch an identity token before each Lore call (`Read graph baseline` and `Query Lore impact`) with a single `401` refresh-and-retry; keep `.github/workflows/lore-trace-impact.yml`, `apps/web-ui/src/lib/trace-impact-workflow.ts`, `libs/shared/src/work/trace-impact-workflow.test.ts`, and `libs/shared/src/work/trace-impact-workflow.parity.test.ts` in sync.
 - [x] Update `LORE_TESTS_INSTRUCTION` (`libs/shared/src/lib/lore-tests-instruction.ts`) to instruct authors to grant `id-token: write` and `contents: read` and not to read `LORE_INGEST_TOKEN` (and update `libs/shared/src/lib/lore-tests-instruction.test.ts` to match).
 
 ## Out of scope
