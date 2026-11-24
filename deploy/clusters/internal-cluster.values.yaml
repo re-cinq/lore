@@ -290,7 +290,7 @@ lore-api:
 lore-mcp-gateway:
   image:
     repository: ghcr.io/re-cinq/lore-security-mcp
-    tag: "38a4c9c"
+    tag: "a978327"
 # ---- Web UI (lore-ui namespace)
 lore-ui:
   serviceAccount:
