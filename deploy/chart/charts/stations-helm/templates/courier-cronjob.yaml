@@ -97,16 +97,16 @@ spec:
                 capabilities:
                   drop: ["ALL"]
               env:
-                - name: LORE_INGEST_TOKEN
+                - name: LORE_STATION_TOKEN
                   valueFrom:
                     secretKeyRef:
-                      name: {{ $root.Values.ingestTokenSecret.name }}
-                      key: {{ $root.Values.ingestTokenSecret.key }}
+                      name: {{ $root.Values.stationTokenSecret.name }}
+                      key: {{ $root.Values.stationTokenSecret.key }}
               command:
                 - /bin/sh
                 - -ec
                 - |
-                  printf 'header = "Authorization: Bearer %s"\n' "$LORE_INGEST_TOKEN" > /tmp/curlrc
+                  printf 'header = "Authorization: Bearer %s"\n' "$LORE_STATION_TOKEN" > /tmp/curlrc
                   exec curl --config /tmp/curlrc \
                     --fail-with-body --silent --show-error \
                     --retry {{ if hasKey . "retries" }}{{ .retries }}{{ else }}3{{ end }} --retry-connrefused --max-time {{ default 30 .maxTimeSeconds }} \
