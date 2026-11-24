@@ -1,4 +1,4 @@
-# lore-ingest-version: 10
+# lore-ingest-version: 11
 # Canonical source: shared/src/ingest-workflow.ts (LORE_INGEST_WORKFLOW_CONTENT).
 # This file is reference-only; the agent installs the workflow from that constant.
 name: Lore Context Ingest
@@ -15,6 +15,10 @@ on:
       - 'specs/**'
       - 'teams/**'
       - '.specify/**'
+
+permissions:
+  contents: read
+  id-token: write
 
 jobs:
   ingest:
@@ -41,6 +45,7 @@ jobs:
       - name: Notify Lore to ingest
         if: steps.changes.outputs.files != '[]'
         env:
+          LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}
           LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}
           LORE_INGEST_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
           FILES: ${{ steps.changes.outputs.files }}
@@ -51,9 +56,24 @@ jobs:
             echo "::error::LORE_INGEST_URL repository variable or secret is not set - context was NOT ingested"
             exit 1
           fi
+          if [ "${LORE_CI_AUTH}" = "identity" ]; then
+            # GitHub vouches for this run: trade its request token for an
+            # identity token whose audience is this install's address.
+            OIDC_RESPONSE=$(curl -fsS --get \
+              -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+              --data-urlencode "audience=${LORE_INGEST_URL}" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}") || {
+              echo "::error::GitHub did not issue an identity token (is id-token: write granted?) - context was NOT ingested"
+              exit 1
+            }
+            LORE_INGEST_TOKEN=$(printf '%s' "${OIDC_RESPONSE}" | jq -r '.value // empty')
+            if [ -z "${LORE_INGEST_TOKEN}" ]; then
+              echo "::error::GitHub's identity token response held no token - context was NOT ingested"
+              exit 1
+            fi
           # Same class of misconfiguration: an unset token means every POST is
           # rejected with 401, which must never pass as a green run.
-          if [ -z "${LORE_INGEST_TOKEN}" ]; then
+          elif [ -z "${LORE_INGEST_TOKEN}" ]; then
             echo "::error::LORE_INGEST_TOKEN repository secret is not set - context was NOT ingested"
             exit 1
           fi
@@ -171,6 +191,7 @@ jobs:
       - name: Project specs and ADRs into the graph
         if: hashFiles('lore-code-trace') != ''
         env:
+          LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}
           LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}
           LORE_API_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
         run: |

@@ -68,8 +68,8 @@ describe("LORE_INGEST_WORKFLOW_CONTENT", () => {
     );
   });
 
-  it("is version 10 — the template a workflow_dispatch run can start a first ingestion from", () => {
-    expect(LORE_INGEST_WORKFLOW_VERSION).toBe(10);
+  it("is version 11 — the template whose ingest and graph steps authenticate with an identity token", () => {
+    expect(LORE_INGEST_WORKFLOW_VERSION).toBe(11);
   });
 
   it("triggers on workflow_dispatch beside the push to main", () => {
