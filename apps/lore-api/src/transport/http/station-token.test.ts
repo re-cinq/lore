@@ -33,4 +33,13 @@ describe("station token kind", () => {
       stationMayReach("GET", "/api/tokens"),
     ]).toEqual([true, true, false, false, false]);
   });
+
+  // eslint-disable-next-line re-lint/max-comment-lines
+  // lore:validates specs/machine-callers-own-credentials/spec.md#FR-346
+  it("does not reach GET /api/context, whose POST alone is on the list", () => {
+    expect([
+      stationMayReach("GET", "/api/context"),
+      stationMayReach("POST", "/api/context"),
+    ]).toEqual([false, true]);
+  });
 });
