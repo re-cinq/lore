@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import type { PlanBlockTypes } from "../plan-editor.js";
 import { planSketchDueHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const PLAN_ID = "3b3a67af";
 
@@ -14,6 +15,7 @@ const TOOLS: Tools = {
 
 const brief = {
   visitId: "visit-sketch-due",
+  ...runCoordinates,
   iteration: 1,
   needs: { plan_id: PLAN_ID },
 };

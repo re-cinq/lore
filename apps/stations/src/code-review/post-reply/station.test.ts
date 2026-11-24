@@ -6,6 +6,7 @@ import {
   stampedThreadReply,
   type ReplyPoster,
 } from "./post-reply.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 function toolsReading(replyOutput: string): Tools {
   return {
@@ -49,7 +50,12 @@ const prUrl = "https://github.com/re-cinq/lore/pull/412";
 const replyOutput = "```REVIEW_REPLY\nFixed.\n```";
 
 function briefOf(needs: Record<string, string>): Brief {
-  return { visitId: "v-9", iteration: 1, needs: { pr_url: prUrl, ...needs } };
+  return {
+    visitId: "v-9",
+    ...runCoordinates,
+    iteration: 1,
+    needs: { pr_url: prUrl, ...needs },
+  };
 }
 
 describe("postReplyHandle", () => {

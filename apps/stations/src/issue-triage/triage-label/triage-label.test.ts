@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import { triageLabelHandle } from "./index.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const TOOLS: Tools = {
   read: () => Promise.resolve(Buffer.from("")),
@@ -16,6 +17,7 @@ const VERDICT = "FR12 documents this as intended behaviour.";
 function brief(overrides: Record<string, string> = {}) {
   return {
     visitId: "visit-triage-label",
+    ...runCoordinates,
     iteration: 1,
     needs: {
       repo: REPO,

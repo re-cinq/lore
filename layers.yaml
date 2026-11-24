@@ -40,6 +40,7 @@ layers:
     # folder each. They claim their own work from the floor's queue, so nothing
     # in `events/` or `transport/` reaches them.
     code-review:
+      - test-helpers
       - domain
       - outbound
       - "@re-cinq/floor-client"
@@ -50,6 +51,7 @@ layers:
     # one folder each — the same claim-your-own-work shape as code-review. The
     # issue-filing logic lives beside its station, in `planning/file-issues`.
     planning:
+      - test-helpers
       - domain
       - outbound
       - "@re-cinq/floor-station"
@@ -66,6 +68,7 @@ layers:
     # around the step logic beside it, registered once per step. `work` is
     # reached for what the merge-check sweep already knows about a merged task.
     merge:
+      - test-helpers
       - outbound
       - work
       - "@re-cinq/floor-station"
@@ -74,30 +77,35 @@ layers:
     # The stations the external floor dispatches for the daily-digest line, one
     # folder each, sharing one composition root.
     digest:
+      - test-helpers
       - outbound
       - "@re-cinq/floor-station"
       - "@re-cinq/lore-shared"
     # The stations the external floor dispatches for the weekly-changelog line,
     # one folder each, sharing one composition root.
     changelog:
+      - test-helpers
       - outbound
       - "@re-cinq/floor-station"
       - "@re-cinq/lore-shared"
     # The stations the external floor dispatches for the release line, one
     # folder each, sharing one composition root.
     release:
+      - test-helpers
       - outbound
       - "@re-cinq/floor-station"
       - "@re-cinq/lore-shared"
     # The stations the external floor dispatches for the onboard line, one
     # folder each.
     onboard:
+      - test-helpers
       - outbound
       - "@re-cinq/floor-station"
       - "@re-cinq/lore-shared"
     # The stations the external floor dispatches for the implementation-loop
     # line, one folder each.
     implementation-loop:
+      - test-helpers
       - domain
       - outbound
       - "@re-cinq/floor-station"
@@ -106,6 +114,7 @@ layers:
     # folder each. `planning` is reached for the issue filing its file-issues
     # station shares with the feature-planning line's issues station.
     issue-triage:
+      - test-helpers
       - outbound
       - planning
       - "@re-cinq/floor-station"
@@ -121,6 +130,7 @@ layers:
     # folder each. `onboard` is reached for the request-review station, which
     # this line registers under its own name.
     spec-upkeep:
+      - test-helpers
       - domain
       - outbound
       - onboard
@@ -130,6 +140,7 @@ layers:
     # folder each. `planning` is reached for the issue filing and the coverage
     # count they share with the feature-planning line.
     spec-tickets:
+      - test-helpers
       - outbound
       - planning
       - "@re-cinq/floor-station"
@@ -158,6 +169,8 @@ layers:
       - "@re-cinq/lore-assembly-lines"
       - "@re-cinq/lore-shared"
     domain: []
+    # Fixtures the stations' tests share; a leaf only tests reach.
+    test-helpers: []
     outbound:
       - "@re-cinq/lore-assembly-lines"
       - "@re-cinq/lore-shared"

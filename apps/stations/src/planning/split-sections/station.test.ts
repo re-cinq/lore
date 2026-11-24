@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { visitBag } from "../visit-bag.fixtures.js";
 import type { RunVisit } from "../coverage-deps.js";
 import { splitSectionsHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const PLAN_URL = "https://lore.example/plans/p1";
 const CITABLE = {
@@ -57,7 +58,12 @@ const withBlocks = (
   visits: RunVisit[] = [],
 ) => sceneOf({ plan_blocks: CITABLE, ...files }, visits);
 
-const BRIEF = { visitId: "visit-split", iteration: 1, needs: {} };
+const BRIEF = {
+  visitId: "visit-split",
+  ...runCoordinates,
+  iteration: 1,
+  needs: {},
+};
 
 const entriesOf = (report: { produced?: Record<string, string> }): string[] =>
   JSON.parse(report.produced?.sections ?? "[]") as string[];

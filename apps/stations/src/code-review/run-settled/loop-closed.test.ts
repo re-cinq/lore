@@ -12,6 +12,7 @@ import {
   settlingLoopTickets,
   type FloorLoopRun,
 } from "./loop-closed.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const TOOLS: Tools = {
   read: () => Promise.resolve(Buffer.from("")),
@@ -265,6 +266,7 @@ describe("settlingLoopTickets", () => {
       handle(
         {
           visitId: "visit-1",
+          ...runCoordinates,
           iteration: 1,
           needs: { run_id: "run-1", line_id: lineId, outcome: "success" },
         },

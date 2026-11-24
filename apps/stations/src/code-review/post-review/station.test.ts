@@ -4,6 +4,7 @@ import type { CheckRunInput } from "@re-cinq/lore-shared/project/lib/github-port
 import type { CreateReviewInput } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { postReviewHandle, type ReviewProject } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const prUrl = "https://github.com/re-cinq/lore/pull/412";
 
@@ -23,6 +24,7 @@ const changesRequestedOutput = [
 
 const brief = (needs: Record<string, string> = {}): Brief => ({
   visitId: "visit-9",
+  ...runCoordinates,
   iteration: 1,
   needs: { pr_url: prUrl, ...needs },
 });

@@ -7,6 +7,7 @@ import { loadImplementationHandle } from "./load.js";
 import { verifyIssueImplementationHandle } from "./verify.js";
 import { closeIssueHandle } from "../close-issue/index.js";
 import type { ImplementationDeps } from "./deps.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 export const COMMIT = "a".repeat(40);
 export const SOURCE = {
@@ -171,6 +172,7 @@ export function scene(raw: object = assessment()) {
   };
   const brief = {
     visitId: "visit-1",
+    ...runCoordinates,
     iteration: 1,
     needs: { repo: issue.repo, issue_number: "42", verified_completion: "" },
   };

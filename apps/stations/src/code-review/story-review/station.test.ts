@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { Brief, Tools } from "@re-cinq/floor-station";
 import { reviewProgressHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const complete = (answer: object) => JSON.stringify(answer);
 const story = complete({
@@ -40,6 +41,7 @@ function station(
   });
   const brief: Brief = {
     visitId: "visit",
+    ...runCoordinates,
     iteration: 1,
     needs: {
       revision: "a".repeat(40),

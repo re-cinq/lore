@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import { encodeDigestRepos } from "@re-cinq/lore-shared/digest/codec.js";
 import { digestCollectHandle, type DigestCollectDeps } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const REPOS = encodeDigestRepos([
   {
@@ -58,6 +59,7 @@ function scene(over: Partial<DigestCollectDeps> = {}) {
 
 const brief = (needs: Record<string, string>) => ({
   visitId: "0b0e6b1e-0000-4000-8000-000000000001",
+  ...runCoordinates,
   iteration: 1,
   needs,
 });

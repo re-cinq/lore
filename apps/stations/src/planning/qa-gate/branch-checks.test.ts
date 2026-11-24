@@ -3,6 +3,7 @@ import type { Handle } from "@re-cinq/floor-station";
 import { visitBag } from "../visit-bag.fixtures.js";
 import { qaGateHandle } from "./station.js";
 import type { CoverageDeps, RunVisit } from "../coverage-deps.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const PLAN_URL = "https://lore.example/repos/re-cinq/lore/plans/p1";
 const SPEC_PATH = "specs/checkout/spec.md";
@@ -109,7 +110,7 @@ function scene(
 }
 
 function brief(needs: Record<string, string> = NEEDS) {
-  return { visitId: "visit-coverage", iteration: 1, needs };
+  return { visitId: "visit-coverage", ...runCoordinates, iteration: 1, needs };
 }
 
 describe("qaGateHandle on the spec branch", () => {

@@ -5,6 +5,7 @@ import {
   NOT_A_WEEK,
   type ChangelogCollectDeps,
 } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const PR_7 = {
   repo: "re-cinq/lore",
@@ -45,6 +46,7 @@ function scene(over: Partial<ChangelogCollectDeps> = {}) {
 
 const brief = (needs: Record<string, string>) => ({
   visitId: "0b0e6b1e-0000-4000-8000-000000000002",
+  ...runCoordinates,
   iteration: 1,
   needs,
 });

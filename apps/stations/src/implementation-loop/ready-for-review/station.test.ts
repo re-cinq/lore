@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import type { PullDescription } from "@re-cinq/lore-shared/backlog/pr-description.js";
 import { readyForReviewHandle, type ReadyForReviewDeps } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const BRANCH = "lore/implementation-loop/issue-7";
 
@@ -62,6 +63,7 @@ function scene(
   };
   const brief = {
     visitId: "visit-ready",
+    ...runCoordinates,
     iteration: 1,
     needs: {
       target: `https://github.com/re-cinq/otto@${BRANCH}`,

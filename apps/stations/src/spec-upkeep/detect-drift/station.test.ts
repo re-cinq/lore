@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import type { DriftedSpec } from "@re-cinq/lore-shared/spec-upkeep/findings.js";
 import { detectDriftHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const BRIEF = {
   visitId: "visit-drift",
+  ...runCoordinates,
   iteration: 1,
   needs: {
     target: "https://github.com/acme/widgets@lore/spec-upkeep/2026-10-05",

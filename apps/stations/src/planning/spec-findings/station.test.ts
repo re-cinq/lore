@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import type { PlanEdit } from "../plan-findings-ops.js";
 import { specFindingsHandle, type SpecFindingsDeps } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const PLAN_ID = "3b3a67af-1111-4a35-9d1f-8f6f0a2f4e21";
 
@@ -43,6 +44,7 @@ function toolsReading(content: string): Tools {
 
 const brief = {
   visitId: "visit-spec-findings",
+  ...runCoordinates,
   iteration: 1,
   needs: { plan_id: PLAN_ID, qa_verdict: "blob://verdict" },
 };

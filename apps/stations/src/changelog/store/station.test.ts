@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import { InMemoryChangelogWeeks } from "@re-cinq/lore-shared/project/changelog-weeks/changelog-weeks-memory.js";
 import { changelogStoreHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const WEEK = {
   repo: "re-cinq/lore",
@@ -28,6 +29,7 @@ function scene(files: Record<string, string>) {
   };
   const brief = {
     visitId: "0b0e6b1e-0000-4000-8000-000000000003",
+    ...runCoordinates,
     iteration: 1,
     needs: Object.fromEntries(Object.keys(files).map((name) => [name, name])),
   };

@@ -5,6 +5,7 @@ import type {
   PullRef,
 } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { openLoopPrHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const TOOLS: Tools = {
   read: () => Promise.resolve(Buffer.from("")),
@@ -19,6 +20,7 @@ const PR_URL = "https://github.com/re-cinq/app/pull/42";
 function brief(needs: Record<string, string> = {}) {
   return {
     visitId: "visit-open-pr",
+    ...runCoordinates,
     iteration: 1,
     needs: {
       target: `https://github.com/re-cinq/app@${BRANCH}`,

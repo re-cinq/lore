@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Report, Tools } from "@re-cinq/floor-station";
 import type { RunView } from "@re-cinq/floor-client";
 import { settlingTasks, type TaskSettlement } from "./settle-task.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const TOOLS: Tools = {
   read: () => Promise.resolve(Buffer.from("")),
@@ -45,6 +46,7 @@ function scene(run: RunView | null) {
     handle(
       {
         visitId: "visit-1",
+        ...runCoordinates,
         iteration: 1,
         needs: { run_id: "run-1", line_id: lineId, outcome },
       },

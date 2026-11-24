@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { openOnboardPrHandle, type OpenOnboardPrDeps } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const TOOLS: Tools = {
   read: () => Promise.resolve(Buffer.from("")),
@@ -15,6 +16,7 @@ const PR_URL = "https://github.com/re-cinq/app/pull/42";
 function brief(attention = "") {
   return {
     visitId: "visit-open-pr",
+    ...runCoordinates,
     iteration: 1,
     needs: {
       target: "https://github.com/re-cinq/app@lore/onboard/app-1234abcd",

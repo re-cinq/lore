@@ -6,6 +6,7 @@ import {
   mergeStationName,
   mergeStepHandle,
 } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const TOOLS: Tools = {
   read: () => Promise.resolve(Buffer.from("")),
@@ -48,6 +49,7 @@ function scene(over: Partial<MergeStepDeps> = {}) {
 
 const brief = (taskId = "t-1") => ({
   visitId: "visit-1",
+  ...runCoordinates,
   iteration: 1,
   needs: { task_id: taskId },
 });

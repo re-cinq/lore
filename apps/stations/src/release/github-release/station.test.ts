@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import { InMemoryGitHubReleases } from "@re-cinq/lore-shared/project/lib/github-release-memory.js";
 import { releaseGithubReleaseHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const SOURCE = "re-cinq/lore-security";
 const MIRROR = "re-cinq/lore";
@@ -22,6 +23,7 @@ function scene(notes = `${SUMMARY}\n`) {
 
 const brief = (needs: Record<string, string> = {}) => ({
   visitId: "0b0e6b1e-0000-4000-8000-000000000011",
+  ...runCoordinates,
   iteration: 1,
   needs: {
     release_repo: SOURCE,

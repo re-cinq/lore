@@ -4,6 +4,7 @@ import { InMemoryChangelogReleases } from "@re-cinq/lore-shared/project/changelo
 import { InMemorySlackPoster } from "@re-cinq/lore-shared/project/notify/slack-poster-memory.js";
 import { InMemorySettings } from "@re-cinq/lore-shared/project/settings/settings-memory.js";
 import { releaseAnnounceHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const SOURCE = "re-cinq/lore-security";
 const URL = "https://github.com/re-cinq/lore/releases/tag/v1.3.0";
@@ -48,6 +49,7 @@ async function scene(options: { channel?: string; refuse?: string } = {}) {
 
 const brief = (needs: Record<string, string> = {}) => ({
   visitId: "0b0e6b1e-0000-4000-8000-000000000013",
+  ...runCoordinates,
   iteration: 1,
   needs: {
     release_repo: SOURCE,

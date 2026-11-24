@@ -2,6 +2,7 @@ import type { Tools } from "@re-cinq/floor-station";
 import { valueItem } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { describe, expect, it, vi } from "vitest";
 import { loadTicketsHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const SPEC_PATH = "specs/widget/spec.md";
 const TEST_PATH = "src/widget.test.ts";
@@ -57,6 +58,7 @@ function scene(files = FILES) {
     handle(
       {
         visitId: "load-1",
+        ...runCoordinates,
         iteration: 1,
         needs: {
           target: "https://github.com/acme/widget@main",

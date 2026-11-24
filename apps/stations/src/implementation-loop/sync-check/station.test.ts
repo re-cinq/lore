@@ -5,6 +5,7 @@ import type {
   Mergeability,
 } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { syncCheckHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const TOOLS: Tools = {
   read: () => Promise.resolve(Buffer.from("")),
@@ -18,6 +19,7 @@ const BRANCH = "lore/implementation-loop/issue-77";
 function brief() {
   return {
     visitId: "visit-sync-check",
+    ...runCoordinates,
     iteration: 1,
     needs: { target: `https://github.com/re-cinq/app@${BRANCH}` },
   };

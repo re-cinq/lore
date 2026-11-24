@@ -11,6 +11,7 @@ import {
 import { InMemoryMirrorPush } from "@re-cinq/lore-shared/project/workspace/mirror-push-memory.js";
 import type { MirrorPushPort } from "@re-cinq/lore-shared/project/workspace/mirror-push-port.js";
 import { releasePublishHandle } from "./station.js";
+import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const SOURCE = "re-cinq/lore-security";
 const MIRROR = "re-cinq/lore";
@@ -63,6 +64,7 @@ function scene(options: { mirror?: string; push?: MirrorPushPort } = {}) {
 
 const brief = (needs: Record<string, string> = {}) => ({
   visitId: "0b0e6b1e-0000-4000-8000-000000000010",
+  ...runCoordinates,
   iteration: 1,
   needs: {
     release_repo: SOURCE,
