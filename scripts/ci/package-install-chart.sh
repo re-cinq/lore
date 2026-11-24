@@ -151,11 +151,16 @@ rendered_lacks "$(render --set-string lore-platform.platform.clusterIssuer=)" "n
   '.kind == "NetworkPolicy" and .metadata.name == "allow-acme-http01-solver"'
 rendered_has "$(render --set secrets.githubApp.appId=1234567 --set secrets.githubApp.installationId=87654321)" "an unquoted GitHub App id is written as plain digits" \
   '.kind == "Secret" and .metadata.name == "github-app-credentials" and .metadata.namespace == "lore-api" and .stringData["app-id"] == "1234567" and .stringData["installation-id"] == "87654321"'
-signin="$(render --set secrets.githubApp.clientId=Iv23appclient --set secrets.githubApp.clientSecret=app-client-secret)"
+signin="$(render --set secrets.githubApp.clientId=Iv23appclient --set secrets.githubApp.clientSecret=app-client-secret \
+  --set secrets.githubOAuth.clientId=oauth-client-id --set secrets.githubOAuth.clientSecret=oauth-client-secret)"
 rendered_has "$signin" "the GitHub App's own client id and secret are keys client-id and client-secret of lore-api's github-app-credentials (FR-379, FR-380)" \
   '.kind == "Secret" and .metadata.name == "github-app-credentials" and .metadata.namespace == "lore-api" and .stringData["client-id"] == "Iv23appclient" and .stringData["client-secret"] == "app-client-secret"'
 rendered_has "$signin" "lore-api reads the App's client from github-app-credentials" \
   '.kind == "Deployment" and .metadata.name == "lore-api" and ([.spec.template.spec.containers[0].env[] | select(.name == "GITHUB_APP_CLIENT_ID" or .name == "GITHUB_APP_CLIENT_SECRET") | .valueFrom.secretKeyRef.name] == ["github-app-credentials", "github-app-credentials"])'
+rendered_has "$signin" "the Step 3 upgrade release keeps the OAuth App's client id and secret in lore-github-oauth from secrets.githubOAuth (FR-147)" \
+  '.kind == "Secret" and .metadata.name == "lore-github-oauth" and .metadata.namespace == "lore-api" and .stringData["client-id"] == "oauth-client-id" and .stringData["client-secret"] == "oauth-client-secret"'
+rendered_has "$signin" "lore-api sets GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET from lore-github-oauth next to the Step 3 App settings (FR-147)" \
+  '.kind == "Deployment" and .metadata.name == "lore-api" and ([.spec.template.spec.containers[0].env[] | select(.name == "GITHUB_APP_CLIENT_ID" or .name == "GITHUB_APP_CLIENT_SECRET") | .valueFrom.secretKeyRef.name] == ["github-app-credentials", "github-app-credentials"]) and ([.spec.template.spec.containers[0].env[] | select(.name == "GITHUB_OAUTH_CLIENT_ID" or .name == "GITHUB_OAUTH_CLIENT_SECRET") | .valueFrom.secretKeyRef.name] == ["lore-github-oauth", "lore-github-oauth"])'
 rendered_lacks "$signin" "only lore-api's copy of the App credentials carries the App's client" \
   '.kind == "Secret" and (.metadata.name == "github-app-credentials" or .metadata.name == "lore-stations-github-app") and .metadata.namespace != "lore-api" and (.stringData | has("client-id"))'
 rendered_has "$rendered" "the user token encryption key is generated as 64 hexadecimal characters, alone in lore-user-token-key (FR-025)" \
