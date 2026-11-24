@@ -173,11 +173,6 @@ export async function resolvePrincipal(
     return { scopes: ["write"], user: null, tokenHash: null, ciIdentity };
   }
 
-  // Every token the API mints starts with `lore_`: any other bearer is no stored token, and costs no lookup.
-  if (!bearerToken.startsWith("lore_")) {
-    return null;
-  }
-
   return lookupPrincipal(pool, hashOf(bearerToken));
 }
 
