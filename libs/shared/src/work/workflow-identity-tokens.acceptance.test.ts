@@ -397,7 +397,7 @@ describe("Workflow identity tokens (T008)", () => {
     );
     const harness = await startLoreHarness({
       tokens: [],
-      oidcAnswers: [{ status: 200, body: { notValue: "x" } }],
+      oidcAnswers: [{ status: 200, body: { detail: "x" } }],
     });
 
     try {
@@ -690,26 +690,22 @@ function resolveHarnessAnswer(
   parsedUrl: URL,
   authHeader: string | undefined,
 ): RouteAnswer {
-  if (parsedUrl.pathname === "/oidc") {
-    state.exchanges.push({
-      kind: "oidc",
-      authHeader,
-      audience: parsedUrl.searchParams.get("audience"),
-    });
-
-    const scripted = state.oidcAnswers.shift();
-
-    if (scripted) {
-      return scripted;
-    }
-
-    return {
-      status: 200,
-      body: { value: state.tokens.shift() ?? TOKEN_ONE },
-    };
+  if (parsedUrl.pathname !== "/oidc") {
+    return resolveLoreRouteAnswer(state, parsedUrl.pathname, authHeader);
   }
 
-  return resolveLoreRouteAnswer(state, parsedUrl.pathname, authHeader);
+  state.exchanges.push({
+    kind: "oidc",
+    authHeader,
+    audience: parsedUrl.searchParams.get("audience"),
+  });
+
+  return (
+    state.oidcAnswers.shift() ?? {
+      status: 200,
+      body: { value: state.tokens.shift() ?? TOKEN_ONE },
+    }
+  );
 }
 
 function resolveLoreRouteAnswer(
