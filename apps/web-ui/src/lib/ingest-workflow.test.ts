@@ -11,8 +11,8 @@ describe("constants", () => {
     expect(LORE_INGEST_WORKFLOW_PATH).toBe(".github/workflows/lore-ingest.yml");
   });
 
-  it("pins the canonical version to 10", () => {
-    expect(LORE_INGEST_WORKFLOW_VERSION).toBe(10);
+  it("pins the canonical version to 11", () => {
+    expect(LORE_INGEST_WORKFLOW_VERSION).toBe(11);
   });
 });
 

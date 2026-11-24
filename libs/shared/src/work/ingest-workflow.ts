@@ -2,10 +2,10 @@
 
 export const LORE_INGEST_WORKFLOW_PATH = ".github/workflows/lore-ingest.yml";
 
-export const LORE_INGEST_WORKFLOW_VERSION = 10;
+export const LORE_INGEST_WORKFLOW_VERSION = 11;
 
-// v4 (#1545): fail loudly on misconfiguration/4xx, warn only on transient 5xx; v5: `--no-renames`, because rename detection lists only a moved file's destination, so its old path was never posted, never deleted, and (since #1880) never swept — as a delete + add it takes /api/ingest's existing 404→delete branch. The v5 URL binding also reads secrets.LORE_INGEST_URL ahead of the vars, so a repo can keep the endpoint hostname out of its public run logs (the runner masks secrets, not variables) without deviating from this template; the binding is additive (an unset secret falls through to the vars), so v5 installs need no re-projection and the marker stays 5. v6 (#2327): the graph job posts changed specs and ADRs as a delta through `lore-code-trace docs --post` instead of asking `ingest-graph` for a pod that clones the repo. v7: treats lore-code-trace exit 75 as a transient projection failure. v8: the graph job runs one at a time, because uploads stacked beside each other could never finish a large delta. v9: the fetch of lore-code-trace retries any error, 7 attempts 30 seconds apart, because one dropped connection from a runner skipped the projection while the run stayed green. v10: a `workflow_dispatch` trigger lets onboarding start a repo's first ingestion; a dispatch run posts every tracked file under the push paths (`git ls-files`) instead of the last commit's diff, and the graph job already sends everything when Lore has ingested no commit yet.
-export const LORE_INGEST_WORKFLOW_CONTENT = `# lore-ingest-version: 10
+// v4 (#1545): fail loudly on misconfiguration/4xx, warn only on transient 5xx; v5: `--no-renames`, because rename detection lists only a moved file's destination, so its old path was never posted, never deleted, and (since #1880) never swept — as a delete + add it takes /api/ingest's existing 404→delete branch. The v5 URL binding also reads secrets.LORE_INGEST_URL ahead of the vars, so a repo can keep the endpoint hostname out of its public run logs (the runner masks secrets, not variables) without deviating from this template; the binding is additive (an unset secret falls through to the vars), so v5 installs need no re-projection and the marker stays 5. v6 (#2327): the graph job posts changed specs and ADRs as a delta through `lore-code-trace docs --post` instead of asking `ingest-graph` for a pod that clones the repo. v7: treats lore-code-trace exit 75 as a transient projection failure. v8: the graph job runs one at a time, because uploads stacked beside each other could never finish a large delta. v9: the fetch of lore-code-trace retries any error, 7 attempts 30 seconds apart, because one dropped connection from a runner skipped the projection while the run stayed green. v10: a `workflow_dispatch` trigger lets onboarding start a repo's first ingestion; a dispatch run posts every tracked file under the push paths (`git ls-files`) instead of the last commit's diff, and the graph job already sends everything when Lore has ingested no commit yet. v11 (FR-316, FR-450): the workflow grants `id-token: write`, passes `vars.LORE_CI_AUTH` to the steps that call Lore, and the ingest step trades GitHub's identity token (audience: the install address) for its bearer when that variable is `identity`, so it needs no `LORE_INGEST_TOKEN` then.
+export const LORE_INGEST_WORKFLOW_CONTENT = `# lore-ingest-version: 11
 name: Lore Context Ingest
 
 on:
@@ -20,6 +20,10 @@ on:
       - 'specs/**'
       - 'teams/**'
       - '.specify/**'
+
+permissions:
+  contents: read
+  id-token: write
 
 jobs:
   ingest:
@@ -46,6 +50,7 @@ jobs:
       - name: Notify Lore to ingest
         if: steps.changes.outputs.files != '[]'
         env:
+          LORE_CI_AUTH: \${{ vars.LORE_CI_AUTH }}
           LORE_INGEST_TOKEN: \${{ secrets.LORE_INGEST_TOKEN }}
           LORE_INGEST_URL: \${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
           FILES: \${{ steps.changes.outputs.files }}
@@ -56,9 +61,24 @@ jobs:
             echo "::error::LORE_INGEST_URL repository variable or secret is not set - context was NOT ingested"
             exit 1
           fi
+          if [ "\${LORE_CI_AUTH}" = "identity" ]; then
+            # GitHub vouches for this run: trade its request token for an
+            # identity token whose audience is this install's address.
+            OIDC_RESPONSE=$(curl -fsS --get \\
+              -H "Authorization: Bearer \${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \\
+              --data-urlencode "audience=\${LORE_INGEST_URL}" \\
+              "\${ACTIONS_ID_TOKEN_REQUEST_URL}") || {
+              echo "::error::GitHub did not issue an identity token (is id-token: write granted?) - context was NOT ingested"
+              exit 1
+            }
+            LORE_INGEST_TOKEN=$(printf '%s' "\${OIDC_RESPONSE}" | jq -r '.value // empty')
+            if [ -z "\${LORE_INGEST_TOKEN}" ]; then
+              echo "::error::GitHub's identity token response held no token - context was NOT ingested"
+              exit 1
+            fi
           # Same class of misconfiguration: an unset token means every POST is
           # rejected with 401, which must never pass as a green run.
-          if [ -z "\${LORE_INGEST_TOKEN}" ]; then
+          elif [ -z "\${LORE_INGEST_TOKEN}" ]; then
             echo "::error::LORE_INGEST_TOKEN repository secret is not set - context was NOT ingested"
             exit 1
           fi
@@ -136,6 +156,7 @@ jobs:
 
       - name: Fetch lore-code-trace
         env:
+          LORE_CI_AUTH: \${{ vars.LORE_CI_AUTH }}
           LORE_INGEST_TOKEN: \${{ secrets.LORE_INGEST_TOKEN }}
           LORE_INGEST_URL: \${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
         run: |
@@ -146,8 +167,9 @@ jobs:
             exit 1
           fi
           # Same class of misconfiguration: an unset token means every POST is
-          # rejected with 401, which must never pass as a green run.
-          if [ -z "\${LORE_INGEST_TOKEN}" ]; then
+          # rejected with 401, which must never pass as a green run. A
+          # repository on identity tokens holds no such secret.
+          if [ "\${LORE_CI_AUTH}" != "identity" ] && [ -z "\${LORE_INGEST_TOKEN}" ]; then
             echo "::error::LORE_INGEST_TOKEN repository secret is not set - specs and ADRs were NOT projected"
             exit 1
           fi
@@ -176,6 +198,7 @@ jobs:
       - name: Project specs and ADRs into the graph
         if: hashFiles('lore-code-trace') != ''
         env:
+          LORE_CI_AUTH: \${{ vars.LORE_CI_AUTH }}
           LORE_INGEST_TOKEN: \${{ secrets.LORE_INGEST_TOKEN }}
           LORE_API_URL: \${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
         run: |

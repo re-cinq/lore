@@ -27,7 +27,6 @@ describe("LORE_INGEST_WORKFLOW_CONTENT", () => {
     const names = envLines.map((line) => line.trim().split(":")[0]);
 
     expect(names.filter((n) => /ID_TOKEN|OIDC|IDENTITY/.test(n))).toEqual([]);
-    expect(LORE_INGEST_WORKFLOW_CONTENT).not.toMatch(/ACTIONS_ID_TOKEN/);
   });
 
   it("targets the workflows path", () => {
@@ -68,8 +67,8 @@ describe("LORE_INGEST_WORKFLOW_CONTENT", () => {
     );
   });
 
-  it("is version 10 — the template a workflow_dispatch run can start a first ingestion from", () => {
-    expect(LORE_INGEST_WORKFLOW_VERSION).toBe(10);
+  it("is version 11 — the template whose ingest and graph steps authenticate with an identity token", () => {
+    expect(LORE_INGEST_WORKFLOW_VERSION).toBe(11);
   });
 
   it("triggers on workflow_dispatch beside the push to main", () => {
@@ -341,6 +340,20 @@ describe("the graph job's fetch step", () => {
 
     expect(result.status).toBe(1);
     expect(result.stdout).toContain("::error::LORE_INGEST_TOKEN");
+  });
+
+  it("goes on to fetch with LORE_INGEST_TOKEN empty when LORE_CI_AUTH is identity", () => {
+    const { result } = runScript(script, {
+      LORE_INGEST_TOKEN: "",
+      LORE_CI_AUTH: "identity",
+      CURL_STUB_EXIT: "22",
+    });
+
+    expect({
+      status: result.status,
+      refusedForToken: result.stdout.includes("::error::LORE_INGEST_TOKEN"),
+      reachedFetch: result.stdout.includes("could not be fetched from Lore"),
+    }).toEqual({ status: 0, refusedForToken: false, reachedFetch: true });
   });
 
   it("exits 0 with ::warning and leaves no binary behind when Lore cannot be reached", () => {

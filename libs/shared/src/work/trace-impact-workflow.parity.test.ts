@@ -55,6 +55,8 @@ describe("lore-trace-impact.yml parity", () => {
 
   it("distinguishes an auth failure from an unavailable graph", () => {
     expect(TRACE_IMPACT_WORKFLOW_CONTENT).toContain("%{http_code}");
-    expect(TRACE_IMPACT_WORKFLOW_CONTENT).toContain("lacks the write scope");
+    expect(TRACE_IMPACT_WORKFLOW_CONTENT).toContain(
+      "identity token was not accepted",
+    );
   });
 });
