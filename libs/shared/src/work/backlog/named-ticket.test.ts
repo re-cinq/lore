@@ -36,6 +36,7 @@ function scene(overrides: Partial<LoopTickDeps> = {}) {
     branchMerged: async () => undefined,
     openPrForBranch: async () => null,
     openBlockers: async () => [],
+    getIssue: async () => null,
     ...overrides,
   };
 
@@ -112,6 +113,38 @@ describe("startNamedTicket", () => {
       expect({ refusal, started }).toEqual({ refusal: guard, started: [] });
     },
   );
+});
+
+describe("startNamedTicket for a ticket whose text depends on #4", () => {
+  const dependent = issue(9, { body: "Depends on #4" });
+
+  it("refuses ticket 9 with open_blocker and starts no run while #4 is open", async () => {
+    const { deps, started } = scene({
+      listIssues: async () => [dependent],
+      getIssue: async () => issue(4),
+    });
+
+    const refusal = await startNamedTicket("acme/widgets", 9, deps);
+
+    expect({ refusal, started }).toEqual({
+      refusal: "open_blocker",
+      started: [],
+    });
+  });
+
+  it("starts ticket 9 once #4 is closed", async () => {
+    const { deps, started } = scene({
+      listIssues: async () => [dependent],
+      getIssue: async () => issue(4, { state: "closed" }),
+    });
+
+    const refusal = await startNamedTicket("acme/widgets", 9, deps);
+
+    expect({
+      refusal,
+      startedIssues: started.map((t) => t.issue.number),
+    }).toEqual({ refusal: null, startedIssues: [9] });
+  });
 });
 
 describe("guardNamedTicket", () => {

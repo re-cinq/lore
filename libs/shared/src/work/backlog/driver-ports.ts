@@ -61,6 +61,7 @@ type RepoPorts = Pick<
   | "branchExists"
   | "branchMerged"
   | "openBlockers"
+  | "getIssue"
   | "openPrForBranch"
   | "openTicketPrIssues"
 >;
@@ -76,6 +77,8 @@ function repoPortsOf(projectOf: ProjectOf): RepoPorts {
       (await projectOf(repo)).repo.branchMerged(branch),
     openBlockers: async (repo, issueNumber) =>
       (await projectOf(repo)).issues.openBlockers(issueNumber),
+    getIssue: async (repo, issueNumber) =>
+      (await projectOf(repo)).issues.get(issueNumber),
     openPrForBranch: async (repo, branch) =>
       openPrOnBranch(await projectOf(repo), branch),
     openTicketPrIssues: async (repo) =>

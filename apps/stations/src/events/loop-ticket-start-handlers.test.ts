@@ -38,6 +38,7 @@ function scene(overrides: Partial<LoopTickDeps> = {}) {
     branchMerged: async () => undefined,
     openPrForBranch: async () => null,
     openBlockers: async () => [],
+    getIssue: async () => null,
     ...overrides,
   };
   const handlers = loopTicketStartHandlers({ tick });

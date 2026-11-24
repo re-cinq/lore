@@ -49,6 +49,7 @@ function deps(overrides: Partial<LoopTickDeps> = {}) {
     branchMerged: async () => undefined,
     openPrForBranch: async () => null,
     openBlockers: async () => [],
+    getIssue: async () => null,
   };
 
   return { deps: { ...base, ...overrides }, minted, columns, started };
@@ -893,5 +894,126 @@ describe("implementation_loop.max_open_prs caps the open ticket pull requests", 
     expect(lines).toEqual([
       "[implementation-loop] acme/widgets: starts nothing — 1 ticket pull request(s) or run(s) without one are open, max_open_prs is 1",
     ]);
+  });
+});
+
+describe("a ticket whose text says it depends on another issue", () => {
+  const dependent = {
+    ...issue(9, ["priority:high"]),
+    body: "Depends on #7",
+  };
+  const readFrom =
+    (issues: IssueRef[]): LoopTickDeps["getIssue"] =>
+    async (_repo, number) =>
+      issues.find((candidate) => candidate.number === number) ?? null;
+  const closed = (number: number): IssueRef => ({
+    ...issue(number, ["priority:high"]),
+    state: "closed",
+  });
+  const mintedIssues = (d: ReturnType<typeof deps>) =>
+    d.minted.map(
+      (task) =>
+        (task.contextBundle as { github_issue_number: number })
+          .github_issue_number,
+    );
+
+  it("starts #7 in the free slot when #9 depends on open #7 that has a priority label", async () => {
+    const d = deps({
+      listIssues: async () => [dependent],
+      getIssue: readFrom([issue(7, ["priority:low"])]),
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(mintedIssues(d)).toEqual([7]);
+  });
+
+  it("starts nothing and says #7 is outside the backlog when #7 has no priority label", async () => {
+    const d = deps({
+      listIssues: async () => [dependent],
+      getIssue: readFrom([issue(7, [])]),
+    });
+
+    const lines = await loggedLines(() =>
+      createImplementationLoopTickHandler(d.deps)({}),
+    );
+
+    expect(mintedIssues(d)).toEqual([]);
+    expect(lines).toContain(
+      "[implementation-loop] acme/widgets: skipped #9 — waits on #7 (outside the backlog: no priority label)",
+    );
+  });
+
+  it("starts #9 when #7 is closed", async () => {
+    const d = deps({
+      listIssues: async () => [dependent],
+      getIssue: readFrom([closed(7)]),
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(mintedIssues(d)).toEqual([9]);
+  });
+
+  it("starts nothing for #9 when reading #7 fails", async () => {
+    const d = deps({
+      listIssues: async () => [dependent],
+      getIssue: async () => {
+        throw new Error("GitHub is down");
+      },
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(mintedIssues(d)).toEqual([]);
+  });
+
+  it("starts neither #7 nor #9 when each depends on the other", async () => {
+    const cyclic = { ...issue(7, ["priority:high"]), body: "Depends on #9" };
+    const d = deps({
+      listIssues: async () => [dependent, cyclic],
+      getIssue: readFrom([dependent, cyclic]),
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(mintedIssues(d)).toEqual([]);
+  });
+
+  it("starts #5, the bottom of the chain, when #9 depends on #7 and #7 depends on #5", async () => {
+    const middle = { ...issue(7, ["priority:high"]), body: "Needs #5" };
+    const d = deps({
+      listIssues: async () => [dependent, middle],
+      getIssue: readFrom([middle, issue(5, ["priority:low"])]),
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(mintedIssues(d)).toEqual([5]);
+  });
+
+  it("starts #7 once when #7 is in the backlog behind #9", async () => {
+    const seven = issue(7, ["priority:low"]);
+    const d = deps({
+      listIssues: async () => [dependent, seven],
+      getIssue: readFrom([seven]),
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(mintedIssues(d)).toEqual([7]);
+  });
+
+  it("starts the linked blocker #4 in place of #9 when it has a priority label", async () => {
+    const linked = { ...issue(9, ["priority:high"]), blockedByCount: 1 };
+    const d = deps({
+      listIssues: async () => [linked],
+      openBlockers: async () => [4],
+      getIssue: readFrom([issue(4, ["priority:medium"])]),
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(mintedIssues(d)).toEqual([4]);
   });
 });
