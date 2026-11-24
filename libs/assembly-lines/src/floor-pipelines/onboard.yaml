@@ -16,6 +16,7 @@ line:
   id: onboard
   entry: enrol
   exit: done
+  # A start carries `credential`, the person's token, only when a person started the onboarding (FR-296). It is no arg: floor refuses a start that lacks a declared arg, and the enrol station takes it as an optional need.
   args:
     repo:
       kind: git
@@ -23,9 +24,6 @@ line:
       kind: value
       subject: true
     ticket:
-      kind: file
-    # The person's token, when a person started the onboarding (FR-296).
-    credential:
       kind: file
   nodes:
     - id: enrol
