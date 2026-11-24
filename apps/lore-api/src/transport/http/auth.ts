@@ -368,11 +368,14 @@ export async function validateClientToken(
   bearerToken: string,
   requiredScope: TokenScope,
 ): Promise<boolean> {
-  const scopes = await resolveTokenScopes(pool, bearerToken);
+  const principal = await resolvePrincipal(pool, bearerToken);
 
-  if (!scopes) {
+  // The stations token reaches only the routes of its list, and no probe is on it.
+  if (!principal || principal.stations) {
     return false;
   }
+
+  const scopes = principal.scopes;
 
   return scopes.includes("admin") || scopes.includes(requiredScope);
 }
