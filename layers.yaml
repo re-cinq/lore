@@ -367,6 +367,8 @@ layers:
       - "@re-cinq/lore-shared"
       - "@re-cinq/planning-document"
       - "@re-cinq/planning-editor"
+      # The run graph is UI, like the editor: only the run page that mounts it may.
+      - "@re-cinq/floor-graph"
 
 # A package that imports through a tsconfig path alias needs it declared, or the
 # rule sees a bare specifier and skips it — 639 of web-ui's imports look like
