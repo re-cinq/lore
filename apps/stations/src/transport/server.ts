@@ -30,7 +30,7 @@ export function buildServer(opts: { port?: number } = {}): Hapi.Server {
         withMirrorDropStations(serviceStations(stationHost()), (repo) =>
           settings().mirrorOwner(repo),
         ),
-      bearerToken: process.env.LORE_INGEST_TOKEN,
+      bearerToken: process.env.LORE_STATION_TOKEN,
     }),
     dbHealthRoute(),
   ]);

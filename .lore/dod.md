@@ -20,7 +20,7 @@
 
 ## Facets
 
-- [ ] Read `LORE_STATION_TOKEN` in `apps/stations/src/transport/server.ts` instead of `LORE_INGEST_TOKEN` for `stationsRoute` bearer verification
+- [x] Read `LORE_STATION_TOKEN` in `apps/stations/src/transport/server.ts` instead of `LORE_INGEST_TOKEN` for `stationsRoute` bearer verification
 - [ ] Update `deploy/chart/charts/stations-helm/templates/courier-cronjob.yaml` to mount `LORE_STATION_TOKEN` from `stationTokenSecret` and pass `$LORE_STATION_TOKEN` in the bearer header instead of `LORE_INGEST_TOKEN`
 - [ ] Give `stationTokenSecret` its own Secret in `deploy/chart/charts/stations-helm/values.yaml` (and `deploy/install/values.yaml` / `deploy/install/templates/secrets.yaml` if needed for the rendered install) so no other workload in the install (`lore-api`, `lore-mcp-gateway`, etc.) reads that Secret
 - [ ] Run `apps/stations/src/transport/server.acceptance.test.ts` and `bash scripts/check-lore-platform-render.sh` (plus `scripts/check-charts.sh` and `scripts/ci/package-install-chart.sh` if `install/` values or secrets change) to confirm green
