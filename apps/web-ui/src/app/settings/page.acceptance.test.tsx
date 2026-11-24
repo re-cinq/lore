@@ -30,6 +30,7 @@ let currentAppHealth: AppHealthPayload = {
   missing_permissions: [],
   webhook_url_set: null,
 };
+let appHealthStatus = 200;
 let apiServer: ReturnType<typeof createServer>;
 let apiBaseUrl: string;
 
@@ -50,6 +51,7 @@ afterAll(() => {
 
 beforeEach(() => {
   process.env = { ...ORIGINAL_ENV, LORE_API_URL: apiBaseUrl };
+  appHealthStatus = 200;
   installMatchMedia();
 });
 
@@ -134,6 +136,25 @@ describe("Settings page displays missing GitHub App permissions and webhook conf
   });
 });
 
+describe("Settings page when lore-api cannot answer the App health read (FR-146)", () => {
+  it("renders the GitHub section with no missing-setting warnings when lore-api answers the health read with an error", async () => {
+    appHealthStatus = 500;
+    currentAppHealth = {
+      checked: true,
+      missing_permissions: ["members"],
+      webhook_url_set: false,
+    };
+
+    await renderSettingsPage();
+    const githubSection = screen.getByRole("region", { name: "GitHub" });
+
+    expect(githubSection).not.toHaveTextContent("The App lacks the permission");
+    expect(githubSection).not.toHaveTextContent(
+      "The App has no webhook address",
+    );
+  });
+});
+
 async function renderSettingsPage(): Promise<void> {
   const pageElement = await SettingsPage({
     searchParams: Promise.resolve({}),
@@ -149,7 +170,7 @@ function handleSettingsApiRequest(
   const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
 
   if (pathname === "/api/github/app-health") {
-    sendJson(res, 200, currentAppHealth);
+    sendJson(res, appHealthStatus, currentAppHealth);
 
     return;
   }

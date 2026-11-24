@@ -157,6 +157,57 @@ describe("GitHub App startup health route (FR-146)", () => {
 
     expect(response.statusCode).toBe(403);
   });
+
+  it("refuses a caller with no credential or a made-up one with 401", async () => {
+    const server = buildServer(() => null);
+
+    const noCredential = await server.inject({
+      method: "GET",
+      url: "/api/github/app-health",
+    });
+    const madeUp = await server.inject({
+      method: "GET",
+      url: "/api/github/app-health",
+      headers: { authorization: "Bearer made-up-health-token" },
+    });
+
+    expect([noCredential.statusCode, madeUp.statusCode]).toEqual([401, 401]);
+  });
+
+  it("keeps answering checked false when the startup check itself fails", async () => {
+    configureAppCredentials();
+    process.env.GITHUB_APP_PRIVATE_KEY = "not-a-private-key";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const server = buildServer(() => null);
+
+    try {
+      await server.start();
+      await vi.waitFor(
+        () =>
+          expect(warn).toHaveBeenCalledWith(
+            "[github-app] startup check failed",
+            expect.anything(),
+          ),
+        { timeout: 500 },
+      );
+      const response = await server.inject({
+        method: "GET",
+        url: "/api/github/app-health",
+        headers: AUTH,
+      });
+
+      expect({ status: response.statusCode, body: response.result }).toEqual({
+        status: 200,
+        body: {
+          checked: false,
+          missing_permissions: [],
+          webhook_url_set: null,
+        },
+      });
+    } finally {
+      await server.stop();
+    }
+  });
 });
 
 function configureAppCredentials(): void {
