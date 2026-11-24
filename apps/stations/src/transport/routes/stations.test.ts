@@ -53,6 +53,30 @@ describe("POST /api/stations/{name}", () => {
     expect(res.statusCode).toBe(401);
   });
 
+  it("runs no station for a caller with a made-up bearer token", async () => {
+    let ran = 0;
+
+    registry = new Map([
+      [
+        "memory-ttl",
+        async () => {
+          ran += 1;
+
+          return "ran";
+        },
+      ],
+    ]);
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/stations/memory-ttl",
+      headers: { authorization: "Bearer made-up" },
+      payload: { repo: "re-cinq/lore" },
+    });
+
+    expect({ status: res.statusCode, ran }).toEqual({ status: 401, ran: 0 });
+  });
+
   it("refuses a second concurrent run of the same station", async () => {
     let release: () => void = () => {};
 

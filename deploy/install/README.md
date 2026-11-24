@@ -83,6 +83,7 @@ only when that copy is absent.
 | `lore-stations-db-password` | `lore-stations` | `password` | required, made by `lore-databases` |
 | `floor-postgres` | `lore-floor` | `connectionString` | required, made by `lore-databases` |
 | `lore-ingest-token` | `lore-api`, `lore-stations` | `token` | generated |
+| `lore-station-token` | `lore-stations` | `token` | generated |
 | `lore-agent-internal-token` | `lore-api`, `lore-stations` | `token` | generated |
 | `floor-service-token` | `lore-api`, `lore-stations` | `token` | generated |
 | `floor-git-credential-token` | `lore-api` | `token` | generated |

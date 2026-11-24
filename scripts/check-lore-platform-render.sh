@@ -267,6 +267,29 @@ echo "step 3 oauth rollback"
 rendered_has "$installed" "the install values wire GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET from lore-github-oauth next to the Step 3 App settings (FR-147)" \
 	'.kind == "Deployment" and .metadata.name == "lore-api" and ([.spec.template.spec.containers[0].env[] | select(.name == "GITHUB_APP_CLIENT_ID" or .name == "GITHUB_APP_CLIENT_SECRET") | .valueFrom.secretKeyRef.name] == ["github-app-credentials", "github-app-credentials"]) and ([.spec.template.spec.containers[0].env[] | select(.name == "GITHUB_OAUTH_CLIENT_ID" or .name == "GITHUB_OAUTH_CLIENT_SECRET") | .valueFrom.secretKeyRef.name] == ["lore-github-oauth", "lore-github-oauth"])'
 
+echo "stations token (FR-348, FR-349, FR-101)"
+rendered_has "$installed" "the install renders courier CronJobs" \
+	'.kind == "CronJob" and (.metadata.name | test("^lore-stations-courier-"))'
+rendered_lacks "$installed" "every courier CronJob reads LORE_STATION_TOKEN instead of LORE_INGEST_TOKEN (FR-348)" \
+	'.kind == "CronJob" and (.metadata.name | test("^lore-stations-courier-")) and (([.spec.jobTemplate.spec.template.spec.containers[0].env[]? | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name] | length) != 1 or ([.spec.jobTemplate.spec.template.spec.containers[0].env[]? | select(.name == "LORE_INGEST_TOKEN")] | length) > 0 or (((.spec.jobTemplate.spec.template.spec.containers[0].command // .spec.jobTemplate.spec.template.spec.containers[0].args // []) | join("\n")) | (contains("LORE_STATION_TOKEN") | not) or contains("LORE_INGEST_TOKEN")))'
+station_token_secret="$(render_workloads "$installed" | jq -r 'select(.kind == "Deployment" and .name == "lore-stations") | .pod.containers[0].env[]? | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name // empty' | head -n1)"
+if [[ -z "$station_token_secret" ]]; then
+	render_fail "lore-stations Deployment reads no Secret for LORE_STATION_TOKEN"
+else
+	render_ok "lore-stations Deployment reads LORE_STATION_TOKEN from ${station_token_secret}"
+	rendered_lacks "$installed" "every courier CronJob reads the same stations token Secret (${station_token_secret}) (FR-348, FR-349)" \
+		'.kind == "CronJob" and (.metadata.name | test("^lore-stations-courier-")) and ([.spec.jobTemplate.spec.template.spec.containers[0].env[]? | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name] != ["'"$station_token_secret"'"])'
+	every_workload "$installed" "only lore-stations and lore-stations-courier-* read the stations token Secret (${station_token_secret}) (FR-349)" \
+		'((.kind == "Deployment" and .name == "lore-stations") or (.kind == "CronJob" and (.name | test("^lore-stations-courier-")))) or (([((.pod.containers + (.pod.initContainers // []))[] | (.env[]?.valueFrom.secretKeyRef.name?, .envFrom[]?.secretRef.name?)), .pod.volumes[]?.secret.secretName?] | index("'"$station_token_secret"'")) == null)'
+fi
+rotated_stations="$(render_installed --set lore-stations.stationTokenSecret.name=lore-station-token-rotated)"
+rendered_has "$rotated_stations" "rotating stationTokenSecret updates lore-stations LORE_STATION_TOKEN without changing its other env secrets (FR-101)" \
+	'.kind == "Deployment" and .metadata.name == "lore-stations" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-station-token-rotated"]) and ([.spec.template.spec.containers[0].env[] | select(.name != "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name?] | index("lore-station-token-rotated") == null)'
+rendered_lacks "$rotated_stations" "rotating stationTokenSecret moves every courier CronJob to the new Secret (FR-101)" \
+	'.kind == "CronJob" and (.metadata.name | test("^lore-stations-courier-")) and ([.spec.jobTemplate.spec.template.spec.containers[0].env[]? | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name] != ["lore-station-token-rotated"])'
+every_workload "$rotated_stations" "rotating stationTokenSecret touches no other workload Secret (FR-101)" \
+	'((.kind == "Deployment" and .name == "lore-stations") or (.kind == "CronJob" and (.name | test("^lore-stations-courier-")))) or (([((.pod.containers + (.pod.initContainers // []))[] | (.env[]?.valueFrom.secretKeyRef.name?, .envFrom[]?.secretRef.name?)), .pod.volumes[]?.secret.secretName?] | index("lore-station-token-rotated")) == null)'
+
 echo "the five copies of the shared helpers stay identical"
 helpers="$(sha256sum "$chart"/charts/*/templates/_lore.tpl | cut -d' ' -f1 | sort -u | wc -l)"
 if [[ "$helpers" == 1 ]]; then render_ok "every subchart's _lore.tpl is the same file"; else render_fail "the subcharts' _lore.tpl files differ"; fi

@@ -74,6 +74,8 @@ secrets:
   # this chart takes care of. ingestToken is the admin token of lore-api.
   ingestToken: ""
   internalToken: ""
+  # The stations token: read only by lore-stations and its courier CronJobs.
+  stationToken: ""
   webhookSecret: ""
   # What the MCP gateway requires from agent pods (lore-mcp-auth in agent-secrets
   # is "Bearer " and this value). Agent pods do not hold the ingest token.
@@ -309,6 +311,9 @@ lore-platform:
       repository: ghcr.io/re-cinq/lore-ui
       tag: "v1.1.1"
   lore-stations:
+    stationTokenSecret:
+      name: lore-station-token
+      key: token
     podDisruptionBudget:
       enabled: false
     # The public lore-api URL (https://<the lore-api ingress host>): onboarding
