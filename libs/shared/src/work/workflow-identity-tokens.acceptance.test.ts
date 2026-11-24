@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import {
   createServer,
   type IncomingMessage,
@@ -443,6 +450,47 @@ describe("Workflow identity tokens (T008)", () => {
     }
   });
 
+  it("no trace-impact step puts the identity token on a curl command line", async () => {
+    const steps = parseWorkflow(TRACE_IMPACT_WORKFLOW_CONTENT).jobs?.impact
+      ?.steps;
+    const harness = await startLoreHarness({
+      tokens: [TOKEN_ONE, TOKEN_TWO],
+      baseAnswers: [{ status: 200, body: { graphCommit: "abc123" } }],
+      impactAnswers: [{ status: 200, body: { status: "clean" } }],
+    });
+
+    try {
+      const baseline = await runTraceStep(
+        extractStepScript(steps, "Read graph baseline"),
+        harness.baseUrl,
+      );
+      const query = await runTraceStep(
+        extractStepScript(steps, "Query Lore impact"),
+        harness.baseUrl,
+      );
+      const curlArgs = baseline.curlArgs + query.curlArgs;
+      const argLines = curlArgs.split("\n");
+
+      expect({
+        tokensOnCommandLine: [TOKEN_ONE, TOKEN_TWO].filter((token) =>
+          curlArgs.includes(token),
+        ),
+        headersReadFromFile: argLines.filter(
+          (arg, at) => arg.startsWith("@") && argLines[at - 1] === "-H",
+        ).length,
+        loreAuth: harness.exchanges
+          .filter((ex) => ex.kind !== "oidc")
+          .map((ex) => ex.authHeader),
+      }).toEqual({
+        tokensOnCommandLine: [],
+        headersReadFromFile: 2,
+        loreAuth: [`Bearer ${TOKEN_ONE}`, `Bearer ${TOKEN_TWO}`],
+      });
+    } finally {
+      await harness.close();
+    }
+  });
+
   it("trace-impact query reports unavailable, sending no token, when GitHub's identity-token endpoint errors", async () => {
     const queryScript = extractStepScript(
       parseWorkflow(TRACE_IMPACT_WORKFLOW_CONTENT).jobs?.impact?.steps,
@@ -535,6 +583,13 @@ function stepEnvValue(
 
 async function runTraceStep(script: string, baseUrl: string) {
   const workDir = mkdtempSync(join(tmpdir(), "lore-trace-step-"));
+  const curlArgsPath = join(workDir, "curl-args.txt");
+  const binDir = join(workDir, "bin");
+  const realPath = process.env.PATH ?? "";
+
+  installRecordingCurl(binDir);
+  writeFileSync(curlArgsPath, "");
+
   const outputPath = join(workDir, "github-output.txt");
 
   writeFileSync(outputPath, "");
@@ -552,14 +607,29 @@ async function runTraceStep(script: string, baseUrl: string) {
       GITHUB_OUTPUT: outputPath,
       COMMIT: "f".repeat(40),
       GRAPH_COMMIT: "abc123",
+      PATH: `${binDir}:${realPath}`,
+      REAL_PATH: realPath,
+      CURL_ARGS_FILE: curlArgsPath,
     });
     const githubOutput = readFileSync(outputPath, "utf8");
     const impactReport = readJsonIfPresent(join(workDir, "impact.json"));
+    const curlArgs = readFileSync(curlArgsPath, "utf8");
 
-    return { ...outcome, githubOutput, impactReport };
+    return { ...outcome, githubOutput, impactReport, curlArgs };
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }
+}
+
+function installRecordingCurl(binDir: string): void {
+  const curlPath = join(binDir, "curl");
+
+  mkdirSync(binDir);
+  writeFileSync(
+    curlPath,
+    '#!/bin/sh\nprintf \'%s\\n\' "$@" >> "$CURL_ARGS_FILE"\nPATH="$REAL_PATH" exec curl "$@"\n',
+  );
+  chmodSync(curlPath, 0o755);
 }
 
 async function runStepScript(script: string, extraEnv: Record<string, string>) {

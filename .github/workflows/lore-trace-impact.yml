@@ -38,15 +38,20 @@ jobs:
               | node -e 'let b="";process.stdin.on("data",d=>b+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(b).value||""))}catch{}})' || true
           }
           BASE_FILE="$(mktemp)"
+          # The Authorization header rides in a file so the token never
+          # appears on the curl command line (readable in the process table
+          # for the request duration).
+          AUTH_FILE="$(mktemp)"
+          trap 'rm -f "$BASE_FILE" "$AUTH_FILE"' EXIT
           # A 401 may just be an expired token: ask for a new one, retry once.
           for ATTEMPT in 1 2; do
             LORE_TOKEN=$(id_token)
-            CODE=$(curl -s -o "$BASE_FILE" -w '%{http_code}' -H "Authorization: Bearer ${LORE_TOKEN}" \
+            printf 'Authorization: Bearer %s\n' "${LORE_TOKEN}" > "$AUTH_FILE"
+            CODE=$(curl -s -o "$BASE_FILE" -w '%{http_code}' -H @"$AUTH_FILE" \
               "${LORE_INGEST_URL}/api/repos/${{ github.repository }}/impact/base" || echo 000)
             [ "$CODE" = "401" ] || break
           done
           GRAPH_COMMIT=$(node -e 'let b="";process.stdin.on("data",d=>b+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(b).graphCommit||""))}catch{process.stdout.write("")}})' < "$BASE_FILE" || echo "")
-          rm -f "$BASE_FILE"
           echo "graph_commit=$GRAPH_COMMIT" >> "$GITHUB_OUTPUT"
           echo "graph baseline: ${GRAPH_COMMIT:-<none>}"
 
@@ -182,11 +187,17 @@ jobs:
           # render a bad token, a 404 and a real outage as the same cheerful
           # "no action needed" - a check that looks identical when broken and
           # when clean is a check nobody reads.
+          # The Authorization header rides in a file so the token never
+          # appears on the curl command line (readable in the process table
+          # for the request duration).
+          AUTH_FILE="$(mktemp)"
+          trap 'rm -f "$AUTH_FILE"' EXIT
           # A 401 may just be an expired token: ask for a new one, retry once.
           for ATTEMPT in 1 2; do
             LORE_TOKEN=$(id_token)
+            printf 'Authorization: Bearer %s\n' "${LORE_TOKEN}" > "$AUTH_FILE"
             CODE=$(curl -s -o impact.json -w '%{http_code}' -X POST \
-              -H "Authorization: Bearer ${LORE_TOKEN}" \
+              -H @"$AUTH_FILE" \
               -H "Content-Type: application/json" \
               --data-binary @impact-body.json \
               "${LORE_INGEST_URL}/api/repos/${{ github.repository }}/impact" || echo 000)
