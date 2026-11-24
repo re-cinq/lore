@@ -95,6 +95,68 @@ describe("POST /api/floor/git-credential per-owner installation", () => {
     });
   });
 
+  it("answers 404 and mints nothing for a request that came through the ingress with x-forwarded-for, while the same request from inside the cluster gets its token", async () => {
+    const installations = await seedInstallations();
+    const pool = installationsPool(installations, ["re-cinq/lore"]);
+    const mintedInstallations = stubAccessTokenMinting();
+    const server = buildServer(() => pool as never);
+
+    const proxied = await requestCredential(
+      server,
+      "https://github.com/re-cinq/lore",
+      { "x-forwarded-for": "203.0.113.7" },
+    );
+    const direct = await requestCredential(
+      server,
+      "https://github.com/re-cinq/lore",
+    );
+
+    expect({
+      statuses: [proxied.statusCode, direct.statusCode],
+      mintedInstallations,
+    }).toEqual({
+      statuses: [404, 200],
+      mintedInstallations: ["82222222"],
+    });
+  });
+
+  it("answers a proxied request 404 before its bearer or body is read, so the ingress cannot tell the route exists", async () => {
+    const installations = await seedInstallations();
+    const pool = installationsPool(installations, ["re-cinq/lore"]);
+    const mintedInstallations = stubAccessTokenMinting();
+    const server = buildServer(() => pool as never);
+    const proxied = { "x-forwarded-for": "203.0.113.7" };
+
+    const answers = await Promise.all([
+      server.inject({
+        method: "POST",
+        url: "/api/floor/git-credential",
+        headers: { authorization: "Bearer wrong", ...proxied },
+        payload: {
+          repoUrl: "https://github.com/re-cinq/lore",
+          access: "write",
+        },
+      }),
+      server.inject({
+        method: "POST",
+        url: "/api/floor/git-credential",
+        headers: { authorization: `Bearer ${FLOOR_TOKEN}`, ...proxied },
+        payload: { access: "write" },
+      }),
+      server.inject({
+        method: "POST",
+        url: "/api/floor/git-credential",
+        headers: proxied,
+        payload: {},
+      }),
+    ]);
+
+    expect({
+      statuses: answers.map((answer) => answer.statusCode),
+      mintedInstallations,
+    }).toEqual({ statuses: [404, 404, 404], mintedInstallations: [] });
+  });
+
   it("fails rather than falling back to GITHUB_APP_INSTALLATION_ID when the owner's recorded installation cannot mint a token", async () => {
     const installations = await seedInstallations();
 
@@ -127,11 +189,12 @@ describe("POST /api/floor/git-credential per-owner installation", () => {
 async function requestCredential(
   server: ReturnType<typeof buildServer>,
   repoUrl: string,
+  extraHeaders: Record<string, string> = {},
 ) {
   return server.inject({
     method: "POST",
     url: "/api/floor/git-credential",
-    headers: { authorization: `Bearer ${FLOOR_TOKEN}` },
+    headers: { authorization: `Bearer ${FLOOR_TOKEN}`, ...extraHeaders },
     payload: { repoUrl, access: "write" },
   });
 }

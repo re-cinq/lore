@@ -145,6 +145,7 @@ floor:
     # The floor's own address. Its Service is named <release>-floor-api.
     baseUrl: http://lore-floor-api.lore-floor.svc.cluster.local:8080
     existingSecret: floor-api
+    # lore-api's in-cluster address: lore-api answers this route 404 through an ingress.
     gitCredentialUrl: http://lore-api.lore-api.svc.cluster.local:3000/api/floor/git-credential
   postgres:
     existingSecret: floor-postgres

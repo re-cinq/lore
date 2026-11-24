@@ -24,7 +24,7 @@ const STEP3_MODE_SIGNALS = [
   "GITHUB_APP_WEBHOOK_SECRET",
 ] as const;
 
-/** What lore-api refuses to boot with: a floor git-credential bearer, which the public route trusts to mint GitHub tokens, too short to resist guessing. Unset is allowed, the route then answers 503. */
+/** What lore-api refuses to boot with: a floor git-credential bearer, which the in-cluster route trusts to mint GitHub tokens, too short to resist guessing. Unset is allowed, the route then answers 503. */
 export function enforceBootEnv(env: NodeJS.ProcessEnv): void {
   enforceTrue(
     configuredTokens(env.FLOOR_GIT_CREDENTIAL_TOKEN).every(

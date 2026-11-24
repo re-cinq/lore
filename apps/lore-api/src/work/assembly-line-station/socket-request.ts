@@ -14,7 +14,13 @@ export type SocketInject = (
 ) => Promise<{ statusCode: number; payload: string }>;
 
 const API_PREFIX = "/api/";
-const UNREACHABLE_PREFIXES = ["/api/auth/", "/api/webhook", "/api/ws"];
+/** The floor's git-credential route is served only inside the cluster (external-floor FR6.8); the socket runs calls in-process, without the proxy's headers that route refuses on, so it is closed here too. */
+const UNREACHABLE_PREFIXES = [
+  "/api/auth/",
+  "/api/webhook",
+  "/api/ws",
+  "/api/floor/git-credential",
+];
 
 const reply = (id: string, status: number, body: unknown): ResponseMessage => ({
   type: "response",

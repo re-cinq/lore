@@ -4,6 +4,7 @@ import type {
   ResponseToolkit,
   ServerRoute,
 } from "@hapi/hapi";
+import Boom from "@hapi/boom";
 import type { Pool } from "pg";
 import { z } from "zod";
 import { extractBearer } from "@re-cinq/lore-shared/http/bearer.js";
@@ -66,10 +67,10 @@ const ROUTE_DOC = {
   name: "FloorGitCredential",
   description:
     "A freshly minted installation token for the requested repo, as the git credential-helper username/password pair",
-  errors: [400, 401, 403] as DeclaredErrorStatus[],
+  errors: [400, 401, 403, 404] as DeclaredErrorStatus[],
 };
 
-/** The git-credential provider an external floor engine asks for a repo token; its own shared bearer (`FLOOR_GIT_CREDENTIAL_TOKEN`) is the auth, so no bearer scope applies. */
+/** The git-credential provider an external floor engine asks for a repo token; its own shared bearer (`FLOOR_GIT_CREDENTIAL_TOKEN`) is the auth, so no bearer scope applies. Served only to callers inside the cluster: a request that came through the ingress is answered 404. */
 export function floorGitCredentialRoute(
   getPool: () => Pool | null,
 ): ServerRoute {
@@ -79,6 +80,7 @@ export function floorGitCredentialRoute(
     options: zodResponse(
       {
         auth: false,
+        ext: { onPreAuth: { method: inClusterOnly } },
         validate: { payload: zodValidate(FloorGitCredentialBody) },
       },
       GitCredentialPair,
@@ -86,6 +88,25 @@ export function floorGitCredentialRoute(
     ),
     handler: (request, h) => serveFloorGitCredential(getPool, request, h),
   };
+}
+
+/** Answers a proxied request as if the route did not exist, before its bearer or body is read. */
+function inClusterOnly(request: Request, h: ResponseToolkit): symbol {
+  if (cameThroughProxy(request.headers)) {
+    throw Boom.notFound();
+  }
+
+  return h.continue;
+}
+
+/** Headers an ingress controller or load balancer adds to every request it passes on. The floor calls lore-api's Service directly and sends none of them. */
+const PROXY_HEADERS = ["x-forwarded-for", "x-real-ip", "forwarded"];
+
+/** True when the request reached lore-api through a proxy such as the public ingress rather than straight from inside the cluster. */
+export function cameThroughProxy(
+  headers: Record<string, string | string[] | undefined>,
+): boolean {
+  return PROXY_HEADERS.some((name) => headers[name] !== undefined);
 }
 
 async function serveFloorGitCredential(

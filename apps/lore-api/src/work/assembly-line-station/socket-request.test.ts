@@ -41,6 +41,11 @@ function lore() {
       path: "/api/plain-text",
       handler: () => "not json",
     },
+    {
+      method: "POST",
+      path: "/api/floor/git-credential",
+      handler: () => ({ username: "x-access-token", password: "minted" }),
+    },
   ]);
 
   return (
@@ -88,6 +93,17 @@ describe("answerRequest", () => {
         (answer) => answer.status,
       ),
     ).toEqual([404, 404, 404, 404, 404]);
+  });
+
+  it("answers 404 to the floor git-credential route in any letter case, which only the floor calls inside the cluster", async () => {
+    const ask = lore();
+    const answers = await Promise.all(
+      ["/api/floor/git-credential", "/api/Floor/Git-Credential"].map((path) =>
+        ask("POST", path),
+      ),
+    );
+
+    expect(answers.map((answer) => answer.status)).toEqual([404, 404]);
   });
 
   it("answers 404 to /api/../metrics, which leaves the api once its dots are resolved", async () => {

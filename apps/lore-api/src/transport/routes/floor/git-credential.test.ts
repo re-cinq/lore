@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Pool } from "pg";
 import {
+  cameThroughProxy,
   configuredTokens,
   handleFloorGitCredential,
   isOnboarded,
@@ -213,5 +214,26 @@ describe("repoOfUrl on host ghe.example.com", () => {
     expect(
       repoOfUrl("https://ghe.example.com.evil.io/a/b", "ghe.example.com"),
     ).toBeNull();
+  });
+});
+
+describe("cameThroughProxy", () => {
+  it("reads x-forwarded-for, x-real-ip and forwarded each as a request that came through a proxy", () => {
+    expect(
+      [
+        { "x-forwarded-for": "203.0.113.7" },
+        { "x-real-ip": "203.0.113.7" },
+        { forwarded: "for=203.0.113.7" },
+      ].map(cameThroughProxy),
+    ).toEqual([true, true, true]);
+  });
+
+  it("reads the floor's own call with only authorization and content-type as one from inside the cluster", () => {
+    expect(
+      cameThroughProxy({
+        authorization: "Bearer floor-shared-token",
+        "content-type": "application/json",
+      }),
+    ).toBe(false);
   });
 });
