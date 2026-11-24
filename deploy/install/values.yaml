@@ -195,8 +195,8 @@ utopia:
     allowedDomains: ""
   image:
     repository: ghcr.io/re-cinq/utopia
-    tag: 0.1.0-re.40
-    digest: sha256:efcd8dba1e4411b8e53525de11678c787ed5385d3e855e4ffec04fdc1022ba28
+    tag: 0.1.0-re.41
+    digest: sha256:f85131c3923bcb63c63f4fb7785e86f39e6c0b58ff23db7ee6bff0a5c94595e5
   # This chart renders Utopia's Secrets from secrets.utopia above.
   secrets:
     external: false
