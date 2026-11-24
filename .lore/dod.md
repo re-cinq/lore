@@ -12,23 +12,23 @@
 
 ## Done when these pass
 
-- [ ] **keeps secrets.githubOAuth beside secrets.githubApp in deploy/install/values.yaml and wires GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET on lore-api beside the Step 3 App client** — proves FR-147 holds in `deploy/install/values.yaml`, `deploy/install/templates/secrets.yaml`, and `deploy/chart/charts/lore-api-helm/templates/deployment.yaml`
+- [x] **keeps secrets.githubOAuth beside secrets.githubApp in deploy/install/values.yaml and wires GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET on lore-api beside the Step 3 App client** — proves FR-147 holds in `deploy/install/values.yaml`, `deploy/install/templates/secrets.yaml`, and `deploy/chart/charts/lore-api-helm/templates/deployment.yaml`
   `apps/lore-api/src/work/auth/step3-oauth-rollback.acceptance.test.ts`
 
 - [ ] **lore-api sets GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET from lore-github-oauth next to the Step 3 App settings (FR-147)** — renders the packaged `deploy/install` chart and the `lore-platform` umbrella chart with install values via `helm template`
   `scripts/ci/package-install-chart.sh`
   `scripts/check-lore-platform-render.sh`
 
-- [ ] **keeps secrets.githubOAuth in deploy/install/values.yaml and requires GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET in runUpgradeCheck so an older release rolled back to finds them** — proves FR-148 holds so an older release rolled back to still receives both OAuth settings
+- [x] **keeps secrets.githubOAuth in deploy/install/values.yaml and requires GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET in runUpgradeCheck so an older release rolled back to finds them** — proves FR-148 holds so an older release rolled back to still receives both OAuth settings
   `apps/lore-api/src/work/auth/step3-oauth-rollback.acceptance.test.ts`
 
-- [ ] **documents in docs/install/README.md that lore-api is stopped while the Step 3 upgrade cleanup runs, as the rollback section already does** — fails today because `docs/install/README.md` has no upgrade section stating `lore-api` is stopped while upgrade cleanup runs
+- [x] **documents in docs/install/README.md that lore-api is stopped while the Step 3 upgrade cleanup runs, as the rollback section already does** — fails today because `docs/install/README.md` has no upgrade section stating `lore-api` is stopped while upgrade cleanup runs
   `apps/lore-api/src/work/auth/step3-oauth-rollback.acceptance.test.ts`
 
 ## Facets
 
-- [ ] Add an upgrade section to `docs/install/README.md` stating that `lore-api` is stopped while the Step 3 upgrade cleanup runs (matching the rollback section and spec line 382).
-- [ ] Keep FR-147 and FR-148 behaviour unchanged (`secrets.githubOAuth`, `lore-api` Deployment OAuth env vars, and `runUpgradeCheck` requiring both OAuth settings).
+- [x] Add an upgrade section to `docs/install/README.md` stating that `lore-api` is stopped while the Step 3 upgrade cleanup runs (matching the rollback section and spec line 382).
+- [x] Keep FR-147 and FR-148 behaviour unchanged (`secrets.githubOAuth`, `lore-api` Deployment OAuth env vars, and `runUpgradeCheck` requiring both OAuth settings).
 
 ## Out of scope
 

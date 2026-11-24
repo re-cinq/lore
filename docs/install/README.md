@@ -30,6 +30,15 @@ Pick your case:
 
 The values you can set are in [`deploy/install`](../../deploy/install/README.md), including the table of Secrets you can create yourself.
 
+## Upgrade to the GitHub-decides-access release
+
+The upgrade's cleanup is a command of the release you upgrade to. `lore-api` is stopped while the cleanup runs: it scales the `lore-api` Deployment to zero and waits until no `lore-api` pod is running, as the rollback below does. Everyone signs in again afterwards, and every token minted through Lore is minted again.
+
+1. Run the cleanup command from the new release's image, with the same service account and database settings as the rollback command: `node dist/work/auth/upgrade-cleanup-cli.js`.
+2. Wait for it to finish. Do not go on while it is running or after it has failed; fix the cause and run it again.
+
+The release keeps the OAuth App's client id and secret (`secrets.githubOAuth`), so an older release you roll back to still signs people in through the OAuth App.
+
 ## Roll back from the GitHub-decides-access release
 
 The rollback step is a command of the release you upgraded to, so run it before you install the older release. It scales the `lore-api` Deployment to zero and waits until no `lore-api` pod is running. Only then does it end every session, revoke every token minted since the upgrade, and delete every stored GitHub token. If a pod is still running when the wait ends, it fails and changes nothing.
