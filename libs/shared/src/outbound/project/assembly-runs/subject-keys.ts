@@ -36,6 +36,16 @@ export function implementationLoopBranch(issueNumber: number): string {
   return `lore/implementation-loop/issue-${issueNumber}`;
 }
 
+const IMPLEMENTATION_LOOP_BRANCH =
+  /^lore\/implementation-loop\/issue-([1-9]\d*)$/;
+
+/** The issue a backlog ticket's branch belongs to, or null for any other branch. */
+export function issueOfImplementationLoopBranch(branch: string): number | null {
+  const match = IMPLEMENTATION_LOOP_BRANCH.exec(branch);
+
+  return match ? Number(match[1]) : null;
+}
+
 /** One daily-digest run per Slack channel per scheduled slot of a local day (specs/daily-digest FR8): repos on one channel scheduled at different times are different runs, each under its own cap. The repo half of the guard is the channel's host repo. */
 export function digestSubject(
   channelId: string,

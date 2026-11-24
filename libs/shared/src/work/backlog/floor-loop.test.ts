@@ -7,7 +7,9 @@ import {
 import {
   openFloorTicketRuns,
   openRunOfTicket,
+  openTicketRunIssues,
   startTicketOnFloor,
+  ticketRunIssue,
   type FloorTicketDeps,
 } from "./floor-loop.js";
 import type { StartedTicket } from "./implementation-loop-tick.js";
@@ -247,5 +249,41 @@ describe("openRunOfTicket", () => {
     });
 
     expect(await openRunOfTicket(floor, "acme/widgets", 11)).toBeNull();
+  });
+});
+
+describe("ticketRunIssue", () => {
+  it("answers 9 for a run whose issue_number is 9 and null for a run keyed backlog:tickets that names no issue", () => {
+    const named = loopRun("run-9", "ticket-9");
+    const withIssue = {
+      ...named,
+      startItems: {
+        ...named.startItems,
+        issue_number: { kind: "value" as const, ref: "9", by: "lore" },
+      },
+    };
+
+    expect([
+      ticketRunIssue(withIssue),
+      ticketRunIssue(loopRun("run-old", "tickets")),
+    ]).toEqual([9, null]);
+  });
+});
+
+describe("openTicketRunIssues", () => {
+  it("reads issue 7 from the legacy run on lore/implementation-loop/issue-7 beside the floor run of backlog:tickets", () => {
+    expect(
+      openTicketRunIssues({ branch: "lore/implementation-loop/issue-7" }, [
+        loopRun("run-old", "tickets"),
+      ]),
+    ).toEqual([7, null]);
+  });
+
+  it("answers null for a legacy run on main or on no branch, and nothing without one", () => {
+    expect([
+      openTicketRunIssues({ branch: "main" }, []),
+      openTicketRunIssues({ branch: null }, []),
+      openTicketRunIssues(null, []),
+    ]).toEqual([[null], [null], []]);
   });
 });

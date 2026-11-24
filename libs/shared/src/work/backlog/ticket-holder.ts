@@ -1,5 +1,8 @@
 // Whether earlier work still holds a backlog ticket. A parked run settles its task as `completed` with no pull request, and counting every completed task as "its pull request awaits review" kept re-cinq/Otto's re-queued tickets out of the loop for weeks.
-import { implementationLoopBranch } from "../../outbound/project/assembly-runs/subject-keys.js";
+import {
+  implementationLoopBranch,
+  issueOfImplementationLoopBranch,
+} from "../../outbound/project/assembly-runs/subject-keys.js";
 import type { Project } from "../../outbound/project/index.js";
 
 const SETTLED_TASK_STATUSES: readonly string[] = ["completed", "merged"];
@@ -54,4 +57,17 @@ export async function openPrOnBranch(
         draft: forBranch.draft === true,
       }
     : null;
+}
+
+/** The issues whose ticket branch has an open pull request, draft or ready, read with one list of the repository's open pull requests; a failed read throws. A pull request counts only when its head branch lives in the repository itself: a fork's branch of the same name is no ticket of this loop's. */
+export async function openTicketPrIssues(
+  project: Pick<Project, "pulls">,
+  repo: string,
+): Promise<number[]> {
+  const open = await project.pulls.list();
+
+  return open
+    .filter((pr) => pr.headRepo?.toLowerCase() === repo.toLowerCase())
+    .map((pr) => issueOfImplementationLoopBranch(pr.branch))
+    .filter((issue): issue is number => issue !== null);
 }

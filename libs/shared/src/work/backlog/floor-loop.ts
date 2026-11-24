@@ -8,6 +8,7 @@ import {
   valueItem,
 } from "../../outbound/floor/floor-items.js";
 import { everyFloorRun } from "../../outbound/floor/floor-run-pages.js";
+import { issueOfImplementationLoopBranch } from "../../outbound/project/assembly-runs/subject-keys.js";
 import { startValueOf } from "../../outbound/floor/run-start-items.js";
 import { startLine } from "../review/floor-line-start.js";
 import type { StartedTicket } from "./implementation-loop-tick.js";
@@ -148,6 +149,25 @@ export async function openFloorTicketRuns(
   });
 
   return openRuns.filter(isTicketRun);
+}
+
+/** The issue an open ticket run works on, or null for a run that names none, such as one keyed `backlog:tickets`. */
+export function ticketRunIssue(run: RunView): number | null {
+  const issue = Number(startValueOf(run, "issue_number"));
+
+  return Number.isInteger(issue) && issue > 0 ? issue : null;
+}
+
+/** The issue of each open ticket run both engines hold for a repository: a run Lore's own Floor started before the cutover is read from its branch, null when that is no ticket branch, beside the floor's runs. */
+export function openTicketRunIssues(
+  legacy: { branch: string | null } | null,
+  floorRuns: RunView[],
+): (number | null)[] {
+  const legacyIssues = legacy
+    ? [issueOfImplementationLoopBranch(legacy.branch ?? "")]
+    : [];
+
+  return [...legacyIssues, ...floorRuns.map(ticketRunIssue)];
 }
 
 /** The open run of one ticket, or null: how a named ticket already running is told from one that can start. */

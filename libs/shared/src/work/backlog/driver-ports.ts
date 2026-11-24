@@ -3,7 +3,7 @@ import type { Project } from "../../outbound/project/index.js";
 import type { LoopTickDeps } from "./implementation-loop-tick.js";
 import type { LoopRunClosedDeps } from "./loop-run-closed.js";
 import type { TicketGuardDeps } from "./ticket-guards.js";
-import { openPrOnBranch } from "./ticket-holder.js";
+import { openPrOnBranch, openTicketPrIssues } from "./ticket-holder.js";
 
 type ProjectOf = (
   repo: string,
@@ -28,7 +28,7 @@ export function tickPortsOf({
   taskQueue,
   tasks,
   projectOf,
-}: TickSources): Omit<LoopTickDeps, "countOpenTicketRuns" | "started"> {
+}: TickSources): Omit<LoopTickDeps, "openTicketRunIssues" | "started"> {
   return {
     ...ticketGuardPortsOf({ settings, taskQueue, projectOf }),
     listRepos: () => settings.allRepos(),
@@ -62,6 +62,7 @@ type RepoPorts = Pick<
   | "branchMerged"
   | "openBlockers"
   | "openPrForBranch"
+  | "openTicketPrIssues"
 >;
 
 /** What the tick reads from GitHub. `branchExists` is passed straight through: `decideBranchResume` reads an undefined answer as "unknown" and starts fresh, which is the safe direction — resuming a branch that is not there produces an empty PR. */
@@ -77,6 +78,8 @@ function repoPortsOf(projectOf: ProjectOf): RepoPorts {
       (await projectOf(repo)).issues.openBlockers(issueNumber),
     openPrForBranch: async (repo, branch) =>
       openPrOnBranch(await projectOf(repo), branch),
+    openTicketPrIssues: async (repo) =>
+      openTicketPrIssues(await projectOf(repo), repo),
   };
 }
 

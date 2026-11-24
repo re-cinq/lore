@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseSettingsForm } from "./settings-form";
+import { parseSettingsForm, settingsFormError } from "./settings-form";
 
 function form(fields: Record<string, string | string[]>): FormData {
   const fd = new FormData();
@@ -176,5 +176,52 @@ describe("parseSettingsForm implementation_loop.max_parallel", () => {
       parseSettingsForm(form({ implementation_loop_max_parallel: "6" }))
         .implementation_loop,
     ).toEqual({ done_check: false, max_parallel: 6 });
+  });
+});
+
+describe("parseSettingsForm implementation_loop.max_open_prs", () => {
+  it("sends max_open_prs 4 when the field holds 4", () => {
+    expect(
+      parseSettingsForm(form({ implementation_loop_max_open_prs: "4" }))
+        .implementation_loop,
+    ).toEqual({ done_check: false, max_open_prs: 4 });
+  });
+
+  it("sends max_open_prs null, no limit, when the field is blank", () => {
+    expect(
+      parseSettingsForm(form({ implementation_loop_max_open_prs: " " }))
+        .implementation_loop,
+    ).toEqual({ done_check: false, max_open_prs: null });
+  });
+
+  it("sends no max_open_prs from a form without the field", () => {
+    expect(parseSettingsForm(form({})).implementation_loop).toEqual({
+      done_check: false,
+    });
+  });
+
+  it("sends no max_open_prs, and keeps the stored limit, when the field holds abc or 2.5", () => {
+    expect(
+      ["abc", "2.5"].map(
+        (typed) =>
+          parseSettingsForm(form({ implementation_loop_max_open_prs: typed }))
+            .implementation_loop,
+      ),
+    ).toEqual([{ done_check: false }, { done_check: false }]);
+  });
+});
+
+describe("settingsFormError", () => {
+  it("refuses abc and 2.5 in the open pull request cap and accepts 4, blank and a form without the field", () => {
+    const refused = (fields: Record<string, string>) =>
+      settingsFormError(form(fields)) !== null;
+
+    expect([
+      refused({ implementation_loop_max_open_prs: "abc" }),
+      refused({ implementation_loop_max_open_prs: "2.5" }),
+      refused({ implementation_loop_max_open_prs: "4" }),
+      refused({ implementation_loop_max_open_prs: " " }),
+      refused({}),
+    ]).toEqual([true, true, false, false, false]);
   });
 });

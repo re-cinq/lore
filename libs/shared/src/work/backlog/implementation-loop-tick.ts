@@ -1,11 +1,17 @@
 import { implementationLoopBranch } from "../../outbound/project/assembly-runs/subject-keys.js";
 import type { EventHandler } from "../../outbound/project/events/drain-loop.js";
 import type { IssueRef } from "../../outbound/project/lib/github-port.js";
-import { implementationLoopMaxParallel } from "../../domain/loops/implementation-loop-max-parallel.js";
+import {
+  capAdmits,
+  logCapReached,
+  tickBudget,
+  type CapRoom,
+  type TickBudget,
+} from "./open-prs-cap.js";
 import { decideBranchResume, type OpenPr } from "./resume-branch.js";
 import { UPKEEP_ENTRY } from "./loop-pr-upkeep.js";
 import { orderBacklog, type RankingCriterion } from "./select-next-issue.js";
-import { candidateGuardOf, loopGuardOf } from "./ticket-guards.js";
+import { candidateGuardOf } from "./ticket-guards.js";
 import { implementationTicketDescription } from "./ticket-description.js";
 
 /** Narrow data slice so the tick is testable without the kernel (specs/implementation-loop FR2). */
@@ -14,8 +20,10 @@ export interface LoopTickDeps {
   rawSettings(repo: string): Promise<unknown>;
   /** Whether the repo's onboarding PR has merged; the loop never picks for a repo that has not finished onboarding. */
   isOnboarded(repo: string): Promise<boolean>;
-  /** The repository's open ticket runs, under either key a ticket's run has had; upkeep runs and plan tasks are not counted. */
-  countOpenTicketRuns(repo: string): Promise<number>;
+  /** The issue of each of the repository's open ticket runs, under either key a ticket's run has had, null for a run that names none; upkeep runs and plan tasks are not listed. */
+  openTicketRunIssues(repo: string): Promise<(number | null)[]>;
+  /** The issues whose ticket branch has an open pull request, draft or ready, from one read of the repository's open pull requests; throws when GitHub cannot answer. Asked only when `implementation_loop.max_open_prs` is set. */
+  openTicketPrIssues(repo: string): Promise<number[]>;
   activeTaskByIssue(
     repo: string,
     issueNumber: number,
@@ -84,9 +92,9 @@ export function createImplementationLoopTickHandler(
 
 async function tickRepo(repo: string, deps: LoopTickDeps): Promise<void> {
   const settings = await deps.rawSettings(repo);
-  const free = await freeSlots(repo, settings, deps);
+  const budget = await tickBudget(repo, settings, deps);
 
-  if (free === 0) {
+  if (budget === null) {
     return;
   }
 
@@ -96,7 +104,7 @@ async function tickRepo(repo: string, deps: LoopTickDeps): Promise<void> {
     criteria !== undefined ? { criteria } : undefined,
   );
 
-  await startUpTo(free, { repo, ordered }, deps);
+  await startUpTo(budget, { repo, ordered }, deps);
 }
 
 interface BacklogWalk {
@@ -104,19 +112,23 @@ interface BacklogWalk {
   ordered: IssueRef[];
 }
 
-/** Starts a run for each of the next `slots` unguarded tickets, in pick order, walking the backlog once. */
+/** Starts a run for each of the next `slots` unguarded tickets the cap admits, in pick order, walking the backlog once. */
 async function startUpTo(
-  slots: number,
+  budget: TickBudget,
   { repo, ordered }: BacklogWalk,
   deps: LoopTickDeps,
 ): Promise<void> {
   const walk = await walkBacklog(
-    slots,
+    budget,
     { repo, ordered: firstOfEachIssue(ordered) },
     deps,
   );
 
-  if (walk.started < slots) {
+  if (walk.started === 0) {
+    logCapReached(budget.cap);
+  }
+
+  if (walk.started < budget.slots) {
     logNoPick(repo, walk.started === 0 ? walk.guarded : []);
   }
 }
@@ -137,22 +149,27 @@ function firstOfEachIssue(ordered: IssueRef[]): IssueRef[] {
 
 interface WalkOutcome {
   started: number;
+  /** Of the started, those the cap did not already count. */
+  added: number;
   guarded: number[];
 }
 
 /** Asks each candidate's guard at most once and starts the unguarded ones as it meets them, until `slots` are started. Walks past guarded tickets rather than stopping on the first one — returning on the guarded HEAD froze the backlog behind one unmerged PR twice (27h 2026-08-30, overnight 2026-09-02). */
 async function walkBacklog(
-  slots: number,
+  { slots, cap }: TickBudget,
   { repo, ordered }: BacklogWalk,
   deps: LoopTickDeps,
 ): Promise<WalkOutcome> {
-  const outcome: WalkOutcome = { started: 0, guarded: [] };
+  const outcome: WalkOutcome = { started: 0, added: 0, guarded: [] };
 
   for (const candidate of ordered) {
     if (outcome.started === slots) {
       break;
     }
-    await visitCandidate(repo, candidate, { deps, outcome });
+
+    if (capAdmits(cap, candidate.number, outcome.added)) {
+      await visitCandidate(repo, candidate, { deps, outcome, cap });
+    }
   }
 
   return outcome;
@@ -162,7 +179,11 @@ async function walkBacklog(
 async function visitCandidate(
   repo: string,
   candidate: IssueRef,
-  { deps, outcome }: { deps: LoopTickDeps; outcome: WalkOutcome },
+  {
+    deps,
+    outcome,
+    cap,
+  }: { deps: LoopTickDeps; outcome: WalkOutcome; cap: CapRoom },
 ): Promise<void> {
   const guard = await candidateGuardOf(repo, candidate, deps);
 
@@ -175,6 +196,7 @@ async function visitCandidate(
   }
   await startTicket(repo, candidate, deps);
   outcome.started++;
+  outcome.added += cap.counted.has(candidate.number) ? 0 : 1;
 }
 
 const VALID_RANKING_CRITERIA = new Set<string>([
@@ -205,23 +227,6 @@ function toRecord(raw: unknown): Record<string, unknown> | null {
   }
 
   return raw as Record<string, unknown>;
-}
-
-/** How many runs this tick may start for the repo: nothing while a loop guard holds it, otherwise what `implementation_loop.max_parallel` leaves over the ticket runs already open. */
-async function freeSlots(
-  repo: string,
-  settings: unknown,
-  deps: LoopTickDeps,
-): Promise<number> {
-  if (await loopGuardOf(repo, settings, deps)) {
-    return 0;
-  }
-
-  return Math.max(
-    0,
-    implementationLoopMaxParallel(settings) -
-      (await deps.countOpenTicketRuns(repo)),
-  );
 }
 
 /** A backlog that EXISTS but can't be picked must say so — silence here once ate a morning of diagnosis. */

@@ -142,6 +142,26 @@ describe("SettingsView (general only)", () => {
       ["set-policy", "3"],
     ]);
   });
+
+  it("shows the implementation loop's ticket pull requests open at once under Run policy, empty when unset and 4 once saved", () => {
+    const field = (settings: RepoSettingsShape) => {
+      const input = renderView(settings).container.querySelector(
+        'input[name="implementation_loop_max_open_prs"]',
+      ) as HTMLInputElement;
+
+      return [input.closest("section")?.id, input.value];
+    };
+
+    expect([
+      field({}),
+      field({ implementation_loop: { max_open_prs: null } }),
+      field({ implementation_loop: { max_open_prs: 4 } }),
+    ]).toEqual([
+      ["set-policy", ""],
+      ["set-policy", ""],
+      ["set-policy", "4"],
+    ]);
+  });
 });
 
 describe("SettingsView mirror and release card", () => {

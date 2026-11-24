@@ -46,6 +46,25 @@ describe("PUT /api/repos/{owner}/{repo}/settings", () => {
     });
   }
 
+  async function savedMaxOpenPrs(maxOpenPrs: number | null) {
+    const pool = makePool();
+
+    pool.query
+      .mockResolvedValueOnce({
+        rows: [{ full_name: "re-cinq/lore", team: null }],
+      })
+      .mockResolvedValue({ rows: [] });
+    const res = await put(
+      { settings: { implementation_loop: { max_open_prs: maxOpenPrs } } },
+      pool,
+    );
+    const stored = pool.query.mock.calls
+      .flatMap(([, values]) => (values as string[] | undefined) ?? [])
+      .find((value) => String(value).includes("max_open_prs"));
+
+    return { status: res.statusCode, stored };
+  }
+
   it("returns 503 when pool is null", async () => {
     expect((await put({ team: "platform" }, null)).statusCode).toBe(503);
   });
@@ -299,6 +318,43 @@ describe("PUT /api/repos/{owner}/{repo}/settings", () => {
           (values as string[]).includes('{"max_parallel":3}'),
       ),
     ).toBe(true);
+  });
+
+  it.each([0, 21, 2.5, "3"])(
+    "returns 400 naming max_open_prs for an implementation_loop.max_open_prs of %s",
+    async (maxOpenPrs) => {
+      const pool = makePool();
+
+      pool.query.mockResolvedValue({
+        rows: [{ full_name: "re-cinq/lore", team: null }],
+      });
+
+      const res = await put(
+        { settings: { implementation_loop: { max_open_prs: maxOpenPrs } } },
+        pool,
+      );
+
+      expect({ status: res.statusCode, result: res.result }).toMatchObject({
+        status: 400,
+        result: {
+          error:
+            "implementation_loop.max_open_prs must be a whole number from 1 to 20, or null for no limit",
+        },
+      });
+    },
+  );
+
+  it("saves an implementation_loop.max_open_prs of 4, and of null for no limit, through the block merge", async () => {
+    const saved = [];
+
+    for (const maxOpenPrs of [4, null]) {
+      saved.push(await savedMaxOpenPrs(maxOpenPrs));
+    }
+
+    expect(saved).toEqual([
+      { status: 200, stored: '{"max_open_prs":4}' },
+      { status: 200, stored: '{"max_open_prs":null}' },
+    ]);
   });
 
   it("returns 400 for a context_backend of dgraph", async () => {

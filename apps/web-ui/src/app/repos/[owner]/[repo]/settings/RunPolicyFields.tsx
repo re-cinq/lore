@@ -24,6 +24,7 @@ export default function RunPolicyFields({
       <MinAgeField settings={settings} />
       <DoneCheckField settings={settings} />
       <MaxParallelField settings={settings} />
+      <MaxOpenPrsField settings={settings} />
     </SettingsCard>
   );
 }
@@ -94,6 +95,30 @@ function MaxParallelField({ settings }: FieldProps) {
       <span className={styles.hint}>
         From 1 to 5. With 1, the next ticket starts when the one worked is done.
       </span>
+    </div>
+  );
+}
+
+const MAX_OPEN_PRS_HINT =
+  "From 1 to 20, or empty for no limit. While this many ticket pull requests are open, no new ticket starts.";
+
+/** How many ticket pull requests of this repository may wait for review at once before the implementation loop starts another ticket; blank is no limit. */
+function MaxOpenPrsField({ settings }: FieldProps) {
+  return (
+    <div className={styles.field}>
+      <label htmlFor="setting-implementation_loop_max_open_prs">
+        Implementation loop: ticket pull requests open at once
+      </label>
+      <input
+        id="setting-implementation_loop_max_open_prs"
+        name="implementation_loop_max_open_prs"
+        type="number"
+        min={1}
+        max={20}
+        placeholder="No limit"
+        defaultValue={settings.implementation_loop?.max_open_prs ?? ""}
+      />
+      <span className={styles.hint}>{MAX_OPEN_PRS_HINT}</span>
     </div>
   );
 }

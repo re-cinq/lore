@@ -5614,6 +5614,7 @@ export interface components {
               enabled?: boolean;
               done_check?: boolean;
               max_parallel?: number;
+              max_open_prs?: number | null;
             } & {
               [key: string]: unknown;
             };
@@ -5762,6 +5763,7 @@ export interface components {
                 enabled?: boolean;
                 done_check?: boolean;
                 max_parallel?: number;
+                max_open_prs?: number | null;
               } & {
                 [key: string]: unknown;
               };

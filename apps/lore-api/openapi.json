@@ -23024,6 +23024,9 @@
                       },
                       "max_parallel": {
                         "type": "number"
+                      },
+                      "max_open_prs": {
+                        "type": ["number", "null"]
                       }
                     },
                     "additionalProperties": {}
@@ -23524,6 +23527,9 @@
                             },
                             "max_parallel": {
                               "type": "number"
+                            },
+                            "max_open_prs": {
+                              "type": ["number", "null"]
                             }
                           },
                           "additionalProperties": {}

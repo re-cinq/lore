@@ -1,3 +1,4 @@
+import { isMaxOpenPrs } from "../loops/implementation-loop-max-open-prs.js";
 import { isMaxParallel } from "../loops/implementation-loop-max-parallel.js";
 import { z } from "zod";
 import {
@@ -30,12 +31,13 @@ export const TrustSettingsSchema = z
   })
   .passthrough();
 
-/** The implementation loop's switch, beside it the "already done?" check before its definition-of-done agent (specs/external-floor FR12.20), both off by omission, and how many ticket runs it keeps open at once, 1 by omission. */
+/** The implementation loop's switch, beside it the "already done?" check before its definition-of-done agent (specs/external-floor FR12.20), both off by omission, how many ticket runs it keeps open at once, 1 by omission, and how many ticket pull requests may be open at once, no limit when absent or null. */
 export const ImplementationLoopSettingsSchema = z
   .object({
     enabled: z.boolean().optional(),
     done_check: z.boolean().optional(),
     max_parallel: z.number().refine(isMaxParallel).optional(),
+    max_open_prs: z.number().refine(isMaxOpenPrs).nullable().optional(),
   })
   .passthrough();
 

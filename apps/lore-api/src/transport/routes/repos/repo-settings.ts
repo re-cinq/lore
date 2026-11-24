@@ -26,6 +26,7 @@ import {
 import { enforceNotAMirror } from "../../../work/repo/enforce-not-a-mirror.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
 import { KnowledgeBackendSchema } from "@re-cinq/lore-shared/knowledge-backend.js";
+import { isMaxOpenPrs } from "@re-cinq/lore-shared/loops/implementation-loop-max-open-prs.js";
 
 const RepoSettingsBody = z.object({
   team: z.string().nullable().optional(),
@@ -107,15 +108,28 @@ function enforceBodyInvariants(body: RepoSettingsBody): void {
 
 function enforceLoopSettingsValid(body: RepoSettingsBody): void {
   const autoMerge = AutoMergeSettingsSchema.optional();
-  const implementationLoop = ImplementationLoopSettingsSchema.optional();
 
   enforceTrue(
     autoMerge.safeParse(body.settings?.auto_merge).success,
     apiError(400),
     "auto_merge.enabled must be a boolean and auto_merge.min_age_hours a whole number of hours, 0 or more",
   );
+  enforceImplementationLoopValid(body.settings?.implementation_loop);
+}
+
+/** The block's open pull request cap is checked on its own first, so a refused cap is named rather than reported as a bad max_parallel. */
+function enforceImplementationLoopValid(block: unknown): void {
+  const maxOpenPrs = (block as { max_open_prs?: unknown } | undefined)
+    ?.max_open_prs;
+  const implementationLoop = ImplementationLoopSettingsSchema.optional();
+
   enforceTrue(
-    implementationLoop.safeParse(body.settings?.implementation_loop).success,
+    maxOpenPrs === undefined || maxOpenPrs === null || isMaxOpenPrs(maxOpenPrs),
+    apiError(400),
+    "implementation_loop.max_open_prs must be a whole number from 1 to 20, or null for no limit",
+  );
+  enforceTrue(
+    implementationLoop.safeParse(block).success,
     apiError(400),
     "implementation_loop.max_parallel must be a whole number from 1 to 5",
   );

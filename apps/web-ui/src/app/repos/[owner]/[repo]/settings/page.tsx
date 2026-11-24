@@ -6,7 +6,7 @@ import {
   putRepoSettings,
 } from "@/lib/api/repos";
 import { revalidatePath } from "next/cache";
-import { parseSettingsForm } from "@/lib/settings-form";
+import { parseSettingsForm, settingsFormError } from "@/lib/settings-form";
 import SettingsView, { type RepoSettingsShape } from "./SettingsView";
 import type { SaveState } from "./SaveResultBanner";
 import { moveMirrorAction } from "./actions";
@@ -51,11 +51,20 @@ function linkCandidates(repos: Repo[], fullName: string): Repo[] {
     .sort((a, b) => a.full_name.localeCompare(b.full_name));
 }
 
+/** Refuses a form it cannot read before anything is saved. */
 async function saveSettings(
   _prev: SaveState,
   formData: FormData,
 ): Promise<SaveState> {
   "use server";
+  const formError = settingsFormError(formData);
+
+  return formError !== null
+    ? { saved: false, error: formError }
+    : saveReadableSettings(formData);
+}
+
+async function saveReadableSettings(formData: FormData): Promise<SaveState> {
   const fullName = formData.get("full_name") as string;
   const updates = parseSettingsForm(formData, await storedSettings(fullName));
 

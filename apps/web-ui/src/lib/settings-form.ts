@@ -68,6 +68,7 @@ function minAgeBlock(
 function implementationLoopBlock(formData: FormData): {
   done_check: boolean;
   max_parallel?: number;
+  max_open_prs?: number | null;
 } {
   const raw = (
     (formData.get("implementation_loop_max_parallel") as string) || ""
@@ -79,7 +80,42 @@ function implementationLoopBlock(formData: FormData): {
     ...(raw !== "" && !Number.isNaN(maxParallel)
       ? { max_parallel: maxParallel }
       : {}),
+    ...maxOpenPrsField(formData),
   };
+}
+
+const MAX_OPEN_PRS_FIELD = "implementation_loop_max_open_prs";
+
+/** The cap on open ticket pull requests: a blank field sends null, no limit, a whole number is sent as typed for lore-api to refuse outside 1 to 20, and a form without the field, or with text that is no whole number, sends nothing, so a typo never clears the stored limit. */
+function maxOpenPrsField(formData: FormData): { max_open_prs?: number | null } {
+  const raw = maxOpenPrsText(formData);
+
+  if (raw === null) {
+    return {};
+  }
+
+  if (raw === "") {
+    return { max_open_prs: null };
+  }
+
+  return Number.isInteger(Number(raw)) ? { max_open_prs: Number(raw) } : {};
+}
+
+function maxOpenPrsText(formData: FormData): string | null {
+  return formData.has(MAX_OPEN_PRS_FIELD)
+    ? String(formData.get(MAX_OPEN_PRS_FIELD)).trim()
+    : null;
+}
+
+/** Why the form cannot be saved as typed, or null: the open pull request cap holds text that is no whole number. */
+export function settingsFormError(formData: FormData): string | null {
+  const raw = maxOpenPrsText(formData);
+  const unreadable =
+    raw !== null && raw !== "" && !Number.isInteger(Number(raw));
+
+  return unreadable
+    ? "Implementation loop: ticket pull requests open at once must be a whole number from 1 to 20, or empty for no limit"
+    : null;
 }
 
 /** A comma-separated field as its non-empty, trimmed parts. */

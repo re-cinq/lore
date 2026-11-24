@@ -6,6 +6,7 @@ import {
   reviewSubject,
   backlogSubject,
   implementationLoopBranch,
+  issueOfImplementationLoopBranch,
 } from "./subject-keys.js";
 
 describe("subject keys", () => {
@@ -62,5 +63,24 @@ describe("implementationLoopBranch", () => {
 
   it("is the same branch across two picks of one issue, since the issue not the task is identity", () => {
     expect(implementationLoopBranch(1406)).toBe(implementationLoopBranch(1406));
+  });
+});
+
+describe("issueOfImplementationLoopBranch", () => {
+  it("reads issue 1406 from the branch lore/implementation-loop/issue-1406", () => {
+    expect(
+      issueOfImplementationLoopBranch(implementationLoopBranch(1406)),
+    ).toBe(1406);
+  });
+
+  it("reads no issue from main, a feature branch, a ticket branch with a suffix or one with no number", () => {
+    expect(
+      [
+        "main",
+        "feat/issue-7",
+        "lore/implementation-loop/issue-7-fix",
+        "lore/implementation-loop/issue-",
+      ].map(issueOfImplementationLoopBranch),
+    ).toEqual([null, null, null, null]);
   });
 });

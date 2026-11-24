@@ -79,6 +79,27 @@ describe("saveSettings action", () => {
   });
 });
 
+describe("saveSettings action open pull request cap", () => {
+  it("refuses abc in the open pull request cap without saving anything", async () => {
+    const action = await saveSettingsAction();
+    const formData = new FormData();
+
+    formData.set("full_name", "re-cinq/lore");
+    formData.set("implementation_loop_max_open_prs", "abc");
+
+    const state = await action({ saved: false }, formData);
+
+    expect({ state, puts: putRepoSettings.mock.calls.length }).toEqual({
+      state: {
+        saved: false,
+        error:
+          "Implementation loop: ticket pull requests open at once must be a whole number from 1 to 20, or empty for no limit",
+      },
+      puts: 0,
+    });
+  });
+});
+
 describe("saveSettings action public mirror", () => {
   it("sends public_mirror acme/public when the field holds it and none is saved", async () => {
     putRepoSettings.mockResolvedValue({ status: "ok", data: { ok: true } });

@@ -2,6 +2,7 @@
 import { tickPortsOf } from "@re-cinq/lore-shared/backlog/driver-ports.js";
 import {
   openFloorTicketRuns,
+  openTicketRunIssues,
   startTicketOnFloor,
   type FloorTicketDeps,
 } from "@re-cinq/lore-shared/backlog/floor-loop.js";
@@ -40,20 +41,21 @@ export function tickDeps(): LoopTickDeps {
       tasks: taskStore(),
       projectOf: projectFor,
     }),
-    countOpenTicketRuns: openTicketRunsOf,
+    openTicketRunIssues: openTicketRunIssuesOf,
     started: (ticket) => startTicketOnFloor(floorTicketDeps(), ticket),
   };
 }
 
-/** The ticket runs both engines hold open for a repository: a run Lore's own Floor started before the cutover finishes there, and counts as one beside the floor's. */
-async function openTicketRunsOf(repo: string): Promise<number> {
+/** The issue of each ticket run both engines hold open for a repository: a run Lore's own Floor started before the cutover finishes there, and counts beside the floor's. */
+async function openTicketRunIssuesOf(repo: string): Promise<(number | null)[]> {
   const legacy = await pipeline().assemblyRuns.findOpenBySubject(
     repo,
     backlogSubject(),
   );
 
-  return (
-    (legacy ? 1 : 0) + (await openFloorTicketRuns(floorClient(), repo)).length
+  return openTicketRunIssues(
+    legacy,
+    await openFloorTicketRuns(floorClient(), repo),
   );
 }
 

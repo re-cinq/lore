@@ -5,7 +5,7 @@ import {
   recordedPlanFloor,
 } from "../../outbound/floor/recorded-plan-floor.js";
 import type { IssueRef } from "../../outbound/project/lib/github-port.js";
-import { openFloorTicketRuns } from "./floor-loop.js";
+import { openFloorTicketRuns, ticketRunIssue } from "./floor-loop.js";
 import {
   createImplementationLoopTickHandler,
   type LoopTickDeps,
@@ -33,7 +33,8 @@ function deps(overrides: Partial<LoopTickDeps> = {}) {
     listRepos: async () => ["acme/widgets"],
     rawSettings: async () => ({ implementation_loop: { enabled: true } }),
     isOnboarded: async () => true,
-    countOpenTicketRuns: async () => 0,
+    openTicketRunIssues: async () => [],
+    openTicketPrIssues: async () => [],
     activeTaskByIssue: async () => null,
     listIssues: async () => [issue(7, ["priority:high"])],
     createTask: async (input) => {
@@ -139,7 +140,7 @@ describe("createImplementationLoopTickHandler", () => {
   });
 
   it("starts nothing for a repo with 1 open ticket run when max_parallel is absent", async () => {
-    const d = deps({ countOpenTicketRuns: async () => 1 });
+    const d = deps({ openTicketRunIssues: async () => [3] });
 
     await createImplementationLoopTickHandler(d.deps)({});
 
@@ -148,7 +149,7 @@ describe("createImplementationLoopTickHandler", () => {
 
   it("starts 2 runs, for tickets 7 and 9, in a repo with 1 of 3 open when max_parallel is 3 and 3 tickets wait", async () => {
     const d = deps({
-      countOpenTicketRuns: async () => 1,
+      openTicketRunIssues: async () => [3],
       rawSettings: async () => ({
         implementation_loop: { enabled: true, max_parallel: 3 },
       }),
@@ -166,7 +167,7 @@ describe("createImplementationLoopTickHandler", () => {
 
   it("starts nothing for a repo with 2 open ticket runs when max_parallel is 2", async () => {
     const d = deps({
-      countOpenTicketRuns: async () => 2,
+      openTicketRunIssues: async () => [3, 5],
       rawSettings: async () => ({
         implementation_loop: { enabled: true, max_parallel: 2 },
       }),
@@ -180,8 +181,8 @@ describe("createImplementationLoopTickHandler", () => {
   it("starts nothing when max_parallel is 2 and the 2 open ticket runs sit on page two, behind 50 upkeep runs", async () => {
     const floor = floorWithTicketRunsOnPageTwo();
     const d = deps({
-      countOpenTicketRuns: async (repo) =>
-        (await openFloorTicketRuns(floor, repo)).length,
+      openTicketRunIssues: async (repo) =>
+        (await openFloorTicketRuns(floor, repo)).map(ticketRunIssue),
       rawSettings: async () => ({
         implementation_loop: { enabled: true, max_parallel: 2 },
       }),
@@ -726,5 +727,171 @@ describe("one tick walks the backlog once", () => {
     await createImplementationLoopTickHandler(d.deps)({});
 
     expect(d.started.map(({ issue: { number } }) => number)).toEqual([7, 9]);
+  });
+});
+
+describe("implementation_loop.max_open_prs caps the open ticket pull requests", () => {
+  const backlog = async () => [
+    issue(21, ["priority:high"]),
+    issue(23, ["priority:medium"]),
+    issue(25, ["priority:low"]),
+  ];
+
+  function cappedDeps(maxOpenPrs: number | null, more: Partial<LoopTickDeps>) {
+    const prReads: string[] = [];
+    const d = deps({
+      rawSettings: async () => ({
+        implementation_loop: {
+          enabled: true,
+          max_parallel: 5,
+          max_open_prs: maxOpenPrs,
+        },
+      }),
+      listIssues: backlog,
+      ...more,
+    });
+    const openTicketPrIssues = d.deps.openTicketPrIssues;
+
+    d.deps.openTicketPrIssues = async (repo) => {
+      prReads.push(repo);
+
+      return openTicketPrIssues(repo);
+    };
+
+    return { ...d, prReads };
+  }
+
+  const startedIssues = (started: StartedTicket[]) =>
+    started.map(({ issue: { number } }) => number);
+
+  it("starts nothing and logs one line when max_open_prs is 3 and the pull requests of tickets 5, 7 and 9 are open", async () => {
+    const d = cappedDeps(3, { openTicketPrIssues: async () => [5, 7, 9] });
+
+    const lines = await loggedLines(() =>
+      createImplementationLoopTickHandler(d.deps)({}),
+    );
+
+    expect(d.started).toEqual([]);
+    expect(lines).toEqual([
+      "[implementation-loop] acme/widgets: starts nothing — 3 ticket pull request(s) or run(s) without one are open, max_open_prs is 3",
+    ]);
+  });
+
+  it("starts only ticket 21 when max_open_prs is 3, max_parallel 5, and the pull requests of tickets 5 and 7 are open", async () => {
+    const d = cappedDeps(3, { openTicketPrIssues: async () => [5, 7] });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(startedIssues(d.started)).toEqual([21]);
+  });
+
+  it("starts only ticket 21 when max_open_prs is 3, the pull request of ticket 5 is open and the run of ticket 9 has none yet", async () => {
+    const d = cappedDeps(3, {
+      openTicketPrIssues: async () => [5],
+      openTicketRunIssues: async () => [9],
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(startedIssues(d.started)).toEqual([21]);
+  });
+
+  it("starts tickets 21 and 23 when max_open_prs is 3 and ticket 5's run works on its own open pull request", async () => {
+    const d = cappedDeps(3, {
+      openTicketPrIssues: async () => [5],
+      openTicketRunIssues: async () => [5],
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(startedIssues(d.started)).toEqual([21, 23]);
+  });
+
+  it("starts nothing and says why when the open pull requests cannot be read and max_open_prs is 3", async () => {
+    const d = cappedDeps(3, {
+      openTicketPrIssues: async () => {
+        throw new Error("GitHub 502");
+      },
+    });
+
+    const lines = await loggedLines(() =>
+      createImplementationLoopTickHandler(d.deps)({}),
+    );
+
+    expect(d.started).toEqual([]);
+    expect(lines).toEqual([
+      "[implementation-loop] acme/widgets: starts nothing — the open pull requests could not be read for max_open_prs (GitHub 502)",
+    ]);
+  });
+
+  it("starts tickets 21, 23 and 25 with max_parallel 5 and reads no pull requests when max_open_prs is null, beside 4 open ticket pull requests", async () => {
+    const d = cappedDeps(null, {
+      openTicketPrIssues: async () => [5, 7, 9, 11],
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(startedIssues(d.started)).toEqual([21, 23, 25]);
+    expect(d.prReads).toEqual([]);
+  });
+
+  it("reads no pull requests when max_parallel 1 is already taken by ticket 9's run and max_open_prs is 3", async () => {
+    const d = cappedDeps(3, {
+      openTicketRunIssues: async () => [9],
+      rawSettings: async () => ({
+        implementation_loop: {
+          enabled: true,
+          max_parallel: 1,
+          max_open_prs: 3,
+        },
+      }),
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect({ started: d.started, prReads: d.prReads }).toEqual({
+      started: [],
+      prReads: [],
+    });
+  });
+
+  it("resumes ticket 7 on its open draft pull request 70 when max_open_prs is 1 and its task failed, since its own pull request already counts", async () => {
+    const d = cappedDeps(1, {
+      openTicketPrIssues: async () => [7],
+      listIssues: async () => [
+        issue(7, ["priority:high"]),
+        issue(9, ["priority:medium"]),
+      ],
+      branchExists: async () => true,
+      openPrForBranch: async (_repo, branch) =>
+        branch.endsWith("issue-7")
+          ? { number: 70, url: "https://gh/acme/widgets/pull/70" }
+          : null,
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(
+      d.started.map(({ issue: { number }, openPr }) => [
+        number,
+        openPr?.number,
+      ]),
+    ).toEqual([[7, 70]]);
+  });
+
+  it("starts nothing for new ticket 9 when max_open_prs is 1 and the pull request of ticket 7 is open", async () => {
+    const d = cappedDeps(1, {
+      openTicketPrIssues: async () => [7],
+      listIssues: async () => [issue(9, ["priority:high"])],
+    });
+
+    const lines = await loggedLines(() =>
+      createImplementationLoopTickHandler(d.deps)({}),
+    );
+
+    expect(d.started).toEqual([]);
+    expect(lines).toEqual([
+      "[implementation-loop] acme/widgets: starts nothing — 1 ticket pull request(s) or run(s) without one are open, max_open_prs is 1",
+    ]);
   });
 });
