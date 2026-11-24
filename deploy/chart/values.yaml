@@ -56,8 +56,9 @@ platform:
   # Default-deny ingress in those four namespaces, then what each workload needs:
   # the ingress controller to the three public services, the Lore services to
   # one another, the floor's namespace (the release namespace unless set) to
-  # lore-api, lore-stations and the MCP gateway, and the monitoring namespace to
-  # the metrics ports. Off: no policy, which is today's behaviour.
+  # lore-api, lore-stations and the MCP gateway, the agent pods' namespace
+  # (lore-mcp-gateway.agentPods.namespace) to the MCP gateway, only lore-api to
+  # Dgraph, and the monitoring namespace to the metrics ports. Off: no policy.
   networkPolicies:
     enabled: false
     ingressNamespace: traefik

@@ -1212,9 +1212,24 @@ share one persistence surface instead of inline SQL. ([validated by `awaitingApp
 
 ### NFR-1: Security
 
-- No long-lived credentials anywhere in the system. ([validated by `security-posture.test.ts@36bb5027`](libs/shared/src/domain/infra-contract/security-posture.test.ts#L78), [`security-posture.test.ts@2f1964ef`](libs/shared/src/domain/infra-contract/security-posture.test.ts#L93))
-- Workload Identity for all GKE workloads. ([validated by `security-posture.test.ts@86aa9fba`](libs/shared/src/domain/infra-contract/security-posture.test.ts#L68))
-- Workload Identity Federation for GitHub Actions. ([validated by `security-posture.test.ts@2f1964ef`](libs/shared/src/domain/infra-contract/security-posture.test.ts#L93))
+- No long-lived credentials anywhere in the system. ([validated by `security-posture.test.ts@36bb5027`](libs/shared/src/domain/infra-contract/security-posture.test.ts#L79), [`security-posture.test.ts@2f1964ef`](libs/shared/src/domain/infra-contract/security-posture.test.ts#L94))
+- Workload Identity for all GKE workloads. ([validated by `security-posture.test.ts@86aa9fba`](libs/shared/src/domain/infra-contract/security-posture.test.ts#L69))
+- Workload Identity Federation for GitHub Actions. ([validated by `security-posture.test.ts@2f1964ef`](libs/shared/src/domain/infra-contract/security-posture.test.ts#L94))
+- Network policies (`platform.networkPolicies`, opt in) put lore-api, lore-ui,
+  lore-stations and lore-dgraph on default-deny ingress and open only the
+  traffic the platform uses; the check of the rendered chart
+  (`scripts/check-lore-platform-render.sh`) asserts every caller and port. The
+  internal cluster turns them on with its own ingress controller, monitoring and
+  floor namespaces ([validated by the internal cluster enables network policies with its own ingress, monitoring and floor namespaces @1753ed48](libs/shared/src/domain/infra-contract/security-posture.test.ts#L250)).
+  - Dgraph, which has no authentication of its own, admits only the pods
+    labelled `app: lore-api` in the lore-api namespace and its own namespace
+    (the schema Job); lore-stations is not among them ([validated by the Dgraph NetworkPolicy admits only the lore-api pods and its own namespace, not lore-stations @939e4f4a](libs/shared/src/domain/infra-contract/security-posture.test.ts#L205)).
+  - The MCP gateway admits the ingress controller, the floor's namespace and
+    the agent pods' namespace (`lore-mcp-gateway.agentPods.namespace`, the
+    same value the agent pods' egress rule reads), with a blank or repeated
+    namespace dropped; on the internal cluster that namespace is `ai-agents` ([validated by the MCP gateway policy admits the agent pods' namespace, with blank and repeated namespaces dropped @1bca64e2](libs/shared/src/domain/infra-contract/security-posture.test.ts#L228), [validated by the internal cluster names ai-agents as the agent pods' namespace the MCP gateway admits @56d31783](libs/shared/src/domain/infra-contract/security-posture.test.ts#L259)).
+  - The web UI admits the ingress controller and lore-api, which reads the UI's
+    version in-cluster ([validated by the web UI policy admits the ingress controller and lore-api @6ad13688](libs/shared/src/domain/infra-contract/security-posture.test.ts#L240)).
 - Schema-per-team isolation in the vector store. ([validated by `chunks.test.ts@2fc1ae53`](libs/shared/src/outbound/project/chunks/chunks.test.ts#L167), [`chunks.test.ts@8caa545d`](libs/shared/src/outbound/project/chunks/chunks.test.ts#L178))
 - Secret and PII redaction runs at ingest time and on every memory write:
   `sanitizeContent()` / `redactSecrets()` strip API keys, JWTs, private keys,
@@ -1258,7 +1273,7 @@ share one persistence surface instead of inline SQL. ([validated by `awaitingApp
   Lore API configured says so instead of scanning local files. The
   last-synced CLAUDE.md files and ADRs in `~/.re-cinq/lore` stay readable
   as files. ([validated by says the corpus search needs LORE_API_URL instead of scanning local files @1d1519e3](apps/mcp-server/src/transport/tools/context/search-context.test.ts#L28))
-- Dgraph's one pod MUST NOT be deleted by node scale-down: a PodDisruptionBudget of `minAvailable: 1` protects it, because a restart can leave its disk attached to the old node and every graph read and ingest failing for about 40 minutes. ([validated by declares a PodDisruptionBudget of minAvailable 1 that selects the Dgraph pod @a8443587](libs/shared/src/domain/infra-contract/security-posture.test.ts#L107))
+- Dgraph's one pod MUST NOT be deleted by node scale-down: a PodDisruptionBudget of `minAvailable: 1` protects it, because a restart can leave its disk attached to the old node and every graph read and ingest failing for about 40 minutes. ([validated by declares a PodDisruptionBudget of minAvailable 1 that selects the Dgraph pod @a8443587](libs/shared/src/domain/infra-contract/security-posture.test.ts#L108))
 
 ## Operational Targets & Constraints (Background)
 

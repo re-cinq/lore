@@ -11,6 +11,16 @@ platform:
   ingressClassName: nginx-ingress
   externalDns: true
   namespaces: [lore-api, lore-floor, lore-ui, lore-db, lore-stations, lore-dgraph]
+  # Default-deny ingress in lore-api, lore-ui, lore-stations and lore-dgraph,
+  # then only the traffic the platform uses; Dgraph only from lore-api. GKE
+  # Autopilot enforces them (Dataplane V2). The controller, Prometheus and the
+  # floor run in the namespaces re-cinq/infrastructure and re-cinq/floor give
+  # them; the floor's agent pods run in ai-agents.
+  networkPolicies:
+    enabled: true
+    ingressNamespace: ingress-nginx
+    monitoringNamespace: monitoring
+    floorNamespace: floor
   legacyWebhookHost: lore-webhook.gcp.re-cinq.com
   database:
     image: ghcr.io/cloudnative-pg/postgresql:16-bookworm
@@ -292,6 +302,10 @@ lore-mcp-gateway:
   image:
     repository: ghcr.io/re-cinq/lore-security-mcp
     tag: "ec976b6"
+  # The floor's agent pods run in the ai-agent-subsystem's namespace. Their egress
+  # rule and the gateway's NetworkPolicy both read it from here.
+  agentPods:
+    namespace: ai-agents
 # ---- Web UI (lore-ui namespace)
 lore-ui:
   serviceAccount:

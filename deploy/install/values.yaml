@@ -237,8 +237,8 @@ lore-platform:
       enabled: true
     namespaces: [lore-dgraph]
     # Dgraph, the memory and trace graph. It has no authentication of its own;
-    # its NetworkPolicy lets only lore-api and lore-stations in. Storage is the
-    # cluster's default class unless dgraph.storageClass is set.
+    # its NetworkPolicy lets only lore-api in. Storage is the cluster's default
+    # class unless dgraph.storageClass is set.
     dgraph:
       # One replica behind a budget of minAvailable 1 can never be evicted, so a node
       # drain waits forever. Set true to hold the pod in place until a person moves it;

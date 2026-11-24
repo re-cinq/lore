@@ -197,8 +197,18 @@ for namespace in lore-api lore-ui lore-stations lore-dgraph; do
 done
 rendered_has "$policies" "the ingress controller namespace reaches lore-api" \
 	'.kind == "NetworkPolicy" and .metadata.namespace == "lore-api" and ((.spec.ingress // []) | map(.from[]?.namespaceSelector.matchLabels["kubernetes.io/metadata.name"]) | index("traefik") != null)'
-rendered_has "$policies" "lore-api and lore-stations reach Dgraph" \
-	'.kind == "NetworkPolicy" and .metadata.namespace == "lore-dgraph" and ([(.spec.ingress // [])[].from[]?.namespaceSelector.matchLabels["kubernetes.io/metadata.name"]] | (index("lore-api") != null and index("lore-stations") != null))'
+dgraph_only_from_api='.kind == "NetworkPolicy" and .metadata.name == "allow-lore-dgraph" and .metadata.namespace == "lore-dgraph" and .spec.ingress == [{"from": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "lore-api"}}, "podSelector": {"matchLabels": {"app": "lore-api"}}}, {"podSelector": {}}], "ports": [{"protocol": "TCP", "port": 8080}, {"protocol": "TCP", "port": 9080}]}]'
+rendered_has "$policies" "only the lore-api pods and Dgraph's own namespace reach Dgraph" "$dgraph_only_from_api"
+rendered_count "$policies" "no other policy opens the Dgraph namespace" \
+	'.kind == "NetworkPolicy" and .metadata.namespace == "lore-dgraph" and (.spec.ingress // [] | length > 0)' 1
+callers_of() { echo '.kind == "NetworkPolicy" and .metadata.name == "allow-'"$1"'" and [.spec.ingress[0].from[] | .namespaceSelector.matchLabels["kubernetes.io/metadata.name"]] == '"$2"; }
+rendered_has "$policies" "the ingress controller, the floor and the agent pods' namespace reach the MCP gateway" \
+	"$(callers_of lore-mcp-gateway '["traefik", "lore-floor", "ai-agents"]')"
+rendered_has "$(render --set platform.networkPolicies.enabled=true --set lore-mcp-gateway.agentPods.namespace=)" \
+	"a blank agent pods' namespace adds no blank caller to the MCP gateway" "$(callers_of lore-mcp-gateway '["traefik", "lore-floor"]')"
+rendered_has "$(render --set platform.networkPolicies.enabled=true --set lore-mcp-gateway.agentPods.namespace=lore-floor)" \
+	"an agent pods' namespace equal to the floor's is listed once" "$(callers_of lore-mcp-gateway '["traefik", "lore-floor"]')"
+rendered_has "$policies" "the ingress controller and lore-api reach the web UI" "$(callers_of lore-ui '["traefik", "lore-api"]')"
 rendered_has "$policies" "the floor namespace reaches lore-api" \
 	'.kind == "NetworkPolicy" and .metadata.namespace == "lore-api" and ([(.spec.ingress // [])[].from[]?.namespaceSelector.matchLabels["kubernetes.io/metadata.name"]] | index("lore-floor") != null)'
 rendered_has "$policies" "the monitoring namespace reaches the metrics ports" \
@@ -209,6 +219,40 @@ every_workload "$(render_installed --set platform.podSecurity=restricted)" \
 	"every workload in a restricted namespace satisfies the restricted profile" \
 	'.pod.securityContext.runAsNonRoot == true and .pod.securityContext.seccompProfile.type == "RuntimeDefault" and ([(.pod.containers + (.pod.initContainers // []))[] | .securityContext.allowPrivilegeEscalation == false and .securityContext.capabilities.drop == ["ALL"]] | all)' \
 	'^(lore-api|lore-ui|lore-stations|lore-dgraph)$'
+
+echo "network policies on the internal cluster (deploy/clusters/internal-cluster.values.yaml)"
+internal="$(helm template lore "$chart" --namespace lore -f "$repo/deploy/clusters/internal-cluster.values.yaml")"
+for namespace in lore-api lore-ui lore-stations lore-dgraph; do
+	rendered_has "$internal" "${namespace} is default-deny for ingress" \
+		'.kind == "NetworkPolicy" and .metadata.name == "default-deny-ingress" and .metadata.namespace == "'"$namespace"'"'
+done
+rendered_has "$internal" "only the lore-api pods and Dgraph's own namespace reach Dgraph" "$dgraph_only_from_api"
+while read -r namespace app caller port; do
+	rendered_has "$internal" "${caller} reaches ${app} on ${port}" \
+		'.kind == "NetworkPolicy" and .metadata.namespace == "'"$namespace"'" and .spec.podSelector.matchLabels.app == "'"$app"'" and any(.spec.ingress[]; any(.from[]; .namespaceSelector.matchLabels["kubernetes.io/metadata.name"] == "'"$caller"'") and any(.ports[]; .port == '"$port"'))'
+done <<'CALLERS'
+lore-api lore-api ingress-nginx 3000
+lore-api lore-api lore-ui 3000
+lore-api lore-api lore-stations 3000
+lore-api lore-api floor 3000
+lore-api lore-api monitoring 9464
+lore-api lore-mcp-gateway ingress-nginx 8080
+lore-api lore-mcp-gateway floor 8080
+lore-api lore-mcp-gateway ai-agents 8080
+lore-api lore-mcp-gateway monitoring 9464
+lore-ui lore-ui ingress-nginx 3000
+lore-ui lore-ui lore-api 3000
+lore-stations lore-stations lore-api 8080
+lore-stations lore-stations floor 8080
+lore-stations lore-stations monitoring 9464
+CALLERS
+rendered_has "$internal" "exactly ingress-nginx, floor and ai-agents reach the MCP gateway" \
+	"$(callers_of lore-mcp-gateway '["ingress-nginx", "floor", "ai-agents"]')"
+rendered_has "$internal" "exactly ingress-nginx and lore-api reach the web UI" "$(callers_of lore-ui '["ingress-nginx", "lore-api"]')"
+rendered_has "$internal" "the agent pods' egress rule to the gateway sits in ai-agents" \
+	'.kind == "NetworkPolicy" and .metadata.name == "lore-mcp-gateway-agent-egress" and .metadata.namespace == "ai-agents"'
+rendered_lacks "$internal" "no policy names an ingress controller namespace the internal cluster does not run" \
+	'.kind == "NetworkPolicy" and ([.spec.ingress[]?.from[]?.namespaceSelector.matchLabels["kubernetes.io/metadata.name"]] | index("traefik") != null)'
 
 echo "gateway token"
 rendered_has "$neutral" "by default the gateway's inbound bearer is the ingest token (our cluster's behaviour)" \
