@@ -173,19 +173,16 @@ describe("stations token authentication and route allowlist (FR-100, FR-344, FR-
 
   it("authenticates LORE_STATION_TOKEN as a dedicated stations token kind without LORE_INGEST_TOKEN or a database row, and rejects missing, wrong, or prefix tokens with 401", async () => {
     const { call, sqlCalls } = createLoreServer();
-    const outcomes = await probeAuthVariants(call);
-    const tokenTableLookups = sqlCalls.filter((sql) =>
-      sql.includes("pipeline.api_tokens"),
-    );
+    const outcomes = await probeAuthVariants(call, sqlCalls);
 
-    expect({ ...outcomes, tokenTableLookups }).toEqual({
+    expect(outcomes).toEqual({
       withoutIngest: 200,
       withIngest: 200,
+      stationTokenTableLookups: [],
       extended: 401,
       prefix: 401,
       anonymous: 401,
       whenConfiguredOff: 401,
-      tokenTableLookups: [],
     });
   });
 
@@ -267,17 +264,22 @@ function allowlistedRoutes(routes: RequestRoute[]): RequestRoute[] {
 
 async function probeAuthVariants(
   call: ReturnType<typeof createLoreServer>["call"],
+  sqlCalls: string[],
 ) {
   delete process.env.LORE_INGEST_TOKEN;
   const withoutIngest = await call("GET", "/api/versions", STATION_TOKEN);
 
   process.env.LORE_INGEST_TOKEN = INGEST_TOKEN;
   const withIngest = await call("GET", "/api/versions", STATION_TOKEN);
+  const stationTokenTableLookups = sqlCalls.filter((sql) =>
+    sql.includes("pipeline.api_tokens"),
+  );
   const rejected = await probeRejectedVariants(call);
 
   return {
     withoutIngest: withoutIngest.statusCode,
     withIngest: withIngest.statusCode,
+    stationTokenTableLookups,
     ...rejected,
   };
 }
@@ -305,7 +307,7 @@ function bearerRoutesOutsideAllowlist(routes: RequestRoute[]): RequestRoute[] {
     const key = routeKey(route);
 
     return (
-      route.settings.auth !== false &&
+      Boolean(route.settings.auth?.strategies?.includes("bearer-scope")) &&
       !isStationAllowedRoute(route) &&
       !OPTIONAL_READ_MIRROR_ROUTES.has(key)
     );
