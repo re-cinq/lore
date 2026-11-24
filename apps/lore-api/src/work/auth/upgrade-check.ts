@@ -168,7 +168,7 @@ function headers(token: string): Record<string, string> {
   };
 }
 
-function appJwt(appId: string, privateKey: string): string {
+export function appJwt(appId: string, privateKey: string): string {
   const now = Math.floor(Date.now() / 1000);
   const enc = (value: object): string =>
     Buffer.from(JSON.stringify(value)).toString("base64url");

@@ -168,6 +168,12 @@ spec:
                   name: {{ .Values.githubAppSecret.name }}
                   key: {{ .Values.githubAppSecret.clientSecretKey }}
                   optional: true
+            - name: GITHUB_APP_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.githubAppSecret.name }}
+                  key: {{ .Values.githubAppSecret.webhookSecretKey }}
+                  optional: true
             {{- if .Values.userTokenKeySecret.name }}
             - name: LORE_USER_TOKEN_ENCRYPTION_KEY
               valueFrom:

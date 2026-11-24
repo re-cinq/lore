@@ -35,6 +35,7 @@ import {
 } from "../transport/openapi/build-document.js";
 import { MAX_JSON_BODY_BYTES } from "@re-cinq/lore-shared/http/body-limits.js";
 import { logRequestErrors } from "@re-cinq/lore-shared/http/server-boot.js";
+import { checkAppAtStartup } from "./app-startup-checks.js";
 import {
   registerPlanning,
   type RegisteredPlanning,
@@ -76,12 +77,23 @@ export function buildServer(
 
   const routes = registerRoutes(server, getPool, planFloor);
 
+  registerAppStartupCheck(server);
+
   // Surface OpenAPI coverage at boot (FR7, drift-guard test enforces via CI).
   if (!process.env.VITEST) {
     logOpenApiCoverage(routes);
   }
 
   return server;
+}
+
+/** FR-065, FR-208: probe the App after start; findings are warnings, never a refusal. */
+function registerAppStartupCheck(server: Hapi.Server): void {
+  server.ext("onPostStart", () => {
+    checkAppAtStartup().catch((error: unknown) =>
+      console.warn("[github-app] startup check failed", error),
+    );
+  });
 }
 
 function registerRepoGuards(server: Hapi.Server, getPool: () => Pool | null) {
