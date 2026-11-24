@@ -244,5 +244,8 @@ async function grantFor(
     avatarUrl: viewer.avatar_url,
     scopes: SESSION_SCOPES,
     repos: repos.map((repo) => repo.full_name),
+    repoIds: repos.flatMap((repo) =>
+      repo.id === undefined ? [] : [String(repo.id)],
+    ),
   };
 }

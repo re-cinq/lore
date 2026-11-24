@@ -43,6 +43,7 @@ describe("GET /api/auth/callback", () => {
           avatarUrl: "https://a/1",
           scopes: ["admin"],
           repos: ["re-cinq/lore", "someone/else"],
+          repoIds: [],
         },
         generation: 0,
       },

@@ -20,6 +20,7 @@ import {
 } from "../transport/http/repo-alias.js";
 import { registerPersonAppClientGuard } from "../transport/http/person-request-context.js";
 import { registerRepoGuard } from "../transport/http/repo-guard.js";
+import { repoIdentityRefused } from "../work/repo/repo-identity-refused.js";
 import { createRepoAccess } from "../work/auth/repo-access.js";
 import { personGithubEnv } from "../work/auth/person-github-env.js";
 import { repoAccessPorts } from "../outbound/repo-access-ports.js";
@@ -71,8 +72,7 @@ export function buildServer(
   registerRateLimit(server);
   registerBearerScope(server, getPool);
   registerRepoAlias(server, mirrorOwnerOf);
-  registerRepoGuard(server, personRepoAccess(getPool));
-  registerRunRepoGuard(server, (runId) => runRepoOf(poolOf(getPool), runId));
+  registerRepoGuards(server, getPool);
 
   const routes = registerRoutes(server, getPool, planFloor);
 
@@ -82,6 +82,15 @@ export function buildServer(
   }
 
   return server;
+}
+
+function registerRepoGuards(server: Hapi.Server, getPool: () => Pool | null) {
+  registerRepoGuard(
+    server,
+    personRepoAccess(getPool),
+    repoIdentityRefused(getPool),
+  );
+  registerRunRepoGuard(server, (runId) => runRepoOf(poolOf(getPool), runId));
 }
 
 /** The guard asks GitHub with the person's own Step 3 token (FR-009). */

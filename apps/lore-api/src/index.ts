@@ -24,6 +24,7 @@ import { createRequire } from "node:module";
 import { reportServiceStart } from "@re-cinq/lore-shared/project/service-versions/package-versions.js";
 import { PgServiceVersions } from "@re-cinq/lore-shared/project/service-versions/service-versions-pg.js";
 import { checkUtopiaBasesAtBoot } from "./app/utopia-at-boot.js";
+import { backfillRepoIdentitiesAtBoot } from "./app/repo-identity-at-boot.js";
 
 // The bundled packages GET /api/versions lists for lore-api, as this module resolves them.
 const LORE_API_REPORT = {
@@ -70,9 +71,10 @@ async function main() {
   await startHttpServer(getPool);
 }
 
-/** The floor's migrations, then lore-api's row in lore.service_versions: the build it runs. Who can read Lore's Utopia bases is checked in the background. */
+/** The floor's migrations and the repository rows' GitHub ids, then lore-api's row in lore.service_versions: the build it runs. Who can read Lore's Utopia bases is checked in the background. */
 async function migrateAndReport(pool: Pool): Promise<void> {
   await migrateFloor(pool);
+  await backfillRepoIdentitiesAtBoot(pool);
   await syncPackAtBoot(pool);
   await reportServiceStart(new PgServiceVersions(pool), LORE_API_REPORT);
   void checkUtopiaBasesAtBoot(pool);

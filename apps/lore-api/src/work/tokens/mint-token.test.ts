@@ -55,6 +55,7 @@ describe("mintApiToken", () => {
       null,
       null,
       null,
+      null,
     ]);
   });
 
@@ -91,6 +92,7 @@ describe("mintApiToken", () => {
       ["re-cinq/lore"],
       4242,
       2,
+      null,
       null,
     ]);
   });

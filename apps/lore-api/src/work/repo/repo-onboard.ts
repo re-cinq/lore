@@ -33,6 +33,9 @@ import {
   type FloorOnboarding,
   type FloorStart,
 } from "./onboard-on-floor.js";
+import { resolvedGithubIdentity } from "./github-repo-identity.js";
+import { upsertRepo, type RepoRow } from "./repo-row-upsert.js";
+import type { RepoIdentityOf } from "../tokens/repo-ci-token.js";
 import { ensuredWebhook } from "./ingest-access.js";
 import type { EnsureLoreWebhookResult } from "../webhook/webhook-ensure.js";
 
@@ -163,13 +166,11 @@ export interface OnboardOptions {
   env?: NodeJS.ProcessEnv;
   /** Left out, the deployment decides: the floor when one is configured. */
   floorStart?: FloorStart;
+  /** Asks GitHub for the repository's numeric ids; left out, the App asks (FR-051). */
+  identityOf?: RepoIdentityOf;
 }
 
-interface RepoIdentity {
-  fullName: string;
-  owner: string;
-  name: string;
-}
+type RepoIdentity = RepoRow;
 
 /** Onboards a repo by inserting into lore.repos and submitting an onboard task; guarded against duplicates via per-repo advisory lock (#968). */
 export async function onboardRepo(
@@ -178,9 +179,12 @@ export async function onboardRepo(
   options: OnboardOptions = {},
 ): Promise<OnboardResult | OnboardBlockedResult> {
   const floorStart = options.floorStart ?? floorStartFor(pool, options.env);
-  const written = await writeOnboardTx(pool, repoIdentity(fullName), {
-    reonboard: options.reonboard,
-  });
+  const github = await resolvedGithubIdentity(fullName, options.identityOf);
+  const written = await writeOnboardTx(
+    pool,
+    { ...repoIdentity(fullName), github },
+    { reonboard: options.reonboard },
+  );
 
   if ("blocked" in written) {
     return written;
@@ -256,7 +260,7 @@ interface OnboardWriteOptions {
 /** Runs both writes (repos upsert + task) on ONE connection + transaction, holding per-repo advisory lock to avoid deadlocks and ensure atomicity. */
 async function writeOnboard(
   client: PoolClient,
-  { fullName, owner, name }: RepoIdentity,
+  { fullName, owner, name, github }: RepoIdentity,
   options: OnboardWriteOptions,
 ): Promise<OnboardWrite> {
   const { decision, state } = await beginAndDecide(client, fullName, options);
@@ -267,7 +271,7 @@ async function writeOnboard(
   const ticket = ticketFor(fullName, state);
   const written = await insertRepoAndTask(
     client,
-    { fullName, owner, name },
+    { fullName, owner, name, github },
     ticket,
   );
 
@@ -351,17 +355,4 @@ async function insertRepoAndTask(
   await markRunningOnFloor(client, task.task_id);
 
   return { repoId, taskId: task.task_id };
-}
-
-async function upsertRepo(
-  client: PoolClient,
-  { fullName, owner, name }: RepoIdentity,
-): Promise<string> {
-  const { rows } = await client.query<{ id: string }>(
-    `INSERT INTO lore.repos (owner, name, full_name) VALUES ($1, $2, $3)
-       ON CONFLICT (full_name) DO UPDATE SET onboarded_at = now() RETURNING id`,
-    [owner, name, fullName],
-  );
-
-  return rows[0].id;
 }

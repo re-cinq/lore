@@ -2,7 +2,10 @@
 
 import type { Pool } from "pg";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
-import { fetchInstallationRepos } from "../../outbound/github-user-client.js";
+import {
+  fetchInstallationRepos,
+  type GithubRepo,
+} from "../../outbound/github-user-client.js";
 import { freshAccessToken } from "./user-token-refresh.js";
 
 export const REPOS_MAX_AGE_MS = 5 * 60_000;
@@ -18,6 +21,13 @@ interface RefreshSettings {
 }
 
 const REPLACE = `UPDATE pipeline.api_tokens SET repos = $2, repos_refreshed_at = now() WHERE id = $1`;
+const REPLACE_WITH_IDS = `UPDATE pipeline.api_tokens SET repos = $2, github_repo_ids = $3, repos_refreshed_at = now() WHERE id = $1`;
+
+export interface SessionRepoList {
+  repos: string[];
+  /** The GitHub numeric ids of `repos`, in the same order; empty for a list that was never given ids (FR-050). */
+  repoIds: string[];
+}
 
 /** The person's repository list, read again when older than five minutes. A failed refresh leaves the previous list and its old timestamp in place and refuses the read; the next request asks GitHub again. */
 export async function refreshedRepos(
@@ -34,9 +44,72 @@ export async function refreshedRepos(
 
   const repos = await readFreshRepos(pool, session.id, settings, fetchRepos);
 
-  await pool.query(REPLACE, [session.id, repos]);
+  await pool.query(REPLACE, [session.id, repos.map((repo) => repo.full_name)]);
 
-  return repos;
+  return repos.map((repo) => repo.full_name);
+}
+
+/** The same refresh, keeping the numeric ids with the names so access follows the repository and not its name (FR-050). */
+export async function refreshedSession(
+  pool: Pool,
+  session: SessionRepoState,
+  kept: SessionRepoList,
+  fetchRepos: typeof fetchInstallationRepos = fetchInstallationRepos,
+): Promise<SessionRepoList> {
+  const settings = refreshSettings(session);
+
+  if (!settings) {
+    return kept;
+  }
+
+  const all = await readFreshRepos(pool, session.id, settings, fetchRepos);
+  const repos = all.map((repo) => repo.full_name);
+  const repoIds = all.flatMap((repo) =>
+    repo.id === undefined ? [] : [String(repo.id)],
+  );
+
+  await pool.query(REPLACE_WITH_IDS, [session.id, repos, repoIds]);
+
+  return { repos, repoIds };
+}
+
+const SELECT_HELD_BY_IDS_OR_NAMES = `SELECT full_name, github_id FROM lore.repos WHERE github_id = ANY($1::text[]) OR lower(full_name) = ANY($2::text[])`;
+
+/** What a session may open now: the repositories Lore holds under the session's GitHub ids, by their current names, and every listed repository no Lore row holds yet, by its name, so it can still be onboarded. A name a Lore row holds is reached only through that row's id, so a repository that takes another's name does not take its access (FR-050). A session minted before ids were recorded keeps its names until its next refresh records them. */
+export async function reposSessionMayOpen(
+  pool: Pool,
+  names: string[],
+  repoIds: string[],
+): Promise<string[]> {
+  if (repoIds.length === 0) {
+    return names;
+  }
+  const { rows } = await pool.query<{
+    full_name: string;
+    github_id: string | null;
+  }>(SELECT_HELD_BY_IDS_OR_NAMES, [
+    repoIds,
+    names.map((name) => name.toLowerCase()),
+  ]);
+
+  return openableNames(rows, names, repoIds);
+}
+
+function openableNames(
+  rows: Array<{ full_name: string; github_id: string | null }>,
+  names: string[],
+  repoIds: string[],
+): string[] {
+  const sessionIds = new Set(repoIds);
+  const heldByIds = rows
+    .filter((row) => row.github_id !== null && sessionIds.has(row.github_id))
+    .map((row) => row.full_name);
+  const heldNames = new Set(rows.map((row) => row.full_name.toLowerCase()));
+  const awaitingOnboarding = names.filter(
+    (name) => !heldNames.has(name.toLowerCase()),
+  );
+
+  return [...heldByIds, ...awaitingOnboarding];
 }
 
 async function readFreshRepos(
@@ -44,12 +117,12 @@ async function readFreshRepos(
   sessionId: string,
   settings: RefreshSettings,
   fetchRepos: typeof fetchInstallationRepos,
-): Promise<string[]> {
+): Promise<GithubRepo[]> {
   try {
     const accessToken = await freshAccessToken(pool, sessionId);
     const all = await fetchRepos(accessToken, settings.installationId);
 
-    return all.map((repo) => repo.full_name);
+    return all;
   } catch {
     throw apiError(503)(
       "repository list is stale and GitHub gave no fresh answer",

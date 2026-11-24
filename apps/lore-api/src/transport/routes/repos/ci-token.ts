@@ -8,7 +8,7 @@ import {
 import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { withPool } from "../with-pool.js";
-import { getOctokit } from "../../../outbound/github-client.js";
+import { githubIdentity } from "../../../work/repo/github-repo-identity.js";
 import {
   rotateRepoCiToken,
   type RepoIdentityOf,
@@ -27,18 +27,6 @@ const DOC: ZodResponseOptions = {
   description:
     "A fresh CI key for the repository, bound to its GitHub numeric id; every earlier key of the repository is revoked",
   errors: [404, 409],
-};
-
-/** GitHub's ids for a repository, read through the App, which may read during a person's request. */
-const githubIdentity: RepoIdentityOf = async (repo) => {
-  const [owner, name] = repo.split("/");
-  const { repos } = (await getOctokit({ repo })).rest;
-  const { data: repository } = await repos.get({ owner, repo: name });
-
-  return {
-    id: String(repository.id),
-    ownerId: String(repository.owner.id),
-  };
 };
 
 /** POST /api/repos/{owner}/{repo}/ci-token — mint the repository's own CI key, which onboarding and the ingest-secret repair write into its LORE_INGEST_TOKEN secret (FR-492). */

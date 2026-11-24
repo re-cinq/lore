@@ -111,6 +111,7 @@ describe("POST /api/auth/redeem", () => {
         4242,
         0,
         null,
+        null,
       ],
     });
   });

@@ -102,6 +102,9 @@ describe.skipIf(!pgReady)("a mirror is absent from API repo readers", () => {
     onboardingPrUrl?: string;
   }
 
+  let githubIdSeq = Number.parseInt(randomUUID().slice(0, 8), 16) * 1000;
+  const nextGithubId = () => ++githubIdSeq;
+
   const insertRepo = ({
     fullName,
     settings,
@@ -109,7 +112,7 @@ describe.skipIf(!pgReady)("a mirror is absent from API repo readers", () => {
     onboardingPrUrl,
   }: RepoRow) =>
     pool.query(
-      "INSERT INTO lore.repos (owner, name, full_name, settings, onboarding_pr_merged, onboarding_pr_url) VALUES ($1, $2, $3, $4, $5, $6)",
+      "INSERT INTO lore.repos (owner, name, full_name, settings, onboarding_pr_merged, onboarding_pr_url, github_id) VALUES ($1, $2, $3, $4, $5, $6, $7)",
       [
         OWNER,
         fullName.split("/")[1],
@@ -117,6 +120,7 @@ describe.skipIf(!pgReady)("a mirror is absent from API repo readers", () => {
         settings,
         onboardingMerged,
         onboardingPrUrl ?? null,
+        nextGithubId(),
       ],
     );
 

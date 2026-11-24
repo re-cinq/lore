@@ -3,7 +3,8 @@
 import type { Pool } from "pg";
 import { createHash } from "node:crypto";
 import {
-  refreshedRepos,
+  reposSessionMayOpen,
+  refreshedSession,
   repoListDueForRefresh,
 } from "../../work/auth/session-repo-refresh.js";
 import { makerStillMember } from "../../work/auth/maker-membership.js";
@@ -144,6 +145,7 @@ interface TokenRow {
   displayName?: string | null;
   avatarUrl?: string | null;
   repos?: string[];
+  github_repo_ids?: string[] | null;
   github_id?: string | number | null;
   membership_checked_at?: Date | null;
   startedAt: Date;
@@ -225,7 +227,7 @@ const LOOKUP_PRINCIPAL_SQL = `UPDATE pipeline.api_tokens SET last_used = now()
        WHERE token_hash = $1 AND revoked_at IS NULL
          AND (expires_at IS NULL OR expires_at > now())
        RETURNING id, scopes, kind, login, display_name AS "displayName",
-                 avatar_url AS "avatarUrl", repos, github_id, github_repo_id AS "githubRepoId", membership_checked_at,
+                 avatar_url AS "avatarUrl", repos, github_repo_ids, github_id, github_repo_id AS "githubRepoId", membership_checked_at,
                  repos_refreshed_at AS "reposRefreshedAt",
                  (SELECT encrypted_tokens FROM pipeline.user_session_tokens
                    WHERE token_id = pipeline.api_tokens.id) AS "encryptedTokens",
@@ -303,7 +305,12 @@ async function userWithFreshRepos(
   const user = userOf(row);
 
   if (user) {
-    user.repos = await refreshedRepos(pool, sessionOf(row), user.repos);
+    const fresh = await refreshedSession(pool, sessionOf(row), {
+      repos: user.repos,
+      repoIds: row.github_repo_ids ?? [],
+    });
+
+    user.repos = await reposSessionMayOpen(pool, fresh.repos, fresh.repoIds);
   }
 
   return user;

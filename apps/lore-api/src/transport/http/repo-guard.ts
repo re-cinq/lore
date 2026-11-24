@@ -44,19 +44,68 @@ export function readableReposOf(request: Request): string[] | null {
   return principalOf(request).user?.repos ?? null;
 }
 
-/** Service tokens, anonymous routes and routes that name no repository pass untouched. */
-export function registerRepoGuard(server: Server, access: RepoAccess): void {
+/** Whether a repository's row is refused to every caller: no GitHub id, or an id another row holds (FR-052, FR-053). */
+export type IdentityRefused = (repo: string) => Promise<boolean>;
+
+/** Service tokens, anonymous routes and routes that name no repository pass the person check untouched; with an identity check, every authenticated caller is refused a repository whose row is refused (FR-052, FR-053). */
+export function registerRepoGuard(
+  server: Server,
+  access: RepoAccess,
+  identityRefused?: IdentityRefused,
+): void {
   (server.app as Record<string, unknown>)[KEY] = access;
   server.ext("onPreHandler", async (request: Request, h: ResponseToolkit) => {
     const ci = ciIdentityOf(request);
-    const repo = isPerson(request) || ci ? await repoNamedBy(request) : null;
+    const repo = await repoToCheck(request, ci, identityRefused);
 
     if (repo) {
-      await enforceRepoReachable(request, repo, ci);
+      await enforceReachableByCaller(request, repo, ci);
+      await enforceIdentityResolved(repo, identityRefused);
     }
 
     return h.continue;
   });
+}
+
+/** The repository a request names, when its caller is checked: a person or a CI run, and every authenticated caller once identity is enforced. */
+async function repoToCheck(
+  request: Request,
+  ci: { repository: string } | null,
+  identityRefused?: IdentityRefused,
+): Promise<string | null> {
+  if (!request.auth.isAuthenticated) {
+    return null;
+  }
+
+  if (isPerson(request) || ci) {
+    return repoNamedBy(request);
+  }
+
+  // A service token's route never pays for a record lookup: only a repository the request itself names is checked for identity.
+  return identityRefused && repoLocationOf(request)
+    ? repoNamedBy(request)
+    : null;
+}
+
+async function enforceIdentityResolved(
+  repo: string,
+  identityRefused?: IdentityRefused,
+): Promise<void> {
+  enforceTrue(
+    !identityRefused || !(await identityRefused(repo)),
+    apiError(403),
+    "repository identity unresolved",
+  );
+}
+
+async function enforceReachableByCaller(
+  request: Request,
+  repo: string,
+  ci: { repository: string } | null,
+): Promise<void> {
+  if (isPerson(request) || ci) {
+    await enforceRepoReachable(request, repo, ci);
+  }
 }
 
 /** For a route that names a repository: refuses a person whose GitHub permission is below the route's declared level (default `read`) with 403 (FR-007). */

@@ -99,8 +99,14 @@ describe.skipIf(!pgReady)(
       const name = `repo-${randomUUID().slice(0, 8)}`;
 
       await pool.query(
-        "INSERT INTO lore.repos (owner, name, full_name, settings) VALUES ($1, $2, $3, $4)",
-        [OWNER, name, `${OWNER}/${name}`, settings],
+        "INSERT INTO lore.repos (owner, name, full_name, settings, github_id) VALUES ($1, $2, $3, $4, $5)",
+        [
+          OWNER,
+          name,
+          `${OWNER}/${name}`,
+          settings,
+          String(BigInt(`0x${randomUUID().replaceAll("-", "").slice(0, 12)}`)),
+        ],
       );
 
       return `${OWNER}/${name}`;

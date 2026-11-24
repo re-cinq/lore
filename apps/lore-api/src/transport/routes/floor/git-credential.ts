@@ -15,6 +15,8 @@ import {
   type DeclaredErrorStatus,
 } from "../../http/zod-response.js";
 import { NOT_A_MIRROR_SQL } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
+import { githubNamesAnotherId } from "../../../work/repo/github-repo-identity.js";
+import { repoIdentityRefused } from "../../../work/repo/repo-identity-refused.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import {
   githubHost,
@@ -120,8 +122,23 @@ function liveDeps(getPool: () => Pool | null): FloorGitCredentialDeps {
     mint: (repo, access) =>
       github.getInstallationToken(repo, podPermissions(access)),
     isOnboarded: (repo) => isOnboarded(pool, repo),
+    identityRefused: async (repo) =>
+      (await repoIdentityRefused(() => pool)(repo)) ||
+      (await renamedAway(pool, repo)),
     audit: (mint) => auditMint(pool, mint),
   };
+}
+
+/** Whether GitHub names this repository by an id other than the one the row records: the name now belongs to a different repository (FR-050). */
+async function renamedAway(pool: Pool | null, repo: string): Promise<boolean> {
+  const found = await pool?.query<{ github_id: string | null }>(
+    "SELECT github_id FROM lore.repos WHERE LOWER(full_name) = LOWER($1)",
+    [repo],
+  );
+  const row = found?.rows.at(0);
+  const recorded = row?.github_id;
+
+  return recorded ? githubNamesAnotherId(repo, recorded) : false;
 }
 
 /** Matched regardless of letter case: the floor names a repository in lowercase (`floorRepoOf`), while `lore.repos.full_name` keeps GitHub's spelling, so `re-cinq/otto` must find `re-cinq/Otto`. */
@@ -159,6 +176,8 @@ export interface FloorGitCredentialDeps {
   tokens: string[];
   mint: (repo: string, access: Access) => Promise<string>;
   isOnboarded: (repo: string) => Promise<boolean>;
+  /** Whether the repository's row has no github_id or shares it with another row (FR-052, FR-053). */
+  identityRefused?: (repo: string) => Promise<boolean>;
   audit: (mint: GitCredentialMint) => Promise<void>;
 }
 
@@ -180,6 +199,10 @@ export async function handleFloorGitCredential(
 
   if (!repo || !(await deps.isOnboarded(repo))) {
     return { code: 403, body: { error: "repo-not-onboarded" } };
+  }
+
+  if (await deps.identityRefused?.(repo)) {
+    return { code: 403, body: { error: "repo-identity-unresolved" } };
   }
   const password = await deps.mint(repo, body.access);
 

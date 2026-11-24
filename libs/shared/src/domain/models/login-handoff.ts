@@ -10,6 +10,8 @@ export const UserGrantSchema = z.object({
   avatarUrl: z.string(),
   scopes: z.array(z.string()),
   repos: z.array(z.string()),
+  /** The GitHub numeric ids of `repos`, in the same order (FR-050). */
+  repoIds: z.array(z.string()).optional(),
 });
 
 export type UserGrant = z.infer<typeof UserGrantSchema>;

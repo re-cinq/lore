@@ -29,6 +29,7 @@ export interface GithubViewer {
 }
 
 export interface GithubRepo {
+  id?: number;
   full_name: string;
   owner: { login: string };
 }

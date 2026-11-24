@@ -35,7 +35,7 @@ describe("PUT /api/repos/{owner}/{repo}/settings with an auto_merge block", () =
 
   it("keeps auto_merge.enabled true when the settings page saves min_age_hours 6", async () => {
     await pool.query(
-      "INSERT INTO lore.repos (owner, name, full_name, settings) VALUES ('test', 'settings-auto-merge', $1, $2)",
+      "INSERT INTO lore.repos (owner, name, full_name, settings, github_id) VALUES ('test', 'settings-auto-merge', $1, $2, '940001')",
       [REPO, JSON.stringify({ auto_merge: { enabled: true } })],
     );
 
@@ -60,7 +60,7 @@ describe("PUT /api/repos/{owner}/{repo}/settings with an auto_merge block", () =
 
   it("keeps digest.enabled true when the settings page saves the digest's time 10:00, and clears the block for digest null", async () => {
     await pool.query(
-      "INSERT INTO lore.repos (owner, name, full_name, settings) VALUES ('test', 'settings-auto-merge', $1, $2)",
+      "INSERT INTO lore.repos (owner, name, full_name, settings, github_id) VALUES ('test', 'settings-auto-merge', $1, $2, '940001')",
       [REPO, JSON.stringify({ digest: { enabled: true, time: "09:00" } })],
     );
     const save = (settings: unknown) =>
@@ -91,7 +91,7 @@ describe("PUT /api/repos/{owner}/{repo}/settings with an auto_merge block", () =
 
   it("saves digest time 10:00 into a block cleared to null as the object time 10:00, and switches the digest on there as enabled true", async () => {
     await pool.query(
-      "INSERT INTO lore.repos (owner, name, full_name, settings) VALUES ('test', 'settings-auto-merge', $1, $2)",
+      "INSERT INTO lore.repos (owner, name, full_name, settings, github_id) VALUES ('test', 'settings-auto-merge', $1, $2, '940001')",
       [REPO, JSON.stringify({ digest: null })],
     );
     const digest = async () =>

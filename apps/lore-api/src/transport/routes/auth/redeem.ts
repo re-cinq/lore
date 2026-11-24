@@ -145,6 +145,7 @@ function userOf(grant: UserGrant): TokenUser {
     displayName: grant.name,
     avatarUrl: grant.avatarUrl,
     repos: grant.repos,
+    repoIds: grant.repoIds,
     githubId: grant.githubId,
   };
 }
