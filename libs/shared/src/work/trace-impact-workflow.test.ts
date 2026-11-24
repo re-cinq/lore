@@ -30,12 +30,15 @@ describe("TRACE_IMPACT_WORKFLOW_CONTENT", () => {
     expect(TRACE_IMPACT_WORKFLOW_CONTENT).toContain(
       "/api/repos/${{ github.repository }}/impact",
     );
+    expect(TRACE_IMPACT_WORKFLOW_CONTENT).toContain(
+      "LORE_INGEST_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}",
+    );
+  });
+
+  it("passes the CI auth variable and never reads the ingest secret", () => {
     expect(TRACE_IMPACT_WORKFLOW_CONTENT).not.toContain("LORE_INGEST_TOKEN");
     expect(TRACE_IMPACT_WORKFLOW_CONTENT).toContain(
       "LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}",
-    );
-    expect(TRACE_IMPACT_WORKFLOW_CONTENT).toContain(
-      "LORE_INGEST_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}",
     );
   });
 
