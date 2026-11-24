@@ -89,4 +89,36 @@ describe("stations server bearer token (FR-348, FR-101)", () => {
       staleStatus: 401,
     });
   });
+
+  it("refuses the ingest token and a caller with no bearer when LORE_STATION_TOKEN is unset, rather than falling back to LORE_INGEST_TOKEN", async () => {
+    vi.stubEnv("LORE_STATION_TOKEN", undefined);
+    vi.stubEnv("LORE_INGEST_TOKEN", "ingest-secret-token");
+
+    const server = buildServer();
+    const ingestResponse = await server.inject({
+      method: "POST",
+      url: "/api/stations/not-a-station",
+      headers: { authorization: "Bearer ingest-secret-token" },
+    });
+    const anonymousResponse = await server.inject({
+      method: "POST",
+      url: "/api/stations/not-a-station",
+    });
+
+    expect({
+      ingestStatus: ingestResponse.statusCode,
+      anonymousStatus: anonymousResponse.statusCode,
+    }).toEqual({ ingestStatus: 500, anonymousStatus: 500 });
+  });
+
+  it("refuses a caller with no bearer token when LORE_STATION_TOKEN is set", async () => {
+    vi.stubEnv("LORE_STATION_TOKEN", "station-secret-token");
+
+    const response = await buildServer().inject({
+      method: "POST",
+      url: "/api/stations/not-a-station",
+    });
+
+    expect(response.statusCode).toBe(401);
+  });
 });
