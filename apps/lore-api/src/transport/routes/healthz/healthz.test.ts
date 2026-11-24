@@ -163,6 +163,23 @@ describe("GET /healthz", () => {
     });
   });
 
+  // eslint-disable-next-line re-lint/max-comment-lines
+  // lore:validates specs/machine-callers-own-credentials/spec.md#FR-346
+  it("answers only the bare status to the stations token, whose route list has no health route", async () => {
+    const pool = makePool();
+
+    process.env.LORE_STATION_TOKEN = "station-secret-token-value";
+    pool.query.mockResolvedValue({ rows: [{ today: 3, pending: 2 }] });
+    const res = await inject(pool, {
+      authorization: "Bearer station-secret-token-value",
+    });
+
+    expect({ code: res.statusCode, body: res.result }).toEqual({
+      code: 200,
+      body: { status: "ok" },
+    });
+  });
+
   it("answers the bare status when a client token's lookup throws", async () => {
     const pool = makePool();
 

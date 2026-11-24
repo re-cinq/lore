@@ -23,6 +23,7 @@ import {
   type UserIdentity,
 } from "./auth.js";
 import { repoDeclarationOf } from "./repo-declaration.js";
+import { stationMayReach } from "./station-token.js";
 
 const STRATEGY = "bearer-scope";
 
@@ -64,6 +65,17 @@ async function authenticateBearer(
 function enforceAuthorization(request: Request, principal: Principal): void {
   if (principal.ciIdentity) {
     enforceCiIdentityRoute(request, principal.ciIdentity);
+
+    return;
+  }
+
+  if (principal.stations) {
+    enforceTrue(
+      stationMayReach(request.method, request.route.path),
+      denied(403, "insufficient_scope"),
+      "stations token not allowed on this route",
+    );
+    enforceRouteScope(request, principal.scopes);
 
     return;
   }
