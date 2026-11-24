@@ -28,7 +28,7 @@
 
 - [ ] Update `LORE_INGEST_WORKFLOW_CONTENT` (`libs/shared/src/work/ingest-workflow.ts`) and bump `LORE_INGEST_WORKFLOW_VERSION`: grant `id-token: write` (with `contents: read`), pass `LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}` to Lore-calling steps, and request an identity token from `ACTIONS_ID_TOKEN_REQUEST_URL` (`audience=${LORE_INGEST_URL}`) in `Notify Lore to ingest`; keep `.github/workflows/lore-ingest.yml`, `scripts/onboarding-templates/.github/workflows/lore-ingest.yml`, `apps/web-ui/src/lib/ingest-workflow.ts`, and `libs/shared/src/work/ingest-workflow.test.ts` in sync.
 - [ ] Update `TRACE_IMPACT_WORKFLOW_CONTENT` (`libs/shared/src/work/trace-impact-workflow.ts`) and bump `TRACE_IMPACT_WORKFLOW_VERSION`: add `id-token: write`, drop `LORE_INGEST_TOKEN`, pass `LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}`, and fetch an identity token before each Lore call (`Read graph baseline` and `Query Lore impact`) with a single `401` refresh-and-retry; keep `.github/workflows/lore-trace-impact.yml`, `apps/web-ui/src/lib/trace-impact-workflow.ts`, `libs/shared/src/work/trace-impact-workflow.test.ts`, and `libs/shared/src/work/trace-impact-workflow.parity.test.ts` in sync.
-- [ ] Update `LORE_TESTS_INSTRUCTION` (`libs/shared/src/lib/lore-tests-instruction.ts`) to instruct authors to grant `id-token: write` and `contents: read` and not to read `LORE_INGEST_TOKEN` (and update `libs/shared/src/lib/lore-tests-instruction.test.ts` to match).
+- [x] Update `LORE_TESTS_INSTRUCTION` (`libs/shared/src/lib/lore-tests-instruction.ts`) to instruct authors to grant `id-token: write` and `contents: read` and not to read `LORE_INGEST_TOKEN` (and update `libs/shared/src/lib/lore-tests-instruction.test.ts` to match).
 
 ## Out of scope
 

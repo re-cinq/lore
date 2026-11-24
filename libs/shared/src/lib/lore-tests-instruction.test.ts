@@ -35,11 +35,10 @@ describe("LORE_TESTS_INSTRUCTION", () => {
     expect(LORE_TESTS_INSTRUCTION).toContain("working-directory");
   });
 
-  it("passes LORE_API_URL bound the way lore-ingest.yml binds its URL, and the ingest token, never the unset LORE_WEBHOOK_URL (#1203)", () => {
+  it("passes LORE_API_URL bound the way lore-ingest.yml binds its URL, never the unset LORE_WEBHOOK_URL (#1203)", () => {
     expect(
       [
         "LORE_API_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}",
-        "LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}",
         "Do not pass `LORE_WEBHOOK_URL`",
       ].filter((fragment) => !LORE_TESTS_INSTRUCTION.includes(fragment)),
     ).toEqual([]);
@@ -57,5 +56,23 @@ describe("LORE_TESTS_INSTRUCTION", () => {
         "a download that still fails warns and skips the run",
       ].filter((fragment) => !LORE_TESTS_INSTRUCTION.includes(fragment)),
     ).toEqual([]);
+  });
+
+  it("tells authors to grant id-token write and contents read, and never to read the ingest secret", () => {
+    expect({
+      grantsIdToken: LORE_TESTS_INSTRUCTION.includes("`id-token: write`"),
+      grantsContentsRead: LORE_TESTS_INSTRUCTION.includes("`contents: read`"),
+      passesSecret: LORE_TESTS_INSTRUCTION.includes(
+        "secrets.LORE_INGEST_TOKEN",
+      ),
+      forbidsReadingToken: LORE_TESTS_INSTRUCTION.includes(
+        "Do not read `LORE_INGEST_TOKEN`",
+      ),
+    }).toEqual({
+      grantsIdToken: true,
+      grantsContentsRead: true,
+      passesSecret: false,
+      forbidsReadingToken: true,
+    });
   });
 });
