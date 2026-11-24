@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { floorLineOf, liveVisitsOf, visitsOf } from "./floor-graph-line";
+import { floorLineOf, liveVisitsOf, visitsOf, waitingOf } from "./floor-graph-line";
 import type { AssemblyLineDefinition } from "@/lib/assembly-line-definition";
 import type { AssemblyRunNode } from "@/lib/assembly-run-rows";
 
@@ -74,5 +74,25 @@ describe("liveVisitsOf", () => {
       { nodeId: "review", iteration: 1, outcome: "failed", open: false },
       { nodeId: "review", iteration: 2, open: true },
     ]);
+  });
+});
+
+describe("waitingOf", () => {
+  it("names merged Waiting for the spec PR and approve Waiting for you, and leaves the agent write out", () => {
+    const line: AssemblyLineDefinition = {
+      name: "planning",
+      description: "Write, approve, merge.",
+      version: 1,
+      entry: "write",
+      exit: "merged",
+      nodes: [
+        { id: "write", type: "agent" },
+        { id: "approve", type: "feature_review" },
+        { id: "merged", type: "pr_review" },
+      ],
+      edges: [],
+    };
+
+    expect(waitingOf(line)).toEqual({ approve: "Waiting for you", merged: "Waiting for the spec PR" });
   });
 });

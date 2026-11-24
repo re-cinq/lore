@@ -1222,10 +1222,12 @@ describe("the attempt column by station kind", () => {
       />,
     );
     await settle();
+    const station = await screen.findByRole("button", {
+      name: new RegExp(`^${nodeId},`),
+    });
+
     await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", { name: new RegExp(`^${nodeId},`) }),
-      );
+      fireEvent.click(station);
     });
   }
 
@@ -1250,6 +1252,16 @@ describe("the attempt column by station kind", () => {
       show: null,
       error: "the plan names a file main does not have",
     });
+  });
+
+  it("draws approve's graph card as waiting, not open, while a person has the move", async () => {
+    await renderAndSelect([visitRow({ nodeId: "approve", outcome: null })], "approve");
+    const card = await screen.findByRole("button", { name: /^approve,/ });
+
+    expect({
+      waiting: card.getAttribute("data-waiting"),
+      open: card.getAttribute("data-open"),
+    }).toEqual({ waiting: "true", open: null });
   });
 
   it("shows approve, waiting on a person, as Waiting for the spec PR with Open the pull request", async () => {

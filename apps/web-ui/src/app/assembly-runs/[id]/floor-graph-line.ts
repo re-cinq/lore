@@ -2,6 +2,7 @@
 import type { AssemblyLineDefinition as FloorLine, Visit } from "@re-cinq/floor-graph";
 import type { AssemblyRunNode } from "@/lib/assembly-run-rows";
 import type { NodeRunState } from "@/lib/run-event-reducer";
+import { humanStation } from "@/lib/human-station";
 import type {
   AssemblyLineDefinition,
   DefinitionEdge,
@@ -58,6 +59,17 @@ export function liveVisitsOf(
     .map(([nodeId, { iteration }]) => ({ nodeId, iteration, open: true }));
 
   return [...visits, ...runningAhead];
+}
+
+/** Each human station and what it waits on, so floor-graph reads a parked one as waiting rather than working (FR6.23). */
+export function waitingOf(definition: AssemblyLineDefinition): Record<string, string> {
+  return Object.fromEntries(
+    definition.nodes.flatMap(({ id, type }) => {
+      const station = humanStation(type);
+
+      return station ? [[id, station.label]] : [];
+    }),
+  );
 }
 
 function floorNodeOf(node: DefinitionNode): FloorLine["nodes"][number] {

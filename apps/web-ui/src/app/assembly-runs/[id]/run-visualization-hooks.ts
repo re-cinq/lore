@@ -6,8 +6,11 @@ import type { NodeRunState } from "@/lib/run-event-reducer";
 import { takenEdgeKeys } from "@/lib/run-taken-edges";
 import { latestRowByNode } from "@/lib/run-replay-view";
 import { stepViews } from "@/lib/step-presenter";
-import { computeHasRunData, pickSelectedState } from "./run-visualization-selectors";
-import { floorLineOf, liveVisitsOf } from "./floor-graph-line";
+import {
+  computeHasRunData,
+  pickSelectedState,
+} from "./run-visualization-selectors";
+import { floorLineOf, liveVisitsOf, waitingOf } from "./floor-graph-line";
 
 /** The graph the page draws: the line, and every visit the run made. */
 interface RunGraphInput {
@@ -16,13 +19,29 @@ interface RunGraphInput {
   nodeStates: Readonly<Record<string, NodeRunState>>;
 }
 
-/** floor-graph relayouts when the definition's identity changes, so both objects are memoized on what they are built from. Every visit goes in, not the latest per node: floor counts visits per station; a station the live state has running is open before its row arrives. */
+/** The graph the page draws. Every visit goes in, not the latest per node: floor counts visits per station, and a station the live state has running is open before its row arrives. */
 export function useRunGraph(input: RunGraphInput) {
   const { nodes, definition, nodeStates } = input;
   const hasRunData = computeHasRunData(nodes.length, nodeStates);
   const latestRows = useMemo(() => latestRowByNode(nodes), [nodes]);
+  const floor = useFloorGraphInputs(input);
+
+  return {
+    hasRunData,
+    latestRows,
+    ...floor,
+    nodeCount: definition?.nodes.length ?? 0,
+  };
+}
+
+/** What floor-graph draws from: the line, its waiting stations and every visit. Each is memoized on what it is built from, since floor-graph relayouts when the line's identity changes. */
+function useFloorGraphInputs({ nodes, definition, nodeStates }: RunGraphInput) {
   const floorDefinition = useMemo(
     () => (definition ? floorLineOf(definition) : null),
+    [definition],
+  );
+  const floorWaiting = useMemo(
+    () => (definition ? waitingOf(definition) : undefined),
     [definition],
   );
   const floorRun = useMemo(() => {
@@ -31,13 +50,7 @@ export function useRunGraph(input: RunGraphInput) {
     return visits.length > 0 ? { visits } : undefined;
   }, [nodes, nodeStates]);
 
-  return {
-    hasRunData,
-    latestRows,
-    floorDefinition,
-    floorRun,
-    nodeCount: definition?.nodes.length ?? 0,
-  };
+  return { floorDefinition, floorWaiting, floorRun };
 }
 
 interface SelectedNodeInput {

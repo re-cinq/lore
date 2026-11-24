@@ -177,6 +177,7 @@ function RunGraph({ view, ...facts }: Omit<RunGraphProps, "header">) {
       reason={facts.reason}
       floorDefinition={view.graph.floorDefinition}
       floorRun={view.graph.floorRun}
+      floorWaiting={view.graph.floorWaiting}
       onSelectNode={view.setSelectedNodeId}
       selectedNodeId={view.selectedNodeId}
       hasRunData={view.graph.hasRunData}

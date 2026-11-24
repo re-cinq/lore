@@ -23,6 +23,8 @@ interface RunGraphSectionProps {
   floorDefinition: AssemblyLineDefinition | null;
   /** Every visit of the run; undefined when no step ran. */
   floorRun: RunGraphViewProps["run"];
+  /** What each human station waits on, so a parked one reads as waiting. */
+  floorWaiting: RunGraphViewProps["waiting"];
   onSelectNode: (nodeId: string) => void;
   selectedNodeId: string | null;
   hasRunData: boolean;
@@ -43,6 +45,7 @@ function Graph(props: RunGraphSectionProps) {
     <RunGraphView
       definition={props.floorDefinition}
       run={props.floorRun}
+      waiting={props.floorWaiting}
       onSelectNode={props.onSelectNode}
       selectedNodeId={props.selectedNodeId}
     />
