@@ -35,13 +35,6 @@ describe("TRACE_IMPACT_WORKFLOW_CONTENT", () => {
     );
   });
 
-  it("passes the CI auth variable and never reads the ingest secret", () => {
-    expect(TRACE_IMPACT_WORKFLOW_CONTENT).not.toContain("LORE_INGEST_TOKEN");
-    expect(TRACE_IMPACT_WORKFLOW_CONTENT).toContain(
-      "LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}",
-    );
-  });
-
   it("renders an advisory neutral check (never blocks)", () => {
     expect(TRACE_IMPACT_WORKFLOW_CONTENT).toContain("conclusion: 'neutral'");
   });

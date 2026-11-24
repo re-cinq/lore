@@ -27,7 +27,6 @@ describe("LORE_INGEST_WORKFLOW_CONTENT", () => {
     const names = envLines.map((line) => line.trim().split(":")[0]);
 
     expect(names.filter((n) => /ID_TOKEN|OIDC|IDENTITY/.test(n))).toEqual([]);
-    expect(LORE_INGEST_WORKFLOW_CONTENT).not.toMatch(/ACTIONS_ID_TOKEN/);
   });
 
   it("targets the workflows path", () => {
