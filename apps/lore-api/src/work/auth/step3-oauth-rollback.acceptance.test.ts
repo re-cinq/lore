@@ -445,23 +445,27 @@ async function buildOlderReleaseGrant(
   org: string,
   githubFetch: typeof fetch,
 ): Promise<UserGrant> {
-  const viewer = await fetchViewer(accessToken, githubFetch);
-  const role = await fetchOrgRole(accessToken, org, githubFetch);
+  const [viewer, role, repoEntries] = await Promise.all([
+    fetchViewer(accessToken, githubFetch),
+    fetchOrgRole(accessToken, org, githubFetch),
+    fetchUserRepos(accessToken, githubFetch),
+  ]);
 
   enforceTrue(
     viewer !== null && role !== null,
     Error,
     "expected active org member",
   );
-  const repos = await fetchUserRepos(accessToken, githubFetch);
+  const { avatar_url: avatarUrl, id: githubId, login, name } = viewer;
+  const repos = Array.from(repoEntries, ({ full_name }) => full_name);
 
   return {
-    githubId: viewer.id,
-    login: viewer.login,
-    name: viewer.name ?? viewer.login,
-    avatarUrl: viewer.avatar_url,
+    avatarUrl,
+    githubId,
+    login,
+    name: name ?? login,
+    repos,
     scopes: SESSION_SCOPES,
-    repos: repos.map((repo) => repo.full_name),
   };
 }
 
