@@ -82,11 +82,6 @@ export function createImplementationLoopTickHandler(
   };
 }
 
-interface BacklogPick {
-  picked: IssueRef | null;
-  guarded: number[];
-}
-
 async function tickRepo(repo: string, deps: LoopTickDeps): Promise<void> {
   const settings = await deps.rawSettings(repo);
   const free = await freeSlots(repo, settings, deps);
@@ -109,23 +104,77 @@ interface BacklogWalk {
   ordered: IssueRef[];
 }
 
-/** Starts a run for each of the next `slots` unguarded tickets, in pick order; a ticket started is taken off the list, because its task may not show as active yet. */
+/** Starts a run for each of the next `slots` unguarded tickets, in pick order, walking the backlog once. */
 async function startUpTo(
   slots: number,
   { repo, ordered }: BacklogWalk,
   deps: LoopTickDeps,
 ): Promise<void> {
-  let candidates = ordered;
+  const walk = await walkBacklog(
+    slots,
+    { repo, ordered: firstOfEachIssue(ordered) },
+    deps,
+  );
 
-  for (let started = 0; started < slots; started++) {
-    const { picked, guarded } = await pickBacklogTicket(repo, candidates, deps);
-
-    if (!picked) {
-      return logNoPick(repo, started === 0 ? guarded : []);
-    }
-    await startTicket(repo, picked, deps);
-    candidates = candidates.filter(({ number }) => number !== picked.number);
+  if (walk.started < slots) {
+    logNoPick(repo, walk.started === 0 ? walk.guarded : []);
   }
+}
+
+/** Keeps each issue's first place in pick order: the issue list is merged from pages, so an issue that moved between them can arrive twice and would be started twice. */
+function firstOfEachIssue(ordered: IssueRef[]): IssueRef[] {
+  const seen = new Set<number>();
+
+  return ordered.filter(({ number }) => {
+    if (seen.has(number)) {
+      return false;
+    }
+    seen.add(number);
+
+    return true;
+  });
+}
+
+interface WalkOutcome {
+  started: number;
+  guarded: number[];
+}
+
+/** Asks each candidate's guard at most once and starts the unguarded ones as it meets them, until `slots` are started. Walks past guarded tickets rather than stopping on the first one — returning on the guarded HEAD froze the backlog behind one unmerged PR twice (27h 2026-08-30, overnight 2026-09-02). */
+async function walkBacklog(
+  slots: number,
+  { repo, ordered }: BacklogWalk,
+  deps: LoopTickDeps,
+): Promise<WalkOutcome> {
+  const outcome: WalkOutcome = { started: 0, guarded: [] };
+
+  for (const candidate of ordered) {
+    if (outcome.started === slots) {
+      break;
+    }
+    await visitCandidate(repo, candidate, { deps, outcome });
+  }
+
+  return outcome;
+}
+
+/** Starts the candidate when no guard holds it; one an earlier task holds is noted for the no-pick line. */
+async function visitCandidate(
+  repo: string,
+  candidate: IssueRef,
+  { deps, outcome }: { deps: LoopTickDeps; outcome: WalkOutcome },
+): Promise<void> {
+  const guard = await candidateGuardOf(repo, candidate, deps);
+
+  if (guard === "active_task") {
+    outcome.guarded.push(candidate.number);
+  }
+
+  if (guard !== null) {
+    return;
+  }
+  await startTicket(repo, candidate, deps);
+  outcome.started++;
 }
 
 const VALID_RANKING_CRITERIA = new Set<string>([
@@ -173,29 +222,6 @@ async function freeSlots(
     implementationLoopMaxParallel(settings) -
       (await deps.countOpenTicketRuns(repo)),
   );
-}
-
-/** Walks past guarded tickets rather than stopping on the first one — returning on the guarded HEAD froze the backlog behind one unmerged PR twice (27h 2026-08-30, overnight 2026-09-02). */
-async function pickBacklogTicket(
-  repo: string,
-  ordered: IssueRef[],
-  deps: LoopTickDeps,
-): Promise<BacklogPick> {
-  const guarded: number[] = [];
-
-  for (const candidate of ordered) {
-    const guard = await candidateGuardOf(repo, candidate, deps);
-
-    if (guard === null) {
-      return { picked: candidate, guarded };
-    }
-
-    if (guard === "active_task") {
-      guarded.push(candidate.number);
-    }
-  }
-
-  return { picked: null, guarded };
 }
 
 /** A backlog that EXISTS but can't be picked must say so — silence here once ate a morning of diagnosis. */

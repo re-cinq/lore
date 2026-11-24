@@ -585,3 +585,146 @@ describe("createImplementationLoopTickHandler resuming a ticket whose pull reque
     expect(d.started[0].entry).toBeUndefined();
   });
 });
+
+describe("one tick walks the backlog once", () => {
+  const blocked = (number: number): IssueRef => ({
+    ...issue(number, ["priority:high"]),
+    blockedByCount: 1,
+  });
+  const awaitingReview = [21, 23];
+  const guardedAhead = () => [
+    blocked(11),
+    blocked(13),
+    blocked(15),
+    ...awaitingReview.map((n) => issue(n, ["priority:high"])),
+    issue(31, ["priority:low"]),
+    issue(33, ["priority:low"]),
+    issue(35, ["priority:low"]),
+  ];
+
+  function countingDeps(maxParallel: number, backlog: IssueRef[]) {
+    const lookups: string[] = [];
+    const d = deps({
+      rawSettings: async () => ({
+        implementation_loop: { enabled: true, max_parallel: maxParallel },
+      }),
+      listIssues: async () => backlog,
+      openBlockers: async (_repo, n) => {
+        lookups.push(`blockers of #${n}`);
+
+        return [4];
+      },
+      activeTaskByIssue: async (_repo, n) =>
+        awaitingReview.includes(n)
+          ? { id: `t-${n}`, status: "completed" }
+          : null,
+      openPrForBranch: async (_repo, branch) => {
+        lookups.push(`pull request on ${branch}`);
+
+        return awaitingReview.some((n) => branch.endsWith(`issue-${n}`))
+          ? { number: 77, url: "https://gh/acme/widgets/pull/77" }
+          : null;
+      },
+    });
+
+    return { ...d, lookups };
+  }
+
+  const guardLookups = (lookups: string[]) =>
+    lookups.filter((l) => !/issue-3\d$/.test(l));
+
+  it("asks GitHub 5 times about the 5 guarded tickets ahead of tickets 31, 33 and 35 when max_parallel is 5, once per ticket and not once per free slot", async () => {
+    const d = countingDeps(5, guardedAhead());
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(guardLookups(d.lookups)).toEqual([
+      "blockers of #11",
+      "blockers of #13",
+      "blockers of #15",
+      "pull request on lore/implementation-loop/issue-21",
+      "pull request on lore/implementation-loop/issue-23",
+    ]);
+    expect(d.started.map(({ issue: { number } }) => number)).toEqual([
+      31, 33, 35,
+    ]);
+  });
+
+  it("asks GitHub as often with 5 free slots as with 1 about the same 5 guarded tickets", async () => {
+    const one = countingDeps(1, guardedAhead());
+    const five = countingDeps(5, guardedAhead());
+
+    await createImplementationLoopTickHandler(one.deps)({});
+    await createImplementationLoopTickHandler(five.deps)({});
+
+    expect(guardLookups(five.lookups)).toEqual(guardLookups(one.lookups));
+  });
+
+  it("logs that #11 waits on its blocker once a tick, not once per free slot, when max_parallel is 3", async () => {
+    const lines = await loggedLines(async () => {
+      const d = countingDeps(3, guardedAhead());
+
+      await createImplementationLoopTickHandler(d.deps)({});
+    });
+
+    expect(lines.filter((l) => l.includes("skipped #11"))).toEqual([
+      "[implementation-loop] acme/widgets: skipped #11 — waits on open blocker(s) #4",
+    ]);
+  });
+
+  it("names the 2 guarded tickets once when max_parallel is 3 and no ticket can start", async () => {
+    const lines = await loggedLines(async () => {
+      const d = countingDeps(3, [
+        issue(21, ["priority:high"]),
+        issue(23, ["priority:high"]),
+      ]);
+
+      await createImplementationLoopTickHandler(d.deps)({});
+    });
+
+    expect(lines.filter((l) => l.includes("no pick"))).toEqual([
+      "[implementation-loop] acme/widgets: no pick — 2 eligible ticket(s), all awaiting an earlier task (#21, #23)",
+    ]);
+  });
+
+  it("tries no second start after ticket 7's start throws, when max_parallel is 3 and ticket 9 waits", async () => {
+    const attempts: number[] = [];
+    const d = deps({
+      rawSettings: async () => ({
+        implementation_loop: { enabled: true, max_parallel: 3 },
+      }),
+      listIssues: async () => [
+        issue(7, ["priority:high"]),
+        issue(9, ["priority:medium"]),
+      ],
+      createTask: async (input) => {
+        attempts.push(Number(input.contextBundle.github_issue_number));
+        enforceTrue(attempts.length > 1, Error, "task table down");
+
+        return { task_id: "task-2" };
+      },
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(attempts).toEqual([7]);
+    expect(d.started).toEqual([]);
+  });
+
+  it("starts ticket 7 once when the issue list holds it twice and max_parallel is 3", async () => {
+    const d = deps({
+      rawSettings: async () => ({
+        implementation_loop: { enabled: true, max_parallel: 3 },
+      }),
+      listIssues: async () => [
+        issue(7, ["priority:high"]),
+        issue(9, ["priority:medium"]),
+        issue(7, ["priority:high"]),
+      ],
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect(d.started.map(({ issue: { number } }) => number)).toEqual([7, 9]);
+  });
+});
