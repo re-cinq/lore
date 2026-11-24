@@ -92,8 +92,8 @@ every_workload "$neutral" "no scheduling rule appears unless one is set" \
 	'(.pod | has("nodeSelector") or has("tolerations")) | not' "$lore_namespaces"
 
 echo "service accounts and storage"
-every_workload "$neutral" "every workload has a dedicated ServiceAccount, and only the reconciler mounts its token" \
-	'(.pod.serviceAccountName // "default") != "default" and (.pod.automountServiceAccountToken == false or .name == "lore-db-ownership-reconciler")' "$lore_namespaces"
+every_workload "$neutral" "every workload has a dedicated ServiceAccount, and only the reconciler and the upgrade cleanup mount their token" \
+	'(.pod.serviceAccountName // "default") != "default" and (.pod.automountServiceAccountToken == false or .name == "lore-db-ownership-reconciler" or .name == "lore-api-upgrade-cleanup")' "$lore_namespaces"
 service_accounts_exist "$neutral" "$lore_namespaces"
 rendered_lacks "$neutral" "no cloud identity annotation on a ServiceAccount unless a value sets one" \
 	'.kind == "ServiceAccount" and ((.metadata.annotations // {}) | keys | any(test("^(iam\\.gke\\.io|azure\\.workload\\.identity|eks\\.amazonaws\\.com)")))'

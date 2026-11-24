@@ -87,6 +87,12 @@ if (( refs == 0 || refs != optional )); then
   say "FAIL upgrade-check-job.yaml: $refs secretKeyRef, $optional optional"; failed=1
 fi
 
+say "assert lore-api upgrade-cleanup hook"
+cleanup="$(helm template ci "$charts_dir/lore-api-helm" -s templates/upgrade-cleanup-job.yaml 2>/dev/null || true)"
+if ! grep -q 'helm.sh/hook": pre-upgrade' <<<"$cleanup" || ! grep -q 'kind: Role$' <<<"$cleanup"; then
+  say "FAIL upgrade-cleanup-job.yaml is not a pre-upgrade hook with RBAC"; failed=1
+fi
+
 databases="$root/deploy/databases"
 check "$databases"
 
