@@ -87,7 +87,7 @@ every_workload "$scheduled" "global.nodeSelector and global.tolerations reach ev
 	'.pod.nodeSelector.pool == "management" and (.pod.tolerations | length > 0)' "$lore_namespaces"
 every_workload "$(render --set global.nodeSelector.pool=management --set lore-api.nodeSelector.pool=own)" \
 	"a subchart's own nodeSelector wins over the global one" \
-	'.pod.nodeSelector.pool == (if .name == "lore-api" then "own" else "management" end)' '^lore-api$|^lore-ui$'
+	'.pod.nodeSelector.pool == (if (.name | startswith("lore-api")) then "own" else "management" end)' '^lore-api$|^lore-ui$'
 every_workload "$neutral" "no scheduling rule appears unless one is set" \
 	'(.pod | has("nodeSelector") or has("tolerations")) | not' "$lore_namespaces"
 
@@ -106,7 +106,7 @@ every_workload "$labelled" "global.podLabels and global.podAnnotations reach eve
 	'.meta.labels.identity == "on" and .meta.annotations.identity == "on"' "$lore_namespaces"
 every_workload "$(render --set global.podLabels.identity=on --set lore-api.podLabels.identity=own)" \
 	"a subchart's own podLabels win over the global ones" \
-	'.meta.labels.identity == (if .name == "lore-api" then "own" else "on" end)' '^lore-(api|ui)$'
+	'.meta.labels.identity == (if (.name | startswith("lore-api")) then "own" else "on" end)' '^lore-(api|ui)$'
 for target in lore-api lore-ui lore-stations lore-mcp-gateway; do
 	account="$target"
 	own="$(render --set "${target}.podLabels.who=${target}" --set "${target}.podAnnotations.who=${target}" \

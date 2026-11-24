@@ -109,6 +109,8 @@ githubAppSecret:
   # The App's own OAuth client, which people sign in through (FR-379, FR-380).
   clientIdKey: client-id
   clientSecretKey: client-secret
+  # The App's own webhook secret (FR-019), apart from the repository webhook secret below.
+  webhookSecretKey: webhook-secret
 
 # The key that encrypts the GitHub tokens stored per session, in a Secret that
 # holds nothing else (FR-025). Empty name leaves the App sign-in answering 503.

@@ -74,6 +74,19 @@ done
 
 check "$umbrella"
 
+# The pre-upgrade check Job (FR-143, FR-473): a pre-upgrade hook whose every
+# secretKeyRef is optional, so a missing Secret is reported by name, not a stuck pod.
+say "assert lore-api upgrade-check hook"
+job="$(helm template ci "$charts_dir/lore-api-helm" -s templates/upgrade-check-job.yaml 2>/dev/null || true)"
+if ! grep -q 'helm.sh/hook": pre-upgrade' <<<"$job"; then
+  say "FAIL upgrade-check-job.yaml is not a pre-upgrade hook"; failed=1
+fi
+refs="$(grep -c 'secretKeyRef:' <<<"$job" || true)"
+optional="$(grep -c 'optional: true' <<<"$job" || true)"
+if (( refs == 0 || refs != optional )); then
+  say "FAIL upgrade-check-job.yaml: $refs secretKeyRef, $optional optional"; failed=1
+fi
+
 databases="$root/deploy/databases"
 check "$databases"
 

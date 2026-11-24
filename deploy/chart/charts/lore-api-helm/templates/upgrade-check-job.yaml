@@ -1,0 +1,108 @@
+# Runs before anything is stopped (FR-143, FR-473): the check reads its Secrets
+# as optional so a missing Secret or key reaches it as an unset variable and is
+# reported by name, not as a pod that cannot start.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Chart.Name }}-upgrade-check
+  namespace: {{ .Values.namespace }}
+  labels:
+    app: lore-api-upgrade-check
+  annotations:
+    "helm.sh/hook": pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: lore-api-upgrade-check
+        {{- with (include "lore.podLabels" . | trim) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "lore.podAnnotations" . | trim) }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: lore-api
+      automountServiceAccountToken: false
+      {{- with (include "lore.podSettings" . | trim) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- if .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml .Values.imagePullSecrets | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: upgrade-check
+          image: {{ include "lore.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "dist/work/auth/upgrade-check-cli.js"]
+          env:
+            {{- range $key, $val := .Values.env }}
+            - name: {{ $key }}
+              value: {{ $val | quote }}
+            {{- end }}
+            - name: GITHUB_APP_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.githubAppSecret.name }}
+                  key: {{ .Values.githubAppSecret.appIdKey }}
+                  optional: true
+            - name: GITHUB_APP_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.githubAppSecret.name }}
+                  key: {{ .Values.githubAppSecret.privateKeyKey }}
+                  optional: true
+            - name: GITHUB_APP_INSTALLATION_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.githubAppSecret.name }}
+                  key: {{ .Values.githubAppSecret.installationIdKey }}
+                  optional: true
+            - name: GITHUB_APP_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.githubAppSecret.name }}
+                  key: {{ .Values.githubAppSecret.clientIdKey }}
+                  optional: true
+            - name: GITHUB_APP_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.githubAppSecret.name }}
+                  key: {{ .Values.githubAppSecret.clientSecretKey }}
+                  optional: true
+            - name: GITHUB_APP_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.githubAppSecret.name }}
+                  key: {{ .Values.githubAppSecret.webhookSecretKey }}
+                  optional: true
+            - name: LORE_USER_TOKEN_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.userTokenKeySecret.name | default "lore-user-token-key" }}
+                  key: {{ .Values.userTokenKeySecret.key }}
+                  optional: true
+            - name: GITHUB_OAUTH_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.githubOAuthSecret.name | default "github-oauth-credentials" }}
+                  key: {{ .Values.githubOAuthSecret.clientIdKey }}
+                  optional: true
+            - name: GITHUB_OAUTH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.githubOAuthSecret.name | default "github-oauth-credentials" }}
+                  key: {{ .Values.githubOAuthSecret.clientSecretKey }}
+                  optional: true
+          {{- with (include "lore.containerSecurityContext" . | trim) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          resources:
+            requests: { cpu: 10m, memory: 64Mi }
+            limits: { memory: 128Mi }
