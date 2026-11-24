@@ -148,9 +148,10 @@ describe("RunLiveShell", () => {
       },
     });
 
-    expect(
-      container.querySelector('[data-node="implement"]'),
-    ).toHaveAttribute("data-open", "true");
+    expect(container.querySelector('[data-node="implement"]')).toHaveAttribute(
+      "data-open",
+      "true",
+    );
   });
 
   it("adds a task transition the stream reports to the selected node's transcript", async () => {
