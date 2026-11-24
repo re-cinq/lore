@@ -232,8 +232,9 @@ async function pollAppHealth(
 function poolWithReadOnlyToken(rawToken: string): Pool {
   const expectedHash = createHash("sha256").update(rawToken).digest("hex");
   const fixedDate = new Date("2026-11-24T00:00:00.000Z");
+  const pool = makePool();
 
-  return makePool((sql, params) => {
+  pool.query.mockImplementation(async (sql: string, params?: unknown[]) => {
     if (!sql.includes("pipeline.api_tokens") || params?.[0] !== expectedHash) {
       return { rows: [] };
     }
@@ -259,6 +260,8 @@ function poolWithReadOnlyToken(rawToken: string): Pool {
       ],
     };
   });
+
+  return pool as unknown as Pool;
 }
 
 function requestPath(input: Parameters<typeof fetch>[0]): string {
