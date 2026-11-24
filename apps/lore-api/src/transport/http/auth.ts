@@ -11,6 +11,7 @@ import {
 import { makerStillMember } from "../../work/auth/maker-membership.js";
 import { verifyIdentityToken } from "./ci-identity-token.js";
 import { storedCiPrincipal } from "./stored-ci-principal.js";
+import { isStationToken, STATION_SCOPES } from "./station-token.js";
 
 // ── Rate limiter (in-memory sliding window) ─────────────────────────
 
@@ -124,6 +125,8 @@ export interface Principal {
   tokenHash: string | null;
   /** The verified CI run behind an identity token: its repository, the ref it ran on and that repository's default branch; null for every other principal. */
   ciIdentity?: CiIdentity | null;
+  /** True for the stations token (LORE_STATION_TOKEN), which only the routes of its list accept. */
+  stations?: boolean;
 }
 
 /** What a verified CI identity token says about its run, with the default branch read from the onboarded repository. */
@@ -153,19 +156,15 @@ interface TokenRow {
   expiresAt: Date | null;
 }
 
-// Resolves a bearer token to its principal (null if missing/invalid/revoked/expired); the legacy LORE_INGEST_TOKEN, compared in constant time, resolves to full access, and to no person, without a DB hit.
+// Resolves a bearer token to its principal (null if missing/invalid/revoked/expired); the legacy LORE_INGEST_TOKEN, compared in constant time, resolves to full access, and to no person, without a DB hit, and LORE_STATION_TOKEN to the stations principal, likewise.
 export async function resolvePrincipal(
   pool: Pool | null,
   bearerToken: string,
 ): Promise<Principal | null> {
-  const legacyToken = process.env.LORE_INGEST_TOKEN;
+  const configured = configuredPrincipal(bearerToken);
 
-  if (legacyToken && secretEquals(bearerToken, legacyToken)) {
-    return { scopes: ALL_SCOPES, user: null, tokenHash: null };
-  }
-
-  if (!pool) {
-    return null;
+  if (configured || !pool) {
+    return configured;
   }
 
   const ciIdentity = await identityOf(pool, bearerToken);
@@ -173,9 +172,37 @@ export async function resolvePrincipal(
   if (ciIdentity) {
     return { scopes: ["write"], user: null, tokenHash: null, ciIdentity };
   }
-  const tokenHash = createHash("sha256").update(bearerToken).digest("hex");
 
-  return lookupPrincipal(pool, tokenHash);
+  // Every token the API mints starts with `lore_`: any other bearer is no stored token, and costs no lookup.
+  if (!bearerToken.startsWith("lore_")) {
+    return null;
+  }
+
+  return lookupPrincipal(pool, hashOf(bearerToken));
+}
+
+function hashOf(bearerToken: string): string {
+  return createHash("sha256").update(bearerToken).digest("hex");
+}
+
+// The principal of a token the environment configures, or null for any other bearer.
+function configuredPrincipal(bearerToken: string): Principal | null {
+  const legacyToken = process.env.LORE_INGEST_TOKEN;
+
+  if (legacyToken && secretEquals(bearerToken, legacyToken)) {
+    return { scopes: ALL_SCOPES, user: null, tokenHash: null };
+  }
+
+  if (isStationToken(bearerToken)) {
+    return {
+      scopes: STATION_SCOPES,
+      user: null,
+      tokenHash: null,
+      stations: true,
+    };
+  }
+
+  return null;
 }
 
 // The CI identity a valid identity token (JWT shaped, verified) carries; null for any other bearer.
