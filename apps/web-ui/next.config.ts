@@ -4,31 +4,6 @@ import path from "node:path";
 import { planningPackageVersions } from "./src/lib/build-packages";
 import { SECURITY_HEADERS } from "./src/lib/security-headers";
 
-// Old paths (/pipeline, /assembly-lines) live on in GitHub Issues/PR bodies posted before the ADR-024/FR6.41 renames; permanent:false since a 301 can't be undone.
-const LEGACY_REDIRECTS = [
-  { source: "/pipeline", destination: "/assembly-runs", permanent: false },
-  {
-    source: "/pipeline/:path*",
-    destination: "/assembly-runs/:path*",
-    permanent: false,
-  },
-  {
-    source: "/assembly-lines",
-    destination: "/assembly-runs",
-    permanent: false,
-  },
-  {
-    source: "/assembly-lines/:path*",
-    destination: "/assembly-runs/:path*",
-    permanent: false,
-  },
-  {
-    source: "/api/pipeline/:path*",
-    destination: "/api/tasks/:path*",
-    permanent: false,
-  },
-];
-
 const nextConfig: NextConfig = {
   output: "standalone",
   // Baked in at build: the standalone image has no node_modules manifests to read at run time.
@@ -44,7 +19,8 @@ const nextConfig: NextConfig = {
     "octokit",
     "@octokit/auth-app",
   ],
-  redirects: async () => LEGACY_REDIRECTS,
+  // The middleware answers a trailing "/" and the legacy routes instead (src/middleware.ts): Next sends its own redirects without the headers below.
+  skipTrailingSlashRedirect: true,
   headers: async () => [{ source: "/:path*", headers: SECURITY_HEADERS }],
 };
 

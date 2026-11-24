@@ -177,6 +177,134 @@ describe("middleware", () => {
   });
 });
 
+const SECURITY_HEADERS = {
+  "x-robots-tag": "noindex, nofollow",
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "content-security-policy": "base-uri 'self'; object-src 'none'",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy":
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "strict-transport-security": "max-age=31536000",
+};
+
+function securityHeadersOf(response: Response): Record<string, string | null> {
+  return Object.fromEntries(
+    Object.keys(SECURITY_HEADERS).map((key) => [
+      key,
+      response.headers.get(key),
+    ]),
+  );
+}
+
+describe("the middleware's redirects", () => {
+  it.each([
+    ["/pipeline/abc-123?tab=logs", "/assembly-runs/abc-123?tab=logs"],
+    ["/assembly-lines", "/assembly-runs"],
+    ["/api/pipeline/abc-123", "/api/tasks/abc-123"],
+  ])(
+    "keeps the legacy redirect of %s to %s non-permanent so the path can move again",
+    async (path, destination) => {
+      const response = await middleware(request(path));
+
+      expect({
+        status: response.status,
+        location: response.headers.get("location"),
+        asked: getMe.mock.calls.length,
+      }).toEqual({
+        status: 307,
+        location: `https://lore.example.com${destination}`,
+        asked: 0,
+      });
+    },
+  );
+
+  it("sends a path ending in a slash to the same path without it with 308", async () => {
+    const response = await middleware(
+      request("/auth/signin/?next=%2Fsettings"),
+    );
+
+    expect({
+      status: response.status,
+      location: response.headers.get("location"),
+    }).toEqual({
+      status: 308,
+      location: "https://lore.example.com/auth/signin?next=%2Fsettings",
+    });
+  });
+
+  it("builds a path redirect on the request's own URL, not on a forwarded scheme, so Next sends it relative", async () => {
+    const response = await middleware(
+      new NextRequest("http://lore-ui:3000/pipeline/abc-123", {
+        headers: { host: "lore-ui:3000" },
+      }),
+    );
+
+    expect(response.headers.get("location")).toBe(
+      "http://lore-ui:3000/assembly-runs/abc-123",
+    );
+  });
+
+  it("sends a path ending in several slashes to the path without them in one 308", async () => {
+    const response = await middleware(request("/settings///?tab=a"));
+
+    expect({
+      status: response.status,
+      location: response.headers.get("location"),
+    }).toEqual({
+      status: 308,
+      location: "https://lore.example.com/settings?tab=a",
+    });
+  });
+
+  it("does not redirect the root path", async () => {
+    getMe.mockResolvedValue({ status: "ok", data: { login: "ada" } });
+
+    const response = await middleware(request("/", "tok"));
+
+    expect({
+      status: response.status,
+      location: response.headers.get("location"),
+    }).toEqual({ status: 200, location: null });
+  });
+
+  it("sends the canonical repository-casing redirect with all seven security headers", async () => {
+    getMe.mockResolvedValue({ status: "ok", data: { login: "ada" } });
+    getRepo.mockResolvedValue({
+      status: "ok",
+      data: { full_name: "Acme/App" },
+    });
+
+    const response = await middleware(request("/repos/acme/app", "tok"));
+
+    expect({
+      status: response.status,
+      location: response.headers.get("location"),
+      headers: securityHeadersOf(response),
+    }).toEqual({
+      status: 307,
+      location: "https://lore.example.com/repos/Acme/App",
+      headers: SECURITY_HEADERS,
+    });
+  });
+
+  it.each([
+    [308, "/auth/signin/"],
+    [307, "/pipeline"],
+    [307, "/settings"],
+  ])(
+    "sends the %i redirect of %s with all seven security headers",
+    async (status, path) => {
+      const response = await middleware(request(path));
+
+      expect({
+        status: response.status,
+        headers: securityHeadersOf(response),
+      }).toEqual({ status, headers: SECURITY_HEADERS });
+    },
+  );
+});
+
 describe("the paths the middleware guards", () => {
   it.each([
     "/",

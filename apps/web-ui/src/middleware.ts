@@ -3,14 +3,35 @@ import { canonicalRepoRedirect } from "./lib/canonical-repo-path";
 import { getMe } from "./lib/api/auth";
 import { getRepo } from "./lib/api/repos";
 import type { ApiResult } from "./lib/api/result";
+import { legacyRoutePath } from "./lib/legacy-route-redirects";
 import { requestOrigin } from "./lib/request-origin";
+import { SECURITY_HEADERS } from "./lib/security-headers";
 import { SESSION_COOKIE } from "./lib/session-cookie-options";
 
 const REPO_PATH = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/;
 
 // A request goes on only with a session lore-api knows: a missing cookie, or one whose token lore-api refuses, goes to sign in. Pages and routes that read GitHub themselves never ask lore-api, so the cookie's presence alone must not let a request through.
 export default function middleware(req: NextRequest) {
+  const moved = movedPath(req.nextUrl.pathname);
+
+  if (moved) {
+    return redirectWithinOrigin(
+      new URL(moved.path + req.nextUrl.search, req.url),
+      moved.status,
+    );
+  }
+
   return isPublic(req) ? NextResponse.next() : withSession(req);
+}
+
+/** A path ending in "/" goes to the same path without it (308, as Next's own redirect did), an old route to its new home (307: a 301 is cached for good and could not be taken back). Both are answered here, not in next.config.ts, because Next sends a config redirect without the headers of FR-9.23. */
+function movedPath(pathname: string): { path: string; status: number } | null {
+  if (pathname !== "/" && pathname.endsWith("/")) {
+    return { path: pathname.replace(/\/+$/, "") || "/", status: 308 };
+  }
+  const legacy = legacyRoutePath(pathname);
+
+  return legacy ? { path: legacy, status: 307 } : null;
 }
 
 const READ = ["GET", "HEAD"];
@@ -48,7 +69,7 @@ async function withSession(req: NextRequest): Promise<NextResponse> {
   const destination = await repoCanonicalRedirect(req, token);
 
   return destination
-    ? NextResponse.redirect(new URL(destination, req.url), 307)
+    ? redirectTo(new URL(destination, req.url), 307)
     : NextResponse.next();
 }
 
@@ -78,7 +99,7 @@ const SESSION_DEADLINE_MS = 10_000;
 
 /** A read is sent on as it is (307). Anything else is answered 303, which a client follows with a GET, so a refused POST and the action it carries are never replayed at the sign-in page. */
 function toSignIn(req: NextRequest): NextResponse {
-  return NextResponse.redirect(
+  return redirectTo(
     new URL(signInPath(req), requestOrigin(req.headers)),
     READ.includes(req.method) ? 307 : 303,
   );
@@ -110,6 +131,24 @@ function signInPath(req: NextRequest): string {
   const { pathname, search } = req.nextUrl;
 
   return `/auth/signin?next=${encodeURIComponent(pathname + search)}`;
+}
+
+/** Every redirect carries the headers of FR-9.23 itself, so a first response over HTTPS, a redirect included, already brings HSTS. */
+function redirectTo(location: URL, status: number): NextResponse {
+  return withSecurityHeaders(NextResponse.redirect(location, status));
+}
+
+/** A path redirect is built on the request's own URL, not the forwarded origin: Next answers a redirect to its own origin with a relative Location, as its config redirects did, so the browser keeps its scheme and host whatever a proxy forwards. */
+function redirectWithinOrigin(location: URL, status: number): NextResponse {
+  return withSecurityHeaders(NextResponse.redirect(location, status));
+}
+
+function withSecurityHeaders(response: NextResponse): NextResponse {
+  for (const { key, value } of SECURITY_HEADERS) {
+    response.headers.set(key, value);
+  }
+
+  return response;
 }
 
 export const config = {
