@@ -468,25 +468,55 @@ describe("testReportItems lines", () => {
     ]);
   });
 
-  it("returns an equal test item and a changed lines item when step and its covered lines move down 5 lines", () => {
+  it("returns equal test and lines items with ranges src/runner.ts#step:2-24 when step and its covered lines move down 5 lines", () => {
     const runnerAt = (shift: number) =>
       buildAll(
         [ROUNDS_TEST],
         passing([
-          { file: "src/runner.ts", startLine: 40 + shift, endLine: 55 + shift },
+          { file: "src/runner.ts", startLine: 40 + shift, endLine: 62 + shift },
         ]),
-        new Map([["src/runner.ts", [{ symbol: "step", start: 38, end: 70 }]]]),
+        new Map([
+          [
+            "src/runner.ts",
+            [{ symbol: "step", start: 38 + shift, end: 70 + shift }],
+          ],
+        ]),
       );
     const moved = runnerAt(5);
     const kept = runnerAt(0);
 
     expect({
-      test: moved.filter((pushed) => !isLines(pushed)),
+      pushed: moved,
       ranges: relationsOf(moved.filter(isLines), "ranges"),
     }).toEqual({
-      test: kept.filter((pushed) => !isLines(pushed)),
-      ranges: [attribute(ROUNDS, "ranges", "src/runner.ts:45-60")],
+      pushed: kept,
+      ranges: [attribute(ROUNDS, "ranges", "src/runner.ts#step:2-24")],
     });
+  });
+
+  it("returns ranges src/runner.ts:25-29, src/runner.ts#Runner:0-7,21-30 and src/runner.ts#Runner.step:0-2,11-12 for lines 25-40 and 49-60 with Runner at 30-80 and step at 38-50", () => {
+    const pushed = linesOf(
+      [ROUNDS_TEST],
+      passing([
+        { file: "src/runner.ts", startLine: 25, endLine: 40 },
+        { file: "src/runner.ts", startLine: 49, endLine: 60 },
+      ]),
+      new Map([
+        [
+          "src/runner.ts",
+          [
+            { symbol: "Runner", start: 30, end: 80 },
+            { symbol: "Runner.step", start: 38, end: 50 },
+          ],
+        ],
+      ]),
+    );
+
+    expect(relationsOf(pushed, "ranges")).toEqual([
+      attribute(ROUNDS, "ranges", "src/runner.ts:25-29"),
+      attribute(ROUNDS, "ranges", "src/runner.ts#Runner:0-7,21-30"),
+      attribute(ROUNDS, "ranges", "src/runner.ts#Runner.step:0-2,11-12"),
+    ]);
   });
 
   it("returns no lines item for a test the runner gave no line and no covered range", () => {

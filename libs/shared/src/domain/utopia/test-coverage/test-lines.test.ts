@@ -14,6 +14,14 @@ describe("parseRangesValue", () => {
     });
   });
 
+  it("reads src/runner.ts#step:2-24 back as the file, the symbol step and its range", () => {
+    expect(parseRangesValue("src/runner.ts#step:2-24")).toEqual({
+      path: "src/runner.ts",
+      symbol: "step",
+      ranges: [{ start: 2, end: 24 }],
+    });
+  });
+
   it("returns null for a value with no file or no range", () => {
     expect([parseRangesValue("40-62"), parseRangesValue("src/a.ts:")]).toEqual([
       null,
@@ -32,6 +40,17 @@ describe("parseRangesValue", () => {
 });
 
 describe("rangesCover", () => {
+  it("is true for src/runner.ts lines 45 and 67 and 90 and false for 44 and 68 when step starts at 43", () => {
+    const values = ["src/runner.ts#step:2-24", "src/runner.ts:90-91"];
+    const definitions = [{ symbol: "step", start: 43, end: 75 }];
+
+    expect(
+      [45, 67, 90, 44, 68].map((line) =>
+        rangesCover(values, "src/runner.ts", line, definitions),
+      ),
+    ).toEqual([true, true, true, false, false]);
+  });
+
   it("is true for src/runner.ts line 62 and line 80, the edges of two ranges", () => {
     expect([
       rangesCover(VALUES, "src/runner.ts", 62),

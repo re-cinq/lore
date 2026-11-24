@@ -23,7 +23,15 @@ import {
   type Statement,
   type StatementItem,
 } from "../statements.js";
-import { rangesByFile, testLinesItems, type LineRange } from "./test-lines.js";
+import {
+  innermostAt,
+  rangesByFile,
+  testLinesItems,
+  type LineRange,
+} from "./test-lines.js";
+import type { CodeSpan } from "./code-statements.js";
+
+export type { CodeSpan };
 
 export interface TestReportInput {
   repo: string;
@@ -31,13 +39,6 @@ export interface TestReportInput {
   results: TaggedRunResult[];
   /** The definitions of each covered file by path, as the code graph holds them: a covered range is named by the definition it ran, never by its lines. */
   definitions?: ReadonlyMap<string, readonly CodeSpan[]>;
-}
-
-/** One definition of a source file and the lines it spans. */
-export interface CodeSpan {
-  symbol: string;
-  start: number;
-  end: number;
 }
 
 /** One test file of a report, its items built only when asked, so a mirror can hold one file's items at a time. */
@@ -104,17 +105,19 @@ function testItems(
   group: TestDescriptor[],
   resultById: Map<string, TaggedRunResult>,
 ): StatementItem[] {
-  const test = testName(input.repo, path, titleOf(group[0]));
+  const [descriptor] = group;
+  const test = testName(input.repo, path, titleOf(descriptor));
   const results = resultsOf(group, resultById);
   const head = testHead(input, path, group, results);
   const covered = results.flatMap((result) => result.covered ?? []);
-  const externalId = `test:${path}#${hashOf(group[0])}`;
+  const externalId = `test:${path}#${hashOf(descriptor)}`;
+  const { definitions } = input;
 
   return [
     ...splitToFit(externalId, coverParts(input, test, covered), (part) =>
       joinFragments(head, part),
     ),
-    ...testLinesItems({ test, externalId, descriptor: group[0], covered }),
+    ...testLinesItems({ test, externalId, descriptor, covered, definitions }),
   ];
 }
 
@@ -283,22 +286,4 @@ function coveredSymbols(
     symbols: [...new Set(symbols)].sort(),
     outside: perRange.some((innermost) => innermost.length === 0),
   };
-}
-
-/** The definitions overlapping the range that hold no other overlapping one: a method, not the class around it. */
-function innermostAt(
-  definitions: readonly CodeSpan[],
-  range: LineRange,
-): CodeSpan[] {
-  const overlapping = definitions.filter(
-    (definition) =>
-      definition.start <= range.end && definition.end >= range.start,
-  );
-  const holdsAnother = (outer: CodeSpan) =>
-    overlapping.some(
-      (inner) =>
-        inner !== outer && inner.start >= outer.start && inner.end <= outer.end,
-    );
-
-  return overlapping.filter((definition) => !holdsAnother(definition));
 }
