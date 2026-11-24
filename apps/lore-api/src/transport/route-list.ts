@@ -111,6 +111,7 @@ import {
 import { storedRunHistoryOf } from "../work/floor/stored-run-history-pg.js";
 import { githubInstallationsRoute } from "./routes/github-installations/record-installation.js";
 import { githubInstallationsListRoute } from "./routes/github-installations/list-installations.js";
+import { githubAppHealthRoute } from "./routes/github-installations/app-health.js";
 import { skillDefinitionsRoutes } from "./routes/skill-definitions/skills.js";
 import { inboxRoutes } from "./routes/inbox/inbox-routes.js";
 
@@ -150,6 +151,7 @@ function integrationRoutes(getPool: PoolGetter): ServerRoute[] {
     ...runHistoryRoutes(getPool),
     githubInstallationsRoute(getPool),
     githubInstallationsListRoute(getPool),
+    githubAppHealthRoute(),
   ];
 }
 

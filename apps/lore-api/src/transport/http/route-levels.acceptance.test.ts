@@ -68,6 +68,7 @@ const ORG_WIDE_ROUTES = new Set<string>([
   "POST /api/webhook/incident",
   "POST /api/github/installations",
   "GET /api/github/installations",
+  "GET /api/github/app-health",
   "GET /api/agent-definitions",
   "PUT /api/agent-definitions/{name}",
   "DELETE /api/agent-definitions/{name}",

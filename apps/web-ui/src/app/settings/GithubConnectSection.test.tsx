@@ -76,4 +76,40 @@ describe("GithubConnectSection", () => {
       screen.getByText("Lore is not connected to any GitHub account yet."),
     ).toBeInTheDocument();
   });
+
+  it("renders a line per missing permission and the missing webhook address", () => {
+    render(
+      <GithubConnectSection
+        installations={[]}
+        installUrl={null}
+        appHealth={{
+          checked: true,
+          missing_permissions: ["members", "secrets"],
+          webhook_url_set: false,
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("region", { name: "GitHub" })).toHaveTextContent(
+      "The App lacks the permission membersThe App lacks the permission secretsThe App has no webhook address",
+    );
+  });
+
+  it("renders no missing-setting warning when permissions and webhook are complete", () => {
+    render(
+      <GithubConnectSection
+        installations={[]}
+        installUrl={null}
+        appHealth={{
+          checked: true,
+          missing_permissions: [],
+          webhook_url_set: true,
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByRole("region", { name: "GitHub" }),
+    ).not.toHaveTextContent("The App");
+  });
 });

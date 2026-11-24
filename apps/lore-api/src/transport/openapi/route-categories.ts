@@ -89,6 +89,7 @@ const TAG_RULES: Array<[RegExp, string]> = [
   [/^\/api\/(tokens|auth)\b/, "Tokens"],
   // Connecting GitHub decides which orgs' repos Lore can serve.
   [/^\/api\/github\/installations\b/, "Repositories"],
+  [/^\/api\/github\/app-health$/, "Repositories"],
   [/^\/api\/(repos|repo-status|pr-status|onboard|settings)\b/, "Repositories"],
   // The org's memories and episodes, mirrored into its Utopia base.
   [/^\/api\/utopia\/memory$/, "Memory"],

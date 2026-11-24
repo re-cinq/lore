@@ -925,6 +925,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/github/app-health": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/github/app-health */
+    get: operations["get_api_github_app-health"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/github/installations": {
     parameters: {
       query?: never;
@@ -4293,6 +4310,11 @@ export interface components {
     GitHubDeliveryCaptured: {
       captured: number;
       events: string[];
+    };
+    GithubAppHealth: {
+      checked: boolean;
+      missing_permissions: string[];
+      webhook_url_set: boolean | null;
     };
     GithubFile: {
       content: string;
@@ -8998,6 +9020,30 @@ export interface operations {
       404: components["responses"]["NotFound"];
       413: components["responses"]["PayloadTooLarge"];
       429: components["responses"]["RateLimited"];
+    };
+  };
+  "get_api_github_app-health": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What the start-up check found missing on the GitHub App: permissions and webhook address */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GithubAppHealth"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
     };
   };
   get_api_github_installations: {

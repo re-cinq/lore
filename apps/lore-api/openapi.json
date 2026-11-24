@@ -3680,6 +3680,44 @@
         }
       }
     },
+    "/api/github/app-health": {
+      "get": {
+        "operationId": "get_api_github_app-health",
+        "summary": "GET /api/github/app-health",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "What the start-up check found missing on the GitHub App: permissions and webhook address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubAppHealth"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "admin"
+      }
+    },
     "/api/github/installations": {
       "post": {
         "operationId": "post_api_github_installations",
@@ -18332,6 +18370,25 @@
           }
         },
         "required": ["captured", "events"],
+        "additionalProperties": false
+      },
+      "GithubAppHealth": {
+        "type": "object",
+        "properties": {
+          "checked": {
+            "type": "boolean"
+          },
+          "missing_permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "webhook_url_set": {
+            "type": ["boolean", "null"]
+          }
+        },
+        "required": ["checked", "missing_permissions", "webhook_url_set"],
         "additionalProperties": false
       },
       "GithubFile": {

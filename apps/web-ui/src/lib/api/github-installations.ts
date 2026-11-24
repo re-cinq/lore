@@ -20,3 +20,11 @@ export function recordGithubInstallation(
     body: { installation_id: installationId },
   });
 }
+
+/** What lore-api's start-up check found missing on the GitHub App (specs/github-decides-repo-access FR-146). */
+export type AppHealth = components["schemas"]["GithubAppHealth"];
+
+/** GET /api/github/app-health: the App permissions and webhook setting found missing at start-up. */
+export function fetchAppHealth(): Promise<ApiResult<AppHealth>> {
+  return apiFetch("lore-api", "/api/github/app-health");
+}
