@@ -11,6 +11,12 @@ export interface AppHealthStore {
   } | null;
 }
 
+declare module "@hapi/hapi" {
+  interface ServerApplicationState {
+    appHealth?: AppHealthStore;
+  }
+}
+
 export function newAppHealthStore(): AppHealthStore {
   return { findings: null };
 }
@@ -51,7 +57,7 @@ export function githubAppHealthRoute(): ServerRoute {
     handler: (request) => {
       const { app } = request.server;
 
-      return appHealthOf(app.appHealth as AppHealthStore | undefined);
+      return appHealthOf(app.appHealth);
     },
   };
 }

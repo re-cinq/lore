@@ -77,6 +77,7 @@ describe("GithubConnectSection", () => {
     ).toBeInTheDocument();
   });
 
+  // lore:validates specs/github-decides-repo-access/spec.md#FR-146
   it("renders a line per missing permission and the missing webhook address", () => {
     render(
       <GithubConnectSection
@@ -95,6 +96,7 @@ describe("GithubConnectSection", () => {
     );
   });
 
+  // lore:validates specs/github-decides-repo-access/spec.md#FR-146
   it("renders no missing-setting warning when permissions and webhook are complete", () => {
     render(
       <GithubConnectSection
