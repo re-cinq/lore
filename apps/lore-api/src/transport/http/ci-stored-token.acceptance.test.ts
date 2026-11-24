@@ -90,7 +90,7 @@ const originalFetch = globalThis.fetch;
 describe("Repository stored CI token kind and authorization", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: BASE_NOW_MS, toFake: ["Date"] });
-    process.env.LORE_DGRAPH_HTTP = "http://dgraph.test:8080";
+    delete process.env.LORE_DGRAPH_HTTP;
     process.env.LORE_API_URL = API_URL;
     delete process.env.LORE_INGEST_TOKEN;
     delete process.env.GITHUB_HOST;
@@ -694,7 +694,7 @@ function toRepoRow(repo: RepoFixture): Record<string, unknown> {
 
 function ingestStateRowsFor(sql: string): Array<Record<string, unknown>> {
   if (sql.includes("pipeline.ingest_state") && sql.includes("SELECT")) {
-    return [{ commit_sha: SHA_A }];
+    return [{ commit_sha: SHA_A, updated_at: new Date(BASE_NOW_MS) }];
   }
 
   if (sql.includes("pipeline.ingest_state") && sql.includes("INSERT")) {

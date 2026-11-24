@@ -21,6 +21,7 @@ export const ApiTokenSchema = z.object({
   githubId: z.number().nullable().optional(),
   githubRepoId: z.string().nullable(),
   generation: z.number().int().nullable().optional(),
+  releaseKind: z.string().nullable().optional(),
 });
 
 export type ApiToken = z.infer<typeof ApiTokenSchema>;
@@ -43,6 +44,7 @@ export const API_TOKEN_COLUMNS = {
   githubId: "github_id",
   githubRepoId: "github_repo_id",
   generation: "generation",
+  releaseKind: "release_kind",
 } as const satisfies ColumnMap<ApiToken>;
 
 export const API_TOKEN_TABLE = "pipeline.api_tokens";

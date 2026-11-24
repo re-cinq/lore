@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
-import { mintApiToken, revokeTokenByHash } from "./mint-token.js";
+import { RELEASE_KIND, mintApiToken, revokeTokenByHash } from "./mint-token.js";
 
 function poolReturning(row: Record<string, unknown>) {
   const query = vi.fn().mockResolvedValue({ rows: [row] });
@@ -95,6 +95,20 @@ describe("mintApiToken", () => {
       null,
       null,
     ]);
+  });
+
+  it("marks every minted row with the release kind in its INSERT", async () => {
+    const { query, pool } = poolReturning({ id: "id-1" });
+
+    await mintApiToken(pool, {
+      name: "ci",
+      scopes: ["read"],
+      createdBy: "admin",
+      expiresAt: null,
+    });
+
+    expect(query.mock.calls[0][0]).toContain(`'${RELEASE_KIND}')`);
+    expect(RELEASE_KIND).toBe("step3");
   });
 
   it("returns the inserted row beside the raw token", async () => {

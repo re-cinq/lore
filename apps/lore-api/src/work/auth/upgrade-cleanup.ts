@@ -50,7 +50,7 @@ async function cleanupDone(pool: Pool): Promise<boolean> {
   return rows.length > 0;
 }
 
-async function scaleToZero(
+export async function scaleToZero(
   doFetch: typeof fetch,
   input: UpgradeCleanupInput,
 ): Promise<void> {
@@ -70,7 +70,7 @@ async function scaleToZero(
   );
 }
 
-async function waitForZeroPods(
+export async function waitForZeroPods(
   doFetch: typeof fetch,
   input: UpgradeCleanupInput,
 ): Promise<void> {
@@ -108,7 +108,7 @@ async function countPods(
     "listing lore-api pods returned no items list",
   );
 
-  return (body.items as unknown[]).length;
+  return body.items.length;
 }
 
 function kubeHeaders(

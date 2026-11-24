@@ -33,9 +33,12 @@ export interface MintedToken {
   row: { id: string; name: string; scopes: string[]; created_at: string };
 }
 
+/** The mark of the release that mints tokens: a rollback from it revokes every token carrying it (FR-062, FR-068). */
+export const RELEASE_KIND = "step3";
+
 const INSERT = `INSERT INTO pipeline.api_tokens
-  (name, token_hash, scopes, created_by, expires_at, kind, login, display_name, avatar_url, repos, github_id, generation, github_repo_id, github_repo_ids)
-  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+  (name, token_hash, scopes, created_by, expires_at, kind, login, display_name, avatar_url, repos, github_id, generation, github_repo_id, github_repo_ids, release_kind)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, '${RELEASE_KIND}')
   RETURNING id, name, scopes, created_at`;
 
 export const hashToken = (token: string): string =>

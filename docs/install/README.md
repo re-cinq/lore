@@ -29,3 +29,13 @@ Pick your case:
 - [One machine with kind](local.md), for a trial. It is also the smallest install: GitHub, one model key and nothing else, which is what you get from either cloud page when you skip its Utopia section.
 
 The values you can set are in [`deploy/install`](../../deploy/install/README.md), including the table of Secrets you can create yourself.
+
+## Roll back from the GitHub-decides-access release
+
+The rollback step is a command of the release you upgraded to, so run it before you install the older release. It scales the `lore-api` Deployment to zero and waits until no `lore-api` pod is running. Only then does it end every session, revoke every token minted since the upgrade, and delete every stored GitHub token. If a pod is still running when the wait ends, it fails and changes nothing.
+
+1. Run the rollback command from the upgraded release's image, with a service account that may scale the Deployment and list its pods and has the database settings `lore-api` uses. It scales the Deployment `lore-api` in the namespace `lore-api`; set `LORE_DEPLOYMENT_NAME` or `LORE_NAMESPACE` if yours are named differently: `node dist/work/auth/rollback-cleanup-cli.js`.
+2. Wait for it to finish. Do not go on while it is running or after it has failed; fix the cause (usually a pod that will not stop) and run it again.
+3. Only when it has finished, install the older release with `helm upgrade`.
+
+Everyone signs in again after a rollback, and every token minted since the upgrade stops working. Tokens minted before the upgrade keep working.
