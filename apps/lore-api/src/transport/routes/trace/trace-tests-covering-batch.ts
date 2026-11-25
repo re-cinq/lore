@@ -1,0 +1,70 @@
+import type { ServerRoute } from "@hapi/hapi";
+import { z } from "zod";
+import type { CoveringTest } from "@re-cinq/lore-shared";
+import { projectFor } from "../../../outbound/project-boot.js";
+import { bearerScope } from "../../http/bearer-scope.js";
+import { repoLevel } from "../../http/repo-guard.js";
+import { zodResponse } from "../../http/zod-response.js";
+import { zodValidate } from "../../http/zod-validate.js";
+
+const Body = z.object({
+  branch: z.string().max(255).optional(),
+  changes: z
+    .array(
+      z.object({
+        path: z.string().min(1).max(1024),
+        ranges: z
+          .array(z.tuple([z.number().int().min(1), z.number().int().min(1)]))
+          .max(200),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+
+const ResponseSchema = z.object({ tests: z.array(z.string()) });
+
+export function coveringTestFiles(results: CoveringTest[][]): string[] {
+  return [
+    ...new Set(results.flat().map((covering) => covering.testFile)),
+  ].sort();
+}
+
+export function testsCoveringBatchRoute(): ServerRoute {
+  return {
+    method: "POST",
+    path: "/api/repos/{owner}/{repo}/trace/tests-covering",
+    options: zodResponse(
+      {
+        ...bearerScope("read"),
+        ...repoLevel("read"),
+        validate: { payload: zodValidate(Body) },
+      },
+      ResponseSchema,
+      {
+        name: "TraceTestsCoveringBatch",
+        description: "The test files covering a set of changed files",
+        errors: [400],
+      },
+    ),
+    handler: async (request) => {
+      const { branch, changes } = request.payload as z.infer<typeof Body>;
+      const { trace } = await projectFor(
+        `${request.params.owner}/${request.params.repo}`,
+      );
+      const results = await Promise.all(
+        changes.map((change) =>
+          trace.testsCovering(
+            {
+              file: change.path,
+              ...(change.ranges.length ? { ranges: change.ranges } : {}),
+            },
+            branch,
+          ),
+        ),
+      );
+
+      return { tests: coveringTestFiles(results) };
+    },
+  };
+}
