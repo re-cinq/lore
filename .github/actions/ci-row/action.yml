@@ -1,0 +1,54 @@
+name: CI row
+description: The steps every pr-checks.yml matrix row shares, after checkout and the row's own Select step.
+
+inputs:
+  install:
+    description: Install command; empty runs the default npm ci.
+    default: ""
+  build:
+    description: Build command; empty builds nothing.
+    default: ""
+  test:
+    description: Test command.
+    required: true
+  args:
+    description: Arguments appended to the test command.
+    default: ""
+  dir:
+    description: The row's package directory; empty for a row that never uses the affected selection.
+    default: ""
+  build_on_draft:
+    description: "'true' keeps the build on a draft pull request."
+    default: ""
+  is_draft:
+    description: "'true' on a draft pull request."
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: |
+          package-lock.json
+          apps/web-ui/package-lock.json
+
+    - name: Install deps
+      shell: bash
+      run: ${{ inputs.install || 'npm ci --ignore-scripts' }}
+
+    # A draft's vitest legs skip the build: vitest resolves workspace imports to src
+    # (tools/vitest/workspace-source.ts), so tests need no compiled output.
+    - name: Build shared
+      if: ${{ inputs.build != '' && (inputs.is_draft != 'true' || inputs.dir == '' || inputs.build_on_draft == 'true') }}
+      shell: bash
+      run: ${{ inputs.build }}
+
+    - name: Run tests
+      # The quick-checks script skips the type and lint checks on a draft.
+      env:
+        LORE_QUICK_CHECKS_SKIP: ${{ inputs.is_draft == 'true' && 'type-drift eslint-canaries' || '' }}
+      shell: bash
+      run: ${{ inputs.test }} ${{ inputs.args }}

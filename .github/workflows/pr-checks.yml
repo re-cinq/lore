@@ -250,6 +250,73 @@ jobs:
             # (floorPipelinesDir), so its build stays even on a draft.
             build_on_draft: true
             test: npm test -w @re-cinq/lore-api -- --shard=2/2
+          # web-ui is NOT an npm workspace — it has its own lockfile and does
+          # not depend on @re-cinq/lore-shared. Install and test in-place.
+          - name: web-ui
+            install: npm ci --prefix apps/web-ui --ignore-scripts
+            # Run with coverage so the vitest.config.ts thresholds gate CI.
+            dir: apps/web-ui
+            test: npm run test:coverage --prefix apps/web-ui --
+
+    steps:
+      # What this leg runs, from the draft rule: see the header. Writes `run` and `args`.
+      - name: Select
+        id: select
+        env:
+          # A selection that never arrived (the affected job failed) runs everything.
+          ALL: ${{ needs.affected.result == 'failure' && 'true' || needs.affected.outputs.all }}
+          TESTS: ${{ needs.affected.outputs.tests }}
+          DIR: ${{ matrix.dir }}
+        run: |
+          if [ "${IS_DRAFT}" != "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "args=" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "${ALL}" = "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "args=" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(node -e '
+            const prefix = process.env.DIR + "/";
+            const tests = JSON.parse(process.env.TESTS || "[]") ?? [];
+            console.log(tests.filter((test) => test.startsWith(prefix)).map((test) => test.slice(prefix.length)).join(" "));
+          ')
+          if [ -z "${files}" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          echo "args=--coverage.enabled=false --passWithNoTests ${files}" >> "$GITHUB_OUTPUT"
+
+      - name: Show selection
+        run: echo "draft=${IS_DRAFT} run=${{ steps.select.outputs.run }} files=$(echo '${{ steps.select.outputs.args }}' | wc -w)"
+
+      - uses: actions/checkout@v5
+        if: steps.select.outputs.run == 'true'
+        with:
+          ref: ${{ github.head_ref }} # re-checkout head so tests see the format commit
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: ./.github/actions/ci-row
+        if: steps.select.outputs.run == 'true'
+        with:
+          install: ${{ matrix.install }}
+          build: ${{ matrix.build }}
+          test: ${{ matrix.test }}
+          args: ${{ steps.select.outputs.args }}
+          dir: ${{ matrix.dir }}
+          build_on_draft: ${{ matrix.build_on_draft }}
+          is_draft: ${{ env.IS_DRAFT }}
+
+  # Rows that never use the affected selection: they wait for `format` alone, so a
+  # draft pull request does not hold them back for the `affected` job.
+  checks:
+    name: ${{ matrix.name }}
+    needs: format
+    if: ${{ !cancelled() && (needs.format.result == 'success' || needs.format.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    strategy:
+      # One independent run per subproject — a red suite must not mask the others.
+      fail-fast: false
+      matrix:
+        include:
           # Paths declared outside TypeScript: a package's own main/types/
           # exports/bin, and the compiled paths Helm charts, Dockerfiles and
           # workflows spell out. Needs the FULL build — the point is to check
@@ -280,13 +347,6 @@ jobs:
           - name: quick-checks
             build: npm run build -w @re-cinq/lore-shared
             test: bash scripts/ci/run-quick-checks.sh
-          # web-ui is NOT an npm workspace — it has its own lockfile and does
-          # not depend on @re-cinq/lore-shared. Install and test in-place.
-          - name: web-ui
-            install: npm ci --prefix apps/web-ui --ignore-scripts
-            # Run with coverage so the vitest.config.ts thresholds gate CI.
-            dir: apps/web-ui
-            test: npm run test:coverage --prefix apps/web-ui --
           # The Next production build. Nothing else in this matrix can see the
           # SERVER/CLIENT boundary: vitest imports every module happily under jsdom,
           # and eslint's no-io-in-view only catches a DIRECT `@/lib/db` import — a
@@ -318,35 +378,14 @@ jobs:
       # What this leg runs, from the draft rule: see the header. Writes `run` and `args`.
       - name: Select
         id: select
-        env:
-          # A selection that never arrived (the affected job failed) runs everything.
-          ALL: ${{ needs.affected.result == 'failure' && 'true' || needs.affected.outputs.all }}
-          TESTS: ${{ needs.affected.outputs.tests }}
-          DIR: ${{ matrix.dir }}
-          SKIP: ${{ matrix.skip_on_draft }}
         run: |
           if [ "${IS_DRAFT}" != "true" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"; echo "args=" >> "$GITHUB_OUTPUT"; exit 0
+            echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if [ "${SKIP}" = "true" ]; then
-            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          if [ -z "${DIR}" ] || [ "${ALL}" = "true" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"; echo "args=" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          files=$(node -e '
-            const prefix = process.env.DIR + "/";
-            const tests = JSON.parse(process.env.TESTS || "[]") ?? [];
-            console.log(tests.filter((test) => test.startsWith(prefix)).map((test) => test.slice(prefix.length)).join(" "));
-          ')
-          if [ -z "${files}" ]; then
-            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          echo "run=true" >> "$GITHUB_OUTPUT"
-          echo "args=--coverage.enabled=false --passWithNoTests ${files}" >> "$GITHUB_OUTPUT"
+          echo "run=${{ matrix.skip_on_draft != true }}" >> "$GITHUB_OUTPUT"
 
       - name: Show selection
-        run: echo "draft=${IS_DRAFT} run=${{ steps.select.outputs.run }} files=$(echo '${{ steps.select.outputs.args }}' | wc -w)"
+        run: echo "draft=${IS_DRAFT} run=${{ steps.select.outputs.run }}"
 
       - uses: actions/checkout@v5
         if: steps.select.outputs.run == 'true'
@@ -357,51 +396,14 @@ jobs:
           # shallow clone it finds none and says nothing, leaving only
           # `require-spec-link` to fail on the test. Only the lint job runs it.
           fetch-depth: ${{ matrix.name == 'lint' && 0 || 1 }}
-
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/ci-row
         if: steps.select.outputs.run == 'true'
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            apps/web-ui/package-lock.json
-
-      # Booted before the install so the container warms up while npm ci runs.
-      # Port 8081 is not a preference — it is the port dgraphReachable() probes.
-      - name: Start Dgraph
-        if: ${{ steps.select.outputs.run == 'true' && matrix.dgraph }}
-        run: docker run -d --name lore-dgraph -p 8081:8080 dgraph/standalone:v24.0.0
-
-      - name: Install deps
-        if: steps.select.outputs.run == 'true'
-        run: ${{ matrix.install || 'npm ci --ignore-scripts' }}
-
-      - name: Apply Dgraph schema
-        if: ${{ steps.select.outputs.run == 'true' && matrix.dgraph }}
-        run: |
-          for _ in $(seq 1 60); do
-            curl -sf http://localhost:8081/health >/dev/null && break
-            sleep 2
-          done
-          # Fail loudly. A silent timeout here would restore exactly the
-          # green-by-skip the service exists to eliminate.
-          curl -sf http://localhost:8081/health >/dev/null \
-            || { echo "::error::Dgraph never became healthy on :8081"; docker logs lore-dgraph; exit 1; }
-          npm run dgraph:schema
-
-      # A draft's vitest legs skip the build: vitest resolves workspace imports to src
-      # (tools/vitest/workspace-source.ts), so tests need no compiled output.
-      - name: Build shared
-        if: ${{ steps.select.outputs.run == 'true' && matrix.build && (env.IS_DRAFT != 'true' || !matrix.dir || matrix.build_on_draft) }}
-        run: ${{ matrix.build }}
-
-      - name: Run tests
-        if: steps.select.outputs.run == 'true'
-        # The quick-checks script skips the type and lint checks on a draft.
-        env:
-          LORE_QUICK_CHECKS_SKIP: ${{ env.IS_DRAFT == 'true' && 'type-drift eslint-canaries' || '' }}
-        run: ${{ matrix.test }} ${{ steps.select.outputs.args }}
+          install: ${{ matrix.install }}
+          build: ${{ matrix.build }}
+          test: ${{ matrix.test }}
+          args: ${{ steps.select.outputs.args }}
+          is_draft: ${{ env.IS_DRAFT }}
 
   # The lore-code-trace binary is built into the lore-api image and downloaded by
   # every other workflow here, so nothing else runs its tests. It needs no format
