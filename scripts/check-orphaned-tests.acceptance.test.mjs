@@ -32,18 +32,21 @@ test("the check is wired up in github workflows", () => {
   const workflowsDir = join(".github", "workflows");
   const files = readdirSync(workflowsDir);
 
-  let wiredUp = false;
-
-  for (const file of files) {
-    if (file.endsWith(".yml") || file.endsWith(".yaml")) {
-      const content = readFileSync(join(workflowsDir, file), "utf8");
-
-      if (content.includes("scripts/check-orphaned-tests.mjs")) {
-        wiredUp = true;
-        break;
-      }
-    }
-  }
+  const quickChecksScript = join("scripts", "ci", "run-quick-checks.sh");
+  const workflowFiles = files
+    .filter((file) => file.endsWith(".yml") || file.endsWith(".yaml"))
+    .map((file) => join(workflowsDir, file));
+  const runsQuickChecks = workflowFiles.some((file) =>
+    readFileSync(file, "utf8").includes(quickChecksScript.replace(/\\/g, "/")),
+  );
+  const wiredUp =
+    workflowFiles.some((file) =>
+      readFileSync(file, "utf8").includes("scripts/check-orphaned-tests.mjs"),
+    ) ||
+    (runsQuickChecks &&
+      readFileSync(quickChecksScript, "utf8").includes(
+        "scripts/check-orphaned-tests.mjs",
+      ));
 
   assert.ok(
     wiredUp,

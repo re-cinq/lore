@@ -121,7 +121,7 @@ function parseWorkflowGlobs(yaml, workspaceDirMap) {
 
   // npm test -w <pkg> or npm run test:coverage -w <pkg>
   for (const m of yaml.matchAll(
-    /npm (?:run )?(?:test|test:\S+)\s+-w\s+(\S+)/g,
+    /npm (?:run )?(?:test|test:\S+)\s+-w\s+([^\s"']+)/g,
   )) {
     const dir = workspaceDirMap.get(m[1]);
 
@@ -132,7 +132,7 @@ function parseWorkflowGlobs(yaml, workspaceDirMap) {
 
   // npm run test:coverage --prefix <dir> (web-ui)
   for (const m of yaml.matchAll(
-    /npm run (?:test|test:\S+)\s+--prefix\s+(\S+)/g,
+    /npm run (?:test|test:\S+)\s+--prefix\s+([^\s"']+)/g,
   )) {
     globs.add(`${m[1]}/**`);
   }
@@ -143,18 +143,18 @@ function parseWorkflowGlobs(yaml, workspaceDirMap) {
   }
 
   // tsx --test <dir>/*.test.<ext>
-  for (const m of yaml.matchAll(/tsx --test\s+(\S+)\/\*\.test\.(\w+)/g)) {
+  for (const m of yaml.matchAll(/tsx --test\s+([^\s"']+)\/\*\.test\.(\w+)/g)) {
     globs.add(`${m[1]}/**/*.${m[2]}`);
   }
 
   // node --test <specific-file>
-  for (const m of yaml.matchAll(/node --test\s+(\S+)/g)) {
+  for (const m of yaml.matchAll(/node --test\s+([^\s"']+)/g)) {
     globs.add(m[1]);
   }
 
   // npx vitest run <specific-file> (no --config / bare file path)
   for (const m of yaml.matchAll(
-    /npx vitest run\s+([\w./\-]+\.(?:test|spec)\.\S+)/g,
+    /npx vitest run\s+([\w./\-]+\.(?:test|spec)\.[^\s"']+)/g,
   )) {
     globs.add(m[1]);
   }
@@ -167,11 +167,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
   const allGlobs = new Set();
 
-  for (const name of ["pr-checks.yml", "migrations.yml"]) {
+  for (const runnerFile of [
+    ".github/workflows/pr-checks.yml",
+    ".github/workflows/migrations.yml",
+    "scripts/ci/run-quick-checks.sh",
+  ]) {
     let yaml;
 
     try {
-      yaml = readFileSync(join(repoRoot, ".github/workflows", name), "utf8");
+      yaml = readFileSync(join(repoRoot, runnerFile), "utf8");
     } catch {
       continue;
     }
