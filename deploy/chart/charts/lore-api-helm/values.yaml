@@ -101,6 +101,15 @@ ingestTokenSecret:
   name: lore-ingest-token
   key: token
 
+# lore-api's own copy of the stations token (LORE_STATION_TOKEN), by which it
+# recognises the stations service on the routes of its list (FR-100, FR-344).
+# A Secret of lore-api's namespace holding the value the stations present
+# (stations-helm stationTokenSecret). Empty name: no stations token is
+# configured, and stations that present the ingest token are served as before.
+stationTokenSecret:
+  name: ""
+  key: token
+
 githubAppSecret:
   name: github-app-credentials
   appIdKey: app-id

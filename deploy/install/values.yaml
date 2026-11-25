@@ -74,7 +74,8 @@ secrets:
   # this chart takes care of. ingestToken is the admin token of lore-api.
   ingestToken: ""
   internalToken: ""
-  # The stations token: read only by lore-stations and its courier CronJobs.
+  # The stations token: presented only by lore-stations and its courier
+  # CronJobs. lore-api holds a copy in a Secret of its own to recognise it.
   stationToken: ""
   webhookSecret: ""
   # What the MCP gateway requires from agent pods (lore-mcp-auth in agent-secrets
@@ -284,6 +285,11 @@ lore-platform:
       name: lore-github-oauth
     userTokenKeySecret:
       name: lore-user-token-key
+    # lore-api's own copy of the stations token, which this chart writes with
+    # the value of the stations' lore-station-token.
+    stationTokenSecret:
+      name: lore-api-station-token
+      key: token
     utopia:
       enabled: false
       # Utopia's Service is named utopia, in the release namespace.
@@ -331,6 +337,9 @@ lore-platform:
     skipCourierJobs: [azure-cost-sync]
     env:
       LORE_EMBEDDING_PROVIDER: openai   # see lore-api above
+      # lore-api's Service inside the cluster: the stations read and write
+      # through it. Not the public URL of the examples' lore-api.env.
+      LORE_API_URL: http://lore-api.lore-api.svc.cluster.local:3000
     imagePullSecrets: []
     image:
       repository: ghcr.io/re-cinq/lore-stations

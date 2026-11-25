@@ -290,6 +290,31 @@ rendered_lacks "$rotated_stations" "rotating stationTokenSecret moves every cour
 every_workload "$rotated_stations" "rotating stationTokenSecret touches no other workload Secret (FR-101)" \
 	'((.kind == "Deployment" and .name == "lore-stations") or (.kind == "CronJob" and (.name | test("^lore-stations-courier-")))) or (([((.pod.containers + (.pod.initContainers // []))[] | (.env[]?.valueFrom.secretKeyRef.name?, .envFrom[]?.secretRef.name?)), .pod.volumes[]?.secret.secretName?] | index("lore-station-token-rotated")) == null)'
 
+echo "the installed stations reach lore-api (FR-507, FR-508)"
+lore_api_service="$(render_objects "$installed" | jq -r 'select(.kind == "Service" and .metadata.namespace == "lore-api" and .metadata.name == "lore-api") | "http://\(.metadata.name).\(.metadata.namespace).svc.cluster.local:\(.spec.ports[] | select(.name == "http") | .port)"')"
+stations_api_url="$(render_workloads "$installed" | jq -r 'select(.kind == "Deployment" and .name == "lore-stations") | .pod.containers[0].env[] | select(.name == "LORE_API_URL") | .value')"
+if [[ -n "$lore_api_service" && "$stations_api_url" == "$lore_api_service" ]]; then
+	render_ok "the installed stations call lore-api at its in-cluster Service (${lore_api_service}) (FR-507)"
+else
+	render_fail "the installed stations' LORE_API_URL is '${stations_api_url}', not lore-api's in-cluster Service '${lore_api_service}' (FR-507)"
+fi
+lore_api_station_secret="$(render_workloads "$installed" | jq -r 'select(.kind == "Deployment" and .name == "lore-api") | .pod.containers[0].env[] | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name // empty')"
+if [[ -n "$lore_api_station_secret" && "$lore_api_station_secret" != "$station_token_secret" ]]; then
+	render_ok "the installed lore-api knows the stations token from a Secret of its own (${lore_api_station_secret}) (FR-508)"
+else
+	render_fail "the installed lore-api reads LORE_STATION_TOKEN from '${lore_api_station_secret}': it needs a Secret of its own to recognise the stations token (FR-508)"
+fi
+rendered_lacks "$neutral" "lore-api reads no LORE_STATION_TOKEN unless stationTokenSecret names a Secret" \
+	'.kind == "Deployment" and .metadata.name == "lore-api" and any(.spec.template.spec.containers[0].env[]; .name == "LORE_STATION_TOKEN")'
+install_chart="$(mktemp -d)"
+trap 'rm -rf "$install_values" "$install_chart"' EXIT
+cp -R "$repo/deploy/install/templates" "$repo/deploy/install/values.yaml" "$install_chart/"
+printf 'apiVersion: v2\nname: lore-install\nversion: 0.1.0\n' >"$install_chart/Chart.yaml"
+install_secrets="$(helm template lore "$install_chart" --namespace lore-floor --set secrets.stationToken=the-stations-token-of-32-characters \
+	--set secrets.githubApp.appId=1 --set secrets.githubApp.privateKey=key --set secrets.githubApp.installationId=2)"
+rendered_count "$install_secrets" "the install writes the one stations token to the stations and to lore-api's own Secret (FR-508)" \
+	'.kind == "Secret" and .stringData.token == "the-stations-token-of-32-characters" and ((.metadata.namespace == "lore-stations" and .metadata.name == "'"$station_token_secret"'") or (.metadata.namespace == "lore-api" and .metadata.name == "'"$lore_api_station_secret"'"))' 2
+
 echo "the five copies of the shared helpers stay identical"
 helpers="$(sha256sum "$chart"/charts/*/templates/_lore.tpl | cut -d' ' -f1 | sort -u | wc -l)"
 if [[ "$helpers" == 1 ]]; then render_ok "every subchart's _lore.tpl is the same file"; else render_fail "the subcharts' _lore.tpl files differ"; fi
