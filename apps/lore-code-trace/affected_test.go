@@ -329,3 +329,15 @@ func TestRunAffectedPrintsNullForAWholeSuiteEntry(t *testing.T) {
 		t.Fatalf("stdout = %q, want null", got)
 	}
 }
+
+func TestRunAffectedListsTestFilesWithListFilesInsteadOfList(t *testing.T) {
+	t.Setenv("LORE_API_URL", "")
+	listFiles := `list_files: "echo '[\"lib/a.test.ts\",\"lib/sub/b.test.ts\",\"other/c.test.ts\"]'"` + "\n"
+	dir := affectedRepo(t, "false", listFiles)
+
+	got := affectedOutput(t, dir)
+
+	if want := `["lib/a.test.ts","lib/sub/b.test.ts"]`; got != want {
+		t.Fatalf("stdout = %s, want %s", got, want)
+	}
+}

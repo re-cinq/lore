@@ -5,6 +5,7 @@ export type CoverageFormat = "lcov" | "cobertura" | "json";
 // eslint-disable-next-line re-lint/no-row-types-outside-models -- shape of the on-disk .lore/test-commands.yml, not a table
 export interface TestCommandManifest {
   list?: string;
+  list_files?: string;
   run: string;
   coverage_format?: CoverageFormat;
   cwd: string;
@@ -92,6 +93,10 @@ function normalizeEntry(raw: unknown): TestCommandManifest | null {
       typeof entry.path_prefix_strip === "string"
         ? entry.path_prefix_strip
         : "",
+    ...optionalField(
+      "list_files",
+      typeof entry.list_files === "string" ? entry.list_files : undefined,
+    ),
     ...optionalField("run_all_when", normalizeStringList(entry.run_all_when)),
     ...optionalField("test_dirs", normalizeStringMap(entry.test_dirs)),
   };

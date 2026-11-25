@@ -15,6 +15,7 @@ import (
 // with no List, no {selector}, and no CoverageFormat.
 type Manifest struct {
 	List            string            `yaml:"list"`
+	ListFiles       string            `yaml:"list_files"`
 	Run             string            `yaml:"run"`
 	RunMany         string            `yaml:"run_many"`
 	Related         string            `yaml:"related"`

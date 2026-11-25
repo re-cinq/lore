@@ -102,3 +102,13 @@ func TestParseManifestReadsRunAllWhenAndTestDirs(t *testing.T) {
 		t.Errorf("TestDirs got %v, want %v", ms[0].TestDirs, wantTestDirs)
 	}
 }
+
+func TestParseManifestReadsListFiles(t *testing.T) {
+	ms, err := parseManifest([]byte("run: \"x {selector}\"\nlist_files: \"git ls-files '*.test.ts'\"\n"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if want := "git ls-files '*.test.ts'"; len(ms) != 1 || ms[0].ListFiles != want {
+		t.Errorf("got %+v, want ListFiles %q", ms, want)
+	}
+}

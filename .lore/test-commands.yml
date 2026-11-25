@@ -10,6 +10,9 @@
 # `related` names the test files the change since Lore's last ingest affects,
 # so a push runs those and not the whole suite.
 list: "node libs/shared/scripts/trace/list-tests.mjs"
+# `list_files` names only the test files, from git, in a fraction of a second;
+# `lore-code-trace affected` uses it instead of the ten-minute `list`.
+list_files: "node libs/shared/scripts/trace/list-files.mjs"
 run: "node libs/shared/scripts/trace/run-test.mjs {selector}"
 related: "node libs/shared/scripts/trace/related-tests.mjs {base}"
 # `run_many` runs the selection through one vitest per package chunk (the per-file
