@@ -60,3 +60,4 @@ function isErrorClass(
     (errorType as { prototype?: unknown }).prototype instanceof Error
   );
 }
+// probe: draft selection check, reverted next
