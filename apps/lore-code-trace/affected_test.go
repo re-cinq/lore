@@ -38,3 +38,81 @@ func TestParseChangedRangesReadsNewSideHunksPerFile(t *testing.T) {
 		t.Fatalf("parseChangedRanges = %v, want %v", got, want)
 	}
 }
+
+func TestFolderRuleSelectsTestsBesideAndMappedFromChangedFiles(t *testing.T) {
+	cases := []struct {
+		name     string
+		testDirs map[string]string
+		changed  []string
+		tests    []string
+		expected []string
+	}{
+		{
+			name:    "ts colocated",
+			changed: []string{"libs/a/src/lib/x.ts"},
+			tests: []string{
+				"libs/a/src/lib/sub/y.test.ts",
+				"libs/a/src/lib/x.test.ts",
+				"libs/a/src/other/z.test.ts",
+			},
+			expected: []string{"libs/a/src/lib/sub/y.test.ts", "libs/a/src/lib/x.test.ts"},
+		},
+		{
+			name:     "go",
+			changed:  []string{"pkg/a/b.go"},
+			tests:    []string{"pkg/a/b_test.go", "pkg/c/d_test.go"},
+			expected: []string{"pkg/a/b_test.go"},
+		},
+		{
+			name:     "maven",
+			testDirs: map[string]string{"src/main/java/": "src/test/java/"},
+			changed:  []string{"src/main/java/a/B.java"},
+			tests:    []string{"src/test/java/a/BTest.java", "src/test/java/z/ZTest.java"},
+			expected: []string{"src/test/java/a/BTest.java"},
+		},
+		{
+			name:     "python",
+			testDirs: map[string]string{"pkg/": "tests/"},
+			changed:  []string{"pkg/sub/mod.py"},
+			tests:    []string{"tests/sub/test_mod.py", "tests/other/test_x.py"},
+			expected: []string{"tests/sub/test_mod.py"},
+		},
+		{
+			name:     "rust",
+			testDirs: map[string]string{"src/": "tests/"},
+			changed:  []string{"src/net/tcp.rs"},
+			tests:    []string{"tests/net/tcp.rs", "tests/fs/io.rs"},
+			expected: []string{"tests/net/tcp.rs"},
+		},
+		{
+			name:     "longest prefix wins",
+			testDirs: map[string]string{"src/": "tests/", "src/main/java/": "src/test/java/"},
+			changed:  []string{"src/main/java/a/B.java"},
+			tests:    []string{"src/test/java/a/BTest.java", "tests/main/java/a/BTest.java"},
+			expected: []string{"src/test/java/a/BTest.java"},
+		},
+		{
+			name:     "root file",
+			changed:  []string{"Makefile"},
+			tests:    []string{"a/a_test.go"},
+			expected: nil,
+		},
+		{
+			name:     "changed test selects itself",
+			changed:  []string{"x_test.go"},
+			tests:    []string{"x_test.go", "a/a_test.go"},
+			expected: []string{"x_test.go"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := folderRule(tc.changed, tc.tests, tc.testDirs)
+			if len(got) == 0 && len(tc.expected) == 0 {
+				return
+			}
+			if !reflect.DeepEqual(got, tc.expected) {
+				t.Fatalf("got %v, want %v", got, tc.expected)
+			}
+		})
+	}
+}

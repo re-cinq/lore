@@ -1,7 +1,9 @@
 package main
 
 import (
+	"path"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -44,4 +46,49 @@ func hunkRange(startText, countText string) [2]int {
 		count, _ = strconv.Atoi(countText)
 	}
 	return [2]int{start, max(start, start+count-1)}
+}
+
+// foldersOf names the folder beside a changed file and the folder its mapped
+// test directory holds, the longest matching testDirs key winning.
+func foldersOf(file string, testDirs map[string]string) []string {
+	var folders []string
+	if dir := path.Dir(file); dir != "." {
+		folders = append(folders, dir)
+	}
+	longestKey := ""
+	for key := range testDirs {
+		if strings.HasPrefix(file, key) && len(key) > len(longestKey) {
+			longestKey = key
+		}
+	}
+	if longestKey != "" {
+		folders = append(folders, path.Dir(testDirs[longestKey]+strings.TrimPrefix(file, longestKey)))
+	}
+	return folders
+}
+
+// folderRule selects the tests that are a changed file or sit in a folder
+// beside or mapped from one; sorted, without duplicates.
+func folderRule(changed []string, tests []string, testDirs map[string]string) []string {
+	selected := map[string]bool{}
+	for _, file := range changed {
+		for _, test := range tests {
+			if test == file {
+				selected[test] = true
+			}
+		}
+		for _, dir := range foldersOf(file, testDirs) {
+			for _, test := range tests {
+				if strings.HasPrefix(test, dir+"/") {
+					selected[test] = true
+				}
+			}
+		}
+	}
+	var picked []string
+	for test := range selected {
+		picked = append(picked, test)
+	}
+	sort.Strings(picked)
+	return picked
 }
