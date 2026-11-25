@@ -87,22 +87,12 @@ func buildReport(ctx context.Context, m Manifest, cwd string, meta reportMeta, s
 		return TestReport{}, fmt.Errorf("test-command manifest entry has no 'list' command; it runs whole and cannot enumerate tests")
 	}
 
-	listOut, err := runCommand(ctx, m.List, runCwd, listTimeout())
+	tests, err := listTests(ctx, m, runCwd)
 	if err != nil {
-		return TestReport{}, fmt.Errorf("list command failed: %w", err)
-	}
-	tests, err := parseDescriptors(listOut)
-	if err != nil {
-		// Fall back to a plain string array: each element is a file path, and the
-		// workspace cwd is prepended to make IDs repo-relative across workspaces.
-		tests, err = parseSimpleDescriptors(listOut, m.Cwd)
-		if err != nil {
-			return TestReport{}, fmt.Errorf("parsing tests.list output: %w", err)
-		}
+		return TestReport{}, err
 	}
 	inScope := make([]TestDescriptor, 0, len(tests))
 	for _, test := range tests {
-		test.File = stripPrefix(test.File, m.PathPrefixStrip)
 		if scope.includes(test.File) {
 			inScope = append(inScope, test)
 		}
@@ -138,6 +128,28 @@ func buildReport(ctx context.Context, m Manifest, cwd string, meta reportMeta, s
 		Tests:   assessed,
 		Results: results,
 	}, nil
+}
+
+// listTests runs the entry's list command and answers its tests, each file
+// repo-relative once the entry's path prefix is stripped.
+func listTests(ctx context.Context, m Manifest, runCwd string) ([]TestDescriptor, error) {
+	listOut, err := runCommand(ctx, m.List, runCwd, listTimeout())
+	if err != nil {
+		return nil, fmt.Errorf("list command failed: %w", err)
+	}
+	tests, err := parseDescriptors(listOut)
+	if err != nil {
+		// Fall back to a plain string array: each element is a file path, and the
+		// workspace cwd is prepended to make IDs repo-relative across workspaces.
+		tests, err = parseSimpleDescriptors(listOut, m.Cwd)
+		if err != nil {
+			return nil, fmt.Errorf("parsing tests.list output: %w", err)
+		}
+	}
+	for i := range tests {
+		tests[i].File = stripPrefix(tests[i].File, m.PathPrefixStrip)
+	}
+	return tests, nil
 }
 
 // errNoRunMany says the manifest declares no batch runner for its files.

@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -12,13 +14,15 @@ import (
 // Only Run is required — a whole-suite entry that runs whole declares just Run,
 // with no List, no {selector}, and no CoverageFormat.
 type Manifest struct {
-	List            string `yaml:"list"`
-	Run             string `yaml:"run"`
-	RunMany         string `yaml:"run_many"`
-	Related         string `yaml:"related"`
-	CoverageFormat  string `yaml:"coverage_format"`
-	Cwd             string `yaml:"cwd"`
-	PathPrefixStrip string `yaml:"path_prefix_strip"`
+	List            string            `yaml:"list"`
+	Run             string            `yaml:"run"`
+	RunMany         string            `yaml:"run_many"`
+	Related         string            `yaml:"related"`
+	CoverageFormat  string            `yaml:"coverage_format"`
+	Cwd             string            `yaml:"cwd"`
+	PathPrefixStrip string            `yaml:"path_prefix_strip"`
+	RunAllWhen      []string          `yaml:"run_all_when"`
+	TestDirs        map[string]string `yaml:"test_dirs"`
 }
 
 // runsWhole reports an honest run-whole entry: it declares no list, so it has no
@@ -71,4 +75,13 @@ func validateManifest(m Manifest) (Manifest, error) {
 		m.Cwd = "."
 	}
 	return m, nil
+}
+
+// readManifests loads the repo's test-command manifest entries.
+func readManifests(root string) ([]Manifest, error) {
+	data, err := os.ReadFile(filepath.Join(root, manifestRelPath))
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", manifestRelPath, err)
+	}
+	return parseManifest(data)
 }

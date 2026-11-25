@@ -29,6 +29,31 @@ related: "npm run -s test:related-json -- {base}"  # optional; affected test fil
 run_many: "npm run -s test:run-many-json"           # optional; json only; many files at once
 ```
 
+Two more optional fields tell `lore-code-trace affected` how to pick tests:
+
+- `run_all_when` — a list of globs; a changed path matching one makes `affected` answer `null` (run everything), e.g. the build file or the test setup.
+- `test_dirs` — a map from a source folder prefix to the test folder prefix that holds its tests, for layouts where tests do not sit beside the code. The longest matching prefix wins.
+
+```yaml
+# Maven: tests live under src/test/java, mirroring src/main/java
+run: "mvn -q test -Dtest={selector}"
+run_all_when: ["pom.xml", ".mvn/**"]
+test_dirs:
+  "src/main/java/": "src/test/java/"
+```
+
+## `affected` — which test files a change needs
+
+`lore-code-trace affected --base <ref>` compares the checkout with `<ref>` and
+prints ONE JSON value on stdout: the sorted, repo-relative test files to run, or
+`null`, meaning run everything (a `run_all_when` hit, a failing `list`, or an
+entry that runs the whole suite).
+
+```jsonc
+["src/auth/auth.test.ts", "src/db/pool.test.ts"]   // run these files
+null                                               // run everything
+```
+
 `run` is the only required field. A suite that runs whole and cannot honestly
 enumerate or select individual tests (e.g. a packed-tarball browser pipeline)
 declares just `run` — no `list`, no `{selector}`, no `coverage_format`:

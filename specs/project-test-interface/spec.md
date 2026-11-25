@@ -351,6 +351,22 @@ Wire shapes (descriptor + covered chunk) live in the contract.
 
 19. Unknown native snapshots MUST advertise their final whole-file union size, including discovery-only and execution-only cases, so an invalid rerun replaces old passing proof with unknown evidence. Contradictory discovery/runtime counts or malformed execution invalidate the snapshot. Complete legacy records without a count remain without one and cannot establish automatic behavioral completion. ([validated by TestBuildReportUnknownNativeCountsMatchTheFinalWholeFileSnapshot @a1c9c917](apps/lore-code-trace/report_execution_test.go#L233), [validated by TestNativeFileCaseCountSurvivesJSONOnCompleteSnapshots @a040b4a6](apps/lore-code-trace/report_execution_test.go#L211))
 
+20. `lore-code-trace affected --base <ref>` prints one JSON value on stdout: the sorted, repo-relative test files to run, or `null`, which means run everything. ([validated by TestRunAffectedPrintsTheFolderRuleSelectionWithoutAnAPI @b646736b](apps/lore-code-trace/affected_test.go#L273), [validated by TestRunAffectedAddsTheGraphRuleSelection @21386044](apps/lore-code-trace/affected_test.go#L284), [validated by TestRunAffectedPrintsNullWhenAChangedPathMatchesRunAllWhen @629f2a6a](apps/lore-code-trace/affected_test.go#L300), [validated by TestRunAffectedPrintsNullForAWholeSuiteEntry @067ce71f](apps/lore-code-trace/affected_test.go#L322))
+
+21. The folder rule selects the tests beside or below the changed file's folder, plus the tests in the folder the manifest's `test_dirs` maps it to (the longest source prefix wins); a changed test selects itself, and a file at the repository root selects nothing. ([validated by TestFolderRuleSelectsTestsBesideAndMappedFromChangedFiles @9dab6c61](apps/lore-code-trace/affected_test.go#L57))
+
+22. The changed line ranges of each file come from the new side of the diff's hunks. ([validated by TestParseChangedRangesReadsNewSideHunksPerFile @ddd63e46](apps/lore-code-trace/affected_test.go#L24))
+
+23. The graph rule asks `POST /api/repos/:o/:r/trace/tests-covering` which tests cover the changed non-test files, 500 changes per call. ([validated by TestFetchCoveringTestsPostsTheChangesAndReturnsTheTests @abe584f9](apps/lore-code-trace/affected_test.go#L156), [validated by TestFetchCoveringTestsSplitsMoreThan500ChangesIntoChunks @4e680c4e](apps/lore-code-trace/affected_test.go#L190))
+
+24. A failed graph lookup is only logged and the folder rule still answers; without `LORE_API_URL` the graph rule is skipped. ([validated by TestFetchCoveringTestsReturnsAnErrorOnAServerError @7066d763](apps/lore-code-trace/affected_test.go#L223), [validated by TestRunAffectedPrintsTheFolderRuleSelectionWithoutAnAPI @b646736b](apps/lore-code-trace/affected_test.go#L273))
+
+25. `affected` keeps only the files the manifest's `list` command reports. ([validated by TestRunAffectedAddsTheGraphRuleSelection @21386044](apps/lore-code-trace/affected_test.go#L284))
+
+26. `affected` prints `null` when a changed path matches a `run_all_when` glob, when the `list` command fails, or when an entry runs the whole suite. ([validated by TestRunAllHitMatchesAChangedPathAgainstTheGlobs @31ba601f](apps/lore-code-trace/affected_test.go#L135), [validated by TestRunAffectedPrintsNullWhenAChangedPathMatchesRunAllWhen @629f2a6a](apps/lore-code-trace/affected_test.go#L300), [validated by TestLoreManifestRunsEverythingWhenTheTestSetupChanges @b90ee095](apps/lore-code-trace/manifest_acceptance_test.go#L95), [validated by TestRunAffectedPrintsNullWhenListFails @667933cf](apps/lore-code-trace/affected_test.go#L311), [validated by TestRunAffectedPrintsNullForAWholeSuiteEntry @067ce71f](apps/lore-code-trace/affected_test.go#L322))
+
+27. A manifest entry accepts the optional `run_all_when` (globs) and `test_dirs` (source prefix to test prefix), in the Go binary and in the TypeScript loader. ([validated by TestParseManifestReadsRunAllWhenAndTestDirs @0d6726d1](apps/lore-code-trace/manifest_test.go#L87), [validated by keeps run_all_when globs and test_dirs mappings on a manifest entry @4f5f9c0e](libs/shared/src/domain/test-command-manifest.test.ts#L119))
+
 ## Limitations & Open Questions
 
 1. **Per-test attribution is tooling-dependent.** LCOV `TN:` (Vitest/Jest, pytest-cov) gives per-test coverage + pass/fail; Go `-coverprofile` is per-file aggregate (`test_name='*'`, no per-test `passed`). Aggregate rows still beat name-overlap; documented in the report response counts.

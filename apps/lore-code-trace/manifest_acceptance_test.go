@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -39,7 +40,7 @@ func TestParseManifestAcceptsMultiEntryManifest(t *testing.T) {
 	// Create the directories so the commands can run in them.
 	os.Mkdir(filepath.Join(dir, "api"), 0755)
 	os.Mkdir(filepath.Join(dir, "web"), 0755)
-	
+
 	// Create dummy test files
 	if err := os.WriteFile(filepath.Join(dir, "api", "api.test.js"), []byte("api"), 0644); err != nil {
 		t.Fatalf("failed to write test file: %v", err)
@@ -47,7 +48,7 @@ func TestParseManifestAcceptsMultiEntryManifest(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "web", "web.test.js"), []byte("web"), 0644); err != nil {
 		t.Fatalf("failed to write test file: %v", err)
 	}
-	
+
 	// git requires at least one commit
 	exec.Command("git", "-C", dir, "config", "user.email", "test@example.com").Run()
 	exec.Command("git", "-C", dir, "config", "user.name", "Test").Run()
@@ -88,5 +89,26 @@ func TestParseManifestAcceptsMultiEntryManifest(t *testing.T) {
 
 	if !foundAPI || !foundWeb {
 		t.Errorf("expected both workspaces' tests in report. Got API: %v, Web: %v. Tests: %v", foundAPI, foundWeb, report.Tests)
+	}
+}
+
+func TestLoreManifestRunsEverythingWhenTheTestSetupChanges(t *testing.T) {
+	data, err := os.ReadFile("../../.lore/test-commands.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifests, err := parseManifest(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"**/package-lock.json",
+		"**/vitest.config.*",
+		"tools/vitest/**",
+		".lore/test-commands.yml",
+		"libs/shared/scripts/trace/**",
+	}
+	if !reflect.DeepEqual(manifests[0].RunAllWhen, want) {
+		t.Fatalf("run_all_when = %v, want %v", manifests[0].RunAllWhen, want)
 	}
 }
