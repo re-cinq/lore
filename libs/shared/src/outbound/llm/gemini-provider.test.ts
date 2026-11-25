@@ -262,6 +262,12 @@ describe("GeminiProvider", () => {
 });
 
 describe("computeGeminiCost", () => {
+  it("prices gemini-4-hydrogen at 1.5 input and 7.5 output dollars per million", () => {
+    expect(
+      computeGeminiCost("gemini-4-hydrogen", 1_000_000, 1_000_000),
+    ).toBeCloseTo(9.0, 10);
+  });
+
   it("prices a recognized model from its own per-1M rate", () => {
     expect(computeGeminiCost("gemini-2.5-flash", 1_000_000, 0)).toBeCloseTo(
       0.3,

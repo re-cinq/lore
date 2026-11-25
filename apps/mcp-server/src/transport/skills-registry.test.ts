@@ -265,7 +265,7 @@ describe("handleSkillsRequest model adjustment", () => {
   const fetchMock = vi.fn();
   const sonnetSkill = catalogueSkill("cli-design", {
     content:
-      "---\nname: cli-design\nmodel: claude-sonnet-4-6\n---\n\n# cli-design\n",
+      "---\nname: cli-design\nmodel: claude-sonnet-5-5\n---\n\n# cli-design\n",
   });
   const skillMdOf = (body: Buffer) =>
     execFileSync("tar", ["-xzOf", "-", "cli-design/SKILL.md"], {
@@ -297,9 +297,9 @@ describe("handleSkillsRequest model adjustment", () => {
     );
   });
 
-  it("serves cli-design with its model line when x-agent-model is claude-sonnet-4-6", async () => {
+  it("serves cli-design with its model line when x-agent-model is claude-sonnet-5-5", async () => {
     const { body } = await skillsGet("/skills/cli-design.tar.gz", {
-      "x-agent-model": "claude-sonnet-4-6",
+      "x-agent-model": "claude-sonnet-5-5",
     });
 
     expect(skillMdOf(body)).toEqual(sonnetSkill.content);

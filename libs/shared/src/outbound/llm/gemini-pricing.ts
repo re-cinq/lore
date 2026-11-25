@@ -20,6 +20,10 @@ export const GEMINI_MODEL_PRICING: Record<string, ModelPricing> = {
     inputPerToken: 2.0 / 1_000_000,
     outputPerToken: 12.0 / 1_000_000,
   },
+  "gemini-4-hydrogen": {
+    inputPerToken: 1.5 / 1_000_000,
+    outputPerToken: 7.5 / 1_000_000,
+  },
   "gemini-4-argon": {
     inputPerToken: 2.0 / 1_000_000,
     outputPerToken: 10.0 / 1_000_000,

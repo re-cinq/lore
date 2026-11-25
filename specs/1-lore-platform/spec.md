@@ -665,7 +665,7 @@ break:ttl(Nm)`. ([validated by `prompt-cache.test.ts@868682dc`](libs/shared/src/
   call is not silently billed at Haiku's price; an unrecognized model
   falls back to the Haiku-tier rate rather than throwing. Every model
   offered in the agent-definitions `KNOWN_MODELS` picker has its own
-  `MODEL_PRICING` entry, so none of them silently falls back. ([validated by `anthropic-provider.test.ts@91a74881`](libs/shared/src/outbound/llm/anthropic-provider.test.ts#L139), [`anthropic-provider.test.ts@445f5e81`](libs/shared/src/outbound/llm/anthropic-provider.test.ts#L158), [`anthropic-provider.test.ts@2a570df2`](libs/shared/src/outbound/llm/anthropic-provider.test.ts#L177))
+  `MODEL_PRICING` entry, so none of them silently falls back. ([validated by prices claude-sonnet-5-5 and claude-opus-5-5 at their own rates, not the haiku fallback @ec4be82a](libs/shared/src/outbound/llm/anthropic-provider.test.ts#L158), [`anthropic-provider.test.ts@91a74881`](libs/shared/src/outbound/llm/anthropic-provider.test.ts#L139), [`anthropic-provider.test.ts@445f5e81`](libs/shared/src/outbound/llm/anthropic-provider.test.ts#L170), [`anthropic-provider.test.ts@2a570df2`](libs/shared/src/outbound/llm/anthropic-provider.test.ts#L189))
 
 ### FR-17: Per-Template Context Budgets (Phase 1)
 

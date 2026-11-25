@@ -32,7 +32,7 @@ for (const line of checksums.trim().split("\n")) {
   prompts[filename.slice(0, -3)] = prompt.replace(/^---\n[\s\S]+?\n---\n/, "");
 }
 
-const standardModel = process.env.PILOT_FULL_MODEL ?? "claude-sonnet-4-6";
+const standardModel = process.env.PILOT_FULL_MODEL ?? "claude-sonnet-5-5";
 const lightModel = process.env.PILOT_LIGHT_MODEL ?? "haiku";
 const codexBaseline = process.env.PILOT_CODEX_BASELINE === "1";
 const waiters = [];

@@ -598,10 +598,10 @@ describe("updateModel", () => {
     });
   });
 
-  it("writes changelog-intro's shipped gemini-3-flash-preview and drops the prices it ships none of", async () => {
+  it("writes changelog-intro's shipped gemini-4-hydrogen and drops the prices it ships none of", async () => {
     const { prices: _dropped, ...settings } = {
       ...saved.settings,
-      model: "gemini-3-flash-preview",
+      model: "gemini-4-hydrogen",
     };
 
     expect(await updated("changelog-intro", saved)).toEqual({

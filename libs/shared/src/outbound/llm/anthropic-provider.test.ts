@@ -155,6 +155,18 @@ describe("computeCost", () => {
     ).toBeCloseTo(25.0, 10);
   });
 
+  it("prices claude-sonnet-5-5 and claude-opus-5-5 at their own rates, not the haiku fallback", () => {
+    const usage = {
+      inputTokens: 1_000_000,
+      outputTokens: 0,
+      cacheCreationTokens: 0,
+      cacheReadTokens: 0,
+    };
+
+    expect(computeCost("claude-sonnet-5-5", usage)).toBeCloseTo(2.0, 10);
+    expect(computeCost("claude-opus-5-5", usage)).toBeCloseTo(5.0, 10);
+  });
+
   it("prices claude-fable-5 at its own rate, not the haiku fallback", () => {
     expect(
       computeCost("claude-fable-5", {

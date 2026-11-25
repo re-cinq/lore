@@ -1,7 +1,7 @@
 ---
 review_required: false
 execution_mode: claude-code
-model: claude-sonnet-4-6
+model: claude-sonnet-5-5
 image: ${LORE_AGENT_IMAGE}
 timeout_minutes: 10
 config:

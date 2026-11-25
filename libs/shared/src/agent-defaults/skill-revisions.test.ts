@@ -39,7 +39,7 @@ const SAMPLE_SKILL = parseSkillFile(
   `---
 name: sample
 description: Does a sample thing.
-model: claude-haiku-4-5-20251001
+model: claude-haiku-5-5
 ---
 
 # Sample Title
@@ -76,7 +76,7 @@ describe("applySkillRevisions", () => {
           ["sample"],
           ["Sample Title"],
           ["Does a sample thing."],
-          ["claude-haiku-4-5-20251001"],
+          ["claude-haiku-5-5"],
           [SAMPLE_SKILL.content],
         ],
       ],

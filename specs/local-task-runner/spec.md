@@ -124,7 +124,7 @@ Task started (lore_run_task_locally or lore_claim_and_run_locally)
   ├── 2. Spawn background Claude Code
   │     claude --print \
   │       --dangerously-skip-permissions \
-  │       --model claude-sonnet-4-6 \
+  │       --model claude-sonnet-5-5 \
   │       --cwd ~/.lore/worktrees/{task-id} \
   │       -- "{lore workflow preamble}\n{task prompt}"
   │     
@@ -215,7 +215,7 @@ Shows: `◉ Lore 1 local · 1 PR ready · auto-review · 36 memories`
   "max_concurrent": 2,
   "repos": ["re-cinq/lore", "re-cinq/re-plan"],
   "task_types": ["implementation", "general", "runbook", "gap-fill"],
-  "model": "claude-sonnet-4-6"
+  "model": "claude-sonnet-5-5"
 }
 ```
 

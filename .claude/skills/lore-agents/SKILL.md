@@ -44,14 +44,14 @@ curl -fsS -H "authorization: Bearer $TOKEN" \
 ```
 curl -fsS -X POST -H "authorization: Bearer $ADMIN_TOKEN" -H "content-type: application/json" \
   "$LORE_API_URL/api/repos/<owner>/<repo>/agent-definitions" \
-  -d '{"name":"my-agent","model":"claude-opus-4-8","timeout_minutes":45,"prompt":"Do {description}"}'
+  -d '{"name":"my-agent","model":"claude-opus-5-5","timeout_minutes":45,"prompt":"Do {description}"}'
 ```
 
 **Update / override** an agent (writes the repo's variant on the floor; admin token):
 ```
 curl -fsS -X PUT -H "authorization: Bearer $ADMIN_TOKEN" -H "content-type: application/json" \
   "$LORE_API_URL/api/repos/<owner>/<repo>/agent-definitions/<name>" \
-  -d '{"model":"claude-haiku-4-5-20251001"}'
+  -d '{"model":"claude-haiku-5-5"}'
 ```
 
 **Delete** the repo override (removes the repo's variant, reverting to the org default; admin token):

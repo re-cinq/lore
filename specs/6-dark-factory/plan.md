@@ -30,7 +30,7 @@
 | OTEL                  | Existing instrumentation; add `lore.stage.*` and `lore.lease.*` spans |
 | Web-ui                | Existing Next.js app; add `/pipeline/[id]/timeline` view              |
 | GitHub auto-merge     | `gh api` via existing `agent/src/platform.ts`; verify App permission  |
-| Default model         | claude-haiku-4-5-20251001 (review nodes); existing per-flow overrides |
+| Default model         | claude-haiku-5-5 (review nodes); existing per-flow overrides |
 
 ## Constitution Check
 

@@ -83,7 +83,7 @@ nodes:
   - id: implement
     type: agent
     prompt_ref: implementation
-    model: claude-sonnet-4-6
+    model: claude-sonnet-5-5
   - id: validate
     type: validate
     validator: all
@@ -94,11 +94,11 @@ nodes:
   - id: review
     type: agent
     prompt_ref: review
-    model: claude-haiku-4-5-20251001
+    model: claude-haiku-5-5
   - id: address
     type: agent
     prompt_ref: address-feedback
-    model: claude-sonnet-4-6
+    model: claude-sonnet-5-5
   - id: retrospective
     type: retrospective
   - id: done
@@ -158,7 +158,7 @@ nodes:
   - id: draft
     type: agent
     prompt_ref: gap-fill
-    model: claude-haiku-4-5-20251001
+    model: claude-haiku-5-5
   - id: validate
     type: validate
     validator: all

@@ -9,7 +9,7 @@ nodes:
     type: agent
     prompt_ref: reproduce
     station_ref: reproduce
-    model: claude-sonnet-4-6
+    model: claude-sonnet-5-5
     required_tags: ["sandbox"]
     description: Clone and run the reproduction repository in a secure sandbox.
 
@@ -17,14 +17,14 @@ nodes:
     type: agent
     prompt_ref: diagnose
     station_ref: diagnose
-    model: claude-sonnet-4-6
+    model: claude-sonnet-5-5
     description: Instrument the codebase to trace the root cause of the reproduced failure.
 
   - id: verify
     type: agent
     prompt_ref: verify
     station_ref: verify
-    model: claude-sonnet-4-6
+    model: claude-sonnet-5-5
     description: Cross-reference the diagnosed behavior against existing specs and documentation.
 
   - id: human-gate
@@ -41,7 +41,7 @@ nodes:
     type: agent
     prompt_ref: decompose
     station_ref: decompose
-    model: claude-sonnet-4-6
+    model: claude-sonnet-5-5
     description: Split large issues into smaller tasks.
 
   - id: done

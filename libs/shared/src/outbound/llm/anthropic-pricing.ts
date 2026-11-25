@@ -9,6 +9,10 @@ const MODEL_PRICING: Record<string, ModelPricing> = {
     inputPerToken: 10.0 / 1_000_000,
     outputPerToken: 50.0 / 1_000_000,
   },
+  "claude-opus-5-5": {
+    inputPerToken: 5.0 / 1_000_000,
+    outputPerToken: 25.0 / 1_000_000,
+  },
   "claude-opus-5": {
     inputPerToken: 5.0 / 1_000_000,
     outputPerToken: 25.0 / 1_000_000,
@@ -16,6 +20,10 @@ const MODEL_PRICING: Record<string, ModelPricing> = {
   "claude-opus-4-8": {
     inputPerToken: 5.0 / 1_000_000,
     outputPerToken: 25.0 / 1_000_000,
+  },
+  "claude-sonnet-5-5": {
+    inputPerToken: 2.0 / 1_000_000,
+    outputPerToken: 10.0 / 1_000_000,
   },
   "claude-sonnet-5": {
     inputPerToken: 2.0 / 1_000_000,
