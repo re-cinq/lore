@@ -4,6 +4,8 @@
 # nine times. Every check runs even when an earlier one fails, so a red check
 # cannot mask another. Expects deps installed and @re-cinq/lore-shared built.
 # Exit 0 when all pass, 1 when any failed. Safe to re-run.
+# LORE_QUICK_CHECKS_SKIP (space-separated check names) skips those checks; the
+# summary counts only the checks that ran.
 #
 # scripts/check-orphaned-tests.mjs reads the commands below to find each test
 # file's runner, so keep them spelled out in full.
@@ -34,10 +36,17 @@ checks=(
 )
 
 failed=()
+skipped=()
 
 for check in "${checks[@]}"; do
   name="${check%%|*}"
   command="${check#*|}"
+
+  if [[ " ${LORE_QUICK_CHECKS_SKIP:-} " == *" ${name} "* ]]; then
+    echo "[lore] ${name}: skipped on a draft"
+    skipped+=("$name")
+    continue
+  fi
 
   echo "::group::${name}"
   echo "[lore] ${name}: ${command}"
@@ -55,7 +64,8 @@ for check in "${checks[@]}"; do
   fi
 done
 
-echo "[lore] quick checks: $((${#checks[@]} - ${#failed[@]}))/${#checks[@]} passed"
+ran=$((${#checks[@]} - ${#skipped[@]}))
+echo "[lore] quick checks: $((ran - ${#failed[@]}))/${ran} passed"
 
 if ((${#failed[@]} > 0)); then
   echo "[lore] failed: ${failed[*]}"
