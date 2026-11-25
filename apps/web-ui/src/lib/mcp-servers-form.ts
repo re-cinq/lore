@@ -8,6 +8,12 @@ export interface SecretRef {
   ref: string;
 }
 
+/** Asks the floor to sign a gateway token for `audience` limited to `scopes`; excludes `headers_secret`. */
+export interface VisitToken {
+  audience: string;
+  scopes: string[];
+}
+
 export interface McpServer {
   name: string;
   transport: McpTransport;
@@ -15,6 +21,7 @@ export interface McpServer {
   args?: string[];
   url?: string;
   headers_secret?: string;
+  visit_token?: VisitToken;
   headers?: SecretRef[];
   env?: SecretRef[];
 }
@@ -27,6 +34,8 @@ export interface McpServerDraft {
   /** Space-separated, as typed. */
   args: string;
   headersSecret: string;
+  /** Carried through unedited: the form has no inputs for it. */
+  visitToken?: VisitToken;
   /** Headers of an http or sse server, env vars of a stdio one. */
   secrets: SecretRef[];
 }
@@ -49,6 +58,7 @@ export function draftOf(server: McpServer): McpServerDraft {
     command: orBlank(server.command),
     args: orBlank(server.args?.join(" ")),
     headersSecret: orBlank(server.headers_secret),
+    ...(server.visit_token ? { visitToken: server.visit_token } : {}),
     secrets: secretsOf(server),
   };
 }
@@ -86,6 +96,7 @@ function addressOf(draft: McpServerDraft): Partial<McpServer> {
   return {
     ...texted("url", draft.url),
     ...texted("headers_secret", draft.headersSecret),
+    ...(draft.visitToken ? { visit_token: draft.visitToken } : {}),
   };
 }
 

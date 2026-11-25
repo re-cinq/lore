@@ -28,6 +28,12 @@ const McpServerSchema = z
     args: z.array(z.string()).optional(),
     url: z.url().optional(),
     headers_secret: z.string().min(1).optional(),
+    visit_token: z
+      .object({
+        audience: z.string().min(1),
+        scopes: z.array(z.string().min(1)),
+      })
+      .optional(),
     headers: z.array(SecretRefSchema).optional(),
     env: z.array(SecretRefSchema).optional(),
   })
@@ -37,7 +43,10 @@ const McpServerSchema = z
         ? Boolean(server.command)
         : Boolean(server.url),
     { message: "a stdio server needs a command, any other a url" },
-  );
+  )
+  .refine((server) => !(server.visit_token && server.headers_secret), {
+    message: "visit_token and headers_secret are mutually exclusive",
+  });
 
 export type McpServer = z.infer<typeof McpServerSchema>;
 

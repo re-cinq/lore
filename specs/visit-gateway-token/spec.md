@@ -4,7 +4,7 @@
 | --------- | ----- |
 | Feature   | The gateway token of an agent's visit |
 | Branch    | spec/visit-gateway-token |
-| Status    | Draft |
+| Status    | In Progress |
 | Created   | 2026-11-25 |
 | Owner     | Platform Engineering |
 | Builds on | [ADR-054](../../adrs/ADR-054-github-decides-who-can-open-a-repository.md), [`specs/machine-callers-own-credentials/spec.md`](../machine-callers-own-credentials/spec.md) |
@@ -58,7 +58,7 @@ Each credential request names its run and visit, so lore-api can apply the rules
 ### The floor signs it
 
 - **FR-012**: The floor signs a gateway token for a visit only for an MCP server whose entry in the agent definition asks for one (`visit_token: { audience, scopes }`).
-- **FR-013**: An MCP server entry that carries both `visit_token` and `headers_secret` is refused when the definition is saved.
+- **FR-013**: An MCP server entry that carries both `visit_token` and `headers_secret` is refused when the definition is saved ([validated by keeps visit_token on an MCP server and refuses it beside headers_secret @1a6a2b57](apps/lore-api/src/work/agents/agents-schema.test.ts#L243), [validated by saves visit_token on POST and PUT repo agent definitions when headers_secret is absent @dcd0683c](apps/lore-api/src/transport/routes/agent-definitions/visit-token-validation.acceptance.test.ts#L231), [validated by rejects with 400 invalid_agent and writes nothing when repo POST or PUT sets both visit_token and headers_secret @62de0c7f](apps/lore-api/src/transport/routes/agent-definitions/visit-token-validation.acceptance.test.ts#L278), [validated by accepts visit_token alone and rejects visit_token with headers_secret on PUT /api/agent-definitions/{name} @9546ccad](apps/lore-api/src/transport/routes/agent-definitions/visit-token-validation.acceptance.test.ts#L316), [validated by rejects a malformed visit_token with 400 invalid_agent on every save route and writes nothing @3dc8c500](apps/lore-api/src/transport/routes/agent-definitions/visit-token-validation.acceptance.test.ts#L358), [validated by preserves visit_token when loading an MCP server into a draft and converting it back for save @5cc6999a](apps/web-ui/src/lib/mcp-servers-form.acceptance.test.ts#L5)).
 - **FR-014**: The floor hands the token to the pod as that server's `Authorization: Bearer` header, in the Secret that already holds the visit's own token, and in no other place.
 - **FR-015**: The floor signs with a private key it reads from its environment (`FLOOR_GATEWAY_SIGNING_KEY`, PKCS 8 PEM), and starts without one only when no agent definition asks for a gateway token.
 - **FR-016**: A visit whose agent definition asks for a gateway token on a floor that holds no signing key fails before its pod starts, naming the missing key.

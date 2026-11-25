@@ -7574,6 +7574,10 @@ export interface operations {
                 /** Format: uri */
                 url?: string;
                 headers_secret?: string;
+                visit_token?: {
+                  audience: string;
+                  scopes: string[];
+                };
                 headers?: {
                   name: string;
                   ref: string;
@@ -10097,6 +10101,10 @@ export interface operations {
                 /** Format: uri */
                 url?: string;
                 headers_secret?: string;
+                visit_token?: {
+                  audience: string;
+                  scopes: string[];
+                };
                 headers?: {
                   name: string;
                   ref: string;
@@ -10199,6 +10207,10 @@ export interface operations {
                 /** Format: uri */
                 url?: string;
                 headers_secret?: string;
+                visit_token?: {
+                  audience: string;
+                  scopes: string[];
+                };
                 headers?: {
                   name: string;
                   ref: string;

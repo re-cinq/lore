@@ -238,3 +238,26 @@ describe("imageFieldTouched", () => {
     expect(imageFieldTouched({})).toBe(false);
   });
 });
+
+describe("parseAgentInput visit_token (FR-013)", () => {
+  it("keeps visit_token on an MCP server and refuses it beside headers_secret", () => {
+    const server = {
+      name: "lore",
+      transport: "http",
+      url: "https://lore.test/mcp",
+    };
+    const visit_token = { audience: "lore", scopes: ["context:read"] };
+    const ok = parseAgentInput({
+      name: "general",
+      mcp_servers: [{ ...server, visit_token }],
+    });
+
+    expect(ok.mcp_servers?.[0]?.visit_token).toEqual(visit_token);
+    expect(() =>
+      parseAgentInput({
+        name: "general",
+        mcp_servers: [{ ...server, visit_token, headers_secret: "lore-auth" }],
+      }),
+    ).toThrow("visit_token and headers_secret are mutually exclusive");
+  });
+});

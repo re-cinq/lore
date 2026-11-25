@@ -459,6 +459,24 @@
                               "type": "string",
                               "minLength": 1
                             },
+                            "visit_token": {
+                              "type": "object",
+                              "properties": {
+                                "audience": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "scopes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                }
+                              },
+                              "required": ["audience", "scopes"],
+                              "additionalProperties": false
+                            },
                             "headers": {
                               "type": "array",
                               "items": {
@@ -5821,6 +5839,24 @@
                               "type": "string",
                               "minLength": 1
                             },
+                            "visit_token": {
+                              "type": "object",
+                              "properties": {
+                                "audience": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "scopes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                }
+                              },
+                              "required": ["audience", "scopes"],
+                              "additionalProperties": false
+                            },
                             "headers": {
                               "type": "array",
                               "items": {
@@ -6165,6 +6201,24 @@
                             "headers_secret": {
                               "type": "string",
                               "minLength": 1
+                            },
+                            "visit_token": {
+                              "type": "object",
+                              "properties": {
+                                "audience": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "scopes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                }
+                              },
+                              "required": ["audience", "scopes"],
+                              "additionalProperties": false
                             },
                             "headers": {
                               "type": "array",
