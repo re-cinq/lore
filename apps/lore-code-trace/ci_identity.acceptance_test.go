@@ -112,7 +112,7 @@ func TestIdentityTokenRequestedFromActionsWithInstallAudience(t *testing.T) {
 	if err := runDocs(docsRepo(t), docsOptions{post: true}, io.Discard); err != nil {
 		t.Fatalf("runDocs: %v", err)
 	}
-	if err := run(repoWithManifest(t, testReportManifest()), true, true, io.Discard); err != nil {
+	if err := run(repoWithManifest(t, testReportManifest()), true, true, "", io.Discard); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	var linksOut bytes.Buffer
@@ -272,7 +272,7 @@ func TestIdentityTokenRefreshedOnceOnUnauthorizedFromLoreAPI(t *testing.T) {
 		})
 		setOIDCEnv(t, apiSrv.URL, oidcSrv.URL, "actions-req-tok")
 
-		if err := run(repoWithManifest(t, testReportManifest()), true, true, io.Discard); err != nil {
+		if err := run(repoWithManifest(t, testReportManifest()), true, true, "", io.Discard); err != nil {
 			t.Fatalf("run: %v", err)
 		}
 		if *oidcCalls != 2 {

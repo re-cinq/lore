@@ -209,7 +209,7 @@ func assertStoredTokenSentByEveryCommand(t *testing.T, ciAuth string, actionsOff
 	}
 
 	docsErr := runDocs(docsRepo(t), docsOptions{post: true}, io.Discard)
-	runErr := run(repoWithManifest(t, testReportManifest()), true, true, io.Discard)
+	runErr := run(repoWithManifest(t, testReportManifest()), true, true, "", io.Discard)
 	linksErr := runLinks(linksRepo(t), linksOptions{all: true}, &bytes.Buffer{})
 
 	if docsErr != nil || runErr != nil || linksErr != nil {

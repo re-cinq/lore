@@ -785,7 +785,7 @@ func TestFullPostRunsNoTestsAndPostsNothingForARepositoryLoreHasNotOnboarded(t *
 	srv := notOnboardedServer(t, &calls)
 	dir, marker := fullPostRepo(t, srv.URL)
 
-	err := run(dir, true, true, io.Discard)
+	err := run(dir, true, true, "", io.Discard)
 	if !errors.Is(err, errRepoNotOnboarded) {
 		t.Fatalf("err = %v, want the not-onboarded error", err)
 	}
@@ -807,7 +807,7 @@ func TestFullPostStillRunsEveryTestWhenIngestStateIsAPlain404(t *testing.T) {
 	defer srv.Close()
 	dir, marker := fullPostRepo(t, srv.URL)
 
-	if err := run(dir, true, true, io.Discard); err != nil {
+	if err := run(dir, true, true, "", io.Discard); err != nil {
 		t.Fatalf("err = %v, want the full run to post", err)
 	}
 	if _, statErr := os.Stat(marker); statErr != nil || posted == 0 {
@@ -839,7 +839,7 @@ func TestFullPostRunsEveryTestWhenIngestStateDoesNotAnswerWithinTheCheckTimeout(
 	dir, marker := fullPostRepo(t, srv.URL)
 
 	started := time.Now()
-	err := run(dir, true, true, io.Discard)
+	err := run(dir, true, true, "", io.Discard)
 	if elapsed := time.Since(started); err != nil || elapsed > 5*time.Second {
 		t.Fatalf("err = %v after %v, want the full run to go on past the check timeout", err, elapsed)
 	}

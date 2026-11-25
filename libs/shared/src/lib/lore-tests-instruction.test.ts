@@ -14,11 +14,43 @@ describe("LORE_TESTS_INSTRUCTION", () => {
     expect(LORE_TESTS_INSTRUCTION).not.toMatch(languageOrRunner);
   });
 
-  it("instructs running on push to the default branch and never on pull_request", () => {
+  it("keeps the ingest job on push to the default branch only, never on pull_request", () => {
     expect(LORE_TESTS_INSTRUCTION).toMatch(
-      /runs only on `push` to the repository's default branch/,
+      /ingest job runs only on `push` to the repository's default branch, never on `pull_request`/,
     );
-    expect(LORE_TESTS_INSTRUCTION).toMatch(/never on `pull_request`/);
+  });
+
+  it("adds a pull_request trigger with opened, synchronize, reopened and ready_for_review", () => {
+    expect(LORE_TESTS_INSTRUCTION).toContain(
+      "opened, synchronize, reopened, ready_for_review",
+    );
+  });
+
+  it("describes a draft-only job gated on github.event.pull_request.draft == true", () => {
+    expect(LORE_TESTS_INSTRUCTION).toContain(
+      "github.event.pull_request.draft == true",
+    );
+  });
+
+  it("runs lore-code-trace --affected against the base branch without --post and without soft-fail", () => {
+    expect(LORE_TESTS_INSTRUCTION).toContain(
+      "./lore-code-trace --affected --base origin/${{ github.base_ref }}",
+    );
+    expect(LORE_TESTS_INSTRUCTION).toMatch(
+      /draft job[^]*without `--post`[^]*fails the job when a selected test fails/i,
+    );
+  });
+
+  it("tells the agent to add run_all_when, test_dirs and list_files to .lore/test-commands.yml when absent", () => {
+    expect(LORE_TESTS_INSTRUCTION).toContain("run_all_when");
+    expect(LORE_TESTS_INSTRUCTION).toContain("test_dirs");
+    expect(LORE_TESTS_INSTRUCTION).toContain("list_files");
+  });
+
+  it("states the repo's own CI workflows are not changed", () => {
+    expect(LORE_TESTS_INSTRUCTION).toMatch(
+      /repo's own CI workflows (are|is) not changed/i,
+    );
   });
 
   it("instructs downloading and running the lore-code-trace orchestrator binary", () => {

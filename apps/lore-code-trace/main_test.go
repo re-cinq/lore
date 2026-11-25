@@ -168,7 +168,7 @@ func repoWithManifest(t *testing.T, manifest string) string {
 func printedReport(t *testing.T, dir string) TestReport {
 	t.Helper()
 	var out bytes.Buffer
-	if err := run(dir, false, false, &out); err != nil {
+	if err := run(dir, false, false, "", &out); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	var report TestReport
@@ -208,7 +208,7 @@ func TestRunPostRefusesWhenIdentityModeHasNoActionsEndpoint(t *testing.T) {
 	err := run(repoWithManifest(t, `list: "printf '%s' '[]'"
 run: "printf '%s' '{\"passed\":true,\"covered\":[]}' # {selector}"
 coverage_format: json
-`), true, true, io.Discard)
+`), true, true, "", io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "LORE_CI_AUTH=identity") {
 		t.Fatalf("err = %v, want an error naming LORE_CI_AUTH=identity", err)
 	}

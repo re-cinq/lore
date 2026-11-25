@@ -37,7 +37,7 @@ coverage_format: json
 
 	var out bytes.Buffer
 	// post=true triggers the delta flow which used to fallback on 404.
-	err := run(dir, true, false, &out)
+	err := run(dir, true, false, "", &out)
 
 	if err == nil {
 		t.Fatal("expected run() to fail outright when the incremental route is absent")
