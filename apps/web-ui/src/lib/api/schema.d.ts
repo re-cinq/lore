@@ -2531,6 +2531,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/{owner}/{repo}/trace/tests-covering": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/repos/{owner}/{repo}/trace/tests-covering */
+    post: operations["post_api_repos_owner_repo_trace_tests-covering"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/repos/{owner}/{repo}/trace/{kind}": {
     parameters: {
       query?: never;
@@ -6994,6 +7011,9 @@ export interface components {
             startLine: number;
           }[];
         };
+    TraceTestsCoveringBatch: {
+      tests: string[];
+    };
     UtopiaBackfillSummary: {
       commit: string;
       documents: number;
@@ -12277,6 +12297,45 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["OverlayDrop"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "post_api_repos_owner_repo_trace_tests-covering": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          branch?: string;
+          changes: {
+            path: string;
+            ranges: [number, number][];
+          }[];
+        };
+      };
+    };
+    responses: {
+      /** @description The test files covering a set of changed files */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TraceTestsCoveringBatch"];
         };
       };
       400: components["responses"]["BadRequest"];
