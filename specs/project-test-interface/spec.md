@@ -367,6 +367,10 @@ Wire shapes (descriptor + covered chunk) live in the contract.
 
 27. A manifest entry accepts the optional `run_all_when` (globs) and `test_dirs` (source prefix to test prefix), in the Go binary and in the TypeScript loader. ([validated by TestParseManifestReadsRunAllWhenAndTestDirs @0d6726d1](apps/lore-code-trace/manifest_test.go#L87), [validated by keeps run_all_when globs and test_dirs mappings on a manifest entry @4f5f9c0e](libs/shared/src/domain/test-command-manifest.test.ts#L119))
 
+28. A manifest entry may declare `list_files`, a command that prints only its test files as a JSON array of paths; `lore-code-trace affected` lists the entry's tests with it instead of `list`, so a repository whose `list` is slow still answers in seconds, and an entry with `list_files` but no `list` is listable rather than run whole. ([validated by TestParseManifestReadsListFiles @aa3eb921](apps/lore-code-trace/manifest_test.go#L106), [validated by TestRunAffectedListsTestFilesWithListFilesInsteadOfList @5dabca1a](apps/lore-code-trace/affected_test.go#L333), [validated by keeps a list_files command on a manifest entry @8b605792](libs/shared/src/domain/test-command-manifest.test.ts#L133))
+
+28a. Lore's own `list_files`, `libs/shared/scripts/trace/list-files.mjs`, names from git the test files under the `src` folder of every traced package, with plain node and no install. ([validated by list-files names the traced packages' test files and nothing outside their src @97fe5371](scripts/list-files.test.mjs#L12))
+
 ## Limitations & Open Questions
 
 1. **Per-test attribution is tooling-dependent.** LCOV `TN:` (Vitest/Jest, pytest-cov) gives per-test coverage + pass/fail; Go `-coverprofile` is per-file aggregate (`test_name='*'`, no per-test `passed`). Aggregate rows still beat name-overlap; documented in the report response counts.
