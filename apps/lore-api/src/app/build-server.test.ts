@@ -147,6 +147,8 @@ describe("buildServer route authentication", () => {
   const SELF_AUTHENTICATING_ROUTES = [
     "get /api/auth/callback",
     "get /api/auth/login",
+    "post /api/auth/pairings",
+    "post /api/auth/pairings/claim",
     "post /api/auth/redeem",
     "post /api/floor/git-credential",
     "post /api/webhook/github",

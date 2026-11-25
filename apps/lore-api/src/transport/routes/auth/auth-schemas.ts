@@ -36,3 +36,15 @@ export const MeSchema = z.object({
 export const AccessQuery = z.object({ repo: z.string().min(1) });
 
 export const AccessSchema = z.object({ allowed: z.boolean() });
+
+export const PairingBody = z.object({ client_kind: z.string().min(1).max(64) });
+
+export const ConfirmBody = z.object({ code: z.string().min(1).max(32) });
+
+export const ClaimBody = z.object({ secret: z.string().min(1).max(128) });
+
+export const PairingSchema = z.object({
+  code: z.string(),
+  secret: z.string(),
+  expires_at: z.date(),
+});

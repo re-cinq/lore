@@ -5,6 +5,11 @@ import type { Pool } from "pg";
 import { authDeps, type AuthDeps } from "./auth-deps.js";
 import { callbackRoute } from "./callback.js";
 import { loginRoute } from "./login.js";
+import {
+  claimPairingRoute,
+  confirmPairingRoute,
+  createPairingRoute,
+} from "./pairings.js";
 import { redeemRoute } from "./redeem.js";
 import { accessRoute, logoutRoute, meRoute } from "./session.js";
 
@@ -18,6 +23,9 @@ export function authRoutes(
     loginRoute(deps),
     callbackRoute(deps),
     redeemRoute(deps),
+    createPairingRoute(getPool),
+    confirmPairingRoute(getPool),
+    claimPairingRoute(getPool),
     meRoute(),
     accessRoute(),
     logoutRoute(getPool),
