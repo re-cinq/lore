@@ -38,12 +38,7 @@ func fetchCoveringTests(ctx context.Context, apiBase, token, repo, branch string
 			found[test] = true
 		}
 	}
-	merged := []string{}
-	for test := range found {
-		merged = append(merged, test)
-	}
-	sort.Strings(merged)
-	return merged, nil
+	return sortedKeys(found), nil
 }
 
 func postCoveringChunk(ctx context.Context, apiBase, token, repo, branch string, chunk []fileChange, client *http.Client) ([]string, error) {
@@ -153,12 +148,7 @@ func folderRule(changed []string, tests []string, testDirs map[string]string) []
 			}
 		}
 	}
-	var picked []string
-	for test := range selected {
-		picked = append(picked, test)
-	}
-	sort.Strings(picked)
-	return picked
+	return sortedKeys(selected)
 }
 
 // runAllHit reports whether any changed path matches one of the run_all_when globs.
@@ -187,6 +177,34 @@ func runAffected(startDir, base string, stdout, logw io.Writer) error {
 	return json.NewEncoder(stdout).Encode(files)
 }
 
+// changeSet is what git says a branch changed since its merge base, with the
+// identity the graph lookup is asked under.
+type changeSet struct {
+	root, branch, repo, mergeBase string
+	changed                       []string
+	ranges                        []fileChange
+}
+
+func readChangeSet(root, base string) (changeSet, error) {
+	_, branch, repo, err := gitMeta(root)
+	if err != nil {
+		return changeSet{}, err
+	}
+	mergeBase, err := gitOutput(root, "merge-base", base, "HEAD")
+	if err != nil {
+		return changeSet{}, err
+	}
+	changed, _, err := changedSince(root, mergeBase)
+	if err != nil {
+		return changeSet{}, err
+	}
+	diff, err := gitOutput(root, "diff", "-U0", "--no-color", mergeBase)
+	if err != nil {
+		return changeSet{}, err
+	}
+	return changeSet{root, branch, repo, mergeBase, changed, parseChangedRanges(diff)}, nil
+}
+
 // selectAffected answers the affected test files, or all when the change reaches
 // every test (a run-all path, an unreadable list, a related command that says so).
 func selectAffected(ctx context.Context, startDir, base string, logw io.Writer) (files []string, all bool, err error) {
@@ -194,27 +212,11 @@ func selectAffected(ctx context.Context, startDir, base string, logw io.Writer) 
 	if err != nil {
 		return nil, false, fmt.Errorf("not inside a git repo: %w", err)
 	}
-	data, err := os.ReadFile(filepath.Join(root, manifestRelPath))
-	if err != nil {
-		return nil, false, fmt.Errorf("reading %s: %w", manifestRelPath, err)
-	}
-	manifests, err := parseManifest(data)
+	manifests, err := readManifests(root)
 	if err != nil {
 		return nil, false, err
 	}
-	_, branch, repo, err := gitMeta(root)
-	if err != nil {
-		return nil, false, err
-	}
-	mergeBase, err := gitOutput(root, "merge-base", base, "HEAD")
-	if err != nil {
-		return nil, false, err
-	}
-	changed, _, err := changedSince(root, mergeBase)
-	if err != nil {
-		return nil, false, err
-	}
-	diff, err := gitOutput(root, "diff", "-U0", "--no-color", mergeBase)
+	changes, err := readChangeSet(root, base)
 	if err != nil {
 		return nil, false, err
 	}
@@ -222,64 +224,73 @@ func selectAffected(ctx context.Context, startDir, base string, logw io.Writer) 
 	listed := map[string]bool{}
 	selected := map[string]bool{}
 	for _, m := range manifests {
-		if m.runsWhole() || runAllHit(changed, m.RunAllWhen) {
+		entryListed, entrySelected, all := entrySelection(ctx, m, changes, logw)
+		if all {
 			return nil, true, nil
 		}
-		entryTests, err := listTestFiles(ctx, m, root)
-		if err != nil {
-			fmt.Fprintf(logw, "[lore-code-trace] list command failed — every test is affected: %v\n", err)
-			return nil, true, nil
-		}
-		for _, test := range entryTests {
-			listed[test] = true
-		}
-		for _, test := range folderRule(changed, entryTests, m.TestDirs) {
-			selected[test] = true
-		}
-		if strings.TrimSpace(m.Related) == "" {
-			continue
-		}
-		scope := scopeFor(ctx, m, root, mergeBase, logw)
-		if scope.all {
-			return nil, true, nil
-		}
-		for test := range scope.files {
-			selected[test] = true
-		}
+		addAll(listed, entryListed)
+		addAll(selected, entrySelected)
 	}
-
-	for _, test := range graphTests(ctx, repo, branch, nonTestChanges(parseChangedRanges(diff), listed), logw) {
-		selected[test] = true
-	}
+	addAll(selected, graphTests(ctx, changes.repo, changes.branch, nonTestChanges(changes.ranges, listed), logw))
 
 	files = []string{}
-	for test := range selected {
+	for _, test := range sortedKeys(selected) {
 		if listed[test] {
 			files = append(files, test)
 		}
 	}
-	sort.Strings(files)
 	return files, false, nil
+}
+
+// entrySelection answers the tests one manifest entry lists and the ones the
+// change affects by its folder rule and related command; all when the entry
+// cannot narrow.
+func entrySelection(ctx context.Context, m Manifest, changes changeSet, logw io.Writer) (listed, selected []string, all bool) {
+	if m.runsWhole() || runAllHit(changes.changed, m.RunAllWhen) {
+		return nil, nil, true
+	}
+	listed, err := listTestFiles(ctx, m, changes.root)
+	if err != nil {
+		fmt.Fprintf(logw, "[lore-code-trace] list command failed — every test is affected: %v\n", err)
+		return nil, nil, true
+	}
+	selected = folderRule(changes.changed, listed, m.TestDirs)
+	if strings.TrimSpace(m.Related) == "" {
+		return listed, selected, false
+	}
+	scope := scopeFor(ctx, m, changes.root, changes.mergeBase, logw)
+	for file := range scope.files {
+		selected = append(selected, file)
+	}
+	return listed, selected, scope.all
 }
 
 // listTestFiles runs the entry's list command and answers its repo-relative test files.
 func listTestFiles(ctx context.Context, m Manifest, root string) ([]string, error) {
-	out, err := runCommand(ctx, m.List, filepath.Join(root, m.Cwd), listTimeout())
+	tests, err := listTests(ctx, m, filepath.Join(root, m.Cwd))
 	if err != nil {
 		return nil, err
 	}
-	tests, err := parseDescriptors(out)
-	if err != nil {
-		tests, err = parseSimpleDescriptors(out, m.Cwd)
-		if err != nil {
-			return nil, fmt.Errorf("parsing tests.list output: %w", err)
-		}
-	}
 	files := make([]string, len(tests))
 	for i, test := range tests {
-		files[i] = stripPrefix(test.File, m.PathPrefixStrip)
+		files[i] = test.File
 	}
 	return files, nil
+}
+
+func addAll(set map[string]bool, items []string) {
+	for _, item := range items {
+		set[item] = true
+	}
+}
+
+func sortedKeys(set map[string]bool) []string {
+	keys := make([]string, 0, len(set))
+	for key := range set {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func nonTestChanges(changes []fileChange, listed map[string]bool) []fileChange {

@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -73,4 +75,13 @@ func validateManifest(m Manifest) (Manifest, error) {
 		m.Cwd = "."
 	}
 	return m, nil
+}
+
+// readManifests loads the repo's test-command manifest entries.
+func readManifests(root string) ([]Manifest, error) {
+	data, err := os.ReadFile(filepath.Join(root, manifestRelPath))
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", manifestRelPath, err)
+	}
+	return parseManifest(data)
 }

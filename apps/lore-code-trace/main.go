@@ -14,7 +14,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -116,11 +115,7 @@ func run(startDir string, post, full bool, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("not inside a git repo: %w", err)
 	}
-	data, err := os.ReadFile(filepath.Join(root, manifestRelPath))
-	if err != nil {
-		return fmt.Errorf("reading %s: %w", manifestRelPath, err)
-	}
-	manifests, err := parseManifest(data)
+	manifests, err := readManifests(root)
 	if err != nil {
 		return err
 	}
