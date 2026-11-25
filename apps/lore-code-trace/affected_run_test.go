@@ -15,8 +15,20 @@ run: |
 coverage_format: json
 `
 
+const crashingRunManifest = `list: |
+  echo '[{"id":"crash","name":"crash","file":"crash/crash.test.ts"}]'
+run: |
+  case "{selector}" in *crash*) exit 3;; *) echo '{"passed":true,"covered":[]}';; esac
+coverage_format: json
+`
+
 // affectedRunRepo commits the manifest on main, then a branch commit changing changedFile.
 func affectedRunRepo(t *testing.T, changedFile string) string {
+	t.Helper()
+	return affectedRunRepoWith(t, affectedRunManifest, changedFile)
+}
+
+func affectedRunRepoWith(t *testing.T, manifest string, changedFile string) string {
 	t.Helper()
 	dir := t.TempDir()
 	gitRun(t, dir, "init", "-q")
@@ -24,7 +36,7 @@ func affectedRunRepo(t *testing.T, changedFile string) string {
 	gitRun(t, dir, "config", "user.name", "t")
 	gitRun(t, dir, "checkout", "-q", "-b", "main")
 	gitRun(t, dir, "remote", "add", "origin", "git@github.com:o/r.git")
-	writeFile(t, dir, ".lore/test-commands.yml", affectedRunManifest)
+	writeFile(t, dir, ".lore/test-commands.yml", manifest)
 	writeFile(t, dir, changedFile, "1\n")
 	gitRun(t, dir, "add", "-A")
 	gitRun(t, dir, "commit", "-q", "-m", "init")
@@ -87,5 +99,17 @@ func TestAffectedRunFailsWhenASelectedTestFails(t *testing.T) {
 
 	if err == nil {
 		t.Fatal("run returned nil, want an error for the failing bad/bad.test.ts")
+	}
+}
+
+func TestAffectedRunFailsWhenASelectedTestFileCrashes(t *testing.T) {
+	t.Setenv("LORE_API_URL", "")
+	dir := affectedRunRepoWith(t, crashingRunManifest, "crash/x.ts")
+	var stdout bytes.Buffer
+
+	err := run(dir, false, false, "main", &stdout)
+
+	if err == nil {
+		t.Fatal("run returned nil, want an error for the crashing crash/crash.test.ts")
 	}
 }

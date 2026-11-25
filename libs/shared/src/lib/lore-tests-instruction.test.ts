@@ -20,10 +20,9 @@ describe("LORE_TESTS_INSTRUCTION", () => {
     );
   });
 
-  it("adds a pull_request trigger with opened, synchronize, reopened and ready_for_review", () => {
-    expect(LORE_TESTS_INSTRUCTION).toContain(
-      "opened, synchronize, reopened, ready_for_review",
-    );
+  it("adds a pull_request trigger with opened, synchronize and reopened, without ready_for_review", () => {
+    expect(LORE_TESTS_INSTRUCTION).toContain("opened, synchronize, reopened");
+    expect(LORE_TESTS_INSTRUCTION).not.toContain("ready_for_review");
   });
 
   it("describes a draft-only job gated on github.event.pull_request.draft == true", () => {
@@ -116,5 +115,11 @@ describe("LORE_TESTS_INSTRUCTION", () => {
       passesSecret: false,
       forbidsReadingToken: true,
     });
+  });
+
+  it("gates the ingest job with if: github.event_name != 'pull_request'", () => {
+    expect(LORE_TESTS_INSTRUCTION).toContain(
+      "github.event_name != 'pull_request'",
+    );
   });
 });

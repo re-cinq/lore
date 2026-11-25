@@ -275,21 +275,20 @@ func runAffectedTests(manifests []Manifest, root, base string, meta reportMeta, 
 	return failedFilesError(report)
 }
 
+// failedFilesError fails every selected file with a test that has no passing result:
+// a failed result, or none at all (a crash, unparseable output, a timeout).
 func failedFilesError(report TestReport) error {
-	fileOfTest := map[string]string{}
-	for _, test := range report.Tests {
-		fileOfTest[test.ID] = test.File
+	passedTests := map[string]bool{}
+	for _, result := range report.Results {
+		passedTests[result.ID] = result.Passed
 	}
 	failed := map[string]struct{}{}
-	for _, result := range report.Results {
-		if result.Passed {
+	for _, test := range report.Tests {
+		if _, seen := failed[test.File]; seen || passedTests[test.ID] {
 			continue
 		}
-		file := fileOfTest[result.ID]
-		if _, seen := failed[file]; !seen {
-			failed[file] = struct{}{}
-			fmt.Fprintf(os.Stderr, "[lore-code-trace] failed: %s\n", file)
-		}
+		failed[test.File] = struct{}{}
+		fmt.Fprintf(os.Stderr, "[lore-code-trace] failed: %s\n", test.File)
 	}
 	if len(failed) == 0 {
 		return nil
