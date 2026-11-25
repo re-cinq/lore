@@ -19,6 +19,7 @@ test("skipping every check exits 0 and names each as skipped on a draft", () => 
   const result = runWithSkip(checkNames);
 
   assert.equal(result.status, 0);
+
   for (const name of checkNames) {
     assert.match(
       result.stdout,
