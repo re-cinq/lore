@@ -1,0 +1,208 @@
+// What two answers of a trace read are compared on: each read's answer with the ids each store mints set aside, keyed by what names a thing in both stores, so a missing statement is one difference and not a shift of every one after it.
+
+import { createHash } from "node:crypto";
+import { isRecord } from "../../../lib/is-record.js";
+import type {
+  TraceDocument,
+  TraceLinkRef,
+  TraceStatement,
+} from "../../../domain/spec-trace/assemble-trace-document.js";
+import type { SpecGraphNode } from "../../spec-trace/spec-graph.js";
+import type { GlobalDocEntry, SpecGraph, SpecRing } from "./trace-port.js";
+
+type Keyed<T> = Record<string, T>;
+
+/** Each answer under its key; a key met again is suffixed `#2`, `#3`, … in order. */
+export function keyedBy<T>(
+  answers: T[],
+  keyOf: (answer: T) => string,
+): Keyed<T> {
+  const keyed: Keyed<T> = {};
+
+  for (const answer of answers) {
+    keyed[freeKey(keyed, keyOf(answer))] = answer;
+  }
+
+  return keyed;
+}
+
+function freeKey(keyed: Keyed<unknown>, key: string): string {
+  let free = key;
+
+  for (let seen = 2; free in keyed; seen++) {
+    free = `${key}#${seen}`;
+  }
+
+  return free;
+}
+
+export function comparablePaths(paths: string[]): Keyed<string> {
+  return keyedBy(paths, (path) => path);
+}
+
+export function comparableSummaries<T extends { filePath: string }>(
+  summaries: T[],
+): Keyed<T> {
+  return keyedBy(summaries, (summary) => summary.filePath);
+}
+
+export function comparableEntries(
+  entries: GlobalDocEntry[],
+): Keyed<GlobalDocEntry> {
+  return keyedBy(entries, (entry) => `${entry.repo}:${entry.filePath}`);
+}
+
+/** A document by its sections' headings and its statements' content: a statement is named by its section, kind and words, so one a store lacks is one difference and not a shift of every later ordinal. Coverage is left out, being counted from the statements; a test link is compared by its file alone, since Dgraph keeps one test node per file. */
+export function comparableDocument(document: TraceDocument) {
+  const headingOf = new Map(document.sections.map((s) => [s.uid, s.heading]));
+
+  return {
+    filePath: document.filePath,
+    title: document.title,
+    description: document.description,
+    sections: keyedBy(
+      document.sections.map(({ heading, ordinal }) => ({ heading, ordinal })),
+      (section) => section.heading,
+    ),
+    statements: keyedBy(
+      document.statements.map((s) => comparableStatement(s, headingOf)),
+      ({ section, kind, words }) => `${section} | ${kind} | ${words}`,
+    ),
+  };
+}
+
+function comparableStatement(
+  statement: TraceStatement,
+  headingOf: Map<string, string>,
+) {
+  const { kind, testability, state, violated } = statement;
+
+  return {
+    section: headingOf.get(statement.sectionUid ?? ""),
+    kind,
+    words: normalizedWords(statement.text),
+    testability,
+    state,
+    violated,
+    links: comparablePaths(sortedKeys(statement.links, linkKey)),
+  };
+}
+
+function normalizedWords(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** A source by its length and digest, so a difference never logs the document's text; null where a store holds none. */
+export function comparableSource(source: string | null) {
+  return source === null
+    ? null
+    : {
+        length: source.length,
+        sha256: createHash("sha256").update(source).digest("hex"),
+      };
+}
+
+function sortedKeys<T>(links: T[], keyOf: (link: T) => string): string[] {
+  return links.map(keyOf).sort();
+}
+
+function linkKey(link: TraceLinkRef): string {
+  return link.kind === "test"
+    ? `test ${link.label} ${link.path}`
+    : `${link.kind} ${link.label} ${link.path} ${link.line ?? ""}`;
+}
+
+/** A ring's sections by heading and its statements by section and text. */
+export function comparableRing(ring: SpecRing) {
+  const headingOf = new Map(ring.sections.map((s) => [s.uid, s.heading]));
+
+  return {
+    sections: keyedBy(
+      ring.sections.map(ringSectionOf),
+      ({ heading }) => heading,
+    ),
+    statements: keyedBy(
+      ring.statements.map(({ sectionUid, tested, text }) => ({
+        section: headingOf.get(sectionUid),
+        tested,
+        text,
+      })),
+      ({ section, text }) => `${section} | ${text}`,
+    ),
+  };
+}
+
+function ringSectionOf({
+  heading,
+  total,
+  tested,
+}: SpecRing["sections"][number]) {
+  return { heading, total, tested };
+}
+
+/** A graph's nodes by what they are, and its links between those keys; a test node by its file alone, as for the document. The files a test covers, and their `covers` edges, are left out: the Utopia adapter does not draw them yet. */
+export function comparableGraph(graph: SpecGraph) {
+  const drawn = withoutCoverage(graph);
+  const keyOf = new Map(drawn.nodes.map((node) => [node.id, nodeKey(node)]));
+  const linkKeyOf = (link: SpecGraph["links"][number]) =>
+    `${keyOf.get(link.source)} ${link.kind} ${keyOf.get(link.target)}`;
+
+  return {
+    nodes: keyedBy(drawn.nodes.map(comparableNode), nodeKey),
+    links: comparablePaths(sortedKeys(drawn.links, linkKeyOf)),
+  };
+}
+
+/** The graph without its `covers` edges and the nodes only those edges reach. */
+function withoutCoverage(graph: SpecGraph): SpecGraph {
+  const links = graph.links.filter((link) => link.kind !== "covers");
+  const coverage = graph.links.filter((link) => link.kind === "covers");
+  const linked = endpointsOf(links);
+  const covered = endpointsOf(coverage);
+
+  return {
+    nodes: graph.nodes.filter(
+      (node) => linked.has(node.id) || !covered.has(node.id),
+    ),
+    links,
+  };
+}
+
+function endpointsOf(links: SpecGraph["links"]): Set<string> {
+  return new Set(links.flatMap((link) => [link.source, link.target]));
+}
+
+function nodeKey(node: Omit<SpecGraphNode, "id">): string {
+  const named = `${node.type} ${node.path ?? node.label}`;
+
+  return node.type === "Statement" || node.type === "AcceptanceCriterion"
+    ? `${named} ${node.detail}`
+    : named;
+}
+
+function comparableNode(node: SpecGraphNode): Omit<SpecGraphNode, "id"> {
+  const { type, label, path, line, endLine, detail } = node;
+
+  return type === "TestChunk" || type === "File"
+    ? { type, label, path }
+    : { type, label, path, line, endLine, detail };
+}
+
+/** Every place two comparable answers differ, as `<where>: lore <value>, utopia <value>`. */
+export function differencesBetween(
+  lore: unknown,
+  utopia: unknown,
+  at = "$",
+): string[] {
+  if (isRecord(lore) && isRecord(utopia)) {
+    const keys = new Set([...Object.keys(lore), ...Object.keys(utopia)]);
+
+    return [...keys].flatMap((key) =>
+      differencesBetween(lore[key], utopia[key], `${at}.${key}`),
+    );
+  }
+
+  return Object.is(lore, utopia)
+    ? []
+    : [`${at}: lore ${JSON.stringify(lore)}, utopia ${JSON.stringify(utopia)}`];
+}

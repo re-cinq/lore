@@ -1,0 +1,110 @@
+// Lore's own record of what it mirrored into Utopia, read for the Utopia trace adapter: the documents of a kind with their status (`lore.utopia_pushed_items`), the repo's docs source (`lore.utopia_kind_sources`) and the default branch's newest test report (`pipeline.test_reports`).
+
+import type { PgPool } from "../../memory-store.js";
+import type { DocKind, DocStatusPill } from "../../../domain/spec-status.js";
+import type { ReportedRun } from "../../../domain/utopia/docs/mirrored-links.js";
+import { parseTestDescriptors } from "../../../domain/test-report.js";
+import { PgTestReports } from "../test-reports/test-reports-pg.js";
+import type { TestReportsRepository } from "../test-reports/test-reports-port.js";
+
+/** One mirrored document as Lore recorded it. */
+export interface ListedDoc {
+  repo: string;
+  path: string;
+  status: DocStatusPill | null;
+}
+
+/** The knowledge base and the source holding a repo's `doc:<path>` items. */
+export interface DocsSource {
+  kbId: string;
+  sourceId: string;
+}
+
+/** What the Utopia trace adapter reads from Lore's own tables. */
+export interface MirroredDocRecords {
+  /** The documents of one kind mirrored for a repo, or for every repo when none is named, by repo then path. */
+  listed(kind: DocKind, repo?: string): Promise<ListedDoc[]>;
+  /** Null when the repo has no docs source yet. */
+  docsSource(repo: string): Promise<DocsSource | null>;
+  /** The default branch's newest report, completed with the files earlier reports of the branch ran; undefined when CI sent none. */
+  latestRun(repo: string): Promise<ReportedRun | undefined>;
+}
+
+const LISTED_SQL = `SELECT repo, path, status FROM lore.utopia_pushed_items
+  WHERE kind = $1 AND ($2::text IS NULL OR lower(repo) = lower($2))
+  ORDER BY repo, path`;
+
+const DOCS_SOURCE_SQL = `SELECT kb_id AS "kbId", source_id AS "sourceId"
+  FROM lore.utopia_kind_sources WHERE lower(repo) = lower($1) AND kind = 'docs'`;
+
+/** A deleted test file's `test:<path>` row is cleared to no ids (`tombstoneTestFiles`); a file that has tests always holds some. */
+const DELETED_TESTS_SQL = `SELECT substr(path, 6) AS file FROM lore.utopia_pushed_items
+  WHERE lower(repo) = lower($1) AND path LIKE 'test:%' AND cardinality(external_ids) = 0`;
+
+const DEFAULT_BRANCH_SQL = `SELECT COALESCE(default_branch, 'main') AS branch
+  FROM lore.repos WHERE lower(full_name) = lower($1)`;
+
+export class PgMirroredDocRecords implements MirroredDocRecords {
+  constructor(
+    private readonly pool: PgPool,
+    private readonly reports: TestReportsRepository = new PgTestReports(pool),
+  ) {}
+
+  async listed(kind: DocKind, repo?: string): Promise<ListedDoc[]> {
+    const { rows } = await this.pool.query<ListedDoc>(LISTED_SQL, [
+      kind,
+      repo ?? null,
+    ]);
+
+    return rows.map(({ repo: owner, path, status }) => ({
+      repo: owner,
+      path,
+      status: status ?? null,
+    }));
+  }
+
+  async docsSource(repo: string): Promise<DocsSource | null> {
+    const { rows } = await this.pool.query<DocsSource>(DOCS_SOURCE_SQL, [repo]);
+
+    return rows.at(0) ?? null;
+  }
+
+  /** Tests of a file the mirror tombstoned as deleted are left out: an earlier report of the branch still names them. */
+  async latestRun(repo: string): Promise<ReportedRun | undefined> {
+    const [report, deleted] = await Promise.all([
+      this.latestReport(repo),
+      this.deletedTestFiles(repo),
+    ]);
+
+    return report
+      ? {
+          tests: parseTestDescriptors(report.tests).filter(
+            (test) => !deleted.has(test.file),
+          ),
+          outcomes: report.outcomes,
+        }
+      : undefined;
+  }
+
+  private async latestReport(repo: string) {
+    const { rows } = await this.pool.query<{ branch: string }>(
+      DEFAULT_BRANCH_SQL,
+      [repo],
+    );
+    const latest = await this.reports.latestForBranch(
+      repo,
+      rows.at(0)?.branch ?? "main",
+    );
+
+    return latest && this.reports.forCommitWithHistory(repo, latest.commit);
+  }
+
+  private async deletedTestFiles(repo: string): Promise<Set<string>> {
+    const { rows } = await this.pool.query<{ file: string }>(
+      DELETED_TESTS_SQL,
+      [repo],
+    );
+
+    return new Set(rows.map((row) => row.file));
+  }
+}

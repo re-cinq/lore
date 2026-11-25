@@ -17,7 +17,7 @@ import {
   pruneOrphanBlocksByFile,
   type StoredBlock,
 } from "./project-blocks.js";
-import { featureDirOf } from "./feature-dir.js";
+import { featureDirOf } from "../../domain/spec-trace/feature-dir.js";
 import { projectLinkEdges } from "./project-spec-file-links.js";
 import {
   sha256,

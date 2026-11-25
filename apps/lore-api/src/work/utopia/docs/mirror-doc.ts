@@ -12,6 +12,7 @@ import type { Pool } from "pg";
 import { projectFor } from "../../../outbound/project-boot.js";
 import {
   pushedItemsFor,
+  saveDocListing,
   savePushedItems,
 } from "../../../outbound/utopia/pushed-items.js";
 import {
@@ -77,22 +78,30 @@ export async function docTargetsFor(
   );
 }
 
-/** The ids last pushed per path, and the sweep of both sources that deletes what a tombstone only marked. */
+/** The ids last pushed per path, each document's kind and status, and the sweep of both sources that deletes what a tombstone only marked. */
 function docUpkeep(
   pool: Pool,
   repo: string,
-): Pick<DocTargets, "ledger" | "sweepMissing"> {
+): Pick<DocTargets, "ledger" | "listing" | "sweepMissing"> {
   return {
     ledger: {
       pushedFor: (path) => pushedItemsFor(pool, repo, path),
       record: (path, externalIds) =>
         savePushedItems(pool, repo, path, externalIds),
     },
+    listing: docListing(pool, repo),
     sweepMissing: async () => {
       await Promise.all([
         sweepKindSource(pool, repo, "docs"),
         sweepKindSource(pool, repo, "test-coverage"),
       ]);
     },
+  };
+}
+
+/** Each document's kind and status, which the trace reads list documents by. */
+function docListing(pool: Pool, repo: string): DocTargets["listing"] {
+  return {
+    list: (path, listing) => saveDocListing(pool, repo, path, listing),
   };
 }

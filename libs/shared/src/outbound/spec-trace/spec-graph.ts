@@ -150,7 +150,7 @@ export interface SpecRing {
 
 export const UNGROUPED_SECTION = "__ungrouped__";
 
-interface RingResult {
+export interface RingResult {
   q?: Array<{
     uid: string;
     sections?: Array<{ uid: string; "Section.heading"?: string }>;

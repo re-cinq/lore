@@ -6,12 +6,11 @@ import type {
   ResponseToolkit,
   ServerRoute,
 } from "@hapi/hapi";
-import { listAllSpecDocuments } from "@re-cinq/lore-shared";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel, SPANS_REPOS } from "../../http/repo-guard.js";
 import { serveReadableList } from "./only-readable.js";
 
-/** GET /api/trace/specs — cross-repo spec list for the global viewer (not per-repo, so not via Project). */
+// GET /api/trace/specs — cross-repo spec list for the global viewer (not per-repo, so through the trace port without a Project).
 /** Every spec the graph holds; empty when no graph is configured. */
 const SpecListSchema = z.object({
   specs: z.array(z.record(z.string(), z.unknown())),
@@ -38,5 +37,5 @@ function serveSpecList(
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
-  return serveReadableList(request, h, "specs", listAllSpecDocuments);
+  return serveReadableList(request, h, "specs", (trace) => trace.allSpecs());
 }

@@ -2,7 +2,7 @@ export * from "../../domain/spec-trace/adr-refs.js";
 export * from "./code-chunk-release.js";
 export * from "./coverage-ranges.js";
 export * from "./definition-readers.js";
-export * from "./feature-dir.js";
+export * from "../../domain/spec-trace/feature-dir.js";
 export * from "./gc-orphan-chunks.js";
 export * from "./impact-annotations.js";
 export * from "./impact-caller-hop.js";

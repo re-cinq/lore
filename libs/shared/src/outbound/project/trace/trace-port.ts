@@ -2,6 +2,7 @@ import type { TraceDocument } from "../../../domain/spec-trace/assemble-trace-do
 import type {
   SpecSummary,
   AdrSummary,
+  GlobalDocEntry,
 } from "../../spec-trace/trace-document-listing.js";
 import type { SpecGraph, SpecRing } from "../../spec-trace/spec-graph.js";
 import type {
@@ -22,6 +23,7 @@ export type {
   TraceDocument,
   SpecSummary,
   AdrSummary,
+  GlobalDocEntry,
   SpecGraph,
   SpecRing,
   CoveringTest,
@@ -31,8 +33,8 @@ export type {
   GraphContextBlock,
 };
 
-/** Seam between Project facade and spec-traceability graph (Dgraph, source of truth). */
-export interface TracePort {
+/** The reads about one document and the lists of documents, which the Utopia adapter answers as well as the Dgraph one. */
+export interface TraceDocumentReads {
   /** Spec document paths the graph holds for the repo. */
   listSpecs(repo: string): Promise<string[]>;
   /** Card summaries (title/description/coverage) for the repo's specs. */
@@ -49,6 +51,14 @@ export interface TracePort {
   graph(repo: string, filePath?: string): Promise<SpecGraph>;
   /** One spec's two-ring structure (sections + per-statement coverage) for graph expansion. */
   ring(repo: string, filePath: string): Promise<SpecRing>;
+  /** Every spec of every repo with its status pill, for the global viewer. */
+  allSpecs(): Promise<GlobalDocEntry[]>;
+  /** Every ADR of every repo with its status pill, for the global viewer. */
+  allAdrs(): Promise<GlobalDocEntry[]>;
+}
+
+/** Seam between Project facade and spec-traceability graph (Dgraph, source of truth). */
+export interface TracePort extends TraceDocumentReads {
   /** The spec statements that reach a span of one file on main. */
   statementsAt(repo: string, span: LineSpan): Promise<LinkedStatement[]>;
   /** Test files exercising a source span — that branch's overlay when `branch` is given, else main. */

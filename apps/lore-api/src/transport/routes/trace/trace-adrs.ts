@@ -6,12 +6,11 @@ import type {
   ResponseToolkit,
   ServerRoute,
 } from "@hapi/hapi";
-import { listAllAdrDocuments } from "@re-cinq/lore-shared";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel, SPANS_REPOS } from "../../http/repo-guard.js";
 import { serveReadableList } from "./only-readable.js";
 
-/** GET /api/trace/adrs — cross-repo ADR list for the global viewer (not per-repo, so not via Project). */
+// GET /api/trace/adrs — cross-repo ADR list for the global viewer (not per-repo, so through the trace port without a Project).
 /** Every ADR the graph holds; empty when no graph is configured. */
 const AdrListSchema = z.object({
   adrs: z.array(z.record(z.string(), z.unknown())),
@@ -38,5 +37,5 @@ function serveAdrList(
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
-  return serveReadableList(request, h, "adrs", listAllAdrDocuments);
+  return serveReadableList(request, h, "adrs", (trace) => trace.allAdrs());
 }

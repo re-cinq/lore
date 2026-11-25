@@ -24,4 +24,8 @@ describe("NoGraphTrace", () => {
       new Error("lore-api has no Dgraph client (LORE_DGRAPH_HTTP unset)"),
     );
   });
+
+  it("answers empty spec and ADR lists across every repo when no graph is configured", async () => {
+    expect([await trace.allSpecs(), await trace.allAdrs()]).toEqual([[], []]);
+  });
 });

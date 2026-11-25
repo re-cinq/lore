@@ -7,17 +7,13 @@ import {
   LEGACY_TOKEN,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
-vi.mock("@re-cinq/lore-shared", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@re-cinq/lore-shared")>();
+const { allSpecs } = vi.hoisted(() => ({ allSpecs: vi.fn() }));
 
-  return {
-    ...actual,
-    createDgraphClient: vi.fn(),
-    listAllSpecDocuments: vi.fn(),
-  };
-});
+vi.mock("@re-cinq/lore-shared/project/graphless-project.js", () => ({
+  graphlessTrace: vi.fn(() => ({ allSpecs })),
+}));
 
-import { createDgraphClient, listAllSpecDocuments } from "@re-cinq/lore-shared";
+import { graphlessTrace } from "@re-cinq/lore-shared/project/graphless-project.js";
 
 const originalEnv = { ...process.env };
 const get = () =>
@@ -31,14 +27,13 @@ describe("GET /api/trace/specs", () => {
   useRateLimitSafeClock();
   beforeEach(() => {
     process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
-    vi.mocked(createDgraphClient).mockReturnValue({} as never);
   });
   afterEach(() => {
     process.env = { ...originalEnv };
     vi.clearAllMocks();
   });
 
-  it("returns the cross-repo spec list from Dgraph", async () => {
+  it("returns the cross-repo spec list from the lore-api trace port", async () => {
     const specs = [
       {
         repo: "o/r",
@@ -48,15 +43,16 @@ describe("GET /api/trace/specs", () => {
       { repo: "o/s", filePath: "specs/b/spec.md", status: null },
     ];
 
-    vi.mocked(listAllSpecDocuments).mockResolvedValue(specs);
+    allSpecs.mockResolvedValue(specs);
     const res = await get();
 
     expect(res.statusCode).toBe(200);
     expect(res.result).toEqual({ specs });
+    expect(vi.mocked(graphlessTrace).mock.calls[0][0]).toBe("lore-api");
   });
 
-  it("returns 500 when the Dgraph read throws", async () => {
-    vi.mocked(listAllSpecDocuments).mockRejectedValue(new Error("dgraph boom"));
+  it("returns 500 when the trace read throws", async () => {
+    allSpecs.mockRejectedValue(new Error("dgraph boom"));
     const res = await get();
 
     expect(res.statusCode).toBe(500);

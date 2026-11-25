@@ -4,7 +4,12 @@ import {
   statementItems,
   testPathsToRead,
   type DocStatementsInput,
+  type MirroredDocKind,
 } from "../../../domain/utopia/docs/doc-statements.js";
+import {
+  docStatusPill,
+  type DocStatusPill,
+} from "../../../domain/spec-status.js";
 import {
   docDocument,
   docTombstone,
@@ -35,11 +40,23 @@ export interface PushedItemLedger {
   record(path: string, externalIds: string[]): Promise<void>;
 }
 
+/** What Lore records of a mirrored document for the lists of documents to read: its kind and its status pill. */
+export interface DocListing {
+  kind: MirroredDocKind;
+  status: DocStatusPill | null;
+}
+
+/** Lore's list of the documents whose text the docs source holds; a deleted document is listed as null. */
+export interface DocListingLedger {
+  list(path: string, listing: DocListing | null): Promise<void>;
+}
+
 /** Where a document goes: its text to one source, its statements to another. */
 export interface DocTargets {
   text: DocumentMirrorDeps;
   statements: DocMirrorDeps;
   ledger: PushedItemLedger;
+  listing: DocListingLedger;
   /** Utopia only marks a tombstoned item missing; its facts stand until the sources are swept. */
   sweepMissing(): Promise<void>;
 }
@@ -55,6 +72,10 @@ export async function mirrorDocument(
   options: DocMirrorOptions = {},
 ): Promise<MirrorOutcome> {
   const text = await pushDocuments(targets.text, [docDocument(input)]);
+
+  if (text.failed.length === 0) {
+    await targets.listing.list(input.path, docListingOf(input));
+  }
   const previous = await targets.ledger.pushedFor(input.path);
 
   if (options.skipMirroredStatements && previous.length > 0) {
@@ -108,14 +129,19 @@ async function readTestSources(
   );
 }
 
-/** A deleted document's text and every statement item last pushed for it are tombstoned and swept. */
+/** A deleted document's text and every statement item last pushed for it are tombstoned and swept; it leaves the lists as soon as its text is tombstoned, whatever its statements' tombstones answer. */
 export async function unmirrorDocument(
   targets: DocTargets,
   path: string,
 ): Promise<MirrorOutcome> {
   const removed = (await targets.ledger.pushedFor(path)).map(tombstone);
+  const text = await pushDocuments(targets.text, [docTombstone(path)]);
+
+  if (text.failed.length === 0) {
+    await targets.listing.list(path, null);
+  }
   const outcome = combineOutcomes(
-    await pushDocuments(targets.text, [docTombstone(path)]),
+    text,
     await pushItems(targets.statements, removed),
   );
 
@@ -124,6 +150,17 @@ export async function unmirrorDocument(
   }
 
   return outcome;
+}
+
+/** A spec or ADR carries the status pill its list shows; any other document has none. */
+function docListingOf(
+  input: Pick<DocStatementsInput, "kind" | "content">,
+): DocListing {
+  return {
+    kind: input.kind,
+    status:
+      input.kind === "doc" ? null : docStatusPill(input.content, input.kind),
+  };
 }
 
 /** Run only once every push landed, so a tombstone that failed is sent again with the document's next push. */

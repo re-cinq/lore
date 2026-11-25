@@ -6,8 +6,11 @@ import {
   listAdrDocuments,
   listSpecSummaries,
   listAdrSummaries,
+  listAllSpecDocuments,
+  listAllAdrDocuments,
   type SpecSummary,
   type AdrSummary,
+  type GlobalDocEntry,
 } from "../../spec-trace/trace-document-listing.js";
 import { recomputeFile } from "../../spec-trace/recompute-spec-file.js";
 import {
@@ -71,6 +74,14 @@ export class DgraphTrace implements TracePort {
 
   ring(repo: string, filePath: string): Promise<SpecRing> {
     return fetchSpecRing(repo, filePath, this.dgraph);
+  }
+
+  allSpecs(): Promise<GlobalDocEntry[]> {
+    return listAllSpecDocuments(this.dgraph);
+  }
+
+  allAdrs(): Promise<GlobalDocEntry[]> {
+    return listAllAdrDocuments(this.dgraph);
   }
 
   testsCovering(

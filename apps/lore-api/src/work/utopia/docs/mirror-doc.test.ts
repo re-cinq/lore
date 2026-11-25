@@ -198,7 +198,9 @@ describe("unmirrorDocFor", () => {
 
     expect(
       pool.query.mock.calls.find(([sql]) =>
-        /INSERT INTO lore\.utopia_pushed_items/.test(String(sql)),
+        /INSERT INTO lore\.utopia_pushed_items \(repo, path, external_ids\) VALUES/.test(
+          String(sql),
+        ),
       )?.[1],
     ).toEqual(["re-cinq/lore", "adrs/ADR-1.md", []]);
   });

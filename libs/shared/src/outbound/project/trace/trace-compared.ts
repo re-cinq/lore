@@ -1,0 +1,243 @@
+// The document and listing reads under `both`: Dgraph answers at once, Utopia is asked the same in the background within a time limit, and every difference between the two answers is reported. Utopia never delays or fails a read.
+
+import {
+  comparableDocument,
+  comparableEntries,
+  comparableGraph,
+  comparablePaths,
+  comparableRing,
+  comparableSource,
+  comparableSummaries,
+  differencesBetween,
+} from "./trace-comparable.js";
+import type {
+  AdrSummary,
+  GlobalDocEntry,
+  SpecGraph,
+  SpecRing,
+  SpecSummary,
+  TraceDocument,
+  TraceDocumentReads,
+} from "./trace-port.js";
+
+/** One difference between the two stores' answers to one read. */
+export interface TraceDifference {
+  read: keyof TraceDocumentReads;
+  /** The repo and path the read named, `*` for a read across every repo. */
+  scope: string;
+  difference: string;
+}
+
+export type ReportDifference = (difference: TraceDifference) => void;
+
+export function warnDifference({
+  read,
+  scope,
+  difference,
+}: TraceDifference): void {
+  console.warn(
+    `[trace] lore and utopia differ on ${read} ${scope}: ${difference}`,
+  );
+}
+
+/** How long the background comparison waits for Utopia before it reports a timeout. */
+export const UTOPIA_COMPARE_TIMEOUT_MS = 10_000;
+
+export interface ComparedTraceOptions {
+  report?: ReportDifference;
+  timeoutMs?: number;
+}
+
+/** Utopia's answer, or the one line that says why there is none. */
+type UtopiaOutcome<T> = { answer: T } | { failure: string };
+
+interface Ask<T> {
+  read: keyof TraceDocumentReads;
+  scope: string;
+  answer(port: TraceDocumentReads): Promise<T>;
+  comparable(answer: T): unknown;
+}
+
+export class ComparedTrace implements TraceDocumentReads {
+  private readonly report: ReportDifference;
+  private readonly timeoutMs: number;
+  private readonly pending = new Set<Promise<void>>();
+
+  constructor(
+    private readonly lore: TraceDocumentReads,
+    private readonly utopia: TraceDocumentReads,
+    options: ComparedTraceOptions = {},
+  ) {
+    this.report = options.report ?? warnDifference;
+    this.timeoutMs = options.timeoutMs ?? UTOPIA_COMPARE_TIMEOUT_MS;
+  }
+
+  /** Settles once every comparison started so far has reported its differences. */
+  async comparisons(): Promise<void> {
+    await Promise.all([...this.pending]);
+  }
+
+  listSpecs(repo: string): Promise<string[]> {
+    return this.compare({
+      read: "listSpecs",
+      scope: repo,
+      answer: (port) => port.listSpecs(repo),
+      comparable: comparablePaths,
+    });
+  }
+
+  listAdrs(repo: string): Promise<string[]> {
+    return this.compare({
+      read: "listAdrs",
+      scope: repo,
+      answer: (port) => port.listAdrs(repo),
+      comparable: comparablePaths,
+    });
+  }
+
+  specSummaries(repo: string): Promise<SpecSummary[]> {
+    return this.compare({
+      read: "specSummaries",
+      scope: repo,
+      answer: (port) => port.specSummaries(repo),
+      comparable: comparableSummaries,
+    });
+  }
+
+  adrSummaries(repo: string): Promise<AdrSummary[]> {
+    return this.compare({
+      read: "adrSummaries",
+      scope: repo,
+      answer: (port) => port.adrSummaries(repo),
+      comparable: comparableSummaries,
+    });
+  }
+
+  document(repo: string, filePath: string): Promise<TraceDocument> {
+    return this.compare({
+      read: "document",
+      scope: `${repo} ${filePath}`,
+      answer: (port) => port.document(repo, filePath),
+      comparable: comparableDocument,
+    });
+  }
+
+  source(repo: string, filePath: string): Promise<string | null> {
+    return this.compare({
+      read: "source",
+      scope: `${repo} ${filePath}`,
+      answer: (port) => port.source(repo, filePath),
+      comparable: comparableSource,
+    });
+  }
+
+  graph(repo: string, filePath?: string): Promise<SpecGraph> {
+    return this.compare({
+      read: "graph",
+      scope: `${repo} ${filePath ?? "*"}`,
+      answer: (port) => port.graph(repo, filePath),
+      comparable: comparableGraph,
+    });
+  }
+
+  ring(repo: string, filePath: string): Promise<SpecRing> {
+    return this.compare({
+      read: "ring",
+      scope: `${repo} ${filePath}`,
+      answer: (port) => port.ring(repo, filePath),
+      comparable: comparableRing,
+    });
+  }
+
+  allSpecs(): Promise<GlobalDocEntry[]> {
+    return this.compare({
+      read: "allSpecs",
+      scope: "*",
+      answer: (port) => port.allSpecs(),
+      comparable: comparableEntries,
+    });
+  }
+
+  allAdrs(): Promise<GlobalDocEntry[]> {
+    return this.compare({
+      read: "allAdrs",
+      scope: "*",
+      answer: (port) => port.allAdrs(),
+      comparable: comparableEntries,
+    });
+  }
+
+  /** Dgraph's answer, or its failure, as soon as Dgraph gives it; Utopia's answer is compared in the background, from a later turn of the event loop, so even a Utopia answer that came first never delays the caller. */
+  private async compare<T>(ask: Ask<T>): Promise<T> {
+    const utopia = settledWithin(
+      Promise.resolve().then(() => ask.answer(this.utopia)),
+      this.timeoutMs,
+    );
+    const lore = await ask.answer(this.lore);
+
+    this.track(
+      laterTurn().then(() => this.reportDifferences(ask, lore, utopia)),
+    );
+
+    return lore;
+  }
+
+  private async reportDifferences<T>(
+    ask: Ask<T>,
+    lore: T,
+    utopia: Promise<UtopiaOutcome<T>>,
+  ): Promise<void> {
+    const outcome = await utopia;
+    const differences =
+      "failure" in outcome
+        ? [outcome.failure]
+        : differencesBetween(
+            ask.comparable(lore),
+            ask.comparable(outcome.answer),
+          );
+
+    for (const difference of differences) {
+      this.report({ read: ask.read, scope: ask.scope, difference });
+    }
+  }
+
+  private track(comparison: Promise<void>): void {
+    const settled = comparison.catch((failure: unknown) => {
+      console.warn(
+        `[trace] comparing lore and utopia failed: ${messageOf(failure)}`,
+      );
+    });
+
+    this.pending.add(settled);
+    void settled.finally(() => this.pending.delete(settled));
+  }
+}
+
+/** Utopia's answer or failure, or a timeout once `ms` passed; never rejects. */
+function settledWithin<T>(
+  answer: Promise<T>,
+  ms: number,
+): Promise<UtopiaOutcome<T>> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<UtopiaOutcome<T>>((resolve) => {
+    timer = setTimeout(
+      () => resolve({ failure: `utopia did not answer within ${ms} ms` }),
+      ms,
+    );
+    timer.unref();
+  });
+  const settled = answer.then(
+    (value): UtopiaOutcome<T> => ({ answer: value }),
+    (failure: unknown) => ({ failure: `utopia failed: ${messageOf(failure)}` }),
+  );
+
+  return Promise.race([settled, late]).finally(() => clearTimeout(timer));
+}
+
+function laterTurn(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+function messageOf(failure: unknown): string {
+  return failure instanceof Error ? failure.message : String(failure);
+}

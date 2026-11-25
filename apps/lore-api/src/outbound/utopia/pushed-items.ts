@@ -1,6 +1,7 @@
-// The statement items last pushed for each mirrored document (lore.utopia_pushed_items, migration 0123), so the ones a later version no longer has are tombstoned.
+// The statement items last pushed for each mirrored document (lore.utopia_pushed_items, migration 0123), so the ones a later version no longer has are tombstoned; and each document's kind and status (migration 0146), which the trace reads list documents by.
 
 import type { Pool } from "pg";
+import type { DocListing } from "@re-cinq/lore-shared/utopia/mirror-document.js";
 
 export async function pushedItemsFor(
   pool: Pool,
@@ -28,4 +29,26 @@ export async function savePushedItems(
        SET external_ids = EXCLUDED.external_ids, updated_at = now()`,
     [repo, path, externalIds],
   );
+}
+
+/** The document's kind and status pill, or none once it is deleted; a document not yet in the table gets a row with no items, which its first push fills. A failed write is logged and never fails the mirror: lore-api may roll out before the migration that adds the columns has run. */
+export async function saveDocListing(
+  pool: Pool,
+  repo: string,
+  path: string,
+  listing: DocListing | null,
+): Promise<void> {
+  await pool
+    .query(
+      `INSERT INTO lore.utopia_pushed_items (repo, path, external_ids, kind, status)
+     VALUES ($1, $2, '{}', $3, $4)
+     ON CONFLICT ((lower(repo)), path) DO UPDATE
+       SET kind = EXCLUDED.kind, status = EXCLUDED.status, updated_at = now()`,
+      [repo, path, listing?.kind ?? null, listing?.status ?? null],
+    )
+    .catch((failure: unknown) => {
+      console.warn(
+        `[utopia] listing ${repo} ${path} was not saved: ${failure instanceof Error ? failure.message : String(failure)}`,
+      );
+    });
 }

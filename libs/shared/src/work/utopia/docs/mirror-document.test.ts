@@ -3,6 +3,7 @@ import { enforceTrue } from "../../../lib/enforce.js";
 import {
   mirrorDocument,
   unmirrorDocument,
+  type DocListing,
   type DocMirrorDeps,
 } from "./mirror-document.js";
 import type { IngestDocument } from "../../../domain/utopia/memory/memory-documents.js";
@@ -59,10 +60,12 @@ const targetsOf = (
   previous: Record<string, string[]> = {},
 ) => {
   const recorded: Record<string, string[]> = {};
+  const listed: Record<string, DocListing | null> = {};
   const swept: number[] = [];
 
   return {
     recorded,
+    listed,
     swept,
     targets: {
       text,
@@ -71,6 +74,11 @@ const targetsOf = (
         pushedFor: async (path: string) => previous[path] ?? [],
         record: async (path: string, externalIds: string[]) => {
           recorded[path] = externalIds;
+        },
+      },
+      listing: {
+        list: async (path: string, listing: DocListing | null) => {
+          listed[path] = listing;
         },
       },
       sweepMissing: async () => {
@@ -341,6 +349,87 @@ describe("unmirrorDocument", () => {
       statements: [{ externalId: "stmt:adrs/ADR-1.md#0000", deleted: true }],
       swept: [1],
       recorded: { "adrs/ADR-1.md": [] },
+    });
+  });
+});
+
+describe("mirrorDocument listing", () => {
+  const DRAFT = `| Field | Value |\n| ----- | ----- |\n| Status | Draft |\n\n${SPEC}`;
+
+  it("lists specs/mirror/spec.md as a spec with its Draft pill once its text landed, on an ingest and on a backfill that skips its statements", async () => {
+    const statements = statementRecorder(() => "created").deps;
+    const ingest = targetsOf(textRecorder().deps, statements);
+    const backfill = targetsOf(textRecorder("unchanged").deps, statements, {
+      "specs/mirror/spec.md": ["stmt:specs/mirror/spec.md#0000"],
+    });
+
+    await mirrorDocument(ingest.targets, { ...input, content: DRAFT });
+    await mirrorDocument(
+      backfill.targets,
+      { ...input, content: DRAFT },
+      { skipMirroredStatements: true },
+    );
+
+    expect([ingest.listed, backfill.listed]).toEqual([
+      {
+        "specs/mirror/spec.md": {
+          kind: "spec",
+          status: { status: "draft", label: "Draft" },
+        },
+      },
+      {
+        "specs/mirror/spec.md": {
+          kind: "spec",
+          status: { status: "draft", label: "Draft" },
+        },
+      },
+    ]);
+  });
+
+  it("lists nothing for specs/mirror/spec.md when Utopia answers duplicate for its text", async () => {
+    const mirror = targetsOf(
+      textRecorder("duplicate").deps,
+      statementRecorder(() => "created").deps,
+    );
+
+    await mirrorDocument(mirror.targets, input);
+
+    expect(mirror.listed).toEqual({});
+  });
+
+  it("lists a README.md doc with no status, and a deleted adrs/ADR-1.md as null", async () => {
+    const mirror = targetsOf(
+      textRecorder().deps,
+      statementRecorder(() => "created").deps,
+    );
+
+    await mirrorDocument(mirror.targets, {
+      ...input,
+      path: "README.md",
+      kind: "doc",
+      content: DRAFT,
+    });
+    await unmirrorDocument(mirror.targets, "adrs/ADR-1.md");
+
+    expect(mirror.listed).toEqual({
+      "README.md": { kind: "doc", status: null },
+      "adrs/ADR-1.md": null,
+    });
+  });
+
+  it("lists a deleted adrs/ADR-1.md as null once its text tombstone landed, though its stmt tombstone failed and its ids stay recorded", async () => {
+    const failing = {
+      push: async () => Promise.reject(new Error("utopia answered 503: busy")),
+    };
+    const mirror = targetsOf(textRecorder("marked_missing").deps, failing, {
+      "adrs/ADR-1.md": ["stmt:adrs/ADR-1.md#0000"],
+    });
+
+    await unmirrorDocument(mirror.targets, "adrs/ADR-1.md");
+
+    expect({ listed: mirror.listed, recorded: mirror.recorded }).toEqual({
+      listed: { "adrs/ADR-1.md": null },
+      recorded: {},
     });
   });
 });

@@ -62,7 +62,10 @@ graph stays the single source of truth and the UI never couples to storage.
    `Project` composition root. `projectFor` injects a real Dgraph client when
    `LORE_DGRAPH_HTTP` is set, else a `NoGraphTrace` port whose caller
    and graph-context reads answer empty and whose document reads throw naming
-   the service. ([validated by returns no callers and an empty graph context when no graph is configured @b12c9868](libs/shared/src/outbound/project/trace/trace-none.test.ts#L7), [throws naming lore-api for a document read when no graph is configured @3f16e379](libs/shared/src/outbound/project/trace/trace-none.test.ts#L22))
+   the service. `LORE_TRACE_BACKEND` (`lore` by default, `utopia` or `both`)
+   chooses who answers the `specs`, `spec-summaries`, `adrs`, `adr-summaries`,
+   `document`, `source`, `graph` and `ring` kinds
+   ([utopia-graph-mirror](../../utopia-graph-mirror/spec.md) FR21.6). ([validated by returns no callers and an empty graph context when no graph is configured @b12c9868](libs/shared/src/outbound/project/trace/trace-none.test.ts#L7), [throws naming lore-api for a document read when no graph is configured @3f16e379](libs/shared/src/outbound/project/trace/trace-none.test.ts#L22), [validated by lists the specs from Utopia and keeps testsCovering on Dgraph under utopia @9fd396d6](libs/shared/src/outbound/project/trace/trace-select.test.ts#L70))
 5. Dispatch by kind:
    1. `specs` → `{ specs: await trace.specs() }`.
    2. `spec-summaries` → `{ summaries: await trace.specSummaries() }`.
@@ -98,7 +101,7 @@ The handler never touches `_pool` directly — all reads go through `project.tra
   `createProject` → `DgraphTrace` adapter (`shared/src/project/trace/`).
 - Dgraph via `LORE_DGRAPH_HTTP`; Postgres pool via `getPool()` (Project
   composition).
-- Env: `LORE_DGRAPH_HTTP`; `LORE_INGEST_TOKEN` (legacy auth).
+- Env: `LORE_DGRAPH_HTTP`, `LORE_TRACE_BACKEND`; `LORE_INGEST_TOKEN` (legacy auth).
 - Read-only; no fan-out.
 
 ## Acceptance Criteria

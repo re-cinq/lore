@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { featureDirOf } from "./feature-dir.js";
+import { featureDirOf } from "../../domain/spec-trace/feature-dir.js";
 
 describe("featureDirOf — groups a spec path to its owning feature folder", () => {
   it("returns specs/1-lore-platform for a spec.md inside that feature folder", () => {

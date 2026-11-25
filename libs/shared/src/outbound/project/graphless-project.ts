@@ -1,11 +1,14 @@
-// Project composition for a service that holds no Dgraph client: the graph is optional, so an unset LORE_DGRAPH_HTTP composes a stub naming the service if a port unexpectedly reaches for it, and a trace port whose failure and caller reads answer empty.
+// Project composition for a service that holds no Dgraph client: the graph is optional, so an unset LORE_DGRAPH_HTTP composes a stub naming the service if a port unexpectedly reaches for it, and a trace port whose caller reads answer empty. `LORE_TRACE_BACKEND` chooses who answers the document and listing reads.
 
 import { createDgraphClient } from "../dgraph-client.js";
 import { createProject } from "./lib/project-factory.js";
 import { NoGraphTrace, noGraphMessage } from "./trace/trace-none.js";
+import { DgraphTrace } from "./trace/trace-dgraph.js";
+import { selectedTrace } from "./trace/trace-select.js";
+import type { TracePort } from "./trace/trace-port.js";
 import type { ProjectProviders } from "./lib/providers.js";
 import type { Project } from "./lib/project.js";
-import type { PgPool } from "../memory-store.js";
+import type { DgraphClientPort, PgPool } from "../memory-store.js";
 
 export interface GraphlessDeps {
   pool: PgPool;
@@ -21,19 +24,30 @@ export function createGraphlessProject(
   { pool, service, providers, env }: GraphlessDeps,
 ): Promise<Project> {
   const dgraph = createDgraphClient(process.env);
+  const trace = providers.trace ?? graphlessTrace(service, () => pool, dgraph);
 
-  if (dgraph) {
-    return createProject(repo, pool, dgraph, { providers, env });
-  }
+  return createProject(repo, pool, dgraph ?? refusingGraph(service), {
+    providers: { ...providers, trace },
+    env,
+  });
+}
 
-  return createProject(
-    repo,
-    pool,
-    {
-      newTxn() {
-        throw new Error(noGraphMessage(service));
-      },
+/** The graph client of a deployment with none: any port that reaches for it is refused naming the service. */
+function refusingGraph(service: string): DgraphClientPort {
+  return {
+    newTxn() {
+      throw new Error(noGraphMessage(service));
     },
-    { providers: { ...providers, trace: new NoGraphTrace(service) }, env },
-  );
+  };
+}
+
+/** Dgraph's trace port, or the null one naming the service, under the backend the process environment selects; the pool is read only when that backend is Utopia's. */
+export function graphlessTrace(
+  service: string,
+  pool: () => PgPool,
+  dgraph = createDgraphClient(process.env),
+): TracePort {
+  const lore = dgraph ? new DgraphTrace(dgraph) : new NoGraphTrace(service);
+
+  return selectedTrace(lore, { env: process.env, pool, service });
 }

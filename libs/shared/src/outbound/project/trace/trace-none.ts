@@ -4,6 +4,7 @@ import type {
   TraceDocument,
   SpecSummary,
   AdrSummary,
+  GlobalDocEntry,
   SpecGraph,
   SpecRing,
   CoveringTest,
@@ -15,9 +16,17 @@ export function noGraphMessage(service: string): string {
   return `${service} has no Dgraph client (LORE_DGRAPH_HTTP unset)`;
 }
 
-/** TracePort for a deployment with no graph: the reads that degrade to "nothing known" answer empty, the document reads refuse naming the service. */
+/** What a Utopia trace read answers on a deployment that cannot read Utopia. */
+export function noUtopiaMessage(service: string): string {
+  return `${service} has no Utopia reader (UTOPIA_API_URL or UTOPIA_TOKEN unset)`;
+}
+
+/** TracePort for a deployment with no graph: the reads that degrade to "nothing known" answer empty, the document reads refuse naming the service, or with the message given. */
 export class NoGraphTrace implements TracePort {
-  constructor(private readonly service: string) {}
+  constructor(
+    service: string,
+    private readonly message: string = noGraphMessage(service),
+  ) {}
 
   async listSpecs(): Promise<string[]> {
     throw this.refusal();
@@ -51,6 +60,14 @@ export class NoGraphTrace implements TracePort {
     throw this.refusal();
   }
 
+  async allSpecs(): Promise<GlobalDocEntry[]> {
+    return [];
+  }
+
+  async allAdrs(): Promise<GlobalDocEntry[]> {
+    return [];
+  }
+
   async testsCovering(): Promise<CoveringTest[]> {
     throw this.refusal();
   }
@@ -68,6 +85,6 @@ export class NoGraphTrace implements TracePort {
   }
 
   private refusal(): Error {
-    return new Error(noGraphMessage(this.service));
+    return new Error(this.message);
   }
 }
