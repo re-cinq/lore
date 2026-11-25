@@ -56,3 +56,23 @@ export function tokensFromResponse(response: GeminiResponse): {
     outputTokens: response.usageMetadata?.candidatesTokenCount ?? 0,
   };
 }
+
+/** A JSON answer that stopped at the output limit is half an object; said here, so the caller is not left with the syntax error of parsing it. */
+export function enforceWholeAnswer(
+  response: GeminiResponse,
+  maxTokens: number | undefined,
+): void {
+  const candidate = response.candidates?.[0];
+
+  enforceTrue(
+    candidate?.finishReason !== "MAX_TOKENS",
+    Error,
+    `Gemini's answer was cut off at ${outputLimit(maxTokens)}, so its JSON is incomplete; a thinking model spends that limit on reasoning too`,
+  );
+}
+
+function outputLimit(maxTokens: number | undefined): string {
+  return maxTokens === undefined
+    ? "the model's own output limit"
+    : `the output limit of ${maxTokens} tokens`;
+}

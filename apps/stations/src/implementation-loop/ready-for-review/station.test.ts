@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import type { PullDescription } from "@re-cinq/lore-shared/backlog/pr-description.js";
-import { readyForReviewHandle, type ReadyForReviewDeps } from "./station.js";
+import {
+  descriptionRequest,
+  readyForReviewHandle,
+  type ReadyForReviewDeps,
+} from "./station.js";
 import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
 const BRANCH = "lore/implementation-loop/issue-7";
@@ -119,6 +123,16 @@ describe("loop-ready-for-review", () => {
         error: "the model wrote no title or no description",
       },
       deleted: [],
+    });
+  });
+});
+
+describe("ready-for-review description request", () => {
+  it("asks the model for 8000 output tokens, room for a thinking model's reasoning beside the description", () => {
+    expect(descriptionRequest("the prompt")).toMatchObject({
+      prompt: "the prompt",
+      maxTokens: 8000,
+      toolName: "pull_request_description",
     });
   });
 });

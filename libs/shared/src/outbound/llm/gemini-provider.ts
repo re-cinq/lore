@@ -12,6 +12,7 @@ import {
   textFromResponse,
   tokensFromResponse,
   type GeminiResponse,
+  enforceWholeAnswer,
 } from "./gemini-response.js";
 
 export { computeGeminiCost, GEMINI_MODEL_PRICING } from "./gemini-pricing.js";
@@ -201,6 +202,7 @@ export class GeminiProvider implements LlmProvider {
     });
     const metrics = this.summarizeCall(model, response, start);
 
+    enforceWholeAnswer(response, req.maxTokens);
     await recordCall(this.opts.usage, req, "tool call", metrics);
 
     return metrics;

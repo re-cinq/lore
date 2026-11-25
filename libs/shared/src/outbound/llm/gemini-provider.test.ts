@@ -337,3 +337,70 @@ describe("computeGeminiCost", () => {
     );
   });
 });
+
+describe("GeminiProvider tool answer cut off at the output limit", () => {
+  it("names the output limit instead of a JSON syntax error when the answer stops at MAX_TOKENS", async () => {
+    const fetchFn = async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: { parts: [{ text: '{"title":"Hide the pop' }] },
+              finishReason: "MAX_TOKENS",
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    const provider = new GeminiProvider({
+      apiKey: "k",
+      model: "gemini-4-hydrogen",
+      fetchFn: fetchFn as typeof fetch,
+    });
+
+    await expect(
+      provider.completeWithTool({
+        prompt: "p",
+        maxTokens: 2000,
+        toolName: "t",
+        toolDescription: "d",
+        toolSchema: { type: "object" },
+      }),
+    ).rejects.toThrow(
+      "Gemini's answer was cut off at the output limit of 2000 tokens",
+    );
+  });
+});
+
+describe("GeminiProvider tool answer cut off without a configured limit", () => {
+  it("names the model's own output limit when the call asked for none", async () => {
+    const fetchFn = async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: { parts: [{ text: '{"title":"Hide the pop' }] },
+              finishReason: "MAX_TOKENS",
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    const provider = new GeminiProvider({
+      apiKey: "k",
+      model: "gemini-4-hydrogen",
+      fetchFn: fetchFn as typeof fetch,
+    });
+
+    await expect(
+      provider.completeWithTool({
+        prompt: "p",
+        toolName: "t",
+        toolDescription: "d",
+        toolSchema: { type: "object" },
+      }),
+    ).rejects.toThrow(
+      "Gemini's answer was cut off at the model's own output limit",
+    );
+  });
+});

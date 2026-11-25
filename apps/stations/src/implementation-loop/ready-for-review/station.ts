@@ -19,7 +19,10 @@ import {
 } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { errorMessage } from "@re-cinq/lore-shared/lib/error-classify.js";
 import { Llm } from "@re-cinq/lore-shared/llm/llm.js";
-import type { LlmToolResult } from "@re-cinq/lore-shared/llm/llm-provider.js";
+import type {
+  LlmToolRequest,
+  LlmToolResult,
+} from "@re-cinq/lore-shared/llm/llm-provider.js";
 import { projectFor } from "../../outbound/project-boot.js";
 import { findPullRequestTemplate } from "../pr-sections.js";
 
@@ -39,6 +42,9 @@ export interface ReadyForReviewDeps {
 
 const LLM_USE = "pr_description";
 
+/** Room for the description and for the reasoning a thinking model spends from the same limit: at 2000 a Gemini 4 answer was cut mid-string and the run parked (#26, #31, 2026-11-25). */
+const DESCRIPTION_MAX_TOKENS = 8000;
+
 const DOD_PATH = ".lore/dod.md";
 
 const productionDeps: ReadyForReviewDeps = {
@@ -51,17 +57,24 @@ const productionDeps: ReadyForReviewDeps = {
   deleteFile: async (repo, branch, path, message) =>
     (await projectFor(repo)).repo.deleteFile(branch, path, message),
   describe: (prompt) =>
-    Llm.for(LLM_USE).completeWithTool<PullDescription>({
-      prompt,
-      jobName: LLM_USE,
-      temperature: 0,
-      maxTokens: 2000,
-      toolName: "pull_request_description",
-      toolDescription:
-        "The pull request's title, description and ticket coverage.",
-      toolSchema: PR_DESCRIPTION_SCHEMA,
-    }),
+    Llm.for(LLM_USE).completeWithTool<PullDescription>(
+      descriptionRequest(prompt),
+    ),
 };
+
+/** What the model is asked for the pull request's title and description. */
+export function descriptionRequest(prompt: string): LlmToolRequest {
+  return {
+    prompt,
+    jobName: LLM_USE,
+    temperature: 0,
+    maxTokens: DESCRIPTION_MAX_TOKENS,
+    toolName: "pull_request_description",
+    toolDescription:
+      "The pull request's title, description and ticket coverage.",
+    toolSchema: PR_DESCRIPTION_SCHEMA,
+  };
+}
 
 interface Branch {
   repo: string;
