@@ -138,6 +138,15 @@ describe("parseTestCommandManifest", () => {
 
     expect(manifest).toMatchObject({ list_files: "git ls-files '*.test.ts'" });
   });
+
+  it("drops a list_files that is not a string", () => {
+    const [manifest] = parseTestCommandManifest({
+      run: "x {selector}",
+      list_files: ["git", "ls-files"],
+    });
+
+    expect(manifest).not.toHaveProperty("list_files");
+  });
 });
 
 describe("resolveTestCommandManifest", () => {
