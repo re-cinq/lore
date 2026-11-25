@@ -100,6 +100,26 @@ describe("POST /api/repos/:owner/:repo/trace/tests-covering", () => {
     expect(testsCovering).not.toHaveBeenCalled();
   });
 
+  it("answers 400 when a change, its ranges or the branch break the limits", async () => {
+    const testsCovering = fakeTrace();
+    const manyRanges = Array.from({ length: 201 }, () => [1, 2]);
+    const change = (fields: object) => ({
+      changes: [{ path: "src/a.ts", ranges: [], ...fields }],
+    });
+
+    const statusCodes = [
+      (await post(change({ path: "" }))).statusCode,
+      (await post(change({ path: "a".repeat(1025) }))).statusCode,
+      (await post(change({ ranges: manyRanges }))).statusCode,
+      (await post(change({ ranges: [[0, 2]] }))).statusCode,
+      (await post({ changes: [{ path: "src/a.ts" }] })).statusCode,
+      (await post({ ...change({}), branch: "b".repeat(256) })).statusCode,
+    ];
+
+    expect(statusCodes).toEqual([400, 400, 400, 400, 400, 400]);
+    expect(testsCovering).not.toHaveBeenCalled();
+  });
+
   it("answers 401 without a bearer token", async () => {
     const testsCovering = fakeTrace();
     const res = await post({ changes: [{ path: "src/a.ts", ranges: [] }] }, {});
