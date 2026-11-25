@@ -31,6 +31,7 @@ run_many: "npm run -s test:run-many-json"           # optional; json only; many 
 
 Two more optional fields tell `lore-code-trace affected` how to pick tests:
 
+- `list_files` — a command printing only the test files, as a JSON array of repo-relative paths (after `path_prefix_strip`, as with `list`'s `file`); `affected` uses it instead of `list` when present, because it needs file names, not every test.
 - `run_all_when` — a list of globs; a changed path matching one makes `affected` answer `null` (run everything), e.g. the build file or the test setup.
 - `test_dirs` — a map from a source folder prefix to the test folder prefix that holds its tests, for layouts where tests do not sit beside the code. The longest matching prefix wins.
 

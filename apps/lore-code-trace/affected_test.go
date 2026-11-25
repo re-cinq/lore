@@ -329,3 +329,55 @@ func TestRunAffectedPrintsNullForAWholeSuiteEntry(t *testing.T) {
 		t.Fatalf("stdout = %q, want null", got)
 	}
 }
+
+func TestRunAffectedListsTestFilesWithListFilesInsteadOfList(t *testing.T) {
+	t.Setenv("LORE_API_URL", "")
+	listFiles := `list_files: "echo '[\"lib/a.test.ts\",\"lib/sub/b.test.ts\",\"other/c.test.ts\"]'"` + "\n"
+	dir := affectedRepo(t, "false", listFiles)
+
+	got := affectedOutput(t, dir)
+
+	if want := `["lib/a.test.ts","lib/sub/b.test.ts"]`; got != want {
+		t.Fatalf("stdout = %s, want %s", got, want)
+	}
+}
+
+func TestRunAffectedNarrowsAWholeSuiteEntryThatDeclaresListFiles(t *testing.T) {
+	t.Setenv("LORE_API_URL", "")
+	dir := affectedRepo(t, "false", "")
+	writeFile(t, dir, ".lore/test-commands.yml",
+		"run: \"npm test\"\nlist_files: \"echo '[\\\"lib/a.test.ts\\\",\\\"other/c.test.ts\\\"]'\"\n")
+	gitRun(t, dir, "commit", "-q", "-am", "whole suite with list_files")
+
+	if got, want := affectedOutput(t, dir), `["lib/a.test.ts"]`; got != want {
+		t.Fatalf("stdout = %s, want %s", got, want)
+	}
+}
+
+func TestRunAffectedPrintsNullWhenListFilesOutputIsNotAJSONArray(t *testing.T) {
+	t.Setenv("LORE_API_URL", "")
+	dir := affectedRepo(t, "false", "list_files: \"echo not-json\"\n")
+
+	if got := affectedOutput(t, dir); got != "null" {
+		t.Fatalf("stdout = %s, want null", got)
+	}
+}
+
+func TestRunAffectedPrintsNullWhenListFilesFails(t *testing.T) {
+	t.Setenv("LORE_API_URL", "")
+	dir := affectedRepo(t, "false", "list_files: \"false\"\n")
+
+	if got := affectedOutput(t, dir); got != "null" {
+		t.Fatalf("stdout = %s, want null", got)
+	}
+}
+
+func TestRunAffectedStripsPathPrefixFromListFilesPaths(t *testing.T) {
+	t.Setenv("LORE_API_URL", "")
+	listFiles := `list_files: "echo '[\"pkg/lib/a.test.ts\"]'"` + "\npath_prefix_strip: \"pkg/\"\n"
+	dir := affectedRepo(t, "false", listFiles)
+
+	if got, want := affectedOutput(t, dir), `["lib/a.test.ts"]`; got != want {
+		t.Fatalf("stdout = %s, want %s", got, want)
+	}
+}

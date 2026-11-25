@@ -129,6 +129,24 @@ describe("parseTestCommandManifest", () => {
       test_dirs: { "src/main/java/": "src/test/java/" },
     });
   });
+
+  it("keeps a list_files command on a manifest entry", () => {
+    const [manifest] = parseTestCommandManifest({
+      run: "x {selector}",
+      list_files: "git ls-files '*.test.ts'",
+    });
+
+    expect(manifest).toMatchObject({ list_files: "git ls-files '*.test.ts'" });
+  });
+
+  it("drops a list_files that is not a string", () => {
+    const [manifest] = parseTestCommandManifest({
+      run: "x {selector}",
+      list_files: ["git", "ls-files"],
+    });
+
+    expect(manifest).not.toHaveProperty("list_files");
+  });
 });
 
 describe("resolveTestCommandManifest", () => {

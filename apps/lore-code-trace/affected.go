@@ -247,7 +247,7 @@ func selectAffected(ctx context.Context, startDir, base string, logw io.Writer) 
 // change affects by its folder rule and related command; all when the entry
 // cannot narrow.
 func entrySelection(ctx context.Context, m Manifest, changes changeSet, logw io.Writer) (listed, selected []string, all bool) {
-	if m.runsWhole() || runAllHit(changes.changed, m.RunAllWhen) {
+	if (m.runsWhole() && m.ListFiles == "") || runAllHit(changes.changed, m.RunAllWhen) {
 		return nil, nil, true
 	}
 	listed, err := listTestFiles(ctx, m, changes.root)
@@ -268,6 +268,9 @@ func entrySelection(ctx context.Context, m Manifest, changes changeSet, logw io.
 
 // listTestFiles runs the entry's list command and answers its repo-relative test files.
 func listTestFiles(ctx context.Context, m Manifest, root string) ([]string, error) {
+	if m.ListFiles != "" {
+		return listFilesCommand(ctx, m, filepath.Join(root, m.Cwd))
+	}
 	tests, err := listTests(ctx, m, filepath.Join(root, m.Cwd))
 	if err != nil {
 		return nil, err
@@ -275,6 +278,22 @@ func listTestFiles(ctx context.Context, m Manifest, root string) ([]string, erro
 	files := make([]string, len(tests))
 	for i, test := range tests {
 		files[i] = test.File
+	}
+	return files, nil
+}
+
+// listFilesCommand runs the entry's list_files command: a JSON array of test file paths.
+func listFilesCommand(ctx context.Context, m Manifest, runCwd string) ([]string, error) {
+	out, err := runCommand(ctx, m.ListFiles, runCwd, listTimeout())
+	if err != nil {
+		return nil, fmt.Errorf("list_files command failed: %w", err)
+	}
+	var files []string
+	if err := json.Unmarshal(out, &files); err != nil {
+		return nil, fmt.Errorf("expected a JSON array of file paths from list_files: %w", err)
+	}
+	for i := range files {
+		files[i] = stripPrefix(files[i], m.PathPrefixStrip)
 	}
 	return files, nil
 }

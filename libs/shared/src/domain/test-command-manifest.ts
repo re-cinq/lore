@@ -5,6 +5,7 @@ export type CoverageFormat = "lcov" | "cobertura" | "json";
 // eslint-disable-next-line re-lint/no-row-types-outside-models -- shape of the on-disk .lore/test-commands.yml, not a table
 export interface TestCommandManifest {
   list?: string;
+  list_files?: string;
   run: string;
   coverage_format?: CoverageFormat;
   cwd: string;
@@ -87,14 +88,28 @@ function normalizeEntry(raw: unknown): TestCommandManifest | null {
     list: normalizeList(entry.list),
     run: entry.run,
     coverage_format: normalizeCoverageFormat(entry.coverage_format),
-    cwd: typeof entry.cwd === "string" ? entry.cwd : ".",
-    path_prefix_strip:
-      typeof entry.path_prefix_strip === "string"
-        ? entry.path_prefix_strip
-        : "",
+    cwd: stringOr(entry.cwd, "."),
+    path_prefix_strip: stringOr(entry.path_prefix_strip, ""),
+    ...affectedFields(entry),
+  };
+}
+
+/** The fields only `lore-code-trace affected` reads, each kept only when well-formed. */
+function affectedFields(
+  entry: Record<string, unknown>,
+): Pick<TestCommandManifest, "list_files" | "run_all_when" | "test_dirs"> {
+  return {
+    ...optionalField("list_files", stringOr(entry.list_files, undefined)),
     ...optionalField("run_all_when", normalizeStringList(entry.run_all_when)),
     ...optionalField("test_dirs", normalizeStringMap(entry.test_dirs)),
   };
+}
+
+function stringOr<Fallback>(
+  value: unknown,
+  fallback: Fallback,
+): string | Fallback {
+  return typeof value === "string" ? value : fallback;
 }
 
 function optionalField<Key extends string, Value>(
