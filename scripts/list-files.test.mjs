@@ -12,10 +12,15 @@ const listed = () =>
 test("list-files names the traced packages' test files and nothing outside their src", () => {
   const files = listed();
 
-  assert.ok(files.includes("libs/shared/src/domain/test-command-manifest.test.ts"));
+  assert.ok(
+    files.includes("libs/shared/src/domain/test-command-manifest.test.ts"),
+  );
   assert.ok(files.includes("apps/web-ui/src/lib/live-fetch.test.ts"));
   assert.deepEqual(
-    files.filter((file) => !/^(libs|apps)\/[^/]+\/src\/.+\.(test|spec)\.[cm]?[jt]sx?$/.test(file)),
+    files.filter(
+      (file) =>
+        !/^(libs|apps)\/[^/]+\/src\/.+\.(test|spec)\.[cm]?[jt]sx?$/.test(file),
+    ),
     [],
   );
 });
