@@ -7,6 +7,11 @@ name: PR Checks
 # not needs-ordered jobs in the current run, so no App token is required. `[skip ci]` on
 # the format commit prevents a redundant second run; the current run's test jobs are
 # unaffected by it. Replaces the standalone test.yml (its matrix moved here verbatim).
+#
+# A DRAFT pull request runs only the vitest files its change reaches (`affected`, from
+# lore-code-trace) and skips format, lint and type/build checks: the implementation
+# loop's fix rounds at ready time catch those. A non-draft pull request, `ready_for_review`
+# and a dispatch run everything.
 
 on:
   pull_request:
@@ -14,7 +19,7 @@ on:
     # part of what eventually lands in main, and a filter here silently skips their
     # whole matrix. Retargeting to main (which only happens when the parent's branch
     # is deleted on merge) emits only `edited`, so the gap never self-heals.
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 concurrency:
@@ -30,10 +35,12 @@ permissions:
 # repo-wide eslint run needs more. The public repository's runner has 16 GB.
 env:
   NODE_OPTIONS: --max-old-space-size=5120
+  IS_DRAFT: ${{ github.event.pull_request.draft == true }}
 
 jobs:
   format:
     name: format
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     permissions:
       contents: write # pushes the reformat back to the PR branch
@@ -116,9 +123,85 @@ jobs:
         if: steps.format.outcome == 'failure'
         run: exit 1
 
+  # Draft pull requests only: which test files does this change reach? `all=true`
+  # whenever the answer is unknown (no binary, the command failed, a null answer).
+  affected:
+    name: affected
+    if: github.event.pull_request.draft == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tests: ${{ steps.select.outputs.tests }}
+      all: ${{ steps.select.outputs.all }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.head_ref }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/web-ui/package-lock.json
+
+      # The manifest's `related` asks each package's vitest which tests import
+      # the change, the only rule that sees across packages; it loads every
+      # vitest config (web-ui's included) and the built libs/shared.
+      - name: Install deps
+        run: |
+          npm ci --ignore-scripts
+          npm ci --prefix apps/web-ui --ignore-scripts
+
+      - name: Build trace tooling
+        run: npm run build -w @re-cinq/lore-shared
+
+      - name: Fetch lore-code-trace
+        id: fetch
+        env:
+          LORE_INGEST_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
+        run: |
+          if [ -z "${LORE_INGEST_URL}" ]; then
+            echo "::warning::LORE_INGEST_URL not set - running every test"
+            echo "all=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if ! curl -fsSL --connect-timeout 20 --retry 6 --retry-delay 30 --retry-all-errors "${LORE_INGEST_URL}/dist/lore-code-trace/linux-amd64" -o lore-code-trace; then
+            echo "::warning::lore-code-trace could not be fetched from Lore - running every test"
+            rm -f lore-code-trace; echo "all=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if ! curl -fsSL --connect-timeout 20 --retry 6 --retry-delay 30 --retry-all-errors "${LORE_INGEST_URL}/dist/lore-code-trace/checksums.txt" -o checksums.txt; then
+            echo "::warning::lore-code-trace (checksums.txt) could not be fetched from Lore - running every test"
+            rm -f lore-code-trace checksums.txt; echo "all=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "$(awk '/ linux-amd64$/{print $1}' checksums.txt)  lore-code-trace" | sha256sum -c -
+          chmod +x lore-code-trace
+
+      - name: Select affected tests
+        id: select
+        env:
+          LORE_API_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
+          LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}
+          FETCH_ALL: ${{ steps.fetch.outputs.all }}
+        run: |
+          if [ "${FETCH_ALL}" = "true" ] || [ ! -x lore-code-trace ] || ! ./lore-code-trace affected --base "origin/${{ github.base_ref }}" > affected.json; then
+            echo "all=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          node -e '
+            const fs = require("fs");
+            const tests = JSON.parse(fs.readFileSync("affected.json", "utf8"));
+            const out = `tests=${JSON.stringify(tests)}\nall=${tests === null}\n`;
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
+          '
+
   test:
     name: ${{ matrix.name }}
-    needs: format # run after formatting, on the formatted head
+    needs: [format, affected]
+    # format and affected each skip on the other's kind of pull request.
+    if: ${{ !cancelled() && (needs.format.result == 'success' || needs.format.result == 'skipped') }}
     runs-on: ubuntu-latest
     strategy:
       # One independent run per subproject — a red suite must not mask the others.
@@ -130,7 +213,8 @@ jobs:
           # test-integration.yml against its own Dgraph, where ~two dozen suites
           # sharing one graph cannot flake this matrix.
           - name: shared
-            test: npm test -w @re-cinq/lore-shared
+            dir: libs/shared
+            test: npm test -w @re-cinq/lore-shared --
           # The station registry and its guards — the compile-time link between the
           # loader's NodeType enum and the set of station modules that can serve it.
           # That guard is the reason the registry exists, so it has to run here:
@@ -138,13 +222,15 @@ jobs:
           # which typechecks it and never executes one of its tests.
           - name: stations
             build: npm run build -w @re-cinq/lore-shared && npm run build -w @re-cinq/lore-assembly-lines
-            test: npm test -w @re-cinq/lore-stations
+            dir: apps/stations
+            test: npm test -w @re-cinq/lore-stations --
           # mcp-server (local adapter) and lore-api (remote REST) both import the
           # compiled @re-cinq/lore-shared + @re-cinq/lore-server-core, so both
           # libs must be built before their suites run.
           - name: mcp-server
             build: npm run build -w @re-cinq/lore-shared && npm run build -w @re-cinq/lore-server-core
-            test: npm run test:coverage -w @re-cinq/lore-mcp
+            dir: apps/mcp-server
+            test: npm run test:coverage -w @re-cinq/lore-mcp --
           # lore-api imports the compiled @re-cinq/lore-assembly-lines kernel too,
           # for the enriched run read's station resolution — so it must be built
           # here. lore-api also resolves the station registry for its maintenance
@@ -152,9 +238,17 @@ jobs:
           # Two halves of the suite run side by side: it was the longest job.
           - name: lore-api (1/2)
             build: npm run build -w @re-cinq/lore-shared && npm run build -w @re-cinq/lore-server-core && npm run build -w @re-cinq/lore-assembly-lines && npm run build -w @re-cinq/lore-stations
+            dir: apps/lore-api
+            # lore-api resolves the compiled assembly-lines at run time
+            # (floorPipelinesDir), so its build stays even on a draft.
+            build_on_draft: true
             test: npm test -w @re-cinq/lore-api -- --shard=1/2
           - name: lore-api (2/2)
             build: npm run build -w @re-cinq/lore-shared && npm run build -w @re-cinq/lore-server-core && npm run build -w @re-cinq/lore-assembly-lines && npm run build -w @re-cinq/lore-stations
+            dir: apps/lore-api
+            # lore-api resolves the compiled assembly-lines at run time
+            # (floorPipelinesDir), so its build stays even on a draft.
+            build_on_draft: true
             test: npm test -w @re-cinq/lore-api -- --shard=2/2
           # Paths declared outside TypeScript: a package's own main/types/
           # exports/bin, and the compiled paths Helm charts, Dockerfiles and
@@ -162,6 +256,7 @@ jobs:
           # every workspace's real dist, which is the only thing that catches a
           # rename that left a consumer-facing declaration behind.
           - name: declared-paths
+            skip_on_draft: true
             build: npm run build
             test: node scripts/check-declared-paths.mjs
           # The OpenAPI artifact + the client types generated from it. web-ui's Docker
@@ -171,6 +266,7 @@ jobs:
           # without regenerating. Needs shared + server-core prebuilt; the script
           # builds lore-api itself.
           - name: openapi-drift
+            skip_on_draft: true
             build: npm run build -w @re-cinq/lore-shared && npm run build -w @re-cinq/lore-server-core && npm run build -w @re-cinq/lore-assembly-lines && npm run build -w @re-cinq/lore-stations
             test: bash scripts/check-openapi-drift.sh
           # Acceptance test for the agent runner image: builds the Docker image
@@ -189,7 +285,8 @@ jobs:
           - name: web-ui
             install: npm ci --prefix apps/web-ui --ignore-scripts
             # Run with coverage so the vitest.config.ts thresholds gate CI.
-            test: npm run test:coverage --prefix apps/web-ui
+            dir: apps/web-ui
+            test: npm run test:coverage --prefix apps/web-ui --
           # The Next production build. Nothing else in this matrix can see the
           # SERVER/CLIENT boundary: vitest imports every module happily under jsdom,
           # and eslint's no-io-in-view only catches a DIRECT `@/lib/db` import — a
@@ -198,24 +295,61 @@ jobs:
           # "Can't resolve 'fs'". Until now that only surfaced in the image build on
           # main, or on a developer's dev server.
           - name: web-ui-build
+            skip_on_draft: true
             install: npm ci --prefix apps/web-ui --ignore-scripts
             test: npm run build --prefix apps/web-ui
           # ESLint over the workspaces. Type-aware rules need the libs built so
           # cross-package imports resolve to their .d.ts. web-ui is linted
           # separately (it is not a workspace and has its own node_modules).
           - name: lint
+            skip_on_draft: true
             build: npm run build
             test: npx eslint . --ignore-pattern "apps/web-ui/**"
           # web-ui lint — install its own deps so react/next types resolve.
           # Build shared first: the flat config loads the lore plugin, whose
           # require-spec-link rule imports @re-cinq/lore-shared/dist at config load.
           - name: lint-web-ui
+            skip_on_draft: true
             install: npm ci --ignore-scripts && npm ci --prefix apps/web-ui --ignore-scripts
             build: npm run build -w @re-cinq/lore-shared
             test: npx eslint apps/web-ui
 
     steps:
+      # What this leg runs, from the draft rule: see the header. Writes `run` and `args`.
+      - name: Select
+        id: select
+        env:
+          # A selection that never arrived (the affected job failed) runs everything.
+          ALL: ${{ needs.affected.result == 'failure' && 'true' || needs.affected.outputs.all }}
+          TESTS: ${{ needs.affected.outputs.tests }}
+          DIR: ${{ matrix.dir }}
+          SKIP: ${{ matrix.skip_on_draft }}
+        run: |
+          if [ "${IS_DRAFT}" != "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "args=" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "${SKIP}" = "true" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -z "${DIR}" ] || [ "${ALL}" = "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "args=" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(node -e '
+            const prefix = process.env.DIR + "/";
+            const tests = JSON.parse(process.env.TESTS || "[]") ?? [];
+            console.log(tests.filter((test) => test.startsWith(prefix)).map((test) => test.slice(prefix.length)).join(" "));
+          ')
+          if [ -z "${files}" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          echo "args=--coverage.enabled=false --passWithNoTests ${files}" >> "$GITHUB_OUTPUT"
+
+      - name: Show selection
+        run: echo "draft=${IS_DRAFT} run=${{ steps.select.outputs.run }} files=$(echo '${{ steps.select.outputs.args }}' | wc -w)"
+
       - uses: actions/checkout@v5
+        if: steps.select.outputs.run == 'true'
         with:
           ref: ${{ github.head_ref }} # re-checkout head so tests see the format commit
           persist-credentials: false
@@ -225,6 +359,7 @@ jobs:
           fetch-depth: ${{ matrix.name == 'lint' && 0 || 1 }}
 
       - uses: actions/setup-node@v4
+        if: steps.select.outputs.run == 'true'
         with:
           node-version: 22
           cache: npm
@@ -235,14 +370,15 @@ jobs:
       # Booted before the install so the container warms up while npm ci runs.
       # Port 8081 is not a preference — it is the port dgraphReachable() probes.
       - name: Start Dgraph
-        if: ${{ matrix.dgraph }}
+        if: ${{ steps.select.outputs.run == 'true' && matrix.dgraph }}
         run: docker run -d --name lore-dgraph -p 8081:8080 dgraph/standalone:v24.0.0
 
       - name: Install deps
+        if: steps.select.outputs.run == 'true'
         run: ${{ matrix.install || 'npm ci --ignore-scripts' }}
 
       - name: Apply Dgraph schema
-        if: ${{ matrix.dgraph }}
+        if: ${{ steps.select.outputs.run == 'true' && matrix.dgraph }}
         run: |
           for _ in $(seq 1 60); do
             curl -sf http://localhost:8081/health >/dev/null && break
@@ -254,12 +390,18 @@ jobs:
             || { echo "::error::Dgraph never became healthy on :8081"; docker logs lore-dgraph; exit 1; }
           npm run dgraph:schema
 
+      # A draft's vitest legs skip the build: vitest resolves workspace imports to src
+      # (tools/vitest/workspace-source.ts), so tests need no compiled output.
       - name: Build shared
-        if: ${{ matrix.build }}
+        if: ${{ steps.select.outputs.run == 'true' && matrix.build && (env.IS_DRAFT != 'true' || !matrix.dir || matrix.build_on_draft) }}
         run: ${{ matrix.build }}
 
       - name: Run tests
-        run: ${{ matrix.test }}
+        if: steps.select.outputs.run == 'true'
+        # The quick-checks script skips the type and lint checks on a draft.
+        env:
+          LORE_QUICK_CHECKS_SKIP: ${{ env.IS_DRAFT == 'true' && 'type-drift eslint-canaries' || '' }}
+        run: ${{ matrix.test }} ${{ steps.select.outputs.args }}
 
   # The lore-code-trace binary is built into the lore-api image and downloaded by
   # every other workflow here, so nothing else runs its tests. It needs no format
