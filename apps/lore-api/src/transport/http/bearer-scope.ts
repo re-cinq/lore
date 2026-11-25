@@ -158,12 +158,18 @@ async function principalFor(
   bearer: string,
 ): Promise<Principal | null> {
   try {
-    return await resolvePrincipal(pool, bearer);
+    return await resolvePrincipal(pool, bearer, userAgentOf(request));
   } catch (err) {
     rethrowBoom(err);
     request.log(["error", "db"], err as Error);
     throw apiError(503)("database unavailable");
   }
+}
+
+function userAgentOf(request: Request): string | null {
+  const agent = request.headers["user-agent"];
+
+  return (Array.isArray(agent) ? agent[0] : agent) ?? null;
 }
 
 // hapi types the header as string | string[]; only the first value can carry the credential.

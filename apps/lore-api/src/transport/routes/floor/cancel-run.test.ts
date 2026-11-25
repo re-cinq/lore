@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AUTH,
   LEGACY_TOKEN,
+  makePool,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 import { registerBearerScope } from "../../http/bearer-scope.js";
 import type { CancelRunFloor } from "../../../work/floor/cancel-run.js";
@@ -48,7 +49,10 @@ function poolOfSession(login: string): Pool {
   } as unknown as Pool;
 }
 
-function serve(source: CancelRunFloor, pool: Pool | null = null) {
+function serve(
+  source: CancelRunFloor,
+  pool: Pool | null = makePool() as unknown as Pool,
+) {
   const server = Hapi.server();
 
   registerBearerScope(server, () => pool);

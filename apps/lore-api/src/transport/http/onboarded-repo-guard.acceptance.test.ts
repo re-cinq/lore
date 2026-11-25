@@ -110,7 +110,10 @@ function ingestStateRowsFor(sql: string): Array<Record<string, unknown>> {
 }
 
 function isWrite(sql: string): boolean {
-  return /\b(INSERT|UPDATE|DELETE)\b/i.test(sql);
+  return (
+    /\b(INSERT|UPDATE|DELETE)\b/i.test(sql) &&
+    !sql.includes("lore.shared_token_uses")
+  );
 }
 
 function recordFetches(): string[] {

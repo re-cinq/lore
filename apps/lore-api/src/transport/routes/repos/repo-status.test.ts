@@ -21,10 +21,11 @@ describe("GET /api/repo-status", () => {
     vi.clearAllMocks();
   });
 
-  it("returns onboarded:false when pool is null", async () => {
+  it("refuses the shared token with 503 when pool is null", async () => {
     const res = await get(null);
 
-    expect(res.result).toEqual({ onboarded: false });
+    expect(res.statusCode).toBe(503);
+    expect(res.result).toEqual({ error: "shared_token_use_unrecorded" });
   });
 
   it("returns onboarded:false when no repo param", async () => {

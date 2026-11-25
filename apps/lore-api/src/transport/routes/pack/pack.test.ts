@@ -7,6 +7,7 @@ import { packRoutes, type PackSeams } from "./pack.js";
 import {
   AUTH,
   LEGACY_TOKEN,
+  makePool,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
 const originalEnv = { ...process.env };
@@ -53,7 +54,7 @@ async function request(
 ) {
   const server = Hapi.server();
 
-  registerBearerScope(server, () => null);
+  registerBearerScope(server, () => makePool() as never);
   server.route(packRoutes(() => pool, seams));
   const res = await server.inject({ method, url, headers: AUTH });
 

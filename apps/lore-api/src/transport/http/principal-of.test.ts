@@ -65,7 +65,7 @@ describe("principalOf", () => {
   });
 
   it("hands the route no person for the legacy token", async () => {
-    const res = await serve(null).inject({
+    const res = await serve(makePool()).inject({
       method: "GET",
       url: "/who",
       headers: { authorization: `Bearer ${LEGACY_TOKEN}` },

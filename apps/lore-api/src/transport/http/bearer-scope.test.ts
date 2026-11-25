@@ -123,8 +123,10 @@ describe("bearer-scope auth scheme", () => {
     expect(res.statusCode).toBe(503);
   });
 
-  it("grants access via the legacy token without hitting the DB", async () => {
+  it("grants access via the legacy token with no token lookup, only the use record", async () => {
     const pool = makePool();
+
+    pool.query.mockImplementation(async () => ({ rows: [] }));
     const res = await server(pool).inject({
       method: "GET",
       url: "/admin-only",
@@ -132,6 +134,7 @@ describe("bearer-scope auth scheme", () => {
     });
 
     expect(res.statusCode).toBe(200);
-    expect(pool.query).not.toHaveBeenCalled();
+    expect(pool.query).toHaveBeenCalledTimes(1);
+    expect(pool.query.mock.calls[0][0]).toMatch(/shared_token_uses/);
   });
 });

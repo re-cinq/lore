@@ -5,6 +5,7 @@ import { agentPresenceRoute, type FloorPresence } from "./presence.js";
 import {
   AUTH,
   LEGACY_TOKEN,
+  makePool,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
 const originalEnv = { ...process.env };
@@ -23,7 +24,7 @@ const LOOP_TDD_ON_EAST_ONLY = {
 async function presenceFrom(floor: FloorPresence | null): Promise<unknown> {
   const s = Hapi.server();
 
-  registerBearerScope(s, () => null);
+  registerBearerScope(s, () => makePool() as never);
   s.route(agentPresenceRoute(() => floor));
   const res = await s.inject({
     method: "GET",

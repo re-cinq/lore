@@ -130,8 +130,8 @@ describe("GET /healthz", () => {
     });
   });
 
-  it("skips the stats query when authed but pool is null", async () => {
-    const res = await inject(null, AUTH);
+  it("reports zeroed task stats when authed and the stats query finds no rows", async () => {
+    const res = await inject(makePool(), AUTH);
 
     expect(res.result).toMatchObject({
       tasks: { processed_today: 0, pending: 0 },

@@ -53,7 +53,7 @@ describe("GitHub App startup health route (FR-146)", () => {
       webhookResponse: jsonResponse({ content_type: "json", url: "" }),
     });
 
-    const server = buildServer(() => null);
+    const server = buildServer(() => makePool() as never);
     const beforeStart = await server.inject({
       method: "GET",
       url: "/api/github/app-health",
@@ -95,7 +95,7 @@ describe("GitHub App startup health route (FR-146)", () => {
       webhookResponse: jsonResponse({ message: "error" }, 500),
     });
 
-    const probeFailureServer = buildServer(() => null);
+    const probeFailureServer = buildServer(() => makePool() as never);
 
     try {
       await probeFailureServer.start();
@@ -121,7 +121,7 @@ describe("GitHub App startup health route (FR-146)", () => {
     delete process.env.GITHUB_APP_PRIVATE_KEY;
     delete process.env.GITHUB_APP_INSTALLATION_ID;
 
-    const unconfiguredServer = buildServer(() => null);
+    const unconfiguredServer = buildServer(() => makePool() as never);
 
     try {
       await unconfiguredServer.start();
@@ -159,7 +159,7 @@ describe("GitHub App startup health route (FR-146)", () => {
   });
 
   it("refuses a caller with no credential or a made-up one with 401", async () => {
-    const server = buildServer(() => null);
+    const server = buildServer(() => makePool() as never);
 
     const noCredential = await server.inject({
       method: "GET",
@@ -178,7 +178,7 @@ describe("GitHub App startup health route (FR-146)", () => {
     configureAppCredentials();
     process.env.GITHUB_APP_PRIVATE_KEY = "not-a-private-key";
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const server = buildServer(() => null);
+    const server = buildServer(() => makePool() as never);
 
     try {
       await server.start();

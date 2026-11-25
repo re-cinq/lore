@@ -28,11 +28,17 @@ import {
   useRateLimitSafeClock,
   AUTH,
   LEGACY_TOKEN,
+  makePool,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
 const originalEnv = { ...process.env };
 const send = (method: "POST" | "PATCH", url: string, payload: object) =>
-  buildServer(() => null).inject({ method, url, headers: AUTH, payload });
+  buildServer(() => makePool() as never).inject({
+    method,
+    url,
+    headers: AUTH,
+    payload,
+  });
 
 describe("station issue links", () => {
   useRateLimitSafeClock();
@@ -72,7 +78,7 @@ describe("station issue links", () => {
   });
 
   it("lists re-cinq/lore's closed issues labelled lore-managed", async () => {
-    const res = await buildServer(() => null).inject({
+    const res = await buildServer(() => makePool() as never).inject({
       method: "GET",
       url: "/api/repos/re-cinq/lore/issues?state=closed&labels=lore-managed",
       headers: AUTH,

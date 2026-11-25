@@ -11,6 +11,7 @@ import {
 import { makerStillMember } from "../../work/auth/maker-membership.js";
 import { verifyIdentityToken } from "./ci-identity-token.js";
 import { storedCiPrincipal } from "./stored-ci-principal.js";
+import { withSharedTokenUseRecorded } from "./shared-token-use.js";
 import { isStationToken, STATION_SCOPES } from "./station-token.js";
 
 // ── Rate limiter (in-memory sliding window) ─────────────────────────
@@ -160,11 +161,12 @@ interface TokenRow {
 export async function resolvePrincipal(
   pool: Pool | null,
   bearerToken: string,
+  userAgent: string | null = null,
 ): Promise<Principal | null> {
   const configured = configuredPrincipal(bearerToken);
 
   if (configured || !pool) {
-    return configured;
+    return withSharedTokenUseRecorded(pool, configured, userAgent);
   }
 
   const ciIdentity = await identityOf(pool, bearerToken);

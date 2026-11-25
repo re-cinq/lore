@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 import { recordedFloor } from "@re-cinq/lore-shared/floor/recorded-floor.js";
 import {
   FLOOR_LINE,
@@ -143,7 +144,7 @@ describe("POST /api/assembly-runs/{id}/nodes/{node}/run", () => {
     const { floor } = recordedFloor((request) => ANSWERS[request.path]);
     const server = Hapi.server();
 
-    registerBearerScope(server, () => null);
+    registerBearerScope(server, () => makePool() as never);
     server.route(
       runNodeRoute(
         () => ({}) as never,

@@ -6,6 +6,7 @@ import { releaseNowRoute, type ReleaseLines } from "./release-now.js";
 import {
   AUTH,
   LEGACY_TOKEN,
+  makePool,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
 const originalEnv = { ...process.env };
@@ -38,7 +39,7 @@ function scene({ withFloor }: { withFloor: boolean } = { withFloor: true }) {
   ]);
   const server = Hapi.server();
 
-  registerBearerScope(server, () => null);
+  registerBearerScope(server, () => makePool() as never);
   server.route(
     releaseNowRoute(() => null, {
       settings: () => settings,

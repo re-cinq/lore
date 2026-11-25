@@ -32,6 +32,23 @@ const GRAPH: RunGraph = {
   edges: [],
 };
 
+function failReadsButRecordTokenUse(pool: ReturnType<typeof makePool>) {
+  pool.query.mockImplementation(async (sql: unknown) => {
+    if (String(sql).includes("shared_token_uses")) {
+      return { rows: [] };
+    }
+    throw undefinedTable();
+  });
+}
+
+function sqlOfRouteRead(pool: ReturnType<typeof makePool>): string {
+  const call = pool.query.mock.calls.find(
+    ([sql]) => !String(sql).includes("shared_token_uses"),
+  );
+
+  return String(call?.[0]);
+}
+
 describe("assembly-line reads", () => {
   useRateLimitSafeClock();
   beforeEach(() => {
@@ -243,7 +260,7 @@ describe("assembly-line reads", () => {
     it("returns an empty run list on a pre-0025 database", async () => {
       const pool = makePool();
 
-      pool.query.mockRejectedValue(undefinedTable());
+      failReadsButRecordTokenUse(pool);
       const res = await get("/api/assembly-lines", pool);
 
       expect(res.statusCode).toBe(200);
@@ -295,8 +312,8 @@ describe("assembly-line reads", () => {
 
       await server.inject("/api/assembly-lines");
 
-      expect(pool.query.mock.calls[0][0]).toContain("lc.assembly_line_id");
-      expect(pool.query.mock.calls[0][0]).not.toContain("lc.assembly_run_id");
+      expect(sqlOfRouteRead(pool)).toContain("lc.assembly_line_id");
+      expect(sqlOfRouteRead(pool)).not.toContain("lc.assembly_run_id");
     });
 
     it("maps the enrichment row onto the run it belongs to", async () => {
@@ -550,7 +567,7 @@ describe("assembly-line reads", () => {
     it("returns 404 rather than 500 on a pre-0025 database", async () => {
       const pool = makePool();
 
-      pool.query.mockRejectedValue(undefinedTable());
+      failReadsButRecordTokenUse(pool);
 
       expect((await get("/api/assembly-lines/run-1", pool)).statusCode).toBe(
         404,
@@ -610,7 +627,7 @@ describe("assembly-line reads", () => {
     it("returns an empty node list on a pre-0025 database", async () => {
       const pool = makePool();
 
-      pool.query.mockRejectedValue(undefinedTable());
+      failReadsButRecordTokenUse(pool);
 
       expect(
         (await get("/api/assembly-lines/run-1/nodes", pool)).result,
@@ -632,9 +649,7 @@ describe("assembly-line reads", () => {
       const res = await get("/api/assembly-lines/run-1/token-usage", pool);
 
       expect(res.result).toEqual({ usage });
-      expect(pool.query.mock.calls[0][0]).toContain(
-        "WHERE assembly_line_id = $1",
-      );
+      expect(sqlOfRouteRead(pool)).toContain("WHERE assembly_line_id = $1");
     });
 
     it("answers a null usage when the run has reported no turns yet", async () => {
@@ -650,7 +665,7 @@ describe("assembly-line reads", () => {
     it("answers a null usage rather than 500 on a pre-0037 database", async () => {
       const pool = makePool();
 
-      pool.query.mockRejectedValue(undefinedTable());
+      failReadsButRecordTokenUse(pool);
 
       expect(
         (await get("/api/assembly-lines/run-1/token-usage", pool)).result,

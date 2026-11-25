@@ -86,7 +86,7 @@ describe("GET /api/repos/:owner/:repo/impact/base", () => {
   });
 
   it("returns a null baseline rather than an error when Dgraph is not configured and no database is available", async () => {
-    const res = await buildServer(() => null).inject({
+    const res = await buildServer(() => makePool() as never).inject({
       method: "GET",
       url: "/api/repos/o/r/impact/base",
       headers: AUTH,

@@ -231,7 +231,7 @@ describe("GET /api/context", () => {
   });
 
   it("nulls text when neither query nor repo provided", async () => {
-    const res = await get(null, "/api/context");
+    const res = await get(makePool(), "/api/context");
 
     expect(res.result).toEqual({ text: null });
   });

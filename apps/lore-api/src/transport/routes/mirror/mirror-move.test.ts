@@ -9,6 +9,7 @@ import {
   type MirrorMoveFloor,
 } from "./mirror-move.js";
 import {
+  makePool,
   AUTH,
   LEGACY_TOKEN,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
@@ -42,7 +43,7 @@ const DEFAULT_SCENE: SceneOptions = {
   withFloor: true,
   variableRefused: false,
   privateSettings: PRIVATE_SETTINGS,
-  tokenPool: null,
+  tokenPool: makePool() as never,
 };
 
 function scene(options: Partial<SceneOptions> = {}) {

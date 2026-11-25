@@ -13015,6 +13015,44 @@
         }
       }
     },
+    "/api/shared-token/readiness": {
+      "get": {
+        "operationId": "get_api_shared-token_readiness",
+        "summary": "GET /api/shared-token/readiness",
+        "tags": ["Tokens"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "Whether the shared admin token has gone 30 days without a use since the later of the window start and the last use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedTokenReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "admin"
+      }
+    },
     "/api/skill-definitions": {
       "get": {
         "operationId": "get_api_skill-definitions",
@@ -25406,6 +25444,25 @@
           }
         },
         "required": ["pools"],
+        "additionalProperties": false
+      },
+      "SharedTokenReadiness": {
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          },
+          "ready_at": {
+            "type": "string"
+          },
+          "window_started_at": {
+            "type": "string"
+          },
+          "last_use_at": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["ready", "ready_at", "window_started_at", "last_use_at"],
         "additionalProperties": false
       },
       "SkillDefinitionCreated": {

@@ -119,12 +119,37 @@ export function makePool(): MockPool {
     release: vi.fn(),
   };
   const pool = {
-    query: vi.fn().mockResolvedValue({ rows: [] }),
+    query: answeringSharedTokenUses(vi.fn().mockResolvedValue({ rows: [] })),
     connect: vi.fn().mockResolvedValue(client),
     __client: client,
   };
 
   return pool;
+}
+
+// The row a use of the shared admin token writes is answered here, apart from the mock's queue and resolved values: a test scripts the queries its route makes, and the recorder's insert is none of them. A test that gives the pool its own implementation sees every query, the insert included.
+function answeringSharedTokenUses(query: Mock): Mock {
+  let ownImplementation = false;
+
+  return new Proxy(query, {
+    get(target, property, receiver) {
+      if (property === "mockImplementation") {
+        ownImplementation = true;
+      }
+
+      return Reflect.get(target, property, receiver);
+    },
+    apply(target, thisArg, args: unknown[]) {
+      if (
+        !ownImplementation &&
+        String(args[0]).includes("lore.shared_token_uses")
+      ) {
+        return Promise.resolve({ rows: [] });
+      }
+
+      return Reflect.apply(target, thisArg, args);
+    },
+  });
 }
 
 export interface MockOctokit {

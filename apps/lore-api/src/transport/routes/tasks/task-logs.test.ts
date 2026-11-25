@@ -27,7 +27,7 @@ vi.mock("@google-cloud/storage", () => ({ Storage: storage.Storage }));
 const originalEnv = { ...process.env };
 const inject = (
   opts: { method: "GET" | "POST"; url: string; payload?: string },
-  pool: unknown = null,
+  pool: unknown = makePool(),
   headers: Record<string, string> = AUTH,
 ) => buildServer(() => pool as any).inject({ ...opts, headers });
 
@@ -95,11 +95,11 @@ describe("/api/task-logs", () => {
 
       expect(res.statusCode).toBe(400);
     });
-    it("returns 503 when repo is omitted and no pool resolves it", async () => {
-      const res = await inject({
-        method: "GET",
-        url: "/api/task-logs?task_id=t",
-      });
+    it("refuses the shared token with 503 when repo is omitted and there is no pool", async () => {
+      const res = await inject(
+        { method: "GET", url: "/api/task-logs?task_id=t" },
+        null,
+      );
 
       expect(res.statusCode).toBe(503);
     });
@@ -111,6 +111,10 @@ describe("/api/task-logs", () => {
       const pool = makePool();
 
       pool.query.mockImplementation((sql: string, params?: unknown[]) => {
+        if (sql.includes("lore.shared_token_uses")) {
+          return Promise.resolve({ rows: [] });
+        }
+
         if (!sql.includes("agent_run_turns")) {
           return Promise.resolve({ rows: task ? [task] : [] });
         }
@@ -124,6 +128,10 @@ describe("/api/task-logs", () => {
 
       return pool;
     };
+    const routeQueries = (pool: { query: { mock: { calls: unknown[][] } } }) =>
+      pool.query.mock.calls.filter(
+        ([sql]) => !String(sql).includes("lore.shared_token_uses"),
+      );
     const turnRow = (
       id: number | string,
       envelope: Record<string, unknown>,
@@ -152,10 +160,10 @@ describe("/api/task-logs", () => {
     });
     it("returns empty and incomplete when the log file does not exist", async () => {
       storage.file.exists.mockResolvedValue([false]);
-      const res = await inject({
-        method: "GET",
-        url: "/api/task-logs?task_id=t&repo=o/r",
-      });
+      const res = await inject(
+        { method: "GET", url: "/api/task-logs?task_id=t&repo=o/r" },
+        poolWithTurns([], { target_repo: "o/r", status: "running" }),
+      );
 
       expect(res.result).toEqual({ logs: "", next_offset: 0, complete: false });
     });
@@ -273,7 +281,7 @@ describe("/api/task-logs", () => {
         next_offset: LOG_SLICE_MAX,
         complete: false,
       });
-      expect(pool.query).toHaveBeenCalledTimes(2);
+      expect(routeQueries(pool)).toHaveLength(2);
     });
     it("falls back to GCS with complete true when a finished task has no turns", async () => {
       storage.file.exists.mockResolvedValue([false]);
@@ -309,7 +317,7 @@ describe("/api/task-logs", () => {
         complete: true,
         cursor: `t:2500:${line.length * 2500}`,
       });
-      expect(pool.query).toHaveBeenCalledTimes(4);
+      expect(routeQueries(pool)).toHaveLength(4);
     });
     it("returns complete true for turns whose task row is gone", async () => {
       const pool = poolWithTurns([turnRow(1, { event: { type: "result" } })]);

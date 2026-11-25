@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { buildServer } from "../../../app/build-server.js";
 import {
+  makePool,
   useRateLimitSafeClock,
   AUTH,
   LEGACY_TOKEN,
@@ -10,7 +11,7 @@ const originalEnv = { ...process.env };
 const inject = (
   url: string,
   headers: Record<string, string> = AUTH,
-  pool: unknown = null,
+  pool: unknown = makePool(),
 ) => buildServer(() => pool as never).inject({ method: "GET", url, headers });
 
 describe("OpenAPI serving routes", () => {

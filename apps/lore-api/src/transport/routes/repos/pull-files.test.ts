@@ -57,6 +57,7 @@ import {
   useRateLimitSafeClock,
   AUTH,
   LEGACY_TOKEN,
+  makePool,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
 const originalEnv = { ...process.env };
@@ -65,7 +66,7 @@ const get = (
   headers: Record<string, string> = AUTH,
   repo = "re-cinq/lore",
 ) =>
-  buildServer(() => null).inject({
+  buildServer(() => makePool() as never).inject({
     method: "GET",
     url: `/api/repos/${repo}/pulls/${number}/files`,
     headers,

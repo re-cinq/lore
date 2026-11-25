@@ -85,13 +85,16 @@ describe("resolveTokenScopes", () => {
     vi.clearAllMocks();
   });
 
-  it("resolves the legacy ingest token to all scopes without a DB hit", async () => {
+  it("resolves the legacy ingest token to all scopes with no token lookup, only the use record", async () => {
     const pool = makePool();
+
+    pool.query.mockImplementation(async () => ({ rows: [] }));
 
     expect(
       await resolveTokenScopes(pool as never, "legacy-full-access"),
     ).toEqual(ALL_SCOPES);
-    expect(pool.query).not.toHaveBeenCalled();
+    expect(pool.query).toHaveBeenCalledTimes(1);
+    expect(pool.query.mock.calls[0][0]).toMatch(/shared_token_uses/);
   });
 
   it("compares the bearer with LORE_INGEST_TOKEN through the constant-time secretEquals", async () => {

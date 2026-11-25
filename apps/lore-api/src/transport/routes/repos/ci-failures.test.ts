@@ -62,11 +62,16 @@ import {
   useRateLimitSafeClock,
   AUTH,
   LEGACY_TOKEN,
+  makePool,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
 const originalEnv = { ...process.env };
 const get = (url: string) =>
-  buildServer(() => null).inject({ method: "GET", url, headers: AUTH });
+  buildServer(() => makePool() as never).inject({
+    method: "GET",
+    url,
+    headers: AUTH,
+  });
 
 const REPORT = {
   branch: "topic",

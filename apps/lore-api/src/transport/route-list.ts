@@ -65,6 +65,7 @@ import { slackEventsRoute } from "./routes/webhooks/webhook-slack-events.js";
 import { incidentWebhookRoute } from "./routes/webhooks/webhook-incident.js";
 import { repoWebhookRoutes } from "./routes/webhooks/webhook.js";
 import { tokensRoute } from "./routes/tokens/tokens.js";
+import { sharedTokenReadinessRoute } from "./routes/shared-token/readiness.js";
 import { agentDefinitionRoutes } from "./routes/agent-definitions/agent-definition-routes.js";
 import { analyticsRoutes } from "./routes/analytics/analytics-routes.js";
 import { impactRoute } from "./routes/impact/impact.js";
@@ -287,6 +288,7 @@ function webhookRoutes(getPool: PoolGetter): ServerRoute[] {
     incidentWebhookRoute(getPool),
     ...repoWebhookRoutes(),
     ...tokensRoute(getPool),
+    sharedTokenReadinessRoute(getPool),
   ];
 }
 

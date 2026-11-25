@@ -4,6 +4,7 @@ import {
   useRateLimitSafeClock,
   AUTH,
   LEGACY_TOKEN,
+  makePool,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
 vi.mock("../../../outbound/github-client.js", () => ({
@@ -24,7 +25,11 @@ import { fetchPrStatus } from "../../../outbound/github-client.js";
 
 const originalEnv = { ...process.env };
 const get = (url: string) =>
-  buildServer(() => null).inject({ method: "GET", url, headers: AUTH });
+  buildServer(() => makePool() as never).inject({
+    method: "GET",
+    url,
+    headers: AUTH,
+  });
 
 describe("GET /api/pr-status", () => {
   useRateLimitSafeClock();
@@ -40,7 +45,10 @@ describe("GET /api/pr-status", () => {
     vi.mocked(fetchPrStatus).mockResolvedValue({ state: "open" } as any);
     const res = await get("/api/pr-status?repo=o/r&pr_number=5");
 
-    expect(vi.mocked(fetchPrStatus).mock.calls[0]).toEqual(["o/r", 5]);
+    expect(vi.mocked(fetchPrStatus).mock.calls[0]?.slice(0, 2)).toEqual([
+      "o/r",
+      5,
+    ]);
     expect(res.result).toEqual({ state: "open" });
   });
 

@@ -65,7 +65,7 @@ describe("rate-limit ext", () => {
   });
 
   it("trips the default bucket at the 201st request on a native route (/dist)", async () => {
-    const server = buildServer(() => null);
+    const server = buildServer(() => makePool() as never);
     const hit = () =>
       server.inject({
         method: "GET",
@@ -83,7 +83,7 @@ describe("rate-limit ext", () => {
   });
 
   it("trips the task bucket at the 61st POST to a native route (/api/task)", async () => {
-    const server = buildServer(() => null);
+    const server = buildServer(() => makePool() as never);
     const hit = () =>
       server.inject({
         method: "POST",
@@ -101,7 +101,7 @@ describe("rate-limit ext", () => {
   });
 
   it("counts each request once — the 200th passes and the 201st trips", async () => {
-    const server = buildServer(() => null);
+    const server = buildServer(() => makePool() as never);
     const hit = () =>
       server.inject({
         method: "GET",
@@ -120,7 +120,7 @@ describe("rate-limit ext", () => {
   });
 
   it("exempts /healthz from rate limiting", async () => {
-    const server = buildServer(() => null);
+    const server = buildServer(() => makePool() as never);
     const hit = () => server.inject({ method: "GET", url: "/healthz" });
 
     for (let i = 0; i < 249; i++) {
@@ -159,7 +159,7 @@ describe("rate-limit ext", () => {
     const dist = "/dist/lore-code-trace/linux-amd64";
 
     it("lets an anonymous flood spend only its own address's budget, never an authenticated caller's", async () => {
-      const server = buildServer(() => null);
+      const server = buildServer(() => makePool() as never);
       const flood = await spend(server, 250, { remoteAddress: "10.1.1.1" });
       const caller = await spend(server, 1, { headers: AUTH });
 
@@ -186,7 +186,7 @@ describe("rate-limit ext", () => {
     });
 
     it("keeps two anonymous addresses in separate buckets", async () => {
-      const server = buildServer(() => null);
+      const server = buildServer(() => makePool() as never);
       const first = await spend(server, 201, {
         url: dist,
         remoteAddress: "10.2.2.1",
@@ -203,7 +203,7 @@ describe("rate-limit ext", () => {
     });
 
     it("still enforces each class limit per principal: webhooks 30, task ops 60", async () => {
-      const server = buildServer(() => null);
+      const server = buildServer(() => makePool() as never);
       const webhook = (count: number, remoteAddress: string) =>
         spend(server, count, {
           method: "POST",
@@ -240,7 +240,7 @@ describe("rate-limit ext", () => {
     });
 
     it("does not let forged bearers mint fresh buckets: unverifiable credentials spend their address's budget", async () => {
-      const server = buildServer(() => null);
+      const server = buildServer(() => makePool() as never);
       let last;
 
       for (let i = 0; i < 250; i++) {
@@ -256,7 +256,7 @@ describe("rate-limit ext", () => {
     });
 
     it("ignores X-Forwarded-For unless proxy hops are declared", async () => {
-      const server = buildServer(() => null);
+      const server = buildServer(() => makePool() as never);
       let last;
 
       for (let i = 0; i < 201; i++) {
@@ -273,7 +273,7 @@ describe("rate-limit ext", () => {
 
     it("reads the client from X-Forwarded-For when one proxy hop is declared, taking the entry that proxy appended", async () => {
       process.env.LORE_TRUSTED_PROXY_HOPS = "1";
-      const server = buildServer(() => null);
+      const server = buildServer(() => makePool() as never);
       const hit = (client: string) =>
         server.inject({
           method: "GET",
@@ -293,7 +293,7 @@ describe("rate-limit ext", () => {
     });
 
     it("exempts /healthz from every principal's budget", async () => {
-      const server = buildServer(() => null);
+      const server = buildServer(() => makePool() as never);
 
       expect(
         await spend(server, 250, {
@@ -304,7 +304,7 @@ describe("rate-limit ext", () => {
     });
 
     it("never answers a GitHub delivery 429, even past 250 from one address", async () => {
-      const server = buildServer(() => null);
+      const server = buildServer(() => makePool() as never);
 
       expect(
         await spend(server, 250, {
@@ -320,7 +320,7 @@ describe("rate-limit ext", () => {
     let server: ReturnType<typeof buildServer>;
 
     beforeEach(async () => {
-      server = buildServer(() => null);
+      server = buildServer(() => makePool() as never);
       await server.start();
     });
     afterEach(async () => {

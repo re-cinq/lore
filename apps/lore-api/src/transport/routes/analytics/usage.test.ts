@@ -76,10 +76,10 @@ describe("GET /api/usage", () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it("returns 503 when the pool is null", async () => {
+  it("refuses the shared token with 503 when the pool is null", async () => {
     const res = await get(null);
 
     expect(res.statusCode).toBe(503);
-    expect(res.result).toEqual({ error: "database unavailable" });
+    expect(res.result).toEqual({ error: "shared_token_use_unrecorded" });
   });
 });

@@ -2872,6 +2872,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/shared-token/readiness": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/shared-token/readiness */
+    get: operations["get_api_shared-token_readiness"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/skill-definitions": {
     parameters: {
       query?: never;
@@ -6284,6 +6301,12 @@ export interface components {
         entry_count: number;
         agent_count: number;
       }[];
+    };
+    SharedTokenReadiness: {
+      ready: boolean;
+      ready_at: string;
+      window_started_at: string;
+      last_use_at: string | null;
     };
     SkillDefinitionCreated: {
       /** @constant */
@@ -13049,6 +13072,30 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "get_api_shared-token_readiness": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Whether the shared admin token has gone 30 days without a use since the later of the window start and the last use */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SharedTokenReadiness"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
     };
