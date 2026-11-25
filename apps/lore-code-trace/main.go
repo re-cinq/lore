@@ -215,9 +215,19 @@ func run(startDir string, post, full bool, affectedBase string, stdout io.Writer
 // count when the run asks whether every entry was narrowed to the tests a change
 // affects: it adds nothing to the report for the delta to filter.
 func buildCombinedReport(ctx context.Context, manifests []Manifest, root, ingestedBase string, meta reportMeta, logw io.Writer) (TestReport, bool, error) {
-	return buildReportWithScope(ctx, manifests, root, meta, logw, func(m Manifest) testScope {
-		return scopeFor(ctx, m, root, ingestedBase, logw)
-	})
+	if ingestedBase == "" {
+		return buildReportWithScope(ctx, manifests, root, meta, logw, func(m Manifest) testScope {
+			return scopeFor(ctx, m, root, ingestedBase, logw)
+		})
+	}
+	scope := everyTest
+	files, all, err := selectAffected(ctx, root, ingestedBase, true, logw)
+	if err != nil {
+		fmt.Fprintf(logw, "[lore-code-trace] affected selection failed — running every test: %v\n", err)
+	} else if !all {
+		scope = onlyFiles(files)
+	}
+	return buildReportWithScope(ctx, manifests, root, meta, logw, func(Manifest) testScope { return scope })
 }
 
 func buildReportWithScope(ctx context.Context, manifests []Manifest, root string, meta reportMeta, logw io.Writer, scopeOf func(Manifest) testScope) (TestReport, bool, error) {
@@ -251,7 +261,7 @@ func shortSHA(s string) string {
 // the report, and fails when any of them fails. It never posts.
 func runAffectedTests(manifests []Manifest, root, base string, meta reportMeta, stdout io.Writer) error {
 	ctx := context.Background()
-	files, all, err := selectAffected(ctx, root, base, os.Stderr)
+	files, all, err := selectAffected(ctx, root, base, false, os.Stderr)
 	if err != nil {
 		return err
 	}

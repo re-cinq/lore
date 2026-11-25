@@ -168,7 +168,7 @@ func runAffected(startDir, base string, stdout, logw io.Writer) error {
 	if os.Getenv("LORE_DB_HOST") != "" {
 		return fmt.Errorf("refusing to run: test commands execute only in a trusted sandbox (CI/local), not the shared server")
 	}
-	files, all, err := selectAffected(context.Background(), startDir, base, logw)
+	files, all, err := selectAffected(context.Background(), startDir, base, false, logw)
 	if err != nil {
 		return err
 	}
@@ -208,7 +208,7 @@ func readChangeSet(root, base string) (changeSet, error) {
 
 // selectAffected answers the affected test files, or all when the change reaches
 // every test (a run-all path, an unreadable list, a related command that says so).
-func selectAffected(ctx context.Context, startDir, base string, logw io.Writer) (files []string, all bool, err error) {
+func selectAffected(ctx context.Context, startDir, base string, skipRunWholeEntries bool, logw io.Writer) (files []string, all bool, err error) {
 	root, err := gitOutput(startDir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, false, fmt.Errorf("not inside a git repo: %w", err)
@@ -225,7 +225,7 @@ func selectAffected(ctx context.Context, startDir, base string, logw io.Writer) 
 	listed := map[string]bool{}
 	selected := map[string]bool{}
 	for _, m := range manifests {
-		entryListed, entrySelected, all := entrySelection(ctx, m, changes, logw)
+		entryListed, entrySelected, all := entrySelection(ctx, m, changes, skipRunWholeEntries, logw)
 		if all {
 			return nil, true, nil
 		}
@@ -246,9 +246,12 @@ func selectAffected(ctx context.Context, startDir, base string, logw io.Writer) 
 // entrySelection answers the tests one manifest entry lists and the ones the
 // change affects by its folder rule and related command; all when the entry
 // cannot narrow.
-func entrySelection(ctx context.Context, m Manifest, changes changeSet, logw io.Writer) (listed, selected []string, all bool) {
-	if (m.runsWhole() && m.ListFiles == "") || runAllHit(changes.changed, m.RunAllWhen) {
+func entrySelection(ctx context.Context, m Manifest, changes changeSet, skipRunWholeEntries bool, logw io.Writer) (listed, selected []string, all bool) {
+	if runAllHit(changes.changed, m.RunAllWhen) {
 		return nil, nil, true
+	}
+	if m.runsWhole() && m.ListFiles == "" {
+		return nil, nil, !skipRunWholeEntries
 	}
 	listed, err := listTestFiles(ctx, m, changes.root)
 	if err != nil {

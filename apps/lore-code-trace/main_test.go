@@ -61,6 +61,7 @@ func TestRunReportsTheSiblingsOfARunWholeEntry(t *testing.T) {
   run: "printf '%s' '{\"passed\":true,\"covered\":[]}' # {selector}"
   coverage_format: json
 - run: "npm run consumer"
+  list_files: "echo '[]'"
 `)
 
 	report := printedReport(t, dir)
@@ -113,32 +114,32 @@ func TestBuildCombinedReportMarshalsNoTestsAsEmptyArrays(t *testing.T) {
 }
 
 // The skipped entry has no say in whether the report is narrowed to what a change
-// affects: an entry its related command narrowed stays narrowed beside it, while
-// a listable entry with no related command still widens the report.
+// affects: a listable entry narrowed to the changed file stays narrowed beside it.
 func TestBuildCombinedReportLeavesNarrowingToTheEntriesItReports(t *testing.T) {
-	narrowed := echoEntry()
-	narrowed.Related = `printf '%s' '["a.go"]'`
-
-	tests := []struct {
-		name    string
-		sibling Manifest
-		want    bool
-	}{
-		{name: "beside a run-whole entry", sibling: Manifest{Run: "npm run consumer", Cwd: "."}, want: true},
-		{name: "beside a listable entry with no related command", sibling: echoEntry(), want: false},
+	t.Setenv("LORE_API_URL", "")
+	dir := affectedRunRepoWith(t, `- list: |
+    echo '[{"id":"a","name":"a","file":"lib/a.test.ts"},{"id":"c","name":"c","file":"other/c.test.ts"}]'
+  run: |
+    echo '{"passed":true,"covered":[]}' # {selector}
+  coverage_format: json
+- run: "npm run consumer"
+`, "lib/x.ts")
+	manifests, err := readManifests(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mainCommit, err := exec.Command("git", "-C", dir, "rev-parse", "main").Output()
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			manifests := []Manifest{narrowed, test.sibling}
-			_, got, err := buildCombinedReport(context.Background(), manifests, t.TempDir(), "abc1234", reportMeta{Commit: "c1", Branch: "main"}, io.Discard)
-			if err != nil {
-				t.Fatalf("buildCombinedReport: %v", err)
-			}
-			if got != test.want {
-				t.Errorf("every entry narrowed = %v, want %v", got, test.want)
-			}
-		})
+	_, narrowed, err := buildCombinedReport(context.Background(), manifests, dir, strings.TrimSpace(string(mainCommit)), reportMeta{Commit: "c1", Branch: "main"}, io.Discard)
+	if err != nil {
+		t.Fatalf("buildCombinedReport: %v", err)
+	}
+
+	if !narrowed {
+		t.Error("every entry narrowed = false, want true")
 	}
 }
 
