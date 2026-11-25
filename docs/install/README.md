@@ -39,12 +39,48 @@ The upgrade's cleanup is a command of the release you upgrade to. `lore-api` is 
 
 The release keeps the OAuth App's client id and secret (`secrets.githubOAuth`), so an older release you roll back to still signs people in through the OAuth App.
 
+### Check after the upgrade
+
+**Stored Utopia push keys are encrypted.** About two minutes after `lore-api` starts, it encrypts the push keys of its Utopia sources with the key in the Secret `lore-user-token-key` and logs `[utopia] sealed N stored push keys at rest`. If that step fails, it logs why and tries again at the next start. The wait lets the pod a rolling update replaces stop first; set `LORE_UTOPIA_SEAL_DELAY_SECONDS` under `lore-platform.lore-api.env` to change it (default 120).
+
+Do not change the key in `lore-user-token-key` while push keys are encrypted with it: `lore-api` can no longer open them, and pushes to Utopia fail. To change the key, first set `LORE_UTOPIA_PUSH_KEYS_PLAIN: "1"` under `lore-platform.lore-api.env`, wait for the log line `[utopia] opened N stored push keys back to plain text`, change the key, then remove the setting. If you set the key as `secrets.userTokenEncryptionKey` in your values, change it there: that value wins over the Secret on every `helm upgrade`. The same key encrypts the stored GitHub tokens, which that setting does not open, so everyone signs in again after the change.
+
+**Each repository gets a CI key of its own.** Onboarding now writes a key bound to the repository into its `LORE_INGEST_TOKEN` secret, instead of the deployment's shared token. Repositories onboarded before keep the shared token, which still works. To give them their own key, run the `ingest-secret-repair` sweep once. Before you do:
+
+- The stations ask `lore-api` for each key, so they need `LORE_API_URL` (`lore-api`'s in-cluster address) under `lore-platform.lore-stations.env` and a station token that `lore-api` accepts. The install chart gives `lore-api` no station token and the stations no `LORE_API_URL` yet. Until it does, onboarding on such an install cannot mint keys, so wait with the sweep.
+- The sweep also writes `lore-platform.lore-stations.ingestUrl` into each repository's `LORE_INGEST_URL` variable, so check that value first.
+- A CI key may call only `POST /api/ingest`, `POST /api/repos/{owner}/{repo}/ingest`, `GET /api/repos/{owner}/{repo}/ingest-state`, `POST /api/repos/{owner}/{repo}/impact`, `GET /api/repos/{owner}/{repo}/impact/base` and `POST /api/spec-links/parse`. A workflow of your own that calls another route with `LORE_INGEST_TOKEN`, such as `/api/onboard`, gets `403` afterwards; give it a token of its own first.
+
+For each repository the sweep revokes the repository's earlier key and writes a new one. It answers `200` with `ingest secret repair: N repaired, M failed`, only once it has gone through every repository, and its log names each repository that failed. The command below waits for that answer however long it takes. Go on only with `0 failed`: a repository that already had a key of its own keeps the revoked one until the cause is fixed and the sweep runs again. The workflow files stay as they are.
+
+```bash
+kubectl exec -n lore-stations deploy/lore-stations -- node -e \
+  'const q = require("node:http").request("http://localhost:8080/api/stations/ingest-secret-repair", {method: "POST", headers: {authorization: "Bearer " + process.env.LORE_STATION_TOKEN}}, (r) => { let b = ""; r.on("data", (c) => (b += c)); r.on("end", () => console.log(r.statusCode, b)); }); q.end();'
+```
+
+**Ingest needs an onboarded repository.** `lore-api` answers ingest for a repository it has not onboarded with `404` and the code `repo_not_onboarded`, and `lore-code-trace` stops with a message that names the repository. Onboard such a repository before its CI ingests again.
+
+**The floor's git credentials are refused through a proxy.** `lore-api` answers `404` to a git-credential request that carries `X-Forwarded-For`, `X-Real-IP` or `Forwarded`, the headers an ingress controller or load balancer adds. Keep `floor.api.gitCredentialUrl` at `lore-api`'s in-cluster address, as in `values.yaml`; if you pointed it at a public host, agent runs can no longer clone. The check reads headers, not where a request comes from, so do not publish the route through a proxy that leaves them out.
+
+**New Utopia bases are restricted.** Lore creates the bases it mirrors repositories into as `restricted`: only their members and Utopia's system admins can read them. Bases an earlier release created stay as they are. When `lore-api` has its Utopia token and workspace set, it logs a `[utopia]` line at start for each base that is open or that its token cannot see; without them it checks nothing, so look at the bases in Utopia. Lore does not move existing bases yet. What each line means and what to do is in the Utopia section of the [AKS](aks.md) and [GKE](gke.md) pages.
+
 ## Roll back from the GitHub-decides-access release
 
 The rollback step is a command of the release you upgraded to, so run it before you install the older release. It scales the `lore-api` Deployment to zero and waits until no `lore-api` pod is running. Only then does it end every session, revoke every token minted since the upgrade, and delete every stored GitHub token. If a pod is still running when the wait ends, it fails and changes nothing.
+
+The older release cannot read encrypted Utopia push keys, and the rollback command stops `lore-api`, so open them first: set `LORE_UTOPIA_PUSH_KEYS_PLAIN: "1"` under `lore-platform.lore-api.env`, upgrade with it, and wait for the log line `[utopia] opened N stored push keys back to plain text`. Then:
 
 1. Run the rollback command from the upgraded release's image, with a service account that may scale the Deployment and list its pods and has the database settings `lore-api` uses. It scales the Deployment `lore-api` in the namespace `lore-api`; set `LORE_DEPLOYMENT_NAME` or `LORE_NAMESPACE` if yours are named differently: `node dist/work/auth/rollback-cleanup-cli.js`.
 2. Wait for it to finish. Do not go on while it is running or after it has failed; fix the cause (usually a pod that will not stop) and run it again.
 3. Only when it has finished, install the older release with `helm upgrade`.
 
 Everyone signs in again after a rollback, and every token minted since the upgrade stops working. Tokens minted before the upgrade keep working.
+
+That includes the CI keys onboarding or the `ingest-secret-repair` sweep wrote into repositories after the upgrade: their ingest fails until their secret holds a token the older release accepts. Run the older release's `ingest-secret-repair` sweep once, which writes the deployment's token into every onboarded repository again. Its stations take `LORE_INGEST_TOKEN`, and their image has no `curl`:
+
+```bash
+kubectl exec -n lore-stations deploy/lore-stations -- node -e \
+  'const q = require("node:http").request("http://localhost:8080/api/stations/ingest-secret-repair", {method: "POST", headers: {authorization: "Bearer " + process.env.LORE_INGEST_TOKEN}}, (r) => { let b = ""; r.on("data", (c) => (b += c)); r.on("end", () => console.log(r.statusCode, b)); }); q.end();'
+```
+
+The rollback is done only when it answers `200` with `0 failed`; for a repository it names, fix the cause and run it again.
