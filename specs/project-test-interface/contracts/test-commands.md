@@ -55,6 +55,11 @@ entry that runs the whole suite).
 null                                               // run everything
 ```
 
+`lore-code-trace --affected --base <ref>` runs those files through the manifest's
+own `run` (or `run_many`) and posts nothing. No affected file runs nothing and
+succeeds; `null` runs every test; a failing selected test fails the command, so a
+draft pull request's job can gate on it.
+
 `run` is the only required field. A suite that runs whole and cannot honestly
 enumerate or select individual tests (e.g. a packed-tarball browser pipeline)
 declares just `run` — no `list`, no `{selector}`, no `coverage_format`:

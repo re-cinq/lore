@@ -34,6 +34,8 @@ type invocation struct {
 	all      bool
 	full     bool
 	base     string
+
+	affectedRun bool
 }
 
 func parseArgs(args []string) (invocation, error) {
@@ -54,6 +56,8 @@ func parseArgs(args []string) (invocation, error) {
 			parsed.all = true
 		case "--full":
 			parsed.full = true
+		case "--affected":
+			parsed.affectedRun = true
 		case "--base":
 			if i+1 == len(args) {
 				return invocation{}, fmt.Errorf("--base needs the name of the branch the change targets")
@@ -101,10 +105,17 @@ func dispatch(parsed invocation, wd string) error {
 	if parsed.links {
 		return runLinks(wd, linksOptions{all: parsed.all, base: parsed.base}, os.Stdout)
 	}
-	return run(wd, parsed.post, parsed.full, os.Stdout)
+	affectedBase := ""
+	if parsed.affectedRun {
+		if parsed.base == "" {
+			return fmt.Errorf("--affected needs --base <ref>")
+		}
+		affectedBase = parsed.base
+	}
+	return run(wd, parsed.post, parsed.full, affectedBase, os.Stdout)
 }
 
-func run(startDir string, post, full bool, stdout io.Writer) error {
+func run(startDir string, post, full bool, affectedBase string, stdout io.Writer) error {
 	// Trust-boundary parity with the TS runner: never execute repo commands on the
 	// shared server (it sets LORE_DB_HOST); only CI / local sandboxes do.
 	if os.Getenv("LORE_DB_HOST") != "" {
@@ -122,6 +133,10 @@ func run(startDir string, post, full bool, stdout io.Writer) error {
 	commit, branch, repo, err := gitMeta(root)
 	if err != nil {
 		return err
+	}
+
+	if affectedBase != "" {
+		return runAffectedTests(manifests, root, affectedBase, reportMeta{Commit: commit, Branch: branch}, stdout)
 	}
 
 	token := os.Getenv("LORE_INGEST_TOKEN")
@@ -200,6 +215,12 @@ func run(startDir string, post, full bool, stdout io.Writer) error {
 // count when the run asks whether every entry was narrowed to the tests a change
 // affects: it adds nothing to the report for the delta to filter.
 func buildCombinedReport(ctx context.Context, manifests []Manifest, root, ingestedBase string, meta reportMeta, logw io.Writer) (TestReport, bool, error) {
+	return buildReportWithScope(ctx, manifests, root, meta, logw, func(m Manifest) testScope {
+		return scopeFor(ctx, m, root, ingestedBase, logw)
+	})
+}
+
+func buildReportWithScope(ctx context.Context, manifests []Manifest, root string, meta reportMeta, logw io.Writer, scopeOf func(Manifest) testScope) (TestReport, bool, error) {
 	combined := TestReport{Commit: meta.Commit, Branch: meta.Branch, Tests: []TestDescriptor{}, Results: []TaggedRunResult{}}
 	everyManifestNarrowed := true
 	for _, m := range manifests {
@@ -207,7 +228,7 @@ func buildCombinedReport(ctx context.Context, manifests []Manifest, root, ingest
 			fmt.Fprintf(logw, "[lore-code-trace] skipping run-whole entry %q — it has no list command, so it has no tests to report\n", m.Run)
 			continue
 		}
-		scope := scopeFor(ctx, m, root, ingestedBase, logw)
+		scope := scopeOf(m)
 		everyManifestNarrowed = everyManifestNarrowed && !scope.all
 		report, err := buildReport(ctx, m, root, meta, scope, runConcurrency, logw)
 		if err != nil {
@@ -224,4 +245,53 @@ func shortSHA(s string) string {
 		return s[:7]
 	}
 	return s
+}
+
+// runAffectedTests runs only the test files the change since base affects, prints
+// the report, and fails when any of them fails. It never posts.
+func runAffectedTests(manifests []Manifest, root, base string, meta reportMeta, stdout io.Writer) error {
+	ctx := context.Background()
+	files, all, err := selectAffected(ctx, root, base, os.Stderr)
+	if err != nil {
+		return err
+	}
+	if !all && len(files) == 0 {
+		fmt.Fprintln(os.Stderr, "[lore-code-trace] no affected tests")
+		return nil
+	}
+	scope := everyTest
+	if !all {
+		scope = onlyFiles(files)
+	}
+	report, _, err := buildReportWithScope(ctx, manifests, root, meta, os.Stderr, func(Manifest) testScope { return scope })
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(stdout)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(report); err != nil {
+		return err
+	}
+	return failedFilesError(report)
+}
+
+// failedFilesError fails every selected file with a test that has no passing result:
+// a failed result, or none at all (a crash, unparseable output, a timeout).
+func failedFilesError(report TestReport) error {
+	passedTests := map[string]bool{}
+	for _, result := range report.Results {
+		passedTests[result.ID] = result.Passed
+	}
+	failed := map[string]struct{}{}
+	for _, test := range report.Tests {
+		if _, seen := failed[test.File]; seen || passedTests[test.ID] {
+			continue
+		}
+		failed[test.File] = struct{}{}
+		fmt.Fprintf(os.Stderr, "[lore-code-trace] failed: %s\n", test.File)
+	}
+	if len(failed) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%d affected test file(s) failed", len(failed))
 }
