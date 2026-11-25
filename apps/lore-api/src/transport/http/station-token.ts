@@ -27,7 +27,6 @@ export const STATION_ROUTES: ReadonlySet<string> = new Set([
   "POST /api/repos/{owner}/{repo}/utopia/commits",
   "POST /api/repos/{owner}/{repo}/utopia/backfill",
   "POST /api/repos/{owner}/{repo}/ci-token",
-  "POST /api/repos/{owner}/{repo}/trace/overlay-drop",
   "GET /api/repos/{owner}/{repo}/tickets/search",
   "GET /api/repos/{owner}/{repo}/trace/{kind}",
 ]);

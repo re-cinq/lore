@@ -7,7 +7,6 @@ import * as dgraph from "dgraph-js-http";
 import { ingestTestReport } from "./ingest-test-report.js";
 import { projectSpecFile } from "./project-spec-file.js";
 import { listTestFilePaths, pruneTestFiles } from "./prune-test-files.js";
-import { dropOverlay } from "./overlay.js";
 import { dgraphReachable } from "../../lib/dgraph-test-gate.js";
 
 const DGRAPH_HTTP = process.env.DGRAPH_HTTP ?? "http://localhost:8081";
@@ -300,8 +299,6 @@ describe.skipIf(!reachable)(
         main?: Array<{ "TestChunk.test_name": string }>;
         overlay?: Array<{ uid: string; "TestChunk.test_name": string }>;
       };
-
-      await dropOverlay(dgraphClient, repo, "feat/x");
 
       expect(
         (graph.main ?? []).map((n) => n["TestChunk.test_name"]).sort(),

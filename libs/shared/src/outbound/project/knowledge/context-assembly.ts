@@ -38,7 +38,6 @@ import {
   utopiaSectionReader,
   type UtopiaMirror,
 } from "./context-assembly-utopia.js";
-import type { RepoFiles } from "./context-assembly-utopia-bodies.js";
 import type { UtopiaMemoryRead } from "./context-assembly-utopia-memory.js";
 import type { AssemblyTrace } from "./context-assembly-trace.js";
 import {
@@ -97,8 +96,6 @@ export interface AssembleOptions {
   utopiaMirror?: UtopiaMirror;
   /** Utopia's memory search for the `memories` and `episodes` sections; absent, they say there is no reader. */
   utopiaMemories?: UtopiaMemoryRead;
-  /** The repository's files, which finish Utopia's coupling items with the lines they cite (FR13.8b). */
-  utopiaFiles?: RepoFiles;
 }
 
 /** One assembly from the chosen store. "both" is Lore's then Utopia's, each labelled and each on half the budget, so the two are compared at the same cost as one. */
@@ -186,16 +183,27 @@ async function assembleFromUtopia(
     return utopiaAssemblyFor(query, options);
   }
   const run = assemblyRun(query, options);
-  const fetched = await fetchSections(run, utopiaSectionReader(arm, query));
+  const fetched = await fetchSections(
+    run,
+    withPortCoupling(utopiaSectionReader(arm, query), options, query),
+  );
   const assembled = packedAssembly(run, fetched, UTOPIA_FRESHNESS);
-  const trace = options.debug
-    ? traceInput(run, assembled, {
-        freshness: UTOPIA_FRESHNESS,
-        embedderDegraded: false,
-      })
-    : null;
 
-  return annotate(assembled.result, trace, emptyAssembledRefs);
+  return annotate(
+    assembled.result,
+    options.debug ? utopiaTrace(run, assembled) : null,
+    emptyAssembledRefs,
+  );
+}
+
+function utopiaTrace(
+  run: AssemblyRun,
+  assembled: ReturnType<typeof packedAssembly>,
+) {
+  return traceInput(run, assembled, {
+    freshness: UTOPIA_FRESHNESS,
+    embedderDegraded: false,
+  });
 }
 
 function sectionContextOf(
@@ -209,9 +217,21 @@ function sectionContextOf(
 }
 
 function utopiaArmFrom(options: AssembleOptions) {
-  const { utopiaReads, utopiaMirror, utopiaMemories, utopiaFiles } = options;
+  const { utopiaReads, utopiaMirror, utopiaMemories } = options;
 
-  return utopiaArmOf(utopiaReads, utopiaMirror, utopiaMemories, utopiaFiles);
+  return utopiaArmOf(utopiaReads, utopiaMirror, utopiaMemories);
+}
+
+/** The coupling section has one implementation whatever the store: the trace port's graph context, which `LORE_TRACE_BACKEND` points at Dgraph or the Utopia mirror. */
+function withPortCoupling(
+  reader: SectionReader,
+  options: AssembleOptions,
+  query: string,
+): SectionReader {
+  return (section) =>
+    section.source === "coupling"
+      ? fetchCouplingSource(options.graph ?? null, options.repo, query)
+      : reader(section);
 }
 
 interface SectionFetchContext {

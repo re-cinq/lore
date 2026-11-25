@@ -14,7 +14,7 @@ import (
 )
 
 type coveringRequest struct {
-	Branch  string `json:"branch"`
+	Branch  *string `json:"branch"`
 	Changes []struct {
 		Path   string   `json:"path"`
 		Ranges [][2]int `json:"ranges"`
@@ -168,7 +168,7 @@ func TestFetchCoveringTestsPostsTheChangesAndReturnsTheTests(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Errorf("decode: %v", err)
 		}
-		if body.Branch != "feat/x" || len(body.Changes) != 1 || body.Changes[0].Path != "a.ts" ||
+		if body.Branch != nil || len(body.Changes) != 1 || body.Changes[0].Path != "a.ts" ||
 			!reflect.DeepEqual(body.Changes[0].Ranges, [][2]int{{1, 3}}) {
 			t.Errorf("body = %+v", body)
 		}
@@ -176,7 +176,7 @@ func TestFetchCoveringTestsPostsTheChangesAndReturnsTheTests(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	got, err := fetchCoveringTests(context.Background(), srv.URL, "tok", "o/r", "feat/x",
+	got, err := fetchCoveringTests(context.Background(), srv.URL, "tok", "o/r",
 		[]fileChange{{Path: "a.ts", Ranges: [][2]int{{1, 3}}}}, srv.Client())
 
 	if err != nil {
@@ -207,7 +207,7 @@ func TestFetchCoveringTestsSplitsMoreThan500ChangesIntoChunks(t *testing.T) {
 		changes[i] = fileChange{Path: fmt.Sprintf("f%d.ts", i), Ranges: [][2]int{{1, 1}}}
 	}
 
-	got, err := fetchCoveringTests(context.Background(), srv.URL, "tok", "o/r", "feat/x", changes, srv.Client())
+	got, err := fetchCoveringTests(context.Background(), srv.URL, "tok", "o/r", changes, srv.Client())
 
 	if err != nil {
 		t.Fatalf("err = %v", err)
@@ -226,7 +226,7 @@ func TestFetchCoveringTestsReturnsAnErrorOnAServerError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := fetchCoveringTests(context.Background(), srv.URL, "tok", "o/r", "feat/x",
+	_, err := fetchCoveringTests(context.Background(), srv.URL, "tok", "o/r",
 		[]fileChange{{Path: "a.ts", Ranges: [][2]int{{1, 3}}}}, srv.Client())
 
 	if err == nil {

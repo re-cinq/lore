@@ -1,35 +1,68 @@
-// The document and listing reads of the trace port answered from Utopia: a document's `doc:<path>` item from the repo's docs source, derived into the spec page's shapes, and the lists of mirrored documents from Lore's own record of what it pushed.
+// The trace port answered from Utopia: a document's `doc:<path>` item from the repo's docs source, derived into the spec page's shapes; the lists of mirrored documents from Lore's own record of what it pushed; and the reads that start from code from the mirror's graph and the `code:` and `test:` items (trace-utopia-code.ts, trace-utopia-callers.ts).
 
 import {
   assembleTraceDocument,
-  basename,
   type TraceDocument,
 } from "../../../domain/spec-trace/assemble-trace-document.js";
-import { summarizeMarkdown } from "../../../domain/spec-trace/summarize-markdown.js";
-import { docStatusPill, type DocKind } from "../../../domain/spec-status.js";
-import type { ReportedRun } from "../../../domain/utopia/docs/mirrored-links.js";
+import {
+  hashedCodeLinkPaths,
+  type LinkedDefinitions,
+  type ReportedRun,
+} from "../../../domain/utopia/docs/mirrored-links.js";
 import {
   fileOfDocText,
   mirroredTraceDocument,
 } from "../../../domain/utopia/docs/mirrored-trace-document.js";
-import type { UtopiaReads } from "../../utopia/utopia-reads.js";
-import type { ListedDoc, MirroredDocRecords } from "./mirrored-docs-pg.js";
-import { mirroredSpecGraph, mirroredSpecRing } from "./trace-utopia-shapes.js";
+import type {
+  LinkedStatement,
+  LineSpan,
+} from "../../spec-trace/statements-at.js";
+import type { MirroredDocRecords } from "./mirrored-docs-pg.js";
+import {
+  adrSummaryOf,
+  entriesOf,
+  pathsOf,
+  specSummaryOf,
+} from "./trace-utopia-listing.js";
+import {
+  mirroredGraphContext,
+  mirroredSpecGraph,
+  mirroredSpecRing,
+} from "./trace-utopia-shapes.js";
+import {
+  utopiaStatementsAt,
+  utopiaTestsCovering,
+  type CodeReads,
+} from "./trace-utopia-code.js";
+import { utopiaCallers } from "./trace-utopia-callers.js";
+import { UtopiaCodeGraph } from "./utopia-code-graph.js";
+import {
+  scopeOf,
+  type DocumentReads,
+  type GraphReads,
+  type Scope,
+} from "./utopia-scope.js";
 import type {
   AdrSummary,
+  CallDirection,
+  CodeCaller,
+  CoverageTarget,
+  CoveringTest,
   GlobalDocEntry,
+  GraphContextBlock,
   SpecGraph,
   SpecRing,
   SpecSummary,
-  TraceDocumentReads,
+  TracePort,
 } from "./trace-port.js";
 
-/** What one repo's document reads share: where its docs live, the ADRs it holds and its newest test report. */
+/** What one repo's document reads share: where its docs live, the ADRs it holds, its newest test report, and, for a read that shows a code link's line, the mirror's code. */
 interface RepoContext {
   repo: string;
   adrPaths: string[];
   run: ReportedRun | undefined;
   fetchText(path: string): Promise<string | null>;
+  code: UtopiaCodeGraph | null;
 }
 
 /** The document a path names, with its file when Utopia holds it. */
@@ -40,10 +73,11 @@ interface MirroredFile {
 
 const DOC_KIND = /^File: [^\n]*\nRepository: [^\n]*\nKind: ([a-z]+)\n/;
 
-export class UtopiaTrace implements TraceDocumentReads {
+export class UtopiaTrace implements TracePort {
   constructor(
     private readonly records: MirroredDocRecords,
-    private readonly reads: Pick<UtopiaReads, "documentByExternalId">,
+    private readonly reads: DocumentReads,
+    private readonly graphReads: GraphReads,
   ) {}
 
   async listSpecs(repo: string): Promise<string[]> {
@@ -55,7 +89,7 @@ export class UtopiaTrace implements TraceDocumentReads {
   }
 
   async specSummaries(repo: string): Promise<SpecSummary[]> {
-    const context = await this.contextOf(repo);
+    const context = await this.contextOf(repo, this.scope());
     const paths = await this.listSpecs(repo);
 
     return Promise.all(
@@ -67,7 +101,7 @@ export class UtopiaTrace implements TraceDocumentReads {
 
   async adrSummaries(repo: string): Promise<AdrSummary[]> {
     const [reader, paths] = await Promise.all([
-      this.textReader(repo),
+      this.textReader(repo, this.scope()),
       this.listAdrs(repo),
     ]);
 
@@ -79,15 +113,25 @@ export class UtopiaTrace implements TraceDocumentReads {
   }
 
   async document(repo: string, filePath: string): Promise<TraceDocument> {
-    return (await mirroredFile(await this.contextOf(repo), filePath)).document;
+    const scope = this.scope();
+    const code = await this.codeGraphOf(repo, scope);
+
+    return (
+      await mirroredFile(await this.contextOf(repo, scope, code), filePath)
+    ).document;
   }
 
   async source(repo: string, filePath: string): Promise<string | null> {
-    return sourceOf(await this.textReader(repo), filePath);
+    return sourceOf(await this.textReader(repo, this.scope()), filePath);
   }
 
   async graph(repo: string, filePath?: string): Promise<SpecGraph> {
-    const context = await this.contextOf(repo);
+    const scope = this.scope();
+    const context = await this.contextOf(
+      repo,
+      scope,
+      await this.codeGraphOf(repo, scope),
+    );
     const paths = filePath ? [filePath] : await this.listSpecs(repo);
     const files = await Promise.all(
       paths.map((path) => mirroredFile(context, path)),
@@ -99,8 +143,11 @@ export class UtopiaTrace implements TraceDocumentReads {
     );
   }
 
+  /** A ring shows no line, so it reads no `code:` item: derived as the spec summaries are. */
   async ring(repo: string, filePath: string): Promise<SpecRing> {
-    return mirroredSpecRing(await this.document(repo, filePath));
+    const context = await this.contextOf(repo, this.scope());
+
+    return mirroredSpecRing((await mirroredFile(context, filePath)).document);
   }
 
   async allSpecs(): Promise<GlobalDocEntry[]> {
@@ -111,19 +158,96 @@ export class UtopiaTrace implements TraceDocumentReads {
     return entriesOf(await this.records.listed("adr"), "adr");
   }
 
-  private async contextOf(repo: string): Promise<RepoContext> {
+  async statementsAt(repo: string, span: LineSpan): Promise<LinkedStatement[]> {
+    const reads = await this.codeReadsOf(repo, this.scope());
+
+    return reads ? utopiaStatementsAt(reads, span) : [];
+  }
+
+  async testsCovering(
+    repo: string,
+    target: CoverageTarget,
+  ): Promise<CoveringTest[]> {
+    const reads = await this.codeReadsOf(repo, this.scope());
+
+    return reads ? utopiaTestsCovering(reads, target) : [];
+  }
+
+  async callers(
+    repo: string,
+    symbol: string,
+    direction: CallDirection,
+  ): Promise<CodeCaller[]> {
+    const code = await this.codeGraphOf(repo, this.scope());
+
+    return code ? utopiaCallers(code, symbol, direction) : [];
+  }
+
+  /** The repo's statements linked to a test, code or an ADR, read from its derived spec documents and ranked as the graph's coupling block ranks them. */
+  async graphContext(
+    repo: string,
+    opts?: { limit?: number },
+  ): Promise<GraphContextBlock> {
+    const context = await this.contextOf(repo, this.scope());
+    const paths = await this.listSpecs(repo);
+    const files = await Promise.all(
+      paths.map((path) => mirroredFile(context, path)),
+    );
+
+    return mirroredGraphContext(
+      files.map((file) => file.document),
+      opts,
+    );
+  }
+
+  /** A fresh gate for one call of the port. */
+  private scope(): Scope {
+    return scopeOf({ reads: this.reads, graph: this.graphReads });
+  }
+
+  private async contextOf(
+    repo: string,
+    scope: Scope,
+    code: UtopiaCodeGraph | null = null,
+  ): Promise<RepoContext> {
     const [reader, adrs, run] = await Promise.all([
-      this.textReader(repo),
+      this.textReader(repo, scope),
       this.records.listed("adr", repo),
       this.records.latestRun(repo),
     ]);
 
-    return { ...reader, repo, adrPaths: pathsOf(adrs), run };
+    return { ...reader, repo, adrPaths: pathsOf(adrs), run, code };
+  }
+
+  /** The repo's code as the mirror holds it, or null before its test-coverage source exists. */
+  private async codeGraphOf(
+    repo: string,
+    scope: Scope,
+  ): Promise<UtopiaCodeGraph | null> {
+    const source = await this.records.coverageSource(repo);
+    const using = { records: this.records, ...scope };
+
+    return source ? new UtopiaCodeGraph(repo, source, using) : null;
+  }
+
+  private async codeReadsOf(
+    repo: string,
+    scope: Scope,
+  ): Promise<CodeReads | null> {
+    const graph = await this.codeGraphOf(repo, scope);
+
+    if (!graph) {
+      return null;
+    }
+    const context = await this.contextOf(repo, scope, graph);
+
+    return { graph, statement: statementLookup(context, graph) };
   }
 
   /** Reads a `doc:<path>` item's text from the repo's docs source; every read is null when the repo has none. */
   private async textReader(
     repo: string,
+    scope: Scope,
   ): Promise<Pick<RepoContext, "fetchText">> {
     const source = await this.records.docsSource(repo);
 
@@ -131,7 +255,7 @@ export class UtopiaTrace implements TraceDocumentReads {
       fetchText: async (path) => {
         const stored =
           source &&
-          (await this.reads.documentByExternalId(
+          (await scope.reads.documentByExternalId(
             source.kbId,
             source.sourceId,
             `doc:${path}`,
@@ -163,51 +287,53 @@ async function mirroredFile(
   if (text === null || DOC_KIND.exec(text)?.[1] !== "spec") {
     return { file: null, document: assembleTraceDocument({}) };
   }
+  const file = fileOfDocText(text);
+  const definitions = await linkedDefinitions(context.code, path, file);
 
   return {
-    file: fileOfDocText(text),
-    document: mirroredTraceDocument({ ...context, path, text }),
+    file,
+    document: mirroredTraceDocument({ ...context, path, text, definitions }),
   };
 }
 
-function specSummaryOf(filePath: string, mirrored: MirroredFile): SpecSummary {
-  const { title, description, coverage } = mirrored.document;
+/** The definitions of the files the document's hashed code links cite, none without the mirror's code. */
+async function linkedDefinitions(
+  code: UtopiaCodeGraph | null,
+  path: string,
+  file: string,
+): Promise<LinkedDefinitions> {
+  if (!code) {
+    return new Map();
+  }
+  const read = await Promise.all(
+    hashedCodeLinkPaths(path, file).map(
+      async (linked) => [linked, await code.definitions(linked)] as const,
+    ),
+  );
 
-  return {
-    filePath,
-    title,
-    description,
-    coverage,
-    status: statusOf(filePath, mirrored.file, "spec"),
+  return new Map(read);
+}
+
+const STATEMENT_NAME = /^(.+)#s\d+$/;
+
+/** A statement by the name its `stmt:` item gives it, from its spec's derived document, each spec derived once. */
+function statementLookup(context: RepoContext, code: UtopiaCodeGraph) {
+  const documents = new Map<string, Promise<MirroredFile>>();
+
+  return async (name: string) => {
+    const specPath = STATEMENT_NAME.exec(code.pathOf(name) ?? "")?.[1];
+
+    if (specPath === undefined) {
+      return null;
+    }
+    const started = documents.get(specPath) ?? mirroredFile(context, specPath);
+
+    documents.set(specPath, started);
+    const { document } = await started;
+    const wanted = name.toLowerCase();
+
+    return (
+      document.statements.find((s) => s.uid.toLowerCase() === wanted) ?? null
+    );
   };
-}
-
-function adrSummaryOf(filePath: string, source: string | null): AdrSummary {
-  const { title, description } = summarizeMarkdown(source ?? "");
-
-  return {
-    filePath,
-    title: title || basename(filePath),
-    description,
-    status: statusOf(filePath, source, "adr"),
-  };
-}
-
-/** Only a spec's `spec.md` carries a status row; an ADR's status is in its frontmatter. */
-function statusOf(path: string, source: string | null, kind: DocKind) {
-  const carries = kind === "adr" || basename(path) === "spec.md";
-
-  return carries && source ? docStatusPill(source, kind) : null;
-}
-
-function entriesOf(listed: ListedDoc[], kind: DocKind): GlobalDocEntry[] {
-  return listed.map(({ repo, path, status }) => ({
-    repo,
-    filePath: path,
-    status: kind === "adr" || basename(path) === "spec.md" ? status : null,
-  }));
-}
-
-function pathsOf(listed: ListedDoc[]): string[] {
-  return listed.map((doc) => doc.path);
 }

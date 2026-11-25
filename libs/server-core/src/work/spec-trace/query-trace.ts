@@ -17,8 +17,6 @@ export interface QueryTraceArgs {
   tests_covering?: string;
   /** "10-20,30-40": narrows `tests_covering` to spans of that file. */
   ranges?: string;
-  /** Reads that branch's overlay instead of main. */
-  branch?: string;
 }
 
 export interface QueryTraceDeps {
@@ -150,7 +148,7 @@ function formatProxyFailure(
   return `Lore API unreachable for lore-query-trace: ${result.detail}.${scopeHint}`;
 }
 
-/** Which tests exercise a source span — that branch's overlay when `branch` is given, else main. */
+/** Which tests exercise a source span on the default branch. */
 async function testsCoveringQuery(
   repo: string,
   args: QueryTraceArgs,
@@ -168,16 +166,12 @@ async function testsCoveringQuery(
   return formatCoveringTests(tests, coverageLabel(args));
 }
 
-/** The covered path plus the optional range/overlay narrowing, every value URL-encoded. */
+/** The covered path plus the optional range narrowing, every value URL-encoded. */
 function coveringParams(args: QueryTraceArgs): string {
   const params = new URLSearchParams({ path: args.tests_covering ?? "" });
 
   if (args.ranges) {
     params.set("ranges", args.ranges);
-  }
-
-  if (args.branch) {
-    params.set("branch", args.branch);
   }
 
   return params.toString();
@@ -199,12 +193,11 @@ function formatCoveringTests(tests: CoveringTest[], label: string): string {
   return [`Tests covering ${label}:`, ...tests.map(coveringLine)].join("\n");
 }
 
-/** One test file: the statement it validates when it declares one, and whether the overlay answered. */
+/** One test file and the statement it validates when it declares one. */
 function coveringLine(test: CoveringTest): string {
   const validates = test.statement
     ? `validates: "${test.statement}"`
     : "unlinked";
-  const overlay = test.origin === "overlay" ? " (overlay)" : "";
 
-  return `- ${test.testFile} — ${validates}${overlay}`;
+  return `- ${test.testFile} — ${validates}`;
 }

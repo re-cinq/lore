@@ -1,4 +1,4 @@
-// Lore's own record of what it mirrored into Utopia, read for the Utopia trace adapter: the documents of a kind with their status (`lore.utopia_pushed_items`), the repo's docs source (`lore.utopia_kind_sources`) and the default branch's newest test report (`pipeline.test_reports`).
+// Lore's own record of what it mirrored into Utopia, read for the Utopia trace adapter: the documents of a kind with their status and the item ids pushed for a `code:` or `test:` key (`lore.utopia_pushed_items`), the repo's docs and test-coverage sources (`lore.utopia_kind_sources`) and the default branch's newest test report (`pipeline.test_reports`).
 
 import type { PgPool } from "../../memory-store.js";
 import type { DocKind, DocStatusPill } from "../../../domain/spec-status.js";
@@ -14,7 +14,7 @@ export interface ListedDoc {
   status: DocStatusPill | null;
 }
 
-/** The knowledge base and the source holding a repo's `doc:<path>` items. */
+/** The knowledge base and the source holding a repo's `doc:<path>` items, or its `code:` and `test:` items. */
 export interface DocsSource {
   kbId: string;
   sourceId: string;
@@ -26,6 +26,10 @@ export interface MirroredDocRecords {
   listed(kind: DocKind, repo?: string): Promise<ListedDoc[]>;
   /** Null when the repo has no docs source yet. */
   docsSource(repo: string): Promise<DocsSource | null>;
+  /** The source the repo's `code:`, `test:` and `stmt:` items are pushed to; null when it has none yet. */
+  coverageSource(repo: string): Promise<DocsSource | null>;
+  /** The item ids last pushed under one key, such as `code:src/a.ts` or `test:src/a.test.ts`; none when nothing was. */
+  itemIds(repo: string, key: string): Promise<string[]>;
   /** The default branch's newest report, completed with the files earlier reports of the branch ran; undefined when CI sent none. */
   latestRun(repo: string): Promise<ReportedRun | undefined>;
 }
@@ -34,8 +38,11 @@ const LISTED_SQL = `SELECT repo, path, status FROM lore.utopia_pushed_items
   WHERE kind = $1 AND ($2::text IS NULL OR lower(repo) = lower($2))
   ORDER BY repo, path`;
 
-const DOCS_SOURCE_SQL = `SELECT kb_id AS "kbId", source_id AS "sourceId"
-  FROM lore.utopia_kind_sources WHERE lower(repo) = lower($1) AND kind = 'docs'`;
+const SOURCE_SQL = `SELECT kb_id AS "kbId", source_id AS "sourceId"
+  FROM lore.utopia_kind_sources WHERE lower(repo) = lower($1) AND kind = $2`;
+
+const ITEM_IDS_SQL = `SELECT external_ids AS ids FROM lore.utopia_pushed_items
+  WHERE lower(repo) = lower($1) AND path = $2`;
 
 /** A deleted test file's `test:<path>` row is cleared to no ids (`tombstoneTestFiles`); a file that has tests always holds some. */
 const DELETED_TESTS_SQL = `SELECT substr(path, 6) AS file FROM lore.utopia_pushed_items
@@ -63,8 +70,28 @@ export class PgMirroredDocRecords implements MirroredDocRecords {
     }));
   }
 
-  async docsSource(repo: string): Promise<DocsSource | null> {
-    const { rows } = await this.pool.query<DocsSource>(DOCS_SOURCE_SQL, [repo]);
+  docsSource(repo: string): Promise<DocsSource | null> {
+    return this.source(repo, "docs");
+  }
+
+  coverageSource(repo: string): Promise<DocsSource | null> {
+    return this.source(repo, "test-coverage");
+  }
+
+  async itemIds(repo: string, key: string): Promise<string[]> {
+    const { rows } = await this.pool.query<{ ids: string[] }>(ITEM_IDS_SQL, [
+      repo,
+      key,
+    ]);
+
+    return rows.at(0)?.ids ?? [];
+  }
+
+  private async source(repo: string, kind: string): Promise<DocsSource | null> {
+    const { rows } = await this.pool.query<DocsSource>(SOURCE_SQL, [
+      repo,
+      kind,
+    ]);
 
     return rows.at(0) ?? null;
   }

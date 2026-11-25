@@ -18,30 +18,24 @@ const hit = (externalId: string): SearchHit => ({
   vectorRank: null,
 });
 
-const coupling = COVERAGE_SECTIONS.coupling;
+const code = COVERAGE_SECTIONS.code;
 
 describe("coverageItems", () => {
-  it("names source_path src/a.test.ts for test:src/a.test.ts#1e7912b3.2", async () => {
-    const couplings = await coverageItems(
-      [hit("test:src/a.test.ts#1e7912b3.2")],
+  it("names source_path src/a.ts for code:src/a.ts.2 and keeps no stmt: or test: hit", async () => {
+    const codeItems = await coverageItems(
+      [
+        hit("code:src/a.ts.2"),
+        hit("stmt:specs/a/spec.md#0003"),
+        hit("test:src/a.test.ts#1e7912b3"),
+      ],
       "src-cov",
-      coupling!,
+      code!,
     );
 
-    expect(couplings.map((coupling) => coupling.source_path)).toEqual([
-      "src/a.test.ts",
-    ]);
+    expect(codeItems.map((source) => source.source_path)).toEqual(["src/a.ts"]);
   });
 
-  it("keeps the statement anchor specs/a/spec.md#0003 for stmt:specs/a/spec.md#0003.2", async () => {
-    const couplings = await coverageItems(
-      [hit("stmt:specs/a/spec.md#0003.2")],
-      "src-cov",
-      coupling!,
-    );
-
-    expect(couplings.map((coupling) => coupling.source_path)).toEqual([
-      "specs/a/spec.md#0003",
-    ]);
+  it("offers no coupling section, which reads the trace port under every store", () => {
+    expect(COVERAGE_SECTIONS.coupling).toBeUndefined();
   });
 });

@@ -78,7 +78,6 @@ import { chunksPruneRoute } from "./routes/repos/chunks-prune.js";
 import { stationDataRoutes } from "./routes/repos/station-data.js";
 import { traceAdrsRoute } from "./routes/trace/trace-adrs.js";
 import { traceSpecsRoute } from "./routes/trace/trace-specs.js";
-import { traceOverlayDropRoute } from "./routes/trace/trace-overlay-drop.js";
 import { plansRoutes } from "./routes/plans/plans.js";
 import { planRunStreamTokenRoute } from "./routes/plans/plan-run-stream-token.js";
 import { planLifecycleRoutes } from "./routes/plans/plan-lifecycle.js";
@@ -305,7 +304,6 @@ function traceRoutes(getPool: PoolGetter): ServerRoute[] {
     ...stationDataRoutes(),
     traceAdrsRoute(),
     traceSpecsRoute(),
-    traceOverlayDropRoute(),
   ];
 }
 

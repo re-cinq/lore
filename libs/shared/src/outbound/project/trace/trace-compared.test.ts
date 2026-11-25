@@ -6,11 +6,7 @@ import {
   keyedBy,
 } from "./trace-comparable.js";
 import type { TraceStatement } from "../../../domain/spec-trace/assemble-trace-document.js";
-import type {
-  SpecGraph,
-  TraceDocument,
-  TraceDocumentReads,
-} from "./trace-port.js";
+import type { SpecGraph, TraceDocument, TracePort } from "./trace-port.js";
 
 const statementOf = (
   ordinal: number,
@@ -46,13 +42,9 @@ const THREE = [
   statementOf(2, "FR3 — Resets.", "untested"),
 ];
 
-const portOf = (reads: Partial<TraceDocumentReads>) =>
-  reads as TraceDocumentReads;
+const portOf = (reads: Partial<TracePort>) => reads as TracePort;
 
-const comparing = (
-  lore: Partial<TraceDocumentReads>,
-  utopia: Partial<TraceDocumentReads>,
-) => {
+const comparing = (lore: Partial<TracePort>, utopia: Partial<TracePort>) => {
   const reported: TraceDifference[] = [];
 
   return {
@@ -264,6 +256,135 @@ describe("comparableGraph", () => {
     };
 
     expect(comparableGraph(covered)).toEqual(comparableGraph(linked));
+  });
+});
+
+describe("ComparedTrace on the reads that start from code", () => {
+  const SPAN = { file: "src/count.ts", startLine: 10, endLine: 14 };
+
+  it("answers Dgraph's statements at src/count.ts:10-14 and reports the one Utopia reaches by another way", async () => {
+    const { trace, reported } = comparing(
+      {
+        statementsAt: async () => [
+          { text: "FR1 — Counts.", via: "implemented" },
+          { text: "FR2 — Stops.", via: "covered" },
+        ],
+      },
+      {
+        statementsAt: async () => [
+          { text: "FR1 —  Counts.", via: "implemented" },
+          { text: "FR2 — Stops.", via: "validated" },
+        ],
+      },
+    );
+
+    expect(await trace.statementsAt("o/r", SPAN)).toHaveLength(2);
+    await trace.comparisons();
+    expect(reported).toEqual([
+      {
+        read: "statementsAt",
+        scope: "o/r src/count.ts:10-14",
+        difference: '$.FR2 — Stops..via: lore "covered", utopia "validated"',
+      },
+    ]);
+  });
+
+  it("reports nothing when Dgraph's covering record 3-9,12-20 and Utopia's ranges 3-5,6-9,12-20 name the same lines of src/count.ts", async () => {
+    const { trace, reported } = comparing(
+      {
+        testsCovering: async () => [
+          {
+            testFile: "src/count.test.ts",
+            statement: "FR1 — Counts.",
+            ranges: [
+              [12, 20],
+              [3, 9],
+            ],
+          },
+        ],
+      },
+      {
+        testsCovering: async () => [
+          {
+            testFile: "src/count.test.ts",
+            statement: "FR1 — Counts.",
+            ranges: [
+              [3, 5],
+              [6, 9],
+              [12, 20],
+            ],
+          },
+        ],
+      },
+    );
+
+    await trace.testsCovering("o/r", { file: "src/count.ts" });
+    await trace.comparisons();
+    expect(reported).toEqual([]);
+  });
+
+  it("reports the caller of count only Utopia names and the start line both name differently", async () => {
+    const { trace, reported } = comparing(
+      {
+        callers: async () => [
+          { filePath: "src/run.ts", symbol: "run", startLine: 4 },
+        ],
+      },
+      {
+        callers: async () => [
+          { filePath: "src/run.ts", symbol: "run", startLine: 5 },
+          { filePath: "src/loop.ts", symbol: "loop", startLine: 9 },
+        ],
+      },
+    );
+
+    await trace.callers("o/r", "count", "callers");
+    await trace.comparisons();
+    expect(reported.map((r) => `${r.scope} ${r.difference}`)).toEqual([
+      "o/r count callers $.src/run.ts#run.startLine: lore 4, utopia 5",
+      'o/r count callers $.src/loop.ts#loop: lore undefined, utopia {"definition":"src/loop.ts#loop","startLine":9}',
+    ]);
+  });
+
+  it("reports nothing for two graph contexts whose statement ids differ and whose tests come in another order", async () => {
+    const statement = {
+      specPath: "specs/count/spec.md",
+      specTitle: "Counting",
+      section: "Requirements",
+      statementText: "FR1 — Counts.",
+      signal: "normal" as const,
+      adrs: [],
+    };
+    const { trace, reported } = comparing(
+      {
+        graphContext: async () => ({
+          statements: [
+            { ...statement, xid: "0x21", testSelectors: ["a", "b"] },
+          ],
+          adrRefs: [],
+          testSelectors: ["a", "b"],
+          truncated: false,
+        }),
+      },
+      {
+        graphContext: async () => ({
+          statements: [
+            {
+              ...statement,
+              xid: "o/r:specs/count/spec.md#s0001",
+              testSelectors: ["b", "a"],
+            },
+          ],
+          adrRefs: [],
+          testSelectors: ["b", "a"],
+          truncated: false,
+        }),
+      },
+    );
+
+    await trace.graphContext("o/r");
+    await trace.comparisons();
+    expect(reported).toEqual([]);
   });
 });
 

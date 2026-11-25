@@ -22,6 +22,7 @@ import {
   codeLinksOf,
   testLinksOf,
   type AnchoredTests,
+  type LinkedDefinitions,
   type ReportedRun,
 } from "./mirrored-links.js";
 
@@ -34,6 +35,8 @@ export interface MirroredDocument {
   adrPaths: readonly string[];
   /** The default branch's latest test report, when CI has sent one. */
   run?: ReportedRun;
+  /** The definitions of the source files hashed code links cite, which move a link to its line as it stands; a link into a file not given keeps its written line. */
+  definitions?: LinkedDefinitions;
 }
 
 interface Derivation {
@@ -146,7 +149,7 @@ function statementLinks(
 ): TraceStatement["links"] {
   return [
     ...testLinksOf(input.path, text, tests),
-    ...codeLinksOf(input.path, text),
+    ...codeLinksOf(input.path, text, input.definitions),
     ...adrLinksOf(text, input.adrPaths),
   ];
 }
@@ -155,7 +158,7 @@ function statementLinks(
 function criterionOf({ input }: Derivation, segment: Segment): TraceStatement {
   const links = [
     ...testLinksOf(input.path, segment.text, undefined),
-    ...codeLinksOf(input.path, segment.text),
+    ...codeLinksOf(input.path, segment.text, input.definitions),
   ];
 
   const fields = segmentFields(input, segment);

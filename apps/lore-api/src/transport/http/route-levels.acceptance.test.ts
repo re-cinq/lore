@@ -553,13 +553,6 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
       payload: { changes: [{ path: "src/a.ts", ranges: [] }] },
     }),
   },
-  "POST /api/repos/{owner}/{repo}/trace/overlay-drop": {
-    defaultLevel: "write",
-    buildRequest: (repo) => ({
-      url: `/api/repos/${repo}/trace/overlay-drop`,
-      payload: { branch: "feat" },
-    }),
-  },
   "POST /api/repos/{owner}/{repo}/explain": {
     defaultLevel: "read",
     buildRequest: (repo) => ({

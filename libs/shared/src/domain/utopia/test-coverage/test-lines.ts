@@ -105,6 +105,25 @@ export function rangesCover(
   });
 }
 
+/** The ranges values name for `path`, as the file's own 1-based lines: a value with a symbol counts from that symbol's definition in `definitions` and gives nothing when the definition is not there. */
+export function absoluteRanges(
+  values: readonly string[],
+  path: string,
+  definitions: readonly CodeSpan[] = [],
+): LineRange[] {
+  return values.map(parseRangesValue).flatMap((parsed) => {
+    const offset =
+      parsed?.path === path ? countedFrom(parsed.symbol, definitions) : null;
+
+    return offset === null
+      ? []
+      : parsed!.ranges.map(({ start, end }) => ({
+          start: offset + start,
+          end: offset + end,
+        }));
+  });
+}
+
 /** The line a value's ranges count from: 0 for a value with no symbol, the first line of the symbol's definition, or null when the definition is not among them. */
 function countedFrom(
   symbol: string | undefined,

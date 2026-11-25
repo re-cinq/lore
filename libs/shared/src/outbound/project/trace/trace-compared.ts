@@ -1,28 +1,41 @@
-// The document and listing reads under `both`: Dgraph answers at once, Utopia is asked the same in the background within a time limit, and every difference between the two answers is reported. Utopia never delays or fails a read.
+// Every trace read under `both`: Dgraph answers at once, Utopia is asked the same in the background within a time limit, and every difference between the two answers is reported. Utopia never delays or fails a read.
 
+import type {
+  LinkedStatement,
+  LineSpan,
+} from "../../spec-trace/statements-at.js";
 import {
+  comparableCallers,
+  comparableCoveringTests,
   comparableDocument,
   comparableEntries,
   comparableGraph,
+  comparableGraphContext,
   comparablePaths,
   comparableRing,
   comparableSource,
+  comparableStatementsAt,
   comparableSummaries,
   differencesBetween,
 } from "./trace-comparable.js";
 import type {
   AdrSummary,
+  CallDirection,
+  CodeCaller,
+  CoverageTarget,
+  CoveringTest,
   GlobalDocEntry,
+  GraphContextBlock,
   SpecGraph,
   SpecRing,
   SpecSummary,
   TraceDocument,
-  TraceDocumentReads,
+  TracePort,
 } from "./trace-port.js";
 
 /** One difference between the two stores' answers to one read. */
 export interface TraceDifference {
-  read: keyof TraceDocumentReads;
+  read: keyof TracePort;
   /** The repo and path the read named, `*` for a read across every repo. */
   scope: string;
   difference: string;
@@ -52,20 +65,20 @@ export interface ComparedTraceOptions {
 type UtopiaOutcome<T> = { answer: T } | { failure: string };
 
 interface Ask<T> {
-  read: keyof TraceDocumentReads;
+  read: keyof TracePort;
   scope: string;
-  answer(port: TraceDocumentReads): Promise<T>;
+  answer(port: TracePort): Promise<T>;
   comparable(answer: T): unknown;
 }
 
-export class ComparedTrace implements TraceDocumentReads {
+export class ComparedTrace implements TracePort {
   private readonly report: ReportDifference;
   private readonly timeoutMs: number;
   private readonly pending = new Set<Promise<void>>();
 
   constructor(
-    private readonly lore: TraceDocumentReads,
-    private readonly utopia: TraceDocumentReads,
+    private readonly lore: TracePort,
+    private readonly utopia: TracePort,
     options: ComparedTraceOptions = {},
   ) {
     this.report = options.report ?? warnDifference;
@@ -164,6 +177,51 @@ export class ComparedTrace implements TraceDocumentReads {
       scope: "*",
       answer: (port) => port.allAdrs(),
       comparable: comparableEntries,
+    });
+  }
+
+  statementsAt(repo: string, span: LineSpan): Promise<LinkedStatement[]> {
+    return this.compare({
+      read: "statementsAt",
+      scope: `${repo} ${span.file}:${span.startLine}-${span.endLine}`,
+      answer: (port) => port.statementsAt(repo, span),
+      comparable: comparableStatementsAt,
+    });
+  }
+
+  testsCovering(repo: string, target: CoverageTarget): Promise<CoveringTest[]> {
+    const ranges = (target.ranges ?? []).map((range) => range.join("-"));
+
+    return this.compare({
+      read: "testsCovering",
+      scope: [`${repo} ${target.file}`, ranges.join(",")].join(" ").trim(),
+      answer: (port) => port.testsCovering(repo, target),
+      comparable: comparableCoveringTests,
+    });
+  }
+
+  callers(
+    repo: string,
+    symbol: string,
+    direction: CallDirection,
+  ): Promise<CodeCaller[]> {
+    return this.compare({
+      read: "callers",
+      scope: `${repo} ${symbol} ${direction}`,
+      answer: (port) => port.callers(repo, symbol, direction),
+      comparable: comparableCallers,
+    });
+  }
+
+  graphContext(
+    repo: string,
+    opts?: { limit?: number },
+  ): Promise<GraphContextBlock> {
+    return this.compare({
+      read: "graphContext",
+      scope: repo,
+      answer: (port) => port.graphContext(repo, opts),
+      comparable: comparableGraphContext,
     });
   }
 

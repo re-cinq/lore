@@ -8,7 +8,6 @@ import {
 } from "@re-cinq/lore-shared/utopia/utopia-reads.js";
 import type { UtopiaMirror } from "@re-cinq/lore-shared/project/knowledge/context-assembly-utopia.js";
 import type { UtopiaMemoryRead } from "@re-cinq/lore-shared/project/knowledge/context-assembly-utopia-memory.js";
-import type { RepoFiles } from "@re-cinq/lore-shared/project/knowledge/context-assembly-utopia-bodies.js";
 import type { AssembleOptions } from "@re-cinq/lore-shared/project/knowledge/context-assembly.js";
 import type { MemorySearchResult } from "@re-cinq/lore-shared/project/knowledge/memory-search.js";
 import {
@@ -21,7 +20,6 @@ import {
   kindSourceIdsFor,
   type StoredSourceIds,
 } from "../../../outbound/utopia/kind-sources.js";
-import { projectFor } from "../../../outbound/project-boot.js";
 import { orgMemoryBase } from "./utopia-memory-base.js";
 
 export interface UtopiaMemoryQuery {
@@ -133,7 +131,7 @@ async function storedSources(
 /** What an assembly needs to read Utopia: the reader, the repo's mirror and the memory search its `memories` and `episodes` sections go through; the search is absent without a reader. */
 type UtopiaAssemblyOptions = Pick<
   AssembleOptions,
-  "utopiaReads" | "utopiaMirror" | "utopiaMemories" | "utopiaFiles"
+  "utopiaReads" | "utopiaMirror" | "utopiaMemories"
 >;
 
 export async function utopiaAssemblyOptions(
@@ -147,14 +145,13 @@ export async function utopiaAssemblyOptions(
   return {
     utopiaReads,
     utopiaMirror: await withKindSources(pool, repo, utopiaMirror),
-    utopiaFiles: repo ? repoFiles(repo) : undefined,
     utopiaMemories: utopiaReads
       ? repoFirstSearch(pool, utopiaReads, repo, env)
       : undefined,
   };
 }
 
-/** The mirror with the ids of the repo's `test-coverage` source, which its `code` and `coupling` sections read, and its `git-history` source, which its `history` section reads; each left out when the repo has none. */
+/** The mirror with the ids of the repo's `test-coverage` source, which its `code` section reads, and its `git-history` source, which its `history` section reads; each left out when the repo has none. */
 async function withKindSources(
   pool: Pool,
   repo: string | undefined,
@@ -173,14 +170,6 @@ async function withKindSources(
     ...(coverage ? { coverageSourceId: coverage.id } : {}),
     ...(history ? { historySourceId: history.id } : {}),
   };
-}
-
-/** The repository's files at its default branch, read through GitHub; a repository Lore cannot read answers null for every path. */
-function repoFiles(repo: string): RepoFiles {
-  return (path) =>
-    projectFor(repo)
-      .then((project) => project.repo.read(path))
-      .catch(() => null);
 }
 
 /** The memory search with the repo's own memories ahead of the org's. */

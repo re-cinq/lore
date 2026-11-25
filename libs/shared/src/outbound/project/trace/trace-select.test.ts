@@ -5,7 +5,7 @@ import {
   utopiaTraceFrom,
 } from "./trace-select.js";
 import type { PgPool } from "../../memory-store.js";
-import type { TraceDocumentReads, TracePort } from "./trace-port.js";
+import type { TracePort } from "./trace-port.js";
 
 const NO_POOL: PgPool = {
   query: async () => {
@@ -27,14 +27,19 @@ const loreAnswering = (calls: string[]): TracePort =>
     },
   }) as unknown as TracePort;
 
-const utopiaAnswering = (calls: string[]): TraceDocumentReads =>
+const utopiaAnswering = (calls: string[]): TracePort =>
   ({
     listSpecs: async () => {
       calls.push("utopia listSpecs");
 
       return ["specs/b/spec.md"];
     },
-  }) as unknown as TraceDocumentReads;
+    testsCovering: async () => {
+      calls.push("utopia testsCovering");
+
+      return [];
+    },
+  }) as unknown as TracePort;
 
 describe("traceBackendOf", () => {
   it("reads lore when LORE_TRACE_BACKEND is unset, and utopia and both as named", () => {
@@ -67,7 +72,7 @@ describe("selectTrace", () => {
     expect(built).toEqual([]);
   });
 
-  it("lists the specs from Utopia and keeps testsCovering on Dgraph under utopia", async () => {
+  it("lists the specs and reads testsCovering from Utopia under utopia, asking Dgraph nothing", async () => {
     const calls: string[] = [];
     const trace = selectTrace("utopia", loreAnswering(calls), () =>
       utopiaAnswering(calls),
@@ -75,7 +80,7 @@ describe("selectTrace", () => {
 
     expect(await trace.listSpecs("o/r")).toEqual(["specs/b/spec.md"]);
     await trace.testsCovering("o/r", { file: "src/a.ts" });
-    expect(calls).toEqual(["utopia listSpecs", "lore testsCovering"]);
+    expect(calls).toEqual(["utopia listSpecs", "utopia testsCovering"]);
   });
 
   it("lists Dgraph's specs under both and reports the spec each store lists alone", async () => {

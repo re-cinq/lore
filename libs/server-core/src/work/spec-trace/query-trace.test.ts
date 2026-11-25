@@ -297,14 +297,14 @@ describe("runQueryTrace tests_covering", () => {
     body: JSON.stringify({ tests }),
   });
 
-  it("renders one row per test file, marking the overlay row and the statement it validates", async () => {
+  it("renders one row per test file with the statement it validates", async () => {
     const out = await runQueryTrace(
       { repo: "o/r", tests_covering: "src/a.ts", ranges: "10-20" },
       {
         proxyGet: async () =>
           covering([
-            { testFile: "src/a.test.ts", statement: "does a", origin: "main" },
-            { testFile: "src/b.test.ts", origin: "overlay" },
+            { testFile: "src/a.test.ts", statement: "does a" },
+            { testFile: "src/b.test.ts" },
           ]),
         detectRepo: () => null,
       },
@@ -314,7 +314,7 @@ describe("runQueryTrace tests_covering", () => {
       [
         "Tests covering src/a.ts (lines 10-20):",
         '- src/a.test.ts — validates: "does a"',
-        "- src/b.test.ts — unlinked (overlay)",
+        "- src/b.test.ts — unlinked",
       ].join("\n"),
     );
   });
@@ -328,7 +328,7 @@ describe("runQueryTrace tests_covering", () => {
     expect(out).toBe("No tests cover src/a.ts.");
   });
 
-  it("passes branch and ranges through to the proxied url, url-encoded", async () => {
+  it("passes the path and ranges through to the proxied url, url-encoded", async () => {
     let requested = "";
 
     await runQueryTrace(
@@ -336,7 +336,6 @@ describe("runQueryTrace tests_covering", () => {
         repo: "o/r",
         tests_covering: "src/a b.ts",
         ranges: "10-20,30-40",
-        branch: "feat/x",
       },
       {
         proxyGet: async (p) => {
@@ -349,7 +348,7 @@ describe("runQueryTrace tests_covering", () => {
     );
 
     expect(requested).toBe(
-      "/api/repos/o/r/trace/tests-covering?path=src%2Fa+b.ts&ranges=10-20%2C30-40&branch=feat%2Fx",
+      "/api/repos/o/r/trace/tests-covering?path=src%2Fa+b.ts&ranges=10-20%2C30-40",
     );
   });
 

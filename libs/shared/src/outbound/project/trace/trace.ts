@@ -63,12 +63,9 @@ export class TraceView {
     return this.port.ring(this.fullName, filePath);
   }
 
-  /** Test files exercising a source span — that branch's overlay when `branch` is given, else main. */
-  testsCovering(
-    target: CoverageTarget,
-    branch?: string,
-  ): Promise<CoveringTest[]> {
-    return this.port.testsCovering(this.fullName, target, branch);
+  /** Test files whose run on the default branch exercises a source span. */
+  testsCovering(target: CoverageTarget): Promise<CoveringTest[]> {
+    return this.port.testsCovering(this.fullName, target);
   }
 
   /** The spec statements that reach a span of one file on main: validated by a test there, implemented by code there, or covered by a test that runs it. */

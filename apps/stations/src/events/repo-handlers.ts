@@ -1,4 +1,4 @@
-// The repository events that need no assembly line: an Issue labelled for Lore, a repository renamed, a pull request closed, a branch pushed, an issue or pull request changed, a release published, a repository moved to another team. They were handled by Lore's own Floor; they are answered here so it can be switched off (specs/external-floor FR16).
+// The repository events that need no assembly line: an Issue labelled for Lore, a repository renamed, a branch pushed, an issue or pull request changed, a release published, a repository moved to another team. They were handled by Lore's own Floor; they are answered here so it can be switched off (specs/external-floor FR16).
 import type { EventHandler } from "@re-cinq/lore-shared/project/events/drain-loop.js";
 import {
   dispatchLabeledIssue,
@@ -25,8 +25,6 @@ export interface RepoEventDeps {
     repo: string,
     issueNumber: number,
   ): Promise<string | null>;
-  /** Tells the graph a branch is done: every run on a pull request's head branch shares one overlay, so it goes when the pull request closes, merged or not (#1769). */
-  dropOverlay(repo: string, branch: string): Promise<void>;
   /** Reports success to a parked human-gate visit so the triage run advances (FR16). */
   reportTriageGate(visitId: string): Promise<void>;
   /** A team change moves the repository's stored context into the team's schema, where reads now look; answers what it did. */
@@ -43,7 +41,6 @@ export const REPO_EVENTS: readonly string[] = [
   "github.issues.labeled",
   "github.issue_comment",
   "github.repository.renamed",
-  "github.pull_request.closed",
   "github.push",
   "github.tracker.changed",
   "github.release.changed",
@@ -57,7 +54,6 @@ export function repoEventHandlers(
     ["github.issues.labeled", issueLabeled(deps)],
     ["github.issue_comment", issueComment(deps)],
     ["github.repository.renamed", repositoryRenamed(deps)],
-    ["github.pull_request.closed", pullRequestClosed(deps)],
     ["github.push", branchPushed(deps)],
     ["github.tracker.changed", trackerChanged(deps)],
     ["github.release.changed", releaseChanged(deps)],
@@ -148,17 +144,6 @@ function repositoryRenamed(deps: RepoEventDeps): EventHandler {
     const outcome = await deps.renameRepo(from, to);
 
     console.log(`[stations] repository ${from} renamed to ${to}: ${outcome}`);
-  };
-}
-
-// The drop is idempotent, so a redelivered close is safe.
-function pullRequestClosed(deps: RepoEventDeps): EventHandler {
-  return async (params) => {
-    const { repo, branch } = params as { repo?: string; branch?: string };
-
-    if (repo && branch) {
-      await deps.dropOverlay(repo, branch);
-    }
   };
 }
 

@@ -70,9 +70,45 @@ describe("PgMirroredDocRecords", () => {
       await records.docsSource("o/r"),
       await records.docsSource("o/none"),
     ]).toEqual([{ kbId: "kb-1", sourceId: "src-docs" }, null]);
-    expect(queries[0].sql).toMatch(
-      /lore\.utopia_kind_sources .* kind = 'docs'/s,
+    expect(queries[0]).toMatchObject({
+      sql: expect.stringMatching(/lore\.utopia_kind_sources .* kind = \$2/s),
+      params: ["o/r", "docs"],
+    });
+  });
+
+  it("reads the test-coverage source of o/r from lore.utopia_kind_sources", async () => {
+    const queries: Query[] = [];
+    const pool = poolAnswering(queries, () => [
+      { kbId: "kb-1", sourceId: "src-cov" },
+    ]);
+
+    expect({
+      source: await new PgMirroredDocRecords(pool).coverageSource("o/r"),
+      params: queries[0].params,
+    }).toEqual({
+      source: { kbId: "kb-1", sourceId: "src-cov" },
+      params: ["o/r", "test-coverage"],
+    });
+  });
+
+  it("reads the item ids pushed under code:src/a.ts of o/r, and none for a key never pushed", async () => {
+    const queries: Query[] = [];
+    const pool = poolAnswering(queries, () =>
+      queries.length === 1
+        ? [{ ids: ["code:src/a.ts", "code:src/a.ts.2"] }]
+        : [],
     );
+    const records = new PgMirroredDocRecords(pool);
+
+    expect([
+      await records.itemIds("o/r", "code:src/a.ts"),
+      await records.itemIds("o/r", "code:src/none.ts"),
+      queries[0].params,
+    ]).toEqual([
+      ["code:src/a.ts", "code:src/a.ts.2"],
+      [],
+      ["o/r", "code:src/a.ts"],
+    ]);
   });
 
   it("reads the newest report of o/r's default branch trunk with its tests and outcomes, and none for a repo CI never reported", async () => {

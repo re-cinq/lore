@@ -6,17 +6,12 @@ import type { CoveringTest } from "../../spec-trace/tests-covering.js";
 interface Call {
   repo: string;
   target: { file: string; ranges?: [number, number][] };
-  branch?: string;
 }
 
 function viewOver(calls: Call[], answer: CoveringTest[] = []) {
   const port = {
-    testsCovering: async (
-      repo: string,
-      target: Call["target"],
-      branch?: string,
-    ) => {
-      calls.push({ repo, target, branch });
+    testsCovering: async (repo: string, target: Call["target"]) => {
+      calls.push({ repo, target });
 
       return answer;
     },
@@ -26,26 +21,22 @@ function viewOver(calls: Call[], answer: CoveringTest[] = []) {
 }
 
 describe("TraceView.testsCovering", () => {
-  it("binds the view's repo and forwards target plus branch to the port", async () => {
+  it("binds the view's repo and forwards the target to the port", async () => {
     const calls: Call[] = [];
 
-    await viewOver(calls).testsCovering(
-      { file: "src/a.ts", ranges: [[1, 9]] },
-      "feat/x",
-    );
+    await viewOver(calls).testsCovering({
+      file: "src/a.ts",
+      ranges: [[1, 9]],
+    });
 
     expect(calls).toEqual([
-      {
-        repo: "o/r",
-        target: { file: "src/a.ts", ranges: [[1, 9]] },
-        branch: "feat/x",
-      },
+      { repo: "o/r", target: { file: "src/a.ts", ranges: [[1, 9]] } },
     ]);
   });
 
-  it("returns the port's covering tests unchanged when no branch narrows the read", async () => {
+  it("returns the port's covering tests unchanged", async () => {
     const answer: CoveringTest[] = [
-      { testFile: "src/a.test.ts", origin: "main", ranges: [[1, 9]] },
+      { testFile: "src/a.test.ts", ranges: [[1, 9]] },
     ];
 
     const out = await viewOver([], answer).testsCovering({ file: "src/a.ts" });

@@ -1,4 +1,4 @@
-// Which store answers the trace port's document and listing reads: `LORE_TRACE_BACKEND` is `lore` (Dgraph, the default), `utopia`, or `both`, where Dgraph answers and every difference from Utopia is logged. The coverage, statement, caller and graph-context reads stay on Dgraph whatever it says.
+// Which store answers the trace port's reads: `LORE_TRACE_BACKEND` is `lore` (Dgraph, the default), `utopia`, or `both`, where Dgraph answers and every difference from Utopia is logged.
 
 import { enforceTrue } from "../../../lib/enforce.js";
 import {
@@ -7,13 +7,13 @@ import {
 } from "../../../domain/knowledge-backend.js";
 import type { PgPool } from "../../memory-store.js";
 import { utopiaReadsFrom } from "../../utopia/utopia-reads.js";
+import { utopiaGraphReadsFrom } from "../../utopia/utopia-graph-reads.js";
 import type { UtopiaEnv } from "../../utopia/utopia-client.js";
 import { PgMirroredDocRecords } from "./mirrored-docs-pg.js";
 import { ComparedTrace, type ReportDifference } from "./trace-compared.js";
 import { NoGraphTrace, noUtopiaMessage } from "./trace-none.js";
 import { UtopiaTrace } from "./trace-utopia.js";
-import type { TraceDocumentReads, TracePort } from "./trace-port.js";
-import { SplitTrace } from "./trace-split.js";
+import type { TracePort } from "./trace-port.js";
 
 export function traceBackendOf(env: NodeJS.ProcessEnv): KnowledgeBackend {
   const named = env.LORE_TRACE_BACKEND;
@@ -32,34 +32,33 @@ export function traceBackendOf(env: NodeJS.ProcessEnv): KnowledgeBackend {
   return backend.data;
 }
 
-/** The port for a backend over Dgraph's (or the null) port; the Utopia reads are built only when the backend asks for them. */
+/** The port for a backend over Dgraph's (or the null) port; the Utopia port is built only when the backend asks for it. */
 export function selectTrace(
   backend: KnowledgeBackend,
   lore: TracePort,
-  utopia: () => TraceDocumentReads,
+  utopia: () => TracePort,
   report?: ReportDifference,
 ): TracePort {
   if (backend === "lore") {
     return lore;
   }
-  const documents =
-    backend === "utopia"
-      ? utopia()
-      : new ComparedTrace(lore, utopia(), { report });
 
-  return new SplitTrace(documents, lore);
+  return backend === "utopia"
+    ? utopia()
+    : new ComparedTrace(lore, utopia(), { report });
 }
 
-/** The Utopia reads of this deployment, or a port refusing them naming the service when it sets no Utopia URL or token. */
+/** The Utopia port of this deployment, or a port refusing its reads naming the service when it sets no Utopia URL or token. */
 export function utopiaTraceFrom(
   env: UtopiaEnv,
   pool: PgPool,
   service: string,
-): TraceDocumentReads {
+): TracePort {
   const reads = utopiaReadsFrom(env);
+  const graph = utopiaGraphReadsFrom(env);
 
-  return reads
-    ? new UtopiaTrace(new PgMirroredDocRecords(pool), reads)
+  return reads && graph
+    ? new UtopiaTrace(new PgMirroredDocRecords(pool), reads, graph)
     : new NoGraphTrace(service, noUtopiaMessage(service));
 }
 

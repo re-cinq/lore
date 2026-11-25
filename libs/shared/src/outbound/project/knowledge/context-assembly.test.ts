@@ -201,6 +201,64 @@ describe("fetchCouplingSource", () => {
   });
 });
 
+describe("fetchCouplingSource over more statements than its cap", () => {
+  const statementOf = (index: number, text: string) => ({
+    xid: `a#${index}`,
+    specPath: "specs/a/spec.md",
+    specTitle: "A",
+    statementText: text,
+    signal: "violated" as const,
+    adrs: [],
+    testSelectors: [],
+  });
+  const allStatements = [
+    ...Array.from({ length: 14 }, (_, index) =>
+      statementOf(index, `rule ${index} of the ledger`),
+    ),
+    statementOf(14, "the squash merge keeps one commit"),
+  ];
+
+  it("keeps the 15th of 15 linked statements, the only one naming squash merge, by asking for every statement before it filters", async () => {
+    const res = await fetchCouplingSource(
+      {
+        graphContext: async (_repo, opts) => {
+          const kept = allStatements.slice(0, opts?.limit ?? 12);
+
+          return {
+            statements: kept,
+            adrRefs: [],
+            testSelectors: [],
+            truncated: kept.length < allStatements.length,
+          };
+        },
+      },
+      "re-cinq/lore",
+      "squash merge",
+    );
+
+    expect(res.sources.map((source) => source.text)).toEqual([
+      "[violated] specs/a/spec.md — the squash merge keeps one commit",
+    ]);
+  });
+
+  it("caps the section at 12 of 15 statements the query names", async () => {
+    const res = await fetchCouplingSource(
+      {
+        graphContext: async () => ({
+          statements: allStatements,
+          adrRefs: [],
+          testSelectors: [],
+          truncated: false,
+        }),
+      },
+      "re-cinq/lore",
+      "",
+    );
+
+    expect(res.sources).toHaveLength(12);
+  });
+});
+
 describe("dropSeen (cross-section dedup)", () => {
   const it_ = (path: string) => ({ text: path, tokens: 1, source_path: path });
 

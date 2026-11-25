@@ -3,6 +3,7 @@ import {
   adrLinksOf,
   anchoredTestsOf,
   codeLinksOf,
+  hashedCodeLinkPaths,
   testLinksOf,
 } from "./mirrored-links.js";
 
@@ -28,6 +29,25 @@ describe("codeLinksOf", () => {
       "FR1 — Counts. ([`count.ts@1a2b3c4d`](../../src/count.ts#L12), [`count.ts@1a2b3c4d`](../../src/count.ts#L14), [`count.ts@5e6f7a8b`](../../src/count.ts#L30))";
 
     expect(codeLinksOf(PATH, text).map((link) => link.line)).toEqual([14, 30]);
+  });
+
+  it("reads count.ts@1a2b3c4d written at line 12 at line 40, where the definition carrying its hash now starts, and keeps line 30 for a hash no definition carries", () => {
+    const text =
+      "FR1 — Counts. ([`count.ts@1a2b3c4d`](../../src/count.ts#L12), [`count.ts@5e6f7a8b`](../../src/count.ts#L30))";
+    const definitions = new Map([
+      [
+        "src/count.ts",
+        [
+          { anchorHash: "1a2b3c4d", start: 40 },
+          { anchorHash: "1a2b3c4d", start: 90 },
+          { anchorHash: null, start: 12 },
+        ],
+      ],
+    ]);
+
+    expect(
+      codeLinksOf(PATH, text, definitions).map((link) => link.line),
+    ).toEqual([40, 30]);
   });
 });
 
@@ -67,5 +87,19 @@ describe("anchoredTestsOf", () => {
       2: { files: ["src/a.test.ts", "src/b.test.ts"], violated: true },
       3: { files: ["src/a.test.ts"], violated: false },
     });
+  });
+});
+
+describe("hashedCodeLinkPaths", () => {
+  it("names src/count.ts once for its two hashed links and leaves out src/plain.ts, cited with no hash", () => {
+    const file = [
+      "## Requirements",
+      "",
+      "- FR1 — Counts. ([`count.ts@1a2b3c4d`](../../src/count.ts#L12), [`plain.ts`](../../src/plain.ts#L3))",
+      "- FR2 — Stops. ([`count.ts@5e6f7a8b`](../../src/count.ts#L30))",
+      "",
+    ].join("\n");
+
+    expect(hashedCodeLinkPaths(PATH, file)).toEqual(["src/count.ts"]);
   });
 });

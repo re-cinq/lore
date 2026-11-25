@@ -41,7 +41,6 @@ function triageScene(over: Partial<TriageRepoEventDeps> = {}) {
         comment: () => Promise.resolve(),
       }),
     renameRepo: () => Promise.resolve("renamed"),
-    dropOverlay: () => Promise.resolve(),
     relocateChunks: () => Promise.resolve("moved 0 of 0"),
     mirrorCommits: () => Promise.resolve("0 commits"),
     mirrorTracker: () => Promise.resolve("0 entries"),
@@ -98,11 +97,6 @@ function scene() {
 
       return Promise.resolve("renamed");
     },
-    dropOverlay: (repo, branch) => {
-      steps.push(`drop ${repo} ${branch}`);
-
-      return Promise.resolve();
-    },
     relocateChunks: (repo) => {
       steps.push(`relocate ${repo}`);
 
@@ -136,7 +130,7 @@ function scene() {
 }
 
 describe("repoEventHandlers", () => {
-  it("answers exactly the label, rename, pull-request-closed, push, tracker-changed, release-changed and team-changed events", () => {
+  it("answers exactly the label, rename, push, tracker-changed, release-changed and team-changed events", () => {
     expect([...scene().handlers.keys()].sort()).toEqual(
       [...REPO_EVENTS].sort(),
     );
@@ -192,24 +186,11 @@ describe("repoEventHandlers", () => {
     expect(steps).toEqual(["rename acme/gadgets to acme/widgets"]);
   });
 
-  it("drops the graph overlay of branch feat/x when its pull request closes", async () => {
-    const { fire, steps } = scene();
-
-    await fire("github.pull_request.closed", {
-      repo: "acme/widgets",
-      branch: "feat/x",
-      merged: false,
-    });
-
-    expect(steps).toEqual(["drop acme/widgets feat/x"]);
-  });
-
-  it("drops nothing for a closed pull request that names no head branch", async () => {
-    const { fire, steps } = scene();
-
-    await fire("github.pull_request.closed", { repo: "acme/widgets" });
-
-    expect(steps).toEqual([]);
+  it("claims no github.pull_request.closed, since a closed pull request's branch left nothing in the graph", () => {
+    expect({
+      claimed: REPO_EVENTS.includes("github.pull_request.closed"),
+      handled: scene().handlers.has("github.pull_request.closed"),
+    }).toEqual({ claimed: false, handled: false });
   });
 
   it("relocates acme/widgets's context when its team changes", async () => {

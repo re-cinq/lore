@@ -63,8 +63,8 @@ type IngestDeltaBody = z.infer<typeof IngestDeltaBody>;
 const IngestDeltaResultSchema = z.object({
   kind: z.string(),
   commit: z.string(),
-  /** "advanced" (pointer moved), "pending-chunks" (multi-part), "unrecorded" (unmigrated), "overlay" (a branch's report, written to its overlay; main's pointer untouched). */
-  state: z.enum(["advanced", "pending-chunks", "unrecorded", "overlay"]),
+  /** "advanced" (pointer moved), "pending-chunks" (multi-part), "unrecorded" (unmigrated), "branch" (another branch's report, kept as evidence and projected nowhere; main's pointer untouched). */
+  state: z.enum(["advanced", "pending-chunks", "unrecorded", "branch"]),
   projected: z.number(),
   deleted: z.number(),
   test_chunks: z.number(),
@@ -100,7 +100,7 @@ export function ingestDeltaRoute(
   };
 }
 
-/** Guard, then project — a default-branch delta settles the stored pointer after projecting, a branch's delta writes its overlay and settles nothing. A refused delta writes nothing. A deployment with no graph store skips the projection and does the rest. */
+/** Guard, then project — a default-branch delta settles the stored pointer after projecting, another branch's delta is kept as evidence and settles nothing. A refused delta writes nothing. A deployment with no graph store skips the projection and does the rest. */
 async function serveIngestDelta(
   pool: Pool,
   deps: IngestDeltaDeps,
@@ -112,17 +112,17 @@ async function serveIngestDelta(
 
   await assertDeltaAcceptable(pool, repo, body);
 
-  const overlayBranch = await overlayBranchOfDelta(deps, repo, body);
+  const otherBranch = await otherBranchOfDelta(deps, repo, body);
 
   return h.response(
-    overlayBranch
-      ? await overlayDeltaResult(pool, deps, { repo, body, overlayBranch })
+    otherBranch
+      ? await branchDeltaResult(pool, repo, body)
       : await mainDeltaResult(pool, deps, repo, body),
   );
 }
 
-/** The branch a test-report delta describes when it is not the repo's default one — work in flight, which belongs in that branch's overlay. Doc deltas are main-only. */
-async function overlayBranchOfDelta(
+/** The branch a test-report delta describes when it is not the repo's default one — work in flight, which the graph does not keep (ADR-052, 2026-11-25). Doc deltas are main-only. */
+async function otherBranchOfDelta(
   deps: IngestDeltaDeps,
   repo: string,
   body: IngestDeltaBody,
@@ -136,31 +136,21 @@ async function overlayBranchOfDelta(
   return overlayBranchOf(reported, await deps.defaultBranch(repo));
 }
 
-type OverlayDeltaCtx = {
-  repo: string;
-  body: IngestDeltaBody;
-  overlayBranch: string;
-};
-
-/** A branch's delta: its report goes into the overlay and nothing of main's moves — not its test files, whose deleted paths are relative to main's commit, and not its stored pointer. */
-async function overlayDeltaResult(
+/** Another branch's delta: its report is kept in `pipeline.test_reports` beside the default branch's, and nothing is projected or mirrored — not its tests, not its coverage, not main's test files, whose deleted paths are relative to main's commit, and not main's stored pointer. */
+async function branchDeltaResult(
   pool: Pool,
-  deps: IngestDeltaDeps,
-  ctx: OverlayDeltaCtx,
+  repo: string,
+  body: IngestDeltaBody,
 ) {
-  await saveReportEvidence(pool, ctx.repo, ctx.body);
-  const outcome = await deps.ingestReport(ctx.repo, {
-    ...(ctx.body.report as object),
-    overlayBranch: ctx.overlayBranch,
-  });
+  await saveReportEvidence(pool, repo, body);
 
   return {
-    kind: ctx.body.kind,
-    commit: ctx.body.commit,
-    state: "overlay" as const,
+    kind: body.kind,
+    commit: body.commit,
+    state: "branch" as const,
     projected: 0,
     deleted: 0,
-    test_chunks: outcome.testChunks,
+    test_chunks: 0,
     pruned_test_files: 0,
   };
 }
@@ -231,7 +221,7 @@ async function applyDelta(
   return { projected, deleted, test_chunks: 0, pruned_test_files: 0 };
 }
 
-/** Projects a default-branch report and prunes its test files that went away, then mirrors both to Utopia. A branch's report goes to its overlay instead and is not mirrored. */
+/** Projects a default-branch report and prunes its test files that went away, then mirrors both to Utopia. */
 async function applyTestReportDelta(
   deps: IngestDeltaDeps,
   repo: string,

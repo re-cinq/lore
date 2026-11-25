@@ -11333,87 +11333,6 @@
         ]
       }
     },
-    "/api/repos/{owner}/{repo}/trace/overlay-drop": {
-      "post": {
-        "operationId": "post_api_repos_owner_repo_trace_overlay-drop",
-        "summary": "POST /api/repos/{owner}/{repo}/trace/overlay-drop",
-        "tags": ["Traceability"],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "x-rate-limit-bucket": "default",
-        "responses": {
-          "200": {
-            "description": "Whether the graph was asked to drop the branch's overlay; false when no graph is configured",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OverlayDrop"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "429": {
-            "$ref": "#/components/responses/RateLimited"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        },
-        "x-required-scope": "write",
-        "parameters": [
-          {
-            "name": "owner",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "repo",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "branch": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 255
-                  }
-                },
-                "required": ["branch"],
-                "additionalProperties": false
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/repos/{owner}/{repo}/trace/tests-covering": {
       "post": {
         "operationId": "post_api_repos_owner_repo_trace_tests-covering",
@@ -11481,10 +11400,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "branch": {
-                    "type": "string",
-                    "maxLength": 255
-                  },
                   "changes": {
                     "minItems": 1,
                     "maxItems": 500,
@@ -11616,15 +11531,6 @@
             "schema": {
               "type": "string",
               "maxLength": 200
-            }
-          },
-          {
-            "name": "branch",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 255
             }
           },
           {
@@ -19595,7 +19501,7 @@
           },
           "state": {
             "type": "string",
-            "enum": ["advanced", "pending-chunks", "unrecorded", "overlay"]
+            "enum": ["advanced", "pending-chunks", "unrecorded", "branch"]
           },
           "projected": {
             "type": "number"
@@ -22363,16 +22269,6 @@
           }
         },
         "required": ["ok"],
-        "additionalProperties": false
-      },
-      "OverlayDrop": {
-        "type": "object",
-        "properties": {
-          "dropped": {
-            "type": "boolean"
-          }
-        },
-        "required": ["dropped"],
         "additionalProperties": false
       },
       "Pack": {
@@ -28271,10 +28167,6 @@
                     "statement": {
                       "type": "string"
                     },
-                    "origin": {
-                      "type": "string",
-                      "enum": ["main", "overlay"]
-                    },
                     "ranges": {
                       "type": "array",
                       "items": {
@@ -28293,7 +28185,7 @@
                       }
                     }
                   },
-                  "required": ["testFile", "origin", "ranges"],
+                  "required": ["testFile", "ranges"],
                   "additionalProperties": false
                 }
               }

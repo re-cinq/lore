@@ -14,7 +14,13 @@ export function resolveAnchorLine(
     return link.line;
   }
 
-  return (
-    nearestLine(linesWithHash(source, link.hash), link.line ?? 1) ?? link.line
-  );
+  return resolveAnchorAmong(link, linesWithHash(source, link.hash));
+}
+
+/** The same rule over the lines known to carry the link's hash, for a reader that holds those lines and not the file. */
+export function resolveAnchorAmong(
+  link: AnchoredLink,
+  carrying: readonly number[],
+): number | null {
+  return nearestLine(carrying, link.line ?? 1) ?? link.line;
 }

@@ -19,7 +19,6 @@ import { TraceReadSchema } from "./trace-schemas.js";
 const TraceQuery = z.object({
   path: z.string().max(1024).optional(),
   ranges: z.string().max(200).optional(),
-  branch: z.string().max(255).optional(),
   symbol: z.string().max(255).optional(),
   direction: z.enum(["callers", "callees"]).optional(),
 });
@@ -56,7 +55,7 @@ const NO_PATH_KINDS: Partial<
   callers: callersResult,
 };
 
-// `ranges` narrows the covered file to spans; `branch` reads that branch's overlay instead of main.
+// `ranges` narrows the covered file to spans; coverage is the default branch's, the only one the graph keeps.
 async function testsCoveringResult(
   trace: Trace,
   filePath: string,
@@ -65,7 +64,7 @@ async function testsCoveringResult(
   const ranges = parseRanges(query.ranges ?? "");
   const target = { file: filePath, ...(ranges.length ? { ranges } : {}) };
 
-  return { tests: await trace.testsCovering(target, query.branch) };
+  return { tests: await trace.testsCovering(target) };
 }
 
 // Kinds gated behind the ?path= required-query check below.

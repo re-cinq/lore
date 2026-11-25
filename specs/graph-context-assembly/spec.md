@@ -102,6 +102,11 @@ When a graph is present, the source reads the repo's coupled statements through
 the trace port and projects them into items, the violated statement first.
 ([validated by `projects coupled statements from the graph into sources` @da159c36](libs/shared/src/outbound/project/knowledge/context-assembly.test.ts#L125), [`ranks the violated statement the graph source answers first` @16f1aa16](libs/shared/src/outbound/project/knowledge/context-assembly.test.ts#L162))
 
+*(amended 2026-11-25, re-cinq/lore#5080)* The source asks the port for every
+coupled statement of the repo, keeps those the query names, and only then caps
+the section at 12 in the block's rank: a cap applied first left out a statement
+the query names behind a dozen it does not, and emptied the section. ([validated by keeps the 15th of 15 linked statements, the only one naming squash merge, by asking for every statement before it filters @2bfae7a5](libs/shared/src/outbound/project/knowledge/context-assembly.test.ts#L221), [validated by caps the section at 12 of 15 statements the query names @d2b60fd6](libs/shared/src/outbound/project/knowledge/context-assembly.test.ts#L244))
+
 An empty `GraphContextBlock` projects to an empty item list, contributing nothing
 to the assembly.
 ([validated by `returns an empty list for an empty block` @d9f1d34d](libs/shared/src/outbound/project/knowledge/context-assembly.test.ts#L107))
@@ -111,6 +116,12 @@ the `/api/context` handler passes the (possibly-null) trace port from
 `traceFromEnv(process.env)` to `assembleContext` as `graph`, and the coupling
 source reads the block through that port's `graphContext`, so a trace port over
 another graph store serves it unchanged.
+
+*(amended 2026-11-25, re-cinq/lore#5080)* `/api/context` and the context evals
+pass `contextTrace` (`libs/shared/src/outbound/project/graphless-project.ts`),
+the port the trace routes use: under `LORE_TRACE_BACKEND` `utopia` or `both` it
+reads the Utopia mirror whether or not Dgraph is set, and under `lore` with no
+Dgraph there is no port, so the section answers disabled. ([validated by hands the assembly a coupling port that reads the Utopia mirror's specs when LORE_TRACE_BACKEND is utopia and no Dgraph is set @1a30a6a1](apps/lore-api/src/work/context/template-assembly.test.ts#L44), [validated by hands the assembly no coupling port under lore with no Dgraph, so the section answers disabled @7b89a273](apps/lore-api/src/work/context/template-assembly.test.ts#L58))
 
 ## Out of Scope
 

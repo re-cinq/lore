@@ -7,8 +7,17 @@ import type {
   TraceLinkRef,
   TraceStatement,
 } from "../../../domain/spec-trace/assemble-trace-document.js";
+import { mergeRanges } from "../../../domain/spec-trace/line-range.js";
 import type { SpecGraphNode } from "../../spec-trace/spec-graph.js";
-import type { GlobalDocEntry, SpecGraph, SpecRing } from "./trace-port.js";
+import type { LinkedStatement } from "../../spec-trace/statements-at.js";
+import type {
+  CodeCaller,
+  CoveringTest,
+  GlobalDocEntry,
+  GraphContextBlock,
+  SpecGraph,
+  SpecRing,
+} from "./trace-port.js";
 
 type Keyed<T> = Record<string, T>;
 
@@ -186,6 +195,63 @@ function comparableNode(node: SpecGraphNode): Omit<SpecGraphNode, "id"> {
   return type === "TestChunk" || type === "File"
     ? { type, label, path }
     : { type, label, path, line, endLine, detail };
+}
+
+/** The statements reaching a span by their words, each with how it reaches the span. */
+export function comparableStatementsAt(statements: LinkedStatement[]) {
+  return keyedBy(
+    statements.map(({ text, via }) => ({ words: normalizedWords(text), via })),
+    ({ words }) => words,
+  );
+}
+
+/** The covering test files by path, each with its statement's words and its ranges merged: Dgraph keeps one coverage record per test file, Utopia one range list per test, so the same lines can come in other pieces. */
+export function comparableCoveringTests(tests: CoveringTest[]) {
+  return keyedBy(
+    tests.map(({ testFile, statement, ranges }) => ({
+      testFile,
+      statement: statement === undefined ? null : normalizedWords(statement),
+      ranges: JSON.stringify(mergeRanges(ranges)),
+    })),
+    ({ testFile }) => testFile,
+  );
+}
+
+/** The definitions on the far side of a call edge by file and symbol, each with its first line. */
+export function comparableCallers(callers: CodeCaller[]) {
+  return keyedBy(
+    callers.map(({ filePath, symbol, startLine }) => ({
+      definition: `${filePath}#${symbol}`,
+      startLine,
+    })),
+    ({ definition }) => definition,
+  );
+}
+
+/** A graph-context block by its statements' spec, section and words, the ids each store mints set aside, and the ADRs and tests it cites in any order. */
+export function comparableGraphContext(block: GraphContextBlock) {
+  return {
+    truncated: block.truncated,
+    adrRefs: comparablePaths([...block.adrRefs].sort()),
+    testSelectors: comparablePaths([...block.testSelectors].sort()),
+    statements: keyedBy(
+      block.statements.map((statement) => ({
+        spec: statement.specPath,
+        section: statement.section,
+        words: normalizedWords(statement.statementText),
+        signal: statement.signal,
+        adrs: comparablePaths(adrPathsOf(statement)),
+        tests: comparablePaths([...statement.testSelectors].sort()),
+      })),
+      ({ spec, section, words }) => `${spec} | ${section} | ${words}`,
+    ),
+  };
+}
+
+function adrPathsOf(statement: GraphContextBlock["statements"][number]) {
+  const paths = statement.adrs.map((adr) => adr.path);
+
+  return paths.sort();
 }
 
 /** Every place two comparable answers differ, as `<where>: lore <value>, utopia <value>`. */

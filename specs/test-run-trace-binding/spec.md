@@ -160,7 +160,8 @@ or lore-api's incremental ingest route — compares that branch with the repo's
 default branch, and a report for any other branch is ingested into that
 branch's overlay instead of the repo's `main` graph, with its head commit
 stamped on the overlay anchor as the coordinate its line numbers are expressed
-in. The `lore-code-trace` binary needs no flag for this: the branch it already
+in. *(amended 2026-11-25, ADR-052)* Branch overlays are dropped: a report for
+any other branch is kept in `pipeline.test_reports` and projected nowhere. The `lore-code-trace` binary needs no flag for this: the branch it already
 reads from git is the whole routing key.
 
 A report for the default branch, for a detached `HEAD`, or naming no branch at

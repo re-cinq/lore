@@ -50,13 +50,13 @@ main-branch graph through the remote API.
 Wire `lore-query-trace` to proxy a read to the remote `/trace/document` route and
 project the returned `TraceDocument` into agent-readable text. The orchestrator
 resolves the repo, issues one GET via the proxy, and formats the result
-([`runQueryTrace@ebf22ef0`](../../libs/server-core/src/work/spec-trace/query-trace.ts#L20));
+([`runQueryTrace@75dd4ffc`](../../libs/server-core/src/work/spec-trace/query-trace.ts#L28));
 the projection itself is a pure function
 ([`formatTraceQuery@6825be7c`](../../libs/server-core/src/work/spec-trace/query-trace-document.ts#L9));
 the GET proxy reuses the shared retry/config machinery
 ([`proxyGetApi@a72efe6a`](../../apps/mcp-server/src/transport/tools/shared/deps.ts#L18)); the tool is
 registered read-only on the shared surface
-([`lore-query-trace` registration @cf264dab](apps/mcp-server/src/transport/tools/spec-trace/query-trace.ts#L63)).
+([`lore-query-trace` registration @cf264dab](apps/mcp-server/src/transport/tools/spec-trace/query-trace.ts#L61)).
 
 ## Acceptance Criteria
 
@@ -78,7 +78,7 @@ instead; and a selector matching nothing returns a no-match message.
 
 The tool proxies a GET to the repo's `trace/document` route and formats the
 returned document.
-([validated by `proxies a GET to the repo's trace/document route and formats the result` @61cd0971](libs/server-core/src/work/spec-trace/query-trace.test.ts#L200), [validated by reads the document of spec specs/auth/spec.md through the read cache path @aaca71c9](apps/mcp-server/src/transport/tools/spec-trace/query-trace.test.ts#L23))
+([validated by `proxies a GET to the repo's trace/document route and formats the result` @61cd0971](libs/server-core/src/work/spec-trace/query-trace.test.ts#L200), [validated by reads the document of spec specs/auth/spec.md through the read cache path @aaca71c9](apps/mcp-server/src/transport/tools/spec-trace/query-trace.test.ts#L29))
 
 The tool resolves the repo from `detectCurrentRepo` when `repo` is omitted, and
 reports clearly when none can be detected.
@@ -94,7 +94,7 @@ response rather than throwing.
 
 A `403 insufficient scope` from the remote surfaces a read-scope hint; a
 non-403 unreachable error omits it.
-([validated by `surfaces a read-scope hint when the remote returns 403 insufficient scope` @84e97645](libs/server-core/src/work/spec-trace/query-trace.test.ts#L241), [validated by `omits the scope hint for a non-403 unreachable error` @c1d47398](libs/server-core/src/work/spec-trace/query-trace.test.ts#L258), [validated by asks for the tests covering src/auth/token.ts live @6e7b3a2a](apps/mcp-server/src/transport/tools/spec-trace/query-trace.test.ts#L34))
+([validated by `surfaces a read-scope hint when the remote returns 403 insufficient scope` @84e97645](libs/server-core/src/work/spec-trace/query-trace.test.ts#L241), [validated by `omits the scope hint for a non-403 unreachable error` @c1d47398](libs/server-core/src/work/spec-trace/query-trace.test.ts#L258), [validated by asks for the tests covering src/auth/token.ts live @6e7b3a2a](apps/mcp-server/src/transport/tools/spec-trace/query-trace.test.ts#L40))
 
 ## The `tests_covering` shape
 
@@ -104,35 +104,39 @@ that when the suite goes red it can tell the test it just wrote from a
 regression it just caused.
 
 The read is served by `GET /api/repos/{owner}/{repo}/trace/tests-covering`,
-which names the covered source file in `path`, optionally narrows to `ranges`,
-and optionally names the branch whose overlay should answer.
+which names the covered source file in `path` and optionally narrows to
+`ranges`. *(amended 2026-11-25, ADR-052)* It answers from the default branch's
+coverage only: branch overlays are dropped, so the read and the tool take no
+`branch`.
 
 A request naming no covered file is refused rather than answered for the whole
 repo. ([validated by returns 400 when no path names the covered file @a778015a](apps/lore-api/src/transport/routes/trace/trace-tests-covering.test.ts#L44))
 
 The route returns the port's covering tests under a `tests` key. ([validated by returns the port's covering tests under a tests key @7ecdad81](apps/lore-api/src/transport/routes/trace/trace-tests-covering.test.ts#L52))
 
-It parses `ranges` and passes them with the branch to the port, ([validated by passes parsed ranges and the branch to the port @5a56a105](apps/lore-api/src/transport/routes/trace/trace-tests-covering.test.ts#L75))
+It parses `ranges` and passes them to the port, ([validated by passes parsed ranges to the port @606722ae](apps/lore-api/src/transport/routes/trace/trace-tests-covering.test.ts#L65))
 
-It omits ranges entirely when the query names none, so an unnarrowed question stays unnarrowed. ([validated by omits ranges from the target when the query names none @e1155b6d](apps/lore-api/src/transport/routes/trace/trace-tests-covering.test.ts#L92))
+A query that still names a `branch`, as an older client may send, is answered
+from the default branch, and the port is handed no branch. ([validated by answers the default branch's coverage and hands the port no branch when an older client names feat/x @aa67e39b](apps/lore-api/src/transport/routes/trace/trace-tests-covering.test.ts#L79))
 
-A `ranges` query past the length bound is refused. ([validated by returns 400 when the ranges query exceeds the length bound @4f0a9f17](apps/lore-api/src/transport/routes/trace/trace-tests-covering.test.ts#L100))
+It omits ranges entirely when the query names none, so an unnarrowed question stays unnarrowed. ([validated by omits ranges from the target when the query names none @e1155b6d](apps/lore-api/src/transport/routes/trace/trace-tests-covering.test.ts#L89))
 
-The repo-bound view binds its own repo and forwards the target and branch to the
-port, ([validated by binds the view's repo and forwards target plus branch to the port @5b0a700d](libs/shared/src/outbound/project/trace/trace.test.ts#L29))
+A `ranges` query past the length bound is refused. ([validated by returns 400 when the ranges query exceeds the length bound @4f0a9f17](apps/lore-api/src/transport/routes/trace/trace-tests-covering.test.ts#L97))
 
-It returns what the port answered unchanged when no branch narrows the read. ([validated by returns the port's covering tests unchanged when no branch narrows the read @0d6f8b75](libs/shared/src/outbound/project/trace/trace.test.ts#L46))
+The repo-bound view binds its own repo and forwards the target to the
+port, ([validated by binds the view's repo and forwards the target to the port @81e89658](libs/shared/src/outbound/project/trace/trace.test.ts#L24))
 
-The tool renders one row per test file, marking the row that came from the
-branch overlay and the statement each file validates. ([validated by renders one row per test file, marking the overlay row and the statement it validates @488c103e](libs/server-core/src/work/spec-trace/query-trace.test.ts#L300))
+It returns what the port answered unchanged. ([validated by returns the port's covering tests unchanged @32b8a4e5](libs/shared/src/outbound/project/trace/trace.test.ts#L37))
+
+The tool renders one row per test file and the statement each file validates. ([validated by renders one row per test file with the statement it validates @2a1981bd](libs/server-core/src/work/spec-trace/query-trace.test.ts#L300))
 
 An empty answer renders as a sentence saying so, never as empty output — an
 agent cannot tell a blank reply from a broken one. ([validated by renders a no-tests-cover sentence for an empty list @eaaadb1f](libs/server-core/src/work/spec-trace/query-trace.test.ts#L322))
 
-The branch and ranges reach the proxied URL url-encoded. ([validated by passes branch and ranges through to the proxied url, url-encoded @54dcb846](libs/server-core/src/work/spec-trace/query-trace.test.ts#L331))
+The path and ranges reach the proxied URL url-encoded. ([validated by passes the path and ranges through to the proxied url, url-encoded @164ef364](libs/server-core/src/work/spec-trace/query-trace.test.ts#L331))
 
 An unreachable API is reported as prose rather than thrown, like every other
-shape this tool serves. ([validated by reports the proxy failure rather than throwing when the api is unreachable for tests_covering @3dbbab61](libs/server-core/src/work/spec-trace/query-trace.test.ts#L356), [validated by answers the callers of runQueryTrace with the API's body @71f369da](apps/mcp-server/src/transport/tools/spec-trace/query-trace.test.ts#L47))
+shape this tool serves. ([validated by reports the proxy failure rather than throwing when the api is unreachable for tests_covering @3dbbab61](libs/server-core/src/work/spec-trace/query-trace.test.ts#L355), [validated by answers the callers of runQueryTrace with the API's body @71f369da](apps/mcp-server/src/transport/tools/spec-trace/query-trace.test.ts#L53))
 
 ## The `callers` shape
 
@@ -142,7 +146,7 @@ or which ones it calls.
 The read is served by `GET /api/repos/{owner}/{repo}/trace/callers`, which names the
 target in `symbol` and walks the reverse `CodeChunk.references` edge, or the edge
 itself when `direction=callees`, read through the Project's trace view. It answers
-one hop; `depth` is not walked yet. ([validated by `refuses depth > 1 with a 400 that says one hop is supported` @e810927a](apps/lore-api/src/transport/routes/trace/trace-callers.acceptance.test.ts#L23), [validated by forwards o/r, advance with callees, nextTransition with callers, and limit 3 to the port @ff84358c](libs/shared/src/outbound/project/trace/trace.test.ts#L77))
+one hop; `depth` is not walked yet. ([validated by `refuses depth > 1 with a 400 that says one hop is supported` @e810927a](apps/lore-api/src/transport/routes/trace/trace-callers.acceptance.test.ts#L23), [validated by forwards o/r, advance with callees, nextTransition with callers, and limit 3 to the port @ff84358c](libs/shared/src/outbound/project/trace/trace.test.ts#L68))
 
 Each caller comes back with its file, its symbol name and the line it starts on. ([validated by `A callers query returns one line per caller with file and symbol` @0ab536ef](libs/server-core/src/work/spec-trace/query-trace.acceptance.test.ts#L61), [validated by `A callers query returns 'no callers found' when empty` @7a61357e](libs/server-core/src/work/spec-trace/query-trace.acceptance.test.ts#L35), [validated by answers advance in src/runner.ts as the caller of nextTransition @15bd3ee4](apps/lore-api/src/transport/routes/trace/trace-callers.test.ts#L62))
 

@@ -57,7 +57,7 @@ describe("the review events, which only a deployment with a floor asks for", () 
     expect(names).toContain("github.pull_request.opened");
   });
 
-  it("claims only the pull-request events the blocked-reason station reads, the close among them for its overlay drop, and no comment event when no floor is configured", () => {
+  it("claims only the pull-request events the blocked-reason station reads, the close among them, and no comment event when no floor is configured", () => {
     const names = stationSubscriptions({}).map((s) => s.eventName);
 
     expect(

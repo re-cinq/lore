@@ -45,7 +45,6 @@ const STATION_EXACT_ALLOWLIST = new Set<string>([
   "POST /api/repos/{owner}/{repo}/utopia/commits",
   "POST /api/repos/{owner}/{repo}/utopia/backfill",
   "POST /api/repos/{owner}/{repo}/ci-token",
-  "POST /api/repos/{owner}/{repo}/trace/overlay-drop",
   "GET /api/repos/{owner}/{repo}/tickets/search",
   "GET /api/repos/{owner}/{repo}/trace/{kind}",
 ]);
@@ -60,10 +59,6 @@ const ROUTE_PROBE_OVERRIDES: Record<string, RouteProbe> = {
   "POST /api/context": {
     url: "/api/context",
     payload: { repo: "acme/app", query: "auth" },
-  },
-  "POST /api/repos/{owner}/{repo}/trace/overlay-drop": {
-    url: "/api/repos/acme/app/trace/overlay-drop",
-    payload: { branch: "feat/x" },
   },
   "GET /api/repos/{owner}/{repo}/tickets/search": {
     url: "/api/repos/acme/app/tickets/search?query=auth",
@@ -127,7 +122,6 @@ const ROUTE_PROBE_OVERRIDES: Record<string, RouteProbe> = {
 };
 
 const SHARED_HELPER_ROUTES: Record<string, string> = {
-  dropOverlayOverHttp: "POST /api/repos/{owner}/{repo}/trace/overlay-drop",
   searchTicketsOverHttp: "GET /api/repos/{owner}/{repo}/tickets/search",
 };
 

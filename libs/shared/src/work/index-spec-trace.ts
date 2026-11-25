@@ -21,15 +21,7 @@ export {
   type SpecTraceOutcome,
 } from "./spec-trace/ingest-spec-trace.js";
 export {
-  upsertOverlay,
-  readOverlay,
-  dropOverlay,
-  type OverlayRecord,
-} from "./spec-trace/overlay.js";
-export {
   testsCovering,
-  testsCoveringInScope,
-  preferOverlay,
   type CoveringTest,
   type CoverageTarget,
 } from "../outbound/spec-trace/tests-covering.js";

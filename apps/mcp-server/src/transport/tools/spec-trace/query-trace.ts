@@ -26,12 +26,6 @@ const QUERY_TRACE_INPUT = {
     .describe(
       "Line spans narrowing `tests_covering`, e.g. '10-20,30-40'. Omit for the whole file.",
     ),
-  branch: z
-    .string()
-    .optional()
-    .describe(
-      "Git branch, e.g. the output of `git branch --show-current`. Reads that branch's overlay — the coverage its own pushes produced — falling back to main for files the branch never touched.",
-    ),
   callers_of: z
     .string()
     .optional()
@@ -94,7 +88,7 @@ function traceGet(args: QueryTraceArgs & { repo: string }) {
   return isLiveRead(args) ? proxyGetApi : cachedTraceGet(args.repo);
 }
 
-// A spec read is stable between CI reprojections; an overlay changes under the caller mid-run, so that read goes uncached.
+// A spec read is stable between CI reprojections; coverage moves with every default-branch report, so that read goes uncached.
 
 function isLiveRead(args: QueryTraceArgs): boolean {
   return Boolean(args.tests_covering);

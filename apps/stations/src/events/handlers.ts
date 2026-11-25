@@ -44,7 +44,6 @@ import { packPushHandlers, type PackPushDeps } from "./pack-push-handlers.js";
 import { packSyncAnswerLine } from "../work/pack-sync-tick/pack-sync-answer.js";
 import { addHandlers } from "./compose-handlers.js";
 import { specReviewResultHandlers } from "./spec-review-result-handlers.js";
-import { dropOverlayOverHttp } from "@re-cinq/lore-shared/project/lib/station-http.js";
 import { renameAgentVariants } from "../outbound/agent-variants.js";
 import { repoEventHandlers, type RepoEventDeps } from "./repo-handlers.js";
 import { eventProxy } from "../outbound/queues.js";
@@ -216,8 +215,6 @@ const repoEventDeps: RepoEventDeps = {
   },
   renameRepo: async (from, to) =>
     `${await settings().renameRepo(from, to)}; ${await renameAgentVariants(from, to)}`,
-  // This service holds no graph client: the drop goes through lore-api.
-  dropOverlay: (repo, branch) => dropOverlayOverHttp({ repo, branch }),
   // This service holds no GitHub reader for history and no Utopia key: the walk runs in lore-api.
   mirrorCommits: async (repo, branch) => {
     const target = loreApiTarget();

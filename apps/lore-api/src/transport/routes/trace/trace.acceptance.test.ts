@@ -66,7 +66,6 @@ const validKindPayloads = [
       {
         testFile: "src/a.test.ts",
         statement: "Must work",
-        origin: "main",
         ranges: [[1, 10]],
       },
     ],

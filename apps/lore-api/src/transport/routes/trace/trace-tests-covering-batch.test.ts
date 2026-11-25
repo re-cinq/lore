@@ -50,10 +50,10 @@ describe("POST /api/repos/:owner/:repo/trace/tests-covering", () => {
   it("returns the deduplicated test files covering every changed file", async () => {
     fakeTrace(
       [
-        { testFile: "b.test.ts", origin: "main", ranges: [] },
-        { testFile: "a.test.ts", origin: "main", ranges: [] },
+        { testFile: "b.test.ts", ranges: [] },
+        { testFile: "a.test.ts", ranges: [] },
       ],
-      [{ testFile: "a.test.ts", origin: "main", ranges: [] }],
+      [{ testFile: "a.test.ts", ranges: [] }],
     );
 
     const res = await post({
@@ -67,7 +67,7 @@ describe("POST /api/repos/:owner/:repo/trace/tests-covering", () => {
     expect(res.result).toEqual({ tests: ["a.test.ts", "b.test.ts"] });
   });
 
-  it("passes each change's ranges and the branch to testsCovering", async () => {
+  it("passes each change's ranges to testsCovering and no branch, though an older client names feat/x", async () => {
     const testsCovering = fakeTrace();
 
     await post({
@@ -79,8 +79,8 @@ describe("POST /api/repos/:owner/:repo/trace/tests-covering", () => {
     });
 
     expect(testsCovering.mock.calls).toEqual([
-      [{ file: "src/a.ts", ranges: [[1, 3]] }, "feat/x"],
-      [{ file: "src/b.ts" }, "feat/x"],
+      [{ file: "src/a.ts", ranges: [[1, 3]] }],
+      [{ file: "src/b.ts" }],
     ]);
   });
 
@@ -100,7 +100,7 @@ describe("POST /api/repos/:owner/:repo/trace/tests-covering", () => {
     expect(testsCovering).not.toHaveBeenCalled();
   });
 
-  it("answers 400 when a change, its ranges or the branch break the limits", async () => {
+  it("answers 400 when a change or its ranges break the limits", async () => {
     const testsCovering = fakeTrace();
     const manyRanges = Array.from({ length: 201 }, () => [1, 2]);
     const change = (fields: object) => ({
@@ -113,10 +113,9 @@ describe("POST /api/repos/:owner/:repo/trace/tests-covering", () => {
       (await post(change({ ranges: manyRanges }))).statusCode,
       (await post(change({ ranges: [[0, 2]] }))).statusCode,
       (await post({ changes: [{ path: "src/a.ts" }] })).statusCode,
-      (await post({ ...change({}), branch: "b".repeat(256) })).statusCode,
     ];
 
-    expect(statusCodes).toEqual([400, 400, 400, 400, 400, 400]);
+    expect(statusCodes).toEqual([400, 400, 400, 400, 400]);
     expect(testsCovering).not.toHaveBeenCalled();
   });
 

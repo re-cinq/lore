@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { parseRangesValue, rangesCover, rangesValue } from "./test-lines.js";
+import {
+  absoluteRanges,
+  parseRangesValue,
+  rangesCover,
+  rangesValue,
+} from "./test-lines.js";
 
 const VALUES = ["src/runner.ts:40-62,80-81", "src/z.ts:3-5"];
 
@@ -63,5 +68,26 @@ describe("rangesCover", () => {
       rangesCover(VALUES, "src/runner.ts", 70),
       rangesCover(VALUES, "src/x.ts", 4),
     ]).toEqual([false, false]);
+  });
+});
+
+describe("absoluteRanges", () => {
+  it("reads src/runner.ts:25-29 and src/runner.ts#step:2-6 as lines 25-29 and 45-49 of the file when step starts at 43", () => {
+    expect(
+      absoluteRanges(
+        ["src/runner.ts:25-29", "src/runner.ts#step:2-6", "src/z.ts:1-3"],
+        "src/runner.ts",
+        [{ symbol: "step", start: 43, end: 60 }],
+      ),
+    ).toEqual([
+      { start: 25, end: 29 },
+      { start: 45, end: 49 },
+    ]);
+  });
+
+  it("gives nothing for src/runner.ts#gone:2-6, whose definition the file no longer has", () => {
+    expect(
+      absoluteRanges(["src/runner.ts#gone:2-6"], "src/runner.ts", []),
+    ).toEqual([]);
   });
 });

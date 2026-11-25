@@ -6,10 +6,9 @@ import * as dgraph from "dgraph-js-http";
 import { findRepoRoot } from "../../lib/repo-root.js";
 import { dgraphReachable } from "../../lib/dgraph-test-gate.js";
 import { upsertByXid, replaceEdgeWithFacets } from "./dgraph-upsert.js";
-import { preferOverlay, testsCoveringInScope } from "./tests-covering.js";
+import { testsCovering } from "./tests-covering.js";
 import {
   mainScope,
-  overlayScope,
   scopedXid,
   type TraceScope,
 } from "../../domain/spec-trace/trace-scope.js";
@@ -24,32 +23,7 @@ const APPLIER = join(
 
 const reachable = await dgraphReachable();
 
-describe("preferOverlay", () => {
-  const fromMain = {
-    testFile: "a.test.ts",
-    origin: "main" as const,
-    ranges: [],
-  };
-  const fromOverlay = {
-    testFile: "b.test.ts",
-    origin: "overlay" as const,
-    ranges: [],
-  };
-
-  it("replaces main's answer for the file when the overlay covers it", () => {
-    expect(preferOverlay([fromMain], [fromOverlay])).toEqual([fromOverlay]);
-  });
-
-  it("falls through to main for a file the branch never touched", () => {
-    expect(preferOverlay([fromMain], [])).toEqual([fromMain]);
-  });
-
-  it("returns nothing when neither scope covers the file", () => {
-    expect(preferOverlay([], [])).toEqual([]);
-  });
-});
-
-describe.skipIf(!reachable)("testsCoveringInScope (live Dgraph)", () => {
+describe.skipIf(!reachable)("testsCovering (live Dgraph)", () => {
   const client = new dgraph.DgraphClient(
     new dgraph.DgraphClientStub(DGRAPH_HTTP),
   );
@@ -102,13 +76,11 @@ describe.skipIf(!reachable)("testsCoveringInScope (live Dgraph)", () => {
     await seedCoverage(scope, { file: "src/widget.ts", ranges: "10-20" });
 
     expect(
-      await testsCoveringInScope(client, scope, {
+      await testsCovering(client, scope.repo, {
         file: "src/widget.ts",
         ranges: [[12, 14]],
       }),
-    ).toEqual([
-      { testFile: "src/widget.test.ts", origin: "main", ranges: [[10, 20]] },
-    ]);
+    ).toEqual([{ testFile: "src/widget.test.ts", ranges: [[10, 20]] }]);
   });
 
   it("returns nothing for a range no test covers", async () => {
@@ -117,7 +89,7 @@ describe.skipIf(!reachable)("testsCoveringInScope (live Dgraph)", () => {
     await seedCoverage(scope, { file: "src/widget.ts", ranges: "10-20" });
 
     expect(
-      await testsCoveringInScope(client, scope, {
+      await testsCovering(client, scope.repo, {
         file: "src/widget.ts",
         ranges: [[80, 90]],
       }),
@@ -130,38 +102,7 @@ describe.skipIf(!reachable)("testsCoveringInScope (live Dgraph)", () => {
     await seedCoverage(scope, { file: "src/widget.ts", ranges: "10-20" });
 
     expect(
-      await testsCoveringInScope(client, scope, { file: "src/widget.ts" }),
+      await testsCovering(client, scope.repo, { file: "src/widget.ts" }),
     ).toHaveLength(1);
-  });
-
-  it("reads the branch's own coverage from the branch scope and marks it as overlay", async () => {
-    const repo = `spec-trace/${randomUUID()}`;
-    const scope = overlayScope(repo, "feat/x");
-
-    await seedCoverage(scope, { file: "src/widget.ts", ranges: "1-5" });
-
-    expect(
-      await testsCoveringInScope(client, scope, {
-        file: "src/widget.ts",
-        ranges: [[2, 3]],
-      }),
-    ).toEqual([
-      { testFile: "src/widget.test.ts", origin: "overlay", ranges: [[1, 5]] },
-    ]);
-  });
-
-  it("does not see the branch's coverage from the main scope", async () => {
-    const repo = `spec-trace/${randomUUID()}`;
-
-    await seedCoverage(overlayScope(repo, "feat/x"), {
-      file: "src/widget.ts",
-      ranges: "1-5",
-    });
-
-    expect(
-      await testsCoveringInScope(client, mainScope(repo), {
-        file: "src/widget.ts",
-      }),
-    ).toEqual([]);
   });
 });

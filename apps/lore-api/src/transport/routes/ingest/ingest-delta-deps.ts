@@ -66,7 +66,7 @@ export interface IngestDeltaDeps {
   pruneTests(repo: string, files: string[]): Promise<{ prunedChunks: number }>;
   /** Every test file the graph holds rows for in the repo, which a full ingest prunes against. */
   listTests(repo: string): Promise<string[]>;
-  /** The repo's default branch: a test report for any other branch is work in flight and goes to that branch's overlay. */
+  /** The repo's default branch: a test report for any other branch is work in flight, kept as evidence and projected nowhere. */
   defaultBranch(repo: string): Promise<string>;
   /** Stamps `lore.repos.last_ingested_at`, which the repo list and `/api/repo-status` report as the context's age. */
   markIngested(repo: string): Promise<void>;

@@ -460,12 +460,6 @@ const WRITE_ROUTES: RouteProbe[] = [
     payload: { kind: "docs", commit: "abcdef1", base_commit: null, files: [] },
   },
   {
-    name: "trace-overlay-drop",
-    method: "POST",
-    url: "/api/repos/acme/app/trace/overlay-drop",
-    payload: { branch: "feat" },
-  },
-  {
     name: "station-tasks",
     method: "POST",
     url: "/api/repos/acme/app/tasks",
@@ -571,12 +565,6 @@ const WRITE_ALLOWED_CHECKS: RouteProbe[] = [
     method: "POST",
     url: "/api/repos/acme/app/chunks/prune",
     payload: { present_paths: ["README.md"] },
-  },
-  {
-    name: "trace-overlay-drop",
-    method: "POST",
-    url: "/api/repos/acme/app/trace/overlay-drop",
-    payload: { branch: "feat" },
   },
   {
     name: "plan-delete",

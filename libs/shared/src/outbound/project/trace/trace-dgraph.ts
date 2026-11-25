@@ -84,12 +84,8 @@ export class DgraphTrace implements TracePort {
     return listAllAdrDocuments(this.dgraph);
   }
 
-  testsCovering(
-    repo: string,
-    target: CoverageTarget,
-    branch?: string,
-  ): Promise<CoveringTest[]> {
-    return testsCovering(this.dgraph, { repo, branch }, target);
+  testsCovering(repo: string, target: CoverageTarget): Promise<CoveringTest[]> {
+    return testsCovering(this.dgraph, repo, target);
   }
 
   statementsAt(repo: string, span: LineSpan): Promise<LinkedStatement[]> {

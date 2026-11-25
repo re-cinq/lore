@@ -1,4 +1,4 @@
-// The Utopia arm of context assembly (specs/utopia-graph-mirror FR13): the `repo` and `adrs` sections read from a search over the whole documents pushed to the repo's `docs` source (specs, ADRs and every other markdown document), one item per document widened to the statements its hits were cut from, the `code` and `coupling` sections from the `test-coverage` source, the `memories` and `episodes` sections from the memory search, every other section left out of the block.
+// The Utopia arm of context assembly (specs/utopia-graph-mirror FR13): the `repo` and `adrs` sections read from a search over the whole documents pushed to the repo's `docs` source (specs, ADRs and every other markdown document), one item per document widened to the statements its hits were cut from, the `code` section from the `test-coverage` source, the `memories` and `episodes` sections from the memory search, every other section left out of the block.
 
 import type {
   SearchHit,
@@ -28,16 +28,12 @@ import {
   coverageItems,
 } from "./context-assembly-utopia-coverage.js";
 import type { SectionReader } from "./context-assembly-types.js";
-import {
-  memoizedFiles,
-  type RepoFiles,
-} from "./context-assembly-utopia-bodies.js";
 
 /** Where a repository's mirror lives: its knowledge base and the `docs` source its documents were pushed to (`settings.utopia`). */
 export interface UtopiaMirror {
   kbId: string;
   docsSourceId: string;
-  /** The stored `test-coverage` source behind the `code` and `coupling` sections; without it they answer disabled. */
+  /** The stored `test-coverage` source behind the `code` section; without it the section answers disabled. */
   coverageSourceId?: string;
   /** The `git-history` source behind the `history` section; without it the section answers disabled. */
   historySourceId?: string;
@@ -48,8 +44,6 @@ export interface UtopiaArm extends UtopiaMirror {
   reads: UtopiaReads;
   /** The memory search behind the `memories` and `episodes` sections; without it they say there is no reader. */
   memories?: UtopiaMemoryRead;
-  /** The repository's files, which finish a coupling item with the test and covered lines it cites (FR13.8b); without them the item names its lines only. */
-  files?: RepoFiles;
 }
 
 const PAGE_SIZE = 50;
@@ -67,9 +61,8 @@ export function utopiaArmOf(
   reads: UtopiaReads | null | undefined,
   mirror: UtopiaMirror | undefined,
   memories?: UtopiaMemoryRead,
-  files?: RepoFiles,
 ): UtopiaArm | null {
-  return reads && mirror ? { reads, ...mirror, memories, files } : null;
+  return reads && mirror ? { reads, ...mirror, memories } : null;
 }
 
 /** One assembly's reader: every section shares one search, and a second page is asked for only by a section the first left short. */
@@ -141,28 +134,24 @@ function docsSectionReader(
   };
 }
 
-/** What a section's items are finished from, each read once per assembly: the docs source's stored documents, and the repository's files when the arm has them. */
+/** What a section's items are finished from, each read once per assembly: the docs source's stored documents. */
 interface Stores {
   stored: (path: string) => Promise<StoredDocument | null>;
-  files: RepoFiles | undefined;
 }
 
 function storesOf(arm: UtopiaArm): Stores {
-  return {
-    stored: storedDocuments(arm),
-    files: arm.files ? memoizedFiles(arm.files) : undefined,
-  };
+  return { stored: storedDocuments(arm) };
 }
 
 function hitsReader(
   arm: UtopiaArm,
   { source, areas }: { source: string; areas: number },
-  { stored, files }: Stores,
+  { stored }: Stores,
 ): HitsReader | null {
   const docs = SECTIONS[source];
 
   if (!docs) {
-    return coverageReader(arm, source, files);
+    return coverageReader(arm, source);
   }
   const limit = scopedLimit(docs.limit, areas);
   const filter = { docsSourceId: arm.docsSourceId, types: docs.types, limit };
@@ -179,17 +168,13 @@ function scopedLimit(limit: number, areas: number): number {
   return limit + Math.min(limit, Math.max(0, areas - 1));
 }
 
-function coverageReader(
-  arm: UtopiaArm,
-  source: string,
-  files: RepoFiles | undefined,
-): HitsReader | null {
+function coverageReader(arm: UtopiaArm, source: string): HitsReader | null {
   const coverage = COVERAGE_SECTIONS[source];
   const sourceId = arm.coverageSourceId;
 
   return coverage && sourceId
     ? {
-        itemsOf: (hits) => coverageItems(hits, sourceId, coverage, files),
+        itemsOf: (hits) => coverageItems(hits, sourceId, coverage),
         limit: coverage.limit,
         eager: true,
       }

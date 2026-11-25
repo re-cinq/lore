@@ -3,22 +3,15 @@
 import type { DgraphClientPort } from "./deps.js";
 import { withTxn } from "./dgraph-upsert.js";
 import {
-  isOverlay,
-  mainScope,
-  overlayScope,
-  type TraceScope,
-} from "../../domain/spec-trace/trace-scope.js";
-import {
   parseRanges,
   intervalsOverlap,
 } from "../../domain/spec-trace/line-range.js";
 
-/** One test file whose run exercises the asked-about span, and which scope answered for it. Coverage is aggregated per test FILE at ingest, so this names a file rather than one `it()`. */
+/** One test file whose run on the default branch exercises the asked-about span. Coverage is aggregated per test FILE at ingest, so this names a file rather than one `it()`. */
 export interface CoveringTest {
   testFile: string;
-  /** The spec statement the file's tests validate, when one is declared; absent from an overlay, which writes no statement edges. */
+  /** The spec statement the file's tests validate, when one is declared. */
   statement?: string;
-  origin: "main" | "overlay";
   /** The 1-based inclusive line ranges of the asked-about file the test file's tests ran. */
   ranges: [number, number][];
 }
@@ -49,69 +42,33 @@ const COVERING_QUERY = `query q($repo: string, $fp: string) {
   }
 }`;
 
-/** The tests covering `target` within ONE scope — main's own answer, or a run's branch answer. */
-export async function testsCoveringInScope(
+/** The tests covering `target` on the repo's default branch, the only coverage the graph keeps. */
+export async function testsCovering(
   dgraph: DgraphClientPort,
-  scope: TraceScope,
+  repo: string,
   target: CoverageTarget,
 ): Promise<CoveringTest[]> {
   const covs = await withTxn(dgraph, async (txn) => {
     const res = await txn.queryWithVars(COVERING_QUERY, {
-      $repo: scope.key,
+      $repo: repo,
       $fp: target.file,
     });
 
     return (res.data.covs ?? []) as GraphCoverage[];
   });
-  const origin = isOverlay(scope) ? "overlay" : "main";
 
   return dedupe(
     covs
       .filter((cov) => coversTarget(cov, target))
-      .flatMap((cov) => coveringTestsOf(cov, origin)),
+      .flatMap((cov) => coveringTestsOf(cov)),
   );
 }
 
 /** The test files of one coverage record, each carrying the record's ranges of the file. */
-function coveringTestsOf(
-  cov: GraphCoverage,
-  origin: CoveringTest["origin"],
-): CoveringTest[] {
+function coveringTestsOf(cov: GraphCoverage): CoveringTest[] {
   const ranges = coveredRanges(cov);
 
-  return (cov.tc ?? []).map((tc) => toCoveringTest(tc, origin, ranges));
-}
-
-/** The overlay's answer REPLACES main's for a file the branch covers; a file the branch never touched falls through to main. */
-export function preferOverlay(
-  fromMain: CoveringTest[],
-  fromOverlay: CoveringTest[],
-): CoveringTest[] {
-  return fromOverlay.length ? fromOverlay : fromMain;
-}
-
-/** The tests covering `target` as the branch sees them: its own coverage where it has any, main's everywhere else. */
-export async function testsCovering(
-  dgraph: DgraphClientPort,
-  scope: { repo: string; branch?: string },
-  target: CoverageTarget,
-): Promise<CoveringTest[]> {
-  const fromMain = await testsCoveringInScope(
-    dgraph,
-    mainScope(scope.repo),
-    target,
-  );
-
-  if (!scope.branch) {
-    return fromMain;
-  }
-  const branch = await testsCoveringInScope(
-    dgraph,
-    overlayScope(scope.repo, scope.branch),
-    target,
-  );
-
-  return preferOverlay(fromMain, branch);
+  return (cov.tc ?? []).map((tc) => toCoveringTest(tc, ranges));
 }
 
 /** Whether this record touches the file at all, and within the asked-about ranges when the caller narrowed them. */
@@ -140,7 +97,6 @@ function coveredRanges(cov: GraphCoverage): [number, number][] {
 
 function toCoveringTest(
   chunk: GraphTestChunk,
-  origin: CoveringTest["origin"],
   ranges: [number, number][],
 ): CoveringTest {
   const statement = firstStatementText(chunk.stmts);
@@ -148,7 +104,6 @@ function toCoveringTest(
   return {
     testFile: chunk["TestChunk.file_path"] ?? "",
     ...(statement ? { statement } : {}),
-    origin,
     ranges,
   };
 }

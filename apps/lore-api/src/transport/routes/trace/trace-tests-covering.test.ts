@@ -51,42 +51,39 @@ describe("GET /api/repos/:owner/:repo/trace/tests-covering", () => {
 
   it("returns the port's covering tests under a tests key", async () => {
     fakeTrace([
-      {
-        testFile: "src/a.test.ts",
-        statement: "does a",
-        origin: "main",
-        ranges: [[3, 9]],
-      },
+      { testFile: "src/a.test.ts", statement: "does a", ranges: [[3, 9]] },
     ]);
     const res = await get(`${base}?path=src/a.ts`);
 
     expect(res.result).toEqual({
       tests: [
-        {
-          testFile: "src/a.test.ts",
-          statement: "does a",
-          origin: "main",
-          ranges: [[3, 9]],
-        },
+        { testFile: "src/a.test.ts", statement: "does a", ranges: [[3, 9]] },
       ],
     });
   });
 
-  it("passes parsed ranges and the branch to the port", async () => {
+  it("passes parsed ranges to the port", async () => {
     const testsCovering = fakeTrace();
 
-    await get(`${base}?path=src/a.ts&ranges=10-20,30-40&branch=feat%2Fx`);
+    await get(`${base}?path=src/a.ts&ranges=10-20,30-40`);
 
-    expect(testsCovering).toHaveBeenCalledWith(
-      {
-        file: "src/a.ts",
-        ranges: [
-          [10, 20],
-          [30, 40],
-        ],
-      },
-      "feat/x",
-    );
+    expect(testsCovering).toHaveBeenCalledWith({
+      file: "src/a.ts",
+      ranges: [
+        [10, 20],
+        [30, 40],
+      ],
+    });
+  });
+
+  it("answers the default branch's coverage and hands the port no branch when an older client names feat/x", async () => {
+    const testsCovering = fakeTrace();
+    const res = await get(`${base}?path=src/a.ts&branch=feat%2Fx`);
+
+    expect({ status: res.statusCode, args: testsCovering.mock.calls }).toEqual({
+      status: 200,
+      args: [[{ file: "src/a.ts" }]],
+    });
   });
 
   it("omits ranges from the target when the query names none", async () => {
@@ -94,7 +91,7 @@ describe("GET /api/repos/:owner/:repo/trace/tests-covering", () => {
 
     await get(`${base}?path=src/a.ts`);
 
-    expect(testsCovering).toHaveBeenCalledWith({ file: "src/a.ts" }, undefined);
+    expect(testsCovering).toHaveBeenCalledWith({ file: "src/a.ts" });
   });
 
   it("returns 400 when the ranges query exceeds the length bound", async () => {

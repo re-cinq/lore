@@ -120,7 +120,6 @@ describe("lore-query-trace and the retired failures_touching", () => {
       "spec",
       "tests_covering",
       "ranges",
-      "branch",
       "callers_of",
       "callees_of",
       "depth",

@@ -24,13 +24,14 @@ type fileChange struct {
 
 const coveringChunkSize = 500
 
-// fetchCoveringTests asks lore-api which tests cover the changed lines; sorted,
-// without duplicates.
-func fetchCoveringTests(ctx context.Context, apiBase, token, repo, branch string, changes []fileChange, client *http.Client) ([]string, error) {
+// fetchCoveringTests asks lore-api which tests cover the changed lines, as the
+// default branch's coverage says (lore-api keeps no branch's); sorted, without
+// duplicates.
+func fetchCoveringTests(ctx context.Context, apiBase, token, repo string, changes []fileChange, client *http.Client) ([]string, error) {
 	found := map[string]bool{}
 	for start := 0; start < len(changes); start += coveringChunkSize {
 		chunk := changes[start:min(start+coveringChunkSize, len(changes))]
-		tests, err := postCoveringChunk(ctx, apiBase, token, repo, branch, chunk, client)
+		tests, err := postCoveringChunk(ctx, apiBase, token, repo, chunk, client)
 		if err != nil {
 			return nil, err
 		}
@@ -41,7 +42,7 @@ func fetchCoveringTests(ctx context.Context, apiBase, token, repo, branch string
 	return sortedKeys(found), nil
 }
 
-func postCoveringChunk(ctx context.Context, apiBase, token, repo, branch string, chunk []fileChange, client *http.Client) ([]string, error) {
+func postCoveringChunk(ctx context.Context, apiBase, token, repo string, chunk []fileChange, client *http.Client) ([]string, error) {
 	payload := make([]fileChange, len(chunk))
 	for i, change := range chunk {
 		payload[i] = change
@@ -49,7 +50,7 @@ func postCoveringChunk(ctx context.Context, apiBase, token, repo, branch string,
 			payload[i].Ranges = [][2]int{}
 		}
 	}
-	body, err := json.Marshal(map[string]any{"branch": branch, "changes": payload})
+	body, err := json.Marshal(map[string]any{"changes": payload})
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +232,7 @@ func selectAffected(ctx context.Context, startDir, base string, logw io.Writer) 
 		addAll(listed, entryListed)
 		addAll(selected, entrySelected)
 	}
-	addAll(selected, graphTests(ctx, changes.repo, changes.branch, nonTestChanges(changes.ranges, listed), logw))
+	addAll(selected, graphTests(ctx, changes.repo, nonTestChanges(changes.ranges, listed), logw))
 
 	files = []string{}
 	for _, test := range sortedKeys(selected) {
@@ -305,7 +306,7 @@ func nonTestChanges(changes []fileChange, listed map[string]bool) []fileChange {
 
 // graphTests asks lore-api which tests cover the changes; a failure leaves the
 // folder rule alone to decide.
-func graphTests(ctx context.Context, repo, branch string, changes []fileChange, logw io.Writer) []string {
+func graphTests(ctx context.Context, repo string, changes []fileChange, logw io.Writer) []string {
 	apiBase := strings.TrimRight(os.Getenv("LORE_API_URL"), "/")
 	if apiBase == "" || len(changes) == 0 {
 		return nil
@@ -314,7 +315,7 @@ func graphTests(ctx context.Context, repo, branch string, changes []fileChange, 
 	if err == nil {
 		client := &http.Client{Timeout: deltaRequestTimeout, Transport: identity}
 		var tests []string
-		if tests, err = fetchCoveringTests(ctx, apiBase, os.Getenv("LORE_INGEST_TOKEN"), repo, branch, changes, client); err == nil {
+		if tests, err = fetchCoveringTests(ctx, apiBase, os.Getenv("LORE_INGEST_TOKEN"), repo, changes, client); err == nil {
 			return tests
 		}
 	}

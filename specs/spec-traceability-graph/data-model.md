@@ -286,6 +286,14 @@ no longer names. ([validated by lists src/runner.ts and src/transition.ts as the
 
 ## Branch overlay
 
+> Retired 2026-11-25 (re-cinq/lore#5080): the graph keeps the default branch
+> only. Utopia, Lore's only graph store from now on (ADR-052), mirrors the
+> default branch alone, so branch overlays are dropped rather than moved: a
+> branch's test report is kept in `pipeline.test_reports` and projected nowhere,
+> `testsCovering` takes no branch, and nothing drops anything when a pull request
+> closes. The scope helpers and the `Overlay` schema below stay until Dgraph is
+> removed (re-cinq/lore#5071); nothing produces an overlay scope any more.
+
 The graph describes one snapshot of `main`. An implementation run makes many
 pushes to one branch before any of them merge, so a run that asked the graph
 about its own work got `main`'s answer. A **branch overlay** closes that gap:
@@ -318,12 +326,13 @@ the commit its ranges are expressed in is queryable. ([validated by declares Ove
 The `Overlay` node carries the same chunk container edges the `Repo` root does —
 `test_chunks`, `code_chunks`, `coverage`, `files` — as reversible uid lists. ([validated by declares the Overlay chunk edges as uid lists so a branch's nodes hang off it instead of the Repo root @ca6ca4ee](libs/shared/src/outbound/setup-spec-trace-schema.test.ts#L242))
 
-### Which branch is an overlay
+### Which branch is not `main`
 
 A report names the branch it was built on, but only the ingress that receives it
 can learn the repo's default branch — so the ingress decides, with one shared
-rule, and hands the ingest an explicit overlay branch. A report for any branch
-other than the default one is an overlay. ([validated by returns feat/x when the report names feat/x and the default branch is main @4da55fb6](libs/shared/src/domain/spec-trace/trace-scope.test.ts#L41))
+rule. *(amended 2026-11-25)* A report for any branch other than the default one
+is kept as evidence and projected nowhere; until then it went to that branch's
+overlay. ([validated by returns feat/x when the report names feat/x and the default branch is main @4da55fb6](libs/shared/src/domain/spec-trace/trace-scope.test.ts#L41))
 
 A report for the default branch is `main`'s, whatever the default is called. ([validated by returns undefined when the report names the default branch @3da3313f](libs/shared/src/domain/spec-trace/trace-scope.test.ts#L45))
 
@@ -332,45 +341,45 @@ branch names nothing; both are `main`'s. ([validated by returns undefined for a 
 
 ### Anchor and lifecycle
 
-The overlay anchor records the branch and the head commit its line numbers are
-expressed in — the overlay's answer to `Repo.trace_commit`. ([validated by reads back the branch and head commit an upserted overlay was stamped with @86b18f28](libs/shared/src/work/spec-trace/overlay.test.ts#L34))
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ The overlay anchor records the branch and the head commit its line numbers are
+expressed in — the overlay's answer to `Repo.trace_commit`.
 
-A branch that never wrote one reads back as absent rather than as an error. ([validated by returns null for a branch that never wrote an overlay @73a69222](libs/shared/src/work/spec-trace/overlay.test.ts#L51))
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ A branch that never wrote one reads back as absent rather than as an error.
 
-A second push to the same branch restamps the existing anchor rather than adding
-a second overlay — and every run on the branch pushes to that one anchor. ([validated by restamps head commit on a second push to the branch rather than creating a second overlay @24e207ec](libs/shared/src/work/spec-trace/overlay.test.ts#L57))
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ A second push to the same branch restamps the existing anchor rather than adding
+a second overlay — and every run on the branch pushes to that one anchor.
 
-Dropping an overlay deletes every node it anchors and the anchor itself, so a
-closed branch leaves nothing behind. ([validated by deletes the anchored chunks and the anchor, leaving no overlay for the branch @b8f3f55a](libs/shared/src/work/spec-trace/overlay.test.ts#L72))
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ Dropping an overlay deletes every node it anchors and the anchor itself, so a
+closed branch leaves nothing behind.
 
-The drop is safe to repeat: a branch with no overlay drops nothing and reports
-zero. ([validated by drops nothing and reports zero for a branch with no overlay @89c61627](libs/shared/src/work/spec-trace/overlay.test.ts#L99))
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ The drop is safe to repeat: a branch with no overlay drops nothing and reports
+zero.
 
 _(Retired 2026-11-23, re-cinq/lore#5074: the code it describes had no caller and was deleted.)_ Listing overlays is scoped to one repo, so a sweep for one repo's abandoned
 branches never sees another's.
 
 ### What an overlay ingest writes
 
-A test report that names an overlay branch writes its chunks under the
-branch-scoped key, and a query filtered on the bare repo key does not see them. ([validated by writes the branch's test chunks under the branch-scoped key, not the repo key @e07924f0](libs/shared/src/work/spec-trace/ingest-overlay.test.ts#L86))
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ A test report that names an overlay branch writes its chunks under the
+branch-scoped key, and a query filtered on the bare repo key does not see them.
 
-The ingest stamps the branch's overlay with the head commit the report was
-posted for. ([validated by stamps the overlay with the branch and head commit the report was posted for @50533b98](libs/shared/src/work/spec-trace/ingest-overlay.test.ts#L97))
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ The ingest stamps the branch's overlay with the head commit the report was
+posted for.
 
-A branch push leaves `Repo.trace_commit` alone, so it cannot move the coordinate
-system the pre-merge impact query is expressed in. ([validated by leaves Repo.trace_commit alone so a branch push cannot move main's coordinate system @d9c7ccce](libs/shared/src/work/spec-trace/ingest-overlay.test.ts#L110))
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ A branch push leaves `Repo.trace_commit` alone, so it cannot move the coordinate
+system the pre-merge impact query is expressed in.
 
-Specs, acceptance criteria and ADRs are never overlaid: the spec is the thing
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ Specs, acceptance criteria and ADRs are never overlaid: the spec is the thing
 the branch is measured against. An overlay ingest therefore writes no
 `validated_by` onto the `main` statement a branch test claims — an unmerged
-branch must not change what `main` claims to have proved. ([validated by writes no validated_by onto the main statement the branch test claims @47c6b330](libs/shared/src/work/spec-trace/ingest-overlay.test.ts#L126))
+branch must not change what `main` claims to have proved.
 
-A report that names a branch but no overlay branch is unchanged: it writes
-`main`'s chunks and stamps `main`'s baseline exactly as before. That is what
-keeps the main-only incremental ingest, whose reports always name their branch,
-on `main`. ([validated by still writes main's test chunks and baseline when the report names a branch but no overlay branch @b6c1125a](libs/shared/src/work/spec-trace/ingest-overlay.test.ts#L146))
+*(amended 2026-11-25)* A report that names a branch writes `main`'s chunks and
+stamps `main`'s baseline: the ingest writes `main` only, and the ingress keeps a
+report of any other branch away from the graph. That is what keeps the main-only
+incremental ingest, whose reports always name their branch, on `main`. ([validated by writes main's test chunks and baseline when the report names a branch @12d8499c](libs/shared/src/work/spec-trace/ingest-spec-trace-branch.test.ts#L85))
 
-### Reading coverage as the branch sees it
+### Reading coverage
 
 `tests_covering(file, range)` answers which tests exercise a span — the question
 a `tdd-round` asks before it edits a symbol, so that when the suite goes red it
@@ -378,38 +387,42 @@ can tell the test it just wrote from a regression it just caused.
 
 Coverage is aggregated per test FILE at ingest, so the answer names test files
 rather than individual `it()` blocks. A record is returned when its covered
-intervals overlap the asked-about range. ([validated by returns the test whose coverage overlaps the asked-about line range @d31d9baa](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L99))
+intervals overlap the asked-about range. ([validated by returns the test whose coverage overlaps the asked-about line range @d31d9baa](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L73))
 
 A range no coverage record touches returns nothing rather than falling back to
-the whole file. ([validated by returns nothing for a range no test covers @79314ed4](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L114))
+the whole file. ([validated by returns nothing for a range no test covers @79314ed4](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L88))
 
 Asking about a file without narrowing to a range returns every test file that
-covers it. ([validated by returns every covering test when no range narrows the question @659f1402](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L127))
+covers it. ([validated by returns every covering test when no range narrows the question @659f1402](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L101))
 
-Inside a branch's overlay the same question is answered from the branch's own
-coverage, tagged as coming from the overlay. ([validated by reads the branch's own coverage from the branch scope and marks it as overlay @66db1601](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L137))
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ Inside a branch's overlay the same question is answered from the branch's own
+coverage, tagged as coming from the overlay.
 
-That branch coverage is invisible from the main scope, so a branch in flight cannot
-change what anyone else is told. ([validated by does not see the branch's coverage from the main scope @6b53fcd0](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L153))
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ That branch coverage is invisible from the main scope, so a branch in flight cannot
+change what anyone else is told.
 
-The overlay's answer REPLACES main's for a file the branch covers; a file the
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ The overlay's answer REPLACES main's for a file the branch covers; a file the
 branch never touched falls through to main, and a file neither covers returns
-nothing. ([validated by replaces main's answer for the file when the overlay covers it @72a0dcfa](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L39), [validated by falls through to main for a file the branch never touched @c9642c25](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L43), [validated by returns nothing when neither scope covers the file @ba159251](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L47))
+nothing.
 
 ### Ending a branch's overlay
 
-The stations service answers a closing PR and holds no graph client, so it does
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ The stations service answers a closing PR and holds no graph client, so it does
 not delete the branch's overlay itself: it asks lore-api, which does
 (`POST /api/repos/{owner}/{repo}/trace/overlay-drop`). Until 2026-10-02 the old
-Floor sent the drop through the `ingest` assembly line as a pod per drop. ([validated by drops the graph overlay of branch feat/x when its pull request closes @56d675fb](apps/stations/src/events/repo-handlers.test.ts#L195), [validated by posts branch feat/x to /trace/overlay-drop of o/r @c3f22d5b](libs/shared/src/outbound/project/lib/station-http.test.ts#L256), [validated by drops the overlay of branch lore/implementation-loop/issue-7 for o/r and answers dropped @99eaeefc](apps/lore-api/src/transport/routes/trace/trace-overlay-drop.test.ts#L40), [validated by answers dropped false and writes nothing when no graph is configured @c3ea466c](apps/lore-api/src/transport/routes/trace/trace-overlay-drop.test.ts#L57), [validated by answers 400 when no branch is named @e23188aa](apps/lore-api/src/transport/routes/trace/trace-overlay-drop.test.ts#L50))
+Floor sent the drop through the `ingest` assembly line as a pod per drop.
 
-The drop follows the PR, not a run: review, triage and reply runs all work on
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ The drop follows the PR, not a run: review, triage and reply runs all work on
 the PR's head branch, so the first of them to finish would otherwise wipe an
 overlay the implementation loop is still writing. A PR closed without merging
 drops its overlay the same way, and the stations service claims the close
-whether or not an external floor is configured. ([validated by claims only the pull-request events the blocked-reason station reads, the close among them for its overlay drop, and no comment event when no floor is configured @055c01c1](apps/stations/src/events/subscriptions.test.ts#L60))
+whether or not an external floor is configured.
 
-A closed PR that names no head branch asks for nothing. ([validated by drops nothing for a closed pull request that names no head branch @15f9dcb8](apps/stations/src/events/repo-handlers.test.ts#L207))
+_(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ A closed PR that names no head branch asks for nothing.
+
+*(amended 2026-11-25)* With no overlay there is nothing to drop: the stations
+service answers no closed pull request for the graph, and still claims the
+close for the blocked-reason station that reads it. ([validated by claims no github.pull_request.closed, since a closed pull request's branch left nothing in the graph @a097e010](apps/stations/src/events/repo-handlers.test.ts#L189), [validated by claims only the pull-request events the blocked-reason station reads, the close among them, and no comment event when no floor is configured @ab66842d](apps/stations/src/events/subscriptions.test.ts#L60))
 
 _(Retired 2026-11-23, re-cinq/lore#5074: the code it describes had no caller and was deleted.)_ The drop can still be missed — a branch that never opened a PR, a lost event —
 so a retention sweep reaps every overlay a repo has not restamped since a

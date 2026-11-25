@@ -781,7 +781,7 @@ describe("POST /api/repos/{owner}/{repo}/ingest with a full test-report delta", 
     expect(pruned(deps)).toEqual([]);
   });
 
-  it("prunes nothing from main for a feat/x overlay delta that carries present", async () => {
+  it("prunes nothing from main for a feat/x delta that carries present", async () => {
     const deps = fakeDeps({ tests: ["src/a.test.ts", "src/gone.test.ts"] });
     const server = await serverWith(deps, casFirstIngest);
     const res = await post(
@@ -793,7 +793,7 @@ describe("POST /api/repos/{owner}/{repo}/ingest with a full test-report delta", 
     );
 
     expect(pruned(deps)).toEqual([]);
-    expect(JSON.parse(res.payload)).toMatchObject({ state: "overlay" });
+    expect(JSON.parse(res.payload)).toMatchObject({ state: "branch" });
   });
 });
 
@@ -928,19 +928,13 @@ describe("POST /api/repos/{owner}/{repo}/ingest from a branch", () => {
     deleted: ["gone.test.ts"],
   });
 
-  it("writes a feat/x test-report delta into the feat/x overlay and prunes none of main's test files", async () => {
+  it("projects nothing of a feat/x test-report delta and prunes none of main's test files", async () => {
     const deps = fakeDeps();
     const server = await serverWith(deps, casAdvances);
 
     await post(server, deltaFor("feat/x"));
 
-    expect(deps.calls).toEqual([
-      [
-        "ingestReport",
-        "re-cinq/lore",
-        { ...reportFor("feat/x"), overlayBranch: "feat/x" },
-      ],
-    ]);
+    expect(deps.calls).toEqual([]);
   });
 
   it("mirrors nothing for a feat/x test-report delta", async () => {
@@ -961,7 +955,7 @@ describe("POST /api/repos/{owner}/{repo}/ingest from a branch", () => {
     expect(deps.ingested).toEqual([]);
   });
 
-  it("leaves main's stored commit where it was and answers state overlay for a feat/x delta", async () => {
+  it("leaves main's stored commit where it was and answers state branch for a feat/x delta", async () => {
     const issued: Issued[] = [];
     const server = await serverWith(fakeDeps(), casAdvances, issued);
     const res = await post(server, deltaFor("feat/x"));
@@ -971,7 +965,7 @@ describe("POST /api/repos/{owner}/{repo}/ingest from a branch", () => {
       advanced: issued.some((q) =>
         /INSERT INTO pipeline\.ingest_state/.test(q.sql),
       ),
-    }).toEqual({ state: "overlay", advanced: false });
+    }).toEqual({ state: "branch", advanced: false });
   });
 
   it("ingests a main delta onto main when the default branch is main", async () => {
@@ -1189,7 +1183,7 @@ describe("POST /api/repos/{owner}/{repo}/ingest with no graph store configured",
     }).toEqual({ status: 400, writes: [], mirrored: [], ingested: [] });
   });
 
-  it("saves a feat/x report to pipeline.test_reports and answers overlay with no graph store", async () => {
+  it("saves a feat/x report to pipeline.test_reports and answers branch with no graph store", async () => {
     const deps = graphless();
     const issued: Issued[] = [];
     const res = await post(await serverWith(deps, casAdvances, issued), {
@@ -1208,7 +1202,7 @@ describe("POST /api/repos/{owner}/{repo}/ingest with no graph store configured",
       body: {
         kind: "test-report",
         commit: SHA_B,
-        state: "overlay",
+        state: "branch",
         projected: 0,
         deleted: 0,
         test_chunks: 0,

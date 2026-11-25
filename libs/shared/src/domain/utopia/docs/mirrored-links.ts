@@ -13,6 +13,17 @@ import {
   type TraceLinkRef,
 } from "../../spec-trace/assemble-trace-document.js";
 import type { TestDescriptor } from "../../test-report.js";
+import { resolveAnchorAmong } from "../../spec-trace/resolve-anchor-line.js";
+import { segmentStatements } from "../../spec-segment.js";
+import type { StoredDefinition } from "../test-coverage/stored-items.js";
+
+/** The definitions of each linked source file as the mirror holds them at the default branch's head, by repo path. */
+export type LinkedDefinitions = ReadonlyMap<
+  string,
+  readonly LinkedDefinition[]
+>;
+
+type LinkedDefinition = Pick<StoredDefinition, "anchorHash" | "start">;
 
 /** A run of the default branch's tests as `pipeline.test_reports` keeps it: the descriptors and whether each passed, by descriptor id. */
 export interface ReportedRun {
@@ -57,8 +68,12 @@ function testLink(
   };
 }
 
-/** The code links of a statement's text, one per cited line: the graph keys a cited line by its hash, else its line, else its label. */
-export function codeLinksOf(path: string, text: string): TraceLinkRef[] {
+/** The code links of a statement's text, one per cited line: the graph keys a cited line by its hash, else its line, else its label. A hashed link reads at the line of the linked file's definition whose declaration carries its hash, nearest the line it was written with, as the graph's projection reads it from the file; a link whose hash no definition carries keeps its written line. */
+export function codeLinksOf(
+  path: string,
+  text: string,
+  definitions: LinkedDefinitions = new Map(),
+): TraceLinkRef[] {
   const cited = new Map(
     resolved(path, parseCodeLinksInStatement(text)).map((link) => [
       `${link.path}|${link.hash ?? link.line ?? link.label}`,
@@ -66,12 +81,40 @@ export function codeLinksOf(path: string, text: string): TraceLinkRef[] {
     ]),
   );
 
-  return [...cited.values()].map((link) => ({
+  return [...cited.values()].map((link) =>
+    codeLinkAt(link, currentLine(link, definitions.get(link.path) ?? [])),
+  );
+}
+
+function codeLinkAt(link: SpecLinkRef, line: number | null): TraceLinkRef {
+  return {
     kind: "code",
     label: basename(link.path),
     path: link.path,
-    ...(link.line === null ? {} : { line: link.line }),
-  }));
+    ...(line === null ? {} : { line }),
+  };
+}
+
+function currentLine(
+  link: SpecLinkRef,
+  definitions: readonly LinkedDefinition[],
+): number | null {
+  const carrying = definitions
+    .filter((definition) => definition.anchorHash === link.hash)
+    .map((definition) => definition.start);
+
+  return link.hash === null ? link.line : resolveAnchorAmong(link, carrying);
+}
+
+/** The source files a document's hashed code links cite, once each: the files whose definitions move those links to their current lines. */
+export function hashedCodeLinkPaths(path: string, file: string): string[] {
+  const links = segmentStatements(file).flatMap((segment) =>
+    resolved(path, parseCodeLinksInStatement(segment.text)),
+  );
+
+  return [
+    ...new Set(links.filter((link) => link.hash !== null).map((l) => l.path)),
+  ];
 }
 
 /** An `ADR-N` the text names is decided_by the ADR document numbered N, when the base holds one. */

@@ -57,16 +57,12 @@ export interface TraceDocumentReads {
   allAdrs(): Promise<GlobalDocEntry[]>;
 }
 
-/** Seam between Project facade and spec-traceability graph (Dgraph, source of truth). */
+/** Seam between the Project facade and the spec-traceability graph, Dgraph's or the Utopia mirror's (`LORE_TRACE_BACKEND`). */
 export interface TracePort extends TraceDocumentReads {
   /** The spec statements that reach a span of one file on main. */
   statementsAt(repo: string, span: LineSpan): Promise<LinkedStatement[]>;
-  /** Test files exercising a source span — that branch's overlay when `branch` is given, else main. */
-  testsCovering(
-    repo: string,
-    target: CoverageTarget,
-    branch?: string,
-  ): Promise<CoveringTest[]>;
+  /** Test files whose run on the default branch exercises a source span. */
+  testsCovering(repo: string, target: CoverageTarget): Promise<CoveringTest[]>;
   /** One hop of the call graph: the definitions that call `symbol`, or that it calls. */
   callers(
     repo: string,

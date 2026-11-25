@@ -576,6 +576,43 @@ describe("assembleContext — the Utopia arm", () => {
     expect(keptPaths).toEqual({ repo: [SPEC], adrs: [ADR] });
   });
 
+  it("fills Coupled Spec & Tests from the trace port's graph context under utopia", async () => {
+    const asked: string[] = [];
+    const result = await assembleContext(untouchedPool([]), "failed mirror", {
+      ...utopiaOptions,
+      templateName: "implementation",
+      graph: {
+        graphContext: async (repo: string) => {
+          asked.push(repo);
+
+          return {
+            statements: [
+              {
+                xid: "x1",
+                specPath: "specs/mirror-failures/spec.md",
+                specTitle: "Mirror failures",
+                statementText: "A failed mirror is logged.",
+                signal: "violated" as const,
+                adrs: [],
+                testSelectors: ["src/mirror.test.ts"],
+              },
+            ],
+            adrRefs: [],
+            testSelectors: ["src/mirror.test.ts"],
+            truncated: false,
+          };
+        },
+      },
+    });
+
+    expect({
+      asked,
+      coupled: result.text.includes(
+        "[violated] specs/mirror-failures/spec.md — A failed mirror is logged.",
+      ),
+    }).toEqual({ asked: ["re-cinq/lore"], coupled: true });
+  });
+
   it("leaves every section out when the repo has no Utopia settings", async () => {
     const searched: string[] = [];
     const result = await assembleContext(untouchedPool([]), "mirror", {

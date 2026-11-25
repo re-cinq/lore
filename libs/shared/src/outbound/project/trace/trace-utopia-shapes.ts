@@ -1,4 +1,4 @@
-// The graph tab's force-graph and a spec's ring, built from documents derived from the mirror: each document is put in the shape the Dgraph query answers and flattened by the same code, so both adapters draw a spec alike.
+// The graph tab's force-graph, a spec's ring and the repo's coupling block, built from documents derived from the mirror: each document is put in the shape the Dgraph query answers and flattened or ranked by the same code, so both adapters answer alike.
 
 import { featureDirOf } from "../../../domain/spec-trace/feature-dir.js";
 import { adrNumberFromPath } from "../../../domain/spec-trace/adr-refs.js";
@@ -17,9 +17,15 @@ import {
   type SpecRing,
 } from "../../spec-trace/spec-graph.js";
 import type { GraphResult } from "../../spec-trace/spec-graph-flatten.js";
+import {
+  assembleGraphContext,
+  type GraphContextBlock,
+  type GraphContextResult,
+} from "../../spec-trace/graph-context.js";
 
 type SpecRow = NonNullable<GraphResult["q"]>[number];
 type StatementRow = NonNullable<SpecRow["stmts"]>[number];
+type ContextRow = NonNullable<GraphContextResult["q"]>[number];
 
 const CRITERION = "acceptance-criterion";
 
@@ -53,6 +59,46 @@ export function mirroredSpecRing(document: TraceDocument): SpecRing {
   };
 
   return flattenSpecRing(document.filePath === "" ? {} : ring);
+}
+
+/** The repo's statements linked to a test, code or an ADR, each with its spec, section, tests and ADRs, ranked and capped as the graph's coupling block is. Acceptance criteria are left out, as the graph keeps them apart from the statements. */
+export function mirroredGraphContext(
+  documents: TraceDocument[],
+  opts: { limit?: number } = {},
+): GraphContextBlock {
+  return assembleGraphContext({ q: documents.flatMap(contextRowsOf) }, opts);
+}
+
+function contextRowsOf(document: TraceDocument): ContextRow[] {
+  const headings = new Map(document.sections.map((s) => [s.uid, s.heading]));
+  const spec = {
+    "Spec.file_path": document.filePath,
+    "Spec.title": document.title,
+  };
+
+  return document.statements
+    .filter((s) => s.kind !== CRITERION && s.links.length > 0)
+    .map((statement) => ({
+      ...contextFieldsOf(statement),
+      spec,
+      section: { "Section.heading": headings.get(statement.sectionUid ?? "") },
+    }));
+}
+
+function contextFieldsOf(statement: TraceStatement) {
+  return {
+    uid: statement.uid,
+    "Statement.xid": statement.uid,
+    "Statement.text": statement.text,
+    "Statement.testability": statement.testability,
+    "Statement.violated": statement.violated,
+    vb: linksOf(statement, "test").map(({ path }) => ({
+      "TestChunk.file_path": path,
+    })),
+    db: linksOf(statement, "adr").map(({ path }) => ({
+      "ADR.file_path": path,
+    })),
+  };
 }
 
 function ringStatementOf(statement: TraceStatement) {

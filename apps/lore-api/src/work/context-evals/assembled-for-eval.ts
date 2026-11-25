@@ -1,7 +1,7 @@
 // What an agent asking a question about a repository is handed, in the shape a context eval reads: the assembled text, and each returned document with its token cost. Assembled passively, so an eval's two hundred questions a night strengthen no memory.
 
 import type { Pool } from "pg";
-import { traceFromEnv } from "@re-cinq/lore-shared/project/trace/trace-from-env.js";
+import { contextTrace } from "@re-cinq/lore-shared/project/graphless-project.js";
 import { utopiaAssemblyOptions } from "../utopia/memory/utopia-memory-search.js";
 import type { AssemblyTrace } from "@re-cinq/lore-shared/project/knowledge/context-assembly.js";
 import { assembleContext } from "@re-cinq/lore-server-core/features/context/context-assembly.js";
@@ -114,7 +114,7 @@ async function assembled(
     crossRepo: settings.crossRepo,
     backend: resolveBackend(backend, settings.contextBackend),
     ...(await utopiaAssemblyOptions(pool, repo, settings.utopiaMirror)),
-    graph: traceFromEnv(process.env),
+    graph: contextTrace("lore-api", () => pool),
     debug: true,
     passive: true,
   });

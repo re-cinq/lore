@@ -1,6 +1,7 @@
-import type {
-  GraphContextBlock,
-  GraphContextStatement,
+import {
+  DEFAULT_LIMIT,
+  type GraphContextBlock,
+  type GraphContextStatement,
 } from "../../spec-trace/graph-context.js";
 import type { TracePort } from "../trace/trace-port.js";
 import type { SourceItem } from "./context-assembly-format.js";
@@ -73,7 +74,10 @@ function couplingItem(s: GraphContextStatement, relevance: number): SourceItem {
   });
 }
 
-/** Coupling context source: reads the repo's coupled spec statements through the trace port. Fail-soft — `disabled` when no graph is wired (LORE_DGRAPH_HTTP unset). */
+/** Every coupled statement of the repo is read, so the query picks among all of them before the section is cut to its cap: a cap applied first would leave out a statement the query names behind a dozen it does not. */
+const ALL_STATEMENTS = { limit: Number.MAX_SAFE_INTEGER };
+
+/** Coupling context source: reads the repo's coupled spec statements through the trace port, keeps those the query names and caps them at {@link DEFAULT_LIMIT} in the graph's rank. Fail-soft — `disabled` when no graph is wired (LORE_DGRAPH_HTTP unset). */
 export async function fetchCouplingSource(
   graph: GraphContextSource | null,
   repo?: string,
@@ -84,8 +88,8 @@ export async function fetchCouplingSource(
   }
 
   try {
-    const block = await graph.graphContext(repo);
-    const sources = formatCouplingItems(block, query);
+    const block = await graph.graphContext(repo, ALL_STATEMENTS);
+    const sources = formatCouplingItems(block, query).slice(0, DEFAULT_LIMIT);
 
     return { sources, status: sources.length > 0 ? "ok" : "empty" };
   } catch {

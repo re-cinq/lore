@@ -1,7 +1,7 @@
 // The template assembly: one query answered from every source of the repository's backend in a template's order. The context builder answers each of its questions with it, and /api/context serves it whenever the builder cannot run.
 
 import type { Pool } from "pg";
-import { traceFromEnv } from "@re-cinq/lore-shared/project/trace/trace-from-env.js";
+import { contextTrace } from "@re-cinq/lore-shared/project/graphless-project.js";
 import { assembleContext } from "@re-cinq/lore-server-core/features/context/context-assembly.js";
 import {
   repoContextSettings,
@@ -64,7 +64,7 @@ async function engineOptions(
     agentId: opts.agentId,
     crossRepo: opts.crossRepoRequested || opts.settings.crossRepo,
     debug: true,
-    graph: traceFromEnv(process.env),
+    graph: contextTrace("lore-api", () => pool),
     backend: opts.backend,
     readableRepos: opts.readableRepos,
     ...(await utopiaAssemblyOptions(pool, repo, opts.settings.utopiaMirror)),

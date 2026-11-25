@@ -137,7 +137,6 @@ export const TraceReadSchema = z.union([
       z.object({
         testFile: z.string(),
         statement: z.string().optional(),
-        origin: z.enum(["main", "overlay"]),
         ranges: z.array(z.tuple([z.number(), z.number()])),
       }),
     ),

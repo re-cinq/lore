@@ -67,8 +67,8 @@ type TaggedRunResult struct {
 type TestReport struct {
 	Commit string `json:"commit"`
 	// Branch is the checkout's branch. The server compares it with the repo's
-	// default branch: any other branch's report lands in that branch's overlay
-	// instead of the main graph (issue #1769).
+	// default branch: any other branch's report is kept as evidence and is
+	// projected into no graph (ADR-052).
 	Branch  string            `json:"branch"`
 	Tests   []TestDescriptor  `json:"tests"`
 	Results []TaggedRunResult `json:"results"`

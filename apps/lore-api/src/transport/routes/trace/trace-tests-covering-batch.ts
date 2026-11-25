@@ -7,8 +7,8 @@ import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 
+// No `branch`: coverage is the default branch's only (ADR-052); one an older `lore-code-trace` still sends is dropped by the parse.
 const Body = z.object({
-  branch: z.string().max(255).optional(),
   changes: z
     .array(
       z.object({
@@ -54,19 +54,16 @@ export function testsCoveringBatchRoute(): ServerRoute {
 async function serveTestsCoveringBatch(
   request: Request,
 ): Promise<z.infer<typeof ResponseSchema>> {
-  const { branch, changes } = request.payload as z.infer<typeof Body>;
+  const { changes } = request.payload as z.infer<typeof Body>;
   const { trace } = await projectFor(
     `${request.params.owner}/${request.params.repo}`,
   );
   const results = await Promise.all(
     changes.map((change) =>
-      trace.testsCovering(
-        {
-          file: change.path,
-          ...(change.ranges.length ? { ranges: change.ranges } : {}),
-        },
-        branch,
-      ),
+      trace.testsCovering({
+        file: change.path,
+        ...(change.ranges.length ? { ranges: change.ranges } : {}),
+      }),
     ),
   );
 
