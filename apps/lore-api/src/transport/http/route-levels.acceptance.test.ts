@@ -546,6 +546,13 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
     defaultLevel: "read",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/trace/specs` }),
   },
+  "POST /api/repos/{owner}/{repo}/trace/tests-covering": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/trace/tests-covering`,
+      payload: { changes: [{ path: "src/a.ts", ranges: [] }] },
+    }),
+  },
   "POST /api/repos/{owner}/{repo}/trace/overlay-drop": {
     defaultLevel: "write",
     buildRequest: (repo) => ({
