@@ -2,12 +2,15 @@
 
 export type CoverageFormat = "lcov" | "cobertura" | "json";
 
+// eslint-disable-next-line re-lint/no-row-types-outside-models -- shape of the on-disk .lore/test-commands.yml, not a table
 export interface TestCommandManifest {
   list?: string;
   run: string;
   coverage_format?: CoverageFormat;
   cwd: string;
   path_prefix_strip: string;
+  run_all_when?: string[];
+  test_dirs?: Record<string, string>;
 }
 
 export function parseTestCommandManifest(raw: unknown): TestCommandManifest[] {
@@ -89,7 +92,36 @@ function normalizeEntry(raw: unknown): TestCommandManifest | null {
       typeof entry.path_prefix_strip === "string"
         ? entry.path_prefix_strip
         : "",
+    ...optionalField("run_all_when", normalizeStringList(entry.run_all_when)),
+    ...optionalField("test_dirs", normalizeStringMap(entry.test_dirs)),
   };
+}
+
+function optionalField<Key extends string, Value>(
+  key: Key,
+  value: Value | undefined,
+): { [K in Key]?: Value } {
+  return value === undefined
+    ? {}
+    : ({ [key]: value } as { [K in Key]?: Value });
+}
+
+/** Array of strings, or undefined for anything else. */
+function normalizeStringList(list: unknown): string[] | undefined {
+  return Array.isArray(list) && list.every((glob) => typeof glob === "string")
+    ? list
+    : undefined;
+}
+
+/** Object whose values are all strings, or undefined for anything else. */
+function normalizeStringMap(map: unknown): Record<string, string> | undefined {
+  const isObject =
+    typeof map === "object" && map !== null && !Array.isArray(map);
+
+  return isObject &&
+    Object.values(map).every((value) => typeof value === "string")
+    ? (map as Record<string, string>)
+    : undefined;
 }
 
 /** Non-empty `list` string, or undefined for anything else. */

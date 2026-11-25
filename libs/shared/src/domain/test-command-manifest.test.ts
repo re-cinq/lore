@@ -115,6 +115,20 @@ describe("parseTestCommandManifest", () => {
       path_prefix_strip: "services/api/",
     });
   });
+
+  it("keeps run_all_when globs and test_dirs mappings on a manifest entry", () => {
+    const [manifest] = parseTestCommandManifest({
+      run: "x {selector}",
+      run_all_when: ["**/package-lock.json"],
+      test_dirs: { "src/main/java/": "src/test/java/" },
+    });
+
+    expect(manifest).toMatchObject({
+      run: "x {selector}",
+      run_all_when: ["**/package-lock.json"],
+      test_dirs: { "src/main/java/": "src/test/java/" },
+    });
+  });
 });
 
 describe("resolveTestCommandManifest", () => {

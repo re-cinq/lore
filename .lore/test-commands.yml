@@ -18,3 +18,11 @@ run_many: "node libs/shared/scripts/trace/run-many.mjs"
 coverage_format: "json"
 cwd: "."
 path_prefix_strip: ""
+# `lore-code-trace affected` answers "run everything" when one of these changes:
+# they reach every test, as libs/shared's reachesEveryTest already says.
+run_all_when:
+  - "**/package-lock.json"
+  - "**/vitest.config.*"
+  - "tools/vitest/**"
+  - ".lore/test-commands.yml"
+  - "libs/shared/scripts/trace/**"

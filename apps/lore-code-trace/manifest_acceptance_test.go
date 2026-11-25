@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -88,5 +89,26 @@ func TestParseManifestAcceptsMultiEntryManifest(t *testing.T) {
 
 	if !foundAPI || !foundWeb {
 		t.Errorf("expected both workspaces' tests in report. Got API: %v, Web: %v. Tests: %v", foundAPI, foundWeb, report.Tests)
+	}
+}
+
+func TestLoreManifestRunsEverythingWhenTheTestSetupChanges(t *testing.T) {
+	data, err := os.ReadFile("../../.lore/test-commands.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifests, err := parseManifest(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"**/package-lock.json",
+		"**/vitest.config.*",
+		"tools/vitest/**",
+		".lore/test-commands.yml",
+		"libs/shared/scripts/trace/**",
+	}
+	if !reflect.DeepEqual(manifests[0].RunAllWhen, want) {
+		t.Fatalf("run_all_when = %v, want %v", manifests[0].RunAllWhen, want)
 	}
 }
