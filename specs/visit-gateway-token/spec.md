@@ -1,0 +1,140 @@
+# Feature Specification: The gateway token of an agent's visit
+
+| Field     | Value |
+| --------- | ----- |
+| Feature   | The gateway token of an agent's visit |
+| Branch    | spec/visit-gateway-token |
+| Status    | Draft |
+| Created   | 2026-11-25 |
+| Owner     | Platform Engineering |
+| Builds on | [ADR-054](../../adrs/ADR-054-github-decides-who-can-open-a-repository.md), [`specs/machine-callers-own-credentials/spec.md`](../machine-callers-own-credentials/spec.md) |
+
+An agent pod calls Lore's MCP gateway with a token the floor signed for that one visit. This spec states that token's encoding, how the floor's key reaches Lore and is rotated, and what happens when a visit ends or runs long. [`specs/machine-callers-own-credentials/spec.md`](../machine-callers-own-credentials/spec.md) states what the token may do (FR-084 to FR-089, FR-161, FR-162, FR-192 to FR-194) and defers these three points to this spec. It also states what the floor sends with a git credential request, which the same spec's FR-081 to FR-219 need and do not state.
+
+## Problem Statement
+
+Every agent pod sends the MCP gateway one static header from the cluster's `agent-secrets`, the key `lore-mcp-auth`. The header is the same for every run of every repository, has no expiry, and on the internal cluster its value is the shared admin token. An agent that prints it, or a prompt injection that reads it, holds every repository's context for as long as nobody rotates it.
+
+The floor already gives each visit a token of its own, an HMAC over the visit id and its expiry (`apps/api/src/visit-token.ts` in re-cinq/floor). Lore cannot use that one: whoever can verify an HMAC can also sign it, so the gateway and lore-api would each hold a key that mints tokens for any visit, and the token says nothing of the run, the repository or the scopes.
+
+The floor asks lore-api for a GitHub credential with `{ repoUrl, access }` and nothing else. lore-api cannot tell which run is asking, so it cannot ask GitHub about the person who started it, refuse a run that has ended, or record which run a token was minted for.
+
+## User Scenarios
+
+### User Story 1 - A token read from one pod opens one repository until the visit ends (Priority: P1)
+
+A token copied out of an agent pod works for that visit's repository, for the scopes that visit was given, and stops working when the visit ends.
+
+**Independent Test**: take the token of a finished visit, and the token of a running visit of another repository, and call the gateway with each.
+
+### User Story 2 - The floor's key is changed without stopping runs (Priority: P2)
+
+An operator replaces the floor's signing key. Visits that started under the old key finish; new visits are signed with the new one; no Lore service is restarted.
+
+**Independent Test**: rotate the key while a visit runs and call the gateway with that visit's token before and after.
+
+### User Story 3 - lore-api knows which run asks for a GitHub credential (Priority: P1)
+
+Each credential request names its run and visit, so lore-api can apply the rules of the run's starter and refuse a run that is over.
+
+**Independent Test**: ask for a credential with no run id, and with the run id of a finished run.
+
+## Requirements
+
+### The token
+
+- **FR-001**: The gateway token is a JSON Web Token in compact form, signed with Ed25519 (`alg: EdDSA`).
+- **FR-002**: Its header carries `kid`, the RFC 7638 thumbprint of the key that signed it.
+- **FR-003**: Its `iss` claim is the floor's base URL as Lore is configured to reach it (`FLOOR_API_URL`).
+- **FR-004**: Its `aud` claim is the audience the agent definition names for that MCP server; Lore's is `lore`.
+- **FR-005**: Its `sub` claim is the visit's id.
+- **FR-006**: Its `run` claim is the id of the visit's run.
+- **FR-007**: Its `repo` claim is the run's repository as `host/owner/name`, in lower case.
+- **FR-008**: Its `scope` claim is the scopes the agent definition gives that MCP server, as one string with single spaces between them.
+- **FR-009**: Its `exp` claim is the visit's deadline, in seconds.
+- **FR-010**: Its `iat` claim is the time the floor signed it, in seconds.
+- **FR-011**: The token carries no other claim, and none that names a person.
+
+### The floor signs it
+
+- **FR-012**: The floor signs a gateway token for a visit only for an MCP server whose entry in the agent definition asks for one (`visit_token: { audience, scopes }`).
+- **FR-013**: An MCP server entry that carries both `visit_token` and `headers_secret` is refused when the definition is saved.
+- **FR-014**: The floor hands the token to the pod as that server's `Authorization: Bearer` header, in the Secret that already holds the visit's own token, and in no other place.
+- **FR-015**: The floor signs with a private key it reads from its environment (`FLOOR_GATEWAY_SIGNING_KEY`, PKCS 8 PEM), and starts without one only when no agent definition asks for a gateway token.
+- **FR-016**: A visit whose agent definition asks for a gateway token on a floor that holds no signing key fails before its pod starts, naming the missing key.
+- **FR-017**: The floor's own routes do not accept a gateway token.
+
+### Lore reads the floor's public key
+
+- **FR-018**: The floor serves its public keys as a JSON Web Key Set at `GET /.well-known/jwks.json`, without authentication.
+- **FR-019**: The key set holds the key the floor signs with and every key named in `FLOOR_GATEWAY_RETIRED_KEYS`, and no private part of any of them.
+- **FR-020**: The MCP gateway and lore-api read the key set from `FLOOR_API_URL` and keep it for five minutes.
+- **FR-021**: A token whose `kid` is not in the kept set makes the service read the key set again, once a minute at most, before it refuses the token.
+- **FR-022**: While the floor cannot be reached, a service goes on verifying with the set it holds for one hour at most, and after that refuses every gateway token.
+- **FR-023**: Neither the MCP gateway nor lore-api holds a key that can sign a gateway token.
+
+### Rotation
+
+- **FR-024**: To rotate, the operator sets a new `FLOOR_GATEWAY_SIGNING_KEY` and adds the old key's public part to `FLOOR_GATEWAY_RETIRED_KEYS`; tokens signed with the old key verify until they expire.
+- **FR-025**: A key is removed from `FLOOR_GATEWAY_RETIRED_KEYS` no sooner than the longest visit deadline after it stopped signing; the floor's chart documents that time.
+- **FR-026**: A key removed from the key set stops verifying within six minutes on every Lore service, with no restart.
+
+### Verification
+
+- **FR-027**: The MCP gateway and lore-api accept a gateway token only when its signature verifies with a key of the floor's key set, and refuse any `alg` other than `EdDSA`.
+- **FR-028**: They refuse a token whose `iss` is not their `FLOOR_API_URL`.
+- **FR-029**: They refuse a token whose `aud` is not `lore`.
+- **FR-030**: They refuse a token whose `exp` has passed, allowing 30 seconds for clock difference and no more.
+- **FR-031**: They refuse a token that lacks `sub`, `run`, `repo`, `scope` or `exp`.
+- **FR-032**: lore-api refuses a token whose `repo` is not the repository lore-api recorded for the run named in `run` (FR-160 of the machine-callers spec).
+- **FR-033**: A refused token is answered `401` with one reason from a fixed list (`signature`, `issuer`, `audience`, `expired`, `claims`, `visit_ended`, `keys_unavailable`), and the token itself is never logged.
+
+### When the visit ends
+
+- **FR-034**: lore-api asks the floor for the state of the visit named in `sub` and refuses the token once the floor reports the visit done, cancelled or unknown.
+- **FR-035**: lore-api keeps a visit's answer of "open" for 30 seconds at most, so a token is refused within 30 seconds of its visit ending.
+- **FR-036**: When the floor cannot be reached for that read, lore-api refuses the token.
+- **FR-037**: The MCP gateway does not ask the floor about the visit; it forwards the token, and lore-api's refusal is the gateway's answer.
+
+### A long visit
+
+- **FR-038**: A gateway token is not renewed: its `exp` is the visit's deadline, and the floor ends a visit at its deadline.
+- **FR-039**: A visit the floor reopens or runs again gets a new token; the earlier visit's token is not accepted for it.
+- **FR-040**: The floor signs no gateway token whose `exp` is more than 24 hours after its `iat`.
+
+### Scopes
+
+- **FR-041**: The scopes Lore knows on a gateway token are `context:read` and `context:write`.
+- **FR-042**: lore-api ignores any other scope on a gateway token, so a definition that asks for more gets no more.
+- **FR-043**: A token with an empty `scope` is refused.
+
+### The move from the static header
+
+- **FR-044**: The first release that accepts gateway tokens still accepts the `lore-mcp-auth` header, and records each use of it with the calling pod's run when it names one.
+- **FR-045**: Lore's shipped agent definitions ask for a gateway token and name no `headers_secret` for the `lore` server from that release on.
+- **FR-046**: The release after it refuses the `lore-mcp-auth` header, and the install chart no longer writes that key into `agent-secrets`.
+
+### What the floor sends with a git credential request
+
+- **FR-047**: The floor's request to its git credential provider carries `runId` and `visitId` beside `repoUrl` and `access`.
+- **FR-048**: `POST /api/floor/git-credential` refuses a request without `runId` or `visitId` with `400`.
+- **FR-049**: The first release that reads the two fields accepts a request without them from a floor older than the one that sends them, and records it; the release after refuses it (FR-048).
+- **FR-050**: The floor's request carries `start`, how the run was started as the floor knows it: `schedule` with the schedule's name for a run one of the floor's schedules started, `service` for any other.
+- **FR-051**: lore-api takes a run's starter from its own record of the run it started; it reads `start` only to recognise a run the floor's schedule started, which lore-api has no record of.
+
+## Success Criteria
+
+- **SC-001**: The token of a finished visit is refused by the gateway and by lore-api within 30 seconds of the visit ending.
+- **SC-002**: The token of a running visit of one repository reads no context of another repository.
+- **SC-003**: A search of the MCP gateway's and lore-api's configuration and code finds no private key and no shared secret that signs a gateway token.
+- **SC-004**: The floor's signing key is rotated during a run, and that run and the next both finish with their context calls answered.
+- **SC-005**: After the second release, no agent pod holds a credential for Lore that outlives its visit.
+
+## Assumptions
+
+- A visit's deadline is at most a few hours; the longest shipped agent timeout is 60 minutes. The 24-hour ceiling of FR-040 was confirmed by the owner on 2026-11-25.
+- The floor and Lore's services run in one cluster, so the key set is read over the cluster's network, the same path as every `FLOOR_API_URL` call today. An install that puts the floor elsewhere reads it over TLS.
+- The floor keeps its HMAC visit token for its own routes. This spec adds a second token beside it and changes nothing about the first.
+- lore-api records a run's starter when Lore starts the run (FR-080, FR-215 of the machine-callers spec). The floor is not asked to store who started a run.
+- The numbers in FR-020, FR-021, FR-022, FR-030 and FR-035 were confirmed by the owner on 2026-11-25.
+- Two choices were settled with the owner on 2026-11-25: lore-api refuses a token when it cannot ask the floor about the visit (FR-036), accepting that an agent's context calls fail while the floor is down; and the agent definition names the scopes while lore-api caps them (FR-008, FR-042), so a later read-only agent can ask for `context:read` alone.
