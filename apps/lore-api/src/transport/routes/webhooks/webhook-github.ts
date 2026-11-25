@@ -57,7 +57,7 @@ function captureDelivery(getPool: () => Pool | null): Lifecycle.Method {
     const events = deliveredEvents(
       request.headers,
       raw,
-      await signingSecrets(getPool(), raw),
+      await signingSecrets(getPool(), raw, request.headers),
     );
 
     await revokeIfAnnounced(getPool(), request.headers, raw);
@@ -116,6 +116,13 @@ const RepositoryIdSchema = z.object({
     id: z.union([z.number(), z.string()]),
     full_name: z.string().optional(),
   }),
+  changes: z
+    .object({
+      repository: z
+        .object({ name: z.object({ from: z.string() }).optional() })
+        .optional(),
+    })
+    .optional(),
 });
 
 interface RepoSecretRow {
@@ -126,12 +133,15 @@ interface RepoSecretRow {
 interface NamedRepository {
   id: string;
   fullName: string | undefined;
+  /** The `owner/name` a rename delivery says the repository had before, which is the row the rename is applied to. */
+  renamedFrom: string | undefined;
 }
 
 /** The secrets a delivery may be signed with: its repository's own, found by GitHub numeric id (FR-110, FR-115), then LORE_WEBHOOK_SECRET until the repository, or every repository, has moved (FR-374, FR-113). */
 async function signingSecrets(
   pool: Pool | null,
   raw: string,
+  headers: Record<string, unknown>,
 ): Promise<string[]> {
   const shared = process.env.LORE_WEBHOOK_SECRET;
 
@@ -140,10 +150,18 @@ async function signingSecrets(
   }
   const { row, own } = await ownSecretOf(pool, namedRepository(raw));
   const sharedOpen = await sharedStillAccepted(pool, shared, row);
+  const ownAccepted = speaksForNoRepository(headers) ? undefined : own;
 
-  return [own, sharedOpen ? shared : undefined].filter(
+  return [ownAccepted, sharedOpen ? shared : undefined].filter(
     (secret): secret is string => Boolean(secret),
   );
+}
+
+/** Events about a person or the App, not a repository. A repository's own secret never signs one: a body that merely names a repository would otherwise let that repository's secret revoke anyone's access. */
+const APP_LEVEL_EVENTS = new Set(["github_app_authorization", "installation"]);
+
+function speaksForNoRepository(headers: Record<string, unknown>): boolean {
+  return APP_LEVEL_EVENTS.has(String(headers["x-github-event"]));
 }
 
 /** The repository a delivery names: GitHub's numeric id and its full name. */
@@ -153,9 +171,27 @@ function namedRepository(raw: string): NamedRepository | undefined {
   if (!parsed.success) {
     return undefined;
   }
-  const { repository } = parsed.data;
+  const { repository, changes } = parsed.data;
 
-  return { id: String(repository.id), fullName: repository.full_name };
+  return {
+    id: String(repository.id),
+    fullName: repository.full_name,
+    renamedFrom: renameSourceOf(repository.full_name, changes?.repository),
+  };
+}
+
+function renameSourceOf(
+  fullName: string | undefined,
+  renamed: { name?: { from: string } } | undefined,
+): string | undefined {
+  const previousName = renamed?.name?.from;
+
+  if (!fullName || !previousName) {
+    return undefined;
+  }
+  const [owner] = fullName.split("/");
+
+  return `${owner}/${previousName}`;
 }
 
 function safeJson(raw: string): unknown {
@@ -170,10 +206,45 @@ async function ownSecretOf(
   pool: Pool,
   named: NamedRepository | undefined,
 ): Promise<{ row: RepoSecretRow | undefined; own: string | undefined }> {
-  const row = named ? await repoSecretRow(pool, named.id) : undefined;
-  const forged = named && row ? await namesAnotherRepo(pool, named) : false;
+  if (!named) {
+    return { row: undefined, own: undefined };
+  }
+  const row = await repoSecretRow(pool, named.id);
 
-  return { row, own: row && !forged ? ownSecret(row) : undefined };
+  if (!row || (await actsOnAnotherName(pool, named))) {
+    return { row, own: undefined };
+  }
+
+  return { row, own: ownSecret(row) };
+}
+
+/** Whether the delivery acts, by name, on anything but the repository its id names. */
+async function actsOnAnotherName(
+  pool: Pool,
+  named: NamedRepository,
+): Promise<boolean> {
+  return (
+    (await renamesAnotherName(pool, named)) || namesAnotherRepo(pool, named)
+  );
+}
+
+/** Whether a rename delivery's previous name is anything but the name stored for its id. A rename repoints plans, mirrors and links by that name, also where no repository row carries it, so only the repository's own stored name may be renamed with its secret. */
+async function renamesAnotherName(
+  pool: Pool,
+  named: NamedRepository,
+): Promise<boolean> {
+  const { renamedFrom } = named;
+
+  if (renamedFrom === undefined) {
+    return false;
+  }
+  const result = await pool.query<{ full_name: string }>(
+    "SELECT full_name FROM lore.repos WHERE github_id = $1 LIMIT 1",
+    [named.id],
+  );
+  const [stored] = result.rows.map((repo) => repo.full_name.toLowerCase());
+
+  return stored !== renamedFrom.toLowerCase();
 }
 
 async function repoSecretRow(
@@ -188,12 +259,16 @@ async function repoSecretRow(
   return result.rows[0];
 }
 
-/** Whether the delivery's full_name belongs to a different onboarded repository than its id: events are attributed by full_name, so that id's secret must not speak for it. */
+/** Whether a name the delivery acts on, its full_name or the name a rename says it had before, belongs to a different onboarded repository than its id: events are attributed, and a rename is applied, by name, so that id's secret must not speak for it. GitHub's names ignore letter case, so the comparison does too. */
 async function namesAnotherRepo(
   pool: Pool,
   named: NamedRepository,
 ): Promise<boolean> {
-  if (!named.fullName) {
+  const names = [named.fullName, named.renamedFrom].flatMap((name) =>
+    name ? [name.toLowerCase()] : [],
+  );
+
+  if (names.length === 0) {
     return false;
   }
   const result = await pool.query<{ github_id: string; full_name: string }>(
@@ -202,7 +277,8 @@ async function namesAnotherRepo(
 
   return result.rows.some(
     (repo) =>
-      repo.full_name === named.fullName && String(repo.github_id) !== named.id,
+      names.includes(repo.full_name.toLowerCase()) &&
+      String(repo.github_id) !== named.id,
   );
 }
 

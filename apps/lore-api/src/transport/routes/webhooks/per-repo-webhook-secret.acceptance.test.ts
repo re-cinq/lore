@@ -436,6 +436,172 @@ describe("POST /api/webhook/github per-repository webhook secrets: refusals", ()
   });
 });
 
+describe("POST /api/webhook/github keeps a repository's own secret to that repository", () => {
+  useRateLimitSafeClock();
+
+  beforeEach(() => {
+    delete process.env.LORE_DGRAPH_HTTP;
+    process.env.LORE_WEBHOOK_SECRET = SHARED_SECRET;
+    process.env.LORE_USER_TOKEN_ENCRYPTION_KEY = ENCRYPTION_KEY;
+  });
+
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+  });
+
+  it("refuses a github_app_authorization revocation signed with a repository's own secret", async () => {
+    const store = createWebhookStore([
+      movedRepoFixture(
+        "r-acme",
+        "acme/app",
+        "101",
+        sealSecret(ACME_SECRET, ENCRYPTION_KEY),
+      ),
+    ]);
+    const body = JSON.stringify({
+      action: "revoked",
+      sender: { id: 4242 },
+      repository: { id: 101, full_name: "acme/app" },
+    });
+
+    const res = await deliverWebhook(store.pool, body, {
+      "x-hub-signature-256": signedWith(body, ACME_SECRET),
+      "x-github-event": "github_app_authorization",
+      "x-github-delivery": "d-revocation-own-secret",
+    });
+
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("refuses an installation event signed with a repository's own secret", async () => {
+    const store = createWebhookStore([
+      movedRepoFixture(
+        "r-acme",
+        "acme/app",
+        "101",
+        sealSecret(ACME_SECRET, ENCRYPTION_KEY),
+      ),
+    ]);
+    const body = JSON.stringify({
+      action: "deleted",
+      installation: { id: 9 },
+      repository: { id: 101, full_name: "acme/app" },
+    });
+
+    const res = await deliverWebhook(store.pool, body, {
+      "x-hub-signature-256": signedWith(body, ACME_SECRET),
+      "x-github-event": "installation",
+      "x-github-delivery": "d-installation-own-secret",
+    });
+
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("refuses a repository's own secret for a rename whose source is another onboarded repository", async () => {
+    const store = createWebhookStore([
+      movedRepoFixture(
+        "r-acme",
+        "acme/app",
+        "101",
+        sealSecret(ACME_SECRET, ENCRYPTION_KEY),
+      ),
+      movedRepoFixture(
+        "r-other",
+        "other/lib",
+        "202",
+        sealSecret(OTHER_SECRET, ENCRYPTION_KEY),
+      ),
+    ]);
+    const body = JSON.stringify({
+      action: "renamed",
+      changes: { repository: { name: { from: "Lib" } } },
+      repository: { id: 101, full_name: "other/taken-over" },
+    });
+
+    const res = await deliverWebhook(store.pool, body, {
+      "x-hub-signature-256": signedWith(body, ACME_SECRET),
+      "x-github-event": "repository",
+      "x-github-delivery": "d-rename-forgery",
+    });
+
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("refuses a repository's own secret for a rename whose source is not that repository's stored name", async () => {
+    const store = createWebhookStore([
+      movedRepoFixture(
+        "r-acme",
+        "acme/app",
+        "101",
+        sealSecret(ACME_SECRET, ENCRYPTION_KEY),
+      ),
+    ]);
+    const body = JSON.stringify({
+      action: "renamed",
+      changes: { repository: { name: { from: "someone-elses-mirror" } } },
+      repository: { id: 101, full_name: "acme/taken-over" },
+    });
+
+    const res = await deliverWebhook(store.pool, body, {
+      "x-hub-signature-256": signedWith(body, ACME_SECRET),
+      "x-github-event": "repository",
+      "x-github-delivery": "d-rename-foreign-source",
+    });
+
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("accepts a repository's own secret for the rename of that repository from its stored name", async () => {
+    const store = createWebhookStore([
+      movedRepoFixture(
+        "r-acme",
+        "acme/app",
+        "101",
+        sealSecret(ACME_SECRET, ENCRYPTION_KEY),
+      ),
+    ]);
+    const body = JSON.stringify({
+      action: "renamed",
+      changes: { repository: { name: { from: "App" } } },
+      repository: { id: 101, full_name: "acme/renamed" },
+    });
+
+    const res = await deliverWebhook(store.pool, body, {
+      "x-hub-signature-256": signedWith(body, ACME_SECRET),
+      "x-github-event": "repository",
+      "x-github-delivery": "d-rename-own",
+    });
+
+    expect(res.statusCode).toBe(202);
+  });
+
+  it("refuses a repository's own secret for a delivery whose full name is another repository's in a different letter case", async () => {
+    const store = createWebhookStore([
+      movedRepoFixture(
+        "r-acme",
+        "acme/app",
+        "101",
+        sealSecret(ACME_SECRET, ENCRYPTION_KEY),
+      ),
+      movedRepoFixture(
+        "r-other",
+        "other/lib",
+        "202",
+        sealSecret(OTHER_SECRET, ENCRYPTION_KEY),
+      ),
+    ]);
+    const body = pullRequestBody(101, "Other/Lib");
+
+    const res = await deliverWebhook(store.pool, body, {
+      "x-hub-signature-256": signedWith(body, ACME_SECRET),
+      "x-github-event": "pull_request",
+      "x-github-delivery": "d-case-forgery",
+    });
+
+    expect(res.statusCode).toBe(401);
+  });
+});
+
 function pendingRepoFixture(
   id: string,
   fullName: string,
