@@ -3858,6 +3858,14 @@
                   "access": {
                     "type": "string",
                     "enum": ["read", "write"]
+                  },
+                  "runId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "visitId": {
+                    "type": "string",
+                    "minLength": 1
                   }
                 },
                 "required": ["repoUrl", "access"],

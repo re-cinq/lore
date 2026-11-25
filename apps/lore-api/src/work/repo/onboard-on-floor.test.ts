@@ -9,6 +9,7 @@ const ONBOARDING = {
   repo: "re-cinq/app",
   taskId: "1234abcd-0000-4000-8000-000000000000",
   ticket: "# Onboard re-cinq/app",
+  startedBy: "person:1",
 };
 
 function scene(overrides: Partial<OnboardOnFloorDeps> = {}) {

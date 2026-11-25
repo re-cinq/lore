@@ -2,6 +2,7 @@
 import type { FloorClient, RunView } from "@re-cinq/floor-client";
 import { errorMessage } from "../../lib/error-classify.js";
 import {
+  scheduleStart,
   fileItem,
   floorRepoOf,
   gitItem,
@@ -118,6 +119,7 @@ function loopStartItems(
     task_id: valueItem(taskId),
     ticket: fileItem(ticketHash),
     issue_title: valueItem(issue.title),
+    ...scheduleStart(),
     ...(issue.number ? { issue_number: valueItem(issue.number) } : {}),
     ...(openPr ? { pr_url: valueItem(openPr.url) } : {}),
   };

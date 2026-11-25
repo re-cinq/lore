@@ -2,6 +2,7 @@
 import type { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
 import {
   floorRepoOf,
+  scheduleStart,
   valueItem,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { startLine } from "@re-cinq/lore-shared/review/floor-line-start.js";
@@ -27,7 +28,7 @@ export function floorMergeLinePorts(floor: MergeLineFloor): StartMergeLineDeps {
       (
         await startLine(floor.lines, MERGE_LINE, {
           repo: floorRepoOf(repo),
-          startItems: { task_id: valueItem(taskId) },
+          startItems: { task_id: valueItem(taskId), ...scheduleStart() },
         })
       ).run.id,
   };

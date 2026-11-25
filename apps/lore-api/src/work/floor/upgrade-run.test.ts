@@ -64,7 +64,10 @@ describe("assembly run upgrades", () => {
     });
     expect(source.lines.start).toHaveBeenCalledWith("code-review", {
       repo: "github.com/re-cinq/lore",
-      startItems: START_ITEMS,
+      startItems: {
+        ...START_ITEMS,
+        started_by: { kind: "value", ref: "schedule", by: "lore" },
+      },
       lineHash: "latest",
     });
   });

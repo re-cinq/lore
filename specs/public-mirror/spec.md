@@ -69,7 +69,7 @@ A private repository can name one public repository as its mirror. Development s
 - Upgrading a run of a repo that is not a mirror works as before. ([validated by upgrades run-1 of re-cinq/lore to run-2 when re-cinq/lore-security mirrors another repo @785c80b1](apps/lore-api/src/work/floor/upgrade-run-mirror.test.ts#L57))
 - Only `floor-client.ts` and `recorded-floor.ts` build a floor client with `createFloorClient`. ([validated by builds a floor client with createFloorClient in floor-client.ts and recorded-floor.ts only @ecf2eba3](libs/shared/src/outbound/floor/floor-client-boundary.test.ts#L38))
 - Only the files that read or write definitions take a client with `floorClientFrom`. ([validated by takes a client that skips the mirror refusal with floorClientFrom in the files that only read or write definitions @751cdcb7](libs/shared/src/outbound/floor/floor-client-boundary.test.ts#L45))
-- Only `floor-line-start.ts`, `upgrade-run.ts` and the refusal itself call `lines.start`. ([validated by starts a line with lines.start in floor-line-start.ts, upgrade-run.ts and the mirror-refusal.ts that guards it only @a78e44cc](libs/shared/src/outbound/floor/floor-client-boundary.test.ts#L55))
+- Only `floor-line-start.ts`, `upgrade-run.ts` and the wrappers that guard it call `lines.start`. ([validated by starts a line with lines.start in floor-line-start.ts, upgrade-run.ts and the mirror-refusal.ts and run-starts.ts that guard it only @30ebd672](libs/shared/src/outbound/floor/floor-client-boundary.test.ts#L56))
 
 ## FR5 — The stations drain drops a mirror's events
 

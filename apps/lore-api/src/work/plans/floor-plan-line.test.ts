@@ -214,6 +214,7 @@ function started(entry?: string): FloorRequest {
         plan_title: { kind: "value", ref: "Faster checkout", by: "lore" },
         plan_md: { kind: "file", ref: PLAN_BLOB_HASH, by: "lore" },
         description: { kind: "value", ref: BRIEFED, by: "lore" },
+        started_by: { kind: "value", ref: "schedule", by: "lore" },
       },
       ...(entry ? { entry } : {}),
     },

@@ -2,6 +2,7 @@
 import type { FloorClient, RunView } from "@re-cinq/floor-client";
 import { errorMessage } from "../../lib/error-classify.js";
 import {
+  scheduleStart,
   floorRepoOf,
   gitItem,
   valueItem,
@@ -142,6 +143,7 @@ async function startRun(repo: string, deps: UpkeepTickDeps): Promise<void> {
     startItems: {
       repo: gitItem(repo, upkeepBranch(now)),
       upkeep: valueItem(dayOf(now)),
+      ...scheduleStart(),
     },
   });
 }

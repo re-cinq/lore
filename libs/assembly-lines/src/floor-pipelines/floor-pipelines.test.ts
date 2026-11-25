@@ -397,6 +397,7 @@ describe("the floor pipelines shipped in this folder", () => {
 
     expect(subjectsOf(line)).toEqual(["backlog"]);
     expect(Object.keys(line.args)).toEqual([
+      "started_by",
       "repo",
       "backlog",
       "task_id",
@@ -975,7 +976,10 @@ describe("the floor pipelines shipped in this folder", () => {
   it("keys a merge run on its task_id and hands every merge station that one value", () => {
     const { line, stations } = pipelineOf("merge");
 
-    expect(line.args).toEqual({ task_id: { kind: "value", subject: true } });
+    expect(line.args).toEqual({
+      started_by: { kind: "value" },
+      task_id: { kind: "value", subject: true },
+    });
     expect(Object.values(stations)).toMatchObject(
       Array.from({ length: 6 }, () => ({
         kind: "service",
@@ -1241,7 +1245,7 @@ describe("the floor pipelines shipped in this folder", () => {
       readReview: stations["read-review"]?.needs.map((need) => need.name),
       postReply: stations["post-reply"]?.needs.map((need) => need.name),
     }).toEqual({
-      args: ["repo", "pr_url", "review_id"],
+      args: ["started_by", "repo", "pr_url", "review_id"],
       readReview: ["pr_url", "review_id"],
       postReply: ["reply_output", "pr_url", "review_id"],
     });

@@ -7,6 +7,11 @@ import {
 } from "@re-cinq/floor-client";
 import { enforceTrue } from "../../lib/enforce.js";
 import {
+  RunStartRefusal,
+  withRunStarts,
+  type RunStartStore,
+} from "./run-starts.js";
+import {
   MirrorRefusal,
   withMirrorRefusal,
   type MirrorOwnerOf,
@@ -38,6 +43,27 @@ export function floorClientFrom(env: FloorEnv): FloorClient {
 
 let client: FloorClient | undefined;
 let mirrorOwnerOf: MirrorOwnerOf | null = null;
+let runStartStore: RunStartStore | null = null;
+
+/** Where this process keeps how each run started: the process that owns a database hands its store in at boot. */
+export function useRunStarts(store: RunStartStore | null): void {
+  runStartStore = store;
+}
+
+const runStartsNow: RunStartStore = {
+  githubRepoIdOf: (repo) => storeNow().githubRepoIdOf(repo),
+  record: (row) => storeNow().record(row),
+};
+
+function storeNow(): RunStartStore {
+  enforceTrue(
+    runStartStore,
+    RunStartRefusal,
+    "no run start store was given to this process: the floor starts nothing until it has one",
+  );
+
+  return runStartStore;
+}
 
 /** How this process learns which repo publishes to a given one: the process that owns a database hands its settings in at boot, since this package opens no pool. */
 export function useMirrorOwner(ownerOf: MirrorOwnerOf | null): void {
@@ -56,7 +82,10 @@ const mirrorOwnerNow: MirrorOwnerOf = (repo) => {
 
 /** The one floor client a line is started through: it refuses a start for a repo that is another repo's public mirror. */
 export function floorClient(): FloorClient {
-  client ??= withMirrorRefusal(floorClientFrom(process.env), mirrorOwnerNow);
+  client ??= withMirrorRefusal(
+    withRunStarts(floorClientFrom(process.env), runStartsNow),
+    mirrorOwnerNow,
+  );
 
   return client;
 }

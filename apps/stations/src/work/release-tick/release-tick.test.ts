@@ -85,6 +85,7 @@ describe("the release tick", () => {
           values: {
             release_key: `re-cinq/lore-security:${HEAD}`,
             release_repo: "re-cinq/lore-security",
+            started_by: "schedule",
           },
         },
       ],

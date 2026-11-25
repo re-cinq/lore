@@ -23,6 +23,7 @@ describe("startOnboardRun", () => {
       branch: "lore/onboard/1234abcd",
       taskId: "1234abcd-0000-4000-8000-000000000000",
       ticket: "ticket",
+      startedBy: "person:1",
     });
 
     const startItems = (

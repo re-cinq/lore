@@ -3,6 +3,9 @@
 import type { EventInsert as EventInput } from "../../events.js";
 import { githubMirrorDedupeKey } from "./dedupe.js";
 
+/** What the GitHub map emits: every event carries its params. */
+export type MappedEvent = EventInput & { params: Record<string, unknown> };
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- GitHub webhook payload; shape varies by event type and is navigated defensively below
 type GitHubPayload = any;
 
@@ -38,7 +41,7 @@ export function mirrorEvents(
   payload: GitHubPayload,
   repo: string,
   deliveryId: string,
-): EventInput[] {
+): MappedEvent[] {
   const eventName = MIRROR_EVENT_OF[eventType]?.(payload) ?? null;
 
   return eventName

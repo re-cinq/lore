@@ -128,6 +128,7 @@ describe("startUpkeepRun", () => {
             backlog: { kind: "value", ref: "upkeep-12", by: "lore" },
             task_id: { kind: "value", ref: "task-1", by: "lore" },
             ticket: { kind: "file", ref: PLAN_BLOB_HASH, by: "lore" },
+            started_by: { kind: "value", ref: "schedule", by: "lore" },
             issue_title: {
               kind: "value",
               ref: "Add the export button",

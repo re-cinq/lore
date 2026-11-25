@@ -1,4 +1,5 @@
 import type { FloorClient, RunView } from "@re-cinq/floor-client";
+import { scheduleStart } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 
@@ -52,7 +53,7 @@ async function restart(
   }
   const started = await floor.lines.start(run.lineId, {
     repo: run.repo ?? undefined,
-    startItems: run.startItems,
+    startItems: { ...scheduleStart(), ...run.startItems },
     lineHash,
   });
 

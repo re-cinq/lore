@@ -1,6 +1,10 @@
 // Starts one repository's release on the floor's release line (specs/scheduled-releases): by the release tick on a repository's schedule, or by hand from the Release now button.
 import type { FloorClient, StartedRun } from "@re-cinq/floor-client";
-import { floorRepoOf, valueItem } from "../../outbound/floor/floor-items.js";
+import {
+  scheduleStart,
+  floorRepoOf,
+  valueItem,
+} from "../../outbound/floor/floor-items.js";
 import { startLine } from "../review/floor-line-start.js";
 
 const RELEASE_LINE = "release";
@@ -22,6 +26,7 @@ export function startRelease(
     startItems: {
       release_key: valueItem(`${repo}:${sha}`),
       release_repo: valueItem(repo),
+      ...scheduleStart(),
     },
   });
 }

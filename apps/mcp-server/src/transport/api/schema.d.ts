@@ -9171,6 +9171,8 @@ export interface operations {
           repoUrl: string;
           /** @enum {string} */
           access: "read" | "write";
+          runId?: string;
+          visitId?: string;
         };
       };
     };

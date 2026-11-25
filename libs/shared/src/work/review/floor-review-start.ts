@@ -39,9 +39,9 @@ import {
   RECHECK_LINE,
   REPLY_LINE,
   REVIEW_LINE,
+  cancelOlderRecheckRuns,
+  cancelOpenReviewRuns,
   hasReviewedPr,
-  headShaOf,
-  isOpen,
   reviewRunsForPr,
   type PullRequestRef,
 } from "./floor-review-runs.js";
@@ -79,7 +79,16 @@ export interface ReviewStartDeps {
   loreAppLogin?: string;
 }
 
-export type PullRequestTarget = PullRequestRef & { autoReview: boolean };
+/** `started_by` value of the event that asked: `event:<sender's GitHub id>`, or `event:` when none is known. */
+export function eventStarter(senderGithubId?: number | null): string {
+  return `event:${senderGithubId ?? ""}`;
+}
+
+export type PullRequestTarget = PullRequestRef & {
+  autoReview: boolean;
+  /** Numeric GitHub id of the event's sender, when the event names one. */
+  senderGithubId?: number | null;
+};
 export type StartReviewInput = PullRequestTarget & { forced?: boolean };
 
 export interface StartReplyInput extends PullRequestTarget {
@@ -92,9 +101,9 @@ export async function reviewOrRecheck(
   deps: ReviewStartDeps,
   target: PullRequestTarget,
 ): Promise<string | null> {
-  const reviewed = await hasReviewedPr(deps.floor, target);
-
-  return reviewed ? startRecheck(deps, target) : startReview(deps, target);
+  return (await hasReviewedPr(deps.floor, target))
+    ? startRecheck(deps, target)
+    : startReview(deps, target);
 }
 
 export async function startReview(
@@ -102,7 +111,6 @@ export async function startReview(
   input: StartReviewInput,
 ): Promise<string | null> {
   const pr = await deps.pulls.get(input.prNumber);
-
   const gate = { ...input, loreAppLogin: deps.loreAppLogin };
 
   if (!pr || !reviewGateOpen(pr, gate)) {
@@ -124,7 +132,7 @@ async function retireRechecks(
   input: StartReviewInput,
 ): Promise<void> {
   if (input.forced) {
-    await cancelOpenRuns(floor, input, [RECHECK_LINE], "superseded");
+    await cancelOpenReviewRuns(floor, input, [RECHECK_LINE], "superseded");
   }
 }
 
@@ -133,12 +141,14 @@ async function startReviewLine(
   input: StartReviewInput,
   pr: PullRef,
 ): Promise<StartedRun> {
-  const { floor } = deps;
   const description = reviewDescription(input.repo, input.prNumber, pr.branch);
 
-  return startLine(floor.lines, REVIEW_LINE, {
+  return startLine(deps.floor.lines, REVIEW_LINE, {
     repo: floorRepoOf(input.repo),
-    startItems: await reviewItems(deps, pr, description),
+    startItems: {
+      ...(await reviewItems(deps, pr, description)),
+      started_by: valueItem(eventStarter(input.senderGithubId)),
+    },
   });
 }
 
@@ -148,9 +158,10 @@ export async function startRecheck(
 ): Promise<string | null> {
   const pr = await deps.pulls.get(target.prNumber);
 
-  const { loreAppLogin } = deps;
-
-  if (!decideReviewOnOpen({ ...target, pr, loreAppLogin }).start) {
+  if (
+    !decideReviewOnOpen({ ...target, pr, loreAppLogin: deps.loreAppLogin })
+      .start
+  ) {
     return null;
   }
   const runs = await reviewRunsForPr(deps.floor, target);
@@ -192,18 +203,7 @@ async function supersedeAndRecheck(
   pr: PullRef,
   range: RecheckRange,
 ): Promise<string> {
-  const { floor } = deps;
-  const runs = await reviewRunsForPr(floor, target);
-  const older = runs.filter(
-    (run) =>
-      isOpen(run) &&
-      run.lineId === RECHECK_LINE &&
-      !headShaOf(run).includes(pr.headSha ?? ""),
-  );
-
-  await Promise.all(
-    older.map((run) => floor.runs.cancel(run.id, "superseded")),
-  );
+  await cancelOlderRecheckRuns(deps.floor, target, pr.headSha ?? "");
 
   return startRecheckLine(deps, target, pr, range);
 }
@@ -213,18 +213,18 @@ export async function startReply(
   deps: ReviewStartDeps,
   input: StartReplyInput,
 ): Promise<string | null> {
-  const { floor, pulls } = deps;
-  const pr = await pulls.get(input.prNumber);
-  const commentAuthor = input.reviewAuthor;
+  const pr = await deps.pulls.get(input.prNumber);
+  const gate = { ...input, pr, commentAuthor: input.reviewAuthor };
 
-  if (!decideReviewOnReply({ ...input, pr, commentAuthor }).start) {
+  if (!decideReviewOnReply(gate).start) {
     return null;
   }
-  const started = await startLine(floor.lines, REPLY_LINE, {
+  const started = await startLine(deps.floor.lines, REPLY_LINE, {
     repo: floorRepoOf(input.repo),
     startItems: {
       ...(await pullRequestItems(deps, pr!)),
       review_id: valueItem(input.reviewId),
+      started_by: valueItem(eventStarter(input.senderGithubId)),
     },
   });
 
@@ -236,21 +236,7 @@ export function closeReviewsForPr(
   floor: ReviewFloor,
   target: Pick<PullRequestTarget, "repo" | "prNumber">,
 ): Promise<string[]> {
-  return cancelOpenRuns(floor, target, FLOOR_REVIEW_LINES, "pr_closed");
-}
-
-async function cancelOpenRuns(
-  floor: ReviewFloor,
-  target: Pick<PullRequestTarget, "repo" | "prNumber">,
-  lines: readonly string[],
-  reason: string,
-): Promise<string[]> {
-  const runs = await reviewRunsForPr(floor, target);
-  const open = runs.filter((run) => isOpen(run) && lines.includes(run.lineId));
-
-  await Promise.all(open.map((run) => floor.runs.cancel(run.id, reason)));
-
-  return open.map((run) => run.id);
+  return cancelOpenReviewRuns(floor, target, FLOOR_REVIEW_LINES, "pr_closed");
 }
 
 async function startRecheckLine(
@@ -259,19 +245,31 @@ async function startRecheckLine(
   pr: PullRef,
   range: RecheckRange,
 ): Promise<string> {
-  const handOff = await readRecheckHandOff(deps.pulls, target.prNumber);
-  const { repo, prNumber } = target;
-  const description = `${recheckDescription(repo, prNumber, pr.branch, range.sinceSha)}${range.scope}${handOff.brief}`;
+  const startItems = await recheckStartItems(deps, target, pr, range);
   const started = await startLine(deps.floor.lines, RECHECK_LINE, {
     repo: floorRepoOf(target.repo),
-    startItems: {
-      ...(await reviewItems(deps, pr, description)),
-      ...recheckEvidenceItems(handOff.brief),
-      ...openThreadsItem(handOff.threadIds),
-    },
+    startItems,
   });
 
   return started.run.id;
+}
+
+async function recheckStartItems(
+  deps: ReviewStartDeps,
+  target: PullRequestTarget,
+  pr: PullRef,
+  range: RecheckRange,
+): Promise<Record<string, Item>> {
+  const handOff = await readRecheckHandOff(deps.pulls, target.prNumber);
+  const { repo, prNumber } = target;
+  const base = recheckDescription(repo, prNumber, pr.branch, range.sinceSha);
+
+  return {
+    ...(await reviewItems(deps, pr, `${base}${range.scope}${handOff.brief}`)),
+    ...recheckEvidenceItems(handOff.brief),
+    ...openThreadsItem(handOff.threadIds),
+    started_by: valueItem(eventStarter(target.senderGithubId)),
+  };
 }
 
 async function reviewItems(

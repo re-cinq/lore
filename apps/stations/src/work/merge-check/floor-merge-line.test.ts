@@ -46,7 +46,10 @@ describe("starting the merge line on the floor", () => {
         line: "merge",
         starting: {
           repo: "github.com/re-cinq/lore",
-          startItems: { task_id: { kind: "value", ref: "t-1", by: "lore" } },
+          startItems: {
+            task_id: { kind: "value", ref: "t-1", by: "lore" },
+            started_by: { kind: "value", ref: "schedule", by: "lore" },
+          },
         },
       },
     ]);

@@ -29,6 +29,7 @@ export interface FloorOnboarding {
   taskId: string;
   ticket: string;
   credential?: string;
+  startedBy: string;
 }
 
 export async function startOnboardingOnFloor(

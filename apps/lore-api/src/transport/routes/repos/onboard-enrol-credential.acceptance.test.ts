@@ -101,7 +101,7 @@ describe("Onboarding enrol credential handoff (FR-296)", () => {
         {
           repo: "github.com/acme/other-repo",
           target: "github.com/acme/other-repo@lore/onboard/task-1",
-          items: ["repo", "task_id", "ticket"],
+          items: ["repo", "started_by", "task_id", "ticket"],
         },
       ],
     });
@@ -125,7 +125,7 @@ describe("Onboarding enrol credential handoff (FR-296)", () => {
       leaksAppCredential: floorContainsSecret(harness),
     }).toEqual({
       status: 200,
-      startItems: [["repo", "task_id", "ticket"]],
+      startItems: [["repo", "started_by", "task_id", "ticket"]],
       leaksAppCredential: false,
     });
   });
@@ -162,7 +162,7 @@ describe("Onboarding enrol credential handoff (FR-296)", () => {
         {
           repo: "github.com/acme/other-repo",
           target: "github.com/acme/other-repo@lore/onboard/task-1",
-          items: ["repo", "task_id", "ticket"],
+          items: ["repo", "started_by", "task_id", "ticket"],
         },
       ],
       leaksCredential: false,
@@ -249,7 +249,7 @@ function hasCredentialOrActorHandoff(
     return false;
   }
 
-  const baseKeys = new Set(["repo", "task_id", "ticket"]);
+  const baseKeys = new Set(["repo", "started_by", "task_id", "ticket"]);
   const hasExtraStartItem = Object.keys(start.startItems).some(
     (key) => !baseKeys.has(key),
   );
@@ -808,8 +808,20 @@ function executeDomainSql(
     return handleTasksSql(sql);
   }
 
+  return executeLoreReposSql(state.repos, sql, params);
+}
+
+function executeLoreReposSql(
+  repos: Array<Record<string, unknown>>,
+  sql: string,
+  params: unknown[],
+): { rows: Array<Record<string, unknown>> } {
+  if (sql.includes("SELECT github_id FROM lore.repos")) {
+    return { rows: [{ github_id: "9001" }] };
+  }
+
   if (sql.includes("lore.repos")) {
-    return handleReposSql(state.repos, sql, params);
+    return handleReposSql(repos, sql, params);
   }
 
   return { rows: [] };

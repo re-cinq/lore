@@ -43,6 +43,7 @@ export function autoMergeStartItems(
     pr_url: valueItem(pull.url),
     [AUTO_MERGE_SUBJECT]: valueItem(pull.url),
     head_sha: valueItem(pull.headSha ?? ""),
+    ...scheduleStart(),
   };
 }
 
@@ -86,6 +87,11 @@ export function parseGitRef(ref: string): GitRef {
 
 export function valueItem(value: string | number): Item {
   return { kind: "value", ref: String(value), by: STARTED_BY };
+}
+
+/** The `started_by` of a run no person or event began: a cron tick or another machine caller (FR-215). */
+export function scheduleStart(): Record<"started_by", Item> {
+  return { started_by: valueItem("schedule") };
 }
 
 export function fileItem(blobHash: string): Item {

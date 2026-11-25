@@ -168,6 +168,8 @@ export interface OnboardOptions {
   floorStart?: FloorStart;
   /** Asks GitHub for the repository's numeric ids; left out, the App asks (FR-051). */
   identityOf?: RepoIdentityOf;
+  /** `person:<GitHub id>` for a signed-in person, `schedule` for a machine caller (FR-215). */
+  startedBy?: string;
 }
 
 type RepoIdentity = RepoRow;
@@ -189,24 +191,24 @@ export async function onboardRepo(
   if ("blocked" in written) {
     return written;
   }
-  const { repoId, taskId } = written;
   const webhook = await ensuredWebhook(fullName, options.env);
 
-  await floorStart(floorOnboardingOf(fullName, written, options.env));
+  await floorStart(floorOnboardingOf(fullName, written, options));
 
-  return onboarded({ repoId, taskId }, webhook);
+  return onboarded(written, webhook);
 }
 
 function floorOnboardingOf(
   repo: string,
   written: { taskId: string; ticket: string },
-  env?: NodeJS.ProcessEnv,
+  options: OnboardOptions,
 ): FloorOnboarding {
   return {
     repo,
     taskId: written.taskId,
     ticket: written.ticket,
-    credential: env?.GITHUB_TOKEN,
+    credential: options.env?.GITHUB_TOKEN,
+    startedBy: options.startedBy ?? "schedule",
   };
 }
 

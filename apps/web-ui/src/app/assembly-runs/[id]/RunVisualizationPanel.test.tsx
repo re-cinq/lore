@@ -380,10 +380,10 @@ describe("heatmap wiring and the live clock", () => {
 });
 
 describe("run-graph verdict on a finished run (regression)", () => {
-  const nodeOutcome = (container: HTMLElement, id: string) =>
-    container
-      .querySelector(`[data-node="${id}"]`)
-      ?.getAttribute("data-outcome");
+  const nodeOutcome = async (id: string) =>
+    (
+      await screen.findByRole("button", { name: new RegExp(`^${id},`) })
+    ).getAttribute("data-outcome");
 
   it("marks a failed review with its recorded outcome, not its clean pod exit", async () => {
     stubHistory([
@@ -397,7 +397,7 @@ describe("run-graph verdict on a finished run (regression)", () => {
     ]);
     useFakeSocket();
 
-    const { container } = render(
+    render(
       <RunVisualizationPanel
         runId="run-1"
         runStatus="finished"
@@ -427,7 +427,7 @@ describe("run-graph verdict on a finished run (regression)", () => {
 
     await settle();
 
-    expect(nodeOutcome(container, "review")).toBe("failed");
+    expect(await nodeOutcome("review")).toBe("failed");
   });
 });
 

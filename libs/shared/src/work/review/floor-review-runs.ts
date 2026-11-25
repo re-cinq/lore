@@ -123,3 +123,37 @@ export function judgedShas(runs: readonly RunView[]): string[] {
     )
     .flatMap(headShaOf);
 }
+
+/** Cancels every open run of the named review lines on this pull request. */
+export async function cancelOpenReviewRuns(
+  floor: ReviewRunsFloor & { runs: Pick<FloorClient["runs"], "cancel"> },
+  target: PullRequestRef,
+  lines: readonly string[],
+  reason: string,
+): Promise<string[]> {
+  const runs = await reviewRunsForPr(floor, target);
+  const open = runs.filter((run) => isOpen(run) && lines.includes(run.lineId));
+
+  await Promise.all(open.map((run) => floor.runs.cancel(run.id, reason)));
+
+  return open.map((run) => run.id);
+}
+
+/** Cancels open re-check runs on this pull request that are judging an older sha than headSha. */
+export async function cancelOlderRecheckRuns(
+  floor: ReviewRunsFloor & { runs: Pick<FloorClient["runs"], "cancel"> },
+  target: PullRequestRef,
+  headSha: string,
+): Promise<void> {
+  const runs = await reviewRunsForPr(floor, target);
+  const older = runs.filter(
+    (run) =>
+      isOpen(run) &&
+      run.lineId === RECHECK_LINE &&
+      !headShaOf(run).includes(headSha),
+  );
+
+  await Promise.all(
+    older.map((run) => floor.runs.cancel(run.id, "superseded")),
+  );
+}

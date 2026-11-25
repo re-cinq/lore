@@ -3,6 +3,7 @@ import type { FloorClient } from "@re-cinq/floor-client";
 import { parseDocStatus, statusTier } from "../../domain/spec-status.js";
 import { isTestFile } from "../../domain/test-paths.js";
 import {
+  scheduleStart,
   floorRepoOf,
   gitItem,
   valueItem,
@@ -230,6 +231,7 @@ function startItemsOf(
     spec_path: valueItem(specPath),
     merge_sha: valueItem(mergeCommitSha),
     key: valueItem(key),
+    ...scheduleStart(),
     ...(sourcePlanId ? { source_plan_id: valueItem(sourcePlanId) } : {}),
   };
 }

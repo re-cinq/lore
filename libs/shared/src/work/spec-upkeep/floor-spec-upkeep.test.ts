@@ -61,6 +61,7 @@ describe("specUpkeepTick", () => {
             by: "lore",
           },
           upkeep: { kind: "value", ref: "2026-10-05", by: "lore" },
+          started_by: { kind: "value", ref: "schedule", by: "lore" },
         },
       },
       {
@@ -72,6 +73,7 @@ describe("specUpkeepTick", () => {
             by: "lore",
           },
           upkeep: { kind: "value", ref: "2026-10-05", by: "lore" },
+          started_by: { kind: "value", ref: "schedule", by: "lore" },
         },
       },
     ]);

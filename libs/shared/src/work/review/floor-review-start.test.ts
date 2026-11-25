@@ -179,6 +179,7 @@ describe("startReview", () => {
               by: "lore",
             },
             head_sha: { kind: "value", ref: "sha-new", by: "lore" },
+            started_by: { kind: "value", ref: "event:", by: "lore" },
           },
         },
       },
@@ -549,7 +550,7 @@ describe("startReply", () => {
       review: startItems.review_id,
     }).toEqual({
       path: "/assembly-lines/code-review-reply/start",
-      items: ["repo", "pr_url", "review_id"],
+      items: ["repo", "pr_url", "review_id", "started_by"],
       review: { kind: "value", ref: "99", by: "lore" },
     });
   });

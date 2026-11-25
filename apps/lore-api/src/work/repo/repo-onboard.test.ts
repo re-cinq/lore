@@ -314,6 +314,7 @@ describe("onboardRepo", () => {
       {
         repo: "o/r",
         taskId: "task-1",
+        startedBy: "schedule",
         ticket: vi.mocked(createPipelineTask).mock.calls[0][1].description,
       },
     ]);

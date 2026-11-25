@@ -25,6 +25,8 @@ export interface OnboardStart {
   ticket: string;
   /** The signed-in person's GitHub token, which `enrol` commits with (FR-296); left out, the App commits. */
   credential?: string;
+  /** How the onboarding began: `person:<GitHub id>` or `schedule` (FR-215). */
+  startedBy: string;
 }
 
 export function onboardBranchOf(taskId: string): string {
@@ -46,7 +48,7 @@ export async function startOnboardRun(
 
 async function startItemsOf(
   floor: OnboardFloor,
-  { repo, branch, taskId, ticket, credential }: OnboardStart,
+  { repo, branch, taskId, ticket, credential, startedBy }: OnboardStart,
 ) {
   const stored = await floor.blobs.put(
     new TextEncoder().encode(ticket),
@@ -57,6 +59,7 @@ async function startItemsOf(
     repo: gitItem(repo, branch),
     task_id: valueItem(taskId),
     ticket: fileItem(stored.hash),
+    started_by: valueItem(startedBy),
     ...(credential
       ? { credential: await credentialItem(floor, credential) }
       : {}),

@@ -75,9 +75,11 @@ describe("POST /api/onboard", () => {
     vi.mocked(onboardRepo).mockResolvedValue(onboarded);
     await post({ repo: "o/r", reonboard: true }, makePool());
 
-    expect(onboardRepo).toHaveBeenCalledWith(expect.anything(), "o/r", {
-      reonboard: true,
-    });
+    expect(onboardRepo).toHaveBeenCalledWith(
+      expect.anything(),
+      "o/r",
+      expect.objectContaining({ reonboard: true }),
+    );
   });
 
   it("returns 503 with the reason when onboarding is refused for lack of a floor", async () => {

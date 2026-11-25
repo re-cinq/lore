@@ -1369,6 +1369,14 @@ const POOL_SQL_HANDLERS: Array<{
     run: (_state, sql) => handleTasksSql(sql),
   },
   {
+    matches: (sql) => sql.includes("SELECT github_id FROM lore.repos"),
+    run: () => ({ rows: [{ github_id: "9001" }] }),
+  },
+  {
+    matches: (sql) => sql.includes("INSERT INTO lore.run_starts"),
+    run: () => ({ rows: [] }),
+  },
+  {
     matches: (sql) => sql.includes("lore.repos"),
     run: (state, sql, params) => handleReposSql(state.repos, sql, params),
   },

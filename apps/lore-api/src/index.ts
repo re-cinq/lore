@@ -7,7 +7,11 @@ import { setPipelinePool } from "@re-cinq/lore-server-core/features/pipeline/pip
 import { Llm } from "@re-cinq/lore-shared";
 import { PgUsage } from "@re-cinq/lore-shared/project/usage/usage-pg.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
-import { useMirrorOwner } from "@re-cinq/lore-shared/floor/floor-client.js";
+import {
+  useMirrorOwner,
+  useRunStarts,
+} from "@re-cinq/lore-shared/floor/floor-client.js";
+import { PgRunStartStore } from "@re-cinq/lore-shared/floor/run-starts-pg.js";
 import { loadDefaultTemplates } from "@re-cinq/lore-server-core/features/context/context-assembly.js";
 import { enforceBootEnv } from "./app/boot-env.js";
 import { enforceCiAuthModeRowsFromEnv } from "./app/ci-auth-mode-at-boot.js";
@@ -116,6 +120,7 @@ function connectDatabase(dbHost: string): Pool {
   const settings = new PgSettings(dbPool);
 
   useMirrorOwner((repo) => settings.mirrorOwner(repo));
+  useRunStarts(new PgRunStartStore(dbPool));
   registerBilledCostGauge(dbPool);
   console.error(`[lore-api] Database mode: PostgreSQL at ${dbHost}`);
 

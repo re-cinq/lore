@@ -651,6 +651,28 @@ export class PlatformGitHub
     return auth.token;
   }
 
+  /** The permission (`admin`, `maintain`, `write`, `triage`, `read` or `none`) GitHub reports, as the App, for the user with this numeric id on the repository; `none` when the user no longer exists or is no collaborator. */
+  async permissionOfUserId(repo: string, userId: number): Promise<string> {
+    const ok = await this.octo(repo);
+    const [owner, name] = repo.split("/");
+
+    try {
+      const account = { account_id: userId };
+      const user = await ok.request("GET /user/{account_id}", account);
+      const level = await ok.request(
+        "GET /repos/{owner}/{repo}/collaborators/{username}/permission",
+        { owner, repo: name, username: user.data.login },
+      );
+
+      return level.data.permission;
+    } catch (error) {
+      if ((error as { status?: number }).status === 404) {
+        return "none";
+      }
+      throw error;
+    }
+  }
+
   /** The client for the installation of the repo's owner (the env installation when none is recorded or no repo is given), one per installation id. */
   private async octo(
     repo: string | undefined = this.defaultRepo,

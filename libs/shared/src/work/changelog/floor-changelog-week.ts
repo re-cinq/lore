@@ -1,6 +1,10 @@
 // Starts one repository's week on the floor's weekly-changelog line (specs/repo-changelog): by the Monday tick, or by hand from the Changelog tab for a week left without an introduction.
 import type { FloorClient, StartedRun } from "@re-cinq/floor-client";
-import { floorRepoOf, valueItem } from "../../outbound/floor/floor-items.js";
+import {
+  scheduleStart,
+  floorRepoOf,
+  valueItem,
+} from "../../outbound/floor/floor-items.js";
 import { startLine } from "../review/floor-line-start.js";
 
 const WEEKLY_CHANGELOG_LINE = "weekly-changelog";
@@ -23,6 +27,7 @@ export function startChangelogWeek(
       changelog_key: valueItem(`${repo}:${week}`),
       changelog_repo: valueItem(repo),
       week_key: valueItem(week),
+      ...scheduleStart(),
     },
   });
 }

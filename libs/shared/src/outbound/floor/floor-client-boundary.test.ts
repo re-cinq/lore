@@ -44,6 +44,7 @@ describe("where a floor client is built and a line is started", () => {
 
   it("takes a client that skips the mirror refusal with floorClientFrom in the files that only read or write definitions", () => {
     expect(filesMatching(/\bfloorClientFrom\b/)).toEqual([
+      "apps/lore-api/src/transport/routes/floor/git-credential.ts",
       "apps/lore-api/src/work/floor/floor-migrations.ts",
       "apps/lore-api/src/work/floor/seed-floor-pipelines.ts",
       "apps/lore-api/src/work/pack/production-pack-deps.ts",
@@ -52,10 +53,11 @@ describe("where a floor client is built and a line is started", () => {
     ]);
   });
 
-  it("starts a line with lines.start in floor-line-start.ts, upgrade-run.ts and the mirror-refusal.ts that guards it only", () => {
+  it("starts a line with lines.start in floor-line-start.ts, upgrade-run.ts and the mirror-refusal.ts and run-starts.ts that guard it only", () => {
     expect(filesMatching(/\blines\.start\(/)).toEqual([
       "apps/lore-api/src/work/floor/upgrade-run.ts",
       "libs/shared/src/outbound/floor/mirror-refusal.ts",
+      "libs/shared/src/outbound/floor/run-starts.ts",
       "libs/shared/src/work/review/floor-line-start.ts",
     ]);
   });

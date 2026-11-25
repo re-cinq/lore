@@ -82,6 +82,7 @@ describe("startTicketOnFloor", () => {
         backlog: { kind: "value", ref: "ticket-7", by: "lore" },
         task_id: { kind: "value", ref: "task-1", by: "lore" },
         ticket: { kind: "file", ref: PLAN_BLOB_HASH, by: "lore" },
+        started_by: { kind: "value", ref: "schedule", by: "lore" },
         issue_title: {
           kind: "value",
           ref: "Add the export button",

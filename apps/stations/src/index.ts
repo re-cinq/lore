@@ -6,6 +6,7 @@ import {
 } from "@re-cinq/lore-shared/lib/process-entry.js";
 import { getPool, initPool } from "@re-cinq/lore-shared/db/pg-pool.js";
 import { Llm } from "@re-cinq/lore-shared/llm/llm.js";
+import { PgRunStartStore } from "@re-cinq/lore-shared/floor/run-starts-pg.js";
 import { startServer } from "./transport/server.js";
 import { createRequire } from "node:module";
 import { reportServiceStart } from "@re-cinq/lore-shared/project/service-versions/package-versions.js";
@@ -30,6 +31,7 @@ import { requiredPort } from "@re-cinq/lore-shared/lib/required-env.js";
 import {
   floorConfigured,
   useMirrorOwner,
+  useRunStarts,
 } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { startCodeReviewStations } from "./code-review/index.js";
 import { startPlanningStations } from "./planning/index.js";
@@ -64,7 +66,7 @@ async function main(): Promise<void> {
   const metrics = startServiceMetrics();
 
   initPool();
-  useMirrorOwner((repo) => settings().mirrorOwner(repo));
+  configureFloorGuards();
   await reportServiceStart(new PgServiceVersions(getPool()), STATIONS_REPORT);
   observeBusQueueDepth(() => deliveries().pendingCount(STATIONS_SUBSCRIBER));
   // Service-run stations may call a model (the retrospective's Haiku curation); wiring the UsagePort here makes those land in pipeline.llm_calls like the Floor's own calls.
@@ -89,6 +91,11 @@ async function main(): Promise<void> {
   });
 
   onTerminationSignals(shutdown);
+}
+
+function configureFloorGuards(): void {
+  useMirrorOwner((repo) => settings().mirrorOwner(repo));
+  useRunStarts(new PgRunStartStore(getPool()));
 }
 
 // First thing in the process: an instrument touched before the provider exists is a no-op for good (ADR-050).

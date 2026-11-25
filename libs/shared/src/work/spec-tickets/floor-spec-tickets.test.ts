@@ -165,6 +165,7 @@ describe("startSpecTicketRuns", () => {
             ref: `acme/widgets:specs/${name}/spec.md@abc123`,
             by: "lore",
           },
+          started_by: { kind: "value", ref: "schedule", by: "lore" },
         },
       })),
     );
@@ -403,6 +404,7 @@ describe("startSpecTicketRuns on a spec merged from a plan's branch", () => {
       "spec_path",
       "merge_sha",
       "key",
+      "started_by",
     ]);
   });
 });

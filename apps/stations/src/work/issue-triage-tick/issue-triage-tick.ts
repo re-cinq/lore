@@ -3,6 +3,7 @@ import type { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
 import {
   floorRepoOf,
   gitItem,
+  scheduleStart,
   valueItem,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
 
@@ -122,6 +123,7 @@ export function triageStart(
       issue_url: valueItem(issue.url),
       issue_number: valueItem(issue.number),
       repo: valueItem(repo),
+      ...scheduleStart(),
     },
   };
 }

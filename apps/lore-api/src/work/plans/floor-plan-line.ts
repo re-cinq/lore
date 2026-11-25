@@ -11,6 +11,7 @@ import {
   fileItem,
   floorRepoOf,
   gitItem,
+  scheduleStart,
   valueItem,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { reportToVisit } from "@re-cinq/lore-shared/floor/floor-report.js";
@@ -318,9 +319,19 @@ async function startItemsOf(
     base: gitItem(plan.repo, base),
     plan_id: valueItem(plan.id),
     plan_title: valueItem(plan.title),
+    ...scheduleStart(),
     plan_md: fileItem(planMd),
-    ...(planBlocks ? { plan_blocks: fileItem(planBlocks) } : {}),
     description: valueItem(briefFor(plan.repo, brief)),
+    ...optionalPlanItems(planBlocks, storyIssue),
+  };
+}
+
+function optionalPlanItems(
+  planBlocks: string | undefined,
+  storyIssue: number | null,
+): Record<string, ReturnType<typeof valueItem>> {
+  return {
+    ...(planBlocks ? { plan_blocks: fileItem(planBlocks) } : {}),
     ...(storyIssue ? { story_issue: valueItem(String(storyIssue)) } : {}),
   };
 }

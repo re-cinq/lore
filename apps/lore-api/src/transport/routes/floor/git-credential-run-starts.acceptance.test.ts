@@ -1,0 +1,568 @@
+import { generateKeyPairSync } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { InMemoryGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-memory.js";
+import {
+  makePool,
+  useRateLimitSafeClock,
+} from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
+import { buildServer } from "../../../app/build-server.js";
+
+const INSTALLED_AT = new Date("2026-11-25T10:00:00.000Z");
+const FLOOR_TOKEN = "floor-shared-token";
+const FLOOR_URL = "http://floor.test";
+const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const PRIVATE_KEY = privateKey
+  .export({ type: "pkcs8", format: "pem" })
+  .toString();
+const ORIGINAL_ENV = { ...process.env };
+const ORIGINAL_FETCH = globalThis.fetch;
+
+interface RecordedRunStart {
+  runId: string;
+  startKind: "person" | "event" | "schedule";
+  actorGithubId: string | null;
+  githubRepoId: string;
+}
+
+describe("POST /api/floor/git-credential run-start permission gate (FR-081, FR-082, FR-210, FR-213, FR-219)", () => {
+  useRateLimitSafeClock();
+
+  beforeEach(() => {
+    process.env.FLOOR_GIT_CREDENTIAL_TOKEN = FLOOR_TOKEN;
+    process.env.FLOOR_API_URL = FLOOR_URL;
+    process.env.FLOOR_SERVICE_TOKEN = "floor-service-token";
+    process.env.GITHUB_APP_ID = "12345";
+    process.env.GITHUB_APP_PRIVATE_KEY = PRIVATE_KEY;
+    process.env.GITHUB_APP_INSTALLATION_ID = "42";
+  });
+
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+    globalThis.fetch = ORIGINAL_FETCH;
+    vi.restoreAllMocks();
+  });
+
+  it("asks GitHub as the App for the starter's level and mints the requested access when a person-started run's starter has write", async () => {
+    const harness = await createHarness({
+      runStarts: [
+        {
+          runId: "run-person-write",
+          startKind: "person",
+          actorGithubId: "123",
+          githubRepoId: "2002",
+        },
+      ],
+      usersById: { "123": "alice" },
+      permissionsByLogin: { alice: "write" },
+    });
+
+    const response = await requestCredential(
+      harness.server,
+      "run-person-write",
+      "write",
+    );
+
+    expect({
+      statusCode: response.statusCode,
+      body: response.result,
+      permissionChecks: harness.permissionChecks,
+      mintedPodTokens: harness.mintedPodTokens,
+      cancelledRuns: harness.cancelledRuns,
+    }).toEqual({
+      statusCode: 200,
+      body: { username: "x-access-token", password: "ghs_inst_42" },
+      permissionChecks: ["acme/app:alice"],
+      mintedPodTokens: [
+        {
+          contents: "write",
+          pull_requests: "write",
+          issues: "write",
+          workflows: "write",
+          metadata: "read",
+        },
+      ],
+      cancelledRuns: [],
+    });
+  });
+
+  it("refuses 403, mints no token, and cancels the run when the person who started it has GitHub permission below write", async () => {
+    const harness = await createHarness({
+      runStarts: [
+        {
+          runId: "run-person-read",
+          startKind: "person",
+          actorGithubId: "123",
+          githubRepoId: "2002",
+        },
+      ],
+      usersById: { "123": "alice" },
+      permissionsByLogin: { alice: "read" },
+    });
+
+    const response = await requestCredential(
+      harness.server,
+      "run-person-read",
+      "write",
+    );
+
+    expect({
+      statusCode: response.statusCode,
+      permissionChecks: harness.permissionChecks,
+      mintedPodTokens: harness.mintedPodTokens,
+      cancelledRuns: harness.cancelledRuns,
+    }).toEqual({
+      statusCode: 403,
+      permissionChecks: ["acme/app:alice"],
+      mintedPodTokens: [],
+      cancelledRuns: ["run-person-read"],
+    });
+  });
+
+  it("checks the event author's GitHub permission for an event-started run, minting on write and refusing plus cancelling on read", async () => {
+    const harness = await createHarness({
+      runStarts: [
+        {
+          runId: "run-event-write",
+          startKind: "event",
+          actorGithubId: "456",
+          githubRepoId: "2002",
+        },
+        {
+          runId: "run-event-read",
+          startKind: "event",
+          actorGithubId: "789",
+          githubRepoId: "2002",
+        },
+      ],
+      usersById: { "456": "bob", "789": "carol" },
+      permissionsByLogin: { bob: "write", carol: "read" },
+    });
+
+    const allowed = await requestCredential(
+      harness.server,
+      "run-event-write",
+      "write",
+    );
+    const denied = await requestCredential(
+      harness.server,
+      "run-event-read",
+      "write",
+    );
+
+    expect({
+      allowedStatus: allowed.statusCode,
+      deniedStatus: denied.statusCode,
+      permissionChecks: harness.permissionChecks,
+      mintedContents: harness.mintedPodTokens.map((p) => p.contents),
+      cancelledRuns: harness.cancelledRuns,
+    }).toEqual({
+      allowedStatus: 200,
+      deniedStatus: 403,
+      permissionChecks: ["acme/app:bob", "acme/app:carol"],
+      mintedContents: ["write"],
+      cancelledRuns: ["run-event-read"],
+    });
+  });
+
+  it("treats an event-started run with no resolvable actor as below write, minting no token and cancelling the run", async () => {
+    const harness = await createHarness({
+      runStarts: [
+        {
+          runId: "run-event-no-actor",
+          startKind: "event",
+          actorGithubId: null,
+          githubRepoId: "2002",
+        },
+      ],
+      usersById: {},
+      permissionsByLogin: {},
+    });
+
+    const response = await requestCredential(
+      harness.server,
+      "run-event-no-actor",
+      "read",
+    );
+
+    expect({
+      statusCode: response.statusCode,
+      mintedPodTokens: harness.mintedPodTokens,
+      cancelledRuns: harness.cancelledRuns,
+    }).toEqual({
+      statusCode: 403,
+      mintedPodTokens: [],
+      cancelledRuns: ["run-event-no-actor"],
+    });
+  });
+
+  it("refuses a runId with no recorded start as 403 run_start_unknown without minting, while minting for a schedule run without a user permission check", async () => {
+    const harness = await createHarness({
+      runStarts: [
+        {
+          runId: "run-schedule",
+          startKind: "schedule",
+          actorGithubId: null,
+          githubRepoId: "2002",
+        },
+      ],
+      usersById: {},
+      permissionsByLogin: {},
+    });
+
+    const unknown = await requestCredential(
+      harness.server,
+      "run-never-recorded",
+      "read",
+    );
+    const scheduled = await requestCredential(
+      harness.server,
+      "run-schedule",
+      "write",
+    );
+
+    expect({
+      unknownStatus: unknown.statusCode,
+      unknownBody: unknown.result,
+      scheduledStatus: scheduled.statusCode,
+      permissionChecks: harness.permissionChecks,
+      cancelledRuns: harness.cancelledRuns,
+    }).toEqual({
+      unknownStatus: 403,
+      unknownBody: { error: "run_start_unknown" },
+      scheduledStatus: 200,
+      permissionChecks: [],
+      cancelledRuns: [],
+    });
+  });
+});
+
+async function requestCredential(
+  server: ReturnType<typeof buildServer>,
+  runId: string,
+  access: "read" | "write",
+) {
+  return server.inject({
+    method: "POST",
+    url: "/api/floor/git-credential",
+    headers: { authorization: `Bearer ${FLOOR_TOKEN}` },
+    payload: {
+      repoUrl: "https://github.com/acme/app",
+      access,
+      runId,
+      visitId: "visit-1",
+    },
+  });
+}
+
+async function createHarness(options: {
+  runStarts: RecordedRunStart[];
+  usersById: Record<string, string>;
+  permissionsByLogin: Record<string, string>;
+}) {
+  const installations = new InMemoryGithubInstallations(() => INSTALLED_AT);
+
+  await installations.upsert({
+    installationId: "42",
+    accountLogin: "acme",
+    accountType: "Organization",
+    repositorySelection: "all",
+    suspendedAt: null,
+  });
+
+  const pool = createPool(installations, options.runStarts);
+  const permissionChecks: string[] = [];
+  const mintedPodTokens: Array<Record<string, string>> = [];
+  const cancelledRuns: string[] = [];
+
+  globalThis.fetch = createFetch({
+    usersById: options.usersById,
+    permissionsByLogin: options.permissionsByLogin,
+    permissionChecks,
+    mintedPodTokens,
+    cancelledRuns,
+  });
+
+  return {
+    server: buildServer(() => pool as never),
+    permissionChecks,
+    mintedPodTokens,
+    cancelledRuns,
+  };
+}
+
+function createPool(
+  installations: InMemoryGithubInstallations,
+  runStarts: RecordedRunStart[],
+) {
+  const pool = makePool();
+
+  pool.query.mockImplementation((rawSql: string, params: unknown[] = []) =>
+    queryFakePool(installations, runStarts, String(rawSql), params),
+  );
+
+  return pool;
+}
+
+async function queryFakePool(
+  installations: InMemoryGithubInstallations,
+  runStarts: RecordedRunStart[],
+  sql: string,
+  params: unknown[],
+) {
+  if (sql.includes("lore.github_installations")) {
+    return queryInstallationRow(installations, params);
+  }
+
+  if (sql.includes("lore.run_starts")) {
+    return queryRunStartRow(runStarts, params);
+  }
+
+  if (sql.includes("lore.repos")) {
+    return {
+      rows: [{ found: 1, github_id: "2002", id_count: 1 }],
+      rowCount: 1,
+    };
+  }
+
+  return { rows: [], rowCount: 0 };
+}
+
+async function queryInstallationRow(
+  installations: InMemoryGithubInstallations,
+  params: unknown[],
+) {
+  const row = await installations.findByAccount(String(params[0] ?? ""));
+
+  return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
+}
+
+function queryRunStartRow(runStarts: RecordedRunStart[], params: unknown[]) {
+  const runId = String(params[0] ?? "");
+  const found = runStarts.find((entry) => entry.runId === runId);
+
+  if (!found) {
+    return { rows: [], rowCount: 0 };
+  }
+
+  return {
+    rows: [
+      {
+        run_id: found.runId,
+        start_kind: found.startKind,
+        actor_github_id: found.actorGithubId,
+        github_repo_id: found.githubRepoId,
+        created_at: INSTALLED_AT,
+      },
+    ],
+    rowCount: 1,
+  };
+}
+
+function createFetch(options: {
+  usersById: Record<string, string>;
+  permissionsByLogin: Record<string, string>;
+  permissionChecks: string[];
+  mintedPodTokens: Array<Record<string, string>>;
+  cancelledRuns: string[];
+}): typeof fetch {
+  return async (input, init) => {
+    const req = await readFetchRequest(input, init);
+    const url = new URL(req.url);
+
+    if (url.origin === FLOOR_URL) {
+      return handleFloor(url, req.method, options.cancelledRuns);
+    }
+
+    if (url.hostname === "api.github.com") {
+      return handleGithub(url, req.method, req.bodyText, options);
+    }
+
+    return new Response("not found", { status: 404 });
+  };
+}
+
+async function readFetchRequest(
+  input: string | URL | Request,
+  init: RequestInit | undefined,
+): Promise<{ url: string; method: string; bodyText: string }> {
+  if (input instanceof Request) {
+    return readRequestObject(input, init);
+  }
+
+  return {
+    url: String(input),
+    method: (init?.method ?? "GET").toUpperCase(),
+    bodyText: typeof init?.body === "string" ? init.body : "",
+  };
+}
+
+async function readRequestObject(
+  request: Request,
+  init: RequestInit | undefined,
+): Promise<{ url: string; method: string; bodyText: string }> {
+  return {
+    url: request.url,
+    method: (init?.method ?? request.method).toUpperCase(),
+    bodyText: await request.clone().text(),
+  };
+}
+
+function handleFloor(
+  url: URL,
+  method: string,
+  cancelledRuns: string[],
+): Response {
+  const getMatch = /^\/assembly-runs\/([^/]+)$/.exec(url.pathname);
+
+  if (method === "GET" && getMatch) {
+    return jsonResponse({
+      id: getMatch[1],
+      lineId: "code-review",
+      lineHash: "h1",
+      repo: "github.com/acme/app",
+      subjectKey: null,
+      startItems: {},
+      outcome: null,
+      reason: null,
+      createdAt: "2026-11-25T10:00:00.000Z",
+      finishedAt: null,
+    });
+  }
+
+  const cancelMatch = /^\/assembly-runs\/([^/]+)\/cancel$/.exec(url.pathname);
+
+  if (method === "POST" && cancelMatch) {
+    cancelledRuns.push(cancelMatch[1]);
+
+    return jsonResponse({ id: cancelMatch[1] });
+  }
+
+  return jsonResponse({ title: "Not Found", status: 404 }, 404);
+}
+
+function handleGithub(
+  url: URL,
+  method: string,
+  bodyText: string,
+  options: {
+    usersById: Record<string, string>;
+    permissionsByLogin: Record<string, string>;
+    permissionChecks: string[];
+    mintedPodTokens: Array<Record<string, string>>;
+  },
+): Response {
+  const tokenReply = handleAccessTokenMint(
+    url,
+    method,
+    bodyText,
+    options.mintedPodTokens,
+  );
+
+  if (tokenReply) {
+    return tokenReply;
+  }
+
+  return handleGithubReads(url, method, options);
+}
+
+function handleAccessTokenMint(
+  url: URL,
+  method: string,
+  bodyText: string,
+  mintedPodTokens: Array<Record<string, string>>,
+): Response | null {
+  if (
+    method !== "POST" ||
+    !/\/app\/installations\/\d+\/access_tokens/.test(url.pathname)
+  ) {
+    return null;
+  }
+
+  const body = bodyText
+    ? (JSON.parse(bodyText) as { permissions?: Record<string, string> })
+    : {};
+
+  if (body.permissions) {
+    mintedPodTokens.push(body.permissions);
+  }
+
+  return jsonResponse(
+    { token: "ghs_inst_42", expires_at: "2099-01-01T00:00:00Z" },
+    201,
+  );
+}
+
+function handleGithubReads(
+  url: URL,
+  method: string,
+  options: {
+    usersById: Record<string, string>;
+    permissionsByLogin: Record<string, string>;
+    permissionChecks: string[];
+  },
+): Response {
+  if (method !== "GET") {
+    return jsonResponse({ message: "Not Found" }, 404);
+  }
+
+  if (url.pathname === "/repos/acme/app") {
+    return jsonResponse({
+      id: 2002,
+      name: "app",
+      full_name: "acme/app",
+      owner: { id: 2001, login: "acme" },
+      default_branch: "main",
+    });
+  }
+
+  return (
+    handleUserRead(url, options.usersById) ??
+    handlePermissionRead(url, options) ??
+    jsonResponse({ message: "Not Found" }, 404)
+  );
+}
+
+function handleUserRead(
+  url: URL,
+  usersById: Record<string, string>,
+): Response | null {
+  const userMatch = /^\/user\/(\d+)$/.exec(url.pathname);
+
+  if (!userMatch) {
+    return null;
+  }
+  const login = usersById[userMatch[1]];
+
+  return login
+    ? jsonResponse({ id: Number(userMatch[1]), login })
+    : jsonResponse({ message: "Not Found" }, 404);
+}
+
+function handlePermissionRead(
+  url: URL,
+  options: {
+    permissionsByLogin: Record<string, string>;
+    permissionChecks: string[];
+  },
+): Response | null {
+  const permMatch =
+    /^\/repos\/([^/]+\/[^/]+)\/collaborators\/([^/]+)\/permission$/.exec(
+      url.pathname,
+    );
+
+  if (!permMatch) {
+    return null;
+  }
+  options.permissionChecks.push(`${permMatch[1]}:${permMatch[2]}`);
+
+  return jsonResponse({
+    permission: options.permissionsByLogin[permMatch[2]] ?? "none",
+  });
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}

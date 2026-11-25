@@ -31,6 +31,8 @@ import { repoAccessPorts } from "../outbound/repo-access-ports.js";
 import { deleteExpiredHandoffs } from "../work/auth/login-handoffs.js";
 import { deleteExpiredSessionTokens } from "../work/auth/user-session-tokens.js";
 import { runRepoOf } from "../work/auth/run-repo.js";
+import { useRunStarts } from "@re-cinq/lore-shared/floor/floor-client.js";
+import { PgRunStartStore } from "@re-cinq/lore-shared/floor/run-starts-pg.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { zodFailAction } from "../transport/http/zod-validate.js";
 import {
@@ -73,6 +75,7 @@ export function buildServer(
 ): Hapi.Server {
   const server = newServer(port);
 
+  registerRunStarts(getPool);
   logRequestErrors(server);
   registerRequestTracing(server, TRACING);
   registerRateLimit(server);
@@ -83,13 +86,28 @@ export function buildServer(
   const routes = registerRoutes(server, getPool, planFloor);
 
   registerAppStartupCheck(server);
+  reportOpenApiCoverage(routes);
 
-  // Surface OpenAPI coverage at boot (FR7, drift-guard test enforces via CI).
+  return server;
+}
+
+/** Every run this server starts is recorded in the database it serves from (FR-215). */
+function registerRunStarts(getPool: () => Pool | null): void {
+  useRunStarts(
+    new PgRunStartStore({
+      query: ((...args: Parameters<Pool["query"]>) =>
+        (getPool() as Pool).query(...args)) as Pool["query"],
+    }),
+  );
+}
+
+/** Surface OpenAPI coverage at boot (FR7, drift-guard test enforces via CI). */
+function reportOpenApiCoverage(
+  routes: ReturnType<typeof registerRoutes>,
+): void {
   if (!process.env.VITEST) {
     logOpenApiCoverage(routes);
   }
-
-  return server;
 }
 
 /** FR-065, FR-208: probe the App after start; findings are warnings, never a refusal. */

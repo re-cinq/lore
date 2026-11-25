@@ -22,6 +22,7 @@ describe("startOnboardRun", () => {
       branch: "lore/onboard/1234abcd",
       taskId: TASK_ID,
       ticket: "# Onboard re-cinq/App",
+      startedBy: "person:123",
     });
 
     expect(requests.at(-1)).toEqual({
@@ -37,6 +38,7 @@ describe("startOnboardRun", () => {
           },
           task_id: { kind: "value", ref: TASK_ID, by: "lore" },
           ticket: { kind: "file", ref: PLAN_BLOB_HASH, by: "lore" },
+          started_by: { kind: "value", ref: "person:123", by: "lore" },
         },
       },
     });
@@ -51,6 +53,7 @@ describe("startOnboardRun", () => {
         branch: "lore/onboard/1234abcd",
         taskId: TASK_ID,
         ticket: "ticket",
+        startedBy: "person:123",
       }),
     ).toBe("run-new");
   });
@@ -63,6 +66,7 @@ describe("startOnboardRun", () => {
       branch: "lore/onboard/1234abcd",
       taskId: TASK_ID,
       ticket: "ticket",
+      startedBy: "person:123",
       credential: "ghu_person",
     });
 

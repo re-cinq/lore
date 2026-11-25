@@ -112,6 +112,7 @@ function onPush(deps: FloorReviewDeps): EventHandler {
         repo,
         prNumber,
         autoReview,
+        senderGithubId: senderGithubIdOf(params),
       });
     }
   };
@@ -128,6 +129,7 @@ function onComment(deps: FloorReviewDeps): EventHandler {
 
     await startReview(await deps.review(asked.repo), {
       ...targetOf(asked),
+      senderGithubId: senderGithubIdOf(params),
       autoReview: true,
       forced: true,
     });
@@ -153,6 +155,7 @@ function onReviewSubmitted(deps: FloorReviewDeps): EventHandler {
     }
     await startReply(await deps.review(submitted.repo), {
       ...targetOf(submitted),
+      senderGithubId: senderGithubIdOf(params),
       autoReview,
       reviewId: submitted.review_id!,
       reviewAuthor: submitted.review_author ?? "",
@@ -182,4 +185,10 @@ function targetOf(params: PullRequestParams): {
   prNumber: number;
 } {
   return { repo: params.repo, prNumber: params.pr_number };
+}
+
+function senderGithubIdOf(params: Record<string, unknown>): number | undefined {
+  return typeof params.sender_github_id === "number"
+    ? params.sender_github_id
+    : undefined;
 }

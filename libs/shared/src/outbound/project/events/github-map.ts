@@ -1,9 +1,9 @@
 /** GitHub webhook → event mapping: produces zero or more EventInputs per PR/review/comment, check suite and branch push, plus the Utopia mirror's event for an issue or pull request that changed. */
 
-import type { EventInsert as EventInput } from "../../events.js";
 import { githubDedupeKey } from "./dedupe.js";
 import {
   mirrorEvents,
+  type MappedEvent,
   RELEASE_CHANGED,
   TRACKER_CHANGED,
 } from "./github-map-mirror.js";
@@ -40,7 +40,7 @@ type EventMapper = (
   payload: GitHubPayload,
   repo: string,
   key: string,
-) => EventInput[];
+) => MappedEvent[];
 
 const EVENT_MAPPERS: Record<string, EventMapper | undefined> = {
   pull_request: mapPullRequest,
@@ -63,7 +63,7 @@ export function mapGitHubEvent(
   eventType: string,
   payload: GitHubPayload,
   deliveryId: string,
-): EventInput[] {
+): MappedEvent[] {
   const repo: string | undefined = payload?.repository?.full_name;
 
   if (!repo) {
@@ -79,7 +79,7 @@ function mapPullRequest(
   payload: GitHubPayload,
   repo: string,
   key: string,
-): EventInput[] {
+): MappedEvent[] {
   const pr = payload.pull_request;
   const prNumber: number | undefined = pr?.number;
 
@@ -92,7 +92,7 @@ function mapPullRequest(
   }
 
   if (PR_REVIEW_TRIGGER_ACTIONS.has(payload.action)) {
-    return reviewTriggerEvent(payload.action, prNumber, repo, key);
+    return reviewTriggerEvent(payload, prNumber, repo, key);
   }
 
   return [];
@@ -102,74 +102,73 @@ function mapPullRequestReview(
   payload: GitHubPayload,
   repo: string,
   key: string,
-): EventInput[] {
-  if (payload.action !== "submitted") {
-    return [];
-  }
+): MappedEvent[] {
   const prNumber: number | undefined = payload.pull_request?.number;
 
-  if (!prNumber) {
-    return [];
-  }
-
-  return oneEvent(
-    "github.pull_request_review.submitted",
-    { repo, pr_number: prNumber, ...reviewFields(payload.review) },
-    key,
-  );
+  return payload.action === "submitted" && prNumber
+    ? oneEvent(
+        "github.pull_request_review.submitted",
+        {
+          repo,
+          pr_number: prNumber,
+          ...reviewFields(payload.review),
+          ...senderParams(payload),
+        },
+        key,
+      )
+    : [];
 }
 
 function mapIssueComment(
   payload: GitHubPayload,
   repo: string,
   key: string,
-): EventInput[] {
+): MappedEvent[] {
   const prNumber: number | undefined = payload.issue?.number;
+  const onPr = Boolean(payload.issue?.pull_request && prNumber);
 
-  if (
-    payload.action !== "created" ||
-    !payload.issue?.pull_request ||
-    !prNumber
-  ) {
-    return [];
-  }
-
-  return oneEvent(
-    "github.issue_comment.created",
-    { repo, pr_number: prNumber, ...commentParams(payload.comment) },
-    key,
-  );
+  return payload.action === "created" && onPr
+    ? oneEvent(
+        "github.issue_comment.created",
+        {
+          repo,
+          pr_number: prNumber!,
+          ...commentParams(payload.comment),
+          ...senderParams(payload),
+        },
+        key,
+      )
+    : [];
 }
 
 function mapReviewComment(
   payload: GitHubPayload,
   repo: string,
   key: string,
-): EventInput[] {
+): MappedEvent[] {
   const prNumber: number | undefined = payload.pull_request?.number;
 
-  if (payload.action !== "created" || !prNumber) {
-    return [];
-  }
-
-  return oneEvent(
-    "github.pull_request_review_comment.created",
-    {
-      repo,
-      pr_number: prNumber,
-      ...commentParams(payload.comment),
-      // Thread root for reply hanging; GitHub replies endpoint keys on it.
-      in_reply_to_id: payload.comment?.in_reply_to_id ?? null,
-    },
-    key,
-  );
+  return payload.action === "created" && prNumber
+    ? oneEvent(
+        "github.pull_request_review_comment.created",
+        {
+          repo,
+          pr_number: prNumber,
+          ...commentParams(payload.comment),
+          ...senderParams(payload),
+          // Thread root for reply hanging; GitHub replies endpoint keys on it.
+          in_reply_to_id: payload.comment?.in_reply_to_id ?? null,
+        },
+        key,
+      )
+    : [];
 }
 
 function mapIssueLabeled(
   payload: GitHubPayload,
   repo: string,
   key: string,
-): EventInput[] {
+): MappedEvent[] {
   if (payload.action !== "labeled") {
     return [];
   }
@@ -191,7 +190,7 @@ function mapRepositoryRenamed(
   payload: GitHubPayload,
   repo: string,
   key: string,
-): EventInput[] {
+): MappedEvent[] {
   const previousName = previousNameOf(payload.changes?.repository);
 
   if (payload.action !== "renamed" || !previousName) {
@@ -211,7 +210,7 @@ function closedPrEvent(
   prNumber: number,
   repo: string,
   key: string,
-): EventInput[] {
+): MappedEvent[] {
   // Emit for merged AND unmerged: specPrMerge guards on `merged`, code-review's onClose finishes on any.
   return oneEvent(
     "github.pull_request.closed",
@@ -236,14 +235,14 @@ function closedPrRefs(pr: GitHubPayload) {
 }
 
 function reviewTriggerEvent(
-  action: string,
+  payload: GitHubPayload,
   prNumber: number,
   repo: string,
   key: string,
-): EventInput[] {
+): MappedEvent[] {
   return oneEvent(
-    `github.pull_request.${action}`,
-    { repo, pr_number: prNumber },
+    `github.pull_request.${payload.action}`,
+    { repo, pr_number: prNumber, ...senderParams(payload) },
     key,
   );
 }
@@ -267,25 +266,22 @@ function reviewFields(review: SubmittedReview = {}): Record<string, unknown> {
   };
 }
 
-/** Comment identity the review handlers need — author drives the bot-loop guard, and its association is GitHub's word on whether that author may write, which an `@lore review` needs; the payload is an untyped webhook body, so a malformed delivery falls back rather than throwing. */
-function commentParams(comment?: {
+interface SubmittedComment {
   id?: number;
   user?: { login?: string };
   author_association?: string;
   body?: string;
-}): {
-  comment_id: number;
-  comment_author: string;
-  comment_author_association: string;
-  comment_body: string;
-} {
-  const c = comment ?? {};
+}
 
+/** Comment identity the review handlers need — author drives the bot-loop guard, and its association is GitHub's word on whether that author may write, which an `@lore review` needs; the payload is an untyped webhook body, so a malformed delivery falls back rather than throwing. */
+function commentParams(
+  comment: SubmittedComment = {},
+): Record<string, unknown> {
   return {
-    comment_id: c.id ?? 0,
-    comment_author: commentAuthor(c.user),
-    comment_author_association: c.author_association ?? "",
-    comment_body: c.body ?? "",
+    comment_id: comment.id ?? 0,
+    comment_author: commentAuthor(comment.user),
+    comment_author_association: comment.author_association ?? "",
+    comment_body: comment.body ?? "",
   };
 }
 
@@ -311,6 +307,15 @@ function previousNameOf(change?: {
   return change?.name?.from;
 }
 
+/** The GitHub numeric id of whoever caused the event: the person a run it starts is recorded against (FR-215). Absent when the payload names no sender. */
+function senderParams(payload: GitHubPayload): {
+  sender_github_id?: number;
+} {
+  const id: unknown = payload.sender?.id;
+
+  return typeof id === "number" ? { sender_github_id: id } : {};
+}
+
 function commentAuthor(user?: { login?: string }): string {
   return user?.login ?? "";
 }
@@ -320,7 +325,7 @@ function oneEvent(
   eventName: string,
   params: Record<string, unknown>,
   key: string,
-): EventInput[] {
+): MappedEvent[] {
   return [{ eventName, source: "github", params, dedupeKey: key }];
 }
 
@@ -328,7 +333,7 @@ function eventWhen(
   eventName: string,
   params: Record<string, unknown> | null,
   key: string,
-): EventInput[] {
+): MappedEvent[] {
   return params ? oneEvent(eventName, params, key) : [];
 }
 

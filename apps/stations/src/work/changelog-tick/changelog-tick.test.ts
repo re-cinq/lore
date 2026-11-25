@@ -66,6 +66,7 @@ describe("the changelog tick", () => {
           values: {
             changelog_key: "re-cinq/lore:2026-W43",
             changelog_repo: "re-cinq/lore",
+            started_by: "schedule",
             week_key: "2026-W43",
           },
         },

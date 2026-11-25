@@ -12,7 +12,7 @@ import { enforceNotAMirror } from "../../../work/repo/enforce-not-a-mirror.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
 import { onboardRepo } from "../../../work/repo/repo-onboard.js";
 import { zodResponse } from "../../http/zod-response.js";
-import { bearerScope } from "../../http/bearer-scope.js";
+import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { actingEnv } from "../../http/acting-env.js";
 import { enforceRepoOpen, repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
@@ -83,12 +83,7 @@ async function serveOnboard(
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
   try {
-    const { repo, reonboard } = request.payload as OnboardBody;
-
-    await enforceRepoOpen(request, repo, "admin");
-    await enforceNotAMirror(new PgSettings(pool), repo);
-    const env = await actingEnv(request, pool);
-    const result = await onboardRepo(pool, repo, { reonboard, env });
+    const result = await queueOnboard(pool, request);
 
     // A guarded refusal is existing state, not a failure — 409 tells it apart from a broken onboarding.
     return "blocked" in result
@@ -101,4 +96,25 @@ async function serveOnboard(
 
     return h.response({ error: errorMessage(err) }).code(500);
   }
+}
+
+async function queueOnboard(pool: Pool, request: Request) {
+  const { repo, reonboard } = request.payload as OnboardBody;
+
+  await enforceRepoOpen(request, repo, "admin");
+  await enforceNotAMirror(new PgSettings(pool), repo);
+  const env = await actingEnv(request, pool);
+
+  return onboardRepo(pool, repo, {
+    reonboard,
+    env,
+    startedBy: startedByOf(request),
+  });
+}
+
+/** A signed-in person starts the run as themselves; a machine caller has no person to name (FR-215). */
+function startedByOf(request: Request): string {
+  const { user } = principalOf(request);
+
+  return user === null ? "schedule" : `person:${user.githubId}`;
 }

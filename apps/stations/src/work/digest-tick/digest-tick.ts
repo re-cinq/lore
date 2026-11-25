@@ -100,9 +100,12 @@ function startItems(
   slackUsers: string | null,
 ): Parameters<Floor["lines"]["start"]>[1]["startItems"] {
   const extra = slackUsers !== null ? { slack_users: slackUsers } : {};
-  const present = Object.entries({ digest_key: key, ...args, ...extra }).filter(
-    ([, value]) => value !== "",
-  );
+  const present = Object.entries({
+    digest_key: key,
+    ...args,
+    ...extra,
+    started_by: "schedule",
+  }).filter(([, value]) => value !== "");
 
   return Object.fromEntries(
     present.map(([name, value]) => [name, valueItem(value)]),
