@@ -9,6 +9,7 @@ import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { withPool } from "../with-pool.js";
 import { githubIdentity } from "../../../work/repo/github-repo-identity.js";
+import { ciAuthMode } from "../../../work/ci-auth-mode.js";
 import {
   rotateRepoCiToken,
   type RepoIdentityOf,
@@ -17,6 +18,8 @@ import {
 const RepoCiTokenSchema = z.object({
   /** The raw key, shown once: only its sha256 is stored. */
   token: z.string(),
+  /** The install's CI auth mode, which onboarding writes into the repository's LORE_CI_AUTH variable (FR-448, FR-484). */
+  ci_auth: z.enum(["identity", "token"]),
 });
 
 const OPTIONS = { ...bearerScope("admin"), ...repoLevel("admin") };
@@ -40,10 +43,13 @@ export function repoCiTokenRoute(
     options: zodResponse(OPTIONS, RepoCiTokenSchema, DOC),
     handler: withPool(getPool, async (pool, request, h) => {
       const repo = `${request.params.owner}/${request.params.repo}`;
-      const createdBy = principalOf(request).user?.login ?? "lore";
-      const token = await rotateRepoCiToken(pool, repo, identityOf, createdBy);
+      const ciAuth = ciAuthMode(process.env);
+      const token = await rotateRepoCiToken(pool, repo, identityOf, {
+        createdBy: principalOf(request).user?.login ?? "lore",
+        ciAuth,
+      });
 
-      return h.response({ token }).code(201);
+      return h.response({ token, ci_auth: ciAuth }).code(201);
     }),
   };
 }

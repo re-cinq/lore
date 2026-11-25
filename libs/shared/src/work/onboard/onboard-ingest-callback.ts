@@ -3,7 +3,13 @@
 import { errorMessage } from "../../lib/error-classify.js";
 
 /** Mints the repository's own CI key (FR-078), the value of its LORE_INGEST_TOKEN secret in place of the shared admin token (FR-277, FR-278, FR-492). */
-export type CiKeySource = () => Promise<string>;
+export type CiKeySource = () => Promise<CiKey>;
+
+/** The key lore-api minted and the CI auth mode of the install, which onboarding writes as the LORE_CI_AUTH variable (FR-448). */
+export interface CiKey {
+  token: string;
+  ciAuth: string;
+}
 
 /** The slice of `project.settings` the callback writes through. */
 export interface IngestCallbackSettings {
@@ -57,20 +63,41 @@ async function setIngestSecret(
   if (!key) {
     return;
   }
-  await settings
-    .setRepoSecret("LORE_INGEST_TOKEN", key)
-    .catch((err: unknown) =>
-      failures.push(
-        `the \`LORE_INGEST_TOKEN\` repo secret could not be set: ${errorMessage(err)}`,
-      ),
+  await setRepoValue(
+    { name: "LORE_CI_AUTH", kind: "variable", value: key.ciAuth },
+    (n, v) => settings.setRepoVariable(n, v),
+    failures,
+  );
+  await setRepoValue(
+    { name: "LORE_INGEST_TOKEN", kind: "secret", value: key.token },
+    (n, v) => settings.setRepoSecret(n, v),
+    failures,
+  );
+}
+
+type RepoValue = {
+  name: string;
+  kind: "variable" | "secret";
+  value: string;
+};
+
+function setRepoValue(
+  { name, kind, value }: RepoValue,
+  set: (name: string, value: string) => Promise<void>,
+  failures: string[],
+): Promise<void> {
+  return set(name, value).catch((err: unknown) => {
+    failures.push(
+      `the \`${name}\` repo ${kind} could not be set: ${errorMessage(err)}`,
     );
+  });
 }
 
 /** The repository's fresh CI key, or null with the reason recorded as a gap, so the secret it already holds stays. */
 function mintedKey(
   ciKey: CiKeySource,
   failures: string[],
-): Promise<string | null> {
+): Promise<CiKey | null> {
   return ciKey().catch((err: unknown) => {
     failures.push(
       `the repository's CI key could not be minted, so the \`LORE_INGEST_TOKEN\` repo secret was left as it is: ${errorMessage(err)}`,

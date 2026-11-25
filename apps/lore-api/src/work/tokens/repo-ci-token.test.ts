@@ -115,7 +115,7 @@ describe("rotateRepoCiToken", () => {
       pool,
       "acme/app",
       askingGitHub().identityOf,
-      "ana",
+      { createdBy: "ana", ciAuth: "identity" },
     );
 
     expect(tokens).toEqual([
@@ -133,8 +133,14 @@ describe("rotateRepoCiToken", () => {
     const { pool, tokens } = fakeLore([acmeApp("101")]);
     const { identityOf } = askingGitHub();
 
-    await rotateRepoCiToken(pool, "acme/app", identityOf, "ana");
-    await rotateRepoCiToken(pool, "acme/app", identityOf, "ana");
+    await rotateRepoCiToken(pool, "acme/app", identityOf, {
+      createdBy: "ana",
+      ciAuth: "identity",
+    });
+    await rotateRepoCiToken(pool, "acme/app", identityOf, {
+      createdBy: "ana",
+      ciAuth: "identity",
+    });
 
     expect(tokens.map((t) => t.revoked)).toEqual([true, false]);
   });
@@ -143,8 +149,14 @@ describe("rotateRepoCiToken", () => {
     const { pool, repos } = fakeLore([acmeApp()]);
     const { identityOf, asked } = askingGitHub();
 
-    await rotateRepoCiToken(pool, "acme/app", identityOf, "ana");
-    await rotateRepoCiToken(pool, "acme/app", identityOf, "ana");
+    await rotateRepoCiToken(pool, "acme/app", identityOf, {
+      createdBy: "ana",
+      ciAuth: "identity",
+    });
+    await rotateRepoCiToken(pool, "acme/app", identityOf, {
+      createdBy: "ana",
+      ciAuth: "identity",
+    });
 
     expect({ row: repos[0], asked }).toEqual({
       row: acmeApp("101"),
@@ -156,7 +168,10 @@ describe("rotateRepoCiToken", () => {
     const { pool, tokens } = fakeLore([]);
 
     await expect(
-      rotateRepoCiToken(pool, "acme/app", askingGitHub().identityOf, "ana"),
+      rotateRepoCiToken(pool, "acme/app", askingGitHub().identityOf, {
+        createdBy: "ana",
+        ciAuth: "identity",
+      }),
     ).rejects.toMatchObject({ output: { statusCode: 404 } });
     expect(tokens).toEqual([]);
   });
@@ -166,7 +181,10 @@ describe("rotateRepoCiToken", () => {
     const { pool, tokens } = fakeLore([acmeApp(), renamed]);
 
     await expect(
-      rotateRepoCiToken(pool, "acme/app", askingGitHub().identityOf, "ana"),
+      rotateRepoCiToken(pool, "acme/app", askingGitHub().identityOf, {
+        createdBy: "ana",
+        ciAuth: "identity",
+      }),
     ).rejects.toMatchObject({ output: { statusCode: 409 } });
     expect(tokens).toEqual([]);
   });

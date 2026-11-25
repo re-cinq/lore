@@ -5719,6 +5719,8 @@ export interface components {
     };
     RepoCiToken: {
       token: string;
+      /** @enum {string} */
+      ci_auth: "identity" | "token";
     };
     RepoEventList: {
       events: {

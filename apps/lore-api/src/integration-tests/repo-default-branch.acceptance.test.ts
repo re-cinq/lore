@@ -127,12 +127,10 @@ describe("a repository's default branch on the migrated lore.repos", () => {
 
   it("resolves a repository's stored ci key to the default branch GitHub gave when the key was minted", async () => {
     await insertRepo("minted");
-    const token = await rotateRepoCiToken(
-      pool,
-      `${OWNER}/minted`,
-      identityOf,
-      "ana",
-    );
+    const token = await rotateRepoCiToken(pool, `${OWNER}/minted`, identityOf, {
+      createdBy: "ana",
+      ciAuth: "identity",
+    });
 
     expect((await resolvePrincipal(pool, token))?.ciIdentity).toEqual({
       repository: `${OWNER}/minted`,

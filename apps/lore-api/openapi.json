@@ -23392,9 +23392,13 @@
         "properties": {
           "token": {
             "type": "string"
+          },
+          "ci_auth": {
+            "type": "string",
+            "enum": ["identity", "token"]
           }
         },
-        "required": ["token"],
+        "required": ["token", "ci_auth"],
         "additionalProperties": false
       },
       "RepoEventList": {

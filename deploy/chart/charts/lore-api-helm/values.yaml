@@ -72,6 +72,8 @@ resources:
 env:
   # The GitHub host this install talks to; empty is github.com. A GitHub Enterprise Server is its bare host name, e.g. ghe.example.com.
   GITHUB_HOST: ""
+  # CI authentication mode of this install: "true" gives repositories GitHub identity tokens, "false" the LORE_INGEST_TOKEN secret. Empty is unset: identity on github.com, and lore-api refuses to start when GITHUB_HOST is set.
+  LORE_CI_IDENTITY_TOKENS: ""
   # The client's pack repository (specs/client-packs), "owner/name"; empty is no pack. LORE_PACK_REF is the branch or tag to read, empty is the repository's default branch.
   LORE_PACK_REPO: ""
   LORE_PACK_REF: ""

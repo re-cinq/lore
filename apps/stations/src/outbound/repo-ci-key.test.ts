@@ -16,9 +16,12 @@ function lore(status = 201) {
       authorization: (init?.headers as Record<string, string>).authorization,
     });
 
-    return new Response(JSON.stringify({ token: "lore_repo_key" }), {
-      status,
-    });
+    return new Response(
+      JSON.stringify({ token: "lore_repo_key", ci_auth: "identity" }),
+      {
+        status,
+      },
+    );
   }) as unknown as typeof fetch;
 
   return { asked, fetchKey };
@@ -32,7 +35,7 @@ describe("mintRepoCiKey", () => {
       key: await mintRepoCiKey("acme/app", ENV, fetchKey),
       asked,
     }).toEqual({
-      key: "lore_repo_key",
+      key: { token: "lore_repo_key", ciAuth: "identity" },
       asked: [
         {
           url: "http://lore-api.lore-api.svc:3000/api/repos/acme/app/ci-token",

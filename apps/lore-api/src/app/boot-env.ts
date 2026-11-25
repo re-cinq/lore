@@ -1,4 +1,5 @@
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
+import { ciAuthMode } from "../work/ci-auth-mode.js";
 import { configuredTokens } from "../transport/routes/floor/git-credential.js";
 
 const MIN_FLOOR_GIT_CREDENTIAL_TOKEN_LENGTH = 32;
@@ -33,6 +34,8 @@ export function enforceBootEnv(env: NodeJS.ProcessEnv): void {
     Error,
     `FLOOR_GIT_CREDENTIAL_TOKEN must be at least ${MIN_FLOOR_GIT_CREDENTIAL_TOKEN_LENGTH} characters`,
   );
+
+  ciAuthMode(env);
 
   if (STEP3_MODE_SIGNALS.some((key) => isSet(env[key]))) {
     const missing = STEP3_REQUIRED_SETTINGS.filter((key) => !isSet(env[key]));

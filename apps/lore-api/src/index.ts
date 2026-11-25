@@ -10,6 +10,7 @@ import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js
 import { useMirrorOwner } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { loadDefaultTemplates } from "@re-cinq/lore-server-core/features/context/context-assembly.js";
 import { enforceBootEnv } from "./app/boot-env.js";
+import { enforceCiAuthModeRowsFromEnv } from "./app/ci-auth-mode-at-boot.js";
 import { startHttpServer } from "./app/http-server.js";
 import { listenThenRefresh } from "./app/listen-then-refresh.js";
 import { dbConfigFromEnv } from "@re-cinq/lore-shared/db/pg-pool.js";
@@ -96,6 +97,7 @@ function listenThenRefreshBranches(): Promise<void> {
 /** The floor's migrations and the repository rows' GitHub ids, then lore-api's row in lore.service_versions: the build it runs. Who can read Lore's Utopia bases is checked in the background. */
 async function migrateAndReport(pool: Pool): Promise<void> {
   await migrateFloor(pool);
+  await enforceCiAuthModeRowsFromEnv(pool, process.env);
   await backfillRepoIdentitiesAtBoot(pool);
   await syncPackAtBoot(pool);
   await reportServiceStart(new PgServiceVersions(pool), LORE_API_REPORT);

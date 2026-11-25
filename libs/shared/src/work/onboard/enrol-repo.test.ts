@@ -66,7 +66,7 @@ function scene(overrides: Partial<EnrolRepoDeps> = {}) {
         return Promise.resolve();
       },
     },
-    ciKey: () => Promise.resolve("repo-ci-key"),
+    ciKey: () => Promise.resolve({ token: "repo-ci-key", ciAuth: "identity" }),
     issues: {
       createLabels: (seed) => {
         labels.push(...seed.map((label) => label.name));
@@ -106,6 +106,7 @@ describe("enrolRepo", () => {
     expect(labels).toContain("lore");
     expect(configured).toEqual([
       "LORE_INGEST_URL=https://lore.example.test",
+      "LORE_CI_AUTH=identity",
       "LORE_INGEST_TOKEN",
     ]);
   });
@@ -182,6 +183,30 @@ describe("enrolRepo", () => {
     );
   });
 
+  it("sets the LORE_CI_AUTH repo variable to the mode the CI key source returned, and reports a failed write as a gap", async () => {
+    const ok = scene({
+      ciKey: () => Promise.resolve({ token: "k", ciAuth: "token" }),
+    });
+
+    await enrolRepo(ok.deps, TARGET);
+
+    const failing = scene();
+    const setVariable = failing.deps.settings.setRepoVariable;
+
+    failing.deps.settings.setRepoVariable = (name, value) =>
+      name === "LORE_CI_AUTH"
+        ? Promise.reject(new Error("403"))
+        : setVariable(name, value);
+    const { attention } = await enrolRepo(failing.deps, TARGET);
+
+    expect({ written: ok.configured, attention }).toMatchObject({
+      written: expect.arrayContaining(["LORE_CI_AUTH=token"]),
+      attention: expect.stringContaining(
+        "`LORE_CI_AUTH` repo variable could not be set: 403",
+      ),
+    });
+  });
+
   it("creates all eight triage:* labels on a freshly enrolled repository", async () => {
     const { deps, labels } = scene();
 
@@ -214,8 +239,10 @@ describe("enrolRepo", () => {
 
     expect(configured).toEqual([
       "LORE_INGEST_URL=https://lore.example.test",
+      "LORE_CI_AUTH=identity",
       "LORE_INGEST_TOKEN",
       "LORE_INGEST_URL=https://lore.example.test",
+      "LORE_CI_AUTH=identity",
       "LORE_INGEST_TOKEN",
     ]);
   });
@@ -226,7 +253,7 @@ describe("enrolRepo", () => {
 
     const { attention } = await enrolRepo(deps, TARGET);
 
-    expect(configured).toEqual(["LORE_INGEST_TOKEN"]);
+    expect(configured).toEqual(["LORE_CI_AUTH=identity", "LORE_INGEST_TOKEN"]);
     expect(attention).toContain("`LORE_INGEST_URL` is not configured");
   });
 

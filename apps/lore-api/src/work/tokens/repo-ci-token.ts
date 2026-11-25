@@ -21,31 +21,49 @@ export type RepoIdentityOf = (
 const SELECT_REPO = `SELECT github_id FROM lore.repos WHERE full_name = $1`;
 const SELECT_OTHER_WITH_ID = `SELECT full_name FROM lore.repos WHERE github_id = $1 AND full_name <> $2`;
 const RECORD_IDENTITY = `UPDATE lore.repos SET github_id = $2, owner_id = $3, default_branch = $4 WHERE full_name = $1`;
+const RECORD_CI_AUTH = `UPDATE lore.repos SET ci_auth_mode = $2 WHERE full_name = $1`;
 const REVOKE_PREVIOUS = `UPDATE pipeline.api_tokens SET revoked_at = now()
   WHERE kind = 'ci' AND github_repo_id = $1 AND revoked_at IS NULL`;
 
-/** Mints the repository's CI key and revokes every earlier one, so a repository holds one working key; a row without its GitHub ids gets them first (FR-051). */
+/** Who asks for the key and the install's CI auth mode recorded on the row. */
+export interface CiTokenRequest {
+  createdBy: string;
+  ciAuth: string;
+}
+
+/** Mints the repository's CI key, recording the install's CI auth mode on its row (FR-484), and revokes every earlier one, so a repository holds one working key; a row without its GitHub ids gets them first (FR-051). */
 export async function rotateRepoCiToken(
   pool: Pool,
   repo: string,
   identityOf: RepoIdentityOf,
-  createdBy: string,
+  request: CiTokenRequest,
 ): Promise<string> {
   const githubRepoId = await repoIdOf(pool, repo, identityOf);
 
   return runInTransaction(pool, async (tx) => {
+    await tx.query(RECORD_CI_AUTH, [repo, request.ciAuth]);
     await tx.query(REVOKE_PREVIOUS, [githubRepoId]);
-    const { token } = await mintApiToken(tx, {
-      name: `ci:${repo}`,
-      scopes: ["write"],
-      createdBy,
-      expiresAt: null,
-      kind: "ci",
-      githubRepoId,
-    });
 
-    return token;
+    return mintCiKey(tx, repo, request.createdBy, githubRepoId);
   });
+}
+
+async function mintCiKey(
+  tx: Parameters<typeof mintApiToken>[0],
+  repo: string,
+  createdBy: string,
+  githubRepoId: string,
+): Promise<string> {
+  const { token } = await mintApiToken(tx, {
+    name: `ci:${repo}`,
+    scopes: ["write"],
+    createdBy,
+    expiresAt: null,
+    kind: "ci",
+    githubRepoId,
+  });
+
+  return token;
 }
 
 /** The row's recorded GitHub id, or GitHub's answer recorded on it; refused when no row holds the repository, or another row already holds its id (FR-053). */

@@ -88,7 +88,8 @@ echo "[lore] packaging lore-databases ${VERSION}"
 helm package "$REPO/deploy/databases" --version "$VERSION" --app-version "$VERSION" --destination "$DESTINATION" >/dev/null
 DATABASES_ARCHIVE="$DESTINATION/lore-databases-${VERSION}.tgz"
 [[ -f "$DATABASES_ARCHIVE" ]] || fail "helm package did not write ${DATABASES_ARCHIVE}"
-tar tzf "$DATABASES_ARCHIVE" | grep -qx 'lore-databases/templates/clusters.yaml' || fail "${DATABASES_ARCHIVE} has no clusters template"
+databases_listing="$(tar tzf "$DATABASES_ARCHIVE")"
+grep -qx 'lore-databases/templates/clusters.yaml' <<<"$databases_listing" || fail "${DATABASES_ARCHIVE} has no clusters template"
 
 listing="$(tar tzf "$ARCHIVE")"
 for example in values.aks.example.yaml values.gke.example.yaml values.local.example.yaml values.minimal.example.yaml; do
