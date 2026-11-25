@@ -1,6 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
 	"path"
 	"regexp"
 	"sort"
@@ -10,8 +15,68 @@ import (
 
 // fileChange is one file's new-side line ranges from a zero-context diff.
 type fileChange struct {
-	Path   string
-	Ranges [][2]int
+	Path   string   `json:"path"`
+	Ranges [][2]int `json:"ranges"`
+}
+
+const coveringChunkSize = 500
+
+// fetchCoveringTests asks lore-api which tests cover the changed lines; sorted,
+// without duplicates.
+func fetchCoveringTests(ctx context.Context, apiBase, token, repo, branch string, changes []fileChange, client *http.Client) ([]string, error) {
+	found := map[string]bool{}
+	for start := 0; start < len(changes); start += coveringChunkSize {
+		chunk := changes[start:min(start+coveringChunkSize, len(changes))]
+		tests, err := postCoveringChunk(ctx, apiBase, token, repo, branch, chunk, client)
+		if err != nil {
+			return nil, err
+		}
+		for _, test := range tests {
+			found[test] = true
+		}
+	}
+	merged := []string{}
+	for test := range found {
+		merged = append(merged, test)
+	}
+	sort.Strings(merged)
+	return merged, nil
+}
+
+func postCoveringChunk(ctx context.Context, apiBase, token, repo, branch string, chunk []fileChange, client *http.Client) ([]string, error) {
+	payload := make([]fileChange, len(chunk))
+	for i, change := range chunk {
+		payload[i] = change
+		if change.Ranges == nil {
+			payload[i].Ranges = [][2]int{}
+		}
+	}
+	body, err := json.Marshal(map[string]any{"branch": branch, "changes": payload})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		repoURL(apiBase, repo, "/trace/tests-covering"), bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("fetching covering tests: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("covering tests returned %s", resp.Status)
+	}
+	var answer struct {
+		Tests []string `json:"tests"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
+		return nil, fmt.Errorf("decoding covering tests: %w", err)
+	}
+	return answer.Tests, nil
 }
 
 var hunkHeader = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)

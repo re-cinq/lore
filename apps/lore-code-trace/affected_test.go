@@ -1,10 +1,24 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 )
+
+type coveringRequest struct {
+	Branch  string `json:"branch"`
+	Changes []struct {
+		Path   string   `json:"path"`
+		Ranges [][2]int `json:"ranges"`
+	} `json:"changes"`
+}
 
 func TestParseChangedRangesReadsNewSideHunksPerFile(t *testing.T) {
 	diff := strings.Join([]string{
@@ -135,5 +149,86 @@ func TestRunAllHitMatchesAChangedPathAgainstTheGlobs(t *testing.T) {
 				t.Errorf("runAllHit(%v, %v) = %v, want %v", tc.changed, tc.globs, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestFetchCoveringTestsPostsTheChangesAndReturnsTheTests(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("method = %q", r.Method)
+		}
+		if r.URL.Path != "/api/repos/o/r/trace/tests-covering" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		if got := r.Header.Get("Authorization"); got != "Bearer tok" {
+			t.Errorf("auth = %q", got)
+		}
+		var body coveringRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode: %v", err)
+		}
+		if body.Branch != "feat/x" || len(body.Changes) != 1 || body.Changes[0].Path != "a.ts" ||
+			!reflect.DeepEqual(body.Changes[0].Ranges, [][2]int{{1, 3}}) {
+			t.Errorf("body = %+v", body)
+		}
+		fmt.Fprint(w, `{"tests":["b.test.ts","a.test.ts"]}`)
+	}))
+	defer srv.Close()
+
+	got, err := fetchCoveringTests(context.Background(), srv.URL, "tok", "o/r", "feat/x",
+		[]fileChange{{Path: "a.ts", Ranges: [][2]int{{1, 3}}}}, srv.Client())
+
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if want := []string{"a.test.ts", "b.test.ts"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("tests = %v, want %v", got, want)
+	}
+}
+
+func TestFetchCoveringTestsSplitsMoreThan500ChangesIntoChunks(t *testing.T) {
+	var mu sync.Mutex
+	var sizes []int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body coveringRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode: %v", err)
+		}
+		mu.Lock()
+		sizes = append(sizes, len(body.Changes))
+		request := len(sizes)
+		mu.Unlock()
+		fmt.Fprintf(w, `{"tests":["t%d.test.ts"]}`, request)
+	}))
+	defer srv.Close()
+	changes := make([]fileChange, 501)
+	for i := range changes {
+		changes[i] = fileChange{Path: fmt.Sprintf("f%d.ts", i), Ranges: [][2]int{{1, 1}}}
+	}
+
+	got, err := fetchCoveringTests(context.Background(), srv.URL, "tok", "o/r", "feat/x", changes, srv.Client())
+
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if want := []int{500, 1}; !reflect.DeepEqual(sizes, want) {
+		t.Errorf("request sizes = %v, want %v", sizes, want)
+	}
+	if want := []string{"t1.test.ts", "t2.test.ts"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("tests = %v, want %v", got, want)
+	}
+}
+
+func TestFetchCoveringTestsReturnsAnErrorOnAServerError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "boom", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	_, err := fetchCoveringTests(context.Background(), srv.URL, "tok", "o/r", "feat/x",
+		[]fileChange{{Path: "a.ts", Ranges: [][2]int{{1, 3}}}}, srv.Client())
+
+	if err == nil {
+		t.Error("expected an error for a 500 answer")
 	}
 }
