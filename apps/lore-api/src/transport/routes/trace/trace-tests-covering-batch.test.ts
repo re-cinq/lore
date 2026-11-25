@@ -24,7 +24,10 @@ const post = (payload: unknown, headers: Record<string, string> = AUTH) =>
 
 function fakeTrace(...answers: unknown[][]) {
   const testsCovering = vi.fn();
-  for (const tests of answers) testsCovering.mockResolvedValueOnce(tests);
+
+  for (const tests of answers) {
+    testsCovering.mockResolvedValueOnce(tests);
+  }
   testsCovering.mockResolvedValue([]);
 
   vi.mocked(projectFor).mockResolvedValue({
@@ -82,7 +85,7 @@ describe("POST /api/repos/:owner/:repo/trace/tests-covering", () => {
   });
 
   it("answers 400 when changes is empty or holds more than 500 entries", async () => {
-    fakeTrace();
+    const testsCovering = fakeTrace();
     const tooMany = Array.from({ length: 501 }, (_, index) => ({
       path: `src/f${index}.ts`,
       ranges: [],
@@ -94,12 +97,14 @@ describe("POST /api/repos/:owner/:repo/trace/tests-covering", () => {
     ];
 
     expect(statusCodes).toEqual([400, 400]);
+    expect(testsCovering).not.toHaveBeenCalled();
   });
 
   it("answers 401 without a bearer token", async () => {
-    fakeTrace();
+    const testsCovering = fakeTrace();
     const res = await post({ changes: [{ path: "src/a.ts", ranges: [] }] }, {});
 
     expect(res.statusCode).toBe(401);
+    expect(testsCovering).not.toHaveBeenCalled();
   });
 });

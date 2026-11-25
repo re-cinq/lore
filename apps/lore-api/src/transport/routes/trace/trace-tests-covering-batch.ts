@@ -1,4 +1,4 @@
-import type { ServerRoute } from "@hapi/hapi";
+import type { Request, ServerRoute } from "@hapi/hapi";
 import { z } from "zod";
 import type { CoveringTest } from "@re-cinq/lore-shared";
 import { projectFor } from "../../../outbound/project-boot.js";
@@ -47,24 +47,28 @@ export function testsCoveringBatchRoute(): ServerRoute {
         errors: [400],
       },
     ),
-    handler: async (request) => {
-      const { branch, changes } = request.payload as z.infer<typeof Body>;
-      const { trace } = await projectFor(
-        `${request.params.owner}/${request.params.repo}`,
-      );
-      const results = await Promise.all(
-        changes.map((change) =>
-          trace.testsCovering(
-            {
-              file: change.path,
-              ...(change.ranges.length ? { ranges: change.ranges } : {}),
-            },
-            branch,
-          ),
-        ),
-      );
-
-      return { tests: coveringTestFiles(results) };
-    },
+    handler: (request) => serveTestsCoveringBatch(request),
   };
+}
+
+async function serveTestsCoveringBatch(
+  request: Request,
+): Promise<z.infer<typeof ResponseSchema>> {
+  const { branch, changes } = request.payload as z.infer<typeof Body>;
+  const { trace } = await projectFor(
+    `${request.params.owner}/${request.params.repo}`,
+  );
+  const results = await Promise.all(
+    changes.map((change) =>
+      trace.testsCovering(
+        {
+          file: change.path,
+          ...(change.ranges.length ? { ranges: change.ranges } : {}),
+        },
+        branch,
+      ),
+    ),
+  );
+
+  return { tests: coveringTestFiles(results) };
 }
