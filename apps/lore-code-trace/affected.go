@@ -92,3 +92,13 @@ func folderRule(changed []string, tests []string, testDirs map[string]string) []
 	sort.Strings(picked)
 	return picked
 }
+
+// runAllHit reports whether any changed path matches one of the run_all_when globs.
+func runAllHit(changed []string, globs []string) bool {
+	for _, changedPath := range changed {
+		if matchesAnyGlob(changedPath, globs) {
+			return true
+		}
+	}
+	return false
+}

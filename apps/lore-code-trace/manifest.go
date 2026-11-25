@@ -12,13 +12,15 @@ import (
 // Only Run is required — a whole-suite entry that runs whole declares just Run,
 // with no List, no {selector}, and no CoverageFormat.
 type Manifest struct {
-	List            string `yaml:"list"`
-	Run             string `yaml:"run"`
-	RunMany         string `yaml:"run_many"`
-	Related         string `yaml:"related"`
-	CoverageFormat  string `yaml:"coverage_format"`
-	Cwd             string `yaml:"cwd"`
-	PathPrefixStrip string `yaml:"path_prefix_strip"`
+	List            string            `yaml:"list"`
+	Run             string            `yaml:"run"`
+	RunMany         string            `yaml:"run_many"`
+	Related         string            `yaml:"related"`
+	CoverageFormat  string            `yaml:"coverage_format"`
+	Cwd             string            `yaml:"cwd"`
+	PathPrefixStrip string            `yaml:"path_prefix_strip"`
+	RunAllWhen      []string          `yaml:"run_all_when"`
+	TestDirs        map[string]string `yaml:"test_dirs"`
 }
 
 // runsWhole reports an honest run-whole entry: it declares no list, so it has no

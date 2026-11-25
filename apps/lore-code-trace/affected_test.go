@@ -116,3 +116,24 @@ func TestFolderRuleSelectsTestsBesideAndMappedFromChangedFiles(t *testing.T) {
 		})
 	}
 }
+
+func TestRunAllHitMatchesAChangedPathAgainstTheGlobs(t *testing.T) {
+	cases := []struct {
+		name    string
+		changed []string
+		globs   []string
+		want    bool
+	}{
+		{"nested lockfile matches a globstar glob", []string{"apps/web/package-lock.json"}, []string{"**/package-lock.json"}, true},
+		{"exact path matches among other changes", []string{"go.mod", "a/b.go"}, []string{"go.mod"}, true},
+		{"unrelated change matches nothing", []string{"a/b.go"}, []string{"go.mod"}, false},
+		{"no globs never hit", []string{"go.mod"}, nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := runAllHit(tc.changed, tc.globs); got != tc.want {
+				t.Errorf("runAllHit(%v, %v) = %v, want %v", tc.changed, tc.globs, got, tc.want)
+			}
+		})
+	}
+}
