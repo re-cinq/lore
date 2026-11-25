@@ -1,4 +1,5 @@
 import { createSign } from "node:crypto";
+import { githubHost, githubUrls } from "@re-cinq/lore-shared/github-host.js";
 
 export interface UpgradeCheckInput {
   env: Record<string, string | undefined>;
@@ -18,13 +19,16 @@ const REQUIRED = [
   "GITHUB_ORG",
 ] as const;
 
-const GITHUB_API = "https://api.github.com";
-
 export async function runUpgradeCheck(
   input: UpgradeCheckInput,
 ): Promise<{ problems: string[] }> {
   const problems = unsetNames(input.env).map((name) => `${name} is not set`);
-  const target = installationTarget(input.env);
+  const api = githubApi(input.env);
+
+  if (typeof api !== "string") {
+    return { problems: [...problems, api.problem] };
+  }
+  const target = installationTarget(input.env, api);
 
   if (target) {
     problems.push(...(await checkInstallation(input.fetch, target)));
@@ -33,11 +37,23 @@ export async function runUpgradeCheck(
   return { problems };
 }
 
+/** The API of the GitHub host this install talks to (`GITHUB_HOST`, github.com when unset), or why that setting cannot be used. */
+function githubApi(
+  env: Record<string, string | undefined>,
+): string | { problem: string } {
+  try {
+    return githubUrls(githubHost(env)).api;
+  } catch (err) {
+    return { problem: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 interface InstallationTarget {
   appId: string;
   key: string;
   installationId: string;
   org: string;
+  api: string;
 }
 
 function unsetNames(env: Record<string, string | undefined>): string[] {
@@ -50,6 +66,7 @@ function isSet(value: string | undefined): boolean {
 
 function installationTarget(
   env: Record<string, string | undefined>,
+  api: string,
 ): InstallationTarget | null {
   const appId = env.GITHUB_APP_ID;
   const key = env.GITHUB_APP_PRIVATE_KEY;
@@ -60,7 +77,7 @@ function installationTarget(
     return null;
   }
 
-  return org ? { appId, key, installationId, org } : null;
+  return org ? { appId, key, installationId, org, api } : null;
 }
 
 async function checkInstallation(
@@ -86,7 +103,7 @@ async function inspectInstallation(
   target: InstallationTarget,
 ): Promise<string[]> {
   const jwt = appJwt(target.appId, target.key);
-  const base = `${GITHUB_API}/app/installations/${encodeURIComponent(target.installationId)}`;
+  const base = `${target.api}/app/installations/${encodeURIComponent(target.installationId)}`;
   const lookup = await doFetch(base, { headers: headers(jwt) });
 
   if (!lookup.ok) {
@@ -99,7 +116,7 @@ async function inspectInstallation(
     target.org,
   );
 
-  return [...problems, ...(await probeMembers(doFetch, base, jwt, target.org))];
+  return [...problems, ...(await probeMembers(doFetch, base, jwt, target))];
 }
 
 function installationProblems(body: InstallationBody, org: string): string[] {
@@ -127,7 +144,7 @@ async function probeMembers(
   doFetch: typeof fetch,
   base: string,
   jwt: string,
-  org: string,
+  { api, org }: InstallationTarget,
 ): Promise<string[]> {
   const minted = await mintToken(doFetch, base, jwt);
 
@@ -135,7 +152,7 @@ async function probeMembers(
     return [`minting an installation token failed with ${minted.status}`];
   }
   const probe = await doFetch(
-    `${GITHUB_API}/orgs/${encodeURIComponent(org)}/members?per_page=1`,
+    `${api}/orgs/${encodeURIComponent(org)}/members?per_page=1`,
     { headers: headers(minted) },
   );
 

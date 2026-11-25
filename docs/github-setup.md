@@ -30,7 +30,7 @@ Open **GitHub → Organization settings → Developer settings → GitHub Apps �
 | Request user authorization (OAuth) during installation | off |
 | Webhook → Active | **on** |
 | Webhook URL | `https://<api host>/api/webhook/github-app`. On the **API** host. This is the App's own webhook, which tells Lore when the App is uninstalled or loses access; Lore still installs a webhook on each repository itself when the repository is onboarded |
-| Webhook secret | a random string (`openssl rand -hex 32`). Keep it: it goes in the Secret `github-app-credentials` under the key `webhook-secret` (`GITHUB_APP_WEBHOOK_SECRET`), and it is not `lore-webhook-secret` |
+| Webhook secret | a random string (`openssl rand -hex 32`). Keep it: it goes in the Secret `github-app-credentials` under the key `webhook-secret` (`GITHUB_APP_WEBHOOK_SECRET`), and it is not `lore-webhook-secret`. The install chart takes it as `secrets.githubApp.webhookSecret`; left empty, the chart generates one, which you copy from that Secret into this field after the install |
 | Where can this GitHub App be installed? | Only on this account |
 
 ### Permissions

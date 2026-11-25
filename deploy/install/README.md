@@ -74,7 +74,7 @@ only when that copy is absent.
 
 | Secret | Namespace | Keys | Needed |
 |---|---|---|---|
-| `github-app-credentials` | `lore-api`, `lore-ui` | `app-id`, `private-key`, `installation-id`; in `lore-api` also `client-id`, `client-secret` (sign-in) | required |
+| `github-app-credentials` | `lore-api`, `lore-ui` | `app-id`, `private-key`, `installation-id`; in `lore-api` also `client-id`, `client-secret` (sign-in) and `webhook-secret` (the App's own webhook; generated when `secrets.githubApp.webhookSecret` is empty, and lore-api does not start without it) | required |
 | `lore-user-token-key` | `lore-api` | `key` | required, generated when empty |
 | `lore-stations-github-app` | `lore-stations` | same three | required |
 | `lore-github-oauth` | `lore-api` | `client-id`, `client-secret` | required by the chart, no longer read by lore-api |

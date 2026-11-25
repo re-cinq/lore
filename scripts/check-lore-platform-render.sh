@@ -70,7 +70,7 @@ source "$repo/scripts/ci/render-assertions.sh"
 
 fixture="$repo/infra/chart-ci-values/umbrella-full.yaml"
 install_values="$(mktemp)"
-trap 'rm -f "$install_values"' EXIT
+trap 'rm -rf "$install_values"' EXIT
 yq '.["lore-platform"]' "$repo/deploy/install/values.yaml" >"$install_values"
 lore_namespaces='^(lore-api|lore-ui|lore-stations|lore-dgraph|lore-db)$'
 render() { helm template lore-platform "$chart" --namespace lore-floor --include-crds -f "$fixture" "$@"; }
@@ -314,6 +314,33 @@ install_secrets="$(helm template lore "$install_chart" --namespace lore-floor --
 	--set secrets.githubApp.appId=1 --set secrets.githubApp.privateKey=key --set secrets.githubApp.installationId=2)"
 rendered_count "$install_secrets" "the install writes the one stations token to the stations and to lore-api's own Secret (FR-508)" \
 	'.kind == "Secret" and .stringData.token == "the-stations-token-of-32-characters" and ((.metadata.namespace == "lore-stations" and .metadata.name == "'"$station_token_secret"'") or (.metadata.namespace == "lore-api" and .metadata.name == "'"$lore_api_station_secret"'"))' 2
+
+echo "the install's own Secrets (deploy/install/templates)"
+render_install_secrets() {
+	helm template lore "$install_chart" --namespace lore-floor \
+		--set secrets.githubApp.appId=1 --set secrets.githubApp.privateKey=key --set secrets.githubApp.installationId=2 \
+		--set secrets.githubApp.clientId=client --set secrets.githubApp.clientSecret=client-secret "$@"
+}
+app_webhook_key="$(render_workloads "$installed" | jq -r 'select(.kind == "Deployment" and .name == "lore-api") | .pod.containers[0].env[] | select(.name == "GITHUB_APP_WEBHOOK_SECRET") | .valueFrom.secretKeyRef | "\(.name)/\(.key)"')"
+if [[ "$app_webhook_key" == "github-app-credentials/webhook-secret" ]]; then
+	render_ok "the installed lore-api reads GITHUB_APP_WEBHOOK_SECRET from github-app-credentials/webhook-secret"
+else
+	render_fail "the installed lore-api reads GITHUB_APP_WEBHOOK_SECRET from '${app_webhook_key}', not github-app-credentials/webhook-secret"
+fi
+install_secrets="$(render_install_secrets --set secrets.webhookSecret=repository-webhooks-secret-of-32-chars)"
+rendered_has "$install_secrets" "the install generates the App webhook secret lore-api needs to start, apart from the repository webhooks' secret (FR-504)" \
+	'.kind == "Secret" and .metadata.namespace == "lore-api" and .metadata.name == "github-app-credentials" and (.stringData["webhook-secret"] | length >= 32) and .stringData["webhook-secret"] != "repository-webhooks-secret-of-32-chars"'
+rendered_has "$(render_install_secrets --set secrets.githubApp.webhookSecret=the-app-webhook-secret-of-32-chars)" "secrets.githubApp.webhookSecret sets the App webhook secret (FR-504)" \
+	'.kind == "Secret" and .metadata.namespace == "lore-api" and .metadata.name == "github-app-credentials" and .stringData["webhook-secret"] == "the-app-webhook-secret-of-32-chars"'
+if short_secret_render="$(render_install_secrets --set secrets.githubApp.webhookSecret=too-short 2>&1)"; then
+	render_fail "an App webhook secret shorter than 32 characters renders instead of stopping the install (FR-509)"
+elif grep -q "secrets.githubApp.webhookSecret is 9 characters; it must be at least 32" <<<"$short_secret_render"; then
+	render_ok "an App webhook secret shorter than 32 characters stops the install, naming the setting (FR-509)"
+else
+	render_fail "a too-short App webhook secret stops the install without naming secrets.githubApp.webhookSecret (FR-509)"
+fi
+rendered_lacks "$install_secrets" "the stations' copy of the App carries no webhook secret" \
+	'.kind == "Secret" and .metadata.name == "lore-stations-github-app" and (.stringData | has("webhook-secret"))'
 
 echo "the five copies of the shared helpers stay identical"
 helpers="$(sha256sum "$chart"/charts/*/templates/_lore.tpl | cut -d' ' -f1 | sort -u | wc -l)"

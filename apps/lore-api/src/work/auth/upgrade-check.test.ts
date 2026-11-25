@@ -101,6 +101,86 @@ describe("runUpgradeCheck refuses when GitHub does not give its answer", () => {
   });
 });
 
+describe("runUpgradeCheck asks the configured GitHub host", () => {
+  const privateKeyPem = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  }).privateKey.export({ type: "pkcs8", format: "pem" }) as string;
+
+  it("sends every request to the API of a GitHub Enterprise Server named by GITHUB_HOST", async () => {
+    const asked: string[] = [];
+    const outcome = await runUpgradeCheck({
+      env: { ...fullEnv(privateKeyPem), GITHUB_HOST: "ghe.example.com" },
+      fetch: recordingGitHub(asked),
+    });
+
+    expect({ problems: outcome.problems, asked }).toEqual({
+      problems: [],
+      asked: [
+        "https://ghe.example.com/api/v3/app/installations/42",
+        "https://ghe.example.com/api/v3/app/installations/42/access_tokens",
+        "https://ghe.example.com/api/v3/orgs/acme/members?per_page=1",
+      ],
+    });
+  });
+
+  it("sends every request to the API of a data residency tenant named by GITHUB_HOST", async () => {
+    const asked: string[] = [];
+    const outcome = await runUpgradeCheck({
+      env: { ...fullEnv(privateKeyPem), GITHUB_HOST: "acme.ghe.com" },
+      fetch: recordingGitHub(asked),
+    });
+
+    expect({ problems: outcome.problems, asked }).toEqual({
+      problems: [],
+      asked: [
+        "https://api.acme.ghe.com/app/installations/42",
+        "https://api.acme.ghe.com/app/installations/42/access_tokens",
+        "https://api.acme.ghe.com/orgs/acme/members?per_page=1",
+      ],
+    });
+  });
+
+  it("asks api.github.com when GITHUB_HOST is not set", async () => {
+    const asked: string[] = [];
+
+    await runUpgradeCheck({
+      env: fullEnv(privateKeyPem),
+      fetch: recordingGitHub(asked),
+    });
+
+    expect(asked[0]).toBe("https://api.github.com/app/installations/42");
+  });
+
+  it("fails the upgrade without calling GitHub when GITHUB_HOST is not a bare host name", async () => {
+    const asked: string[] = [];
+    const outcome = await runUpgradeCheck({
+      env: {
+        ...fullEnv(privateKeyPem),
+        GITHUB_HOST: "https://ghe.example.com/",
+      },
+      fetch: recordingGitHub(asked),
+    });
+
+    expect({ problems: outcome.problems.join("\n"), asked }).toEqual({
+      problems: expect.stringContaining("GITHUB_HOST"),
+      asked: [],
+    });
+  });
+});
+
+function recordingGitHub(asked: string[]): typeof fetch {
+  const answers = gitHub({});
+
+  return async (input, init) => {
+    const url = new URL(requestUrl(input));
+
+    asked.push(url.href);
+    url.pathname = url.pathname.replace(/^\/api\/v3/, "");
+
+    return answers(url, init);
+  };
+}
+
 function fullEnv(privateKey: string): Record<string, string> {
   return {
     GITHUB_APP_ID: "12345",
@@ -150,8 +230,9 @@ function gitHub(answers: {
 }
 
 function requestPath(input: Parameters<typeof fetch>[0]): string {
-  const raw =
-    typeof input === "string" || input instanceof URL ? input : input.url;
+  return new URL(requestUrl(input)).pathname;
+}
 
-  return new URL(raw).pathname;
+function requestUrl(input: Parameters<typeof fetch>[0]): string {
+  return input instanceof Request ? input.url : String(input);
 }

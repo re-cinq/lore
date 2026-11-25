@@ -96,6 +96,12 @@ secrets:
     # and not githubOAuth's client.
     clientId: ""
     clientSecret: ""
+    # The secret of the App's own webhook (GitHub App settings, Webhook), at
+    # least 32 characters; not webhookSecret above, which signs the repository
+    # webhooks. lore-api does not start without it. Empty: generated once, then
+    # kept; copy it into the App's webhook settings:
+    # kubectl -n lore-api get secret github-app-credentials -o jsonpath='{.data.webhook-secret}' | base64 -d
+    webhookSecret: ""
   # The key that encrypts the GitHub tokens stored per session (64 hex
   # characters, openssl rand -hex 32). Generated once when empty. Secret
   # lore-user-token-key in lore-api, which holds nothing else.
