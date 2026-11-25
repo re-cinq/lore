@@ -14,6 +14,8 @@ const DEFAULT_REGION = "europe-west1";
 const GLOBAL_ONLY_MODELS = new Set([
   "gemini-3-flash-preview",
   "gemini-3.1-pro-preview",
+  "gemini-4-hydrogen",
+  "gemini-4-argon",
 ]);
 
 export interface VertexProviderOptions {

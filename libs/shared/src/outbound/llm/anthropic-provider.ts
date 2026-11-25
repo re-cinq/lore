@@ -32,7 +32,7 @@ import {
 export { computeCost, type TokenUsage } from "./anthropic-pricing.js";
 import { extractUsage, computeCost } from "./anthropic-pricing.js";
 
-const DEFAULT_MODEL = "claude-haiku-4-5-20251001";
+const DEFAULT_MODEL = "claude-haiku-5-5";
 
 /** Resolves the model shared by every completion call. */
 function resolveModel(req: { model?: string }, defaultModel: string): string {

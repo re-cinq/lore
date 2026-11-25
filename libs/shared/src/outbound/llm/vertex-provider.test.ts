@@ -66,6 +66,24 @@ describe("VertexProvider", () => {
     );
   });
 
+  it("posts gemini-4-hydrogen and gemini-4-argon to the global endpoint over a europe-west1 region", async () => {
+    const captured: Captured[] = [];
+
+    for (const model of ["gemini-4-hydrogen", "gemini-4-argon"]) {
+      await new VertexProvider({
+        model,
+        region: "europe-west1",
+        credentials: signedIn,
+        fetchFn: answering("answer", captured),
+      }).complete({ prompt: "user-text" });
+    }
+
+    expect(captured.map((call) => call.url)).toEqual([
+      "https://aiplatform.googleapis.com/v1/projects/my-project/locations/global/publishers/google/models/gemini-4-hydrogen:generateContent",
+      "https://aiplatform.googleapis.com/v1/projects/my-project/locations/global/publishers/google/models/gemini-4-argon:generateContent",
+    ]);
+  });
+
   it("returns the text, 10+5 tokens and the gemini-2.5-flash price under vendor vertex", async () => {
     const provider = new VertexProvider({
       model: "gemini-2.5-flash",
@@ -88,6 +106,7 @@ describe("VertexProvider", () => {
   it("parses the JSON a tool call answers with against the tool schema", async () => {
     const captured: Captured[] = [];
     const provider = new VertexProvider({
+      model: "gemini-2.5-flash",
       credentials: signedIn,
       fetchFn: answering('{"pass":true}', captured),
     });

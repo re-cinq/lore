@@ -53,7 +53,7 @@ describe("resolveNodeModels", () => {
 
 describe("modelShortLabel", () => {
   it("labels a curated model id and echoes an unknown one", () => {
-    expect(modelShortLabel("claude-sonnet-4-6")).toBe("Sonnet 4.6");
+    expect(modelShortLabel("claude-sonnet-5-5")).toBe("Sonnet 5.5");
     expect(modelShortLabel("claude-next-9")).toBe("claude-next-9");
   });
 });

@@ -93,6 +93,7 @@ describe("GeminiProvider", () => {
       );
     };
     const provider = new GeminiProvider({
+      model: "gemini-2.5-flash",
       apiKey: "k",
       fetchFn: fetchFn as typeof fetch,
     });
@@ -131,6 +132,7 @@ describe("GeminiProvider", () => {
     };
     const provider = new GeminiProvider({
       apiKey: "k",
+      model: "gemini-2.5-flash",
       fetchFn: fetchFn as typeof fetch,
     });
 
@@ -164,6 +166,33 @@ describe("GeminiProvider", () => {
     });
   });
 
+  it("asks gemini-4-hydrogen and gemini-4-argon for the low thinking level, the same as a Gemini 3 model", async () => {
+    const bodies: any[] = [];
+    const fetchFn = async (_url: any, init: any) => {
+      bodies.push(JSON.parse(init.body));
+
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: "ok" }] } }],
+        }),
+        { status: 200 },
+      );
+    };
+
+    for (const model of ["gemini-4-hydrogen", "gemini-4-argon"]) {
+      await new GeminiProvider({
+        apiKey: "k",
+        model,
+        fetchFn: fetchFn as typeof fetch,
+      }).complete({ prompt: "p" });
+    }
+
+    expect(bodies.map((body) => body.generationConfig)).toEqual([
+      { thinkingConfig: { thinkingLevel: "low" } },
+      { thinkingConfig: { thinkingLevel: "low" } },
+    ]);
+  });
+
   it("sends no generationConfig for a plain call that names no temperature", async () => {
     const bodies: any[] = [];
     const fetchFn = async (_url: any, init: any) => {
@@ -177,6 +206,7 @@ describe("GeminiProvider", () => {
       );
     };
     const provider = new GeminiProvider({
+      model: "gemini-2.5-flash",
       apiKey: "k",
       fetchFn: fetchFn as typeof fetch,
     });

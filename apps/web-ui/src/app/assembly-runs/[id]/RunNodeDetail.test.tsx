@@ -268,12 +268,12 @@ describe("RunNodeDetail model fact", () => {
         reason={null}
         repo="re-cinq/lore"
         attempts={[]}
-        model={{ model: "claude-sonnet-4-6", source: "recipe" }}
+        model={{ model: "claude-sonnet-5-5", source: "recipe" }}
       />,
     );
 
     expect(screen.getByText("Model").nextElementSibling).toHaveTextContent(
-      "Sonnet 4.6 (recipe)",
+      "Sonnet 5.5 (recipe)",
     );
 
     rerender(

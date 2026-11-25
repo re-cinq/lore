@@ -249,11 +249,11 @@ lore-api:
     # pod's Google identity since 2026-11-21: the Anthropic credit ran out on
     # 2026-11-20 and these calls failed with it.
     LORE_LLM_PROVIDER: vertex
-    LORE_FACT_MODEL: gemini-3-flash-preview
+    LORE_FACT_MODEL: gemini-4-hydrogen
     # Evals on Gemini under the pod's Google identity; gemini-2.5-pro judged a
     # full run on 2026-10-03 and changed no verdict, so no judge model is set.
     LORE_EVAL_LLM_PROVIDER: vertex
-    LORE_EVAL_LLM_MODEL: gemini-3-flash-preview
+    LORE_EVAL_LLM_MODEL: gemini-4-hydrogen
     PORT: "3000"
     CONTEXT_PATH: /context
     LORE_TEAM: platform
@@ -363,7 +363,7 @@ lore-stations:
     # failed at ready-for-review. Needs roles/aiplatform.user on lore-stations
     # (re-cinq/infrastructure#63).
     LORE_LLM_PROVIDER: vertex
-    LORE_FACT_MODEL: gemini-3-flash-preview
+    LORE_FACT_MODEL: gemini-4-hydrogen
     LORE_GCP_BILLING_DATASET: billing_export
   anthropicAdminKeySecret: {name: lore-stations-anthropic-key, key: anthropic-admin-key}
   floor: {enabled: true}

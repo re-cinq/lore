@@ -1,4 +1,4 @@
-// The model the context builder (backend lore-v2) writes with: the org settings page names it, the LORE_CONTEXT_LLM_* env is the fallback, then the install's LORE_LLM_PROVIDER when the builder can write with it, Vertex gemini-3-flash-preview the default, and "off" leaves lore-v2 on the template assembly.
+// The model the context builder (backend lore-v2) writes with: the org settings page names it, the LORE_CONTEXT_LLM_* env is the fallback, then the install's LORE_LLM_PROVIDER when the builder can write with it, Vertex gemini-4-hydrogen the default, and "off" leaves lore-v2 on the template assembly.
 
 export const CONTEXT_PROVIDER_KEY = "context_llm_provider";
 export const CONTEXT_MODEL_KEY = "context_llm_model";
@@ -15,8 +15,8 @@ export const CONTEXT_PROVIDERS = [
 export const DEFAULT_CONTEXT_PROVIDER = "vertex";
 
 export const DEFAULT_CONTEXT_MODELS: Record<string, string> = {
-  vertex: "gemini-3-flash-preview",
-  anthropic: "claude-haiku-4-5",
+  vertex: "gemini-4-hydrogen",
+  anthropic: "claude-haiku-5-5",
   /** Blank: the OpenAI-compatible provider then writes with `LORE_FACT_MODEL`, the deployment name the install configured. */
   openai: "",
 };

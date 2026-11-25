@@ -10,8 +10,8 @@ const MODEL_PRICING: Record<string, ModelPricing> = {
     outputPerToken: 50.0 / 1_000_000,
   },
   "claude-opus-5-5": {
-    inputPerToken: 5.0 / 1_000_000,
-    outputPerToken: 25.0 / 1_000_000,
+    inputPerToken: 4.0 / 1_000_000,
+    outputPerToken: 20.0 / 1_000_000,
   },
   "claude-opus-5": {
     inputPerToken: 5.0 / 1_000_000,
@@ -32,6 +32,11 @@ const MODEL_PRICING: Record<string, ModelPricing> = {
   "claude-sonnet-4-6": {
     inputPerToken: 3.0 / 1_000_000,
     outputPerToken: 15.0 / 1_000_000,
+  },
+  // Prompts up to 100K tokens; above that Haiku 5.5 costs 0.50 / 2.50 per 1M, which this table does not model.
+  "claude-haiku-5-5": {
+    inputPerToken: 0.1 / 1_000_000,
+    outputPerToken: 0.5 / 1_000_000,
   },
   "claude-haiku-4-5-20251001": {
     inputPerToken: 0.8 / 1_000_000,

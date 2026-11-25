@@ -62,8 +62,8 @@ curl -fsS -X DELETE -H "authorization: Bearer $ADMIN_TOKEN" \
 
 ## Rules
 
-- `model` accepts the curated ids (`claude-opus-4-8`, `claude-sonnet-4-6`,
-  `claude-haiku-4-5-20251001`, `claude-fable-5`) or any custom model id.
+- `model` accepts the curated ids (`claude-opus-5-5`, `claude-sonnet-5-5`,
+  `claude-haiku-5-5`, `claude-fable-5`) or any custom model id.
 - A null/absent field on a repo override **inherits** the org default. A field set to null leaves the variant, so it inherits again.
   To drop every override at once, DELETE the variant. The org defaults are edited on
   the global `/agents` page (`PUT /api/agent-definitions/<name>`); the md files in

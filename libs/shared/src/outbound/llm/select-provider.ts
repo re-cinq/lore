@@ -35,13 +35,13 @@ const PROVIDER_FACTORIES: Partial<Record<string, ProviderFactory>> = {
     new OllamaProvider({ model: env.LORE_FACT_MODEL || "llama3" }),
   gemini: (env, opts) =>
     new GeminiProvider({
-      model: env.LORE_FACT_MODEL || "gemini-2.5-flash",
+      model: env.LORE_FACT_MODEL || "gemini-4-hydrogen",
       apiKey: env.GEMINI_API_KEY,
       usage: opts.usage,
     }),
   vertex: (env, opts) =>
     new VertexProvider({
-      model: env.LORE_FACT_MODEL || "gemini-2.5-flash",
+      model: env.LORE_FACT_MODEL || "gemini-4-hydrogen",
       usage: opts.usage,
     }),
   openai: (env, opts) =>

@@ -95,7 +95,7 @@ lore-platform:
       # below (Anthropic is then the default, embeddings keyword-only unless you
       # set LORE_EMBEDDING_PROVIDER: openai and secrets.openaiApiKey).
       LORE_LLM_PROVIDER: vertex
-      LORE_FACT_MODEL: gemini-2.5-flash
+      LORE_FACT_MODEL: gemini-4-hydrogen
       LORE_EMBEDDING_PROVIDER: vertex   # text-embedding-005
       LORE_TRACE_EXPORTER: cloud-trace  # Google Cloud Trace
       # GITHUB_HOST: ghe.example.com   # GitHub Enterprise; unset for github.com
@@ -115,6 +115,6 @@ lore-platform:
       # GITHUB_HOST: ghe.example.com
       # LORE_DB_HOST: CHANGE-ME
       LORE_LLM_PROVIDER: vertex
-      LORE_FACT_MODEL: gemini-2.5-flash
+      LORE_FACT_MODEL: gemini-4-hydrogen
       LORE_EMBEDDING_PROVIDER: vertex
       GCP_PROJECT: CHANGE-ME

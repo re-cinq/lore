@@ -46,7 +46,7 @@ export function ModelField({
         <input
           name="model_custom"
           defaultValue={customModel}
-          placeholder="model id (e.g. claude-opus-4-8)"
+          placeholder="model id (e.g. claude-opus-5-5)"
         />
       )}
     </>

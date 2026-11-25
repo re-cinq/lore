@@ -7,7 +7,7 @@ import type { AgentDefinition } from "@/lib/agents-mirror";
 const noop = vi.fn(async () => ({}));
 const agent: AgentDefinition = {
   name: "general",
-  model: "claude-sonnet-4-6",
+  model: "claude-sonnet-5-5",
   timeout_minutes: 30,
   prompt: "base prompt",
   image: null,
@@ -56,7 +56,7 @@ describe("AgentForm", () => {
           'select[name="model_select"]',
         ) as HTMLSelectElement
       ).value,
-    ).toBe("claude-sonnet-4-6");
+    ).toBe("claude-sonnet-5-5");
   });
 
   it("reveals the custom model input only when Custom… is chosen", () => {

@@ -145,6 +145,7 @@ describe("readFloorMigrations", () => {
         "floor/0025_acceptance_tests_go_back_to_dod",
         "floor/0025_story_without_test_changes",
         "floor/0026_review_reads_generated_files_as_diff",
+        "floor/0027_text_agents_on_gemini_4_hydrogen",
       ],
       unshipped: [],
     });
@@ -454,6 +455,20 @@ describe("floor/0025_story_without_test_changes", () => {
 
     expect(writes.map(({ field, agent }) => `${field} ${agent}`)).toEqual([
       "prompt review-story",
+    ]);
+  });
+});
+
+describe("floor/0027_text_agents_on_gemini_4_hydrogen", () => {
+  it("writes the model of changelog-intro, release-notes and digest-refine, and nothing else", async () => {
+    const { writes } = await everyWrite(
+      "floor/0027_text_agents_on_gemini_4_hydrogen",
+    );
+
+    expect(writes.map(({ field, agent }) => `${field} ${agent}`)).toEqual([
+      "model changelog-intro",
+      "model release-notes",
+      "model digest-refine",
     ]);
   });
 });

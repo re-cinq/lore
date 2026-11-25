@@ -12,8 +12,8 @@ type ContextModelFormProps = Pick<
 const CONTEXT_PROVIDERS = ["off", "vertex", "anthropic", "openai"];
 
 export const DEFAULT_CONTEXT_MODELS: Record<string, string> = {
-  vertex: "gemini-3-flash-preview",
-  anthropic: "claude-haiku-4-5",
+  vertex: "gemini-4-hydrogen",
+  anthropic: "claude-haiku-5-5",
   openai: "",
 };
 
@@ -25,10 +25,10 @@ const PROVIDER_LABELS: Record<string, string> = {
 };
 
 const SUGGESTED_MODELS = [
-  "gemini-3-flash-preview",
-  "gemini-2.5-flash",
+  "gemini-4-hydrogen",
+  "gemini-4-argon",
   "gemini-3.7-flash",
-  "claude-haiku-4-5",
+  "claude-haiku-5-5",
 ];
 
 /** The model the context builder writes with when a call names backend lore-v2 (specs/mcp-tools/assemble-context, Context builder). */

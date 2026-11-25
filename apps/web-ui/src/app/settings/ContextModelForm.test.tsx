@@ -4,11 +4,11 @@ import { render, screen } from "@testing-library/react";
 import ContextModelForm from "./ContextModelForm";
 
 describe("ContextModelForm", () => {
-  it("shows the saved vertex provider and gemini-3-flash-preview model", () => {
+  it("shows the saved vertex provider and gemini-4-hydrogen model", () => {
     render(
       <ContextModelForm
         contextProvider="vertex"
-        contextModel="gemini-3-flash-preview"
+        contextModel="gemini-4-hydrogen"
         saveContextModel={vi.fn()}
       />,
     );
@@ -16,7 +16,7 @@ describe("ContextModelForm", () => {
     expect({
       provider: (screen.getByLabelText("Provider") as HTMLSelectElement).value,
       model: (screen.getByLabelText("Model") as HTMLInputElement).value,
-    }).toEqual({ provider: "vertex", model: "gemini-3-flash-preview" });
+    }).toEqual({ provider: "vertex", model: "gemini-4-hydrogen" });
   });
 
   it("offers off, vertex, anthropic and openai as providers, with vertex selected when nothing is saved", () => {

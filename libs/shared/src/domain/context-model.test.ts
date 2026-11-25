@@ -2,25 +2,25 @@ import { describe, expect, it } from "vitest";
 import { contextModelOf, contextSettingError } from "./context-model.js";
 
 describe("contextModelOf", () => {
-  it("takes vertex gemini-3-flash-preview from the settings page over the env", () => {
+  it("takes vertex gemini-4-hydrogen from the settings page over the env", () => {
     expect(
       contextModelOf(
         {
           context_llm_provider: "vertex",
-          context_llm_model: "gemini-3-flash-preview",
+          context_llm_model: "gemini-4-hydrogen",
         },
         {
           LORE_CONTEXT_LLM_PROVIDER: "anthropic",
-          LORE_CONTEXT_LLM_MODEL: "claude-haiku-4-5",
+          LORE_CONTEXT_LLM_MODEL: "claude-haiku-5-5",
         },
       ),
-    ).toEqual({ provider: "vertex", model: "gemini-3-flash-preview" });
+    ).toEqual({ provider: "vertex", model: "gemini-4-hydrogen" });
   });
 
-  it("gives vertex gemini-3-flash-preview when the settings name vertex and no model", () => {
+  it("gives vertex gemini-4-hydrogen when the settings name vertex and no model", () => {
     expect(contextModelOf({ context_llm_provider: "vertex" }, {})).toEqual({
       provider: "vertex",
-      model: "gemini-3-flash-preview",
+      model: "gemini-4-hydrogen",
     });
   });
 
@@ -39,10 +39,10 @@ describe("contextModelOf", () => {
         {},
         {
           LORE_CONTEXT_LLM_PROVIDER: "anthropic",
-          LORE_CONTEXT_LLM_MODEL: "claude-haiku-4-5",
+          LORE_CONTEXT_LLM_MODEL: "claude-haiku-5-5",
         },
       ),
-    ).toEqual({ provider: "anthropic", model: "claude-haiku-4-5" });
+    ).toEqual({ provider: "anthropic", model: "claude-haiku-5-5" });
   });
 
   it("writes with openai and a blank model when nothing is saved and LORE_LLM_PROVIDER is openai", () => {
@@ -52,17 +52,17 @@ describe("contextModelOf", () => {
     });
   });
 
-  it("writes with vertex gemini-3-flash-preview when LORE_LLM_PROVIDER is ollama, which the builder cannot write with", () => {
+  it("writes with vertex gemini-4-hydrogen when LORE_LLM_PROVIDER is ollama, which the builder cannot write with", () => {
     expect(contextModelOf({}, { LORE_LLM_PROVIDER: "ollama" })).toEqual({
       provider: "vertex",
-      model: "gemini-3-flash-preview",
+      model: "gemini-4-hydrogen",
     });
   });
 
-  it("writes with vertex gemini-3-flash-preview when neither the settings nor the env name a provider", () => {
+  it("writes with vertex gemini-4-hydrogen when neither the settings nor the env name a provider", () => {
     expect(contextModelOf({}, {})).toEqual({
       provider: "vertex",
-      model: "gemini-3-flash-preview",
+      model: "gemini-4-hydrogen",
     });
   });
 });
@@ -86,7 +86,7 @@ describe("contextSettingError", () => {
       contextSettingError("context_llm_provider", "openai"),
       contextSettingError("context_llm_provider", "vertex"),
       contextSettingError("context_llm_provider", ""),
-      contextSettingError("context_llm_model", "gemini-3-flash-preview"),
+      contextSettingError("context_llm_model", "gemini-4-hydrogen"),
       contextSettingError("api_url", "anything"),
     ]).toEqual([null, null, null, null, null]);
   });

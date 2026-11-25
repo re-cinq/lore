@@ -166,7 +166,7 @@ describe("org settings + repo sessions", () => {
       });
     });
 
-    it("stores context_llm_provider vertex and context_llm_model gemini-3-flash-preview", async () => {
+    it("stores context_llm_provider vertex and context_llm_model gemini-4-hydrogen", async () => {
       const pool = makePool();
 
       pool.query.mockResolvedValue({ rows: [] });
@@ -176,7 +176,7 @@ describe("org settings + repo sessions", () => {
         {
           entries: [
             { key: "context_llm_provider", value: "vertex" },
-            { key: "context_llm_model", value: "gemini-3-flash-preview" },
+            { key: "context_llm_model", value: "gemini-4-hydrogen" },
           ],
         },
         pool,
@@ -189,7 +189,7 @@ describe("org settings + repo sessions", () => {
         status: 200,
         params: [
           ["context_llm_provider", "vertex"],
-          ["context_llm_model", "gemini-3-flash-preview"],
+          ["context_llm_model", "gemini-4-hydrogen"],
         ],
       });
     });

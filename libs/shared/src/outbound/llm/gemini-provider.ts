@@ -25,7 +25,7 @@ import type {
 
 const ZERO_CACHE = { cacheCreationTokens: 0, cacheReadTokens: 0 };
 
-const DEFAULT_MODEL = "gemini-2.5-flash";
+const DEFAULT_MODEL = "gemini-4-hydrogen";
 
 /** Where one generateContent call goes and what authenticates it. */
 export interface GenerateTarget {
@@ -73,8 +73,8 @@ function generateBody(req: GenerateRequest): Record<string, unknown> {
   };
 }
 
-/** A Gemini 3 model reasons at a dynamic (high) level unless told otherwise; Lore's calls are extraction and write-up, so they take the low level. */
-const GEMINI_3_RE = /^gemini-3/;
+/** A Gemini 3 or 4 model reasons at a dynamic (high) level unless told otherwise; Lore's calls are extraction and write-up, so they take the low level. */
+const GEMINI_THINKING_RE = /^gemini-[34]/;
 
 function generationConfigOf({
   temperature,
@@ -85,7 +85,7 @@ function generationConfigOf({
   return {
     ...(temperature === undefined ? {} : { temperature }),
     ...(maxTokens === undefined ? {} : { maxOutputTokens: maxTokens }),
-    ...(GEMINI_3_RE.test(model)
+    ...(GEMINI_THINKING_RE.test(model)
       ? { thinkingConfig: { thinkingLevel: "low" } }
       : {}),
     ...(responseSchema
