@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -230,5 +231,101 @@ func TestFetchCoveringTestsReturnsAnErrorOnAServerError(t *testing.T) {
 
 	if err == nil {
 		t.Error("expected an error for a 500 answer")
+	}
+}
+
+const affectedTestsListing = `[{"id":"a","name":"a","file":"lib/a.test.ts"},{"id":"b","name":"b","file":"lib/sub/b.test.ts"},{"id":"c","name":"c","file":"other/c.test.ts"}]`
+
+// affectedRepo commits the manifest on main, then a branch commit changing lib/x.ts
+// (and every path in alsoChanged); the manifest's list command is listCommand.
+func affectedRepo(t *testing.T, listCommand, extraManifest string, alsoChanged ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	gitRun(t, dir, "init", "-q")
+	gitRun(t, dir, "config", "user.email", "t@t.com")
+	gitRun(t, dir, "config", "user.name", "t")
+	gitRun(t, dir, "checkout", "-q", "-b", "main")
+	gitRun(t, dir, "remote", "add", "origin", "git@github.com:o/r.git")
+	writeFile(t, dir, ".lore/test-commands.yml",
+		"list: |\n  "+listCommand+"\nrun: \"true {selector}\"\ncoverage_format: json\n"+extraManifest)
+	writeFile(t, dir, "lib/x.ts", "export const x = 1\n")
+	gitRun(t, dir, "add", "-A")
+	gitRun(t, dir, "commit", "-q", "-m", "init")
+	gitRun(t, dir, "checkout", "-q", "-b", "feature")
+	writeFile(t, dir, "lib/x.ts", "export const x = 2\n")
+	for _, changed := range alsoChanged {
+		writeFile(t, dir, changed, "{}\n")
+	}
+	gitRun(t, dir, "add", "-A")
+	gitRun(t, dir, "commit", "-q", "-m", "change")
+	return dir
+}
+
+func affectedOutput(t *testing.T, dir string) string {
+	t.Helper()
+	var stdout, logs bytes.Buffer
+	if err := runAffected(dir, "main", &stdout, &logs); err != nil {
+		t.Fatalf("runAffected: %v", err)
+	}
+	return strings.TrimSpace(stdout.String())
+}
+
+func TestRunAffectedPrintsTheFolderRuleSelectionWithoutAnAPI(t *testing.T) {
+	t.Setenv("LORE_API_URL", "")
+	dir := affectedRepo(t, "echo '"+affectedTestsListing+"'", "")
+
+	got := affectedOutput(t, dir)
+
+	if want := `["lib/a.test.ts","lib/sub/b.test.ts"]`; got != want {
+		t.Fatalf("stdout = %s, want %s", got, want)
+	}
+}
+
+func TestRunAffectedAddsTheGraphRuleSelection(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"tests":["other/c.test.ts","gone/d.test.ts"]}`)
+	}))
+	t.Cleanup(api.Close)
+	t.Setenv("LORE_API_URL", api.URL)
+	t.Setenv("LORE_INGEST_TOKEN", "token")
+	dir := affectedRepo(t, "echo '"+affectedTestsListing+"'", "")
+
+	got := affectedOutput(t, dir)
+
+	if want := `["lib/a.test.ts","lib/sub/b.test.ts","other/c.test.ts"]`; got != want {
+		t.Fatalf("stdout = %s, want %s", got, want)
+	}
+}
+
+func TestRunAffectedPrintsNullWhenAChangedPathMatchesRunAllWhen(t *testing.T) {
+	t.Setenv("LORE_API_URL", "")
+	dir := affectedRepo(t, "echo '"+affectedTestsListing+"'", "run_all_when: [\"**/package-lock.json\"]\n", "package-lock.json")
+
+	got := affectedOutput(t, dir)
+
+	if got != "null" {
+		t.Fatalf("stdout = %s, want null", got)
+	}
+}
+
+func TestRunAffectedPrintsNullWhenListFails(t *testing.T) {
+	t.Setenv("LORE_API_URL", "")
+	dir := affectedRepo(t, "false", "")
+
+	got := affectedOutput(t, dir)
+
+	if got != "null" {
+		t.Fatalf("stdout = %s, want null", got)
+	}
+}
+
+func TestRunAffectedPrintsNullForAWholeSuiteEntry(t *testing.T) {
+	t.Setenv("LORE_API_URL", "")
+	dir := affectedRepo(t, "echo '[]'", "")
+	writeFile(t, dir, ".lore/test-commands.yml", "run: \"npm test\"\n")
+	gitRun(t, dir, "commit", "-q", "-am", "whole suite")
+
+	if got := affectedOutput(t, dir); got != "null" {
+		t.Fatalf("stdout = %q, want null", got)
 	}
 }

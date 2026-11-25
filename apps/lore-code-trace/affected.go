@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -166,4 +169,144 @@ func runAllHit(changed []string, globs []string) bool {
 		}
 	}
 	return false
+}
+
+// runAffected prints the JSON array of test files a change since base affects,
+// or null when every test must run.
+func runAffected(startDir, base string, stdout, logw io.Writer) error {
+	if os.Getenv("LORE_DB_HOST") != "" {
+		return fmt.Errorf("refusing to run: test commands execute only in a trusted sandbox (CI/local), not the shared server")
+	}
+	files, all, err := selectAffected(context.Background(), startDir, base, logw)
+	if err != nil {
+		return err
+	}
+	if all {
+		files = nil
+	}
+	return json.NewEncoder(stdout).Encode(files)
+}
+
+// selectAffected answers the affected test files, or all when the change reaches
+// every test (a run-all path, an unreadable list, a related command that says so).
+func selectAffected(ctx context.Context, startDir, base string, logw io.Writer) (files []string, all bool, err error) {
+	root, err := gitOutput(startDir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil, false, fmt.Errorf("not inside a git repo: %w", err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, manifestRelPath))
+	if err != nil {
+		return nil, false, fmt.Errorf("reading %s: %w", manifestRelPath, err)
+	}
+	manifests, err := parseManifest(data)
+	if err != nil {
+		return nil, false, err
+	}
+	_, branch, repo, err := gitMeta(root)
+	if err != nil {
+		return nil, false, err
+	}
+	mergeBase, err := gitOutput(root, "merge-base", base, "HEAD")
+	if err != nil {
+		return nil, false, err
+	}
+	changed, _, err := changedSince(root, mergeBase)
+	if err != nil {
+		return nil, false, err
+	}
+	diff, err := gitOutput(root, "diff", "-U0", "--no-color", mergeBase)
+	if err != nil {
+		return nil, false, err
+	}
+
+	listed := map[string]bool{}
+	selected := map[string]bool{}
+	for _, m := range manifests {
+		if m.runsWhole() || runAllHit(changed, m.RunAllWhen) {
+			return nil, true, nil
+		}
+		entryTests, err := listTestFiles(ctx, m, root)
+		if err != nil {
+			fmt.Fprintf(logw, "[lore-code-trace] list command failed — every test is affected: %v\n", err)
+			return nil, true, nil
+		}
+		for _, test := range entryTests {
+			listed[test] = true
+		}
+		for _, test := range folderRule(changed, entryTests, m.TestDirs) {
+			selected[test] = true
+		}
+		if strings.TrimSpace(m.Related) == "" {
+			continue
+		}
+		scope := scopeFor(ctx, m, root, mergeBase, logw)
+		if scope.all {
+			return nil, true, nil
+		}
+		for test := range scope.files {
+			selected[test] = true
+		}
+	}
+
+	for _, test := range graphTests(ctx, repo, branch, nonTestChanges(parseChangedRanges(diff), listed), logw) {
+		selected[test] = true
+	}
+
+	files = []string{}
+	for test := range selected {
+		if listed[test] {
+			files = append(files, test)
+		}
+	}
+	sort.Strings(files)
+	return files, false, nil
+}
+
+// listTestFiles runs the entry's list command and answers its repo-relative test files.
+func listTestFiles(ctx context.Context, m Manifest, root string) ([]string, error) {
+	out, err := runCommand(ctx, m.List, filepath.Join(root, m.Cwd), listTimeout())
+	if err != nil {
+		return nil, err
+	}
+	tests, err := parseDescriptors(out)
+	if err != nil {
+		tests, err = parseSimpleDescriptors(out, m.Cwd)
+		if err != nil {
+			return nil, fmt.Errorf("parsing tests.list output: %w", err)
+		}
+	}
+	files := make([]string, len(tests))
+	for i, test := range tests {
+		files[i] = stripPrefix(test.File, m.PathPrefixStrip)
+	}
+	return files, nil
+}
+
+func nonTestChanges(changes []fileChange, listed map[string]bool) []fileChange {
+	var sources []fileChange
+	for _, change := range changes {
+		if !listed[change.Path] {
+			sources = append(sources, change)
+		}
+	}
+	return sources
+}
+
+// graphTests asks lore-api which tests cover the changes; a failure leaves the
+// folder rule alone to decide.
+func graphTests(ctx context.Context, repo, branch string, changes []fileChange, logw io.Writer) []string {
+	apiBase := strings.TrimRight(os.Getenv("LORE_API_URL"), "/")
+	if apiBase == "" || len(changes) == 0 {
+		return nil
+	}
+	identity, err := identityTransportFromEnv(apiBase)
+	if err == nil {
+		client := &http.Client{Timeout: deltaRequestTimeout, Transport: identity}
+		var tests []string
+		if tests, err = fetchCoveringTests(ctx, apiBase, os.Getenv("LORE_INGEST_TOKEN"), repo, branch, changes, client); err == nil {
+			return tests
+		}
+	}
+	fmt.Fprintf(logw, "[lore-code-trace] graph lookup failed — using the folder rule only: %v\n", err)
+	return nil
 }

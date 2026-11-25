@@ -27,13 +27,14 @@ const (
 // `links` checks their test links, and no subcommand runs the tests and ingests
 // their report.
 type invocation struct {
-	docs  bool
-	links bool
-	post  bool
-	force bool
-	all   bool
-	full  bool
-	base  string
+	docs     bool
+	affected bool
+	links    bool
+	post     bool
+	force    bool
+	all      bool
+	full     bool
+	base     string
 }
 
 func parseArgs(args []string) (invocation, error) {
@@ -42,6 +43,8 @@ func parseArgs(args []string) (invocation, error) {
 		switch args[i] {
 		case "docs":
 			parsed.docs = true
+		case "affected":
+			parsed.affected = true
 		case "links":
 			parsed.links = true
 		case "--post":
@@ -89,6 +92,12 @@ func exitCode(err error) int {
 func dispatch(parsed invocation, wd string) error {
 	if parsed.docs {
 		return runDocs(wd, docsOptions{post: parsed.post, force: parsed.force}, os.Stdout)
+	}
+	if parsed.affected {
+		if parsed.base == "" {
+			return fmt.Errorf("affected needs --base <ref>")
+		}
+		return runAffected(wd, parsed.base, os.Stdout, os.Stderr)
 	}
 	if parsed.links {
 		return runLinks(wd, linksOptions{all: parsed.all, base: parsed.base}, os.Stdout)

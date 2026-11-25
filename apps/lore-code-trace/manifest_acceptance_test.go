@@ -39,7 +39,7 @@ func TestParseManifestAcceptsMultiEntryManifest(t *testing.T) {
 	// Create the directories so the commands can run in them.
 	os.Mkdir(filepath.Join(dir, "api"), 0755)
 	os.Mkdir(filepath.Join(dir, "web"), 0755)
-	
+
 	// Create dummy test files
 	if err := os.WriteFile(filepath.Join(dir, "api", "api.test.js"), []byte("api"), 0644); err != nil {
 		t.Fatalf("failed to write test file: %v", err)
@@ -47,7 +47,7 @@ func TestParseManifestAcceptsMultiEntryManifest(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "web", "web.test.js"), []byte("web"), 0644); err != nil {
 		t.Fatalf("failed to write test file: %v", err)
 	}
-	
+
 	// git requires at least one commit
 	exec.Command("git", "-C", dir, "config", "user.email", "test@example.com").Run()
 	exec.Command("git", "-C", dir, "config", "user.name", "Test").Run()
