@@ -37,7 +37,6 @@ import {
 
 const WRITABLE_KEYS = new Set([
   "api_url",
-  "ingest_token",
   "approval_config",
   "slack_users",
   CONTEXT_PROVIDER_KEY,
@@ -103,9 +102,10 @@ async function readOrgSettings(pool: Pool): Promise<{
   repo_count: number;
   pack_sync: PackSyncState | null;
 }> {
-  const { rows: settings } = await pool.query<{ key: string; value: string }>(
+  const { rows: stored } = await pool.query<{ key: string; value: string }>(
     `SELECT key, value, updated_at FROM lore.settings ORDER BY key`,
   );
+  const settings = stored.filter(({ key }) => key !== "ingest_token");
   const { rows: countRows } = await pool.query<{ count: number }>(
     `SELECT count(*)::int as count FROM lore.repos`,
   );

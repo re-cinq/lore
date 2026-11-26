@@ -27,7 +27,6 @@ export interface SettingsApprovalConfig {
 
 export interface SettingsViewProps {
   apiUrl: string;
-  ingestToken: string;
   repoCount: number;
   totalTasks: number;
   tasksToday: number;
@@ -153,17 +152,17 @@ type PlatformStatsProps = Pick<
 >;
 
 type PlatformConfigFormProps = PlatformStatsProps &
-  Pick<SettingsViewProps, "apiUrl" | "ingestToken" | "saveSettings">;
+  Pick<SettingsViewProps, "apiUrl" | "saveSettings">;
 
-/** The platform's numbers, then the URL and token every install needs. */
+/** The platform's numbers, then the URL every install needs. */
 function PlatformConfigForm(props: PlatformConfigFormProps) {
-  const { apiUrl, ingestToken, saveSettings } = props;
+  const { apiUrl, saveSettings } = props;
 
   return (
     <SettingsCard id="set-platform" title="Platform">
       <PlatformStats {...props} />
       <form action={saveSettings} className={`task-form ${styles.form}`}>
-        <PlatformFields apiUrl={apiUrl} ingestToken={ingestToken} />
+        <PlatformFields apiUrl={apiUrl} />
         <div className={styles.actions}>
           <SubmitButton pendingLabel="Saving…">Save</SubmitButton>
         </div>
@@ -194,16 +193,8 @@ function StatCard({ label, value }: { label: string; value: number }) {
 }
 
 /** Each note says where the value is USED, not what it is — a reader on this page already knows what an API URL is, and needs to know which workflows break if it is wrong. */
-function PlatformFields({
-  apiUrl,
-  ingestToken,
-}: Pick<SettingsViewProps, "apiUrl" | "ingestToken">) {
-  return (
-    <>
-      <ApiUrlField apiUrl={apiUrl} />
-      <IngestTokenField ingestToken={ingestToken} />
-    </>
-  );
+function PlatformFields({ apiUrl }: Pick<SettingsViewProps, "apiUrl">) {
+  return <ApiUrlField apiUrl={apiUrl} />;
 }
 
 function ApiUrlField({ apiUrl }: Pick<SettingsViewProps, "apiUrl">) {
@@ -225,43 +216,8 @@ function ApiUrlField({ apiUrl }: Pick<SettingsViewProps, "apiUrl">) {
   );
 }
 
-/** The shared token, and the two places it has to be repeated: changing it here alone leaves every install and every workflow on the old one. */
-function IngestTokenField({
-  ingestToken,
-}: Pick<SettingsViewProps, "ingestToken">) {
-  return (
-    <>
-      <label htmlFor="ingest_token">Ingest token</label>
-      <span className={styles.tokenRow}>
-        <input
-          id="ingest_token"
-          name="ingest_token"
-          defaultValue={ingestToken || ""}
-          className={styles.monoInput}
-        />
-        {ingestToken && <CopyButton text={ingestToken} />}
-      </span>
-      <IngestTokenNote />
-    </>
-  );
-}
-
-function IngestTokenNote() {
-  return (
-    <p className={styles.fieldNote}>
-      Shared token for authenticating ingest and task API calls. Set this in
-      developer installs via <code>git config --global lore.ingest-token</code>.
-      Onboarding writes each repo's <code>LORE_INGEST_TOKEN</code> secret and{" "}
-      <code>LORE_INGEST_URL</code> variable, and Update setup rewrites them.
-    </p>
-  );
-}
-
-function InstallCommand({
-  apiUrl,
-  ingestToken,
-}: Pick<SettingsViewProps, "apiUrl" | "ingestToken">) {
-  const command = installCommand(apiUrl, ingestToken);
+function InstallCommand({ apiUrl }: Pick<SettingsViewProps, "apiUrl">) {
+  const command = installCommand(apiUrl);
 
   return (
     <SettingsCard
@@ -274,11 +230,9 @@ function InstallCommand({
   );
 }
 
-function installCommand(apiUrl: string, ingestToken: string): string {
+function installCommand(apiUrl: string): string {
   return `git clone git@github.com:re-cinq/lore.git
 cd lore && scripts/install.sh
 
-# After install, set the token:
-git config --global lore.ingest-token ${ingestToken || "<token>"}
 git config --global lore.api-url ${apiUrl || "https://your-lore-api.example.com"}`;
 }

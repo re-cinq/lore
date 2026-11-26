@@ -65,6 +65,23 @@ describe("org settings + repo sessions", () => {
       });
     });
 
+    it("omits a stored ingest_token row from the settings it returns", async () => {
+      const pool = makePool();
+
+      pool.query
+        .mockResolvedValueOnce({
+          rows: [
+            { key: "api_url", value: "https://x" },
+            { key: "ingest_token", value: "secret" },
+          ],
+        })
+        .mockResolvedValueOnce({ rows: [{ count: 1 }] });
+
+      expect(
+        (await call("GET", "/api/settings", undefined, pool)).result,
+      ).toMatchObject({ settings: [{ key: "api_url", value: "https://x" }] });
+    });
+
     it("returns the pack.sync state parsed beside the settings rows", async () => {
       const pool = makePool();
       const packSync = {
@@ -249,12 +266,34 @@ describe("org settings + repo sessions", () => {
       }).toEqual({ status: 400, writes: 0 });
     });
 
-    it("refuses an unknown key", async () => {
-      const res = await call("PUT", "/api/settings", {
-        entries: [{ key: "not_a_setting", value: "x" }],
-      });
+    it("refuses an ingest_token entry and writes nothing", async () => {
+      const pool = makePool();
+      const res = await call(
+        "PUT",
+        "/api/settings",
+        { entries: [{ key: "ingest_token", value: "secret" }] },
+        pool,
+      );
 
-      expect(res.statusCode).toBe(400);
+      expect({
+        status: res.statusCode,
+        writes: pool.query.mock.calls.length,
+      }).toEqual({ status: 400, writes: 0 });
+    });
+
+    it("refuses an unknown key", async () => {
+      const pool = makePool();
+      const res = await call(
+        "PUT",
+        "/api/settings",
+        { entries: [{ key: "not_a_setting", value: "x" }] },
+        pool,
+      );
+
+      expect({
+        status: res.statusCode,
+        writes: pool.query.mock.calls.length,
+      }).toEqual({ status: 400, writes: 0 });
     });
   });
 

@@ -60,7 +60,6 @@ function viewDataFrom(
 ): SettingsViewData {
   return {
     apiUrl: loaded.settingsMap.api_url || "",
-    ingestToken: loaded.settingsMap.ingest_token || "",
     repoCount: loaded.repoCount,
     totalTasks: loaded.taskStats.total,
     tasksToday: loaded.taskStats.today,
@@ -172,10 +171,6 @@ async function saveSettings(formData: FormData) {
   "use server";
   const entries = [
     { key: "api_url", value: formData.get("api_url") as string | null },
-    {
-      key: "ingest_token",
-      value: formData.get("ingest_token") as string | null,
-    },
   ];
 
   await putOrgSettings(

@@ -309,13 +309,9 @@ post-merge ingestion task — could leave three PRs open for one onboarding.
   differs, and the first ingestion). The onboard page's "what happens" list
   names the `LORE_INGEST_TOKEN` secret, the `LORE_INGEST_URL` variable and the
   first ingestion. ([validated by reports a repo with a task in flight as running and a refused one with its reason @f05cd1bf](apps/web-ui/src/app/actions.test.ts#L36), [validated by reports a thrown error as that repo's refusal and still settles the others @fd531067](apps/web-ui/src/app/actions.test.ts#L57), [validated by returns started with the task id when the re-onboard was queued @33a5144f](apps/web-ui/src/lib/update-setup-result.test.ts#L5), [validated by returns running with the task id when a task is already in flight @c24ae393](apps/web-ui/src/lib/update-setup-result.test.ts#L13), [validated by returns refused with the reason when the refusal names no task @d1493389](apps/web-ui/src/lib/update-setup-result.test.ts#L24), [validated by renders nothing when no repos need an update @781b3254](apps/web-ui/src/components/UpdateSetupButton.test.tsx#L11), [validated by shows the repo count and runs the action with the repos on click @731b0828](apps/web-ui/src/components/UpdateSetupButton.test.tsx#L19), [validated by links each repo to its run when started or already running @a0569c5e](apps/web-ui/src/components/UpdateSetupButton.test.tsx#L37), [validated by shows the refusal count and each refused repo's reason @e47290bd](apps/web-ui/src/components/UpdateSetupButton.test.tsx#L60), [validated by lists the PR files, the ingest variable and secret, and the first ingestion @c323b09e](apps/web-ui/src/app/onboard/OnboardView.test.tsx#L81))
-- FR-2.15: *(added 2026-11-20)* The Settings page's ingest-token note no
-  longer tells people to set `LORE_INGEST_TOKEN` on repos by hand: it says
-  onboarding writes each repo's `LORE_INGEST_TOKEN` secret and
-  `LORE_INGEST_URL` variable and that Update setup (FR-2.14) rewrites them.
-  The page offers no Regenerate token button. *(2026-11-20: the button wrote
-  only the org setting `ingest_token`, which lore-api's auth never reads
-  (#1544), so it rotated nothing.)* ([validated by names the secret and variable onboarding writes and Update setup in the token note @e37efdbf](apps/web-ui/src/app/settings/SettingsView.test.tsx#L152), [validated by offers no Regenerate token button @3b02a9b1](apps/web-ui/src/app/settings/SettingsView.test.tsx#L161))
+- FR-2.15: *(added 2026-11-20; removed 2026-11-25: the Settings page no
+  longer shows the ingest-token field, note or Regenerate token button,
+  `specs/machine-callers-own-credentials` FR-399 and FR-400)* ([validated by does not show the ingest token input, label, or value even when GET /api/settings returns one @ac14d878](apps/web-ui/src/app/settings/ingest-token-removed.acceptance.test.tsx#L67), [validated by offers no button that copies or regenerates the ingest token @c4abf4b1](apps/web-ui/src/app/settings/ingest-token-removed.acceptance.test.tsx#L93))
 - FR-2.16: *(added 2026-11-20)* A repo's first ingestion is started by
   Lore, not left to a merge. `startFirstIngest`
   (`libs/shared/src/work/onboard/start-first-ingest.ts`) takes
@@ -425,13 +421,14 @@ The system MUST reorganize the UI around repos. ([validated by `HomeView.test.ts
 
 - FR-3.15: A top-level org Settings page exists — it renders the
   section headings, stat cards, the platform-config form
-  (api_url/ingest_token, blank defaults), the regenerate-token danger
-  form, the approval form, and the install command with the supplied
-  token/api-url (or placeholders). Each section is a card that a
+  (`api_url`, blank default; `ingest_token` and the regenerate-token
+  form removed in `specs/machine-callers-own-credentials` FR-399 and
+  FR-400), the approval form, and the install command with the supplied
+  api-url (or placeholder). Each section is a card that a
   sub-navigation beside the cards links to by id, titled at the heading
   level the page asks for, under a caption, title and lede header. The former global Tasks view (a
   legacy chunk-backed page predating the pipeline) was removed in
-  #1057 (issue #1049) in favor of the per-repo Assembly Lines tab. ([validated by `SettingsView.test.tsx@9bd1e360`](apps/web-ui/src/app/settings/SettingsView.test.tsx#L54), [`SettingsView.test.tsx@6217275e`](apps/web-ui/src/app/settings/SettingsView.test.tsx#L105), [`SettingsView.test.tsx@1239fab4`](apps/web-ui/src/app/settings/SettingsView.test.tsx#L118), [`SettingsView.test.tsx@6bdf7634`](apps/web-ui/src/app/settings/SettingsView.test.tsx#L131), [`SettingsView.test.tsx@50aa0d4e`](apps/web-ui/src/app/settings/SettingsView.test.tsx#L143), [`SettingsView.test.tsx@d0f2bde9`](apps/web-ui/src/app/settings/SettingsView.test.tsx#L188), [`SettingsView.test.tsx@78f61898`](apps/web-ui/src/app/settings/SettingsView.test.tsx#L210), [`SettingsView.test.tsx@4a9e5521`](apps/web-ui/src/app/settings/SettingsView.test.tsx#L222), [links each sub-navigation entry to the card with its id @ebfd2d65](apps/web-ui/src/components/SettingsLayout.test.tsx#L7), [names each card by its heading at the level the page asks for @f7406005](apps/web-ui/src/components/SettingsLayout.test.tsx#L26), [renders the header's caption, title and lede @067fe749](apps/web-ui/src/components/SettingsLayout.test.tsx#L42))
+  #1057 (issue #1049) in favor of the per-repo Assembly Lines tab. ([validated by `SettingsView.test.tsx@9bd1e360`](apps/web-ui/src/app/settings/SettingsView.test.tsx#L53), [`SettingsView.test.tsx@6217275e`](apps/web-ui/src/app/settings/SettingsView.test.tsx#L106), [`SettingsView.test.tsx@1239fab4`](apps/web-ui/src/app/settings/SettingsView.test.tsx#L119), [validated by wires the platform-config form field to the current api_url @2e739c24](apps/web-ui/src/app/settings/SettingsView.test.tsx#L132), [validated by uses an empty default in the platform-config form when api_url is blank @b6c37b33](apps/web-ui/src/app/settings/SettingsView.test.tsx#L144), [`SettingsView.test.tsx@d0f2bde9`](apps/web-ui/src/app/settings/SettingsView.test.tsx#L170), [validated by renders the install command with the api url and no token @9d047c2c](apps/web-ui/src/app/settings/SettingsView.test.tsx#L192), [validated by renders the install command with a placeholder when api url is blank @72c64e77](apps/web-ui/src/app/settings/SettingsView.test.tsx#L202), [links each sub-navigation entry to the card with its id @ebfd2d65](apps/web-ui/src/components/SettingsLayout.test.tsx#L7), [names each card by its heading at the level the page asks for @f7406005](apps/web-ui/src/components/SettingsLayout.test.tsx#L26), [renders the header's caption, title and lede @067fe749](apps/web-ui/src/components/SettingsLayout.test.tsx#L42))
 - FR-3.16: Every doc card list (specs, ADRs, the global browsers)
   shares one pure filter/sort helper — status counts and visibility
   (unstatused docs shown only under "All"), a case-insensitive text

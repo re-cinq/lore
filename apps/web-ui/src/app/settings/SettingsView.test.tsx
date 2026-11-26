@@ -24,7 +24,6 @@ function renderView(
   return render(
     <SettingsView
       apiUrl="https://lore-api.example.com"
-      ingestToken="deadbeef"
       repoCount={7}
       totalTasks={42}
       tasksToday={3}
@@ -130,41 +129,22 @@ describe("SettingsView", () => {
     ).toBeInTheDocument();
   });
 
-  it("wires the platform-config form fields to current api_url and ingest_token values", () => {
+  it("wires the platform-config form field to the current api_url", () => {
     const { container } = renderView();
 
     expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
     expect(container.querySelector('input[name="api_url"]')).toHaveValue(
       "https://lore-api.example.com",
     );
-    expect(container.querySelector('input[name="ingest_token"]')).toHaveValue(
-      "deadbeef",
-    );
+    expect(
+      container.querySelector('input[name="ingest_token"]'),
+    ).not.toBeInTheDocument();
   });
 
-  it("uses empty defaults in the platform-config form when values are blank", () => {
-    const { container } = renderView({ apiUrl: "", ingestToken: "" });
+  it("uses an empty default in the platform-config form when api_url is blank", () => {
+    const { container } = renderView({ apiUrl: "" });
 
     expect(container.querySelector('input[name="api_url"]')).toHaveValue("");
-    expect(container.querySelector('input[name="ingest_token"]')).toHaveValue(
-      "",
-    );
-  });
-
-  it("names the secret and variable onboarding writes and Update setup in the token note", () => {
-    renderView();
-    expect(
-      screen.getByText(/Update setup rewrites them/, { selector: "p" }),
-    ).toHaveTextContent(
-      "Onboarding writes each repo's LORE_INGEST_TOKEN secret and LORE_INGEST_URL variable",
-    );
-  });
-
-  it("offers no Regenerate token button", () => {
-    renderView();
-    expect(
-      screen.queryByRole("button", { name: "Regenerate token" }),
-    ).not.toBeInTheDocument();
   });
 
   it("wires the approval form to the config values with the checkbox checked", () => {
@@ -209,25 +189,20 @@ describe("SettingsView", () => {
     ).toHaveValue("");
   });
 
-  it("renders the install command with the supplied token and api url", () => {
+  it("renders the install command with the api url and no token", () => {
     renderView();
     const pre = screen.getByText(/git clone git@github.com:re-cinq\/lore.git/);
 
     expect(pre.textContent).toContain(
-      "git config --global lore.ingest-token deadbeef",
-    );
-    expect(pre.textContent).toContain(
       "git config --global lore.api-url https://lore-api.example.com",
     );
+    expect(pre.textContent).not.toContain("ingest-token");
   });
 
-  it("renders the install command with placeholders when token and api url are blank", () => {
-    renderView({ apiUrl: "", ingestToken: "" });
+  it("renders the install command with a placeholder when api url is blank", () => {
+    renderView({ apiUrl: "" });
     const pre = screen.getByText(/git clone git@github.com:re-cinq\/lore.git/);
 
-    expect(pre.textContent).toContain(
-      "git config --global lore.ingest-token <token>",
-    );
     expect(pre.textContent).toContain(
       "git config --global lore.api-url https://your-lore-api.example.com",
     );
