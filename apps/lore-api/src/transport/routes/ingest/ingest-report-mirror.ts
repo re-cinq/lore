@@ -1,5 +1,6 @@
 import type { IngestDeltaDeps } from "./ingest-delta-deps.js";
 import { mirrorQuietly } from "../../../work/utopia/mirror-quietly.js";
+import { tombstonesAtHead } from "./ingest-head-guard.js";
 import { reportRunCommitOf } from "../../../work/utopia/test-coverage/mirror-coverage.js";
 
 /** The part of a default-branch test-report delta the Utopia mirror reads. */
@@ -7,6 +8,8 @@ export interface ReportDelta {
   commit: string;
   report?: unknown;
   deleted?: string[];
+  /** The deleted paths the ledger prune found, each tombstoned on its own once the default branch's head lacks it; one the head holds again right after is left to the weekly coverage backfill, which pushes it from the stored report. */
+  guarded?: string[];
   /** The part of a report too large for one request; absent = 1 of 1. */
   seq?: number;
   total?: number;
@@ -18,7 +21,7 @@ export async function mirrorReportDelta(
   repo: string,
   delta: ReportDelta,
 ): Promise<void> {
-  const { report, deleted } = delta;
+  const { report } = delta;
   const commit = ranAt(report, delta.commit);
   const part = partOf(delta);
 
@@ -28,11 +31,30 @@ export async function mirrorReportDelta(
     );
   }
 
-  if (deleted?.length) {
-    await mirrorQuietly(repo, deleted.join(", "), () =>
-      deps.unmirrorTests(repo, deleted),
+  await tombstoneTestFiles(deps, repo, delta);
+}
+
+/** The named test files go together, and each one the ledger prune found on its own, guarded by the head. */
+async function tombstoneTestFiles(
+  deps: IngestDeltaDeps,
+  repo: string,
+  { deleted = [], guarded = [] }: ReportDelta,
+): Promise<void> {
+  const named = deleted.filter((path) => !guarded.includes(path));
+
+  if (named.length > 0) {
+    await mirrorQuietly(repo, named.join(", "), () =>
+      deps.unmirrorTests(repo, named),
     );
   }
+  await tombstonesAtHead(deps, repo, guarded.map(guardedTest(deps, repo)));
+}
+
+function guardedTest(deps: IngestDeltaDeps, repo: string) {
+  return (path: string) => ({
+    path,
+    tombstone: () => deps.unmirrorTests(repo, [path]),
+  });
 }
 
 /** A part of a report sent in several, so the mirror publishes its coverage commit only after the last one; none for a report sent whole. */

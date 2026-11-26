@@ -63,6 +63,7 @@ function deps(): IngestDeltaDeps {
   };
 
   return {
+    dgraph: () => ({}),
     projectSpec,
     deleteSpec: async () => undefined,
     listSpecs: async () => [],

@@ -1,9 +1,10 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import Hapi from "@hapi/hapi";
 import { ingestDeltaRoute, type IngestDeltaDeps } from "./ingest-delta.js";
+import type { HeldKind } from "../../../outbound/utopia/pushed-items.js";
 
 const SHA_A = "a".repeat(40); // eslint-disable-line re-lint/declare-near-use -- paired fixture shas belong together at the head of the file
-const SHA_B = "b".repeat(40); // eslint-disable-line re-lint/declare-near-use -- paired with SHA_A above
+const SHA_B = "b".repeat(40);
 
 interface Issued {
   sql: string;
@@ -111,6 +112,14 @@ function fakeDeps(
     unmirrorCode: async (repo, paths) => {
       mirrored.push(["unmirrorCode", repo, paths]);
     },
+    heldPaths: async (_repo, kind) => {
+      calls.push(["heldPaths", kind]);
+
+      return [];
+    },
+    pendingTestTombstones: async () => [],
+    defaultBranchHead: async () => SHA_B,
+    readAt: async () => null,
   };
 }
 
@@ -1130,25 +1139,6 @@ describe("POST /api/repos/{owner}/{repo}/ingest with no graph store configured",
     });
   });
 
-  it("tombstones only the deleted gone.test.ts of a full test report with no graph store, as no graph lists what else went away", async () => {
-    const deps = graphless({ tests: ["kept.test.ts", "vanished.test.ts"] });
-    const res = await post(await serverWith(deps, casAdvances), {
-      kind: "test-report",
-      commit: SHA_B,
-      base_commit: SHA_A,
-      deleted: ["gone.test.ts"],
-      present: ["kept.test.ts"],
-    });
-
-    expect({
-      body: JSON.parse(res.payload),
-      mirrored: deps.mirrored,
-    }).toMatchObject({
-      body: { test_chunks: 0, pruned_test_files: 1 },
-      mirrored: [["unmirrorTests", "re-cinq/lore", ["gone.test.ts"]]],
-    });
-  });
-
   it("mirrors a main test report at the commit the report names when it differs from the delta's, with no graph store", async () => {
     const deps = graphless();
     const report = { ...mainReport, commit: "c".repeat(40) };
@@ -1244,6 +1234,576 @@ describe("POST /api/repos/{owner}/{repo}/ingest with no graph store configured",
     });
 
     expect(deps.ingested).toEqual(["re-cinq/lore"]);
+  });
+});
+
+describe("POST /api/repos/{owner}/{repo}/ingest with a full delta and no graph store", () => {
+  const LEDGER: Partial<Record<HeldKind, string[]>> = {
+    spec: ["specs/gone/spec.md", "specs/kept/spec.md"],
+    adr: ["adrs/ADR-001.md", "adrs/ADR-002.md"],
+    code: ["src/gone.ts", "src/kept.ts"],
+    test: ["gone.test.ts", "kept.test.ts"],
+  };
+  const onLedger = (
+    held: Partial<Record<HeldKind, string[]>> | Error = LEDGER,
+    pending: string[] = [],
+    head: {
+      commits?: string[] | Error;
+      holds?: Record<string, string | Error>;
+      backAfter?: Record<string, string>;
+    } = {},
+  ) => {
+    const deps = fakeDeps();
+    const answer = <T>(value: T | Error) =>
+      value instanceof Error ? Promise.reject(value) : Promise.resolve(value);
+    const reads: string[] = [];
+    const commits = head.commits ?? [SHA_B];
+    let headReads = 0;
+    const tombstoned = (path: string) =>
+      deps.mirrored.some(
+        ([name, , gone]) =>
+          name.startsWith("unmirror") && [gone].flat().includes(path),
+      );
+    const textAt = (path: string) =>
+      head.holds?.[path] ??
+      (tombstoned(head.backAfter?.[path] ?? "") ? `# back ${path}\n` : null);
+
+    return {
+      ...deps,
+      reads,
+      dgraph: () => null,
+      heldPaths: async (_repo: string, kind: HeldKind) => {
+        reads.push(kind);
+
+        return held instanceof Error
+          ? Promise.reject(held)
+          : (held[kind] ?? []);
+      },
+      pendingTestTombstones: async () => {
+        reads.push("pending");
+
+        return pending;
+      },
+      defaultBranchHead: () =>
+        answer(
+          commits instanceof Error
+            ? commits
+            : commits[Math.min(headReads++, commits.length - 1)],
+        ),
+      readAt: (_repo: string, path: string) => answer(textAt(path)),
+    };
+  };
+  const full = (kind: string, extra: Record<string, unknown>) => ({
+    kind,
+    commit: SHA_B,
+    base_commit: null,
+    files: [],
+    ...extra,
+  });
+  const warned = () =>
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("tombstones specs/gone/spec.md, which the ledger holds and neither present nor tracked names, and keeps specs/kept/spec.md", async () => {
+    const deps = onLedger();
+
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("specs", {
+        present: ["specs/kept/spec.md"],
+        tracked: ["README.md"],
+      }),
+    );
+
+    expect({ mirrored: deps.mirrored, reads: deps.reads }).toEqual({
+      mirrored: [["unmirrorDoc", "re-cinq/lore", "specs/gone/spec.md"]],
+      reads: ["spec"],
+    });
+  });
+
+  it("keeps specs/rescoped/spec.md, which the kind's selection no longer picks while git still tracks it", async () => {
+    const deps = onLedger({
+      spec: ["specs/kept/spec.md", "specs/rescoped/spec.md"],
+    });
+
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("specs", {
+        present: ["specs/kept/spec.md"],
+        tracked: ["specs/rescoped/spec.md"],
+      }),
+    );
+
+    expect(deps.mirrored).toEqual([]);
+  });
+
+  it("tombstones adrs/ADR-002.md, which the ledger holds as an ADR and the tree no longer has", async () => {
+    const deps = onLedger();
+
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("adrs", {
+        present: ["adrs/ADR-001.md"],
+        tracked: ["adrs/ADR-001.md", "specs/gone/spec.md"],
+      }),
+    );
+
+    expect(deps.mirrored).toEqual([
+      ["unmirrorDoc", "re-cinq/lore", "adrs/ADR-002.md"],
+    ]);
+  });
+
+  it("tombstones code:src/gone.ts through the code mirror and keeps src/kept.ts", async () => {
+    const deps = onLedger();
+
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("code", {
+        present: ["src/kept.ts"],
+        tracked: ["src/kept.ts", "src/kept.test.ts"],
+      }),
+    );
+
+    expect(deps.mirrored).toEqual([
+      ["unmirrorCode", "re-cinq/lore", ["src/gone.ts"]],
+    ]);
+  });
+
+  it("tombstones gone.test.ts and retries the owed tombstone of owed.test.ts, but not of restored.test.ts, which the tree tracks again", async () => {
+    const deps = onLedger(LEDGER, ["owed.test.ts", "restored.test.ts"]);
+    const res = await post(
+      await serverWith(deps, casFirstIngest),
+      full("test-report", {
+        report: { tests: [], results: [] },
+        present: ["kept.test.ts", "restored.test.ts"],
+        tracked: [],
+      }),
+    );
+
+    expect({
+      pruned: JSON.parse(res.payload).pruned_test_files,
+      mirrored: deps.mirrored.filter(([name]) => name === "unmirrorTests"),
+    }).toEqual({
+      pruned: 2,
+      mirrored: [
+        ["unmirrorTests", "re-cinq/lore", ["gone.test.ts"]],
+        ["unmirrorTests", "re-cinq/lore", ["owed.test.ts"]],
+      ],
+    });
+  });
+
+  it("prunes nothing and logs why when the delta's commit is not the default branch's head, as when an older job is re-run", async () => {
+    const deps = onLedger();
+    const warning = warned();
+    const tree = ["specs/kept/spec.md"];
+    const res = await post(
+      await serverWith(deps, casFirstIngest),
+      full("specs", { commit: SHA_A, present: tree, tracked: [] }),
+    );
+
+    expect({
+      state: JSON.parse(res.payload).state,
+      mirrored: deps.mirrored,
+      warned: warning.mock.calls.map(([line]) => line),
+    }).toEqual({
+      state: "advanced",
+      mirrored: [],
+      warned: [
+        "[ingest-delta] specs re-cinq/lore: aaaaaaaaa is not the default branch's head bbbbbbbbb; pruning nothing beyond deleted",
+      ],
+    });
+  });
+
+  it("keeps specs/gone/spec.md, which the head holds again, and specs/flaky/spec.md, whose read at the head fails, and tombstones specs/old/spec.md", async () => {
+    const deps = onLedger(
+      {
+        spec: [
+          "specs/flaky/spec.md",
+          "specs/gone/spec.md",
+          "specs/kept/spec.md",
+          "specs/old/spec.md",
+          "specs/x/spec.md",
+          "specs/y/spec.md",
+        ],
+      },
+      [],
+      {
+        holds: {
+          "specs/gone/spec.md": "# Gone\n",
+          "specs/flaky/spec.md": new Error("GitHub answered 502"),
+        },
+      },
+    );
+    const warning = warned();
+    const tree = ["specs/kept/spec.md", "specs/x/spec.md", "specs/y/spec.md"];
+
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("specs", { present: tree, tracked: [] }),
+    );
+
+    expect({
+      mirrored: deps.mirrored,
+      warned: warning.mock.calls.map(([line]) => line),
+    }).toEqual({
+      mirrored: [["unmirrorDoc", "re-cinq/lore", "specs/old/spec.md"]],
+      warned: [
+        "[ingest-delta] re-cinq/lore: keeping specs/flaky/spec.md: it was not read at the default branch's head: GitHub answered 502",
+        "[ingest-delta] re-cinq/lore: keeping specs/gone/spec.md: the default branch holds it at bbbbbbbbb",
+      ],
+    });
+  });
+
+  it("keeps specs/b/spec.md, which a push restores after specs/a/spec.md was tombstoned, as each path is read at the head right before its own tombstone", async () => {
+    const deps = onLedger(
+      {
+        spec: [
+          "specs/a/spec.md",
+          "specs/b/spec.md",
+          "specs/k/spec.md",
+          "specs/l/spec.md",
+        ],
+      },
+      [],
+      { backAfter: { "specs/b/spec.md": "specs/a/spec.md" } },
+    );
+    const tree = ["specs/k/spec.md", "specs/l/spec.md"];
+
+    warned();
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("specs", { present: tree, tracked: [] }),
+    );
+
+    expect(deps.mirrored).toEqual([
+      ["unmirrorDoc", "re-cinq/lore", "specs/a/spec.md"],
+    ]);
+  });
+
+  it("mirrors specs/gone/spec.md again at the head when a push restores it right after its tombstone", async () => {
+    const deps = onLedger(LEDGER, [], {
+      backAfter: { "specs/gone/spec.md": "specs/gone/spec.md" },
+    });
+
+    warned();
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("specs", { present: ["specs/kept/spec.md"], tracked: [] }),
+    );
+
+    expect(deps.mirrored).toEqual([
+      ["unmirrorDoc", "re-cinq/lore", "specs/gone/spec.md"],
+      [
+        "mirrorDoc",
+        "re-cinq/lore",
+        {
+          path: "specs/gone/spec.md",
+          content: "# back specs/gone/spec.md\n",
+          kind: "spec",
+          commit: SHA_B,
+        },
+      ],
+    ]);
+  });
+
+  it("mirrors code:src/gone.ts again from its text at the head when a push restores it right after its tombstone", async () => {
+    const deps = onLedger(LEDGER, [], {
+      backAfter: { "src/gone.ts": "src/gone.ts" },
+    });
+
+    warned();
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("code", { present: ["src/kept.ts"], tracked: [] }),
+    );
+
+    expect(deps.mirrored).toEqual([
+      ["unmirrorCode", "re-cinq/lore", ["src/gone.ts"]],
+      [
+        "mirrorCode",
+        "re-cinq/lore",
+        { files: [{ path: "src/gone.ts", content: "# back src/gone.ts\n" }] },
+      ],
+    ]);
+  });
+
+  it("leaves gone.test.ts, back at the head right after its tombstone, to the weekly coverage backfill and logs it", async () => {
+    const deps = onLedger(LEDGER, [], {
+      backAfter: { "gone.test.ts": "gone.test.ts" },
+    });
+    const warning = warned();
+
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("test-report", { present: ["kept.test.ts"], tracked: [] }),
+    );
+
+    expect({
+      mirrored: deps.mirrored,
+      warned: warning.mock.calls.map(([line]) => line),
+    }).toEqual({
+      mirrored: [["unmirrorTests", "re-cinq/lore", ["gone.test.ts"]]],
+      warned: [
+        "[ingest-delta] re-cinq/lore: gone.test.ts is back at bbbbbbbbb after its tombstone; the weekly coverage backfill pushes it again",
+      ],
+    });
+  });
+
+  it("does not mirror specs/gone/spec.md again when the head moved on after its text was read, as the newer head's ingest mirrors it", async () => {
+    const deps = onLedger(LEDGER, [], {
+      commits: [SHA_B, SHA_B, SHA_B, "c".repeat(40)],
+      backAfter: { "specs/gone/spec.md": "specs/gone/spec.md" },
+    });
+    const warning = warned();
+
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("specs", { present: ["specs/kept/spec.md"], tracked: [] }),
+    );
+
+    expect({
+      mirrored: deps.mirrored,
+      warned: warning.mock.calls.map(([line]) => line),
+    }).toEqual({
+      mirrored: [["unmirrorDoc", "re-cinq/lore", "specs/gone/spec.md"]],
+      warned: [
+        "[ingest-delta] re-cinq/lore: specs/gone/spec.md is back, but the default branch moved on from bbbbbbbbb, whose ingest mirrors it",
+      ],
+    });
+  });
+
+  it("prunes nothing and still advances when the default branch's head cannot be read", async () => {
+    const deps = onLedger(LEDGER, [], {
+      commits: new Error("GitHub answered 503"),
+    });
+    const warning = warned();
+    const tree = ["specs/kept/spec.md"];
+    const res = await post(
+      await serverWith(deps, casFirstIngest),
+      full("specs", { present: tree, tracked: [] }),
+    );
+
+    expect({
+      state: JSON.parse(res.payload).state,
+      mirrored: deps.mirrored,
+      warned: warning.mock.calls.map(([line]) => line),
+    }).toEqual({
+      state: "advanced",
+      mirrored: [],
+      warned: [
+        "[ingest-delta] specs re-cinq/lore: the default branch's head was not read; pruning nothing beyond deleted: GitHub answered 503",
+      ],
+    });
+  });
+
+  it("tombstones specs/gone/spec.md once when deleted names it too", async () => {
+    const deps = onLedger();
+
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("specs", {
+        deleted: ["specs/gone/spec.md"],
+        present: ["specs/kept/spec.md"],
+        tracked: ["specs/kept/spec.md"],
+      }),
+    );
+
+    expect(deps.mirrored).toEqual([
+      ["unmirrorDoc", "re-cinq/lore", "specs/gone/spec.md"],
+    ]);
+  });
+
+  it("tombstones only the deleted gone.test.ts, reads no ledger and logs why when a full test report carries no tracked list", async () => {
+    const deps = onLedger();
+    const warning = warned();
+
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("test-report", {
+        report: { tests: [], results: [] },
+        deleted: ["gone.test.ts"],
+        present: ["kept.test.ts"],
+      }),
+    );
+
+    expect({
+      mirrored: deps.mirrored.filter(([name]) => name === "unmirrorTests"),
+      reads: deps.reads,
+      warned: warning.mock.calls.map(([line]) => line),
+    }).toEqual({
+      mirrored: [["unmirrorTests", "re-cinq/lore", ["gone.test.ts"]]],
+      reads: [],
+      warned: [
+        "[ingest-delta] test-report re-cinq/lore: the full delta carries no tracked list (a runner from before it was sent); pruning nothing beyond deleted",
+      ],
+    });
+  });
+
+  it("prunes nothing and reads no ledger when present is empty, a chunk is not the last, or a diffed delta carries neither list", async () => {
+    const deps = onLedger();
+
+    warned();
+    const server = await serverWith(deps, casFirstIngest);
+
+    await post(server, full("specs", { tracked: ["specs/kept/spec.md"] }));
+    await post(
+      server,
+      full("specs", {
+        seq: 1,
+        total: 2,
+        present: ["specs/kept/spec.md"],
+        tracked: ["specs/kept/spec.md"],
+      }),
+    );
+    await post(server, full("code", {}));
+
+    expect({ mirrored: deps.mirrored, reads: deps.reads }).toEqual({
+      mirrored: [],
+      reads: [],
+    });
+  });
+
+  it("prunes nothing and still advances when 5 of the 6 specs the ledger holds are missing from the tree", async () => {
+    const deps = onLedger({
+      spec: ["a", "b", "c", "d", "e", "f"].map((n) => `specs/${n}/spec.md`),
+    });
+    const warning = warned();
+    const tree = ["specs/a/spec.md"];
+    const res = await post(
+      await serverWith(deps, casFirstIngest),
+      full("specs", { present: tree, tracked: tree }),
+    );
+
+    expect({
+      state: JSON.parse(res.payload).state,
+      mirrored: deps.mirrored,
+      warned: warning.mock.calls.map(([line]) => line),
+    }).toEqual({
+      state: "advanced",
+      mirrored: [],
+      warned: [
+        "[ingest-delta] specs re-cinq/lore: refusing to prune 5 of the 6 paths Utopia holds that the posted tree leaves out",
+      ],
+    });
+  });
+
+  it("tombstones 5 of the 6 specs the ledger holds when the delta is forced, but no test file past the fuse", async () => {
+    const six = ["a", "b", "c", "d", "e", "f"];
+    const deps = onLedger({
+      spec: six.map((n) => `specs/${n}/spec.md`),
+      test: six.map((n) => `${n}.test.ts`),
+    });
+    const server = await serverWith(deps, casFirstIngest);
+
+    warned();
+    await post(
+      server,
+      full("specs", {
+        force: true,
+        present: ["specs/a/spec.md"],
+        tracked: ["specs/a/spec.md", "a.test.ts"],
+      }),
+    );
+    await post(
+      server,
+      full("test-report", {
+        force: true,
+        report: { tests: [], results: [] },
+        present: ["a.test.ts"],
+        tracked: ["specs/a/spec.md", "a.test.ts"],
+      }),
+    );
+
+    expect(
+      deps.mirrored
+        .filter(([name]) => name !== "mirrorReport")
+        .map(([name, , path]) => [name, path]),
+    ).toEqual(six.slice(1).map((n) => ["unmirrorDoc", `specs/${n}/spec.md`]));
+  });
+
+  it("prunes nothing, logs the failure and still advances when the ledger cannot be read", async () => {
+    const deps = onLedger(new Error("connection refused"));
+    const failure = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const tree = ["specs/kept/spec.md"];
+    const res = await post(
+      await serverWith(deps, casFirstIngest),
+      full("specs", { present: tree, tracked: tree }),
+    );
+
+    expect({
+      state: JSON.parse(res.payload).state,
+      mirrored: deps.mirrored,
+      logged: failure.mock.calls.map(([line]) => line),
+    }).toEqual({
+      state: "advanced",
+      mirrored: [],
+      logged: [
+        "[ingest-delta] specs re-cinq/lore: what Utopia holds was not read from the ledger; pruning nothing beyond deleted: connection refused",
+      ],
+    });
+  });
+
+  it("reads no ledger for a feat/x test report that carries present and tracked", async () => {
+    const deps = onLedger();
+    const res = await post(
+      await serverWith(deps, casFirstIngest),
+      full("test-report", {
+        report: { branch: "feat/x", tests: [], results: [] },
+        present: ["kept.test.ts"],
+        tracked: ["kept.test.ts"],
+      }),
+    );
+
+    expect({ state: JSON.parse(res.payload).state, reads: deps.reads }).toEqual(
+      { state: "branch", reads: [] },
+    );
+  });
+
+  it("reads no ledger on a deployment with a graph store, whose graph prune still removes a spec present leaves out", async () => {
+    const deps = fakeDeps({
+      specs: ["specs/kept/spec.md", "specs/rescoped/spec.md"],
+    });
+
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("specs", {
+        present: ["specs/kept/spec.md"],
+        tracked: ["specs/kept/spec.md", "specs/rescoped/spec.md"],
+      }),
+    );
+
+    expect(
+      deps.calls.filter(([name]) => /^(heldPaths|deleteSpec)$/.test(name)),
+    ).toEqual([["deleteSpec", "re-cinq/lore", "specs/rescoped/spec.md"]]);
+  });
+
+  it("refuses a tracked path outside the repository root as a 400 and prunes nothing", async () => {
+    const deps = onLedger();
+    const server = await serverWith(deps, casFirstIngest);
+    const answers = await Promise.all(
+      ["../escape.ts", "/etc/passwd", "src/../../x.ts"].map(
+        async (path) =>
+          (
+            await post(
+              server,
+              full("specs", {
+                present: ["specs/kept/spec.md"],
+                tracked: [path],
+              }),
+            )
+          ).statusCode,
+      ),
+    );
+
+    expect({ answers, reads: deps.reads }).toEqual({
+      answers: [400, 400, 400],
+      reads: [],
+    });
   });
 });
 

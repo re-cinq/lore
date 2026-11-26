@@ -194,7 +194,7 @@ func run(startDir string, post, full bool, affectedBase string, stdout io.Writer
 		},
 		reachable:    func(sha string) bool { return commitReachable(root, sha) },
 		changedSince: func(base string) ([]string, []string, error) { return changedSince(root, base) },
-		tracked:      func() ([]string, error) { return trackedFiles(root) },
+		tracked:      func() ([]string, error) { return commitTreeFiles(root, commit) },
 		post: func(ctx context.Context, d ingestDelta) error {
 			return postIngestDelta(ctx, apiBase, token, repo, d, deltaClient)
 		},

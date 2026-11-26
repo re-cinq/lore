@@ -1,6 +1,12 @@
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { selectPruneCandidates } from "@re-cinq/lore-shared";
-import type { IngestDeltaDeps } from "./ingest-delta-deps.js";
+import { graphless, type IngestDeltaDeps } from "./ingest-delta-deps.js";
+import { ledgerVanished } from "./ingest-ledger-prune.js";
+import {
+  tombstoneAtHead,
+  tombstonesAtHead,
+  type GuardedTombstone,
+} from "./ingest-head-guard.js";
 import { mirrorQuietly } from "../../../work/utopia/mirror-quietly.js";
 
 /** The part of a delta body a file kind (specs, adrs, code) reads. */
@@ -10,6 +16,7 @@ export interface DocDelta {
   files?: Array<{ path: string; content: string }>;
   deleted?: string[];
   present?: string[];
+  tracked?: string[];
   force?: boolean;
   seq?: number;
   total?: number;
@@ -34,24 +41,31 @@ export async function applyDocDelta(
     }),
   );
 
-  return { projected, deleted: gone.length };
+  return { projected, deleted: gone.paths.length };
 }
 
 async function projectAndPrune(
   deps: IngestDeltaDeps,
   repo: string,
   delta: DocDelta,
-): Promise<{ projected: number; gone: string[] }> {
+): Promise<{ projected: number; gone: Gone }> {
   const { project, remove, list } = docFunctions(deps, delta.kind);
   const projected = await projectFiles(project, repo, delta);
-  const gone = [
-    ...(delta.deleted ?? []),
-    ...(await vanishedDocs(list, repo, delta)),
-  ];
+  const guarded = graphless(deps)
+    ? await ledgerVanished(deps, repo, delta)
+    : null;
+  const vanished = guarded ?? (await vanishedDocs(list, repo, delta));
+  const paths = [...(delta.deleted ?? []), ...vanished];
 
-  await removeDocs(remove, repo, gone);
+  await removeDocs(remove, repo, paths);
 
-  return { projected, gone };
+  return { projected, gone: { paths, guarded: new Set(guarded) } };
+}
+
+/** The paths a delta takes away, and among them the ones the ledger prune found, whose tombstones wait on the default branch's head. */
+interface Gone {
+  paths: string[];
+  guarded: Set<string>;
 }
 
 /** Where one chunk's time went: a successful one is otherwise silent, so a slow ingest could not say which part was slow. */
@@ -75,7 +89,7 @@ async function mirrorDelta(
   deps: IngestDeltaDeps,
   repo: string,
   delta: DocDelta,
-  gone: string[],
+  gone: Gone,
 ): Promise<void> {
   if (delta.kind === "code") {
     return mirrorCodeDelta(deps, repo, delta, gone);
@@ -91,7 +105,7 @@ async function mirrorDocs(
   deps: IngestDeltaDeps,
   repo: string,
   delta: DocDelta & { kind: "spec" | "adr" },
-  gone: string[],
+  gone: Gone,
 ): Promise<void> {
   for (const file of delta.files ?? []) {
     await mirrorQuietly(repo, file.path, () =>
@@ -99,17 +113,35 @@ async function mirrorDocs(
     );
   }
 
-  for (const path of gone) {
-    await mirrorQuietly(repo, path, () => deps.unmirrorDoc(repo, path));
+  for (const path of gone.paths) {
+    await mirrorQuietly(repo, path, () =>
+      gone.guarded.has(path)
+        ? tombstoneAtHead(deps, repo, guardedDoc(deps, repo, path, delta.kind))
+        : deps.unmirrorDoc(repo, path),
+    );
   }
 }
 
-/** A code delta's files go as one push, so its items travel four at a time across files; its gone files are tombstoned. */
+function guardedDoc(
+  deps: IngestDeltaDeps,
+  repo: string,
+  path: string,
+  kind: "spec" | "adr",
+) {
+  return {
+    path,
+    tombstone: () => deps.unmirrorDoc(repo, path),
+    restore: (content: string, commit: string) =>
+      deps.mirrorDoc(repo, { path, content, kind, commit }),
+  };
+}
+
+/** A code delta's files go as one push, so its items travel four at a time across files; its deleted files are tombstoned together, and each file the ledger prune found on its own, guarded by the head. */
 async function mirrorCodeDelta(
   deps: IngestDeltaDeps,
   repo: string,
   delta: DocDelta,
-  gone: string[],
+  gone: Gone,
 ): Promise<void> {
   const files = delta.files ?? [];
 
@@ -118,12 +150,34 @@ async function mirrorCodeDelta(
       deps.mirrorCode(repo, { files }),
     );
   }
+  await tombstoneCode(deps, repo, gone);
+}
 
-  if (gone.length > 0) {
-    await mirrorQuietly(repo, gone.join(", "), () =>
-      deps.unmirrorCode(repo, gone),
+async function tombstoneCode(
+  deps: IngestDeltaDeps,
+  repo: string,
+  gone: Gone,
+): Promise<void> {
+  const named = gone.paths.filter((path) => !gone.guarded.has(path));
+
+  if (named.length > 0) {
+    await mirrorQuietly(repo, named.join(", "), () =>
+      deps.unmirrorCode(repo, named),
     );
   }
+  await tombstonesAtHead(
+    deps,
+    repo,
+    [...gone.guarded].map(guardedCode(deps, repo)),
+  );
+}
+
+function guardedCode(deps: IngestDeltaDeps, repo: string) {
+  return (path: string): GuardedTombstone => ({
+    path,
+    tombstone: () => deps.unmirrorCode(repo, [path]),
+    restore: (content) => deps.mirrorCode(repo, { files: [{ path, content }] }),
+  });
 }
 
 interface DocFunctions {

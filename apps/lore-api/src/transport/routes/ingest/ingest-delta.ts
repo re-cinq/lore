@@ -37,6 +37,18 @@ export type { IngestDeltaDeps } from "./ingest-delta-deps.js";
 
 const SHA = /^[0-9a-f]{7,40}$/;
 
+/** A path as `git ls-files` lists it: relative to the repository root, so no leading slash and no `..` segment. */
+const RepoPath = z
+  .string()
+  .max(4096)
+  .regex(
+    /^(?!\/)(?!(?:[^\0]*\/)?\.\.(?:\/|$))[^\0]+$/,
+    "must be a path relative to the repository root",
+  );
+
+/** Far beyond the largest repository's index, and with paths of a few dozen bytes about the 16 MiB body cap. The runner holds the same number (`maxTrackedPaths`, apps/lore-code-trace/tracked.go) and sends no list past it: change both together. */
+const MAX_TRACKED_PATHS = 500_000;
+
 const IngestDeltaBody = z.object({
   kind: z.string(),
   commit: z.string().regex(SHA, "commit must be a hex sha"),
@@ -52,6 +64,8 @@ const IngestDeltaBody = z.object({
   deleted: z.array(z.string()).optional(),
   /** Every path of the kind the tree holds, sent with a FULL ingest's last chunk: with no diff to name what went away, whatever the graph holds beyond this list is pruned. A test report's list is every path the tree tracks, as its rows can sit under any file. */
   present: z.array(z.string()).optional(),
+  /** The paths git tracks at the commit that `present` does not already name, sent beside it with a FULL ingest's last chunk, empty when `present` names them all. With no graph store a full delta tombstones in Utopia each path Lore's ledger records as held that neither list names, so a file the repository still has, but that the kind's selection no longer picks, stays; a delta without it, from a runner that predates it, tombstones only `deleted`. */
+  tracked: z.array(RepoPath).max(MAX_TRACKED_PATHS).optional(),
   /** Re-project doc files whose content hash is unchanged, and prune past the suspicious-tree fuse. */
   force: z.boolean().optional(),
   /** The incremental test report (`test-report` kind only). */
@@ -236,12 +250,12 @@ async function applyTestReportDelta(
 
   const gone = await goneTestFiles(deps, repo, body);
 
-  if (gone.length > 0) {
-    await deps.pruneTests(repo, gone);
-    prunedTestFiles = gone.length;
+  if (gone.deleted.length > 0) {
+    await deps.pruneTests(repo, gone.deleted);
+    prunedTestFiles = gone.deleted.length;
   }
 
-  await mirrorReportDelta(deps, repo, { ...body, deleted: gone });
+  await mirrorReportDelta(deps, repo, { ...body, ...gone });
 
   return { test_chunks: testChunks, pruned_test_files: prunedTestFiles };
 }

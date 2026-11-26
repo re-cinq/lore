@@ -262,9 +262,13 @@ describe("lore.utopia_pushed_items", () => {
   it("names src/b.ts, pushed while the report for commit aaa… was still being mirrored, among the moved files, and not src/old.ts pushed before", async () => {
     const ledger = coverageLedger(pool, "it-pushed/race", "a".repeat(40));
 
-    await savePushedItems(pool, "it-pushed/race", "code:src/old.ts", ["x"]);
+    await savePushedItems(pool, "it-pushed/race", "code:src/old.ts", [
+      "code:src/old.ts",
+    ]);
     await ledger.begin();
-    await savePushedItems(pool, "it-pushed/race", "code:src/b.ts", ["y"]);
+    await savePushedItems(pool, "it-pushed/race", "code:src/b.ts", [
+      "code:src/b.ts",
+    ]);
     await ledger.covered();
     await ledger.finish();
 
@@ -273,8 +277,46 @@ describe("lore.utopia_pushed_items", () => {
     ).toMatchObject({ commit: "a".repeat(40), movedFiles: ["src/b.ts"] });
   });
 
+  it("keeps the tests of docs/check.md in it-pushed/rows' newest run and leaves code:notes.md out of its moved files, as both rows are documents that only start like a file's key", async () => {
+    const repo = "it-pushed/rows";
+
+    await new PgTestReports(pool).upsertLatest({
+      repo,
+      commit: "c1",
+      branch: "main",
+      tests: [
+        { id: "a", name: "adds", file: "src/a.test.ts" },
+        { id: "c", name: "checks", file: "docs/check.md" },
+      ],
+      outcomes: { a: true, c: true },
+    });
+    await saveDocListing(pool, repo, "test:docs/check.md", {
+      kind: "doc",
+      status: null,
+    });
+    await savePushedItems(pool, repo, "code:notes.md", [
+      "stmt:code:notes.md#s:fr1",
+    ]);
+    await savePushedItems(pool, repo, "code:src/a.ts", ["code:src/a.ts#run"]);
+    await pool.query(
+      "INSERT INTO pipeline.ingest_state (repo, kind, commit_sha) VALUES ($1, 'utopia-coverage', $2)",
+      [repo, "d".repeat(40)],
+    );
+    const records = new PgMirroredDocRecords(pool);
+
+    expect({
+      ran: (await records.latestRun(repo))?.tests.map((test) => test.file),
+      moved: (await records.coverageBaseline(repo)).movedFiles,
+    }).toEqual({
+      ran: ["src/a.test.ts", "docs/check.md"],
+      moved: ["src/a.ts"],
+    });
+  });
+
   it("names every code file as moved when no time the mirroring of the baseline's report began is recorded", async () => {
-    await savePushedItems(pool, "it-pushed/unproven", "code:src/old.ts", ["x"]);
+    await savePushedItems(pool, "it-pushed/unproven", "code:src/old.ts", [
+      "code:src/old.ts",
+    ]);
     await pool.query(
       "INSERT INTO pipeline.ingest_state (repo, kind, commit_sha) VALUES ($1, 'utopia-coverage', $2)",
       ["it-pushed/unproven", "c".repeat(40)],

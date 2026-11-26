@@ -54,7 +54,7 @@ func runDocs(startDir string, opts docsOptions, stdout io.Writer) error {
 	failures := []error{}
 	for _, kind := range docKinds {
 		run := docsRun{kind: kind, commit: commit, patterns: patterns[kind], force: opts.force}
-		err := runDocsFlow(ctx, docsDepsFor(root, apiBase, token, repo, kind, client), run)
+		err := runDocsFlow(ctx, docsDepsFor(root, apiBase, token, repo, kind, commit, client), run)
 		if errors.Is(err, errRepoNotOnboarded) {
 			return err
 		}
@@ -67,14 +67,14 @@ func runDocs(startDir string, opts docsOptions, stdout io.Writer) error {
 	return errors.Join(failures...)
 }
 
-func docsDepsFor(root, apiBase, token, repo, kind string, client *http.Client) docsDeps {
+func docsDepsFor(root, apiBase, token, repo, kind, commit string, client *http.Client) docsDeps {
 	return docsDeps{
 		fetchState: func(ctx context.Context) (*string, error) {
 			return fetchIngestState(ctx, apiBase, token, repo, kind, client)
 		},
 		reachable:    func(sha string) bool { return commitReachable(root, sha) },
 		changedSince: func(base string) ([]string, []string, error) { return changedSince(root, base) },
-		tracked:      func() ([]string, error) { return trackedFiles(root) },
+		tracked:      func() ([]string, error) { return commitTreeFiles(root, commit) },
 		read: func(path string) (string, error) {
 			content, err := os.ReadFile(filepath.Join(root, path))
 			return string(content), err

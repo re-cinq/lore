@@ -116,6 +116,20 @@ func TestRunDocsPostsEverySpecADRAndSourceWhenLoreHoldsNoState(t *testing.T) {
 	}
 }
 
+func TestRunDocsNamesTheCommitsTreeThoughTheIndexDropsAFile(t *testing.T) {
+	dir := docsRepo(t)
+	gitRun(t, dir, "rm", "-q", "--cached", "README.md")
+	_, posts := ingestServer(t, nil)
+
+	if err := runDocs(dir, docsOptions{post: true}, io.Discard); err != nil {
+		t.Fatalf("runDocs: %v", err)
+	}
+	specs := deltaOfKind(t, *posts, "specs")
+	if want := []string{"README.md", "adrs/ADR-001.md"}; specs.Tracked == nil || !reflect.DeepEqual(*specs.Tracked, want) {
+		t.Errorf("specs tracked = %v, want %v from the commit's tree", specs.Tracked, want)
+	}
+}
+
 func TestRunDocsPostsOnlyWhatChangedSinceTheStoredCommit(t *testing.T) {
 	dir := docsRepo(t)
 	base := headOf(t, dir)

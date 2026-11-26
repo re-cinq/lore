@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 )
 
@@ -32,7 +33,13 @@ type ingestDelta struct {
 	// Present names every path the tree holds, on a full ingest's last chunk: with
 	// no diff to say what went away, lore-api drops the rows of any test file the
 	// list leaves out.
-	Present []string   `json:"present,omitempty"`
+	Present []string `json:"present,omitempty"`
+	// Tracked is the paths of the commit's tree that present does not name,
+	// beside it on the same chunk: present already holds the whole tree, so it
+	// is an empty list, sent so lore-api knows the runner sends it; with no graph
+	// store, lore-api prunes test files from Utopia only when the delta carries
+	// it, which a runner from before it never does.
+	Tracked *[]string  `json:"tracked,omitempty"`
 	Report  TestReport `json:"report"`
 	// The chunk envelope, set only when one body would exceed lore-api's cap:
 	// every chunk CASes against the same base, and the server advances the
@@ -256,6 +263,10 @@ type deltaDeps struct {
 	post         func(context.Context, ingestDelta) error
 	// Body budget per post; zero means deltaChunkBytes.
 	maxChunkBytes int
+	// The largest body lore-api accepts; zero means maxIngestBodyBytes.
+	maxBodyBytes int
+	// The most tracked paths lore-api accepts; zero means maxTrackedPaths.
+	maxTrackedPaths int
 	// The report holds only what the change affects (or, under --full, all of
 	// it), so the diff names the deleted paths and filters nothing.
 	reportIsScoped bool
@@ -291,7 +302,7 @@ func runDeltaFlow(ctx context.Context, deps deltaDeps, report TestReport) error 
 			delta.Deleted = deleted
 		}
 		if deps.full || !diffable {
-			if delta.Present, err = presentPaths(deps, report); err != nil {
+			if delta.Present, delta.Tracked, err = presentPaths(deps, report); err != nil {
 				return err
 			}
 		}
@@ -301,12 +312,14 @@ func runDeltaFlow(ctx context.Context, deps deltaDeps, report TestReport) error 
 
 // presentPaths is every path the tree tracks, because any file can hold a test
 // row a spec cited, plus the report's own test files, so a runner reporting a
-// path git does not track never reads as a file that went away.
-func presentPaths(deps deltaDeps, report TestReport) ([]string, error) {
-	paths, err := deps.tracked()
+// path git does not track never reads as a file that went away; and the tree's
+// paths present leaves out, which are none.
+func presentPaths(deps deltaDeps, report TestReport) (present []string, rest *[]string, err error) {
+	tracked, err := deps.tracked()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	paths := slices.Clone(tracked)
 	seen := make(map[string]struct{}, len(paths))
 	for _, path := range paths {
 		seen[path] = struct{}{}
@@ -317,7 +330,8 @@ func presentPaths(deps deltaDeps, report TestReport) ([]string, error) {
 			paths = append(paths, test.File)
 		}
 	}
-	return paths, nil
+	outside := pathsOutside(tracked, paths)
+	return paths, &outside, nil
 }
 
 // retryOnceOnStale runs one handshake and, when the server's pointer moved
@@ -334,19 +348,38 @@ func retryOnceOnStale(handshake func() error) error {
 // postDeltaChunked sends a delta whole when it fits one body, and otherwise
 // splits its report per descriptor into the {seq,total} envelope. Deleted
 // paths ride the first chunk only — the prune is idempotent, but there is no
-// reason to drive it once per chunk — and the present list the last, so that
-// prune runs once. Any chunk's 409 surfaces as-is so the flow's single re-diff
-// applies to the whole ingest.
+// reason to drive it once per chunk — and the present and tracked lists the
+// last, so that prune runs once. A last chunk the tracked list would take past
+// lore-api's body cap goes without it, decided before anything is posted. Any
+// chunk's 409 surfaces as-is so the flow's single re-diff applies to the whole
+// ingest.
 func postDeltaChunked(ctx context.Context, deps deltaDeps, delta ingestDelta) error {
 	budget := deps.maxChunkBytes
 	if budget <= 0 {
 		budget = deltaChunkBytes
 	}
-	if jsonLen(delta) <= budget {
-		return deps.post(ctx, delta)
+	chunks := []ingestDelta{delta}
+	if jsonLen(delta) > budget {
+		chunks = reportChunks(delta, budget)
 	}
+	last := &chunks[len(chunks)-1]
+	caps := trackedCaps{bytes: deps.maxBodyBytes, paths: deps.maxTrackedPaths}
+	last.Tracked = trackedWithin(last.Tracked, func() int { return jsonLen(*last) }, caps, delta.Kind)
+	for i, chunk := range chunks {
+		if err := deps.post(ctx, chunk); err != nil {
+			if len(chunks) == 1 {
+				return err
+			}
+			return fmt.Errorf("chunk %d/%d: %w", i+1, len(chunks), err)
+		}
+	}
+	return nil
+}
+
+func reportChunks(delta ingestDelta, budget int) []ingestDelta {
 	parts := chunkReport(delta.Report, budget)
 	total := len(parts)
+	chunks := make([]ingestDelta, 0, total)
 	for i, part := range parts {
 		seq := i + 1
 		chunk := ingestDelta{
@@ -357,11 +390,9 @@ func postDeltaChunked(ctx context.Context, deps deltaDeps, delta ingestDelta) er
 			chunk.Deleted = delta.Deleted
 		}
 		if i == total-1 {
-			chunk.Present = delta.Present
+			chunk.Present, chunk.Tracked = delta.Present, delta.Tracked
 		}
-		if err := deps.post(ctx, chunk); err != nil {
-			return fmt.Errorf("chunk %d/%d: %w", seq, total, err)
-		}
+		chunks = append(chunks, chunk)
 	}
-	return nil
+	return chunks
 }

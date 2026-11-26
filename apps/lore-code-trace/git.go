@@ -67,6 +67,26 @@ func changedSince(dir, base string) (changed, deleted []string, err error) {
 	return changed, deleted, nil
 }
 
+// commitTreeFiles lists every path in the commit's tree: the commit a delta
+// reports, not the index, which `git rm --cached` can have changed. NUL
+// separated and never trimmed, so a path that starts or ends with a space keeps
+// it, and git quotes nothing.
+func commitTreeFiles(dir, commit string) ([]string, error) {
+	cmd := exec.Command("git", "ls-tree", "-r", "-z", "--name-only", commit)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git ls-tree -r -z --name-only %s: %w", commit, err)
+	}
+	paths := []string{}
+	for _, path := range strings.Split(string(out), "\x00") {
+		if path != "" {
+			paths = append(paths, path)
+		}
+	}
+	return paths, nil
+}
+
 // trackedFiles lists every path git tracks at HEAD, unquoted for the same
 // reason changedSince is.
 func trackedFiles(dir string) ([]string, error) {

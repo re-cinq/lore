@@ -311,6 +311,99 @@ func TestDocsFlowChunksAnOversizeIngestAndPrunesOnlyWithTheLastChunk(t *testing.
 	}
 }
 
+func TestDocsFlowSendsTheTrackedPathsPresentLeavesOutOnlyWithTheLastChunkOfAFullIngest(t *testing.T) {
+	tracked := []string{"README.md", "apps/x.ts"}
+	for i := 0; i < 6; i++ {
+		tracked = append(tracked, fmt.Sprintf("specs/%d/spec.md", i))
+	}
+	deps, posts := docsFixture{states: []*string{nil}, tracked: tracked, maxBytes: 150}.deps()
+
+	if err := runDocsFlow(context.Background(), deps, specsRun); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if len(*posts) < 2 {
+		t.Fatalf("posts = %d, want the ingest split into several chunks", len(*posts))
+	}
+	sent := [][]string{}
+	for _, chunk := range *posts {
+		if chunk.Tracked == nil {
+			sent = append(sent, nil)
+			continue
+		}
+		sent = append(sent, *chunk.Tracked)
+	}
+	want := make([][]string, len(*posts))
+	want[len(want)-1] = []string{"README.md", "apps/x.ts"}
+	if !reflect.DeepEqual(sent, want) {
+		t.Errorf("tracked per chunk = %v, want the paths present leaves out on the last chunk only", sent)
+	}
+}
+
+func TestDocsFlowSendsNoTrackedPathsWithADiffedDelta(t *testing.T) {
+	base := "base1234"
+	deps, posts := docsFixture{
+		states:    []*string{&base},
+		reachable: true,
+		changed:   []string{"specs/a/spec.md"},
+		tracked:   []string{"README.md", "specs/a/spec.md"},
+	}.deps()
+
+	if err := runDocsFlow(context.Background(), deps, specsRun); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if got := (*posts)[0].Tracked; got != nil {
+		t.Errorf("tracked = %v, want none on a diffed delta", *got)
+	}
+}
+
+func TestDocsFlowPostsTheLastChunkWithoutTrackedWhenItWouldPassTheBodyCap(t *testing.T) {
+	tracked := []string{"specs/a/spec.md"}
+	for i := 0; i < 40; i++ {
+		tracked = append(tracked, fmt.Sprintf("vendor/some/long/directory/name/file-%02d.txt", i))
+	}
+	deps, posts := docsFixture{states: []*string{nil}, tracked: tracked}.deps()
+	deps.maxBodyBytes = 1000
+
+	if err := runDocsFlow(context.Background(), deps, specsRun); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	got := (*posts)[0]
+	if len(*posts) != 1 || got.Tracked != nil || !reflect.DeepEqual(got.Present, []string{"specs/a/spec.md"}) {
+		t.Errorf("posts = %d, tracked = %v, present = %v, want one post with present and no tracked list", len(*posts), got.Tracked, got.Present)
+	}
+}
+
+func TestDocsFlowPostsTheLastChunkWithoutTrackedWhenItHoldsMorePathsThanLoreAPITakes(t *testing.T) {
+	deps, posts := docsFixture{
+		states:  []*string{nil},
+		tracked: []string{"README.md", "apps/x.ts", "specs/a/spec.md"},
+	}.deps()
+	deps.maxTrackedPaths = 1
+
+	if err := runDocsFlow(context.Background(), deps, specsRun); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	got := (*posts)[0]
+	if len(*posts) != 1 || got.Tracked != nil || !reflect.DeepEqual(got.Present, []string{"specs/a/spec.md"}) {
+		t.Errorf("posts = %d, tracked = %v, present = %v, want one post with present and no tracked list", len(*posts), got.Tracked, got.Present)
+	}
+}
+
+func TestDocsFlowKeepsTrackedWhenItHoldsExactlyAsManyPathsAsLoreAPITakes(t *testing.T) {
+	deps, posts := docsFixture{
+		states:  []*string{nil},
+		tracked: []string{"README.md", "apps/x.ts", "specs/a/spec.md"},
+	}.deps()
+	deps.maxTrackedPaths = 2
+
+	if err := runDocsFlow(context.Background(), deps, specsRun); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if got := (*posts)[0].Tracked; got == nil || !reflect.DeepEqual(*got, []string{"README.md", "apps/x.ts"}) {
+		t.Errorf("tracked = %v, want README.md and apps/x.ts", got)
+	}
+}
+
 func TestDocsFlowSendsDeletedPathsWithTheFirstChunkOnly(t *testing.T) {
 	base := "base1234"
 	deps, posts := docsFixture{

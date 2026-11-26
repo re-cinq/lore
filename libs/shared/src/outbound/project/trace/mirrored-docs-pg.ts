@@ -43,10 +43,16 @@ export const MIRRORED_COVERAGE_KIND = "utopia-coverage";
 /** The kind the coverage mirror records a report's commit under when it begins mirroring it, kept once the report is published: the time the code a report's ranges count from could first have moved. */
 export const MIRRORED_COVERAGE_BEGAN_KIND = `${MIRRORED_COVERAGE_KIND}-began`;
 
+/** A ledger row that is a file's own under its `code:` or `test:` key ($prefix): it carries no document kind and every id it holds names that file, so a document whose path merely starts like such a key, which carries a kind or `stmt:` and `doc:` ids, is none; a file whose items were all tombstoned holds no ids and still is one. */
+const fileRowOf = (prefix: string, row: string) =>
+  `${row}.path LIKE '${prefix}%' AND ${row}.kind IS NULL
+    AND NOT EXISTS (SELECT 1 FROM unnest(${row}.external_ids) AS held(id)
+      WHERE NOT starts_with(held.id, '${prefix}' || substr(${row}.path, ${prefix.length + 1})))`;
+
 /** The coverage commit, and the source files whose `code:` items were pushed since the mirroring of its report began; every one of them when no such time is recorded for that commit, since then nothing proves which definitions its ranges count from. */
 const COVERAGE_BASELINE_SQL = `SELECT s.commit_sha, s.updated_at,
     ARRAY(SELECT substr(p.path, 6) FROM lore.utopia_pushed_items p
-      WHERE lower(p.repo) = lower(s.repo) AND p.path LIKE 'code:%'
+      WHERE lower(p.repo) = lower(s.repo) AND ${fileRowOf("code:", "p")}
         AND p.updated_at >= COALESCE((SELECT b.updated_at FROM pipeline.ingest_state b
           WHERE lower(b.repo) = lower(s.repo) AND b.kind = $3
             AND b.commit_sha = s.commit_sha), '-infinity')
@@ -65,8 +71,8 @@ const ITEM_IDS_SQL = `SELECT external_ids AS ids FROM lore.utopia_pushed_items
   WHERE lower(repo) = lower($1) AND path = $2`;
 
 /** The test files the mirror holds: a deleted one's `test:<path>` row is cleared to no ids (`tombstoneTestFiles`); a file that has tests always holds some. */
-const MIRRORED_TESTS_SQL = `SELECT substr(path, 6) AS file, cardinality(external_ids) = 0 AS deleted
-  FROM lore.utopia_pushed_items WHERE lower(repo) = lower($1) AND path LIKE 'test:%'`;
+const MIRRORED_TESTS_SQL = `SELECT substr(t.path, 6) AS file, cardinality(t.external_ids) = 0 AS deleted
+  FROM lore.utopia_pushed_items t WHERE lower(t.repo) = lower($1) AND ${fileRowOf("test:", "t")}`;
 
 const DEFAULT_BRANCH_SQL = `SELECT COALESCE(default_branch, 'main') AS branch
   FROM lore.repos WHERE lower(full_name) = lower($1)`;

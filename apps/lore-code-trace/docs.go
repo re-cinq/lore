@@ -57,9 +57,15 @@ type docDelta struct {
 	// ingest: with no diff to name what went away, the server prunes whatever
 	// the graph holds beyond this list.
 	Present []string `json:"present,omitempty"`
-	Force   bool     `json:"force,omitempty"`
-	Seq     *int     `json:"seq,omitempty"`
-	Total   *int     `json:"total,omitempty"`
+	// The paths of the commit's tree that present does not name, beside it on
+	// the same chunk, an empty list when present names them all: with no graph
+	// store, the server prunes from Utopia only what neither list names, so a
+	// file the selection no longer picks but the repository still has is kept.
+	// Nil leaves it out, which the server reads as a runner that sends none.
+	Tracked *[]string `json:"tracked,omitempty"`
+	Force   bool      `json:"force,omitempty"`
+	Seq     *int      `json:"seq,omitempty"`
+	Total   *int      `json:"total,omitempty"`
 }
 
 type docsDeps struct {
@@ -71,6 +77,10 @@ type docsDeps struct {
 	post         func(context.Context, docDelta) error
 	// Body budget per post; zero means docChunkBytes.
 	maxChunkBytes int
+	// The largest body lore-api accepts; zero means maxIngestBodyBytes.
+	maxBodyBytes int
+	// The most tracked paths lore-api accepts; zero means maxTrackedPaths.
+	maxTrackedPaths int
 }
 
 type docsRun struct {
@@ -82,12 +92,13 @@ type docsRun struct {
 	force bool
 }
 
-// docScope is what one delta covers. present is set only when the scope is the
-// whole kind rather than a diff.
+// docScope is what one delta covers. present and tracked are set only when the
+// scope is the whole kind rather than a diff.
 type docScope struct {
 	paths   []string
 	deleted []string
 	present []string
+	tracked *[]string
 }
 
 func runDocsFlow(ctx context.Context, deps docsDeps, run docsRun) error {
@@ -119,7 +130,8 @@ func scopeOfDocs(deps docsDeps, run docsRun, state *string) (docScope, error) {
 		return docScope{}, err
 	}
 	all := selectDocPaths(tracked, run.kind, run.patterns)
-	return docScope{paths: all, present: all}, nil
+	rest := pathsOutside(tracked, all)
+	return docScope{paths: all, present: all, tracked: &rest}, nil
 }
 
 // diffedScope answers nil when a diff cannot describe the delta: a forced run,
@@ -163,14 +175,32 @@ func readDocFiles(read func(path string) (string, error), paths []string) ([]doc
 
 // postDocChunks sends the delta whole when it fits one body, and otherwise in
 // the {seq,total} envelope. Deleted paths ride the first chunk and the present
-// list the last, so the prune runs once and only after every file has landed.
+// and tracked lists the last, so the prune runs once and only after every file
+// has landed. A last chunk the tracked list would take past lore-api's body cap
+// goes without it, decided before anything is posted.
 func postDocChunks(ctx context.Context, deps docsDeps, envelope docDelta, scope docScope, files []docFile) error {
 	budget := deps.maxChunkBytes
 	if budget <= 0 {
 		budget = docChunkBytes
 	}
-	chunks := chunkDocFiles(files, budget)
+	deltas := docChunkDeltas(envelope, scope, chunkDocFiles(files, budget))
+	last := &deltas[len(deltas)-1]
+	caps := trackedCaps{bytes: deps.maxBodyBytes, paths: deps.maxTrackedPaths}
+	last.Tracked = trackedWithin(last.Tracked, func() int { return jsonLen(*last) }, caps, envelope.Kind)
+	for i, delta := range deltas {
+		if err := deps.post(ctx, delta); err != nil {
+			if len(deltas) == 1 {
+				return err
+			}
+			return fmt.Errorf("chunk %d/%d: %w", i+1, len(deltas), err)
+		}
+	}
+	return nil
+}
+
+func docChunkDeltas(envelope docDelta, scope docScope, chunks [][]docFile) []docDelta {
 	total := len(chunks)
+	deltas := make([]docDelta, 0, total)
 	for i, chunk := range chunks {
 		delta := envelope
 		delta.Files = chunk
@@ -178,18 +208,15 @@ func postDocChunks(ctx context.Context, deps docsDeps, envelope docDelta, scope 
 			delta.Deleted = scope.deleted
 		}
 		if i == total-1 {
-			delta.Present = scope.present
+			delta.Present, delta.Tracked = scope.present, scope.tracked
 		}
-		if total == 1 {
-			return deps.post(ctx, delta)
+		if total > 1 {
+			seq := i + 1
+			delta.Seq, delta.Total = &seq, &total
 		}
-		seq := i + 1
-		delta.Seq, delta.Total = &seq, &total
-		if err := deps.post(ctx, delta); err != nil {
-			return fmt.Errorf("chunk %d/%d: %w", seq, total, err)
-		}
+		deltas = append(deltas, delta)
 	}
-	return nil
+	return deltas
 }
 
 // chunkDocFiles packs files so each chunk's JSON stays under maxBytes; a single

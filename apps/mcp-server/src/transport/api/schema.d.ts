@@ -11269,6 +11269,7 @@ export interface operations {
           }[];
           deleted?: string[];
           present?: string[];
+          tracked?: string[];
           force?: boolean;
           report?: unknown;
         };

@@ -8472,6 +8472,15 @@
                       "type": "string"
                     }
                   },
+                  "tracked": {
+                    "maxItems": 500000,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 4096,
+                      "pattern": "^(?!\\/)(?!(?:[^\\0]*\\/)?\\.\\.(?:\\/|$))[^\\0]+$"
+                    }
+                  },
                   "force": {
                     "type": "boolean"
                   },

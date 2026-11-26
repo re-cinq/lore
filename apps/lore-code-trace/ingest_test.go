@@ -385,6 +385,85 @@ func TestDeltaFlowSendsTheTreeOnlyWithTheLastChunk(t *testing.T) {
 	}
 }
 
+func TestDeltaFlowSendsAnEmptyTrackedListOnlyWithTheLastChunk(t *testing.T) {
+	deps, posts := flowDeps([]*string{nil}, false, nil, nil, []error{nil})
+	deps.tracked = func() ([]string, error) { return []string{"README.md", "src/a.test.ts"}, nil }
+	deps.maxChunkBytes = 200
+
+	if err := runDeltaFlow(context.Background(), deps, report()); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if len(*posts) < 2 {
+		t.Fatalf("an oversize ingest must be chunked, got %d post(s)", len(*posts))
+	}
+	sent := []string{}
+	for _, p := range *posts {
+		body, _ := json.Marshal(p.delta)
+		sent = append(sent, fmt.Sprint(strings.Contains(string(body), `"tracked":[]`)))
+	}
+	want := make([]string, len(*posts))
+	for i := range want {
+		want[i] = fmt.Sprint(i == len(want)-1)
+	}
+	if !reflect.DeepEqual(sent, want) {
+		t.Fatalf("tracked:[] per chunk = %v, want it on the last chunk only", sent)
+	}
+}
+
+func TestDeltaFlowSendsNoTrackedListWithADiffedDelta(t *testing.T) {
+	base := "base1234"
+	deps, posts := flowDeps([]*string{&base}, true, []string{"src/b.test.ts"}, nil, []error{nil})
+
+	if err := runDeltaFlow(context.Background(), deps, report()); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if got := (*posts)[0].delta.Tracked; got != nil {
+		t.Fatalf("a diffed delta must not send a tracked list, got %v", *got)
+	}
+}
+
+func TestDeltaFlowPostsTheReportWithoutTrackedWhenItWouldPassTheBodyCap(t *testing.T) {
+	deps, posts := flowDeps([]*string{nil}, false, nil, nil, []error{nil})
+	deps.maxBodyBytes = 100
+
+	if err := runDeltaFlow(context.Background(), deps, report()); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	got := (*posts)[0].delta
+	if len(*posts) != 1 || got.Tracked != nil || !reflect.DeepEqual(got.Present, trackedTree) {
+		t.Fatalf("posts = %d, tracked = %v, present = %v, want one post with the tree and no tracked list", len(*posts), got.Tracked, got.Present)
+	}
+}
+
+func TestFullPostNamesTheReportedCommitsTreeThoughTheIndexDropsAFileAndPathsEndInSpaces(t *testing.T) {
+	var present []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			json.NewEncoder(w).Encode(map[string]any{"kind": testReportKind, "commit": nil})
+			return
+		}
+		var body ingestDelta
+		json.NewDecoder(r.Body).Decode(&body)
+		present = body.Present
+		json.NewEncoder(w).Encode(map[string]any{"state": "advanced"})
+	}))
+	defer srv.Close()
+	dir, _ := fullPostRepo(t, srv.URL)
+	writeFile(t, dir, " lead.txt", "x")
+	writeFile(t, dir, "trail.txt ", "x")
+	gitRun(t, dir, "add", "-A")
+	gitRun(t, dir, "commit", "-q", "-m", "edge spaces")
+	gitRun(t, dir, "rm", "-q", "--cached", ".lore/test-commands.yml")
+
+	if err := run(dir, true, true, "", io.Discard); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	want := []string{" lead.txt", ".lore/test-commands.yml", "trail.txt ", "a.go"}
+	if !reflect.DeepEqual(present, want) {
+		t.Fatalf("present = %q, want %q", present, want)
+	}
+}
+
 func TestPostIngestDeltaSerializesTheChunkEnvelopeOnlyWhenSet(t *testing.T) {
 	var bodies []map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

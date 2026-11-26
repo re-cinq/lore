@@ -16,7 +16,13 @@ import {
   type SpecTraceOutcome,
   type DgraphClientPort,
 } from "@re-cinq/lore-shared";
+import { getPool } from "@re-cinq/lore-server-core/platform/db.js";
 import { projectFor } from "../../../outbound/project-boot.js";
+import {
+  heldPaths,
+  pendingTestTombstonePaths,
+  type HeldKind,
+} from "../../../outbound/utopia/pushed-items.js";
 import { projectSpecMetered } from "./spec-projection-meter.js";
 import {
   mirrorDocFor,
@@ -79,6 +85,14 @@ export interface IngestDeltaDeps {
   /** The Utopia mirror of one code delta: one item per source file, its definitions and the links between them. */
   mirrorCode(repo: string, mirrored: MirroredCode): Promise<void>;
   unmirrorCode(repo: string, paths: string[]): Promise<void>;
+  /** The repo paths of one kind Utopia holds as Lore's ledger of pushes records them, which a full ingest with no graph store prunes against; a failed read throws. */
+  heldPaths(repo: string, kind: HeldKind): Promise<string[]>;
+  /** The deleted test files whose tombstones are still owed; a failed read throws. */
+  pendingTestTombstones(repo: string): Promise<string[]>;
+  /** The default branch's head commit as GitHub has it now, which a path is checked against right before a full ingest with no graph store tombstones it. */
+  defaultBranchHead(repo: string): Promise<string>;
+  /** The path's text at the commit: null only when GitHub says the repo has none there; a failed read throws. */
+  readAt(repo: string, path: string, commit: string): Promise<string | null>;
 }
 
 /** The client every projector needs; a delta that reached here without one is a wiring bug, not a request error. */
@@ -162,6 +176,22 @@ const UTOPIA_MIRROR: Pick<
   unmirrorCode: unmirrorCodeFor,
 };
 
+/** What Lore's ledger of pushes says Utopia holds, and the default branch's head each path is checked against before it is tombstoned. */
+const LEDGER_READS: Pick<
+  IngestDeltaDeps,
+  "heldPaths" | "pendingTestTombstones" | "defaultBranchHead" | "readAt"
+> = {
+  heldPaths: (repo, kind) => heldPaths(getPool(), repo, kind),
+  pendingTestTombstones: (repo) => pendingTestTombstonePaths(getPool(), repo),
+  defaultBranchHead: async (repo) => {
+    const { repo: files } = await projectFor(repo);
+
+    return files.headSha(await files.defaultBranch());
+  },
+  readAt: async (repo, path, commit) =>
+    (await projectFor(repo)).repo.readStrict(path, commit),
+};
+
 type GraphWrites = Pick<
   IngestDeltaDeps,
   keyof DocDeps | "ingestReport" | "pruneTests" | "listTests"
@@ -190,6 +220,11 @@ const NO_GRAPH: GraphWrites = {
   listTests: async () => [],
 };
 
+/** Whether the deployment has no graph store, so a full delta prunes against the ledger of what Utopia holds rather than against the graph. */
+export function graphless(deps: IngestDeltaDeps): boolean {
+  return deps.dgraph() === null;
+}
+
 /** The deps one delta runs with: as given when a graph store is configured, else with every graph write skipped, so the pointer, the report evidence and the Utopia mirror go on without it. */
 export function graphOrSkipped(deps: IngestDeltaDeps): IngestDeltaDeps {
   return deps.dgraph() ? deps : { ...deps, ...NO_GRAPH };
@@ -214,5 +249,6 @@ export const defaultDeps = (): IngestDeltaDeps => {
     markIngested: async (repo) =>
       (await projectFor(repo)).settings.markIngested(),
     ...UTOPIA_MIRROR,
+    ...LEDGER_READS,
   };
 };
