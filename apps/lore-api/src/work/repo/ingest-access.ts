@@ -1,4 +1,5 @@
 import type { Octokit } from "octokit";
+import type { Pool } from "pg";
 import {
   ensureLoreWebhook,
   type EnsureLoreWebhookResult,
@@ -28,11 +29,10 @@ export async function actingOctokit(
 export async function ensuredWebhook(
   fullName: string,
   env?: NodeJS.ProcessEnv,
+  pool?: Pool | null,
 ): Promise<EnsureLoreWebhookResult> {
   const octokit = await actingOctokit(fullName, env);
-  const webhook = octokit
-    ? await ensureLoreWebhook(fullName, octokit)
-    : await ensureLoreWebhook(fullName);
+  const webhook = await ensureLoreWebhook(fullName, octokit, pool);
 
   logWebhookOutcome(webhook, fullName);
 

@@ -191,7 +191,7 @@ export async function onboardRepo(
   if ("blocked" in written) {
     return written;
   }
-  const webhook = await ensuredWebhook(fullName, options.env);
+  const webhook = await ensuredWebhook(fullName, options.env, pool);
 
   await floorStart(floorOnboardingOf(fullName, written, options));
 

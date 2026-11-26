@@ -286,7 +286,7 @@ function webhookRoutes(getPool: PoolGetter): ServerRoute[] {
     githubAppWebhookRoute(getPool),
     slackEventsRoute(),
     incidentWebhookRoute(getPool),
-    ...repoWebhookRoutes(),
+    ...repoWebhookRoutes(getPool),
     ...tokensRoute(getPool),
     sharedTokenReadinessRoute(getPool),
   ];

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Pool } from "pg";
 import { errorMessage } from "@re-cinq/lore-shared";
 // Webhook routes: GET/POST for read/admin with graceful degradation.
 
@@ -45,8 +46,10 @@ const HOST_NOT_CONFIGURED = {
 };
 
 /** A repository's own hook on GitHub: its state and its repair. */
-export function repoWebhookRoutes(): ServerRoute[] {
-  return [webhookStatusRoute(), webhookEnsureRoute()];
+export function repoWebhookRoutes(
+  getPool: () => Pool | null = () => null,
+): ServerRoute[] {
+  return [webhookStatusRoute(), webhookEnsureRoute(getPool)];
 }
 
 export function webhookStatusRoute(): ServerRoute {
@@ -88,7 +91,9 @@ const ENSURE_DOC = {
   description: "The webhook's state after ensuring it",
 };
 
-export function webhookEnsureRoute(): ServerRoute {
+export function webhookEnsureRoute(
+  getPool: () => Pool | null = () => null,
+): ServerRoute {
   return {
     method: "POST",
     path: "/api/repos/{owner}/{repo}/webhook/ensure",
@@ -96,8 +101,8 @@ export function webhookEnsureRoute(): ServerRoute {
     handler: async (request, h) => {
       const repo = repoOf(request);
       const octokit = await actingOctokit(request);
-      // Shared with onboarding: ensureLoreWebhook reads LORE_WEBHOOK_URL/SECRET.
-      const result = await ensureLoreWebhook(repo, octokit);
+      // Shared with onboarding: ensureLoreWebhook reads LORE_WEBHOOK_URL and the repo's own sealed secret.
+      const result = await ensureLoreWebhook(repo, octokit, getPool());
 
       if (!result.ok) {
         return ensureSkipResponse(h, result);

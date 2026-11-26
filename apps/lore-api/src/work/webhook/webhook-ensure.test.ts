@@ -96,4 +96,85 @@ describe("ensureLoreWebhook", () => {
       detail: "Error",
     });
   });
+
+  it("stores a sealed secret of its own before ensuring the hook and reuses it on retry, with LORE_WEBHOOK_SECRET unset", async () => {
+    const key = "ab".repeat(32);
+
+    process.env.LORE_WEBHOOK_URL = URL;
+    delete process.env.LORE_WEBHOOK_SECRET;
+    process.env.LORE_USER_TOKEN_ENCRYPTION_KEY = key;
+    let stored: string | null = null;
+    const pool = {
+      query: async (sql: string, params: unknown[]) => {
+        if (/^\s*UPDATE/i.test(sql) && stored === null) {
+          stored = String(params[1]);
+        }
+
+        return { rows: [{ webhook_secret: stored }], rowCount: 1 };
+      },
+    } as unknown as Parameters<typeof ensureLoreWebhook>[2];
+    const sent: string[] = [];
+    const storedBeforeCall: Array<string | null> = [];
+
+    vi.mocked(ensureRepoWebhook).mockImplementation(async (_r, _u, secret) => {
+      storedBeforeCall.push(stored);
+      sent.push(secret);
+
+      return { hookId: 7, created: false };
+    });
+
+    await ensureLoreWebhook("o/r", undefined, pool);
+    await ensureLoreWebhook("o/r", undefined, pool);
+
+    const { openSecret } = await import("../../outbound/secret-cipher.js");
+    const plaintext = openSecret(
+      storedBeforeCall[0] ?? "",
+      key,
+      "webhook secret",
+    );
+
+    expect(storedBeforeCall).toEqual([stored, stored]);
+    expect(sent).toEqual([plaintext, plaintext]);
+  });
+
+  it("falls back to LORE_WEBHOOK_SECRET when the pool holds no row for the repository or LORE_USER_TOKEN_ENCRYPTION_KEY is unset", async () => {
+    process.env.LORE_WEBHOOK_URL = URL;
+    process.env.LORE_WEBHOOK_SECRET = "s3cr3t";
+    process.env.LORE_USER_TOKEN_ENCRYPTION_KEY = "ab".repeat(32);
+    vi.mocked(ensureRepoWebhook).mockResolvedValue({
+      hookId: 7,
+      created: false,
+    });
+    const unlistedPool = {
+      query: async () => ({ rows: [], rowCount: 0 }),
+    } as unknown as Parameters<typeof ensureLoreWebhook>[2];
+    const unlistedOutcome = await ensureLoreWebhook(
+      "o/r",
+      undefined,
+      unlistedPool,
+    );
+
+    delete process.env.LORE_USER_TOKEN_ENCRYPTION_KEY;
+    const query = vi.fn();
+    const unkeyedPool = {
+      query,
+    } as unknown as Parameters<typeof ensureLoreWebhook>[2];
+    const unkeyedOutcome = await ensureLoreWebhook(
+      "o/r",
+      undefined,
+      unkeyedPool,
+    );
+
+    const { REQUIRED_EVENTS } = await import("./webhook-status.js");
+
+    expect([unlistedOutcome, unkeyedOutcome]).toEqual([
+      { ok: true, hookId: 7, created: false },
+      { ok: true, hookId: 7, created: false },
+    ]);
+    expect(query).not.toHaveBeenCalled();
+    expect(vi.mocked(ensureRepoWebhook).mock.calls).toEqual([
+      ["o/r", URL, "s3cr3t", [...REQUIRED_EVENTS]],
+      ["o/r", URL, "s3cr3t", [...REQUIRED_EVENTS]],
+    ]);
+  });
 });

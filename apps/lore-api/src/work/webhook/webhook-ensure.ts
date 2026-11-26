@@ -1,4 +1,6 @@
 import type { Octokit } from "octokit";
+import type { Pool } from "pg";
+import { ensureRepoSecret } from "./repo-webhook-secret.js";
 import { errorMessage } from "@re-cinq/lore-shared";
 
 /** Ensures the repo's GitHub webhook points at the public `/api/events` URL (ADR-044) with the HMAC secret (best-effort, never throws). */
@@ -19,24 +21,41 @@ export type EnsureLoreWebhookResult =
 export async function ensureLoreWebhook(
   repo: string,
   octokit?: Octokit,
+  pool?: Pool | null,
 ): Promise<EnsureLoreWebhookResult> {
-  const hook = {
-    url: process.env.LORE_WEBHOOK_URL || "",
-    secret: process.env.LORE_WEBHOOK_SECRET || "",
-  };
-  const unset = unsetReason(hook.url, hook.secret);
+  try {
+    return await ensureWithSecret(repo, octokit, pool);
+  } catch (err) {
+    return classifyEnsureFailure(err);
+  }
+}
+
+async function ensureWithSecret(
+  repo: string,
+  octokit?: Octokit,
+  pool?: Pool | null,
+): Promise<EnsureLoreWebhookResult> {
+  const url = process.env.LORE_WEBHOOK_URL || "";
+  const secret = await signingSecretFor(repo, pool);
+  const unset = unsetReason(url, secret);
 
   if (unset) {
     return { ok: false, reason: unset };
   }
 
-  try {
-    const { hookId, created } = await ensureHook(repo, hook, octokit);
+  const { hookId, created } = await ensureHook(repo, { url, secret }, octokit);
 
-    return { ok: true, hookId, created };
-  } catch (err) {
-    return classifyEnsureFailure(err);
-  }
+  return { ok: true, hookId, created };
+}
+
+async function signingSecretFor(
+  repo: string,
+  pool?: Pool | null,
+): Promise<string> {
+  const key = process.env.LORE_USER_TOKEN_ENCRYPTION_KEY;
+  const own = pool && key ? await ensureRepoSecret(pool, repo, key) : null;
+
+  return own ?? (process.env.LORE_WEBHOOK_SECRET || "");
 }
 
 function unsetReason(url: string, secret: string): WebhookSkipReason | null {

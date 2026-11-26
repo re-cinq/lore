@@ -139,7 +139,11 @@ describe("POST /api/repos/:o/:r/webhook/ensure", () => {
     vi.mocked(listRepoWebhooks).mockResolvedValue([goodHook] as any);
     const res = await inject("POST", "/api/repos/o/r/webhook/ensure");
 
-    expect(ensureLoreWebhook).toHaveBeenCalledWith("o/r", undefined);
+    expect(ensureLoreWebhook).toHaveBeenCalledWith(
+      "o/r",
+      undefined,
+      expect.anything(),
+    );
     expect(res.result).toMatchObject({ state: "configured" });
   });
 

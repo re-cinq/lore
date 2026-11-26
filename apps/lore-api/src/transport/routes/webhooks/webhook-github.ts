@@ -16,6 +16,7 @@ import { recordWebhookEvent } from "@re-cinq/lore-shared/otel/metrics.js";
 import { GITHUB_WEBHOOK_PATH } from "../../http/rate-limit.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { revokePersonAccess } from "../../../work/auth/person-access.js";
+import { markMovedOnOwnPing } from "../../../work/webhook/repo-webhook-secret.js";
 import { openSecret } from "../../../outbound/secret-cipher.js";
 import { eventReporterFor } from "../event-reporter.js";
 
@@ -60,6 +61,7 @@ function captureDelivery(getPool: () => Pool | null): Lifecycle.Method {
       await signingSecrets(getPool(), raw, request.headers),
     );
 
+    await markPingMoved(getPool(), request.headers, raw);
     await revokeIfAnnounced(getPool(), request.headers, raw);
     const reporter = eventReporterFor(getPool());
 
@@ -70,6 +72,24 @@ function captureDelivery(getPool: () => Pool | null): Lifecycle.Method {
 
     return h.response(capturedBody(events)).code(202);
   };
+}
+
+/** A ping signed with the repository's own secret proves GitHub holds it: only then is the repository's webhook marked moved (FR-373). */
+async function markPingMoved(
+  pool: Pool | null,
+  headers: Record<string, unknown>,
+  raw: string,
+): Promise<void> {
+  const named =
+    headers["x-github-event"] === "ping" ? namedRepository(raw) : undefined;
+  const { own } =
+    pool && named ? await ownSecretOf(pool, named) : { own: undefined };
+
+  await markMovedOnOwnPing(pool, own, named?.id, {
+    event: headers["x-github-event"],
+    signature: githubSignature(headers),
+    raw,
+  });
 }
 
 function capturedBody(events: { eventName: string }[]) {

@@ -73,7 +73,7 @@ describe("onboardRepo", () => {
     const { pool } = poolWith({ repoId: "repo-1" });
     const result = await onboardRepo(pool, "o/r", ON_FLOOR);
 
-    expect(ensureLoreWebhook).toHaveBeenCalledWith("o/r");
+    expect(ensureLoreWebhook).toHaveBeenCalledWith("o/r", undefined, pool);
     expect(result).toMatchObject({
       repo_id: "repo-1",
       task_id: "task-1",
