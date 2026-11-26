@@ -47,6 +47,7 @@ const NO_POOL =
 export async function planVerbsFor(
   plan: PlanSubject,
   seams: PlanVerbSeams = {},
+  startedBy?: number,
 ): Promise<PlanVerbs> {
   const { livePlan } = seams;
   const floor: PlanFloor | null = seams.floorDeps?.floor ?? floorIfConfigured();
@@ -57,7 +58,10 @@ export async function planVerbsFor(
     seams.floorDeps ??
     (await deploymentFloorDeps(plan.repo, floor, poolOf(seams)));
 
-  return floorPlanVerbs(deps, liveSnapshots(livePlan));
+  return floorPlanVerbs(
+    startedBy === undefined ? deps : { ...deps, startedBy },
+    liveSnapshots(livePlan),
+  );
 }
 
 /** The plan as a spec pass is handed it, its blocks cited under the deployment's web UI. */

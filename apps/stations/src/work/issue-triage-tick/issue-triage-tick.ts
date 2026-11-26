@@ -115,6 +115,7 @@ export function triageStart(
   repo: string,
   issue: IssueTriageIssue,
   branch: string,
+  starter: ReturnType<typeof scheduleStart> = scheduleStart(),
 ) {
   return {
     repo: floorRepoOf(repo),
@@ -123,7 +124,7 @@ export function triageStart(
       issue_url: valueItem(issue.url),
       issue_number: valueItem(issue.number),
       repo: valueItem(repo),
-      ...scheduleStart(),
+      ...starter,
     },
   };
 }

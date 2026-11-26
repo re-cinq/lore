@@ -61,7 +61,10 @@ import {
 } from "../work/utopia-backfill-tick/commits-answer.js";
 import { NO_LORE_API } from "../work/utopia-backfill-tick/run.js";
 import { NO_LORE_API as NO_PACK_LORE_API } from "../work/pack-sync-tick/run.js";
-import { floorRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
+import {
+  eventStart,
+  floorRepoOf,
+} from "@re-cinq/lore-shared/floor/floor-items.js";
 import { triageStart } from "../work/issue-triage-tick/issue-triage-tick.js";
 import type { PullFileChange } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import {
@@ -249,12 +252,17 @@ const repoEventDeps: RepoEventDeps = {
     ),
   triageEnabled: async (repo) =>
     issueTriageEnabled(await settings().rawSettings(repo)),
-  startIssueTriage: async (repo, issueNumber, issueUrl) => {
+  startIssueTriage: async (repo, issueNumber, issueUrl, senderGithubId) => {
     const branch = await (await projectFor(repo)).repo.defaultBranch();
     const started = await startLine(
       floorClient().lines,
       "issue-triage",
-      triageStart(repo, { number: issueNumber, url: issueUrl }, branch),
+      triageStart(
+        repo,
+        { number: issueNumber, url: issueUrl },
+        branch,
+        eventStart(senderGithubId),
+      ),
     );
 
     return started.run.id;

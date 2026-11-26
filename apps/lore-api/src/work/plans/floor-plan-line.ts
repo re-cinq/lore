@@ -11,6 +11,7 @@ import {
   fileItem,
   floorRepoOf,
   gitItem,
+  personStart,
   scheduleStart,
   valueItem,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
@@ -64,6 +65,8 @@ export interface FloorPlanDeps {
   recordRefineAsk(ask: RefineAsk): Promise<void>;
   /** The user story a person saved on the plan, which every run this line starts carries. */
   savedStory: PlanStories["saved"];
+  /** The GitHub numeric id of the signed-in person whose request starts a run; absent where no person is behind the start. */
+  startedBy?: number;
 }
 
 export interface FloorPlanMarkdown {
@@ -296,7 +299,7 @@ export async function startPlanRun(
   );
   const started = await startLine(deps.floor.lines, PLANNING_DEFINITION, {
     repo: floorRepoOf(plan.repo),
-    startItems: await startItemsOf(deps, start, storyIssue),
+    startItems: await startItemsOf(deps, start, storyIssue, previous),
     ...(entry ? { entry } : {}),
   });
 
@@ -308,22 +311,40 @@ async function startItemsOf(
   deps: FloorPlanDeps,
   { plan, planMd, planBlocks, brief }: PlanRunStart,
   storyIssue: number | null,
+  previous: FloorPlanLine | null,
 ): Promise<Record<string, ReturnType<typeof valueItem>>> {
+  return {
+    ...(await planGitItems(deps, plan)),
+    plan_id: valueItem(plan.id),
+    plan_title: valueItem(plan.title),
+    ...starterOf(previous, deps.startedBy),
+    plan_md: fileItem(planMd),
+    description: valueItem(briefFor(plan.repo, brief)),
+    ...optionalPlanItems(planBlocks, storyIssue),
+  };
+}
+
+async function planGitItems(deps: FloorPlanDeps, plan: PlanRef) {
   const [branch, base] = await Promise.all([
     deps.specBranch(plan),
     deps.baseBranch(plan),
   ]);
 
-  return {
-    repo: gitItem(plan.repo, branch),
-    base: gitItem(plan.repo, base),
-    plan_id: valueItem(plan.id),
-    plan_title: valueItem(plan.title),
-    ...scheduleStart(),
-    plan_md: fileItem(planMd),
-    description: valueItem(briefFor(plan.repo, brief)),
-    ...optionalPlanItems(planBlocks, storyIssue),
-  };
+  return { repo: gitItem(plan.repo, branch), base: gitItem(plan.repo, base) };
+}
+
+// A start with no person behind it keeps the starter the line's last run recorded, so an approval does not turn a person's plan into a schedule's.
+function starterOf(
+  previous: FloorPlanLine | null,
+  startedBy?: number,
+): Record<"started_by", ReturnType<typeof valueItem>> {
+  if (startedBy !== undefined) {
+    return personStart(startedBy);
+  }
+
+  return previous?.starter
+    ? { started_by: valueItem(previous.starter) }
+    : scheduleStart();
 }
 
 function optionalPlanItems(

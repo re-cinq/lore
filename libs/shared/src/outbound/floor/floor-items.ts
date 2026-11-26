@@ -94,6 +94,18 @@ export function scheduleStart(): Record<"started_by", Item> {
   return { started_by: valueItem("schedule") };
 }
 
+/** The `started_by` of a run a signed-in person began: their GitHub numeric id (FR-080). */
+export function personStart(githubId: number): Record<"started_by", Item> {
+  return { started_by: valueItem(`person:${githubId}`) };
+}
+
+/** The `started_by` of a run a GitHub event began: the sender's numeric id, or `event:` when the event names none (FR-210, FR-213). */
+export function eventStart(
+  senderGithubId: number | undefined,
+): Record<"started_by", Item> {
+  return { started_by: valueItem(`event:${senderGithubId ?? ""}`) };
+}
+
 export function fileItem(blobHash: string): Item {
   return { kind: "file", ref: blobHash, by: STARTED_BY };
 }

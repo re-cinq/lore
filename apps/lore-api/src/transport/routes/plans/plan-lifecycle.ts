@@ -18,7 +18,7 @@ import {
 import { NOT_APPROVED } from "../../../work/plans/planning-line.js";
 import { pgPlanStore } from "../../../outbound/plans/plan-store-pg.js";
 import { planVerbsFor, type PlanVerbSeams } from "./plan-verbs-for.js";
-import { bearerScope } from "../../http/bearer-scope.js";
+import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
@@ -285,7 +285,14 @@ async function planWithVerbs(
 ) {
   const plan = await repoPlan(() => pool, request);
 
-  return { plan, verbs: await planVerbsFor(plan, ports) };
+  return {
+    plan,
+    verbs: await planVerbsFor(
+      plan,
+      ports,
+      principalOf(request).user?.githubId ?? undefined,
+    ),
+  };
 }
 
 // The plan the path names, only when it belongs to the path's repo.

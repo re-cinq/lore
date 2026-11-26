@@ -4,7 +4,7 @@ import { z } from "zod";
 import { floorRunReader } from "../../../work/floor/floor-backed-runs.js";
 import type { UpgradeRunFloor } from "../../../work/floor/upgrade-run.js";
 import { upgradeFor, upgradeRun } from "../../../work/floor/upgrade-run.js";
-import { bearerScope } from "../../http/bearer-scope.js";
+import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { RUN_RECORD } from "../../http/run-repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
@@ -78,7 +78,11 @@ async function serveUpgrade(
   request: Request,
   h: ResponseToolkit,
 ) {
-  const started = await upgradeRun(floor, request.params.id);
+  const started = await upgradeRun(
+    floor,
+    request.params.id,
+    principalOf(request).user?.githubId,
+  );
 
   return h.response({ run_id: started.runId }).code(201);
 }

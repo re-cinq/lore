@@ -17,6 +17,7 @@ export interface RepoEventDeps {
     repo: string,
     issueNumber: number,
     issueUrl: string,
+    senderGithubId?: number,
   ): Promise<string>;
   /** The `lore.repos` row follows the new name, so runs stop minting installation tokens for a name GitHub no longer serves (#2040), and so do the repository's agent overrides, floor variants keyed by its name (#4037). */
   renameRepo(from: string, to: string): Promise<string>;
@@ -78,14 +79,16 @@ type LabeledIssueParams = {
   repo: string;
   label: string;
   issue: { number: number; html_url?: string; labels: readonly string[] };
+  sender_github_id?: number;
 };
 
 function issueLabeled(deps: RepoEventDeps): EventHandler {
   return async (params) => {
-    const { repo, label, issue } = params as unknown as LabeledIssueParams;
+    const { repo, label, issue, sender_github_id } =
+      params as unknown as LabeledIssueParams;
 
     if ((TRIAGE_TRIGGER_LABELS as readonly string[]).includes(label)) {
-      await startTriageIfEnabled(deps, repo, issue);
+      await startTriageIfEnabled(deps, repo, issue, sender_github_id);
 
       return;
     }
@@ -108,6 +111,7 @@ async function startTriageIfEnabled(
   deps: RepoEventDeps,
   repo: string,
   issue: LabeledIssueParams["issue"],
+  senderGithubId: number | undefined,
 ): Promise<void> {
   if (!(await deps.triageEnabled(repo))) {
     console.log(
@@ -116,7 +120,12 @@ async function startTriageIfEnabled(
 
     return;
   }
-  await deps.startIssueTriage(repo, issue.number, issue.html_url ?? "");
+  await deps.startIssueTriage(
+    repo,
+    issue.number,
+    issue.html_url ?? "",
+    senderGithubId,
+  );
 }
 
 function issueComment(deps: RepoEventDeps): EventHandler {

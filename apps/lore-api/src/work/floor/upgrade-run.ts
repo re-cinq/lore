@@ -1,5 +1,8 @@
 import type { FloorClient, RunView } from "@re-cinq/floor-client";
-import { scheduleStart } from "@re-cinq/lore-shared/floor/floor-items.js";
+import {
+  personStart,
+  scheduleStart,
+} from "@re-cinq/lore-shared/floor/floor-items.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 
@@ -24,6 +27,7 @@ export async function upgradeFor(
 export async function upgradeRun(
   floor: UpgradeRunFloor,
   runId: string,
+  githubId?: number,
 ): Promise<{ runId: string }> {
   const run = await sourceRun(floor, runId);
   const upgrade = await latestUpgrade(floor, run);
@@ -39,7 +43,7 @@ export async function upgradeRun(
     "this run already uses the latest assembly line",
   );
 
-  return restart(floor, run, upgrade.latestHash);
+  return restart(floor, run, upgrade.latestHash, githubId);
 }
 
 /** The floor answers a start on a subject that already has an open run by joining that run, so the old run is cancelled first — otherwise the upgrade would hand back the old run on the old version. A join it still answers with is an upgrade someone already made: that run is the answer when it is on the version asked for, and a refusal when it is not. */
@@ -47,15 +51,15 @@ async function restart(
   floor: UpgradeRunFloor,
   run: RunView,
   lineHash: string,
+  githubId: number | undefined,
 ): Promise<{ runId: string }> {
   if (run.finishedAt === null) {
     await floor.runs.cancel(run.id, UPGRADED);
   }
-  const started = await floor.lines.start(run.lineId, {
-    repo: run.repo ?? undefined,
-    startItems: { ...scheduleStart(), ...run.startItems },
-    lineHash,
-  });
+  const started = await floor.lines.start(
+    run.lineId,
+    upgradeStart(run, lineHash, githubId),
+  );
 
   enforceTrue(
     !started.joined || started.run.lineHash === lineHash,
@@ -64,6 +68,22 @@ async function restart(
   );
 
   return { runId: started.run.id };
+}
+
+function upgradeStart(
+  run: RunView,
+  lineHash: string,
+  githubId: number | undefined,
+) {
+  return {
+    repo: run.repo ?? undefined,
+    startItems: {
+      ...scheduleStart(),
+      ...run.startItems,
+      ...(githubId === undefined ? {} : personStart(githubId)),
+    },
+    lineHash,
+  };
 }
 
 async function sourceRun(

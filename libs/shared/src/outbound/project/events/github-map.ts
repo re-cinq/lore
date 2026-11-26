@@ -169,21 +169,20 @@ function mapIssueLabeled(
   repo: string,
   key: string,
 ): MappedEvent[] {
-  if (payload.action !== "labeled") {
-    return [];
-  }
-  const issue = payload.issue;
   const label: string | undefined = payload.label?.name;
 
-  if (!issue || !label) {
-    return [];
-  }
-
-  return oneEvent(
-    "github.issues.labeled",
-    { repo, label, issue: issueSummary(issue) },
-    key,
-  );
+  return payload.action === "labeled" && payload.issue && label
+    ? oneEvent(
+        "github.issues.labeled",
+        {
+          repo,
+          label,
+          issue: issueSummary(payload.issue),
+          ...senderParams(payload),
+        },
+        key,
+      )
+    : [];
 }
 
 function mapRepositoryRenamed(

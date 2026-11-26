@@ -177,7 +177,7 @@ function draftingRoute(
     options: DRAFTING_OPTIONS,
     handler: withPool(getPool, async (pool, request, h) => {
       const plan = await repoPlan(() => pool, request);
-      const verbs = await planVerbsFor(plan, seams);
+      const verbs = await planVerbsFor(plan, seams, callerGithubId(request));
       const body = request.payload as z.infer<typeof DraftingBody>;
 
       return h.response({ task_id: await verbs.draft(plan, body) }).code(202);
@@ -215,7 +215,7 @@ function refineRoute(
     options: REFINE_OPTIONS,
     handler: withPool(getPool, async (pool, request, h) => {
       const plan = await repoPlan(() => pool, request);
-      const verbs = await planVerbsFor(plan, seams);
+      const verbs = await planVerbsFor(plan, seams, callerGithubId(request));
       const refine = request.payload as z.infer<typeof RefineBody>;
 
       await verbs.refine(plan, refine);
@@ -254,4 +254,9 @@ async function repoPlan(db: () => Pool, request: Request) {
   enforceTrue(meta?.repo === repoOf(request), apiError(404), "plan not found");
 
   return meta;
+}
+
+// The GitHub numeric id of the signed-in person behind the request; a bearer token has none.
+function callerGithubId(request: Request): number | undefined {
+  return principalOf(request).user?.githubId ?? undefined;
 }
