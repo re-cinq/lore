@@ -93,6 +93,8 @@ const TAG_RULES: Array<[RegExp, string]> = [
   [/^\/api\/(repos|repo-status|pr-status|onboard|settings)\b/, "Repositories"],
   // The org's memories and episodes, mirrored into its Utopia base.
   [/^\/api\/utopia\/memory$/, "Memory"],
+  // Who can read the knowledge bases Lore set up for its repositories.
+  [/^\/api\/utopia\/bases\b/, "Repositories"],
   [/^\/api\/inbox\b/, "Inbox"],
 ];
 

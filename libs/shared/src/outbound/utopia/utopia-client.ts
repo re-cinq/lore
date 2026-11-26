@@ -7,6 +7,7 @@ import {
 } from "./utopia-source-requests.js";
 import { enforceTrue } from "../../lib/enforce.js";
 import { enforceBearer } from "./utopia-bearer.js";
+import { baseCallsOf } from "./utopia-base-requests.js";
 import { wireBody, type PushItem } from "../../domain/utopia/statements.js";
 import type { IngestDocument } from "../../domain/utopia/memory/memory-documents.js";
 
@@ -49,6 +50,13 @@ export interface KnowledgeBase {
   is_default?: boolean;
 }
 
+/** One person on a base's own member list, as Utopia lists it under `/kbs/{id}/members`. */
+export interface KnowledgeBaseMember {
+  user_id: string;
+  email: string;
+  role: string;
+}
+
 export interface UtopiaSession {
   listKnowledgeBases(workspaceId: string): Promise<KnowledgeBase[]>;
   /** Restricted unless told otherwise: its creator is its admin and no one else of the workspace sees it. */
@@ -57,6 +65,12 @@ export interface UtopiaSession {
     name: string,
     visibility?: KnowledgeBaseVisibility,
   ): Promise<KnowledgeBase>;
+  /** Utopia takes this from a session JWT of an admin of the base only, not from a personal access token; the default base answers 422 `default_kb_open`. */
+  restrictKnowledgeBase(kbId: string): Promise<KnowledgeBase>;
+  /** Opens a base again to every member of its workspace, under the same session; how a restriction that hid the base from Lore is undone. */
+  openKnowledgeBase(kbId: string): Promise<KnowledgeBase>;
+  /** Answered to an admin of the base under a session JWT only. */
+  listKnowledgeBaseMembers(kbId: string): Promise<KnowledgeBaseMember[]>;
   importOntology(
     kbId: string,
     turtle: string,
@@ -292,6 +306,7 @@ function sessionOf(request: Requester, bearer: string): UtopiaSession {
     listKnowledgeBases: (workspaceId) => listKnowledgeBases(call, workspaceId),
     createKnowledgeBase: (workspaceId, name, visibility = "restricted") =>
       createKnowledgeBase(call, workspaceId, { name, visibility }),
+    ...baseCallsOf(call),
     importOntology: (kbId, turtle, filename) =>
       importOntology(call, kbId, { turtle, filename }),
     bindKindWord: (kbId, word, classKey) =>

@@ -57,6 +57,18 @@ const ROUTES: Record<string, (body: string) => [number, unknown]> = {
     200,
     { ok: true },
   ],
+  "PATCH /api/v1/kbs/kb-1": () => [
+    200,
+    { id: "kb-1", name: "re-cinq/lore", visibility: "restricted" },
+  ],
+  "GET /api/v1/kbs/kb-1/members": () => [
+    200,
+    {
+      members: [
+        { user_id: "u-lore", email: "lore@example.test", role: "admin" },
+      ],
+    },
+  ],
   "PATCH /api/v1/kbs/kb-1/sources/src-9": () => [200, { id: "src-9" }],
   "POST /api/v1/kbs/kb-1/sources/src-9/re-extract": () => [200, { ok: true }],
   "DELETE /api/v1/kbs/kb-1/sources/src-9": () => [200, { ok: true }],
@@ -319,6 +331,50 @@ describe("withCredential", () => {
       .createKnowledgeBase("ws-1", "Workspace default", "open");
 
     expect(JSON.parse(seen[0].body)).toMatchObject({ visibility: "open" });
+  });
+
+  it("restricts kb-1 with a PATCH carrying the visibility alone under the session token", async () => {
+    const kb = await client()
+      .withCredential("jwt-1")
+      .restrictKnowledgeBase("kb-1");
+
+    expect({ kb, call: seen[0] }).toMatchObject({
+      kb: { id: "kb-1", visibility: "restricted" },
+      call: {
+        method: "PATCH",
+        url: "/api/v1/kbs/kb-1",
+        authorization: "Bearer jwt-1",
+        body: JSON.stringify({ visibility: "restricted" }),
+      },
+    });
+  });
+
+  it("opens kb-1 again with a PATCH carrying the visibility open alone under the session token", async () => {
+    await client().withCredential("jwt-1").openKnowledgeBase("kb-1");
+
+    expect(seen[0]).toMatchObject({
+      method: "PATCH",
+      url: "/api/v1/kbs/kb-1",
+      authorization: "Bearer jwt-1",
+      body: JSON.stringify({ visibility: "open" }),
+    });
+  });
+
+  it("lists the members of kb-1 with a GET under the session token", async () => {
+    const members = await client()
+      .withCredential("jwt-1")
+      .listKnowledgeBaseMembers("kb-1");
+
+    expect({ members, call: seen[0] }).toMatchObject({
+      members: [
+        { user_id: "u-lore", email: "lore@example.test", role: "admin" },
+      ],
+      call: {
+        method: "GET",
+        url: "/api/v1/kbs/kb-1/members",
+        authorization: "Bearer jwt-1",
+      },
+    });
   });
 
   it("refuses a token with a newline before any request, with a message that holds no part of it", async () => {

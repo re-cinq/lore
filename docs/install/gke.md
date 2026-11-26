@@ -206,9 +206,37 @@ Then set `lore-platform.lore-api.utopia.tokenSecret: utopia-token` and `lore-pla
 
 Lore's token reads, and creates sources in, only the bases whose member list holds the Lore person (a source's own push key keeps working either way). That is true of every base Lore created with this token. If a person sets a repository up by hand, or you issue the token to another person later, add the Lore person to each existing base under the base's Members in Utopia, or Lore finds nothing in it.
 
-When lore-api starts it logs a line starting `[utopia]` for each of its bases that every member of the workspace can read (`is open`, or `is its workspace's default base`) and for each base its token cannot see (`is not listed`). Bases created by a Lore release before 2026-11-23 are open. Moving them to restricted bases is a separate step that this release does not cover yet.
+When lore-api starts it logs a line starting `[utopia]` for each of its bases that every member of the workspace can read (`is open`, or `is its workspace's default base`) and for each base its token cannot see (`is not listed`). Bases created by a Lore release before 2026-11-23 are open. Restrict them as described under [Restrict existing bases](#restrict-existing-bases).
 
 Setup refuses with 409 instead of guessing: `utopia_base_open` when the base it would use is open (restrict it in Utopia first; a workspace's default base cannot be restricted), and `utopia_base_not_listed` when the base Lore already records for the repository is not visible to the account whose token you sent (run setup as a member of that base, or add the account to its members in Utopia).
+
+### Restrict existing bases
+
+Lore restricts the bases it already holds in place: each keeps its id, its sources and its documents, and nothing is pushed again. A restricted base is read only by the people on its own member list and by Utopia's system admins, so prepare the member lists first:
+
+1. In Utopia, open each base the `[utopia]` lines name and, under Members, add everyone who must keep reading it. Check that the Lore person is on each list too. Lore leaves a base without it open and answers `lore_not_member`, because restricting it would hide the base from Lore's own reads.
+2. Sign in to Utopia as a person who is admin of the bases, usually the Lore person, and copy the value of the `utopia_token` cookie from your browser's developer tools. That is the session token: Utopia changes a base's visibility for a session only, not for a personal access token. It stays valid after you close the page, so do not save it anywhere.
+3. Run the commands below with `LORE_API_URL` set to Lore's address and `LORE_ADMIN_TOKEN` to a Lore service token with the admin scope that no person minted, such as the deployment's ingest token. A person's session, and any token a person minted under `/api/tokens`, is refused with 403, because the route reads and changes the bases of every repository. Put the Lore person's Utopia email in place of `<lore email>`. `read -rs` asks for the session token without showing it or writing it to the shell history, and `printf` hands it to `curl` on its standard input, so it never appears in a command line. Lore uses it for this call alone and neither stores nor logs it.
+
+```bash
+read -rs UTOPIA_SESSION
+printf '{"session_token": "%s", "lore_email": "%s"}' "${UTOPIA_SESSION}" "<lore email>" |
+  curl -sS -X POST "${LORE_API_URL}/api/utopia/bases/restrict" \
+    -H "Authorization: Bearer ${LORE_ADMIN_TOKEN}" -H "Content-Type: application/json" \
+    --data-binary @-
+unset UTOPIA_SESSION
+```
+
+The answer lists each base under `bases` with its outcome:
+
+- `restricted`: done. With `unchanged: true`, the base was already restricted and was left as it was.
+- `stays_open`: the base is its workspace's default base, which Utopia keeps open. Moving a repository or the org memory off it is a separate step that this release does not cover yet.
+- `lore_not_member`: the Lore person is not on the base's members, and the base is still open. With `reverted: true`, the base was restricted, Lore's own token could no longer read it, and Lore opened it again at once: the email you sent is probably not the Lore person's. Add the Lore person to the base's members, check the email, then run the commands again.
+- `refused`: Utopia refused with a 4xx status; `message` holds its status and error code. `403` means the person whose session you sent is not admin of that base. If `message` says the base is not listed for Lore's token, the base is in another workspace or Lore's token cannot read it, and it was not changed. With `reverted: true`, Lore could not check that its token still reads the base and opened it again.
+- `lore_lost_access`: the base is restricted, Lore's own token cannot read it, and opening it again failed. lore-api also logs a `[utopia]` line for it. Act at once: in Utopia, add the Lore person to the base's members, or open the base again under its settings. Until then Lore cannot read or set up anything in that base.
+- `timeout` or `no_answer`: Utopia's answer to the change did not arrive in time or could not be read, or Utopia answered 408, 429 or a 5xx. Lore then checked that its own token still reads the base. With `pending: true`, Utopia still lists the base open but may apply the change later: wait a minute and run the commands again. The second run either finds the base restricted and leaves it, or restricts it again.
+
+Only one run happens at a time, across all lore-api replicas. If you start the commands while another run is going, the answer is 409 with the code `restrict_running` and nothing is changed; run them again once the other run has answered. Running the commands again is safe: a base that is already restricted is answered `restricted` with `unchanged: true` and is not changed, and Lore opens a base again only right after it restricted that base itself. After `bases`, `visibility` lists each base as Lore's own token sees it: every base should read `restricted`, apart from a workspace's default base. If `visibility_error` is set, Lore's token could not list the bases at the end, for example because it expired. `bases` still says what was done to each base. If the token failed from the start, no base was changed and each is answered `refused`. To check, restart lore-api, which then logs no `[utopia] … is open` line, and sign in to Utopia with an ordinary account: `https://<utopia host>/api/v1/kbs/<kb_id>` must answer 404 for every restricted base.
 
 ## Upgrade
 

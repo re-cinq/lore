@@ -146,4 +146,14 @@ describe("warnAboutUnrestrictedBases", () => {
       calls: seen,
     }).toEqual({ leaked: false, lines: 2, calls: [] });
   });
+
+  it("points the line for an open base at POST /api/utopia/bases/restrict", async () => {
+    const lines = await warningsFor(poolHolding(STORED.slice(0, 1)));
+
+    expect(lines).toEqual([
+      expect.stringMatching(
+        /is open: .* Restrict it with POST \/api\/utopia\/bases\/restrict\.$/,
+      ),
+    ]);
+  });
 });

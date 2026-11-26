@@ -14364,6 +14364,76 @@
         ]
       }
     },
+    "/api/utopia/bases/restrict": {
+      "post": {
+        "operationId": "post_api_utopia_bases_restrict",
+        "summary": "POST /api/utopia/bases/restrict",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "What Utopia answered for each of Lore's knowledge bases, and who can read each one now, as Lore's token sees it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UtopiaRestrictBasesResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "session_token": {
+                    "type": "string",
+                    "pattern": "^[\\x21-\\x7e]+$"
+                  },
+                  "lore_email": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 320
+                  }
+                },
+                "required": ["session_token", "lore_email"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/utopia/memory": {
       "post": {
         "operationId": "post_api_utopia_memory",
@@ -29360,6 +29430,76 @@
           }
         },
         "required": ["cursors_cleared"],
+        "additionalProperties": false
+      },
+      "UtopiaRestrictBasesResult": {
+        "type": "object",
+        "properties": {
+          "bases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "kb_id": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "restricted",
+                    "stays_open",
+                    "refused",
+                    "lore_not_member",
+                    "timeout",
+                    "no_answer",
+                    "lore_lost_access"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "reverted": {
+                  "type": "boolean"
+                },
+                "unchanged": {
+                  "type": "boolean"
+                },
+                "pending": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["name", "kb_id", "outcome"],
+              "additionalProperties": false
+            }
+          },
+          "visibility": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "kb_id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": ["restricted", "open", "default", "unreachable"]
+                }
+              },
+              "required": ["name", "kb_id", "state"],
+              "additionalProperties": false
+            }
+          },
+          "visibility_error": {
+            "type": "string"
+          }
+        },
+        "required": ["bases", "visibility"],
         "additionalProperties": false
       },
       "UtopiaSetupResult": {

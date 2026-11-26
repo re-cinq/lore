@@ -99,6 +99,7 @@ const ORG_WIDE_ROUTES = new Set<string>([
   "POST /api/spec-links/parse",
   "POST /api/floor/git-credential",
   "POST /api/utopia/memory",
+  "POST /api/utopia/bases/restrict",
   "GET /api/job-runs/{id}",
   "GET /api/job-run-logs",
   "POST /api/ingest/reembed",
