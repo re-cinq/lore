@@ -10,6 +10,8 @@ export interface ReconcileReposDeps {
   repos: () => Promise<string[]>;
   reconcile: (repo: string) => Promise<RepoAnswer>;
   log: (line: string) => void;
+  /** Settles the repository's workflow pull request: true once it has merged (FR-249). Absent: no workflow step. */
+  workflow?: (repo: string) => Promise<boolean>;
 }
 
 export const MOVES_OFF =
@@ -41,10 +43,32 @@ export async function reconcileRepos(
     if (answer.status === 503) {
       return MOVES_OFF;
     }
-    tally[judge(repo, answer, deps.log)].push(repo);
+    tally[await judgeWithWorkflow(repo, answer, deps)].push(repo);
   }
 
   return `repository moves: ${counted(tally, "moved")}, ${counted(tally, "pending")}, ${counted(tally, "failed")}`;
+}
+
+async function judgeWithWorkflow(
+  repo: string,
+  answer: RepoAnswer,
+  deps: ReconcileReposDeps,
+): Promise<RepoOutcome> {
+  const outcome = judge(repo, answer, deps.log);
+
+  if (!deps.workflow || outcome === "failed") {
+    return outcome;
+  }
+
+  try {
+    const merged = await deps.workflow(repo);
+
+    return outcome === "moved" && merged ? "moved" : "pending";
+  } catch (error) {
+    deps.log(`${repo}: workflow pull request failed: ${String(error)}`);
+
+    return "failed";
+  }
 }
 
 function judge(

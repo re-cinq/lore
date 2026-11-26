@@ -156,15 +156,21 @@ function stubOnboardedRepos(repos: string[]): void {
   const rows = repos.map((fullName) => ({
     full_name: fullName,
     last_ingested_at: FIXED_TIMESTAMP,
+    workflow_moved: true,
   }));
 
   vi.spyOn(pg.Pool.prototype, "query").mockImplementation((async (
     sql: unknown,
+    params?: unknown[],
   ) => {
     const text = String(sql);
 
     if (text.includes("FROM lore.repos")) {
-      return { rows, rowCount: rows.length };
+      const matched = params?.[0]
+        ? rows.filter((row) => row.full_name === params[0])
+        : rows;
+
+      return { rows: matched, rowCount: matched.length };
     }
 
     return { rows: [], rowCount: 0 };
