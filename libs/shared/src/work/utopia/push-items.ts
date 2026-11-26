@@ -52,6 +52,26 @@ export function pushItems(
   });
 }
 
+/** {@link pushItems}, naming in queue order the id of every item that did not land, by the same rule `failed` counts it: a push that threw, at once or later, or an answer that says the item did not land. */
+export async function pushItemsNamingFailed(
+  deps: MirrorDeps,
+  queue: PushItem[],
+): Promise<{ outcome: MirrorOutcome; failedIds: string[] }> {
+  const failed = new Set<string>();
+  const outcome = await pushAll(queue, {
+    idOf: (pushed) => pushed.externalId,
+    push: deps.push,
+    onFailure: (externalId) => failed.add(externalId),
+  });
+
+  return {
+    outcome,
+    failedIds: queue
+      .map((pushed) => pushed.externalId)
+      .filter((externalId) => failed.has(externalId)),
+  };
+}
+
 /** One key's items and the tombstones of its parts gone since the last push; the ledger moves on only when every item landed. */
 export async function mirrorKeyedItems(
   deps: LedgeredMirrorDeps,
@@ -119,6 +139,7 @@ async function pushAll<Payload>(
 interface PushTarget<Payload> {
   idOf: (payload: Payload) => string;
   push: (payload: Payload) => Promise<{ action: PushAction | "moved" }>;
+  onFailure?: (id: string) => void;
 }
 
 function emptyOutcome(count: number): MirrorOutcome {
@@ -146,6 +167,7 @@ async function pushOne<Payload>(
       outcome[counted] += 1;
     }
   } catch (error) {
+    target.onFailure?.(target.idOf(payload));
     outcome.failed.push(
       `${target.idOf(payload)}: ${error instanceof Error ? error.message : String(error)}`,
     );

@@ -93,6 +93,7 @@ const bodies: Record<string, unknown>[] = [];
 let server: Server;
 let answer: Record<string, unknown>;
 let heldCoverageSource: boolean;
+let cleanupStatus: number;
 
 const readBody = (req: IncomingMessage) =>
   new Promise<string>((resolve) => {
@@ -112,6 +113,9 @@ beforeAll(async () => {
     seen.push(`${req.method} ${req.url} ${req.headers.authorization}`);
     bodies.push(body);
     res.setHeader("content-type", "application/json");
+    res.statusCode = req.url?.endsWith("/missing/cleanup")
+      ? cleanupStatus
+      : 200;
     res.end(
       JSON.stringify(
         req.url?.endsWith("/sources")
@@ -139,6 +143,7 @@ beforeEach(() => {
   sourceReads.length = 0;
   answer = { action: "created" };
   heldCoverageSource = true;
+  cleanupStatus = 200;
   pool.query.mockClear();
   vi.stubEnv("UTOPIA_TOKEN", "utp_pat_lore");
   vi.stubEnv("UTOPIA_WORKSPACE_ID", "ws-lore");
@@ -482,6 +487,22 @@ describe("unmirrorTestFilesFor", () => {
         {},
       ],
     });
+  });
+});
+
+describe("unmirrorTestFilesFor when the sweep fails", () => {
+  it("records the repo's sweep as owed under sweep:docs when the cleanup after src/a.test.ts's tombstones answers 503", async () => {
+    cleanupStatus = 503;
+
+    await expect(
+      unmirrorTestFilesFor("re-cinq/lore", ["src/a.test.ts"]),
+    ).rejects.toThrow('utopia answered 503: {"action":"created"}');
+
+    expect(
+      pool.query.mock.calls
+        .map(([, params]) => (params as unknown[] | undefined)?.[1])
+        .filter((key) => key === "sweep:docs"),
+    ).toEqual(["sweep:docs"]);
   });
 });
 

@@ -21,6 +21,7 @@ import { utopiaConfigured } from "@re-cinq/lore-shared/utopia/utopia-client.js";
 import { projectFor } from "../../../outbound/project-boot.js";
 import { kindMirrorDeps, sweepKindSource } from "../kind-source.js";
 import {
+  oweSweep,
   pushedItemsFor,
   savePushedItems,
 } from "../../../outbound/utopia/pushed-items.js";
@@ -162,7 +163,7 @@ async function definitionsAt(
   return sourceDefinitionsOf((path) => files.read(path, commit), paths);
 }
 
-/** The ids last pushed per test or source file, and the sweep that deletes what a tombstone only marked. */
+/** The ids last pushed per test or source file, the sweep that deletes what a tombstone only marked, and where a failed one is recorded as owed. */
 function ledgerUpkeep(repo: string) {
   const pool = getPool();
 
@@ -173,6 +174,7 @@ function ledgerUpkeep(repo: string) {
         savePushedItems(pool, repo, key, externalIds),
     },
     sweepMissing: () => sweepKindSource(pool, repo, "test-coverage"),
+    owedSweep: { owe: () => oweSweep(pool, repo) },
   };
 }
 

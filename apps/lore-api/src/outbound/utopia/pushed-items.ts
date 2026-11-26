@@ -3,6 +3,8 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { DocListing } from "@re-cinq/lore-shared/utopia/mirror-document.js";
+import type { MirroredDocKind } from "@re-cinq/lore-shared/utopia/doc-statements.js";
+import { PENDING_TEST_TOMBSTONES } from "@re-cinq/lore-shared/utopia/mirror-test-report.js";
 
 export async function pushedItemsFor(
   pool: Pool,
@@ -56,7 +58,7 @@ export async function saveDocListing(
 
 const MIRRORED_DOCS_SQL = `SELECT path FROM lore.utopia_pushed_items
   WHERE lower(repo) = lower($1) AND path NOT LIKE 'code:%' AND path NOT LIKE 'test:%'
-    AND path <> 'sweep:docs'
+    AND path <> 'sweep:docs' AND NOT starts_with(path, $2)
     AND (kind IS NOT NULL OR cardinality(external_ids) > 0)
   ORDER BY path COLLATE "C"`;
 
@@ -95,19 +97,68 @@ export async function forgetOwedSweep(
   await pool.query(FORGET_OWED_SWEEP_SQL, [repo, OWED_SWEEP, generation]);
 }
 
-/** Every document Lore records as mirrored for the repo: listed with a kind, or still holding statement items, as a deleted one whose tombstones failed does; the `code:` and `test:` keys are no documents, nor is the owed sweep's `sweep:docs` key. A failed read is logged and answers none, so nothing is unmirrored on it. */
+/** What a full ingest can find gone: a mirrored document of one kind, or a code or test file. */
+export type HeldKind = MirroredDocKind | "code" | "test";
+
+const HELD_DOCS_SQL = `SELECT path FROM lore.utopia_pushed_items
+  WHERE lower(repo) = lower($1) AND kind = $2
+  ORDER BY path COLLATE "C"`;
+
+/** The file rows under a key prefix ($2) that hold ids, every one of them the file's own (its path under the id prefix $3): a document whose path merely starts like a key carries a kind, or `stmt:` and `doc:` ids, and is no file. */
+const HELD_FILES_SQL = `SELECT substr(p.path, length($2) + 1) AS path FROM lore.utopia_pushed_items p
+  WHERE lower(p.repo) = lower($1) AND starts_with(p.path, $2) AND p.kind IS NULL
+    AND cardinality(p.external_ids) > 0
+    AND NOT EXISTS (SELECT 1 FROM unnest(p.external_ids) AS held(id)
+      WHERE NOT starts_with(held.id, $3 || substr(p.path, length($2) + 1)))
+  ORDER BY p.path COLLATE "C"`;
+
+/** The repo paths Utopia holds of one kind, as Lore recorded them: a document listed with that kind, with statement items or none, and a `code:` or `test:` key still holding item ids of that file alone, so a file whose tombstones failed stays held and is tried again, while a document whose path starts like such a key is none; a deleted document (no kind), a tombstoned file (no ids left) and the owed sweep's `sweep:docs` key are none. A failed read throws, so a caller prunes nothing on it. */
+export async function heldPaths(
+  pool: Pool,
+  repo: string,
+  kind: HeldKind,
+): Promise<string[]> {
+  const { rows } =
+    kind === "code" || kind === "test"
+      ? await pool.query<{ path: string }>(HELD_FILES_SQL, [
+          repo,
+          `${kind}:`,
+          `${kind}:`,
+        ])
+      : await pool.query<{ path: string }>(HELD_DOCS_SQL, [repo, kind]);
+
+  return rows.map((row) => row.path);
+}
+
+/** The deleted test files whose tombstones are still owed: the ids whose tombstone failed wait under `/tombstone:test:<path>`, apart from the file's cleared `test:<path>` row, until a later run's tombstones land. A failed read throws. */
+export async function pendingTestTombstonePaths(
+  pool: Pool,
+  repo: string,
+): Promise<string[]> {
+  const { rows } = await pool.query<{ path: string }>(HELD_FILES_SQL, [
+    repo,
+    PENDING_TEST_TOMBSTONES,
+    "test:",
+  ]);
+
+  return rows.map((row) => row.path);
+}
+
+/** Every document Lore records as mirrored for the repo: listed with a kind, or still holding statement items, as a deleted one whose tombstones failed does; the `code:` and `test:` keys are no documents, nor are the owed sweep's `sweep:docs` key and a deleted test file's pending `/tombstone:test:<path>` key, which no repository path takes. A failed read is logged and answers none, so nothing is unmirrored on it. */
 export async function mirroredDocPaths(
   pool: Pool,
   repo: string,
 ): Promise<string[]> {
-  return pool.query<{ path: string }>(MIRRORED_DOCS_SQL, [repo]).then(
-    ({ rows }) => rows.map((row) => row.path),
-    (failure: unknown) => {
-      console.warn(
-        `[utopia] mirrored documents of ${repo} were not read: ${failure instanceof Error ? failure.message : String(failure)}`,
-      );
+  return pool
+    .query<{ path: string }>(MIRRORED_DOCS_SQL, [repo, PENDING_TEST_TOMBSTONES])
+    .then(
+      ({ rows }) => rows.map((row) => row.path),
+      (failure: unknown) => {
+        console.warn(
+          `[utopia] mirrored documents of ${repo} were not read: ${failure instanceof Error ? failure.message : String(failure)}`,
+        );
 
-      return [];
-    },
-  );
+        return [];
+      },
+    );
 }

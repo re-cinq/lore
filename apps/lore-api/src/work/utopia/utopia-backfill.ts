@@ -7,6 +7,7 @@ import {
   type DocTargets,
 } from "@re-cinq/lore-shared/utopia/mirror-document.js";
 import type { UtopiaBackfillSummary } from "@re-cinq/lore-shared/utopia/backfill-summary.js";
+import type { UtopiaEnv } from "@re-cinq/lore-shared/utopia/utopia-client.js";
 import type { Pool } from "pg";
 import { projectFor } from "../../outbound/project-boot.js";
 import {
@@ -41,6 +42,7 @@ import {
   savePushedItems,
 } from "../../outbound/utopia/pushed-items.js";
 import { repoKnowledgeBase } from "./repo-mirror.js";
+import { sweepKindSource } from "./kind-source.js";
 
 export interface BackfillDeps extends DocBackfillDeps {
   /** The default branch's commits above the stored cursor, pushed after the documents (FR12). */
@@ -124,21 +126,24 @@ function vanishedDocsOf(
     unmirror: async (path) => unmirrorDocument(await targets(), path),
     forgetStatements: (path) => savePushedItems(pool, repo, path, []),
     restore: async (doc) => mirrorDocument(await targets(), { repo, ...doc }),
-    sweepOwed: owedSweepOf(pool, repo, targets),
+    sweepOwed: owedSweepOf(pool, repo),
   };
 }
 
-/** The sweep an earlier failed one left owed, run once more and then forgotten, unless a sweep was owed again meanwhile; nothing when none is owed. */
-function owedSweepOf(
+/** The sweep an earlier failed one left owed, run once more over the repo's docs and test-coverage sources it already has, with the deployment's write token and no source created, and then forgotten, unless a sweep was owed again meanwhile; nothing when none is owed. */
+export function owedSweepOf(
   pool: Pool,
   repo: string,
-  targets: () => Promise<DocTargets>,
+  env: UtopiaEnv = process.env,
 ): () => Promise<void> {
   return async () => {
     const owed = await owedSweepGeneration(pool, repo);
 
     if (owed !== null) {
-      await (await targets()).sweepMissing();
+      await Promise.all([
+        sweepKindSource(pool, repo, "docs", env),
+        sweepKindSource(pool, repo, "test-coverage", env),
+      ]);
       await forgetOwedSweep(pool, repo, owed);
     }
   };

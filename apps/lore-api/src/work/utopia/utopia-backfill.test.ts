@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
+import { createServer, type Server } from "node:http";
+import type { Pool } from "pg";
+import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import type { MirrorOutcome } from "@re-cinq/lore-shared/utopia/push-items.js";
-import { backfillRepo } from "./utopia-backfill.js";
+import { backfillRepo, owedSweepOf } from "./utopia-backfill.js";
 import type { DocBackfillFiles } from "./docs/backfill-docs.js";
 import { docsToMirror } from "./docs/ingested-docs.js";
 import type { MirroredDoc } from "./docs/mirror-doc.js";
@@ -702,6 +705,72 @@ describe("backfillRepo", () => {
     }).toEqual({
       failed: ["episode:e7: Utopia answered 503"],
       episodes: ["episode:e7: Utopia answered 503"],
+    });
+  });
+});
+
+function ledgerWithOwedSweep(forgotten: unknown[][]): Pool {
+  return {
+    query: async (sql: string, params: unknown[] = []) => {
+      if (/^UPDATE lore\.utopia_pushed_items/.test(sql)) {
+        forgotten.push(params);
+      }
+
+      if (/SELECT external_ids FROM lore\.utopia_pushed_items/.test(sql)) {
+        return { rows: [{ external_ids: ["owed:g1"] }] };
+      }
+
+      return {
+        rows:
+          /lore\.utopia_kind_sources/.test(sql) && params[1] === "test-coverage"
+            ? [{ id: "src-cov", kbId: "kb-1" }]
+            : [],
+      };
+    },
+  } as unknown as Pool;
+}
+
+async function utopiaAt(
+  seen: string[],
+): Promise<{ server: Server; url: string }> {
+  const server = createServer((req, res) => {
+    seen.push(`${req.method} ${req.url}`);
+    res.setHeader("content-type", "application/json");
+    res.end("{}");
+  });
+
+  await new Promise<void>((listening) =>
+    server.listen(0, "127.0.0.1", listening),
+  );
+  const address = server.address();
+
+  enforceTrue(
+    address !== null && typeof address !== "string",
+    Error,
+    "no server address",
+  );
+
+  return {
+    server,
+    url: `http://127.0.0.1:${(address as { port: number }).port}`,
+  };
+}
+
+describe("owedSweepOf", () => {
+  it("sweeps re-cinq/lore's test-coverage source src-cov, the only one it has, with no workspace set and no source created, then forgets the owed generation", async () => {
+    const seen: string[] = [];
+    const forgotten: unknown[][] = [];
+    const utopia = await utopiaAt(seen);
+
+    await owedSweepOf(ledgerWithOwedSweep(forgotten), "re-cinq/lore", {
+      UTOPIA_API_URL: utopia.url,
+      UTOPIA_TOKEN: "utp_pat_lore",
+    })();
+    await new Promise<void>((closed) => utopia.server.close(() => closed()));
+
+    expect({ seen, forgotten }).toEqual({
+      seen: ["POST /api/v1/kbs/kb-1/sources/src-cov/missing/cleanup"],
+      forgotten: [["re-cinq/lore", "sweep:docs", "owed:g1"]],
     });
   });
 });

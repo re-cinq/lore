@@ -8,18 +8,27 @@ import {
   type TestReportInput,
 } from "../../../domain/utopia/test-coverage/test-report-statements.js";
 import type { TestDescriptor } from "../../../domain/test-report.js";
+import type { OwedSweep } from "../docs/mirror-document.js";
 import { mapWithLimit } from "../../../lib/concurrency/map-with-limit.js";
-import { tombstone } from "../../../domain/utopia/statements.js";
+import {
+  tombstone,
+  type StatementItem,
+} from "../../../domain/utopia/statements.js";
 import {
   CONCURRENCY,
   combineOutcomes,
   mirrorKeyedItems,
-  pushItems,
+  pushItemsNamingFailed,
   type LedgeredMirrorDeps,
   type MirrorOutcome,
 } from "../push-items.js";
 
 export type TestReportMirrorDeps = LedgeredMirrorDeps;
+
+/** {@link TestReportMirrorDeps} for tombstoning deleted files: where a sweep that failed after them is recorded as owed, so a backfill sweeps once more. */
+export interface TestTombstoneDeps extends TestReportMirrorDeps {
+  owedSweep?: OwedSweep;
+}
 
 const NOTHING: MirrorOutcome = {
   items: 0,
@@ -86,35 +95,105 @@ export function anchoredSpecsIn(
     : Promise.resolve(new Map());
 }
 
-/** One file's items and the tombstones of its parts gone since the last push. */
-function mirrorTestFile(
+/** One file's items and the tombstones of its parts gone since the last push; a file mirrored again after a deletion whose tombstones failed takes its live ids out of the ones still pending, so a retry never tombstones them. */
+async function mirrorTestFile(
   deps: TestReportMirrorDeps,
   file: TestFileItems,
 ): Promise<{ outcome: MirrorOutcome; dropped: boolean }> {
-  return mirrorKeyedItems(deps, file.key, file.items());
+  const current = file.items();
+  const pushed = await mirrorKeyedItems(deps, file.key, current);
+
+  await keepPendingNotLive(deps, pendingKeyOf(file.key), current);
+
+  return pushed;
 }
 
-/** Every id the ledger holds for each deleted file, plus the bare `test:<path>` a file pushed before the per-test shape carried, then the file's row cleared and the source swept once. */
-export async function tombstoneTestFiles(
+/** The pending ids of a key, less the ones live again; none left clears them. */
+async function keepPendingNotLive(
   deps: TestReportMirrorDeps,
+  pendingKey: string,
+  current: StatementItem[],
+): Promise<void> {
+  const pending = await deps.ledger.pushedFor(pendingKey);
+
+  if (pending.length === 0) {
+    return;
+  }
+  const live = new Set(current.map((pushed) => pushed.externalId));
+
+  await deps.ledger.record(
+    pendingKey,
+    pending.filter((externalId) => !live.has(externalId)),
+  );
+}
+
+/** The ledger key a test file's tombstones that did not land wait under: a leading `/`, which no repository path starts with, so it is told apart from every document and kept apart from the file's `test:<path>` row, which no longer names the file once it is deleted. */
+function pendingKeyOf(testKey: string): string {
+  return `/tombstone:${testKey}`;
+}
+
+/** The prefix of every key {@link pendingKeyOf} makes. */
+export const PENDING_TEST_TOMBSTONES = pendingKeyOf("test:");
+
+/** Every id the ledger holds for each deleted file, plus the bare `test:<path>` a file pushed before the per-test shape carried and the tombstones an earlier deletion left pending; the file's row is cleared, the ids whose tombstone did not land are kept under `/tombstone:test:<path>` for a later run to retry, and the source is swept once when anything was tombstoned, also when a later file's ledger read or write stops the run, a sweep that fails being recorded as owed. */
+export async function tombstoneTestFiles(
+  deps: TestTombstoneDeps,
   paths: string[],
 ): Promise<MirrorOutcome> {
-  let outcome = NOTHING;
+  const tally = { outcome: NOTHING };
 
-  for (const path of paths) {
-    const key = `test:${path}`;
-    const ids = await deps.ledger.pushedFor(key);
-
-    outcome = combineOutcomes(
-      outcome,
-      await pushItems(deps, [...ids, key].map(tombstone)),
-    );
-    await deps.ledger.record(key, []);
+  try {
+    for (const path of paths) {
+      await tombstoneTestFile(deps, path, tally);
+    }
+  } finally {
+    if (tally.outcome.items > 0) {
+      await sweepOrOwe(deps);
+    }
   }
 
-  if (outcome.items > 0) {
+  return tally.outcome;
+}
+
+/** A failed sweep leaves the tombstoned facts standing, so it is recorded as owed before it fails the mirror. */
+async function sweepOrOwe(deps: TestTombstoneDeps): Promise<void> {
+  try {
     await deps.sweepMissing();
+  } catch (failure) {
+    await deps.owedSweep?.owe();
+    throw failure;
   }
+}
 
-  return outcome;
+/** The file's pushes are counted into the tally before any ledger write, so a run that stops on a later write still sweeps what landed. */
+async function tombstoneTestFile(
+  deps: TestTombstoneDeps,
+  path: string,
+  tally: { outcome: MirrorOutcome },
+): Promise<void> {
+  const key = `test:${path}`;
+  const pending = await deps.ledger.pushedFor(pendingKeyOf(key));
+  const ids = [
+    ...new Set([...(await deps.ledger.pushedFor(key)), key, ...pending]),
+  ];
+  const { outcome, failedIds } = await pushItemsNamingFailed(
+    deps,
+    ids.map(tombstone),
+  );
+
+  tally.outcome = combineOutcomes(tally.outcome, outcome);
+  await settleTombstones(deps, key, failedIds, pending);
+}
+
+/** The pending key is written before the row is cleared, so a failed write never loses a tombstone still owed; a file with none pending and none failed gets no pending row. */
+async function settleTombstones(
+  deps: TestTombstoneDeps,
+  key: string,
+  failedIds: string[],
+  pending: string[],
+): Promise<void> {
+  if (failedIds.length > 0 || pending.length > 0) {
+    await deps.ledger.record(pendingKeyOf(key), failedIds);
+  }
+  await deps.ledger.record(key, []);
 }
