@@ -6,7 +6,7 @@ import {
   tombstoneAtHead,
   tombstonesAtHead,
   type GuardedTombstone,
-} from "./ingest-head-guard.js";
+} from "../../../work/utopia/head-guard.js";
 import { mirrorQuietly } from "../../../work/utopia/mirror-quietly.js";
 
 /** The part of a delta body a file kind (specs, adrs, code) reads. */

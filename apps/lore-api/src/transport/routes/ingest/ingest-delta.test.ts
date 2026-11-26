@@ -1302,6 +1302,12 @@ describe("POST /api/repos/{owner}/{repo}/ingest with a full delta and no graph s
   });
   const warned = () =>
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const tombstoneThrows =
+    (deps: ReturnType<typeof onLedger>): IngestDeltaDeps["unmirrorCode"] =>
+    async (repo, paths) => {
+      deps.mirrored.push(["unmirrorCode", repo, paths]);
+      throw new Error("Utopia answered 503");
+    };
 
   afterEach(() => {
     vi.restoreAllMocks();
@@ -1530,7 +1536,40 @@ describe("POST /api/repos/{owner}/{repo}/ingest with a full delta and no graph s
     ]);
   });
 
-  it("leaves gone.test.ts, back at the head right after its tombstone, to the weekly coverage backfill and logs it", async () => {
+  it("mirrors code:src/gone.ts again from its text at the head when its tombstone throws after a push restored it, and still counts the failed tombstone", async () => {
+    const deps = onLedger(LEDGER, [], {
+      backAfter: { "src/gone.ts": "src/gone.ts" },
+    });
+    const failed = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    warned();
+    await post(
+      await serverWith(
+        { ...deps, unmirrorCode: tombstoneThrows(deps) },
+        casFirstIngest,
+      ),
+      full("code", { present: ["src/kept.ts"], tracked: [] }),
+    );
+
+    expect({
+      mirrored: deps.mirrored,
+      failed: failed.mock.calls.map(([line]) => line),
+    }).toEqual({
+      mirrored: [
+        ["unmirrorCode", "re-cinq/lore", ["src/gone.ts"]],
+        [
+          "mirrorCode",
+          "re-cinq/lore",
+          { files: [{ path: "src/gone.ts", content: "# back src/gone.ts\n" }] },
+        ],
+      ],
+      failed: ["[utopia-mirror] re-cinq/lore src/gone.ts: Utopia answered 503"],
+    });
+  });
+
+  it("leaves gone.test.ts, back at the head right after its tombstone, to the next default-branch test report and logs it", async () => {
     const deps = onLedger(LEDGER, [], {
       backAfter: { "gone.test.ts": "gone.test.ts" },
     });
@@ -1547,7 +1586,7 @@ describe("POST /api/repos/{owner}/{repo}/ingest with a full delta and no graph s
     }).toEqual({
       mirrored: [["unmirrorTests", "re-cinq/lore", ["gone.test.ts"]]],
       warned: [
-        "[ingest-delta] re-cinq/lore: gone.test.ts is back at bbbbbbbbb after its tombstone; the weekly coverage backfill pushes it again",
+        "[ingest-delta] re-cinq/lore: gone.test.ts is back at bbbbbbbbb after its tombstone; the next default-branch test report that runs it pushes it again",
       ],
     });
   });

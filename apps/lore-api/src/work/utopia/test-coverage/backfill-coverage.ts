@@ -149,9 +149,21 @@ const NOTHING_PUSHED: MirrorOutcome = {
   failed: [],
 };
 
+/** One test file's tests as the branch's latest report holds them, pushed as this backfill pushes a file the ledger holds nothing for: what restores a test file the weekly backfill tombstoned while a push brought it back. None when no report ran it or the ledger holds it; a push that fails throws. */
+export async function restoreTestFile(
+  deps: Pick<CoverageBackfillDeps, "latestRun" | "mirrored" | "mirrorTests">,
+  branch: string,
+  path: string,
+): Promise<void> {
+  const run = await deps.latestRun(branch);
+  const restored = run ? await backfillTests(deps, run, [path]) : NO_TESTS;
+
+  enforceTrue(restored.failed.length === 0, Error, restored.failed.join("; "));
+}
+
 /** The report's tests whose file the head holds and the ledger does not, pushed with their outcomes; the report keeps no covered lines, so they cover nothing until CI reports them again. */
 async function backfillTests(
-  deps: CoverageBackfillDeps,
+  deps: Pick<CoverageBackfillDeps, "mirrored" | "mirrorTests">,
   run: ReportedRun,
   tree: string[],
 ): Promise<KindResult> {
@@ -171,7 +183,7 @@ async function backfillTests(
 
 /** One push per commit the tests' anchors were counted at, one after the other; the tests with no such commit in a push of their own, without their anchors. */
 async function pushByCommit(
-  deps: CoverageBackfillDeps,
+  deps: Pick<CoverageBackfillDeps, "mirrorTests">,
   run: ReportedRun,
   tests: TestDescriptor[],
 ): Promise<MirrorOutcome[]> {
@@ -227,7 +239,7 @@ function resultsOf(run: ReportedRun, tests: TestDescriptor[]) {
 
 /** The paths whose `<kind>:<path>` key the ledger holds nothing for. */
 async function unmirrored(
-  deps: CoverageBackfillDeps,
+  deps: Pick<CoverageBackfillDeps, "mirrored">,
   paths: string[],
   kind: "code" | "test",
 ): Promise<string[]> {

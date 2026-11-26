@@ -29,7 +29,7 @@ const HELD_KIND_OF: Record<string, HeldKind> = {
   "test-report": "test",
 };
 
-/** The held paths of the delta's kind that neither its `present` selection nor its `tracked` list names, plus, for test files, the deleted ones whose tombstones are still owed and that the tree does not hold again; none beyond what `deleted` names already. The shared fuse refuses a set that looks like a bad tree read, which `force` overrides for doc kinds only. A delta whose commit is not the default branch's head prunes nothing; each path it answers is tombstoned only through `tombstoneAtHead` (ingest-head-guard.ts). Every case that cannot tell a vanished file from a live one prunes nothing and logs one line. */
+/** The held paths of the delta's kind that neither its `present` selection nor its `tracked` list names, plus, for test files, the deleted ones whose tombstones are still owed and that the tree does not hold again; none beyond what `deleted` names already. The shared fuse refuses a set that looks like a bad tree read, which `force` overrides for doc kinds only. A delta whose commit is not the default branch's head prunes nothing; each path it answers is tombstoned only through `tombstoneAtHead` (work/utopia/head-guard.ts). Every case that cannot tell a vanished file from a live one prunes nothing and logs one line. */
 export async function ledgerVanished(
   deps: LedgerReads,
   repo: string,

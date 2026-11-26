@@ -133,6 +133,29 @@ describe("tombstoneCodeFiles", () => {
       sweeps: 1,
     });
   });
+
+  it("records a sweep as owed and still fails when the sweep after code:src/gone.ts's tombstone fails, its emptied row no longer listing the file for a retry", async () => {
+    const ledger = new MemoryLedger();
+    const owed: string[] = [];
+
+    ledger.byKey.set("code:src/gone.ts", ["code:src/gone.ts"]);
+    const tombstoned = tombstoneCodeFiles(
+      {
+        ...pushClient("marked_missing", ledger),
+        sweepMissing: async () => {
+          throw new Error("Utopia answered 503");
+        },
+        owedSweep: { owe: async () => void owed.push("owed") },
+      },
+      ["src/gone.ts"],
+    );
+
+    await expect(tombstoned).rejects.toThrow("Utopia answered 503");
+    expect({ owed, recorded: Object.fromEntries(ledger.byKey) }).toEqual({
+      owed: ["owed"],
+      recorded: { "code:src/gone.ts": [] },
+    });
+  });
 });
 
 const CLASS_RUNNER = [

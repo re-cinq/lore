@@ -4,6 +4,7 @@ import {
   anchoringCommitOf,
   backfillCoverage,
   ownFilesAnchoredAt,
+  restoreTestFile,
   type CoverageBackfillDeps,
   type ReportedRun,
 } from "./backfill-coverage.js";
@@ -242,5 +243,54 @@ describe("ownFilesAnchoredAt", () => {
         [executed],
       ),
     ).toEqual({});
+  });
+});
+
+describe("restoreTestFile", () => {
+  it("pushes only the tests of src/a.test.ts from main's latest report, with their outcomes and no covered lines", async () => {
+    const { deps, calls } = fakeDeps();
+    const branches: string[] = [];
+
+    await restoreTestFile(
+      {
+        ...deps,
+        latestRun: async (branch) => {
+          branches.push(branch);
+
+          return RUN;
+        },
+      },
+      "main",
+      "src/a.test.ts",
+    );
+
+    expect({ branches, tests: calls.tests }).toEqual({
+      branches: ["main"],
+      tests: [
+        {
+          anchoredAt: "report-sha",
+          tests: RUN.tests.slice(0, 2),
+          results: [
+            { id: "a1", passed: true, covered: null },
+            { id: "a2", passed: false, covered: null },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("throws when a test of src/a.test.ts fails to land, and pushes nothing when no report of main ran the file", async () => {
+    const { deps, calls } = fakeDeps({
+      mirrorTests: async () => ({
+        ...created(1),
+        failed: ["test:src/a.test.ts#adds: Utopia answered 503"],
+      }),
+    });
+
+    await expect(
+      restoreTestFile(deps, "main", "src/a.test.ts"),
+    ).rejects.toThrow("Utopia answered 503");
+    await restoreTestFile(deps, "main", "src/never.test.ts");
+    expect(calls.tests).toEqual([]);
   });
 });

@@ -7,6 +7,10 @@ import { backfillRepo, owedSweepOf } from "./utopia-backfill.js";
 import type { DocBackfillFiles } from "./docs/backfill-docs.js";
 import { docsToMirror } from "./docs/ingested-docs.js";
 import type { MirroredDoc } from "./docs/mirror-doc.js";
+import type {
+  HeldFiles,
+  VanishedFileDeps,
+} from "./test-coverage/vanished-files.js";
 
 const TREE = [
   "specs/a/spec.md",
@@ -705,6 +709,313 @@ describe("backfillRepo", () => {
     }).toEqual({
       failed: ["episode:e7: Utopia answered 503"],
       episodes: ["episode:e7: Utopia answered 503"],
+    });
+  });
+});
+
+const MAIN_TREE = [
+  "specs/a/spec.md",
+  "src/kept.ts",
+  "dist/app.js",
+  "src/kept.test.ts",
+];
+
+const HELD_FILES: HeldFiles = {
+  code: ["dist/app.js", "src/gone.ts", "src/kept.ts"],
+  tests: ["src/gone.test.ts", "src/kept.test.ts"],
+  pendingTests: [],
+};
+
+const ledgerHolding = (held: HeldFiles, steps: string[]): VanishedFileDeps => ({
+  repo: "re-cinq/lore",
+  held: async () => {
+    steps.push("held");
+
+    return held;
+  },
+  unmirrorCode: async (path) => {
+    steps.push(`unmirror code:${path}`);
+  },
+  restoreCode: async (path, content) => {
+    steps.push(`restore code:${path} from ${content}`);
+  },
+  unmirrorTest: async (path) => {
+    steps.push(`unmirror test:${path}`);
+  },
+  restoreTest: async (path) => {
+    steps.push(`restore test:${path}`);
+  },
+});
+
+const backfillWith = (
+  files: DocBackfillFiles,
+  vanishedFiles: VanishedFileDeps,
+) =>
+  backfillRepo({
+    memory: NO_MEMORY,
+    files,
+    mirror: async () => LANDED,
+    vanished: NOTHING_MIRRORED,
+    vanishedFiles,
+    history: NO_HISTORY,
+    tracker: NO_ACTIVITY,
+    releases: NO_RELEASES,
+  });
+
+const tombstonesIn = (steps: string[]) =>
+  steps.filter((step) => /^(unmirror|restore) /.test(step));
+
+describe("backfillRepo for the source and test files the ledger holds", () => {
+  it("tombstones code:src/gone.ts and test:src/gone.test.ts, which the ledger held before main's tree was read, and keeps src/kept.ts, src/kept.test.ts and dist/app.js, which the tree still has though the code selection leaves it out", async () => {
+    const steps: string[] = [];
+    const files = filesAt(MAIN_TREE);
+    const summary = await backfillWith(
+      {
+        ...files,
+        tree: async (ref) => {
+          steps.push(`tree ${ref}`);
+
+          return files.tree(ref);
+        },
+      },
+      ledgerHolding(HELD_FILES, steps),
+    );
+
+    expect({ steps, failed: summary.failed }).toEqual({
+      steps: [
+        "held",
+        `tree ${HEAD}`,
+        "unmirror code:src/gone.ts",
+        "unmirror test:src/gone.test.ts",
+      ],
+      failed: [],
+    });
+  });
+
+  it("tombstones no source or test file and retries no owed tombstone when 3 of the 4 files of each kind the ledger holds are missing from main's tree", async () => {
+    const steps: string[] = [];
+
+    await backfillWith(
+      filesAt(["specs/a/spec.md", "src/d.ts", "src/d.test.ts"]),
+      ledgerHolding(
+        {
+          code: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"],
+          tests: [
+            "src/a.test.ts",
+            "src/b.test.ts",
+            "src/c.test.ts",
+            "src/d.test.ts",
+          ],
+          pendingTests: ["src/owed.test.ts"],
+        },
+        steps,
+      ),
+    );
+
+    expect(tombstonesIn(steps)).toEqual([]);
+  });
+
+  it("tombstones nothing and retries no owed tombstone when main's tree is empty", async () => {
+    const steps: string[] = [];
+
+    await backfillWith(
+      filesAt([]),
+      ledgerHolding(
+        {
+          code: ["src/gone.ts"],
+          tests: [],
+          pendingTests: ["src/owed.test.ts"],
+        },
+        steps,
+      ),
+    );
+
+    expect(tombstonesIn(steps)).toEqual([]);
+  });
+
+  it("tombstones no file when main's tree read fails, as a truncated one does", async () => {
+    const steps: string[] = [];
+    const backfill = backfillWith(
+      {
+        ...filesAt(MAIN_TREE),
+        tree: async () => {
+          throw new Error("Recursive tree fetch was truncated by GitHub");
+        },
+      },
+      ledgerHolding(HELD_FILES, steps),
+    );
+
+    await expect(backfill).rejects.toThrow("truncated");
+    expect(tombstonesIn(steps)).toEqual([]);
+  });
+
+  it("retries the owed tombstone of src/owed.test.ts, which main's tree does not hold, but not of src/back.test.ts, which it holds again and is not looked up for at the head", async () => {
+    const steps: string[] = [];
+    const files = filesAt([...MAIN_TREE, "src/back.test.ts"]);
+
+    await backfillWith(
+      {
+        ...files,
+        readStrict: async (path, ref) => {
+          steps.push(`read ${path}`);
+
+          return files.readStrict(path, ref);
+        },
+      },
+      ledgerHolding(
+        {
+          code: [],
+          tests: [],
+          pendingTests: ["src/back.test.ts", "src/owed.test.ts"],
+        },
+        steps,
+      ),
+    );
+
+    expect(steps.filter((step) => /^(read|unmirror) /.test(step))).toEqual([
+      "read src/owed.test.ts",
+      "unmirror test:src/owed.test.ts",
+      "read src/owed.test.ts",
+    ]);
+  });
+
+  it("keeps code:src/gone.ts and test:src/gone.test.ts, which a push restored on main after the backfill read the tree", async () => {
+    const steps: string[] = [];
+    const files = filesAt(MAIN_TREE);
+    let heads = 0;
+
+    await backfillWith(
+      {
+        ...files,
+        headSha: async () => (heads++ === 0 ? HEAD : "restored"),
+        readStrict: async (path, ref) =>
+          ref === "restored" ? `# ${path}` : files.readStrict(path, ref),
+      },
+      ledgerHolding(HELD_FILES, steps),
+    );
+
+    expect(tombstonesIn(steps)).toEqual([]);
+  });
+
+  it("mirrors code:src/gone.ts again from its text at restored after its tombstone, when a push restored it on main between the check and the tombstone", async () => {
+    const steps: string[] = [];
+    const files = filesAt(MAIN_TREE);
+
+    await backfillWith(
+      {
+        ...files,
+        headSha: async () =>
+          tombstonesIn(steps).length > 0 ? "restored" : HEAD,
+        readStrict: async (path, ref) =>
+          ref === "restored"
+            ? `${path} at ${ref}`
+            : files.readStrict(path, ref),
+      },
+      ledgerHolding({ ...HELD_FILES, tests: [] }, steps),
+    );
+
+    expect(tombstonesIn(steps)).toEqual([
+      "unmirror code:src/gone.ts",
+      "restore code:src/gone.ts from src/gone.ts at restored",
+    ]);
+  });
+
+  it("pushes the tests of test:src/gone.test.ts again from the latest stored report when a push restored it on main right after its tombstone", async () => {
+    const steps: string[] = [];
+    const files = filesAt(MAIN_TREE);
+
+    await backfillWith(
+      {
+        ...files,
+        headSha: async () =>
+          tombstonesIn(steps).length > 0 ? "restored" : HEAD,
+        readStrict: async (path, ref) =>
+          ref === "restored" ? `# ${path}` : files.readStrict(path, ref),
+      },
+      ledgerHolding({ ...HELD_FILES, code: [] }, steps),
+    );
+
+    expect(tombstonesIn(steps)).toEqual([
+      "unmirror test:src/gone.test.ts",
+      "restore test:src/gone.test.ts",
+    ]);
+  });
+
+  it("mirrors code:src/gone.ts again from restored when its tombstone throws after a push restored it, and still names the tombstone's failure", async () => {
+    const steps: string[] = [];
+    const files = filesAt(MAIN_TREE);
+    const ledger = ledgerHolding({ ...HELD_FILES, tests: [] }, steps);
+    const summary = await backfillWith(
+      {
+        ...files,
+        headSha: async () =>
+          tombstonesIn(steps).length > 0 ? "restored" : HEAD,
+        readStrict: async (path, ref) =>
+          ref === "restored"
+            ? `${path} at ${ref}`
+            : files.readStrict(path, ref),
+      },
+      {
+        ...ledger,
+        unmirrorCode: async (path) => {
+          await ledger.unmirrorCode(path);
+          throw new Error("Utopia answered 503");
+        },
+      },
+    );
+
+    expect({ steps: tombstonesIn(steps), failed: summary.failed }).toEqual({
+      steps: [
+        "unmirror code:src/gone.ts",
+        "restore code:src/gone.ts from src/gone.ts at restored",
+      ],
+      failed: ["code:src/gone.ts: Utopia answered 503"],
+    });
+  });
+
+  it("keeps code:src/gone.ts when the default branch became trunk during the backfill and trunk holds it, as each look-up reads the default branch anew", async () => {
+    const steps: string[] = [];
+    const files = filesAt(MAIN_TREE);
+    let branches = 0;
+
+    await backfillWith(
+      {
+        ...files,
+        defaultBranch: async () => (branches++ === 0 ? "main" : "trunk"),
+        headSha: async (branch) => (branch === "trunk" ? "trunk-head" : HEAD),
+        readStrict: async (path, ref) =>
+          ref === "trunk-head" ? `# ${path}` : files.readStrict(path, ref),
+      },
+      ledgerHolding({ ...HELD_FILES, tests: [] }, steps),
+    );
+
+    expect(tombstonesIn(steps)).toEqual([]);
+  });
+
+  it("names code:src/gone.ts under failed when its tombstone fails", async () => {
+    const steps: string[] = [];
+    const summary = await backfillWith(filesAt(MAIN_TREE), {
+      ...ledgerHolding({ ...HELD_FILES, tests: [] }, steps),
+      unmirrorCode: async () => {
+        throw new Error("Utopia answered 503");
+      },
+    });
+
+    expect(summary.failed).toEqual(["code:src/gone.ts: Utopia answered 503"]);
+  });
+
+  it("tombstones no file and names files under failed when the ledger cannot be read", async () => {
+    const steps: string[] = [];
+    const summary = await backfillWith(filesAt(MAIN_TREE), {
+      ...ledgerHolding(HELD_FILES, steps),
+      held: async () => {
+        throw new Error("connection refused");
+      },
+    });
+
+    expect({ steps, failed: summary.failed }).toEqual({
+      steps: [],
+      failed: ["files: connection refused"],
     });
   });
 });

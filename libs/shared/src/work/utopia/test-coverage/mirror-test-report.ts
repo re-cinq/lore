@@ -155,8 +155,10 @@ export async function tombstoneTestFiles(
   return tally.outcome;
 }
 
-/** A failed sweep leaves the tombstoned facts standing, so it is recorded as owed before it fails the mirror. */
-async function sweepOrOwe(deps: TestTombstoneDeps): Promise<void> {
+/** A failed sweep leaves the tombstoned facts standing, so it is recorded as owed before it fails the mirror; the code mirror's tombstones sweep through it too. */
+export async function sweepOrOwe(
+  deps: Pick<TestTombstoneDeps, "sweepMissing" | "owedSweep">,
+): Promise<void> {
   try {
     await deps.sweepMissing();
   } catch (failure) {

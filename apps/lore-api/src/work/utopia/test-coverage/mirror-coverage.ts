@@ -17,6 +17,7 @@ import {
 } from "@re-cinq/lore-shared/utopia/mirror-code.js";
 import { codeDefinitionsOf, createDgraphClient } from "@re-cinq/lore-shared";
 import { getPool } from "@re-cinq/lore-server-core/platform/db.js";
+import type { Pool } from "pg";
 import { utopiaConfigured } from "@re-cinq/lore-shared/utopia/utopia-client.js";
 import { projectFor } from "../../../outbound/project-boot.js";
 import { kindMirrorDeps, sweepKindSource } from "../kind-source.js";
@@ -164,9 +165,7 @@ async function definitionsAt(
 }
 
 /** The ids last pushed per test or source file, the sweep that deletes what a tombstone only marked, and where a failed one is recorded as owed. */
-function ledgerUpkeep(repo: string) {
-  const pool = getPool();
-
+function ledgerUpkeep(repo: string, pool: Pool = getPool()) {
   return {
     ledger: {
       pushedFor: (key: string) => pushedItemsFor(pool, repo, key),
@@ -178,15 +177,17 @@ function ledgerUpkeep(repo: string) {
   };
 }
 
+/** The test and source files' tombstones and pushes take the process's pool unless a caller that holds its own, such as the backfill route, passes it. */
 export async function unmirrorTestFilesFor(
   repo: string,
   paths: string[],
+  pool: Pool = getPool(),
 ): Promise<void> {
-  const deps = await coverageDepsFor(repo);
+  const deps = await coverageDepsFor(repo, pool);
 
   if (deps) {
     settled(
-      await tombstoneTestFiles({ ...deps, ...ledgerUpkeep(repo) }, paths),
+      await tombstoneTestFiles({ ...deps, ...ledgerUpkeep(repo, pool) }, paths),
     );
   }
 }
@@ -194,13 +195,14 @@ export async function unmirrorTestFilesFor(
 export async function mirrorCodeFor(
   repo: string,
   code: MirroredCode,
+  pool: Pool = getPool(),
 ): Promise<void> {
-  const deps = await coverageDepsFor(repo);
+  const deps = await coverageDepsFor(repo, pool);
 
   if (deps) {
     settled(
       await mirrorCodeFiles(
-        { ...deps, ...ledgerUpkeep(repo) },
+        { ...deps, ...ledgerUpkeep(repo, pool) },
         { repo, ...code },
       ),
     );
@@ -210,19 +212,20 @@ export async function mirrorCodeFor(
 export async function unmirrorCodeFor(
   repo: string,
   paths: string[],
+  pool: Pool = getPool(),
 ): Promise<void> {
-  const deps = await coverageDepsFor(repo);
+  const deps = await coverageDepsFor(repo, pool);
 
   if (deps) {
     settled(
-      await tombstoneCodeFiles({ ...deps, ...ledgerUpkeep(repo) }, paths),
+      await tombstoneCodeFiles({ ...deps, ...ledgerUpkeep(repo, pool) }, paths),
     );
   }
 }
 
-function coverageDepsFor(repo: string) {
+function coverageDepsFor(repo: string, pool: Pool = getPool()) {
   return utopiaConfigured()
-    ? kindMirrorDeps(getPool(), repo, "test-coverage")
+    ? kindMirrorDeps(pool, repo, "test-coverage")
     : Promise.resolve(null);
 }
 

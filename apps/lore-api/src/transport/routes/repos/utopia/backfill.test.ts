@@ -25,6 +25,8 @@ const fakeFiles = {
   },
   read: async (path: string, ref: string) =>
     path.endsWith(".md") ? `# ${path}\n\nRead at ${ref}.\n` : null,
+  readStrict: async (path: string) =>
+    TREE.includes(path) ? `# ${path}\n` : null,
   branchHistory: async () => [],
   trackerActivity: async () => [],
   tags: async () => [],
@@ -90,6 +92,39 @@ const poolHolding = () => {
     return {
       rows: /FROM lore\.repos/.test(sql) ? [{ full_name: "re-cinq/lore" }] : [],
     };
+  });
+
+  return pool;
+};
+
+const HELD_FILE_ROWS: Record<string, string> = {
+  "code:": "src/gone.ts",
+  "test:": "src/gone.test.ts",
+};
+
+const heldFileRows = (sql: string, params: string[]) => {
+  if (/AND starts_with\(p\.path, \$2\)/.test(sql)) {
+    const path = HELD_FILE_ROWS[params[1]];
+
+    return { rows: path ? [{ path }] : [] };
+  }
+  const held = /^(code|test):/.test(params[1] ?? "");
+
+  return held && /SELECT external_ids FROM lore\.utopia_pushed_items/.test(sql)
+    ? { rows: [{ external_ids: [`${params[1]}#1`] }] }
+    : null;
+};
+
+const poolHoldingGoneFiles = (ledger: unknown[][]) => {
+  const pool = poolHolding();
+  const holding = pool.query.getMockImplementation()!;
+
+  pool.query.mockImplementation(async (sql: string, params: string[]) => {
+    if (/^INSERT INTO lore\.utopia_pushed_items/.test(sql)) {
+      ledger.push(params);
+    }
+
+    return heldFileRows(sql, params) ?? holding(sql, params);
   });
 
   return pool;
@@ -180,6 +215,25 @@ describe("POST /api/repos/{owner}/{repo}/utopia/backfill", () => {
         "POST /api/v1/sources/src-docs/ingest Bearer utp_docs",
         "POST /api/v1/sources/src-test-coverage/statements Bearer utp_test-coverage",
         "POST /api/v1/sources/src-test-coverage/statements Bearer utp_test-coverage",
+      ],
+    });
+  });
+
+  it("tombstones code:src/gone.ts and test:src/gone.test.ts, which the ledger holds and main-head no longer has, in the test-coverage source and clears their ledger rows", async () => {
+    process.env.UTOPIA_TOKEN = "utp_pat_lore";
+    const ledger: unknown[][] = [];
+    const res = await backfill(poolHoldingGoneFiles(ledger));
+
+    expect({
+      status: res.statusCode,
+      failed: (res.result as { failed: string[] }).failed,
+      cleared: ledger.filter(([, path]) => /^(code|test):/.test(String(path))),
+    }).toEqual({
+      status: 200,
+      failed: [],
+      cleared: [
+        ["re-cinq/lore", "code:src/gone.ts", []],
+        ["re-cinq/lore", "test:src/gone.test.ts", []],
       ],
     });
   });

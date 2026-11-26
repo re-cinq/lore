@@ -1,12 +1,17 @@
-// A path a full ingest with no graph store found gone is tombstoned in Utopia only while the default branch's head lacks it, read right before the tombstone, and mirrored again when the head holds it once more right after: a push can restore a path, and its ingest mirror it, while the full ingest runs.
+// A path a full ingest with no graph store, or the weekly backfill, found gone is tombstoned in Utopia only while the default branch's head lacks it, read right before the tombstone, and mirrored again when the head holds it once more right after: a push can restore a path, and its ingest mirror it, while the prune runs.
 
 import { errorMessage } from "@re-cinq/lore-shared";
-import type { IngestDeltaDeps } from "./ingest-delta-deps.js";
-import { mirrorQuietly } from "../../../work/utopia/mirror-quietly.js";
+import { mirrorQuietly } from "./mirror-quietly.js";
 
-type HeadReads = Pick<IngestDeltaDeps, "defaultBranchHead" | "readAt">;
+/** The default branch's head and a path's text at a commit, null only when the repo has none there; a failed read throws. */
+export interface HeadReads {
+  defaultBranchHead(repo: string): Promise<string>;
+  readAt(repo: string, path: string, commit: string): Promise<string | null>;
+  /** The tag the guard's lines are logged under; `[ingest-delta]` when absent. */
+  logTag?: string;
+}
 
-/** One vanished path's tombstone, and how it is mirrored again from its text at the head; with no `restore` the weekly coverage backfill pushes it again, as it does every file the head holds and the ledger holds nothing for. */
+/** One vanished path's tombstone, and how it is mirrored again from its text at the head; with no `restore` the next default-branch test report that runs the file pushes it again, as a report pushes every test it ran. */
 export interface GuardedTombstone {
   path: string;
   tombstone(): Promise<void>;
@@ -26,7 +31,7 @@ export async function tombstonesAtHead(
   }
 }
 
-/** The tombstone, unless the head holds the path or cannot be read for it, which keeps it; then the path is read at the head again, and restored when it is back. A failed tombstone or restore throws, for the caller's mirror to log and count. */
+/** The tombstone, unless the head holds the path or cannot be read for it, which keeps it; then the path is read at the head again, after every tombstone attempt, also one that threw after some items were tombstoned, and restored when it is back. A failed tombstone throws, for the caller's mirror to log and count, after that look-up; a failed look-up or restore after a tombstone that landed throws too, and after one that failed it is logged. */
 export async function tombstoneAtHead(
   deps: HeadReads,
   repo: string,
@@ -35,8 +40,48 @@ export async function tombstoneAtHead(
   if (await heldAtHead(deps, repo, guarded.path)) {
     return;
   }
-  await guarded.tombstone();
-  await restoreIfBack(deps, repo, guarded);
+  const failure = await tombstoneFailure(guarded);
+
+  await restoreIfBack(deps, repo, guarded).catch((restoreFailure: unknown) =>
+    keptAfter(deps, repo, { path: guarded.path, failure, restoreFailure }),
+  );
+
+  if (failure) {
+    throw failure.thrown;
+  }
+}
+
+/** What the tombstone threw, null when it landed. */
+async function tombstoneFailure(
+  guarded: GuardedTombstone,
+): Promise<{ thrown: unknown } | null> {
+  try {
+    await guarded.tombstone();
+
+    return null;
+  } catch (thrown) {
+    return { thrown };
+  }
+}
+
+/** A failed look-up or restore after a failed tombstone is logged, so the tombstone's own failure is the one reported; after one that landed it is the failure. */
+function keptAfter(
+  deps: HeadReads,
+  repo: string,
+  after: {
+    path: string;
+    failure: { thrown: unknown } | null;
+    restoreFailure: unknown;
+  },
+): void {
+  if (!after.failure) {
+    throw after.restoreFailure;
+  }
+  notice(
+    deps,
+    repo,
+    `mirroring ${after.path} again failed: ${errorMessage(after.restoreFailure)}`,
+  );
 }
 
 async function heldAtHead(
@@ -47,7 +92,7 @@ async function heldAtHead(
   const reason = await keepReason(deps, repo, path);
 
   if (reason !== null) {
-    notice(repo, `keeping ${path}: ${reason}`);
+    notice(deps, repo, `keeping ${path}: ${reason}`);
   }
 
   return reason !== null;
@@ -81,9 +126,12 @@ async function restoreIfBack(
     content === null ? null : await blockerOf(deps, repo, head, restore);
 
   if (content === null || blocker !== null) {
-    return blocker === null ? undefined : notice(repo, `${path} ${blocker}`);
+    return blocker === null
+      ? undefined
+      : notice(deps, repo, `${path} ${blocker}`);
   }
   notice(
+    deps,
     repo,
     `mirroring ${path} again: the default branch holds it again at ${short(head)}`,
   );
@@ -98,7 +146,7 @@ async function blockerOf(
   restore: GuardedTombstone["restore"],
 ): Promise<string | null> {
   if (!restore) {
-    return `is back at ${short(head)} after its tombstone; the weekly coverage backfill pushes it again`;
+    return `is back at ${short(head)} after its tombstone; the next default-branch test report that runs it pushes it again`;
   }
 
   return (await deps.defaultBranchHead(repo)) === head
@@ -121,6 +169,6 @@ function short(sha: string): string {
   return sha.slice(0, 9);
 }
 
-function notice(repo: string, line: string): void {
-  console.warn(`[ingest-delta] ${repo}: ${line}`);
+function notice(deps: HeadReads, repo: string, line: string): void {
+  console.warn(`${deps.logTag ?? "[ingest-delta]"} ${repo}: ${line}`);
 }

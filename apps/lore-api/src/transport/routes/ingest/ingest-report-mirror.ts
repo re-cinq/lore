@@ -1,6 +1,6 @@
 import type { IngestDeltaDeps } from "./ingest-delta-deps.js";
 import { mirrorQuietly } from "../../../work/utopia/mirror-quietly.js";
-import { tombstonesAtHead } from "./ingest-head-guard.js";
+import { tombstonesAtHead } from "../../../work/utopia/head-guard.js";
 import { reportRunCommitOf } from "../../../work/utopia/test-coverage/mirror-coverage.js";
 
 /** The part of a default-branch test-report delta the Utopia mirror reads. */
@@ -8,7 +8,7 @@ export interface ReportDelta {
   commit: string;
   report?: unknown;
   deleted?: string[];
-  /** The deleted paths the ledger prune found, each tombstoned on its own once the default branch's head lacks it; one the head holds again right after is left to the weekly coverage backfill, which pushes it from the stored report. */
+  /** The deleted paths the ledger prune found, each tombstoned on its own once the default branch's head lacks it; one the head holds again right after is left to the next default-branch test report that runs it, which pushes its tests again. */
   guarded?: string[];
   /** The part of a report too large for one request; absent = 1 of 1. */
   seq?: number;

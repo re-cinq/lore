@@ -37,10 +37,20 @@ import {
 import { docTargetsFor } from "./docs/mirror-doc.js";
 import {
   forgetOwedSweep,
+  heldPaths,
   mirroredDocPaths,
   owedSweepGeneration,
+  pendingTestTombstonePaths,
   savePushedItems,
 } from "../../outbound/utopia/pushed-items.js";
+import {
+  mirrorCodeFor,
+  unmirrorCodeFor,
+  unmirrorTestFilesFor,
+} from "./test-coverage/mirror-coverage.js";
+import type { VanishedFileDeps } from "./test-coverage/vanished-files.js";
+import { restoreTestFile } from "./test-coverage/backfill-coverage.js";
+import { coverageBackfillDepsFor } from "./test-coverage/coverage-backfill-deps.js";
 import { repoKnowledgeBase } from "./repo-mirror.js";
 import { sweepKindSource } from "./kind-source.js";
 
@@ -90,6 +100,7 @@ export async function backfillDepsFor(
   return {
     files,
     ...docMirrorFor(pool, repo),
+    vanishedFiles: vanishedFilesOf(pool, repo),
     history: commitHistoryDepsFor(walks),
     tracker: trackerDepsFor(walks),
     releases: releaseDepsFor(walks),
@@ -127,6 +138,40 @@ function vanishedDocsOf(
     forgetStatements: (path) => savePushedItems(pool, repo, path, []),
     restore: async (doc) => mirrorDocument(await targets(), { repo, ...doc }),
     sweepOwed: owedSweepOf(pool, repo),
+  };
+}
+
+/** The source and test files the ledger holds and the deleted test files whose tombstones are owed, each tombstoned as a code or test-report delta tombstones it, and a source file mirrored again as a code delta mirrors it. */
+function vanishedFilesOf(pool: Pool, repo: string): VanishedFileDeps {
+  return {
+    repo,
+    held: async () => ({
+      code: await heldPaths(pool, repo, "code"),
+      tests: await heldPaths(pool, repo, "test"),
+      pendingTests: await pendingTestTombstonePaths(pool, repo),
+    }),
+    unmirrorCode: (path) => unmirrorCodeFor(repo, [path], pool),
+    restoreCode: (path, content) =>
+      mirrorCodeFor(repo, { files: [{ path, content }] }, pool),
+    unmirrorTest: (path) => unmirrorTestFilesFor(repo, [path], pool),
+    restoreTest: restoreTestOf(pool, repo),
+  };
+}
+
+/** A test file's tests pushed again from the default branch's latest stored report, as the coverage backfill pushes one the ledger holds nothing for. */
+function restoreTestOf(
+  pool: Pool,
+  repo: string,
+): VanishedFileDeps["restoreTest"] {
+  return async (path) => {
+    const coverage = await coverageBackfillDepsFor(pool, repo);
+
+    enforceTrue(coverage, Error, `${repo} has no Utopia knowledge base`);
+    await restoreTestFile(
+      coverage!,
+      await coverage!.files.defaultBranch(),
+      path,
+    );
   };
 }
 

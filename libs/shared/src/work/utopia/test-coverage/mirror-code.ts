@@ -19,6 +19,7 @@ import {
   type LedgeredMirrorDeps,
   type MirrorOutcome,
 } from "../push-items.js";
+import { sweepOrOwe, type TestTombstoneDeps } from "./mirror-test-report.js";
 
 export interface CodeDeltaInput {
   repo: string;
@@ -87,12 +88,14 @@ function codeKey(path: string): string {
   return `code:${path}`;
 }
 
-/** Every part the ledger holds for a deleted file and its bare `code:<path>` are tombstoned, the ledger emptied for the files whose tombstones landed, and the source swept once. */
+/** Every part the ledger holds for a deleted file and its bare `code:<path>` are tombstoned, the ledger emptied for the files whose tombstones landed, and the source swept once; a sweep that fails is recorded as owed, as a test file's is, since the emptied rows no longer list the file for a retry. */
 export function tombstoneCodeFiles(
-  deps: LedgeredMirrorDeps,
+  deps: TestTombstoneDeps,
   paths: string[],
 ): Promise<MirrorOutcome> {
-  return mirrorEach(deps, paths, (path) => tombstoneCodeFile(deps, path));
+  const owing = { ...deps, sweepMissing: () => sweepOrOwe(deps) };
+
+  return mirrorEach(owing, paths, (path) => tombstoneCodeFile(deps, path));
 }
 
 async function tombstoneCodeFile(

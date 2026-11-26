@@ -1,4 +1,4 @@
-// Mirrors every spec, ADR and other markdown document on a repo's default branch, for documents ingested before the mirror existed: the files CI ingests, read at the branch's head commit and pushed through the mirror an ingest uses; then a document Lore recorded as mirrored that the tree no longer holds is unmirrored, as its deletion's ingest would have.
+// Mirrors every spec, ADR and other markdown document on a repo's default branch, for documents ingested before the mirror existed: the files CI ingests, read at the branch's head commit and pushed through the mirror an ingest uses; then a document Lore recorded as mirrored that the tree no longer holds is unmirrored, as its deletion's ingest would have, and so is a source or test file the ledger holds.
 
 import { errorMessage, mapWithLimit } from "@re-cinq/lore-shared";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
@@ -15,6 +15,13 @@ import {
   type DocToMirror,
 } from "./ingested-docs.js";
 import type { MirroredDoc } from "./mirror-doc.js";
+import {
+  fileTombstones,
+  headReadsOf,
+  readHeldFiles,
+  type HeldRead,
+  type VanishedFileDeps,
+} from "../test-coverage/vanished-files.js";
 
 export interface BackfillFiles {
   defaultBranch(): Promise<string>;
@@ -33,6 +40,8 @@ export interface DocBackfillDeps {
   files: DocBackfillFiles;
   mirror(doc: MirroredDoc): Promise<MirrorOutcome>;
   vanished: VanishedDocDeps;
+  /** The source and test files the ledger holds, tombstoned once the head no longer has them; absent, no file is. */
+  vanishedFiles?: VanishedFileDeps;
 }
 
 /** The documents Lore records as mirrored, read before the tree so one an ingest mirrors meanwhile is in it, and the unmirroring of one the tree no longer holds. */
@@ -53,19 +62,20 @@ type DocResult = Pick<MirrorOutcome, "created" | "updated" | "unchanged"> & {
 
 export const CONCURRENCY = 2;
 const NOTHING_LANDED = { created: 0, updated: 0, unchanged: 0 };
+const KEPT: MirrorOutcome = { items: 0, ...NOTHING_LANDED, failed: [] };
 
 export async function backfillDocuments(
   deps: DocBackfillDeps,
   branch: string,
 ): Promise<UtopiaBackfillSummary> {
-  const mirrored = await deps.vanished.mirrored();
+  const held = await recorded(deps);
   const commit = await deps.files.headSha(branch);
   const tree = await deps.files.tree(commit);
   const docs = await docsAt(deps.files, commit, tree);
   const results = await mapWithLimit(docs, CONCURRENCY, (doc) =>
     backfillDoc(deps, { ...doc, commit }),
   );
-  const gone = await unmirrorVanished(deps, branch, mirrored, tree);
+  const gone = await unmirrorGone(deps, branch, held, tree);
   const owed = await sweepOwed(deps.vanished);
   const nothing = { ...NOTHING_LANDED, failed: [] };
 
@@ -74,6 +84,42 @@ export async function backfillDocuments(
     documents: docs.length,
     ...nothing,
   });
+}
+
+/** What Lore records as mirrored, read before the tree, so a document or file an ingest mirrors meanwhile is in it. */
+async function recorded(
+  deps: DocBackfillDeps,
+): Promise<{ docs: string[]; files: HeldRead | null }> {
+  const docs = await deps.vanished.mirrored();
+  const files = deps.vanishedFiles
+    ? await readHeldFiles(deps.vanishedFiles)
+    : null;
+
+  return { docs, files };
+}
+
+/** The documents the tree no longer holds, unmirrored, then the source and test files, each tombstoned through the head guard and its failure named under its ledger key; a ledger that could not be read tombstones no file and is named under `files`. */
+async function unmirrorGone(
+  deps: DocBackfillDeps,
+  branch: string,
+  held: { docs: string[]; files: HeldRead | null },
+  tree: string[],
+): Promise<DocResult[]> {
+  const docs = await unmirrorVanished(deps, branch, held.docs, tree);
+  const heads = headReadsOf(deps.files);
+  const files =
+    held.files && deps.vanishedFiles
+      ? fileTombstones(deps.vanishedFiles, heads, held.files, tree)
+      : [];
+  const gone = await mapWithLimit(files, CONCURRENCY, ({ key, tombstone }) =>
+    settledDoc(key, async () => {
+      await tombstone();
+
+      return KEPT;
+    }),
+  );
+
+  return [...docs, ...gone];
 }
 
 async function docsAt(
@@ -105,8 +151,6 @@ async function unmirrorVanished(
     settledDoc(path, () => unmirrorIfStillGone(deps, branch, path)),
   );
 }
-
-const KEPT: MirrorOutcome = { items: 0, ...NOTHING_LANDED, failed: [] };
 
 /** The sweep an earlier failed one left owed (FR21.4), its failure named under `sweep`. */
 async function sweepOwed(vanished: VanishedDocDeps): Promise<DocResult[]> {
