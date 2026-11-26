@@ -3,6 +3,35 @@ import { enforceBootEnv } from "./boot-env.js";
 
 const LONG_TOKEN = "a".repeat(32);
 
+const KEY_REFUSAL =
+  "LORE_USER_TOKEN_ENCRYPTION_KEY must decode to 32 bytes: 64 hexadecimal characters (openssl rand -hex 32) or 32 bytes in base64";
+
+const STEP3_ENV = {
+  GITHUB_APP_ID: "12345",
+  GITHUB_APP_PRIVATE_KEY: "pem-key-material",
+  GITHUB_APP_INSTALLATION_ID: "987654",
+  GITHUB_APP_CLIENT_ID: "Iv1.app-client-1",
+  GITHUB_APP_CLIENT_SECRET: "app-client-secret-1",
+  GITHUB_APP_WEBHOOK_SECRET: "app-webhook-secret-1",
+  GITHUB_OAUTH_CLIENT_ID: "oauth-client-1",
+  GITHUB_OAUTH_CLIENT_SECRET: "oauth-client-secret-1",
+  GITHUB_ORG: "acme",
+};
+
+const bootWithKey = (key: string | undefined): string => {
+  try {
+    enforceBootEnv(
+      key?.trim()
+        ? { ...STEP3_ENV, LORE_USER_TOKEN_ENCRYPTION_KEY: key }
+        : { LORE_USER_TOKEN_ENCRYPTION_KEY: key },
+    );
+
+    return "started";
+  } catch (err) {
+    return (err as Error).message;
+  }
+};
+
 describe("enforceBootEnv", () => {
   it("accepts an environment with no FLOOR_GIT_CREDENTIAL_TOKEN", () => {
     expect(() => enforceBootEnv({})).not.toThrow();
@@ -36,6 +65,29 @@ describe("enforceBootEnv", () => {
         FLOOR_GIT_CREDENTIAL_TOKEN: `${LONG_TOKEN}, ${"b".repeat(32)}\n`,
       }),
     ).not.toThrow();
+  });
+
+  it("refuses a LORE_USER_TOKEN_ENCRYPTION_KEY that does not decode to 32 bytes, naming the setting", () => {
+    const keys = [
+      "short",
+      "ab".repeat(31),
+      "ab".repeat(33),
+      `${"ab".repeat(32)}\n`,
+    ];
+
+    expect(keys.map(bootWithKey)).toEqual(keys.map(() => KEY_REFUSAL));
+  });
+
+  it("starts with a LORE_USER_TOKEN_ENCRYPTION_KEY of 64 hex characters or 32 bytes in base64, and with one unset, empty or only whitespace", () => {
+    const keys = [
+      "0123456789abcdef".repeat(4),
+      Buffer.alloc(32, 7).toString("base64"),
+      undefined,
+      "",
+      "  \t ",
+    ];
+
+    expect(keys.map(bootWithKey)).toEqual(keys.map(() => "started"));
   });
 
   it("accepts an empty FLOOR_GIT_CREDENTIAL_TOKEN, which the route answers 503", () => {

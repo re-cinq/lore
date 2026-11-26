@@ -6,6 +6,7 @@ import {
   kindSourceFor,
   kindSourceIdsFor,
   saveKindSource,
+  type MirrorKind,
 } from "../outbound/utopia/kind-sources.js";
 import {
   memorySourceFor,
@@ -19,11 +20,19 @@ import {
   resetPushKeySealing,
   sealPushKey,
   sealPushKeys,
+  startSealingNewPushKeys,
 } from "../outbound/utopia/push-keys.js";
-import { settleUtopiaPushKeysAtBoot } from "../app/utopia-at-boot.js";
 
 const CIPHER_KEY = "0123456789abcdef".repeat(4);
 const OTHER_KEY = "fedcba9876543210".repeat(4);
+const FIXTURES = "it-kinds/%";
+const BYSTANDERS = "it-bystanders/%";
+
+const inKb1 = (repo: string, kind: MirrorKind) => ({
+  repo,
+  kind,
+  kbId: "kb-1",
+});
 
 describe("lore.utopia_kind_sources", () => {
   let pool: pg.Pool;
@@ -36,24 +45,13 @@ describe("lore.utopia_kind_sources", () => {
       user: process.env.LORE_DB_USER || "lore",
       password: process.env.LORE_DB_PASSWORD || "test",
     });
-    await pool.query(
-      "DELETE FROM lore.utopia_kind_sources WHERE repo LIKE 'it-kinds/%'",
-    );
-    await pool.query(
-      "DELETE FROM lore.utopia_memory_sources WHERE base LIKE 'it-kinds/%'",
-    );
+    await clearRows(pool, FIXTURES);
+    await clearRows(pool, BYSTANDERS);
   });
 
   afterAll(async () => {
-    await pool?.query(
-      "DELETE FROM lore.utopia_sources WHERE repo LIKE 'it-kinds/%'",
-    );
-    await pool?.query(
-      "DELETE FROM lore.utopia_kind_sources WHERE repo LIKE 'it-kinds/%'",
-    );
-    await pool?.query(
-      "DELETE FROM lore.utopia_memory_sources WHERE base LIKE 'it-kinds/%'",
-    );
+    await clearRows(pool, FIXTURES);
+    await clearRows(pool, BYSTANDERS);
     await pool?.query("DELETE FROM lore.repos WHERE owner = 'it-kinds'");
     await pool?.end();
   });
@@ -69,10 +67,10 @@ describe("lore.utopia_kind_sources", () => {
     await saveKindSource(pool, first, { id: "src-2", key: "utp_new" });
 
     expect({
-      read: await kindSourceFor(pool, "it-kinds/lore", "docs"),
-      missing: await kindSourceFor(pool, "it-kinds/ghost", "docs"),
+      read: await kindSourceFor(pool, inKb1("it-kinds/lore", "docs")),
+      missing: await kindSourceFor(pool, inKb1("it-kinds/ghost", "docs")),
     }).toEqual({
-      read: { id: "src-2", key: "utp_new", kbId: "kb-1" },
+      read: { id: "src-2", key: "utp_new" },
       missing: null,
     });
   });
@@ -98,12 +96,15 @@ describe("lore.utopia_kind_sources", () => {
     );
 
     expect({
-      github: await kindSourceFor(pool, "it-kinds/both", "github"),
-      coverage: await kindSourceFor(pool, "it-kinds/both", "test-coverage"),
-      commits: await kindSourceFor(pool, "it-kinds/both", "git-history"),
+      github: await kindSourceFor(pool, inKb1("it-kinds/both", "github")),
+      coverage: await kindSourceFor(
+        pool,
+        inKb1("it-kinds/both", "test-coverage"),
+      ),
+      commits: await kindSourceFor(pool, inKb1("it-kinds/both", "git-history")),
     }).toEqual({
-      github: { id: "src-g", key: "utp_g", kbId: "kb-1" },
-      coverage: { id: "src-t", key: "utp_t", kbId: "kb-1" },
+      github: { id: "src-g", key: "utp_g" },
+      coverage: { id: "src-t", key: "utp_t" },
       commits: null,
     });
   });
@@ -126,11 +127,11 @@ describe("lore.utopia_kind_sources", () => {
     await deleteKindSource(pool, "it-kinds/Split", "github");
 
     expect({
-      github: await kindSourceFor(pool, "it-kinds/split", "github"),
+      github: await kindSourceFor(pool, inKb1("it-kinds/split", "github")),
       kept: await Promise.all(
         (["issues", "pull-requests", "releases"] as const).map(
           async (kind) =>
-            (await kindSourceFor(pool, "it-kinds/split", kind))?.id,
+            (await kindSourceFor(pool, inKb1("it-kinds/split", kind)))?.id,
         ),
       ),
     }).toEqual({
@@ -278,8 +279,8 @@ describe("lore.utopia_kind_sources", () => {
     ]);
     expect(rows[0].key).not.toContain("secret");
     expect(
-      await kindSourceFor(pool, "it-kinds/sealed", "docs", CIPHER_KEY),
-    ).toEqual({ id: "src-s", key: "utp_secret", kbId: "kb-1" });
+      await kindSourceFor(pool, inKb1("it-kinds/sealed", "docs"), CIPHER_KEY),
+    ).toEqual({ id: "src-s", key: "utp_secret" });
   });
 
   it("stores the memories source of it-kinds/sealed with its push key sealed and reads utp_mem back under the same key", async () => {
@@ -300,8 +301,12 @@ describe("lore.utopia_kind_sources", () => {
 
     expect(rows[0].key).toMatch(/^v1:/);
     expect(
-      await memorySourceFor(pool, "it-kinds/sealed", "memories", CIPHER_KEY),
-    ).toEqual({ id: "src-m", key: "utp_mem", kbId: "kb-1", cursor: null });
+      await memorySourceFor(
+        pool,
+        { base: "it-kinds/sealed", kind: "memories", kbId: "kb-1" },
+        CIPHER_KEY,
+      ),
+    ).toEqual({ id: "src-m", key: "utp_mem", cursor: null });
   });
 
   it("reads the push key of a row stored in plain text before keys were sealed as it is, under the token encryption key", async () => {
@@ -311,8 +316,8 @@ describe("lore.utopia_kind_sources", () => {
     );
 
     expect(
-      await kindSourceFor(pool, "it-kinds/legacy", "docs", CIPHER_KEY),
-    ).toEqual({ id: "src-l", key: "utp_legacy", kbId: "kb-1" });
+      await kindSourceFor(pool, inKb1("it-kinds/legacy", "docs"), CIPHER_KEY),
+    ).toEqual({ id: "src-l", key: "utp_legacy" });
   });
 
   it("seals the plain push keys of kind, memory and old lore sources, leaves a sealed one as it was, and a second run seals nothing", async () => {
@@ -336,9 +341,9 @@ describe("lore.utopia_kind_sources", () => {
     );
     const before = await repoKeys(pool, "it-kinds/plain");
 
-    await sealPushKeys(pool, CIPHER_KEY);
+    await sealPushKeys(pool, CIPHER_KEY, FIXTURES);
     const once = await repoKeys(pool, "it-kinds/plain");
-    const again = await sealPushKeys(pool, CIPHER_KEY);
+    const again = await sealPushKeys(pool, CIPHER_KEY, FIXTURES);
 
     expect(Object.values(once).filter((key) => !key.startsWith("v1:"))).toEqual(
       [],
@@ -384,9 +389,9 @@ describe("lore.utopia_kind_sources", () => {
       [sealPushKey("utp_lore", CIPHER_KEY)],
     );
 
-    await openPushKeys(pool, CIPHER_KEY);
+    await openPushKeys(pool, CIPHER_KEY, FIXTURES);
     const once = await repoKeys(pool, "it-kinds/back");
-    const again = await openPushKeys(pool, CIPHER_KEY);
+    const again = await openPushKeys(pool, CIPHER_KEY, FIXTURES);
 
     expect({ again, keys: once }).toEqual({
       again: 0,
@@ -427,7 +432,7 @@ describe("lore.utopia_kind_sources", () => {
       memory: { id: "src-e", kbId: "kb-1" },
     });
     await expect(
-      kindSourceFor(pool, "it-kinds/ids", "issues", OTHER_KEY),
+      kindSourceFor(pool, inKb1("it-kinds/ids", "issues"), OTHER_KEY),
     ).rejects.toThrow(/unable to authenticate data/i);
   });
 
@@ -442,7 +447,9 @@ describe("lore.utopia_kind_sources", () => {
     await holder.query(
       "SELECT 1 FROM lore.utopia_kind_sources WHERE repo = 'it-kinds/locked' FOR UPDATE",
     );
-    const sealing = sealPushKeys(pool, OTHER_KEY).catch((err: Error) => err);
+    const sealing = sealPushKeys(pool, OTHER_KEY, FIXTURES).catch(
+      (err: Error) => err,
+    );
     const outcome = await sealing;
 
     await holder.query("ROLLBACK");
@@ -454,11 +461,8 @@ describe("lore.utopia_kind_sources", () => {
     });
   });
 
-  it("stores a source written before the boot delay has passed plain, seals it in the pass after the delay, and seals a source written after it at once", async () => {
-    const env = {
-      LORE_USER_TOKEN_ENCRYPTION_KEY: CIPHER_KEY,
-      LORE_UTOPIA_SEAL_DELAY_SECONDS: "0",
-    };
+  it("stores a source written before sealing has started plain, seals it in the pass that follows, and seals a source written after it at once", async () => {
+    const env = { LORE_USER_TOKEN_ENCRYPTION_KEY: CIPHER_KEY };
     const save = (kind: "docs" | "issues", key: string) =>
       saveKindSource(
         pool,
@@ -467,17 +471,16 @@ describe("lore.utopia_kind_sources", () => {
         pushKeySealingKey(env),
       );
 
-    vi.spyOn(console, "error").mockImplementation(() => {});
     resetPushKeySealing();
     await save("docs", "utp_window");
     const during = await repoKeys(pool, "it-kinds/window");
 
-    await settleUtopiaPushKeysAtBoot(pool, env);
+    startSealingNewPushKeys();
+    await sealPushKeys(pool, CIPHER_KEY, FIXTURES);
     await save("issues", "utp_after");
     const after = await repoKeys(pool, "it-kinds/window");
 
     resetPushKeySealing();
-    vi.restoreAllMocks();
 
     expect(during).toEqual({ "kind:docs": "utp_window" });
     expect(
@@ -501,7 +504,7 @@ describe("lore.utopia_kind_sources", () => {
       saveKindSource(pool, repo, { id: "src-new", key: "utp_race_new" }),
     );
 
-    await sealPushKeys(racing, CIPHER_KEY);
+    await sealPushKeys(racing, CIPHER_KEY, FIXTURES);
     const { rows } = await pool.query(
       `SELECT source_id AS id, source_key AS key
          FROM lore.utopia_kind_sources WHERE repo = 'it-kinds/race'`,
@@ -509,7 +512,191 @@ describe("lore.utopia_kind_sources", () => {
 
     expect(rows).toEqual([{ id: "src-new", key: "utp_race_new" }]);
   });
+
+  it("seals and opens only the rows of the owners it names, leaving the plain and sealed keys of it-bystanders as they were", async () => {
+    await insertKeys(pool, "it-kinds/scoped", "utp_shared");
+    await insertKeys(pool, "it-bystanders/plain", "utp_shared");
+    await insertKeys(
+      pool,
+      "it-bystanders/sealed",
+      sealPushKey("utp_sealed", CIPHER_KEY),
+    );
+    const before = await ownerKeys(pool, BYSTANDERS);
+
+    await sealPushKeys(pool, CIPHER_KEY, FIXTURES);
+    const sealed = await repoKeys(pool, "it-kinds/scoped");
+
+    await openPushKeys(pool, CIPHER_KEY, FIXTURES);
+
+    expect(Object.values(sealed).map((key) => key.slice(0, 3))).toEqual([
+      "v1:",
+      "v1:",
+      "v1:",
+    ]);
+    expect(await ownerKeys(pool, BYSTANDERS)).toEqual(before);
+    expect(Object.keys(before).sort()).toEqual([
+      "kind:it-bystanders/plain",
+      "kind:it-bystanders/sealed",
+      "lore:it-bystanders/plain",
+      "lore:it-bystanders/sealed",
+      "memory:it-bystanders/plain",
+      "memory:it-bystanders/sealed",
+    ]);
+  });
+
+  it("answers no kind or memory source for it-kinds/moved in kb-2 while its stored ones in kb-1 hold keys it cannot open", async () => {
+    const moved = { repo: "it-kinds/moved", kind: "docs" as const };
+
+    await saveKindSource(pool, { ...moved, kbId: "kb-1" }, KEPT, CIPHER_KEY);
+    await saveMemorySource(
+      pool,
+      { base: moved.repo, kind: "memories", kbId: "kb-1", ...KEPT_MEMORY },
+      CIPHER_KEY,
+    );
+    const found = {
+      kind: await kindSourceFor(pool, { ...moved, kbId: "kb-2" }, OTHER_KEY),
+      memory: await memorySourceFor(
+        pool,
+        { base: moved.repo, kind: "memories", kbId: "kb-2" },
+        OTHER_KEY,
+      ),
+    };
+
+    expect(found).toEqual({ kind: null, memory: null });
+    await expect(
+      kindSourceFor(pool, { ...moved, kbId: "kb-1" }, OTHER_KEY),
+    ).rejects.toThrow(/unable to authenticate data/i);
+  });
+
+  it("keeps a kind and a memory key read in plain text before sealing has started, and seals them where they are stored at their first read after", async () => {
+    const late = { repo: "it-kinds/late", kind: "docs" as const, kbId: "kb-1" };
+    const lateMemory = { base: late.repo, kind: "episodes" as const };
+
+    resetPushKeySealing();
+    await saveKindSource(pool, late, KEPT);
+    await saveMemorySource(pool, {
+      ...lateMemory,
+      kbId: "kb-1",
+      ...KEPT_MEMORY,
+    });
+    await kindSourceFor(pool, late, CIPHER_KEY);
+    await memorySourceFor(pool, { ...lateMemory, kbId: "kb-1" }, CIPHER_KEY);
+    const before = await repoKeys(pool, late.repo);
+    const read = {
+      kind: await kindSourceFor(pool, late, CIPHER_KEY, CIPHER_KEY),
+      memory: await memorySourceFor(
+        pool,
+        { ...lateMemory, kbId: "kb-1" },
+        CIPHER_KEY,
+        CIPHER_KEY,
+      ),
+    };
+    const after = await repoKeys(pool, late.repo);
+
+    expect(before).toEqual({
+      "kind:docs": "utp_kept",
+      "memory:episodes": "utp_kept",
+    });
+    expect(read).toEqual({
+      kind: KEPT,
+      memory: { id: "src-kept", key: "utp_kept", cursor: null },
+    });
+    expect(
+      Object.values(after).map((key) => [
+        key.slice(0, 3),
+        openPushKey(key, CIPHER_KEY),
+      ]),
+    ).toEqual([
+      ["v1:", "utp_kept"],
+      ["v1:", "utp_kept"],
+    ]);
+  });
+
+  it("answers the plain key it read within its lock timeout while another transaction holds the row, logs one utopia line, and leaves the row plain", async () => {
+    const held = { repo: "it-kinds/held", kind: "docs" as const, kbId: "kb-1" };
+
+    await saveKindSource(pool, held, KEPT);
+    const holder = await pool.connect();
+
+    await holder.query("BEGIN");
+    await holder.query(
+      "SELECT 1 FROM lore.utopia_kind_sources WHERE repo = 'it-kinds/held' FOR UPDATE",
+    );
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const read = await kindSourceFor(pool, held, CIPHER_KEY, CIPHER_KEY);
+    const lines = logged.mock.calls.map(([line]) => String(line));
+
+    await holder.query("ROLLBACK");
+    holder.release();
+
+    logged.mockRestore();
+
+    expect(read).toEqual(KEPT);
+    expect(lines).toEqual([
+      "[utopia] sealing a push key read in plain text failed, the next boot seals it:",
+    ]);
+    expect(await repoKeys(pool, held.repo)).toEqual({
+      "kind:docs": "utp_kept",
+    });
+  }, 10_000);
 });
+
+const KEPT = { id: "src-kept", key: "utp_kept" };
+
+const KEPT_MEMORY = { sourceId: "src-kept", key: "utp_kept" };
+
+async function insertKeys(
+  pool: pg.Pool,
+  owner: string,
+  key: string,
+): Promise<void> {
+  await pool.query(
+    `INSERT INTO lore.utopia_kind_sources (repo, kind, kb_id, source_id, source_key)
+     VALUES ($1, 'docs', 'kb-1', 'src-d', $2)`,
+    [owner, key],
+  );
+  await pool.query(
+    `INSERT INTO lore.utopia_memory_sources (base, kind, kb_id, source_id, source_key)
+     VALUES ($1, 'memories', 'kb-1', 'src-m', $2)`,
+    [owner, key],
+  );
+  await pool.query(
+    `INSERT INTO lore.utopia_sources (repo, kb_id, source_id, source_key)
+     VALUES ($1, 'kb-1', 'src-lore', $2)`,
+    [owner, key],
+  );
+}
+
+async function ownerKeys(
+  pool: pg.Pool,
+  pattern: string,
+): Promise<Record<string, string>> {
+  const { rows } = await pool.query<{ slot: string; key: string }>(
+    `SELECT 'kind:' || repo AS slot, source_key AS key
+       FROM lore.utopia_kind_sources WHERE repo LIKE $1
+     UNION ALL
+     SELECT 'memory:' || base, source_key
+       FROM lore.utopia_memory_sources WHERE base LIKE $1
+     UNION ALL
+     SELECT 'lore:' || repo, source_key FROM lore.utopia_sources WHERE repo LIKE $1`,
+    [pattern],
+  );
+
+  return Object.fromEntries(rows.map(({ slot, key }) => [slot, key]));
+}
+
+async function clearRows(pool: pg.Pool, pattern: string): Promise<void> {
+  await pool.query("DELETE FROM lore.utopia_sources WHERE repo LIKE $1", [
+    pattern,
+  ]);
+  await pool.query("DELETE FROM lore.utopia_kind_sources WHERE repo LIKE $1", [
+    pattern,
+  ]);
+  await pool.query(
+    "DELETE FROM lore.utopia_memory_sources WHERE base LIKE $1",
+    [pattern],
+  );
+}
 
 async function repoKeys(
   pool: pg.Pool,

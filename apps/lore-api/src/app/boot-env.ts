@@ -1,6 +1,7 @@
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { ciAuthMode } from "../work/ci-auth-mode.js";
 import { configuredTokens } from "../transport/routes/floor/git-credential.js";
+import { isTokenEncryptionKey } from "../outbound/secret-cipher.js";
 
 const MIN_FLOOR_GIT_CREDENTIAL_TOKEN_LENGTH = 32;
 
@@ -36,6 +37,7 @@ export function enforceBootEnv(env: NodeJS.ProcessEnv): void {
   );
 
   ciAuthMode(env);
+  enforceTokenEncryptionKey(env.LORE_USER_TOKEN_ENCRYPTION_KEY);
 
   if (STEP3_MODE_SIGNALS.some((key) => isSet(env[key]))) {
     const missing = STEP3_REQUIRED_SETTINGS.filter((key) => !isSet(env[key]));
@@ -46,6 +48,15 @@ export function enforceBootEnv(env: NodeJS.ProcessEnv): void {
       `Step 3 mode requires these settings, missing: ${missing.join(", ")}`,
     );
   }
+}
+
+/** A token encryption key that is set must decode to 32 bytes, so a malformed one stops the start instead of failing the first seal, after a Utopia source was created (specs/utopia-graph-mirror FR18.2f). Unset, or only whitespace, it is not used. */
+function enforceTokenEncryptionKey(key: string | undefined): void {
+  enforceTrue(
+    !isSet(key) || isTokenEncryptionKey(key!),
+    Error,
+    "LORE_USER_TOKEN_ENCRYPTION_KEY must decode to 32 bytes: 64 hexadecimal characters (openssl rand -hex 32) or 32 bytes in base64",
+  );
 }
 
 function isSet(value: string | undefined): boolean {

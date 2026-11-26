@@ -6,6 +6,7 @@ import {
   openPushKey,
   pushKeyCipherKey,
   pushKeySealingKey,
+  sealOnRead,
   sealPushKey,
 } from "./push-keys.js";
 
@@ -77,13 +78,13 @@ export async function kindSourceIdsFor(
   return rows.at(0) ?? null;
 }
 
-/** The stored source with its push key opened, for the push that uses the key. */
+/** The repo's stored source of a kind in the knowledge base it pushes to, with its push key opened for the push that uses it; null when there is none or the stored one belongs to another base, whose key is then not opened, so it is replaced even when its key cannot be opened any more (FR18.3a). A key read in plain text once sealing has started is sealed where it is stored (FR18.2e). */
 export async function kindSourceFor(
   pool: Pool,
-  repo: string,
-  kind: MirrorKind,
+  { repo, kind, kbId }: KindSourceKey,
   cipherKey = pushKeyCipherKey(),
-): Promise<StoredSource | null> {
+  sealingKey = pushKeySealingKey(),
+): Promise<UtopiaSource | null> {
   const { rows } = await pool.query<StoredSource>(
     `SELECT source_id AS id, source_key AS key, kb_id AS "kbId"
        FROM lore.utopia_kind_sources WHERE lower(repo) = lower($1) AND kind = $2`,
@@ -91,7 +92,12 @@ export async function kindSourceFor(
   );
   const row = rows.at(0);
 
-  return row ? { ...row, key: openPushKey(row.key, cipherKey) } : null;
+  if (row?.kbId !== kbId) {
+    return null;
+  }
+  await sealOnRead(pool, "lore.utopia_kind_sources", row.key, sealingKey);
+
+  return { id: row.id, key: openPushKey(row.key, cipherKey) };
 }
 
 /** Forgets the repo's source of a kind, after the source itself was deleted in Utopia. */

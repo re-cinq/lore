@@ -4,20 +4,38 @@ import type { Pool, PoolClient } from "pg";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { isSealedSecret, openSecret, sealSecret } from "../secret-cipher.js";
 
-/** Every table that holds a push key in `source_key`; lore.utopia_sources is the old per-repo table migration 0116 copied from. */
-const PUSH_KEY_TABLES = [
-  "lore.utopia_kind_sources",
-  "lore.utopia_memory_sources",
-  "lore.utopia_sources",
-] as const;
+export type PushKeyTable =
+  | "lore.utopia_kind_sources"
+  | "lore.utopia_memory_sources"
+  | "lore.utopia_sources";
 
-type PushKeyTable = (typeof PUSH_KEY_TABLES)[number];
+/** A table that holds a push key in `source_key`, and the column naming the repo or base a row belongs to. */
+interface PushKeyRows {
+  table: PushKeyTable;
+  owner: "repo" | "base";
+}
 
-/** How long one pass over a table may wait for a row lock, so a locked row fails the pass instead of holding it. */
-const LOCK_TIMEOUT = "5s";
+/** Every table that holds a push key; lore.utopia_sources is the old per-repo table migration 0116 copied from. */
+const PUSH_KEY_TABLES: readonly PushKeyRows[] = [
+  { table: "lore.utopia_kind_sources", owner: "repo" },
+  { table: "lore.utopia_memory_sources", owner: "base" },
+  { table: "lore.utopia_sources", owner: "repo" },
+];
 
-/** How long any one statement of a pass may run. */
-const STATEMENT_TIMEOUT = "15s";
+/** The repos and bases a pass rewrites, as a LIKE pattern on their names; null for every row, which is what lore-api's boot step passes. */
+export type PushKeyOwners = string | null;
+
+/** How long a transaction may wait for a row lock, and how long any one of its statements may run, so a locked row fails it instead of holding it. */
+interface Limits {
+  lock: string;
+  statement: string;
+}
+
+/** One pass over a table. */
+const PASS_LIMITS: Limits = { lock: "5s", statement: "15s" };
+
+/** Sealing a key a push has read: short, since the push already holds a usable key and waits for this write (FR18.2e). */
+const READ_LIMITS: Limits = { lock: "1s", statement: "5s" };
 
 const LABEL = "Utopia push key";
 
@@ -83,16 +101,45 @@ export function openPushKey(
   return openSecret(stored, cipherKey!, LABEL);
 }
 
-/** Seals every push key still stored in plain text and answers how many rows it sealed; a sealed key is left as it is, so a second run seals nothing. */
-export function sealPushKeys(pool: Pool, cipherKey: string): Promise<number> {
-  return rewriteAll(pool, (stored) =>
+/** A key read in plain text once this process seals new writes is sealed where the table still holds it, so a save that took its key just before the switch and committed after the backlog pass read the table does not stay plain until the next boot (FR18.2e). The write waits at most READ_LIMITS for a row another transaction holds; a failure or a timeout is logged, and the read goes on with the key it read. */
+export async function sealOnRead(
+  pool: Pool,
+  table: PushKeyTable,
+  stored: string,
+  sealingKey: string | undefined,
+): Promise<void> {
+  if (!sealingKey || isSealedSecret(stored)) {
+    return;
+  }
+  const sql = `UPDATE ${table} SET source_key = $2 WHERE source_key = $1`;
+  const sealed = sealSecret(stored, sealingKey);
+
+  await withinLimits(pool, READ_LIMITS, (client) =>
+    client.query(sql, [stored, sealed]),
+  ).catch((err: unknown) => console.error(SEAL_ON_READ_FAILED, err));
+}
+
+const SEAL_ON_READ_FAILED =
+  "[utopia] sealing a push key read in plain text failed, the next boot seals it:";
+
+/** Seals every push key still stored in plain text, of every row or only of the owners named, and answers how many rows it sealed; a sealed key is left as it is, so a second run seals nothing. */
+export function sealPushKeys(
+  pool: Pool,
+  cipherKey: string,
+  owners: PushKeyOwners = null,
+): Promise<number> {
+  return rewriteAll(pool, owners, (stored) =>
     isSealedSecret(stored) ? null : sealSecret(stored, cipherKey),
   );
 }
 
-/** Opens every sealed push key back to plain text and answers how many rows it opened; a plain key is left as it is, so a second run opens nothing. */
-export function openPushKeys(pool: Pool, cipherKey: string): Promise<number> {
-  return rewriteAll(pool, (stored) =>
+/** Opens every sealed push key back to plain text, of every row or only of the owners named, and answers how many rows it opened; a plain key is left as it is, so a second run opens nothing. */
+export function openPushKeys(
+  pool: Pool,
+  cipherKey: string,
+  owners: PushKeyOwners = null,
+): Promise<number> {
+  return rewriteAll(pool, owners, (stored) =>
     isSealedSecret(stored) ? openSecret(stored, cipherKey, LABEL) : null,
   );
 }
@@ -100,33 +147,49 @@ export function openPushKeys(pool: Pool, cipherKey: string): Promise<number> {
 /** The new value of a stored key, or null to leave it as it is. */
 type Rewrite = (stored: string) => string | null;
 
-async function rewriteAll(pool: Pool, rewrite: Rewrite): Promise<number> {
+/** One table's pass: the rows it covers and what it makes of each key. */
+interface TablePass {
+  rows: PushKeyRows;
+  owners: PushKeyOwners;
+  rewrite: Rewrite;
+}
+
+async function rewriteAll(
+  pool: Pool,
+  owners: PushKeyOwners,
+  rewrite: Rewrite,
+): Promise<number> {
   let rewritten = 0;
 
-  for (const table of PUSH_KEY_TABLES) {
-    rewritten += await rewriteTable(pool, table, rewrite);
+  for (const rows of PUSH_KEY_TABLES) {
+    rewritten += await rewriteTable(pool, { rows, owners, rewrite });
   }
 
   return rewritten;
 }
 
-/** One transaction per table under LOCK_TIMEOUT and STATEMENT_TIMEOUT. A row is replaced only while it still holds the value read, so a source saved meanwhile is kept. */
-async function rewriteTable(
+/** One transaction per table under PASS_LIMITS. A row is replaced only while it still holds the value read, so a source saved meanwhile is kept. */
+function rewriteTable(pool: Pool, pass: TablePass): Promise<number> {
+  return withinLimits(pool, PASS_LIMITS, (client) => rewriteRows(client, pass));
+}
+
+/** Runs the work in one transaction of its own under the limits, rolled back when it fails. */
+async function withinLimits<T>(
   pool: Pool,
-  table: PushKeyTable,
-  rewrite: Rewrite,
-): Promise<number> {
+  limits: Limits,
+  work: (client: PoolClient) => Promise<T>,
+): Promise<T> {
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
-    await client.query(`SET LOCAL lock_timeout = '${LOCK_TIMEOUT}'`);
-    await client.query(`SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT}'`);
-    const rewritten = await rewriteRows(client, table, rewrite);
+    await client.query(`SET LOCAL lock_timeout = '${limits.lock}'`);
+    await client.query(`SET LOCAL statement_timeout = '${limits.statement}'`);
+    const done = await work(client);
 
     await client.query("COMMIT");
 
-    return rewritten;
+    return done;
   } catch (err) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw err;
@@ -137,34 +200,38 @@ async function rewriteTable(
 
 async function rewriteRows(
   client: PoolClient,
-  table: PushKeyTable,
-  rewrite: Rewrite,
+  pass: TablePass,
 ): Promise<number> {
+  const { table, owner } = pass.rows;
   const { rows } = await client.query<{ key: string }>(
-    `SELECT DISTINCT source_key AS key FROM ${table}`,
+    `SELECT DISTINCT source_key AS key FROM ${table}
+      WHERE $1::text IS NULL OR ${owner} LIKE $1`,
+    [pass.owners],
   );
   let rewritten = 0;
 
   for (const { key } of rows) {
-    rewritten += await rewriteKey(client, table, key, rewrite(key));
+    rewritten += await rewriteKey(client, pass, key);
   }
 
   return rewritten;
 }
 
-/** Replaces the key in the rows that still hold it, and answers how many it replaced; none when there is no replacement. */
+/** Replaces the key in the pass's rows that still hold it, and answers how many it replaced; none when there is no replacement. */
 async function rewriteKey(
   client: PoolClient,
-  table: PushKeyTable,
+  { rows: { table, owner }, owners, rewrite }: TablePass,
   stored: string,
-  replacement: string | null,
 ): Promise<number> {
+  const replacement = rewrite(stored);
+
   if (replacement === null) {
     return 0;
   }
   const { rowCount } = await client.query(
-    `UPDATE ${table} SET source_key = $2 WHERE source_key = $1`,
-    [stored, replacement],
+    `UPDATE ${table} SET source_key = $2
+      WHERE source_key = $1 AND ($3::text IS NULL OR ${owner} LIKE $3)`,
+    [stored, replacement, owners],
   );
 
   return rowCount ?? 0;

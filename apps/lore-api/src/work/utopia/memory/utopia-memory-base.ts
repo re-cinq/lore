@@ -75,15 +75,11 @@ export async function memorySourceOf(
     Error,
     `${base.name} has no Utopia knowledge base and this deployment cannot set one up`,
   );
-  const stored = await memorySourceFor(pool, base.name, kind);
+  const wanted = { base, kind, kbId: kbId! };
+  const stored = await memorySourceFor(pool, { ...wanted, base: base.name });
+  const create = () => createMemorySource(pool, wanted, env);
 
-  if (stored?.kbId === kbId) {
-    return { id: stored.id, key: stored.key, cursor: stored.cursor };
-  }
-
-  return sharedPerRepo(creating, `${base.name}:${kind}`, () =>
-    createMemorySource(pool, { base, kind, kbId: kbId! }, env),
-  );
+  return stored ?? sharedPerRepo(creating, `${base.name}:${kind}`, create);
 }
 
 async function createMemorySource(

@@ -12,7 +12,7 @@ import {
 /** The longest wait Node's timers take, in seconds; a longer one would fire at once. */
 const MAX_DELAY_SECONDS = 2_147_483_647 / 1000;
 
-/** Longer than a rolling update's overlap (the old pod's 30-second termination grace plus the new pod's readiness), so the pod this one replaces has stopped reading keys before they change. */
+/** Longer than a one-replica rolling update's overlap (the old pod's 55-second termination grace plus the new pod's readiness), so the pod this one replaces has stopped reading keys before they change. A slower rollout needs a larger LORE_UTOPIA_SEAL_DELAY_SECONDS, sized by the rule in specs/utopia-graph-mirror FR18.2c and the install guide. */
 const DEFAULT_PUSH_KEY_DELAY_SECONDS = 120;
 
 /** Never rejects, so lore-api starts it without awaiting it: a slow or absent Utopia never holds the start (specs/utopia-graph-mirror FR5.9). */

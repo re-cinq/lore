@@ -164,11 +164,11 @@ async function kindSourceIn(
   wanted: KindSourceKey,
   env: UtopiaEnv,
 ): Promise<UtopiaSource> {
-  const { repo, kind, kbId } = wanted;
-  const stored = await kindSourceFor(pool, repo, kind);
+  const { repo, kind } = wanted;
+  const stored = await kindSourceFor(pool, wanted);
 
-  if (stored?.kbId === kbId) {
-    return { id: stored.id, key: stored.key };
+  if (stored) {
+    return stored;
   }
 
   return sharedPerRepo(creating, `${repo}:${kind}`, () =>

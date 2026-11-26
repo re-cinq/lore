@@ -61,10 +61,19 @@ export function isSealedSecret(stored: string): boolean {
   return sealedParts(stored) !== null;
 }
 
-function parseKey(rawKey: string): Buffer {
-  const key = HEX_KEY.test(rawKey)
+/** True when the key decodes to the 32 bytes sealSecret and openSecret take, read the way they read it: 64 hexadecimal characters, else base64. */
+export function isTokenEncryptionKey(rawKey: string): boolean {
+  return decodeKey(rawKey).length === KEY_BYTES;
+}
+
+function decodeKey(rawKey: string): Buffer {
+  return HEX_KEY.test(rawKey)
     ? Buffer.from(rawKey, "hex")
     : Buffer.from(rawKey, "base64");
+}
+
+function parseKey(rawKey: string): Buffer {
+  const key = decodeKey(rawKey);
 
   enforceTrue(
     key.length === KEY_BYTES,

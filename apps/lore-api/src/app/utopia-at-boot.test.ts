@@ -156,9 +156,9 @@ describe("settleUtopiaPushKeysAtBoot", () => {
         .filter(([sql]) => String(sql).startsWith("UPDATE"))
         .map(([, params]) => params),
     ).toEqual([
-      [sealed, "utp_secret"],
-      [sealed, "utp_secret"],
-      [sealed, "utp_secret"],
+      [sealed, "utp_secret", null],
+      [sealed, "utp_secret", null],
+      [sealed, "utp_secret", null],
     ]);
     expect(loggedLines(logged)).toEqual([
       "[utopia] opened 3 stored push keys back to plain text",

@@ -1,15 +1,22 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { Pool } from "pg";
+import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 import { openSecret } from "../secret-cipher.js";
 import {
   openPushKey,
   pushKeyCipherKey,
   pushKeySealingKey,
   resetPushKeySealing,
+  sealOnRead,
   sealPushKey,
   startSealingNewPushKeys,
 } from "./push-keys.js";
 
 const CIPHER_KEY = "0123456789abcdef".repeat(4);
+
+const KIND_TABLE = "lore.utopia_kind_sources";
+
+const asPool = (pool: ReturnType<typeof makePool>) => pool as unknown as Pool;
 
 describe("push keys at rest", () => {
   beforeEach(startSealingNewPushKeys);
@@ -81,5 +88,71 @@ describe("push keys at rest", () => {
     expect(() => openPushKey(sealed, undefined)).toThrow(
       "a stored Utopia push key is encrypted and LORE_USER_TOKEN_ENCRYPTION_KEY is not set",
     );
+  });
+});
+
+describe("sealOnRead", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("writes nothing for a key read before sealing has started or one already sealed", async () => {
+    const pool = makePool();
+
+    await sealOnRead(asPool(pool), KIND_TABLE, "utp_plain", undefined);
+    await sealOnRead(
+      asPool(pool),
+      KIND_TABLE,
+      sealPushKey("utp_secret", CIPHER_KEY),
+      CIPHER_KEY,
+    );
+
+    expect(pool.connect).not.toHaveBeenCalled();
+  });
+
+  it("replaces the plain utp_plain only where the table still holds it, with a sealed value that opens back to it", async () => {
+    const pool = makePool();
+
+    await sealOnRead(asPool(pool), KIND_TABLE, "utp_plain", CIPHER_KEY);
+    const [sql, [stored, sealed]] = pool.__client.query.mock.calls.find(
+      ([text]) => String(text).startsWith("UPDATE"),
+    ) as [string, string[]];
+
+    expect(sql).toBe(
+      "UPDATE lore.utopia_kind_sources SET source_key = $2 WHERE source_key = $1",
+    );
+    expect(stored).toBe("utp_plain");
+    expect(openPushKey(sealed, CIPHER_KEY)).toBe("utp_plain");
+  });
+
+  it("writes in a transaction of its own that waits at most one second for a row lock and five for the statement", async () => {
+    const pool = makePool();
+
+    await sealOnRead(asPool(pool), KIND_TABLE, "utp_plain", CIPHER_KEY);
+
+    expect(
+      pool.__client.query.mock.calls
+        .map(([text]) => String(text))
+        .filter((text) => !text.startsWith("UPDATE")),
+    ).toEqual([
+      "BEGIN",
+      "SET LOCAL lock_timeout = '1s'",
+      "SET LOCAL statement_timeout = '5s'",
+      "COMMIT",
+    ]);
+  });
+
+  it("resolves and logs one utopia line when sealing a key read in plain text fails", async () => {
+    const pool = makePool();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    pool.connect.mockRejectedValue(new Error("no database"));
+    await expect(
+      sealOnRead(asPool(pool), KIND_TABLE, "utp_plain", CIPHER_KEY),
+    ).resolves.toBeUndefined();
+
+    expect(logged.mock.calls.map(([line]) => String(line))).toEqual([
+      "[utopia] sealing a push key read in plain text failed, the next boot seals it:",
+    ]);
   });
 });

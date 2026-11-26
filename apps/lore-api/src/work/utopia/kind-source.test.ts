@@ -202,6 +202,23 @@ describe("kindSourceOf", () => {
     ]);
   });
 
+  it("creates a new docs source when the stored one in kb-0 holds a key sealed under a token encryption key the deployment no longer sets", async () => {
+    const sealed = sealPushKey("utp_d", "0123456789abcdef".repeat(4));
+    const pool = poolHolding({
+      kindSources: [{ ...STORED_DOCS, kbId: "kb-0", key: sealed }],
+    });
+
+    vi.stubEnv("LORE_USER_TOKEN_ENCRYPTION_KEY", "fedcba9876543210".repeat(4));
+    const source = await kindSourceOf(
+      asPool(pool),
+      "re-cinq/lore",
+      "docs",
+      env,
+    ).finally(() => vi.unstubAllEnvs());
+
+    expect(source).toEqual({ id: "src-new", key: "utp_new" });
+  });
+
   it("creates a new docs source when the stored one belongs to knowledge base kb-0", async () => {
     const pool = poolHolding({
       kindSources: [{ ...STORED_DOCS, kbId: "kb-0" }],

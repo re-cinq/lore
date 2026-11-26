@@ -22,6 +22,7 @@ vi.mock("../../../outbound/project-boot.js", () => ({
   }),
 }));
 
+import { sealPushKey } from "../../../outbound/utopia/push-keys.js";
 import { mirrorEpisode, mirrorMemory } from "./utopia-memory-push.js";
 
 const seen: string[] = [];
@@ -189,6 +190,27 @@ describe("mirrorMemory", () => {
       created: { kind: "api", name: "memories", config: {} },
       writes: [["re-cinq/lore", "memories", "kb-1", "src-new", "utp_new"]],
     });
+  });
+
+  it("creates a new memories source in kb-1 and pushes through it when the stored one in kb-0 holds a key sealed under a token encryption key the deployment no longer sets", async () => {
+    const sealed = sealPushKey("utp_mem", "0123456789abcdef".repeat(4));
+    const pool = poolHolding({
+      onboarded: ["re-cinq/lore"],
+      memories: [MEMORY_ROW],
+      memorySources: [{ ...MEMORIES_SOURCE, kbId: "kb-0", key: sealed }],
+    });
+
+    vi.stubEnv("LORE_USER_TOKEN_ENCRYPTION_KEY", "fedcba9876543210".repeat(4));
+    await mirrorMemory(
+      asPool(pool),
+      { key: "gotchas", agentId: "claude-bogdan", repo: "re-cinq/lore" },
+      env,
+    ).finally(() => vi.unstubAllEnvs());
+
+    expect(seen).toEqual([
+      "POST /api/v1/kbs/kb-1/sources Bearer utp_pat_lore",
+      "POST /api/v1/sources/src-new/ingest Bearer utp_new",
+    ]);
   });
 
   it("pushes a memory whose repo Lore does not hold to the org base re-cinq/memory", async () => {
