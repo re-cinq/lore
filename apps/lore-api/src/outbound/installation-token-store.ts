@@ -53,3 +53,30 @@ export async function settleHandover(
     return state;
   });
 }
+
+/** The runs that still hold a `minted` or `handed_over` token that has not expired (specs/machine-callers-own-credentials FR-455). */
+export async function runIdsWithLiveTokens(
+  db: Pick<PgPool, "query">,
+): Promise<string[]> {
+  const { rows } = await db.query(
+    `SELECT DISTINCT run_id FROM lore.run_installation_tokens
+     WHERE state IN ('minted', 'handed_over') AND expires_at > NOW()`,
+  );
+
+  return rows.map((row) => String(row.run_id));
+}
+
+/** Moves every unrevoked, unexpired row of a run to `marked` (FR-479, FR-480, FR-482). */
+export async function markRunTokens(
+  db: Pick<PgPool, "query">,
+  runId: string,
+): Promise<number> {
+  const { rows } = await db.query(
+    `UPDATE lore.run_installation_tokens SET state = 'marked'
+     WHERE run_id = $1 AND state IN ('minted', 'handed_over') AND expires_at > NOW()
+     RETURNING id`,
+    [runId],
+  );
+
+  return rows.length;
+}

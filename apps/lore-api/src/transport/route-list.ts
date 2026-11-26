@@ -148,7 +148,7 @@ function integrationRoutes(getPool: PoolGetter): ServerRoute[] {
     reviewStartRoute(),
     runNodeRoute(getPool),
     ...upgradeRoutes(),
-    cancelRunRoute(),
+    cancelRunRoute(undefined, getPool),
     floorRunsRoute(floorRunPages),
     ...runHistoryRoutes(getPool),
     githubInstallationsRoute(getPool),

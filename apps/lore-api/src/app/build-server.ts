@@ -1,3 +1,8 @@
+import {
+  floorClient,
+  floorConfigured,
+} from "@re-cinq/lore-shared/floor/floor-client.js";
+import { startMarkRunTokensWorker } from "../work/floor/mark-run-tokens.js";
 import "@re-cinq/lore-shared/http/hapi-params.js";
 /** Lore-api HTTP server construction (hapi, ADR-033); shared by production and tests via buildServer. */
 
@@ -225,6 +230,7 @@ function registerRoutes(
   const routes = routeList(getPool, plans);
 
   registerHandoffCleanup(server, getPool);
+  registerMarkRunTokens(server, getPool);
   server.route(routes);
   registerLiveSocket(server, getPool, collab);
 
@@ -253,6 +259,19 @@ function registerHandoffCleanup(
 
   timer.unref();
   server.ext("onPreStop", () => clearInterval(timer));
+}
+
+/** FR-455: once a minute, tokens of runs that ended, were cancelled or are unknown to the floor are marked. */
+function registerMarkRunTokens(
+  server: Hapi.Server,
+  getPool: () => Pool | null,
+): void {
+  const stop = startMarkRunTokensWorker(
+    () => (floorConfigured() ? getPool() : null),
+    floorClient,
+  );
+
+  server.ext("onPreStop", () => stop());
 }
 
 const LIVE_SOCKET_LIMITS: LiveSocketLimits = {
