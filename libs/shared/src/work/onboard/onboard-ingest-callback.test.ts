@@ -17,7 +17,6 @@ describe("configureIngestCallback", () => {
     process.env.LORE_INGEST_URL = ORIGINAL_INGEST_URL;
   });
 
-  // lore:validates specs/machine-callers-own-credentials/spec.md#FR-274
   it("writes no LORE_INGEST_TOKEN secret when the install is identity-token mode", async () => {
     const secrets: string[] = [];
     const variables = new Map<string, string>();

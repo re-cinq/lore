@@ -35,15 +35,17 @@ describe("Step 4 onboarding enrolment (FR-273, FR-274, FR-277)", () => {
     const traceYaml = state.commits.get(TRACE_IMPACT_WORKFLOW_PATH) ?? "";
 
     expect({
-      ingestRequestsIdentityToken:
-        ingestYaml.includes("id-token: write") &&
-        ingestYaml.includes("contents: read") &&
-        ingestYaml.includes("vars.LORE_CI_AUTH") &&
-        ingestYaml.includes("ACTIONS_ID_TOKEN_REQUEST_URL"),
-      traceRequestsIdentityToken:
-        traceYaml.includes("id-token: write") &&
-        traceYaml.includes("vars.LORE_CI_AUTH") &&
-        !traceYaml.includes("LORE_INGEST_TOKEN"),
+      ingestRequestsIdentityToken: includesEach(ingestYaml, [
+        "id-token: write",
+        "contents: read",
+        "vars.LORE_CI_AUTH",
+        "ACTIONS_ID_TOKEN_REQUEST_URL",
+      ]),
+      traceRequestsIdentityToken: includesEach(traceYaml, [
+        "id-token: write",
+        "vars.LORE_CI_AUTH",
+      ]),
+      traceNamesIngestToken: traceYaml.includes("LORE_INGEST_TOKEN"),
       ciAuth: state.variables.get("LORE_CI_AUTH"),
       ingestUrl: state.variables.get("LORE_INGEST_URL"),
       secretsSet: [...state.secrets.keys()],
@@ -51,6 +53,7 @@ describe("Step 4 onboarding enrolment (FR-273, FR-274, FR-277)", () => {
     }).toEqual({
       ingestRequestsIdentityToken: true,
       traceRequestsIdentityToken: true,
+      traceNamesIngestToken: false,
       ciAuth: "identity",
       ingestUrl: "https://lore.example.test",
       secretsSet: [],
@@ -120,4 +123,8 @@ function buildRecordingDeps(ciAnswer: {
   };
 
   return { deps, commits, variables, secrets };
+}
+
+function includesEach(text: string, parts: readonly string[]): boolean {
+  return parts.every((part) => text.includes(part));
 }

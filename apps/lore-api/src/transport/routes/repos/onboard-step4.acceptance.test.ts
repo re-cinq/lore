@@ -93,10 +93,8 @@ describe("Step 4 onboarding workflows, webhook secret and CI token (FR-274, FR-2
     const onboardRes = await postOnboard(harness.server, sessionToken, {
       repo: "acme/new-repo",
     });
-    const repoRow = findRepo(harness.state.repos, "acme/new-repo");
-    const ownPlaintext = repoRow?.webhook_secret
-      ? openSecret(repoRow.webhook_secret, ENCRYPTION_KEY, "webhook secret")
-      : "";
+    const repoRow = storedRepo(harness.state.repos, "acme/new-repo");
+    const ownPlaintext = webhookPlaintextOf(repoRow);
     const pingRes = await deliverWebhookPing(
       harness.server,
       "acme/new-repo",
@@ -110,18 +108,15 @@ describe("Step 4 onboarding workflows, webhook secret and CI token (FR-274, FR-2
       onboardStatus: onboardRes.statusCode,
       pingStatus: pingRes.statusCode,
       secretPuts,
-      webhookUsesOwnSecret:
-        Boolean(ownPlaintext) &&
-        ownPlaintext !== SHARED_WEBHOOK_SECRET &&
-        createdHook?.config.secret === ownPlaintext,
+      webhookUsesOwnSecret: hookUsesOwnSecret(createdHook, ownPlaintext),
       pingRequested: hasGithubWrite(
         harness.githubWrites,
         "POST",
         "/repos/acme/new-repo/hooks/77/pings",
       ),
-      ciAuthMode: repoRow?.ci_auth_mode ?? null,
-      webhookMoved: repoRow?.webhook_moved ?? false,
-      workflowMoved: repoRow?.workflow_moved ?? false,
+      ciAuthMode: repoRow.ci_auth_mode,
+      webhookMoved: repoRow.webhook_moved,
+      workflowMoved: repoRow.workflow_moved,
     }).toEqual({
       onboardStatus: 200,
       pingStatus: 202,
@@ -139,30 +134,23 @@ describe("Step 4 onboarding workflows, webhook secret and CI token (FR-274, FR-2
     const harness = createHarness();
     const sessionToken = await signInPerson(harness.server);
 
-    const onboardRes = await postOnboard(harness.server, sessionToken, {
-      repo: "acme/token-repo",
+    const onboarded = await onboardAndObserve(harness, sessionToken, {
+      fullName: "acme/token-repo",
+      githubRepoId: "302",
     });
-    const secretPutsDuringOnboard = secretWritePaths(
-      harness.githubWrites,
-      "acme/token-repo",
-    );
-    const mintedDuringOnboard = activeCiTokensFor(harness.state, "302").length;
-    const repoRow = findRepo(harness.state.repos, "acme/token-repo");
-    const ownPlaintext = repoRow?.webhook_secret
-      ? openSecret(repoRow.webhook_secret, ENCRYPTION_KEY, "webhook secret")
-      : "";
+    const repoRow = storedRepo(harness.state.repos, "acme/token-repo");
+    const ownPlaintext = webhookPlaintextOf(repoRow);
     const pingRes = await deliverWebhookPing(
       harness.server,
       "acme/token-repo",
       302,
       ownPlaintext,
     );
-    const enrolOutcome = await enrolRepoForTokenInstallIfPending(
+    const enrolOutcome = await enrolUnlessTokenMoved(
       harness,
       "acme/token-repo",
-      repoRow?.token_moved ?? false,
+      repoRow,
     );
-    const finalRow = findRepo(harness.state.repos, "acme/token-repo");
     const ingestCheck = await checkStoredCiToken(
       harness.server,
       "acme/token-repo",
@@ -170,22 +158,18 @@ describe("Step 4 onboarding workflows, webhook secret and CI token (FR-274, FR-2
     );
 
     expect({
-      onboardStatus: onboardRes.statusCode,
+      onboardStatus: onboarded.status,
       pingStatus: pingRes.statusCode,
       onboardAvoidedSharedSecret:
-        secretPutsDuringOnboard.length === 0 || mintedDuringOnboard > 0,
+        onboarded.secretPuts.length === 0 || onboarded.mintedCiTokens > 0,
       enrolCiAuth: enrolOutcome.ciAuth,
       writtenSecretNotSharedAdmin:
         enrolOutcome.writtenSecret !== null &&
         enrolOutcome.writtenSecret !== SHARED_ADMIN_TOKEN,
       ingestWithOwnTokenStatus: ingestCheck.ingestStatus,
       orgRouteWithOwnTokenStatus: ingestCheck.orgStatus,
-      webhookUsesOwnSecret:
-        Boolean(ownPlaintext) && ownPlaintext !== SHARED_WEBHOOK_SECRET,
-      ciAuthMode: finalRow?.ci_auth_mode ?? null,
-      webhookMoved: finalRow?.webhook_moved ?? false,
-      tokenMoved: finalRow?.token_moved ?? false,
-      workflowMoved: finalRow?.workflow_moved ?? false,
+      webhookUsesOwnSecret: isOwnWebhookSecret(ownPlaintext),
+      ...movedRecordOf(storedRepo(harness.state.repos, "acme/token-repo")),
       activeCiTokenCount: activeCiTokensFor(harness.state, "302").length,
     }).toEqual({
       onboardStatus: 200,
@@ -236,7 +220,7 @@ describe("Step 4 onboarding workflows, webhook secret and CI token (FR-274, FR-2
       repo: "acme/moved-token",
       reonboard: true,
     });
-    const repoRow = findRepo(harness.state.repos, "acme/moved-token");
+    const repoRow = storedRepo(harness.state.repos, "acme/moved-token");
     const secretPuts = secretWritePaths(
       harness.githubWrites,
       "acme/moved-token",
@@ -250,16 +234,13 @@ describe("Step 4 onboarding workflows, webhook secret and CI token (FR-274, FR-2
     expect({
       reonboardStatus: reonboardRes.statusCode,
       secretPuts,
-      webhookSecretPreserved:
-        repoRow?.webhook_secret !== null &&
-        openSecret(
-          repoRow?.webhook_secret ?? "",
-          ENCRYPTION_KEY,
-          "webhook secret",
-        ) === existingWebhookPlaintext,
-      webhookMoved: repoRow?.webhook_moved ?? false,
-      tokenMoved: repoRow?.token_moved ?? false,
-      ciAuthMode: repoRow?.ci_auth_mode ?? null,
+      webhookSecretPreserved: webhookSecretIs(
+        findRepo(harness.state.repos, "acme/moved-token"),
+        existingWebhookPlaintext,
+      ),
+      webhookMoved: repoRow.webhook_moved,
+      tokenMoved: repoRow.token_moved,
+      ciAuthMode: repoRow.ci_auth_mode,
       activeCiTokens: activeCiTokensFor(harness.state, "303").length,
       existingCiTokenStillWorks: ingestCheck.statusCode === 200,
     }).toEqual({
@@ -365,14 +346,44 @@ function seedCiToken(
   });
 }
 
-async function enrolRepoForTokenInstallIfPending(
+interface EnrolOutcome {
+  ciAuth: string | null;
+  writtenSecret: string | null;
+}
+
+async function onboardAndObserve(
+  harness: Harness,
+  sessionToken: string,
+  target: { fullName: string; githubRepoId: string },
+): Promise<{ status: number; secretPuts: string[]; mintedCiTokens: number }> {
+  const onboardRes = await postOnboard(harness.server, sessionToken, {
+    repo: target.fullName,
+  });
+
+  return {
+    status: onboardRes.statusCode,
+    secretPuts: secretWritePaths(harness.githubWrites, target.fullName),
+    mintedCiTokens: activeCiTokensFor(harness.state, target.githubRepoId)
+      .length,
+  };
+}
+
+async function enrolUnlessTokenMoved(
   harness: Harness,
   fullName: string,
-  alreadyMoved: boolean,
-): Promise<{ ciAuth: string | null; writtenSecret: string | null }> {
-  if (alreadyMoved) {
+  repoRow: RepoRecord,
+): Promise<EnrolOutcome> {
+  if (repoRow.token_moved) {
     return { ciAuth: "token", writtenSecret: null };
   }
+
+  return enrolRepoForTokenInstall(harness, fullName);
+}
+
+async function enrolRepoForTokenInstall(
+  harness: Harness,
+  fullName: string,
+): Promise<EnrolOutcome> {
   const variables = new Map<string, string>();
   const secrets = new Map<string, string>();
 
@@ -512,17 +523,69 @@ async function signInPerson(server: Server): Promise<string> {
   return (redeemed.result as { token: string }).token;
 }
 
-function githubRepoPayload(fullName: string, id: number) {
-  const [owner, name] = fullName.split("/");
+const ABSENT_REPO: RepoRecord = {
+  id: "",
+  owner: "",
+  name: "",
+  full_name: "",
+  github_id: "",
+  owner_id: "",
+  default_branch: "",
+  ci_auth_mode: null,
+  webhook_secret: null,
+  webhook_moved: false,
+  workflow_moved: false,
+  token_moved: false,
+  onboarded_at: "",
+  onboarding_pr_url: null,
+  onboarding_pr_merged: false,
+  settings: {},
+};
 
+function storedRepo(repos: RepoRecord[], fullName: string): RepoRecord {
+  return findRepo(repos, fullName) ?? ABSENT_REPO;
+}
+
+function movedRecordOf(repoRow: RepoRecord) {
   return {
-    id,
-    name,
-    full_name: fullName,
-    default_branch: "main",
-    owner: { id: 42, login: owner },
-    permissions: { admin: true, push: true, pull: true },
+    ciAuthMode: repoRow.ci_auth_mode,
+    webhookMoved: repoRow.webhook_moved,
+    tokenMoved: repoRow.token_moved,
+    workflowMoved: repoRow.workflow_moved,
   };
+}
+
+function webhookPlaintextOf(repoRow: RepoRecord): string {
+  return repoRow.webhook_secret
+    ? openSecret(repoRow.webhook_secret, ENCRYPTION_KEY, "webhook secret")
+    : "";
+}
+
+function webhookSecretIs(
+  repoRow: RepoRecord | undefined,
+  expectedPlaintext: string,
+): boolean {
+  return (
+    repoRow?.webhook_secret !== null &&
+    openSecret(
+      repoRow?.webhook_secret ?? "",
+      ENCRYPTION_KEY,
+      "webhook secret",
+    ) === expectedPlaintext
+  );
+}
+
+function hookUsesOwnSecret(
+  hook: Harness["hooks"][number] | undefined,
+  ownPlaintext: string,
+): boolean {
+  return (
+    isOwnWebhookSecret(ownPlaintext) && hook?.config.secret === ownPlaintext
+  );
+}
+
+function isOwnWebhookSecret(plaintext: string): boolean {
+  return Boolean(plaintext) && plaintext !== SHARED_WEBHOOK_SECRET;
 }
 
 function findRepo(
@@ -642,10 +705,7 @@ function executeSql(
     return handleHandoffSql(state.handoffs, sql, params);
   }
 
-  if (
-    sql.includes("pipeline.user_session_tokens") &&
-    !sql.trimStart().startsWith("UPDATE pipeline.api_tokens")
-  ) {
+  if (isSessionTokensSql(sql)) {
     return handleSessionTokensSql(state, sql, params);
   }
 
@@ -662,6 +722,13 @@ function executeSql(
   }
 
   return handleSystemSql(sql);
+}
+
+function isSessionTokensSql(sql: string): boolean {
+  return (
+    sql.includes("pipeline.user_session_tokens") &&
+    !sql.trimStart().startsWith("UPDATE pipeline.api_tokens")
+  );
 }
 
 function handleSystemSql(sql: string) {
@@ -844,18 +911,17 @@ function projectTokenRow(
   state: PoolState,
   row: Record<string, unknown>,
 ): Record<string, unknown> {
-  const sessionRow = state.sessionTokens.find(
-    (entry) => entry.token_id === row.id,
-  );
   const refreshedAt = row.repos_refreshed_at ?? row.created_at;
+  const githubRepoId = row.github_repo_id ?? null;
+  const encryptedTokens = encryptedSessionTokensOf(state, row.id);
 
   return {
     id: row.id,
     scopes: row.scopes,
     kind: row.kind,
     github_id: row.github_id,
-    github_repo_id: row.github_repo_id ?? null,
-    githubRepoId: row.github_repo_id ?? null,
+    github_repo_id: githubRepoId,
+    githubRepoId,
     login: row.login,
     displayName: row.display_name,
     avatarUrl: row.avatar_url,
@@ -866,9 +932,17 @@ function projectTokenRow(
     generation: row.generation,
     reposRefreshedAt: refreshedAt,
     repos_refreshed_at: refreshedAt,
-    encryptedTokens: sessionRow?.encrypted_tokens ?? null,
-    encrypted_tokens: sessionRow?.encrypted_tokens ?? null,
+    encryptedTokens,
+    encrypted_tokens: encryptedTokens,
   };
+}
+
+function encryptedSessionTokensOf(state: PoolState, tokenId: unknown): unknown {
+  const sessionRow = state.sessionTokens.find(
+    (entry) => entry.token_id === tokenId,
+  );
+
+  return sessionRow?.encrypted_tokens ?? null;
 }
 
 function handleTasksSql(sql: string) {
@@ -925,28 +999,42 @@ function insertOrUpsertRepo(
     return { rows: [{ id: existing.id }] };
   }
 
-  const created: RepoRecord = {
+  const created = newRepoRecord(fullName, inserted, params);
+
+  repos.push(created);
+
+  return { rows: [{ id: created.id }] };
+}
+
+function newRepoRecord(
+  fullName: string,
+  inserted: Record<string, unknown>,
+  params: unknown[],
+): RepoRecord {
+  return {
     id: randomUUID(),
-    owner: String(inserted.owner ?? params[0]),
-    name: String(inserted.name ?? params[1]),
+    owner: String(firstPresent(inserted.owner, params[0])),
+    name: String(firstPresent(inserted.name, params[1])),
     full_name: fullName,
-    github_id: String(inserted.github_id ?? params[3] ?? ""),
-    owner_id: String(inserted.owner_id ?? params[4] ?? ""),
-    default_branch: String(inserted.default_branch ?? params[5] ?? "main"),
+    github_id: String(firstPresent(inserted.github_id, params[3], "")),
+    owner_id: String(firstPresent(inserted.owner_id, params[4], "")),
+    default_branch: String(
+      firstPresent(inserted.default_branch, params[5], "main"),
+    ),
     ci_auth_mode: asNullableString(inserted.ci_auth_mode),
     webhook_secret: asNullableString(inserted.webhook_secret),
-    webhook_moved: Boolean(inserted.webhook_moved ?? false),
-    workflow_moved: Boolean(inserted.workflow_moved ?? false),
-    token_moved: Boolean(inserted.token_moved ?? false),
+    webhook_moved: Boolean(inserted.webhook_moved),
+    workflow_moved: Boolean(inserted.workflow_moved),
+    token_moved: Boolean(inserted.token_moved),
     onboarded_at: FIXED_ISO,
     onboarding_pr_url: null,
     onboarding_pr_merged: false,
     settings: {},
   };
+}
 
-  repos.push(created);
-
-  return { rows: [{ id: created.id }] };
+function firstPresent(...candidates: unknown[]): unknown {
+  return candidates.reduce((chosen, next) => chosen ?? next);
 }
 
 function applyUpsertSet(
@@ -979,11 +1067,19 @@ function applyRepoFieldUpdates(
   params: unknown[],
   inserted: Record<string, unknown>,
 ): void {
+  const update: RepoUpdate = { sql, params, inserted };
+
   applySecretUpdate(repo, sql, params);
-  applyStringColumnUpdate(repo, "ci_auth_mode", sql, params, inserted);
-  applyBooleanColumnUpdate(repo, "webhook_moved", sql, params, inserted);
-  applyBooleanColumnUpdate(repo, "workflow_moved", sql, params, inserted);
-  applyBooleanColumnUpdate(repo, "token_moved", sql, params, inserted);
+  applyStringColumnUpdate(repo, "ci_auth_mode", update);
+  applyBooleanColumnUpdate(repo, "webhook_moved", update);
+  applyBooleanColumnUpdate(repo, "workflow_moved", update);
+  applyBooleanColumnUpdate(repo, "token_moved", update);
+}
+
+interface RepoUpdate {
+  sql: string;
+  params: unknown[];
+  inserted: Record<string, unknown>;
 }
 
 function applySecretUpdate(
@@ -1005,30 +1101,25 @@ function applySecretUpdate(
   const directSecret = /webhook_secret\s*=\s*\$(\d+)/i.exec(sql);
 
   if (directSecret) {
-    const val = params[Number(directSecret[1]) - 1];
+    const secretParam = params[Number(directSecret[1]) - 1];
 
-    repo.webhook_secret = val === null ? null : String(val);
+    repo.webhook_secret = secretParam === null ? null : String(secretParam);
   }
 }
 
 function applyStringColumnUpdate(
   repo: RepoRecord,
   col: "ci_auth_mode",
-  sql: string,
-  params: unknown[],
-  inserted: Record<string, unknown>,
+  update: RepoUpdate,
 ): void {
+  const { sql, params, inserted } = update;
   const coalesce = new RegExp(
     `${col}\\s*=\\s*COALESCE\\s*\\(\\s*(?:lore\\.repos\\.)?${col}\\s*,\\s*(?:EXCLUDED\\.${col}|\\$(\\d+))\\s*\\)`,
     "i",
   ).exec(sql);
 
   if (coalesce) {
-    const fallback = coalesce[1]
-      ? asNullableString(params[Number(coalesce[1]) - 1])
-      : asNullableString(inserted[col]);
-
-    repo[col] = repo[col] ?? fallback;
+    repo[col] = repo[col] ?? coalesceFallbackOf(coalesce, col, update);
 
     return;
   }
@@ -1049,13 +1140,22 @@ function applyStringColumnUpdate(
   repo[col] = direct[2] ?? asNullableString(inserted[col]);
 }
 
+function coalesceFallbackOf(
+  coalesce: RegExpExecArray,
+  col: "ci_auth_mode",
+  update: RepoUpdate,
+): string | null {
+  return coalesce[1]
+    ? asNullableString(update.params[Number(coalesce[1]) - 1])
+    : asNullableString(update.inserted[col]);
+}
+
 function applyBooleanColumnUpdate(
   repo: RepoRecord,
   col: "webhook_moved" | "workflow_moved" | "token_moved",
-  sql: string,
-  params: unknown[],
-  inserted: Record<string, unknown>,
+  update: RepoUpdate,
 ): void {
+  const { sql, params, inserted } = update;
   const orExcluded = new RegExp(
     `${col}\\s*=\\s*(?:lore\\.repos\\.)?${col}\\s+OR\\s+EXCLUDED\\.${col}`,
     "i",
@@ -1091,13 +1191,7 @@ function applyBooleanColumnUpdate(
 
 function selectRepoRows(repos: RepoRecord[], sql: string, params: unknown[]) {
   if (sql.includes("public_mirror")) {
-    const mirror = String(params[0] ?? "").toLowerCase();
-    const owner = repos.find(
-      (repo) =>
-        String(repo.settings.public_mirror ?? "").toLowerCase() === mirror,
-    );
-
-    return { rows: owner ? [{ full_name: owner.full_name }] : [] };
+    return selectMirrorOwner(repos, params);
   }
 
   if (sql.includes("id_count")) {
@@ -1129,6 +1223,16 @@ function selectRepoRows(repos: RepoRecord[], sql: string, params: unknown[]) {
   }
 
   return { rows: matchRepoTargets(repos, params).map(projectRepo) };
+}
+
+function selectMirrorOwner(repos: RepoRecord[], params: unknown[]) {
+  const mirror = String(params[0] ?? "").toLowerCase();
+  const owner = repos.find(
+    (repo) =>
+      String(repo.settings.public_mirror ?? "").toLowerCase() === mirror,
+  );
+
+  return { rows: owner ? [{ full_name: owner.full_name }] : [] };
 }
 
 function matchRepoTargets(
@@ -1235,6 +1339,10 @@ function handleGithubFetch(
 }
 
 function handleGithubIdentityFetch(url: URL): Response | null {
+  return handleGithubPersonFetch(url) ?? handleGithubInstallationFetch(url);
+}
+
+function handleGithubPersonFetch(url: URL): Response | null {
   if (url.pathname === "/user") {
     return jsonReply({
       id: 42,
@@ -1252,6 +1360,10 @@ function handleGithubIdentityFetch(url: URL): Response | null {
     return jsonReply({ state: "active", role: "admin" });
   }
 
+  return null;
+}
+
+function handleGithubInstallationFetch(url: URL): Response | null {
   if (url.pathname === "/user/installations") {
     return jsonReply({
       installations: [{ id: 42, account: { login: "acme" } }],
@@ -1276,6 +1388,19 @@ function handleGithubIdentityFetch(url: URL): Response | null {
   return null;
 }
 
+function githubRepoPayload(fullName: string, id: number) {
+  const [owner, name] = fullName.split("/");
+
+  return {
+    id,
+    name,
+    full_name: fullName,
+    default_branch: "main",
+    owner: { id: 42, login: owner },
+    permissions: { admin: true, push: true, pull: true },
+  };
+}
+
 function handleGithubRepoMetaFetch(
   url: URL,
   req: { method: string },
@@ -1284,34 +1409,41 @@ function handleGithubRepoMetaFetch(
   const repoMatch = /^\/repos\/(acme\/[^/]+)$/.exec(pathname);
 
   if (repoMatch && req.method === "GET") {
-    const idMap: Record<string, string> = {
-      "acme/new-repo": "301",
-      "acme/token-repo": "302",
-      "acme/moved-token": "303",
-    };
-    const fullName = repoMatch[1];
-
-    return jsonReply({
-      id: Number(idMap[fullName] ?? "399"),
-      owner: { id: 42, login: "acme" },
-      name: fullName.split("/")[1],
-      full_name: fullName,
-      default_branch: "main",
-    });
+    return githubRepoMetaReply(repoMatch[1]);
   }
 
   if (/^\/repos\/acme\/[^/]+\/collaborators\/ada\/permission$/.test(pathname)) {
     return jsonReply({ permission: "admin" });
   }
 
+  return handleGithubGitRefFetch(pathname, req.method);
+}
+
+function githubRepoMetaReply(fullName: string): Response {
+  const idMap: Record<string, string> = {
+    "acme/new-repo": "301",
+    "acme/token-repo": "302",
+    "acme/moved-token": "303",
+  };
+
+  return jsonReply({
+    id: Number(idMap[fullName] ?? "399"),
+    owner: { id: 42, login: "acme" },
+    name: fullName.split("/")[1],
+    full_name: fullName,
+    default_branch: "main",
+  });
+}
+
+function handleGithubGitRefFetch(
+  pathname: string,
+  method: string,
+): Response | null {
   if (/^\/repos\/acme\/[^/]+\/git\/ref\/heads\/main$/.test(pathname)) {
     return jsonReply({ object: { sha: "main-sha-1" } });
   }
 
-  if (
-    /^\/repos\/acme\/[^/]+\/git\/refs$/.test(pathname) &&
-    req.method === "POST"
-  ) {
+  if (/^\/repos\/acme\/[^/]+\/git\/refs$/.test(pathname) && method === "POST") {
     return jsonReply({ ref: "refs/heads/lore/onboard/task-1" }, 201);
   }
 
@@ -1362,26 +1494,43 @@ function handleGithubHooksFetch(
     }>;
   },
 ): Response | null {
-  const isHooksList = /^\/repos\/acme\/[^/]+\/hooks$/.test(url.pathname);
+  if (/^\/repos\/acme\/[^/]+\/hooks$/.test(url.pathname)) {
+    return handleGithubHooksListFetch(url, req, options);
+  }
 
-  if (isHooksList && req.method === "GET") {
+  return handleGithubSingleHookFetch(url, req, options);
+}
+
+function handleGithubHooksListFetch(
+  url: URL,
+  req: { method: string; bodyText: string },
+  options: Pick<Harness, "githubWrites" | "hooks">,
+): Response | null {
+  if (req.method === "GET") {
     return jsonReply(options.hooks);
   }
 
-  if (isHooksList && req.method === "POST") {
-    const body = parseJsonBody(req.bodyText);
-    const created = {
-      id: 77,
-      config: (body.config as Record<string, unknown>) ?? {},
-      events: (body.events as string[]) ?? [],
-    };
-
-    options.hooks.push(created);
-    options.githubWrites.push({ method: "POST", path: url.pathname, body });
-
-    return jsonReply(created, 201);
+  if (req.method !== "POST") {
+    return null;
   }
+  const body = parseJsonBody(req.bodyText);
+  const created = {
+    id: 77,
+    config: (body.config as Record<string, unknown>) ?? {},
+    events: (body.events as string[]) ?? [],
+  };
 
+  options.hooks.push(created);
+  options.githubWrites.push({ method: "POST", path: url.pathname, body });
+
+  return jsonReply(created, 201);
+}
+
+function handleGithubSingleHookFetch(
+  url: URL,
+  req: { method: string; bodyText: string },
+  options: Pick<Harness, "githubWrites" | "hooks">,
+): Response | null {
   if (
     /^\/repos\/acme\/[^/]+\/hooks\/\d+$/.test(url.pathname) &&
     req.method === "PATCH"
@@ -1410,17 +1559,24 @@ async function readFetchRequest(
   init: RequestInit | undefined,
 ): Promise<{ url: string; method: string; bodyText: string }> {
   if (input instanceof Request) {
-    return {
-      url: input.url,
-      method: (init?.method ?? input.method).toUpperCase(),
-      bodyText: await input.clone().text(),
-    };
+    return readRequestObject(input, init);
   }
 
   return {
     url: input.toString(),
     method: (init?.method ?? "GET").toUpperCase(),
     bodyText: typeof init?.body === "string" ? init.body : "",
+  };
+}
+
+async function readRequestObject(
+  input: Request,
+  init: RequestInit | undefined,
+): Promise<{ url: string; method: string; bodyText: string }> {
+  return {
+    url: input.url,
+    method: (init?.method ?? input.method).toUpperCase(),
+    bodyText: await input.clone().text(),
   };
 }
 

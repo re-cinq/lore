@@ -68,11 +68,19 @@ async function setIngestSecret(
     (n, v) => settings.setRepoVariable(n, v),
     failures,
   );
-  if (key.ciAuth === "identity") {
-    return;
+
+  if (key.ciAuth !== "identity") {
+    await setIngestTokenSecret(settings, key.token, failures);
   }
+}
+
+async function setIngestTokenSecret(
+  settings: IngestCallbackSettings,
+  token: string,
+  failures: string[],
+): Promise<void> {
   await setRepoValue(
-    { name: "LORE_INGEST_TOKEN", kind: "secret", value: key.token },
+    { name: "LORE_INGEST_TOKEN", kind: "secret", value: token },
     (n, v) => settings.setRepoSecret(n, v),
     failures,
   );
