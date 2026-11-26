@@ -726,6 +726,17 @@ describe("PlatformGitHub paginated reads + helpers", () => {
     });
   });
 
+  it("getInstallationToken for re-cinq/lore given the repository's numeric id scopes the token by that id and sends no repository name", async () => {
+    await gh().getInstallationToken("re-cinq/lore", { contents: "read" }, 2002);
+
+    expect(state.authCalls.at(-1)).toEqual({
+      type: "installation",
+      refresh: true,
+      repositoryIds: [2002],
+      permissions: { contents: "read" },
+    });
+  });
+
   it("createLabels swallows a 422 (already exists) and continues", async () => {
     state.labelError = { status: 422 };
     await expect(

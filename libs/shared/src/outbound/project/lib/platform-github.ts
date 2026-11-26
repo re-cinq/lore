@@ -68,6 +68,18 @@ import * as actionsReads from "./platform-github-actions.js";
 
 export type { IssueState, CloseReason };
 
+/** The one repository an installation token names: by numeric id when known, else by name. */
+function scopeOf(
+  repo: string | undefined,
+  repoId: number | undefined,
+): Record<string, unknown> {
+  if (repoId !== undefined) {
+    return { repositoryIds: [repoId] };
+  }
+
+  return repo ? { repositoryNames: [repo.split("/")[1]] } : {};
+}
+
 /** One GitHub adapter satisfying BOTH GitHubPort and PullRequestsPort (auth relocated from mcp-server/github-client.ts, REST from agent/github.ts); octokit is imported lazily so the module loads where it's absent. Method bodies delegate to the sibling `platform-github-*` modules, grouped by job (issues, repo content/config, PR reads, PR review reads, PR writes). */
 export class PlatformGitHub
   implements GitHubPort, GitHubReleasePort, PullRequestsPort
@@ -648,12 +660,13 @@ export class PlatformGitHub
   async getInstallationToken(
     repo?: string,
     permissions?: Record<string, "read" | "write">,
+    repoId?: number,
   ): Promise<string> {
     const ok = await this.octo(repo);
     const auth = (await ok.auth({
       type: "installation",
       refresh: true,
-      ...(repo ? { repositoryNames: [repo.split("/")[1]] } : {}),
+      ...scopeOf(repo, repoId),
       ...(permissions ? { permissions } : {}),
     })) as { token: string };
 

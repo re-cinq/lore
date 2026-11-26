@@ -249,7 +249,7 @@ async function requestCredential(
       repoUrl: "https://github.com/acme/app",
       access,
       runId,
-      visitId: "visit-1",
+      visitId: `visit-of-${runId}`,
     },
   });
 }
@@ -412,11 +412,29 @@ function handleFloor(
   method: string,
   cancelledRuns: string[],
 ): Response {
+  return (
+    (method === "GET" ? handleFloorRead(url) : null) ??
+    handleFloorCancel(url, method, cancelledRuns) ??
+    jsonResponse({ title: "Not Found", status: 404 }, 404)
+  );
+}
+
+function handleFloorRead(url: URL): Response | null {
   const getMatch = /^\/assembly-runs\/([^/]+)$/.exec(url.pathname);
 
-  if (method === "GET" && getMatch) {
-    return jsonResponse({
-      id: getMatch[1],
+  if (getMatch) {
+    return jsonResponse(openRun(getMatch[1]));
+  }
+
+  const visitMatch = /^\/station-runs\/([^/]+)$/.exec(url.pathname);
+
+  return visitMatch ? jsonResponse(openVisit(visitMatch[1])) : null;
+}
+
+function openRun(runId: string): Record<string, unknown> {
+  return {
+    run: {
+      id: runId,
       lineId: "code-review",
       lineHash: "h1",
       repo: "github.com/acme/app",
@@ -426,18 +444,46 @@ function handleFloor(
       reason: null,
       createdAt: "2026-11-25T10:00:00.000Z",
       finishedAt: null,
-    });
-  }
+    },
+    bag: {},
+  };
+}
 
+function handleFloorCancel(
+  url: URL,
+  method: string,
+  cancelledRuns: string[],
+): Response | null {
   const cancelMatch = /^\/assembly-runs\/([^/]+)\/cancel$/.exec(url.pathname);
 
-  if (method === "POST" && cancelMatch) {
-    cancelledRuns.push(cancelMatch[1]);
-
-    return jsonResponse({ id: cancelMatch[1] });
+  if (method !== "POST" || !cancelMatch) {
+    return null;
   }
+  cancelledRuns.push(cancelMatch[1]);
 
-  return jsonResponse({ title: "Not Found", status: 404 }, 404);
+  return jsonResponse({ id: cancelMatch[1] });
+}
+
+function openVisit(visitId: string): Record<string, unknown> {
+  return {
+    id: visitId,
+    runId: visitId.replace(/^visit-of-/, ""),
+    nodeId: "review",
+    iteration: 1,
+    stationHash: null,
+    agentDefinitionHash: null,
+    brief: { needs: {}, writes: [], prompt: "" },
+    report: null,
+    worker: null,
+    requestedBy: null,
+    branch: null,
+    deadline: null,
+    openedAt: "2026-11-25T10:00:00.000Z",
+    finishedAt: null,
+    resumedFrom: null,
+    agentSettings: null,
+    cost: null,
+  };
 }
 
 function handleGithub(

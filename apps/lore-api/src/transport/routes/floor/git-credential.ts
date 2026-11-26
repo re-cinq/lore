@@ -9,22 +9,37 @@ import type { Pool } from "pg";
 import { z } from "zod";
 import { extractBearer } from "@re-cinq/lore-shared/http/bearer.js";
 import { secretEquals } from "@re-cinq/lore-shared/lib/secret-equals.js";
-import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
-import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
-import {
-  zodResponse,
-  type DeclaredErrorStatus,
-} from "../../http/zod-response.js";
-import { NOT_A_MIRROR_SQL } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
-import { floorClientFrom } from "@re-cinq/lore-shared/floor/floor-client.js";
-import type { RunStartRow } from "@re-cinq/lore-shared/floor/run-starts.js";
-import { githubNamesAnotherId } from "../../../work/repo/github-repo-identity.js";
-import { repoIdentityRefused } from "../../../work/repo/repo-identity-refused.js";
-import { zodValidate } from "../../http/zod-validate.js";
+import { reviewBelowWriteOn } from "@re-cinq/lore-shared/loops/review-below-write.js";
 import {
   githubHost,
   githubHostPattern,
 } from "@re-cinq/lore-shared/github-host.js";
+import {
+  zodResponse,
+  type DeclaredErrorStatus,
+} from "../../http/zod-response.js";
+import { zodValidate } from "../../http/zod-validate.js";
+import {
+  configuredTokens,
+  isOnboarded,
+  liveFloorGitCredentialDeps,
+  podPermissions,
+  type Access,
+  type FloorGitCredentialDeps,
+  type GitCredentialMint,
+  type RecordedRunStart,
+  type RepoRecord,
+} from "./git-credential-deps.js";
+
+export {
+  configuredTokens,
+  isOnboarded,
+  podPermissions,
+  type FloorGitCredentialDeps,
+  type GitCredentialMint,
+  type RecordedRunStart,
+  type RepoRecord,
+};
 
 const FloorGitCredentialBody = z.object({
   repoUrl: z.string().min(1),
@@ -38,35 +53,6 @@ const GitCredentialPair = z.object({
   username: z.string(),
   password: z.string(),
 });
-
-/** `owner/name` of a repository url on the configured GitHub host (optional `.git` and trailing slash), or null for any other host or shape. */
-export function repoOfUrl(
-  repoUrl: string,
-  host: string = githubHost(),
-): string | null {
-  const match = new RegExp(
-    `^https://${githubHostPattern(host)}/([^/\\s]+)/([^/\\s]+?)(?:\\.git)?/?$`,
-  ).exec(repoUrl);
-
-  return match ? `${match[1]}/${match[2]}` : null;
-}
-
-type Access = z.infer<typeof FloorGitCredentialBody>["access"];
-
-/** What a pod token may do: a read clones, a write pushes a branch (workflow files included: onboarding and loop tickets touch them) and opens or comments on its pull request. Never secrets, hooks or checks. */
-export function podPermissions(access: Access): Record<string, Access> {
-  if (access === "read") {
-    return { contents: "read", metadata: "read" };
-  }
-
-  return {
-    contents: "write",
-    pull_requests: "write",
-    issues: "write",
-    workflows: "write",
-    metadata: "read",
-  };
-}
 
 const ROUTE_DOC = {
   name: "FloorGitCredential",
@@ -121,7 +107,7 @@ async function serveFloorGitCredential(
 ): Promise<ResponseObject> {
   const body = request.payload as z.infer<typeof FloorGitCredentialBody>;
   const result = await handleFloorGitCredential(
-    liveDeps(getPool),
+    liveFloorGitCredentialDeps(getPool),
     extractBearer(request.headers.authorization) ?? "",
     body,
   );
@@ -136,124 +122,6 @@ async function serveFloorGitCredential(
   return h.response(result.body).code(result.code);
 }
 
-function liveDeps(getPool: () => Pool | null): FloorGitCredentialDeps {
-  const pool = getPool();
-  const github = new PlatformGitHub(
-    process.env,
-    pool ? new PgGithubInstallations(pool) : undefined,
-  );
-
-  return {
-    tokens: configuredTokens(process.env.FLOOR_GIT_CREDENTIAL_TOKEN),
-    mint: (repo, access) =>
-      github.getInstallationToken(repo, podPermissions(access)),
-    isOnboarded: (repo) => isOnboarded(pool, repo),
-    identityRefused: (repo) => repoIdentityOrRenameRefused(pool, repo),
-    audit: (mint) => auditMint(pool, mint),
-    runStart: (runId) => runStartOf(pool, runId),
-    permissionOf: (repo, userId) => github.permissionOfUserId(repo, userId),
-    cancelRun: cancelStarterRun,
-  };
-}
-
-async function repoIdentityOrRenameRefused(
-  pool: Pool | null,
-  repo: string,
-): Promise<boolean> {
-  return (
-    (await repoIdentityRefused(() => pool)(repo)) ||
-    (await renamedAway(pool, repo))
-  );
-}
-
-async function cancelStarterRun(runId: string): Promise<void> {
-  await floorClientFrom(process.env).runs.cancel(runId, "starter_below_write");
-}
-
-/** The recorded start of a floor run, or null when none was recorded (FR-219). */
-async function runStartOf(
-  pool: Pool | null,
-  runId: string,
-): Promise<RecordedRunStart | null> {
-  const found = await pool?.query<{
-    start_kind: RecordedRunStart["startKind"];
-    actor_github_id: string | null;
-  }>(
-    "SELECT start_kind, actor_github_id FROM lore.run_starts WHERE run_id = $1",
-    [runId],
-  );
-  const row = found?.rows.at(0);
-
-  return row
-    ? {
-        startKind: row.start_kind,
-        actorGithubId:
-          row.actor_github_id === null ? null : Number(row.actor_github_id),
-      }
-    : null;
-}
-
-/** Whether GitHub names this repository by an id other than the one the row records: the name now belongs to a different repository (FR-050). */
-async function renamedAway(pool: Pool | null, repo: string): Promise<boolean> {
-  const found = await pool?.query<{ github_id: string | null }>(
-    "SELECT github_id FROM lore.repos WHERE LOWER(full_name) = LOWER($1)",
-    [repo],
-  );
-  const row = found?.rows.at(0);
-
-  return row?.github_id ? githubNamesAnotherId(repo, row.github_id) : false;
-}
-
-/** Matched regardless of letter case: the floor names a repository in lowercase (`floorRepoOf`), while `lore.repos.full_name` keeps GitHub's spelling, so `re-cinq/otto` must find `re-cinq/Otto`. */
-export async function isOnboarded(
-  pool: Pool | null,
-  repo: string,
-): Promise<boolean> {
-  const found = await pool?.query(
-    `SELECT 1 FROM lore.repos WHERE LOWER(full_name) = LOWER($1) AND ${NOT_A_MIRROR_SQL}`,
-    [repo],
-  );
-
-  return Boolean(found?.rowCount);
-}
-
-async function auditMint(
-  pool: Pool | null,
-  { repo, access, actor }: GitCredentialMint,
-): Promise<void> {
-  await pool?.query(
-    "INSERT INTO pipeline.audit_log (event_type, repo, actor, payload) VALUES ('git_credential_mint', $1, $2, $3)",
-    [repo, actor, JSON.stringify({ access })],
-  );
-}
-
-/** One mint as the audit log records it. The actor is the caller's identity, never its bearer: the bearer is the shared secret. */
-export interface GitCredentialMint {
-  repo: string;
-  access: Access;
-  actor: "floor";
-}
-
-/** The accepted shared tokens (none when this deployment does not serve an external floor), the minter, the onboarded-repo check and the audit sink. */
-export interface FloorGitCredentialDeps {
-  tokens: string[];
-  mint: (repo: string, access: Access) => Promise<string>;
-  isOnboarded: (repo: string) => Promise<boolean>;
-  /** Whether the repository's row has no github_id or shares it with another row (FR-052, FR-053). */
-  identityRefused?: (repo: string) => Promise<boolean>;
-  audit: (mint: GitCredentialMint) => Promise<void>;
-  /** How the run started, by the floor's run id; null when nothing recorded it. */
-  runStart?: (runId: string) => Promise<RecordedRunStart | null>;
-  /** GitHub's permission, as the App, for the user with this numeric id on the repository. */
-  permissionOf?: (repo: string, userId: number) => Promise<string>;
-  cancelRun?: (runId: string) => Promise<void>;
-}
-
-/** What `lore.run_starts` holds of a run that the credential decision needs. */
-export type RecordedRunStart = Pick<RunStartRow, "startKind" | "actorGithubId">;
-
-const WRITE_LEVELS = new Set(["write", "maintain", "admin"]);
-
 export type FloorGitCredentialResult =
   | { code: 200; body: { username: string; password: string } }
   | { code: 400 | 401 | 403 | 503; body: { error: string } };
@@ -265,81 +133,25 @@ export async function handleFloorGitCredential(
 ): Promise<FloorGitCredentialResult> {
   const repo = repoOfUrl(body.repoUrl);
   const denied =
-    refusal(deps.tokens, bearer, repo) ??
-    (await repoGate(deps, repo)) ??
-    (await starterGate(deps, repo!, body.runId));
+    refusal(deps.tokens, bearer, repo) ?? (await repoGate(deps, repo));
 
   if (denied) {
     return denied;
   }
-  const password = await deps.mint(repo!, body.access);
 
-  await deps.audit({ repo: repo!, access: body.access, actor: "floor" });
-
-  return { code: 200, body: { username: "x-access-token", password } };
+  return mintForAllowedCaller(deps, repo!, body);
 }
 
-async function repoGate(
-  deps: FloorGitCredentialDeps,
-  repo: string | null,
-): Promise<FloorGitCredentialResult | null> {
-  if (!repo || !(await deps.isOnboarded(repo))) {
-    return { code: 403, body: { error: "repo-not-onboarded" } };
-  }
+/** `owner/name` of a repository url on the configured GitHub host (optional `.git` and trailing slash), or null for any other host or shape. */
+export function repoOfUrl(
+  repoUrl: string,
+  host: string = githubHost(),
+): string | null {
+  const match = new RegExp(
+    `^https://${githubHostPattern(host)}/([^/\\s]+)/([^/\\s]+?)(?:\\.git)?/?$`,
+  ).exec(repoUrl);
 
-  return (await deps.identityRefused?.(repo))
-    ? { code: 403, body: { error: "repo-identity-unresolved" } }
-    : null;
-}
-
-/** Refuses a run whose starter cannot write (FR-081, FR-082, FR-210, FR-213) or that records no start (FR-219). Without a runId (an older floor) it lets the request through and logs the repository. */
-async function starterGate(
-  deps: FloorGitCredentialDeps,
-  repo: string,
-  runId: string | undefined,
-): Promise<FloorGitCredentialResult | null> {
-  if (!runId || !deps.runStart) {
-    console.warn(
-      `[git-credential] no runId sent for ${repo}; starter unchecked`,
-    );
-
-    return null;
-  }
-  const start = await deps.runStart(runId);
-
-  return start
-    ? checkStarterWrite(deps, repo, runId, start)
-    : { code: 403, body: { error: "run_start_unknown" } };
-}
-
-async function checkStarterWrite(
-  deps: FloorGitCredentialDeps,
-  repo: string,
-  runId: string,
-  start: RecordedRunStart,
-): Promise<FloorGitCredentialResult | null> {
-  if (await starterMayWrite(deps, repo, start)) {
-    return null;
-  }
-  await deps.cancelRun?.(runId);
-
-  return { code: 403, body: { error: "starter_below_write" } };
-}
-
-async function starterMayWrite(
-  deps: FloorGitCredentialDeps,
-  repo: string,
-  start: RecordedRunStart,
-): Promise<boolean> {
-  if (start.startKind === "schedule") {
-    return true;
-  }
-
-  if (start.actorGithubId === null || !deps.permissionOf) {
-    return false;
-  }
-
-  return WRITE_LEVELS.has(await deps.permissionOf(repo, start.actorGithubId));
+  return match ? `${match[1]}/${match[2]}` : null;
 }
 
 function refusal(
@@ -358,10 +170,158 @@ function refusal(
   return repo ? null : { code: 400, body: { error: "not-a-github-repo-url" } };
 }
 
-/** `current,next` while a rotation is under way, so neither side has to restart at the same moment. Each is trimmed: a secret written through a pipe often ends in a newline, and an HTTP header never carries one. */
-export function configuredTokens(stored = ""): string[] {
-  return stored
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
+async function repoGate(
+  deps: FloorGitCredentialDeps,
+  repo: string | null,
+): Promise<FloorGitCredentialResult | null> {
+  if (!repo || !(await deps.isOnboarded(repo))) {
+    return { code: 403, body: { error: "repo-not-onboarded" } };
+  }
+
+  return (await deps.identityRefused?.(repo))
+    ? { code: 403, body: { error: "repo-identity-unresolved" } }
+    : null;
+}
+
+async function mintForAllowedCaller(
+  deps: FloorGitCredentialDeps,
+  repo: string,
+  body: z.infer<typeof FloorGitCredentialBody>,
+): Promise<FloorGitCredentialResult> {
+  const record = (await deps.repoRecord?.(repo)) ?? null;
+  const gated = await starterGate({ deps, repo, body, record });
+
+  if ("code" in gated) {
+    return gated;
+  }
+  const password = await deps.mint(repo, gated.access, repoIdOf(record));
+
+  await deps.audit({ repo, access: gated.access, actor: "floor" });
+
+  return { code: 200, body: { username: "x-access-token", password } };
+}
+
+interface StarterCheckContext {
+  deps: FloorGitCredentialDeps;
+  repo: string;
+  body: z.infer<typeof FloorGitCredentialBody>;
+  record: RepoRecord | null;
+}
+
+/** Checks a run in order: its start is recorded (FR-219), names this repository (FR-184), is active (FR-188), its visit has not ended (FR-189), then its starter (FR-081, FR-082, FR-210, FR-211, FR-213). Without a runId (an older floor) it lets the request through and logs the repository. */
+async function starterGate(
+  ctx: StarterCheckContext,
+): Promise<FloorGitCredentialResult | { access: Access }> {
+  const { runId } = ctx.body;
+
+  if (!runId || !ctx.deps.runStart) {
+    console.warn(
+      `[git-credential] no runId sent for ${ctx.repo}; starter unchecked`,
+    );
+
+    return { access: ctx.body.access };
+  }
+  const start = await ctx.deps.runStart(runId);
+
+  if (!start) {
+    return refuse403("run_start_unknown");
+  }
+  const runDenied = await runAndVisitRefusal(ctx, runId, start);
+
+  return runDenied ?? checkStarterWrite(ctx, runId, start);
+}
+
+async function runAndVisitRefusal(
+  ctx: StarterCheckContext,
+  runId: string,
+  start: RecordedRunStart,
+): Promise<FloorGitCredentialResult | null> {
+  if (!sameRunRepo(ctx.record, start)) {
+    return refuse403("run_repo_mismatch");
+  }
+
+  if (!(await isRunActive(ctx.deps, runId))) {
+    return refuse403("run_not_active");
+  }
+
+  return (await isVisitActive(ctx.deps, ctx.body.visitId, runId))
+    ? null
+    : refuse403("visit_ended");
+}
+
+function sameRunRepo(
+  record: RepoRecord | null,
+  start: RecordedRunStart,
+): boolean {
+  return record?.githubId == null || start.githubRepoId === record.githubId;
+}
+
+async function isRunActive(
+  deps: FloorGitCredentialDeps,
+  runId: string,
+): Promise<boolean> {
+  return deps.runOpen ? deps.runOpen(runId) : true;
+}
+
+async function isVisitActive(
+  deps: FloorGitCredentialDeps,
+  visitId: string | undefined,
+  runId: string,
+): Promise<boolean> {
+  if (!visitId || !deps.visitOpenFor) {
+    return true;
+  }
+
+  return deps.visitOpenFor(visitId, runId);
+}
+
+async function checkStarterWrite(
+  ctx: StarterCheckContext,
+  runId: string,
+  start: RecordedRunStart,
+): Promise<FloorGitCredentialResult | { access: Access }> {
+  if (await starterMayWrite(ctx.deps, ctx.repo, start)) {
+    return { access: ctx.body.access };
+  }
+
+  if (eventAllowsReadBelowWrite(start, ctx.record)) {
+    return { access: "read" };
+  }
+  await ctx.deps.cancelRun?.(runId);
+
+  return refuse403("starter_below_write");
+}
+
+const WRITE_LEVELS = new Set(["write", "maintain", "admin"]);
+
+async function starterMayWrite(
+  deps: FloorGitCredentialDeps,
+  repo: string,
+  start: RecordedRunStart,
+): Promise<boolean> {
+  if (start.startKind === "schedule") {
+    return true;
+  }
+
+  if (start.actorGithubId === null || !deps.permissionOf) {
+    return false;
+  }
+
+  return WRITE_LEVELS.has(await deps.permissionOf(repo, start.actorGithubId));
+}
+
+function eventAllowsReadBelowWrite(
+  start: RecordedRunStart,
+  record: RepoRecord | null,
+): boolean {
+  return start.startKind === "event" && reviewBelowWriteOn(record?.settings);
+}
+
+const refuse403 = (error: string): FloorGitCredentialResult => ({
+  code: 403,
+  body: { error },
+});
+
+function repoIdOf(record: RepoRecord | null): number | undefined {
+  return record?.githubId ?? undefined;
 }

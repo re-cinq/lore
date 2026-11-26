@@ -5764,6 +5764,7 @@ export interface components {
             };
             task_types?: string[];
             auto_review?: boolean;
+            review_below_write?: boolean;
             implementation_loop?: {
               enabled?: boolean;
               done_check?: boolean;
@@ -5915,6 +5916,7 @@ export interface components {
               };
               task_types?: string[];
               auto_review?: boolean;
+              review_below_write?: boolean;
               implementation_loop?: {
                 enabled?: boolean;
                 done_check?: boolean;

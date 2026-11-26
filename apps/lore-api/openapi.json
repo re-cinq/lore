@@ -23535,6 +23535,9 @@
                   "auto_review": {
                     "type": "boolean"
                   },
+                  "review_below_write": {
+                    "type": "boolean"
+                  },
                   "implementation_loop": {
                     "type": "object",
                     "properties": {
@@ -24040,6 +24043,9 @@
                           }
                         },
                         "auto_review": {
+                          "type": "boolean"
+                        },
+                        "review_below_write": {
                           "type": "boolean"
                         },
                         "implementation_loop": {

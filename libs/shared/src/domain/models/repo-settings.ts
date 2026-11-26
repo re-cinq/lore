@@ -87,6 +87,7 @@ export const RepoSettingsSchema = z
     trust: TrustSettingsSchema.optional(),
     task_types: z.array(z.string()).optional(),
     auto_review: z.boolean().optional(),
+    review_below_write: z.boolean().optional(),
     implementation_loop: ImplementationLoopSettingsSchema.optional(),
     // The issue-triage loop's switch (specs/issue-triage FR33); on when the block is absent.
     issue_triage: z

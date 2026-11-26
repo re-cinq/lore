@@ -7,7 +7,11 @@ import {
 
 const TOKEN = "floor-shared-token";
 const REPO_URL = "https://github.com/re-cinq/lore";
-const READER_RUN: RecordedRunStart = { startKind: "person", actorGithubId: 7 };
+const READER_RUN: RecordedRunStart = {
+  startKind: "person",
+  actorGithubId: 7,
+  githubRepoId: 2002,
+};
 
 function harness(overrides: Partial<FloorGitCredentialDeps> = {}) {
   const calls: string[] = [];
@@ -104,6 +108,144 @@ describe("handleFloorGitCredential run-start refusals", () => {
     expect({ result: await settle(deps), calls, minted }).toEqual({
       result: { code: 403, body: { error: "starter_below_write" } },
       calls: ["runStart:run-1", "cancel:run-1"],
+      minted: [],
+    });
+  });
+});
+
+function recordingFloorDeps(
+  calls: string[],
+  overrides: Partial<FloorGitCredentialDeps> = {},
+): Partial<FloorGitCredentialDeps> {
+  return {
+    repoRecord: async (repo) => {
+      calls.push(`repoRecord:${repo}`);
+
+      return { githubId: 2002, settings: { review_below_write: true } };
+    },
+    runOpen: async (runId) => {
+      calls.push(`runOpen:${runId}`);
+
+      return true;
+    },
+    visitOpenFor: async (visitId, runId) => {
+      calls.push(`visit:${visitId}:${runId}`);
+
+      return true;
+    },
+    ...overrides,
+  };
+}
+
+async function settleVisit(
+  deps: FloorGitCredentialDeps,
+  bearer = TOKEN,
+): Promise<unknown> {
+  try {
+    return await handleFloorGitCredential(deps, bearer, {
+      repoUrl: REPO_URL,
+      access: "write",
+      runId: "run-1",
+      visitId: "visit-1",
+    });
+  } catch {
+    return "rejected";
+  }
+}
+
+describe("handleFloorGitCredential run and visit refusals (FR-184, FR-188, FR-189, FR-211)", () => {
+  it("answers 401 to a made-up bearer naming a run and a visit, and asks neither lore.repos nor the floor about them", async () => {
+    const calls: string[] = [];
+    const { deps, minted } = harness(recordingFloorDeps(calls));
+
+    expect({
+      result: await settleVisit(deps, "made-up"),
+      calls,
+      minted,
+    }).toEqual({
+      result: { code: 401, body: { error: "bad-token" } },
+      calls: [],
+      minted: [],
+    });
+  });
+
+  it("mints nothing and cancels nothing when the floor errors while asked for the visit", async () => {
+    const calls: string[] = [];
+    const { deps, minted } = harness(
+      recordingFloorDeps(calls, {
+        visitOpenFor: async () => {
+          throw new Error("floor 500");
+        },
+      }),
+    );
+    const result = await settleVisit(deps);
+
+    expect({ result, calls, minted }).toEqual({
+      result: "rejected",
+      calls: ["repoRecord:re-cinq/lore", "runOpen:run-1"],
+      minted: [],
+    });
+  });
+
+  it("mints nothing when the repository's record cannot be read", async () => {
+    const calls: string[] = [];
+    const { deps, minted } = harness(
+      recordingFloorDeps(calls, {
+        repoRecord: async () => {
+          throw new Error("connection refused");
+        },
+      }),
+    );
+
+    expect({ result: await settleVisit(deps), minted }).toEqual({
+      result: "rejected",
+      minted: [],
+    });
+  });
+
+  it("refuses 403 run_repo_mismatch for an event run under review_below_write rather than issuing it a read token", async () => {
+    const calls: string[] = [];
+    const { deps, minted } = harness({
+      ...recordingFloorDeps(calls),
+      runStart: async (runId) => {
+        calls.push(`runStart:${runId}`);
+
+        return { startKind: "event", actorGithubId: 7, githubRepoId: 9999 };
+      },
+      permissionOf: async () => {
+        calls.push("permissionOf");
+
+        return "read";
+      },
+    });
+
+    expect({ result: await settleVisit(deps), calls, minted }).toEqual({
+      result: { code: 403, body: { error: "run_repo_mismatch" } },
+      calls: ["repoRecord:re-cinq/lore", "runStart:run-1"],
+      minted: [],
+    });
+  });
+
+  it("refuses 403 run_not_active for a finished event run under review_below_write rather than issuing it a read token", async () => {
+    const calls: string[] = [];
+    const { deps, minted } = harness({
+      ...recordingFloorDeps(calls, {
+        runOpen: async (runId) => {
+          calls.push(`runOpen:${runId}`);
+
+          return false;
+        },
+      }),
+      runStart: async (runId) => {
+        calls.push(`runStart:${runId}`);
+
+        return { startKind: "event", actorGithubId: 7, githubRepoId: 2002 };
+      },
+    });
+
+    expect({ result: await settleVisit(deps), calls, minted }).toEqual({
+      result: { code: 403, body: { error: "run_not_active" } },
+      calls: ["repoRecord:re-cinq/lore", "runStart:run-1", "runOpen:run-1"],
       minted: [],
     });
   });
