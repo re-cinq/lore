@@ -146,6 +146,8 @@ const LANDED: MirrorOutcome = {
 
 const NOTHING_MIRRORED = {
   mirrored: async () => [],
+  restore: async () => LANDED,
+  forgetStatements: async () => {},
   unmirror: async () => LANDED,
 };
 
@@ -313,6 +315,8 @@ describe("backfillRepo", () => {
 
           return ["README.md", "adrs/ADR-009-gone.md", "specs/a/spec.md"];
         },
+        restore: async () => LANDED,
+        forgetStatements: async () => {},
         unmirror: async (path) => {
           reads.push(`unmirror ${path}`);
 
@@ -347,6 +351,8 @@ describe("backfillRepo", () => {
       mirror: async () => LANDED,
       vanished: {
         mirrored: async () => ["adrs/ADR-009-gone.md", "specs/a/spec.md"],
+        restore: async () => LANDED,
+        forgetStatements: async () => {},
         unmirror: async (path) => {
           unmirrored.push(path);
 
@@ -364,6 +370,204 @@ describe("backfillRepo", () => {
     });
   });
 
+  it("mirrors adrs/ADR-009-gone.md again at restored after its tombstone, when a push restored it on main between the check and the tombstone", async () => {
+    const steps: string[] = [];
+    const files = filesAt(["specs/a/spec.md"]);
+    let heads = 0;
+
+    await backfillRepo({
+      memory: NO_MEMORY,
+      files: {
+        ...files,
+        headSha: async () => (heads++ < 2 ? HEAD : "restored"),
+        readStrict: async (path, ref) =>
+          ref === "restored" ? `# ${path}` : files.readStrict(path, ref),
+      },
+      mirror: async (doc) => {
+        steps.push(`mirror ${doc.path} at ${doc.commit}`);
+
+        return LANDED;
+      },
+      vanished: {
+        mirrored: async () => ["adrs/ADR-009-gone.md", "specs/a/spec.md"],
+        forgetStatements: async () => {},
+        unmirror: async (path) => {
+          steps.push(`unmirror ${path}`);
+
+          return LANDED;
+        },
+        restore: async (doc) => {
+          steps.push(`restore ${doc.path} at ${doc.commit}`);
+
+          return LANDED;
+        },
+      },
+      history: NO_HISTORY,
+      tracker: NO_ACTIVITY,
+      releases: NO_RELEASES,
+    });
+
+    expect(steps.slice(1)).toEqual([
+      "unmirror adrs/ADR-009-gone.md",
+      "restore adrs/ADR-009-gone.md at restored",
+    ]);
+  });
+
+  it("restores adrs/ADR-009-gone.md with its statements when the head holds it again after a tombstone whose sweep failed, and still names that failure", async () => {
+    const restored: string[] = [];
+    const files = filesAt(["specs/a/spec.md"]);
+    let heads = 0;
+    const summary = await backfillRepo({
+      memory: NO_MEMORY,
+      files: {
+        ...files,
+        headSha: async () => (heads++ < 2 ? HEAD : "restored"),
+        readStrict: async (path, ref) =>
+          ref === "restored" ? `# ${path}` : files.readStrict(path, ref),
+      },
+      mirror: async () => LANDED,
+      vanished: {
+        mirrored: async () => ["adrs/ADR-009-gone.md", "specs/a/spec.md"],
+        forgetStatements: async () => {},
+        unmirror: async () => {
+          throw new Error("sweep: Utopia answered 503");
+        },
+        restore: async (doc) => {
+          restored.push(`${doc.path} at ${doc.commit}`);
+
+          return LANDED;
+        },
+      },
+      history: NO_HISTORY,
+      tracker: NO_ACTIVITY,
+      releases: NO_RELEASES,
+    });
+
+    expect({ restored, failed: summary.failed }).toEqual({
+      restored: ["adrs/ADR-009-gone.md at restored"],
+      failed: ["adrs/ADR-009-gone.md: sweep: Utopia answered 503"],
+    });
+  });
+
+  it("restores adrs/ADR-009-gone.md from newer when main moved on from restored to newer, through a push that kept the file, before the push", async () => {
+    const restored: string[] = [];
+    const files = filesAt(["specs/a/spec.md"]);
+    const heads = [HEAD, HEAD, "restored", "newer"];
+
+    await backfillRepo({
+      memory: NO_MEMORY,
+      files: {
+        ...files,
+        headSha: async () => heads.shift() ?? "newer",
+        readStrict: async (path, ref) =>
+          ref === HEAD ? files.readStrict(path, ref) : `# ${path} at ${ref}`,
+      },
+      mirror: async () => LANDED,
+      vanished: {
+        mirrored: async () => ["adrs/ADR-009-gone.md", "specs/a/spec.md"],
+        unmirror: async () => LANDED,
+        forgetStatements: async () => {},
+        restore: async (doc) => {
+          restored.push(`${doc.path} at ${doc.commit}`);
+
+          return LANDED;
+        },
+      },
+      history: NO_HISTORY,
+      tracker: NO_ACTIVITY,
+      releases: NO_RELEASES,
+    });
+
+    expect(restored).toEqual(["adrs/ADR-009-gone.md at newer"]);
+  });
+
+  it("clears the statement ids of adrs/ADR-009-gone.md and names the failure when reading it again after its tombstone fails", async () => {
+    const forgotten: string[] = [];
+    const files = filesAt(["specs/a/spec.md"]);
+    let heads = 0;
+    const summary = await backfillRepo({
+      memory: NO_MEMORY,
+      files: {
+        ...files,
+        headSha: async () => (heads++ < 2 ? HEAD : "restored"),
+        readStrict: async (path, ref) =>
+          ref === "restored"
+            ? Promise.reject(new Error("GitHub answered 502"))
+            : files.readStrict(path, ref),
+      },
+      mirror: async () => LANDED,
+      vanished: {
+        mirrored: async () => ["adrs/ADR-009-gone.md", "specs/a/spec.md"],
+        unmirror: async () => LANDED,
+        forgetStatements: async (path) => void forgotten.push(path),
+        restore: async () => LANDED,
+      },
+      history: NO_HISTORY,
+      tracker: NO_ACTIVITY,
+      releases: NO_RELEASES,
+    });
+
+    expect({ forgotten, failed: summary.failed }).toEqual({
+      forgotten: ["adrs/ADR-009-gone.md"],
+      failed: ["adrs/ADR-009-gone.md: GitHub answered 502"],
+    });
+  });
+
+  it("does not mirror adrs/ADR-009-gone.md again from restored when main moved on to newer before the push, so a newer ingest's text is not overwritten", async () => {
+    const mirrored: string[] = [];
+    const files = filesAt(["specs/a/spec.md"]);
+    const heads = [HEAD, HEAD, "restored", "newer"];
+
+    await backfillRepo({
+      memory: NO_MEMORY,
+      files: {
+        ...files,
+        headSha: async () => heads.shift() ?? "newer",
+        readStrict: async (path, ref) =>
+          ref === "restored" ? `# ${path}` : files.readStrict(path, ref),
+      },
+      mirror: async (doc) => {
+        mirrored.push(`${doc.path} at ${doc.commit}`);
+
+        return LANDED;
+      },
+      vanished: {
+        mirrored: async () => ["adrs/ADR-009-gone.md", "specs/a/spec.md"],
+        forgetStatements: async () => {},
+        unmirror: async () => LANDED,
+        restore: async (doc) => {
+          mirrored.push(`${doc.path} at ${doc.commit}`);
+
+          return LANDED;
+        },
+      },
+      history: NO_HISTORY,
+      tracker: NO_ACTIVITY,
+      releases: NO_RELEASES,
+    });
+
+    expect(mirrored).toEqual([`specs/a/spec.md at ${HEAD}`]);
+  });
+
+  it("sweeps once more for the sweep a failed one left owed and names its failure under sweep", async () => {
+    const summary = await backfillRepo({
+      memory: NO_MEMORY,
+      files: filesAt(["specs/a/spec.md"]),
+      mirror: async () => LANDED,
+      vanished: {
+        ...NOTHING_MIRRORED,
+        sweepOwed: async () => {
+          throw new Error("Utopia answered 503");
+        },
+      },
+      history: NO_HISTORY,
+      tracker: NO_ACTIVITY,
+      releases: NO_RELEASES,
+    });
+
+    expect(summary.failed).toEqual(["sweep: Utopia answered 503"]);
+  });
+
   it("keeps adrs/ADR-009-gone.md and names it under failed when main cannot be read right before its tombstone", async () => {
     const unmirrored: string[] = [];
     const summary = await backfillRepo({
@@ -377,6 +581,8 @@ describe("backfillRepo", () => {
       mirror: async () => LANDED,
       vanished: {
         mirrored: async () => ["adrs/ADR-009-gone.md", "specs/a/spec.md"],
+        restore: async () => LANDED,
+        forgetStatements: async () => {},
         unmirror: async (path) => {
           unmirrored.push(path);
 

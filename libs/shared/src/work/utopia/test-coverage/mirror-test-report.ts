@@ -2,6 +2,7 @@
 
 import {
   anchoredSpecPaths,
+  isFullCommitSha,
   testReportFiles,
   type TestFileItems,
   type TestReportInput,
@@ -74,15 +75,15 @@ export interface FilesAtRef {
   readStrict(path: string, ref: string): Promise<string | null>;
 }
 
-/** {@link anchoredSpecsAt} the commit `anchoredAt` names; no spec when no commit is known, so the anchors link nothing rather than a statement of another version. */
+/** {@link anchoredSpecsAt} the commit `anchoredAt` names; no spec when no commit is known, or when it is no full commit id, so the anchors link nothing rather than a statement of another version or of a branch that moves. */
 export function anchoredSpecsIn(
   files: FilesAtRef,
   anchoredAt: string | null,
   tests: readonly TestDescriptor[],
 ): Promise<Map<string, string>> {
-  return anchoredAt === null
-    ? Promise.resolve(new Map())
-    : anchoredSpecsAt((path) => files.readStrict(path, anchoredAt), tests);
+  return anchoredAt !== null && isFullCommitSha(anchoredAt)
+    ? anchoredSpecsAt((path) => files.readStrict(path, anchoredAt), tests)
+    : Promise.resolve(new Map());
 }
 
 /** One file's items and the tombstones of its parts gone since the last push. */

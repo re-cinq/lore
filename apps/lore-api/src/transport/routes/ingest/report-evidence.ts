@@ -1,6 +1,7 @@
 import { parseTestDescriptors } from "@re-cinq/lore-shared";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
+import { isFullCommitSha } from "@re-cinq/lore-shared/utopia/test-report-statements.js";
 import type { Pool } from "pg";
 import { saveTestReportRow } from "./test-report-row.js";
 
@@ -97,13 +98,32 @@ export async function saveReportEvidence(
   if (body.kind !== "test-report" || !report?.branch) {
     return;
   }
+  const tests = reportedTests(report);
+
   await saveTestReportRow(pool, {
     repo,
     commit: body.commit,
     branch: report.branch,
-    tests: reportedTests(report),
-    outcomes: Object.fromEntries(
-      (report.results ?? []).map((result) => [result.id, result.passed]),
-    ),
+    tests,
+    outcomes: outcomesOf(report),
+    ranAt: ranAtOf(report, tests),
   });
+}
+
+function outcomesOf(report: EvidenceReport): Record<string, boolean> {
+  return Object.fromEntries(
+    (report.results ?? []).map((result) => [result.id, result.passed]),
+  );
+}
+
+/** Each test file of the part under the commit the part says it ran at, where the push reads its anchors: a full commit id, else null, so its anchors link nothing there either. */
+function ranAtOf(
+  report: EvidenceReport,
+  tests: ReportedTests,
+): Record<string, string | null> {
+  const named = report.commit;
+  const ranAt =
+    typeof named === "string" && isFullCommitSha(named) ? named : null;
+
+  return Object.fromEntries(tests.map((test) => [test.file, ranAt]));
 }

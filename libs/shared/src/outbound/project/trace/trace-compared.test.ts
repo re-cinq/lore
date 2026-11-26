@@ -2,13 +2,16 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { ComparedTrace, type TraceDifference } from "./trace-compared.js";
 import {
   comparableGraph,
+  comparableGraphContext,
+  comparableRing,
   differencesBetween,
   keyedBy,
 } from "./trace-comparable.js";
 import type { TraceStatement } from "../../../domain/spec-trace/assemble-trace-document.js";
 import type { SpecGraph, TraceDocument, TracePort } from "./trace-port.js";
 import { flattenSpecGraph } from "../../spec-trace/spec-graph-flatten.js";
-import { mirroredSpecGraph } from "./trace-utopia-shapes.js";
+import { mirroredSpecGraph, mirroredSpecRing } from "./trace-utopia-shapes.js";
+import { flattenSpecRing } from "../../spec-trace/spec-graph.js";
 
 const statementOf = (
   ordinal: number,
@@ -471,6 +474,26 @@ describe("ComparedTrace on a graph with two statements of the same words", () =>
     ]);
   });
 
+  it("reports src/b.test.ts on the second Same of Dgraph's Same, Same and on the only Same of Utopia's Other, Same, though neither graph holds a statement with the same words twice", async () => {
+    const inDgraph = [placed(0, SAME, []), placed(1, SAME, ["src/b.test.ts"])];
+    const inUtopia = [
+      placed(0, "FR9 — Other.", []),
+      placed(1, SAME, ["src/b.test.ts"]),
+    ];
+    const { trace, reported } = comparingGraphs(
+      { order: inDgraph, document: inDgraph },
+      inUtopia,
+    );
+
+    await trace.graph("o/r", "specs/a/spec.md");
+    await trace.comparisons();
+
+    expect(linkDifferences(reported)).toEqual([
+      '$.links.["Statement specs/a/spec.md The run stops at the limit.",2] validated_by TestChunk src/b.test.ts: lore "[\\"Statement specs/a/spec.md The run stops at the limit.\\",2] validated_by TestChunk src/b.test.ts", utopia undefined',
+      '$.links.Statement specs/a/spec.md The run stops at the limit. validated_by TestChunk src/b.test.ts: lore undefined, utopia "Statement specs/a/spec.md The run stops at the limit. validated_by TestChunk src/b.test.ts"',
+    ]);
+  });
+
   it("reports src/b.test.ts moved from the second statement Same to the statement whose words are Same#2", async () => {
     const inDgraph = [
       placed(0, "Same", []),
@@ -491,15 +514,15 @@ describe("ComparedTrace on a graph with two statements of the same words", () =>
     await trace.comparisons();
 
     expect(linkDifferences(reported)).toEqual([
-      '$.links.Statement specs/a/spec.md Same validated_by TestChunk src/b.test.ts: lore "Statement specs/a/spec.md Same validated_by TestChunk src/b.test.ts", utopia undefined',
+      '$.links.["Statement specs/a/spec.md Same",2] validated_by TestChunk src/b.test.ts: lore "[\\"Statement specs/a/spec.md Same\\",2] validated_by TestChunk src/b.test.ts", utopia undefined',
       '$.links.Statement specs/a/spec.md Same#2 validated_by TestChunk src/b.test.ts: lore undefined, utopia "Statement specs/a/spec.md Same#2 validated_by TestChunk src/b.test.ts"',
     ]);
   });
 
   it("reports the failed read of Dgraph's specs/a/spec.md, which ranking its graph needed, under the graph read of o/r specs/a/spec.md", async () => {
     const statements = [
-      placed(0, SAME, ["src/b.test.ts"]),
-      placed(1, SAME, []),
+      placed(0, SAME, []),
+      placed(1, SAME, ["src/b.test.ts"]),
     ];
     const { trace, reported } = comparing(
       {
@@ -525,7 +548,7 @@ describe("ComparedTrace on a graph with two statements of the same words", () =>
 
   it("reads Dgraph's documents of ten specs to rank at most four at a time, and none of Utopia's", async () => {
     const paths = Array.from({ length: 10 }, (_, n) => `specs/s${n}/spec.md`);
-    const twice = [placed(0, SAME, ["src/b.test.ts"]), placed(1, SAME, [])];
+    const twice = [placed(0, SAME, []), placed(1, SAME, ["src/b.test.ts"])];
     const graphOf = (graph: (path: string) => SpecGraph) => {
       const parts = paths.map(graph);
 
@@ -573,6 +596,134 @@ describe("ComparedTrace on a graph with two statements of the same words", () =>
     await trace.comparisons();
 
     expect({ most: flight.most, reported }).toEqual({ most: 4, reported: [] });
+  });
+});
+
+describe("ComparedTrace on a ring and a graph context with two statements of the same words", () => {
+  const SAME = "The run stops at the limit.";
+
+  it("reports nothing for a ring whose Dgraph answer holds the untested second Same before the tested first", async () => {
+    const inUidOrder = [2, 1].map((ordinal) => ({
+      uid: `0x${ordinal}`,
+      v: ordinal === 1 ? 1 : 0,
+      "Statement.text": SAME,
+      "Statement.ordinal": ordinal,
+      sec: { uid: "0xs" },
+    }));
+    const document = documentOf([
+      statementOf(0, "FR1 — Counts.", "untested"),
+      {
+        ...statementOf(1, SAME, "tested"),
+        links: [{ kind: "test", label: "b", path: "src/b.test.ts" }],
+      },
+      statementOf(2, SAME, "untested"),
+    ]);
+    const { trace, reported } = comparing(
+      {
+        ring: async () =>
+          flattenSpecRing({
+            q: [
+              {
+                uid: "0x0",
+                sections: [{ uid: "0xs", "Section.heading": "Requirements" }],
+                stmts: [
+                  {
+                    uid: "0x0",
+                    v: 0,
+                    "Statement.text": "FR1 — Counts.",
+                    "Statement.ordinal": 0,
+                    sec: { uid: "0xs" },
+                  },
+                  ...inUidOrder,
+                ],
+              },
+            ],
+          }),
+      },
+      { ring: async () => mirroredSpecRing(document) },
+    );
+
+    await trace.ring("o/r", "specs/a/spec.md");
+    await trace.comparisons();
+
+    expect(reported).toEqual([]);
+  });
+
+  it("reports nothing for a graph context whose Dgraph answer holds the second Same, tested by c, before the first, tested by b", async () => {
+    const statement = (ordinal: number, tests: string[]) => ({
+      xid: `x${ordinal}`,
+      ordinal,
+      specPath: "specs/count/spec.md",
+      specTitle: "Counting",
+      section: "Requirements",
+      statementText: SAME,
+      signal: "normal" as const,
+      adrs: [],
+      testSelectors: tests,
+    });
+    const block = (statements: ReturnType<typeof statement>[]) => ({
+      statements,
+      adrRefs: [],
+      testSelectors: ["b", "c"],
+      truncated: false,
+    });
+    const { trace, reported } = comparing(
+      {
+        graphContext: async () =>
+          block([statement(2, ["c"]), statement(1, ["b"])]),
+      },
+      {
+        graphContext: async () =>
+          block([statement(1, ["b"]), statement(2, ["c"])]),
+      },
+    );
+
+    await trace.graphContext("o/r");
+    await trace.comparisons();
+    expect(reported).toEqual([]);
+  });
+});
+
+describe("comparableRing and comparableGraphContext with a statement whose words are Same#2", () => {
+  it("key the second Same apart by its rank as a field of its own and the statement Same#2 by its own words", () => {
+    const ring = comparableRing({
+      sections: [{ uid: "s", heading: "R", total: 3, tested: 0 }],
+      statements: ["Same", "Same", "Same#2"].map((text, ordinal) => ({
+        uid: `u${ordinal}`,
+        sectionUid: "s",
+        tested: false,
+        text,
+        ordinal,
+      })),
+    });
+    const context = comparableGraphContext({
+      statements: ["Same", "Same", "Same#2"].map((text, ordinal) => ({
+        xid: `x${ordinal}`,
+        ordinal,
+        specPath: "specs/a/spec.md",
+        specTitle: "A",
+        section: "R",
+        statementText: text,
+        signal: "normal" as const,
+        adrs: [],
+        testSelectors: [],
+      })),
+      adrRefs: [],
+      testSelectors: [],
+      truncated: false,
+    });
+
+    expect([
+      Object.keys(ring.statements),
+      Object.keys(context.statements),
+    ]).toEqual([
+      ["R | Same", '["R | Same",2]', "R | Same#2"],
+      [
+        "specs/a/spec.md | R | Same",
+        '["specs/a/spec.md | R | Same",2]',
+        "specs/a/spec.md | R | Same#2",
+      ],
+    ]);
   });
 });
 

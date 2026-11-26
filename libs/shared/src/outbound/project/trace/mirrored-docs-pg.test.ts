@@ -216,7 +216,7 @@ describe("PgMirroredDocRecords", () => {
     });
   });
 
-  it("hands on c1c1c1c, the commit of the report that ran src/a.test.ts, as the commit its anchors were counted at", async () => {
+  it("hands on c1c1…, the full commit of the report that ran src/a.test.ts, as the commit its anchors were counted at", async () => {
     const reports = new InMemoryTestReports({
       now: () => new Date("2026-11-20T10:00:00Z"),
     });
@@ -226,14 +226,14 @@ describe("PgMirroredDocRecords", () => {
 
     await reports.upsertLatest({
       repo: "o/r",
-      commit: "c1c1c1c",
+      commit: "c1".repeat(20),
       branch: "main",
       tests: [{ id: "t1", name: "counts", file: "src/a.test.ts" }],
       outcomes: { t1: true },
     });
     const run = await new PgMirroredDocRecords(pool, reports).latestRun("o/r");
 
-    expect(run?.anchoredAt).toEqual({ "src/a.test.ts": "c1c1c1c" });
+    expect(run?.anchoredAt).toEqual({ "src/a.test.ts": "c1".repeat(20) });
   });
 
   it("reads the report CI posted for Acme/MyRepo when the trace asks for acme/myrepo", async () => {

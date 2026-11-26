@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { enforceTrue } from "../../../lib/enforce.js";
 import {
   anchoredSpecsAt,
+  anchoredSpecsIn,
   mirrorTestReport,
   tombstoneTestFiles,
 } from "./mirror-test-report.js";
@@ -308,5 +309,24 @@ describe("anchoredSpecsAt", () => {
     await expect(anchoredSpecsAt(read, ANCHORED)).rejects.toThrow(
       "GitHub answered 503",
     );
+  });
+});
+
+describe("anchoredSpecsIn", () => {
+  it("reads the anchored specs at a full commit id and none at deadbeef, a short hex a branch or tag can be named", async () => {
+    const refs: string[] = [];
+    const files = {
+      readStrict: async (path: string, ref: string) => {
+        refs.push(ref);
+
+        return `- FR1 — ${path}`;
+      },
+    };
+    const full = "d".repeat(40);
+
+    await anchoredSpecsIn(files, "deadbeef", ANCHORED);
+    await anchoredSpecsIn(files, full, ANCHORED);
+
+    expect(refs).toEqual([full, full]);
   });
 });

@@ -23,10 +23,8 @@ export interface ReportedRun {
   commit: string;
   tests: TestDescriptor[];
   outcomes: Readonly<Record<string, boolean>>;
-  /** The test files the report at `commit` ran itself; the others' tests are carried from earlier reports, their anchors counted in those reports' specs. */
-  ownFiles: ReadonlySet<string>;
-  /** The commit the report ran at, where its own tests' anchors were counted; null when the report carried no execution evidence, since then only the delta's commit is stored, which can be another, and its anchors are dropped. */
-  anchoredAt: string | null;
+  /** The commit each test file the report at `commit` ran itself was run at, where its anchors were counted, by file. A file not named is pushed without its anchors: one carried from an earlier report, its anchors counted in that report's specs, or one whose run commit is not known. */
+  anchoredAt: Readonly<Record<string, string>>;
 }
 
 /** The stored commit of a report whose own tests carry execution evidence, which the ingest holds to the commit the report ran at; null for one without, whose stored commit is the delta's and can be another. */
@@ -35,6 +33,26 @@ export function anchoringCommitOf(
   ownTests: readonly TestDescriptor[],
 ): string | null {
   return ownTests.some((test) => test.execution !== undefined) ? commit : null;
+}
+
+/** Each of the report's own test files under the commit its part of the report ran at (migration 0149); a file the row names no run commit for, as in a row written before the column, under {@link anchoringCommitOf}; a file with neither is left out. */
+export function ownFilesAnchoredAt(
+  report: {
+    commit: string;
+    ranAt?: Readonly<Record<string, string | null>> | null;
+  },
+  ownTests: readonly TestDescriptor[],
+): Record<string, string> {
+  const stored = anchoringCommitOf(report.commit, ownTests);
+  const ranAt = report.ranAt ?? {};
+
+  return Object.fromEntries(
+    ownTests.flatMap(({ file }) => {
+      const commit = Object.hasOwn(ranAt, file) ? ranAt[file] : stored;
+
+      return commit === null ? [] : [[file, commit] as const];
+    }),
+  );
 }
 
 export interface CoverageBackfillDeps {
@@ -142,38 +160,54 @@ async function backfillTests(
     (file) => present.has(file),
   );
   const unheld = new Set(await unmirrored(deps, files, "test"));
-  const outcome = await pushTests(deps, run, testsToPush(run, unheld));
+  const tests = run.tests.filter((test) => unheld.has(test.file));
+  const outcomes = await pushByCommit(deps, run, tests);
 
   return {
-    counts: countsOf(unheld.size, files.length - unheld.size, [outcome]),
-    failed: outcome.failed,
+    counts: countsOf(unheld.size, files.length - unheld.size, outcomes),
+    failed: outcomes.flatMap((outcome) => outcome.failed),
   };
 }
 
-function pushTests(
+/** One push per commit the tests' anchors were counted at, one after the other; the tests with no such commit in a push of their own, without their anchors. */
+async function pushByCommit(
   deps: CoverageBackfillDeps,
   run: ReportedRun,
   tests: TestDescriptor[],
-): Promise<MirrorOutcome> {
-  return tests.length === 0
-    ? Promise.resolve(NOTHING_PUSHED)
-    : deps.mirrorTests({
-        anchoredAt: run.anchoredAt,
-        tests,
-        results: resultsOf(run, tests),
-      });
+): Promise<MirrorOutcome[]> {
+  const outcomes: MirrorOutcome[] = [];
+
+  for (const [anchoredAt, group] of byAnchoringCommit(run, tests)) {
+    outcomes.push(
+      await deps.mirrorTests({
+        anchoredAt,
+        tests: group,
+        results: resultsOf(run, group),
+      }),
+    );
+  }
+
+  return outcomes;
 }
 
-/** The report's tests of the files to push, each without its anchors unless the report ran it at a commit it names. */
-function testsToPush(
+function byAnchoringCommit(
   run: ReportedRun,
-  files: ReadonlySet<string>,
-): TestDescriptor[] {
-  const tests = run.tests.filter((test) => files.has(test.file));
-  const anchored = (test: TestDescriptor) =>
-    run.anchoredAt !== null && run.ownFiles.has(test.file);
+  tests: TestDescriptor[],
+): Map<string | null, TestDescriptor[]> {
+  const groups = new Map<string | null, TestDescriptor[]>();
 
-  return tests.map((test) => (anchored(test) ? test : unanchored(test)));
+  for (const test of tests) {
+    const commit = Object.hasOwn(run.anchoredAt, test.file)
+      ? run.anchoredAt[test.file]
+      : null;
+
+    const group = groups.get(commit) ?? [];
+
+    group.push(commit === null ? unanchored(test) : test);
+    groups.set(commit, group);
+  }
+
+  return groups;
 }
 
 /** A test without its anchors: they were counted in a commit's specs this backfill cannot name (an earlier report's, or a report that named no commit of its own), so read against another commit's they could name another statement. */

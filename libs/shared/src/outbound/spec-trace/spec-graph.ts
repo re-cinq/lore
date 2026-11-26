@@ -150,6 +150,8 @@ export interface RingStatement {
   sectionUid: string;
   tested: boolean;
   text: string;
+  /** The statement's place among its document's statements, the first being 0; the comparison of the two stores orders statements with the same words by it. */
+  ordinal?: number;
 }
 export interface SpecRing {
   sections: RingSection[];
@@ -166,6 +168,7 @@ export interface RingResult {
       uid: string;
       v?: number;
       "Statement.text"?: string;
+      "Statement.ordinal"?: number;
       sec?: { uid: string };
     }>;
   }>;
@@ -175,7 +178,7 @@ const RING_DQL = `query ring($xid: string) {
   q(func: eq(Spec.xid, $xid)) {
     uid
     sections: Spec.sections { uid Section.heading }
-    stmts: ~Statement.spec { uid v: count(Statement.validated_by) Statement.text sec: Statement.section { uid } }
+    stmts: ~Statement.spec { uid v: count(Statement.validated_by) Statement.text Statement.ordinal sec: Statement.section { uid } }
   }
 }`;
 
@@ -253,11 +256,14 @@ function flattenRingStatements(
 
     tallyRingOwner(owner, st.v ?? 0);
 
+    const ordinal = st["Statement.ordinal"];
+
     return {
       uid: st.uid,
       sectionUid: owner.uid,
       tested,
       text: (st["Statement.text"] ?? "").trim(),
+      ...(ordinal === undefined ? {} : { ordinal }),
     };
   });
 }

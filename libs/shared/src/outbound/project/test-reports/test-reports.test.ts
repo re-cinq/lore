@@ -160,13 +160,13 @@ describe("InMemoryTestReports newestEvidence", () => {
     ).toEqual({ "c::59": true, "a::old": false });
   });
 
-  it("names the commit of the newest report that ran each file, 0000054 for src/c.test.ts and aaaaaaa for src/a.test.ts, both without execution evidence, and none for src/b.test.ts, whose newest report was stored under main", async () => {
+  it("names the commit of the newest report that ran each file, the full ids 0…054 for src/c.test.ts and a…a for src/a.test.ts without execution evidence, and none for src/b.test.ts, whose newest report was stored under deadbeef, a short hex a branch can be named", async () => {
     const store = new InMemoryTestReports({ now: ticking() });
     const ran = (id: string, file: string) => ({ id, name: "runs", file });
 
     await store.upsertLatest(
       report({
-        commit: "aaaaaaa",
+        commit: "a".repeat(40),
         branch: "main",
         tests: [ran("a::old", "src/a.test.ts"), ran("b::old", "src/b.test.ts")],
         outcomes: { "a::old": true, "b::old": true },
@@ -174,7 +174,7 @@ describe("InMemoryTestReports newestEvidence", () => {
     );
     await store.upsertLatest(
       report({
-        commit: "main",
+        commit: "deadbeef",
         branch: "main",
         tests: [ran("b::main", "src/b.test.ts")],
         outcomes: { "b::main": true },
@@ -184,7 +184,7 @@ describe("InMemoryTestReports newestEvidence", () => {
     for (let n = 0; n < 55; n++) {
       await store.upsertLatest(
         report({
-          commit: String(n).padStart(7, "0"),
+          commit: String(n).padStart(40, "0"),
           branch: "main",
           tests: [ran(`c::${n}`, "src/c.test.ts")],
           outcomes: { [`c::${n}`]: true },
@@ -199,7 +199,31 @@ describe("InMemoryTestReports newestEvidence", () => {
           "src/b.test.ts",
         ])
       )?.anchoredAt,
-    ).toEqual({ "src/c.test.ts": "0000054", "src/a.test.ts": "aaaaaaa" });
+    ).toEqual({
+      "src/c.test.ts": "54".padStart(40, "0"),
+      "src/a.test.ts": "a".repeat(40),
+    });
+  });
+});
+
+describe("InMemoryTestReports newestEvidence of a report in parts", () => {
+  it("names b…b for src/b.test.ts, the commit its part ran at, and the stored e…e for src/a.test.ts, which the report names no run commit for", async () => {
+    const store = new InMemoryTestReports({ now: ticking() });
+    const ran = (id: string, file: string) => ({ id, name: "runs", file });
+
+    await store.upsertLatest(
+      report({
+        commit: "e".repeat(40),
+        branch: "main",
+        tests: [ran("a::t", "src/a.test.ts"), ran("b::t", "src/b.test.ts")],
+        outcomes: { "a::t": true, "b::t": true },
+        ranAt: { "src/b.test.ts": "b".repeat(40) },
+      }),
+    );
+
+    expect((await store.newestEvidence("o/r", "main", []))?.anchoredAt).toEqual(
+      { "src/a.test.ts": "e".repeat(40), "src/b.test.ts": "b".repeat(40) },
+    );
   });
 });
 

@@ -11,6 +11,7 @@ import { MAX_EXPECTS_BASELINE } from "./eslint.baseline.max-expects.mjs";
 import { NO_STRANDED_DOC_COMMENT_BASELINE } from "./eslint.baseline.no-stranded-doc-comment.mjs";
 import noStrandedDocComment from "./scripts/eslint-rules/no-stranded-doc-comment.mjs";
 import noMisplacedSpecLinks from "./scripts/eslint-rules/no-misplaced-spec-links.mjs";
+import noDuplicateFrLabels from "./scripts/eslint-rules/no-duplicate-fr-labels.mjs";
 
 /**
  * Repo-wide ESLint (flat config). One common linter across every package plus the
@@ -21,6 +22,7 @@ const lorePlugin = {
   rules: {
     "no-stranded-doc-comment": noStrandedDocComment,
     "no-misplaced-spec-links": noMisplacedSpecLinks,
+    "no-duplicate-fr-labels": noDuplicateFrLabels,
   },
 };
 
@@ -709,6 +711,8 @@ export default tseslint.config(
         "error",
         { repoRoot: import.meta.dirname },
       ],
+      // The Utopia mirror names a statement by its FR label, so two statements of one document with one label are told apart only by their order (specs/utopia-graph-mirror, Names). 14 labels repeat in the specs today, so this warns until they are relabelled.
+      "lore/no-duplicate-fr-labels": "warn",
     },
   },
   // Every markdown link to a repo file, wherever docs live. `require-spec-link`

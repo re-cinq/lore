@@ -1,7 +1,8 @@
 import type { Pool } from "pg";
 
-const UPSERT_TEST_REPORT_SQL = `INSERT INTO pipeline.test_reports (repo, commit, branch, tests, outcomes)
-     VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)
+/** A part replaces the tests, outcomes and run commits of its own files and keeps every other file's (FR9.8 keeps a file in one part). */
+const UPSERT_TEST_REPORT_SQL = `INSERT INTO pipeline.test_reports (repo, commit, branch, tests, outcomes, ran_at)
+     VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb)
      ON CONFLICT (repo, commit) DO UPDATE
        SET branch = EXCLUDED.branch,
            tests = COALESCE((
@@ -20,6 +21,9 @@ const UPSERT_TEST_REPORT_SQL = `INSERT INTO pipeline.test_reports (repo, commit,
                  WHERE incoming->>'file' = old_test->>'file'
               )
            )) || EXCLUDED.outcomes,
+           ran_at = (COALESCE(test_reports.ran_at, '{}'::jsonb) - ARRAY(
+             SELECT incoming->>'file' FROM jsonb_array_elements(EXCLUDED.tests) incoming
+           )) || EXCLUDED.ran_at,
            received_at = now()`;
 
 export type TestReportInput = {
@@ -28,6 +32,8 @@ export type TestReportInput = {
   branch: string;
   tests: unknown;
   outcomes: unknown;
+  /** Each test file of this part → the full commit id the part ran at, null when it named none. */
+  ranAt: Readonly<Record<string, string | null>>;
 };
 
 export async function saveTestReportRow(
@@ -40,5 +46,6 @@ export async function saveTestReportRow(
     row.branch,
     JSON.stringify(row.tests),
     JSON.stringify(row.outcomes),
+    JSON.stringify(row.ranAt),
   ]);
 }

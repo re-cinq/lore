@@ -58,4 +58,37 @@ describe("report evidence", () => {
 
     expect(reads.tests).toEqual(1);
   });
+
+  it("saves each test file of a part under the full commit the part ran at, and src/b.test.ts of a part naming the branch main under none", async () => {
+    const saved: unknown[][] = [];
+    const pool = {
+      query: async (_sql: string, params: unknown[]) => {
+        saved.push(params);
+
+        return { rows: [] };
+      },
+    } as never;
+    const part = (commit: string, file: string) => ({
+      kind: "test-report",
+      commit: COMMIT,
+      report: {
+        commit,
+        branch: "main",
+        tests: [{ id: `${file}::t`, name: "runs", file }],
+        results: [],
+      },
+    });
+
+    await saveReportEvidence(
+      pool,
+      "org/repo",
+      part("b".repeat(40), "src/a.test.ts"),
+    );
+    await saveReportEvidence(pool, "org/repo", part("main", "src/b.test.ts"));
+
+    expect(saved.map((params) => params[5])).toEqual([
+      JSON.stringify({ "src/a.test.ts": "b".repeat(40) }),
+      JSON.stringify({ "src/b.test.ts": null }),
+    ]);
+  });
 });

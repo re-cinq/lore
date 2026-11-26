@@ -1,5 +1,6 @@
 // The statement items last pushed for each mirrored document (lore.utopia_pushed_items, migration 0123), so the ones a later version no longer has are tombstoned; and each document's kind and status (migration 0146), which the trace reads list documents by.
 
+import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { DocListing } from "@re-cinq/lore-shared/utopia/mirror-document.js";
 
@@ -55,10 +56,46 @@ export async function saveDocListing(
 
 const MIRRORED_DOCS_SQL = `SELECT path FROM lore.utopia_pushed_items
   WHERE lower(repo) = lower($1) AND path NOT LIKE 'code:%' AND path NOT LIKE 'test:%'
+    AND path <> 'sweep:docs'
     AND (kind IS NOT NULL OR cardinality(external_ids) > 0)
   ORDER BY path COLLATE "C"`;
 
-/** Every document Lore records as mirrored for the repo: listed with a kind, or still holding statement items, as a deleted one whose tombstones failed does; the `code:` and `test:` keys are no documents. A failed read is logged and answers none, so nothing is unmirrored on it. */
+/** The row that records a sweep of the repo's docs and test-coverage sources still owed after one failed: a key no document path takes, holding one generation while the sweep is owed and none once it landed. */
+const OWED_SWEEP = "sweep:docs";
+
+/** Records that the repo's sources owe a sweep, under a new generation, so a retry that started before it never forgets it; a failed write is logged, the failed sweep it follows being what fails the mirror. */
+export async function oweSweep(pool: Pool, repo: string): Promise<void> {
+  await savePushedItems(pool, repo, OWED_SWEEP, [`owed:${randomUUID()}`]).catch(
+    (failure: unknown) => {
+      console.warn(
+        `[utopia] the owed sweep of ${repo} was not recorded: ${failure instanceof Error ? failure.message : String(failure)}`,
+      );
+    },
+  );
+}
+
+/** The generation of the sweep the repo owes, null when it owes none. */
+export async function owedSweepGeneration(
+  pool: Pool,
+  repo: string,
+): Promise<string | null> {
+  return (await pushedItemsFor(pool, repo, OWED_SWEEP)).at(0) ?? null;
+}
+
+const FORGET_OWED_SWEEP_SQL = `UPDATE lore.utopia_pushed_items
+  SET external_ids = '{}', updated_at = now()
+  WHERE lower(repo) = lower($1) AND path = $2 AND external_ids = ARRAY[$3]::text[]`;
+
+/** Forgets the owed sweep only while it is still the generation the sweep that landed was run for: one an ingest recorded meanwhile stays owed. */
+export async function forgetOwedSweep(
+  pool: Pool,
+  repo: string,
+  generation: string,
+): Promise<void> {
+  await pool.query(FORGET_OWED_SWEEP_SQL, [repo, OWED_SWEEP, generation]);
+}
+
+/** Every document Lore records as mirrored for the repo: listed with a kind, or still holding statement items, as a deleted one whose tombstones failed does; the `code:` and `test:` keys are no documents, nor is the owed sweep's `sweep:docs` key. A failed read is logged and answers none, so nothing is unmirrored on it. */
 export async function mirroredDocPaths(
   pool: Pool,
   repo: string,

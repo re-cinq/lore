@@ -388,6 +388,29 @@ describe("unmirrorDocument", () => {
   });
 });
 
+describe("unmirrorDocument with a failed sweep", () => {
+  it("records a sweep as owed when the sweep after README.md's text tombstone fails, README.md holding no statement items that could list it again", async () => {
+    const owed: string[] = [];
+    const mirror = targetsOf(
+      textRecorder("marked_missing").deps,
+      statementRecorder(() => "marked_missing").deps,
+    );
+    const targets = {
+      ...mirror.targets,
+      sweepMissing: () => Promise.reject(new Error("Utopia answered 503")),
+      owedSweep: { owe: async () => void owed.push("owed") },
+    };
+
+    await expect(unmirrorDocument(targets, "README.md")).rejects.toThrow(
+      "Utopia answered 503",
+    );
+    expect({ owed, listed: mirror.listed }).toEqual({
+      owed: ["owed"],
+      listed: { "README.md": null },
+    });
+  });
+});
+
 describe("mirrorDocument listing", () => {
   const DRAFT = `| Field | Value |\n| ----- | ----- |\n| Status | Draft |\n\n${SPEC}`;
 

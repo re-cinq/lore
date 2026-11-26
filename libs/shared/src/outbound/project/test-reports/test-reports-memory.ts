@@ -1,4 +1,5 @@
 import {
+  completedReportOf,
   evidenceWithHistory,
   filesNoneRan,
   fileRunOf,
@@ -64,17 +65,16 @@ export class InMemoryTestReports implements TestReportsRepository {
     repo: string,
     commit: string,
   ): Promise<TestReportRow | null> {
-    const head = await this.forCommit(repo, commit);
+    return completedReportOf(this, repo, commit);
+  }
 
-    if (!head) {
-      return null;
-    }
+  async withHistory(head: TestReportRow): Promise<TestReportRow> {
     const earlier = this.rows
       .filter(
         (row) =>
-          row.repo === repo &&
+          row.repo === head.repo &&
           row.branch === head.branch &&
-          row.commit !== commit &&
+          row.commit !== head.commit &&
           row.receivedAt <= head.receivedAt,
       )
       .sort(newestFirst)

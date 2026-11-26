@@ -164,7 +164,7 @@ export class ComparedTrace implements TracePort {
     lore: SpecGraph,
     utopia: SpecGraph,
   ): Promise<[unknown, unknown]> {
-    const ranks = await ranksOf(specsToRank(lore, utopia), (path) =>
+    const ranks = await ranksOf(specsToRank(lore), (path) =>
       this.lore.document(repo, path),
     );
 

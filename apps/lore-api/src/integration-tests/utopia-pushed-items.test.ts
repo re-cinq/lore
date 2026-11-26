@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import pg from "pg";
 import { PgMirroredDocRecords } from "@re-cinq/lore-shared/project/trace/mirrored-docs-pg.js";
 import {
+  forgetOwedSweep,
   mirroredDocPaths,
+  oweSweep,
+  owedSweepGeneration,
   pushedItemsFor,
   saveDocListing,
   savePushedItems,
@@ -120,6 +123,35 @@ describe("lore.utopia_pushed_items", () => {
       "adrs/ADR-1.md",
     ]);
   });
+
+  it("keeps a sweep it-pushed/owed owes again while a retry runs, forgetting only the generation the retry swept for", async () => {
+    await oweSweep(pool, "it-pushed/owed");
+    const retried = await owedSweepGeneration(pool, "it-pushed/owed");
+
+    await oweSweep(pool, "it-pushed/owed");
+    await forgetOwedSweep(pool, "it-pushed/owed", retried ?? "");
+    const owedAgain = await owedSweepGeneration(pool, "it-pushed/owed");
+
+    await forgetOwedSweep(pool, "it-pushed/owed", owedAgain ?? "");
+
+    expect([
+      owedAgain !== null && owedAgain !== retried,
+      await owedSweepGeneration(pool, "it-pushed/owed"),
+    ]).toEqual([true, null]);
+  });
+
+  it("lists it-pushed/sweeps' document sweep:guide.md and leaves out only the reserved sweep:docs key", async () => {
+    await saveDocListing(pool, "it-pushed/sweeps", "sweep:guide.md", {
+      kind: "doc",
+      status: null,
+    });
+    await oweSweep(pool, "it-pushed/sweeps");
+
+    expect(await mirroredDocPaths(pool, "it-pushed/sweeps")).toEqual([
+      "sweep:guide.md",
+    ]);
+  });
+
   it("names src/b.ts, pushed while the report for commit aaa… was still being mirrored, among the moved files, and not src/old.ts pushed before", async () => {
     const ledger = coverageLedger(pool, "it-pushed/race", "a".repeat(40));
 

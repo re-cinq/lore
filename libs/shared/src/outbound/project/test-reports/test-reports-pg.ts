@@ -6,6 +6,7 @@ import {
   type TestReport,
 } from "../../../domain/models/test-report.js";
 import {
+  completedReportOf,
   evidenceWithHistory,
   filesNoneRan,
   reportWithHistory,
@@ -35,11 +36,13 @@ const BEFORE_HEAD = `id <> $3::bigint AND received_at <= (
 const EARLIER_ON_BRANCH = `${BRANCH_REPORTS} AND ${BEFORE_HEAD}
   ORDER BY received_at DESC, id DESC LIMIT $4`;
 
-/** Per file, one walk of the same index newest first that stops at the first earlier report whose tests name the file; only that file's tests and their outcomes, and the report's commit, leave the database, not the whole report. */
-const LAST_RUN_OF_EACH = `SELECT ran.commit, mine.tests, theirs.outcomes
+/** Per file, one walk of the same index newest first that stops at the first earlier report whose tests name the file; only that file's tests and their outcomes, the report's commit and the commit the file ran at, leave the database, not the whole report. */
+const LAST_RUN_OF_EACH = `SELECT ran.commit, mine.tests, theirs.outcomes,
+    CASE WHEN ran.ran_at ? wanted.file
+      THEN jsonb_build_object(wanted.file, ran.ran_at -> wanted.file) END AS "ranAt"
   FROM unnest($4::text[]) AS wanted(file)
   CROSS JOIN LATERAL (
-    SELECT commit, tests, outcomes FROM ${TEST_REPORT_TABLE}
+    SELECT commit, tests, outcomes, ran_at FROM ${TEST_REPORT_TABLE}
      WHERE lower(repo) = lower($1) AND branch = $2 AND ${BEFORE_HEAD}
        AND tests @> jsonb_build_array(jsonb_build_object('file', wanted.file))
      ORDER BY received_at DESC, id DESC LIMIT 1
@@ -54,6 +57,17 @@ const LAST_RUN_OF_EACH = `SELECT ran.commit, mine.tests, theirs.outcomes
      WHERE outcome.key IN (SELECT test->>'id' FROM jsonb_array_elements(mine.tests) AS test)
   ) AS theirs`;
 
+/** A re-posted commit replaces its row whole, the files' run commits with it. */
+const UPSERT_LATEST = `INSERT INTO ${TEST_REPORT_TABLE} (repo, commit, branch, tests, outcomes, ran_at)
+  VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb)
+  ON CONFLICT (repo, commit) DO UPDATE
+    SET branch = EXCLUDED.branch,
+        tests = EXCLUDED.tests,
+        outcomes = EXCLUDED.outcomes,
+        ran_at = EXCLUDED.ran_at,
+        received_at = now()
+  RETURNING ${SELECT_COLUMNS}`;
+
 /** The driver hands `id` back as a bigint string already; jsonb columns arrive parsed. */
 function toRow(row: Record<string, unknown>): TestReportRow {
   const report = fromRow<TestReport>(TEST_REPORT_COLUMNS, row);
@@ -67,20 +81,14 @@ export class PgTestReports implements TestReportsRepository {
 
   async upsertLatest(report: NewTestReport): Promise<TestReportRow> {
     const { rows } = await this.pool.query<Record<string, unknown>>(
-      `INSERT INTO ${TEST_REPORT_TABLE} (repo, commit, branch, tests, outcomes)
-       VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)
-       ON CONFLICT (repo, commit) DO UPDATE
-         SET branch = EXCLUDED.branch,
-             tests = EXCLUDED.tests,
-             outcomes = EXCLUDED.outcomes,
-             received_at = now()
-       RETURNING ${SELECT_COLUMNS}`,
+      UPSERT_LATEST,
       [
         report.repo,
         report.commit,
         report.branch,
         JSON.stringify(report.tests),
         JSON.stringify(report.outcomes),
+        report.ranAt ? JSON.stringify(report.ranAt) : null,
       ],
     );
 
@@ -118,17 +126,22 @@ export class PgTestReports implements TestReportsRepository {
     repo: string,
     commit: string,
   ): Promise<TestReportRow | null> {
-    const head = await this.forCommit(repo, commit);
+    return completedReportOf(this, repo, commit);
+  }
 
-    if (!head) {
-      return null;
-    }
+  async withHistory(head: TestReportRow): Promise<TestReportRow> {
     const { rows } = await this.pool.query<Record<string, unknown>>(
       `SELECT ${SELECT_COLUMNS} FROM ${TEST_REPORT_TABLE}
         WHERE repo = $1 AND branch = $2 AND commit <> $3 AND received_at <= $4
         ORDER BY received_at DESC, id DESC
         LIMIT $5`,
-      [repo, head.branch, commit, head.receivedAt, REPORT_HISTORY_DEPTH],
+      [
+        head.repo,
+        head.branch,
+        head.commit,
+        head.receivedAt,
+        REPORT_HISTORY_DEPTH,
+      ],
     );
 
     return reportWithHistory(head, rows.map(toRow));

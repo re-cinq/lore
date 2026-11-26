@@ -118,6 +118,7 @@ function ringStatementOf(statement: TraceStatement) {
     uid: statement.uid,
     v: linksOf(statement, "test").length,
     "Statement.text": statement.text,
+    "Statement.ordinal": statement.ordinal,
     ...(statement.sectionUid ? { sec: { uid: statement.sectionUid } } : {}),
   };
 }

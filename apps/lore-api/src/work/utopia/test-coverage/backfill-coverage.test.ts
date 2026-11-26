@@ -3,6 +3,7 @@ import type { MirrorOutcome } from "@re-cinq/lore-shared/utopia/push-items.js";
 import {
   anchoringCommitOf,
   backfillCoverage,
+  ownFilesAnchoredAt,
   type CoverageBackfillDeps,
   type ReportedRun,
 } from "./backfill-coverage.js";
@@ -24,8 +25,11 @@ const RUN: ReportedRun = {
     { id: "g1", name: "went", file: "src/gone.test.ts" },
   ],
   outcomes: { a1: true, a2: false, h1: true, g1: true },
-  ownFiles: new Set(["src/a.test.ts", "src/held.test.ts", "src/gone.test.ts"]),
-  anchoredAt: "report-sha",
+  anchoredAt: {
+    "src/a.test.ts": "report-sha",
+    "src/held.test.ts": "report-sha",
+    "src/gone.test.ts": "report-sha",
+  },
 };
 
 const created = (count: number): MirrorOutcome => ({
@@ -109,7 +113,7 @@ describe("backfillCoverage", () => {
           { ...RUN.tests[0], spec: "specs/a.md#1" },
           { ...RUN.tests[1], file: "src/b.test.ts", spec: "specs/a.md#2" },
         ],
-        ownFiles: new Set(["src/a.test.ts"]),
+        anchoredAt: { "src/a.test.ts": "report-sha" },
       }),
     });
 
@@ -120,10 +124,10 @@ describe("backfillCoverage", () => {
 
     expect(calls.tests).toEqual([
       expect.objectContaining({
-        tests: [
-          { ...RUN.tests[0], spec: "specs/a.md#1" },
-          { ...RUN.tests[1], file: "src/b.test.ts" },
-        ],
+        tests: [{ ...RUN.tests[0], spec: "specs/a.md#1" }],
+      }),
+      expect.objectContaining({
+        tests: [{ ...RUN.tests[1], file: "src/b.test.ts" }],
       }),
     ]);
   });
@@ -133,7 +137,7 @@ describe("backfillCoverage", () => {
       latestRun: async () => ({
         ...RUN,
         tests: [{ ...RUN.tests[0], spec: "specs/a.md#1" }],
-        anchoredAt: null,
+        anchoredAt: {},
       }),
     });
 
@@ -145,6 +149,30 @@ describe("backfillCoverage", () => {
         tests: [RUN.tests[0]],
         results: [{ id: "a1", passed: true, covered: null }],
       },
+    ]);
+  });
+
+  it("pushes src/a.test.ts with its anchors at a…a and src/b.test.ts with its anchors at b…b, the commits their parts of the report ran at", async () => {
+    const [a, b] = ["a".repeat(40), "b".repeat(40)];
+    const { deps, calls } = fakeDeps({
+      latestRun: async () => ({
+        ...RUN,
+        tests: [
+          { ...RUN.tests[0], spec: "specs/a.md#1" },
+          { ...RUN.tests[1], file: "src/b.test.ts", spec: "specs/a.md#2" },
+        ],
+        anchoredAt: { "src/a.test.ts": a, "src/b.test.ts": b },
+      }),
+    });
+
+    await backfillCoverage({
+      ...deps,
+      files: { ...deps.files, tree: async () => [...TREE, "src/b.test.ts"] },
+    });
+
+    expect(calls.tests).toEqual([
+      expect.objectContaining({ anchoredAt: a, tests: [expect.anything()] }),
+      expect.objectContaining({ anchoredAt: b, tests: [expect.anything()] }),
     ]);
   });
 
@@ -180,5 +208,39 @@ describe("anchoringCommitOf", () => {
       anchoringCommitOf("report-sha", [RUN.tests[1], executed]),
       anchoringCommitOf("report-sha", RUN.tests),
     ]).toEqual(["report-sha", null]);
+  });
+});
+
+describe("ownFilesAnchoredAt", () => {
+  it("names src/b.test.ts under b…b, the commit its part ran at, and src/a.test.ts, which the row names no run commit for, under report-sha by its execution evidence", () => {
+    const executed = {
+      ...RUN.tests[0],
+      execution: { status: "passed" as const, expectedFailure: false },
+    };
+    const partB = { ...RUN.tests[1], file: "src/b.test.ts" };
+
+    expect(
+      ownFilesAnchoredAt(
+        { commit: "report-sha", ranAt: { "src/b.test.ts": "b".repeat(40) } },
+        [executed, partB],
+      ),
+    ).toEqual({
+      "src/a.test.ts": "report-sha",
+      "src/b.test.ts": "b".repeat(40),
+    });
+  });
+
+  it("leaves out src/a.test.ts, whose part named no commit it ran at, though the stored commit has execution evidence", () => {
+    const executed = {
+      ...RUN.tests[0],
+      execution: { status: "passed" as const, expectedFailure: false },
+    };
+
+    expect(
+      ownFilesAnchoredAt(
+        { commit: "report-sha", ranAt: { "src/a.test.ts": null } },
+        [executed],
+      ),
+    ).toEqual({});
   });
 });

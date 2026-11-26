@@ -11,6 +11,7 @@ import { utopiaConfigured } from "@re-cinq/lore-shared/utopia/utopia-client.js";
 import type { Pool } from "pg";
 import { projectFor } from "../../../outbound/project-boot.js";
 import {
+  oweSweep,
   pushedItemsFor,
   saveDocListing,
   savePushedItems,
@@ -78,11 +79,11 @@ export async function docTargetsFor(
   );
 }
 
-/** The ids last pushed per path, each document's kind and status, and the sweep of both sources that deletes what a tombstone only marked. */
+/** The ids last pushed per path, each document's kind and status, the sweep of both sources that deletes what a tombstone only marked, and the record of one owed after it failed. */
 function docUpkeep(
   pool: Pool,
   repo: string,
-): Pick<DocTargets, "ledger" | "listing" | "sweepMissing"> {
+): Pick<DocTargets, "ledger" | "listing" | "sweepMissing" | "owedSweep"> {
   return {
     ledger: {
       pushedFor: (path) => pushedItemsFor(pool, repo, path),
@@ -96,6 +97,7 @@ function docUpkeep(
         sweepKindSource(pool, repo, "test-coverage"),
       ]);
     },
+    owedSweep: { owe: () => oweSweep(pool, repo) },
   };
 }
 

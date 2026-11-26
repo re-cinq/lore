@@ -8,6 +8,7 @@ import {
   type SpecsAt,
 } from "../../../domain/utopia/docs/mirrored-links.js";
 import type { MirroredDocument } from "../../../domain/utopia/docs/mirrored-trace-document.js";
+import { isFullCommitSha } from "../../../domain/utopia/test-coverage/test-report-statements.js";
 import { createGate } from "../../../lib/concurrency/gate.js";
 import type { UtopiaCodeGraph } from "./utopia-code-graph.js";
 
@@ -74,18 +75,13 @@ async function linkedDefinitions(
   return new Map(read);
 }
 
-/** Only a commit SHA is read, never a branch or tag that moves, as the push reads a report's specs. */
-const COMMIT_SHA = /^[0-9a-f]{7,40}$/;
-
-/** The spec at every commit the run's anchors into it were counted at, each read once; a commit that is no SHA, or that holds no such spec, is left out, so its anchors link nothing. */
+/** The spec at every commit the run's anchors into it were counted at, each read once; a commit that is no full commit id, never a branch, a tag or a short hex that could name one, or that holds no such spec, is left out, so its anchors link nothing. */
 async function anchoredSpecsOf(
   read: (commit: string) => Promise<string | null>,
   path: string,
   run: ReportedRun | undefined,
 ): Promise<SpecsAt> {
-  const commits = anchorCommitsOn(path, run).filter((commit) =>
-    COMMIT_SHA.test(commit),
-  );
+  const commits = anchorCommitsOn(path, run).filter(isFullCommitSha);
   const versions = await Promise.all(
     commits.map(async (commit) => [commit, await read(commit)] as const),
   );

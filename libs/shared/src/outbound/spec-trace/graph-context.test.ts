@@ -197,4 +197,23 @@ describe("fetchGraphContext", () => {
       truncated: false,
     });
   });
+
+  it("reads each statement's ordinal, so the comparison can order statements with the same words", async () => {
+    const queries: string[] = [];
+    const dgraph = {
+      newTxn: () => ({
+        queryWithVars: async (query: string) => {
+          queries.push(query);
+
+          return { data: { q: [] } };
+        },
+        discard: async () => {},
+        mutate: async () => {},
+      }),
+    } as unknown as Parameters<typeof fetchGraphContext>[0];
+
+    await fetchGraphContext(dgraph, "o/r");
+
+    expect(queries[0]).toContain("Statement.ordinal");
+  });
 });

@@ -3,6 +3,7 @@
 import { errorMessage, mapWithLimit } from "@re-cinq/lore-shared";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import {
+  combineOutcomes,
   mirrorFailure,
   type MirrorOutcome,
 } from "@re-cinq/lore-shared/utopia/push-items.js";
@@ -38,6 +39,12 @@ export interface DocBackfillDeps {
 export interface VanishedDocDeps {
   mirrored(): Promise<string[]>;
   unmirror(path: string): Promise<MirrorOutcome>;
+  /** Mirrors a document the head holds again after its tombstone whole, its statements pushed as an ingest pushes them even where the ledger still holds their ids, since the tombstone marked them missing. */
+  restore(doc: MirroredDoc): Promise<MirrorOutcome>;
+  /** Clears the statement ids the ledger holds for a document, so its next mirror pushes its statements whole. */
+  forgetStatements(path: string): Promise<void>;
+  /** Sweeps the sources once more when an earlier tombstone's sweep failed and was recorded as owed, then forgets it; a failed sweep throws and stays owed. */
+  sweepOwed?(): Promise<void>;
 }
 
 type DocResult = Pick<MirrorOutcome, "created" | "updated" | "unchanged"> & {
@@ -59,9 +66,10 @@ export async function backfillDocuments(
     backfillDoc(deps, { ...doc, commit }),
   );
   const gone = await unmirrorVanished(deps, branch, mirrored, tree);
+  const owed = await sweepOwed(deps.vanished);
   const nothing = { ...NOTHING_LANDED, failed: [] };
 
-  return [...results, ...gone].reduce(tally, {
+  return [...results, ...gone, ...owed].reduce(tally, {
     commit,
     documents: docs.length,
     ...nothing,
@@ -100,23 +108,177 @@ async function unmirrorVanished(
 
 const KEPT: MirrorOutcome = { items: 0, ...NOTHING_LANDED, failed: [] };
 
+/** The sweep an earlier failed one left owed (FR21.4), its failure named under `sweep`. */
+async function sweepOwed(vanished: VanishedDocDeps): Promise<DocResult[]> {
+  const sweep = vanished.sweepOwed?.bind(vanished);
+
+  return sweep
+    ? [
+        await settledDoc("sweep", async () => {
+          await sweep();
+
+          return KEPT;
+        }),
+      ]
+    : [];
+}
+
 /** Checked again at the branch's head right before the tombstone: a push may have restored the document, and its ingest mirrored it, while the backfill ran. A read that fails throws, so the document is kept and named as failed. */
 async function unmirrorIfStillGone(
   deps: DocBackfillDeps,
   branch: string,
   path: string,
 ): Promise<MirrorOutcome> {
-  const head = await deps.files.headSha(branch);
+  if (await heldAgain(deps, branch, path)) {
+    return KEPT;
+  }
+  const tombstone = await attempted(() => deps.vanished.unmirror(path));
+  const restored = await remirrorIfRestored(deps, branch, path).catch(
+    (failure: unknown) => keptAfter(tombstone, path, failure),
+  );
 
-  if ((await deps.files.readStrict(path, head)) !== null) {
+  if ("failure" in tombstone) {
+    throw tombstone.failure;
+  }
+
+  return combineOutcomes(tombstone.outcome, restored);
+}
+
+async function heldAgain(
+  deps: DocBackfillDeps,
+  branch: string,
+  path: string,
+): Promise<boolean> {
+  const head = await deps.files.headSha(branch);
+  const held = (await deps.files.readStrict(path, head)) !== null;
+
+  if (held) {
     console.warn(
       `[utopia] keeping ${path}: ${branch} holds it again at ${head}`,
     );
+  }
 
+  return held;
+}
+
+type Attempt = { outcome: MirrorOutcome } | { failure: unknown };
+
+/** A tombstone's outcome, or what it threw: a restore is looked for after every tombstone attempt, also one whose sweep failed after the tombstones landed. */
+async function attempted(
+  tombstone: () => Promise<MirrorOutcome>,
+): Promise<Attempt> {
+  try {
+    return { outcome: await tombstone() };
+  } catch (failure) {
+    return { failure };
+  }
+}
+
+/** A failed re-mirror after a failed tombstone is logged, so the tombstone's own failure is the one reported; after a tombstone that landed it is the failure. */
+function keptAfter(
+  tombstone: Attempt,
+  path: string,
+  failure: unknown,
+): MirrorOutcome {
+  if (!("failure" in tombstone)) {
+    throw failure;
+  }
+  console.warn(
+    `[utopia] mirroring ${path} again failed: ${errorMessage(failure)}`,
+  );
+
+  return KEPT;
+}
+
+/** Checked once more after the tombstone: a push that restored the document, and an ingest that mirrored it, between the check above and the tombstone lost that mirror to the tombstone, so the document is restored from the head that holds it; an ingest mirroring it at the same time pushes the same text. When the look-up fails, the document's statement ids are cleared from the ledger, so the next backfill pushes its statements whole rather than keep ids a retried sweep may delete. */
+async function remirrorIfRestored(
+  deps: DocBackfillDeps,
+  branch: string,
+  path: string,
+): Promise<MirrorOutcome> {
+  try {
+    return await restoreAtSteadyHead(deps, branch, path);
+  } catch (failure) {
+    await deps.vanished.forgetStatements(path);
+    throw failure;
+  }
+}
+
+const RESTORE_TRIES = 3;
+const MOVED = Symbol("moved");
+
+/** A branch that moves on between the read and the push, through a push that may not touch the document, is read again at its new head; one that keeps moving leaves the document to the next backfill with its statement ids cleared. */
+async function restoreAtSteadyHead(
+  deps: DocBackfillDeps,
+  branch: string,
+  path: string,
+): Promise<MirrorOutcome> {
+  for (let tries = 0; tries < RESTORE_TRIES; tries++) {
+    const restored = await restoreAtHead(deps, branch, path);
+
+    if (restored !== MOVED) {
+      return restored;
+    }
+  }
+  console.warn(
+    `[utopia] leaving ${path} to the next backfill: ${branch} kept moving`,
+  );
+  await deps.vanished.forgetStatements(path);
+
+  return KEPT;
+}
+
+async function restoreAtHead(
+  deps: DocBackfillDeps,
+  branch: string,
+  path: string,
+): Promise<MirrorOutcome | typeof MOVED> {
+  const head = await deps.files.headSha(branch);
+  const doc = await restorableAt(deps.files, head, path);
+
+  if (!doc) {
     return KEPT;
   }
 
-  return deps.vanished.unmirror(path);
+  if (!(await stillAt(deps, branch, head, path))) {
+    return MOVED;
+  }
+  console.warn(
+    `[utopia] mirroring ${path} again: ${branch} holds it again at ${head}`,
+  );
+
+  return deps.vanished.restore(doc);
+}
+
+/** The document as the head holds it, null when it holds no such file or the mirror takes no document at that path. */
+async function restorableAt(
+  files: DocBackfillFiles,
+  head: string,
+  path: string,
+): Promise<MirroredDoc | null> {
+  const content = await files.readStrict(path, head);
+  const doc =
+    content === null ? undefined : (await docsAt(files, head, [path])).at(0);
+
+  return content === null || !doc ? null : { ...doc, content, commit: head };
+}
+
+/** Whether the branch still stands at the head the restored text was read at, right before it is pushed: once it moved, an ingest of the newer head may have changed or deleted the document already, so the older text is not pushed over it, and the document is read again at the newer head. */
+async function stillAt(
+  deps: DocBackfillDeps,
+  branch: string,
+  head: string,
+  path: string,
+): Promise<boolean> {
+  const now = await deps.files.headSha(branch);
+
+  if (now !== head) {
+    console.warn(
+      `[utopia] reading ${path} again: ${branch} moved on from ${head} to ${now}`,
+    );
+  }
+
+  return now === head;
 }
 
 function backfillDoc(

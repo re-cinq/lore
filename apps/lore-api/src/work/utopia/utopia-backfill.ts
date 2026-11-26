@@ -34,7 +34,12 @@ import {
   type MemoryWalkDeps,
 } from "./memory/utopia-memory.js";
 import { docTargetsFor } from "./docs/mirror-doc.js";
-import { mirroredDocPaths } from "../../outbound/utopia/pushed-items.js";
+import {
+  forgetOwedSweep,
+  mirroredDocPaths,
+  owedSweepGeneration,
+  savePushedItems,
+} from "../../outbound/utopia/pushed-items.js";
 import { repoKnowledgeBase } from "./repo-mirror.js";
 
 export interface BackfillDeps extends DocBackfillDeps {
@@ -90,7 +95,7 @@ export async function backfillDepsFor(
   };
 }
 
-/** The documents' sources are had on the first document mirrored or unmirrored, so a walk of commits or issues creates none. A document already mirrored keeps its statements as pushed: ingest pushes them again on a real edit. */
+/** The documents' sources are had on the first document mirrored or unmirrored, so a walk of commits or issues creates none. A document already mirrored keeps its statements as pushed: ingest pushes them again on a real edit. A sweep owed since one failed is run once more. */
 function docMirrorFor(
   pool: Pool,
   repo: string,
@@ -104,10 +109,38 @@ function docMirrorFor(
         { repo, ...doc },
         { skipMirroredStatements: true },
       ),
-    vanished: {
-      mirrored: () => mirroredDocPaths(pool, repo),
-      unmirror: async (path) => unmirrorDocument(await targets(), path),
-    },
+    vanished: vanishedDocsOf(pool, repo, targets),
+  };
+}
+
+/** The documents Lore records as mirrored, the tombstone of one the head no longer holds, its restore whole, statements included, when the head holds it again, and the sweep a failed one left owed. */
+function vanishedDocsOf(
+  pool: Pool,
+  repo: string,
+  targets: () => Promise<DocTargets>,
+): BackfillDeps["vanished"] {
+  return {
+    mirrored: () => mirroredDocPaths(pool, repo),
+    unmirror: async (path) => unmirrorDocument(await targets(), path),
+    forgetStatements: (path) => savePushedItems(pool, repo, path, []),
+    restore: async (doc) => mirrorDocument(await targets(), { repo, ...doc }),
+    sweepOwed: owedSweepOf(pool, repo, targets),
+  };
+}
+
+/** The sweep an earlier failed one left owed, run once more and then forgotten, unless a sweep was owed again meanwhile; nothing when none is owed. */
+function owedSweepOf(
+  pool: Pool,
+  repo: string,
+  targets: () => Promise<DocTargets>,
+): () => Promise<void> {
+  return async () => {
+    const owed = await owedSweepGeneration(pool, repo);
+
+    if (owed !== null) {
+      await (await targets()).sweepMissing();
+      await forgetOwedSweep(pool, repo, owed);
+    }
   };
 }
 

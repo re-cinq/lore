@@ -5,6 +5,7 @@ import {
   flattenSpecRing,
   UNGROUPED_SECTION,
   fetchSpecGraph,
+  fetchSpecRing,
 } from "./spec-graph.js";
 import type { DgraphClientPort } from "./deps.js";
 
@@ -541,5 +542,43 @@ describe("fetchSpecGraph", () => {
           q.includes("AcceptanceCriterion.ordinal"),
       ),
     ).toEqual([true, true]);
+  });
+});
+
+describe("fetchSpecRing", () => {
+  it("reads each statement's ordinal and gives the ring statement ordinal 3", async () => {
+    const queries: string[] = [];
+    const mockDgraph = {
+      newTxn: () => ({
+        queryWithVars: async (query: string) => {
+          queries.push(query);
+
+          return {
+            data: {
+              q: [
+                {
+                  uid: "0x1",
+                  stmts: [
+                    {
+                      uid: "0x2",
+                      "Statement.text": "FR1",
+                      "Statement.ordinal": 3,
+                    },
+                  ],
+                },
+              ],
+            },
+          };
+        },
+        discard: async () => {},
+        mutate: async () => {},
+      }),
+    } as unknown as DgraphClientPort;
+    const ring = await fetchSpecRing("o/r", "specs/a/spec.md", mockDgraph);
+
+    expect({
+      reads: queries[0].includes("Statement.ordinal"),
+      ordinal: ring.statements[0].ordinal,
+    }).toEqual({ reads: true, ordinal: 3 });
   });
 });

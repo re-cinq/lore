@@ -25,6 +25,8 @@ export interface TestReportsRepository {
     repo: string,
     commit: string,
   ): Promise<TestReportRow | null>;
+  /** A row already read completed as {@link forCommitWithHistory} completes it, so its own tests and the rest of the row are those of one read. */
+  withHistory(head: TestReportRow): Promise<TestReportRow>;
   /** The branch's newest report completed as {@link forCommitWithHistory} completes it, and with the newest earlier result of each of `files` it still lacks however long ago that file last ran, with the commit each file's anchors were counted at; the repo is matched without regard to case, as `lore.repos` is. Null when CI never reported the branch. */
   newestEvidence(
     repo: string,

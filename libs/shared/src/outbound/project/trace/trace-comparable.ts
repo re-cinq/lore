@@ -124,7 +124,7 @@ function linkKey(link: TraceLinkRef): string {
     : `${link.kind} ${link.label} ${link.path} ${link.line ?? ""}`;
 }
 
-/** A ring's sections by heading and its statements by section and text. */
+/** A ring's sections by heading and its statements by section and text, statements with the same text taken in ordinal order, never in the order a store returns them in. */
 export function comparableRing(ring: SpecRing) {
   const headingOf = new Map(ring.sections.map((s) => [s.uid, s.heading]));
 
@@ -133,8 +133,8 @@ export function comparableRing(ring: SpecRing) {
       ring.sections.map(ringSectionOf),
       ({ heading }) => heading,
     ),
-    statements: keyedBy(
-      ring.statements.map(({ sectionUid, tested, text }) => ({
+    statements: rankedApart(
+      inOrdinalOrder(ring.statements).map(({ sectionUid, tested, text }) => ({
         section: headingOf.get(sectionUid),
         tested,
         text,
@@ -142,6 +142,29 @@ export function comparableRing(ring: SpecRing) {
       ({ section, text }) => `${section} | ${text}`,
     ),
   };
+}
+
+/** Each answer under its key, the second and later with one key under `[key, rank]`, so the rank is a field of its own and no answer whose own words end in `#2` takes another's place. */
+function rankedApart<T>(answers: T[], keyOf: (answer: T) => string): Keyed<T> {
+  const seen = new Map<string, number>();
+
+  return Object.fromEntries(
+    answers.map((answer) => {
+      const key = keyOf(answer);
+      const rank = (seen.get(key) ?? 0) + 1;
+
+      seen.set(key, rank);
+
+      return [rank === 1 ? key : JSON.stringify([key, rank]), answer];
+    }),
+  );
+}
+
+/** Statements in their document's order where the store gives it, a statement without an ordinal staying where the store put it among those that have none. */
+function inOrdinalOrder<T extends { ordinal?: number }>(statements: T[]): T[] {
+  return [...statements].sort(
+    (left, right) => (left.ordinal ?? -1) - (right.ordinal ?? -1),
+  );
 }
 
 function ringSectionOf({
@@ -264,14 +287,14 @@ export function comparableCallers(callers: CodeCaller[]) {
   );
 }
 
-/** A graph-context block by its statements' spec, section and words, the ids each store mints set aside, and the ADRs and tests it cites in any order. */
+/** A graph-context block by its statements' spec, section and words, statements with the same words taken in ordinal order, the ids each store mints set aside, and the ADRs and tests it cites in any order. */
 export function comparableGraphContext(block: GraphContextBlock) {
   return {
     truncated: block.truncated,
     adrRefs: comparablePaths([...block.adrRefs].sort()),
     testSelectors: comparablePaths([...block.testSelectors].sort()),
-    statements: keyedBy(
-      block.statements.map((statement) => ({
+    statements: rankedApart(
+      inOrdinalOrder(block.statements).map((statement) => ({
         spec: statement.specPath,
         section: statement.section,
         words: normalizedWords(statement.statementText),

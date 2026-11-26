@@ -36,6 +36,8 @@ export const TestReportSchema = z.object({
   tests: z.array(ReportedTestSchema),
   /** Test id → passed. */
   outcomes: z.record(z.string(), z.boolean()),
+  /** Test file → the full commit id its part of the report ran at, null when the part named none (migration 0149); a file not named, and a row written before the column, keep the row's own commit. */
+  ranAt: z.record(z.string(), z.string().nullable()).nullable().optional(),
   receivedAt: z.date(),
 });
 
@@ -48,6 +50,7 @@ export const TEST_REPORT_COLUMNS = {
   branch: "branch",
   tests: "tests",
   outcomes: "outcomes",
+  ranAt: "ran_at",
   receivedAt: "received_at",
 } as const satisfies ColumnMap<TestReport>;
 

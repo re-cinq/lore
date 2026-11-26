@@ -64,6 +64,12 @@ export interface DocTargets {
   listing: DocListingLedger;
   /** Utopia only marks a tombstoned item missing; its facts stand until the sources are swept. */
   sweepMissing(): Promise<void>;
+  /** Where a sweep that failed is recorded as owed, apart from the documents' listing, so a backfill sweeps once more without listing a deleted document again. */
+  owedSweep?: OwedSweep;
+}
+
+export interface OwedSweep {
+  owe(): Promise<void>;
 }
 
 export interface DocMirrorOptions {
@@ -188,7 +194,17 @@ async function settleLedger(
   { current, sweep }: { current: string[]; sweep: boolean },
 ): Promise<void> {
   if (sweep) {
-    await targets.sweepMissing();
+    await sweepOrOwe(targets);
   }
   await targets.ledger.record(path, current);
+}
+
+/** A failed sweep is recorded as owed before it fails the mirror: a deleted document without statement items has its text tombstoned and its listing cleared by then, so nothing else is left to find it by. */
+async function sweepOrOwe(targets: DocTargets): Promise<void> {
+  try {
+    await targets.sweepMissing();
+  } catch (failure) {
+    await targets.owedSweep?.owe();
+    throw failure;
+  }
 }

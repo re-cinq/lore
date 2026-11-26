@@ -1,3 +1,4 @@
+import { isFullCommitSha } from "../../../domain/utopia/test-coverage/test-report-statements.js";
 import type { ReportedTest, TestReportRow } from "./test-reports-port.js";
 
 interface CarriedTest {
@@ -8,10 +9,10 @@ interface CarriedTest {
 /** What a report carries over into a later one: its tests and their outcomes. */
 export type ReportRun = Pick<TestReportRow, "tests" | "outcomes">;
 
-/** A run with the commit its report was stored under. */
-export type DatedRun = ReportRun & Pick<TestReportRow, "commit">;
+/** A run with the commit its report was stored under, and the commit each of its files ran at where the report names it. */
+export type DatedRun = ReportRun & Pick<TestReportRow, "commit" | "ranAt">;
 
-/** A branch's newest report completed with earlier runs, and the commit each test file's anchors were counted at, by file: the commit the report the file's result came from was stored under, the newest such report for each file, named only when it is a commit SHA, as the push reads a report's anchors only at a SHA. A file not named has no such commit, and its anchors link nothing. */
+/** A branch's newest report completed with earlier runs, and the commit each test file's anchors were counted at, by file: the commit the report the file's result came from was stored under, the newest such report for each file, named only when it is a full commit id, as the push reads a report's anchors only at one (never at a branch or tag, nor a short hex that could name one). A file not named has no such commit, and its anchors link nothing. */
 export interface EvidenceReport extends TestReportRow {
   anchoredAt: Readonly<Record<string, string>>;
 }
@@ -27,19 +28,14 @@ export function evidenceWithHistory(
   };
 }
 
-/** A commit SHA, never a branch or tag that moves: the rule the push applies to a report's own commit. */
-const COMMIT_SHA = /^[0-9a-f]{7,40}$/;
-
 /** Each file under the commit of the first run that ran it, newest first, as {@link reportWithHistory} takes it; one pass over the runs' tests. */
 function anchoredAtOf(runs: readonly DatedRun[]): Record<string, string> {
   const anchoredAt = new Map<string, string | null>();
 
   for (const run of runs) {
-    const commit = COMMIT_SHA.test(run.commit) ? run.commit : null;
-
     run.tests.forEach((test) => {
       if (!anchoredAt.has(test.file)) {
-        anchoredAt.set(test.file, commit);
+        anchoredAt.set(test.file, runCommitOf(run, test.file));
       }
     });
   }
@@ -49,6 +45,17 @@ function anchoredAtOf(runs: readonly DatedRun[]): Record<string, string> {
       (entry): entry is [string, string] => entry[1] !== null,
     ),
   );
+}
+
+/** The commit a file of a run ran at, where its anchors were counted: the one the file's part of the report named (migration 0149), else the commit the report was stored under, as for a row written before the column; null unless it is a full commit id. */
+function runCommitOf(
+  run: Pick<DatedRun, "commit" | "ranAt">,
+  file: string,
+): string | null {
+  const named =
+    run.ranAt && Object.hasOwn(run.ranAt, file) ? run.ranAt[file] : run.commit;
+
+  return named !== null && isFullCommitSha(named) ? named : null;
 }
 
 /** CI runs only the files a push affects, so a file the head row lacks was unaffected and its newest earlier result still stands; `earlier` is newest first. */
@@ -91,12 +98,13 @@ export function filesNoneRan(
   return [...new Set(files)].filter((file) => !ran.has(file));
 }
 
-/** One file's tests in a report and their outcomes, under the report's commit, nothing else of that report: a later report may have run its other files since. */
+/** One file's tests in a report and their outcomes, under the report's commit and with the commit the file ran at, nothing else of that report: a later report may have run its other files since. */
 export function fileRunOf(row: DatedRun, file: string): DatedRun {
   const tests = row.tests.filter((test) => test.file === file);
 
   return {
     commit: row.commit,
+    ranAt: fileRanAt(row, file),
     tests,
     outcomes: Object.fromEntries(
       tests
@@ -104,4 +112,27 @@ export function fileRunOf(row: DatedRun, file: string): DatedRun {
         .map((test) => [test.id, row.outcomes[test.id]]),
     ),
   };
+}
+
+function fileRanAt(row: DatedRun, file: string): DatedRun["ranAt"] {
+  return row.ranAt && Object.hasOwn(row.ranAt, file)
+    ? { [file]: row.ranAt[file] }
+    : null;
+}
+
+/** The reads {@link completedReportOf} needs of a store. */
+export interface HistoryReads {
+  forCommit(repo: string, commit: string): Promise<TestReportRow | null>;
+  withHistory(head: TestReportRow): Promise<TestReportRow>;
+}
+
+/** A commit's report completed with the files earlier reports of its branch ran; null when CI never reported the commit. */
+export async function completedReportOf(
+  reports: HistoryReads,
+  repo: string,
+  commit: string,
+): Promise<TestReportRow | null> {
+  const head = await reports.forCommit(repo, commit);
+
+  return head ? reports.withHistory(head) : null;
 }

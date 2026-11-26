@@ -57,15 +57,21 @@ describe("triage report evidence", () => {
 
   beforeAll(async () => {
     await pool.query("CREATE SCHEMA IF NOT EXISTS pipeline");
-    await pool.query(
-      readFileSync(
-        new URL(
-          "../../../../deploy/chart/charts/ui-helm/migrations/0069_test_reports.sql",
-          import.meta.url,
+
+    for (const name of [
+      "0069_test_reports.sql",
+      "0149_test_reports_ran_at.sql",
+    ]) {
+      await pool.query(
+        readFileSync(
+          new URL(
+            `../../../../deploy/chart/charts/ui-helm/migrations/${name}`,
+            import.meta.url,
+          ),
+          "utf8",
         ),
-        "utf8",
-      ),
-    );
+      );
+    }
     await pool.query("DELETE FROM pipeline.test_reports WHERE repo = $1", [
       repo,
     ]);

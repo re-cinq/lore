@@ -92,9 +92,14 @@ const FR_LABEL =
 
 /** The FR label lower-cased, else the first 8 hex of the sha256 of the words without their coverage links, lower-cased with everything but a-z and 0-9 removed: a test moving does not rename the statement linking it. */
 export function statementKeyOf(text: string): string {
+  return statementLabelOf(text) ?? textHashOf(text);
+}
+
+/** The FR label a statement opens with, lower-cased, as it names the statement; none for a statement without one. Two statements of one document with one label are told apart only by their order, so lint refuses a label repeated in one document. */
+export function statementLabelOf(text: string): string | undefined {
   const label = FR_LABEL.exec(text.trim())?.[1];
 
-  return label === undefined ? textHashOf(text) : label.toLowerCase();
+  return label?.toLowerCase();
 }
 
 function textHashOf(text: string): string {

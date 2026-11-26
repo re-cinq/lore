@@ -67,7 +67,7 @@ const GRAPH_CONTEXT_DQL = `query gc($repo: string) {
     Spec.title
     stmts: ~Statement.spec @filter(has(Statement.validated_by) OR has(Statement.implemented_by) OR has(Statement.decided_by)) {
       uid
-      Statement.xid Statement.text Statement.testability Statement.violated
+      Statement.xid Statement.ordinal Statement.text Statement.testability Statement.violated
       section: Statement.section { Section.heading }
       vb: Statement.validated_by { TestChunk.file_path TestChunk.test_name TestChunk.start_line }
       db: Statement.decided_by { ADR.file_path }

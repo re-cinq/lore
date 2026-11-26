@@ -215,6 +215,10 @@
       "types": "./dist/domain/spec-link-parser.d.ts",
       "default": "./dist/domain/spec-link-parser.js"
     },
+    "./utopia/names.js": {
+      "types": "./dist/domain/utopia/names.d.ts",
+      "default": "./dist/domain/utopia/names.js"
+    },
     "./spec-segment.js": {
       "types": "./dist/domain/spec-segment.d.ts",
       "default": "./dist/domain/spec-segment.js"

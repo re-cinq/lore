@@ -12,6 +12,7 @@ import type { MirrorOutcome } from "@re-cinq/lore-shared/utopia/push-items.js";
 import type { TestReportInput } from "@re-cinq/lore-shared/utopia/test-report-statements.js";
 import type { LedgeredMirrorDeps } from "@re-cinq/lore-shared/utopia/push-items.js";
 import { PgTestReports } from "@re-cinq/lore-shared/project/test-reports/test-reports-pg.js";
+import type { TestReportsRepository } from "@re-cinq/lore-shared/project/test-reports/test-reports-port.js";
 import type { Pool } from "pg";
 import { projectFor } from "../../../outbound/project-boot.js";
 import {
@@ -21,7 +22,7 @@ import {
 import { kindMirrorDeps, sweepKindSource } from "../kind-source.js";
 import { repoKnowledgeBase } from "../repo-mirror.js";
 import {
-  anchoringCommitOf,
+  ownFilesAnchoredAt,
   type CoverageBackfillDeps,
   type ReportedRun,
 } from "./backfill-coverage.js";
@@ -98,24 +99,23 @@ async function withMirror(
   });
 }
 
-/** The branch's newest report, completed with the files earlier reports of the branch ran; its descriptors read again, since the row keeps them as CI sent them. */
-async function latestRunOf(
-  reports: PgTestReports,
+/** The branch's newest report, completed with the files earlier reports of the branch ran; its own tests, the commits they ran at and the rest of the row come from one read of it, so a part CI replaces meanwhile cannot mix two versions of the row. Its descriptors are read again, since the row keeps them as CI sent them. */
+export async function latestRunOf(
+  reports: Pick<TestReportsRepository, "latestForBranch" | "withHistory">,
   repo: string,
   branch: string,
 ): Promise<ReportedRun | null> {
   const latest = await reports.latestForBranch(repo, branch);
-  const report =
-    latest && (await reports.forCommitWithHistory(repo, latest.commit));
-  const own = latest ? parseTestDescriptors(latest.tests) : [];
 
-  return report
-    ? {
-        commit: report.commit,
-        tests: parseTestDescriptors(report.tests),
-        outcomes: report.outcomes,
-        ownFiles: new Set(own.map((test) => test.file)),
-        anchoredAt: anchoringCommitOf(report.commit, own),
-      }
-    : null;
+  if (!latest) {
+    return null;
+  }
+  const report = await reports.withHistory(latest);
+
+  return {
+    commit: report.commit,
+    tests: parseTestDescriptors(report.tests),
+    outcomes: report.outcomes,
+    anchoredAt: ownFilesAnchoredAt(latest, parseTestDescriptors(latest.tests)),
+  };
 }

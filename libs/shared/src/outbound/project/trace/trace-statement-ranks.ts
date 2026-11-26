@@ -1,4 +1,4 @@
-// How the two stores' graphs tell statements with the same words apart: by the place each holds among its document's statements with those words, counted over the whole document, linked or not. The Utopia graph carries that rank where words recur, since it is derived from the whole documents; Dgraph's documents are read only for the specs where it is needed.
+// How the two stores' graphs tell statements with the same words apart: by the place each holds among its document's statements with those words, counted over the whole document, linked or not. The Utopia graph carries that rank where words recur, since it is derived from the whole documents; Dgraph's documents are read for the specs where its graph holds a statement past the first.
 
 import type { TraceDocument } from "../../../domain/spec-trace/assemble-trace-document.js";
 import { mapWithLimit } from "../../../lib/concurrency/map-with-limit.js";
@@ -74,46 +74,14 @@ export function rankOf(
     : ranks.get(placeKey(node.path, node.ordinal));
 }
 
-/** The specs whose Dgraph document is read to rank its statements: every spec where the Utopia graph holds a statement whose words recur in its document, and every spec where the two graphs place statements with the same words at other ordinals. A statement only one store holds still shifts no key, as FR21.7 asks. */
-export function specsToRank(lore: SpecGraph, utopia: SpecGraph): string[] {
-  const recurring = utopia.nodes.flatMap((node) =>
-    node.rank !== undefined && node.path !== undefined ? [node.path] : [],
-  );
+/** The specs whose Dgraph document is read to rank its statements: every spec where the Dgraph graph holds a statement or criterion past its document's first, since only the whole document says whether the same words stand above it; the Utopia graph carries its own ranks. A statement only one store holds still shifts no key, as FR21.7 asks. */
+export function specsToRank(lore: SpecGraph): string[] {
+  const statements = lore.nodes.filter(isStatementNode);
+  const pastFirst = statements
+    .filter(isPlaced)
+    .filter((node) => node.ordinal > 0);
 
-  return [...new Set([...recurring, ...placedApart(lore, utopia)])];
-}
-
-function placedApart(lore: SpecGraph, utopia: SpecGraph): string[] {
-  const theirs = placesOf(utopia);
-
-  return [...placesOf(lore)]
-    .filter(([key, mine]) => {
-      const other = theirs.get(key);
-
-      return other !== undefined && other.ordinals !== mine.ordinals;
-    })
-    .map(([, mine]) => mine.path);
-}
-
-/** The ordinals the graph holds per statement key, joined in order. */
-function placesOf(
-  graph: SpecGraph,
-): Map<string, { path: string; ordinals: string }> {
-  const placed = new Map<string, { path: string; ordinals: number[] }>();
-
-  for (const node of graph.nodes.filter(isPlaced)) {
-    const key = graphNodeKey(node);
-    const held = placed.get(key) ?? { path: node.path, ordinals: [] };
-
-    placed.set(key, { ...held, ordinals: [...held.ordinals, node.ordinal] });
-  }
-
-  return new Map(
-    [...placed].map(([key, { path, ordinals }]) => [
-      key,
-      { path, ordinals: ordinals.sort((a, b) => a - b).join(",") },
-    ]),
-  );
+  return [...new Set(pastFirst.map((node) => node.path))];
 }
 
 function isPlaced(

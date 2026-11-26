@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { PgTestReports } from "@re-cinq/lore-shared/project/test-reports/test-reports-pg.js";
+import { saveTestReportRow } from "../transport/routes/ingest/test-report-row.js";
 
 const migration = (name: string) =>
   readFileSync(
@@ -46,6 +47,7 @@ describe("PgTestReports newestEvidence", () => {
     });
     await pool.query(migration("0069_test_reports.sql"));
     await pool.query(migration("0148_test_reports_repo_case_idx.sql"));
+    await pool.query(migration("0149_test_reports_ran_at.sql"));
     await pool.query(CLEAR);
     reports = new PgTestReports(pool);
   });
@@ -98,10 +100,10 @@ describe("PgTestReports newestEvidence", () => {
     });
   });
 
-  it("names 0a0a0a0 as the commit src/old.test.ts's anchors were counted at, the report 60 pushes back that ran it", async () => {
+  it("names 0a0a… as the commit src/old.test.ts's anchors were counted at, the report 60 pushes back that ran it", async () => {
     await reports.upsertLatest({
       repo: "it-evidence/anchored",
-      commit: "0a0a0a0",
+      commit: "0a".repeat(20),
       branch: "main",
       tests: [{ id: "old::t", name: "runs", file: "src/old.test.ts" }],
       outcomes: { "old::t": false },
@@ -117,7 +119,7 @@ describe("PgTestReports newestEvidence", () => {
       ["src/old.test.ts"],
     );
 
-    expect(newest?.anchoredAt).toEqual({ "src/old.test.ts": "0a0a0a0" });
+    expect(newest?.anchoredAt).toEqual({ "src/old.test.ts": "0a".repeat(20) });
   });
 
   it("reads no report for trunk, which CI never reported, and o2 as the newest of IT-EVIDENCE/OTHER on main", async () => {
@@ -128,5 +130,34 @@ describe("PgTestReports newestEvidence", () => {
       await reports.newestEvidence("it-evidence/other", "trunk", []),
       (await reports.newestEvidence("IT-EVIDENCE/OTHER", "main", []))?.commit,
     ]).toEqual([null, "o2"]);
+  });
+
+  it("names a…a for src/a.test.ts and b…b for src/b.test.ts, the commits two parts merged under envelope e…e ran at, 60 pushes back", async () => {
+    const part = (file: string, ranAt: string) =>
+      saveTestReportRow(pool, {
+        repo: "it-evidence/parts",
+        commit: "e".repeat(40),
+        branch: "main",
+        tests: [{ id: `${file}::t`, name: "runs", file }],
+        outcomes: { [`${file}::t`]: true },
+        ranAt: { [file]: ranAt },
+      });
+
+    await part("src/a.test.ts", "a".repeat(40));
+    await part("src/b.test.ts", "b".repeat(40));
+
+    for (let n = 0; n < 60; n++) {
+      await push("it-evidence/parts", `c${n}`, "src/c.test.ts");
+    }
+
+    const newest = await reports.newestEvidence("it-evidence/parts", "main", [
+      "src/a.test.ts",
+      "src/b.test.ts",
+    ]);
+
+    expect(newest?.anchoredAt).toEqual({
+      "src/a.test.ts": "a".repeat(40),
+      "src/b.test.ts": "b".repeat(40),
+    });
   });
 });

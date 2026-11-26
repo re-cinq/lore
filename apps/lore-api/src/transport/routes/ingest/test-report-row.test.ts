@@ -18,6 +18,7 @@ describe("saveTestReportRow", () => {
       branch: "feature/foo",
       tests: [],
       outcomes: {},
+      ranAt: {},
     });
 
     const upsert = issued.find((q) => q.sql.includes("pipeline.test_reports"));
