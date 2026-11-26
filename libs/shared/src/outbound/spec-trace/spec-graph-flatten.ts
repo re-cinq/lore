@@ -31,9 +31,19 @@ export interface GraphResult {
     uid: string;
     "Spec.file_path"?: string;
     feature?: { uid: string; "Feature.path"?: string };
-    stmts?: Array<OwnerLinks & { uid: string; "Statement.text"?: string }>;
+    stmts?: Array<
+      OwnerLinks & {
+        uid: string;
+        "Statement.text"?: string;
+        "Statement.ordinal"?: number;
+      }
+    >;
     acs?: Array<
-      OwnerLinks & { uid: string; "AcceptanceCriterion.text"?: string }
+      OwnerLinks & {
+        uid: string;
+        "AcceptanceCriterion.text"?: string;
+        "AcceptanceCriterion.ordinal"?: number;
+      }
     >;
   }>;
   /** Covered TestChunks (listed once in the top-level tests block); the flattener reads coverage from here. */
@@ -151,6 +161,7 @@ function emitStatementNode(
     label: "",
     path: specPath,
     detail: (st["Statement.text"] ?? "").trim(),
+    ...placeOf(st["Statement.ordinal"]),
   });
   sink.links.push({ source: specUid, target: st.uid, kind: "in_spec" });
   emitOwnerLinks(st.uid, st, sink);
@@ -168,9 +179,14 @@ function emitAcceptanceCriterionNode(
     label: "",
     path: specPath,
     detail: (ac["AcceptanceCriterion.text"] ?? "").trim(),
+    ...placeOf(ac["AcceptanceCriterion.ordinal"]),
   });
   sink.links.push({ source: specUid, target: ac.uid, kind: "in_spec" });
   emitOwnerLinks(ac.uid, ac, sink);
+}
+
+function placeOf(ordinal: number | undefined): Pick<SpecGraphNode, "ordinal"> {
+  return ordinal === undefined ? {} : { ordinal };
 }
 
 // Emits validated_by/implemented_by/decided_by edges (plus covers fan-out) for one owner; caller emits the owner node + its in_spec link.

@@ -15,6 +15,7 @@ import {
 import type { TestDescriptor } from "../../test-report.js";
 import { resolveAnchorAmong } from "../../spec-trace/resolve-anchor-line.js";
 import { segmentStatements } from "../../spec-segment.js";
+import { statementNames } from "../names.js";
 import type { StoredDefinition } from "../test-coverage/stored-items.js";
 
 /** The definitions of each linked source file as the mirror holds them at the default branch's head, by repo path. */
@@ -29,7 +30,12 @@ type LinkedDefinition = Pick<StoredDefinition, "anchorHash" | "start">;
 export interface ReportedRun {
   tests: TestDescriptor[];
   outcomes: Readonly<Record<string, boolean>>;
+  /** The commit each test file's anchors were counted at, by file; the anchors of a file not named link nothing. */
+  anchoredAt: Readonly<Record<string, string>>;
 }
+
+/** One spec's markdown as it stood at each commit a run's anchors into it were counted at, by commit; an anchor counted at a commit not given links nothing. */
+export type SpecsAt = ReadonlyMap<string, string>;
 
 /** The tests a report anchors to one statement, and whether any of them failed. */
 export interface AnchoredTests {
@@ -135,30 +141,53 @@ export function adrLinksOf(
   });
 }
 
-/** The tests of a run that anchor each statement ordinal of `path`: their files, and whether one failed. */
+/** A spec's path in its repo, the run whose anchors name its statements, and the spec at each commit those anchors were counted at. */
+export interface AnchorSource {
+  repo: string;
+  path: string;
+  run?: ReportedRun;
+  specsAt?: SpecsAt;
+}
+
+/** The tests of a run that anchor each statement of `path`, by the statement's name, with their files and whether one failed: each `path#ordinal` anchor is named in the spec as it stood at the commit its file's anchors were counted at, as the push names it (FR9.3), so a statement inserted above since then does not move it. An anchor whose commit is unknown, or whose spec at that commit is not given, links nothing. */
 export function anchoredTestsOf(
-  path: string,
-  run: ReportedRun | undefined,
-): Map<number, AnchoredTests> {
-  const byOrdinal = new Map<number, AnchoredTests>();
+  source: AnchorSource,
+): Map<string, AnchoredTests> {
+  const byName = new Map<string, AnchoredTests>();
 
-  for (const { ordinal, file, failed } of anchorsOn(path, run)) {
-    const held = byOrdinal.get(ordinal) ?? { files: [], violated: false };
+  for (const { name, file, failed } of namedAnchorsOn(source)) {
+    const held = byName.get(name) ?? { files: [], violated: false };
 
-    byOrdinal.set(ordinal, {
+    byName.set(name, {
       files: [...held.files, file],
       violated: held.violated || failed,
     });
   }
 
-  return byOrdinal;
+  return byName;
+}
+
+/** The commits a run's anchors into `path` were counted at, once each: the versions of the spec {@link anchoredTestsOf} needs. */
+export function anchorCommitsOn(
+  path: string,
+  run: ReportedRun | undefined,
+): string[] {
+  const commits = anchorsOn(path, run).flatMap(({ commit }) =>
+    commit === undefined ? [] : [commit],
+  );
+
+  return [...new Set(commits)];
+}
+
+interface Anchor {
+  ordinal: number;
+  file: string;
+  failed: boolean;
+  commit: string | undefined;
 }
 
 /** One row per test and statement of `path` it anchors. */
-function anchorsOn(
-  path: string,
-  run: ReportedRun | undefined,
-): Array<{ ordinal: number; file: string; failed: boolean }> {
+function anchorsOn(path: string, run: ReportedRun | undefined): Anchor[] {
   return (run?.tests ?? []).flatMap((test) =>
     parseSpecAnchors(test.spec)
       .filter((anchor) => anchor.specPath === path)
@@ -166,8 +195,44 @@ function anchorsOn(
         ordinal: anchor.ordinal,
         file: test.file,
         failed: run?.outcomes[test.id] === false,
+        commit: run?.anchoredAt[test.file],
       })),
   );
+}
+
+/** Each anchor with the name its ordinal has in the spec at its commit; an anchor that names none is left out. */
+function namedAnchorsOn(
+  source: AnchorSource,
+): Array<{ name: string; file: string; failed: boolean }> {
+  const namesAt = namesAtCommits(source);
+
+  return anchorsOn(source.path, source.run).flatMap(
+    ({ ordinal, file, failed, commit }) => {
+      const name = namesAt(commit)?.get(ordinal);
+
+      return name === undefined ? [] : [{ name, file, failed }];
+    },
+  );
+}
+
+/** The spec's statement names at a commit, each version named once; none for a commit whose spec is not given. */
+function namesAtCommits({ repo, path, specsAt = new Map() }: AnchorSource) {
+  const named = new Map<string, Map<number, string>>();
+
+  return (commit: string | undefined) => {
+    const markdown = commit === undefined ? undefined : specsAt.get(commit);
+
+    if (commit === undefined || markdown === undefined) {
+      return undefined;
+    }
+    const names =
+      named.get(commit) ??
+      statementNames(repo, path, segmentStatements(markdown));
+
+    named.set(commit, names);
+
+    return names;
+  };
 }
 
 /** The links whose targets resolve to a repo-relative path, as the graph's projection keeps them. */

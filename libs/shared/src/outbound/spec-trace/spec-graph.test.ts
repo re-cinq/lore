@@ -492,4 +492,54 @@ describe("fetchSpecGraph", () => {
     expect(capturedQuery).toContain("func: eq(Spec.file_path, $fp)");
     expect(capturedQuery).toContain("tests(func: uid(T, TA))");
   });
+
+  it("reads the ordinal of each linked statement and criterion, scoped or not, giving the statement node ordinal 4 and the criterion node ordinal 7", async () => {
+    const queries: string[] = [];
+    const mockDgraph: DgraphClientPort = {
+      newTxn: () => ({
+        queryWithVars: async (q: string) => {
+          queries.push(q);
+
+          return {
+            data: {
+              q: [
+                {
+                  uid: "0x1",
+                  "Spec.file_path": "specs/a/spec.md",
+                  stmts: [
+                    {
+                      uid: "0x2",
+                      "Statement.text": "FR1",
+                      "Statement.ordinal": 4,
+                    },
+                  ],
+                  acs: [
+                    {
+                      uid: "0x3",
+                      "AcceptanceCriterion.text": "Given a run",
+                      "AcceptanceCriterion.ordinal": 7,
+                    },
+                  ],
+                },
+              ],
+            },
+          } as never;
+        },
+        discard: async () => {},
+        mutate: async () => {},
+      }),
+    };
+
+    const graph = await fetchSpecGraph("o/r", mockDgraph);
+
+    await fetchSpecGraph("o/r", mockDgraph, "specs/a/spec.md");
+    expect(graph.nodes.map((node) => node.ordinal)).toEqual([undefined, 4, 7]);
+    expect(
+      queries.map(
+        (q) =>
+          q.includes("Statement.text\n      Statement.ordinal") &&
+          q.includes("AcceptanceCriterion.ordinal"),
+      ),
+    ).toEqual([true, true]);
+  });
 });

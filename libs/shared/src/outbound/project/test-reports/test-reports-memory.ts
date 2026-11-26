@@ -1,7 +1,9 @@
 import {
+  evidenceWithHistory,
   filesNoneRan,
   fileRunOf,
   reportWithHistory,
+  type EvidenceReport,
 } from "./report-history.js";
 import {
   REPORT_HISTORY_DEPTH,
@@ -85,7 +87,7 @@ export class InMemoryTestReports implements TestReportsRepository {
     repo: string,
     branch: string,
     files: readonly string[],
-  ): Promise<TestReportRow | null> {
+  ): Promise<EvidenceReport | null> {
     const onBranch = this.onBranchAnyCase(repo, branch);
     const head = onBranch.at(0);
 
@@ -101,7 +103,7 @@ export class InMemoryTestReports implements TestReportsRepository {
         .map((row) => fileRunOf(row, file)),
     );
 
-    return reportWithHistory(head, [...earlier, ...older]);
+    return evidenceWithHistory(head, [...earlier, ...older]);
   }
 
   private onBranchAnyCase(repo: string, branch: string): TestReportRow[] {

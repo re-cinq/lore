@@ -7,6 +7,8 @@ import {
 } from "./trace-comparable.js";
 import type { TraceStatement } from "../../../domain/spec-trace/assemble-trace-document.js";
 import type { SpecGraph, TraceDocument, TracePort } from "./trace-port.js";
+import { flattenSpecGraph } from "../../spec-trace/spec-graph-flatten.js";
+import { mirroredSpecGraph } from "./trace-utopia-shapes.js";
 
 const statementOf = (
   ordinal: number,
@@ -311,8 +313,266 @@ describe("comparableGraph", () => {
       ),
     ).toEqual([
       '$.links.Statement specs/a/spec.md FR1 validated_by TestChunk src/a.test.ts: lore "Statement specs/a/spec.md FR1 validated_by TestChunk src/a.test.ts", utopia undefined',
-      '$.links.Statement specs/a/spec.md FR1#2 validated_by TestChunk src/a.test.ts: lore undefined, utopia "Statement specs/a/spec.md FR1#2 validated_by TestChunk src/a.test.ts"',
+      '$.links.["Statement specs/a/spec.md FR1",2] validated_by TestChunk src/a.test.ts: lore undefined, utopia "[\\"Statement specs/a/spec.md FR1\\",2] validated_by TestChunk src/a.test.ts"',
     ]);
+  });
+});
+
+describe("ComparedTrace on a graph with two statements of the same words", () => {
+  const SAME = "The run stops at the limit.";
+
+  const placed = (
+    ordinal: number,
+    text: string,
+    tests: string[],
+  ): TraceStatement => ({
+    ...statementOf(ordinal, text, tests.length > 0 ? "tested" : "untested"),
+    links: tests.map((path) => ({
+      kind: "test",
+      label: path.slice(4),
+      path,
+    })),
+  });
+
+  const dgraphGraphOf = (
+    statements: TraceStatement[],
+    path = "specs/a/spec.md",
+  ): SpecGraph =>
+    flattenSpecGraph({
+      q: [
+        {
+          uid: `0x1|${path}`,
+          "Spec.file_path": path,
+          feature: { uid: `0xf|${path}`, "Feature.path": path.slice(0, -8) },
+          stmts: statements
+            .filter((statement) => statement.links.length > 0)
+            .map((statement) => ({
+              uid: `0x${statement.ordinal + 10}|${path}`,
+              "Statement.text": statement.text,
+              "Statement.ordinal": statement.ordinal,
+              vb: statement.links.map((link) => ({
+                uid: `chunk|${link.path}`,
+                "TestChunk.file_path": link.path,
+              })),
+            })),
+        },
+      ],
+    });
+
+  const comparingGraphs = (
+    lore: { order: TraceStatement[]; document: TraceStatement[] },
+    utopia: TraceStatement[],
+  ) =>
+    comparing(
+      {
+        graph: async () => dgraphGraphOf(lore.order),
+        document: async () => documentOf(lore.document),
+      },
+      {
+        graph: async () => mirroredSpecGraph("o/r", [documentOf(utopia)]),
+      },
+    );
+
+  const linkDifferences = (reported: TraceDifference[]) =>
+    reported
+      .map((r) => r.difference)
+      .filter((difference) => difference.includes("validated_by"));
+
+  it("reports nothing when Dgraph returns the second of two same-worded statements, each linking its own test, before the first", async () => {
+    const statements = [
+      placed(0, "FR1 — Counts.", ["src/a.test.ts"]),
+      placed(1, SAME, ["src/b.test.ts"]),
+      placed(2, SAME, ["src/c.test.ts"]),
+    ];
+    const { trace, reported } = comparingGraphs(
+      { order: [...statements].reverse(), document: statements },
+      statements,
+    );
+
+    await trace.graph("o/r", "specs/a/spec.md");
+    await trace.comparisons();
+
+    expect(reported).toEqual([]);
+  });
+
+  it("reports src/b.test.ts moved from the first to the second of two same-worded statements when each graph holds only the one it links", async () => {
+    const inDgraph = [
+      placed(0, "FR1 — Counts.", []),
+      placed(1, SAME, ["src/b.test.ts"]),
+      placed(2, SAME, []),
+    ];
+    const inUtopia = [
+      placed(0, "FR1 — Counts.", []),
+      placed(1, SAME, []),
+      placed(2, SAME, ["src/b.test.ts"]),
+    ];
+    const { trace, reported } = comparingGraphs(
+      { order: inDgraph, document: inDgraph },
+      inUtopia,
+    );
+
+    await trace.graph("o/r", "specs/a/spec.md");
+    await trace.comparisons();
+
+    expect(
+      reported
+        .map((r) => r.difference)
+        .filter((difference) => difference.includes("validated_by")),
+    ).toEqual([
+      '$.links.Statement specs/a/spec.md The run stops at the limit. validated_by TestChunk src/b.test.ts: lore "Statement specs/a/spec.md The run stops at the limit. validated_by TestChunk src/b.test.ts", utopia undefined',
+      '$.links.["Statement specs/a/spec.md The run stops at the limit.",2] validated_by TestChunk src/b.test.ts: lore undefined, utopia "[\\"Statement specs/a/spec.md The run stops at the limit.\\",2] validated_by TestChunk src/b.test.ts"',
+    ]);
+  });
+
+  it("reports nothing for the graph when Utopia's spec lacks an unlinked statement above two same-worded ones", async () => {
+    const below = [
+      placed(1, "FR1 — Counts.", ["src/a.test.ts"]),
+      placed(2, SAME, ["src/b.test.ts"]),
+      placed(3, SAME, ["src/c.test.ts"]),
+    ];
+    const inDgraph = [placed(0, "FR0 — Starts.", []), ...below];
+    const inUtopia = below.map((statement) => ({
+      ...statement,
+      ordinal: statement.ordinal - 1,
+    }));
+    const { trace, reported } = comparingGraphs(
+      { order: inDgraph, document: inDgraph },
+      inUtopia,
+    );
+
+    await trace.graph("o/r", "specs/a/spec.md");
+    await trace.comparisons();
+
+    expect(reported).toEqual([]);
+  });
+
+  it("reports src/b.test.ts on the second of two same-worded statements in Dgraph and on the first in Utopia, though both stand at ordinal 1 in specs ordered Same, Same, Other and Other, Same, Same", async () => {
+    const inDgraph = [
+      placed(0, SAME, []),
+      placed(1, SAME, ["src/b.test.ts"]),
+      placed(2, "FR9 — Other.", []),
+    ];
+    const inUtopia = [
+      placed(0, "FR9 — Other.", []),
+      placed(1, SAME, ["src/b.test.ts"]),
+      placed(2, SAME, []),
+    ];
+    const { trace, reported } = comparingGraphs(
+      { order: inDgraph, document: inDgraph },
+      inUtopia,
+    );
+
+    await trace.graph("o/r", "specs/a/spec.md");
+    await trace.comparisons();
+
+    expect(linkDifferences(reported)).toEqual([
+      '$.links.["Statement specs/a/spec.md The run stops at the limit.",2] validated_by TestChunk src/b.test.ts: lore "[\\"Statement specs/a/spec.md The run stops at the limit.\\",2] validated_by TestChunk src/b.test.ts", utopia undefined',
+      '$.links.Statement specs/a/spec.md The run stops at the limit. validated_by TestChunk src/b.test.ts: lore undefined, utopia "Statement specs/a/spec.md The run stops at the limit. validated_by TestChunk src/b.test.ts"',
+    ]);
+  });
+
+  it("reports src/b.test.ts moved from the second statement Same to the statement whose words are Same#2", async () => {
+    const inDgraph = [
+      placed(0, "Same", []),
+      placed(1, "Same", ["src/b.test.ts"]),
+      placed(2, "Same#2", []),
+    ];
+    const inUtopia = [
+      placed(0, "Same", []),
+      placed(1, "Same", []),
+      placed(2, "Same#2", ["src/b.test.ts"]),
+    ];
+    const { trace, reported } = comparingGraphs(
+      { order: inDgraph, document: inDgraph },
+      inUtopia,
+    );
+
+    await trace.graph("o/r", "specs/a/spec.md");
+    await trace.comparisons();
+
+    expect(linkDifferences(reported)).toEqual([
+      '$.links.Statement specs/a/spec.md Same validated_by TestChunk src/b.test.ts: lore "Statement specs/a/spec.md Same validated_by TestChunk src/b.test.ts", utopia undefined',
+      '$.links.Statement specs/a/spec.md Same#2 validated_by TestChunk src/b.test.ts: lore undefined, utopia "Statement specs/a/spec.md Same#2 validated_by TestChunk src/b.test.ts"',
+    ]);
+  });
+
+  it("reports the failed read of Dgraph's specs/a/spec.md, which ranking its graph needed, under the graph read of o/r specs/a/spec.md", async () => {
+    const statements = [
+      placed(0, SAME, ["src/b.test.ts"]),
+      placed(1, SAME, []),
+    ];
+    const { trace, reported } = comparing(
+      {
+        graph: async () => dgraphGraphOf(statements),
+        document: async () => Promise.reject(new Error("dgraph answered 503")),
+      },
+      {
+        graph: async () => mirroredSpecGraph("o/r", [documentOf(statements)]),
+      },
+    );
+
+    await trace.graph("o/r", "specs/a/spec.md");
+    await trace.comparisons();
+
+    expect(reported).toEqual([
+      {
+        read: "graph",
+        scope: "o/r specs/a/spec.md",
+        difference: "comparing failed: dgraph answered 503",
+      },
+    ]);
+  });
+
+  it("reads Dgraph's documents of ten specs to rank at most four at a time, and none of Utopia's", async () => {
+    const paths = Array.from({ length: 10 }, (_, n) => `specs/s${n}/spec.md`);
+    const twice = [placed(0, SAME, ["src/b.test.ts"]), placed(1, SAME, [])];
+    const graphOf = (graph: (path: string) => SpecGraph) => {
+      const parts = paths.map(graph);
+
+      return {
+        nodes: [
+          ...new Map(
+            parts.flatMap((part) => part.nodes).map((node) => [node.id, node]),
+          ).values(),
+        ],
+        links: parts.flatMap((part) => part.links),
+      };
+    };
+    const flight = { now: 0, most: 0 };
+    const { trace, reported } = comparing(
+      {
+        graph: async () => graphOf((path) => dgraphGraphOf(twice, path)),
+        document: async (_repo, path) => {
+          flight.now += 1;
+          flight.most = Math.max(flight.most, flight.now);
+          await new Promise((resolve) => setImmediate(resolve));
+          flight.now -= 1;
+
+          return { ...documentOf(twice), filePath: path };
+        },
+      },
+      {
+        graph: async () =>
+          mirroredSpecGraph(
+            "o/r",
+            paths.map((path) => ({
+              ...documentOf(
+                twice.map((statement) => ({
+                  ...statement,
+                  uid: `${path}#${statement.uid}`,
+                })),
+              ),
+              filePath: path,
+            })),
+          ),
+        document: async () => Promise.reject(new Error("not read")),
+      },
+    );
+
+    await trace.graph("o/r");
+    await trace.comparisons();
+
+    expect({ most: flight.most, reported }).toEqual({ most: 4, reported: [] });
   });
 });
 

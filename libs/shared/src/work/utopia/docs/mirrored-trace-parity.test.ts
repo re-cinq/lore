@@ -93,7 +93,14 @@ const fromMirror = (filePath: string) =>
       }).content,
     ),
     adrPaths: citedAdrs(),
-    run: { tests: REPORT.tests, outcomes: OUTCOMES },
+    run: {
+      tests: REPORT.tests,
+      outcomes: OUTCOMES,
+      anchoredAt: Object.fromEntries(
+        REPORT.tests.map((test) => [test.file, "head"]),
+      ),
+    },
+    specsAt: new Map([["head", read(filePath)]]),
   });
 
 const linkKey = (link: TraceDocument["statements"][number]["links"][number]) =>

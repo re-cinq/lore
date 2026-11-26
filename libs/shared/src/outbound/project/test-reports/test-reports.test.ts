@@ -159,6 +159,48 @@ describe("InMemoryTestReports newestEvidence", () => {
       (await store.newestEvidence("O/R", "main", ["src/a.test.ts"]))?.outcomes,
     ).toEqual({ "c::59": true, "a::old": false });
   });
+
+  it("names the commit of the newest report that ran each file, 0000054 for src/c.test.ts and aaaaaaa for src/a.test.ts, both without execution evidence, and none for src/b.test.ts, whose newest report was stored under main", async () => {
+    const store = new InMemoryTestReports({ now: ticking() });
+    const ran = (id: string, file: string) => ({ id, name: "runs", file });
+
+    await store.upsertLatest(
+      report({
+        commit: "aaaaaaa",
+        branch: "main",
+        tests: [ran("a::old", "src/a.test.ts"), ran("b::old", "src/b.test.ts")],
+        outcomes: { "a::old": true, "b::old": true },
+      }),
+    );
+    await store.upsertLatest(
+      report({
+        commit: "main",
+        branch: "main",
+        tests: [ran("b::main", "src/b.test.ts")],
+        outcomes: { "b::main": true },
+      }),
+    );
+
+    for (let n = 0; n < 55; n++) {
+      await store.upsertLatest(
+        report({
+          commit: String(n).padStart(7, "0"),
+          branch: "main",
+          tests: [ran(`c::${n}`, "src/c.test.ts")],
+          outcomes: { [`c::${n}`]: true },
+        }),
+      );
+    }
+
+    expect(
+      (
+        await store.newestEvidence("o/r", "main", [
+          "src/a.test.ts",
+          "src/b.test.ts",
+        ])
+      )?.anchoredAt,
+    ).toEqual({ "src/c.test.ts": "0000054", "src/a.test.ts": "aaaaaaa" });
+  });
 });
 
 describe("PgTestReports", () => {

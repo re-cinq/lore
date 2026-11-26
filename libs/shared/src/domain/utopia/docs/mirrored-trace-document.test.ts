@@ -109,13 +109,83 @@ describe("mirroredTraceDocument", () => {
         },
       ],
       outcomes: { t9: false },
+      anchoredAt: { "src/c.test.ts": "c1" },
     };
 
-    expect(statementAt(2, { run })).toMatchObject({
+    expect(
+      statementAt(2, { run, specsAt: new Map([["c1", SPEC]]) }),
+    ).toMatchObject({
       state: "tested",
       violated: true,
       links: [{ kind: "test", label: "c.test.ts", path: "src/c.test.ts" }],
     });
+  });
+
+  it("links the anchor specs/count/spec.md#2, counted before FR0 was inserted above FR1, to FR2 at ordinal 3 and not to FR1, which took its place", () => {
+    const inserted = SPEC.replace(
+      "- FR1 — The counter",
+      "- FR0 — The counter starts at zero.\n- FR1 — The counter",
+    );
+    const run = {
+      tests: [
+        {
+          id: "t9",
+          name: "stops at ten",
+          file: "src/c.test.ts",
+          spec: `${PATH}#2`,
+        },
+      ],
+      outcomes: { t9: false },
+      anchoredAt: { "src/c.test.ts": "c1" },
+    };
+    const atHead = {
+      run,
+      specsAt: new Map([["c1", SPEC]]),
+      text: String(
+        docDocument({
+          repo: "re-cinq/lore",
+          path: PATH,
+          content: inserted,
+          kind: "spec",
+        }).content,
+      ),
+    };
+
+    expect(
+      [2, 3].map((ordinal) => {
+        const statement = statementAt(ordinal, atHead);
+
+        return [statement?.text.slice(0, 3), statement?.violated];
+      }),
+    ).toEqual([
+      ["FR1", undefined],
+      ["FR2", true],
+    ]);
+  });
+
+  it("links nothing for the anchor specs/count/spec.md#2 when its file names no anchoring commit, or the spec at that commit was not read", () => {
+    const run = (anchoredAt: Record<string, string>) => ({
+      tests: [
+        {
+          id: "t9",
+          name: "stops at ten",
+          file: "src/c.test.ts",
+          spec: `${PATH}#2`,
+        },
+      ],
+      outcomes: { t9: false },
+      anchoredAt,
+    });
+
+    expect(
+      [
+        statementAt(2, { run: run({}), specsAt: new Map([["c1", SPEC]]) }),
+        statementAt(2, { run: run({ "src/c.test.ts": "c1" }) }),
+      ].map((statement) => [statement?.state, statement?.violated]),
+    ).toEqual([
+      ["untested", undefined],
+      ["untested", undefined],
+    ]);
   });
 
   it("names FR1, FR2 and the background sentence as their stmt: items name their Statement entities", () => {

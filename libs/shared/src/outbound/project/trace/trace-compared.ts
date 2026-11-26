@@ -18,6 +18,7 @@ import {
   comparableSummaries,
   differencesBetween,
 } from "./trace-comparable.js";
+import { ranksOf, specsToRank } from "./trace-statement-ranks.js";
 import type {
   AdrSummary,
   CallDirection,
@@ -70,6 +71,8 @@ interface Ask<T> {
   scope: string;
   answer(port: TracePort): Promise<T>;
   comparable(answer: T): unknown;
+  /** Both answers made comparable together, when what one is compared on depends on the other's. */
+  comparables?(lore: T, utopia: T): Promise<[unknown, unknown]>;
 }
 
 export class ComparedTrace implements TracePort {
@@ -151,7 +154,21 @@ export class ComparedTrace implements TracePort {
       scope: `${repo} ${filePath ?? "*"}`,
       answer: (port) => port.graph(repo, filePath),
       comparable: comparableGraph,
+      comparables: (lore, utopia) => this.rankedGraphs(repo, lore, utopia),
     });
+  }
+
+  /** Two graphs made comparable, their statements with the same words told apart by their rank in the whole document: the Utopia graph carries it, and Dgraph's documents are read, a few at a time, only for the specs that need it. */
+  private async rankedGraphs(
+    repo: string,
+    lore: SpecGraph,
+    utopia: SpecGraph,
+  ): Promise<[unknown, unknown]> {
+    const ranks = await ranksOf(specsToRank(lore, utopia), (path) =>
+      this.lore.document(repo, path),
+    );
+
+    return [comparableGraph(lore, ranks), comparableGraph(utopia)];
   }
 
   ring(repo: string, filePath: string): Promise<SpecRing> {
@@ -260,10 +277,7 @@ export class ComparedTrace implements TracePort {
     const differences =
       "failure" in outcome
         ? [outcome.failure]
-        : differencesBetween(
-            ask.comparable(lore),
-            ask.comparable(outcome.answer),
-          );
+        : await comparedOrFailed(ask, lore, outcome.answer);
 
     for (const difference of differences) {
       this.report({ read: ask.read, scope: ask.scope, difference });
@@ -280,6 +294,22 @@ export class ComparedTrace implements TracePort {
     this.pending.add(settled);
     void settled.finally(() => this.pending.delete(settled));
   }
+}
+
+/** Every difference between the two answers, or the one line that says why they could not be compared, such as a document read that ranking a graph needed. */
+function comparedOrFailed<T>(
+  ask: Ask<T>,
+  lore: T,
+  utopia: T,
+): Promise<string[]> {
+  const comparables = ask.comparables
+    ? ask.comparables(lore, utopia)
+    : Promise.resolve([ask.comparable(lore), ask.comparable(utopia)] as const);
+
+  return comparables.then(
+    ([loreSide, utopiaSide]) => differencesBetween(loreSide, utopiaSide),
+    (failure: unknown) => [`comparing failed: ${messageOf(failure)}`],
+  );
 }
 
 /** Utopia's answer or failure, or a timeout once `ms` passed; never rejects. */

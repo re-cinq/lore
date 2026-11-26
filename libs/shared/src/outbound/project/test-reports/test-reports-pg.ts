@@ -6,9 +6,11 @@ import {
   type TestReport,
 } from "../../../domain/models/test-report.js";
 import {
+  evidenceWithHistory,
   filesNoneRan,
   reportWithHistory,
-  type ReportRun,
+  type DatedRun,
+  type EvidenceReport,
 } from "./report-history.js";
 import {
   REPORT_HISTORY_DEPTH,
@@ -33,11 +35,11 @@ const BEFORE_HEAD = `id <> $3::bigint AND received_at <= (
 const EARLIER_ON_BRANCH = `${BRANCH_REPORTS} AND ${BEFORE_HEAD}
   ORDER BY received_at DESC, id DESC LIMIT $4`;
 
-/** Per file, one walk of the same index newest first that stops at the first earlier report whose tests name the file; only that file's tests and their outcomes leave the database, not the whole report. */
-const LAST_RUN_OF_EACH = `SELECT mine.tests, theirs.outcomes
+/** Per file, one walk of the same index newest first that stops at the first earlier report whose tests name the file; only that file's tests and their outcomes, and the report's commit, leave the database, not the whole report. */
+const LAST_RUN_OF_EACH = `SELECT ran.commit, mine.tests, theirs.outcomes
   FROM unnest($4::text[]) AS wanted(file)
   CROSS JOIN LATERAL (
-    SELECT tests, outcomes FROM ${TEST_REPORT_TABLE}
+    SELECT commit, tests, outcomes FROM ${TEST_REPORT_TABLE}
      WHERE lower(repo) = lower($1) AND branch = $2 AND ${BEFORE_HEAD}
        AND tests @> jsonb_build_array(jsonb_build_object('file', wanted.file))
      ORDER BY received_at DESC, id DESC LIMIT 1
@@ -136,7 +138,7 @@ export class PgTestReports implements TestReportsRepository {
     repo: string,
     branch: string,
     files: readonly string[],
-  ): Promise<TestReportRow | null> {
+  ): Promise<EvidenceReport | null> {
     const head = firstOf(await this.rowsOf(NEWEST_ON_BRANCH, [repo, branch]));
 
     if (!head) {
@@ -152,12 +154,12 @@ export class PgTestReports implements TestReportsRepository {
       ? await this.lastRunsOf([...before, missing])
       : [];
 
-    return reportWithHistory(head, [...earlier, ...older]);
+    return evidenceWithHistory(head, [...earlier, ...older]);
   }
 
   /** Each run holds one file none of the earlier rows ran, so it goes after them in any order and no Date-rounded re-sort is needed. */
-  private async lastRunsOf(params: unknown[]): Promise<ReportRun[]> {
-    const { rows } = await this.pool.query<ReportRun>(LAST_RUN_OF_EACH, params);
+  private async lastRunsOf(params: unknown[]): Promise<DatedRun[]> {
+    const { rows } = await this.pool.query<DatedRun>(LAST_RUN_OF_EACH, params);
 
     return rows;
   }

@@ -98,6 +98,28 @@ describe("PgTestReports newestEvidence", () => {
     });
   });
 
+  it("names 0a0a0a0 as the commit src/old.test.ts's anchors were counted at, the report 60 pushes back that ran it", async () => {
+    await reports.upsertLatest({
+      repo: "it-evidence/anchored",
+      commit: "0a0a0a0",
+      branch: "main",
+      tests: [{ id: "old::t", name: "runs", file: "src/old.test.ts" }],
+      outcomes: { "old::t": false },
+    });
+
+    for (let n = 0; n < 60; n++) {
+      await push("it-evidence/anchored", `c${n}`, "src/a.test.ts");
+    }
+
+    const newest = await reports.newestEvidence(
+      "it-evidence/anchored",
+      "main",
+      ["src/old.test.ts"],
+    );
+
+    expect(newest?.anchoredAt).toEqual({ "src/old.test.ts": "0a0a0a0" });
+  });
+
   it("reads no report for trunk, which CI never reported, and o2 as the newest of IT-EVIDENCE/OTHER on main", async () => {
     await push("it-evidence/other", "o1", "src/b.test.ts", "failed");
     await push("it-evidence/other", "o2", "src/c.test.ts");

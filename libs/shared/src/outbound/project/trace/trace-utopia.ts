@@ -4,11 +4,12 @@ import {
   assembleTraceDocument,
   type TraceDocument,
 } from "../../../domain/spec-trace/assemble-trace-document.js";
+import type { ReportedRun } from "../../../domain/utopia/docs/mirrored-links.js";
 import {
-  hashedCodeLinkPaths,
-  type LinkedDefinitions,
-  type ReportedRun,
-} from "../../../domain/utopia/docs/mirrored-links.js";
+  gatedSpecReads,
+  placingOf,
+  type SpecAtCommit,
+} from "./trace-utopia-placing.js";
 import {
   fileOfDocText,
   mirroredTraceDocument,
@@ -64,8 +65,12 @@ interface RepoContext {
   adrPaths: string[];
   run: ReportedRun | undefined;
   fetchText(path: string): Promise<string | null>;
+  /** A spec as it stood at a commit; each document asks once per commit its report's anchors name, and a call of the port derives each document once. */
+  specAt(path: string, commit: string): Promise<string | null>;
   code: UtopiaCodeGraph | null;
 }
+
+export type { SpecAtCommit };
 
 /** The document a path names, with its file when Utopia holds it. */
 interface MirroredFile {
@@ -80,6 +85,7 @@ export class UtopiaTrace implements TracePort {
     private readonly records: MirroredDocRecords,
     private readonly reads: DocumentReads,
     private readonly graphReads: GraphReads,
+    private readonly specsAtCommit: SpecAtCommit,
   ) {}
 
   async listSpecs(repo: string): Promise<string[]> {
@@ -222,7 +228,14 @@ export class UtopiaTrace implements TracePort {
       this.records.latestRun(repo),
     ]);
 
-    return { ...reader, repo, adrPaths: pathsOf(adrs), run, code };
+    return {
+      ...reader,
+      repo,
+      adrPaths: pathsOf(adrs),
+      run,
+      code,
+      specAt: gatedSpecReads(repo, this.specsAtCommit),
+    };
   }
 
   /** The repo's code as the mirror holds it, or null before its test-coverage source exists. */
@@ -294,30 +307,14 @@ async function mirroredFile(
     return { file: null, document: assembleTraceDocument({}) };
   }
   const file = fileOfDocText(text);
-  const definitions = await linkedDefinitions(context.code, path, file);
-
-  return {
-    file,
-    document: mirroredTraceDocument({ ...context, path, text, definitions }),
+  const read = {
+    ...context,
+    path,
+    text,
+    ...(await placingOf(context, path, file)),
   };
-}
 
-/** The definitions of the files the document's hashed code links cite, none without the mirror's code. */
-async function linkedDefinitions(
-  code: UtopiaCodeGraph | null,
-  path: string,
-  file: string,
-): Promise<LinkedDefinitions> {
-  if (!code) {
-    return new Map();
-  }
-  const read = await Promise.all(
-    hashedCodeLinkPaths(path, file).map(
-      async (linked) => [linked, await code.definitions(linked)] as const,
-    ),
-  );
-
-  return new Map(read);
+  return { file, document: mirroredTraceDocument(read) };
 }
 
 /** A statement by the name its `stmt:` item gives it, from its spec's derived document, each spec derived once. */

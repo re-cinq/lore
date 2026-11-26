@@ -29,6 +29,10 @@ export interface SpecGraphNode {
   line?: number;
   endLine?: number;
   detail?: string;
+  /** A statement's or criterion's place among its document's statements, the first being 0; the comparison of the two stores orders statements with the same words by it. */
+  ordinal?: number;
+  /** A statement's or criterion's place among its document's statements with the same words, 1 for the first, given only where those words recur and only by a graph derived from the whole documents. */
+  rank?: number;
 }
 
 export interface SpecGraphLink {
@@ -57,6 +61,7 @@ const GRAPH_DQL = `query specGraph($repo: string) {
     stmts: ~Statement.spec @filter(has(Statement.validated_by) OR has(Statement.implemented_by) OR has(Statement.decided_by)) {
       uid
       Statement.text
+      Statement.ordinal
       vb: Statement.validated_by {
         uid TestChunk.file_path TestChunk.test_name TestChunk.start_line TestChunk.end_line
       }
@@ -66,6 +71,7 @@ const GRAPH_DQL = `query specGraph($repo: string) {
     acs: ~AcceptanceCriterion.spec @filter(has(AcceptanceCriterion.validated_by) OR has(AcceptanceCriterion.implemented_by) OR has(AcceptanceCriterion.decided_by)) {
       uid
       AcceptanceCriterion.text
+      AcceptanceCriterion.ordinal
       vb: AcceptanceCriterion.validated_by {
         uid TestChunk.file_path TestChunk.test_name TestChunk.start_line TestChunk.end_line
       }
@@ -87,6 +93,7 @@ const SCOPED_GRAPH_DQL = `query specGraph($repo: string, $fp: string) {
     stmts: ~Statement.spec @filter(has(Statement.validated_by) OR has(Statement.implemented_by) OR has(Statement.decided_by)) {
       uid
       Statement.text
+      Statement.ordinal
       vb: Statement.validated_by {
         uid TestChunk.file_path TestChunk.test_name TestChunk.start_line TestChunk.end_line
         T as uid
@@ -97,6 +104,7 @@ const SCOPED_GRAPH_DQL = `query specGraph($repo: string, $fp: string) {
     acs: ~AcceptanceCriterion.spec @filter(has(AcceptanceCriterion.validated_by) OR has(AcceptanceCriterion.implemented_by) OR has(AcceptanceCriterion.decided_by)) {
       uid
       AcceptanceCriterion.text
+      AcceptanceCriterion.ordinal
       vb: AcceptanceCriterion.validated_by {
         uid TestChunk.file_path TestChunk.test_name TestChunk.start_line TestChunk.end_line
         TA as uid

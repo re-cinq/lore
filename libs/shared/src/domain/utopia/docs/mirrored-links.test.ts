@@ -81,11 +81,37 @@ describe("anchoredTestsOf", () => {
         },
       ],
       outcomes: { t1: true, t2: false, t3: false },
+      anchoredAt: {
+        "src/a.test.ts": "c1",
+        "src/b.test.ts": "c1",
+        "src/c.test.ts": "c1",
+      },
     };
+    const atC1 = [
+      "## Requirements",
+      "",
+      "- FR1 — Adds.",
+      "- FR2 — Stops.",
+      "- FR3 — Resets.",
+      "- FR4 — Counts.",
+      "",
+    ].join("\n");
 
-    expect(Object.fromEntries(anchoredTestsOf(PATH, run))).toEqual({
-      2: { files: ["src/a.test.ts", "src/b.test.ts"], violated: true },
-      3: { files: ["src/a.test.ts"], violated: false },
+    expect(
+      Object.fromEntries(
+        anchoredTestsOf({
+          repo: "o/r",
+          path: PATH,
+          run,
+          specsAt: new Map([["c1", atC1]]),
+        }),
+      ),
+    ).toEqual({
+      [`o/r:${PATH}#s:fr3`]: {
+        files: ["src/a.test.ts", "src/b.test.ts"],
+        violated: true,
+      },
+      [`o/r:${PATH}#s:fr4`]: { files: ["src/a.test.ts"], violated: false },
     });
   });
 });

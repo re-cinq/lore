@@ -25,6 +25,7 @@ import {
   type AnchoredTests,
   type LinkedDefinitions,
   type ReportedRun,
+  type SpecsAt,
 } from "./mirrored-links.js";
 
 export interface MirroredDocument {
@@ -36,6 +37,8 @@ export interface MirroredDocument {
   adrPaths: readonly string[];
   /** The default branch's latest test report, when CI has sent one. */
   run?: ReportedRun;
+  /** This spec's markdown at each commit the report's anchors into it were counted at: an anchor names its statement there, never by its ordinal in the text as it stands. */
+  specsAt?: SpecsAt;
   /** The definitions of the source files hashed code links cite, which move a link to its line as it stands; a link into a file not given keeps its written line. */
   definitions?: LinkedDefinitions;
 }
@@ -46,7 +49,8 @@ interface Derivation {
   /** Every statement's name by its ordinal, as its `stmt:` item names it. */
   names: Map<number, string>;
   sectionUids: Map<string, string>;
-  anchored: Map<number, AnchoredTests>;
+  /** The tests the report anchors to each statement, by its name. */
+  anchored: Map<string, AnchoredTests>;
 }
 
 export function mirroredTraceDocument(input: MirroredDocument): TraceDocument {
@@ -61,7 +65,7 @@ export function mirroredTraceDocument(input: MirroredDocument): TraceDocument {
     segments,
     names: statementNames(input.repo, input.path, segments),
     sectionUids: new Map(sections.map((s) => [s.heading, s.uid])),
-    anchored: anchoredTestsOf(input.path, input.run),
+    anchored: anchoredTestsOf(input),
   });
 
   return documentOf(input.path, firstHeading(file), sections, statements);
@@ -113,9 +117,9 @@ function statementOf(
   segment: Segment,
   intro: Set<number>,
 ): TraceStatement {
-  const { input, sectionUids, anchored } = derivation;
+  const { input, sectionUids, anchored, names } = derivation;
   const testability = classifyByHeuristic(segment, intro).testability;
-  const tests = anchored.get(segment.ordinal);
+  const tests = anchored.get(names.get(segment.ordinal) ?? "");
   const links = statementLinks(input, segment.text, tests);
 
   return {

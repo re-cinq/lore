@@ -81,6 +81,7 @@ const RUN = {
     },
   ],
   outcomes: { t9: false },
+  anchoredAt: { "src/c.test.ts": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
 };
 
 const FR1_LINKS = {
@@ -747,7 +748,9 @@ beforeAll(async () => {
   const graph = utopiaGraphReadsFrom(env, { retryDelayMs: 1 });
 
   enforceTrue(reads && graph, Error, "reads not configured");
-  utopia = new UtopiaTrace(records, reads, graph);
+  utopia = new UtopiaTrace(records, reads, graph, async (_repo, path) =>
+    path in SOURCES ? SOURCES[path] : null,
+  );
 });
 
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));

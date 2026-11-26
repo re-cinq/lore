@@ -139,6 +139,7 @@ export class PgMirroredDocRecords implements MirroredDocRecords {
             (test) => !mirrored.deleted.has(test.file),
           ),
           outcomes: report.outcomes,
+          anchoredAt: report.anchoredAt,
         }
       : undefined;
   }

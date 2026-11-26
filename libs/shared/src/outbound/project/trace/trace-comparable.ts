@@ -8,6 +8,13 @@ import type {
   TraceStatement,
 } from "../../../domain/spec-trace/assemble-trace-document.js";
 import { mergeRanges } from "../../../domain/spec-trace/line-range.js";
+import {
+  graphNodeKey as nodeKey,
+  isStatementNode,
+  normalizedWords,
+  rankOf,
+  type StatementRanks,
+} from "./trace-statement-ranks.js";
 import type { SpecGraphNode } from "../../spec-trace/spec-graph.js";
 import type { LinkedStatement } from "../../spec-trace/statements-at.js";
 import type {
@@ -97,10 +104,6 @@ function comparableStatement(
   };
 }
 
-function normalizedWords(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
-}
-
 /** A source by its length and digest, so a difference never logs the document's text; null where a store holds none. */
 export function comparableSource(source: string | null) {
   return source === null
@@ -149,20 +152,58 @@ function ringSectionOf({
   return { heading, total, tested };
 }
 
-/** A graph's nodes by what they are, and its links between those same keys, so two statements of one spec with the same words, keyed `#2` in the order the graph gives them, each keep their own links; a test node by its file alone, as for the document. The files a test covers, and their `covers` edges, are left out: the Utopia adapter does not draw them yet. */
-export function comparableGraph(graph: SpecGraph) {
+/** A graph's nodes by what they are, and its links between those same keys, so two statements of one spec with the same words, the second keyed apart by its rank, each keep their own links; a test node by its file alone, as for the document. Statements with the same words are told apart by their rank in the whole document, which the Utopia graph carries and `ranks` gives for a store's documents read, else by their ordinal among the ones the graph holds, never by the order a store returns them in. The files a test covers, and their `covers` edges, are left out: the Utopia adapter does not draw them yet. */
+export function comparableGraph(
+  graph: SpecGraph,
+  ranks: StatementRanks = new Map(),
+) {
   const drawn = withoutCoverage(graph);
-  const keyed = Object.entries(keyedBy(drawn.nodes, nodeKey));
-  const keyOf = new Map(keyed.map(([key, node]) => [node.id, key]));
+  const keyOf = nodeKeysOf(drawn.nodes, ranks);
   const linkKeyOf = (link: SpecGraph["links"][number]) =>
     `${keyOf.get(link.source)} ${link.kind} ${keyOf.get(link.target)}`;
 
   return {
     nodes: Object.fromEntries(
-      keyed.map(([key, node]) => [key, comparableNode(node)]),
+      drawn.nodes.map((node) => [keyOf.get(node.id), comparableNode(node)]),
     ),
     links: comparablePaths(sortedKeys(drawn.links, linkKeyOf)),
   };
+}
+
+/** Every node's key by its id. A statement or criterion is keyed by its spec and words and, from the second on, by its rank among the statements with those words as a field of its own, so no statement's words can read as another's rank: the rank its graph gives, else the one `ranks` gives, else its place among the graph's statements with those words in ordinal order. */
+function nodeKeysOf(
+  nodes: SpecGraphNode[],
+  ranks: StatementRanks,
+): Map<string, string> {
+  const inGraph = ranksInGraph(nodes);
+  const keyOf = (node: SpecGraphNode) => {
+    const rank = node.rank ?? rankOf(node, ranks) ?? inGraph.get(node.id) ?? 1;
+
+    return isStatementNode(node) && rank > 1
+      ? JSON.stringify([nodeKey(node), rank])
+      : nodeKey(node);
+  };
+  const keyed = Object.entries(keyedBy(nodes, keyOf));
+
+  return new Map(keyed.map(([key, node]) => [node.id, key]));
+}
+
+/** Each statement's place among the graph's statements with its key, in ordinal order, by its id. */
+function ranksInGraph(nodes: SpecGraphNode[]): Map<string, number> {
+  const seen = new Map<string, number>();
+  const inPlace = nodes
+    .filter(isStatementNode)
+    .sort((left, right) => (left.ordinal ?? -1) - (right.ordinal ?? -1));
+
+  return new Map(
+    inPlace.map((node) => {
+      const rank = (seen.get(nodeKey(node)) ?? 0) + 1;
+
+      seen.set(nodeKey(node), rank);
+
+      return [node.id, rank];
+    }),
+  );
 }
 
 /** The graph without its `covers` edges and the nodes only those edges reach. */
@@ -182,14 +223,6 @@ function withoutCoverage(graph: SpecGraph): SpecGraph {
 
 function endpointsOf(links: SpecGraph["links"]): Set<string> {
   return new Set(links.flatMap((link) => [link.source, link.target]));
-}
-
-function nodeKey(node: Omit<SpecGraphNode, "id">): string {
-  const named = `${node.type} ${node.path ?? node.label}`;
-
-  return node.type === "Statement" || node.type === "AcceptanceCriterion"
-    ? `${named} ${node.detail}`
-    : named;
 }
 
 function comparableNode(node: SpecGraphNode): Omit<SpecGraphNode, "id"> {

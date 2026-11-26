@@ -12,8 +12,10 @@ import type { UtopiaEnv } from "../../utopia/utopia-client.js";
 import { PgMirroredDocRecords } from "./mirrored-docs-pg.js";
 import { ComparedTrace, type ReportDifference } from "./trace-compared.js";
 import { NoGraphTrace, noUtopiaMessage } from "./trace-none.js";
-import { UtopiaTrace } from "./trace-utopia.js";
+import { UtopiaTrace, type SpecAtCommit } from "./trace-utopia.js";
 import type { TracePort } from "./trace-port.js";
+import type { GitHubPort } from "../lib/github-port.js";
+import { SpecAtCommitCache } from "./spec-at-commit-cache.js";
 
 export function traceBackendOf(env: NodeJS.ProcessEnv): KnowledgeBackend {
   const named = env.LORE_TRACE_BACKEND;
@@ -53,9 +55,9 @@ export function utopiaReadable(env: UtopiaEnv): boolean {
   return Boolean(utopiaReadsFrom(env) && utopiaGraphReadsFrom(env));
 }
 
-/** The Utopia port of this deployment, or a port refusing its reads naming the service when it sets no Utopia URL or token. */
+/** The Utopia port of this deployment, or a port refusing its reads naming the service when it sets no Utopia URL or token. The specs a test report's anchors were counted in are read from GitHub at the report's commit, through the repo's installation as every GitHub read of the deployment. */
 export function utopiaTraceFrom(
-  env: UtopiaEnv,
+  env: NodeJS.ProcessEnv,
   pool: PgPool,
   service: string,
 ): TracePort {
@@ -63,8 +65,43 @@ export function utopiaTraceFrom(
   const graph = utopiaGraphReadsFrom(env);
 
   return reads && graph
-    ? new UtopiaTrace(new PgMirroredDocRecords(pool), reads, graph)
+    ? new UtopiaTrace(
+        new PgMirroredDocRecords(pool),
+        reads,
+        graph,
+        specsFromGitHub(env, pool),
+      )
     : new NoGraphTrace(service, noUtopiaMessage(service));
+}
+
+/** The specs at full commit SHAs every Utopia port of the process reads through. */
+const SPEC_CACHE = new SpecAtCommitCache();
+
+/** Strict reads through one GitHub adapter, built at the first read, and through the process's cache: the adapter is imported lazily, as the project's own is, to keep the lean MCP install free of it. */
+function specsFromGitHub(env: NodeJS.ProcessEnv, pool: PgPool): SpecAtCommit {
+  let github: Promise<GitHubPort> | undefined;
+
+  return (repo, path, commit) =>
+    SPEC_CACHE.read({ repo, path, commit }, async () => {
+      github ??= gitHubOf(env, pool);
+      const port = await github;
+
+      return port.getFileContentStrict
+        ? port.getFileContentStrict(repo, path, commit)
+        : Promise.reject(new Error(`${port.name} has no strict read`));
+    });
+}
+
+async function gitHubOf(
+  env: NodeJS.ProcessEnv,
+  pool: PgPool,
+): Promise<GitHubPort> {
+  const [{ PlatformGitHub }, { PgGithubInstallations }] = await Promise.all([
+    import("../lib/platform-github.js"),
+    import("../github-installations/github-installations-pg.js"),
+  ]);
+
+  return new PlatformGitHub(env, new PgGithubInstallations(pool));
 }
 
 export interface TraceSelection {

@@ -17,6 +17,7 @@ import {
   type SpecRing,
 } from "../../spec-trace/spec-graph.js";
 import type { GraphResult } from "../../spec-trace/spec-graph-flatten.js";
+import { rankOf, recurringRanks } from "./trace-statement-ranks.js";
 import {
   assembleGraphContext,
   type GraphContextBlock,
@@ -29,16 +30,26 @@ type ContextRow = NonNullable<GraphContextResult["q"]>[number];
 
 const CRITERION = "acceptance-criterion";
 
-/** The repo's spec force-graph over the given documents: each spec, its feature folder and its linked statements with their tests, code and ADRs. Covered files are not drawn: covered line ranges are read with the coverage reads. */
+/** The repo's spec force-graph over the given documents: each spec, its feature folder and its linked statements with their tests, code and ADRs, a statement whose words recur in its document with its rank among them. Covered files are not drawn: covered line ranges are read with the coverage reads. */
 export function mirroredSpecGraph(
   repo: string,
   documents: TraceDocument[],
 ): SpecGraph {
-  return flattenSpecGraph({
+  const graph = flattenSpecGraph({
     q: documents
       .filter((document) => document.filePath !== "")
       .map((document) => specRowOf(repo, document)),
   });
+  const ranks = recurringRanks(documents);
+
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node) => {
+      const rank = rankOf(node, ranks);
+
+      return rank === undefined ? node : { ...node, rank };
+    }),
+  };
 }
 
 /** One spec's sections and its statements, each tested when a test validates it. */
@@ -120,16 +131,26 @@ function specRowOf(repo: string, document: TraceDocument): SpecRow {
     ...featureRowOf(repo, document.filePath),
     stmts: linked
       .filter((statement) => statement.kind !== CRITERION)
-      .map((statement) => ({
-        ...ownerRowOf(statement),
-        "Statement.text": statement.text,
-      })),
+      .map(statementRowOf),
     acs: linked
       .filter((statement) => statement.kind === CRITERION)
-      .map((statement) => ({
-        ...ownerRowOf(statement),
-        "AcceptanceCriterion.text": statement.text,
-      })),
+      .map(criterionRowOf),
+  };
+}
+
+function statementRowOf(statement: TraceStatement) {
+  return {
+    ...ownerRowOf(statement),
+    "Statement.text": statement.text,
+    "Statement.ordinal": statement.ordinal,
+  };
+}
+
+function criterionRowOf(statement: TraceStatement) {
+  return {
+    ...ownerRowOf(statement),
+    "AcceptanceCriterion.text": statement.text,
+    "AcceptanceCriterion.ordinal": statement.ordinal,
   };
 }
 

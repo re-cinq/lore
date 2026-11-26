@@ -47,6 +47,31 @@ describe("mirroredSpecGraph", () => {
   });
 });
 
+describe("mirroredSpecGraph ranks", () => {
+  it("gives the linked second of two statements reading A run is one pass. rank 2 and ordinal 2, and the linked statement whose words do not recur no rank", () => {
+    const [first] = glossary.statements;
+    const graph = mirroredSpecGraph("o/r", [
+      {
+        ...glossary,
+        statements: [
+          { ...first, uid: "s0", links: [] },
+          { ...first, uid: "s1", ordinal: 1, text: "A pass ends a run." },
+          { ...first, uid: "s2", ordinal: 2 },
+        ],
+      },
+    ]);
+
+    expect(
+      graph.nodes
+        .filter((node) => node.type === "Statement")
+        .map(({ id, ordinal, rank }) => ({ id, ordinal, rank })),
+    ).toEqual([
+      { id: "s1", ordinal: 1, rank: undefined },
+      { id: "s2", ordinal: 2, rank: 2 },
+    ]);
+  });
+});
+
 describe("mirroredGraphContext", () => {
   it("gives the glossary's statement its ordinal 0 beside its name, which carries no ordinal", () => {
     const [statement] = mirroredGraphContext([
