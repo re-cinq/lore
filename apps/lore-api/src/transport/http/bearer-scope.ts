@@ -22,6 +22,7 @@ import {
   type TokenScope,
   type UserIdentity,
 } from "./auth.js";
+import { gatewayMayReach, type GatewayVisit } from "./gateway-principal.js";
 import { repoDeclarationOf } from "./repo-declaration.js";
 import { stationMayReach } from "./station-token.js";
 
@@ -69,24 +70,39 @@ function enforceAuthorization(request: Request, principal: Principal): void {
     return;
   }
 
+  enforceAllowedRoute(request, principal);
+
+  if (!personOnRepoRoute(request, principal)) {
+    enforceRouteScope(request, principal.scopes);
+  }
+}
+
+function enforceAllowedRoute(request: Request, principal: Principal): void {
+  if (principal.gateway) {
+    enforceTrue(
+      gatewayMayReach(request.route.path),
+      denied(403, "insufficient_scope"),
+      "gateway token not allowed on this route",
+    );
+  }
+
   if (principal.stations) {
     enforceTrue(
       stationMayReach(request.method, request.route.path),
       denied(403, "insufficient_scope"),
       "stations token not allowed on this route",
     );
-    enforceRouteScope(request, principal.scopes);
-
-    return;
   }
+}
 
-  // GitHub decides for a person on a repository route (FR-035); a spanning route names none, so scope applies.
+// GitHub decides for a person on a repository route (FR-035); a spanning route names none, so scope applies.
+function personOnRepoRoute(request: Request, principal: Principal): boolean {
+  if (principal.user === null) {
+    return false;
+  }
   const declared = repoDeclarationOf(request);
 
-  if (principal.user !== null && declared && declared.source.from !== "spans") {
-    return;
-  }
-  enforceRouteScope(request, principal.scopes);
+  return Boolean(declared && declared.source.from !== "spans");
 }
 
 function credentialsOf(principal: Principal) {
@@ -96,6 +112,7 @@ function credentialsOf(principal: Principal) {
     app: {
       tokenHash: principal.tokenHash,
       ciIdentity: principal.ciIdentity ?? null,
+      gateway: principal.gateway ?? null,
     },
   };
 }
@@ -130,6 +147,7 @@ function enforceCiIdentityRoute(
 interface HeldApp {
   tokenHash: string | null;
   ciIdentity?: CiIdentity | null;
+  gateway?: GatewayVisit | null;
 }
 
 /** The principal an authenticated request carries; read it only in a route guarded by `bearerScope`. */
@@ -149,6 +167,7 @@ export function principalOfCredentials(
     user: (user as UserIdentity | undefined) ?? null,
     tokenHash: held.tokenHash,
     ciIdentity: held.ciIdentity ?? null,
+    gateway: held.gateway ?? null,
   };
 }
 

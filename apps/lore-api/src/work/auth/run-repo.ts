@@ -72,6 +72,7 @@ function readerFor(pool: Pool): RunRepoReader {
   const reader = keepingRunRepos(
     async (id) =>
       (await localRunRepo(pool, id)) ??
+      (await startedRunRepo(pool, id)) ??
       (await runsReadingFloor(pool).getById(id))?.repo ??
       null,
   );
@@ -88,4 +89,19 @@ async function localRunRepo(pool: Pool, runId: string): Promise<string | null> {
   );
 
   return (rows[0]?.repo as string | undefined) ?? null;
+}
+
+/** A run the floor started is recorded in `lore.run_starts` with the id of its repository. */
+async function startedRunRepo(
+  pool: Pool,
+  runId: string,
+): Promise<string | null> {
+  const { rows } = await pool.query(
+    `SELECT r.full_name FROM lore.run_starts s
+       JOIN lore.repos r ON r.github_id = s.github_repo_id
+      WHERE s.run_id = $1`,
+    [runId],
+  );
+
+  return (rows[0]?.full_name as string | undefined) ?? null;
 }

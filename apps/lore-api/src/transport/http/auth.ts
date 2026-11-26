@@ -14,6 +14,11 @@ import { makerStillMember } from "../../work/auth/maker-membership.js";
 import { resolveCiIdentity } from "./ci-identity-principal.js";
 import { storedCiPrincipal } from "./stored-ci-principal.js";
 import { withSharedTokenUseRecorded } from "./shared-token-use.js";
+import {
+  gatewayPrincipal,
+  looksLikeGatewayToken,
+  type GatewayVisit,
+} from "./gateway-principal.js";
 import { isStationToken, STATION_SCOPES } from "./station-token.js";
 
 // ── Rate limiter (in-memory sliding window) ─────────────────────────
@@ -130,6 +135,8 @@ export interface Principal {
   ciIdentity?: CiIdentity | null;
   /** True for the stations token (LORE_STATION_TOKEN), which only the routes of its list accept. */
   stations?: boolean;
+  /** The visit behind a gateway token, which may reach only the context routes of its run's repository; null for every other principal. */
+  gateway?: GatewayVisit | null;
 }
 
 /** What a verified CI identity token says about its run, with the default branch read from the onboarded repository. */
@@ -169,6 +176,10 @@ export async function resolvePrincipal(
 
   if (configured || !pool) {
     return withSharedTokenUseRecorded(pool, configured, userAgent);
+  }
+
+  if (looksLikeGatewayToken(bearerToken)) {
+    return gatewayPrincipal(pool, bearerToken);
   }
 
   const ciIdentity = await resolveCiIdentity(pool, bearerToken);

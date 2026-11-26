@@ -39,9 +39,15 @@ export function repoLevel(
   return { app: { [ROUTE_KEY]: { level, source } satisfies RepoDeclaration } };
 }
 
-/** The repositories a person may read on a route that spans them: their sign-in list. Null for a service token, which reads every row (FR-260). */
+/** The repositories a person may read on a route that spans them: their sign-in list. A gateway token's list is its run's repository alone (SC-002). Null for a service token, which reads every row (FR-260). */
 export function readableReposOf(request: Request): string[] | null {
-  return principalOf(request).user?.repos ?? null;
+  const principal = principalOf(request);
+
+  if (principal.gateway) {
+    return [principal.gateway.repo];
+  }
+
+  return principal.user?.repos ?? null;
 }
 
 /** Whether a repository's row is refused to every caller: no GitHub id, or an id another row holds (FR-052, FR-053). */
@@ -55,6 +61,7 @@ export function registerRepoGuard(
 ): void {
   (server.app as Record<string, unknown>)[KEY] = access;
   server.ext("onPreHandler", async (request: Request, h: ResponseToolkit) => {
+    enforceGatewayRepo(request);
     const ci = ciIdentityOf(request);
     const repo = await repoToCheck(request, ci, identityRefused);
 
@@ -65,6 +72,41 @@ export function registerRepoGuard(
 
     return h.continue;
   });
+}
+
+/** A gateway token reaches only the repository of its run: a request naming another, or none, is refused (FR-032, SC-002). */
+function enforceGatewayRepo(request: Request): void {
+  const gateway = request.auth.isAuthenticated
+    ? principalOf(request).gateway
+    : null;
+
+  if (!gateway) {
+    return;
+  }
+  const named = gatewayNamedRepo(request);
+
+  enforceTrue(
+    named !== null && named.toLowerCase() === gateway.repo.toLowerCase(),
+    refusedRepo,
+    "repository not allowed",
+  );
+}
+
+/** The repository a gateway request names: where its route declares it, else the `ref` of an episode (`owner/name#n`). */
+function gatewayNamedRepo(request: Request): string | null {
+  const location = repoDeclarationOf(request) ? repoLocationOf(request) : null;
+
+  if (location) {
+    return repoAt(request, location);
+  }
+
+  return request.route.path === "/api/episode" ? episodeRefRepo(request) : null;
+}
+
+function episodeRefRepo(request: Request): string | null {
+  const ref = (request.payload as { ref?: unknown } | null)?.ref;
+
+  return typeof ref === "string" && ref.length > 0 ? ref.split("#")[0] : null;
 }
 
 /** The repository a request names, when its caller is checked: a person or a CI run, and every authenticated caller once identity is enforced. */
