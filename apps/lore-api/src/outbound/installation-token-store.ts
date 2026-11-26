@@ -80,3 +80,51 @@ export async function markRunTokens(
 
   return rows.length;
 }
+
+export interface MarkedToken {
+  id: string;
+  encryptedToken: string;
+  expiresAt: Date;
+}
+
+/** The `marked` rows whose token has not yet expired, oldest first; the worker reads them anew each pass, so a restart loses nothing (FR-456, FR-460). */
+export async function listMarkedTokens(
+  db: Pick<PgPool, "query">,
+): Promise<MarkedToken[]> {
+  const { rows } = await db.query(
+    `SELECT id, encrypted_token, expires_at FROM lore.run_installation_tokens
+     WHERE state = 'marked' AND encrypted_token IS NOT NULL AND expires_at > NOW()
+     ORDER BY id`,
+  );
+
+  return rows.map((row) => ({
+    id: String(row.id),
+    encryptedToken: String(row.encrypted_token),
+    expiresAt: new Date(row.expires_at as string | number | Date),
+  }));
+}
+
+/** Moves a `marked` row to `revoked` and deletes its stored token, once GitHub confirmed (FR-458). */
+export async function markTokenRevoked(
+  db: Pick<PgPool, "query">,
+  id: string,
+): Promise<void> {
+  await db.query(
+    `UPDATE lore.run_installation_tokens SET state = 'revoked', encrypted_token = NULL
+     WHERE id = $1 AND state = 'marked'`,
+    [id],
+  );
+}
+
+/** Moves every unrevoked row past its expiry to `expired` and deletes its stored token, whatever its state; returns how many (FR-459). */
+export async function expirePastExpiryTokens(
+  db: Pick<PgPool, "query">,
+): Promise<number> {
+  const { rows } = await db.query(
+    `UPDATE lore.run_installation_tokens SET state = 'expired', encrypted_token = NULL
+     WHERE state IN ('minted', 'handed_over', 'marked') AND expires_at <= NOW()
+     RETURNING id`,
+  );
+
+  return rows.length;
+}

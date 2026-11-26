@@ -3,6 +3,7 @@ import {
   floorConfigured,
 } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { startMarkRunTokensWorker } from "../work/floor/mark-run-tokens.js";
+import { startRevokeRunTokensWorker } from "../work/floor/revoke-run-tokens.js";
 import "@re-cinq/lore-shared/http/hapi-params.js";
 /** Lore-api HTTP server construction (hapi, ADR-033); shared by production and tests via buildServer. */
 
@@ -14,8 +15,7 @@ import type { Pool } from "pg";
 import { collabLivenessExtension } from "../work/plans/collab-liveness.js";
 import { routeList } from "../transport/route-list.js";
 import type { PlanVerbSeams } from "../transport/routes/plans/plan-verbs-for.js";
-import Hapi from "@hapi/hapi";
-import type { ServerRoute } from "@hapi/hapi";
+import Hapi, { type ServerRoute } from "@hapi/hapi";
 import { registerRequestTracing } from "@re-cinq/lore-shared/http/tracing.js";
 import { traceHttp } from "@re-cinq/lore-server-core/platform/otel.js";
 import { rateLimit, resolvePrincipal } from "../transport/http/auth.js";
@@ -266,12 +266,14 @@ function registerMarkRunTokens(
   server: Hapi.Server,
   getPool: () => Pool | null,
 ): void {
-  const stop = startMarkRunTokensWorker(
+  const stopMark = startMarkRunTokensWorker(
     () => (floorConfigured() ? getPool() : null),
     floorClient,
   );
+  const stopRevoke = startRevokeRunTokensWorker(getPool);
 
-  server.ext("onPreStop", () => stop());
+  server.ext("onPreStop", () => stopMark());
+  server.ext("onPreStop", () => stopRevoke());
 }
 
 const LIVE_SOCKET_LIMITS: LiveSocketLimits = {

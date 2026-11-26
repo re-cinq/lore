@@ -1625,3 +1625,32 @@ describe("PlatformGitHub updateIssueComment", () => {
     });
   });
 });
+
+describe("PlatformGitHub revokeInstallationToken", () => {
+  beforeEach(() => {
+    state.requestCalls = [];
+    state.requestAnswers = {};
+  });
+
+  it("revokeInstallationToken sends DELETE /installation/token with the token it revokes", async () => {
+    const gh = new PlatformGitHub({});
+
+    await gh.revokeInstallationToken("ghs_marked");
+
+    expect(state.requestCalls).toEqual([
+      { route: "DELETE /installation/token", params: undefined },
+    ]);
+  });
+
+  it("revokeInstallationToken throws when GitHub does not confirm, so the caller retries", async () => {
+    state.requestAnswers = {
+      "DELETE /installation/token": Object.assign(new Error("boom"), {
+        status: 502,
+      }),
+    };
+
+    await expect(
+      new PlatformGitHub({}).revokeInstallationToken("ghs_marked"),
+    ).rejects.toThrow("boom");
+  });
+});

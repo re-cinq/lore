@@ -10,7 +10,11 @@ import type {
   FileChange,
 } from "./github-port.js";
 import type { PullDraft } from "../pulls/pull-requests-port.js";
-import { buildOctokit, installationIdFor } from "./platform-github-auth.js";
+import {
+  buildOctokit,
+  installationIdFor,
+  octokitOptions,
+} from "./platform-github-auth.js";
 import type { GithubInstallationsRepository } from "../github-installations/github-installations-port.js";
 import type { TrackedEntry } from "../../../domain/utopia/github/tracker-text.js";
 import type {
@@ -189,6 +193,19 @@ export class PlatformGitHub
     body: string,
   ): Promise<void> {
     return issues.commentOnIssue(await this.octo(repo), repo, number, body);
+  }
+
+  /** Revokes an installation token at GitHub (`DELETE /installation/token`), authenticated with that token itself; resolves on GitHub's confirmation and throws otherwise (specs/machine-callers-own-credentials FR-456). */
+  async revokeInstallationToken(token: string): Promise<void> {
+    const { Octokit } = await import("octokit");
+    const client = new Octokit({
+      ...octokitOptions(this.env),
+      auth: token,
+      throttle: { enabled: false },
+      retry: { enabled: false },
+    });
+
+    await client.request("DELETE /installation/token");
   }
 
   async updateIssueComment(
