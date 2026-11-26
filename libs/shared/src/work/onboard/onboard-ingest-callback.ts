@@ -68,6 +68,9 @@ async function setIngestSecret(
     (n, v) => settings.setRepoVariable(n, v),
     failures,
   );
+  if (key.ciAuth === "identity") {
+    return;
+  }
   await setRepoValue(
     { name: "LORE_INGEST_TOKEN", kind: "secret", value: key.token },
     (n, v) => settings.setRepoSecret(n, v),

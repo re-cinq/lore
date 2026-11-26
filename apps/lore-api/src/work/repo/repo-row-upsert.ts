@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import type { RepoIdentity } from "../tokens/repo-ci-token.js";
+import { ciAuthMode } from "../ci-auth-mode.js";
 
 export interface RepoRow {
   fullName: string;
@@ -20,8 +21,8 @@ export async function upsertRepo(
 ): Promise<string> {
   await enforceIdUnclaimed(client, fullName, github);
   const { rows } = await client.query<{ id: string }>(
-    `INSERT INTO lore.repos (owner, name, full_name, github_id, owner_id, default_branch) VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (full_name) DO UPDATE SET onboarded_at = now(), github_id = COALESCE(lore.repos.github_id, EXCLUDED.github_id), owner_id = COALESCE(lore.repos.owner_id, EXCLUDED.owner_id), default_branch = COALESCE(EXCLUDED.default_branch, lore.repos.default_branch)
+    `INSERT INTO lore.repos (owner, name, full_name, github_id, owner_id, default_branch, ci_auth_mode, workflow_moved) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (full_name) DO UPDATE SET onboarded_at = now(), github_id = COALESCE(lore.repos.github_id, EXCLUDED.github_id), owner_id = COALESCE(lore.repos.owner_id, EXCLUDED.owner_id), default_branch = COALESCE(EXCLUDED.default_branch, lore.repos.default_branch), ci_auth_mode = COALESCE(lore.repos.ci_auth_mode, EXCLUDED.ci_auth_mode), workflow_moved = lore.repos.workflow_moved OR EXCLUDED.workflow_moved
        WHERE lore.repos.github_id IS NULL OR EXCLUDED.github_id IS NULL OR lore.repos.github_id = EXCLUDED.github_id
        RETURNING id`,
     upsertParams({ fullName, owner, name, github }),
@@ -40,6 +41,7 @@ const NO_GITHUB_ANSWER = { id: null, ownerId: null, defaultBranch: null };
 
 function upsertParams({ fullName, owner, name, github }: RepoRow): unknown[] {
   const answer = github ?? NO_GITHUB_ANSWER;
+  const mode = ciAuthMode(process.env);
 
   return [
     owner,
@@ -48,6 +50,8 @@ function upsertParams({ fullName, owner, name, github }: RepoRow): unknown[] {
     answer.id,
     answer.ownerId,
     answer.defaultBranch,
+    mode,
+    mode === "identity",
   ];
 }
 

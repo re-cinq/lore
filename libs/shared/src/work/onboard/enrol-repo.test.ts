@@ -66,7 +66,7 @@ function scene(overrides: Partial<EnrolRepoDeps> = {}) {
         return Promise.resolve();
       },
     },
-    ciKey: () => Promise.resolve({ token: "repo-ci-key", ciAuth: "identity" }),
+    ciKey: () => Promise.resolve({ token: "repo-ci-key", ciAuth: "token" }),
     issues: {
       createLabels: (seed) => {
         labels.push(...seed.map((label) => label.name));
@@ -106,7 +106,7 @@ describe("enrolRepo", () => {
     expect(labels).toContain("lore");
     expect(configured).toEqual([
       "LORE_INGEST_URL=https://lore.example.test",
-      "LORE_CI_AUTH=identity",
+      "LORE_CI_AUTH=token",
       "LORE_INGEST_TOKEN",
     ]);
   });
@@ -239,10 +239,10 @@ describe("enrolRepo", () => {
 
     expect(configured).toEqual([
       "LORE_INGEST_URL=https://lore.example.test",
-      "LORE_CI_AUTH=identity",
+      "LORE_CI_AUTH=token",
       "LORE_INGEST_TOKEN",
       "LORE_INGEST_URL=https://lore.example.test",
-      "LORE_CI_AUTH=identity",
+      "LORE_CI_AUTH=token",
       "LORE_INGEST_TOKEN",
     ]);
   });
@@ -253,7 +253,7 @@ describe("enrolRepo", () => {
 
     const { attention } = await enrolRepo(deps, TARGET);
 
-    expect(configured).toEqual(["LORE_CI_AUTH=identity", "LORE_INGEST_TOKEN"]);
+    expect(configured).toEqual(["LORE_CI_AUTH=token", "LORE_INGEST_TOKEN"]);
     expect(attention).toContain("`LORE_INGEST_URL` is not configured");
   });
 

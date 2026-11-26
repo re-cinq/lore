@@ -21,7 +21,8 @@ export type RepoIdentityOf = (
 const SELECT_REPO = `SELECT github_id FROM lore.repos WHERE full_name = $1`;
 const SELECT_OTHER_WITH_ID = `SELECT full_name FROM lore.repos WHERE github_id = $1 AND full_name <> $2`;
 const RECORD_IDENTITY = `UPDATE lore.repos SET github_id = $2, owner_id = $3, default_branch = $4 WHERE full_name = $1`;
-const RECORD_CI_AUTH = `UPDATE lore.repos SET ci_auth_mode = $2 WHERE full_name = $1`;
+const RECORD_CI_AUTH = `UPDATE lore.repos SET ci_auth_mode = $2, token_moved = token_moved OR $2 = 'token' WHERE full_name = $1`;
+const RECORD_TOKEN_MOVED = `UPDATE lore.repos SET token_moved = true WHERE full_name = $1`;
 const REVOKE_PREVIOUS = `UPDATE pipeline.api_tokens SET revoked_at = now()
   WHERE kind = 'ci' AND github_repo_id = $1 AND revoked_at IS NULL`;
 
@@ -43,6 +44,10 @@ export async function rotateRepoCiToken(
   return runInTransaction(pool, async (tx) => {
     await tx.query(RECORD_CI_AUTH, [repo, request.ciAuth]);
     await tx.query(REVOKE_PREVIOUS, [githubRepoId]);
+
+    if (request.ciAuth === "token") {
+      await tx.query(RECORD_TOKEN_MOVED, [repo]);
+    }
 
     return mintCiKey(tx, repo, request.createdBy, githubRepoId);
   });

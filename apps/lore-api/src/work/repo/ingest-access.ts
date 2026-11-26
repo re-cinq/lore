@@ -5,10 +5,7 @@ import {
   type EnsureLoreWebhookResult,
 } from "../webhook/webhook-ensure.js";
 import { buildOctokit } from "@re-cinq/lore-shared/project/lib/platform-github-auth.js";
-import {
-  setRepoSecret,
-  setRepoVariable,
-} from "@re-cinq/lore-shared/project/lib/platform-github-repo-config.js";
+import { setRepoVariable } from "@re-cinq/lore-shared/project/lib/platform-github-repo-config.js";
 
 /** The person's client, after it has written the repo's ingest access; undefined when no person acts, so the App keeps the work. The person's few writes skip the client-side write throttle, which would otherwise queue them seconds apart. */
 export async function actingOctokit(
@@ -39,7 +36,7 @@ export async function ensuredWebhook(
   return webhook;
 }
 
-/** Hands the repo's workflows the ingest token (sealed secret) and URL (variable), written as the person (FR-034, FR-206). Best-effort: a refusal is logged, never fatal to the onboarding. */
+/** Hands the repo's workflows the ingest URL (variable), written as the person; the LORE_INGEST_TOKEN secret is never written here: identity installs set none (FR-274) and token installs get the repository's own CI key from enrolment (FR-277). Best-effort: a refusal is logged, never fatal to the onboarding. */
 async function setIngestAccess(
   fullName: string,
   octokit: Octokit,
@@ -55,15 +52,9 @@ async function writeIngestAccess(
   octokit: Octokit,
   fullName: string,
 ): Promise<void> {
-  const { LORE_INGEST_URL, LORE_API_URL, LORE_INGEST_TOKEN } = process.env;
+  const { LORE_INGEST_URL, LORE_API_URL } = process.env;
   const url = LORE_INGEST_URL || LORE_API_URL || "";
 
-  await setRepoSecret(
-    octokit,
-    fullName,
-    "LORE_INGEST_TOKEN",
-    LORE_INGEST_TOKEN ?? "",
-  );
   await setRepoVariable(octokit, fullName, "LORE_INGEST_URL", url);
 }
 

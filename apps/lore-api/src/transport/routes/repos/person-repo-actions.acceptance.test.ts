@@ -204,7 +204,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
     }).toEqual({ refused: true, secretQueries: 0 });
   }, 15_000);
 
-  it("sets LORE_INGEST_TOKEN, sets LORE_INGEST_URL, and creates the webhook on GitHub with the person's token on POST /api/onboard", async () => {
+  it("sets LORE_INGEST_URL without writing LORE_INGEST_TOKEN (FR-277), and creates the webhook on GitHub with the person's token on POST /api/onboard", async () => {
     const harness = createHarness({
       installationRepos: ["acme/new-repo"],
       permissions: { "acme/new-repo": "admin" },
@@ -220,8 +220,8 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
 
     expect(onboardOutcome(response.statusCode, harness.githubWrites)).toEqual({
       status: 200,
-      secretUsesPersonToken: true,
-      secretSealedWithRepoKey: true,
+      secretUsesPersonToken: false,
+      secretSealedWithRepoKey: false,
       variableUsesPersonToken: true,
       variableValue: API_URL,
       webhookUsesPersonToken: true,
