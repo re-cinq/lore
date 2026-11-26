@@ -24,6 +24,12 @@ export interface TestReportsRepository {
     repo: string,
     commit: string,
   ): Promise<TestReportRow | null>;
+  /** The branch's newest report completed as {@link forCommitWithHistory} completes it, and with the newest earlier result of each of `files` it still lacks however long ago that file last ran; the repo is matched without regard to case, as `lore.repos` is. Null when CI never reported the branch. */
+  newestEvidence(
+    repo: string,
+    branch: string,
+    files: readonly string[],
+  ): Promise<TestReportRow | null>;
 }
 
 /** How many earlier reports of a branch complete a commit's: a week of pushes holds a full run, and each row can be megabytes. */

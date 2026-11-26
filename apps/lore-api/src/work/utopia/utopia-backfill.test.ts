@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { MirrorOutcome } from "@re-cinq/lore-shared/utopia/push-items.js";
 import { backfillRepo } from "./utopia-backfill.js";
-import type { BackfillFiles } from "./docs/backfill-docs.js";
+import type { DocBackfillFiles } from "./docs/backfill-docs.js";
 import { docsToMirror } from "./docs/ingested-docs.js";
 import type { MirroredDoc } from "./docs/mirror-doc.js";
 
@@ -59,12 +59,14 @@ describe("docsToMirror", () => {
 
 const HEAD = "abc123";
 
-const filesAt = (tree: string[]): BackfillFiles => ({
+const filesAt = (tree: string[]): DocBackfillFiles => ({
   defaultBranch: async () => "main",
   headSha: async (branch) => (branch === "main" ? HEAD : "other"),
   tree: async (ref) => (ref === HEAD ? tree : []),
   read: async (path, ref) =>
     path.endsWith(".md") ? `# ${path} at ${ref}` : null,
+  readStrict: async (path, ref) =>
+    ref === HEAD && tree.includes(path) ? `# ${path} at ${ref}` : null,
 });
 
 const NO_HISTORY = {
@@ -142,6 +144,11 @@ const LANDED: MirrorOutcome = {
   failed: [],
 };
 
+const NOTHING_MIRRORED = {
+  mirrored: async () => [],
+  unmirror: async () => LANDED,
+};
+
 describe("backfillRepo", () => {
   it("mirrors the two specs and the ADR of main's head abc123 at abc123, skips src/index.ts, and walks main's commits above the cursor and the issues and pull requests updated since its cursor and the tags and releases after them", async () => {
     const mirrored: MirroredDoc[] = [];
@@ -158,6 +165,7 @@ describe("backfillRepo", () => {
 
         return LANDED;
       },
+      vanished: NOTHING_MIRRORED,
       history: NO_HISTORY,
       tracker: NO_ACTIVITY,
       releases: NO_RELEASES,
@@ -221,6 +229,7 @@ describe("backfillRepo", () => {
         "adrs/ADR-001-auth.md",
       ]),
       mirror: async ({ path }) => (outcomes[path] ?? (() => LANDED))(),
+      vanished: NOTHING_MIRRORED,
       history: NO_HISTORY,
       tracker: NO_ACTIVITY,
       releases: NO_RELEASES,
@@ -251,6 +260,7 @@ describe("backfillRepo", () => {
       memory: NO_MEMORY,
       files: filesAt(["specs/a/spec.md"]),
       mirror: async () => LANDED,
+      vanished: NOTHING_MIRRORED,
       history: {
         ...NO_HISTORY,
         history: {
@@ -283,11 +293,113 @@ describe("backfillRepo", () => {
     });
   });
 
+  it("unmirrors adrs/ADR-009-gone.md, which Lore recorded as mirrored before reading main's tree and the tree no longer holds, and names its failed tombstone", async () => {
+    const reads: string[] = [];
+    const files = filesAt(["specs/a/spec.md", "README.md"]);
+    const summary = await backfillRepo({
+      memory: NO_MEMORY,
+      files: {
+        ...files,
+        tree: async (ref) => {
+          reads.push(`tree ${ref}`);
+
+          return files.tree(ref);
+        },
+      },
+      mirror: async () => LANDED,
+      vanished: {
+        mirrored: async () => {
+          reads.push("mirrored");
+
+          return ["README.md", "adrs/ADR-009-gone.md", "specs/a/spec.md"];
+        },
+        unmirror: async (path) => {
+          reads.push(`unmirror ${path}`);
+
+          return { ...LANDED, failed: [`doc:${path}: Utopia answered 503`] };
+        },
+      },
+      history: NO_HISTORY,
+      tracker: NO_ACTIVITY,
+      releases: NO_RELEASES,
+    });
+
+    expect({ reads, failed: summary.failed }).toEqual({
+      reads: ["mirrored", `tree ${HEAD}`, "unmirror adrs/ADR-009-gone.md"],
+      failed: [
+        "adrs/ADR-009-gone.md: 1 of 3 items failed: doc:adrs/ADR-009-gone.md: Utopia answered 503",
+      ],
+    });
+  });
+
+  it("keeps adrs/ADR-009-gone.md, which a push restored on main after the backfill read the tree, and unmirrors nothing", async () => {
+    const unmirrored: string[] = [];
+    const files = filesAt(["specs/a/spec.md"]);
+    let heads = 0;
+    const summary = await backfillRepo({
+      memory: NO_MEMORY,
+      files: {
+        ...files,
+        headSha: async () => (heads++ === 0 ? HEAD : "restored"),
+        readStrict: async (path, ref) =>
+          ref === "restored" ? `# ${path}` : files.readStrict(path, ref),
+      },
+      mirror: async () => LANDED,
+      vanished: {
+        mirrored: async () => ["adrs/ADR-009-gone.md", "specs/a/spec.md"],
+        unmirror: async (path) => {
+          unmirrored.push(path);
+
+          return LANDED;
+        },
+      },
+      history: NO_HISTORY,
+      tracker: NO_ACTIVITY,
+      releases: NO_RELEASES,
+    });
+
+    expect({ unmirrored, failed: summary.failed }).toEqual({
+      unmirrored: [],
+      failed: [],
+    });
+  });
+
+  it("keeps adrs/ADR-009-gone.md and names it under failed when main cannot be read right before its tombstone", async () => {
+    const unmirrored: string[] = [];
+    const summary = await backfillRepo({
+      memory: NO_MEMORY,
+      files: {
+        ...filesAt(["specs/a/spec.md"]),
+        readStrict: async () => {
+          throw new Error("GitHub answered 502");
+        },
+      },
+      mirror: async () => LANDED,
+      vanished: {
+        mirrored: async () => ["adrs/ADR-009-gone.md", "specs/a/spec.md"],
+        unmirror: async (path) => {
+          unmirrored.push(path);
+
+          return LANDED;
+        },
+      },
+      history: NO_HISTORY,
+      tracker: NO_ACTIVITY,
+      releases: NO_RELEASES,
+    });
+
+    expect({ unmirrored, failed: summary.failed }).toEqual({
+      unmirrored: [],
+      failed: ["adrs/ADR-009-gone.md: GitHub answered 502"],
+    });
+  });
+
   it("names the issue or pull request the tracker walk stopped at under failed beside the documents", async () => {
     const summary = await backfillRepo({
       memory: NO_MEMORY,
       files: filesAt(["specs/a/spec.md"]),
       mirror: async () => LANDED,
+      vanished: NOTHING_MIRRORED,
       history: NO_HISTORY,
       tracker: {
         ...NO_ACTIVITY,
@@ -328,6 +440,7 @@ describe("backfillRepo", () => {
       memory: NO_MEMORY,
       files: filesAt(["specs/a/spec.md"]),
       mirror: async () => LANDED,
+      vanished: NOTHING_MIRRORED,
       history: NO_HISTORY,
       tracker: NO_ACTIVITY,
       releases: {
@@ -371,6 +484,7 @@ describe("backfillRepo", () => {
       },
       files: filesAt(["specs/a/spec.md"]),
       mirror: async () => LANDED,
+      vanished: NOTHING_MIRRORED,
       history: NO_HISTORY,
       tracker: NO_ACTIVITY,
       releases: NO_RELEASES,

@@ -284,6 +284,36 @@ describe("comparableGraph", () => {
 
     expect(comparableGraph(covered)).toEqual(comparableGraph(linked));
   });
+
+  it("reports the test src/a.test.ts moved from the first to the second of two statements with the same words", () => {
+    const twice = (validated: string): SpecGraph => ({
+      nodes: [
+        ...linked.nodes,
+        {
+          id: "0x4",
+          type: "Statement",
+          label: "",
+          path: "specs/a/spec.md",
+          detail: "FR1",
+        },
+      ],
+      links: [
+        { source: "0x1", target: "0x2", kind: "in_spec" },
+        { source: "0x1", target: "0x4", kind: "in_spec" },
+        { source: validated, target: "0x3", kind: "validated_by" },
+      ],
+    });
+
+    expect(
+      differencesBetween(
+        comparableGraph(twice("0x2")),
+        comparableGraph(twice("0x4")),
+      ),
+    ).toEqual([
+      '$.links.Statement specs/a/spec.md FR1 validated_by TestChunk src/a.test.ts: lore "Statement specs/a/spec.md FR1 validated_by TestChunk src/a.test.ts", utopia undefined',
+      '$.links.Statement specs/a/spec.md FR1#2 validated_by TestChunk src/a.test.ts: lore undefined, utopia "Statement specs/a/spec.md FR1#2 validated_by TestChunk src/a.test.ts"',
+    ]);
+  });
 });
 
 describe("ComparedTrace on the reads that start from code", () => {

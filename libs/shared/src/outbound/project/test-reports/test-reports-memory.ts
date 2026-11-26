@@ -1,4 +1,8 @@
-import { reportWithHistory } from "./report-history.js";
+import {
+  filesNoneRan,
+  fileRunOf,
+  reportWithHistory,
+} from "./report-history.js";
 import {
   REPORT_HISTORY_DEPTH,
   type NewTestReport,
@@ -75,5 +79,38 @@ export class InMemoryTestReports implements TestReportsRepository {
       .slice(0, REPORT_HISTORY_DEPTH);
 
     return reportWithHistory(head, earlier);
+  }
+
+  async newestEvidence(
+    repo: string,
+    branch: string,
+    files: readonly string[],
+  ): Promise<TestReportRow | null> {
+    const onBranch = this.onBranchAnyCase(repo, branch);
+    const head = onBranch.at(0);
+
+    if (!head) {
+      return null;
+    }
+    const before = onBranch.slice(1);
+    const earlier = before.slice(0, REPORT_HISTORY_DEPTH);
+    const older = filesNoneRan([head, ...earlier], files).flatMap((file) =>
+      before
+        .filter((row) => row.tests.some((test) => test.file === file))
+        .slice(0, 1)
+        .map((row) => fileRunOf(row, file)),
+    );
+
+    return reportWithHistory(head, [...earlier, ...older]);
+  }
+
+  private onBranchAnyCase(repo: string, branch: string): TestReportRow[] {
+    const owner = repo.toLowerCase();
+
+    return this.rows
+      .filter(
+        (row) => row.repo.toLowerCase() === owner && row.branch === branch,
+      )
+      .sort(newestFirst);
   }
 }

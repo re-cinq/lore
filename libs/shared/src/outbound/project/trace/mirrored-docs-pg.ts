@@ -31,7 +31,7 @@ export interface MirroredDocRecords {
   coverageSource(repo: string): Promise<DocsSource | null>;
   /** The item ids last pushed under one key, such as `code:src/a.ts` or `test:src/a.test.ts`; none when nothing was. */
   itemIds(repo: string, key: string): Promise<string[]>;
-  /** The default branch's newest report, completed with the files earlier reports of the branch ran; undefined when CI sent none. */
+  /** The default branch's newest report, completed with the files earlier reports of the branch ran, the newest result of each, the repo's reports found whatever case CI named it in; undefined when CI sent none. */
   latestRun(repo: string): Promise<ReportedRun | undefined>;
   /** The commit of the last test report whose coverage the mirror pushed without a failed item; none before the first. */
   coverageBaseline(repo: string): Promise<CoverageBaseline>;
@@ -53,9 +53,9 @@ const SOURCE_SQL = `SELECT kb_id AS "kbId", source_id AS "sourceId"
 const ITEM_IDS_SQL = `SELECT external_ids AS ids FROM lore.utopia_pushed_items
   WHERE lower(repo) = lower($1) AND path = $2`;
 
-/** A deleted test file's `test:<path>` row is cleared to no ids (`tombstoneTestFiles`); a file that has tests always holds some. */
-const DELETED_TESTS_SQL = `SELECT substr(path, 6) AS file FROM lore.utopia_pushed_items
-  WHERE lower(repo) = lower($1) AND path LIKE 'test:%' AND cardinality(external_ids) = 0`;
+/** The test files the mirror holds: a deleted one's `test:<path>` row is cleared to no ids (`tombstoneTestFiles`); a file that has tests always holds some. */
+const MIRRORED_TESTS_SQL = `SELECT substr(path, 6) AS file, cardinality(external_ids) = 0 AS deleted
+  FROM lore.utopia_pushed_items WHERE lower(repo) = lower($1) AND path LIKE 'test:%'`;
 
 const DEFAULT_BRANCH_SQL = `SELECT COALESCE(default_branch, 'main') AS branch
   FROM lore.repos WHERE lower(full_name) = lower($1)`;
@@ -121,42 +121,50 @@ export class PgMirroredDocRecords implements MirroredDocRecords {
     return rows.at(0) ?? null;
   }
 
-  /** Tests of a file the mirror tombstoned as deleted are left out: an earlier report of the branch still names them. */
+  /** Tests of a file the mirror tombstoned as deleted are left out: an earlier report of the branch still names them. A test file the mirror holds keeps its newest result however many reports ran without it. */
   async latestRun(repo: string): Promise<ReportedRun | undefined> {
-    const [report, deleted] = await Promise.all([
-      this.latestReport(repo),
-      this.deletedTestFiles(repo),
+    const [branch, mirrored] = await Promise.all([
+      this.defaultBranch(repo),
+      this.mirroredTestFiles(repo),
     ]);
+    const report = await this.reports.newestEvidence(
+      repo,
+      branch,
+      mirrored.live,
+    );
 
     return report
       ? {
           tests: parseTestDescriptors(report.tests).filter(
-            (test) => !deleted.has(test.file),
+            (test) => !mirrored.deleted.has(test.file),
           ),
           outcomes: report.outcomes,
         }
       : undefined;
   }
 
-  private async latestReport(repo: string) {
+  private async defaultBranch(repo: string): Promise<string> {
     const { rows } = await this.pool.query<{ branch: string }>(
       DEFAULT_BRANCH_SQL,
       [repo],
     );
-    const latest = await this.reports.latestForBranch(
-      repo,
-      rows.at(0)?.branch ?? "main",
-    );
 
-    return latest && this.reports.forCommitWithHistory(repo, latest.commit);
+    return rows.at(0)?.branch ?? "main";
   }
 
-  private async deletedTestFiles(repo: string): Promise<Set<string>> {
-    const { rows } = await this.pool.query<{ file: string }>(
-      DELETED_TESTS_SQL,
+  private async mirroredTestFiles(
+    repo: string,
+  ): Promise<{ live: string[]; deleted: Set<string> }> {
+    const { rows } = await this.pool.query<{ file: string; deleted: boolean }>(
+      MIRRORED_TESTS_SQL,
       [repo],
     );
 
-    return new Set(rows.map((row) => row.file));
+    return {
+      live: rows.filter((row) => !row.deleted).map((row) => row.file),
+      deleted: new Set(
+        rows.filter((row) => row.deleted).map((row) => row.file),
+      ),
+    };
   }
 }

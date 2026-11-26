@@ -3,6 +3,7 @@ import { enforceTrue } from "../../../lib/enforce.js";
 import {
   mirrorDocument,
   unmirrorDocument,
+  vanishedDocuments,
   type DocListing,
   type DocMirrorDeps,
 } from "./mirror-document.js";
@@ -465,5 +466,32 @@ describe("mirrorDocument listing", () => {
       listed: { "adrs/ADR-1.md": null },
       recorded: {},
     });
+  });
+});
+
+describe("vanishedDocuments", () => {
+  it("names adrs/ADR-1.md, which Lore records as mirrored and the tree no longer holds, and keeps README.md and specs/mirror/spec.md", () => {
+    expect(
+      vanishedDocuments(
+        ["README.md", "adrs/ADR-1.md", "specs/mirror/spec.md"],
+        ["README.md", "specs/mirror/spec.md", "src/index.ts"],
+      ),
+    ).toEqual({ outcome: "ok", candidates: ["adrs/ADR-1.md"] });
+  });
+
+  it("refuses a tree that leaves out 3 of 4 mirrored documents, and names none for an empty tree", () => {
+    const mirrored = ["README.md", "adrs/ADR-1.md", "docs/a.md", "docs/b.md"];
+
+    expect([
+      vanishedDocuments(mirrored, ["README.md"]),
+      vanishedDocuments(mirrored, []),
+    ]).toEqual([
+      {
+        outcome: "refused-suspicious-tree",
+        candidateCount: 3,
+        inScopeDocCount: 4,
+      },
+      { outcome: "ok", candidates: [] },
+    ]);
   });
 });

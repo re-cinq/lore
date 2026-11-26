@@ -128,6 +128,39 @@ describe("InMemoryTestReports forCommitWithHistory", () => {
   });
 });
 
+describe("InMemoryTestReports newestEvidence", () => {
+  it("carries only src/a.test.ts's failed result from the old report that also ran src/b.test.ts, so b keeps no result from it", async () => {
+    const store = new InMemoryTestReports({ now: ticking() });
+
+    await store.upsertLatest(
+      report({
+        commit: "old",
+        branch: "main",
+        tests: [
+          { id: "a::old", name: "runs", file: "src/a.test.ts" },
+          { id: "b::old", name: "runs", file: "src/b.test.ts" },
+        ],
+        outcomes: { "a::old": false, "b::old": true },
+      }),
+    );
+
+    for (let n = 0; n < 60; n++) {
+      await store.upsertLatest(
+        report({
+          commit: `c${n}`,
+          branch: "main",
+          tests: [{ id: `c::${n}`, name: "runs", file: "src/c.test.ts" }],
+          outcomes: { [`c::${n}`]: true },
+        }),
+      );
+    }
+
+    expect(
+      (await store.newestEvidence("O/R", "main", ["src/a.test.ts"]))?.outcomes,
+    ).toEqual({ "c::59": true, "a::old": false });
+  });
+});
+
 describe("PgTestReports", () => {
   it("upserts on the (repo, commit) key and returns the stored row with a string id", async () => {
     const calls: Array<{ text: string; params?: unknown[] }> = [];

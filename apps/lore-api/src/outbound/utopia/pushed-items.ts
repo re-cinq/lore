@@ -52,3 +52,25 @@ export async function saveDocListing(
       );
     });
 }
+
+const MIRRORED_DOCS_SQL = `SELECT path FROM lore.utopia_pushed_items
+  WHERE lower(repo) = lower($1) AND path NOT LIKE 'code:%' AND path NOT LIKE 'test:%'
+    AND (kind IS NOT NULL OR cardinality(external_ids) > 0)
+  ORDER BY path COLLATE "C"`;
+
+/** Every document Lore records as mirrored for the repo: listed with a kind, or still holding statement items, as a deleted one whose tombstones failed does; the `code:` and `test:` keys are no documents. A failed read is logged and answers none, so nothing is unmirrored on it. */
+export async function mirroredDocPaths(
+  pool: Pool,
+  repo: string,
+): Promise<string[]> {
+  return pool.query<{ path: string }>(MIRRORED_DOCS_SQL, [repo]).then(
+    ({ rows }) => rows.map((row) => row.path),
+    (failure: unknown) => {
+      console.warn(
+        `[utopia] mirrored documents of ${repo} were not read: ${failure instanceof Error ? failure.message : String(failure)}`,
+      );
+
+      return [];
+    },
+  );
+}

@@ -3,6 +3,7 @@
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import {
   mirrorDocument,
+  unmirrorDocument,
   type DocTargets,
 } from "@re-cinq/lore-shared/utopia/mirror-document.js";
 import type { UtopiaBackfillSummary } from "@re-cinq/lore-shared/utopia/backfill-summary.js";
@@ -33,6 +34,7 @@ import {
   type MemoryWalkDeps,
 } from "./memory/utopia-memory.js";
 import { docTargetsFor } from "./docs/mirror-doc.js";
+import { mirroredDocPaths } from "../../outbound/utopia/pushed-items.js";
 import { repoKnowledgeBase } from "./repo-mirror.js";
 
 export interface BackfillDeps extends DocBackfillDeps {
@@ -80,7 +82,7 @@ export async function backfillDepsFor(
 
   return {
     files,
-    mirror: docMirrorFor(pool, repo),
+    ...docMirrorFor(pool, repo),
     history: commitHistoryDepsFor(walks),
     tracker: trackerDepsFor(walks),
     releases: releaseDepsFor(walks),
@@ -88,11 +90,31 @@ export async function backfillDepsFor(
   };
 }
 
-/** The documents' sources are had on the first document, so a walk of commits or issues creates none. A document already mirrored keeps its statements as pushed: ingest pushes them again on a real edit. */
-function docMirrorFor(pool: Pool, repo: string): BackfillDeps["mirror"] {
+/** The documents' sources are had on the first document mirrored or unmirrored, so a walk of commits or issues creates none. A document already mirrored keeps its statements as pushed: ingest pushes them again on a real edit. */
+function docMirrorFor(
+  pool: Pool,
+  repo: string,
+): Pick<BackfillDeps, "mirror" | "vanished"> {
+  const targets = heldTargets(pool, repo);
+
+  return {
+    mirror: async (doc) =>
+      mirrorDocument(
+        await targets(),
+        { repo, ...doc },
+        { skipMirroredStatements: true },
+      ),
+    vanished: {
+      mirrored: () => mirroredDocPaths(pool, repo),
+      unmirror: async (path) => unmirrorDocument(await targets(), path),
+    },
+  };
+}
+
+function heldTargets(pool: Pool, repo: string): () => Promise<DocTargets> {
   let targets: Promise<DocTargets | null> | undefined;
 
-  return async (doc) => {
+  return async () => {
     targets ??= docTargetsFor(pool, repo);
     const held = await targets;
 
@@ -102,10 +124,6 @@ function docMirrorFor(pool: Pool, repo: string): BackfillDeps["mirror"] {
       `${repo} has no Utopia knowledge base to mirror to`,
     );
 
-    return mirrorDocument(
-      held!,
-      { repo, ...doc },
-      { skipMirroredStatements: true },
-    );
+    return held!;
   };
 }

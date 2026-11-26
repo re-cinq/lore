@@ -149,15 +149,18 @@ function ringSectionOf({
   return { heading, total, tested };
 }
 
-/** A graph's nodes by what they are, and its links between those keys; a test node by its file alone, as for the document. The files a test covers, and their `covers` edges, are left out: the Utopia adapter does not draw them yet. */
+/** A graph's nodes by what they are, and its links between those same keys, so two statements of one spec with the same words, keyed `#2` in the order the graph gives them, each keep their own links; a test node by its file alone, as for the document. The files a test covers, and their `covers` edges, are left out: the Utopia adapter does not draw them yet. */
 export function comparableGraph(graph: SpecGraph) {
   const drawn = withoutCoverage(graph);
-  const keyOf = new Map(drawn.nodes.map((node) => [node.id, nodeKey(node)]));
+  const keyed = Object.entries(keyedBy(drawn.nodes, nodeKey));
+  const keyOf = new Map(keyed.map(([key, node]) => [node.id, key]));
   const linkKeyOf = (link: SpecGraph["links"][number]) =>
     `${keyOf.get(link.source)} ${link.kind} ${keyOf.get(link.target)}`;
 
   return {
-    nodes: keyedBy(drawn.nodes.map(comparableNode), nodeKey),
+    nodes: Object.fromEntries(
+      keyed.map(([key, node]) => [key, comparableNode(node)]),
+    ),
     links: comparablePaths(sortedKeys(drawn.links, linkKeyOf)),
   };
 }

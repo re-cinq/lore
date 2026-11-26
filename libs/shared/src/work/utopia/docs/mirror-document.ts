@@ -21,6 +21,10 @@ import {
 import { isPositionalItemId } from "../../../domain/utopia/names.js";
 import { mapWithLimit } from "../../../lib/concurrency/map-with-limit.js";
 import {
+  selectPruneCandidates,
+  type PruneSelection,
+} from "../../spec-trace/prune-removed-docs.js";
+import {
   CONCURRENCY,
   combineOutcomes,
   pushDocuments,
@@ -156,6 +160,14 @@ export async function unmirrorDocument(
   }
 
   return outcome;
+}
+
+/** The documents Lore records as mirrored that a complete tree of the repo no longer holds, which a backfill unmirrors: a deleted document whose tombstone failed stays listed, and no ingest comes back for it. An empty tree, or one that leaves out more than 2 documents and more than half of those mirrored (a full ingest's prune fuse), looks like a failed read and is refused, unmirroring none. */
+export function vanishedDocuments(
+  mirrored: readonly string[],
+  tree: readonly string[],
+): PruneSelection {
+  return selectPruneCandidates([...mirrored], [...tree], () => true);
 }
 
 /** A spec or ADR carries the status pill its list shows; any other document has none. */

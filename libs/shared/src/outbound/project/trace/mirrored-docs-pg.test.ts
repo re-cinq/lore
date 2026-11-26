@@ -19,6 +19,32 @@ const poolAnswering = (
   },
 });
 
+type Pushed = [commit: string, file: string, passed: boolean];
+
+async function reportsOf(
+  repo: string,
+  pushes: Pushed[],
+): Promise<InMemoryTestReports> {
+  let tick = 0;
+  const reports = new InMemoryTestReports({
+    now: () => new Date(Date.UTC(2026, 10, 20, 10, 0, tick++)),
+  });
+
+  for (const [commit, file, passed] of pushes) {
+    const id = `${file}::${commit}`;
+
+    await reports.upsertLatest({
+      repo,
+      commit,
+      branch: "main",
+      tests: [{ id, name: "runs", file }],
+      outcomes: { [id]: passed },
+    });
+  }
+
+  return reports;
+}
+
 describe("PgMirroredDocRecords", () => {
   it("lists the specs of o/r by kind from lore.utopia_pushed_items, an unlisted status as null", async () => {
     const queries: Query[] = [];
@@ -146,7 +172,7 @@ describe("PgMirroredDocRecords", () => {
     });
     const pool = poolAnswering([], (sql) =>
       /test:%/.test(sql)
-        ? [{ file: "src/gone.test.ts" }]
+        ? [{ file: "src/gone.test.ts", deleted: true }]
         : [{ branch: "main" }],
     );
 
@@ -165,6 +191,42 @@ describe("PgMirroredDocRecords", () => {
     expect(run?.tests).toEqual([
       { id: "t1", name: "counts", file: "src/a.test.ts" },
     ]);
+  });
+
+  it("keeps the failed result of src/old.test.ts, a test file the mirror holds, from the report 60 pushes before main's newest", async () => {
+    const reports = await reportsOf("o/r", [
+      ["old", "src/old.test.ts", false],
+      ...Array.from({ length: 60 }, (_, n): Pushed => [
+        `c${n}`,
+        "src/a.test.ts",
+        true,
+      ]),
+    ]);
+    const pool = poolAnswering([], (sql) =>
+      /test:%/.test(sql)
+        ? [{ file: "src/old.test.ts", deleted: false }]
+        : [{ branch: "main" }],
+    );
+    const run = await new PgMirroredDocRecords(pool, reports).latestRun("o/r");
+
+    expect(run?.outcomes).toEqual({
+      "src/a.test.ts::c59": true,
+      "src/old.test.ts::old": false,
+    });
+  });
+
+  it("reads the report CI posted for Acme/MyRepo when the trace asks for acme/myrepo", async () => {
+    const reports = await reportsOf("Acme/MyRepo", [
+      ["c1", "src/a.test.ts", true],
+    ]);
+    const pool = poolAnswering([], (sql) =>
+      /test:%/.test(sql) ? [] : [{ branch: "main" }],
+    );
+    const run = await new PgMirroredDocRecords(pool, reports).latestRun(
+      "acme/myrepo",
+    );
+
+    expect(run?.outcomes).toEqual({ "src/a.test.ts::c1": true });
   });
 
   it("reads the coverage commit of o/r the mirror recorded under utopia-coverage in pipeline.ingest_state", async () => {

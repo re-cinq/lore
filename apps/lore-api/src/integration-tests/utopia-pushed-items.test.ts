@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import pg from "pg";
 import { PgMirroredDocRecords } from "@re-cinq/lore-shared/project/trace/mirrored-docs-pg.js";
 import {
+  mirroredDocPaths,
   pushedItemsFor,
   saveDocListing,
   savePushedItems,
@@ -86,5 +87,30 @@ describe("lore.utopia_pushed_items", () => {
       ids: ["stmt:specs/c/spec.md#0000"],
       after: [],
     });
+  });
+
+  it("names it-pushed/gone's listed README.md and the unlisted adrs/ADR-1.md still holding a statement, not its test key or an emptied unlisted doc", async () => {
+    const pill = { status: "draft" as const, label: "Draft" };
+
+    await saveDocListing(pool, "it-pushed/gone", "README.md", {
+      kind: "doc",
+      status: null,
+    });
+    await savePushedItems(pool, "it-pushed/gone", "adrs/ADR-1.md", [
+      "stmt:adrs/ADR-1.md#s:fr1",
+    ]);
+    await saveDocListing(pool, "it-pushed/gone", "specs/x/spec.md", {
+      kind: "spec",
+      status: pill,
+    });
+    await saveDocListing(pool, "it-pushed/gone", "specs/x/spec.md", null);
+    await savePushedItems(pool, "it-pushed/gone", "test:src/a.test.ts", [
+      "test:src/a.test.ts",
+    ]);
+
+    expect(await mirroredDocPaths(pool, "IT-pushed/Gone")).toEqual([
+      "README.md",
+      "adrs/ADR-1.md",
+    ]);
   });
 });
