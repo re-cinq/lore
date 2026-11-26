@@ -662,15 +662,26 @@ export class PlatformGitHub
     permissions?: Record<string, "read" | "write">,
     repoId?: number,
   ): Promise<string> {
+    return (
+      await this.getInstallationTokenWithExpiry(repo, permissions, repoId)
+    ).token;
+  }
+
+  /** `getInstallationToken` together with the expiry GitHub reports, so the token can be stored until it expires. */
+  async getInstallationTokenWithExpiry(
+    repo?: string,
+    permissions?: Record<string, "read" | "write">,
+    repoId?: number,
+  ): Promise<{ token: string; expiresAt: Date }> {
     const ok = await this.octo(repo);
     const auth = (await ok.auth({
       type: "installation",
       refresh: true,
       ...scopeOf(repo, repoId),
       ...(permissions ? { permissions } : {}),
-    })) as { token: string };
+    })) as { token: string; expiresAt: string };
 
-    return auth.token;
+    return { token: auth.token, expiresAt: new Date(auth.expiresAt) };
   }
 
   /** The permission (`admin`, `maintain`, `write`, `triage`, `read` or `none`) GitHub reports, as the App, for the user with this numeric id on the repository; `none` when the user no longer exists or is no collaborator. */

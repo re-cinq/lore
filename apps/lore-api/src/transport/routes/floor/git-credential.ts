@@ -189,16 +189,38 @@ async function mintForAllowedCaller(
   body: z.infer<typeof FloorGitCredentialBody>,
 ): Promise<FloorGitCredentialResult> {
   const record = (await deps.repoRecord?.(repo)) ?? null;
-  const gated = await starterGate({ deps, repo, body, record });
+  const ctx: StarterCheckContext = { deps, repo, body, record };
+  const gated = await starterGate(ctx);
 
   if ("code" in gated) {
     return gated;
   }
-  const password = await deps.mint(repo, gated.access, repoIdOf(record));
+  const password = await mintTokenForCaller(ctx, gated.access);
 
+  if (password === null) {
+    return refuse403("run_not_active");
+  }
   await deps.audit({ repo, access: gated.access, actor: "floor" });
 
   return { code: 200, body: { username: "x-access-token", password } };
+}
+
+async function mintTokenForCaller(
+  ctx: StarterCheckContext,
+  access: Access,
+): Promise<string | null> {
+  const { runId, visitId } = ctx.body;
+  const { handover, mintExpiring } = ctx.deps;
+  const repoId = repoIdOf(ctx.record);
+
+  if (!runId || !handover || !mintExpiring) {
+    return ctx.deps.mint(ctx.repo, access, repoId);
+  }
+  const minted = await mintExpiring(ctx.repo, access, repoId);
+  const id = await handover.store({ runId, visitId, ...minted });
+  const outcome = await handover.settle(id, () => isRunActive(ctx.deps, runId));
+
+  return outcome === "marked" ? null : minted.token;
 }
 
 interface StarterCheckContext {

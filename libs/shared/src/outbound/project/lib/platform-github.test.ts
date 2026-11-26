@@ -23,6 +23,7 @@ const state: {
   statuses?: Array<{ context: string; state: string }>;
   statusesForbidden?: boolean;
   token: string;
+  expiresAt?: string;
   labelError?: { status?: number };
   reviewCall?: Record<string, unknown>;
   prData?: Record<string, unknown>;
@@ -82,7 +83,7 @@ vi.mock("octokit", () => ({
     auth = async (options: Record<string, unknown> = {}) => {
       state.authCalls.push(options);
 
-      return { token: state.token };
+      return { token: state.token, expiresAt: state.expiresAt };
     };
     request = async (route: string, params: Record<string, unknown>) => {
       (state.requestCalls ??= []).push({ route, params });
@@ -703,6 +704,16 @@ describe("PlatformGitHub paginated reads + helpers", () => {
   it("getInstallationToken returns the auth token", async () => {
     state.token = "ghs_installtoken";
     expect(await gh().getInstallationToken()).toBe("ghs_installtoken");
+  });
+
+  it("getInstallationTokenWithExpiry returns the token with GitHub's expiry as a date", async () => {
+    state.token = "ghs_installtoken";
+    state.expiresAt = "2026-11-26T11:00:00Z";
+
+    expect(await gh().getInstallationTokenWithExpiry("re-cinq/lore")).toEqual({
+      token: "ghs_installtoken",
+      expiresAt: new Date("2026-11-26T11:00:00Z"),
+    });
   });
 
   it("getInstallationToken for re-cinq/lore asks for a fresh token scoped to lore, never octokit's cached one", async () => {

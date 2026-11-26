@@ -4,6 +4,12 @@ import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github
 import { NOT_A_MIRROR_SQL } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
 import { floorClientFrom } from "@re-cinq/lore-shared/floor/floor-client.js";
 import type { RunStartRow } from "@re-cinq/lore-shared/floor/run-starts.js";
+import {
+  settleHandover,
+  storeMintedToken,
+  type HandoverOutcome,
+  type MintedInstallationToken,
+} from "../../../outbound/installation-token-store.js";
 import { githubNamesAnotherId } from "../../../work/repo/github-repo-identity.js";
 import { repoIdentityRefused } from "../../../work/repo/repo-identity-refused.js";
 
@@ -27,10 +33,26 @@ export type RecordedRunStart = Pick<
   "startKind" | "actorGithubId" | "githubRepoId"
 >;
 
+/** Where a minted token is kept sealed before hand-over, and where its row settles (FR-453, FR-454). */
+export interface InstallationTokenHandover {
+  store: (minted: MintedInstallationToken) => Promise<string>;
+  settle: (
+    id: string,
+    isRunActive: () => Promise<boolean>,
+  ) => Promise<HandoverOutcome>;
+}
+
 /** The accepted shared tokens (none when this deployment does not serve an external floor), the minter, the onboarded-repo check and the audit sink. */
 export interface FloorGitCredentialDeps {
   tokens: string[];
   mint: (repo: string, access: Access, repoId?: number) => Promise<string>;
+  /** `mint` with the expiry GitHub reports; with `handover`, a token for a run is stored before it is handed over. */
+  mintExpiring?: (
+    repo: string,
+    access: Access,
+    repoId?: number,
+  ) => Promise<{ token: string; expiresAt: Date }>;
+  handover?: InstallationTokenHandover;
   isOnboarded: (repo: string) => Promise<boolean>;
   /** Whether the repository's row has no github_id or shares it with another row (FR-052, FR-053). */
   identityRefused?: (repo: string) => Promise<boolean>;
@@ -60,11 +82,39 @@ export function liveFloorGitCredentialDeps(
 
   return {
     tokens: configuredTokens(process.env.FLOOR_GIT_CREDENTIAL_TOKEN),
-    mint: (repo, access, repoId) =>
-      github.getInstallationToken(repo, podPermissions(access), repoId),
-    permissionOf: (repo, userId) => github.permissionOfUserId(repo, userId),
+    handover: pool ? poolHandover(pool) : undefined,
+    ...githubCredentialDeps(github),
     ...poolCredentialDeps(pool),
     ...floorLivenessDeps(),
+  };
+}
+
+function githubCredentialDeps(github: PlatformGitHub) {
+  return {
+    mint: (repo: string, access: Access, repoId?: number) =>
+      github.getInstallationToken(repo, podPermissions(access), repoId),
+    mintExpiring: (repo: string, access: Access, repoId?: number) =>
+      github.getInstallationTokenWithExpiry(
+        repo,
+        podPermissions(access),
+        repoId,
+      ),
+    permissionOf: (repo: string, userId: number) =>
+      github.permissionOfUserId(repo, userId),
+  };
+}
+
+/** Undefined while no encryption key is configured: a token cannot be stored sealed, so the route hands it over as it did before storage. */
+function poolHandover(pool: Pool): InstallationTokenHandover | undefined {
+  const key = process.env.LORE_USER_TOKEN_ENCRYPTION_KEY;
+
+  if (!key) {
+    return undefined;
+  }
+
+  return {
+    store: (minted) => storeMintedToken(pool, minted, key),
+    settle: (id, isRunActive) => settleHandover(pool, id, isRunActive),
   };
 }
 
