@@ -111,9 +111,18 @@ function textHashOf(text: string): string {
 
 const STATEMENT_NAME = /^(.+)#s:[^#]+$/i;
 
+const STATEMENT_KEY = /#s:([^#]+)$/i;
+
 /** The document path of a statement's name without its repository, `<path>#s:<key>`; null for any other name. */
 export function statementPathOf(localName: string): string | null {
   return STATEMENT_NAME.exec(localName)?.[1] ?? null;
+}
+
+/** The id of the `stmt:` item that states the statement `name` of the document at `path`, as {@link namedStatements} gives it: the key after the name's `#s:` lower-cased, as {@link statementKeyOf} keys it, whatever case Utopia answers the name in; null for a name with no `#s:` key. */
+export function statementItemIdOf(path: string, name: string): string | null {
+  const key = STATEMENT_KEY.exec(name)?.[1];
+
+  return key ? statementItemId(path, key.toLowerCase()) : null;
 }
 
 /** Whether `name` names one of the statements of `<repo>:<path>`, ignoring case as Utopia does. */

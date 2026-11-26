@@ -78,6 +78,18 @@ export function statementOrdinalOf(
   return ordinals.at(0)?.ordinal ?? null;
 }
 
+/** The one rule a read that lists Statement entities counts a statement by: the ordinal its own `stmt:` item gives it, read from the facts of that item's live document; null when the item reads back as no live document. Utopia keeps a tombstoned item's entity typed, its `known_as` name outliving the sweep, every fact standing on the missing item until the sweep runs, and a test item's `validated_by` on it from a live test file. */
+export function statedOrdinalOf(
+  facts: readonly EntityFact[],
+  liveItem: string | null,
+): number | null {
+  return liveItem === null
+    ? null
+    : statementOrdinalOf(
+        facts.filter((fact) => fact.documentIds.includes(liveItem)),
+      );
+}
+
 export function dgraphSpecTrace(document: TraceDocument): DgraphSpecTrace {
   const { statements } = document;
   const ordinalsIn = (state: string) =>

@@ -7,6 +7,7 @@ import type {
 import {
   compareSpec,
   dgraphSpecTrace,
+  statedOrdinalOf,
   statementOrdinalOf,
   testKeyOfEntity,
   type SpecTrace,
@@ -185,6 +186,19 @@ describe("statementOrdinalOf", () => {
       ),
       statementOrdinalOf([]),
     ]).toEqual([7, null]);
+  });
+});
+
+describe("statedOrdinalOf", () => {
+  it("reads 4 while the statement's item reads back live as the document its ordinal stands on, and null when the item is tombstoned or lives on as another document", () => {
+    const facts = ordinalFacts(["4", "2026-11-26T09:00:00Z"]);
+    const [itemDocument] = facts[0]?.documentIds ?? [];
+
+    expect([
+      statedOrdinalOf(facts, itemDocument ?? ""),
+      statedOrdinalOf(facts, null),
+      statedOrdinalOf(facts, "7a3e0000-0000-4000-8000-000000000999"),
+    ]).toEqual([4, null, null]);
   });
 });
 

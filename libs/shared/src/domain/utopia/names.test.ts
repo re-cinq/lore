@@ -6,6 +6,7 @@ import {
   markdownFilename,
   personName,
   slug,
+  statementItemIdOf,
   statementKeyOf,
   statementNames,
   statementPathOf,
@@ -145,6 +146,24 @@ describe("statementPathOf", () => {
         statementPathOf,
       ),
     ).toEqual(["specs/a.md", null, null]);
+  });
+});
+
+describe("statementItemIdOf", () => {
+  it("names the item #s:fr13_2 of the document's path for the statement #s:fr13.2, also when Utopia answers it upper-cased as #S:FR13.2, and none for a #chain section name or an old #s0003 name", () => {
+    expect(
+      [
+        "o/r:specs/a.md#s:fr13.2",
+        "O/R:SPECS/A.MD#S:FR13.2",
+        "o/r:specs/a.md#chain",
+        "o/r:specs/a.md#s0003",
+      ].map((name) => statementItemIdOf("specs/a.md", name)),
+    ).toEqual([
+      "stmt:specs/a.md#s:fr13_2",
+      "stmt:specs/a.md#s:fr13_2",
+      null,
+      null,
+    ]);
   });
 });
 

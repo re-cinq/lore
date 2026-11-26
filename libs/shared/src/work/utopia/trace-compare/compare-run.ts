@@ -7,20 +7,32 @@ import {
   type OrdinalDiff,
   type SpecComparison,
 } from "../../../domain/utopia/trace-compare.js";
-import type { UtopiaGraphReads } from "../../../outbound/utopia/utopia-graph-reads.js";
+import { enforceTrue } from "../../../lib/enforce.js";
+import type { DocsSource } from "../../../outbound/project/trace/mirrored-docs-pg.js";
 import type { LagMeasure } from "./lag-probe.js";
-import { statementIndexOf, utopiaSpecTrace } from "./utopia-spec-trace.js";
+import {
+  statementIndexOf,
+  utopiaSpecTrace,
+  type SpecTraceReads,
+  type UtopiaSpecTrace,
+} from "./utopia-spec-trace.js";
 
 export interface CompareDeps {
-  reads: UtopiaGraphReads;
+  reads: SpecTraceReads;
   /** Dgraph's `/trace/document` for the spec; null when Dgraph holds no such spec. */
   dgraphDocument: (path: string) => Promise<TraceDocument | null>;
 }
 
-export interface CompareRun {
+export interface CompareRun extends StatementsSource {
   repo: string;
   kbId: string;
   specs: string[];
+}
+
+/** The repo's `test-coverage` source, which holds the specs' `stmt:` items, and whether it was read from Lore's record rather than taken as given. */
+export interface StatementsSource {
+  sourceId: string;
+  sourceRecorded: boolean;
 }
 
 export interface CompareResult {
@@ -35,6 +47,7 @@ export async function compareSpecs(
 ): Promise<CompareResult> {
   const index = await statementIndexOf(deps.reads, run.kbId);
   const result: CompareResult = { specs: [], unknownToDgraph: [] };
+  const traces: UtopiaSpecTrace[] = [];
 
   for (const path of run.specs) {
     const document = await deps.dgraphDocument(path);
@@ -43,14 +56,74 @@ export async function compareSpecs(
       result.unknownToDgraph.push(path);
       continue;
     }
-    const scope = { kbId: run.kbId, repo: run.repo, path };
-    const utopia = await utopiaSpecTrace(deps.reads, scope, index);
+    const utopia = await utopiaSpecTrace(deps.reads, { ...run, path }, index);
 
+    traces.push(utopia);
     result.specs.push(compareSpec(path, dgraphSpecTrace(document), utopia));
   }
+  enforceItemsRead(traces, run);
 
   return result;
 }
+
+/** A source given unchecked that holds none of the compared specs' `stmt:` items, such as the repo's `docs` source, reads every statement as deleted; so such a run whose statements all carry an ordinal no item of the source gives is refused rather than reported. A source read from Lore's record is the one the items are pushed to, and there the same answer is the difference the run exists to show: specs Utopia holds as deleted. */
+function enforceItemsRead(
+  traces: UtopiaSpecTrace[],
+  { sourceId, sourceRecorded }: StatementsSource,
+): void {
+  if (sourceRecorded) {
+    return;
+  }
+  const stated = traces.reduce((n, t) => n + t.statements.length, 0);
+  const unstated = traces.reduce((n, t) => n + t.unstated, 0);
+
+  enforceTrue(
+    stated > 0 || unstated === 0,
+    Error,
+    `none of the ${unstated} statements Utopia holds for these specs reads back from source ${sourceId}: pass the repo's test-coverage source, or compare a spec that was not just deleted beside them`,
+  );
+}
+
+/** Where Lore records the repo's `test-coverage` source, read when the run has a database; absent when it has none. */
+export interface RecordedSource {
+  source: DocsSource | null;
+}
+
+/** The source the run reads `stmt:` items from: the repo's `test-coverage` source as Lore records it, a `--source` given beside it only when it is that one; without a database, the `--source` given. */
+export function statementsSourceOf(
+  kbId: string,
+  given: string | undefined,
+  recorded?: RecordedSource,
+): StatementsSource {
+  const source = recorded ? recordedSourceIn(kbId, recorded.source) : given;
+
+  enforceTrue(source, Error, NO_SOURCE);
+  enforceTrue(
+    !given || given === source,
+    Error,
+    `--source ${given} is not the repo's test-coverage source ${source}`,
+  );
+
+  return { sourceId: source, sourceRecorded: recorded !== undefined };
+}
+
+function recordedSourceIn(kbId: string, source: DocsSource | null): string {
+  enforceTrue(
+    source,
+    Error,
+    "Lore records no test-coverage source for the repo",
+  );
+  enforceTrue(
+    source.kbId === kbId,
+    Error,
+    `Lore records the repo's test-coverage source in base ${source.kbId}, not ${kbId}`,
+  );
+
+  return source.sourceId;
+}
+
+const NO_SOURCE =
+  "pass --source, the repo's test-coverage source, or set LORE_DB_HOST and the other LORE_DB_* settings to read it from Lore's record";
 
 export function compareReport(
   result: CompareResult,
