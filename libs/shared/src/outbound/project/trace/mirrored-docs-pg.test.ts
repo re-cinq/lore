@@ -166,4 +166,42 @@ describe("PgMirroredDocRecords", () => {
       { id: "t1", name: "counts", file: "src/a.test.ts" },
     ]);
   });
+
+  it("reads the coverage commit of o/r the mirror recorded under utopia-coverage in pipeline.ingest_state", async () => {
+    const queries: Query[] = [];
+    const pool = poolAnswering(queries, (sql) =>
+      /pipeline\.ingest_state/.test(sql)
+        ? [
+            {
+              commit_sha: "c".repeat(40),
+              updated_at: new Date("2026-11-24T10:00:00Z"),
+            },
+          ]
+        : [],
+    );
+
+    expect({
+      baseline: await new PgMirroredDocRecords(pool).coverageBaseline("o/r"),
+      params: queries.map((query) => query.params),
+    }).toEqual({
+      baseline: {
+        commit: "c".repeat(40),
+        at: "2026-11-24T10:00:00.000Z",
+        source: "utopia-mirror",
+      },
+      params: [["o/r", "utopia-coverage"]],
+    });
+  });
+
+  it("reads no coverage commit for a repo the mirror never recorded one for", async () => {
+    const pool = poolAnswering([], () => []);
+
+    expect(
+      await new PgMirroredDocRecords(pool).coverageBaseline("o/r"),
+    ).toEqual({
+      commit: null,
+      at: null,
+      source: "none",
+    });
+  });
 });

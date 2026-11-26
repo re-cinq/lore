@@ -97,6 +97,33 @@ describe("ComparedTrace", () => {
     ]);
   });
 
+  it("answers Dgraph's coverage baseline and reports that the mirror recorded another commit", async () => {
+    const stamped = {
+      commit: "a".repeat(40),
+      at: "2026-11-24T10:00:00.000Z",
+      source: "repo-stamp" as const,
+    };
+    const { trace, reported } = comparing(
+      { coverageBaseline: async () => stamped },
+      {
+        coverageBaseline: async () => ({
+          ...stamped,
+          commit: "b".repeat(40),
+          source: "utopia-mirror",
+        }),
+      },
+    );
+
+    const baseline = await trace.coverageBaseline("o/r");
+
+    await trace.comparisons();
+
+    expect({ baseline, reads: reported.map((r) => r.read) }).toEqual({
+      baseline: stamped,
+      reads: ["coverageBaseline"],
+    });
+  });
+
   it("hands the caller Dgraph's spec list before any difference is reported when Utopia answered first", async () => {
     const events: string[] = [];
     const trace = new ComparedTrace(

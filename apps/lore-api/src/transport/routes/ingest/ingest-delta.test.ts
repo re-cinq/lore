@@ -1165,6 +1165,27 @@ describe("POST /api/repos/{owner}/{repo}/ingest with no graph store configured",
     ]);
   });
 
+  it("hands the mirror part 2 of 2 of a main test report sent in two parts, with no graph store", async () => {
+    const deps = graphless();
+
+    await post(await serverWith(deps, casAdvances), {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      seq: 2,
+      total: 2,
+      report: mainReport,
+    });
+
+    expect(deps.mirrored).toEqual([
+      [
+        "mirrorReport",
+        "re-cinq/lore",
+        { report: mainReport, commit: SHA_B, part: { seq: 2, total: 2 } },
+      ],
+    ]);
+  });
+
   it("refuses a test-report delta whose report is null with a 400, and saves, mirrors, advances and stamps nothing, with no graph store", async () => {
     const deps = graphless();
     const issued: Issued[] = [];

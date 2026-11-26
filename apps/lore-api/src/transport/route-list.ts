@@ -295,7 +295,7 @@ function webhookRoutes(getPool: PoolGetter): ServerRoute[] {
 /** The spec-traceability graph: impact, documents, and the chunks behind them. */
 function traceRoutes(getPool: PoolGetter): ServerRoute[] {
   return [
-    impactRoute(),
+    impactRoute(getPool),
     impactBaseRoute(getPool),
     traceRoute(),
     testsCoveringBatchRoute(),

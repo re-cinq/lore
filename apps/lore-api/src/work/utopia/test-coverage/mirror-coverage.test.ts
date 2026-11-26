@@ -14,6 +14,26 @@ import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
 const pool = makePool();
 const sourceReads: string[] = [];
+const ingestState = new Map<string, string>();
+
+const ingestStateAnswer = (sql: string, params: unknown[]) => {
+  const [, kind, commit] = params as [string, string | string[], string];
+
+  if (/^\s*SELECT/.test(sql)) {
+    const held = ingestState.get(kind as string);
+
+    return held ? [{ commit_sha: held }] : [];
+  }
+
+  if (/^\s*INSERT/.test(sql)) {
+    ingestState.set(kind as string, commit);
+
+    return [];
+  }
+  (kind as string[]).forEach((each) => ingestState.delete(each));
+
+  return [];
+};
 
 const RUNNER_SOURCE = [
   "export class Runner {",
@@ -104,9 +124,15 @@ beforeEach(() => {
   sourceReads.length = 0;
   answer = { action: "created" };
   heldCoverageSource = true;
+  pool.query.mockClear();
   vi.stubEnv("UTOPIA_TOKEN", "utp_pat_lore");
   vi.stubEnv("UTOPIA_WORKSPACE_ID", "ws-lore");
-  pool.query.mockImplementation(async (sql: string) => {
+  ingestState.clear();
+  pool.query.mockImplementation(async (sql: string, params: unknown[] = []) => {
+    if (/pipeline\.ingest_state/.test(sql)) {
+      return { rows: ingestStateAnswer(sql, params) };
+    }
+
     if (/FROM lore\.utopia_kind_sources/.test(sql)) {
       return {
         rows: heldCoverageSource
@@ -231,6 +257,8 @@ const COVERING_REPORT = {
   },
 };
 
+const publishedCoverage = () => ingestState.get("utopia-coverage") ?? null;
+
 const coversOf = (body: Record<string, unknown>) =>
   (body.s as unknown[][])
     .filter((row) => row[2] === "covers")
@@ -264,6 +292,74 @@ describe("mirrorReportFor with no graph store", () => {
     await mirrorReportFor("re-cinq/lore", REPORT);
 
     expect(sourceReads).toEqual([]);
+  });
+
+  it("records ccc… as the commit re-cinq/lore's mirrored coverage is expressed in once the covering report is pushed", async () => {
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT);
+
+    expect(publishedCoverage()).toBe("c".repeat(40));
+  });
+
+  it("records no coverage commit when an item of the covering report fails to push", async () => {
+    answer = { action: "duplicate" };
+
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT).catch(
+      () => undefined,
+    );
+
+    expect(publishedCoverage()).toBeNull();
+  });
+
+  it("withdraws the recorded coverage commit when a later covering report fails to push", async () => {
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT);
+    answer = { action: "duplicate" };
+
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      commit: "d".repeat(40),
+    }).catch(() => undefined);
+
+    expect(publishedCoverage()).toBeNull();
+  });
+
+  it("records the coverage commit of a report sent in two parts only once its last part is pushed", async () => {
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 1, total: 2 },
+    });
+    const afterFirst = publishedCoverage();
+
+    await mirrorReportFor("re-cinq/lore", {
+      ...REPORT,
+      part: { seq: 2, total: 2 },
+    });
+
+    expect({ afterFirst, afterLast: publishedCoverage() }).toEqual({
+      afterFirst: null,
+      afterLast: "c".repeat(40),
+    });
+  });
+
+  it("records no coverage commit for a report sent in two parts whose first part failed to push", async () => {
+    answer = { action: "duplicate" };
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 1, total: 2 },
+    }).catch(() => undefined);
+    answer = { action: "created" };
+
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 2, total: 2 },
+    });
+
+    expect(publishedCoverage()).toBeNull();
+  });
+
+  it("records no coverage commit for a report that covered no line", async () => {
+    await mirrorReportFor("re-cinq/lore", REPORT);
+
+    expect(publishedCoverage()).toBeNull();
   });
 });
 

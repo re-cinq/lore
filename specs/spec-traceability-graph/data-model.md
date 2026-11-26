@@ -248,7 +248,7 @@ The schema declares `CodeChunk.references` and `CodeChunk.imports` as reversible
 
 `lore-query-trace` routes a `callers_of` query to a callers endpoint rather than the trace/document endpoint. ([validated by routes a callers_of query to a callers endpoint rather than the document endpoint @b18c8f2c](libs/server-core/src/work/spec-trace/query-trace.test.ts#L276))
 
-Statements reached via `~CodeChunk.references` are annotated `indirect` and rendered at `notice` annotation level rather than `warning` in the PR diff comment. ([validated by renders indirect statements as notice-level rather than warning so they appear in a quieter PR section @10291c0d](libs/shared/src/work/spec-trace/trace-impact.test.ts#L185), [validated by surfaces a caller statement as indirect when only the callee chunk is changed (one-hop reference expansion) @6295506d](libs/shared/src/work/spec-trace/trace-impact.test.ts#L534))
+A finding marked `indirect` is rendered at `notice` annotation level rather than `warning` in the PR diff comment. *(amended 2026-11-25, re-cinq/lore#5071: the pre-merge check no longer walks `~CodeChunk.references` to mark one. The hop left from a definition chunk, which carries no `implemented_by` edge — a spec link mints its own line-keyed chunk — so it never reached a statement, and the trace port reads no definition spans to start it from.)* ([validated by renders indirect statements as notice-level rather than warning so they appear in a quieter PR section @10291c0d](libs/shared/src/work/spec-trace/trace-impact.test.ts#L173))
 
 _(Retired 2026-11-23, re-cinq/lore#5074: the code it describes had no caller and was deleted.)_ The reference extractor identifies imported symbols that are actually called in a TypeScript/JavaScript source file and returns their names paired with the module path they were imported from.
 
@@ -390,10 +390,10 @@ rather than individual `it()` blocks. A record is returned when its covered
 intervals overlap the asked-about range. ([validated by returns the test whose coverage overlaps the asked-about line range @d31d9baa](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L73))
 
 A range no coverage record touches returns nothing rather than falling back to
-the whole file. ([validated by returns nothing for a range no test covers @79314ed4](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L88))
+the whole file. ([validated by returns nothing for a range no test covers @79314ed4](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L86))
 
 Asking about a file without narrowing to a range returns every test file that
-covers it. ([validated by returns every covering test when no range narrows the question @659f1402](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L101))
+covers it. ([validated by returns every covering test when no range narrows the question @659f1402](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L99))
 
 _(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ Inside a branch's overlay the same question is answered from the branch's own
 coverage, tagged as coming from the overlay.

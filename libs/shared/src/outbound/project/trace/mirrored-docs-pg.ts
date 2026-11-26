@@ -5,6 +5,7 @@ import type { DocKind, DocStatusPill } from "../../../domain/spec-status.js";
 import type { ReportedRun } from "../../../domain/utopia/docs/mirrored-links.js";
 import { parseTestDescriptors } from "../../../domain/test-report.js";
 import { PgTestReports } from "../test-reports/test-reports-pg.js";
+import { NO_COVERAGE_BASELINE, type CoverageBaseline } from "./trace-port.js";
 import type { TestReportsRepository } from "../test-reports/test-reports-port.js";
 
 /** One mirrored document as Lore recorded it. */
@@ -32,7 +33,15 @@ export interface MirroredDocRecords {
   itemIds(repo: string, key: string): Promise<string[]>;
   /** The default branch's newest report, completed with the files earlier reports of the branch ran; undefined when CI sent none. */
   latestRun(repo: string): Promise<ReportedRun | undefined>;
+  /** The commit of the last test report whose coverage the mirror pushed without a failed item; none before the first. */
+  coverageBaseline(repo: string): Promise<CoverageBaseline>;
 }
+
+/** The `pipeline.ingest_state` kind the coverage mirror records its commit under once a report's push held. */
+export const MIRRORED_COVERAGE_KIND = "utopia-coverage";
+
+const COVERAGE_BASELINE_SQL = `SELECT commit_sha, updated_at FROM pipeline.ingest_state
+  WHERE lower(repo) = lower($1) AND kind = $2`;
 
 const LISTED_SQL = `SELECT repo, path, status FROM lore.utopia_pushed_items
   WHERE kind = $1 AND ($2::text IS NULL OR lower(repo) = lower($2))
@@ -85,6 +94,22 @@ export class PgMirroredDocRecords implements MirroredDocRecords {
     ]);
 
     return rows.at(0)?.ids ?? [];
+  }
+
+  async coverageBaseline(repo: string): Promise<CoverageBaseline> {
+    const { rows } = await this.pool.query<{
+      commit_sha: string;
+      updated_at: Date;
+    }>(COVERAGE_BASELINE_SQL, [repo, MIRRORED_COVERAGE_KIND]);
+    const row = rows.at(0);
+
+    return row
+      ? {
+          commit: row.commit_sha,
+          at: new Date(row.updated_at).toISOString(),
+          source: "utopia-mirror",
+        }
+      : NO_COVERAGE_BASELINE;
   }
 
   private async source(repo: string, kind: string): Promise<DocsSource | null> {

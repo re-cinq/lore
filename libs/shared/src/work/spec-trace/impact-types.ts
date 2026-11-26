@@ -20,9 +20,11 @@ export interface ChangedRange {
 }
 
 /** Why a file or a whole run contributed no line-precise finding. */
-export type SkipReason = "unaligned" | "no-baseline" | "legacy-client";
+/** `baseline-moved`: the client aligned its files against another commit than the store now holds its coverage at. */
+export type SkipReason =
+  "unaligned" | "no-baseline" | "baseline-moved" | "legacy-client";
 
-/** A statement whose only coverage the diff deletes. */
+/** A statement whose only coverage the diff deletes. The check no longer reports any (the coverage footprint it needs is not served by the trace port); the shape stays on the wire for clients that read it. */
 export interface OrphanStatement {
   specPath: string;
   specTitle: string;
@@ -37,11 +39,22 @@ export interface ChangedDoc {
   content: string;
 }
 
+/** The commit the stored line ranges are expressed in, and when it was recorded; both null when no test report was ever ingested. */
+export interface ImpactBaseline {
+  commit: string | null;
+  /** ISO-8601. */
+  at: string | null;
+}
+
 export interface ImpactOptions {
   /** Head content of changed spec/ADR files, for the statement-identity diff. */
   docs?: ChangedDoc[];
   /** Wire-format the client speaks; protocol 1 (or absent) diffed against the base-branch tip, not the merge base, so its findings are suppressed rather than published. */
   protocol?: number;
+  /** The baseline the caller read; absent reads as none, which skips the line-precise lookups. */
+  baseline?: ImpactBaseline;
+  /** The baseline commit the client derived `aligned` against (`graphCommit`, null when it had none); absent from a client that does not send it. */
+  clientBaseline?: string | null;
 }
 
 export interface ImpactReport {
@@ -52,6 +65,7 @@ export interface ImpactReport {
   coordinates?: "aligned" | "unverified";
   skipped?: { path: string; reason: SkipReason }[];
   statements: ImpactStatement[];
+  /** Always empty: see {@link OrphanStatement}. */
   orphaned: OrphanStatement[];
   testSelectors: string[];
   /** Commit the graph's line ranges are expressed in; absent when never stamped. */

@@ -35,7 +35,12 @@ export function dedupeRows(statements: ImpactStatement[]): ImpactStatement[] {
 function testCellFor(s: ImpactStatement): string {
   const { tests } = s;
 
-  return tests.length === 0 ? "—" : `${tests[0].file}:${tests[0].line}`;
+  return tests.length === 0 ? "—" : testRef(tests[0]);
+}
+
+/** Where a test is: its file and line, or its file alone when the store links the file and no line. */
+function testRef({ file, line }: ImpactStatement["tests"][number]): string {
+  return line > 0 ? `${file}:${line}` : file;
 }
 
 /** Findings grouped under the spec they belong to, capped. */
@@ -164,7 +169,7 @@ function testsCell(tests: ImpactStatement["tests"]): string {
   if (tests.length === 0) {
     return "_nothing validates it_";
   }
-  const shown = tests.slice(0, 4).map((t) => `\`${t.file}:${t.line}\``);
+  const shown = tests.slice(0, 4).map((t) => `\`${testRef(t)}\``);
   const rest = tests.length > 4 ? `, +${tests.length - 4} more` : "";
 
   return shown.join(", ") + rest;

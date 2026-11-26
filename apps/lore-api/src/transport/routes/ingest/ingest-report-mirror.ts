@@ -6,6 +6,9 @@ export interface ReportDelta {
   commit: string;
   report?: unknown;
   deleted?: string[];
+  /** The part of a report too large for one request; absent = 1 of 1. */
+  seq?: number;
+  total?: number;
 }
 
 /** After the graph has a default-branch test report (or straight away, with no graph), Utopia gets its tests at the commit they ran at and loses its deleted test files (see {@link mirrorQuietly}). */
@@ -16,10 +19,11 @@ export async function mirrorReportDelta(
 ): Promise<void> {
   const { report, deleted } = delta;
   const commit = ranAt(report, delta.commit);
+  const part = partOf(delta);
 
-  if (report !== undefined) {
+  if (report !== undefined || part) {
     await mirrorQuietly(repo, `test report at ${commit}`, () =>
-      deps.mirrorReport(repo, { report, commit }),
+      deps.mirrorReport(repo, { report, commit, ...(part ? { part } : {}) }),
     );
   }
 
@@ -28,6 +32,13 @@ export async function mirrorReportDelta(
       deps.unmirrorTests(repo, deleted),
     );
   }
+}
+
+/** A part of a report sent in several, so the mirror publishes its coverage commit only after the last one; none for a report sent whole. */
+function partOf({ seq, total }: ReportDelta) {
+  return total !== undefined && total > 1
+    ? { seq: seq ?? 1, total }
+    : undefined;
 }
 
 const SHA = /^[0-9a-f]{7,40}$/;

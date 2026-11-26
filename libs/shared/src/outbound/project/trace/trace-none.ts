@@ -10,7 +10,9 @@ import type {
   CoveringTest,
   CodeCaller,
   GraphContextBlock,
+  CoverageBaseline,
 } from "./trace-port.js";
+import { NO_COVERAGE_BASELINE } from "./trace-port.js";
 
 export function noGraphMessage(service: string): string {
   return `${service} has no Dgraph client (LORE_DGRAPH_HTTP unset)`;
@@ -82,6 +84,10 @@ export class NoGraphTrace implements TracePort {
 
   async graphContext(): Promise<GraphContextBlock> {
     return { statements: [], adrRefs: [], testSelectors: [], truncated: false };
+  }
+
+  async coverageBaseline(): Promise<CoverageBaseline> {
+    return NO_COVERAGE_BASELINE;
   }
 
   private refusal(): Error {

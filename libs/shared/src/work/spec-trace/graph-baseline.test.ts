@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { findRepoRoot } from "../../lib/repo-root.js";
 import { randomUUID } from "node:crypto";
 import * as dgraph from "dgraph-js-http";
-import { readGraphBaseline, stampGraphBaseline } from "./graph-baseline.js";
+import {
+  readGraphBaseline,
+  stampGraphBaseline,
+} from "../../outbound/spec-trace/graph-baseline.js";
 import { ingestCoverageReport } from "./ingest-coverage.js";
 import { dgraphReachable } from "../../lib/dgraph-test-gate.js";
 import { mainScope } from "../../domain/spec-trace/trace-scope.js";

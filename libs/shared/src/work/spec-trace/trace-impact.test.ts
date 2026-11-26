@@ -1,32 +1,20 @@
-import { describe, it, expect, beforeAll, afterEach } from "vitest";
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
-import { findRepoRoot } from "../../lib/repo-root.js";
-import { stampGraphBaseline } from "./graph-baseline.js";
-import { randomUUID, createHash } from "node:crypto";
-import * as dgraph from "dgraph-js-http";
+import { describe, it, expect } from "vitest";
 import {
   parseRanges,
   computeImpact,
   buildImpactAnnotations,
   buildImpactComment,
   IMPACT_COMMENT_MARKER,
+  type ChangedDoc,
+  type ChangedRange,
   type ImpactReport,
   type ImpactStatement,
 } from "./trace-impact.js";
-import { makeDeleteRepoNodes } from "../../outbound/spec-trace/test-helpers/delete-repo-nodes.js";
-import { dgraphReachable } from "../../lib/dgraph-test-gate.js";
-
-const DGRAPH_HTTP = process.env.DGRAPH_HTTP ?? "http://localhost:8081";
-const APPLIER = join(
-  findRepoRoot(),
-  "scripts",
-  "infra",
-  "setup-spec-trace-schema.sh",
-);
-
-const BASELINE_AT = new Date("2026-01-01T00:00:00.000Z");
-const reachable = await dgraphReachable();
+import {
+  fakeTracePort,
+  type FakeTraceStore,
+} from "../../outbound/project/trace/test-helpers/fake-trace-port.js";
+import { statementProse } from "./impact-render.js";
 
 describe("parseRanges", () => {
   it("parses comma-separated start-end intervals into number pairs", () => {
@@ -45,8 +33,8 @@ describe("parseRanges", () => {
   });
 });
 
-describe("computeImpact (live Dgraph)", () => {
-  it("returns status unavailable when no dgraph client is given", async () => {
+describe("computeImpact", () => {
+  it("returns status unavailable when no trace port is given", async () => {
     expect(await computeImpact(null, "any/repo", [])).toMatchObject({
       status: "unavailable",
       statements: [],
@@ -270,453 +258,353 @@ describe("buildImpactComment", () => {
   });
 });
 
-describe.skipIf(!reachable)("computeImpact coupling (live Dgraph)", () => {
-  const dgraphClient = new dgraph.DgraphClient(
-    new dgraph.DgraphClientStub(DGRAPH_HTTP),
+const REPO = "acme/widget";
+const BASELINE = { commit: "base1", at: "2026-01-01T00:00:00.000Z" };
+const WIDGET_SPEC = "specs/widget/spec.md";
+const LOGIN_SPEC = "specs/login/spec.md";
+const RENDERS =
+  "The widget MUST render on mount. (implemented by [`widget.ts`](src/widget.ts#L1))";
+const RENDERS_UNANCHORED =
+  "The widget MUST render on mount. (implemented by [`widget.ts`](src/widget.ts))";
+const REAUTH =
+  "Users MUST re-auth after password change. ([validated by re-auth flow](test/login.test.ts#L42))";
+const FAST =
+  "The widget MUST render within 100ms. ([validated by renders fast](test/widget.test.ts#L12))";
+
+const STORE: FakeTraceStore = {
+  statements: [
+    { specPath: WIDGET_SPEC, specTitle: "Widget Spec", text: RENDERS },
+    {
+      specPath: LOGIN_SPEC,
+      specTitle: "Login Spec",
+      text: REAUTH,
+      testFiles: ["test/login.test.ts"],
+    },
+  ],
+  coverage: [
+    { file: "src/auth.ts", testFile: "test/login.test.ts", ranges: [[20, 40]] },
+  ],
+  sources: {
+    [WIDGET_SPEC]: `# Widget Spec\n\n## FR\n\n${FAST}\n`,
+  },
+};
+
+const EDITED_SPEC: ChangedDoc = {
+  path: WIDGET_SPEC,
+  content: "# Widget Spec\n\n## FR\n\nThe widget MUST render within 50ms.\n",
+};
+
+interface GraphWalkCase {
+  name: string;
+  store: FakeTraceStore;
+  files: ChangedRange[];
+  docs?: ChangedDoc[];
+  named: string[];
+}
+
+const GRAPH_WALK_CASES: GraphWalkCase[] = [
+  {
+    name: "a statement whose implementation link names the changed file",
+    store: STORE,
+    files: [{ path: "src/widget.ts", ranges: [[5, 8]], aligned: true }],
+    named: ["The widget MUST render on mount."],
+  },
+  {
+    name: "a statement whose implementation link names no line of the changed file",
+    store: {
+      statements: [
+        {
+          specPath: WIDGET_SPEC,
+          specTitle: "Widget Spec",
+          text: RENDERS_UNANCHORED,
+        },
+      ],
+    },
+    files: [{ path: "src/widget.ts", ranges: [[900, 910]], aligned: true }],
+    named: ["The widget MUST render on mount."],
+  },
+  {
+    name: "a statement validated by a test whose run covered a changed line",
+    store: STORE,
+    files: [{ path: "src/auth.ts", ranges: [[30, 35]], aligned: true }],
+    named: ["Users MUST re-auth after password change."],
+  },
+  {
+    name: "a statement validated by a changed test file",
+    store: STORE,
+    files: [{ path: "test/login.test.ts", ranges: [[42, 44]], aligned: true }],
+    named: ["Users MUST re-auth after password change."],
+  },
+  {
+    name: "a statement whose text the diff edited",
+    store: STORE,
+    files: [{ path: WIDGET_SPEC, ranges: [[5, 5]], aligned: true }],
+    docs: [EDITED_SPEC],
+    named: ["The widget MUST render within 100ms."],
+  },
+  {
+    name: "no statement for a file nothing links",
+    store: STORE,
+    files: [{ path: "src/other.ts", ranges: [[1, 5]], aligned: true }],
+    named: [],
+  },
+];
+
+const impactOf = (
+  store: FakeTraceStore,
+  files: ChangedRange[],
+  docs?: ChangedDoc[],
+): Promise<ImpactReport> =>
+  computeImpact(fakeTracePort(store), REPO, files, {
+    protocol: 2,
+    baseline: BASELINE,
+    docs,
+  });
+
+describe("computeImpact through the trace port names what the graph walk named", () => {
+  it.each(GRAPH_WALK_CASES)(
+    "names $name in its comment",
+    async ({ store, files, docs, named }) => {
+      const report = await impactOf(store, files, docs);
+      const comment = buildImpactComment(report);
+
+      expect(
+        report.statements.map((s) => statementProse(s.statementText)),
+      ).toEqual(named);
+      expect(named.filter((text) => !comment.includes(text))).toEqual([]);
+    },
   );
 
-  beforeAll(() => {
-    execFileSync("bash", [APPLIER], {
-      env: { ...process.env, DGRAPH_HTTP },
-      stdio: "pipe",
-    });
-  });
-
-  const deleteRepoNodes = makeDeleteRepoNodes(dgraphClient, [
-    { alias: "specs", type: "Spec" },
-    { alias: "stmts", type: "Statement" },
-    { alias: "codechunks", type: "CodeChunk" },
-  ]);
-
-  let createdRepo = "";
-
-  afterEach(async () => {
-    if (createdRepo) {
-      await deleteRepoNodes(createdRepo);
-    }
-  });
-
-  it("surfaces a statement whose implemented_by CodeChunk overlaps a changed range", async () => {
-    const repo = `test-impact/${randomUUID()}`;
-
-    createdRepo = repo;
-    await stampGraphBaseline(dgraphClient, repo, "base1", BASELINE_AT);
-    const specPath = "specs/widget/spec.md";
-
-    const txn = dgraphClient.newTxn();
-
-    try {
-      await txn.mutate({
-        setJson: {
-          uid: "_:spec",
-          "dgraph.type": "Spec",
-          "Spec.xid": `${repo}|${specPath}`,
-          "Spec.repo": repo,
-          "Spec.file_path": specPath,
-          "Spec.title": "Widget Spec",
-          "Spec.sections": [
-            {
-              uid: "_:stmt",
-              "dgraph.type": "Statement",
-              "Statement.xid": `${repo}|${specPath}|3`,
-              "Statement.repo": repo,
-              "Statement.text": "The widget MUST render on mount.",
-              "Statement.spec": { uid: "_:spec" },
-              "Statement.implemented_by": {
-                uid: "_:cc",
-                "dgraph.type": "CodeChunk",
-                "CodeChunk.xid": `${repo}|src/widget.ts|1`,
-                "CodeChunk.repo": repo,
-                "CodeChunk.file_path": "src/widget.ts",
-                "CodeChunk.start_line": 1,
-                "CodeChunk.end_line": 10,
-              },
-            },
-          ],
-        },
-        commitNow: true,
-      });
-    } finally {
-      await txn.discard().catch(() => {});
-    }
-
-    const report = await computeImpact(
-      dgraphClient,
-      repo,
-      [{ path: "src/widget.ts", ranges: [[5, 8]], aligned: true }],
-      { protocol: 2 },
-    );
-
-    expect(report.status).toBe("ok");
-    expect(report.statements).toMatchObject([
-      {
-        specPath,
-        specTitle: "Widget Spec",
-        statementText: "The widget MUST render on mount.",
-        changedFile: "src/widget.ts",
-      },
+  it("couples a statement through its implementation link at the weakest evidence tier", async () => {
+    const report = await impactOf(STORE, [
+      { path: "src/widget.ts", ranges: [[900, 910]], aligned: true },
     ]);
 
-    const noOverlap = await computeImpact(
-      dgraphClient,
-      repo,
-      [{ path: "src/widget.ts", ranges: [[50, 60]], aligned: true }],
-      { protocol: 2 },
-    );
-
-    expect(noOverlap.statements).toEqual([]);
+    expect(report.statements).toMatchObject([
+      {
+        specPath: WIDGET_SPEC,
+        specTitle: "Widget Spec",
+        changedFile: "src/widget.ts",
+        evidence: "file-link",
+      },
+    ]);
   });
 
-  it("surfaces a validated_by statement via a Coverage facet range overlapping the diff, with the test selector", async () => {
-    const repo = `test-impact/${randomUUID()}`;
-
-    createdRepo = repo;
-    await stampGraphBaseline(dgraphClient, repo, "base1", BASELINE_AT);
-    const specPath = "specs/login/spec.md";
-
-    const txn = dgraphClient.newTxn();
-
-    try {
-      await txn.mutate({
-        setJson: {
-          uid: "_:spec",
-          "dgraph.type": "Spec",
-          "Spec.xid": `${repo}|${specPath}`,
-          "Spec.repo": repo,
-          "Spec.file_path": specPath,
-          "Spec.title": "Login Spec",
-          "Spec.sections": [
-            {
-              uid: "_:stmt",
-              "dgraph.type": "Statement",
-              "Statement.xid": `${repo}|${specPath}|2`,
-              "Statement.repo": repo,
-              "Statement.text": "Users MUST re-auth after password change.",
-              "Statement.spec": { uid: "_:spec" },
-              "Statement.validated_by": {
-                uid: "_:tc",
-                "dgraph.type": "TestChunk",
-                "TestChunk.xid": `${repo}|test/login.test.ts`,
-                "TestChunk.repo": repo,
-                "TestChunk.file_path": "test/login.test.ts",
-                "TestChunk.test_name": "re-auth flow",
-                "TestChunk.start_line": 42,
-                "TestChunk.coverage": {
-                  uid: "_:cov",
-                  "dgraph.type": "Coverage",
-                  "Coverage.xid": `${repo}|test/login.test.ts|re-auth flow`,
-                  "Coverage.repo": repo,
-                  "Coverage.covers": [
-                    {
-                      uid: "_:file",
-                      "dgraph.type": "File",
-                      "File.xid": `${repo}|src/auth.ts`,
-                      "File.repo": repo,
-                      "File.path": "src/auth.ts",
-                      "Coverage.covers|ranges": "20-40",
-                    },
-                  ],
-                },
-              },
-            },
-          ],
-        },
-        commitNow: true,
-      });
-    } finally {
-      await txn.discard().catch(() => {});
-    }
-
-    const report = await computeImpact(
-      dgraphClient,
-      repo,
-      [{ path: "src/auth.ts", ranges: [[30, 35]], aligned: true }],
-      { protocol: 2 },
-    );
+  it("surfaces a statement whose covering test ran a changed line, with the test selector", async () => {
+    const report = await impactOf(STORE, [
+      { path: "src/auth.ts", ranges: [[30, 35]], aligned: true },
+    ]);
 
     expect(report.statements).toMatchObject([
       {
-        specPath,
-        specTitle: "Login Spec",
-        statementText: "Users MUST re-auth after password change.",
-        changedFile: "src/auth.ts",
-        tests: [{ file: "test/login.test.ts", name: "re-auth flow", line: 42 }],
+        specPath: LOGIN_SPEC,
+        evidence: "coverage",
+        tests: [{ file: "test/login.test.ts", line: 42 }],
       },
     ]);
     expect(report.testSelectors).toEqual(["test/login.test.ts"]);
   });
 
-  it("flags a statement as orphaned when the diff deletes its only covering range", async () => {
-    const repo = `test-impact/${randomUUID()}`;
-
-    createdRepo = repo;
-    await stampGraphBaseline(dgraphClient, repo, "base1", BASELINE_AT);
-    const specPath = "specs/legacy/spec.md";
-
-    const txn = dgraphClient.newTxn();
-
-    try {
-      await txn.mutate({
-        setJson: {
-          uid: "_:spec",
-          "dgraph.type": "Spec",
-          "Spec.xid": `${repo}|${specPath}`,
-          "Spec.repo": repo,
-          "Spec.file_path": specPath,
-          "Spec.title": "Legacy Spec",
-          "Spec.sections": [
-            {
-              uid: "_:stmt",
-              "dgraph.type": "Statement",
-              "Statement.xid": `${repo}|${specPath}|7`,
-              "Statement.repo": repo,
-              "Statement.text":
-                "Coverage reports MUST attribute ranges per test.",
-              "Statement.spec": { uid: "_:spec" },
-              "Statement.validated_by": {
-                uid: "_:tc",
-                "dgraph.type": "TestChunk",
-                "TestChunk.xid": `${repo}|test/legacy.test.ts`,
-                "TestChunk.repo": repo,
-                "TestChunk.file_path": "test/legacy.test.ts",
-                "TestChunk.test_name": "attributes ranges",
-                "TestChunk.coverage": {
-                  uid: "_:cov",
-                  "dgraph.type": "Coverage",
-                  "Coverage.xid": `${repo}|test/legacy.test.ts|attributes ranges`,
-                  "Coverage.repo": repo,
-                  "Coverage.covers": [
-                    {
-                      uid: "_:file",
-                      "dgraph.type": "File",
-                      "File.xid": `${repo}|src/legacy.ts`,
-                      "File.repo": repo,
-                      "File.path": "src/legacy.ts",
-                      "Coverage.covers|ranges": "10-20",
-                    },
-                  ],
-                },
-              },
-            },
-          ],
-        },
-        commitNow: true,
-      });
-    } finally {
-      await txn.discard().catch(() => {});
-    }
-
+  it("reads no coverage for a file whose lines do not line up with the baseline, and says it skipped it", async () => {
+    const port = fakeTracePort(STORE);
     const report = await computeImpact(
-      dgraphClient,
-      repo,
-      [
-        {
-          path: "src/legacy.ts",
-          ranges: [],
-          deleted: [[10, 20]],
-          aligned: true,
-        },
-      ],
-      { protocol: 2 },
+      port,
+      REPO,
+      [{ path: "src/auth.ts", ranges: [[30, 35]], aligned: false }],
+      { protocol: 2, baseline: BASELINE },
     );
 
     expect(report.statements).toEqual([]);
-    expect(report.orphaned).toMatchObject([
-      {
-        specPath,
-        specTitle: "Legacy Spec",
-        statementText: "Coverage reports MUST attribute ranges per test.",
-        wasCoveredBy: "src/legacy.ts:10-20",
-      },
+    expect(report.skipped).toEqual([
+      { path: "src/auth.ts", reason: "unaligned" },
     ]);
+    expect(port.asked).toEqual(["graphContext"]);
   });
 
-  it("surfaces a caller statement as indirect when only the callee chunk is changed (one-hop reference expansion)", async () => {
-    const repo = `test-impact/${randomUUID()}`;
-
-    createdRepo = repo;
-    await stampGraphBaseline(dgraphClient, repo, "base1", BASELINE_AT);
-    const specPath = "specs/caller/spec.md";
-    const txn = dgraphClient.newTxn();
-
-    try {
-      await txn.mutate({
-        setJson: {
-          uid: "_:spec",
-          "dgraph.type": "Spec",
-          "Spec.xid": `${repo}|${specPath}`,
-          "Spec.repo": repo,
-          "Spec.file_path": specPath,
-          "Spec.title": "Caller Spec",
-          "Spec.sections": [
-            {
-              uid: "_:stmt",
-              "dgraph.type": "Statement",
-              "Statement.xid": `${repo}|${specPath}|1`,
-              "Statement.repo": repo,
-              "Statement.text": "The caller MUST delegate to the callee.",
-              "Statement.spec": { uid: "_:spec" },
-              "Statement.implemented_by": {
-                uid: "_:caller",
-                "dgraph.type": "CodeChunk",
-                "CodeChunk.xid": `${repo}|src/caller.ts|1`,
-                "CodeChunk.repo": repo,
-                "CodeChunk.file_path": "src/caller.ts",
-                "CodeChunk.start_line": 1,
-                "CodeChunk.end_line": 10,
-                "CodeChunk.references": {
-                  uid: "_:callee",
-                  "dgraph.type": "CodeChunk",
-                  "CodeChunk.xid": `${repo}|src/callee.ts|1`,
-                  "CodeChunk.repo": repo,
-                  "CodeChunk.file_path": "src/callee.ts",
-                  "CodeChunk.start_line": 1,
-                  "CodeChunk.end_line": 5,
-                },
-              },
-            },
-          ],
-        },
-        commitNow: true,
-      });
-    } finally {
-      await txn.discard().catch(() => {});
-    }
-
+  it("skips the line-precise reads when no test report was ever ingested", async () => {
     const report = await computeImpact(
-      dgraphClient,
-      repo,
-      [{ path: "src/callee.ts", ranges: [[1, 5]], aligned: true }],
+      fakeTracePort(STORE),
+      REPO,
+      [{ path: "src/auth.ts", ranges: [[30, 35]], aligned: true }],
       { protocol: 2 },
     );
 
-    expect(report.status).toBe("ok");
-    expect(report.statements).toMatchObject([
-      {
-        statementText: "The caller MUST delegate to the callee.",
-        changedFile: "src/callee.ts",
-        indirect: true,
-      },
-    ]);
-  });
-});
-
-describe.skipIf(!reachable)("spec-only PR (live Dgraph)", () => {
-  const dgraphClient = new dgraph.DgraphClient(
-    new dgraph.DgraphClientStub(DGRAPH_HTTP),
-  );
-  let createdRepo = "";
-
-  beforeAll(() => {
-    execFileSync("bash", [APPLIER], {
-      env: { ...process.env, DGRAPH_HTTP },
-      stdio: "pipe",
+    expect(report).toMatchObject({
+      statements: [],
+      skipped: [{ path: "src/auth.ts", reason: "no-baseline" }],
     });
   });
 
-  afterEach(async () => {
-    const txn = dgraphClient.newTxn();
+  it("reads no coverage when the client aligned its files against another baseline, keeps the link findings and says the baseline moved", async () => {
+    const port = fakeTracePort(STORE);
+    const report = await computeImpact(
+      port,
+      REPO,
+      [
+        { path: "src/auth.ts", ranges: [[30, 35]], aligned: true },
+        { path: "src/widget.ts", ranges: [[1, 2]], aligned: true },
+      ],
+      { protocol: 2, baseline: BASELINE, clientBaseline: "base0" },
+    );
 
-    try {
-      const res = await txn.queryWithVars(
-        `query nodes($repo: string) {
-          specs(func: eq(Spec.repo, $repo)) { uid }
-          stmts(func: eq(Statement.repo, $repo)) { uid }
-          chunks(func: eq(TestChunk.repo, $repo)) { uid }
-        }`,
-        { $repo: createdRepo },
-      );
-      const written = res.data as Record<string, { uid: string }[]>;
-      const uids = Object.values(written)
-        .flat()
-        .map((n) => n.uid);
+    expect({
+      evidence: report.statements.map((s) => s.evidence),
+      skipped: report.skipped?.map((s) => s.reason),
+      asked: port.asked,
+    }).toEqual({
+      evidence: ["file-link"],
+      skipped: ["baseline-moved", "baseline-moved"],
+      asked: ["graphContext"],
+    });
+  });
 
-      if (uids.length) {
-        await txn.mutate({
-          deleteNquads: uids.map((uid) => `<${uid}> * * .`).join("\n"),
-          commitNow: true,
-        });
-      }
-    } catch {
-      return;
-    } finally {
-      await txn.discard().catch(() => {});
-    }
+  it("reads coverage when the client aligned its files against the store's baseline", async () => {
+    const report = await computeImpact(
+      fakeTracePort(STORE),
+      REPO,
+      [{ path: "src/auth.ts", ranges: [[30, 35]], aligned: true }],
+      { protocol: 2, baseline: BASELINE, clientBaseline: "base1" },
+    );
+
+    expect(report.statements.map((s) => s.evidence)).toEqual(["coverage"]);
+  });
+
+  it("tells the reader the line-precise coupling was skipped because the graph moved past the run's baseline", () => {
+    const comment = buildImpactComment({
+      status: "ok",
+      protocol: 2,
+      statements: [],
+      orphaned: [],
+      testSelectors: [],
+      graphCommit: "b".repeat(40),
+      coordinates: "unverified",
+      skipped: [{ path: "src/a.ts", reason: "baseline-moved" }],
+    });
+
+    expect(comment).toContain(
+      "aligned its files against another baseline than the graph now holds",
+    );
   });
 
   it("couples a spec-only diff with no changed code to the statement whose text it edited, per #1076", async () => {
-    const repo = `spec-only/${randomUUID()}`;
-
-    createdRepo = repo;
-    await stampGraphBaseline(dgraphClient, repo, "base1", BASELINE_AT);
-    const specPath = "specs/widget/spec.md";
-    const oldText = "The widget MUST render within 100ms.";
-    const txn = dgraphClient.newTxn();
-
-    try {
-      await txn.mutate({
-        setJson: {
-          uid: "_:spec",
-          "dgraph.type": "Spec",
-          "Spec.xid": `${repo}|${specPath}`,
-          "Spec.repo": repo,
-          "Spec.file_path": specPath,
-          "Spec.title": "Widget Spec",
-          "Spec.sections": [
-            {
-              uid: "_:stmt",
-              "dgraph.type": "Statement",
-              "Statement.xid": `${repo}|${specPath}|1`,
-              "Statement.repo": repo,
-              "Statement.text": oldText,
-              "Statement.text_hash": createHash("sha256")
-                .update(oldText)
-                .digest("hex"),
-              "Statement.spec": { uid: "_:spec" },
-              "Statement.validated_by": {
-                uid: "_:tc",
-                "dgraph.type": "TestChunk",
-                "TestChunk.xid": `${repo}|test/widget.test.ts`,
-                "TestChunk.repo": repo,
-                "TestChunk.file_path": "test/widget.test.ts",
-                "TestChunk.test_name": "renders fast",
-                "TestChunk.start_line": 12,
-              },
-            },
-          ],
-        },
-        commitNow: true,
-      });
-    } finally {
-      await txn.discard().catch(() => {});
-    }
-
-    const report = await computeImpact(
-      dgraphClient,
-      repo,
-      [{ path: specPath, ranges: [[5, 5]], aligned: true }],
-      {
-        protocol: 2,
-        docs: [
-          {
-            path: specPath,
-            content:
-              "# Widget Spec\n\n## FR\n\nThe widget MUST render within 50ms.\n",
-          },
-        ],
-      },
+    const report = await impactOf(
+      STORE,
+      [{ path: WIDGET_SPEC, ranges: [[5, 5]], aligned: true }],
+      [EDITED_SPEC],
     );
 
     expect(report.statements).toMatchObject([
       {
-        specPath,
-        statementText: oldText,
+        specPath: WIDGET_SPEC,
+        statementText: FAST,
         evidence: "statement-edit",
         changeKind: "changed",
-        tests: [{ file: "test/widget.test.ts", name: "renders fast" }],
+        tests: [{ file: "test/widget.test.ts", line: 12 }],
       },
     ]);
     expect(report.examined).toMatchObject({ docs: 1, newStatements: 1 });
+  });
+
+  it("couples all 13 statements that link a changed file, past the 12 the coupling read answers by default", async () => {
+    const many = Array.from({ length: 13 }, (_, n) => ({
+      specPath: WIDGET_SPEC,
+      specTitle: "Widget Spec",
+      text: `The widget MUST do step ${n}. (implemented by [\`many.ts\`](src/many.ts))`,
+    }));
+
+    const report = await impactOf({ statements: many }, [
+      { path: "src/many.ts", ranges: [[1, 2]], aligned: false },
+    ]);
+
+    expect(report.statements.map((s) => s.statementText)).toEqual(
+      many.map((stmt) => stmt.text),
+    );
+  });
+
+  it("names two identical statements under different headings as two findings", async () => {
+    const twice = [
+      "o/r|specs/widget/spec.md|1",
+      "o/r|specs/widget/spec.md|4",
+    ].map((xid, n) => ({
+      xid,
+      specPath: WIDGET_SPEC,
+      specTitle: "Widget Spec",
+      section: n === 0 ? "Mount" : "Unmount",
+      text: RENDERS,
+    }));
+
+    const report = await impactOf({ statements: twice }, [
+      { path: "src/widget.ts", ranges: [[1, 2]], aligned: false },
+    ]);
+
+    expect(report.statements.map((s) => s.section)).toEqual([
+      "Mount",
+      "Unmount",
+    ]);
+  });
+
+  it("counts a test the store links from the test side among the validating tests this PR changes", async () => {
+    const report = await impactOf(
+      {
+        statements: [
+          {
+            specPath: WIDGET_SPEC,
+            specTitle: "Widget Spec",
+            text: RENDERS,
+            testFiles: ["test/widget.test.ts"],
+          },
+        ],
+      },
+      [
+        { path: "src/widget.ts", ranges: [[1, 2]], aligned: false },
+        { path: "test/widget.test.ts", ranges: [[3, 4]], aligned: false },
+      ],
+    );
+
+    expect(report.statements).toMatchObject([
+      {
+        tests: [{ file: "test/widget.test.ts", name: "", line: 0 }],
+        testsTouched: true,
+      },
+    ]);
+  });
+
+  it("shows a test the store links with no line by its file alone", async () => {
+    const report = await impactOf(
+      {
+        statements: [
+          {
+            specPath: WIDGET_SPEC,
+            specTitle: "Widget Spec",
+            text: RENDERS,
+            testFiles: ["test/widget.test.ts"],
+          },
+        ],
+      },
+      [{ path: "src/widget.ts", ranges: [[1, 2]], aligned: false }],
+    );
+    const comment = buildImpactComment(report);
+
+    expect({
+      file: comment.includes("`test/widget.test.ts`"),
+      line: comment.includes("test/widget.test.ts:0"),
+    }).toEqual({ file: true, line: false });
+  });
+
+  it("reports no removed coverage and says in its comment that it does not check for it", async () => {
+    const report = await impactOf(STORE, [
+      {
+        path: "src/auth.ts",
+        ranges: [[30, 35]],
+        deleted: [[20, 40]],
+        aligned: true,
+      },
+    ]);
+
+    expect(report.orphaned).toEqual([]);
+    expect(buildImpactComment(report)).toContain(
+      "removed coverage is not checked",
+    );
   });
 });
 
@@ -900,124 +788,3 @@ describe("protocol gating", () => {
     expect(comment).toContain("line-precise coupling skipped");
   });
 });
-
-describe.skipIf(!reachable)(
-  "implemented_by without end_line couples file-wide, since CodeChunk.end_line has no producer (live Dgraph)",
-  () => {
-    const dgraphClient = new dgraph.DgraphClient(
-      new dgraph.DgraphClientStub(DGRAPH_HTTP),
-    );
-    let repo = "";
-
-    beforeAll(() => {
-      execFileSync("bash", [APPLIER], {
-        env: { ...process.env, DGRAPH_HTTP },
-        stdio: "pipe",
-      });
-    });
-
-    afterEach(async () => {
-      const txn = dgraphClient.newTxn();
-
-      try {
-        const res = await txn.queryWithVars(
-          `query nodes($repo: string) {
-          specs(func: eq(Spec.repo, $repo)) { uid }
-          stmts(func: eq(Statement.repo, $repo)) { uid }
-          chunks(func: eq(CodeChunk.repo, $repo)) { uid }
-        }`,
-          { $repo: repo },
-        );
-        const written = res.data as Record<string, { uid: string }[]>;
-        const uids = Object.values(written)
-          .flat()
-          .map((n) => n.uid);
-
-        if (uids.length) {
-          await txn.mutate({
-            deleteNquads: uids.map((uid) => `<${uid}> * * .`).join("\n"),
-            commitNow: true,
-          });
-        }
-      } catch {
-        return;
-      } finally {
-        await txn.discard().catch(() => {});
-      }
-    });
-
-    async function seedAnchorOnlyChunk(): Promise<void> {
-      const txn = dgraphClient.newTxn();
-
-      try {
-        await txn.mutate({
-          setJson: {
-            uid: "_:spec",
-            "dgraph.type": "Spec",
-            "Spec.xid": `${repo}|specs/widget/spec.md`,
-            "Spec.repo": repo,
-            "Spec.file_path": "specs/widget/spec.md",
-            "Spec.title": "Widget Spec",
-            "Spec.sections": [
-              {
-                uid: "_:stmt",
-                "dgraph.type": "Statement",
-                "Statement.xid": `${repo}|specs/widget/spec.md|3`,
-                "Statement.repo": repo,
-                "Statement.text": "The widget MUST render on mount.",
-                "Statement.spec": { uid: "_:spec" },
-                "Statement.implemented_by": {
-                  uid: "_:cc",
-                  "dgraph.type": "CodeChunk",
-                  "CodeChunk.xid": `${repo}|src/widget.ts|1`,
-                  "CodeChunk.repo": repo,
-                  "CodeChunk.file_path": "src/widget.ts",
-                  "CodeChunk.start_line": 1,
-                },
-              },
-            ],
-          },
-          commitNow: true,
-        });
-      } finally {
-        await txn.discard().catch(() => {});
-      }
-    }
-
-    it("couples file-wide when the chunk carries no end_line to bound it", async () => {
-      repo = `impl-anchor/${randomUUID()}`;
-      await stampGraphBaseline(dgraphClient, repo, "base1", BASELINE_AT);
-      await seedAnchorOnlyChunk();
-
-      const report = await computeImpact(
-        dgraphClient,
-        repo,
-        [{ path: "src/widget.ts", ranges: [[900, 910]], aligned: true }],
-        { protocol: 2 },
-      );
-
-      expect(report.statements).toMatchObject([
-        {
-          specPath: "specs/widget/spec.md",
-          statementText: "The widget MUST render on mount.",
-          evidence: "file-link",
-        },
-      ]);
-    });
-
-    it("returns nothing for a file the graph holds no chunk for", async () => {
-      repo = `impl-anchor/${randomUUID()}`;
-      await stampGraphBaseline(dgraphClient, repo, "base1", BASELINE_AT);
-      await seedAnchorOnlyChunk();
-
-      const report = await computeImpact(
-        dgraphClient,
-        repo,
-        [{ path: "src/other.ts", ranges: [[1, 5]], aligned: true }],
-        { protocol: 2 },
-      );
-
-      expect(report.statements).toEqual([]);
-    });
-  },
-);

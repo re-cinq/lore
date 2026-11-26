@@ -38,7 +38,8 @@ import {
   fetchGraphContext,
   type GraphContextBlock,
 } from "../../spec-trace/graph-context.js";
-import type { TracePort } from "./trace-port.js";
+import { readGraphBaseline } from "../../spec-trace/graph-baseline.js";
+import type { CoverageBaseline, TracePort } from "./trace-port.js";
 
 /** TracePort over the live spec-trace Dgraph — the same client the ingest path projects into. */
 export class DgraphTrace implements TracePort {
@@ -105,5 +106,10 @@ export class DgraphTrace implements TracePort {
     opts?: { limit?: number },
   ): Promise<GraphContextBlock> {
     return fetchGraphContext(this.dgraph, repo, opts);
+  }
+
+  /** `Repo.trace_commit`, stamped by the coverage ingest that wrote the ranges. */
+  coverageBaseline(repo: string): Promise<CoverageBaseline> {
+    return readGraphBaseline(this.dgraph, repo);
   }
 }

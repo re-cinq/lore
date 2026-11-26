@@ -1,5 +1,12 @@
 /** The shape every impact lookup returns, plus rules for merging the same statement reached by more than one route; `evidence` records which route found it. */
 
+import {
+  parseCodeLinksInStatement,
+  parseTestLinksInStatement,
+  type SpecLinkRef,
+} from "../../domain/spec-link-parser.js";
+import { repoRelativeLinkTarget } from "../../domain/spec-trace/link-target-path.js";
+
 /** How a statement was reached, strongest first — see {@link EVIDENCE_RANK}. */
 export type Evidence =
   "statement-edit" | "coverage" | "test-link" | "file-link";
@@ -46,66 +53,42 @@ export interface ImpactStatement {
   indirect?: boolean;
 }
 
-interface GraphSpecRef {
-  "Spec.file_path"?: string;
-  "Spec.title"?: string;
+/** A statement's identity across the code and spec sides of the check: its spec and its text, which is what the spec itself says, whichever store answered. */
+export function statementKey(specPath: string, text: string): string {
+  return `${specPath}::${text.trim()}`;
 }
 
-export interface GraphStatement {
-  "Statement.xid"?: string;
-  "Statement.text"?: string;
-  // Statement.spec / Statement.section are single-cardinality `uid` edges, so Dgraph returns objects, not arrays.
-  spec?: GraphSpecRef;
-  section?: { "Section.heading"?: string };
-}
-
-/** The statement projection every impact query shares, so the shapes cannot drift apart. */
-export const STATEMENT_PROJECTION = `Statement.xid
-      Statement.text
-      spec: Statement.spec { Spec.file_path Spec.title }
-      section: Statement.section { Section.heading }`;
-
-/** Builds an ImpactStatement from a graph Statement, carrying its xid for dedup. */
-export function toImpactStatement(
-  stmt: GraphStatement,
-  changedFile: string,
-  tests: ImpactStatement["tests"],
-  evidence: Evidence,
-): ImpactStatement & { xid: string } {
-  const { specPath, specTitle } = specFieldsOf(stmt);
-  const statementText = statementTextOf(stmt);
-
-  return {
-    xid: statementXidOf(stmt, specPath, statementText),
-    specPath,
-    specTitle,
-    section: stmt.section?.["Section.heading"],
-    statementText,
-    statementAnchor: specPath,
-    tests,
-    changedFile,
-    evidence,
-  };
-}
-
-function specFieldsOf(stmt: GraphStatement): {
-  specPath: string;
-  specTitle: string;
-} {
-  return {
-    specPath: stmt.spec?.["Spec.file_path"] ?? "",
-    specTitle: stmt.spec?.["Spec.title"] ?? "",
-  };
-}
-
-const statementTextOf = (stmt: GraphStatement): string =>
-  stmt["Statement.text"] ?? "";
-
-const statementXidOf = (
-  stmt: GraphStatement,
+/** The tests a statement's own `([validated by …])` links name, resolved against its spec as the projector resolves them, so a store that answers statements but no test lines still shows where each test is. */
+export function linkedTests(
   specPath: string,
-  statementText: string,
-): string => stmt["Statement.xid"] ?? `${specPath}::${statementText}`;
+  text: string,
+): ImpactStatement["tests"] {
+  return linkedPaths(specPath, parseTestLinksInStatement(text)).map(
+    ({ link, path }) => ({
+      file: path,
+      name: link.label,
+      line: link.line ?? 0,
+    }),
+  );
+}
+
+/** The source files a statement's implementation links name, resolved as {@link linkedTests} resolves its tests. */
+export function linkedCodeFiles(specPath: string, text: string): string[] {
+  return linkedPaths(specPath, parseCodeLinksInStatement(text)).map(
+    ({ path }) => path,
+  );
+}
+
+function linkedPaths(
+  specPath: string,
+  links: SpecLinkRef[],
+): Array<{ link: SpecLinkRef; path: string }> {
+  return links.flatMap((link) => {
+    const path = repoRelativeLinkTarget(specPath, link.path);
+
+    return path === null ? [] : [{ link, path }];
+  });
+}
 
 /** Unions statements from every coupling path by xid, merging test selectors and keeping the strongest evidence — one finding per statement. */
 export function mergeStatements(

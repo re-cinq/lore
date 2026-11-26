@@ -4,7 +4,11 @@ import { createDgraphClient } from "../dgraph-client.js";
 import { createProject } from "./lib/project-factory.js";
 import { NoGraphTrace, noGraphMessage } from "./trace/trace-none.js";
 import { DgraphTrace } from "./trace/trace-dgraph.js";
-import { selectedTrace, traceBackendOf } from "./trace/trace-select.js";
+import {
+  selectedTrace,
+  traceBackendOf,
+  utopiaReadable,
+} from "./trace/trace-select.js";
 import type { TracePort } from "./trace/trace-port.js";
 import type { ProjectProviders } from "./lib/providers.js";
 import type { Project } from "./lib/project.js";
@@ -50,6 +54,19 @@ export function contextTrace(
   const lore = traceBackendOf(process.env) === "lore";
 
   return !dgraph && lore ? null : graphlessTrace(service, pool, dgraph);
+}
+
+/** The trace port a check that must not answer from an empty store reads, or none when the store whose answers it returns cannot be read: Dgraph under `lore` and under `both`, where Dgraph answers, and Utopia under `utopia`. */
+export function answeringTrace(
+  service: string,
+  pool: () => PgPool,
+): TracePort | null {
+  const dgraph = createDgraphClient(process.env);
+  const backend = traceBackendOf(process.env);
+  const readable =
+    backend === "utopia" ? utopiaReadable(process.env) : Boolean(dgraph);
+
+  return readable ? graphlessTrace(service, pool, dgraph) : null;
 }
 
 /** Dgraph's trace port, or the null one naming the service, under the backend the process environment selects; the pool is read only when that backend is Utopia's. */

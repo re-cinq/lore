@@ -9,6 +9,7 @@ import { testReportItems } from "../../../domain/utopia/test-coverage/test-repor
 import { utopiaReadsFrom } from "../../utopia/utopia-reads.js";
 import { utopiaGraphReadsFrom } from "../../utopia/utopia-graph-reads.js";
 import type { DgraphClientPort } from "../../memory-store.js";
+import { NO_COVERAGE_BASELINE } from "./trace-port.js";
 import type { MirroredDocRecords } from "./mirrored-docs-pg.js";
 import { DgraphTrace } from "./trace-dgraph.js";
 import { UtopiaTrace } from "./trace-utopia.js";
@@ -357,6 +358,7 @@ const records: MirroredDocRecords = {
   coverageSource: async (repo) =>
     repo === REPO ? { kbId: "kb-1", sourceId: "src-cov" } : null,
   itemIds: async (_repo, key) => COVERAGE_IDS[key] ?? [],
+  coverageBaseline: async () => NO_COVERAGE_BASELINE,
 };
 
 const BY_EXTERNAL_ID =

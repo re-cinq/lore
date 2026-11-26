@@ -1,5 +1,5 @@
 import { zodResponse } from "../../http/zod-response.js";
-/** POST /api/repos/:o/:r/impact — pre-merge spec-breakage query; fail-soft (no Dgraph). */
+/** POST /api/repos/:o/:r/impact — pre-merge spec-breakage query through the trace port `LORE_TRACE_BACKEND` selects; fail-soft when no store can be read. */
 
 import type {
   Request,
@@ -8,19 +8,21 @@ import type {
   ServerRoute,
 } from "@hapi/hapi";
 import {
-  createDgraphClient,
   computeImpact,
   buildImpactAnnotations,
   buildImpactComment,
   type ChangedRange,
   type ChangedDoc,
+  type ImpactBaseline,
   type ImpactReport,
 } from "@re-cinq/lore-shared";
+import type { TracePort } from "@re-cinq/lore-shared/project/trace/trace-port.js";
 import { z } from "zod";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { failureReason } from "./impact-failure.js";
+import { impactTrace, type PoolGetter } from "./impact-trace.js";
 import { MAX_DOCUMENT_BODY_BYTES } from "@re-cinq/lore-shared/http/body-limits.js";
 
 // Fail-soft: unknown files degrade to []; missing body coerces to {}.
@@ -65,26 +67,24 @@ const IMPACT_OPTIONS = zodResponse(
   },
 );
 
-export function impactRoute(): ServerRoute {
+export function impactRoute(getPool: PoolGetter): ServerRoute {
   return {
     method: "POST",
     path: "/api/repos/{owner}/{repo}/impact",
     options: IMPACT_OPTIONS,
-    handler: (request, h) => serveImpact(request, h),
+    handler: (request, h) => serveImpact(getPool, request, h),
   };
 }
 
 /** A diff's coupled spec statements, plus the PR annotations and comment they render as. Annotations are produced only for an `ok` report: an unavailable graph must not annotate a PR with an empty finding set. */
 async function serveImpact(
+  getPool: PoolGetter,
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
-  const repo = `${request.params.owner}/${request.params.repo}`;
-  const body = request.payload as ImpactBody;
-  const files = Array.isArray(body.files) ? body.files : [];
-  const docs = Array.isArray(body.docs) ? body.docs : [];
-
-  const report = await safeComputeImpact(repo, files, docs, body.protocol);
+  const query = impactQueryOf(request);
+  const { files } = query;
+  const report = await safeComputeImpact(getPool, query);
   const annotations =
     report.status === "ok" ? buildImpactAnnotations(report, files) : [];
   const comment = buildImpactComment(report);
@@ -92,26 +92,72 @@ async function serveImpact(
   return h.response({ ...report, annotations, comment });
 }
 
-/** Never throws; Dgraph errors are logged (null-client is expected fail-soft). */
+/** The request as the check reads it: unknown files and docs degrade to none. */
+function impactQueryOf(request: Request): ImpactQuery {
+  const body = request.payload as ImpactBody;
+
+  return {
+    repo: `${request.params.owner}/${request.params.repo}`,
+    files: Array.isArray(body.files) ? body.files : [],
+    docs: Array.isArray(body.docs) ? body.docs : [],
+    protocol: body.protocol,
+    clientBaseline: body.graphCommit,
+  };
+}
+
+interface ImpactQuery {
+  repo: string;
+  files: ChangedRange[];
+  docs: ChangedDoc[];
+  protocol: number | undefined;
+  /** The `graphCommit` the client aligned its files against; absent when it sent none. */
+  clientBaseline: string | null | undefined;
+}
+
+/** Never throws: no store to read is the expected fail-soft and logs nothing, a store that errors is logged. */
 async function safeComputeImpact(
-  repo: string,
-  files: ChangedRange[],
-  docs: ChangedDoc[],
-  protocol: number | undefined,
+  getPool: PoolGetter,
+  query: ImpactQuery,
 ): Promise<ImpactReport> {
-  const dgraph = createDgraphClient(process.env);
-
-  if (!dgraph) {
-    return UNAVAILABLE;
-  }
-
   try {
-    return await computeImpact(dgraph, repo, files, { docs, protocol });
+    const trace = impactTrace(getPool);
+
+    return trace ? await impactFrom(trace, query) : UNAVAILABLE;
   } catch (err) {
     console.error(
-      `[impact] query failed for ${repo} (Dgraph reachable but errored): ${failureReason(err)}`,
+      `[impact] query failed for ${query.repo} (trace store reachable but errored): ${failureReason(err)}`,
     );
 
     return UNAVAILABLE;
+  }
+}
+
+async function impactFrom(
+  trace: TracePort,
+  { repo, files, docs, protocol, clientBaseline }: ImpactQuery,
+): Promise<ImpactReport> {
+  return computeImpact(trace, repo, files, {
+    docs,
+    protocol,
+    baseline: await baselineOf(trace, repo),
+    clientBaseline,
+  });
+}
+
+/** A baseline that cannot be read reads as none, as `GET …/impact/base` answers it: the line-precise lookups are skipped and the report says why. */
+async function baselineOf(
+  trace: TracePort,
+  repo: string,
+): Promise<ImpactBaseline> {
+  try {
+    const { commit, at } = await trace.coverageBaseline(repo);
+
+    return { commit, at };
+  } catch (err) {
+    console.error(
+      `[impact] baseline read failed for ${repo}: ${failureReason(err)}`,
+    );
+
+    return { commit: null, at: null };
   }
 }

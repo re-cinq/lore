@@ -99,6 +99,7 @@ export {
   type ChangedRange,
   type ChangedDoc,
   type ImpactOptions,
+  type ImpactBaseline,
   type ImpactReport,
   type ImpactStatement,
   type OrphanStatement,
@@ -108,7 +109,7 @@ export {
   readGraphBaseline,
   stampGraphBaseline,
   type GraphBaseline,
-} from "./spec-trace/graph-baseline.js";
+} from "../outbound/spec-trace/graph-baseline.js";
 export {
   assembleGraphContext,
   fetchGraphContext,

@@ -48,6 +48,11 @@ export function selectTrace(
     : new ComparedTrace(lore, utopia(), { report });
 }
 
+/** Whether this deployment can read Utopia at all: a reader and a graph reader need its URL and token. */
+export function utopiaReadable(env: UtopiaEnv): boolean {
+  return Boolean(utopiaReadsFrom(env) && utopiaGraphReadsFrom(env));
+}
+
 /** The Utopia port of this deployment, or a port refusing its reads naming the service when it sets no Utopia URL or token. */
 export function utopiaTraceFrom(
   env: UtopiaEnv,

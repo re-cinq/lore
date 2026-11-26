@@ -46,6 +46,7 @@ import type {
   AdrSummary,
   CallDirection,
   CodeCaller,
+  CoverageBaseline,
   CoverageTarget,
   CoveringTest,
   GlobalDocEntry,
@@ -198,6 +199,10 @@ export class UtopiaTrace implements TracePort {
       files.map((file) => file.document),
       opts,
     );
+  }
+
+  coverageBaseline(repo: string): Promise<CoverageBaseline> {
+    return this.records.coverageBaseline(repo);
   }
 
   /** A fresh gate for one call of the port. */

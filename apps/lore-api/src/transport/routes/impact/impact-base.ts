@@ -8,11 +8,11 @@ import type {
   ResponseToolkit,
   ServerRoute,
 } from "@hapi/hapi";
-import { createDgraphClient, readGraphBaseline } from "@re-cinq/lore-shared";
-import type { Pool } from "pg";
+import type { TracePort } from "@re-cinq/lore-shared/project/trace/trace-port.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { failureReason } from "./impact-failure.js";
+import { impactTrace, type PoolGetter } from "./impact-trace.js";
 
 // Shared object (hapi serializes to JSON, never hands to caller).
 const UNSTAMPED = { graphCommit: null, graphCommitAt: null, source: "none" };
@@ -20,9 +20,7 @@ const UNSTAMPED = { graphCommit: null, graphCommitAt: null, source: "none" };
 /** The commit a repo's impact reports are measured against. */
 const ImpactBaseSchema = z.record(z.string(), z.unknown());
 
-type Dgraph = NonNullable<ReturnType<typeof createDgraphClient>>;
-
-export function impactBaseRoute(getPool: () => Pool | null): ServerRoute {
+export function impactBaseRoute(getPool: PoolGetter): ServerRoute {
   return {
     method: "GET",
     path: "/api/repos/{owner}/{repo}/impact/base",
@@ -38,21 +36,18 @@ export function impactBaseRoute(getPool: () => Pool | null): ServerRoute {
   };
 }
 
-/** A repo never stamped, or a store that will not answer, reads as unstamped rather than as an error — impact is advisory, and a failing baseline must not red-light a PR. With no graph the baseline is the commit the last default-branch test report was ingested at. */
+/** A repo whose store holds no coverage it can vouch for, a backend with no readable store, or a store that will not answer, reads as unstamped rather than as an error — impact is advisory, and a failing baseline must not red-light a PR. The baseline is the commit the store answering the coverage reads recorded once the coverage was written: Dgraph's `Repo.trace_commit`, or the commit the Utopia coverage mirror recorded after a push that held. */
 async function serveImpactBase(
-  getPool: () => Pool | null,
+  getPool: PoolGetter,
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
   const repo = `${request.params.owner}/${request.params.repo}`;
-  const dgraph = createDgraphClient(process.env);
 
   try {
-    return h.response(
-      dgraph
-        ? await stampedBase(dgraph, repo)
-        : await ingestedBase(getPool(), repo),
-    );
+    const trace = impactTrace(getPool);
+
+    return h.response(trace ? await stampedBase(trace, repo) : UNSTAMPED);
   } catch (err) {
     console.error(
       `[impact] baseline read failed for ${repo}: ${failureReason(err)}`,
@@ -62,35 +57,15 @@ async function serveImpactBase(
   }
 }
 
-/** The test-report pointer of `pipeline.ingest_state`: the same commit a graph stamps when it projects that report. */
-async function ingestedBase(pool: Pool | null, repo: string) {
-  const rows = pool
-    ? (
-        await pool.query<{ commit_sha: string; updated_at: Date }>(
-          `SELECT commit_sha, updated_at FROM pipeline.ingest_state
-            WHERE repo = $1 AND kind = 'test-report'`,
-          [repo],
-        )
-      ).rows
-    : [];
-  const row = rows.at(0);
+/** The store's baseline in wire shape. */
+async function stampedBase(trace: TracePort, repo: string) {
+  const baseline = await trace.coverageBaseline(repo);
 
-  return row
+  return baseline.commit
     ? {
-        graphCommit: row.commit_sha,
-        graphCommitAt: new Date(row.updated_at).toISOString(),
-        source: "ingest-state",
+        graphCommit: baseline.commit,
+        graphCommitAt: baseline.at,
+        source: baseline.source,
       }
     : UNSTAMPED;
-}
-
-/** The stamped baseline in wire shape. */
-async function stampedBase(dgraph: Dgraph, repo: string) {
-  const baseline = await readGraphBaseline(dgraph, repo);
-
-  return {
-    graphCommit: baseline.commit,
-    graphCommitAt: baseline.at,
-    source: baseline.source,
-  };
 }

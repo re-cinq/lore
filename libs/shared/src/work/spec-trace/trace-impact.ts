@@ -1,21 +1,19 @@
-/** trace-impact — deterministic, zero-LLM PR-diff impact: walks the spec-traceability graph (CodeChunk/Coverage overlap → Statement) and flags orphaned-coverage statements. */
+/** trace-impact — deterministic, zero-LLM PR-diff impact, read through the trace port so it answers under every `LORE_TRACE_BACKEND`: a changed file couples to the statements linked to it or covered through it, a changed spec to the statements whose text it edited. Whether a diff removes a statement's only coverage is not read: that needs every statement's whole coverage footprint, which the port does not serve. */
 
-import type { DgraphClientPort } from "../../outbound/spec-trace/deps.js";
+import type { TracePort } from "../../outbound/project/trace/trace-port.js";
 import { mergeStatements, type ImpactStatement } from "./impact-statement.js";
-import { testFileImpact } from "./impact-test-link.js";
-import { readGraphBaseline } from "./graph-baseline.js";
 import { specFileImpact } from "./impact-statement-delta.js";
 import {
-  implementedByImpactAndXids,
-  validatedByImpact,
-  orphanImpact,
-} from "./impact-code-graph.js";
-import { callerHopImpact } from "./impact-caller-hop.js";
+  coupledStatements,
+  fileCoupling,
+  type CouplingContext,
+  type KeyedStatement,
+} from "./impact-coupled.js";
 import type {
   ChangedRange,
+  ImpactBaseline,
   ImpactOptions,
   ImpactReport,
-  OrphanStatement,
   SkipReason,
 } from "./impact-types.js";
 
@@ -31,6 +29,7 @@ export type {
   OrphanStatement,
   ChangedDoc,
   ImpactOptions,
+  ImpactBaseline,
   ImpactReport,
   ImpactAnnotation,
 } from "./impact-types.js";
@@ -45,13 +44,16 @@ const EMPTY_IMPACT = {
   testSelectors: [],
 } satisfies Partial<ImpactReport>;
 
+const NO_BASELINE: ImpactBaseline = { commit: null, at: null };
+
+/** The impact of a diff, or `unavailable` when no store can be read. */
 export async function computeImpact(
-  dgraph: DgraphClientPort | null,
+  trace: TracePort | null,
   repo: string,
   changed: ChangedRange[],
   options: ImpactOptions = {},
 ): Promise<ImpactReport> {
-  if (!dgraph) {
+  if (!trace) {
     return { ...EMPTY_IMPACT, status: "unavailable" };
   }
 
@@ -60,7 +62,7 @@ export async function computeImpact(
   }
 
   return assembleImpactReport(
-    await gatherImpact(dgraph, repo, changed, options),
+    await gatherImpact(trace, repo, changed, options),
   );
 }
 
@@ -76,156 +78,126 @@ function legacyClientImpact(): ImpactReport {
 interface ImpactAssembly {
   options: ImpactOptions;
   changed: ChangedRange[];
-  baseline: { commit: string | null; at: string | null };
+  baseline: ImpactBaseline;
   code: CodeImpact;
   doc: {
-    raw: Array<ImpactStatement & { xid: string }>;
+    raw: KeyedStatement[];
     newStatements: number;
     changedWithoutTests: number;
   };
   docsCount: number;
 }
 
-/** Everything the report is assembled from, read code-side first and then doc-side. */
+/** Everything the report is assembled from: the coupled statements read once, and only for a diff that changes something, then code-side and doc-side. */
 async function gatherImpact(
-  dgraph: DgraphClientPort,
+  trace: TracePort,
   repo: string,
   changed: ChangedRange[],
   options: ImpactOptions,
 ): Promise<ImpactAssembly> {
-  const baseline = await readGraphBaseline(dgraph, repo);
-  const code = await codeImpact(dgraph, repo, changed, baseline.commit);
+  const baseline = options.baseline ?? NO_BASELINE;
   const docs = options.docs ?? [];
-  const doc = await docImpact(dgraph, repo, docs);
+  const reads = changed.length + docs.length;
+  const statements = reads ? await coupledStatements(trace, repo) : [];
+  const context: CouplingContext = { trace, repo, statements };
+  const code = await codeImpact(
+    context,
+    changed,
+    coordinatesOf(options, baseline),
+  );
+  const doc = await docImpact(context, docs);
 
   return { options, changed, baseline, code, doc, docsCount: docs.length };
 }
 
-/** Everything the code-side sweep learned: coupled statements, statements orphaned by deleted lines, and the files whose coordinates could not be trusted. */
+/** Everything the code-side sweep learned: coupled statements, and the files whose coordinates could not be trusted. */
 interface CodeImpact {
-  raw: Array<ImpactStatement & { xid: string }>;
-  orphaned: OrphanStatement[];
+  raw: KeyedStatement[];
   skipped: { path: string; reason: SkipReason }[];
   withGraphData: number;
 }
 
 async function codeImpact(
-  dgraph: DgraphClientPort,
-  repo: string,
+  context: CouplingContext,
   changed: ChangedRange[],
-  baselineCommit: string | null,
+  coordinates: Coordinates,
 ): Promise<CodeImpact> {
-  const result: CodeImpact = {
-    raw: [],
-    orphaned: [],
-    skipped: [],
-    withGraphData: 0,
-  };
-
-  const ctx: CodeImpactContext = { dgraph, repo, baselineCommit };
+  const result: CodeImpact = { raw: [], skipped: [], withGraphData: 0 };
 
   for (const file of changed) {
-    await accumulateFileImpact(ctx, file, result);
+    await accumulateFileImpact(context, { file, coordinates }, result);
   }
 
   return result;
 }
 
-interface CodeImpactContext {
-  dgraph: DgraphClientPort;
-  repo: string;
-  baselineCommit: string | null;
-}
-
-/** Runs one changed file against the graph and folds its findings into `result` in place. */
+/** Runs one changed file against the coupled statements and folds its findings into `result` in place. `baseRanges` (diff old-side) matches stored coordinates only when the file is byte-identical at both commits — what `aligned` records. */
 async function accumulateFileImpact(
-  ctx: CodeImpactContext,
-  file: ChangedRange,
+  context: CouplingContext,
+  read: FileRead,
   result: CodeImpact,
 ): Promise<void> {
-  const { dgraph, repo, baselineCommit } = ctx;
-  const aligned = file.aligned === true && Boolean(baselineCommit);
-  const found = await fileImpact(dgraph, repo, file, { aligned });
+  const reason = skipReason(read);
+  const found = await fileCoupling(context, read.file, {
+    aligned: reason === null,
+  });
 
-  if (!aligned) {
-    result.skipped.push({
-      path: file.path,
-      reason: skipReason(baselineCommit),
-    });
+  if (reason) {
+    result.skipped.push({ path: read.file.path, reason });
   }
 
   if (found.length) {
     result.withGraphData += 1;
   }
   result.raw.push(...found);
-  result.orphaned.push(...(await orphansForFile(ctx, file, { aligned })));
 }
 
-/** One changed source file against the graph. `baseRanges` (diff old-side) matches graph coordinates only when the file is byte-identical at both commits — what `aligned` records. */
-async function fileImpact(
-  dgraph: DgraphClientPort,
-  repo: string,
-  file: ChangedRange,
-  { aligned }: { aligned: boolean },
-): Promise<Array<ImpactStatement & { xid: string }>> {
-  const ranges = file.baseRanges ?? file.ranges;
-  const direct = await implementedByImpactAndXids(
-    dgraph,
-    repo,
-    file.path,
-    ranges,
-  );
-  const rest = await Promise.all([
-    callerHopImpact(dgraph, repo, direct.touchedChunkXids, file.path),
-    testFileImpact(dgraph, repo, file.path, { ranges, fileLevel: !aligned }),
-    linePreciseImpact(dgraph, repo, { path: file.path, ranges, aligned }),
-  ]);
-
-  return [...direct.statements, ...rest.flat()];
+/** The baseline the store holds its coverage at, and whether the client aligned its files against another one. */
+interface Coordinates {
+  baselineCommit: string | null;
+  moved: boolean;
 }
 
-/** Coverage facets and orphan footprints are line-precise with no file-level fallback, so an unaligned file cannot use them at all. */
-async function linePreciseImpact(
-  dgraph: DgraphClientPort,
-  repo: string,
-  file: { path: string; ranges: [number, number][]; aligned: boolean },
-): Promise<Array<ImpactStatement & { xid: string }>> {
-  return file.aligned
-    ? validatedByImpact(dgraph, repo, file.path, file.ranges)
-    : [];
+/** One changed file and the coordinates it is compared in. */
+interface FileRead {
+  file: ChangedRange;
+  coordinates: Coordinates;
 }
 
-function skipReason(baselineCommit: string | null): SkipReason {
-  return baselineCommit ? "unaligned" : "no-baseline";
-}
-
-/** Orphans for `file`'s deletions, or none when unaligned (untrustworthy coordinates) or nothing was deleted. */
-async function orphansForFile(
-  ctx: CodeImpactContext,
-  file: ChangedRange,
-  { aligned }: { aligned: boolean },
-): Promise<OrphanStatement[]> {
-  const deleted = file.deleted ?? [];
-
-  if (!aligned || deleted.length === 0) {
-    return [];
+/** Why a file's line-precise lookup is skipped, or null when its old-side lines are the store's. */
+function skipReason({ file, coordinates }: FileRead): SkipReason | null {
+  if (!coordinates.baselineCommit) {
+    return "no-baseline";
   }
 
-  return orphanImpact(ctx.dgraph, ctx.repo, file.path, deleted);
+  if (coordinates.moved) {
+    return "baseline-moved";
+  }
+
+  return file.aligned === true ? null : "unaligned";
+}
+
+/** A client that names the commit it aligned against, and names another than the store's, aligned its files in coordinates the store no longer holds. */
+function coordinatesOf(options: ImpactOptions, baseline: ImpactBaseline) {
+  const sent = options.clientBaseline;
+
+  return {
+    baselineCommit: baseline.commit,
+    moved: sent !== undefined && (sent ?? null) !== baseline.commit,
+  };
 }
 
 /** Doc-side: a changed spec couples through statement identity, not lines, so this runs regardless of the diff's coordinates. */
 async function docImpact(
-  dgraph: DgraphClientPort,
-  repo: string,
+  { trace, repo, statements }: CouplingContext,
   docs: NonNullable<ImpactOptions["docs"]>,
 ) {
-  const raw: Array<ImpactStatement & { xid: string }> = [];
+  const raw: KeyedStatement[] = [];
   let newStatements = 0;
   let changedWithoutTests = 0;
 
   for (const doc of docs) {
-    const impact = await specFileImpact(dgraph, repo, doc.path, doc.content);
+    const impact = await specFileImpact(trace, repo, doc, statements);
 
     newStatements += impact.added;
     changedWithoutTests += impact.changedWithoutTests;
@@ -245,7 +217,7 @@ function assembleImpactReport(assembly: ImpactAssembly): ImpactReport {
     coordinates: code.skipped.length ? "unverified" : "aligned",
     ...(code.skipped.length ? { skipped: code.skipped } : {}),
     statements,
-    orphaned: code.orphaned,
+    orphaned: [],
     testSelectors: testSelectorsOf(statements),
     ...graphCommitOf(baseline),
     examined: examinedOf(assembly),
@@ -254,7 +226,7 @@ function assembleImpactReport(assembly: ImpactAssembly): ImpactReport {
 
 /** The signal a reviewer acts on: did this PR touch the tests that hold the statement up, or only the thing they were holding? */
 function withTestsTouched(
-  statements: Array<ImpactStatement & { xid: string }>,
+  statements: KeyedStatement[],
   changed: ChangedRange[],
 ): ImpactStatement[] {
   const changedPaths = new Set(changed.map((file) => file.path));

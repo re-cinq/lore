@@ -19,7 +19,7 @@ import {
 } from "../../domain/spec-trace/trace-scope.js";
 import { gcOrphanChunks } from "./gc-orphan-chunks.js";
 import { groupRangesByFile, serializeRanges } from "./coverage-ranges.js";
-import { stampGraphBaseline } from "./graph-baseline.js";
+import { stampGraphBaseline } from "../../outbound/spec-trace/graph-baseline.js";
 import {
   holdersOf,
   isCoverageUnchanged,

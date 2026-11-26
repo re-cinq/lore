@@ -6,7 +6,7 @@ import * as dgraph from "dgraph-js-http";
 import { findRepoRoot } from "../../lib/repo-root.js";
 import { dgraphReachable } from "../../lib/dgraph-test-gate.js";
 import { ingestSpecTrace } from "./ingest-spec-trace.js";
-import { readGraphBaseline } from "./graph-baseline.js";
+import { readGraphBaseline } from "../../outbound/spec-trace/graph-baseline.js";
 
 const DGRAPH_HTTP = process.env.DGRAPH_HTTP ?? "http://localhost:8081";
 const APPLIER = join(

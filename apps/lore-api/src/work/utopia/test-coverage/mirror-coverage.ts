@@ -24,21 +24,71 @@ import {
   savePushedItems,
 } from "../../../outbound/utopia/pushed-items.js";
 import { settled } from "../repo-mirror.js";
+import {
+  coverageLedger,
+  type CoverageLedger,
+} from "../../../outbound/utopia/coverage-baseline.js";
 
-/** A test report as the delta route received it, and the commit it ran at, where its covered files are read when no graph holds their definitions. Its items name no commit, so an unchanged test re-pushes byte for byte. */
+/** A test report as the delta route received it, and the commit it ran at, where its covered files are read when no graph holds their definitions. Its items name no commit, so an unchanged test re-pushes byte for byte. A report too large for one request arrives in parts; absent means the whole report. */
 export interface MirroredReport {
   report: unknown;
   commit: string;
+  part?: ReportPart;
 }
+
+/** Which part of a report this is, 1-based. */
+export interface ReportPart {
+  seq: number;
+  total: number;
+}
+
+const WHOLE: ReportPart = { seq: 1, total: 1 };
 
 /** A code delta's files as the delta route received them. */
 export type MirroredCode = Omit<CodeDeltaInput, "repo">;
 
+/** Pushes one part of a report, and keeps the mirror's coverage commit honest across its parts (see {@link coverageLedger}). */
 export async function mirrorReportFor(
   repo: string,
-  { report, commit }: MirroredReport,
+  { report, commit, part = WHOLE }: MirroredReport,
 ): Promise<void> {
+  if (!utopiaConfigured()) {
+    return;
+  }
+  const ledger = coverageLedger(getPool(), repo, commit);
   const run = { repo, ...reportRuns(report) };
+
+  if (part.seq === 1) {
+    await ledger.begin();
+  }
+  await pushedOrForgotten(ledger, () => pushRun(repo, commit, run));
+
+  if (coversLines(run.results)) {
+    await ledger.covered();
+  }
+
+  if (part.seq === part.total) {
+    await ledger.finish();
+  }
+}
+
+async function pushedOrForgotten(
+  ledger: CoverageLedger,
+  push: () => Promise<void>,
+): Promise<void> {
+  try {
+    await push();
+  } catch (failure) {
+    await ledger.forget();
+    throw failure;
+  }
+}
+
+async function pushRun(
+  repo: string,
+  commit: string,
+  run: Pick<TestReportInput, "repo" | "tests" | "results">,
+): Promise<void> {
   const deps = run.tests.length > 0 ? await coverageDepsFor(repo) : null;
 
   if (deps) {
@@ -51,6 +101,10 @@ export async function mirrorReportFor(
       ),
     );
   }
+}
+
+function coversLines(results: TestReportInput["results"]): boolean {
+  return results.some((result) => (result.covered ?? []).length > 0);
 }
 
 /** The definitions of every file the report covers, which name its covered lines: the graph's when there is one, else each file's own, parsed at the report's commit. */

@@ -33,6 +33,20 @@ export type {
   GraphContextBlock,
 };
 
+/** The commit the store's coverage ranges are expressed in: the one whose test report last wrote them, as the store recorded it once the write held. */
+export interface CoverageBaseline {
+  commit: string | null;
+  /** ISO-8601 time the store recorded it. */
+  at: string | null;
+  source: "repo-stamp" | "utopia-mirror" | "none";
+}
+
+export const NO_COVERAGE_BASELINE: CoverageBaseline = {
+  commit: null,
+  at: null,
+  source: "none",
+};
+
 /** The reads about one document and the lists of documents, which the Utopia adapter answers as well as the Dgraph one. */
 export interface TraceDocumentReads {
   /** Spec document paths the graph holds for the repo. */
@@ -74,4 +88,6 @@ export interface TracePort extends TraceDocumentReads {
     repo: string,
     opts?: { limit?: number },
   ): Promise<GraphContextBlock>;
+  /** The commit the coverage `testsCovering` reads was written from; none when the store holds no coverage it can vouch for. */
+  coverageBaseline(repo: string): Promise<CoverageBaseline>;
 }

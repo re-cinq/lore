@@ -10,7 +10,7 @@
 | Auth scope | `write` (SCOPE_OVERRIDES)                              |
 | Module     | `mcp-server/src/api/routes/impact.ts`                  |
 
-POST /api/repos/:owner/:repo/impact is a deterministic pre-merge graph read that reports which spec statements a PR diff couples to or orphans, plus Checks-API annotations and a markdown comment, failing soft to a neutral result when the traceability graph is unreachable.
+POST /api/repos/:owner/:repo/impact is a deterministic pre-merge read of the spec-traceability store that reports which spec statements a PR diff couples to, plus Checks-API annotations and a markdown comment, failing soft to a neutral result when no store can be read.
 
 ## Problem Statement
 
@@ -27,7 +27,7 @@ diff's changed ranges and returns the `ImpactReport` plus pre-shaped Checks-API
 - **Method + path**: `POST /api/repos/:owner/:repo/impact`
   (regex `^/api/repos/[^/]+/[^/]+/impact(\?|$)`).
   Implemented by the [route registration](../../../apps/lore-api/src/app/build-server.ts)
-  dispatching to the [`handleImpactRoute` handler @c26f2be2](../../../apps/lore-api/src/transport/routes/impact/impact.ts#L71).
+  dispatching to the [`handleImpactRoute` handler @c26f2be2](../../../apps/lore-api/src/transport/routes/impact/impact.ts#L73).
 - **Auth scope**: `write`. Matched by `SCOPE_OVERRIDES`
   (`/api/repos/[^/]+/[^/]+/impact(\?|$|/)` → `write`). The write scope reflects
   the privileged ingest surface, **not** test execution — a graph read is not
@@ -41,7 +41,7 @@ diff's changed ranges and returns the `ImpactReport` plus pre-shaped Checks-API
 | `protocol`    | number           | no       | Wire format. Absent → treated as 1 and the findings are suppressed. |
 | `commit`      | string           | no       | Diff head (informational). |
 | `base`        | string           | no       | Merge base the diff was taken from. |
-| `graphCommit` | string \| null   | no       | Baseline the client aligned against, from `GET …/impact/base`. |
+| `graphCommit` | string \| null   | no       | Baseline the client aligned against, from `GET …/impact/base`. When sent and not the store's current baseline, no file counts as aligned *(amended 2026-11-25)*. |
 | `files`       | `ChangedRange[]` | no       | `{ path, ranges, baseRanges?, deleted?, aligned? }`. Non-array → `[]`. |
 | `docs`        | `ChangedDoc[]`   | no       | `{ path, content }` head text of changed spec/ADR files. Non-array → `[]`. |
 
@@ -76,10 +76,17 @@ Serves the commit whose line numbering the repo's graph ranges are expressed in,
 so the client can decide per file whether its diff is comparable. Scope `read`.
 Returns `200 { graphCommit, graphCommitAt, source }`, with
 `{ graphCommit: null, source: "none" }` both for a repo that has never been
-stamped and for a Dgraph outage — a missing baseline degrades the check, it does
-not fail it. *(amended 2026-11-23)* With no Dgraph configured the baseline is the
-`test-report` pointer in `pipeline.ingest_state`, the commit of the last
-default-branch test report ingested, with `source: "ingest-state"`. Implemented by [`impactBaseRoute@28d1faaf`](../../../apps/lore-api/src/transport/routes/impact/impact-base.ts#L25).
+stamped and for a failed read — a missing baseline degrades the check, it does
+not fail it. *(amended 2026-11-25)* The baseline is the commit the store that
+answers the coverage reads recorded once that coverage was written: Dgraph's
+`Repo.trace_commit` under `lore` and `both` (`source: "repo-stamp"`), and under
+`utopia` the commit the coverage mirror records under the `utopia-coverage` kind
+of `pipeline.ingest_state` once every part of a report that covered lines was
+pushed with no failed item (`source: "utopia-mirror"`), and none while a report
+is being mirrored or after a failed push. The `test-report` pointer is not used:
+it moves when a report is ingested even if the mirror push failed or the report
+covered nothing. A backend whose answering store cannot be read answers
+`{ graphCommit: null, source: "none" }`. Implemented by [`impactBaseRoute@21ef64c2`](../../../apps/lore-api/src/transport/routes/impact/impact-base.ts#L23).
 
 ## Behavior
 
@@ -89,10 +96,15 @@ default-branch test report ingested, with `source: "ingest-state"`. Implemented 
 2. `repoFromReposUrl(req.url)` resolves `owner/name`; on no match, write
    `400 { error: "could not resolve repo from url" }` and return.
 3. `readJsonBody(req)` parses the body; `files = Array.isArray(body.files) ? body.files : []`.
-4. **`safeComputeImpact(repo, files)`** — the fail-soft core:
-   1. `createDgraphClient(process.env)` — returns `null` when `LORE_DGRAPH_HTTP`
-      is unset (the shared-server default). On `null`, return the module
-      constant `UNAVAILABLE = { status:"unavailable", statements:[], orphaned:[], testSelectors:[] }`.
+4. **`safeComputeImpact`** — the fail-soft core *(amended 2026-11-25,
+   re-cinq/lore#5071: it held a Dgraph client and walked the graph)*:
+   1. `answeringTrace("lore-api", pool)` — the trace port `LORE_TRACE_BACKEND`
+      selects (`lore`, `utopia` or `both`), or none when the store whose answers
+      that port returns cannot be read: Dgraph (`LORE_DGRAPH_HTTP`) under `lore`
+      and under `both`, where Dgraph answers, and the Utopia reader
+      (`UTOPIA_API_URL` and `UTOPIA_TOKEN`) under `utopia`. With none the route
+      returns the module constant
+      `UNAVAILABLE = { status:"unavailable", statements:[], orphaned:[], testSelectors:[] }`.
       This is the **expected** fail-soft and logs nothing.
    2. A client that did not declare `protocol: 2` computed its diff against the
       base-branch tip rather than the merge base, so its file list carries
@@ -100,69 +112,89 @@ default-branch test report ingested, with `source: "ingest-state"`. Implemented 
       suppressed — `{ status:"ok", protocol:1, statements:[], skipped:[{ path:"*",
       reason:"legacy-client" }] }` — and the comment explains why instead of
       publishing them.
-   3. Otherwise `await computeImpact(dgraph, repo, files, { docs, protocol })`
-      walks four coupling routes, each with its own evidence tier:
-      - CodeChunk overlap → `~Statement.implemented_by` (`file-link`),
-      - Coverage-facet overlap → TestChunk → `~Statement.validated_by` (`coverage`),
-      - `TestChunk.file_path` → `~Statement.validated_by` (`test-link`), which is
+   3. Otherwise the baseline is the port's `coverageBaseline` (a failed read is
+      no baseline) and `computeImpact(trace, repo, files, { docs, protocol, baseline })`
+      couples the diff through four routes, each with its own evidence tier.
+      The coupled statements are read once, keyed by the store's own statement
+      id, and each finding lists the tests its links name plus every test file
+      the store links it to from the test side:
+      - an implementation link in a statement naming a changed file (`file-link`),
+        read from the port's coupled statements,
+      - a test file whose run covered a changed line → the statements it
+        validates (`coverage`), read with `testsCovering`,
+      - a validated-by link naming a changed test file (`test-link`), which is
         how a changed test couples to what it was holding up,
-      - changed spec → `Statement.text_hash` delta (`statement-edit`), which is
-        how a spec-only PR couples at all.
+      - changed spec → its statements' text hashes against the same spec's
+        markdown on the default branch, read with `source` (`statement-edit`),
+        which is how a spec-only PR couples at all.
 
-      The first two are line-precise and run only for files whose `aligned` flag
-      and a present baseline make the coordinates comparable; the rest are
-      coordinate-free and always run. Every skipped file is recorded in
-      `skipped[]` with its reason (`unaligned` / `no-baseline`).
-   4. A thrown error (reachable Dgraph, broken DQL / missing schema) is caught,
-      logged with context (`[impact] query failed for <repo> (Dgraph reachable
+      Only the coverage route is line-precise; it runs only for files whose
+      `aligned` flag and a present baseline make the coordinates comparable,
+      and the rest are coordinate-free and always run. Every skipped file is
+      recorded in `skipped[]` with its reason (`unaligned` / `no-baseline` /
+      `baseline-moved`).
+      Whether the diff deletes a statement's only coverage is **not** checked:
+      it needs every statement's whole coverage footprint, which the trace port
+      does not serve, so `orphaned` is always empty and the comment says
+      removed coverage is not checked.
+   4. A thrown error (a store that is reachable but errors) is caught, logged
+      with context (`[impact] query failed for <repo> (trace store reachable
       but errored): <stack>`), and degraded to `UNAVAILABLE` — never a 500.
 5. **Shaping** — `annotations = report.status === "ok" ? buildImpactAnnotations(report, files) : []`
    (empty on `unavailable`); `comment = buildImpactComment(report)` (the
    markdown the Action posts, including the neutral skip text on `unavailable`).
 6. Write `200 { ...report, annotations, comment }`.
 
-The handler never touches `_pool` — the graph lives in Dgraph, not Postgres.
+The handler reads Postgres for the baseline, and for the Utopia mirror's records when the backend is Utopia's; it writes nothing.
 
 ## Output
 
 | Condition | Status | Body |
 |-----------|--------|------|
 | URL has no repo slug | 400 | `{ "error": "could not resolve repo from url" }` |
-| Dgraph unset / query error | 200 | `{ status:"unavailable", statements:[], orphaned:[], testSelectors:[], annotations:[], comment }` |
-| Graph hit (live Dgraph) | 200 | `{ status:"ok", statements:[…], orphaned:[…], testSelectors:[…], annotations:[…], comment }` |
+| No trace store / read error | 200 | `{ status:"unavailable", statements:[], orphaned:[], testSelectors:[], annotations:[], comment }` |
+| Store read | 200 | `{ status:"ok", statements:[…], orphaned:[…], testSelectors:[…], annotations:[…], comment }` |
 | No bearer token | 401 | `{ "error": "unauthorized" }` (dispatcher) |
 | Token lacks `write` | 403 | `{ "error": "insufficient scope" }` (dispatcher) |
 
 ## Dependencies & side effects
 
 - Handler `handleImpactRoute`; `safeComputeImpact` wrapper.
-- `@re-cinq/lore-shared`: `createDgraphClient`, `computeImpact`,
+- `@re-cinq/lore-shared`: `contextTrace`, `computeImpact`,
   `buildImpactAnnotations`, `buildImpactComment`.
-- Dgraph via `LORE_DGRAPH_HTTP` (absent on the shared server → fail-soft).
-- Env: `LORE_DGRAPH_HTTP`; `LORE_INGEST_TOKEN` (legacy auth).
+- The trace port `LORE_TRACE_BACKEND` selects: Dgraph via `LORE_DGRAPH_HTTP`,
+  the Utopia mirror via `UTOPIA_API_URL`/`UTOPIA_TOKEN`, or both compared.
+- Postgres `pipeline.ingest_state` for the baseline.
+- Env: `LORE_TRACE_BACKEND`, `LORE_DGRAPH_HTTP`, `UTOPIA_API_URL`, `UTOPIA_TOKEN`; `LORE_INGEST_TOKEN` (legacy auth).
 - No DB write, no agent fan-out. Read-only.
 
 ## Acceptance Criteria
 
-With Dgraph unconfigured, the route fails soft to `200` with
+Under the `lore` backend with Dgraph unconfigured, the route fails soft to `200` with
 `status:"unavailable"` and empty statements/orphaned/annotations — never a 500.
-([validated by `returns 200 status unavailable with empty annotations when Dgraph is not configured` @f67c99b7](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L31))
+([validated by `returns 200 status unavailable with empty annotations when Dgraph is not configured` @f67c99b7](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L66))
 
-A request with an unknown token is rejected with 401. ([validated by `returns 401 when the token is unknown` @dd6a040c](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L46))
+A request with an unknown token is rejected with 401. ([validated by `returns 401 when the token is unknown` @dd6a040c](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L165))
 
-With no Dgraph configured, `GET …/impact/base` answers the `test-report` pointer of `pipeline.ingest_state` and the time it moved, and a failed read of it answers `{ graphCommit: null, source: "none" }`. ([validated by answers the test-report pointer of o/r and when it moved as the baseline when Dgraph is not configured @0257f617](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L50), [validated by reads the test-report kind of o/r from pipeline.ingest_state @0bfe7716](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L62), [validated by returns a null baseline rather than an error when reading pipeline.ingest_state fails @bf3afe08](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L74))
+Under `utopia`, `GET …/impact/base` answers the commit the coverage mirror recorded under the `utopia-coverage` kind of `pipeline.ingest_state` and when, not the `test-report` pointer, and a failed read of it answers `{ graphCommit: null, source: "none" }`. *(amended 2026-11-25, re-cinq/lore#5071: it answered the `test-report` pointer.)* ([validated by answers the commit the Utopia coverage mirror recorded for o/r, and when, under LORE_TRACE_BACKEND=utopia @6c61ce61](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L75), [validated by reads the utopia-coverage kind of o/r from pipeline.ingest_state, not the test-report pointer @e5445ea6](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L87), [validated by returns a null baseline rather than an error when reading pipeline.ingest_state fails @bf3afe08](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L99))
 
-An unparseable request body is rejected with a native 400 (ADR-034 hapi payload parse). ([validated by `impact-route.test.ts@d41c84e1`](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L70))
+An unparseable request body is rejected with a native 400 (ADR-034 hapi payload parse). ([validated by `impact-route.test.ts@d41c84e1`](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L189))
 
-The body accepts a `docs[]` array carrying the head text of changed spec/ADR files, forwarded to `computeImpact` as `ImpactOptions.docs` for the statement-identity coupling. Like `files`, it is validated as `unknown` and degrades to `[]` rather than 400ing, so a client sending a shape this server does not understand still gets an advisory answer. ([validated by `impact-route.test.ts@47357f42`](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L56))
+The body accepts a `docs[]` array carrying the head text of changed spec/ADR files, forwarded to `computeImpact` as `ImpactOptions.docs` for the statement-identity coupling. Like `files`, it is validated as `unknown` and degrades to `[]` rather than 400ing, so a client sending a shape this server does not understand still gets an advisory answer. ([validated by `impact-route.test.ts@47357f42`](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L175))
 
-`GET …/impact/base` serves the graph baseline and answers `{ graphCommit: null, source: "none" }` rather than erroring when Dgraph is unconfigured and no test report has been ingested, so a missing baseline degrades the check instead of failing it; a request without a token is rejected. ([validated by `impact-base-route@95d36b64`](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L43), [validated by `impact-base-route.test.ts@dd6a040c`](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L101), [validated by returns a null baseline rather than an error when Dgraph is not configured and no database is available @16f00e2c](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L88))
+`GET …/impact/base` serves the graph baseline and answers `{ graphCommit: null, source: "none" }` rather than erroring when Dgraph is unconfigured and no test report has been ingested, so a missing baseline degrades the check instead of failing it; a request without a token is rejected. ([validated by `impact-base-route@95d36b64`](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L68), [validated by `impact-base-route.test.ts@dd6a040c`](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L127), [validated by returns a null baseline rather than an error when Dgraph is not configured and no database is available @16f00e2c](apps/lore-api/src/transport/routes/impact/impact-base-route.test.ts#L114))
 
-A client that does not declare `protocol: 2` has its findings suppressed and is told why, because a diff taken against the base-branch tip carries every commit merged to the base since the branch point. ([validated by `trace-impact@fc1866a3`](libs/shared/src/work/spec-trace/trace-impact.test.ts#L818), [validated by `trace-impact@7aafc60c`](libs/shared/src/work/spec-trace/trace-impact.test.ts#L831))
+A client that does not declare `protocol: 2` has its findings suppressed and is told why, because a diff taken against the base-branch tip carries every commit merged to the base since the branch point. ([validated by `trace-impact@fc1866a3`](libs/shared/src/work/spec-trace/trace-impact.test.ts#L706), [validated by `trace-impact@7aafc60c`](libs/shared/src/work/spec-trace/trace-impact.test.ts#L719))
 
-The `status:"ok"` branch (coupled statements + orphans + non-empty annotations
-from a live graph walk) is exercised against a live Dgraph, which PR Checks now
-provides. ([validated by `trace-impact@29ac0b62`](libs/shared/src/work/spec-trace/trace-impact.test.ts#L300), [validated by `trace-impact@29ac0b62`](libs/shared/src/work/spec-trace/trace-impact.test.ts#L371), [validated by `trace-impact@29ac0b62`](libs/shared/src/work/spec-trace/trace-impact.test.ts#L450), [validated by couples a spec-only diff with no changed code to the statement whose text it edited, per #1076 @ea4ef309](libs/shared/src/work/spec-trace/trace-impact.test.ts#L647))
+Under `LORE_TRACE_BACKEND=utopia` the route reads the spec documents through the Utopia reader and names the statement whose implementation link names a changed file, and it measures the diff against the commit the coverage mirror recorded. A backend whose answering store cannot be read — `utopia` with no Utopia reader configured, `both` with no Dgraph — answers `unavailable` rather than an empty `ok`. ([validated by reads specs/a/spec.md through the Utopia reader under LORE_TRACE_BACKEND=utopia and names its statement for a change to src/a.ts @29807148](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L81), [validated by measures the diff against the commit the Utopia coverage mirror recorded for o/r @af025fd5](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L149), [validated by answers unavailable under LORE_TRACE_BACKEND=utopia when no Utopia reader is configured @10ddc1ee](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L126), [validated by answers unavailable under LORE_TRACE_BACKEND=both when Dgraph, which answers there, is not configured @e80670d6](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L137))
+
+A client whose `graphCommit` is not the commit the store now holds its coverage at aligned its files in coordinates the store no longer has: the line-precise coverage lookup is skipped for every file with the reason `baseline-moved`, the comment says so, and the link and spec findings still run. *(added 2026-11-25)* ([validated by skips the line-precise lookup but keeps the link findings when the graphCommit the client sent is not the mirror's coverage commit @efd36553](apps/lore-api/src/transport/routes/impact/impact-route.test.ts#L104), [validated by reads no coverage when the client aligned its files against another baseline, keeps the link findings and says the baseline moved @33330f0b](libs/shared/src/work/spec-trace/trace-impact.test.ts#L438), [validated by reads coverage when the client aligned its files against the store's baseline @014aab75](libs/shared/src/work/spec-trace/trace-impact.test.ts#L461), [validated by tells the reader the line-precise coupling was skipped because the graph moved past the run's baseline @eb914885](libs/shared/src/work/spec-trace/trace-impact.test.ts#L472))
+
+The `status:"ok"` branch is exercised through a trace port fake that answers what the Dgraph walk was seeded with: the comment names the statement an implementation link, a covering test, a changed test file or an edited spec couples to, as the graph walk did, and nothing for a file no statement links. *(amended 2026-11-25, re-cinq/lore#5071: was exercised against a live Dgraph.)* ([validated by names $name in its comment @be287d9d](libs/shared/src/work/spec-trace/trace-impact.test.ts#L366), [validated by surfaces a statement whose covering test ran a changed line, with the test selector @69aef9bc](libs/shared/src/work/spec-trace/trace-impact.test.ts#L393), [validated by couples a spec-only diff with no changed code to the statement whose text it edited, per #1076 @ea4ef309](libs/shared/src/work/spec-trace/trace-impact.test.ts#L489))
+
+Every statement the store links counts, not only the first 12 the coupling read answers by default, and two statements of identical text under different headings stay two findings. ([validated by couples all 13 statements that link a changed file, past the 12 the coupling read answers by default @5d8299a5](libs/shared/src/work/spec-trace/trace-impact.test.ts#L508), [validated by names two identical statements under different headings as two findings @ba3c44cf](libs/shared/src/work/spec-trace/trace-impact.test.ts#L524))
+
+The check reports no orphaned statement and its comment says removed coverage is not checked, since finding one needs every statement's whole coverage footprint, which the trace port does not serve. *(amended 2026-11-25, re-cinq/lore#5071: it flagged a statement whose only covering range the diff deleted.)* ([validated by reports no removed coverage and says in its comment that it does not check for it @4bcff83a](libs/shared/src/work/spec-trace/trace-impact.test.ts#L594))
 
 A 400 for a URL that does not resolve to `owner/repo` cannot be reached through
 the dispatcher (the route regex already requires two path segments before

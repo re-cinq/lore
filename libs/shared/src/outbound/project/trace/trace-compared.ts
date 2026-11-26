@@ -22,6 +22,7 @@ import type {
   AdrSummary,
   CallDirection,
   CodeCaller,
+  CoverageBaseline,
   CoverageTarget,
   CoveringTest,
   GlobalDocEntry,
@@ -222,6 +223,16 @@ export class ComparedTrace implements TracePort {
       scope: repo,
       answer: (port) => port.graphContext(repo, opts),
       comparable: comparableGraphContext,
+    });
+  }
+
+  /** Dgraph answers the coverage reads under `both`, so its stamp is the baseline; a mirror that recorded another commit is reported. */
+  coverageBaseline(repo: string): Promise<CoverageBaseline> {
+    return this.compare({
+      read: "coverageBaseline",
+      scope: repo,
+      answer: (port) => port.coverageBaseline(repo),
+      comparable: (baseline) => baseline.commit,
     });
   }
 

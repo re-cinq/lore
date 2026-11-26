@@ -17,6 +17,11 @@ const records: MirroredDocRecords = {
   latestRun: async () => undefined,
   coverageSource: async () => null,
   itemIds: async () => [],
+  coverageBaseline: async (repo) => ({
+    commit: repo === "o/r" ? "c".repeat(40) : null,
+    at: repo === "o/r" ? "2026-11-24T10:00:00.000Z" : null,
+    source: repo === "o/r" ? "utopia-mirror" : "none",
+  }),
 };
 
 const noReads = (asked: string[]) => ({
@@ -147,6 +152,23 @@ describe("UtopiaTrace", () => {
     expect({ most: flight.most, asked: flight.asked }).toEqual({
       most: 8,
       asked: 20,
+    });
+  });
+
+  it("answers the commit the coverage mirror recorded for o/r as its coverage baseline, asking Utopia nothing", async () => {
+    const asked: string[] = [];
+    const trace = new UtopiaTrace(records, noReads(asked), noGraph(asked));
+
+    expect({
+      baseline: await trace.coverageBaseline("o/r"),
+      asked,
+    }).toEqual({
+      baseline: {
+        commit: "c".repeat(40),
+        at: "2026-11-24T10:00:00.000Z",
+        source: "utopia-mirror",
+      },
+      asked: [],
     });
   });
 });

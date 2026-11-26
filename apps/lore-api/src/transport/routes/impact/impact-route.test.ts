@@ -1,4 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from "vitest";
 import { buildServer } from "../../../app/build-server.js";
 import {
   makePool,
@@ -6,11 +15,32 @@ import {
   AUTH,
   LEGACY_TOKEN,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
+import {
+  MIRRORED_STATEMENT,
+  answerMirrorRecords,
+  startMirror,
+  type MirrorServer,
+} from "./impact-store.fixtures.js";
 
 const originalEnv = { ...process.env };
 
+let pool = makePool();
+let mirror: MirrorServer;
+
+beforeAll(async () => {
+  mirror = await startMirror();
+});
+
+afterAll(() => mirror.close());
+
+const useMirror = (coverage?: { commit: string; at: Date }) => {
+  process.env.UTOPIA_API_URL = mirror.url;
+  process.env.UTOPIA_TOKEN = "utp_test";
+  answerMirrorRecords(pool, coverage);
+};
+
 const impact = (body: unknown, headers: Record<string, string>) =>
-  buildServer(() => makePool() as any).inject({
+  buildServer(() => pool as any).inject({
     method: "POST",
     url: "/api/repos/o/r/impact",
     headers,
@@ -20,8 +50,13 @@ const impact = (body: unknown, headers: Record<string, string>) =>
 describe("POST /api/repos/:owner/:repo/impact", () => {
   useRateLimitSafeClock();
   beforeEach(() => {
+    pool = makePool();
+    mirror.asked.length = 0;
     process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
     delete process.env.LORE_DGRAPH_HTTP;
+    delete process.env.LORE_TRACE_BACKEND;
+    delete process.env.UTOPIA_API_URL;
+    delete process.env.UTOPIA_TOKEN;
   });
   afterEach(() => {
     process.env = { ...originalEnv };
@@ -40,6 +75,90 @@ describe("POST /api/repos/:owner/:repo/impact", () => {
       statements: [],
       orphaned: [],
       annotations: [],
+    });
+  });
+
+  it("reads specs/a/spec.md through the Utopia reader under LORE_TRACE_BACKEND=utopia and names its statement for a change to src/a.ts", async () => {
+    process.env.LORE_TRACE_BACKEND = "utopia";
+    useMirror();
+
+    const res = await impact(
+      { protocol: 2, files: [{ path: "src/a.ts", ranges: [[1, 5]] }] },
+      AUTH,
+    );
+
+    expect({
+      result: res.result,
+      asked: mirror.asked,
+    }).toMatchObject({
+      result: {
+        status: "ok",
+        statements: [
+          { statementText: expect.stringContaining(MIRRORED_STATEMENT) },
+        ],
+      },
+      asked: [expect.stringContaining("external_id=doc%3Aspecs%2Fa%2Fspec.md")],
+    });
+  });
+
+  it("skips the line-precise lookup but keeps the link findings when the graphCommit the client sent is not the mirror's coverage commit", async () => {
+    process.env.LORE_TRACE_BACKEND = "utopia";
+    useMirror({
+      commit: "b".repeat(40),
+      at: new Date("2026-11-20T10:00:00Z"),
+    });
+
+    const res = await impact(
+      {
+        protocol: 2,
+        graphCommit: "a".repeat(40),
+        files: [{ path: "src/a.ts", ranges: [[1, 5]], aligned: true }],
+      },
+      AUTH,
+    );
+
+    expect(res.result).toMatchObject({
+      statements: [{ evidence: "file-link" }],
+      skipped: [{ path: "src/a.ts", reason: "baseline-moved" }],
+    });
+  });
+
+  it("answers unavailable under LORE_TRACE_BACKEND=utopia when no Utopia reader is configured", async () => {
+    process.env.LORE_TRACE_BACKEND = "utopia";
+
+    const res = await impact(
+      { protocol: 2, files: [{ path: "src/a.ts", ranges: [[1, 5]] }] },
+      AUTH,
+    );
+
+    expect(res.result).toMatchObject({ status: "unavailable", statements: [] });
+  });
+
+  it("answers unavailable under LORE_TRACE_BACKEND=both when Dgraph, which answers there, is not configured", async () => {
+    process.env.LORE_TRACE_BACKEND = "both";
+    useMirror();
+
+    const res = await impact(
+      { protocol: 2, files: [{ path: "src/a.ts", ranges: [[1, 5]] }] },
+      AUTH,
+    );
+
+    expect(res.result).toMatchObject({ status: "unavailable", statements: [] });
+  });
+
+  it("measures the diff against the commit the Utopia coverage mirror recorded for o/r", async () => {
+    process.env.LORE_TRACE_BACKEND = "utopia";
+    useMirror({
+      commit: "b".repeat(40),
+      at: new Date("2026-11-20T10:00:00Z"),
+    });
+
+    const res = await impact({ protocol: 2, files: [] }, AUTH);
+
+    expect(res.result).toMatchObject({
+      status: "ok",
+      graphCommit: "b".repeat(40),
+      graphCommitAt: "2026-11-20T10:00:00.000Z",
     });
   });
 

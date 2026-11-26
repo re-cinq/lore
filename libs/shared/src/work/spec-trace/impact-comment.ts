@@ -165,11 +165,11 @@ function orphanWarningLines(orphaned: OrphanStatement[]): string[] {
   ];
 }
 
-/** Provenance sub-line plus the sticky marker, shared by every rendered variant. */
+/** Provenance sub-line plus the sticky marker, shared by every rendered variant. It says what the check does not look at: whether this PR removes a statement's only coverage, which needs every statement's whole coverage footprint. */
 function commentFooterLines(report: ImpactReport): string[] {
   return [
     "",
-    `<sub>Deterministic · ${describeBaseline(report)} · no tests run by this check</sub>`,
+    `<sub>Deterministic · ${describeBaseline(report)} · no tests run by this check · removed coverage is not checked</sub>`,
     "",
     IMPACT_COMMENT_MARKER,
     "",
@@ -197,12 +197,7 @@ function docNotes(seen: NonNullable<ImpactReport["examined"]>): string[] {
 
 /** The provenance line: says which commit the graph's ranges belong to, or plainly that the repo has never been stamped (was silently `graph @ unknown` before). */
 function describeBaseline(report: ImpactReport): string {
-  const unaligned = (report.skipped ?? []).filter(
-    (s) => s.reason === "unaligned",
-  ).length;
-  const skipNote = unaligned
-    ? ` · ${unaligned} file(s) skipped: changed since the graph last saw them, so their line numbers no longer line up`
-    : "";
+  const skipNote = skipNoteOf(report);
 
   if (!report.graphCommit) {
     return "graph baseline unknown (no ingested test run has stamped this repo) — line-precise coupling skipped";
@@ -212,4 +207,20 @@ function describeBaseline(report: ImpactReport): string {
     : "";
 
   return `graph @ \`${report.graphCommit.slice(0, 7)}\`${at}${skipNote}`;
+}
+
+/** Why files were left out of the line-precise lookup: changed since the graph saw them, or aligned against a baseline the graph has moved past. */
+function skipNoteOf(report: ImpactReport): string {
+  const skipped = report.skipped ?? [];
+  const unaligned = skipped.filter((s) => s.reason === "unaligned").length;
+  const moved = skipped.some((s) => s.reason === "baseline-moved");
+
+  return [
+    unaligned
+      ? ` · ${unaligned} file(s) skipped: changed since the graph last saw them, so their line numbers no longer line up`
+      : "",
+    moved
+      ? " · line-precise coupling skipped: this run aligned its files against another baseline than the graph now holds, so re-run the check"
+      : "",
+  ].join("");
 }

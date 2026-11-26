@@ -1,29 +1,16 @@
-import { describe, it, expect, beforeAll, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
+  baseStatements,
   diffStatements,
   specFileImpact,
-  type GraphStatementRef,
+  type BaseStatement,
 } from "./impact-statement-delta.js";
-import { createHash, randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
-import { findRepoRoot } from "../../lib/repo-root.js";
-import * as dgraph from "dgraph-js-http";
-import { dgraphReachable } from "../../lib/dgraph-test-gate.js";
-
-const DGRAPH_HTTP = process.env.DGRAPH_HTTP ?? "http://localhost:8081";
-const APPLIER = join(
-  findRepoRoot(),
-  "scripts",
-  "infra",
-  "setup-spec-trace-schema.sh",
-);
-
-const reachable = await dgraphReachable();
+import { createHash } from "node:crypto";
+import { fakeTracePort } from "../../outbound/project/trace/test-helpers/fake-trace-port.js";
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
-function graphRef(text: string, tests: string[] = []): GraphStatementRef {
+function graphRef(text: string, tests: string[] = []): BaseStatement {
   return {
     xid: `acme/repo|specs/x/spec.md|${text.slice(0, 8)}`,
     textHash: hash(text),
@@ -109,116 +96,133 @@ The widget renders in under a second.
   });
 });
 
-describe.skipIf(!reachable)("specFileImpact (live Dgraph)", () => {
-  const dgraphClient = new dgraph.DgraphClient(
-    new dgraph.DgraphClientStub(DGRAPH_HTTP),
-  );
-  let repo = "";
-  const specPath = "specs/widget/spec.md";
+describe("baseStatements", () => {
+  it("reads the title, the section and the linked tests of each statement from the markdown", () => {
+    const markdown = `# X Spec\n\n## Rendering\n\nThe widget MUST render on mount. ([validated by renders](../../test/widget.test.ts#L12))\n`;
 
-  beforeAll(() => {
-    execFileSync("bash", [APPLIER], {
-      env: { ...process.env, DGRAPH_HTTP },
-      stdio: "pipe",
-    });
+    expect(baseStatements("specs/x/spec.md", markdown)).toMatchObject([
+      {
+        specTitle: "X Spec",
+        section: "Rendering",
+        tests: [{ file: "test/widget.test.ts", line: 12 }],
+      },
+    ]);
   });
 
-  async function seedSpec(statementText: string): Promise<void> {
-    const txn = dgraphClient.newTxn();
-
-    try {
-      await txn.mutate({
-        setJson: {
-          uid: "_:spec",
-          "dgraph.type": "Spec",
-          "Spec.xid": `${repo}|${specPath}`,
-          "Spec.repo": repo,
-          "Spec.file_path": specPath,
-          "Spec.title": "X Spec",
-          "Spec.sections": [
-            {
-              uid: "_:stmt",
-              "dgraph.type": "Statement",
-              "Statement.xid": `${repo}|${specPath}|1`,
-              "Statement.repo": repo,
-              "Statement.text": statementText,
-              "Statement.text_hash": hash(statementText),
-              "Statement.spec": { uid: "_:spec" },
-              "Statement.validated_by": {
-                uid: "_:tc",
-                "dgraph.type": "TestChunk",
-                "TestChunk.xid": `${repo}|test/widget.test.ts`,
-                "TestChunk.repo": repo,
-                "TestChunk.file_path": "test/widget.test.ts",
-                "TestChunk.test_name": "renders",
-                "TestChunk.start_line": 12,
-              },
-            },
-          ],
-        },
-        commitNow: true,
-      });
-    } finally {
-      await txn.discard().catch(() => {});
-    }
-  }
-
-  afterEach(async () => {
-    const txn = dgraphClient.newTxn();
-
-    try {
-      const res = await txn.queryWithVars(
-        `query nodes($repo: string) {
-          specs(func: eq(Spec.repo, $repo)) { uid }
-          stmts(func: eq(Statement.repo, $repo)) { uid }
-          chunks(func: eq(TestChunk.repo, $repo)) { uid }
-        }`,
-        { $repo: repo },
-      );
-      const written = res.data as Record<string, { uid: string }[]>;
-      const uids = Object.values(written)
-        .flat()
-        .map((n) => n.uid);
-
-      if (uids.length) {
-        await txn.mutate({
-          deleteNquads: uids.map((uid) => `<${uid}> * * .`).join("\n"),
-          commitNow: true,
-        });
-      }
-      // eslint-disable-next-line no-empty
-    } catch {
-    } finally {
-      await txn.discard().catch(() => {});
-    }
-  });
-
-  it("reports the edited statement with the test that still claims to validate it", async () => {
-    repo = `stmt-delta/${randomUUID()}`;
-    await seedSpec("The widget MUST render within 100ms.");
+  it("leaves out the acceptance criteria of the spec on the default branch, which are not statements", () => {
+    const markdown = `# X Spec\n\n## Rendering\n\nThe widget MUST render on mount.\n\n## Acceptance Criteria\n\nThe widget renders in under a second.\n`;
 
     expect(
-      await specFileImpact(dgraphClient, repo, specPath, SPEC),
+      baseStatements("specs/x/spec.md", markdown).map((stmt) => stmt.text),
+    ).toEqual(["The widget MUST render on mount."]);
+  });
+
+  it("gives two identical statements under different headings the store's two ids, in the order of their ordinals", () => {
+    const markdown = `# X Spec\n\n## Mount\n\nThe widget MUST log.\n\n## Unmount\n\nThe widget MUST log.\n`;
+    const stored = (key: string) => ({
+      key,
+      specPath: "specs/x/spec.md",
+      specTitle: "X Spec",
+      text: "The widget MUST log.",
+      codeFiles: new Set<string>(),
+      testFiles: new Set<string>(),
+      tests: [],
+    });
+
+    expect(
+      baseStatements("specs/x/spec.md", markdown, [
+        stored("o/r|specs/x/spec.md|3"),
+        stored("o/r|specs/x/spec.md|1"),
+      ]).map((stmt) => stmt.xid),
+    ).toEqual(["o/r|specs/x/spec.md|1", "o/r|specs/x/spec.md|3"]);
+  });
+});
+
+describe("specFileImpact", () => {
+  const repo = "acme/widget";
+  const specPath = "specs/widget/spec.md";
+  const tested = (text: string) =>
+    `# X Spec\n\n## Functional Requirements\n\n${text} ([validated by renders](test/widget.test.ts#L12))\n`;
+
+  it("reports the edited statement with the test that still claims to validate it", async () => {
+    const port = fakeTracePort({
+      sources: { [specPath]: tested("The widget MUST render within 100ms.") },
+    });
+
+    expect(
+      await specFileImpact(port, repo, { path: specPath, content: SPEC }, []),
     ).toMatchObject({
       statements: [
         {
           specPath,
           specTitle: "X Spec",
-          statementText: "The widget MUST render within 100ms.",
+          statementText: expect.stringContaining(
+            "The widget MUST render within 100ms.",
+          ),
           evidence: "statement-edit",
           changeKind: "changed",
-          tests: [{ file: "test/widget.test.ts", name: "renders", line: 12 }],
+          tests: [{ file: "test/widget.test.ts", line: 12 }],
         },
       ],
     });
   });
 
   it("reports no changed statement when the spec still contains the projected text", async () => {
-    repo = `stmt-delta/${randomUUID()}`;
-    await seedSpec("The widget MUST render on mount.");
+    const port = fakeTracePort({
+      sources: {
+        [specPath]:
+          "# X Spec\n\n## Functional Requirements\n\nThe widget MUST render on mount.\n",
+      },
+    });
 
     expect(
-      await specFileImpact(dgraphClient, repo, specPath, SPEC),
-    ).toMatchObject({ statements: [], added: 1 });
+      await specFileImpact(port, repo, { path: specPath, content: SPEC }, []),
+    ).toMatchObject({
+      statements: [],
+      added: 1,
+    });
+  });
+
+  it("lists an edited statement whose only test the store links from the test side, naming that test file", async () => {
+    const port = fakeTracePort({
+      sources: {
+        [specPath]:
+          "# X Spec\n\n## Functional Requirements\n\nThe widget MUST render within 100ms.\n",
+      },
+    });
+    const coupled = {
+      key: "acme/widget|specs/widget/spec.md|0",
+      specPath,
+      specTitle: "X Spec",
+      text: "The widget MUST render within 100ms.",
+      codeFiles: new Set<string>(),
+      testFiles: new Set(["test/widget.test.ts"]),
+      tests: [],
+    };
+
+    expect(
+      await specFileImpact(port, repo, { path: specPath, content: SPEC }, [
+        coupled,
+      ]),
+    ).toMatchObject({
+      changedWithoutTests: 0,
+      statements: [
+        {
+          xid: coupled.key,
+          tests: [{ file: "test/widget.test.ts", name: "", line: 0 }],
+        },
+      ],
+    });
+  });
+
+  it("counts every statement as added for a spec the store never held", async () => {
+    expect(
+      await specFileImpact(
+        fakeTracePort({}),
+        repo,
+        { path: specPath, content: SPEC },
+        [],
+      ),
+    ).toEqual({ statements: [], added: 2, changedWithoutTests: 0 });
   });
 });

@@ -1,4 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from "vitest";
 import { buildServer } from "../../../app/build-server.js";
 import {
   makePool,
@@ -6,6 +15,11 @@ import {
   AUTH,
   LEGACY_TOKEN,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
+import {
+  answerMirrorRecords,
+  startMirror,
+  type MirrorServer,
+} from "./impact-store.fixtures.js";
 
 const originalEnv = { ...process.env };
 
@@ -19,14 +33,24 @@ const base = (headers: Record<string, string>) =>
   });
 
 const POINTER = {
-  commit_sha: "b".repeat(40),
-  updated_at: new Date("2026-11-20T10:00:00Z"),
+  commit: "b".repeat(40),
+  at: new Date("2026-11-20T10:00:00Z"),
 };
 
-const answerIngestState = (answer: () => Promise<unknown>) =>
-  pool.query.mockImplementation(async (sql: string) =>
-    /pipeline\.ingest_state/.test(sql) ? answer() : { rows: [] },
-  );
+let mirror: MirrorServer;
+
+beforeAll(async () => {
+  mirror = await startMirror();
+});
+
+afterAll(() => mirror.close());
+
+const useMirror = (coverage?: { commit: string; at: Date }) => {
+  process.env.LORE_TRACE_BACKEND = "utopia";
+  process.env.UTOPIA_API_URL = mirror.url;
+  process.env.UTOPIA_TOKEN = "utp_test";
+  answerMirrorRecords(pool, coverage);
+};
 
 describe("GET /api/repos/:owner/:repo/impact/base", () => {
   useRateLimitSafeClock();
@@ -34,6 +58,7 @@ describe("GET /api/repos/:owner/:repo/impact/base", () => {
     pool = makePool();
     process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
     delete process.env.LORE_DGRAPH_HTTP;
+    delete process.env.LORE_TRACE_BACKEND;
   });
   afterEach(() => {
     process.env = { ...originalEnv };
@@ -47,32 +72,33 @@ describe("GET /api/repos/:owner/:repo/impact/base", () => {
     expect(res.result).toMatchObject({ graphCommit: null, source: "none" });
   });
 
-  it("answers the test-report pointer of o/r and when it moved as the baseline when Dgraph is not configured", async () => {
-    answerIngestState(async () => ({ rows: [POINTER] }));
+  it("answers the commit the Utopia coverage mirror recorded for o/r, and when, under LORE_TRACE_BACKEND=utopia", async () => {
+    useMirror(POINTER);
 
     const res = await base(AUTH);
 
     expect(res.result).toEqual({
       graphCommit: "b".repeat(40),
       graphCommitAt: "2026-11-20T10:00:00.000Z",
-      source: "ingest-state",
+      source: "utopia-mirror",
     });
   });
 
-  it("reads the test-report kind of o/r from pipeline.ingest_state", async () => {
-    answerIngestState(async () => ({ rows: [POINTER] }));
+  it("reads the utopia-coverage kind of o/r from pipeline.ingest_state, not the test-report pointer", async () => {
+    useMirror(POINTER);
 
     await base(AUTH);
 
     expect(
-      pool.query.mock.calls.filter(([sql]) =>
-        /pipeline\.ingest_state/.test(String(sql)),
-      ),
-    ).toEqual([[expect.stringContaining("kind = 'test-report'"), ["o/r"]]]);
+      pool.query.mock.calls
+        .filter(([sql]) => /pipeline\.ingest_state/.test(String(sql)))
+        .map(([, params]) => params),
+    ).toEqual([["o/r", "utopia-coverage"]]);
   });
 
   it("returns a null baseline rather than an error when reading pipeline.ingest_state fails", async () => {
-    answerIngestState(async () => {
+    useMirror();
+    pool.query.mockImplementation(async () => {
       throw new Error("relation pipeline.ingest_state does not exist");
     });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
