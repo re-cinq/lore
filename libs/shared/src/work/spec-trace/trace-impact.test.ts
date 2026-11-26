@@ -469,6 +469,94 @@ describe("computeImpact through the trace port names what the graph walk named",
     expect(report.statements.map((s) => s.evidence)).toEqual(["coverage"]);
   });
 
+  it("reports both statements a covering test file validates as file-wide coverage, since the store cannot say whose test ran the changed line", async () => {
+    const report = await impactOf(
+      {
+        statements: [
+          {
+            specPath: LOGIN_SPEC,
+            specTitle: "Login Spec",
+            text: REAUTH,
+            testFiles: ["test/login.test.ts"],
+          },
+          {
+            specPath: LOGIN_SPEC,
+            specTitle: "Login Spec",
+            text: "Users MUST log out everywhere after password change.",
+            testFiles: ["test/login.test.ts"],
+          },
+        ],
+        coverage: STORE.coverage,
+      },
+      [{ path: "src/auth.ts", ranges: [[30, 35]], aligned: true }],
+    );
+
+    expect(report.statements.map((s) => s.evidence)).toEqual([
+      "file-coverage",
+      "file-coverage",
+    ]);
+  });
+
+  it("reads no coverage for an aligned file whose code the store mirrored after its baseline, keeps the link findings and says why", async () => {
+    const port = fakeTracePort(STORE);
+    const report = await computeImpact(
+      port,
+      REPO,
+      [{ path: "src/widget.ts", ranges: [[1, 2]], aligned: true }],
+      {
+        protocol: 2,
+        baseline: { ...BASELINE, movedFiles: ["src/widget.ts"] },
+      },
+    );
+
+    expect({
+      evidence: report.statements.map((s) => s.evidence),
+      skipped: report.skipped,
+      asked: port.asked,
+    }).toEqual({
+      evidence: ["file-link"],
+      skipped: [{ path: "src/widget.ts", reason: "code-moved" }],
+      asked: ["graphContext"],
+    });
+  });
+
+  it("counts a skipped ADR the client also sent as a doc once, so an uncovered aligned source file still reads as 1 had none", async () => {
+    const report = await computeImpact(
+      fakeTracePort(STORE),
+      REPO,
+      [
+        { path: "adrs/ADR-1.md", ranges: [[3, 4]], aligned: false },
+        { path: "src/other.ts", ranges: [[1, 5]], aligned: true },
+      ],
+      {
+        protocol: 2,
+        baseline: BASELINE,
+        docs: [{ path: "adrs/ADR-1.md", content: "# ADR-1\n\nWe decide.\n" }],
+      },
+    );
+
+    expect(buildImpactComment(report)).toContain(
+      "0 had graph data (no coupling found), 1 had none",
+    );
+  });
+
+  it("tells the reader a file was skipped because its code was mirrored again after the graph's baseline", () => {
+    const comment = buildImpactComment({
+      status: "ok",
+      protocol: 2,
+      statements: [],
+      orphaned: [],
+      testSelectors: [],
+      graphCommit: "b".repeat(40),
+      coordinates: "unverified",
+      skipped: [{ path: "src/widget.ts", reason: "code-moved" }],
+    });
+
+    expect(comment).toContain(
+      "1 file(s) skipped: their code was mirrored again after the graph's baseline",
+    );
+  });
+
   it("tells the reader the line-precise coupling was skipped because the graph moved past the run's baseline", () => {
     const comment = buildImpactComment({
       status: "ok",
@@ -661,6 +749,39 @@ describe("buildImpactComment presentation (regression #1077 — dup rows, empty 
 
     expect(comment).toContain("<details>");
     expect(comment).toContain("Weaker signals (1)");
+  });
+
+  it("folds a file-wide coverage match into the weaker signals and says its test file validates other statements too", () => {
+    const comment = render({
+      statements: [coupled({ evidence: "file-coverage" })],
+    });
+
+    expect({
+      weak: comment.includes("Weaker signals (1)"),
+      note: comment.includes("covered at test-file level only"),
+    }).toEqual({ weak: true, note: true });
+  });
+
+  it("counts a file skipped as code-moved apart from the files no test run covers", () => {
+    const comment = render({
+      graphCommit: "b".repeat(40),
+      skipped: [{ path: "src/widget.ts", reason: "code-moved" }],
+      examined: {
+        files: 2,
+        withGraphData: 0,
+        docs: 0,
+        newStatements: 0,
+        changedWithoutTests: 0,
+        skipped: 1,
+      },
+    });
+
+    expect({
+      blind: comment.includes("1 had none"),
+      skipped: comment.includes(
+        "1 more had their line-precise coverage lookup skipped",
+      ),
+    }).toEqual({ blind: true, skipped: true });
   });
 
   it("names what it examined instead of claiming a clean bill of health", () => {

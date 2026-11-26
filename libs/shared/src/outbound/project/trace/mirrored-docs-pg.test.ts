@@ -272,8 +272,26 @@ describe("PgMirroredDocRecords", () => {
         at: "2026-11-24T10:00:00.000Z",
         source: "utopia-mirror",
       },
-      params: [["o/r", "utopia-coverage"]],
+      params: [["o/r", "utopia-coverage", "utopia-coverage-began"]],
     });
+  });
+
+  it("names src/a.ts among the moved files the baseline read answers beside the coverage commit", async () => {
+    const pool = poolAnswering([], (sql) =>
+      /lore\.utopia_pushed_items p/.test(sql)
+        ? [
+            {
+              commit_sha: "c".repeat(40),
+              updated_at: new Date("2026-11-24T10:00:00Z"),
+              moved: ["src/a.ts"],
+            },
+          ]
+        : [],
+    );
+
+    expect(
+      await new PgMirroredDocRecords(pool).coverageBaseline("o/r"),
+    ).toMatchObject({ commit: "c".repeat(40), movedFiles: ["src/a.ts"] });
   });
 
   it("reads no coverage commit for a repo the mirror never recorded one for", async () => {

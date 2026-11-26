@@ -98,7 +98,7 @@ export async function fileCoupling(
     : linked;
 }
 
-/** The statements validated by a test file whose run on the default branch covered one of the changed lines. */
+/** The statements validated by a test file whose run on the default branch covered one of the changed lines. The store keeps coverage per test file, so a covering file that validates other statements too cannot say whose test ran the lines: such a match is only `file-coverage`. */
 async function coveredFindings(
   { trace, repo, statements }: CouplingContext,
   file: ChangedRange,
@@ -109,13 +109,43 @@ async function coveredFindings(
     return [];
   }
   const covering = await trace.testsCovering(repo, { file: file.path, ranges });
-  const testFiles = new Set(covering.map((test) => test.testFile));
+  const { covered, precise } = coverageOf(statements, covering);
 
-  return findings(
-    statements,
-    (s) => [...s.testFiles].some((testFile) => testFiles.has(testFile)),
-    { file, evidence: "coverage" },
-  );
+  return [
+    ...findings(statements, precise, { file, evidence: "coverage" }),
+    ...findings(statements, (s) => covered(s) && !precise(s), {
+      file,
+      evidence: "file-coverage",
+    }),
+  ];
+}
+
+/** Whether a statement lists a covering test file, and whether one of those files validates no other statement of the repo. */
+function coverageOf(
+  statements: CoupledStatement[],
+  covering: { testFile: string }[],
+) {
+  const testFiles = new Set(covering.map((test) => test.testFile));
+  const validators = validatorCounts(statements);
+  const listing = (stmt: CoupledStatement) =>
+    [...stmt.testFiles].filter((testFile) => testFiles.has(testFile));
+
+  return {
+    covered: (stmt: CoupledStatement) => listing(stmt).length > 0,
+    precise: (stmt: CoupledStatement) =>
+      listing(stmt).some((testFile) => validators.get(testFile) === 1),
+  };
+}
+
+/** How many of the repo's statements each test file validates. */
+function validatorCounts(statements: CoupledStatement[]): Map<string, number> {
+  const counts = new Map<string, number>();
+
+  for (const testFile of statements.flatMap((stmt) => [...stmt.testFiles])) {
+    counts.set(testFile, (counts.get(testFile) ?? 0) + 1);
+  }
+
+  return counts;
 }
 
 function findings(

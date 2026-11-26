@@ -9,12 +9,13 @@ import { repoRelativeLinkTarget } from "../../domain/spec-trace/link-target-path
 
 /** How a statement was reached, strongest first — see {@link EVIDENCE_RANK}. */
 export type Evidence =
-  "statement-edit" | "coverage" | "test-link" | "file-link";
+  "statement-edit" | "coverage" | "file-coverage" | "test-link" | "file-link";
 
-/** Merge precedence, strongest first: statement-edit (observed diff) > coverage (executed lines) > test-link (confirmed span) > file-link (unchecked). */
+/** Merge precedence, strongest first: statement-edit (observed diff) > coverage (executed lines, by a test file that validates only this statement) > file-coverage (executed lines, by a test file that also validates other statements, so maybe not by this one's test) > test-link (confirmed span) > file-link (unchecked). */
 const EVIDENCE_RANK: Record<Evidence, number> = {
-  "statement-edit": 3,
-  coverage: 2,
+  "statement-edit": 4,
+  coverage: 3,
+  "file-coverage": 2,
   "test-link": 1,
   "file-link": 0,
 };

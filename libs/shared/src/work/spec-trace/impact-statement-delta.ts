@@ -58,18 +58,18 @@ export async function specFileImpact(
   };
 }
 
-/** The statements of a spec's markdown as the projector segments it — acceptance criteria are not statements — each with the title of its spec and its tests: the ones its links name, and those the store links it to. A statement takes the store's id when the store links it, the n-th of several identical ones the n-th by the store's ordinal. */
+/** The statements of a spec's markdown as the projector segments it — acceptance criteria are not statements — each with the title of its spec and its tests: the ones its links name, and those the store links it to. A statement takes the store's id when the store links it: one of several identical ones by the ordinal the store gives it (see {@link storedMatcher}). */
 export function baseStatements(
   specPath: string,
   markdown: string,
   coupled: CoupledStatement[] = [],
 ): BaseStatement[] {
   const specTitle = titleOf(markdown);
-  const matchOf = storedMatcher(specPath, coupled);
+  const segments = statementSegments(markdown);
+  const matchOf = storedMatcher(specPath, segments, coupled);
 
-  return statementSegments(markdown).map((segment) => {
-    const { key, testFiles } = matchOf(segment.text.trim());
-    const tests = linkedTests(specPath, segment.text);
+  return segments.map((segment) => {
+    const { key, testFiles } = matchOf(segment);
 
     return {
       xid: key,
@@ -77,28 +77,71 @@ export function baseStatements(
       text: segment.text,
       specTitle,
       section: segment.enclosingHeading ?? undefined,
-      tests: withStoredTests(tests, testFiles),
+      tests: withStoredTests(linkedTests(specPath, segment.text), testFiles),
     };
   });
 }
 
-/** Each call names the next occurrence of a text: the store's statement for it, or a key of its own and no stored tests when the store does not link it. */
-function storedMatcher(specPath: string, coupled: CoupledStatement[]) {
+type Segment = ReturnType<typeof statementSegments>[number];
+
+interface StoredMatch {
+  key: string;
+  testFiles: Iterable<string>;
+}
+
+/** Each call names the next segment: the store's statement for it, or a key of its own and no stored tests when the store does not link it. Of identical texts, a stored statement goes to the segment at its own ordinal when every stored one of that text names an ordinal the text stands at, so only the occurrence a test links gets its tests; otherwise the n-th stored by ordinal goes to the n-th occurrence. */
+function storedMatcher(
+  specPath: string,
+  segments: Segment[],
+  coupled: CoupledStatement[],
+) {
   const stored = storedByText(specPath, coupled);
+  const placed = placedByOrdinal(segments, stored);
   const seen = new Map<string, number>();
 
-  return (text: string): { key: string; testFiles: Iterable<string> } => {
+  return (segment: Segment): StoredMatch => {
+    const text = segment.text.trim();
     const nth = seen.get(text) ?? 0;
 
     seen.set(text, nth + 1);
+    const match = placed.has(text)
+      ? placed.get(text)?.get(segment.ordinal)
+      : stored.get(text)?.[nth];
 
-    return (
-      stored.get(text)?.[nth] ?? {
-        key: occurrenceKey(specPath, text, nth),
-        testFiles: [],
-      }
-    );
+    return match ?? { key: occurrenceKey(specPath, text, nth), testFiles: [] };
   };
+}
+
+/** For each text whose stored statements all stand at an ordinal the text has in the markdown, those statements by ordinal. */
+function placedByOrdinal(
+  segments: Segment[],
+  stored: Map<string, CoupledStatement[]>,
+): Map<string, Map<number, CoupledStatement>> {
+  const placed = new Map<string, Map<number, CoupledStatement>>();
+  const ordinalsByText = ordinalsOfTexts(segments);
+
+  for (const [text, same] of stored) {
+    const ordinals = ordinalsByText.get(text) ?? new Set<number>();
+
+    if (same.every((stmt) => ordinals.has(ordinalOf(stmt)))) {
+      placed.set(text, new Map(same.map((stmt) => [ordinalOf(stmt), stmt])));
+    }
+  }
+
+  return placed;
+}
+
+/** The ordinals each text stands at in the markdown, read in one pass. */
+function ordinalsOfTexts(segments: Segment[]): Map<string, Set<number>> {
+  const byText = new Map<string, Set<number>>();
+
+  for (const segment of segments) {
+    const text = segment.text.trim();
+
+    byText.set(text, (byText.get(text) ?? new Set()).add(segment.ordinal));
+  }
+
+  return byText;
 }
 
 /** The spec's linked statements by text, identical ones in the order of their ordinals. */

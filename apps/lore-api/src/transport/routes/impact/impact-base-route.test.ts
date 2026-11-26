@@ -93,7 +93,7 @@ describe("GET /api/repos/:owner/:repo/impact/base", () => {
       pool.query.mock.calls
         .filter(([sql]) => /pipeline\.ingest_state/.test(String(sql)))
         .map(([, params]) => params),
-    ).toEqual([["o/r", "utopia-coverage"]]);
+    ).toEqual([["o/r", "utopia-coverage", "utopia-coverage-began"]]);
   });
 
   it("returns a null baseline rather than an error when reading pipeline.ingest_state fails", async () => {

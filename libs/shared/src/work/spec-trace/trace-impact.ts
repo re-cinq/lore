@@ -152,10 +152,11 @@ async function accumulateFileImpact(
   result.raw.push(...found);
 }
 
-/** The baseline the store holds its coverage at, and whether the client aligned its files against another one. */
+/** The baseline the store holds its coverage at, whether the client aligned its files against another one, and the files whose definitions the store mirrored after it. */
 interface Coordinates {
   baselineCommit: string | null;
   moved: boolean;
+  movedFiles: Set<string>;
 }
 
 /** One changed file and the coordinates it is compared in. */
@@ -174,16 +175,24 @@ function skipReason({ file, coordinates }: FileRead): SkipReason | null {
     return "baseline-moved";
   }
 
-  return file.aligned === true ? null : "unaligned";
+  if (file.aligned !== true) {
+    return "unaligned";
+  }
+
+  return coordinates.movedFiles.has(file.path) ? "code-moved" : null;
 }
 
 /** A client that names the commit it aligned against, and names another than the store's, aligned its files in coordinates the store no longer holds. */
-function coordinatesOf(options: ImpactOptions, baseline: ImpactBaseline) {
+function coordinatesOf(
+  options: ImpactOptions,
+  baseline: ImpactBaseline,
+): Coordinates {
   const sent = options.clientBaseline;
 
   return {
     baselineCommit: baseline.commit,
     moved: sent !== undefined && (sent ?? null) !== baseline.commit,
+    movedFiles: new Set(baseline.movedFiles ?? []),
   };
 }
 
@@ -250,12 +259,25 @@ function graphCommitOf(baseline: ImpactAssembly["baseline"]) {
 }
 
 /** What the sweep actually looked at, so an empty report can say so instead of reading as a clean bill of health. */
-function examinedOf({ changed, code, doc, docsCount }: ImpactAssembly) {
+function examinedOf(assembly: ImpactAssembly) {
+  const { changed, code, doc, docsCount } = assembly;
+
   return {
     files: changed.length,
     withGraphData: code.withGraphData,
     docs: docsCount,
     newStatements: doc.newStatements,
     changedWithoutTests: doc.changedWithoutTests,
+    skipped: skippedApart(assembly),
   };
+}
+
+/** The skipped paths no route coupled, leaving out the ones read as a spec/ADR, which the docs count already holds: each path is counted in one group only. */
+function skippedApart({ options, code }: ImpactAssembly): number {
+  const docs = new Set((options.docs ?? []).map((doc) => doc.path));
+  const coupled = new Set(code.raw.map((stmt) => stmt.changedFile));
+  const paths = new Set(code.skipped.map((skip) => skip.path));
+
+  return [...paths].filter((path) => !docs.has(path) && !coupled.has(path))
+    .length;
 }

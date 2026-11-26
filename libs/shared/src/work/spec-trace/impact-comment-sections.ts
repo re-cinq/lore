@@ -108,11 +108,16 @@ function statementBlock(s: ImpactStatement): string[] {
     ...rewriteLines(s.statementText, s.rewrittenAs, s.section),
     "",
     `validated by ${testsCell(s.tests)}`,
+    ...(s.evidence === "file-coverage" ? [FILE_COVERAGE_NOTE] : []),
     ...(s.changedFile !== s.specPath
       ? [`via changed file \`${s.changedFile}\``]
       : []),
   ];
 }
+
+/** Why a file-wide coverage match is a weaker signal: the store keeps coverage per test file. */
+const FILE_COVERAGE_NOTE =
+  "covered at test-file level only: a test file that validates it ran the changed lines, but that file validates other statements too, so the run may not be one of this statement's tests";
 
 /** Short label for a statement: its section if it has one, else its opening words. */
 function statementLabel(s: ImpactStatement): string {

@@ -1,13 +1,21 @@
 // The commit the Utopia coverage mirror's items are expressed in, kept in `pipeline.ingest_state` under its own kind so the pre-merge impact check reads a baseline that proves what the mirror holds. A report is mirrored in parts and item by item, so the commit is published only once every part of a report that covered lines has been pushed without a failed item; a report that starts, or a push that fails, withdraws it until then.
 
 import type { Pool } from "pg";
-import { MIRRORED_COVERAGE_KIND } from "@re-cinq/lore-shared/project/trace/mirrored-docs-pg.js";
+import {
+  MIRRORED_COVERAGE_BEGAN_KIND,
+  MIRRORED_COVERAGE_KIND,
+} from "@re-cinq/lore-shared/project/trace/mirrored-docs-pg.js";
 
 /** The report being mirrored, while no part of it has failed. */
 const PENDING_KIND = `${MIRRORED_COVERAGE_KIND}-pending`;
 /** The report being mirrored, once a part of it that covered lines was pushed. */
 const COVERED_KIND = `${MIRRORED_COVERAGE_KIND}-covered`;
-const EVERY_KIND = [MIRRORED_COVERAGE_KIND, PENDING_KIND, COVERED_KIND];
+const EVERY_KIND = [
+  MIRRORED_COVERAGE_KIND,
+  PENDING_KIND,
+  COVERED_KIND,
+  MIRRORED_COVERAGE_BEGAN_KIND,
+];
 
 const READ_SQL = `SELECT commit_sha FROM pipeline.ingest_state
   WHERE lower(repo) = lower($1) AND kind = $2`;
@@ -22,7 +30,7 @@ const CLEAR_SQL = `DELETE FROM pipeline.ingest_state
 
 /** The steps of mirroring one report at `commit`, in the order the mirror takes them. */
 export interface CoverageLedger {
-  /** The report's first part: whatever was published no longer describes what the mirror is about to hold. */
+  /** The report's first part: whatever was published no longer describes what the mirror is about to hold. The time it began is kept beside the published commit: code pushed since then may not be the code the report's ranges count from. */
   begin(): Promise<void>;
   /** A part that covered lines was pushed whole. */
   covered(): Promise<void>;
@@ -49,6 +57,7 @@ class PgCoverageLedger implements CoverageLedger {
 
   async begin(): Promise<void> {
     await this.clear(EVERY_KIND);
+    await this.write(MIRRORED_COVERAGE_BEGAN_KIND);
     await this.write(PENDING_KIND);
   }
 

@@ -39,6 +39,8 @@ export interface CoverageBaseline {
   /** ISO-8601 time the store recorded it. */
   at: string | null;
   source: "repo-stamp" | "utopia-mirror" | "none";
+  /** Source files whose definitions the store mirrored again after it recorded the baseline: coverage it counts from a definition's first line cannot be placed on the baseline's lines for them. Absent when there are none, and from a store that keeps absolute lines. */
+  movedFiles?: string[];
 }
 
 export const NO_COVERAGE_BASELINE: CoverageBaseline = {

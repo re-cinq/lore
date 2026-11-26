@@ -33,15 +33,26 @@ export interface MirroredDocRecords {
   itemIds(repo: string, key: string): Promise<string[]>;
   /** The default branch's newest report, completed with the files earlier reports of the branch ran, the newest result of each, the repo's reports found whatever case CI named it in; undefined when CI sent none. */
   latestRun(repo: string): Promise<ReportedRun | undefined>;
-  /** The commit of the last test report whose coverage the mirror pushed without a failed item; none before the first. */
+  /** The commit of the last test report whose coverage the mirror pushed without a failed item, none before the first; and the source files whose code the mirror pushed since it began mirroring that report, whose ranges may count from definitions other than the report's. */
   coverageBaseline(repo: string): Promise<CoverageBaseline>;
 }
 
 /** The `pipeline.ingest_state` kind the coverage mirror records its commit under once a report's push held. */
 export const MIRRORED_COVERAGE_KIND = "utopia-coverage";
 
-const COVERAGE_BASELINE_SQL = `SELECT commit_sha, updated_at FROM pipeline.ingest_state
-  WHERE lower(repo) = lower($1) AND kind = $2`;
+/** The kind the coverage mirror records a report's commit under when it begins mirroring it, kept once the report is published: the time the code a report's ranges count from could first have moved. */
+export const MIRRORED_COVERAGE_BEGAN_KIND = `${MIRRORED_COVERAGE_KIND}-began`;
+
+/** The coverage commit, and the source files whose `code:` items were pushed since the mirroring of its report began; every one of them when no such time is recorded for that commit, since then nothing proves which definitions its ranges count from. */
+const COVERAGE_BASELINE_SQL = `SELECT s.commit_sha, s.updated_at,
+    ARRAY(SELECT substr(p.path, 6) FROM lore.utopia_pushed_items p
+      WHERE lower(p.repo) = lower(s.repo) AND p.path LIKE 'code:%'
+        AND p.updated_at >= COALESCE((SELECT b.updated_at FROM pipeline.ingest_state b
+          WHERE lower(b.repo) = lower(s.repo) AND b.kind = $3
+            AND b.commit_sha = s.commit_sha), '-infinity')
+      ORDER BY p.path) AS moved
+  FROM pipeline.ingest_state s
+  WHERE lower(s.repo) = lower($1) AND s.kind = $2`;
 
 const LISTED_SQL = `SELECT repo, path, status FROM lore.utopia_pushed_items
   WHERE kind = $1 AND ($2::text IS NULL OR lower(repo) = lower($2))
@@ -59,6 +70,20 @@ const MIRRORED_TESTS_SQL = `SELECT substr(path, 6) AS file, cardinality(external
 
 const DEFAULT_BRANCH_SQL = `SELECT COALESCE(default_branch, 'main') AS branch
   FROM lore.repos WHERE lower(full_name) = lower($1)`;
+
+/** The published coverage commit, when it was recorded, and the code files pushed since its report began. */
+function baselineOf(
+  commit: string,
+  recorded: Date,
+  moved: string[],
+): CoverageBaseline {
+  return {
+    commit,
+    at: new Date(recorded).toISOString(),
+    source: "utopia-mirror",
+    ...(moved.length > 0 ? { movedFiles: moved } : {}),
+  };
+}
 
 export class PgMirroredDocRecords implements MirroredDocRecords {
   constructor(
@@ -100,15 +125,16 @@ export class PgMirroredDocRecords implements MirroredDocRecords {
     const { rows } = await this.pool.query<{
       commit_sha: string;
       updated_at: Date;
-    }>(COVERAGE_BASELINE_SQL, [repo, MIRRORED_COVERAGE_KIND]);
+      moved: string[] | null;
+    }>(COVERAGE_BASELINE_SQL, [
+      repo,
+      MIRRORED_COVERAGE_KIND,
+      MIRRORED_COVERAGE_BEGAN_KIND,
+    ]);
     const row = rows.at(0);
 
     return row
-      ? {
-          commit: row.commit_sha,
-          at: new Date(row.updated_at).toISOString(),
-          source: "utopia-mirror",
-        }
+      ? baselineOf(row.commit_sha, row.updated_at, row.moved ?? [])
       : NO_COVERAGE_BASELINE;
   }
 

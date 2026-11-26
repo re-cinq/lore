@@ -23,6 +23,7 @@ import { repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { failureReason } from "./impact-failure.js";
 import { impactTrace, type PoolGetter } from "./impact-trace.js";
+import { traceBackendOf } from "@re-cinq/lore-shared/project/trace/trace-select.js";
 import { MAX_DOCUMENT_BODY_BYTES } from "@re-cinq/lore-shared/http/body-limits.js";
 
 // Fail-soft: unknown files degrade to []; missing body coerces to {}.
@@ -134,25 +135,43 @@ async function safeComputeImpact(
 
 async function impactFrom(
   trace: TracePort,
-  { repo, files, docs, protocol, clientBaseline }: ImpactQuery,
+  query: ImpactQuery,
 ): Promise<ImpactReport> {
-  return computeImpact(trace, repo, files, {
+  const { repo, files, docs, protocol, clientBaseline } = query;
+  const started = performance.now();
+  const report = await computeImpact(trace, repo, files, {
     docs,
     protocol,
     baseline: await baselineOf(trace, repo),
     clientBaseline,
   });
+
+  logTiming(query, report, performance.now() - started);
+
+  return report;
 }
 
-/** A baseline that cannot be read reads as none, as `GET …/impact/base` answers it: the line-precise lookups are skipped and the report says why. */
+/** Under a backend that reads Utopia, one debug line saying how long the report took and how much it read, so the time can be compared with Dgraph's on the comparison day. */
+function logTiming(query: ImpactQuery, report: ImpactReport, ms: number) {
+  const backend = traceBackendOf(process.env);
+
+  if (backend === "lore") {
+    return;
+  }
+  console.debug(
+    `[impact] ${query.repo} under ${backend}: ${query.files.length} file(s), ${query.docs.length} doc(s), ${report.statements.length} statement(s) in ${Math.round(ms)}ms`,
+  );
+}
+
+/** A baseline that cannot be read reads as none, as `GET …/impact/base` answers it: the line-precise lookups are skipped and the report says why. The files whose definitions the store mirrored after it travel with it. */
 async function baselineOf(
   trace: TracePort,
   repo: string,
 ): Promise<ImpactBaseline> {
   try {
-    const { commit, at } = await trace.coverageBaseline(repo);
+    const { commit, at, movedFiles } = await trace.coverageBaseline(repo);
 
-    return { commit, at };
+    return { commit, at, ...(movedFiles ? { movedFiles } : {}) };
   } catch (err) {
     console.error(
       `[impact] baseline read failed for ${repo}: ${failureReason(err)}`,

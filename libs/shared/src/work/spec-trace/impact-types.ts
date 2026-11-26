@@ -20,9 +20,13 @@ export interface ChangedRange {
 }
 
 /** Why a file or a whole run contributed no line-precise finding. */
-/** `baseline-moved`: the client aligned its files against another commit than the store now holds its coverage at. */
+/** `baseline-moved`: the client aligned its files against another commit than the store now holds its coverage at. `code-moved`: the store mirrored the file's definitions again after its baseline, so its coverage, counted from a definition's first line, no longer lands on the baseline's lines. */
 export type SkipReason =
-  "unaligned" | "no-baseline" | "baseline-moved" | "legacy-client";
+  | "unaligned"
+  | "no-baseline"
+  | "baseline-moved"
+  | "code-moved"
+  | "legacy-client";
 
 /** A statement whose only coverage the diff deletes. The check no longer reports any (the coverage footprint it needs is not served by the trace port); the shape stays on the wire for clients that read it. */
 export interface OrphanStatement {
@@ -44,6 +48,8 @@ export interface ImpactBaseline {
   commit: string | null;
   /** ISO-8601. */
   at: string | null;
+  /** The files whose definitions the store mirrored after the baseline, as `coverageBaseline` names them. */
+  movedFiles?: string[];
 }
 
 export interface ImpactOptions {
@@ -81,6 +87,8 @@ export interface ImpactReport {
     newStatements: number;
     /** Statements the diff changed that no test validated — counted, not listed. */
     changedWithoutTests: number;
+    /** Changed files left out of the line-precise lookup that no route coupled and that were not read as a spec/ADR, counted once per path. */
+    skipped?: number;
   };
 }
 

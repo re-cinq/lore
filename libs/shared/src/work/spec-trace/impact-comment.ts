@@ -47,6 +47,13 @@ function commentFindings(report: ImpactReport): ImpactStatement[] {
   return dedupeRows(report.statements.filter(hasResolvedContent));
 }
 
+/** Linked by a spec, or run only by a test file that validates other statements too. */
+const WEAK_EVIDENCE = new Set<ImpactStatement["evidence"]>([
+  "file-coverage",
+  "test-link",
+  "file-link",
+]);
+
 function evidenceSplit(findings: ImpactStatement[]): {
   strong: ImpactStatement[];
   weak: ImpactStatement[];
@@ -55,9 +62,7 @@ function evidenceSplit(findings: ImpactStatement[]): {
     strong: findings.filter(
       (s) => s.evidence === "statement-edit" || s.evidence === "coverage",
     ),
-    weak: findings.filter(
-      (s) => s.evidence === "test-link" || s.evidence === "file-link",
-    ),
+    weak: findings.filter((s) => WEAK_EVIDENCE.has(s.evidence)),
   };
 }
 
@@ -104,11 +109,7 @@ function describeExamined(report: ImpactReport): string {
   if (!seen) {
     return "No spec impact detected for this PR.";
   }
-  // Docs are examined at statement level (neither "had graph data" nor blind); clamped since a doc could also carry line data.
-  const blind = Math.max(0, seen.files - seen.withGraphData - seen.docs);
-  const parts = [
-    `Examined **${seen.files} changed file(s)**: ${seen.withGraphData} had graph data (no coupling found), ${blind} had none — no ingested test run covers them, so this check cannot speak for them.`,
-  ];
+  const parts = filesExamined(seen);
 
   const notes = docNotes(seen);
 
@@ -124,6 +125,25 @@ function describeExamined(report: ImpactReport): string {
   parts.push(...notes);
 
   return parts.join(" ");
+}
+
+/** How many changed files had graph data, how many had none, and how many were left out of the line-precise lookup, which are not files no test run covers. */
+function filesExamined(seen: NonNullable<ImpactReport["examined"]>): string[] {
+  const skipped = seen.skipped ?? 0;
+  // Docs are examined at statement level (neither "had graph data" nor blind); clamped since a doc could also carry line data.
+  const blind = Math.max(
+    0,
+    seen.files - seen.withGraphData - seen.docs - skipped,
+  );
+
+  return [
+    `Examined **${seen.files} changed file(s)**: ${seen.withGraphData} had graph data (no coupling found), ${blind} had none — no ingested test run covers them, so this check cannot speak for them.`,
+    ...(skipped
+      ? [
+          `${skipped} more had their line-precise coverage lookup skipped (the footer says why), so this check cannot speak for their changed lines.`,
+        ]
+      : []),
+  ];
 }
 
 function commentIntro(findings: ImpactStatement[]): string {
@@ -143,7 +163,7 @@ function weakSignalLines(weak: ImpactStatement[]): string[] {
 
   return [
     "",
-    `<details><summary>Weaker signals (${weak.length}) — linked by a spec, not proven by a test run</summary>`,
+    `<details><summary>Weaker signals (${weak.length}) — linked by a spec, or run only by a test file that validates other statements too</summary>`,
     ...specSections(weak),
     "",
     "</details>",
@@ -209,11 +229,12 @@ function describeBaseline(report: ImpactReport): string {
   return `graph @ \`${report.graphCommit.slice(0, 7)}\`${at}${skipNote}`;
 }
 
-/** Why files were left out of the line-precise lookup: changed since the graph saw them, or aligned against a baseline the graph has moved past. */
+/** Why files were left out of the line-precise lookup: changed since the graph saw them, aligned against a baseline the graph has moved past, or with definitions the graph mirrored again after its baseline. */
 function skipNoteOf(report: ImpactReport): string {
   const skipped = report.skipped ?? [];
   const unaligned = skipped.filter((s) => s.reason === "unaligned").length;
   const moved = skipped.some((s) => s.reason === "baseline-moved");
+  const recoded = skipped.filter((s) => s.reason === "code-moved").length;
 
   return [
     unaligned
@@ -221,6 +242,9 @@ function skipNoteOf(report: ImpactReport): string {
       : "",
     moved
       ? " · line-precise coupling skipped: this run aligned its files against another baseline than the graph now holds, so re-run the check"
+      : "",
+    recoded
+      ? ` · ${recoded} file(s) skipped: their code was mirrored again after the graph's baseline, so their covered lines cannot be placed until the next test report`
       : "",
   ].join("");
 }

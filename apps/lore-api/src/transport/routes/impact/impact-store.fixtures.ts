@@ -57,10 +57,17 @@ function storedSpec() {
 
 type MockPool = ReturnType<typeof makePool>;
 
+/** The coverage commit the mirror recorded, and the source files whose code it pushed after. */
+export interface MirroredCoverage {
+  commit: string;
+  at: Date;
+  moved?: string[];
+}
+
 /** Lore's records of the mirror: the spec listed, the docs source, and the coverage commit when one is given. */
 export function answerMirrorRecords(
   pool: MockPool,
-  coverage?: { commit: string; at: Date },
+  coverage?: MirroredCoverage,
 ): void {
   pool.query.mockImplementation(
     async (sql: string, params: unknown[] = []) => ({
@@ -89,7 +96,7 @@ const RECORDS: Array<{
 function recordsFor(
   sql: string,
   params: unknown[],
-  coverage?: { commit: string; at: Date },
+  coverage?: MirroredCoverage,
 ): unknown[] {
   const listed = RECORDS.find(
     ({ table, param: [at, value] }) => table.test(sql) && params[at] === value,
@@ -99,7 +106,17 @@ function recordsFor(
     return listed.rows;
   }
 
-  return /FROM pipeline\.ingest_state/.test(sql) && coverage
-    ? [{ commit_sha: coverage.commit, updated_at: coverage.at }]
+  return /FROM pipeline\.ingest_state/.test(sql) ? coverageRows(coverage) : [];
+}
+
+function coverageRows(coverage?: MirroredCoverage): unknown[] {
+  return coverage
+    ? [
+        {
+          commit_sha: coverage.commit,
+          updated_at: coverage.at,
+          moved: coverage.moved ?? [],
+        },
+      ]
     : [];
 }

@@ -160,6 +160,30 @@ describe("baseStatements", () => {
       "o/r:specs/x/spec.md#s:0a1b2c39-2",
     ]);
   });
+
+  it("gives the store's statement and its test file to the second of two identical statements when only the second, at ordinal 1, is linked", () => {
+    const markdown = `# X Spec\n\n## Mount\n\nThe widget MUST log.\n\n## Unmount\n\nThe widget MUST log.\n`;
+    const linked = {
+      key: "o/r:specs/x/spec.md#s:0a1b2c39-2",
+      ordinal: 1,
+      specPath: "specs/x/spec.md",
+      specTitle: "X Spec",
+      text: "The widget MUST log.",
+      codeFiles: new Set<string>(),
+      testFiles: new Set(["test/log.test.ts"]),
+      tests: [],
+    };
+
+    expect(
+      baseStatements("specs/x/spec.md", markdown, [linked]).map((stmt) => [
+        stmt.xid,
+        stmt.tests.map((test) => test.file),
+      ]),
+    ).toEqual([
+      ["specs/x/spec.md::The widget MUST log.", []],
+      [linked.key, ["test/log.test.ts"]],
+    ]);
+  });
 });
 
 describe("specFileImpact", () => {

@@ -8,6 +8,7 @@ import {
   saveDocListing,
   savePushedItems,
 } from "../outbound/utopia/pushed-items.js";
+import { coverageLedger } from "../outbound/utopia/coverage-baseline.js";
 
 const migration = (name: string) =>
   readFileSync(
@@ -17,6 +18,15 @@ const migration = (name: string) =>
     ),
     "utf-8",
   );
+
+const clearRows = async (pool: pg.Pool | undefined) => {
+  await pool?.query(
+    "DELETE FROM lore.utopia_pushed_items WHERE repo LIKE 'it-pushed/%'",
+  );
+  await pool?.query(
+    "DELETE FROM pipeline.ingest_state WHERE repo LIKE 'it-pushed/%'",
+  );
+};
 
 describe("lore.utopia_pushed_items", () => {
   let pool: pg.Pool;
@@ -31,15 +41,12 @@ describe("lore.utopia_pushed_items", () => {
     });
     await pool.query(migration("0123_utopia_pushed_items.sql"));
     await pool.query(migration("0146_utopia_pushed_items_doc_listing.sql"));
-    await pool.query(
-      "DELETE FROM lore.utopia_pushed_items WHERE repo LIKE 'it-pushed/%'",
-    );
+    await pool.query(migration("0059_ingest_state.sql"));
+    await clearRows(pool);
   });
 
   afterAll(async () => {
-    await pool?.query(
-      "DELETE FROM lore.utopia_pushed_items WHERE repo LIKE 'it-pushed/%'",
-    );
+    await clearRows(pool);
     await pool?.end();
   });
 
@@ -112,5 +119,32 @@ describe("lore.utopia_pushed_items", () => {
       "README.md",
       "adrs/ADR-1.md",
     ]);
+  });
+  it("names src/b.ts, pushed while the report for commit aaa… was still being mirrored, among the moved files, and not src/old.ts pushed before", async () => {
+    const ledger = coverageLedger(pool, "it-pushed/race", "a".repeat(40));
+
+    await savePushedItems(pool, "it-pushed/race", "code:src/old.ts", ["x"]);
+    await ledger.begin();
+    await savePushedItems(pool, "it-pushed/race", "code:src/b.ts", ["y"]);
+    await ledger.covered();
+    await ledger.finish();
+
+    expect(
+      await new PgMirroredDocRecords(pool).coverageBaseline("it-pushed/race"),
+    ).toMatchObject({ commit: "a".repeat(40), movedFiles: ["src/b.ts"] });
+  });
+
+  it("names every code file as moved when no time the mirroring of the baseline's report began is recorded", async () => {
+    await savePushedItems(pool, "it-pushed/unproven", "code:src/old.ts", ["x"]);
+    await pool.query(
+      "INSERT INTO pipeline.ingest_state (repo, kind, commit_sha) VALUES ($1, 'utopia-coverage', $2)",
+      ["it-pushed/unproven", "c".repeat(40)],
+    );
+
+    expect(
+      await new PgMirroredDocRecords(pool).coverageBaseline(
+        "it-pushed/unproven",
+      ),
+    ).toMatchObject({ movedFiles: ["src/old.ts"] });
   });
 });
