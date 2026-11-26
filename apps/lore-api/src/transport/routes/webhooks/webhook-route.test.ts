@@ -101,6 +101,7 @@ describe("POST /api/repos/:o/:r/webhook/ensure", () => {
   useRateLimitSafeClock();
   beforeEach(() => {
     process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
+    process.env.LORE_REPOSITORY_MOVES = "true";
   });
   afterEach(() => {
     process.env = { ...originalEnv };

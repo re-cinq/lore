@@ -13,6 +13,14 @@ const STORE_SQL =
 const MARK_MOVED_SQL =
   "UPDATE lore.repos SET webhook_moved = true WHERE github_id = $1 AND NOT webhook_moved";
 
+/** Whether the repository already holds a sealed secret of its own. */
+export async function hasStoredSecret(
+  pool: Pool,
+  repo: string,
+): Promise<boolean> {
+  return (await storedSecret(pool, repo)) !== null;
+}
+
 type SecretRow = { webhook_secret: string | null };
 
 /** The plaintext secret for the repository, or null when it has no row in lore.repos. */

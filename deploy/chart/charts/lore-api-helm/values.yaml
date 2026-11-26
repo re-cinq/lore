@@ -74,6 +74,8 @@ env:
   GITHUB_HOST: ""
   # CI authentication mode of this install: "true" gives repositories GitHub identity tokens, "false" the LORE_INGEST_TOKEN secret. Empty is unset: identity on github.com, and lore-api refuses to start when GITHUB_HOST is set.
   LORE_CI_IDENTITY_TOKENS: ""
+  # Set to "true" once the first Step 4 release is the release a rollback returns to: only then does the reconciliation job move repositories and does an onboarded repository with no stored secret get a webhook secret of its own. Anything else leaves them unmoved.
+  LORE_REPOSITORY_MOVES: ""
   # The client's pack repository (specs/client-packs), "owner/name"; empty is no pack. LORE_PACK_REF is the branch or tag to read, empty is the repository's default branch.
   LORE_PACK_REPO: ""
   LORE_PACK_REF: ""

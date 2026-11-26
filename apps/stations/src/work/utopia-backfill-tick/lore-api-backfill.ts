@@ -72,6 +72,14 @@ export function postWebhookEnsure(
   return postLoreApi(target, `/api/repos/${repo}/webhook/ensure`);
 }
 
+/** The move of one repo's webhook secret and CI auth variable: lore-api reconciles it and answers the two steps' state. */
+export function postReconcile(
+  target: LoreApiTarget,
+  repo: string,
+): Promise<BackfillAnswer> {
+  return postLoreApi(target, `/api/repos/${repo}/reconcile`);
+}
+
 /** The apply of the client's pack repo, under the lease lore-api holds: what a push to it and the catch-up tick both ask for. */
 export function postPackSync(target: LoreApiTarget): Promise<BackfillAnswer> {
   return postLoreApi(target, "/api/pack/sync");

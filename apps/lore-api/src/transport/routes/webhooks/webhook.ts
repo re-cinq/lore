@@ -15,6 +15,8 @@ import {
   type EnsureLoreWebhookResult,
   type WebhookSkipReason,
 } from "../../../work/webhook/webhook-ensure.js";
+import { hasStoredSecret } from "../../../work/webhook/repo-webhook-secret.js";
+import { repositoryMovesOn } from "../../../work/repo/repository-moves.js";
 import { classifyWebhook } from "../../../work/webhook/webhook-status.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { bearerScope } from "../../http/bearer-scope.js";
@@ -98,19 +100,41 @@ export function webhookEnsureRoute(
     method: "POST",
     path: "/api/repos/{owner}/{repo}/webhook/ensure",
     options: zodResponse(ENSURE_OPTIONS, WebhookStatusSchema, ENSURE_DOC),
-    handler: async (request, h) => {
-      const repo = repoOf(request);
-      const octokit = await actingOctokit(request);
-      // Shared with onboarding: ensureLoreWebhook reads LORE_WEBHOOK_URL and the repo's own sealed secret.
-      const result = await ensureLoreWebhook(repo, octokit, getPool());
-
-      if (!result.ok) {
-        return ensureSkipResponse(h, result);
-      }
-
-      return freshWebhookStatus(h, repo, octokit);
-    },
+    handler: (request, h) => serveWebhookEnsure(getPool, request, h),
   };
+}
+
+async function serveWebhookEnsure(
+  getPool: () => Pool | null,
+  request: Request,
+  h: ResponseToolkit,
+): Promise<ResponseObject> {
+  const repo = repoOf(request);
+  const octokit = await actingOctokit(request);
+  // Shared with onboarding: ensureLoreWebhook reads LORE_WEBHOOK_URL and the repo's own sealed secret.
+  const result = await ensureLoreWebhook(
+    repo,
+    octokit,
+    await poolForEnsure(getPool(), repo),
+  );
+
+  if (!result.ok) {
+    return ensureSkipResponse(h, result);
+  }
+
+  return freshWebhookStatus(h, repo, octokit);
+}
+
+/** While repository moves are off, a repository with no secret of its own is ensured with the shared one and stores nothing (FR-242). */
+async function poolForEnsure(
+  pool: Pool | null,
+  repo: string,
+): Promise<Pool | null> {
+  if (!pool || repositoryMovesOn(process.env)) {
+    return pool;
+  }
+
+  return (await hasStoredSecret(pool, repo)) ? pool : null;
 }
 
 /** Whether this deployment's webhook plumbing is configured, without revealing the secret it would verify against. */

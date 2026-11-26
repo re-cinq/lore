@@ -725,6 +725,7 @@ function configureEnv(): void {
   process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
   process.env.LORE_STATION_TOKEN = STATION_TOKEN;
   process.env.LORE_WEBHOOK_URL = WEBHOOK_URL;
+  process.env.LORE_REPOSITORY_MOVES = "true";
   process.env.LORE_WEBHOOK_SECRET = SHARED_SECRET;
   process.env.LORE_USER_TOKEN_ENCRYPTION_KEY = ENCRYPTION_KEY;
   process.env.FLOOR_API_URL = FLOOR_URL;

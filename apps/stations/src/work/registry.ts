@@ -25,6 +25,7 @@ import { issueTriageTickStation } from "./issue-triage-tick/manifest.js";
 import { autoMergeTickStation } from "./auto-merge-tick/manifest.js";
 import { utopiaBackfillTickStation } from "./utopia-backfill-tick/manifest.js";
 import { packSyncTickStation } from "./pack-sync-tick/manifest.js";
+import { reconcileReposStation } from "./reconcile-repos/manifest.js";
 import { webhookEnsureTickStation } from "./webhook-ensure-tick/manifest.js";
 
 /** The single list. A folder missing from it fails the registry's own test. */
@@ -49,6 +50,7 @@ export const STATION_NAMES = [
   "pack-sync-tick",
   "pr-blocked-reasons-prune",
   "pr-ready-check",
+  "reconcile-repos",
   "release-tick",
   "spec-upkeep-tick",
   "telemetry-prune",
@@ -79,6 +81,7 @@ export const STATIONS: Record<StationName, StationModule> = {
   "pack-sync-tick": packSyncTickStation,
   "pr-blocked-reasons-prune": prBlockedReasonsPrune,
   "pr-ready-check": prReadyCheck,
+  "reconcile-repos": reconcileReposStation,
   "release-tick": releaseTickStation,
   "spec-upkeep-tick": specUpkeepTickStation,
   "telemetry-prune": telemetryPrune,

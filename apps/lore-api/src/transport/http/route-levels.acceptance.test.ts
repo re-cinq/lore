@@ -28,6 +28,7 @@ const SPEC_ADMIN_ROUTES: readonly string[] = [
   "POST /api/repos/{owner}/{repo}/utopia/backfill",
   "POST /api/repos/{owner}/{repo}/utopia/backfill/coverage",
   "POST /api/repos/{owner}/{repo}/ci-token",
+  "POST /api/repos/{owner}/{repo}/reconcile",
   "POST /api/repos/{owner}/{repo}/utopia/reset",
   "POST /api/repos/{owner}/{repo}/utopia/commits",
   "POST /api/repos/{owner}/{repo}/utopia/memory",
@@ -466,6 +467,10 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
   "POST /api/repos/{owner}/{repo}/ci-token": {
     defaultLevel: "admin",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/ci-token` }),
+  },
+  "POST /api/repos/{owner}/{repo}/reconcile": {
+    defaultLevel: "admin",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/reconcile` }),
   },
   "POST /api/repos/{owner}/{repo}/utopia/commits": {
     defaultLevel: "admin",

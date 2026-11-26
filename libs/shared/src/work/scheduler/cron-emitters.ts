@@ -5,6 +5,8 @@ export interface CronEmitter {
   schedule: string;
   /** Why this emitter exists — kept next to the schedule so intent survives edits. */
   note?: string;
+  /** Alias of `note`: why the emitter exists. */
+  reason?: string;
 }
 
 export const CRON_EMITTERS: CronEmitter[] = [
@@ -73,6 +75,12 @@ export const CRON_EMITTERS: CronEmitter[] = [
     name: "webhook_ensure",
     schedule: "0 3 * * 1",
     note: "every onboarded repo's GitHub webhook pointed at Lore with every required event again, Mondays, so a repo onboarded before an event was required (check_suite, 2026-10-23) still delivers it (specs/external-floor FR12.19c)",
+  },
+  {
+    name: "reconcile_repos",
+    schedule: "17 * * * *",
+    reason:
+      "hourly reconciliation of every onboarded repo's webhook secret and LORE_CI_AUTH variable; lore-api refuses 503 until LORE_REPOSITORY_MOVES is true (specs/machine-callers-own-credentials FR-241)",
   },
   {
     name: "pack_sync",

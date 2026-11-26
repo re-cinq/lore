@@ -45,6 +45,7 @@ const STATION_EXACT_ALLOWLIST = new Set<string>([
   "POST /api/repos/{owner}/{repo}/utopia/commits",
   "POST /api/repos/{owner}/{repo}/utopia/backfill",
   "POST /api/repos/{owner}/{repo}/ci-token",
+  "POST /api/repos/{owner}/{repo}/reconcile",
   "GET /api/repos/{owner}/{repo}/tickets/search",
   "GET /api/repos/{owner}/{repo}/trace/{kind}",
 ]);
@@ -472,6 +473,7 @@ function collectLiteralApiCalls(source: string, routes: Set<string>): void {
     [/\/utopia\/commits/, "POST /api/repos/{owner}/{repo}/utopia/commits"],
     [/\/utopia\/backfill/, "POST /api/repos/{owner}/{repo}/utopia/backfill"],
     [/\/ci-token/, "POST /api/repos/{owner}/{repo}/ci-token"],
+    [/\/reconcile/, "POST /api/repos/{owner}/{repo}/reconcile"],
   ];
 
   for (const [pattern, route] of patterns) {
