@@ -81,13 +81,14 @@ Each credential request names its run and visit, so lore-api can apply the rules
 
 ### Verification
 
-- **FR-027**: The MCP gateway and lore-api accept a gateway token only when its signature verifies with a key of the floor's key set, and refuse any `alg` other than `EdDSA`.
-- **FR-028**: They refuse a token whose `iss` is not their `FLOOR_API_URL`.
-- **FR-029**: They refuse a token whose `aud` is not `lore`.
-- **FR-030**: They refuse a token whose `exp` has passed, allowing 30 seconds for clock difference and no more.
-- **FR-031**: They refuse a token that lacks `sub`, `run`, `repo`, `scope` or `exp`.
+- **FR-027**: The MCP gateway and lore-api accept a gateway token only when its signature verifies with a key of the floor's key set, and refuse any `alg` other than `EdDSA` ([validated by accepts a compact EdDSA JWT signed by a floor key and refuses non-EdDSA algorithms, bad signatures, and unknown kids with signature @f4c5ba1f](libs/shared/src/transport/http/gateway-token.acceptance.test.ts#L66), [validated by refuses a token whose alg is not EdDSA with signature @cd2b494f](libs/shared/src/transport/http/gateway-token.test.ts#L10), [validated by refuses a validly signed token with a fourth segment appended with signature @8088fe9c](libs/shared/src/transport/http/gateway-token.test.ts#L32), [validated by refuses a valid token with signature when the floor's key of that kid is unusable @e1df9bc6](libs/shared/src/transport/http/gateway-token.test.ts#L88)).
+- **FR-028**: They refuse a token whose `iss` is not their `FLOOR_API_URL` ([validated by refuses a token whose iss is not FLOOR_API_URL with issuer and whose aud is not lore with audience @f5c2afa0](libs/shared/src/transport/http/gateway-token.acceptance.test.ts#L127)).
+- **FR-029**: They refuse a token whose `aud` is not `lore` ([validated by refuses a token whose iss is not FLOOR_API_URL with issuer and whose aud is not lore with audience @f5c2afa0](libs/shared/src/transport/http/gateway-token.acceptance.test.ts#L127)).
+- **FR-030**: They refuse a token whose `exp` has passed, allowing 30 seconds for clock difference and no more ([validated by refuses an expired token beyond 30 seconds of clock skew with expired while accepting within 30 seconds @ed3811d2](libs/shared/src/transport/http/gateway-token.acceptance.test.ts#L176)).
+- **FR-031**: They refuse a token that lacks `sub`, `run`, `repo`, `scope` or `exp` ([validated by refuses a token lacking sub, run, repo, scope, or exp or carrying an empty scope with claims @03f49b7d](libs/shared/src/transport/http/gateway-token.acceptance.test.ts#L217), [validated by refuses a validly signed token lacking required claims with claims @a176f922](libs/shared/src/transport/http/gateway-token.test.ts#L21), [validated by refuses a validly signed token whose required claims have the wrong type with claims @302edb50](libs/shared/src/transport/http/gateway-token.test.ts#L41)).
 - **FR-032**: lore-api refuses a token whose `repo` is not the repository lore-api recorded for the run named in `run` (FR-160 of the machine-callers spec).
-- **FR-033**: A refused token is answered `401` with one reason from a fixed list (`signature`, `issuer`, `audience`, `expired`, `claims`, `visit_ended`, `keys_unavailable`), and the token itself is never logged.
+- **FR-033**: A refused token is answered `401` with one reason from a fixed list (`signature`, `issuer`, `audience`, `expired`, `claims`, `visit_ended`, `keys_unavailable`).
+- **FR-052**: The check of the token itself gives a refused token one of the reasons `signature`, `issuer`, `audience`, `expired`, `claims` or `keys_unavailable` (`visit_ended` is given by the visit check of FR-034), counts a key set that does not answer within the caller's deadline as `keys_unavailable`, and never logs the token itself ([validated by returns keys_unavailable when JWKS is unavailable and never exposes the raw token in refusal results or logs @4047f9a0](libs/shared/src/transport/http/gateway-token.acceptance.test.ts#L264), [validated by refuses a valid token with keys_unavailable when the key set is not JSON, has no keys or the fetch rejects @1b51b1ec](libs/shared/src/transport/http/gateway-token.test.ts#L64), [validated by returns keys_unavailable when the key set does not answer within deadlineMs @074b0edc](libs/shared/src/transport/http/gateway-token.acceptance.test.ts#L323)).
 
 ### When the visit ends
 
@@ -106,7 +107,7 @@ Each credential request names its run and visit, so lore-api can apply the rules
 
 - **FR-041**: The scopes Lore knows on a gateway token are `context:read` and `context:write`.
 - **FR-042**: lore-api ignores any other scope on a gateway token, so a definition that asks for more gets no more.
-- **FR-043**: A token with an empty `scope` is refused.
+- **FR-043**: A token with an empty `scope` is refused ([validated by refuses a token lacking sub, run, repo, scope, or exp or carrying an empty scope with claims @03f49b7d](libs/shared/src/transport/http/gateway-token.acceptance.test.ts#L217)).
 
 ### The move from the static header
 
