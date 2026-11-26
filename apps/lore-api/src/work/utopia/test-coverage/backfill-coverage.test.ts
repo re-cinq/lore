@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { MirrorOutcome } from "@re-cinq/lore-shared/utopia/push-items.js";
 import {
+  anchoringCommitOf,
   backfillCoverage,
   type CoverageBackfillDeps,
   type ReportedRun,
@@ -23,6 +24,8 @@ const RUN: ReportedRun = {
     { id: "g1", name: "went", file: "src/gone.test.ts" },
   ],
   outcomes: { a1: true, a2: false, h1: true, g1: true },
+  ownFiles: new Set(["src/a.test.ts", "src/held.test.ts", "src/gone.test.ts"]),
+  anchoredAt: "report-sha",
 };
 
 const created = (count: number): MirrorOutcome => ({
@@ -88,11 +91,59 @@ describe("backfillCoverage", () => {
 
     expect(calls.tests).toEqual([
       {
+        anchoredAt: "report-sha",
         tests: RUN.tests.slice(0, 2),
         results: [
           { id: "a1", passed: true, covered: null },
           { id: "a2", passed: false, covered: null },
         ],
+      },
+    ]);
+  });
+
+  it("keeps the anchor of a test the report ran and drops the anchor of one carried from an earlier report", async () => {
+    const { deps, calls } = fakeDeps({
+      latestRun: async () => ({
+        ...RUN,
+        tests: [
+          { ...RUN.tests[0], spec: "specs/a.md#1" },
+          { ...RUN.tests[1], file: "src/b.test.ts", spec: "specs/a.md#2" },
+        ],
+        ownFiles: new Set(["src/a.test.ts"]),
+      }),
+    });
+
+    await backfillCoverage({
+      ...deps,
+      files: { ...deps.files, tree: async () => [...TREE, "src/b.test.ts"] },
+    });
+
+    expect(calls.tests).toEqual([
+      expect.objectContaining({
+        tests: [
+          { ...RUN.tests[0], spec: "specs/a.md#1" },
+          { ...RUN.tests[1], file: "src/b.test.ts" },
+        ],
+      }),
+    ]);
+  });
+
+  it("drops the anchor of a test the report ran when the report names no commit it ran at", async () => {
+    const { deps, calls } = fakeDeps({
+      latestRun: async () => ({
+        ...RUN,
+        tests: [{ ...RUN.tests[0], spec: "specs/a.md#1" }],
+        anchoredAt: null,
+      }),
+    });
+
+    await backfillCoverage(deps);
+
+    expect(calls.tests).toEqual([
+      {
+        anchoredAt: null,
+        tests: [RUN.tests[0]],
+        results: [{ id: "a1", passed: true, covered: null }],
       },
     ]);
   });
@@ -115,5 +166,19 @@ describe("backfillCoverage", () => {
       report: null,
       tests: { files: 0, skipped: 0, created: 0, updated: 0, unchanged: 0 },
     });
+  });
+});
+
+describe("anchoringCommitOf", () => {
+  it("names report-sha for a report whose tests carry execution evidence, and nothing for one without", () => {
+    const executed = {
+      ...RUN.tests[0],
+      execution: { status: "passed" as const, expectedFailure: false },
+    };
+
+    expect([
+      anchoringCommitOf("report-sha", [RUN.tests[1], executed]),
+      anchoringCommitOf("report-sha", RUN.tests),
+    ]).toEqual(["report-sha", null]);
   });
 });

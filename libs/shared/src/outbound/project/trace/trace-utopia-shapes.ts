@@ -89,6 +89,7 @@ function contextFieldsOf(statement: TraceStatement) {
   return {
     uid: statement.uid,
     "Statement.xid": statement.uid,
+    "Statement.ordinal": statement.ordinal,
     "Statement.text": statement.text,
     "Statement.testability": statement.testability,
     "Statement.violated": statement.violated,

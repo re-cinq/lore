@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- one class implementing two ports, one delegating method per port method: the length IS the port surface, and splitting the class would put half of GitHub in one file and half in another. */
 import { mergedPullsTouching } from "./platform-github-pulls-touching.js";
 import { searchCode } from "./platform-github-code-search.js";
+import { getFileContentStrict } from "./platform-github-read-strict.js";
 import type { Octokit } from "octokit";
 import type {
   BranchHistoryOptions,
@@ -218,6 +219,14 @@ export class PlatformGitHub
     ref?: string,
   ): Promise<string | null> {
     return repoContent.getFileContent(await this.octo(repo), repo, path, ref);
+  }
+
+  async getFileContentStrict(
+    repo: string,
+    path: string,
+    ref: string,
+  ): Promise<string | null> {
+    return getFileContentStrict(await this.octo(repo), repo, path, ref);
   }
 
   async listDirectory(repo: string, path: string): Promise<string[]> {

@@ -98,9 +98,15 @@ describe("GET /api/repos/:owner/:repo/impact/base", () => {
 
   it("returns a null baseline rather than an error when reading pipeline.ingest_state fails", async () => {
     useMirror();
-    pool.query.mockImplementation(async () => {
-      throw new Error("relation pipeline.ingest_state does not exist");
-    });
+    const answer = pool.query.getMockImplementation();
+
+    pool.query.mockImplementation(async (sql: unknown, params?: unknown) =>
+      /pipeline\.ingest_state/.test(String(sql))
+        ? Promise.reject(
+            new Error("relation pipeline.ingest_state does not exist"),
+          )
+        : (answer?.(sql, params) ?? { rows: [], rowCount: 0 }),
+    );
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const res = await base(AUTH);

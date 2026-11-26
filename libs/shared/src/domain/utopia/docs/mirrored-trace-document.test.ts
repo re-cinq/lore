@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { docDocument } from "./doc-text.js";
+import { statementItems } from "./doc-statements.js";
 import {
   fileOfDocText,
   mirroredTraceDocument,
@@ -76,7 +77,7 @@ describe("mirroredTraceDocument", () => {
 
   it("gives FR1 its kind, testability, section, one test link per test file, its code line and ADR-52 but not ADR-99, which the base does not hold", () => {
     expect(statementAt(1)).toEqual({
-      uid: `${DOC}#s0001`,
+      uid: `${DOC}#s:fr1`,
       ordinal: 1,
       text: SPEC.split("\n")[12].slice(2),
       kind: "list-item",
@@ -117,9 +118,29 @@ describe("mirroredTraceDocument", () => {
     });
   });
 
+  it("names FR1, FR2 and the background sentence as their stmt: items name their Statement entities", () => {
+    const pushed = statementItems({
+      repo: "re-cinq/lore",
+      path: PATH,
+      content: SPEC,
+      commit: "abc123",
+      kind: "spec",
+    }).flatMap((statementItem) =>
+      statementItem.e
+        .filter(([, kind]) => kind === "Statement")
+        .map(([name]) => name),
+    );
+
+    expect(
+      derive()
+        .statements.slice(0, 3)
+        .map((s) => s.uid),
+    ).toEqual(pushed.slice(0, 3));
+  });
+
   it("reads the acceptance criterion as kind acceptance-criterion with its test link and no section or testability", () => {
     expect(statementAt(3)).toEqual({
-      uid: `${DOC}#s0003-ac`,
+      uid: `${DOC}#s:4f599f64-ac`,
       ordinal: 3,
       text: "The counter reads ten after ten rounds. ([validated by reads ten](../../src/b.test.ts#L3))",
       kind: "acceptance-criterion",

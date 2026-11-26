@@ -99,8 +99,8 @@ const input = {
 describe("mirrorDocument", () => {
   it("pushes doc:specs/mirror/spec.md whole to the text source and one stmt item per statement to the statements source, counting created, updated and unchanged", async () => {
     const answers: Record<string, PushAction> = {
-      "stmt:specs/mirror/spec.md#0000": "updated",
-      "stmt:specs/mirror/spec.md#0001": "unchanged",
+      "stmt:specs/mirror/spec.md#s:fr1": "updated",
+      "stmt:specs/mirror/spec.md#s:fr2": "unchanged",
     };
     const text = textRecorder("created");
     const statements = statementRecorder(
@@ -119,17 +119,17 @@ describe("mirrorDocument", () => {
       outcome: { items: 3, created: 1, updated: 1, unchanged: 1, failed: [] },
       text: ["doc:specs/mirror/spec.md"],
       statements: [
-        "stmt:specs/mirror/spec.md#0000",
-        "stmt:specs/mirror/spec.md#0001",
+        "stmt:specs/mirror/spec.md#s:fr1",
+        "stmt:specs/mirror/spec.md#s:fr2",
       ],
     });
   });
 
-  it("pushes only doc:specs/mirror/spec.md when statements already mirrored are skipped and the ledger holds stmt:specs/mirror/spec.md#0000", async () => {
+  it("pushes only doc:specs/mirror/spec.md when statements already mirrored are skipped and the ledger holds stmt:specs/mirror/spec.md#s:fr1", async () => {
     const text = textRecorder("unchanged");
     const statements = statementRecorder(() => "created");
     const mirrored = targetsOf(text.deps, statements.deps, {
-      "specs/mirror/spec.md": ["stmt:specs/mirror/spec.md#0000"],
+      "specs/mirror/spec.md": ["stmt:specs/mirror/spec.md#s:fr1"],
     });
     const outcome = await mirrorDocument(mirrored.targets, input, {
       skipMirroredStatements: true,
@@ -158,9 +158,43 @@ describe("mirrorDocument", () => {
     );
 
     expect(statements.pushed.map((candidate) => candidate.externalId)).toEqual([
-      "stmt:specs/mirror/spec.md#0000",
-      "stmt:specs/mirror/spec.md#0001",
+      "stmt:specs/mirror/spec.md#s:fr1",
+      "stmt:specs/mirror/spec.md#s:fr2",
     ]);
+  });
+
+  it("pushes the statement-keyed items of a backfilled document whose ledger holds the positional #0000 and #0000.2 once, tombstoning both and sweeping", async () => {
+    const statements = statementRecorder(() => "created");
+    const mirrored = targetsOf(textRecorder().deps, statements.deps, {
+      "specs/mirror/spec.md": [
+        "stmt:specs/mirror/spec.md#0000",
+        "stmt:specs/mirror/spec.md#0000.2",
+      ],
+    });
+
+    await mirrorDocument(mirrored.targets, input, {
+      skipMirroredStatements: true,
+    });
+
+    expect({
+      pushed: statements.pushed.map((candidate) => candidate.externalId),
+      swept: mirrored.swept,
+      recorded: mirrored.recorded,
+    }).toEqual({
+      pushed: [
+        "stmt:specs/mirror/spec.md#s:fr1",
+        "stmt:specs/mirror/spec.md#s:fr2",
+        "stmt:specs/mirror/spec.md#0000",
+        "stmt:specs/mirror/spec.md#0000.2",
+      ],
+      swept: [1],
+      recorded: {
+        "specs/mirror/spec.md": [
+          "stmt:specs/mirror/spec.md#s:fr1",
+          "stmt:specs/mirror/spec.md#s:fr2",
+        ],
+      },
+    });
   });
 
   it("names a statement item whose push threw under failed, still pushes the others and the text", async () => {
@@ -169,7 +203,7 @@ describe("mirrorDocument", () => {
     const failing = {
       push: async (candidate: PushItem) => {
         enforceTrue(
-          !candidate.externalId.endsWith("#0000"),
+          !candidate.externalId.endsWith("#s:fr1"),
           Error,
           "utopia answered 422: bad entity",
         );
@@ -189,7 +223,7 @@ describe("mirrorDocument", () => {
         updated: 0,
         unchanged: 0,
         failed: [
-          "stmt:specs/mirror/spec.md#0000: utopia answered 422: bad entity",
+          "stmt:specs/mirror/spec.md#s:fr1: utopia answered 422: bad entity",
         ],
       },
       pushed: 1,
@@ -237,7 +271,7 @@ describe("mirrorDocument test titles", () => {
       statement: {
         e: [
           ["re-cinq/lore:specs/mirror/spec.md#chain", "Section", true],
-          ["re-cinq/lore:specs/mirror/spec.md#s0000", "Statement", true],
+          ["re-cinq/lore:specs/mirror/spec.md#s:fr1", "Statement", true],
           ["re-cinq/lore:src/a.test.ts::pushes the doc item", "Test", true],
         ],
       },
@@ -248,14 +282,14 @@ describe("mirrorDocument test titles", () => {
 describe("mirrorDocument removed statements", () => {
   const PREVIOUS = {
     "specs/mirror/spec.md": [
-      "stmt:specs/mirror/spec.md#0000",
-      "stmt:specs/mirror/spec.md#0001",
-      "stmt:specs/mirror/spec.md#0002",
-      "stmt:specs/mirror/spec.md#0002.2",
+      "stmt:specs/mirror/spec.md#s:fr1",
+      "stmt:specs/mirror/spec.md#s:fr2",
+      "stmt:specs/mirror/spec.md#s:fr3",
+      "stmt:specs/mirror/spec.md#s:fr3.2",
     ],
   };
 
-  it("tombstones #0002 and #0002.2, last pushed but gone from the spec, sweeps once and records #0000 and #0001", async () => {
+  it("tombstones #s:fr3 and #s:fr3.2, last pushed but gone from the spec, sweeps once and records #s:fr1 and #s:fr2", async () => {
     const statements = statementRecorder(() => "unchanged");
     const mirror = targetsOf(textRecorder().deps, statements.deps, PREVIOUS);
 
@@ -267,14 +301,14 @@ describe("mirrorDocument removed statements", () => {
       recorded: mirror.recorded,
     }).toEqual({
       tombstoned: [
-        { externalId: "stmt:specs/mirror/spec.md#0002", deleted: true },
-        { externalId: "stmt:specs/mirror/spec.md#0002.2", deleted: true },
+        { externalId: "stmt:specs/mirror/spec.md#s:fr3", deleted: true },
+        { externalId: "stmt:specs/mirror/spec.md#s:fr3.2", deleted: true },
       ],
       swept: [1],
       recorded: {
         "specs/mirror/spec.md": [
-          "stmt:specs/mirror/spec.md#0000",
-          "stmt:specs/mirror/spec.md#0001",
+          "stmt:specs/mirror/spec.md#s:fr1",
+          "stmt:specs/mirror/spec.md#s:fr2",
         ],
       },
     });
@@ -292,18 +326,18 @@ describe("mirrorDocument removed statements", () => {
       swept: [],
       recorded: {
         "specs/mirror/spec.md": [
-          "stmt:specs/mirror/spec.md#0000",
-          "stmt:specs/mirror/spec.md#0001",
+          "stmt:specs/mirror/spec.md#s:fr1",
+          "stmt:specs/mirror/spec.md#s:fr2",
         ],
       },
     });
   });
 
-  it("neither sweeps nor records when the #0002 tombstone fails, so the next push sends it again", async () => {
+  it("neither sweeps nor records when the #s:fr3 tombstone fails, so the next push sends it again", async () => {
     const failing = {
       push: async (candidate: PushItem) => {
         enforceTrue(
-          !candidate.externalId.endsWith("#0002"),
+          !candidate.externalId.endsWith("#s:fr3"),
           Error,
           "utopia answered 503: busy",
         );

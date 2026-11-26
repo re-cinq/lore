@@ -224,6 +224,18 @@ const entityFactSchema = z
 
 export type EntityFact = z.output<typeof entityFactSchema>;
 
+/** An attribute's value as text: Utopia answers `object_value` as `{ "value": "155" }`, a bare string or number read as it is; null for anything else. */
+export function attributeTextOf(value: unknown): string | null {
+  const inner =
+    typeof value === "object" && value !== null && "value" in value
+      ? (value as { value: unknown }).value
+      : value;
+
+  return typeof inner === "string" || typeof inner === "number"
+    ? String(inner)
+    : null;
+}
+
 const entityDetailSchema = z.object({
   entity: entityNodeSchema,
   facts: z.array(entityFactSchema),

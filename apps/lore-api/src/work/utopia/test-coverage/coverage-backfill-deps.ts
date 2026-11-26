@@ -3,8 +3,13 @@
 import { parseTestDescriptors } from "@re-cinq/lore-shared";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { mirrorCodeFiles } from "@re-cinq/lore-shared/utopia/mirror-code.js";
-import { mirrorTestReport } from "@re-cinq/lore-shared/utopia/mirror-test-report.js";
+import {
+  anchoredSpecsIn,
+  mirrorTestReport,
+  type FilesAtRef,
+} from "@re-cinq/lore-shared/utopia/mirror-test-report.js";
 import type { MirrorOutcome } from "@re-cinq/lore-shared/utopia/push-items.js";
+import type { TestReportInput } from "@re-cinq/lore-shared/utopia/test-report-statements.js";
 import type { LedgeredMirrorDeps } from "@re-cinq/lore-shared/utopia/push-items.js";
 import { PgTestReports } from "@re-cinq/lore-shared/project/test-reports/test-reports-pg.js";
 import type { Pool } from "pg";
@@ -15,7 +20,11 @@ import {
 } from "../../../outbound/utopia/pushed-items.js";
 import { kindMirrorDeps, sweepKindSource } from "../kind-source.js";
 import { repoKnowledgeBase } from "../repo-mirror.js";
-import type { CoverageBackfillDeps, ReportedRun } from "./backfill-coverage.js";
+import {
+  anchoringCommitOf,
+  type CoverageBackfillDeps,
+  type ReportedRun,
+} from "./backfill-coverage.js";
 
 /** Null when the repo has no knowledge base and the deployment cannot set one up. */
 export async function coverageBackfillDepsFor(
@@ -31,7 +40,7 @@ export async function coverageBackfillDepsFor(
   return {
     files,
     mirrored: async (key) => (await pushedItemsFor(pool, repo, key)).length > 0,
-    ...coverageMirrors(pool, repo),
+    ...coverageMirrors(pool, repo, files),
     latestRun: (branch) => latestRunOf(reports, repo, branch),
   };
 }
@@ -40,6 +49,7 @@ export async function coverageBackfillDepsFor(
 function coverageMirrors(
   pool: Pool,
   repo: string,
+  files: FilesAtRef,
 ): Pick<CoverageBackfillDeps, "mirrorCode" | "mirrorTests"> {
   return {
     mirrorCode: (file) =>
@@ -47,10 +57,25 @@ function coverageMirrors(
         mirrorCodeFiles(deps, { repo, files: [file] }),
       ),
     mirrorTests: (run) =>
-      withMirror(pool, repo, (deps) =>
-        mirrorTestReport(deps, { repo, ...run }),
+      withMirror(pool, repo, async (deps) =>
+        mirrorTestReport(deps, await reportAt(repo, files, run)),
       ),
   };
+}
+
+/** The run as a report of the repo, its anchors named in the specs at its commit. */
+async function reportAt(
+  repo: string,
+  files: FilesAtRef,
+  {
+    anchoredAt,
+    tests,
+    results,
+  }: Parameters<CoverageBackfillDeps["mirrorTests"]>[0],
+): Promise<TestReportInput> {
+  const specs = await anchoredSpecsIn(files, anchoredAt, tests);
+
+  return { repo, tests, results, specs };
 }
 
 /** The repo's test-coverage source with the ledger and the sweep an ingest's mirror keeps. */
@@ -82,12 +107,15 @@ async function latestRunOf(
   const latest = await reports.latestForBranch(repo, branch);
   const report =
     latest && (await reports.forCommitWithHistory(repo, latest.commit));
+  const own = latest ? parseTestDescriptors(latest.tests) : [];
 
   return report
     ? {
         commit: report.commit,
         tests: parseTestDescriptors(report.tests),
         outcomes: report.outcomes,
+        ownFiles: new Set(own.map((test) => test.file)),
+        anchoredAt: anchoringCommitOf(report.commit, own),
       }
     : null;
 }

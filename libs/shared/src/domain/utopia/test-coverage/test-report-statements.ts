@@ -1,7 +1,11 @@
 // One test run as Utopia statement items: one item per test, keyed on the test's anchor hash (Repository contains SourceFile contains Test), each with the test's attributes, the statements it validates or violates, and the definitions it covers, split across `#hash.2`, `#hash.3` when its covered files overflow Utopia's push limits.
 
 import { anchorHashOf } from "../../anchor-hash.js";
-import { parseSpecAnchors } from "../../spec-trace/spec-anchor.js";
+import {
+  parseSpecAnchors,
+  type SpecAnchor,
+} from "../../spec-trace/spec-anchor.js";
+import { segmentStatements } from "../../spec-segment.js";
 import type {
   CoveredChunk,
   TaggedRunResult,
@@ -12,7 +16,7 @@ import {
   blobUrl,
   definitionName,
   fileName,
-  statementName,
+  statementNames,
   testName,
 } from "../names.js";
 import {
@@ -39,6 +43,13 @@ export interface TestReportInput {
   results: TaggedRunResult[];
   /** The definitions of each covered file by path, as the code graph holds them: a covered range is named by the definition it ran, never by its lines. */
   definitions?: ReadonlyMap<string, readonly CodeSpan[]>;
+  /** The markdown of each spec the descriptors anchor, by path, as it stood at the report's commit: a `path#ordinal` anchor names its statement by that statement's words there. An anchor into a spec not given, or past its last statement, links nothing rather than a statement it may not mean. */
+  specs?: ReadonlyMap<string, string>;
+}
+
+/** A report with the statement each of its anchors names, each spec named once. */
+interface ReportContext extends TestReportInput {
+  statementOf(anchor: SpecAnchor): string | null;
 }
 
 /** One test file of a report, its items built only when asked, so a mirror can hold one file's items at a time. */
@@ -53,6 +64,7 @@ export function testReportItems(input: TestReportInput): StatementItem[] {
 }
 
 export function testReportFiles(input: TestReportInput): TestFileItems[] {
+  const context = reportContextOf(input);
   const resultById = new Map(
     input.results.map((result) => [result.id, result]),
   );
@@ -61,9 +73,42 @@ export function testReportFiles(input: TestReportInput): TestFileItems[] {
     key: `test:${path}`,
     items: () =>
       [...testsByHash(tests)].flatMap((group) =>
-        testItems(input, path, group, resultById),
+        testItems(context, path, group, resultById),
       ),
   }));
+}
+
+/** The specs the report's descriptors anchor, once each: the ones {@link TestReportInput.specs} needs. */
+export function anchoredSpecPaths(tests: readonly TestDescriptor[]): string[] {
+  const paths = tests.flatMap((test) =>
+    parseSpecAnchors(test.spec).map((anchor) => anchor.specPath),
+  );
+
+  return [...new Set(paths)];
+}
+
+function reportContextOf(input: TestReportInput): ReportContext {
+  const named = new Map<string, Map<number, string>>();
+  const namesOf = (path: string, markdown: string) => {
+    const names =
+      named.get(path) ??
+      statementNames(input.repo, path, segmentStatements(markdown));
+
+    named.set(path, names);
+
+    return names;
+  };
+
+  return {
+    ...input,
+    statementOf: (anchor) => {
+      const markdown = input.specs?.get(anchor.specPath);
+
+      return markdown === undefined
+        ? null
+        : (namesOf(anchor.specPath, markdown).get(anchor.ordinal) ?? null);
+    },
+  };
 }
 
 function testsByFile(tests: TestDescriptor[]): Map<string, TestDescriptor[]> {
@@ -100,7 +145,7 @@ function hashOf(descriptor: TestDescriptor): string {
 
 /** One test's items: its head and attributes in every item, the files it covers packed after them; a test that covers hundreds of files spans `#hash`, `#hash.2`, … instead of overflowing one. Its lines and covered ranges follow in `#hash.lines`. */
 function testItems(
-  input: TestReportInput,
+  input: ReportContext,
   path: string,
   group: TestDescriptor[],
   resultById: Map<string, TaggedRunResult>,
@@ -134,7 +179,7 @@ function resultsOf(
 
 /** The file's head, the first descriptor's attributes, the other descriptors' titles as known_as, and the group's outcome when any member ran. */
 function testHead(
-  input: TestReportInput,
+  input: ReportContext,
   path: string,
   [first, ...rest]: TestDescriptor[],
   results: TaggedRunResult[],
@@ -147,7 +192,7 @@ function testHead(
     { e: [], s: rest.map((descriptor) => knownAs(test, titleOf(descriptor))) },
     ...(results.length === 0
       ? []
-      : [outcomeFragment(input.repo, test, first, groupOutcome(results))]),
+      : [outcomeFragment(input, test, first, groupOutcome(results))]),
   ]);
 }
 
@@ -210,15 +255,18 @@ function anchorAttribute(
     : [attribute(test, "anchor_hash", descriptor.anchorHash)];
 }
 
+/** The statements the descriptor's anchors name, each resolved against its spec at the report's commit; an anchor that names none links nothing. */
 function outcomeFragment(
-  repo: string,
+  context: ReportContext,
   test: string,
   descriptor: TestDescriptor,
   result: TaggedRunResult,
 ): Fragment {
-  const statements = parseSpecAnchors(descriptor.spec).map((anchor) =>
-    statementName(repo, anchor.specPath, anchor.ordinal),
-  );
+  const statements = parseSpecAnchors(descriptor.spec).flatMap((anchor) => {
+    const statement = context.statementOf(anchor);
+
+    return statement === null ? [] : [statement];
+  });
   const phrase = result.passed ? "validated_by" : "violated_by";
 
   return {

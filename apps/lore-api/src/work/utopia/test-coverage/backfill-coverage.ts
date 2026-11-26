@@ -23,6 +23,18 @@ export interface ReportedRun {
   commit: string;
   tests: TestDescriptor[];
   outcomes: Readonly<Record<string, boolean>>;
+  /** The test files the report at `commit` ran itself; the others' tests are carried from earlier reports, their anchors counted in those reports' specs. */
+  ownFiles: ReadonlySet<string>;
+  /** The commit the report ran at, where its own tests' anchors were counted; null when the report carried no execution evidence, since then only the delta's commit is stored, which can be another, and its anchors are dropped. */
+  anchoredAt: string | null;
+}
+
+/** The stored commit of a report whose own tests carry execution evidence, which the ingest holds to the commit the report ran at; null for one without, whose stored commit is the delta's and can be another. */
+export function anchoringCommitOf(
+  commit: string,
+  ownTests: readonly TestDescriptor[],
+): string | null {
+  return ownTests.some((test) => test.execution !== undefined) ? commit : null;
 }
 
 export interface CoverageBackfillDeps {
@@ -30,7 +42,9 @@ export interface CoverageBackfillDeps {
   /** Whether the ledger holds items for a `code:<path>` or `test:<path>` key. */
   mirrored(key: string): Promise<boolean>;
   mirrorCode(file: { path: string; content: string }): Promise<MirrorOutcome>;
+  /** The tests' `path#ordinal` anchors name statements of the specs at `anchoredAt`; tests pushed with no anchoring commit carry no anchors. */
   mirrorTests(run: {
+    anchoredAt: string | null;
     tests: TestDescriptor[];
     results: Array<{ id: string; passed: boolean; covered: null }>;
   }): Promise<MirrorOutcome>;
@@ -128,16 +142,45 @@ async function backfillTests(
     (file) => present.has(file),
   );
   const unheld = new Set(await unmirrored(deps, files, "test"));
-  const tests = run.tests.filter((test) => unheld.has(test.file));
-  const outcome =
-    tests.length === 0
-      ? NOTHING_PUSHED
-      : await deps.mirrorTests({ tests, results: resultsOf(run, tests) });
+  const outcome = await pushTests(deps, run, testsToPush(run, unheld));
 
   return {
     counts: countsOf(unheld.size, files.length - unheld.size, [outcome]),
     failed: outcome.failed,
   };
+}
+
+function pushTests(
+  deps: CoverageBackfillDeps,
+  run: ReportedRun,
+  tests: TestDescriptor[],
+): Promise<MirrorOutcome> {
+  return tests.length === 0
+    ? Promise.resolve(NOTHING_PUSHED)
+    : deps.mirrorTests({
+        anchoredAt: run.anchoredAt,
+        tests,
+        results: resultsOf(run, tests),
+      });
+}
+
+/** The report's tests of the files to push, each without its anchors unless the report ran it at a commit it names. */
+function testsToPush(
+  run: ReportedRun,
+  files: ReadonlySet<string>,
+): TestDescriptor[] {
+  const tests = run.tests.filter((test) => files.has(test.file));
+  const anchored = (test: TestDescriptor) =>
+    run.anchoredAt !== null && run.ownFiles.has(test.file);
+
+  return tests.map((test) => (anchored(test) ? test : unanchored(test)));
+}
+
+/** A test without its anchors: they were counted in a commit's specs this backfill cannot name (an earlier report's, or a report that named no commit of its own), so read against another commit's they could name another statement. */
+function unanchored(test: TestDescriptor): TestDescriptor {
+  const { spec: _carried, ...rest } = test;
+
+  return rest;
 }
 
 function resultsOf(run: ReportedRun, tests: TestDescriptor[]) {

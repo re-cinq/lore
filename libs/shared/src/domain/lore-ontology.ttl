@@ -315,6 +315,12 @@ lore:line_start a owl:DatatypeProperty ;
   rdfs:domain lore:Section, lore:Statement, lore:Test, lore:CodeDefinition ;
   rdfs:range xsd:integer .
 
+lore:ordinal a owl:DatatypeProperty ;
+  rdfs:label "ordinal" ;
+  rdfs:comment "Where a statement stands among its document's statements, the first being 0. The statement's name carries its FR label or a hash of its words instead, so a statement inserted above it leaves its name as it was." ;
+  rdfs:domain lore:Statement ;
+  rdfs:range xsd:integer .
+
 lore:anchor_hash a owl:DatatypeProperty ;
   rdfs:label "anchor_hash" ;
   utopia:role "key" ;

@@ -21,7 +21,7 @@ vi.mock("../../../outbound/project-boot.js", () => ({
   projectFor: async () => ({
     settings: {
       rawSettings: async () => ({
-        utopia: { kb_id: "kb-1", ontology_version: 11 },
+        utopia: { kb_id: "kb-1", ontology_version: 12 },
       }),
     },
     repo: { read: async () => null },
@@ -128,7 +128,7 @@ describe("mirrorDocFor", () => {
         "POST /api/v1/sources/src-docs/ingest Bearer utp_docs",
         "POST /api/v1/sources/src-test-coverage/statements Bearer utp_test-coverage",
       ],
-      ids: ["doc:specs/mirror/spec.md", "stmt:specs/mirror/spec.md#0000"],
+      ids: ["doc:specs/mirror/spec.md", "stmt:specs/mirror/spec.md#s:fr1"],
       content:
         "File: specs/mirror/spec.md\nRepository: re-cinq/lore\nKind: spec\n\n## Chain\n\n- FR1 — Pushed.\n",
     });

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
 import type {
   TraceDocument,
   TraceStatement,
@@ -10,6 +11,7 @@ import {
   testKeyOfEntity,
   type SpecTrace,
 } from "./trace-compare.js";
+import { parseEntityDetail, type EntityFact } from "./read-shapes.js";
 
 const PATH = "specs/utopia-graph-mirror/spec.md";
 
@@ -139,16 +141,50 @@ describe("compareSpec", () => {
   });
 });
 
+const DETAIL = JSON.parse(
+  readFileSync(
+    new URL("./fixtures/entity-detail.json", import.meta.url),
+    "utf-8",
+  ),
+) as { facts: Array<Record<string, unknown>> };
+
+const LINE_FACT = DETAIL.facts.find(
+  (fact) => fact.predicate_key === "line_start",
+);
+
+function ordinalFacts(...ordinals: Array<[string, string]>): EntityFact[] {
+  return parseEntityDetail({
+    ...DETAIL,
+    facts: ordinals.map(([value, recordedAt]) => ({
+      ...LINE_FACT,
+      id: `f-${recordedAt}`,
+      predicate_key: "ordinal",
+      predicate_label: "ordinal",
+      object_value: { value },
+      recorded_at: recordedAt,
+    })),
+  }).facts;
+}
+
 describe("statementOrdinalOf", () => {
-  it("reads 3 from re-cinq/lore:specs/utopia-graph-mirror/spec.md#s0003 and null for another spec's statement", () => {
-    expect([
-      statementOrdinalOf("re-cinq/lore", PATH, `re-cinq/lore:${PATH}#s0003`),
+  it("reads 155 from the entity detail's attribute fact as Utopia answers it, its value wrapped in object_value", () => {
+    expect(
       statementOrdinalOf(
-        "re-cinq/lore",
-        PATH,
-        "re-cinq/lore:specs/other/spec.md#s0003",
+        ordinalFacts(["155", LINE_FACT?.recorded_at as string]),
       ),
-    ]).toEqual([3, null]);
+    ).toBe(155);
+  });
+
+  it("reads 7 from the newer of two live ordinal facts, 3 and 7, and null when the entity has no live ordinal", () => {
+    expect([
+      statementOrdinalOf(
+        ordinalFacts(
+          ["3", "2026-11-20T09:00:00Z"],
+          ["7", "2026-11-26T09:00:00Z"],
+        ),
+      ),
+      statementOrdinalOf([]),
+    ]).toEqual([7, null]);
   });
 });
 

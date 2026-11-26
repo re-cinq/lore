@@ -10,6 +10,7 @@ import {
   type SpecLinkRef,
 } from "../../spec-link-parser.js";
 import type { Statement as DocStatement } from "../../spec-segment.js";
+import { enforceTrue } from "../../../lib/enforce.js";
 import { stripCoverageLinks } from "../../spec-link-strip.js";
 import { testTitleAt } from "../../spec-trace/test-declarations.js";
 import { resolveAnchorLine } from "../../spec-trace/resolve-anchor-line.js";
@@ -23,7 +24,7 @@ import {
   blobUrl,
   definitionName,
   fileName,
-  statementName,
+  namedStatements,
   testName,
 } from "../names.js";
 import { sectionsOf, type SectionRef } from "./doc-sections.js";
@@ -56,6 +57,8 @@ interface DocNames {
   kindWord: string;
   blob: string;
   testSources: ReadonlyMap<string, string>;
+  /** Every statement's name and item id by its ordinal, named from the whole document. */
+  statements: ReadonlyMap<number, { name: string; itemId: string }>;
 }
 
 const DOC_KIND_WORD = { spec: "Spec", adr: "Adr", doc: "Doc" } as const;
@@ -64,15 +67,22 @@ export type MirroredDocKind = keyof typeof DOC_KIND_WORD;
 
 /** The items of the document's statements alone: each statement's text, its tests, source files and ADRs. They carry no doc_time: a commit that edits one statement would date every other one anew, and Utopia re-extracts an item whose bytes changed. */
 export function statementItems(input: DocStatementsInput): StatementItem[] {
-  const names = namesOf(input);
+  const linked = linksForStatements(input.content);
+  const names = namesOf(
+    input,
+    linked.map(({ statement }) => statement),
+  );
   const sections = sectionsOf(input.content, names.doc);
 
-  return linksForStatements(input.content).flatMap(({ statement, testLinks }) =>
+  return linked.flatMap(({ statement, testLinks }) =>
     itemsOfStatement(names, sections, statement, testLinks),
   );
 }
 
-function namesOf(input: DocStatementsInput): DocNames {
+function namesOf(
+  input: DocStatementsInput,
+  statements: DocStatement[],
+): DocNames {
   return {
     repo: input.repo,
     path: input.path,
@@ -80,6 +90,7 @@ function namesOf(input: DocStatementsInput): DocNames {
     kindWord: DOC_KIND_WORD[input.kind],
     blob: blobUrl(input.repo),
     testSources: input.testSources ?? new Map(),
+    statements: namedStatements(input.repo, input.path, statements),
   };
 }
 
@@ -89,32 +100,36 @@ function itemsOfStatement(
   statement: DocStatement,
   testLinks: SpecLinkRef[],
 ): StatementItem[] {
-  const ordinal = String(statement.ordinal).padStart(4, "0");
-  const name = statementName(names.repo, names.path, statement.ordinal);
+  const named = names.statements.get(statement.ordinal);
+
+  enforceTrue(named, Error, `no name for statement ${statement.ordinal}`);
+  const { name, itemId } = named;
   const head = statementHead(
     names,
     containerOf(names, sections, statement),
     name,
-    statement.line ?? 1,
+    statement,
   );
   const parts = statementParts(names, name, statement, testLinks);
 
-  return splitToFit(`stmt:${names.path}#${ordinal}`, parts, (part) =>
-    joinFragments(head, part),
-  );
+  return splitToFit(itemId, parts, (part) => joinFragments(head, part));
 }
 
+/** The statement's place: its line, and its ordinal, which its name no longer carries. */
 function statementHead(
   names: DocNames,
   container: Entity,
   name: string,
-  line: number,
+  statement: DocStatement,
 ): Fragment {
+  const line = statement.line ?? 1;
+
   return {
     e: [container, [name, "Statement", true]],
     s: [
       relation(container[0], "contains", name),
       attribute(name, "line_start", String(line)),
+      attribute(name, "ordinal", String(statement.ordinal)),
       attribute(name, "permalink", `${names.blob}/${names.path}#L${line}`),
     ],
   };

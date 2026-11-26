@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { enforceTrue } from "../../../lib/enforce.js";
-import { mirrorTestReport, tombstoneTestFiles } from "./mirror-test-report.js";
+import {
+  anchoredSpecsAt,
+  mirrorTestReport,
+  tombstoneTestFiles,
+} from "./mirror-test-report.js";
 import type { PushItem } from "../../../domain/utopia/statements.js";
 import type { MirrorDeps } from "../push-items.js";
 import type { PushAction } from "../../../outbound/utopia/utopia-client.js";
@@ -254,3 +258,55 @@ function withLedger(client: { push: MirrorDeps["push"] }) {
     sweepMissing: async () => {},
   };
 }
+
+const ANCHORED = [
+  { id: "a1", name: "adds", file: "src/a.test.ts", spec: "specs/a/spec.md#0" },
+  {
+    id: "a2",
+    name: "subtracts",
+    file: "src/a.test.ts",
+    spec: ["specs/a/spec.md#0", "specs/gone/spec.md#3"],
+  },
+];
+
+function readAtCommit(files: Record<string, string | Error>) {
+  const asked: string[] = [];
+
+  return {
+    asked,
+    read: async (path: string) => {
+      asked.push(path);
+      const held = files[path];
+
+      if (held instanceof Error) {
+        throw held;
+      }
+
+      return held ?? null;
+    },
+  };
+}
+
+describe("anchoredSpecsAt", () => {
+  it("reads only the two anchored specs, once each, and leaves out the one the commit does not hold", async () => {
+    const { asked, read } = readAtCommit({
+      "specs/a/spec.md": "- FR1 — Adds.",
+    });
+    const specs = await anchoredSpecsAt(read, ANCHORED);
+
+    expect({ asked, specs: [...specs] }).toEqual({
+      asked: ["specs/a/spec.md", "specs/gone/spec.md"],
+      specs: [["specs/a/spec.md", "- FR1 — Adds."]],
+    });
+  });
+
+  it("throws when an anchored spec's read fails, as a rate limit or an outage does, so no test is pushed without its statements", async () => {
+    const { read } = readAtCommit({
+      "specs/a/spec.md": new Error("GitHub answered 503"),
+    });
+
+    await expect(anchoredSpecsAt(read, ANCHORED)).rejects.toThrow(
+      "GitHub answered 503",
+    );
+  });
+});

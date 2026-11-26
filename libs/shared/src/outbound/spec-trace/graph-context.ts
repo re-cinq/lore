@@ -7,6 +7,8 @@ export type GraphSignal = "violated" | "untested" | "normal";
 
 export interface GraphContextStatement {
   xid: string;
+  /** Where the statement stands in its spec, when the store says so apart from its id: Utopia names a statement by its label or words, Dgraph ends its xid with the ordinal. */
+  ordinal?: number;
   specPath: string;
   specTitle: string;
   section?: string;
@@ -26,6 +28,7 @@ export interface GraphContextBlock {
 interface StmtRow {
   uid: string;
   "Statement.xid"?: string;
+  "Statement.ordinal"?: number;
   "Statement.text"?: string;
   "Statement.testability"?: string;
   "Statement.violated"?: boolean;
@@ -146,8 +149,11 @@ function distinct(
 function toStatement(row: StmtRow): GraphContextStatement {
   const { specPath, specTitle } = specFieldsOf(row);
 
+  const ordinal = row["Statement.ordinal"];
+
   return {
     xid: row["Statement.xid"] ?? row.uid,
+    ...(ordinal === undefined ? {} : { ordinal }),
     specPath,
     specTitle,
     section: row.section?.["Section.heading"],

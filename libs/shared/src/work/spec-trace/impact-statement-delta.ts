@@ -101,7 +101,7 @@ function storedMatcher(specPath: string, coupled: CoupledStatement[]) {
   };
 }
 
-/** The spec's linked statements by text, identical ones in the order of the ordinal that ends the store's id. */
+/** The spec's linked statements by text, identical ones in the order of their ordinals. */
 function storedByText(
   specPath: string,
   coupled: CoupledStatement[],
@@ -116,15 +116,15 @@ function storedByText(
   }
 
   for (const same of byText.values()) {
-    same.sort((a, b) => ordinalOf(a.key) - ordinalOf(b.key));
+    same.sort((a, b) => ordinalOf(a) - ordinalOf(b));
   }
 
   return byText;
 }
 
-/** Both stores end a statement's id with its ordinal: `repo|spec|3`, `repo:spec#s3`. */
-function ordinalOf(key: string): number {
-  return Number(/(\d+)$/.exec(key)?.[1] ?? 0);
+/** The ordinal the store gives beside the id, as Utopia's statements carry it; else the one Dgraph's xid ends with, `repo|spec|3`. */
+function ordinalOf(stmt: CoupledStatement): number {
+  return stmt.ordinal ?? Number(/(\d+)$/.exec(stmt.key)?.[1] ?? 0);
 }
 
 function occurrenceKey(specPath: string, text: string, nth: number): string {

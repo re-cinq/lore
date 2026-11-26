@@ -50,6 +50,9 @@ const reportItems = testReportItems({
     },
   ],
   definitions: new Map([["src/run.ts", [{ symbol: "run", start: 3, end: 8 }]]]),
+  specs: new Map([
+    ["specs/count/spec.md", "- FR1 — Counts start.\n- FR2 — Counts end.\n"],
+  ]),
 });
 
 const itemOf = (suffix: RegExp) =>
@@ -77,7 +80,7 @@ describe("stored items read back", () => {
 
   it("reads the statement the failed counts rounds is violated_by from its test item", () => {
     expect(storedTestStatements(itemOf(/#[0-9a-f]{8}$/))).toEqual([
-      ["o/r:src/a.test.ts::counts rounds", "o/r:specs/count/spec.md#s0001"],
+      ["o/r:src/a.test.ts::counts rounds", "o/r:specs/count/spec.md#s:fr2"],
     ]);
   });
 

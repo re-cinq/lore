@@ -13,6 +13,7 @@ import {
   fileOfDocText,
   mirroredTraceDocument,
 } from "../../../domain/utopia/docs/mirrored-trace-document.js";
+import { statementPathOf } from "../../../domain/utopia/names.js";
 import type {
   LinkedStatement,
   LineSpan,
@@ -319,16 +320,14 @@ async function linkedDefinitions(
   return new Map(read);
 }
 
-const STATEMENT_NAME = /^(.+)#s\d+$/;
-
 /** A statement by the name its `stmt:` item gives it, from its spec's derived document, each spec derived once. */
 function statementLookup(context: RepoContext, code: UtopiaCodeGraph) {
   const documents = new Map<string, Promise<MirroredFile>>();
 
   return async (name: string) => {
-    const specPath = STATEMENT_NAME.exec(code.pathOf(name) ?? "")?.[1];
+    const specPath = statementPathOf(code.pathOf(name) ?? "");
 
-    if (specPath === undefined) {
+    if (specPath === null) {
       return null;
     }
     const started = documents.get(specPath) ?? mirroredFile(context, specPath);

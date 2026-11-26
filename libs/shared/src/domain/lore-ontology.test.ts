@@ -34,14 +34,14 @@ describe("lore ontology", () => {
     );
   });
 
-  it("reads the turtle file beside the module, which declares every kind word as a class at version 11", async () => {
+  it("reads the turtle file beside the module, which declares every kind word as a class at version 12", async () => {
     const turtle = await loreOntologyTurtle();
     const declared = LORE_KIND_WORDS.map(({ word }) =>
       turtle.includes(`lore:${word} a owl:Class`),
     );
 
     expect({ version: LORE_ONTOLOGY_VERSION, declared }).toEqual({
-      version: 11,
+      version: 12,
       declared: LORE_KIND_WORDS.map(() => true),
     });
   });
@@ -286,6 +286,16 @@ describe("lore ontology", () => {
       range: "lore:SourceFile, lore:CodeDefinition",
       lines: false,
     });
+  });
+
+  it("declares ordinal, an integer on Statement, so a statement named by its label or words still says where it stands", async () => {
+    const turtle = await loreOntologyTurtle();
+
+    expect(
+      /lore:ordinal a owl:DatatypeProperty ;\n {2}rdfs:label "ordinal" ;\n[^\n]*\n {2}rdfs:domain lore:Statement ;\n {2}rdfs:range xsd:integer \./.test(
+        turtle,
+      ),
+    ).toBe(true);
   });
 
   it("declares kind and exported on CodeDefinition, extends and implements between definitions, contains from a class to its methods and anchor_hash on CodeDefinition, so a file's structure is terms the base knows", async () => {

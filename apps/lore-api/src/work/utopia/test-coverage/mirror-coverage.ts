@@ -5,6 +5,7 @@ import type {
   TestReportInput,
 } from "@re-cinq/lore-shared/utopia/test-report-statements.js";
 import {
+  anchoredSpecsIn,
   mirrorTestReport,
   tombstoneTestFiles,
 } from "@re-cinq/lore-shared/utopia/mirror-test-report.js";
@@ -61,7 +62,7 @@ export async function mirrorReportFor(
   if (part.seq === 1) {
     await ledger.begin();
   }
-  await pushedOrForgotten(ledger, () => pushRun(repo, commit, run));
+  await pushedOrForgotten(ledger, () => pushRun(repo, commit, run, report));
 
   if (coversLines(run.results)) {
     await ledger.covered();
@@ -84,23 +85,45 @@ async function pushedOrForgotten(
   }
 }
 
+/** The report's anchors are named in the specs at the commit it ran at, where they were counted. */
 async function pushRun(
   repo: string,
   commit: string,
   run: Pick<TestReportInput, "repo" | "tests" | "results">,
+  report: unknown,
 ): Promise<void> {
   const deps = run.tests.length > 0 ? await coverageDepsFor(repo) : null;
 
   if (deps) {
     const definitions = await coveredDefinitions(repo, commit, run.results);
+    const specs = await specsOf(repo, report, run.tests);
 
     settled(
       await mirrorTestReport(
         { ...deps, ...ledgerUpkeep(repo) },
-        { ...run, definitions },
+        { ...run, definitions, specs },
       ),
     );
   }
+}
+
+async function specsOf(
+  repo: string,
+  report: unknown,
+  tests: TestReportInput["tests"],
+): Promise<Map<string, string>> {
+  const { repo: files } = await projectFor(repo);
+
+  return anchoredSpecsIn(files, reportRunCommitOf(report), tests);
+}
+
+const SHA = /^[0-9a-f]{7,40}$/;
+
+/** The commit the report says it ran at, which can differ from the delta's when the report carries no execution evidence; null unless it is a commit SHA, so nothing is read at a branch or tag that moves. */
+export function reportRunCommitOf(report: unknown): string | null {
+  const named = (report as { commit?: unknown } | null | undefined)?.commit;
+
+  return typeof named === "string" && SHA.test(named) ? named : null;
 }
 
 function coversLines(results: TestReportInput["results"]): boolean {

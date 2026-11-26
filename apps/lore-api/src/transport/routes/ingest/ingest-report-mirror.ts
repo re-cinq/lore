@@ -1,5 +1,6 @@
 import type { IngestDeltaDeps } from "./ingest-delta-deps.js";
 import { mirrorQuietly } from "../../../work/utopia/mirror-quietly.js";
+import { reportRunCommitOf } from "../../../work/utopia/test-coverage/mirror-coverage.js";
 
 /** The part of a default-branch test-report delta the Utopia mirror reads. */
 export interface ReportDelta {
@@ -41,11 +42,7 @@ function partOf({ seq, total }: ReportDelta) {
     : undefined;
 }
 
-const SHA = /^[0-9a-f]{7,40}$/;
-
 /** The commit whose line numbers the report's coverage uses: the one the report names, which can differ from the delta's when it carries no execution evidence, else the delta's. */
 function ranAt(report: unknown, deltaCommit: string): string {
-  const named = (report as { commit?: unknown } | null | undefined)?.commit;
-
-  return typeof named === "string" && SHA.test(named) ? named : deltaCommit;
+  return reportRunCommitOf(report) ?? deltaCommit;
 }

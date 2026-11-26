@@ -25,9 +25,25 @@ const READS: UtopiaGraphReads = {
     ],
   }),
   entitiesByName: async () => [],
-  entityDetail: async () => null,
+  entityDetail: async (_kb, id) => ({
+    entity: { id, name: id, typeKey: null, typeLabel: null, degree: 1 },
+    facts: [
+      {
+        id: "f-ordinal",
+        direction: "out",
+        predicate: "ordinal",
+        otherId: null,
+        otherName: null,
+        otherType: null,
+        value: { value: "1" },
+        recordedAt: "2026-11-26T09:00:00Z",
+        documentIds: [],
+        qualifiers: [],
+      },
+    ],
+  }),
   instancesOf: async (_kb, _type, missing) => ({
-    entities: [{ id: "s-1", name: `re-cinq/lore:${SPEC}#s0001`, factCount: 1 }],
+    entities: [{ id: "s-1", name: `re-cinq/lore:${SPEC}#s:fr1`, factCount: 2 }],
     total: 1,
     missing: missing
       ? { relationTypeId: "rel-vb", phrases: ["validated_by"] }

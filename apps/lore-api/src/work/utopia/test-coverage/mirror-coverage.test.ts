@@ -41,6 +41,11 @@ const RUNNER_SOURCE = [
   "}",
 ].join("\n");
 
+const SOURCES: Record<string, string> = {
+  "src/runner.ts": RUNNER_SOURCE,
+  "specs/count/spec.md": "- FR1 — Counts start.\n- FR2 — Counts end.\n",
+};
+
 vi.mock("@re-cinq/lore-server-core/platform/db.js", () => ({
   getPool: () => pool,
 }));
@@ -50,14 +55,24 @@ vi.mock("../../../outbound/project-boot.js", () => ({
       read: async (path: string, ref: string) => {
         sourceReads.push(`${path}@${ref}`);
 
-        return path === "src/runner.ts" ? RUNNER_SOURCE : null;
+        return SOURCES[path] ?? null;
+      },
+      readStrict: async (path: string, ref: string) => {
+        sourceReads.push(`${path}@${ref}`);
+        enforceTrue(
+          path !== "specs/busy/spec.md",
+          Error,
+          "GitHub answered 503",
+        );
+
+        return SOURCES[path] ?? null;
       },
     },
     settings: {
       rawSettings: async () => ({
         utopia: {
           kb_id: "kb-1",
-          ontology_version: 11,
+          ontology_version: 12,
           sources_extract_off: true,
           history_sources_split: true,
         },
@@ -165,6 +180,33 @@ const REPORT = {
   },
 };
 
+const anchoredReport = (spec: string) => ({
+  ...REPORT,
+  report: {
+    commit: "b".repeat(40),
+    tests: [{ ...REPORT.report.tests[0], spec }],
+    results: [
+      { id: "src/a.test.ts::counts rounds", passed: true, covered: [] },
+    ],
+  },
+});
+
+async function linkedWhenReportNames(commit: string | undefined) {
+  const { report } = anchoredReport("specs/count/spec.md#1");
+
+  await mirrorReportFor("re-cinq/lore", {
+    ...REPORT,
+    report: { ...report, commit },
+  });
+
+  return {
+    reads: sourceReads,
+    validated: (bodies[0].s as unknown[][]).filter(
+      (row) => row[2] === "validated_by",
+    ),
+  };
+}
+
 const CODE = {
   files: [
     {
@@ -220,6 +262,55 @@ describe("mirrorReportFor", () => {
         "2 of 2 items failed: test:src/a.test.ts#483b3bb1: duplicate, another document in the knowledge base holds the same content",
       ),
     );
+  });
+
+  it("links the passed test anchored at specs/count/spec.md#1 to re-cinq/lore:specs/count/spec.md#s:fr2, the spec read at bbb…, the commit the report ran at, not the delta's ccc…", async () => {
+    await mirrorReportFor(
+      "re-cinq/lore",
+      anchoredReport("specs/count/spec.md#1"),
+    );
+
+    expect({
+      reads: sourceReads,
+      validated: (bodies[0].s as unknown[][]).filter(
+        (row) => row[2] === "validated_by",
+      ),
+    }).toEqual({
+      reads: [`specs/count/spec.md@${"b".repeat(40)}`],
+      validated: [
+        [
+          null,
+          "re-cinq/lore:specs/count/spec.md#s:fr2",
+          "validated_by",
+          "re-cinq/lore:src/a.test.ts::counts rounds",
+          null,
+          {},
+          null,
+          null,
+        ],
+      ],
+    });
+  });
+
+  it("reads no spec and links no statement for an anchored test of a report that names no commit it ran at", async () => {
+    expect(await linkedWhenReportNames(undefined)).toEqual({
+      reads: [],
+      validated: [],
+    });
+  });
+
+  it("reads no spec and links no statement for an anchored test of a report that names the branch main instead of a commit", async () => {
+    expect(await linkedWhenReportNames("main")).toEqual({
+      reads: [],
+      validated: [],
+    });
+  });
+
+  it("pushes nothing and rejects when reading an anchored spec at the report's commit fails", async () => {
+    await expect(
+      mirrorReportFor("re-cinq/lore", anchoredReport("specs/busy/spec.md#0")),
+    ).rejects.toThrow("GitHub answered 503");
+    expect(seen).toEqual([]);
   });
 
   it("calls Utopia for nothing when the report names no test", async () => {

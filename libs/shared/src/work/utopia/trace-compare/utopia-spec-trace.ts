@@ -2,9 +2,11 @@
 
 import {
   ontologyTypeOf,
+  type EntityFact,
   type EntityInstance,
   type OntologyType,
 } from "../../../domain/utopia/read-shapes.js";
+import { isStatementOf } from "../../../domain/utopia/names.js";
 import {
   statementOrdinalOf,
   testKeyOfEntity,
@@ -65,60 +67,74 @@ async function traceTypesOf(
   return { statement, validatedBy };
 }
 
+/** The spec's statements by the ordinal each entity carries as an attribute, and the untested ones among them; an entity of the spec with no live ordinal is no statement of it any more. */
 export async function utopiaSpecTrace(
   reads: UtopiaGraphReads,
   scope: SpecScope,
   index: StatementIndex,
 ): Promise<SpecTrace> {
-  const statements: StatementTrace[] = [];
-  const ofSpec = statementsOf(scope, index.all);
-
-  for (let start = 0; start < ofSpec.length; start += DETAIL_BATCH) {
-    const batch = ofSpec.slice(start, start + DETAIL_BATCH);
-
-    statements.push(
-      ...(await Promise.all(batch.map((s) => statementTrace(reads, scope, s)))),
-    );
-  }
+  const ofSpec = index.all.filter((instance) =>
+    isStatementOf(scope.repo, scope.path, instance.name),
+  );
+  const traced = await tracedStatements(reads, scope, ofSpec);
+  const ordinalOf = new Map(traced.map((s) => [s.id, s.ordinal]));
 
   return {
-    statements,
-    untested: statementsOf(scope, index.untested).map((s) => s.ordinal),
+    statements: traced.map(({ id: _id, ...statement }) => statement),
+    untested: index.untested.flatMap((s) => ordinalOf.get(s.id) ?? []),
   };
 }
 
-interface SpecStatement {
-  ordinal: number;
-  id: string;
-}
+type TracedStatement = StatementTrace & { id: string };
 
-function statementsOf(
+/** Each entity's detail, a batch at a time; an entity with no live ordinal is left out. */
+async function tracedStatements(
+  reads: UtopiaGraphReads,
   scope: SpecScope,
-  instances: EntityInstance[],
-): SpecStatement[] {
-  return instances.flatMap((instance) => {
-    const ordinal = statementOrdinalOf(scope.repo, scope.path, instance.name);
+  ofSpec: EntityInstance[],
+): Promise<TracedStatement[]> {
+  const traced: TracedStatement[] = [];
 
-    return ordinal === null ? [] : [{ ordinal, id: instance.id }];
-  });
+  for (let start = 0; start < ofSpec.length; start += DETAIL_BATCH) {
+    const batch = ofSpec.slice(start, start + DETAIL_BATCH);
+    const read = await Promise.all(
+      batch.map((s) => statementTrace(reads, scope, s)),
+    );
+
+    traced.push(...read.flatMap((statement) => statement ?? []));
+  }
+
+  return traced;
 }
 
 async function statementTrace(
   reads: UtopiaGraphReads,
   scope: SpecScope,
-  statement: SpecStatement,
-): Promise<StatementTrace> {
-  const detail = await reads.entityDetail(scope.kbId, statement.id);
-  const testsBy = (predicate: string) =>
-    (detail?.facts ?? []).flatMap((fact) =>
-      fact.direction === "out" && fact.predicate === predicate && fact.otherName
-        ? [testKeyOfEntity(scope.repo, fact.otherName)]
-        : [],
-    );
+  statement: EntityInstance,
+): Promise<TracedStatement | null> {
+  const facts =
+    (await reads.entityDetail(scope.kbId, statement.id))?.facts ?? [];
+  const ordinal = statementOrdinalOf(facts);
+  const testsBy = (predicate: string) => testsOf(scope.repo, facts, predicate);
 
-  return {
-    ordinal: statement.ordinal,
-    tests: testsBy("validated_by"),
-    violated: testsBy("violated_by").length > 0,
-  };
+  return ordinal === null
+    ? null
+    : {
+        id: statement.id,
+        ordinal,
+        tests: testsBy("validated_by"),
+        violated: testsBy("violated_by").length > 0,
+      };
+}
+
+function testsOf(
+  repo: string,
+  facts: EntityFact[],
+  predicate: string,
+): string[] {
+  return facts.flatMap((fact) =>
+    fact.direction === "out" && fact.predicate === predicate && fact.otherName
+      ? [testKeyOfEntity(repo, fact.otherName)]
+      : [],
+  );
 }

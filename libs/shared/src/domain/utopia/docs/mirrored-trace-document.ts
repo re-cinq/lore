@@ -6,6 +6,7 @@ import {
   segmentStatements,
   type Statement as Segment,
 } from "../../spec-segment.js";
+import { enforceTrue } from "../../../lib/enforce.js";
 import { isAcceptanceCriteriaHeading } from "../../spec-trace/acceptance-criteria-heading.js";
 import {
   basename,
@@ -15,7 +16,7 @@ import {
   type TraceSection,
   type TraceStatement,
 } from "../../spec-trace/assemble-trace-document.js";
-import { fileName, statementName } from "../names.js";
+import { fileName, statementNames } from "../names.js";
 import {
   adrLinksOf,
   anchoredTestsOf,
@@ -42,6 +43,8 @@ export interface MirroredDocument {
 interface Derivation {
   input: MirroredDocument;
   segments: Segment[];
+  /** Every statement's name by its ordinal, as its `stmt:` item names it. */
+  names: Map<number, string>;
   sectionUids: Map<string, string>;
   anchored: Map<number, AnchoredTests>;
 }
@@ -53,19 +56,15 @@ export function mirroredTraceDocument(input: MirroredDocument): TraceDocument {
     (segment) => !isAcceptanceCriteriaHeading(segment.enclosingHeading),
   );
   const sections = sectionsOf(input, statementSegments);
-  const derivation: Derivation = {
+  const statements = statementsOf({
     input,
     segments,
+    names: statementNames(input.repo, input.path, segments),
     sectionUids: new Map(sections.map((s) => [s.heading, s.uid])),
     anchored: anchoredTestsOf(input.path, input.run),
-  };
+  });
 
-  return documentOf(
-    input.path,
-    firstHeading(file),
-    sections,
-    statementsOf(derivation),
-  );
+  return documentOf(input.path, firstHeading(file), sections, statements);
 }
 
 /** The file as it stands: the `doc:` text leads it with `File:`, `Repository:`, `Kind:` and maybe `Status:` and `Amended:` lines, then one blank line. */
@@ -120,7 +119,7 @@ function statementOf(
   const links = statementLinks(input, segment.text, tests);
 
   return {
-    ...segmentFields(input, segment),
+    ...segmentFields(derivation, segment),
     kind: segment.kind,
     testability,
     sectionUid: sectionUids.get(segment.enclosingHeading ?? ""),
@@ -132,11 +131,15 @@ function statementOf(
 
 /** What a statement and a criterion share: the id its `stmt:` item names it by, its ordinal and its words. */
 function segmentFields(
-  input: MirroredDocument,
+  { names }: Derivation,
   segment: Segment,
 ): Pick<TraceStatement, "uid" | "ordinal" | "text"> {
+  const uid = names.get(segment.ordinal);
+
+  enforceTrue(uid, Error, `no name for statement ${segment.ordinal}`);
+
   return {
-    uid: statementName(input.repo, input.path, segment.ordinal),
+    uid,
     ordinal: segment.ordinal,
     text: segment.text.trim(),
   };
@@ -155,13 +158,14 @@ function statementLinks(
 }
 
 /** An acceptance criterion carries its test and code links only, and no kind or testability of its own: the graph keeps it apart from the statements. */
-function criterionOf({ input }: Derivation, segment: Segment): TraceStatement {
+function criterionOf(derivation: Derivation, segment: Segment): TraceStatement {
+  const { input } = derivation;
   const links = [
     ...testLinksOf(input.path, segment.text, undefined),
     ...codeLinksOf(input.path, segment.text, input.definitions),
   ];
 
-  const fields = segmentFields(input, segment);
+  const fields = segmentFields(derivation, segment);
 
   return {
     ...fields,

@@ -16,21 +16,30 @@ export async function getFileContent(
   path: string,
   ref?: string,
 ): Promise<string | null> {
-  const [owner, name] = split(repo);
-  const { repos } = ok.rest;
-
   try {
-    const { data: content } = await repos.getContent({
-      owner,
-      repo: name,
-      path,
-      ...(ref ? { ref } : {}),
-    });
-
-    return decodeFileContent(content);
+    return await fetchFileContent(ok, repo, path, ref);
   } catch {
     return null;
   }
+}
+
+/** The file's text, or null when the path is no inline file blob; a failed request throws as Octokit threw it. */
+export async function fetchFileContent(
+  ok: Octokit,
+  repo: string,
+  path: string,
+  ref?: string,
+): Promise<string | null> {
+  const [owner, name] = split(repo);
+  const { repos } = ok.rest;
+  const { data: content } = await repos.getContent({
+    owner,
+    repo: name,
+    path,
+    ...(ref ? { ref } : {}),
+  });
+
+  return decodeFileContent(content);
 }
 
 /** The utf-8 text of a getContent response, or null when it is not an inline file blob. */

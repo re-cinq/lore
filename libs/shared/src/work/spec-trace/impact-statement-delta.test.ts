@@ -136,6 +136,30 @@ describe("baseStatements", () => {
       ]).map((stmt) => stmt.xid),
     ).toEqual(["o/r|specs/x/spec.md|1", "o/r|specs/x/spec.md|3"]);
   });
+
+  it("orders two identical Utopia statements by the ordinals 4 and 9 they carry, not by the digits their names end with", () => {
+    const markdown = `# X Spec\n\n## Mount\n\nThe widget MUST log.\n\n## Unmount\n\nThe widget MUST log.\n`;
+    const stored = (key: string, ordinal: number) => ({
+      key,
+      ordinal,
+      specPath: "specs/x/spec.md",
+      specTitle: "X Spec",
+      text: "The widget MUST log.",
+      codeFiles: new Set<string>(),
+      testFiles: new Set<string>(),
+      tests: [],
+    });
+
+    expect(
+      baseStatements("specs/x/spec.md", markdown, [
+        stored("o/r:specs/x/spec.md#s:0a1b2c39-2", 9),
+        stored("o/r:specs/x/spec.md#s:0a1b2c39", 4),
+      ]).map((stmt) => stmt.xid),
+    ).toEqual([
+      "o/r:specs/x/spec.md#s:0a1b2c39",
+      "o/r:specs/x/spec.md#s:0a1b2c39-2",
+    ]);
+  });
 });
 
 describe("specFileImpact", () => {

@@ -69,6 +69,21 @@ describe("RepoFiles", () => {
     expect(await repo.headSha("main")).toBe("re-cinq/lore@main");
   });
 
+  it("reads strictly through the adapter's strict read, and refuses on an adapter that has none", async () => {
+    const strict = new RepoFiles("re-cinq/lore", {
+      ...fakeGitHub(),
+      getFileContentStrict: async (_repo, path, ref) => `${path}@${ref}`,
+    });
+
+    expect(await strict.readStrict("CLAUDE.md", "abc")).toBe("CLAUDE.md@abc");
+    await expect(
+      new RepoFiles("re-cinq/lore", fakeGitHub()).readStrict(
+        "CLAUDE.md",
+        "abc",
+      ),
+    ).rejects.toThrow("fake cannot tell a missing file from a failed read");
+  });
+
   it("returns null for a file the repo does not have", async () => {
     const repo = new RepoFiles("re-cinq/lore", fakeGitHub());
 

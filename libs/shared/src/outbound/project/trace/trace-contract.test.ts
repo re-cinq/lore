@@ -6,6 +6,8 @@ import { docStatusPill } from "../../../domain/spec-status.js";
 import { docDocument } from "../../../domain/utopia/docs/doc-text.js";
 import { codeFileItems } from "../../../domain/utopia/test-coverage/code-statements.js";
 import { testReportItems } from "../../../domain/utopia/test-coverage/test-report-statements.js";
+import { statementNames } from "../../../domain/utopia/names.js";
+import { segmentStatements } from "../../../domain/spec-segment.js";
 import { utopiaReadsFrom } from "../../utopia/utopia-reads.js";
 import { utopiaGraphReadsFrom } from "../../utopia/utopia-graph-reads.js";
 import type { DgraphClientPort } from "../../memory-store.js";
@@ -446,6 +448,7 @@ const COVERAGE_ITEMS = [
   }),
   ...testReportItems({
     repo: REPO,
+    specs: new Map([[SPEC_PATH, SPEC]]),
     tests: [
       {
         id: "t1",
@@ -494,8 +497,13 @@ for (const { externalId } of COVERAGE_ITEMS) {
 const BY_COVERAGE_ID =
   "/api/v1/kbs/kb-1/sources/src-cov/documents/by-external-id?external_id=";
 
-const STATEMENT_NAME = (ordinal: number) =>
-  `${REPO}:${SPEC_PATH}#s${String(ordinal).padStart(4, "0")}`;
+const STATEMENT_NAMES = statementNames(
+  REPO,
+  SPEC_PATH,
+  segmentStatements(SPEC),
+);
+
+const STATEMENT_NAME = (ordinal: number) => STATEMENT_NAMES.get(ordinal) ?? "";
 
 const NODES: Record<string, [string, string, string]> = {
   "file-count": [`${REPO}:src/count.ts`, "source_file", "SourceFile"],

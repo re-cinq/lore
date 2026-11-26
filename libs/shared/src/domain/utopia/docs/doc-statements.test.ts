@@ -48,10 +48,10 @@ describe("statementItems", () => {
     const test2 =
       "re-cinq/lore:libs/shared/src/work/utopia/mirror-document.test.ts::counts created";
     const file = "re-cinq/lore:libs/shared/src/work/utopia/mirror-document.ts";
-    const stmt = `${DOC}#s0000`;
+    const stmt = `${DOC}#s:fr1`;
 
     expect(fr1).toEqual({
-      externalId: "stmt:specs/mirror/spec.md#0000",
+      externalId: "stmt:specs/mirror/spec.md#s:fr1",
       e: [
         [`${DOC}#chain`, "Section", true],
         [stmt, "Statement", true],
@@ -62,6 +62,7 @@ describe("statementItems", () => {
       s: [
         relation(`${DOC}#chain`, "contains", stmt),
         attribute(stmt, "line_start", "9"),
+        attribute(stmt, "ordinal", "0"),
         attribute(stmt, "permalink", `${BLOB}/specs/mirror/spec.md#L9`),
         attribute(stmt, "text", "FR1 — Every document is pushed."),
         relation(stmt, "validated_by", test1),
@@ -104,10 +105,10 @@ describe("statementItems", () => {
     const [, fr2] = build(SPEC);
     const adr =
       "re-cinq/lore:adrs/ADR-052-code-to-spec-graph-mirrored-in-utopia.md";
-    const stmt = `${DOC}#s0001`;
+    const stmt = `${DOC}#s:fr2`;
 
     expect(fr2).toEqual({
-      externalId: "stmt:specs/mirror/spec.md#0001",
+      externalId: "stmt:specs/mirror/spec.md#s:fr2",
       e: [
         [`${DOC}#chain`, "Section", true],
         [stmt, "Statement", true],
@@ -116,6 +117,7 @@ describe("statementItems", () => {
       s: [
         relation(`${DOC}#chain`, "contains", stmt),
         attribute(stmt, "line_start", "10"),
+        attribute(stmt, "ordinal", "1"),
         attribute(stmt, "permalink", `${BLOB}/specs/mirror/spec.md#L10`),
         attribute(
           stmt,
@@ -140,7 +142,7 @@ describe("statementItems", () => {
       count: 3,
       dated: 0,
       section: [`${DOC}#chain-2`, "Section", true],
-      statement: relation(`${DOC}#chain-2`, "contains", `${DOC}#s0002`),
+      statement: relation(`${DOC}#chain-2`, "contains", `${DOC}#s:3f7067d9`),
     });
   });
 
@@ -157,7 +159,7 @@ describe("statementItems", () => {
       relation(
         "re-cinq/lore:README.md#usage",
         "contains",
-        "re-cinq/lore:README.md#s0000",
+        "re-cinq/lore:README.md#s:ad28596b",
       ),
     );
   });
@@ -193,14 +195,14 @@ describe("statementItems", () => {
       tests: parts.reduce((sum, part) => sum + testsOf(part), 0),
     }).toEqual({
       ids: [
-        "stmt:specs/mirror/spec.md#0000",
-        "stmt:specs/mirror/spec.md#0000.2",
-        "stmt:specs/mirror/spec.md#0000.3",
+        "stmt:specs/mirror/spec.md#s:fr1",
+        "stmt:specs/mirror/spec.md#s:fr1.2",
+        "stmt:specs/mirror/spec.md#s:fr1.3",
       ],
       fits: [true, true, true],
       heads: parts.map(() => [
         [`${DOC}#many`, "Section", true],
-        [`${DOC}#s0000`, "Statement", true],
+        [`${DOC}#s:fr1`, "Statement", true],
       ]),
       tests: 80,
     });
@@ -261,13 +263,78 @@ const buildLegacy = (testSources: ReadonlyMap<string, string>) =>
     testSources,
   });
 
+const statementNamesOf = (pushed: StatementItem[]) =>
+  pushed.flatMap((statementItem) =>
+    statementItem.e
+      .filter(([, kind]) => kind === "Statement")
+      .map(([name]) => name),
+  );
+
+describe("statementItems names", () => {
+  it("keeps the names of FR1, FR2 and the sentence below them when FR0 is inserted above FR1", () => {
+    const inserted = SPEC.replace(
+      "- FR1 —",
+      "- FR0 — Every document is read first.\n- FR1 —",
+    );
+
+    expect(statementNamesOf(build(inserted)).slice(1)).toEqual(
+      statementNamesOf(build(SPEC)),
+    );
+  });
+
+  it("keeps FR2 in its item stmt:specs/mirror/spec.md#s:fr2 when FR0 is inserted above FR1, the item now stating ordinal 2 and line 11", () => {
+    const inserted = SPEC.replace(
+      "- FR1 —",
+      "- FR0 — Every document is read first.\n- FR1 —",
+    );
+    const fr2 = build(inserted).find(
+      (pushed) => pushed.externalId === "stmt:specs/mirror/spec.md#s:fr2",
+    );
+
+    expect(
+      fr2?.s.filter(([, , phrase]) =>
+        ["ordinal", "line_start"].includes(phrase),
+      ),
+    ).toEqual([
+      attribute(`${DOC}#s:fr2`, "line_start", "11"),
+      attribute(`${DOC}#s:fr2`, "ordinal", "2"),
+    ]);
+  });
+
+  it("keys the items of FR13.2 and FR13.2.2 stmt:…#s:fr13_2 and stmt:…#s:fr13_2_2, so FR13.2's split part .2 is never FR13.2.2's item", () => {
+    const links = Array.from(
+      { length: 80 },
+      (_, i) => `[validated by case ${i}](src/a.test.ts#L${i + 1})`,
+    );
+    const pushed = build(
+      `## Many\n\n- FR13.2 — Linked. (${links.join(", ")})\n- FR13.2.2 — Nested.\n`,
+    );
+
+    expect(pushed.map((statementItem) => statementItem.externalId)).toEqual([
+      "stmt:specs/mirror/spec.md#s:fr13_2",
+      "stmt:specs/mirror/spec.md#s:fr13_2.2",
+      "stmt:specs/mirror/spec.md#s:fr13_2.3",
+      "stmt:specs/mirror/spec.md#s:fr13_2_2",
+    ]);
+  });
+
+  it("names the statement FR1 under the heading S: FR1 spec.md#s:fr1, apart from its section spec.md#s-fr1", () => {
+    const [fr1] = build("## S: FR1\n\n- FR1 — Counts.\n");
+
+    expect(fr1.e.slice(0, 2)).toEqual([
+      [`${DOC}#s-fr1`, "Section", true],
+      [`${DOC}#s:fr1`, "Statement", true],
+    ]);
+  });
+});
+
 describe("statementItems test titles", () => {
   it("names the test behind a context-freshness.test.ts:21 label by the title declared at its #L6 anchor, and a backticked title without its backticks", () => {
     const [fr1] = buildLegacy(new Map([[FRESHNESS, FRESHNESS_SOURCE]]));
 
     expect(fr1.e).toEqual([
       [`${DOC}#freshness`, "Section", true],
-      [`${DOC}#s0000`, "Statement", true],
+      [`${DOC}#s:fr1`, "Statement", true],
       [
         `re-cinq/lore:${FRESHNESS}::adds nothing after 2 failures, below the degraded threshold`,
         "Test",
@@ -282,7 +349,7 @@ describe("statementItems test titles", () => {
 
     expect(fr1.e).toEqual([
       [`${DOC}#freshness`, "Section", true],
-      [`${DOC}#s0000`, "Statement", true],
+      [`${DOC}#s:fr1`, "Statement", true],
       [`re-cinq/lore:${FRESHNESS}::names a 403 after 3 failures`, "Test", true],
     ]);
   });
@@ -332,13 +399,13 @@ describe("statementItems with a symbol code link", () => {
       `## Chain\n\n- FR1 — Advances. ([${label}](libs/shared/src/x.ts#L12))\n`,
     )[0];
   const file = "re-cinq/lore:libs/shared/src/x.ts";
-  const stmt = `${DOC}#s0000`;
+  const stmt = `${DOC}#s:fr1`;
 
   it("is implemented_by re-cinq/lore:src/x.ts#advance when the code link is labelled advance@9d7adcf9", () => {
     const definition = `${file}#advance`;
 
     expect(codeLinked("`advance@9d7adcf9`")).toEqual({
-      externalId: "stmt:specs/mirror/spec.md#0000",
+      externalId: "stmt:specs/mirror/spec.md#s:fr1",
       e: [
         [`${DOC}#chain`, "Section", true],
         [stmt, "Statement", true],
@@ -348,6 +415,7 @@ describe("statementItems with a symbol code link", () => {
       s: [
         relation(`${DOC}#chain`, "contains", stmt),
         attribute(stmt, "line_start", "3"),
+        attribute(stmt, "ordinal", "0"),
         attribute(stmt, "permalink", `${BLOB}/specs/mirror/spec.md#L3`),
         attribute(
           stmt,

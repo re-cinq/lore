@@ -22,10 +22,22 @@ function fact(predicate: string, otherName: string): EntityFact {
   };
 }
 
+function ordinal(value: string): EntityFact {
+  return {
+    ...fact("ordinal", ""),
+    otherId: null,
+    otherName: null,
+    otherType: null,
+    value: { value },
+  };
+}
+
 const FACTS: Record<string, EntityFact[]> = {
-  "s-1": [fact("validated_by", TEST)],
-  "s-2": [],
-  "s-4": [fact("violated_by", TEST)],
+  "s-1": [ordinal("1"), fact("validated_by", TEST)],
+  "s-2": [ordinal("2")],
+  "s-4": [ordinal("4"), fact("violated_by", TEST)],
+  "s-old": [fact("validated_by", TEST)],
+  "s-gone": [],
 };
 
 const instance = (id: string, name: string) => ({ id, name, factCount: 1 });
@@ -60,12 +72,14 @@ function fakeReads(
     }),
     instancesOf: async (_kb, _type, missing) => ({
       entities: [
-        instance("s-1", `re-cinq/lore:${SPEC}#s0001`),
-        instance("s-2", `re-cinq/lore:${SPEC}#s0002`),
-        instance("s-4", `re-cinq/lore:${SPEC}#s0004`),
-        instance("s-9", "re-cinq/lore:specs/other/spec.md#s0001"),
+        instance("s-1", `re-cinq/lore:${SPEC}#s:fr1`),
+        instance("s-2", `re-cinq/lore:${SPEC}#s:3f7067d9`),
+        instance("s-4", `re-cinq/lore:${SPEC}#s:fr4`),
+        instance("s-gone", `re-cinq/lore:${SPEC}#s:0a1b2c3d`),
+        instance("s-old", `re-cinq/lore:${SPEC}#s0003`),
+        instance("s-9", "re-cinq/lore:specs/other/spec.md#s:fr1"),
       ].filter((entity) => !missing || entity.id !== "s-1"),
-      total: missing ? 3 : 4,
+      total: missing ? 5 : 6,
       missing: missing
         ? { relationTypeId: echoedRelation, phrases: [missing.predicate] }
         : null,
@@ -75,7 +89,7 @@ function fakeReads(
 }
 
 describe("utopiaSpecTrace", () => {
-  it("reads the spec's three statements, 2 and 4 lacking validated_by, 1 validated and 4 violated by counts rounds", async () => {
+  it("reads the spec's three statements by their ordinal attributes, 2 and 4 lacking validated_by, 1 validated and 4 violated by counts rounds, leaving out the old #s0003 and the closed #s:0a1b2c3d", async () => {
     const reads = fakeReads("Statement");
     const index = await statementIndexOf(reads, "kb-1");
 

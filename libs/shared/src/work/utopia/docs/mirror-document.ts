@@ -18,6 +18,7 @@ import {
   staleItemTombstones,
   tombstone,
 } from "../../../domain/utopia/statements.js";
+import { isPositionalItemId } from "../../../domain/utopia/names.js";
 import { mapWithLimit } from "../../../lib/concurrency/map-with-limit.js";
 import {
   CONCURRENCY,
@@ -78,11 +79,16 @@ export async function mirrorDocument(
   }
   const previous = await targets.ledger.pushedFor(input.path);
 
-  if (options.skipMirroredStatements && previous.length > 0) {
+  if (options.skipMirroredStatements && keptAsPushed(previous)) {
     return text;
   }
 
   return combineOutcomes(text, await pushStatements(targets, input, previous));
+}
+
+/** A backfill keeps a document's statements as pushed once the ledger holds them under the items' current, statement-keyed ids; ids keyed by position, as items were pushed before 2026-11-26, are pushed again once, which tombstones them and closes their facts. */
+function keptAsPushed(previous: string[]): boolean {
+  return previous.length > 0 && !previous.some(isPositionalItemId);
 }
 
 /** The document's statement items, and a tombstone for every item its last push had and this one has not. */

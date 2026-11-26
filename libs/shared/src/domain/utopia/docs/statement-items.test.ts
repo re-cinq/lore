@@ -27,9 +27,9 @@ describe("statementItems", () => {
     expect(
       pushed.map(({ externalId, doc_time }) => [externalId, doc_time]),
     ).toEqual([
-      ["stmt:specs/mirror/spec.md#0000", undefined],
-      ["stmt:specs/mirror/spec.md#0001", undefined],
-      ["stmt:specs/mirror/spec.md#0002", undefined],
+      ["stmt:specs/mirror/spec.md#s:fr1", undefined],
+      ["stmt:specs/mirror/spec.md#s:fr2", undefined],
+      ["stmt:specs/mirror/spec.md#s:3f7067d9", undefined],
     ]);
   });
 });

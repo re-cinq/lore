@@ -4,6 +4,7 @@ import type {
   TraceDocument,
   TraceLinkRef,
 } from "../spec-trace/assemble-trace-document.js";
+import { attributeTextOf, type EntityFact } from "./read-shapes.js";
 
 /** One statement as either store holds it; a test is `<path>::<title>`, lower-cased with its whitespace runs folded, as Utopia keys names. */
 export interface StatementTrace {
@@ -61,20 +62,20 @@ export function testKeyOfEntity(repo: string, name: string): string {
   return local.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-const STATEMENT_ORDINAL = /#s(\d+)$/;
-
-/** The ordinal of `<owner/repo>:<path>#s0007`, when the name is a statement of that file. */
+/** A statement's ordinal, the `ordinal` attribute among its entity's live facts, the newest when an earlier push's still stands; null when none does, as for an entity whose statement left the document or was renamed, whose facts its item's next push closed. */
 export function statementOrdinalOf(
-  repo: string,
-  path: string,
-  name: string,
+  facts: readonly EntityFact[],
 ): number | null {
-  if (!name.startsWith(`${repo}:${path}#s`)) {
-    return null;
-  }
-  const match = STATEMENT_ORDINAL.exec(name);
+  const ordinals = facts
+    .filter((fact) => fact.direction === "out" && fact.predicate === "ordinal")
+    .map((fact) => ({
+      at: fact.recordedAt,
+      ordinal: Number(attributeTextOf(fact.value) ?? Number.NaN),
+    }))
+    .filter(({ ordinal }) => Number.isInteger(ordinal))
+    .sort((left, right) => right.at.localeCompare(left.at));
 
-  return match ? Number(match[1]) : null;
+  return ordinals.at(0)?.ordinal ?? null;
 }
 
 export function dgraphSpecTrace(document: TraceDocument): DgraphSpecTrace {

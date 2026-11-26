@@ -116,6 +116,12 @@ export interface GitHubPort {
     path: string,
     ref?: string,
   ): Promise<string | null>;
+  /** The file at `ref`, null only when GitHub has none there; throws on any other failure. An adapter without it cannot tell the two apart. */
+  getFileContentStrict?(
+    repo: string,
+    path: string,
+    ref: string,
+  ): Promise<string | null>;
   listDirectory(repo: string, path: string): Promise<string[]>;
   listTree(repo: string, ref?: string): Promise<string[]>;
   getDefaultBranch(repo: string): Promise<string>;

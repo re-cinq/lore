@@ -8,6 +8,7 @@ import {
   type StatementItem,
 } from "../statements.js";
 import {
+  anchoredSpecPaths,
   testReportItems,
   type TestReportInput,
 } from "./test-report-statements.js";
@@ -16,7 +17,21 @@ const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const BLOB = "https://github.com/re-cinq/lore/blob/HEAD";
 const FILE = "re-cinq/lore:src/a.test.ts";
 const ROUNDS = "re-cinq/lore:src/a.test.ts::counts rounds";
-const STATEMENT = "re-cinq/lore:specs/a/spec.md#s0002";
+const STATEMENT = "re-cinq/lore:specs/a/spec.md#s:fr3";
+
+const SPEC_A = [
+  "## Rounds",
+  "",
+  "- FR1 — Rounds start at one.",
+  "- FR2 — Rounds end at ten.",
+  "- FR3 — Rounds are counted.",
+  "",
+].join("\n");
+
+const SPECS: ReadonlyMap<string, string> = new Map([
+  ["specs/a/spec.md", SPEC_A],
+  ["specs/b/spec.md", "## B\n\n- FR7 — B starts.\n- FR8 — B ends.\n"],
+]);
 
 const ROUNDS_TEST: TestDescriptor = {
   id: "src/a.test.ts::counts rounds",
@@ -375,13 +390,13 @@ describe("testReportItems", () => {
 
   it("returns one relation per anchor when a descriptor names two statements", () => {
     const pushed = build(
-      [{ ...ROUNDS_TEST, spec: ["specs/a/spec.md#2", "specs/b/spec.md#11"] }],
+      [{ ...ROUNDS_TEST, spec: ["specs/a/spec.md#2", "specs/b/spec.md#1"] }],
       passing(),
     );
 
     expect(relationsOf(pushed, "validated_by")).toEqual([
       relation(STATEMENT, "validated_by", ROUNDS),
-      relation("re-cinq/lore:specs/b/spec.md#s0011", "validated_by", ROUNDS),
+      relation("re-cinq/lore:specs/b/spec.md#s:fr8", "validated_by", ROUNDS),
     ]);
   });
 
@@ -399,7 +414,7 @@ describe("testReportItems", () => {
       commit: COMMIT,
       kind: "spec",
     });
-    const run = build(
+    const run = buildAll(
       [
         {
           ...ROUNDS_TEST,
@@ -409,11 +424,57 @@ describe("testReportItems", () => {
         },
       ],
       passing(),
+      new Map(),
+      new Map([["specs/a/spec.md", spec]]),
     );
 
     expect(relationsOf(run, "validated_by")).toEqual(
       relationsOf(doc, "validated_by"),
     );
+  });
+
+  it("links FR3 by the anchor specs/a/spec.md#3 once FR0 is inserted above FR1, as specs/a/spec.md#2 linked it before", () => {
+    const inserted = SPEC_A.replace(
+      "- FR1",
+      "- FR0 — Rounds are set up.\n- FR1",
+    );
+    const run = buildAll(
+      [{ ...ROUNDS_TEST, spec: "specs/a/spec.md#3" }],
+      passing(),
+      new Map(),
+      new Map([["specs/a/spec.md", inserted]]),
+    );
+
+    expect(relationsOf(run, "validated_by")).toEqual(
+      relationsOf(build([ROUNDS_TEST], passing()), "validated_by"),
+    );
+    expect(relationsOf(run, "validated_by")).toEqual([
+      relation(STATEMENT, "validated_by", ROUNDS),
+    ]);
+  });
+
+  it("links nothing for an anchor into a spec the report's commit does not hold, nor for one past the spec's last statement", () => {
+    const pushed = build(
+      [{ ...ROUNDS_TEST, spec: ["specs/gone/spec.md#0", "specs/a/spec.md#9"] }],
+      passing(),
+    );
+
+    expect({
+      validated: relationsOf(pushed, "validated_by"),
+      statements: pushed[0].e.filter(([, kind]) => kind === "Statement"),
+    }).toEqual({ validated: [], statements: [] });
+  });
+});
+
+describe("anchoredSpecPaths", () => {
+  it("returns specs/a/spec.md and specs/b/spec.md once each for three anchors and a test with none", () => {
+    expect(
+      anchoredSpecPaths([
+        ROUNDS_TEST,
+        { ...ROUNDS_TEST, spec: ["specs/b/spec.md#1", "specs/a/spec.md#0"] },
+        { ...ROUNDS_TEST, spec: undefined },
+      ]),
+    ).toEqual(["specs/a/spec.md", "specs/b/spec.md"]);
   });
 });
 
@@ -551,8 +612,15 @@ function buildAll(
   tests: TestDescriptor[],
   results: TaggedRunResult[] = [],
   definitions: TestReportInput["definitions"] = new Map(),
+  specs: TestReportInput["specs"] = SPECS,
 ): StatementItem[] {
-  return testReportItems({ repo: "re-cinq/lore", tests, results, definitions });
+  return testReportItems({
+    repo: "re-cinq/lore",
+    tests,
+    results,
+    definitions,
+    specs,
+  });
 }
 
 function isLines(pushed: StatementItem): boolean {

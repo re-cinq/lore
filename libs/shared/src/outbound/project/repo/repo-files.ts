@@ -28,6 +28,19 @@ export class RepoFiles {
     return this.github.getFileContent(this.repo, path, ref);
   }
 
+  /** The file at `ref`, null only when the repo has none there; a failed read throws, and so does an adapter that cannot tell the two apart. */
+  readStrict(path: string, ref: string): Promise<string | null> {
+    const strict = this.github.getFileContentStrict?.bind(this.github);
+
+    return strict
+      ? strict(this.repo, path, ref)
+      : Promise.reject(
+          new Error(
+            `${this.github.name} cannot tell a missing file from a failed read`,
+          ),
+        );
+  }
+
   list(path: string): Promise<string[]> {
     return this.github.listDirectory(this.repo, path);
   }

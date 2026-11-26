@@ -18,6 +18,8 @@ export type KeyedStatement = ImpactStatement & { xid: string };
 /** A coupled statement with the files its links name. */
 export interface CoupledStatement {
   key: string;
+  /** Its place in its spec, when the store gives it apart from the key. */
+  ordinal?: number;
   specPath: string;
   specTitle: string;
   section?: string;
@@ -48,6 +50,7 @@ export async function coupledStatements(
 function coupledStatementOf(stmt: GraphContextStatement): CoupledStatement {
   return {
     key: stmt.xid,
+    ...(stmt.ordinal === undefined ? {} : { ordinal: stmt.ordinal }),
     specPath: stmt.specPath,
     specTitle: stmt.specTitle,
     section: stmt.section,

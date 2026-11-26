@@ -185,7 +185,7 @@ describe("POST /api/repos/{owner}/{repo}/utopia/setup", () => {
       saved: savedBases(pool),
     }).toEqual({
       status: 200,
-      body: { kb_id: "kb-new", ontology_version: 11 },
+      body: { kb_id: "kb-new", ontology_version: 12 },
       calls: [
         "GET /api/v1/workspaces/ws-1/kbs",
         "POST /api/v1/workspaces/ws-1/kbs",
@@ -193,7 +193,7 @@ describe("POST /api/repos/{owner}/{repo}/utopia/setup", () => {
       ],
       bound: 18,
       statementBound: true,
-      written: [{ utopia: { kb_id: "kb-new", ontology_version: 11 } }],
+      written: [{ utopia: { kb_id: "kb-new", ontology_version: 12 } }],
       saved: [["re-cinq/lore", "kb-new"]],
     });
   });
@@ -207,7 +207,7 @@ describe("POST /api/repos/{owner}/{repo}/utopia/setup", () => {
       calls: seen.filter((call) => !call.startsWith("bind ")),
       saved: savedBases(pool),
     }).toEqual({
-      body: { kb_id: "kb-1", ontology_version: 11 },
+      body: { kb_id: "kb-1", ontology_version: 12 },
       calls: [
         "GET /api/v1/workspaces/ws-2/kbs",
         "POST /api/v1/kbs/kb-1/ontology/imports",
@@ -283,7 +283,7 @@ describe("POST /api/repos/{owner}/{repo}/utopia/setup", () => {
     const res = await setup(pool, "ws-2");
 
     expect({ body: res.result, created: createdBases }).toEqual({
-      body: { kb_id: "kb-1", ontology_version: 11 },
+      body: { kb_id: "kb-1", ontology_version: 12 },
       created: [],
     });
   });
