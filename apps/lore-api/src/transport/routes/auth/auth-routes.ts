@@ -6,6 +6,8 @@ import { authDeps, type AuthDeps } from "./auth-deps.js";
 import { callbackRoute } from "./callback.js";
 import { loginRoute } from "./login.js";
 import {
+  availablePairingsRoute,
+  lookupPairingRoute,
   claimPairingRoute,
   confirmPairingRoute,
   createPairingRoute,
@@ -23,8 +25,10 @@ export function authRoutes(
     loginRoute(deps),
     callbackRoute(deps),
     redeemRoute(deps),
+    availablePairingsRoute(deps.config),
     createPairingRoute(getPool),
     confirmPairingRoute(getPool),
+    lookupPairingRoute(getPool),
     claimPairingRoute(getPool),
     meRoute(),
     accessRoute(),

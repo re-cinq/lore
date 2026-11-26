@@ -14,10 +14,13 @@ export interface SessionRepoState {
   id: string;
   reposRefreshedAt: Date | null;
   encryptedTokens: string | null;
+  /** The session holding the stored token that acts for this one: its own, or the same person's (FR-424). */
+  storedSessionId?: string | null;
 }
 
 interface RefreshSettings {
   installationId: string;
+  holderId: string;
 }
 
 const REPLACE = `UPDATE pipeline.api_tokens SET repos = $2, repos_refreshed_at = now() WHERE id = $1`;
@@ -42,7 +45,7 @@ export async function refreshedRepos(
     return kept;
   }
 
-  const repos = await readFreshRepos(pool, session.id, settings, fetchRepos);
+  const repos = await readFreshRepos(pool, settings, fetchRepos);
 
   await pool.query(REPLACE, [session.id, repos.map((repo) => repo.full_name)]);
 
@@ -62,7 +65,7 @@ export async function refreshedSession(
     return kept;
   }
 
-  const all = await readFreshRepos(pool, session.id, settings, fetchRepos);
+  const all = await readFreshRepos(pool, settings, fetchRepos);
   const repos = all.map((repo) => repo.full_name);
   const repoIds = all.flatMap((repo) =>
     repo.id === undefined ? [] : [String(repo.id)],
@@ -114,12 +117,11 @@ function openableNames(
 
 async function readFreshRepos(
   pool: Pool,
-  sessionId: string,
   settings: RefreshSettings,
   fetchRepos: typeof fetchInstallationRepos,
 ): Promise<GithubRepo[]> {
   try {
-    const accessToken = await freshAccessToken(pool, sessionId);
+    const accessToken = await freshAccessToken(pool, settings.holderId);
     const all = await fetchRepos(accessToken, settings.installationId);
 
     return all;
@@ -139,12 +141,21 @@ export function repoListDueForRefresh(session: SessionRepoState): boolean {
 function refreshSettings(session: SessionRepoState): RefreshSettings | null {
   const key = process.env.LORE_USER_TOKEN_ENCRYPTION_KEY;
   const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
+  const holderId = holderOf(session);
 
-  if (!isStale(session) || !session.encryptedTokens) {
+  if (!isStale(session) || !holderId) {
     return null;
   }
 
-  return key && installationId ? { installationId } : null;
+  return key && installationId ? { installationId, holderId } : null;
+}
+
+function holderOf(session: SessionRepoState): string | null {
+  if (session.storedSessionId) {
+    return session.storedSessionId;
+  }
+
+  return session.encryptedTokens ? session.id : null;
 }
 
 function isStale(session: SessionRepoState): boolean {

@@ -43,6 +43,17 @@ export const ConfirmBody = z.object({ code: z.string().min(1).max(32) });
 
 export const ClaimBody = z.object({ secret: z.string().min(1).max(128) });
 
+export const AvailableSchema = z.object({ available: z.boolean() });
+
+export const LookupParams = z.object({ code: z.string().min(1).max(32) });
+
+export const PairingInfoSchema = z.object({
+  code: z.string(),
+  client_kind: z.string(),
+  created_at: z.date(),
+  expires_at: z.date(),
+});
+
 export const PairingSchema = z.object({
   code: z.string(),
   secret: z.string(),

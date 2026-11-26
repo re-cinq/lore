@@ -18,6 +18,11 @@ function isSitePath(requested: string | null): requested is string {
   return (
     requested !== null &&
     /^\/(?![/\\])[^\r\n\\]*$/.test(requested) &&
-    !/^\/auth(?:[/?#]|$)/.test(requested)
+    (isPairingPath(requested) || !/^\/auth(?:[/?#]|$)/.test(requested))
   );
+}
+
+/** The pairing page is under /auth but is not a sign-in route: the person must land back on it, with its code, after signing in. */
+function isPairingPath(requested: string): boolean {
+  return /^\/auth\/pair(?:[?#]|$)/.test(requested);
 }

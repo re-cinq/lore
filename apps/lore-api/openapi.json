@@ -2545,6 +2545,30 @@
         }
       }
     },
+    "/api/auth/pairings/available": {
+      "get": {
+        "operationId": "get_api_auth_pairings_available",
+        "summary": "GET /api/auth/pairings/available",
+        "tags": ["Tokens"],
+        "security": [],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "Whether pairing sign-in is on, for a client that holds no credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthPairingAvailable"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
     "/api/auth/pairings/claim": {
       "post": {
         "operationId": "post_api_auth_pairings_claim",
@@ -2664,6 +2688,57 @@
             }
           }
         }
+      }
+    },
+    "/api/auth/pairings/{code}": {
+      "get": {
+        "operationId": "get_api_auth_pairings_code",
+        "summary": "GET /api/auth/pairings/{code}",
+        "tags": ["Tokens"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "A signed-in person reads the kind of client and the time it asked, before confirming its code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthPairingLookup"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/auth/redeem": {
@@ -16161,6 +16236,16 @@
         ],
         "additionalProperties": false
       },
+      "AuthPairingAvailable": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          }
+        },
+        "required": ["available"],
+        "additionalProperties": false
+      },
       "AuthPairingClaim": {
         "type": "object",
         "properties": {
@@ -16217,6 +16302,27 @@
           }
         },
         "required": ["code", "secret", "expires_at"],
+        "additionalProperties": false
+      },
+      "AuthPairingLookup": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "client_kind": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["code", "client_kind", "created_at", "expires_at"],
         "additionalProperties": false
       },
       "AutoMerge": {

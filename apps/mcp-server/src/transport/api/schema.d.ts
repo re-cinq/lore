@@ -669,6 +669,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/auth/pairings/available": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/auth/pairings/available */
+    get: operations["get_api_auth_pairings_available"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/auth/pairings/claim": {
     parameters: {
       query?: never;
@@ -697,6 +714,23 @@ export interface paths {
     put?: never;
     /** POST /api/auth/pairings/confirm */
     post: operations["post_api_auth_pairings_confirm"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/pairings/{code}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/auth/pairings/{code} */
+    get: operations["get_api_auth_pairings_code"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -3763,6 +3797,9 @@ export interface components {
       started_at: string;
       expires_at: string | null;
     };
+    AuthPairingAvailable: {
+      available: boolean;
+    };
     AuthPairingClaim: {
       token: string;
       /** Format: date-time */
@@ -3780,6 +3817,14 @@ export interface components {
     AuthPairingCreate: {
       code: string;
       secret: string;
+      /** Format: date-time */
+      expires_at: string;
+    };
+    AuthPairingLookup: {
+      code: string;
+      client_kind: string;
+      /** Format: date-time */
+      created_at: string;
       /** Format: date-time */
       expires_at: string;
     };
@@ -8612,6 +8657,27 @@ export interface operations {
       429: components["responses"]["RateLimited"];
     };
   };
+  get_api_auth_pairings_available: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Whether pairing sign-in is on, for a client that holds no credential */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AuthPairingAvailable"];
+        };
+      };
+      429: components["responses"]["RateLimited"];
+    };
+  };
   post_api_auth_pairings_claim: {
     parameters: {
       query?: never;
@@ -8672,6 +8738,33 @@ export interface operations {
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
       413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  get_api_auth_pairings_code: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A signed-in person reads the kind of client and the time it asked, before confirming its code */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AuthPairingLookup"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
     };

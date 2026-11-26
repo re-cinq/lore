@@ -9,6 +9,7 @@ import {
   claimPairing,
   confirmPairing,
   createPairing,
+  findOpenPairing,
 } from "../../../work/auth/pairings.js";
 import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { OkSchema } from "../../http/ok-schema.js";
@@ -16,9 +17,13 @@ import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { withPool } from "../with-pool.js";
 import { runInTransaction } from "@re-cinq/lore-shared";
+import type { OAuthConfig } from "./oauth-config.js";
 import {
+  AvailableSchema,
   ClaimBody,
   ConfirmBody,
+  LookupParams,
+  PairingInfoSchema,
   PairingBody,
   PairingSchema,
   RedeemSchema,
@@ -87,6 +92,39 @@ export function confirmPairingRoute(getPool: () => Pool | null): ServerRoute {
   };
 }
 
+const lookupOptions = zodResponse(
+  { ...bearerScope("read"), validate: { params: zodValidate(LookupParams) } },
+  PairingInfoSchema,
+  {
+    name: "AuthPairingLookup",
+    description:
+      "A signed-in person reads the kind of client and the time it asked, before confirming its code",
+    errors: [404],
+  },
+);
+
+/** What the pairing page shows before the person confirms (FR-427). */
+export function lookupPairingRoute(getPool: () => Pool | null): ServerRoute {
+  return {
+    method: "GET",
+    path: "/api/auth/pairings/{code}",
+    options: lookupOptions,
+    handler: withPool(getPool, async (pool, request, h) => {
+      const { code } = request.params as z.infer<typeof LookupParams>;
+      const pairing = await findOpenPairing(pool, code);
+
+      enforceTrue(pairing, apiError(404), "unknown or expired code");
+
+      return h.response({
+        code: pairing.code,
+        client_kind: pairing.clientKind,
+        created_at: pairing.createdAt,
+        expires_at: pairing.expiresAt,
+      });
+    }),
+  };
+}
+
 const claimOptions = zodResponse(
   { auth: false as const, validate: { payload: zodValidate(ClaimBody) } },
   RedeemSchema,
@@ -126,5 +164,27 @@ function presentClaimedSession(
       name: session.user.name,
       avatar_url: session.user.avatarUrl,
     },
+  };
+}
+
+const availableOptions = zodResponse(
+  { auth: false as const },
+  AvailableSchema,
+  {
+    name: "AuthPairingAvailable",
+    description:
+      "Whether pairing sign-in is on, for a client that holds no credential",
+  },
+);
+
+/** A client with no credential asks before it offers a code: pairing needs the same GitHub sign-in the web UI runs, so it is on exactly while that is configured (FR-352). */
+export function availablePairingsRoute(
+  config: () => OAuthConfig | null,
+): ServerRoute {
+  return {
+    method: "GET",
+    path: "/api/auth/pairings/available",
+    options: availableOptions,
+    handler: () => ({ available: config() !== null }),
   };
 }

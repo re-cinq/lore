@@ -7,9 +7,11 @@ import {
   reposSessionMayOpen,
   refreshedSession,
   repoListDueForRefresh,
+  type SessionRepoState,
 } from "../../work/auth/session-repo-refresh.js";
+import { storedTokenHolder } from "../../work/auth/stored-token-holder.js";
 import { makerStillMember } from "../../work/auth/maker-membership.js";
-import { verifyIdentityToken } from "./ci-identity-token.js";
+import { resolveCiIdentity } from "./ci-identity-principal.js";
 import { storedCiPrincipal } from "./stored-ci-principal.js";
 import { withSharedTokenUseRecorded } from "./shared-token-use.js";
 import { isStationToken, STATION_SCOPES } from "./station-token.js";
@@ -169,7 +171,7 @@ export async function resolvePrincipal(
     return withSharedTokenUseRecorded(pool, configured, userAgent);
   }
 
-  const ciIdentity = await identityOf(pool, bearerToken);
+  const ciIdentity = await resolveCiIdentity(pool, bearerToken);
 
   if (ciIdentity) {
     return { scopes: ["write"], user: null, tokenHash: null, ciIdentity };
@@ -200,43 +202,6 @@ function configuredPrincipal(bearerToken: string): Principal | null {
   }
 
   return null;
-}
-
-// The CI identity a valid identity token (JWT shaped, verified) carries; null for any other bearer.
-async function identityOf(
-  pool: Pool,
-  bearerToken: string,
-): Promise<CiIdentity | null> {
-  if (bearerToken.split(".").length !== 3) {
-    return null;
-  }
-  const claims = await verifyIdentityToken(pool, bearerToken, {
-    githubHost: process.env.GITHUB_HOST,
-    audience: process.env.LORE_API_URL,
-  });
-
-  if (!claims) {
-    return null;
-  }
-
-  return {
-    repository: String(claims.repository),
-    ref: String(claims.ref),
-    defaultBranch: await defaultBranchOf(pool, claims),
-  };
-}
-
-async function defaultBranchOf(
-  pool: Pool,
-  claims: Record<string, unknown>,
-): Promise<string> {
-  const { rows } = await pool.query<{ default_branch: string | null }>(
-    "SELECT default_branch FROM lore.repos WHERE github_id = $1 AND owner_id = $2 LIMIT 1",
-    [claims.repository_id, claims.repository_owner_id],
-  );
-
-  // A repository row that records no default branch is taken to use "main".
-  return rows[0]?.default_branch ?? "main";
 }
 
 // Resolves a bearer token to its granted scopes (null if missing/invalid/revoked/expired).
@@ -282,14 +247,16 @@ async function principalFromRow(
     return null;
   }
 
-  if (!(await personIsStillMember(pool, row))) {
+  const session = await sessionOf(pool, row);
+
+  if (!(await personIsStillMember(pool, row, session))) {
     return null;
   }
 
   if (row.kind === "ci") {
     return storedCiPrincipal(pool, row.githubRepoId, tokenHash);
   }
-  const user = await userWithFreshRepos(pool, row);
+  const user = await userWithFreshRepos(pool, row, session);
 
   return { scopes: row.scopes, user, tokenHash };
 }
@@ -298,6 +265,7 @@ async function principalFromRow(
 async function personIsStillMember(
   pool: Pool,
   row: TokenRow,
+  session: SessionRepoState,
 ): Promise<boolean> {
   if (row.github_id == null) {
     return true;
@@ -310,27 +278,34 @@ async function personIsStillMember(
     githubId: Number(row.github_id),
     login: row.login ?? null,
     answeredAt,
-    listRefreshDue:
-      row.kind === "user" && repoListDueForRefresh(sessionOf(row)),
+    listRefreshDue: row.kind === "user" && repoListDueForRefresh(session),
   });
 }
 
-function sessionOf(row: TokenRow) {
+/** A user session that stores no token of its own (a pairing's) borrows the same person's, found by their GitHub numeric user id (FR-424). */
+async function sessionOf(pool: Pool, row: TokenRow): Promise<SessionRepoState> {
+  const encryptedTokens = row.encryptedTokens ?? null;
+
   return {
     id: row.id,
     reposRefreshedAt: row.reposRefreshedAt ?? null,
-    encryptedTokens: row.encryptedTokens ?? null,
+    encryptedTokens,
+    storedSessionId:
+      row.kind !== "user" || encryptedTokens
+        ? null
+        : await storedTokenHolder(pool, row.id, row.github_id ?? null),
   };
 }
 
 async function userWithFreshRepos(
   pool: Pool,
   row: TokenRow,
+  session: SessionRepoState,
 ): Promise<UserIdentity | null> {
   const user = userOf(row);
 
   if (user) {
-    const fresh = await refreshedSession(pool, sessionOf(row), {
+    const fresh = await refreshedSession(pool, session, {
       repos: user.repos,
       repoIds: row.github_repo_ids ?? [],
     });

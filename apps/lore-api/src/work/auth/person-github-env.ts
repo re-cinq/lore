@@ -1,10 +1,10 @@
-import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 // The environment a GitHub adapter reads to act as the signed-in person: their stored access token replaces every App credential, so nothing falls back to the App (FR-175, FR-177).
 
 import type { Pool } from "pg";
+import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
+import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { freshAccessToken } from "./user-token-refresh.js";
-
-const SESSION_ID = `SELECT id FROM pipeline.api_tokens WHERE token_hash = $1`;
+import { storedTokenHolder } from "./stored-token-holder.js";
 
 export interface Caller {
   person: boolean;
@@ -31,11 +31,18 @@ export async function personGithubEnv(
   };
 }
 
+interface SessionRow {
+  id: string;
+  github_id: string | number | null;
+}
+
+const SESSION_ID = `SELECT id, github_id FROM pipeline.api_tokens WHERE token_hash = $1`;
+
 async function storedAccessToken(
   pool: Pool,
   tokenHash: string | null,
 ): Promise<string> {
-  const { rows } = await pool.query<{ id: string }>(SESSION_ID, [tokenHash]);
+  const { rows } = await pool.query<SessionRow>(SESSION_ID, [tokenHash]);
 
   enforceTrue(
     rows[0] && process.env.LORE_USER_TOKEN_ENCRYPTION_KEY,
@@ -43,5 +50,14 @@ async function storedAccessToken(
     "the signed-in person's GitHub token is not available",
   );
 
-  return freshAccessToken(pool, rows[0].id);
+  const holder = await storedTokenHolder(pool, rows[0].id, rows[0].github_id);
+
+  // The session is kept: only this request is refused, until the person signs in on the web again (FR-425).
+  enforceTrue(
+    holder,
+    apiError(403),
+    "no stored GitHub token for this person: sign in on the web, then try again",
+  );
+
+  return freshAccessToken(pool, holder);
 }

@@ -67,6 +67,29 @@ export async function confirmPairing(
   return rows.length > 0;
 }
 
+export interface OpenPairing {
+  code: string;
+  clientKind: string;
+  createdAt: Date;
+  expiresAt: Date;
+}
+
+/** The open pairing with the code, for the person to read before confirming it (FR-427); undefined when none is open. */
+export async function findOpenPairing(
+  db: Pick<PgPool, "query">,
+  code: string,
+): Promise<OpenPairing | undefined> {
+  const { rows } = await db.query<OpenPairing>(
+    `SELECT user_code AS code, client_kind AS "clientKind",
+       created_at AS "createdAt", expires_at AS "expiresAt"
+     FROM lore.pairings
+     WHERE user_code = $1 AND confirmed_at IS NULL AND expires_at > now()`,
+    [code.toUpperCase()],
+  );
+
+  return rows[0];
+}
+
 async function sessionGeneration(
   db: Pick<PgPool, "query">,
   sessionId: string,
