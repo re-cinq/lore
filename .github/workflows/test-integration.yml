@@ -173,6 +173,18 @@ jobs:
           LORE_TEST_DATABASE: "1"
         run: npx vitest run src/transport/routes/repos/repo-settings-mirror.test.ts
 
+      - name: Delete ingest_token setting migration against real Postgres
+        working-directory: apps/lore-api
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: lore
+          PGPASSWORD: test
+          PGDATABASE: lore
+          LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
+        run: npx vitest run src/transport/routes/repos/delete-ingest-token-migration.acceptance.test.ts
+
       - name: Mirror absent from repo lists against real Postgres
         env:
           PGHOST: localhost
