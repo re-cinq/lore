@@ -53,10 +53,18 @@ export function createPairingRoute(getPool: () => Pool | null): ServerRoute {
           code: pairing.code,
           secret: pairing.secret,
           expires_at: pairing.expiresAt,
+          pair_url: pairUrl(pairing.code),
         })
         .code(201);
     }),
   };
+}
+
+/** The web UI's pairing page for a code, or null where no UI is configured (FR-417). */
+function pairUrl(code: string): string | null {
+  const ui = process.env.LORE_UI_URL?.trim().replace(/\/+$/, "");
+
+  return ui ? `${ui}/auth/pair?code=${encodeURIComponent(code)}` : null;
 }
 
 const confirmOptions = zodResponse(

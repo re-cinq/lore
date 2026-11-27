@@ -12,6 +12,8 @@ import { registerCiTools } from "./tools/ci/index.js";
 import { registerTicketTools } from "./tools/tickets/index.js";
 import { registerVersionsTools } from "./tools/versions/index.js";
 import { registerRunTools } from "./tools/runs/index.js";
+import { registerAuthTools } from "./tools/auth/index.js";
+import { setApiTokenSource } from "@re-cinq/lore-server-core/outbound/proxy.js";
 import { enforceToolScope } from "./caller-scopes.js";
 import type { ServerMode } from "./tools/shared/repo-scope.js";
 
@@ -32,18 +34,19 @@ Session rules:
 
 For full return shapes, path-specific argument behavior, and a "choosing between similar tools" matrix, see docs/mcp-tools-reference.md.`;
 
+const SIGN_IN_INSTRUCTION =
+  "When a tool answers that the person is not signed in to Lore, call lore_sign_in and show them the code and link it returns; lore_sign_out ends the session.";
+
 export type { ServerMode };
 
 // Builds the McpServer; in `agent` mode the pipeline tools, local spec-trace runners, and lore_update are NOT registered.
 export function buildMcpServer(
   opts: { serverMode?: ServerMode } = {},
 ): McpServer {
-  const server = new McpServer(
-    { name: "@re-cinq/lore-mcp", version: process.env.LORE_BUILD_SHA || "dev" },
-    { instructions: SERVER_INSTRUCTIONS },
-  );
   const serverMode = opts.serverMode ?? resolveServerMode();
+  const server = createMcpInstance(serverMode);
 
+  configureModeAuth(server, serverMode);
   registerSharedTools(server, serverMode);
 
   if (serverMode !== "agent") {
@@ -52,6 +55,28 @@ export function buildMcpServer(
   enforceToolScope(server);
 
   return server;
+}
+
+function createMcpInstance(serverMode: ServerMode): McpServer {
+  const instructions =
+    serverMode === "agent"
+      ? SERVER_INSTRUCTIONS
+      : `${SERVER_INSTRUCTIONS}\n\n${SIGN_IN_INSTRUCTION}`;
+
+  return new McpServer(
+    { name: "@re-cinq/lore-mcp", version: process.env.LORE_BUILD_SHA || "dev" },
+    { instructions },
+  );
+}
+
+function configureModeAuth(server: McpServer, serverMode: ServerMode): void {
+  if (serverMode === "agent") {
+    setApiTokenSource(null);
+
+    return;
+  }
+
+  registerAuthTools(server);
 }
 
 // `agent` mode (the shared HTTP gateway for headless agent pods) omits tools that only make sense on a developer's machine or let an agent spawn more work.

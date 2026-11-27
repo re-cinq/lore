@@ -1,4 +1,4 @@
-import { currentCallerBearer } from "@re-cinq/lore-shared/http/caller-bearer.js";
+import { resolveApiToken } from "@re-cinq/lore-server-core/proxy.js";
 import { errorMessage } from "@re-cinq/lore-shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -48,7 +48,7 @@ async function ingestFiles(
   mode: ServerMode,
   resolvedRepo: string,
 ) {
-  const credentials = ingestCredentials();
+  const credentials = await ingestCredentials();
 
   if (!credentials) {
     return textResult(
@@ -65,9 +65,9 @@ async function ingestFiles(
   return textResult(outcome.message);
 }
 
-function ingestCredentials(): IngestCredentials | null {
+async function ingestCredentials(): Promise<IngestCredentials | null> {
   const apiUrl = process.env.LORE_API_URL;
-  const apiToken = currentCallerBearer() ?? process.env.LORE_INGEST_TOKEN;
+  const apiToken = await resolveApiToken();
 
   return apiUrl && apiToken ? { apiUrl, apiToken } : null;
 }

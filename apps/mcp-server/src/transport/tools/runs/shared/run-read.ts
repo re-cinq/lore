@@ -26,7 +26,7 @@ export interface RunRead {
 }
 
 export async function readRun(read: RunRead): Promise<ToolText> {
-  const creds = resolveApiCredentials();
+  const creds = await resolveApiCredentials();
 
   if (!creds) {
     return textResult(RUNS_NEED_API);

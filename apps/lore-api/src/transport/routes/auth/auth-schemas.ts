@@ -58,4 +58,5 @@ export const PairingSchema = z.object({
   code: z.string(),
   secret: z.string(),
   expires_at: z.date(),
+  pair_url: z.string().nullable(),
 });

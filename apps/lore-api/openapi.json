@@ -16481,9 +16481,12 @@
           "expires_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "pair_url": {
+            "type": ["string", "null"]
           }
         },
-        "required": ["code", "secret", "expires_at"],
+        "required": ["code", "secret", "expires_at", "pair_url"],
         "additionalProperties": false
       },
       "AuthPairingLookup": {

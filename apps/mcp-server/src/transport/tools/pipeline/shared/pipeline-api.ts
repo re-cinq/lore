@@ -1,4 +1,4 @@
-import { currentCallerBearer } from "@re-cinq/lore-shared/http/caller-bearer.js";
+import { resolveApiToken } from "@re-cinq/lore-server-core/proxy.js";
 import { errorMessage } from "@re-cinq/lore-shared";
 import {
   unreachableError,
@@ -27,9 +27,9 @@ interface ApiCredentials {
   token: string;
 }
 
-export function resolveApiCredentials(): ApiCredentials | null {
+export async function resolveApiCredentials(): Promise<ApiCredentials | null> {
   const apiUrl = process.env.LORE_API_URL || "";
-  const token = currentCallerBearer() ?? (process.env.LORE_INGEST_TOKEN || "");
+  const token = (await resolveApiToken()) || "";
 
   return apiUrl && token ? { apiUrl, token } : null;
 }

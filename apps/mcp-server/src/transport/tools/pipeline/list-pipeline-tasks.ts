@@ -43,7 +43,7 @@ async function listPipelineTasks(args: {
   limit: number;
   offset: number;
 }) {
-  const creds = resolveApiCredentials();
+  const creds = await resolveApiCredentials();
 
   if (!creds) {
     return textResult(

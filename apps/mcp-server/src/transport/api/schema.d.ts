@@ -3870,6 +3870,7 @@ export interface components {
       secret: string;
       /** Format: date-time */
       expires_at: string;
+      pair_url: string | null;
     };
     AuthPairingLookup: {
       code: string;

@@ -250,6 +250,7 @@ export * from "./lib/djb2.js";
 export * from "./lib/enforce.js";
 export * from "./lib/internal-token.js";
 export * from "./lib/is-record.js";
+export * from "./lib/pairing-client.js";
 export * from "./lib/paginate.js";
 export * from "./lib/process-entry.js";
 export * from "./lib/repo-root.js";

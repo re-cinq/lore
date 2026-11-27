@@ -49,23 +49,37 @@ export async function proxyToApi(
   );
 }
 
-/** Runs a call against the configured API, or answers not_configured when this process was never pointed at one. */
-function withApiTarget(
-  call: (target: { apiUrl: string; apiToken: string }) => Promise<ProxyResult>,
-): Promise<ProxyResult> {
-  const target = apiTarget();
+export type ApiTokenSource = () =>
+  Promise<string | undefined> | string | undefined;
 
-  return target
-    ? call(target)
-    : Promise.resolve({ ok: false, reason: "not_configured" });
+let tokenSource: ApiTokenSource | null = null;
+
+/** Replaces `LORE_INGEST_TOKEN` as this process's API credential (null restores the environment). A caller's own bearer still wins. */
+export function setApiTokenSource(source: ApiTokenSource | null): void {
+  tokenSource = source;
 }
 
-/** The URL and token every proxied call needs, or null when this process was never pointed at an API. */
-function apiTarget(): { apiUrl: string; apiToken: string } | null {
-  const apiUrl = process.env.LORE_API_URL;
-  const apiToken = currentCallerBearer() ?? process.env.LORE_INGEST_TOKEN;
+/** The bearer this process sends to the API: the caller's, else the token source's, else `LORE_INGEST_TOKEN` when no source is set. */
+export async function resolveApiToken(): Promise<string | undefined> {
+  const caller = currentCallerBearer();
 
-  return apiUrl && apiToken ? { apiUrl, apiToken } : null;
+  if (caller) {
+    return caller;
+  }
+
+  return tokenSource ? await tokenSource() : process.env.LORE_INGEST_TOKEN;
+}
+
+/** Runs a call against the configured API, or answers not_configured when this process was never pointed at one. */
+async function withApiTarget(
+  call: (target: { apiUrl: string; apiToken: string }) => Promise<ProxyResult>,
+): Promise<ProxyResult> {
+  const apiUrl = process.env.LORE_API_URL;
+  const apiToken = apiUrl ? await resolveApiToken() : undefined;
+
+  return apiUrl && apiToken
+    ? call({ apiUrl, apiToken })
+    : { ok: false, reason: "not_configured" };
 }
 
 // One POST to the API, bearing the ingest token. Rebuilt per attempt rather than captured: a Request body cannot be replayed, so the retry loop needs a fresh one each time.

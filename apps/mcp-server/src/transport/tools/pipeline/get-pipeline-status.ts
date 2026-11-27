@@ -33,7 +33,7 @@ export function registerGetPipelineStatusTool(server: McpServer) {
 }
 
 async function fetchPipelineStatusText(taskId: string): Promise<ToolText> {
-  const creds = resolveApiCredentials();
+  const creds = await resolveApiCredentials();
 
   if (!creds) {
     return unconfiguredError("getting pipeline status");

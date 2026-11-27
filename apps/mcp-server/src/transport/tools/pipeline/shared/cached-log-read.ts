@@ -9,7 +9,7 @@ export async function cachedLogRead(read: {
   path: (apiUrl: string) => string;
   args: Record<string, unknown>;
 }) {
-  const creds = resolveApiCredentials();
+  const creds = await resolveApiCredentials();
 
   if (!creds) {
     return textResult(read.missing);
