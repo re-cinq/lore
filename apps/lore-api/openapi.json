@@ -69,6 +69,44 @@
     }
   ],
   "paths": {
+    "/api/admin/repository-moves": {
+      "get": {
+        "operationId": "get_api_admin_repository-moves",
+        "summary": "GET /api/admin/repository-moves",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "Each onboarded repository's webhook, workflow and token move, the time of its last shared-token use and the error of its last failed step",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryMoves"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "admin"
+      }
+    },
     "/api/agent-activity": {
       "get": {
         "operationId": "get_api_agent-activity",
@@ -24726,6 +24764,54 @@
           }
         },
         "required": ["state", "canonicalUrl"],
+        "additionalProperties": false
+      },
+      "RepositoryMoves": {
+        "type": "object",
+        "properties": {
+          "repositories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "github_repo_id": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "full_name": {
+                  "type": "string"
+                },
+                "webhook_moved": {
+                  "type": "boolean"
+                },
+                "workflow_moved": {
+                  "type": "boolean"
+                },
+                "token_moved": {
+                  "type": "boolean"
+                },
+                "last_shared_token_use_at": {
+                  "type": ["string", "null"]
+                },
+                "last_error": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": [
+                "github_repo_id",
+                "full_name",
+                "webhook_moved",
+                "workflow_moved",
+                "token_moved",
+                "last_shared_token_use_at",
+                "last_error"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["repositories"],
         "additionalProperties": false
       },
       "ReviewStarted": {

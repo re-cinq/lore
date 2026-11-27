@@ -11,11 +11,13 @@ export type ReconcileDeps = {
   readRow: () => Promise<{
     webhook_moved: boolean;
     ci_auth_mode: string | null;
+    last_error?: string | null;
   } | null>;
   ensureWebhook: () => Promise<EnsureLoreWebhookResult>;
   setVariable: (name: string, value: string) => Promise<void>;
   mode: () => CiAuthMode;
   recordMode: (mode: CiAuthMode) => Promise<void>;
+  recordError: (error: string | null) => Promise<void>;
 };
 
 type Step<T> = { state: T; errors: string[] };
@@ -33,12 +35,24 @@ export async function reconcileRepo(
     ? WEBHOOK_MOVED
     : await ensureWebhookStep(deps);
   const ci = await ciAuthStep(deps, row.ci_auth_mode);
+  const errors = [...webhook.errors, ...ci.errors];
 
-  return {
-    webhook: webhook.state,
-    ci_auth: ci.state,
-    errors: [...webhook.errors, ...ci.errors],
-  };
+  await recordLastError(deps, row.last_error ?? null, errors);
+
+  return { webhook: webhook.state, ci_auth: ci.state, errors };
+}
+
+/** FR-368: the error of the last failed step stays on the row until a later pass replaces or clears it; a clean row is never written. */
+async function recordLastError(
+  deps: ReconcileDeps,
+  recorded: string | null,
+  errors: string[],
+): Promise<void> {
+  const next = errors.length > 0 ? errors.join("; ") : null;
+
+  if (next !== recorded) {
+    await deps.recordError(next);
+  }
 }
 
 const WEBHOOK_MOVED: Step<ReconcileAnswer["webhook"]> = {

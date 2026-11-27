@@ -41,11 +41,14 @@ const DOC: ZodResponseOptions = {
 };
 
 const READ_ROW =
-  "SELECT webhook_moved, ci_auth_mode FROM lore.repos WHERE lower(full_name) = lower($1)";
+  "SELECT webhook_moved, ci_auth_mode, last_error FROM lore.repos WHERE lower(full_name) = lower($1)";
 const RECORD_MODE =
   "UPDATE lore.repos SET ci_auth_mode = $2 WHERE lower(full_name) = lower($1) AND ci_auth_mode IS NULL";
 
-type Row = { webhook_moved: boolean; ci_auth_mode: string | null };
+const RECORD_ERROR =
+  "UPDATE lore.repos SET last_error = $2 WHERE lower(full_name) = lower($1)";
+
+type ReconcileRow = NonNullable<Awaited<ReturnType<ReconcileDeps["readRow"]>>>;
 
 /** POST /api/repos/{owner}/{repo}/reconcile — move one repository's webhook and LORE_CI_AUTH variable (FR-241, FR-242, FR-449). */
 export function reconcileRepoRoute(getPool: () => Pool | null): ServerRoute {
@@ -77,13 +80,16 @@ function reconcileDeps(pool: Pool, repo: string): ReconcileDeps {
 
   return {
     readRow: async () =>
-      (await pool.query<Row>(READ_ROW, [repo])).rows[0] ?? null,
+      (await pool.query<ReconcileRow>(READ_ROW, [repo])).rows[0] ?? null,
     ensureWebhook: async () => ensureLoreWebhook(repo, await octokit(), pool),
     setVariable: async (name, value) =>
       setRepoVariable(await octokit(), repo, name, value),
     mode: () => ciAuthMode(process.env),
     recordMode: async (mode) => {
       await pool.query(RECORD_MODE, [repo, mode]);
+    },
+    recordError: async (error) => {
+      await pool.query(RECORD_ERROR, [repo, error]);
     },
   };
 }

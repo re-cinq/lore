@@ -44,6 +44,7 @@ const SPEC_ADMIN_ROUTES: readonly string[] = [
 
 const ORG_WIDE_ROUTES = new Set<string>([
   "GET /healthz",
+  "GET /api/admin/repository-moves",
   "GET /dist/lore-code-trace/{artifact*}",
   "GET /api/openapi.json",
   "GET /api/docs",

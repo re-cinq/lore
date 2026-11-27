@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+  "/api/admin/repository-moves": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/admin/repository-moves */
+    get: operations["get_api_admin_repository-moves"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/agent-activity": {
     parameters: {
       query?: never;
@@ -6112,6 +6129,17 @@ export interface components {
       lastCode?: number | null;
       reason?: string;
     };
+    RepositoryMoves: {
+      repositories: {
+        github_repo_id: number;
+        full_name: string;
+        webhook_moved: boolean;
+        workflow_moved: boolean;
+        token_moved: boolean;
+        last_shared_token_use_at: string | null;
+        last_error: string | null;
+      }[];
+    };
     ReviewStarted: {
       started: string | null;
     };
@@ -7551,6 +7579,30 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  "get_api_admin_repository-moves": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Each onboarded repository's webhook, workflow and token move, the time of its last shared-token use and the error of its last failed step */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RepositoryMoves"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
   "get_api_agent-activity": {
     parameters: {
       query?: {

@@ -19,6 +19,7 @@ function scene(row: Row | null, over: Partial<ReconcileDeps> = {}) {
     recordMode: async (mode) => {
       calls.push(`record ${mode}`);
     },
+    recordError: async () => {},
     ...over,
   };
 

@@ -29,6 +29,7 @@ import {
 } from "../transport/http/repo-alias.js";
 import { registerPersonAppClientGuard } from "../transport/http/person-request-context.js";
 import { registerRepoGuard } from "../transport/http/repo-guard.js";
+import { registerSharedTokenRepoAttribution } from "../transport/http/shared-token-repo-attribution.js";
 import { registerOnboardedRepoGuard } from "../transport/http/onboarded-repo-guard.js";
 import {
   repoIdentityRefused,
@@ -186,6 +187,7 @@ function registerRepoGuards(server: Hapi.Server, getPool: () => Pool | null) {
     repoIdentityRefused(getPool),
   );
   registerOnboardedRepoGuard(server, repoOnboarded(getPool));
+  registerSharedTokenRepoAttribution(server, getPool);
   registerRunRepoGuard(server, (runId) => runRepoOf(poolOf(getPool), runId));
 }
 

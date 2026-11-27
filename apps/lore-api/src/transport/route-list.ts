@@ -10,6 +10,7 @@ import { repoRecordRoute } from "./routes/repos/repo-record.js";
 import { orgSettingsRoutes } from "./routes/repos/org-settings.js";
 import { repoSettingsRoute } from "./routes/repos/repo-settings.js";
 import { repoCiTokenRoute } from "./routes/repos/ci-token.js";
+import { repositoryMovesRoute } from "./routes/admin/repository-moves.js";
 import { reconcileRepoRoute } from "./routes/repos/reconcile-repo.js";
 import { utopiaRoutes } from "./routes/repos/utopia/routes.js";
 import { prStatusRoute } from "./routes/repos/pr-status.js";
@@ -158,13 +159,11 @@ function integrationRoutes(getPool: PoolGetter): ServerRoute[] {
 }
 
 /** The service describing and serving itself: health, model status, the versions of every part, the binary, and the OpenAPI docs. */
-function platformRoutes(getPool: PoolGetter): ServerRoute[] {
-  return [
-    ...selfRoutes(getPool),
-    openApiJsonRoute(getPool, routeList),
-    docsRoute(getPool, routeList),
-  ];
-}
+const platformRoutes = (getPool: PoolGetter): ServerRoute[] => [
+  ...selfRoutes(getPool),
+  openApiJsonRoute(getPool, routeList),
+  docsRoute(getPool, routeList),
+];
 
 /** A repo and what Lore knows about it: its record, its settings, and its external state. */
 function repoRoutes(getPool: PoolGetter): ServerRoute[] {
@@ -174,8 +173,7 @@ function repoRoutes(getPool: PoolGetter): ServerRoute[] {
     repoRecordRoute(),
     ...orgSettingsRoutes(getPool),
     repoSettingsRoute(getPool),
-    repoCiTokenRoute(getPool),
-    reconcileRepoRoute(getPool),
+    ...repoMoveRoutes(getPool),
     ...utopiaRoutes(getPool),
     prStatusRoute(getPool),
     ...githubRoutes(),
@@ -188,15 +186,20 @@ function repoRoutes(getPool: PoolGetter): ServerRoute[] {
   ];
 }
 
+/** Moving onboarded repositories off the shared token onto per-repository credentials. */
+const repoMoveRoutes = (getPool: PoolGetter): ServerRoute[] => [
+  repoCiTokenRoute(getPool),
+  reconcileRepoRoute(getPool),
+  repositoryMovesRoute(getPool),
+];
+
 /** What a repo's pull requests, files and CI say on GitHub. */
-function githubRoutes(): ServerRoute[] {
-  return [
-    pullFilesRoute(),
-    ...githubReadRoutes(),
-    ciFailuresRoute(),
-    ciJobLogRoute(),
-  ];
-}
+const githubRoutes = (): ServerRoute[] => [
+  pullFilesRoute(),
+  ...githubReadRoutes(),
+  ciFailuresRoute(),
+  ciJobLogRoute(),
+];
 
 /** The context, evaluation, and graph read off a repo. */
 function contextAndGraphRoutes(getPool: PoolGetter): ServerRoute[] {

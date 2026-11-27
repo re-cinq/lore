@@ -17,11 +17,52 @@ export interface SharedTokenUse {
 export async function recordSharedTokenUse(
   store: SharedTokenUseStore,
   { caller, githubRepoId, now }: SharedTokenUse,
-): Promise<void> {
-  await store.query(
-    "INSERT INTO lore.shared_token_uses (used_at, caller, github_repo_id) VALUES ($1, $2, $3)",
-    [now, caller, githubRepoId],
+): Promise<number | null> {
+  const row = firstRow<{ id?: number | string }>(
+    await store.query(
+      "INSERT INTO lore.shared_token_uses (used_at, caller, github_repo_id) VALUES ($1, $2, $3) RETURNING id",
+      [now, caller, githubRepoId],
+    ),
   );
+
+  return row?.id === undefined ? null : Number(row.id);
+}
+
+/** FR-326: stamps a recorded use with the GitHub numeric id of the repository the request named; a repository Lore does not hold, or holds without an id, leaves it null. */
+export async function attributeSharedTokenUse(
+  store: SharedTokenUseStore,
+  useId: number,
+  repository: string,
+): Promise<void> {
+  const githubId = await lookupGithubRepoId(store, repository);
+
+  if (githubId !== null) {
+    await store.query(
+      "UPDATE lore.shared_token_uses SET github_repo_id = $1 WHERE id = $2",
+      [githubId, useId],
+    );
+  }
+}
+
+async function lookupGithubRepoId(
+  store: SharedTokenUseStore,
+  repository: string,
+): Promise<number | null> {
+  const row = firstRow<{ github_id?: string | number | null }>(
+    await store.query(
+      "SELECT github_id FROM lore.repos WHERE lower(full_name) = lower($1)",
+      [repository],
+    ),
+  );
+  const raw = row?.github_id;
+
+  return raw != null && /^\d+$/.test(`${raw}`) ? Number(raw) : null;
+}
+
+function firstRow<T>(result: unknown): T | undefined {
+  const rows = (result as { rows?: T[] } | undefined)?.rows;
+
+  return rows?.[0];
 }
 
 export interface SharedTokenReadinessInput {
@@ -66,14 +107,18 @@ export async function beatSharedTokenWindow(
 
 /** FR-120/FR-406: hands the principal the environment configures (null when the bearer is no configured token) back once its use is recorded; a use of the shared token that cannot be recorded is refused, and the stations token, which is not the shared token, records none. */
 export async function withSharedTokenUseRecorded<
-  Configured extends { stations?: boolean },
+  Configured extends { stations?: boolean; sharedTokenUseId?: number | null },
 >(
   pool: Pool | null,
   principal: Configured | null,
   userAgent: string | null,
 ): Promise<Configured | null> {
   if (principal && !principal.stations) {
-    await recordUseOrRefuse(pool, userAgent);
+    const sharedTokenUseId = await recordUseOrRefuse(pool, userAgent);
+
+    return sharedTokenUseId === null
+      ? principal
+      : { ...principal, sharedTokenUseId };
   }
 
   return principal;
@@ -82,11 +127,11 @@ export async function withSharedTokenUseRecorded<
 async function recordUseOrRefuse(
   pool: Pool | null,
   userAgent: string | null,
-): Promise<void> {
+): Promise<number | null> {
   try {
     enforceTrue(pool, Error, "no database");
 
-    await recordSharedTokenUse(pool, {
+    return await recordSharedTokenUse(pool, {
       caller: userAgent,
       githubRepoId: null,
       now: new Date(),

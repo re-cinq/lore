@@ -135,6 +135,8 @@ export interface Principal {
   ciIdentity?: CiIdentity | null;
   /** True for the stations token (LORE_STATION_TOKEN), which only the routes of its list accept. */
   stations?: boolean;
+  /** The row recording this request's use of the shared token, which names its repository once the request is read (FR-326). */
+  sharedTokenUseId?: number | null;
   /** The visit behind a gateway token, which may reach only the context routes of its run's repository; null for every other principal. */
   gateway?: GatewayVisit | null;
 }

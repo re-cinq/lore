@@ -113,6 +113,7 @@ function credentialsOf(principal: Principal) {
       tokenHash: principal.tokenHash,
       ciIdentity: principal.ciIdentity ?? null,
       gateway: principal.gateway ?? null,
+      sharedTokenUseId: principal.sharedTokenUseId ?? null,
     },
   };
 }
@@ -148,6 +149,7 @@ interface HeldApp {
   tokenHash: string | null;
   ciIdentity?: CiIdentity | null;
   gateway?: GatewayVisit | null;
+  sharedTokenUseId?: number | null;
 }
 
 /** The principal an authenticated request carries; read it only in a route guarded by `bearerScope`. */
@@ -160,14 +162,30 @@ export function principalOfCredentials(
   credentials: Request["auth"]["credentials"],
 ): Principal {
   const { scope, user, app } = credentials;
-  const held = (app ?? { tokenHash: null }) as HeldApp;
 
   return {
     scopes: (scope ?? []) as TokenScope[],
     user: (user as UserIdentity | undefined) ?? null,
+    ...heldAppOf(app),
+  };
+}
+
+function heldAppOf(app: unknown): Required<HeldApp> {
+  if (!app) {
+    return {
+      tokenHash: null,
+      ciIdentity: null,
+      gateway: null,
+      sharedTokenUseId: null,
+    };
+  }
+  const held = app as HeldApp;
+
+  return {
     tokenHash: held.tokenHash,
     ciIdentity: held.ciIdentity ?? null,
     gateway: held.gateway ?? null,
+    sharedTokenUseId: held.sharedTokenUseId ?? null,
   };
 }
 
