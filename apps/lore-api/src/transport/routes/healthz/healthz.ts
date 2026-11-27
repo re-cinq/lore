@@ -10,6 +10,7 @@ import {
   embeddingHealth,
   embedderDegraded,
 } from "@re-cinq/lore-server-core/platform/db.js";
+import { llmProblems } from "@re-cinq/lore-shared/llm/llm-health.js";
 import { validateClientToken } from "../../http/auth.js";
 
 const TASK_STATS_SQL = `SELECT count(*) FILTER (WHERE created_at > current_date)::int as today, count(*) FILTER (WHERE status = 'pending')::int as pending FROM pipeline.tasks`;
@@ -52,7 +53,11 @@ function healthResponseStatus({ connected }: { connected: boolean }): {
     return { status: "error", code: 503 };
   }
 
-  return { status: embedderDegraded() ? "degraded" : "ok", code: 200 };
+  return { status: isDegraded() ? "degraded" : "ok", code: 200 };
+}
+
+function isDegraded(): boolean {
+  return embedderDegraded() || llmProblems().length > 0;
 }
 
 async function isReaderAuthed(
@@ -85,7 +90,7 @@ function anonymousBody(
     return { status, reason: health.reason };
   }
 
-  return { status };
+  return { status, ...llmReport() };
 }
 
 async function fullHealth(
@@ -96,7 +101,19 @@ async function fullHealth(
   const tasks =
     health.connected && pool ? await fetchTaskStats(pool) : ZERO_TASKS;
 
-  return { status, database: health, embeddings: embeddingHealth(), tasks };
+  return {
+    status,
+    database: health,
+    embeddings: embeddingHealth(),
+    tasks,
+    ...llmReport(),
+  };
+}
+
+function llmReport(): { llm?: { problems: string[] } } {
+  const problems = llmProblems();
+
+  return problems.length > 0 ? { llm: { problems } } : {};
 }
 
 async function fetchTaskStats(

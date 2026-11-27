@@ -60,3 +60,16 @@ securityContext:
 {{- define "lore.image" -}}
 {{ .Values.image.repository }}:{{ .Values.image.tag }}{{ with .Values.image.digest }}@{{ . }}{{ end }}
 {{- end -}}
+
+{{/*
+Stops the render when Lore's own calls go to an OpenAI-compatible endpoint with
+no model: the service would start healthy and fail at the first model call.
+Usage: {{ include "lore.requireFactModel" (list "lore-api" .Values.env) }}
+*/}}
+{{- define "lore.requireFactModel" -}}
+{{- $service := index . 0 -}}
+{{- $env := index . 1 | default dict -}}
+{{- if and (eq (toString (index $env "LORE_LLM_PROVIDER" | default "")) "openai") (not (index $env "LORE_FACT_MODEL")) -}}
+{{- fail (printf "%s: env.LORE_FACT_MODEL is required when env.LORE_LLM_PROVIDER is openai; set it to the model or deployment name Lore's own calls use" $service) -}}
+{{- end -}}
+{{- end -}}

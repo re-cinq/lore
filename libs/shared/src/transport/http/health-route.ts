@@ -1,6 +1,7 @@
 /** GET /healthz for every Lore service: the caller's probe decides ready, this decides the envelope Helm reads. */
 
 import type { Lifecycle, ServerRoute } from "@hapi/hapi";
+import { llmProblems } from "../../outbound/llm/llm-health.js";
 
 const startTime = Date.now();
 
@@ -29,11 +30,14 @@ function healthHandler(probe: ReadinessProbe): Lifecycle.Method {
         .code(503);
     }
 
+    const problems = llmProblems();
+
     return h
       .response({
-        status: "ok",
+        status: problems.length ? "degraded" : "ok",
         uptime_seconds: Math.floor((Date.now() - startTime) / 1000),
         ...detail,
+        ...(problems.length && { llm: { problems } }),
       })
       .code(200);
   };

@@ -87,6 +87,16 @@ export function llmConfigured(env: NodeJS.ProcessEnv): boolean {
   return credential === undefined || Boolean(env[credential]);
 }
 
+/** Whether the env selects the openai vendor but names no model or deployment, which would fail at first use. */
+export function openAiLacksModel(env: NodeJS.ProcessEnv): boolean {
+  return selectsOpenAi(env) && !env.LORE_FACT_MODEL;
+}
+
+/** Whether the env selects the openai vendor, by the same rule {@link selectProvider} resolves it. */
+export function selectsOpenAi(env: NodeJS.ProcessEnv): boolean {
+  return resolveVendor(env) === "openai";
+}
+
 function resolveVendor(env: NodeJS.ProcessEnv): string {
   return (env.LORE_LLM_PROVIDER || env.LORE_FACT_LLM || "claude").toLowerCase();
 }
@@ -105,7 +115,7 @@ export function useNamesProvider(use: string, env: NodeJS.ProcessEnv): boolean {
   return Boolean(env[`${usePrefix(use)}_PROVIDER`]);
 }
 
-function envFor(use: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function envFor(use: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const vendor = env[`${usePrefix(use)}_PROVIDER`];
   const model = env[`${usePrefix(use)}_MODEL`];
 

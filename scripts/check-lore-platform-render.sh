@@ -371,6 +371,14 @@ fi
 rendered_lacks "$install_secrets" "the stations' copy of the App carries no webhook secret" \
 	'.kind == "Secret" and .metadata.name == "lore-stations-github-app" and (.stringData | has("webhook-secret"))'
 
+echo "Lore's own model (T09)"
+for service in lore-api lore-stations; do
+	no_model_error="$(render --set "${service}.env.LORE_LLM_PROVIDER=openai" 2>&1 >/dev/null || true)"
+	grep -q "${service}: env.LORE_FACT_MODEL is required when env.LORE_LLM_PROVIDER is openai" <<<"$no_model_error" &&
+		render_ok "${service} with the openai provider and no LORE_FACT_MODEL is refused" ||
+		render_fail "${service} with the openai provider and no LORE_FACT_MODEL rendered"
+done
+
 echo "the five copies of the shared helpers stay identical"
 helpers="$(sha256sum "$chart"/charts/*/templates/_lore.tpl | cut -d' ' -f1 | sort -u | wc -l)"
 if [[ "$helpers" == 1 ]]; then render_ok "every subchart's _lore.tpl is the same file"; else render_fail "the subcharts' _lore.tpl files differ"; fi

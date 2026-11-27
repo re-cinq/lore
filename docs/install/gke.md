@@ -92,6 +92,7 @@ The example sends Lore's own calls to Vertex AI (Gemini, and `text-embedding-005
 
 - Your admin lets the Kubernetes service account `lore-api` in namespace `lore-api` act as the Google service account.
 - The stations call Vertex too. Add the same annotation under `lore-platform.lore-stations.serviceAccount.annotations`, and have your admin bind the Kubernetes service account `lore-stations` in `lore-stations` the same way.
+- `LORE_FACT_MODEL` is set under both `lore-api.env` and `lore-stations.env`, since each service makes its own calls. If you move Lore's own calls to an OpenAI-compatible endpoint (`LORE_LLM_PROVIDER: openai`), it must name that endpoint's model or deployment, under both services, or the chart stops the install.
 - The example sets `LORE_TRACE_EXPORTER: cloud-trace`. Traces arrive only if the Google service account also holds `roles/cloudtrace.agent`.
 
 For an Anthropic key instead of Vertex, set `secrets.anthropicApiKey`, delete the `serviceAccount` block, `GCP_PROJECT` and the `vertex` entries, and also delete `LORE_TRACE_EXPORTER: cloud-trace` unless you want it. Search is then keyword-only until you set `LORE_EMBEDDING_PROVIDER: openai`, `secrets.openaiApiKey`, `OPENAI_BASE_URL` and `LORE_EMBEDDING_MODEL` (Lore asks for 768 dimensions, so the model must accept the `dimensions` parameter), and `/healthz` can report `degraded` with HTTP 200 meanwhile.
@@ -143,7 +144,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<mcp host>/mcp
 | Check | Good result |
 | ----- | ----------- |
 | pods | all `Running` or `Completed`: `lore-floor-api`, `lore-floor-cluster-agent`, `agent-controller` (`lore-floor`), `lore-api`, `lore-mcp-gateway`, `lore-ui`, `lore-stations`, `lore-dgraph-alpha-0`, and the two databases |
-| `/healthz` | `{"status":"ok"}` |
+| `/healthz` | `{"status":"ok"}`, with no `llm.problems`. A `degraded` answer that lists one names the model setting to fix (see "If it fails") |
 | UI | `307` to `/auth/signin` |
 | webhook, bad signature | `401` |
 | MCP gateway, no token | `401` (skip it if you left the MCP host out) |
@@ -259,6 +260,9 @@ Compare the new chart's `values.gke.example.yaml` with your file first. An upgra
 | ------- | ------------- |
 | `utopia.oidc.issuer and utopia.oidc.allowedDomains must repeat global.oidc until Utopia reads the shared block` | The two blocks differ. Make them equal. |
 | `Secret lore-api/github-app-credentials does not exist: set secrets.githubApp, or create it yourself with the keys app-id, installation-id, private-key` | You emptied a group and made no Secret. Fill it or create the Secret. |
+| `/healthz` reads `degraded` with `llm.problems`, or a lore-api or stations log line `[lore-api] LORE_FACT_MODEL is not set: the openai provider needs the model or deployment name` | Lore's own model calls have no model. Set `LORE_FACT_MODEL` to the deployment name under both `lore-api.env` and `lore-stations.env` and run the install again. The same line names a `LORE_<USE>_LLM_MODEL` a use with its own provider lacks. |
+| `LORE_FACT_MODEL=<name> is not a model this endpoint serves` | The endpoint lists its models and that name is not among them. Use the exact deployment name. `... is not verified` means the endpoint does not list models (some gateways), so Lore could not check the name; it is not an error by itself. |
+| `lore-api: env.LORE_FACT_MODEL is required when env.LORE_LLM_PROVIDER is openai` (or `lore-stations:`) | That service's `env` sets the openai provider without a model. Add `LORE_FACT_MODEL` under it. |
 | `secrets.ingestToken is 12 characters; it must be at least 32 (openssl rand -hex 32)` (any token you set yourself) | Use a longer token, or leave it empty and the chart generates one. |
 
 ## What this tutorial has not been tested on

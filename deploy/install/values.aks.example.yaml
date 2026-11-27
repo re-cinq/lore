@@ -91,6 +91,7 @@ lore-platform:
       # Lore's own model calls and embeddings on a Microsoft Foundry resource.
       OPENAI_BASE_URL: https://CHANGE-ME.openai.azure.com/openai/v1
       LORE_LLM_PROVIDER: openai
+      # Required: without it every Lore model call fails, and the chart stops the install.
       LORE_FACT_MODEL: CHANGE-ME        # the chat deployment for Lore's own calls
       LORE_EVAL_LLM_PROVIDER: openai
       LORE_EVAL_LLM_MODEL: CHANGE-ME    # the chat deployment that scores built context; may be the same
@@ -114,6 +115,7 @@ lore-platform:
       LORE_UI_URL: https://lore.example.com
       OPENAI_BASE_URL: https://CHANGE-ME.openai.azure.com/openai/v1
       LORE_LLM_PROVIDER: openai
+      # Required here too: the stations make their own model calls (run episodes, spec review).
       LORE_FACT_MODEL: CHANGE-ME
       # GITHUB_HOST: ghe.example.com
       # LORE_DB_HOST: CHANGE-ME.postgres.database.azure.com

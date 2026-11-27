@@ -16,6 +16,10 @@ vi.mock("@re-cinq/lore-server-core/platform/db.js", () => ({
 }));
 
 import {
+  checkLlmHealth,
+  resetLlmHealth,
+} from "@re-cinq/lore-shared/llm/llm-health.js";
+import {
   getHealthStatus,
   embeddingHealth,
   embedderDegraded,
@@ -188,5 +192,30 @@ describe("GET /healthz", () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.result).toEqual({ status: "ok" });
+  });
+
+  it("answers 200 degraded with the llm problem when LORE_LLM_PROVIDER is openai and LORE_FACT_MODEL is unset", async () => {
+    await checkLlmHealth(
+      {
+        LORE_LLM_PROVIDER: "openai",
+        OPENAI_API_KEY: "k",
+        OPENAI_BASE_URL: "http://127.0.0.1:9",
+      },
+      [],
+    );
+    const res = await inject(null);
+
+    resetLlmHealth();
+    expect({ statusCode: res.statusCode, result: res.result }).toEqual({
+      statusCode: 200,
+      result: {
+        status: "degraded",
+        llm: {
+          problems: [
+            "LORE_FACT_MODEL is not set: the openai provider needs the model or deployment name",
+          ],
+        },
+      },
+    });
   });
 });

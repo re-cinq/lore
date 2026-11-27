@@ -6,6 +6,7 @@ import {
 } from "@re-cinq/lore-shared/lib/process-entry.js";
 import { getPool, initPool } from "@re-cinq/lore-shared/db/pg-pool.js";
 import { Llm } from "@re-cinq/lore-shared/llm/llm.js";
+import { watchLlmHealth } from "@re-cinq/lore-shared/llm/llm-health.js";
 import { PgRunStartStore } from "@re-cinq/lore-shared/floor/run-starts-pg.js";
 import { startServer } from "./transport/server.js";
 import { createRequire } from "node:module";
@@ -69,8 +70,7 @@ async function main(): Promise<void> {
   configureFloorGuards();
   await reportServiceStart(new PgServiceVersions(getPool()), STATIONS_REPORT);
   observeBusQueueDepth(() => deliveries().pendingCount(STATIONS_SUBSCRIBER));
-  // Service-run stations may call a model (the retrospective's Haiku curation); wiring the UsagePort here makes those land in pipeline.llm_calls like the Floor's own calls.
-  Llm.configure({ usage: usage() });
+  configureLlm();
 
   // Before the server: a published node with nobody claiming it sits open until reaped, and merge_step has no pod fallback.
   const drain = await startStationDrain(drainDeps());
@@ -91,6 +91,16 @@ async function main(): Promise<void> {
   });
 
   onTerminationSignals(shutdown);
+}
+
+// Service-run stations may call a model (the retrospective's Haiku curation); wiring the UsagePort here makes those land in pipeline.llm_calls like the Floor's own calls.
+function configureLlm(): void {
+  Llm.configure({ usage: usage() });
+  void watchLlmHealth({
+    env: process.env,
+    service: "stations",
+    log: console.error,
+  });
 }
 
 function configureFloorGuards(): void {

@@ -91,6 +91,7 @@ spec:
             - name: metrics
               containerPort: {{ .Values.metricsPort }}
               protocol: TCP
+          {{- include "lore.requireFactModel" (list "lore-api" .Values.env) }}
           env:
             {{- range $key, $val := .Values.env }}
             - name: {{ $key }}

@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import { initOtel } from "./outbound/otel-init.js";
+import { watchLlmHealth } from "@re-cinq/lore-shared/llm/llm-health.js";
 import pg from "pg";
 import { setPool } from "@re-cinq/lore-server-core/platform/db.js";
 import { setMemoryPool } from "@re-cinq/lore-server-core/features/memory/memory.js";
@@ -90,6 +91,12 @@ function listenThenRefreshBranches(): Promise<void> {
   return listenThenRefresh(
     () => startHttpServer(getPool),
     async () => {
+      void watchLlmHealth({
+        env: process.env,
+        service: "lore-api",
+        log: console.error,
+      });
+
       if (pool) {
         void settleUtopiaPushKeysAtBoot(pool);
         await refreshDefaultBranchesAtBoot(pool);

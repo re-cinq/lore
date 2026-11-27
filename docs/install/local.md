@@ -147,7 +147,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://lore-mcp.localtest.me/mc
 | Check | Good result |
 | ----- | ----------- |
 | the UI | `307` and a redirect to `/auth/signin` |
-| `/healthz` | `{"status":"ok"}`. It reads `degraded`, still with HTTP 200, when search has no embedding provider (see "Add search by meaning") |
+| `/healthz` | `{"status":"ok"}`. It reads `degraded`, still with HTTP 200, when search has no embedding provider (see "Add search by meaning"), or with `llm.problems` when a model setting is missing (see "If it fails") |
 | the webhook with a bad signature | `401`, with a body saying signature verification failed |
 | the MCP gateway with no token | `401` |
 
@@ -187,6 +187,9 @@ kind delete cluster --name lore-trial
 | ------- | ------------- |
 | `lore-platform.lore-api.env.GITHUB_ORG still holds the placeholder CHANGE-ME` (the value path differs) | A placeholder is left in `my-values.yaml`. Run `grep -n CHANGE-ME my-values.yaml` and replace it. |
 | `Secret lore-api/github-app-credentials does not exist: set secrets.githubApp, or create it yourself with the keys app-id, installation-id, private-key` | You emptied a credential group and made no Secret of your own. Fill the group, or create the Secret with those keys and run the install again. |
+| `/healthz` reads `degraded` with `llm.problems`, or a lore-api or stations log line `[lore-api] LORE_FACT_MODEL is not set: the openai provider needs the model or deployment name` | Lore's own model calls have no model. Set `LORE_FACT_MODEL` to the deployment name under both `lore-api.env` and `lore-stations.env` and run the install again. The same line names a `LORE_<USE>_LLM_MODEL` a use with its own provider lacks. |
+| `LORE_FACT_MODEL=<name> is not a model this endpoint serves` | The endpoint lists its models and that name is not among them. Use the exact deployment name. `... is not verified` means the endpoint does not list models (some gateways), so Lore could not check the name; it is not an error by itself. |
+| `lore-api: env.LORE_FACT_MODEL is required when env.LORE_LLM_PROVIDER is openai` (or `lore-stations:`) | That service's `env` sets the openai provider without a model. Add `LORE_FACT_MODEL` under it. |
 | `the release must be named lore and live in lore-floor: helm upgrade --install lore oci://ghcr.io/re-cinq/charts/lore-install -n lore-floor -f <values>` | The release name or the namespace is not `lore` and `lore-floor`. Use `-n lore-floor` and the name `lore`. |
 
 A pod stuck in `Pending` or `OOMKilled` means Docker has too little memory. Raise Docker's limit and run the install again.
