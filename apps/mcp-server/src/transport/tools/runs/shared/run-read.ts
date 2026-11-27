@@ -73,25 +73,44 @@ export function partError(result: Extract<ProxyResult, { ok: false }>): {
   };
 }
 
+export interface PartPaths {
+  required: Record<string, string>;
+  optional?: Record<string, string>;
+}
+
 // A failed optional part becomes {error}: a run Lore's own engine walked has no DoD or bag on the floor.
 export async function readParts(
   get: ApiGet,
-  parts: {
-    required: Record<string, string>;
-    optional?: Record<string, string>;
-  },
+  parts: PartPaths,
 ): Promise<ProxyResult> {
-  const required = Object.keys(parts.required);
-  const all = Object.entries({ ...parts.required, ...parts.optional });
-  const results = await Promise.all(all.map(([, path]) => get(path)));
-  const requiredFailure = results.find(
-    (result, index) => !result.ok && index < required.length,
-  );
+  // Required parts first: a refusal there (e.g. an ended visit) must not fan out into more calls.
+  const required = await fetchEntries(get, parts.required);
+  const requiredFailure = required.find(([, result]) => !result.ok);
 
   if (requiredFailure) {
-    return requiredFailure;
+    return requiredFailure[1];
   }
-  const merged = all.map(([key], index) => [key, partValue(results[index])]);
+  const optional = await fetchEntries(get, parts.optional ?? {});
+
+  return mergedPartsResult([...required, ...optional]);
+}
+
+async function fetchEntries(
+  get: ApiGet,
+  paths: Record<string, string>,
+): Promise<Array<[string, ProxyResult]>> {
+  return Promise.all(
+    Object.entries(paths).map(
+      async ([key, path]): Promise<[string, ProxyResult]> => [
+        key,
+        await get(path),
+      ],
+    ),
+  );
+}
+
+function mergedPartsResult(entries: Array<[string, ProxyResult]>): ProxyResult {
+  const merged = entries.map(([key, result]) => [key, partValue(result)]);
 
   return { ok: true, body: JSON.stringify(Object.fromEntries(merged)) };
 }

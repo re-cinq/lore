@@ -24,7 +24,7 @@ export async function fetchApiJson(
     return { ok: true, body: JSON.stringify(await res.json()) };
   }
 
-  return body === undefined ? readFailure(res) : writeFailure(res);
+  return body === undefined ? readFailureWithReason(res) : writeFailure(res);
 }
 
 function requestInit(apiToken: string, body: unknown): RequestInit {
@@ -41,6 +41,39 @@ function requestInit(apiToken: string, body: unknown): RequestInit {
   };
 }
 
+// A GET refusal (401/403) carries the API's reason; any other status is an outage.
+async function readFailureWithReason(res: Response): Promise<ProxyResult> {
+  return isAuthDenied(res.status) ? deniedWithReason(res) : readFailure(res);
+}
+
+async function writeFailure(res: Response): Promise<ProxyResult> {
+  if (isAuthDenied(res.status)) {
+    return deniedWithReason(res);
+  }
+
+  if (res.status >= 500) {
+    return readFailure(res);
+  }
+  const detail = `HTTP ${res.status} ${res.statusText}: ${await refusalReason(res)}`;
+
+  return { ok: false, reason: "unreachable", detail, status: res.status };
+}
+
+// A 401/403 carries the API's refusal reason (e.g. visit_ended) in its body; the caller must see it.
+async function deniedWithReason(res: Response): Promise<ProxyResult> {
+  const detail = `HTTP ${res.status} ${res.statusText}`;
+  const answer = (await readJsonBody(res)) as {
+    error?: unknown;
+  } | null;
+
+  return {
+    ok: false,
+    reason: "denied",
+    detail:
+      typeof answer?.error === "string" ? `${detail}: ${answer.error}` : detail,
+  };
+}
+
 function readFailure(res: Response): ProxyResult {
   const detail = `HTTP ${res.status} ${res.statusText}`;
 
@@ -51,22 +84,22 @@ function readFailure(res: Response): ProxyResult {
   return { ok: false, reason: "unreachable", detail };
 }
 
-async function writeFailure(res: Response): Promise<ProxyResult> {
-  if (isAuthDenied(res.status) || res.status >= 500) {
-    return readFailure(res);
-  }
-  const detail = `HTTP ${res.status} ${res.statusText}: ${await refusalReason(res)}`;
-
-  return { ok: false, reason: "unreachable", detail, status: res.status };
-}
-
 // A POST the API refuses (400, 404, 409) carries its reason in the body; a GET's caller only needs the status.
 async function refusalReason(res: Response): Promise<string> {
-  const answer = (await res.json().catch(() => null)) as {
+  const answer = (await readJsonBody(res)) as {
     message?: string;
   } | null;
 
   return answer?.message ?? "no reason given";
+}
+
+// A body that is absent, unreadable or not JSON reads as null; a refusal must still reach the caller.
+async function readJsonBody(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
 }
 
 /** fetchApiJson never yields not_configured: callers return early on missing credentials, so it reads as unreachable here. */

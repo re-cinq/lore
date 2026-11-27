@@ -66,6 +66,10 @@ env:
   # reach it by its Service too, through templates/agent-egress.yaml.
   LORE_API_URL: http://lore-api.lore-api.svc.cluster.local:3000
   LORE_TEAM: platform
+  # The floor's address: the gateway reads its public key set at
+  # /.well-known/jwks.json to verify an agent's gateway token. It holds no
+  # signing key and never asks the floor about a visit.
+  FLOOR_API_URL: http://floor-api.floor.svc.cluster.local:8080
 
 # The token the gateway proxies to lore-api with.
 ingestTokenSecret:

@@ -13,7 +13,12 @@ import { handleSkillsRequest } from "./skills-registry.js";
 import { extractBearer } from "@re-cinq/lore-shared/http/bearer.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { requiredPort } from "@re-cinq/lore-shared/lib/required-env.js";
-import { secretEquals } from "@re-cinq/lore-shared/lib/secret-equals.js";
+import { withCallerBearer } from "@re-cinq/lore-shared/http/caller-bearer.js";
+import {
+  callerCheck,
+  type CallerCheckFn,
+  type CallerKind,
+} from "./caller-check.js";
 import { reportGatewayVersion } from "../work/versions/report-gateway-version.js";
 
 export interface HttpGatewayOptions {
@@ -21,6 +26,8 @@ export interface HttpGatewayOptions {
   /** Required Bearer token for /mcp; the gateway refuses to start without one. */
   authToken?: string;
   serverMode?: ServerMode;
+  /** The floor's base URL; in agent mode a bearer that is not the static token is verified as an EdDSA gateway token against its JWKS. */
+  floorApiUrl?: string;
 }
 
 /** Match the lore-api ingress cap so an authenticated-but-rogue pod can't OOM the gateway. */
@@ -74,7 +81,7 @@ interface McpContext {
 /** The per-process wiring every request needs but no request carries: where the skills bundle lives and how a caller proves it may reach /mcp. */
 interface GatewayWiring {
   skillsRoot: string;
-  authorized: (req: IncomingMessage) => boolean;
+  check: CallerCheckFn;
 }
 
 /** The gateway as the chart configures it: LORE_MCP_PORT is required, LORE_MCP_SERVER_MODE=agent drops the laptop-only tools. It reports its build to lore-api at start; the laptop adapter never does. */
@@ -86,6 +93,7 @@ export function startHttpGatewayFromEnv(env: NodeJS.ProcessEnv): Server {
     port: requiredPort(env, "LORE_MCP_PORT"),
     authToken: env.LORE_MCP_AUTH_TOKEN,
     serverMode: env.LORE_MCP_SERVER_MODE === "agent" ? "agent" : "full",
+    floorApiUrl: env.FLOOR_API_URL,
   });
 }
 
@@ -122,9 +130,11 @@ export function startHttpGateway(opts: HttpGatewayOptions): Server {
 // The agent-skills bundle baked into this gateway image; the subsystem init fetches it over /skills, which is not part of MCP.
 function gatewayWiring(opts: HttpGatewayOptions): GatewayWiring {
   const authToken = opts.authToken ?? "";
+  const floorApiUrl =
+    opts.serverMode === "agent" ? opts.floorApiUrl : undefined;
 
   enforceTrue(
-    authToken,
+    authToken || floorApiUrl,
     Error,
     "LORE_MCP_AUTH_TOKEN must be set to run the MCP HTTP gateway",
   );
@@ -133,8 +143,7 @@ function gatewayWiring(opts: HttpGatewayOptions): GatewayWiring {
     skillsRoot:
       process.env.LORE_AGENT_SKILLS_DIR ??
       resolve(process.cwd(), "agent-skills"),
-    authorized: (req: IncomingMessage): boolean =>
-      secretEquals(extractBearer(req.headers.authorization) ?? "", authToken),
+    check: callerCheck(floorApiUrl, authToken),
   };
 }
 
@@ -151,12 +160,26 @@ async function routeRequest(
     return;
   }
 
-  if (refusedBeforeMcp(wiring, req, res, url)) {
+  const caller = await admittedCaller(wiring, req, res, url);
+
+  if (!caller) {
     return;
   }
   const sessionId = req.headers["mcp-session-id"] as string | undefined;
+  const serve = () => routeMcp(mcp, req, res, sessionId);
+  const bearer = forwardedBearer(caller, req);
 
-  await routeMcp(mcp, req, res, sessionId);
+  await (bearer ? withCallerBearer(bearer, serve) : serve());
+}
+
+// Only a gateway token verified in this request is lore-api's to judge; a static-token caller is served on the gateway's own credential.
+function forwardedBearer(
+  caller: CallerKind,
+  req: IncomingMessage,
+): string | undefined {
+  return caller === "gateway"
+    ? extractBearer(req.headers.authorization)
+    : undefined;
 }
 
 /** Health and skills, both deliberately open: the probe cannot hold a token, and the skills bundle is org conventions rather than secrets. Returns whether the request was answered here. */
@@ -166,7 +189,7 @@ async function handledUnauthenticated(
   url: string,
   skillsRoot: string,
 ): Promise<boolean> {
-  if (isHealthzRequest(req, url)) {
+  if (req.method === "GET" && url === "/healthz") {
     res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
 
     return true;
@@ -175,31 +198,28 @@ async function handledUnauthenticated(
   return handleSkillsRequest(req, res, skillsRoot);
 }
 
-/** True for the plain liveness probe — the one route with no `/mcp` or `/skills` prefix. */
-function isHealthzRequest(req: IncomingMessage, url: string): boolean {
-  return req.method === "GET" && url === "/healthz";
-}
-
-/** A 404 rather than a 401 on an unknown path, so an unauthenticated scan cannot map what exists here. Returns whether the request was already refused. */
-function refusedBeforeMcp(
+/** A 404 rather than a 401 on an unknown path, so an unauthenticated scan cannot map what exists here. Returns which kind of caller passed, or undefined when the request was already refused. */
+async function admittedCaller(
   wiring: GatewayWiring,
   req: IncomingMessage,
   res: ServerResponse,
   url: string,
-): boolean {
+): Promise<CallerKind | undefined> {
   if (!url.startsWith("/mcp")) {
     res.writeHead(404).end();
 
-    return true;
+    return undefined;
   }
 
-  if (!wiring.authorized(req)) {
-    jsonRpcError(res, 401, "Unauthorized");
+  const check = await wiring.check(req);
 
-    return true;
+  if ("refused" in check) {
+    jsonRpcError(res, 401, check.refused);
+
+    return undefined;
   }
 
-  return false;
+  return check.caller;
 }
 
 /** POST mints or resumes a session; GET/DELETE require an already-minted one; anything else 405s. */
@@ -336,7 +356,7 @@ function reportUnhandled(res: ServerResponse, err: unknown): void {
   if (res.headersSent) {
     return;
   }
-  const status = statusOf(err);
+  const status = err instanceof HttpError ? err.status : 500;
 
   jsonRpcError(
     res,
@@ -345,20 +365,11 @@ function reportUnhandled(res: ServerResponse, err: unknown): void {
   );
 }
 
-function statusOf(err: unknown): number {
-  return err instanceof HttpError ? err.status : 500;
-}
-
 function jsonRpcError(res: ServerResponse, status: number, message: string) {
+  const code = status === 401 || status === 404 ? -32001 : -32000;
+
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(
-    JSON.stringify({
-      jsonrpc: "2.0",
-      error: {
-        code: status === 401 || status === 404 ? -32001 : -32000,
-        message,
-      },
-      id: null,
-    }),
+    JSON.stringify({ jsonrpc: "2.0", error: { code, message }, id: null }),
   );
 }

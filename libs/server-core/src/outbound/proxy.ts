@@ -1,4 +1,5 @@
 /** API proxy client for local mode; tools proxy reads/writes to remote Lore API. */
+import { currentCallerBearer } from "@re-cinq/lore-shared/http/caller-bearer.js";
 import {
   isCacheEnabled,
   readFresh,
@@ -62,7 +63,7 @@ function withApiTarget(
 /** The URL and token every proxied call needs, or null when this process was never pointed at an API. */
 function apiTarget(): { apiUrl: string; apiToken: string } | null {
   const apiUrl = process.env.LORE_API_URL;
-  const apiToken = process.env.LORE_INGEST_TOKEN;
+  const apiToken = currentCallerBearer() ?? process.env.LORE_INGEST_TOKEN;
 
   return apiUrl && apiToken ? { apiUrl, apiToken } : null;
 }

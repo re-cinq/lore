@@ -1,3 +1,4 @@
+import { currentCallerBearer } from "@re-cinq/lore-shared/http/caller-bearer.js";
 import { errorMessage } from "@re-cinq/lore-shared";
 import {
   unreachableError,
@@ -28,7 +29,7 @@ interface ApiCredentials {
 
 export function resolveApiCredentials(): ApiCredentials | null {
   const apiUrl = process.env.LORE_API_URL || "";
-  const token = process.env.LORE_INGEST_TOKEN || "";
+  const token = currentCallerBearer() ?? (process.env.LORE_INGEST_TOKEN || "");
 
   return apiUrl && token ? { apiUrl, token } : null;
 }

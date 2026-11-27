@@ -132,14 +132,12 @@ async function classifyFailure(
   res: Response,
   attempt: Attempt,
 ): Promise<RequestOutcome> {
-  const statusDetail = `HTTP ${res.status} ${res.statusText}`;
-
   if (isAuthDenial(res.status)) {
-    return denialOutcome(attempt.label, statusDetail);
+    return denialOutcome(res, attempt.label);
   }
 
   if (isRetriableStatus(res.status)) {
-    return { done: false, detail: statusDetail };
+    return { done: false, detail: `HTTP ${res.status} ${res.statusText}` };
   }
   const errorBody = await readErrorBody(res);
   const detail = errorBodyDetail(res.status, res.statusText, errorBody);
@@ -169,12 +167,18 @@ function isAuthDenial(status: number): boolean {
 }
 
 // A credential the API will not accept. Terminal rather than retriable: the token is wrong, and trying again with the same one only spends attempts.
-function denialOutcome(label: string, statusDetail: string): RequestOutcome {
-  console.error(`[lore-mcp] ${label} denied (${statusDetail})`);
+async function denialOutcome(
+  res: Response,
+  label: string,
+): Promise<RequestOutcome> {
+  const body = await readErrorBody(res);
+  const detail = errorBodyDetail(res.status, res.statusText, body);
+
+  console.error(`[lore-mcp] ${label} denied (${detail})`);
 
   return {
     done: true,
-    result: { ok: false, reason: "denied", detail: statusDetail },
+    result: { ok: false, reason: "denied", detail },
   };
 }
 

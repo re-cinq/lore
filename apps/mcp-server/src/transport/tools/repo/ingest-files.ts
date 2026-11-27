@@ -1,3 +1,4 @@
+import { currentCallerBearer } from "@re-cinq/lore-shared/http/caller-bearer.js";
 import { errorMessage } from "@re-cinq/lore-shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -65,7 +66,8 @@ async function ingestFiles(
 }
 
 function ingestCredentials(): IngestCredentials | null {
-  const { LORE_API_URL: apiUrl, LORE_INGEST_TOKEN: apiToken } = process.env;
+  const apiUrl = process.env.LORE_API_URL;
+  const apiToken = currentCallerBearer() ?? process.env.LORE_INGEST_TOKEN;
 
   return apiUrl && apiToken ? { apiUrl, apiToken } : null;
 }

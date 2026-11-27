@@ -262,6 +262,10 @@ rendered_has "$split" "mcpAuthTokenSecret moves only the inbound bearer to its o
 	'.kind == "Deployment" and .metadata.name == "lore-mcp-gateway" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_MCP_AUTH_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-mcp-auth-token"]) and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_INGEST_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-ingest-token"])'
 rendered_has "$installed" "the install gives the gateway its own inbound token" \
 	'.kind == "Deployment" and .metadata.name == "lore-mcp-gateway" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_MCP_AUTH_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-mcp-auth-token"])'
+rendered_has "$installed" "the install gives the gateway FLOOR_API_URL and no gateway signing key on the gateway or lore-api" \
+	'.kind == "Deployment" and (.metadata.name == "lore-mcp-gateway" or .metadata.name == "lore-api") and ([.spec.template.spec.containers[0].env[] | select(.name | test("SIGNING_KEY|RETIRED_KEYS"))] | length) == 0'
+rendered_has "$installed" "lore-mcp-gateway reads the floor's key set at FLOOR_API_URL" \
+	'.kind == "Deployment" and .metadata.name == "lore-mcp-gateway" and ([.spec.template.spec.containers[0].env[] | select(.name == "FLOOR_API_URL") | .value] == ["http://lore-floor-api.lore-floor.svc.cluster.local:8080"])'
 
 echo "step 3 oauth rollback"
 rendered_has "$installed" "the install values wire GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET from lore-github-oauth next to the Step 3 App settings (FR-147)" \

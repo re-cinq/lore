@@ -356,6 +356,9 @@ lore-platform:
       apiUrl: http://lore-floor-api.lore-floor.svc.cluster.local:8080
   lore-mcp-gateway:
     hardened: true
+    env:
+      # Must equal floor.api.baseUrl.
+      FLOOR_API_URL: http://lore-floor-api.lore-floor.svc.cluster.local:8080
     imagePullSecrets: []
     # The Secret this chart renders from secrets.mcpAuthToken.
     mcpAuthTokenSecret:
