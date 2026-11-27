@@ -11,6 +11,8 @@ import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { buildServer } from "../../app/build-server.js";
 import { FLOOR_VISIT } from "../../work/floor/floor-run.fixtures.js";
+import { gatewayRoutes } from "./gateway-principal.js";
+import { repoDeclarationOf } from "./repo-declaration.js";
 
 const BASE_NOW_MS = Date.parse("2026-11-26T00:00:00.000Z");
 const FLOOR_URL = "http://floor.test";
@@ -287,10 +289,212 @@ describe("visit token single-repository context scope and organisation-wide rout
       mutations: harness.sqlCalls.filter(isMutationOutsideTokens),
     }).toEqual({ probedRoutes: true, non403: [], mutations: [] });
   });
+
+  it("holds every route a visit token may reach in lore-api's route table, each declaring where its repository is found", async () => {
+    const harness = createLoreHarness();
+    const table = new Map(
+      harness.server.table().map((route) => [routeKey(route), route]),
+    );
+    const undeclared = gatewayRoutes().filter((key) => {
+      const route = table.get(key);
+
+      return !route || (key !== EPISODE_ROUTE && !repoDeclarationOf({ route }));
+    });
+
+    expect({ listed: gatewayRoutes().length, undeclared }).toEqual({
+      listed: 26,
+      undeclared: [],
+    });
+  });
+
+  it("lets a visit token through to every tool route of its run's repository and refuses it with 403 on the same routes of another repository, writing nothing", async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    globalThis.fetch = createFloorFetch("visit-tools-acme", "run-acme");
+    const harness = createLoreHarness(RUNS_AND_PLANS);
+    const token = signVisitToken(
+      "visit-tools-acme",
+      "context:read context:write",
+      nowSec,
+    );
+    const own: Record<string, number> = {};
+    const other: Record<string, number> = {};
+
+    for (const key of TOOL_ROUTE_KEYS) {
+      own[key] = await callToolRoute(harness.call, key, OWN_TARGET, token);
+      other[key] = await callToolRoute(harness.call, key, OTHER_TARGET, token);
+    }
+
+    expect({
+      routes: TOOL_ROUTE_KEYS.length,
+      refusedOnOwn: TOOL_ROUTE_KEYS.filter((key) =>
+        [401, 403].includes(own[key]),
+      ),
+      servedOnOther: TOOL_ROUTE_KEYS.filter((key) => other[key] !== 403),
+      mutations: harness.sqlCalls.filter(isMutationOutsideTokens),
+    }).toEqual({
+      routes: 20,
+      refusedOnOwn: [],
+      servedOnOther: [],
+      mutations: [],
+    });
+  });
+
+  it("refuses a visit token that carries only context:read the edit of its own repository's plan with 403, and one that carries context:write the retry of a station", async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    globalThis.fetch = createFloorFetch("visit-read-acme", "run-acme");
+    const harness = createLoreHarness(RUNS_AND_PLANS);
+    const readOnly = signVisitToken("visit-read-acme", "context:read", nowSec);
+    const readWrite = signVisitToken(
+      "visit-read-acme",
+      "context:read context:write",
+      nowSec,
+    );
+    const edit = await callToolRoute(
+      harness.call,
+      "POST /api/plans/{planId}/agent-edits",
+      OWN_TARGET,
+      readOnly,
+    );
+    const retry = await harness.call(
+      "POST",
+      "/api/assembly-runs/run-acme-earlier/nodes/tdd-round/run",
+      readWrite,
+      { requested_by: "lore-mcp:agent" },
+    );
+
+    expect({ edit, retry: retry.statusCode }).toEqual({
+      edit: 403,
+      retry: 403,
+    });
+  });
 });
 
 const RUN_ROUTE_PREFIX =
   /^\/api\/(assembly-runs|assembly-lines|floor-runs|visits)\/|^\/api\/plans\/.*\/run/;
+
+const EPISODE_ROUTE = "POST /api/episode";
+
+const ROUTES_BEFORE_THE_TOOL_ROUTES = new Set([
+  "GET /api/context",
+  "POST /api/context",
+  "GET /api/search-context",
+  "GET /api/graph",
+  "POST /api/memory",
+  EPISODE_ROUTE,
+]);
+
+const TOOL_ROUTE_KEYS = gatewayRoutes().filter(
+  (key) => !ROUTES_BEFORE_THE_TOOL_ROUTES.has(key),
+);
+
+interface ToolTarget {
+  repo: string;
+  run: string;
+  plan: string;
+}
+
+const OWN_TARGET: ToolTarget = {
+  repo: "acme/app",
+  run: "run-acme-earlier",
+  plan: "11111111-2222-4333-8444-555555555555",
+};
+
+const OTHER_TARGET: ToolTarget = {
+  repo: "other/secret",
+  run: "run-secret",
+  plan: "99999999-2222-4333-8444-555555555555",
+};
+
+const RUN_REPOS: Readonly<Record<string, string | undefined>> = {
+  "run-acme": "acme/app",
+  [OWN_TARGET.run]: OWN_TARGET.repo,
+  [OTHER_TARGET.run]: OTHER_TARGET.repo,
+};
+
+const PLAN_REPOS: Readonly<Record<string, string | undefined>> = {
+  [OWN_TARGET.plan]: OWN_TARGET.repo,
+  [OTHER_TARGET.plan]: OTHER_TARGET.repo,
+};
+
+function namedRow(
+  repos: Readonly<Record<string, string | undefined>>,
+  column: string,
+): QueryHandler["rows"] {
+  return (params) => {
+    const repo = repos[String(params?.[0] ?? "")];
+
+    return repo ? [{ [column]: repo }] : [];
+  };
+}
+
+const RUNS_AND_PLANS: readonly QueryHandler[] = [
+  {
+    matches: (sql) =>
+      sql.includes("lore.run_starts") && sql.includes("lore.repos"),
+    rows: namedRow(RUN_REPOS, "full_name"),
+  },
+  {
+    matches: (sql) => sql.includes("SELECT repo FROM lore.plans"),
+    rows: namedRow(PLAN_REPOS, "repo"),
+  },
+];
+
+const QUERY_THAT_PASSES_VALIDATION: Readonly<
+  Record<string, string | undefined>
+> = {
+  "GET /api/repos/{owner}/{repo}/tickets/search": "query=login",
+  "GET /api/repos/{owner}/{repo}/ci-failures": "branch=main",
+  "GET /api/repos/{owner}/{repo}/trace/{kind}": "path=specs/a/spec.md",
+  "GET /api/pr-status": "pr_number=7",
+};
+
+const PAYLOAD_THAT_PASSES_VALIDATION: Readonly<
+  Record<string, object | undefined>
+> = {
+  "POST /api/repos/{owner}/{repo}/explain": {
+    path: "src/a.ts",
+    start_line: 1,
+    end_line: 2,
+    code: "const a = 1;",
+  },
+  "POST /api/plans/{planId}/agent-edits": { actor: "planning-agent", ops: [] },
+};
+
+async function callToolRoute(
+  call: ReturnType<typeof createLoreHarness>["call"],
+  key: string,
+  target: ToolTarget,
+  token: string,
+): Promise<number> {
+  const res = await call(
+    key.split(" ")[0] as HttpMethod,
+    toolRouteUrl(key, target),
+    token,
+    PAYLOAD_THAT_PASSES_VALIDATION[key],
+  );
+
+  return res.statusCode;
+}
+
+function toolRouteUrl(key: string, target: ToolTarget): string {
+  const routePath = key.split(" ")[1];
+  const record = routePath.startsWith("/api/plans") ? target.plan : target.run;
+  const named = routePath
+    .replace("{owner}/{repo}", target.repo)
+    .replace(/\{(id|planId)\}/, record)
+    .replace("{job_id}", "7")
+    .replace("{kind}", "document")
+    .replace("{hash}", `sha256-${"a".repeat(64)}`)
+    .replace(/\{[^}]+\}/g, "x");
+  const query = [
+    routePath.includes("{") ? null : `repo=${target.repo}`,
+    QUERY_THAT_PASSES_VALIDATION[key] ?? null,
+  ].filter(Boolean);
+
+  return query.length > 0 ? `${named}?${query.join("&")}` : named;
+}
 
 function otherRunPath(routePath: string): string {
   return routePath.replace(/\{[^}]+\}/g, "run-other");

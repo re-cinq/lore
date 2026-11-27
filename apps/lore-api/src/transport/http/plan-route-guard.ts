@@ -42,6 +42,7 @@ async function checkPlanRoute(
   const principal = principalOfCredentials(credentials);
 
   carryPrincipal(request, credentials);
+  await enforceVisitPlan(request, principal, repoOf);
   const repo = principal.user ? await planRepoNamed(request, repoOf) : null;
 
   if (repo === null) {
@@ -50,6 +51,25 @@ async function checkPlanRoute(
     return;
   }
   await enforceRepoOpen(request, principal, repo);
+}
+
+/** A visit's gateway token reaches only a plan of its run's repository: another repository's plan, an unknown plan and a request naming no plan are refused alike (FR-054). */
+async function enforceVisitPlan(
+  request: Request,
+  { gateway }: Principal,
+  repoOf: PlanRepoOf,
+): Promise<void> {
+  if (!gateway) {
+    return;
+  }
+  const planId = planIdOf(request);
+  const repo = planId ? await repoOf(planId) : null;
+
+  enforceTrue(
+    repo?.toLowerCase() === gateway.repo.toLowerCase(),
+    refusedRepo,
+    "repository not allowed",
+  );
 }
 
 /** hapi leaves `request.auth` empty on a route without auth of its own; set it the way hapi does, so the handler serves the person (FR-290, FR-311) and `principalOf` reads them. */

@@ -61,7 +61,7 @@ export function registerRepoGuard(
 ): void {
   (server.app as Record<string, unknown>)[KEY] = access;
   server.ext("onPreHandler", async (request: Request, h: ResponseToolkit) => {
-    enforceGatewayRepo(request);
+    await enforceGatewayRepo(request);
     const ci = ciIdentityOf(request);
     const repo = await repoToCheck(request, ci, identityRefused);
 
@@ -75,7 +75,7 @@ export function registerRepoGuard(
 }
 
 /** A gateway token reaches only the repository of its run: a request naming another, or none, is refused (FR-032, SC-002). */
-function enforceGatewayRepo(request: Request): void {
+async function enforceGatewayRepo(request: Request): Promise<void> {
   const gateway = request.auth.isAuthenticated
     ? principalOf(request).gateway
     : null;
@@ -83,7 +83,7 @@ function enforceGatewayRepo(request: Request): void {
   if (!gateway) {
     return;
   }
-  const named = gatewayNamedRepo(request);
+  const named = await gatewayNamedRepo(request);
 
   enforceTrue(
     named !== null && named.toLowerCase() === gateway.repo.toLowerCase(),
@@ -92,15 +92,30 @@ function enforceGatewayRepo(request: Request): void {
   );
 }
 
-/** The repository a gateway request names: where its route declares it, else the `ref` of an episode (`owner/name#n`). */
-function gatewayNamedRepo(request: Request): string | null {
-  const location = repoDeclarationOf(request) ? repoLocationOf(request) : null;
+/** The repository a gateway request names: where its route declares it, the repository of the record it names (FR-054), else the `ref` of an episode (`owner/name#n`). */
+async function gatewayNamedRepo(request: Request): Promise<string | null> {
+  const declared = repoDeclarationOf(request);
+
+  if (declared?.source.from === "record") {
+    return recordRepoForVisit(request, declared.source);
+  }
+  const location = declared ? repoLocationOf(request) : null;
 
   if (location) {
     return repoAt(request, location);
   }
 
   return request.route.path === "/api/episode" ? episodeRefRepo(request) : null;
+}
+
+/** A run route leaves `find` to its own guard and answers a visit through `findForVisit`; any other record is found the way a person's is. */
+async function recordRepoForVisit(
+  request: Request,
+  source: Extract<RepoSource, { from: "record" }>,
+): Promise<string | null> {
+  const find = source.findForVisit ?? source.find;
+
+  return find(request);
 }
 
 function episodeRefRepo(request: Request): string | null {

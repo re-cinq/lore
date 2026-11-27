@@ -12,6 +12,10 @@ export type RepoSource =
   | {
       from: "record";
       find: (request: Request) => Promise<string | null> | string | null;
+      /** How a visit's gateway token finds the record's repository, where `find` leaves the lookup to a guard of the route's own. */
+      findForVisit?: (
+        request: Request,
+      ) => Promise<string | null> | string | null;
     }
   | { from: "spans" };
 

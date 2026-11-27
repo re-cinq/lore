@@ -80,7 +80,7 @@ function enforceAuthorization(request: Request, principal: Principal): void {
 function enforceAllowedRoute(request: Request, principal: Principal): void {
   if (principal.gateway) {
     enforceTrue(
-      gatewayMayReach(request.route.path),
+      gatewayMayReach(request.route.method, request.route.path),
       denied(403, "insufficient_scope"),
       "gateway token not allowed on this route",
     );

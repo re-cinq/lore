@@ -30,8 +30,16 @@ const WRITE_TOOLS = [
   "lore_delete_memory",
   "lore_ingest_files",
   "lore_plan_edit",
+];
+
+const TOOLS_LORE_API_REFUSES_A_VISIT_TOKEN = [
+  "lore_agent_stats",
+  "lore_get_analytics",
+  "lore_list_repos",
+  "lore_my_usage",
   "lore_onboard_repo",
   "lore_retry_station",
+  "lore_versions",
 ];
 
 const READ_TOOLS = [
@@ -160,7 +168,11 @@ describe("MCP gateway hides Lore write tools from read-only runs (FR-095)", () =
       );
 
       expect(
-        [...READ_TOOLS, ...WRITE_TOOLS].filter((name) => !tools.includes(name)),
+        [
+          ...READ_TOOLS,
+          ...WRITE_TOOLS,
+          ...TOOLS_LORE_API_REFUSES_A_VISIT_TOKEN,
+        ].filter((name) => !tools.includes(name)),
       ).toEqual([]);
     },
   );
@@ -168,7 +180,7 @@ describe("MCP gateway hides Lore write tools from read-only runs (FR-095)", () =
   it.extend({
     spec: "specs/machine-callers-own-credentials/spec.md#FR-095",
   })(
-    "offers a token granted context:read and context:write every tool the gateway offers a static-token caller, so no agent tool is left without a scope",
+    "offers a token granted context:read and context:write every tool the gateway offers a static-token caller but the named ones lore-api refuses a visit token, so no other agent tool is left without a scope",
     async () => {
       const writeToken = signVisitToken(
         floor.baseUrl,
@@ -194,8 +206,11 @@ describe("MCP gateway hides Lore write tools from read-only runs (FR-095)", () =
 
       expect({
         tools: everyTool.length > 0,
-        withheld: everyTool.filter((name) => !offered.includes(name)),
-      }).toEqual({ tools: true, withheld: [] });
+        withheld: everyTool.filter((name) => !offered.includes(name)).sort(),
+      }).toEqual({
+        tools: true,
+        withheld: TOOLS_LORE_API_REFUSES_A_VISIT_TOKEN,
+      });
     },
   );
 });

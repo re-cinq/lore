@@ -8,6 +8,7 @@ export function withCallerScopes<T>(scopes: string[], work: () => T): T {
   return callerScopes.run(scopes, work);
 }
 
+// A tool is listed only when lore-api lets a visit token reach every route it calls (visit-gateway-token FR-056). Left out, so hidden from and refused to a visit token: lore_list_repos, lore_get_analytics, lore_my_usage, lore_agent_stats and lore_versions (organisation-wide answers), lore_onboard_repo (an admin's act) and lore_retry_station (its route asks for the task scope, which no visit token holds).
 const TOOL_SCOPES: Partial<Record<string, string>> = {
   lore_search_context: "context:read",
   lore_assemble_context: "context:read",
@@ -21,9 +22,7 @@ const TOOL_SCOPES: Partial<Record<string, string>> = {
   lore_delete_memory: "context:write",
   lore_ingest_files: "context:write",
   "lore-query-trace": "context:read",
-  lore_agent_stats: "context:read",
   lore_explain_code: "context:read",
-  lore_get_analytics: "context:read",
   lore_get_ci_failures: "context:read",
   lore_get_ci_job_log: "context:read",
   lore_get_pr_status: "context:read",
@@ -31,16 +30,11 @@ const TOOL_SCOPES: Partial<Record<string, string>> = {
   lore_get_run_blob: "context:read",
   lore_get_run_node_logs: "context:read",
   lore_get_run_transcript: "context:read",
-  lore_list_repos: "context:read",
   lore_list_runs: "context:read",
-  lore_my_usage: "context:read",
   lore_next_ready_issue: "context:read",
   lore_plan_read: "context:read",
   lore_search_tickets: "context:read",
-  lore_versions: "context:read",
   lore_plan_edit: "context:write",
-  lore_onboard_repo: "context:write",
-  lore_retry_station: "context:write",
 };
 
 type Handler = (request: unknown, extra: unknown) => Promise<unknown>;
