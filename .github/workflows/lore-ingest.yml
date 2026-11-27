@@ -43,8 +43,7 @@ jobs:
       - name: Notify Lore to ingest
         if: steps.changes.outputs.files != '[]'
         env:
-          LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}
-          LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}
+          LORE_CI_AUTH: identity
           LORE_INGEST_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
           FILES: ${{ steps.changes.outputs.files }}
         run: |
@@ -64,16 +63,11 @@ jobs:
               echo "::error::GitHub did not issue an identity token (is id-token: write granted?) - context was NOT ingested"
               exit 1
             }
-            LORE_INGEST_TOKEN=$(printf '%s' "${OIDC_RESPONSE}" | jq -r '.value // empty')
-            if [ -z "${LORE_INGEST_TOKEN}" ]; then
+            LORE_IDENTITY_TOKEN=$(printf '%s' "${OIDC_RESPONSE}" | jq -r '.value // empty')
+            if [ -z "${LORE_IDENTITY_TOKEN}" ]; then
               echo "::error::GitHub's identity token response held no token - context was NOT ingested"
               exit 1
             fi
-          # Same class of misconfiguration: an unset token means every POST is
-          # rejected with 401, which must never pass as a green run.
-          elif [ -z "${LORE_INGEST_TOKEN}" ]; then
-            echo "::error::LORE_INGEST_TOKEN repository secret is not set - context was NOT ingested"
-            exit 1
           fi
           # The Authorization header rides in a file so the token never
           # appears on the curl command line (readable in the process table
@@ -82,7 +76,7 @@ jobs:
           AUTH_FILE="$(mktemp)"
           BODY_FILE="$(mktemp)"
           trap 'rm -f "${AUTH_FILE}" "${BODY_FILE}"' EXIT
-          printf 'Authorization: Bearer %s\n' "${LORE_INGEST_TOKEN}" > "${AUTH_FILE}"
+          printf 'Authorization: Bearer %s\n' "${LORE_IDENTITY_TOKEN}" > "${AUTH_FILE}"
           # Capture the HTTP status instead of curl -f: a blanket warning once
           # masked a permanent 401 (unset token) as transient for a repo's
           # entire history. curl exits non-zero here only when no HTTP
@@ -149,21 +143,13 @@ jobs:
 
       - name: Fetch lore-code-trace
         env:
-          LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}
-          LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}
+          LORE_CI_AUTH: identity
           LORE_INGEST_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
         run: |
           # Misconfiguration (unset URL) is a hard error - a missing var must
           # never silently fall back and report success.
           if [ -z "${LORE_INGEST_URL}" ]; then
             echo "::error::LORE_INGEST_URL repository variable or secret is not set - specs and ADRs were NOT projected"
-            exit 1
-          fi
-          # Same class of misconfiguration: an unset token means every POST is
-          # rejected with 401, which must never pass as a green run. A
-          # repository on identity tokens holds no such secret.
-          if [ "${LORE_CI_AUTH}" != "identity" ] && [ -z "${LORE_INGEST_TOKEN}" ]; then
-            echo "::error::LORE_INGEST_TOKEN repository secret is not set - specs and ADRs were NOT projected"
             exit 1
           fi
           # The binary that posts the delta is served by Lore itself, so it
@@ -191,8 +177,7 @@ jobs:
       - name: Project specs and ADRs into the graph
         if: hashFiles('lore-code-trace') != ''
         env:
-          LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}
-          LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}
+          LORE_CI_AUTH: identity
           LORE_API_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
         run: |
           # A binary older than the docs subcommand ignores the argument and

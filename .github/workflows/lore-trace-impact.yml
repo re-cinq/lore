@@ -22,7 +22,7 @@ jobs:
       - name: Read graph baseline
         id: baseline
         env:
-          LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}
+          LORE_CI_AUTH: identity
           LORE_INGEST_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
         run: |
           # Which commit the graph's line ranges belong to. Needed BEFORE the
@@ -160,7 +160,7 @@ jobs:
       - name: Query Lore impact
         id: query
         env:
-          LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}
+          LORE_CI_AUTH: identity
           LORE_INGEST_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
           COMMIT: ${{ github.event.pull_request.head.sha }}
           GRAPH_COMMIT: ${{ steps.baseline.outputs.graph_commit }}
