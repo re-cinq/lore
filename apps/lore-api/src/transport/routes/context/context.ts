@@ -22,7 +22,7 @@ import { contextBuilderFor } from "../../../work/context/context-builder-deps.js
 import { reportBuilt, reportingAssembly } from "./assembly-report.js";
 import { z } from "zod";
 import { ContextTemplateSchema } from "@re-cinq/lore-shared/context-template.js";
-import { bearerScope } from "../../http/bearer-scope.js";
+import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { mirrorWritable } from "../../http/repo-alias.js";
 import { readableReposOf, repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
@@ -49,7 +49,10 @@ const ContextQuery = z.object({
 });
 
 type ContextQuery = z.infer<typeof ContextQuery>;
-type ScopedQuery = ContextQuery & { readableRepos: string[] | null };
+type ScopedQuery = ContextQuery & {
+  readableRepos: string[] | null;
+  confined: boolean;
+};
 
 const SEPARATOR = "\n\n---\n\n";
 // The same chars-per-token heuristic the assembly engine's truncateText uses.
@@ -131,9 +134,22 @@ function queryOf(request: Request): ContextQuery {
     : request.query) as unknown as ContextQuery;
 }
 
-/** A query that names no repository reads only the ones the person can read. */
+/** A query that names no repository reads only the ones the person can read. A visit token stays on its run's repository whatever the query names, and never reads across repositories (FR-089). */
 function scopedQuery(request: Request, q: ContextQuery): ScopedQuery {
-  return { ...q, readableRepos: q.repo ? null : readableReposOf(request) };
+  if (principalOf(request).gateway) {
+    return {
+      ...q,
+      cross_repo: false,
+      readableRepos: readableReposOf(request),
+      confined: true,
+    };
+  }
+
+  return {
+    ...q,
+    readableRepos: q.repo ? null : readableReposOf(request),
+    confined: false,
+  };
 }
 
 /** No-query path: repo chunks within budget, or null when repo/pool is missing. */
@@ -265,6 +281,7 @@ function assemblyArguments(q: ScopedQuery) {
     agentId: q.agent_id,
     crossRepoRequested: q.cross_repo,
     readableRepos: q.readableRepos,
+    confined: q.confined,
   };
 }
 

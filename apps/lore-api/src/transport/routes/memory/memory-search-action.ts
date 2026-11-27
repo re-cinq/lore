@@ -21,6 +21,7 @@ export async function searchAction(
   pool: Pool | null,
   body: MemorySearchBody,
   utopiaReads: UtopiaReads | null,
+  readable: string[] | null = null,
 ): Promise<object> {
   const settings = await repoContextSettings(pool, body.repo);
   const backend = resolveBackend(body.backend, settings.contextBackend);
@@ -30,24 +31,29 @@ export async function searchAction(
   }
 
   if (backend === "lore") {
-    return searchLoreMemories(pool, body);
+    return searchLoreMemories(pool, body, readable);
   }
 
-  return searchWithUtopia(pool, body, backend, utopiaReads);
+  return searchWithUtopia(pool, body, backend, { utopiaReads, readable });
+}
+
+interface SearchSources {
+  utopiaReads: UtopiaReads | null;
+  readable: string[] | null;
 }
 
 async function searchWithUtopia(
   pool: Pool | null,
   body: MemorySearchBody,
   backend: KnowledgeBackend,
-  utopiaReads: UtopiaReads | null,
+  sources: SearchSources,
 ): Promise<object> {
-  const arm = utopiaMemoryArm(pool, utopiaReads, body);
+  const arm = utopiaMemoryArm(pool, sources.utopiaReads, body);
   const utopiaHits = arm ? await arm() : null;
   const { results, notes } = await searchBackend<object>(
     backend,
     "search_memory",
-    () => searchLabelled(pool, body),
+    () => searchLabelled(pool, body, sources.readable),
     utopiaHits ? async () => utopiaHits : null,
   );
 
@@ -77,8 +83,9 @@ function utopiaMemoryArm(
 async function searchLabelled(
   pool: Pool | null,
   body: MemorySearchBody,
+  readable: string[] | null,
 ): Promise<object[]> {
-  const hits = await searchLoreMemories(pool, body);
+  const hits = await searchLoreMemories(pool, body, readable);
 
   return hits.map((hit) => ({ ...hit, backend: "lore" }));
 }
@@ -86,6 +93,7 @@ async function searchLabelled(
 async function searchLoreMemories(
   pool: Pool | null,
   body: MemorySearchBody,
+  readable: string[] | null,
 ): Promise<object[]> {
   return isMemoryDbAvailable()
     ? searchMemories(pool!, body.query, {
@@ -95,6 +103,7 @@ async function searchLoreMemories(
         limit: body.limit || 10,
         includeInvalidated: body.include_invalidated,
         graphAugment: body.graph_augment,
+        ...(readable ? { readableRepos: readable } : {}),
       })
     : searchMemoryFile(body.query, body.agent_id, body.limit || 10);
 }

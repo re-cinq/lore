@@ -360,8 +360,8 @@ export async function validateClientToken(
 ): Promise<boolean> {
   const principal = await resolvePrincipal(pool, bearerToken);
 
-  // The stations token reaches only the routes of its list, and no probe is on it.
-  if (!principal || principal.stations) {
+  // The stations token reaches only the routes of its list, and a visit's gateway token only the context routes of its run: no probe is on either (FR-161).
+  if (!principal || principal.stations || principal.gateway) {
     return false;
   }
 

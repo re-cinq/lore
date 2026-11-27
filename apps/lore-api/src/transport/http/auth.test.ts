@@ -21,6 +21,16 @@ vi.mock("@re-cinq/lore-shared/lib/secret-equals.js", async (importOriginal) => {
   return { secretEquals: vi.fn(actual.secretEquals) };
 });
 
+vi.mock("./gateway-principal.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("./gateway-principal.js")>();
+
+  return {
+    ...actual,
+    gatewayPrincipal: vi.fn(actual.gatewayPrincipal),
+  };
+});
+
 const originalEnv = { ...process.env };
 const ALL_SCOPES = ["read", "write", "task", "webhook", "admin"];
 const sha256 = (token: string) =>
@@ -189,5 +199,17 @@ describe("validateClientToken", () => {
     expect(await validateClientToken(pool as never, "unknown", "read")).toBe(
       false,
     );
+  });
+
+  it("denies a visit's gateway token, so healthz withholds organisation health", async () => {
+    const visitToken = `${Buffer.from('{"alg":"EdDSA"}').toString("base64url")}.b.c`;
+    const gateway = await import("./gateway-principal.js");
+
+    vi.mocked(gateway.gatewayPrincipal).mockResolvedValue({
+      ok: true,
+      scopes: ["read", "write"],
+      gateway: { run: "r1", repo: "o/n" },
+    } as never);
+    expect(await validateClientToken(null, visitToken, "read")).toBe(false);
   });
 });

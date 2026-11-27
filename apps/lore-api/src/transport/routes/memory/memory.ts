@@ -22,6 +22,7 @@ import {
   deleteMemoryFile,
   listMemoriesFile,
 } from "@re-cinq/lore-server-core/features/memory/memory-file.js";
+import { readableLower } from "./readable-lower.js";
 import { searchAction } from "./memory-search-action.js";
 import {
   utopiaReadsFrom,
@@ -200,7 +201,7 @@ function memoryRouteOptions() {
   );
 }
 
-/** The memory verbs behind one POST: read, write, delete and list share a route because the MCP adapter proxies them as one action field. */
+/** The memory verbs behind one POST: read, write, search, delete and list share a route because the MCP adapter proxies them as one action field. */
 async function serveMemoryAction(
   getPool: () => Pool | null,
   utopiaReads: UtopiaReads | null,
@@ -211,7 +212,12 @@ async function serveMemoryAction(
   const body = redactedBody(request.payload as MemoryBody);
 
   try {
-    return h.response(await memoryActionResult(pool, body, utopiaReads));
+    const result =
+      body.action === "search"
+        ? await searchAction(pool, body, utopiaReads, readableLower(request))
+        : await memoryActionResult(pool, body);
+
+    return h.response(result);
   } catch (err) {
     return h.response({ error: errorMessage(err) }).code(500);
   }
@@ -223,25 +229,17 @@ function redactedBody(body: MemoryBody): MemoryBody {
     : body;
 }
 
-/** Dispatches the body's `action` to the verb that answers it. */
+/** Dispatches a stored-memory `action` verb to its handler. */
 async function memoryActionResult(
   pool: Pool | null,
-  body: MemoryBody,
-  utopiaReads: UtopiaReads | null,
+  body: Exclude<MemoryBody, { action: "search" }>,
 ): Promise<object> {
-  // A write embeds its value; a search embeds its query once its backend is known.
-  const embedding = await embeddingFor(body);
-
   if (body.action === "write") {
-    return writeAction(pool, body, embedding);
+    return writeAction(pool, body);
   }
 
   if (body.action === "read") {
     return readAction(body);
-  }
-
-  if (body.action === "search") {
-    return searchAction(pool, body, utopiaReads);
   }
 
   if (body.action === "delete") {
@@ -251,18 +249,14 @@ async function memoryActionResult(
   return listAction(body);
 }
 
-/** Only a write needs its value embedded up front; a search embeds its query once its backend is known. */
-async function embeddingFor(body: MemoryBody): Promise<number[] | null> {
-  return body.action === "write" ? getQueryEmbedding(body.value) : null;
-}
-
 type MemoryWriteBody = Extract<MemoryBody, { action: "write" }>;
 
+/** Embeds the value up front; a search embeds its query once its backend is known. */
 async function writeAction(
   pool: Pool | null,
   body: MemoryWriteBody,
-  embedding: number[] | null,
 ): Promise<object> {
+  const embedding = await getQueryEmbedding(body.value);
   const written = isMemoryDbAvailable()
     ? await writeMemory({
         key: body.key,

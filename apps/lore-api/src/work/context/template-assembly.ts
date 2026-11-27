@@ -21,6 +21,8 @@ export interface AssembleOptions {
   crossRepoRequested: boolean;
   backend?: KnowledgeBackend;
   readableRepos?: string[] | null;
+  /** A visit token's call: settings never open it to other repositories. */
+  confined?: boolean;
 }
 
 export interface AssemblyScope {
@@ -62,7 +64,8 @@ async function engineOptions(
     maxTokens: opts.maxTokens,
     repo,
     agentId: opts.agentId,
-    crossRepo: opts.crossRepoRequested || opts.settings.crossRepo,
+    crossRepo:
+      !opts.confined && (opts.crossRepoRequested || opts.settings.crossRepo),
     debug: true,
     graph: contextTrace("lore-api", () => pool),
     backend: opts.backend,
