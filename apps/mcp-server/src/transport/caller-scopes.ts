@@ -8,7 +8,7 @@ export function withCallerScopes<T>(scopes: string[], work: () => T): T {
   return callerScopes.run(scopes, work);
 }
 
-const TOOL_SCOPES: Record<string, string> = {
+const TOOL_SCOPES: Partial<Record<string, string>> = {
   lore_search_context: "context:read",
   lore_assemble_context: "context:read",
   lore_query_graph: "context:read",
@@ -20,6 +20,27 @@ const TOOL_SCOPES: Record<string, string> = {
   lore_write_episode: "context:write",
   lore_delete_memory: "context:write",
   lore_ingest_files: "context:write",
+  "lore-query-trace": "context:read",
+  lore_agent_stats: "context:read",
+  lore_explain_code: "context:read",
+  lore_get_analytics: "context:read",
+  lore_get_ci_failures: "context:read",
+  lore_get_ci_job_log: "context:read",
+  lore_get_pr_status: "context:read",
+  lore_get_run_assets: "context:read",
+  lore_get_run_blob: "context:read",
+  lore_get_run_node_logs: "context:read",
+  lore_get_run_transcript: "context:read",
+  lore_list_repos: "context:read",
+  lore_list_runs: "context:read",
+  lore_my_usage: "context:read",
+  lore_next_ready_issue: "context:read",
+  lore_plan_read: "context:read",
+  lore_search_tickets: "context:read",
+  lore_versions: "context:read",
+  lore_plan_edit: "context:write",
+  lore_onboard_repo: "context:write",
+  lore_retry_station: "context:write",
 };
 
 type Handler = (request: unknown, extra: unknown) => Promise<unknown>;
@@ -30,11 +51,38 @@ export function enforceToolScope(server: McpServer): void {
     server.server as unknown as { _requestHandlers: Map<string, Handler> }
   )._requestHandlers;
   const inner = handlers.get("tools/call");
+  const lister = handlers.get("tools/list");
+
+  if (lister) {
+    handlers.set("tools/list", scopedToolList(lister));
+  }
 
   if (!inner) {
     return;
   }
   handlers.set("tools/call", scopedToolCall(inner));
+}
+
+/** Omits from tools/list every tool a scoped gateway token could not call, so a read-only run is offered no write tool (FR-095). */
+function scopedToolList(inner: Handler): Handler {
+  return async (request, extra) => {
+    const result = await inner(request, extra);
+    const granted = callerScopes.getStore();
+
+    if (!granted) {
+      return result;
+    }
+    const { tools } = result as { tools: Array<{ name: string }> };
+
+    return {
+      ...(result as object),
+      tools: tools.filter((tool) => {
+        const required = TOOL_SCOPES[tool.name];
+
+        return required !== undefined && granted.includes(required);
+      }),
+    };
+  };
 }
 
 function scopedToolCall(inner: Handler): Handler {

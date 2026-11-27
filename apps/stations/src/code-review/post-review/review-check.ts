@@ -33,6 +33,8 @@ export interface ReviewCheckInput {
   headSha: string;
   verdict: ReviewVerdict;
   summary: string;
+  /** A below-write run never publishes a passing check (FR-092). */
+  commentOnly?: boolean;
 }
 
 /** The completed `lore/code-review` check: the only place a verdict survives on a PR the review App itself authored. `neutral` is changes requested, which is what `loreReviewVerdict` reads back; `failure` stays the mark of a review that never ran. */
@@ -40,13 +42,14 @@ export function reviewCheck({
   headSha,
   verdict,
   summary,
+  commentOnly,
 }: ReviewCheckInput): CheckRunInput {
   return {
     headSha,
     name: loreCheckName("code-review"),
     title: `Lore ${checkDisplayName("code-review")}`,
     status: "completed",
-    conclusion: verdict === "success" ? "success" : "neutral",
+    conclusion: verdict === "success" && !commentOnly ? "success" : "neutral",
     summary,
   };
 }

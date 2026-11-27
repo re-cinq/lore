@@ -77,6 +77,8 @@ export interface ReviewStartDeps {
   checks: CarryChecks;
   uiUrl?: string;
   loreAppLogin?: string;
+  /** Whether a review may start on this pull request's author (FR-090): absent means every author may. A manual start (`forced`) skips it. */
+  authorMayBeReviewed?(pr: PullRef): Promise<boolean>;
 }
 
 /** `started_by` value of the event that asked: `event:<sender's GitHub id>`, or `event:` when none is known. */
@@ -116,6 +118,10 @@ export async function startReview(
   if (!pr || !reviewGateOpen(pr, gate)) {
     return null;
   }
+
+  if (!input.forced && !(await authorAllowed(deps, pr))) {
+    return null;
+  }
   await retireRechecks(deps.floor, input);
   const started = await startReviewLine(deps, input, pr);
 
@@ -124,6 +130,13 @@ export async function startReview(
   }
 
   return started.run.id;
+}
+
+async function authorAllowed(
+  deps: ReviewStartDeps,
+  pr: PullRef,
+): Promise<boolean> {
+  return deps.authorMayBeReviewed ? deps.authorMayBeReviewed(pr) : true;
 }
 
 /** A person asking for a review by hand supersedes the fast pass a push started: left open it would post a second, shallower verdict on the same sha. A re-check of a newer sha supersedes the open one the same way (`supersedeAndRecheck`). */
@@ -162,6 +175,10 @@ export async function startRecheck(
     !decideReviewOnOpen({ ...target, pr, loreAppLogin: deps.loreAppLogin })
       .start
   ) {
+    return null;
+  }
+
+  if (!(await authorAllowed(deps, pr!))) {
     return null;
   }
   const runs = await reviewRunsForPr(deps.floor, target);
@@ -204,8 +221,13 @@ async function supersedeAndRecheck(
   range: RecheckRange,
 ): Promise<string> {
   await cancelOlderRecheckRuns(deps.floor, target, pr.headSha ?? "");
+  const startItems = await recheckStartItems(deps, target, pr, range);
+  const started = await startLine(deps.floor.lines, RECHECK_LINE, {
+    repo: floorRepoOf(target.repo),
+    startItems,
+  });
 
-  return startRecheckLine(deps, target, pr, range);
+  return started.run.id;
 }
 
 /** A submitted request-changes review starts a reply; the line's own `read-review` station gathers what the review said, and the agent decides per comment whether it asks for a change or an answer. */
@@ -237,21 +259,6 @@ export function closeReviewsForPr(
   target: Pick<PullRequestTarget, "repo" | "prNumber">,
 ): Promise<string[]> {
   return cancelOpenReviewRuns(floor, target, FLOOR_REVIEW_LINES, "pr_closed");
-}
-
-async function startRecheckLine(
-  deps: ReviewStartDeps,
-  target: PullRequestTarget,
-  pr: PullRef,
-  range: RecheckRange,
-): Promise<string> {
-  const startItems = await recheckStartItems(deps, target, pr, range);
-  const started = await startLine(deps.floor.lines, RECHECK_LINE, {
-    repo: floorRepoOf(target.repo),
-    startItems,
-  });
-
-  return started.run.id;
 }
 
 async function recheckStartItems(
@@ -323,22 +330,18 @@ export function issueMarkdown(issue: IssueRef): string {
 }
 
 async function announceReview(
-  deps: ReviewStartDeps,
+  { pulls, uiUrl }: ReviewStartDeps,
   prNumber: number,
   runId: string,
 ): Promise<void> {
-  const { pulls, uiUrl } = deps;
+  const link = uiUrl
+    ? `[${runId}](${uiUrl.replace(/\/+$/, "")}/assembly-runs/${runId})`
+    : runId;
 
   await pulls.comment(
     prNumber,
-    `Lore is reviewing this PR — ${runLink(runId, uiUrl)}.\n\n${REVIEW_HELP}`,
+    `Lore is reviewing this PR — ${link}.\n\n${REVIEW_HELP}`,
   );
-}
-
-function runLink(runId: string, uiUrl?: string): string {
-  return uiUrl
-    ? `[${runId}](${uiUrl.replace(/\/+$/, "")}/assembly-runs/${runId})`
-    : runId;
 }
 
 /** Says why this push gets no pass of its own, where a silent null would read as a dropped event. */

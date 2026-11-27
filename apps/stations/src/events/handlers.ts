@@ -1,11 +1,9 @@
 // One handler per subscribed event name, resolved the same way the Floor's registry does, so both drainers agree on retry, dead-lettering, and the visibility budget.
 
 import type { EventHandler } from "@re-cinq/lore-shared/project/events/drain-loop.js";
-import { reviewStartDeps } from "@re-cinq/lore-shared/review/review-start-deps.js";
 import { STATIONS } from "../work/registry.js";
 import { eventTriggerNames } from "../work/lib/station.js";
 import { runSweepFor } from "./runner/run-sweep-for.js";
-import { autoReviewEnabled } from "@re-cinq/lore-shared/loops/auto-review-enabled.js";
 import {
   floorClient,
   floorConfigured,
@@ -14,7 +12,7 @@ import { projectFor } from "../outbound/project-boot.js";
 import { settings, pipeline, taskStore } from "../outbound/queues.js";
 import {
   floorReviewHandlers,
-  type FloorReviewDeps,
+  floorReviewProductionDeps,
 } from "./floor-review-handlers.js";
 import {
   floorPlanHandlers,
@@ -86,12 +84,6 @@ import { openPrOnBranch } from "@re-cinq/lore-shared/backlog/ticket-holder.js";
 import { chunkSchemaOrOrgShared } from "@re-cinq/lore-shared/project/chunks/chunk-schema.js";
 import { PgChunks } from "@re-cinq/lore-shared/project/chunks/chunks-pg.js";
 import { getPool } from "@re-cinq/lore-shared/db/pg-pool.js";
-
-const floorReviewDeps: FloorReviewDeps = {
-  autoReview: async (repo) =>
-    autoReviewEnabled(await settings().rawSettings(repo)),
-  review: async (repo) => reviewStartDeps(await projectFor(repo)),
-};
 
 const floorPlanDeps: FloorPlanDeps = { floor: floorClient };
 
@@ -315,7 +307,7 @@ export function buildStationHandlers(
 }
 
 function addFloorHandlers(handlers: Map<string, EventHandler>): void {
-  addHandlers(handlers, floorReviewHandlers(floorReviewDeps));
+  addHandlers(handlers, floorReviewHandlers(floorReviewProductionDeps));
   addHandlers(handlers, floorPlanHandlers(floorPlanDeps));
   addHandlers(handlers, loopMergeHandlers(loopMergeDeps));
   addHandlers(handlers, loopUpkeepHandlers(loopUpkeepDeps));

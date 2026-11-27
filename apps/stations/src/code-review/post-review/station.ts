@@ -15,6 +15,8 @@ import type {
 } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { commentablePositions } from "@re-cinq/lore-shared/review/diff-hunks.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
+import { authorHasWrite } from "@re-cinq/lore-shared/review/author-has-write.js";
+import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
 import { projectFor } from "../../outbound/project-boot.js";
 import { maybePostReview, type ReviewPoster } from "./post-review.js";
 import { reviewModelOf } from "./review-model.js";
@@ -52,6 +54,8 @@ export interface PostReviewDeps {
     repo: string,
     author: string | undefined,
   ): Promise<ReviewPoster["createReview"] | undefined>;
+  /** Whether the pull request's author lacks `write` on the repository, so the run is comment-only (FR-092). */
+  authorBelowWrite?(repo: string, author: string | undefined): Promise<boolean>;
 }
 
 const productionDeps: PostReviewDeps = {
@@ -64,6 +68,16 @@ const productionDeps: PostReviewDeps = {
     };
   },
   reviewModel: reviewModelOf,
+  authorBelowWrite: async (repo, author) =>
+    !(await authorHasWrite(
+      {
+        appLogin: loreAppLogin,
+        permissionOf: (name, login) =>
+          new PlatformGitHub(process.env).permissionOfLogin(name, login),
+      },
+      repo,
+      author,
+    )),
   reviewerFor: async (repo, author) => {
     const reviewer = loreReviewerGitHub();
 
@@ -111,7 +125,12 @@ async function settleReview(
   const summary = verdictSummary(verdict, findingCountOf(agentOutput));
 
   await visit.project.upsertCheckRun(
-    reviewCheck({ headSha: visit.target.headSha, verdict, summary }),
+    reviewCheck({
+      headSha: visit.target.headSha,
+      verdict,
+      summary,
+      commentOnly: visit.belowWrite,
+    }),
   );
 
   return reported(summary, brief.needs.pr_url);
@@ -123,6 +142,8 @@ interface ReviewVisitState {
   poster: ReviewPoster;
   /** The base branch's rule requires an approval: there the review does not approve, since the auto-merge loop gives the approval that counts (specs/protected-branch-merge). */
   approvalCounts: boolean;
+  /** The pull request's author lacks `write`: the review is comment-only. */
+  belowWrite: boolean;
   target: ReviewTarget;
 }
 
@@ -145,8 +166,17 @@ async function openVisit(
     project,
     poster: posterFor(project.pulls, await deps.reviewerFor(repo, pull.author)),
     approvalCounts: await approvalCountsOn(project, pull),
+    belowWrite: await belowWriteOn(deps, repo, pull.author),
     target: { prNumber, headSha },
   };
+}
+
+async function belowWriteOn(
+  deps: PostReviewDeps,
+  repo: string,
+  author: string | undefined,
+): Promise<boolean> {
+  return deps.authorBelowWrite ? deps.authorBelowWrite(repo, author) : false;
 }
 
 async function deliverReview(
@@ -159,6 +189,7 @@ async function deliverReview(
     agentOutput,
     model: await deps.reviewModel(brief.visitId),
     allowApprove: !visit.approvalCounts,
+    commentOnly: visit.belowWrite,
     commitId: visit.target.headSha,
   });
 }
@@ -221,6 +252,7 @@ interface PostOptions {
   agentOutput: string;
   model?: string;
   allowApprove: boolean;
+  commentOnly: boolean;
   commitId: string;
 }
 

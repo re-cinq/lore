@@ -104,6 +104,8 @@ export interface ReviewDelivery {
   visit: ReviewVisit;
   model?: string;
   allowApprove?: boolean;
+  /** A run for an author without write: its findings post as a COMMENT, never an approval or a blocking verdict (FR-092). */
+  commentOnly?: boolean;
 }
 
 /** Posts the review, giving up as little as GitHub forces at each step. Two different refusals used to land in the same place: ONE finding on a line outside the diff 422d the atomic post and downgraded the whole verdict to a comment, and a PR the review App itself authored is refused outright, which is every implementation-loop PR. So the ladder drops the inline comments first and the formal verdict only last. */
@@ -160,16 +162,13 @@ async function postSummaryReview(
   pulls: ReviewPoster,
   prNumber: number,
   output: ReviewOutput,
-  { visit, model, allowApprove, commitId }: ReviewDelivery,
+  delivery: ReviewDelivery,
 ): Promise<void> {
-  const event =
-    allowApprove === false
-      ? reviewEventWithoutApproval(output)
-      : reviewEvent(output);
+  const { visit, model, commitId } = delivery;
 
   await pulls.createReview(prNumber, {
     ...(commitId ? { commitId } : {}),
-    event,
+    event: reviewEventFor(output, delivery),
     body: signed(
       composeBody(output, output.findings, model, STEPPED_DOWN_HEADING),
       visit,
@@ -204,30 +203,36 @@ async function postInlineReview(
   pulls: ReviewPoster,
   prNumber: number,
   output: ReviewOutput,
-  { positions, visit, model, allowApprove, commitId }: ReviewDelivery,
+  delivery: ReviewDelivery,
 ): Promise<void> {
+  const { positions, visit, model, commitId } = delivery;
   const { inline, overflow } = partitionByHunks(output.findings, positions);
-  const event =
-    allowApprove === false
-      ? reviewEventWithoutApproval(output)
-      : reviewEvent(output);
 
   await pulls.createReview(prNumber, {
     ...(commitId ? { commitId } : {}),
-    event,
+    event: reviewEventFor(output, delivery),
     body: signed(composeBody(output, overflow, model), visit),
     comments: inline.map(toReviewComment),
   });
 }
 
-/** Always APPROVE or REQUEST_CHANGES (never suggestion-only COMMENT) — the signal auto-merge's bot-approval gate reads. */
-function reviewEvent(output: ReviewOutput): PRReviewEvent {
-  return output.verdict === "approved" ? "APPROVE" : "REQUEST_CHANGES";
-}
+/** Selects the GitHub review event: comment-only for below-write authors, otherwise APPROVE/COMMENT on approval and REQUEST_CHANGES on findings. */
+function reviewEventFor(
+  output: ReviewOutput,
+  {
+    allowApprove,
+    commentOnly,
+  }: Pick<ReviewDelivery, "allowApprove" | "commentOnly">,
+): PRReviewEvent {
+  if (commentOnly) {
+    return "COMMENT";
+  }
 
-/** Uses COMMENT for an approved review when approval is not allowed. */
-function reviewEventWithoutApproval(output: ReviewOutput): PRReviewEvent {
-  return output.verdict === "approved" ? "COMMENT" : "REQUEST_CHANGES";
+  if (output.verdict !== "approved") {
+    return "REQUEST_CHANGES";
+  }
+
+  return allowApprove === false ? "COMMENT" : "APPROVE";
 }
 
 function toReviewComment(finding: ReviewFinding) {

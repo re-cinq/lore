@@ -1,5 +1,8 @@
 // A pull request's lifecycle, as the bus delivers it, turned into starts and cancels on the external floor. The retry and dead-lettering are the bus's, so a floor out of reach costs a delayed review and not a lost one.
 import type { EventHandler } from "@re-cinq/lore-shared/project/events/drain-loop.js";
+import { autoReviewEnabled } from "@re-cinq/lore-shared/loops/auto-review-enabled.js";
+import { reviewBelowWriteOn } from "@re-cinq/lore-shared/loops/review-below-write.js";
+import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
 import {
   isBotActor,
   isChangesRequestedReview,
@@ -15,10 +18,44 @@ import {
   type ReviewStartDeps,
 } from "@re-cinq/lore-shared/review/floor-review-start.js";
 import { hasReviewedPr } from "@re-cinq/lore-shared/review/floor-review-runs.js";
+import { authorHasWrite } from "@re-cinq/lore-shared/review/author-has-write.js";
+import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
+import { reviewStartDeps } from "@re-cinq/lore-shared/review/review-start-deps.js";
+import { projectFor } from "../outbound/project-boot.js";
+import { settings } from "../outbound/queues.js";
 
 export interface FloorReviewDeps {
   autoReview(repo: string): Promise<boolean>;
   review(repo: string): Promise<ReviewStartDeps>;
+}
+
+export const floorReviewProductionDeps: FloorReviewDeps = {
+  autoReview: async (repo) =>
+    autoReviewEnabled(await settings().rawSettings(repo)),
+  review: async (repo) => ({
+    ...(await reviewStartDeps(await projectFor(repo))),
+    authorMayBeReviewed: (pr) => authorMayBeReviewed(repo, pr.author),
+  }),
+};
+
+/** FR-090: an author without `write` is reviewed only when the repository's `review_below_write` is true. */
+async function authorMayBeReviewed(
+  repo: string,
+  author: string | undefined,
+): Promise<boolean> {
+  if (reviewBelowWriteOn(await settings().rawSettings(repo))) {
+    return true;
+  }
+
+  return authorHasWrite(
+    {
+      appLogin: loreAppLogin,
+      permissionOf: (name, login) =>
+        new PlatformGitHub(process.env).permissionOfLogin(name, login),
+    },
+    repo,
+    author,
+  );
 }
 
 const PUSHED_OR_OPENED = [

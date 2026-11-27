@@ -377,16 +377,16 @@ describe("MCP gateway per-tool scope enforcement (FR-194)", () => {
         "context:read context:write",
       );
       const sessionId = await openSession(gatewayBaseUrl, token);
-      const planEdit = await invokeTool({
+      const unscoped = await invokeTool({
         gatewayBaseUrl,
         sessionId,
         token,
         loreApi,
-        name: "lore_plan_edit",
-        args: { plan_id: "plan-1", op: { type: "append-block", text: "x" } },
+        name: "lore_tool_with_no_scope",
+        args: {},
       });
 
-      expect(summarizeOutcome(planEdit)).toEqual({
+      expect(summarizeOutcome(unscoped)).toEqual({
         refused: true,
         reachedLoreApi: false,
       });
