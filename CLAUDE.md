@@ -477,9 +477,8 @@ only names its agents (`libs/assembly-lines/src/floor-pipelines/`); each agent's
 
 **Live agent MCP access**: this is the only context path now; agent *pods* get a
 **live, scoped** Lore MCP for the whole run via the shared `lore-mcp` HTTP
-gateway. An agent recipe
-carries `resources.mcp_servers: [{ name: lore, transport: http, headers_secret:
-lore-mcp-auth }]` and drops `lore_create_pipeline_task`; the ai-agent-subsystem
+gateway. Each shipped agent definition that reaches Lore
+carries `config.mcp_servers: [{ name: lore, transport: http, url: ${LORE_MCP_URL}, visit_token: { audience: lore, scopes: [context:read, context:write] } }]` with no `headers_secret` or `disallowed_tools`, while the gateway (`LORE_MCP_SERVER_MODE=agent`) omits `lore_create_pipeline_task` and the laptop-only tools; the ai-agent-subsystem
 controller renders it into `claude --mcp-config`; for a Gemini run the init merges
 them into gemini-cli's user settings (`/agent/.gemini/settings.json`, subsystem v0.11.3:
 the system-scope file v0.11.2 used is refused for a uid-1000 directory, so every Gemini

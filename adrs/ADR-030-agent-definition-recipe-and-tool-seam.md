@@ -1,7 +1,7 @@
 ---
 adr_number: 30
 title: "AgentDefinition as a declarative recipe; the AgentTool seam; image/compute belong to the Station"
-status: draft
+status: in progress
 date: 2026-06-18
 domains: [agent, pipeline, security, web-ui, governance]
 ---
@@ -157,14 +157,18 @@ it lands inside Decision 4's security model:
   over MCP-over-HTTP behind a public `:443` host with bearer auth. Because the entry is reached over an
   egress-host-checked `http` URL (Decision 4, "Egress hosts"), the stdio `mcp_servers[].command`
   two-key gate (Decision 4, "Command execution") does not apply — nothing executes in the pod.
-- **The rendered recipe carries it.** The catalog sync's `agentDefToCrds` emits `resources.mcp_servers: [{ name: lore,
-  transport: http, url: <gateway>, headers_secret: lore-mcp-auth }]` and lists
-  `lore_create_pipeline_task` in `disallowed_tools` (closing the task-recursion vector), mirroring the
-  already-shipped `output.sinks[].http` + `headers_secret` precedent proven to reach a public endpoint
-  under the agent-pod NetworkPolicy.
+- **The agent definition carries it.** *(Retired 2026-10-31: the in-repo Floor's `agentDefToCrds`
+  catalog sync used to render this onto the recipe CR alongside `disallowed_tools`; see the
+  2026-10-31 updates below.)* Each shipped agent definition that reaches Lore
+  (`libs/shared/src/agent-defaults/*.md`, loaded into floor pipelines by `withAgentDefinitions`)
+  carries `config.mcp_servers: [{ name: lore, transport: http, url: ${LORE_MCP_URL}, visit_token: {
+  audience: lore, scopes: [context:read, context:write] } }]` with no `headers_secret`
+  ([specs/visit-gateway-token](../specs/visit-gateway-token/spec.md) FR-045) and no
+  `disallowed_tools`, while the `lore-mcp` gateway in `agent` mode omits `lore_create_pipeline_task`
+  and the laptop-only tools ([validated by asks for a lore gateway token and omits headers_secret on every shipped agent definition that configures the lore MCP server @87eff486](../libs/shared/src/outbound/project/agents/agent-defaults-visit-token.acceptance.test.ts#L34), [validated by declares no disallowed_tools on shipped lore agents, leaving tool scoping to the gateway and visit_token scopes @407d15fd](../libs/shared/src/outbound/project/agents/agent-defaults-visit-token.acceptance.test.ts#L54), [validated by omits laptop-only pipeline tools and lore_create_pipeline_task in agent mode @ab3e9662](../apps/mcp-server/src/transport/build-mcp-server.test.ts#L59)).
 
 The rest of the seam (`output` fan-out, the `AgentTool` port for codex/cursor, the `StationDefinition`
-record) stays designed-but-unrealized, so this ADR remains **draft**.
+record) stays designed-but-unrealized, so this ADR remains **in progress**.
 
 ## Update (2026-08): the `resources.skills` seam (registry-fetch)
 

@@ -232,13 +232,15 @@ system is performing.
 
 - Task submission returns immediately with a tracking ID.
 - Agent nodes also get a **live, scoped** Lore MCP for the run's duration:
-  the rendered agent recipe carries a `resources.mcp_servers` entry
-  (`name: lore`, `transport: http`, `headers_secret: lore-mcp-auth`) and drops
-  `lore_create_pipeline_task`, so the pod can search memory/context and record
-  targeted memory throughout the run — the only context path, since nothing is
-  fetched before the pod starts. A shared `lore-mcp`
-  gateway serves those tools over MCP-over-HTTP at a public `:443` host (the
-  agent-pod NetworkPolicy allows only public `:443` egress).
+  every shipped agent definition that reaches Lore carries a `config.mcp_servers`
+  entry (`name: lore`, `transport: http`, `url: ${LORE_MCP_URL}`,
+  `visit_token: { audience: lore, scopes: [context:read, context:write] }`)
+  with no `headers_secret` and no `disallowed_tools`, and a shared `lore-mcp`
+  gateway (`LORE_MCP_SERVER_MODE=agent`) serves those tools over MCP-over-HTTP
+  at a public `:443` host (the agent-pod NetworkPolicy allows only public `:443`
+  egress) while omitting `lore_create_pipeline_task` and the laptop-only tools,
+  so the pod can search memory/context and record targeted memory throughout the
+  run — the only context path, since nothing is fetched before the pod starts ([validated by asks for a lore gateway token and omits headers_secret on every shipped agent definition that configures the lore MCP server @87eff486](libs/shared/src/outbound/project/agents/agent-defaults-visit-token.acceptance.test.ts#L34), [validated by declares no disallowed_tools on shipped lore agents, leaving tool scoping to the gateway and visit_token scopes @407d15fd](libs/shared/src/outbound/project/agents/agent-defaults-visit-token.acceptance.test.ts#L54), [validated by omits laptop-only pipeline tools and lore_create_pipeline_task in agent mode @ab3e9662](apps/mcp-server/src/transport/build-mcp-server.test.ts#L59)).
 - The gateway reads each request body defensively: it JSON-parses the body
   (an empty body carries no payload), caps it at 1 MB (`413` over the cap) so an
   authenticated-but-rogue pod cannot exhaust gateway memory, and returns `400`

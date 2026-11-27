@@ -55,4 +55,28 @@ describe("buildMcpServer", () => {
 
     expect(tools.map((tool) => tool.name)).toContain("lore_search_tickets");
   });
+
+  it("omits laptop-only pipeline tools and lore_create_pipeline_task in agent mode", async () => {
+    const [agentClient, fullClient] = await Promise.all([
+      connected("agent"),
+      connected("full"),
+    ]);
+    const agentNames = (await agentClient.listTools()).tools.map(
+      (tool) => tool.name,
+    );
+    const fullNames = (await fullClient.listTools()).tools.map(
+      (tool) => tool.name,
+    );
+
+    expect(fullNames).toContain("lore_get_pipeline_status");
+    expect(
+      agentNames.filter((name) =>
+        [
+          "lore_create_pipeline_task",
+          "lore_get_pipeline_status",
+          "lore_update",
+        ].includes(name),
+      ),
+    ).toEqual([]);
+  });
 });

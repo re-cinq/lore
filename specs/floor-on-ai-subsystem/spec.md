@@ -234,26 +234,20 @@ http sink ─► Floor /api/agent-events ─► pipeline.llm_calls + OTEL + agen
     gap-fill runs on the Floor AssemblyLine and runbook as a single Agent CR, both via
     `handleClaudeCodeTask` with no Floor-side clone or App token.
 
-20. Each cluster-agent's catalog sync renders every `lore.agent_definitions` row into an
-    AgentDefinition/Station pair (`agentDefToCrds`, specs/catalog-db-sync FR5); no chart seeds
-    any. An agent row becomes an AgentDefinition (a `{prompt}` + `{context}` template — the recipe
-    body is rendered by the Floor into the `prompt` parameter, #2051 — `permission_mode`,
-    `max_turns`, the cluster's LLM secret, the `lore` http `mcp_servers` entry —
-    `headers_secret: lore-mcp-auth` — with `lore_create_pipeline_task` in `disallowed_tools` so the
-    live run gets scoped Lore tools without a task-recursion vector, agent-events http sink) and a
-    Station (agentDefRef, the row's timeout as deadline, agent container). A station-mode row
-    (`def-<type>`, `execution_mode: 'station'`, first seeded by migration 0027) becomes an exec pair
-    (`model: exec`, `{station_input}` prompt, `tool_config.command`, the cluster's lore-station
-    image, no LLM secret unless `needs_model` — station recipes instead carry the `LORE_API_URL`
-    env + `LORE_INGEST_TOKEN` secret every lore-station pod needs for its HTTP reads/writes). The
-    per-cluster values (URLs, image, credential key) come from the cluster-agent's own env, and an
-    agent recipe declares exactly ONE LLM credential per model family — the controller renders
-    each declared secret as a non-optional `secretKeyRef`, so a second, absent key would fail
-    every run pod at container creation rather than acting as a fallback. GKE supplies
-    `ANTHROPIC_API_KEY`, a laptop minikube supplies `CLAUDE_CODE_OAUTH_TOKEN`, and the `claude`
-    CLI accepts either from its environment. *(Amended 2026-09-21: this used to be a Helm
-    pre-upgrade hook applying a catalog generated from `scripts/task-types.yaml`; it re-seeded
-    on every deploy and reverted `/agents` edits, #2010.)*
+20. *(Retired 2026-10-31 with `apps/floor` and `lore.agent_definitions`, ADR-049 — replaced on the
+    external floor by the shipped agent files and gateway tool scope at the end of this item.)* Under
+    the retired in-repo Floor, each cluster-agent's catalog sync rendered every
+    `lore.agent_definitions` row into an AgentDefinition/Station pair (`agentDefToCrds`,
+    specs/catalog-db-sync FR5) and no chart seeded any: an agent row became an AgentDefinition and a
+    Station, a station-mode row (`def-<type>`, `execution_mode: 'station'`, migration 0027) became an
+    exec pair, and the cluster-agent supplied one LLM credential per model family (`ANTHROPIC_API_KEY`
+    on GKE, `CLAUDE_CODE_OAUTH_TOKEN` on minikube; amended 2026-09-21 from the earlier Helm
+    pre-upgrade hook, #2010). On the external floor today, each shipped agent definition that reaches
+    Lore (`libs/shared/src/agent-defaults/*.md`, loaded into floor pipelines by
+    `withAgentDefinitions`) carries `config.mcp_servers: [{ name: lore, transport: http, url:
+    ${LORE_MCP_URL}, visit_token: { audience: lore, scopes: [context:read, context:write] } }]` with
+    no `headers_secret` and no `disallowed_tools`, while the `lore-mcp` gateway in `agent` mode omits
+    `lore_create_pipeline_task` and the laptop-only tools ([validated by asks for a lore gateway token and omits headers_secret on every shipped agent definition that configures the lore MCP server @87eff486](libs/shared/src/outbound/project/agents/agent-defaults-visit-token.acceptance.test.ts#L34), [validated by declares no disallowed_tools on shipped lore agents, leaving tool scoping to the gateway and visit_token scopes @407d15fd](libs/shared/src/outbound/project/agents/agent-defaults-visit-token.acceptance.test.ts#L54), [validated by omits laptop-only pipeline tools and lore_create_pipeline_task in agent mode @ab3e9662](apps/mcp-server/src/transport/build-mcp-server.test.ts#L59)).
 
 21. Custom station images honor [station-contract.md](../6-dark-factory/contracts/station-contract.md).
 
