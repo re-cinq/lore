@@ -98,7 +98,7 @@ async function startedRunRepo(
 ): Promise<string | null> {
   const { rows } = await pool.query(
     `SELECT r.full_name FROM lore.run_starts s
-       JOIN lore.repos r ON r.github_id = s.github_repo_id
+       JOIN lore.repos r ON r.github_id = s.github_repo_id::text
       WHERE s.run_id = $1`,
     [runId],
   );

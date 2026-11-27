@@ -16,4 +16,25 @@ describe("runRepoOf", () => {
 
     expect(await runRepoOf(pool as never, "run-start-only")).toBe("acme/app");
   });
+
+  it("joins lore.repos on the run start's repository id cast to text, because the two columns differ in type", async () => {
+    const seen: string[] = [];
+    const pool = {
+      query: async (sql: string) => {
+        seen.push(sql);
+
+        return {
+          rows: sql.includes("lore.run_starts")
+            ? [{ full_name: "acme/app" }]
+            : [],
+        };
+      },
+    };
+
+    await runRepoOf(pool as never, "run-cast-check");
+
+    expect(
+      seen.some((sql) => sql.includes("r.github_id = s.github_repo_id::text")),
+    ).toBe(true);
+  });
 });
