@@ -255,11 +255,36 @@ rendered_lacks "$internal" "no policy names an ingress controller namespace the 
 	'.kind == "NetworkPolicy" and ([.spec.ingress[]?.from[]?.namespaceSelector.matchLabels["kubernetes.io/metadata.name"]] | index("traefik") != null)'
 
 echo "gateway token"
-rendered_has "$neutral" "by default the gateway's inbound bearer is the ingest token (our cluster's behaviour)" \
-	'.kind == "Deployment" and .metadata.name == "lore-mcp-gateway" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_MCP_AUTH_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-ingest-token"])'
-split="$(render --set lore-mcp-gateway.mcpAuthTokenSecret.name=lore-mcp-auth-token)"
-rendered_has "$split" "mcpAuthTokenSecret moves only the inbound bearer to its own Secret" \
+rendered_has "$neutral" "by default the gateway's inbound bearer is its own Secret, not the shared admin token" \
+	'.kind == "Deployment" and .metadata.name == "lore-mcp-gateway" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_MCP_AUTH_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-mcp-auth-token"])'
+unnamed_error="$(render --set lore-mcp-gateway.mcpAuthTokenSecret.name= 2>&1 >/dev/null || true)"
+grep -q 'name mcpAuthTokenSecret' <<<"$unnamed_error" && render_ok "a gateway with no inbound bearer Secret named is refused" || render_fail "a gateway with no inbound bearer Secret rendered"
+split="$(render --set lore-mcp-gateway.ingestTokenSecret.name=lore-ingest-token)"
+rendered_has "$split" "ingestTokenSecret adds only the bearer the gateway proxies with; the inbound bearer stays its own Secret" \
 	'.kind == "Deployment" and .metadata.name == "lore-mcp-gateway" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_MCP_AUTH_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-mcp-auth-token"]) and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_INGEST_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-ingest-token"])'
+
+echo "shared admin token: withdrawn by the values, kept where the values name it (FR-121, FR-122)"
+# stations' LORE_INGEST_TOKEN is the Floor<->stations token (lore-agent-internal-token), which lore-api rejects: the shared admin token is the Secret lore-ingest-token.
+reads_shared_token='([.. | objects | select(.secretKeyRef?.name == "lore-ingest-token")] | length) > 0'
+is_workload='(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "CronJob" or .kind == "Job")'
+for rendered_name in neutral installed; do
+	rendered_lacks "${!rendered_name}" "no workload of the ${rendered_name} render reads the lore-ingest-token Secret" "$is_workload and $reads_shared_token"
+	rendered_lacks "${!rendered_name}" "no workload of the ${rendered_name} render but lore-stations has an env named LORE_INGEST_TOKEN" \
+		"$is_workload"' and .metadata.name != "lore-stations" and ([.. | objects | select(.name? == "LORE_INGEST_TOKEN")] | length) > 0'
+	rendered_has "${!rendered_name}" "the stations of the ${rendered_name} render read the Floor's token under that name, not the shared one" \
+		'.kind == "Deployment" and .metadata.name == "lore-stations" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_INGEST_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-agent-internal-token"])'
+done
+for holder in lore-api lore-mcp-gateway; do
+	rendered_has "$internal" "the internal cluster's ${holder} still holds LORE_INGEST_TOKEN from lore-ingest-token" \
+		'.kind == "Deployment" and .metadata.name == "'"$holder"'" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_INGEST_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-ingest-token"])'
+done
+rendered_has "$internal" "the internal cluster's gateway still asks agent pods for the shared token" \
+	'.kind == "Deployment" and .metadata.name == "lore-mcp-gateway" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_MCP_AUTH_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-ingest-token"])'
+rendered_has "$internal" "the internal cluster's stations still present the shared token to lore-api" \
+	'.kind == "Deployment" and .metadata.name == "lore-stations" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-ingest-token"])'
+rendered_has "$internal" "the internal cluster renders courier CronJobs" '.kind == "CronJob" and (.metadata.name | test("^lore-stations-courier-"))'
+rendered_lacks "$internal" "every courier CronJob of the internal cluster still presents the shared token" \
+	'.kind == "CronJob" and (.metadata.name | test("^lore-stations-courier-")) and ([.spec.jobTemplate.spec.template.spec.containers[0].env[]? | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name] != ["lore-ingest-token"])'
 rendered_has "$installed" "the install gives the gateway its own inbound token" \
 	'.kind == "Deployment" and .metadata.name == "lore-mcp-gateway" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_MCP_AUTH_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-mcp-auth-token"])'
 rendered_has "$installed" "the install gives the gateway FLOOR_API_URL and no gateway signing key on the gateway or lore-api" \

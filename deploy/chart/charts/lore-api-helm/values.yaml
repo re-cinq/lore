@@ -101,15 +101,22 @@ dbPasswordSecret:
   name: lore-api-db-password
   key: password
 
+# The shared admin token (LORE_INGEST_TOKEN), which lore-api accepts from its
+# environment while it is set. Empty name: the variable is not rendered and
+# lore-api accepts no token from its environment
+# (specs/machine-callers-own-credentials FR-121, FR-122). An install whose
+# callers still present the shared token names its Secret here; removing the
+# name again is the withdrawal.
 ingestTokenSecret:
-  name: lore-ingest-token
+  name: ""
   key: token
 
 # lore-api's own copy of the stations token (LORE_STATION_TOKEN), by which it
 # recognises the stations service on the routes of its list (FR-100, FR-344).
 # A Secret of lore-api's namespace holding the value the stations present
 # (stations-helm stationTokenSecret). Empty name: no stations token is
-# configured, and stations that present the ingest token are served as before.
+# configured, and stations that present the ingest token are served only while
+# ingestTokenSecret above names it.
 stationTokenSecret:
   name: ""
   key: token

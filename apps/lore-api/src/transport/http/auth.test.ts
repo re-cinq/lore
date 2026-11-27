@@ -162,6 +162,38 @@ describe("resolveTokenScopes", () => {
   });
 });
 
+describe("resolveTokenScopes with no shared admin token in the environment", () => {
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    vi.clearAllMocks();
+  });
+
+  it("resolves no bearer as the shared admin token when LORE_INGEST_TOKEN is unset or empty, the former token and the empty bearer included", async () => {
+    const pool = makePool();
+
+    pool.query.mockResolvedValue({ rows: [] });
+    delete process.env.LORE_INGEST_TOKEN;
+    const unset = await resolveTokenScopes(pool as never, "legacy-full-access");
+
+    process.env.LORE_INGEST_TOKEN = "";
+    const empty = await resolveTokenScopes(pool as never, "legacy-full-access");
+    const emptyBearer = await resolveTokenScopes(pool as never, "");
+    const statements = pool.query.mock.calls.map(([sql]) => String(sql));
+
+    expect({
+      unset,
+      empty,
+      emptyBearer,
+      useRecorded: statements.some((sql) => /shared_token_uses/.test(sql)),
+    }).toEqual({
+      unset: null,
+      empty: null,
+      emptyBearer: null,
+      useRecorded: false,
+    });
+  });
+});
+
 describe("validateClientToken", () => {
   beforeEach(() => {
     delete process.env.LORE_INGEST_TOKEN;

@@ -47,12 +47,14 @@ spec:
             - name: {{ $key }}
               value: {{ $val | quote }}
             {{- end }}
+            {{- if .Values.ingestTokenSecret.name }}
             # Bearer the gateway proxies to lore-api with.
             - name: LORE_INGEST_TOKEN
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.ingestTokenSecret.name }}
                   key: {{ .Values.ingestTokenSecret.key }}
+            {{- end }}
             # Required Bearer on incoming MCP requests: what agent pods send. With
             # mcpAuthTokenSecret unset it is the ingest token above, which hands
             # every agent pod the admin token.
@@ -63,7 +65,7 @@ spec:
                   name: {{ .Values.mcpAuthTokenSecret.name }}
                   key: {{ .Values.mcpAuthTokenSecret.key }}
                   {{- else }}
-                  name: {{ .Values.ingestTokenSecret.name }}
+                  name: {{ required "lore-mcp-gateway: name mcpAuthTokenSecret (the gateway's own inbound token) or ingestTokenSecret (the shared admin token)" .Values.ingestTokenSecret.name }}
                   key: {{ .Values.ingestTokenSecret.key }}
                   {{- end }}
           livenessProbe:

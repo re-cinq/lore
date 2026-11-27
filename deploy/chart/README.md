@@ -47,9 +47,18 @@ here, and the ExternalSecrets and CNPG cluster when asked for.
 Settings that default to today's behaviour so an existing cluster renders the
 same, and are switched on by `deploy/install/values.yaml`: `hardened` on each
 app subchart (non-root user, read-only root, dropped capabilities, seccomp),
-`platform.networkPolicies.enabled`, `platform.podSecurity`, and
-`lore-mcp-gateway.mcpAuthTokenSecret`. `global.nodeSelector` and
-`global.tolerations` place every workload; each subchart's own values win.
+`platform.networkPolicies.enabled` and `platform.podSecurity`.
+`global.nodeSelector` and `global.tolerations` place every workload; each
+subchart's own values win.
+
+The shared admin token is the exception: no subchart names its Secret by
+default. `lore-api.ingestTokenSecret.name` and
+`lore-mcp-gateway.ingestTokenSecret.name` are empty, the gateway's inbound
+bearer is its own Secret (`lore-mcp-gateway.mcpAuthTokenSecret`), and the
+stations present their own token (`lore-stations.stationTokenSecret`). A cluster
+whose callers still present the shared token names `lore-ingest-token` in its
+values, as `deploy/clusters/internal-cluster.values.yaml` does; removing those
+names is the withdrawal (`docs/install/README.md`).
 
 ## Hook ordering
 

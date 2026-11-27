@@ -70,6 +70,24 @@ kubectl exec -n lore-stations deploy/lore-stations -- node -e \
 
 **Before you withdraw the shared token, check where each repository stands.** Withdraw `LORE_INGEST_TOKEN` only when `GET /api/shared-token/readiness` reports `ready: true`, and read `GET /api/admin/repository-moves` first (an admin token is required). It lists every onboarded repository by its GitHub numeric id with its current name, whether its webhook, workflows and CI token have moved (`webhook_moved`, `workflow_moved`, `token_moved`), the time of its last request made with the shared token (`last_shared_token_use_at`), and the error of the last step that failed for it (`last_error`). A repository with `false` flags, a recent use or an error has not finished moving.
 
+**Withdrawing the shared token is a change to your values, and this release does not make it for you on a cluster that still names the token.** The charts no longer name the shared token's Secret by default: `lore-api` and the MCP gateway get `LORE_INGEST_TOKEN` only when `lore-platform.lore-api.ingestTokenSecret.name` and `lore-platform.lore-mcp-gateway.ingestTokenSecret.name` name it, and the `lore-install` chart writes the `lore-ingest-token` Secret only when `secrets.ingestToken` is set. An install made by an earlier release relied on those defaults, so before you upgrade it, while any caller still presents the shared token, add both names to your values with the value `lore-ingest-token`. The Secret an earlier release generated stays in the cluster through the upgrade. Without the two names the upgrade is the withdrawal: repositories whose CI still holds the shared token, and agent pods that present the gateway's static `lore-mcp-auth` bearer, are refused from then on.
+
+To withdraw the token:
+
+1. Ask `GET /api/shared-token/readiness` with an admin token and go on only when it reports `ready: true`.
+2. Mint yourself a token that is stored in the database, or check that you hold one, because the shared token is about to stop working for you too.
+3. Remove every name of the Secret `lore-ingest-token` from your values (`lore-platform.lore-api.ingestTokenSecret.name`, `lore-platform.lore-mcp-gateway.ingestTokenSecret.name`, and `stationTokenSecret` or `mcpAuthTokenSecret` where either names it), leave `secrets.ingestToken` empty, and upgrade.
+
+After the upgrade no workload holds the shared token, and `lore-api` accepts no token from its environment but the stations token. The Secret itself is left in the cluster; delete it once you are sure.
+
+**To get back in when no admin token is left, mint an emergency token from inside the cluster:**
+
+```bash
+kubectl exec -n lore-api deploy/lore-api -- node dist/work/tokens/mint-emergency-token.js --operator <your name> --hours 2
+```
+
+It prints an admin token that names you as its maker. Without `--hours` it expires four hours after minting, and the command mints none without an expiry.
+
 ## Roll back from the GitHub-decides-access release
 
 The rollback step is a command of the release you upgraded to, so run it before you install the older release. It scales the `lore-api` Deployment to zero and waits until no `lore-api` pod is running. Only then does it end every session, revoke every token minted since the upgrade, and delete every stored GitHub token. If a pod is still running when the wait ends, it fails and changes nothing.

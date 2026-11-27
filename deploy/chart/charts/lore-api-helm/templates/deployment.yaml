@@ -101,11 +101,13 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.dbPasswordSecret.name }}
                   key: {{ .Values.dbPasswordSecret.key }}
+            {{- if .Values.ingestTokenSecret.name }}
             - name: LORE_INGEST_TOKEN
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.ingestTokenSecret.name }}
                   key: {{ .Values.ingestTokenSecret.key }}
+            {{- end }}
             {{- if .Values.stationTokenSecret.name }}
             - name: LORE_STATION_TOKEN
               valueFrom:

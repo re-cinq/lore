@@ -278,6 +278,7 @@ lore-api:
     # Moves each onboarded repository onto its own webhook secret and CI credential (specs/machine-callers-own-credentials FR-241 onward).
     LORE_REPOSITORY_MOVES: "true"
   dbPasswordSecret: {name: lore-api-db-password, key: password}
+  # The shared admin token: every repository's CI and the MCP gateway still present it here. The chart names no Secret for it by default; withdrawing it is removing the three ingestTokenSecret / stationTokenSecret / mcpAuthTokenSecret entries of this file that name lore-ingest-token, once GET /api/shared-token/readiness reports ready (specs/machine-callers-own-credentials FR-121, FR-122).
   ingestTokenSecret: {name: lore-ingest-token, key: token}
   githubAppSecret:
     name: github-app-credentials
@@ -301,6 +302,9 @@ lore-api:
     workspaceId: 01a1229e-f998-7f62-a694-8f3ea4f4dd25
 # ---- MCP gateway (lore-api namespace)
 lore-mcp-gateway:
+  # The gateway proxies to lore-api with the shared admin token, and with no Secret of its own for the inbound bearer it asks agent pods for the same token (the lore-mcp-auth key of floor-agent-secrets-lore-mcp above). Both were the chart's defaults until the chart stopped naming the shared token.
+  ingestTokenSecret: {name: lore-ingest-token, key: token}
+  mcpAuthTokenSecret: {name: "", key: token}
   image:
     repository: ghcr.io/re-cinq/lore-security-mcp
     tag: "b167b0d"
@@ -368,4 +372,6 @@ lore-stations:
     LORE_FACT_MODEL: gemini-4-hydrogen
     LORE_GCP_BILLING_DATASET: billing_export
   anthropicAdminKeySecret: {name: lore-stations-anthropic-key, key: anthropic-admin-key}
+  # The stations and their courier CronJobs present the shared admin token to lore-api as LORE_STATION_TOKEN: this cluster has no stations token of its own yet. It was the chart's default until the chart stopped naming the shared token.
+  stationTokenSecret: {name: lore-ingest-token, key: token}
   floor: {enabled: true}

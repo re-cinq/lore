@@ -123,7 +123,7 @@ rendered_lacks "$rendered" "no Lore workload asks for a pull secret" \
   '.kind == "Deployment" and (.metadata.namespace // "" | test("^lore-(api|ui|stations)$")) and (.spec.template.spec | has("imagePullSecrets"))'
 rendered_count "$(render --set secrets.ghcr.username=user --set secrets.ghcr.token=token)" "secrets.ghcr renders the pull secret in each namespace that pulls" \
   '.kind == "Secret" and .metadata.name == "ghcr-pull-secret"' 4
-for generated in lore-ingest-token lore-agent-internal-token lore-mcp-auth-token floor-service-token floor-git-credential-token; do
+for generated in lore-agent-internal-token lore-mcp-auth-token floor-service-token floor-git-credential-token; do
   rendered_has "$rendered" "${generated} is generated when no value is set" \
     '.kind == "Secret" and .metadata.name == "'"$generated"'" and (.stringData.token | length) == 48'
 done
@@ -215,7 +215,26 @@ partial_error="$(render_minimal --set-string secrets.githubApp.appId= 2>&1 >/dev
 grep -q 'secrets.githubApp is set only in part' <<<"$partial_error" && render_ok "a GitHub App set only in part is refused" || render_fail "a partial GitHub App was accepted"
 rendered_has "$minimal" "set values write the GitHub Secret, labelled as this chart's" \
   '.kind == "Secret" and .metadata.name == "github-app-credentials" and .metadata.namespace == "lore-api" and .metadata.labels["lore-install.re-cinq.com/managed"] == "true"'
-rendered_has "$minimal" "set values write the tokens too" '.kind == "Secret" and .metadata.name == "lore-ingest-token" and .metadata.namespace == "lore-stations"'
+rendered_has "$minimal" "set values write the tokens too" '.kind == "Secret" and .metadata.name == "lore-agent-internal-token" and .metadata.namespace == "lore-stations"'
+
+echo "[lore] the shared admin token is an operator's values change (FR-121, FR-122)"
+shared_token_workloads='(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "CronJob" or .kind == "Job") and ([.. | objects | select(.secretKeyRef?.name == "lore-ingest-token")] | length) > 0'
+for default_render in rendered minimal; do
+  rendered_lacks "${!default_render}" "the ${default_render} install writes no lore-ingest-token Secret" '.kind == "Secret" and .metadata.name == "lore-ingest-token"'
+  rendered_lacks "${!default_render}" "no workload of the ${default_render} install reads the lore-ingest-token Secret" "$shared_token_workloads"
+  rendered_lacks "${!default_render}" "lore-api and the gateway of the ${default_render} install have no LORE_INGEST_TOKEN" \
+    '.kind == "Deployment" and (.metadata.name == "lore-api" or .metadata.name == "lore-mcp-gateway") and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_INGEST_TOKEN")] | length) > 0'
+done
+kept="$(render --set secrets.ingestToken=render-check-value-0123456789abcdef \
+  --set lore-platform.lore-api.ingestTokenSecret.name=lore-ingest-token \
+  --set lore-platform.lore-mcp-gateway.ingestTokenSecret.name=lore-ingest-token)"
+rendered_count "$kept" "secrets.ingestToken writes the Secret in lore-api and lore-stations" '.kind == "Secret" and .metadata.name == "lore-ingest-token"' 2
+for holder in lore-api lore-mcp-gateway; do
+  rendered_has "$kept" "${holder} holds the shared token once the values name its Secret" \
+    '.kind == "Deployment" and .metadata.name == "'"$holder"'" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_INGEST_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-ingest-token"])'
+done
+rendered_has "$kept" "the gateway's inbound bearer stays its own Secret when the shared token is named" \
+  '.kind == "Deployment" and .metadata.name == "lore-mcp-gateway" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_MCP_AUTH_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-mcp-auth-token"])'
 
 echo "[lore] one identity provider block, required only with Utopia"
 rendered_lacks "$rendered" "the example's OIDC client lands in utopia-oauth, from secrets.oidc" \
@@ -280,7 +299,7 @@ raw_error="$(helm template lore "$ARCHIVE" -n lore-floor -f "$REPO/$VALUES_EXAMP
 grep -q 'CHANGE-ME' <<<"$raw_error" && render_ok "an example with CHANGE-ME left in it is refused" || render_fail "the unedited ${VALUES_EXAMPLE} was not refused"
 list_error="$(render --set-string 'lore-platform.platform.ingresses[0].host=CHANGE-ME.example.com' 2>&1 >/dev/null || true)"
 grep -q 'ingresses.0.host still holds the placeholder CHANGE-ME' <<<"$list_error" && render_ok "a placeholder inside a list is refused" || render_fail "a CHANGE-ME ingress host was accepted"
-short_error="$(render --set secrets.ingestToken=short 2>&1 >/dev/null || true)"
-grep -q 'must be at least 32' <<<"$short_error" && render_ok "a token shorter than 32 characters is refused" || render_fail "a 5 character ingest token was accepted"
+short_error="$(render --set secrets.internalToken=short 2>&1 >/dev/null || true)"
+grep -q 'must be at least 32' <<<"$short_error" && render_ok "a token shorter than 32 characters is refused" || render_fail "a 5 character token was accepted"
 finish_assertions "install chart render assertions"
 echo "[lore] ${ARCHIVE} holds the three dependencies and renders with ${VALUES_EXAMPLE}; ${DATABASES_ARCHIVE} is packaged"

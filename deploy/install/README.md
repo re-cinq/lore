@@ -82,7 +82,7 @@ only when that copy is absent.
 | `lore-db-password` | `lore-ui` | `password` | required, made by `lore-databases` |
 | `lore-stations-db-password` | `lore-stations` | `password` | required, made by `lore-databases` |
 | `floor-postgres` | `lore-floor` | `connectionString` | required, made by `lore-databases` |
-| `lore-ingest-token` | `lore-api`, `lore-stations` | `token` | generated |
+| `lore-ingest-token` | `lore-api`, `lore-stations` | `token` | optional: the shared admin token, written only when `secrets.ingestToken` is set, and read by no workload unless the values name it (`lore-platform.lore-api.ingestTokenSecret.name`, `lore-platform.lore-mcp-gateway.ingestTokenSecret.name`) |
 | `lore-station-token` | `lore-stations` | `token` | generated |
 | `lore-api-station-token` | `lore-api` | `token` | generated, must equal `lore-station-token` |
 | `lore-agent-internal-token` | `lore-api`, `lore-stations` | `token` | generated |

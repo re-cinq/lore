@@ -71,15 +71,22 @@ secrets:
   loreDbPassword: ""
   floorDbConnectionString: ""
   # openssl rand -hex 32, each. They only have to be the same everywhere, which
-  # this chart takes care of. ingestToken is the admin token of lore-api.
-  ingestToken: ""
+  # this chart takes care of.
   internalToken: ""
+  # The shared admin token of lore-api. Empty: this chart writes no
+  # lore-ingest-token Secret and no workload holds the token. An install whose
+  # callers still present it sets a value here (or keeps the Secret an earlier
+  # release generated, which an upgrade leaves in the cluster) and names the
+  # Secret under lore-platform below: lore-api.ingestTokenSecret.name and
+  # lore-mcp-gateway.ingestTokenSecret.name. Removing those names again is the
+  # withdrawal (docs/install/README.md).
+  ingestToken: ""
   # The stations token: presented only by lore-stations and its courier
   # CronJobs. lore-api holds a copy in a Secret of its own to recognise it.
   stationToken: ""
   webhookSecret: ""
   # What the MCP gateway requires from agent pods (lore-mcp-auth in agent-secrets
-  # is "Bearer " and this value). Agent pods do not hold the ingest token.
+  # is "Bearer " and this value). Agent pods do not hold the shared admin token.
   mcpAuthToken: ""
   floor:
     serviceToken: ""

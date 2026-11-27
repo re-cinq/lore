@@ -109,8 +109,11 @@ ingestTokenSecret:
 # LORE_INGEST_TOKEN, which here is the Floor<->stations token lore-api rejects).
 # Optional: an unsynced secret leaves the variable unset instead of failing the
 # pod, so this can merge before the terraform that syncs it.
+# The default is the stations' own token. An install whose stations still
+# present the shared admin token names that Secret (lore-ingest-token) here
+# (specs/machine-callers-own-credentials FR-122).
 stationTokenSecret:
-  name: lore-ingest-token
+  name: lore-station-token
   key: token
 
 # GitHub App triple — merge-check merges PRs, comments on issues and reads CI.
