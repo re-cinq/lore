@@ -275,6 +275,8 @@ lore-api:
     LORE_GKE_CPU_HOUR_USD: "0.0489"
     LORE_GKE_MEM_GIB_HOUR_USD: "0.0054"
     GITHUB_ORG: re-cinq
+    # Moves each onboarded repository onto its own webhook secret and CI credential (specs/machine-callers-own-credentials FR-241 onward).
+    LORE_REPOSITORY_MOVES: "true"
   dbPasswordSecret: {name: lore-api-db-password, key: password}
   ingestTokenSecret: {name: lore-ingest-token, key: token}
   githubAppSecret:

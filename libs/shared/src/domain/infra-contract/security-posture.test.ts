@@ -256,6 +256,10 @@ describe("network policies on the internal cluster (deploy/clusters/internal-clu
     });
   });
 
+  it("the internal cluster turns repository moves on with the exact string true", () => {
+    expect(clusterSettings["lore-api"].env.LORE_REPOSITORY_MOVES).toBe("true");
+  });
+
   it("the internal cluster names ai-agents as the agent pods' namespace the MCP gateway admits", () => {
     expect(clusterSettings["lore-mcp-gateway"].agentPods.namespace).toBe(
       "ai-agents",
