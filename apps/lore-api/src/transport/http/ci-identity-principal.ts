@@ -1,6 +1,7 @@
 // Resolves a verified GitHub Actions OIDC identity token to its CI identity and recorded default branch (FR-070, FR-074).
 
 import type { Pool } from "pg";
+import { recordRefusedIdentityToken } from "@re-cinq/lore-shared/otel/metrics.js";
 import type { CiIdentity } from "./auth.js";
 import { verifyIdentityToken } from "./ci-identity-token.js";
 
@@ -12,20 +13,31 @@ export async function resolveCiIdentity(
   if (bearerToken.split(".").length !== 3) {
     return null;
   }
+  const claims = await verifiedClaimsOrRecordRefusal(pool, bearerToken);
+
+  return claims
+    ? {
+        repository: String(claims.repository),
+        ref: String(claims.ref),
+        defaultBranch: await defaultBranchOf(pool, claims),
+      }
+    : null;
+}
+
+async function verifiedClaimsOrRecordRefusal(
+  pool: Pool,
+  bearerToken: string,
+): Promise<Record<string, unknown> | null> {
   const claims = await verifyIdentityToken(pool, bearerToken, {
     githubHost: process.env.GITHUB_HOST,
     audience: process.env.LORE_API_URL,
   });
 
   if (!claims) {
-    return null;
+    recordRefusedIdentityToken();
   }
 
-  return {
-    repository: String(claims.repository),
-    ref: String(claims.ref),
-    defaultBranch: await defaultBranchOf(pool, claims),
-  };
+  return claims;
 }
 
 async function defaultBranchOf(

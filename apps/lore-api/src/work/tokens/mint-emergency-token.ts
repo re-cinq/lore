@@ -10,6 +10,12 @@ import { mintApiToken, type MintedToken } from "./mint-token.js";
 /** The lifetime of an emergency token minted with none named (FR-378). */
 export const DEFAULT_LIFETIME_HOURS = 4;
 
+/** The longest lifetime an emergency token may be given (FR-377). */
+export const MAX_LIFETIME_HOURS = 24;
+
+const AUDIT_INSERT =
+  "INSERT INTO pipeline.audit_log (event_type, repo, actor, payload) VALUES ('emergency_token_mint', NULL, $1, $2)";
+
 const HOUR_MS = 60 * 60 * 1000;
 
 export interface EmergencyTokenInput {
@@ -23,9 +29,34 @@ export async function mintEmergencyToken(
   pool: PgPool,
   input: EmergencyTokenInput,
 ): Promise<MintedToken> {
+  const { operator, lifetimeHours, expiresAt } = validatedMint(input);
+  const minted = await mintApiToken(pool, {
+    name: `emergency-${operator}`,
+    scopes: ["admin"],
+    createdBy: operator,
+    expiresAt,
+  });
+
+  await writeMintAudit(pool, {
+    operator,
+    tokenId: minted.row.id,
+    lifetimeHours,
+    expiresAt,
+  });
+
+  return minted;
+}
+
+interface EmergencyMintAudit {
+  operator: string;
+  tokenId: string;
+  lifetimeHours: number;
+  expiresAt: Date;
+}
+
+function validatedMint(input: EmergencyTokenInput) {
   const operator = input.operator.trim();
   const lifetimeHours = lifetimeOf(input);
-  const now = input.now ?? new Date();
 
   enforceTrue(
     operator !== "",
@@ -33,12 +64,20 @@ export async function mintEmergencyToken(
     "an emergency token must name the operator minting it",
   );
 
-  return mintApiToken(pool, {
-    name: `emergency-${operator}`,
-    scopes: ["admin"],
-    createdBy: operator,
-    expiresAt: new Date(now.getTime() + lifetimeHours * HOUR_MS),
-  });
+  const now = input.now ?? new Date();
+  const expiresAt = new Date(now.getTime() + lifetimeHours * HOUR_MS);
+
+  return { operator, lifetimeHours, expiresAt };
+}
+
+async function writeMintAudit(
+  pool: PgPool,
+  entry: EmergencyMintAudit,
+): Promise<void> {
+  await pool.query(AUDIT_INSERT, [
+    entry.operator,
+    JSON.stringify({ ...entry, expiresAt: entry.expiresAt.toISOString() }),
+  ]);
 }
 
 // The lifetime named, or the default when none is; a lifetime that gives no expiry is refused (FR-195).
@@ -52,6 +91,12 @@ function lifetimeOf(input: EmergencyTokenInput): number {
     hours !== null && Number.isFinite(hours) && hours > 0,
     Error,
     "an emergency token must carry an expiry",
+  );
+
+  enforceTrue(
+    hours <= MAX_LIFETIME_HOURS,
+    Error,
+    `an emergency token lasts at most ${MAX_LIFETIME_HOURS} hours`,
   );
 
   return hours;

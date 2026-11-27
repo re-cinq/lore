@@ -1,3 +1,4 @@
+import { registerRepoMoveGauges } from "../outbound/repo-move-gauges.js";
 import {
   floorClient,
   floorConfigured,
@@ -7,10 +8,7 @@ import { startRevokeRunTokensWorker } from "../work/floor/revoke-run-tokens.js";
 import "@re-cinq/lore-shared/http/hapi-params.js";
 /** Lore-api HTTP server construction (hapi, ADR-033); shared by production and tests via buildServer. */
 
-import {
-  beatSharedTokenWindow,
-  startSharedTokenWindow,
-} from "../transport/http/shared-token-use.js";
+import { registerSharedTokenWindow } from "../transport/http/shared-token-use.js";
 import type { Pool } from "pg";
 import { collabLivenessExtension } from "../work/plans/collab-liveness.js";
 import { routeList } from "../transport/route-list.js";
@@ -88,61 +86,27 @@ export function buildServer(
   registerRunStarts(getPool);
   logRequestErrors(server);
   registerRequestTracing(server, TRACING);
-  registerRateLimit(server);
-  registerBearerScope(server, getPool);
-  registerRepoAlias(server, mirrorOwnerOf);
-  registerRepoGuards(server, getPool);
+  registerRequestGuards(server, getPool, mirrorOwnerOf);
 
   const routes = registerRoutes(server, getPool, planFloor);
 
   registerAppStartupCheck(server);
   registerSharedTokenWindow(server, getPool);
+  registerRepoMoveGauges(getPool);
   reportOpenApiCoverage(routes);
 
   return server;
 }
 
-const HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000;
-
-/** FR-126: before the first request a stale window starts again; while running, the heartbeat is taken every five minutes. */
-function registerSharedTokenWindow(
+function registerRequestGuards(
   server: Hapi.Server,
   getPool: () => Pool | null,
+  mirrorOwnerOf: MirrorOwnerOf,
 ): void {
-  let timer: NodeJS.Timeout | undefined;
-
-  server.ext("onPreStart", async () => {
-    const pool = getPool();
-
-    if (pool && (await sharedTokenWindowStarted(pool))) {
-      timer = heartbeatTimer(pool);
-    }
-  });
-  server.ext("onPreStop", () => clearInterval(timer));
-}
-
-async function sharedTokenWindowStarted(pool: Pool): Promise<boolean> {
-  try {
-    await startSharedTokenWindow(pool, new Date());
-
-    return true;
-  } catch (error) {
-    console.warn("[shared-token] window start failed", error);
-
-    return false;
-  }
-}
-
-function heartbeatTimer(pool: Pool): NodeJS.Timeout {
-  const timer = setInterval(() => {
-    beatSharedTokenWindow(pool, new Date()).catch((error: unknown) =>
-      console.warn("[shared-token] heartbeat failed", error),
-    );
-  }, HEARTBEAT_INTERVAL_MS);
-
-  timer.unref();
-
-  return timer;
+  registerRateLimit(server);
+  registerBearerScope(server, getPool);
+  registerRepoAlias(server, mirrorOwnerOf);
+  registerRepoGuards(server, getPool);
 }
 
 /** Every run this server starts is recorded in the database it serves from (FR-215). */

@@ -331,15 +331,15 @@ The job does not delete a repository's `LORE_INGEST_TOKEN` secret as part of the
 - **FR-128**: An emergency token carries an expiry ([validated by exposes a cluster CLI script in apps/lore-api/package.json and mints an admin token naming the operator that defaults to expiring four hours after minting @178952b2](apps/lore-api/src/app/mint-emergency-token.acceptance.test.ts#L49), [validated by expires a token after the lifetime named, not the default @080db331](apps/lore-api/src/work/tokens/mint-emergency-token.test.ts#L9)).
 - **FR-378**: An emergency token minted with no lifetime named expires four hours after its minting ([validated by exposes a cluster CLI script in apps/lore-api/package.json and mints an admin token naming the operator that defaults to expiring four hours after minting @178952b2](apps/lore-api/src/app/mint-emergency-token.acceptance.test.ts#L49)).
 - **FR-195**: The command that mints an emergency token mints none without an expiry ([validated by refuses to mint an emergency token without an expiry or without an operator and inserts nothing @8966fc4b](apps/lore-api/src/app/mint-emergency-token.acceptance.test.ts#L95), [validated by refuses a negative, non-numeric or infinite lifetime and inserts nothing @6d454ae0](apps/lore-api/src/work/tokens/mint-emergency-token.test.ts#L38)).
-- **FR-377**: The command that mints an emergency token refuses a lifetime longer than 24 hours.
-- **FR-129**: The minting of an emergency token is written to the audit log.
+- **FR-377**: The command that mints an emergency token refuses a lifetime longer than 24 hours ([validated by accepts a 24-hour emergency token lifetime and refuses lifetimes longer than 24 hours without inserting a token or audit row @63c92f99](apps/lore-api/src/work/tokens/emergency-token-limits-audit.acceptance.test.ts#L22)).
+- **FR-129**: The minting of an emergency token is written to the audit log ([validated by records the minting of an emergency token in pipeline.audit_log naming the operator, and records nothing when minting is refused @998f0481](apps/lore-api/src/work/tokens/emergency-token-limits-audit.acceptance.test.ts#L49), [validated by refuses to hand out the emergency token when its audit row cannot be written @5fca2b9d](apps/lore-api/src/work/tokens/emergency-token-limits-audit.acceptance.test.ts#L90)).
 
 ### What operators can see
 
-- **FR-132**: lore-api exports a count of refused identity tokens.
-- **FR-134**: lore-api exports a count of uses of the shared admin token by caller.
-- **FR-135**: lore-api exports the number of repositories still on the shared webhook secret.
-- **FR-256**: lore-api exports the number of repositories whose workflow is not yet moved.
+- **FR-132**: lore-api exports a count of refused identity tokens ([validated by exports a Prometheus counter of refused identity tokens distinct from valid identity tokens and non-JWT bearer refusals @fe994870](apps/lore-api/src/transport/routes/auth/operator-auth-metrics.acceptance.test.ts#L65)).
+- **FR-134**: lore-api exports a count of uses of the shared admin token by caller ([validated by exports a Prometheus counter of shared admin token uses by caller and excludes non-shared bearer tokens @00c556d7](apps/lore-api/src/transport/routes/auth/operator-auth-metrics.acceptance.test.ts#L107)).
+- **FR-135**: lore-api exports the number of repositories still on the shared webhook secret ([validated by exports a Prometheus gauge of the number of repositories still on the shared webhook secret @05d7a6a5](apps/lore-api/src/transport/routes/auth/operator-auth-metrics.acceptance.test.ts#L153), [validated by reports no repository move count, rather than a zero, when the count query fails @9fe43dd7](apps/lore-api/src/transport/routes/auth/operator-auth-metrics.acceptance.test.ts#L231)).
+- **FR-256**: lore-api exports the number of repositories whose workflow is not yet moved ([validated by exports a Prometheus gauge of the number of repositories whose workflow is not yet moved @d8dc133a](apps/lore-api/src/transport/routes/auth/operator-auth-metrics.acceptance.test.ts#L187), [validated by reports no repository move count, rather than a zero, when the count query fails @9fe43dd7](apps/lore-api/src/transport/routes/auth/operator-auth-metrics.acceptance.test.ts#L231)).
 
 ## Success Criteria
 

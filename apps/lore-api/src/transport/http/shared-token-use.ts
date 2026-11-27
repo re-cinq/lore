@@ -1,5 +1,7 @@
+import type Hapi from "@hapi/hapi";
 import type { Pool } from "pg";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
+import { recordSharedTokenUseMetric } from "@re-cinq/lore-shared/otel/metrics.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -82,7 +84,49 @@ export function sharedTokenReadiness({
   return { ready: now.getTime() >= readyAt.getTime(), readyAt };
 }
 
+const HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000;
 const STALE_HEARTBEAT_MS = 15 * 60 * 1000;
+
+/** FR-126: before the first request a stale window starts again; while running, the heartbeat is taken every five minutes. */
+export function registerSharedTokenWindow(
+  server: Hapi.Server,
+  getPool: () => Pool | null,
+): void {
+  let timer: NodeJS.Timeout | undefined;
+
+  server.ext("onPreStart", async () => {
+    const pool = getPool();
+
+    if (pool && (await sharedTokenWindowStarted(pool))) {
+      timer = heartbeatTimer(pool);
+    }
+  });
+  server.ext("onPreStop", () => clearInterval(timer));
+}
+
+async function sharedTokenWindowStarted(pool: Pool): Promise<boolean> {
+  try {
+    await startSharedTokenWindow(pool, new Date());
+
+    return true;
+  } catch (error) {
+    console.warn("[shared-token] window start failed", error);
+
+    return false;
+  }
+}
+
+function heartbeatTimer(pool: Pool): NodeJS.Timeout {
+  const timer = setInterval(() => {
+    beatSharedTokenWindow(pool, new Date()).catch((error: unknown) =>
+      console.warn("[shared-token] heartbeat failed", error),
+    );
+  }, HEARTBEAT_INTERVAL_MS);
+
+  timer.unref();
+
+  return timer;
+}
 
 // FR-126: before the first request, a window whose heartbeat is stale starts again; then the heartbeat is taken.
 export async function startSharedTokenWindow(
@@ -115,6 +159,8 @@ export async function withSharedTokenUseRecorded<
 ): Promise<Configured | null> {
   if (principal && !principal.stations) {
     const sharedTokenUseId = await recordUseOrRefuse(pool, userAgent);
+
+    recordSharedTokenUseMetric(userAgent);
 
     return sharedTokenUseId === null
       ? principal
