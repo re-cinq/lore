@@ -200,7 +200,7 @@ platform:
     # database password from here; its chart only takes existing Secrets.
     - name: floor-api
       namespace: floor
-      keys: {serviceToken: lore-floor-service-token, visitTokenSecret: floor-visit-token-secret, gitCredentialToken: lore-floor-git-credential-token}
+      keys: {serviceToken: lore-floor-service-token, visitTokenSecret: floor-visit-token-secret, gitCredentialToken: lore-floor-git-credential-token, gatewaySigningKey: floor-gateway-signing-key}
     - name: floor-postgres
       namespace: floor
       template:

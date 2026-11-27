@@ -260,6 +260,19 @@ describe("network policies on the internal cluster (deploy/clusters/internal-clu
     expect(clusterSettings["lore-api"].env.LORE_REPOSITORY_MOVES).toBe("true");
   });
 
+  it("the internal cluster gives the floor its gateway signing key from Secret Manager", () => {
+    const secrets = clusterSettings.platform.externalSecrets as {
+      name: string;
+      namespace: string;
+      keys?: Record<string, string>;
+    }[];
+    const floorApi = secrets.find(
+      (secret) => secret.name === "floor-api" && secret.namespace === "floor",
+    );
+
+    expect(floorApi?.keys?.gatewaySigningKey).toBe("floor-gateway-signing-key");
+  });
+
   it("the internal cluster names ai-agents as the agent pods' namespace the MCP gateway admits", () => {
     expect(clusterSettings["lore-mcp-gateway"].agentPods.namespace).toBe(
       "ai-agents",
