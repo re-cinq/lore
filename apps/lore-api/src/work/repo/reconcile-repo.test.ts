@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { reconcileRepo, type ReconcileDeps } from "./reconcile-repo.js";
 
-type Row = { webhook_moved: boolean; ci_auth_mode: string | null };
+type Row = {
+  webhook_moved: boolean;
+  ci_auth_mode: string | null;
+  last_error?: string | null;
+};
 
 function scene(row: Row | null, over: Partial<ReconcileDeps> = {}) {
   const calls: string[] = [];
@@ -106,5 +110,30 @@ describe("reconcileRepo", () => {
 
   it("answers null when the repository has no row", async () => {
     expect(await reconcileRepo(scene(null).deps)).toBeNull();
+  });
+
+  it("keeps a stations workflow or token error on a clean pass, and clears its own", async () => {
+    for (const kept of ["workflow: HttpError: Not Found", "token: boom"]) {
+      const written: (string | null)[] = [];
+      const { deps } = scene(
+        { webhook_moved: true, ci_auth_mode: "identity", last_error: kept },
+        { recordError: async (e) => void written.push(e) },
+      );
+
+      await reconcileRepo(deps);
+      expect(written).toEqual([]);
+    }
+    const written: (string | null)[] = [];
+    const { deps } = scene(
+      {
+        webhook_moved: true,
+        ci_auth_mode: "identity",
+        last_error: "webhook: gone",
+      },
+      { recordError: async (e) => void written.push(e) },
+    );
+
+    await reconcileRepo(deps);
+    expect(written).toEqual([null]);
   });
 });

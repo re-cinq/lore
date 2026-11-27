@@ -50,9 +50,21 @@ async function recordLastError(
 ): Promise<void> {
   const next = errors.length > 0 ? errors.join("; ") : null;
 
+  if (next === null && ownedByStations(recorded)) {
+    return;
+  }
+
   if (next !== recorded) {
     await deps.recordError(next);
   }
+}
+
+/** The workflow and token steps run in the stations sweep, not here, so a clean pass here proves nothing about their errors. */
+function ownedByStations(recorded: string | null): boolean {
+  return (
+    recorded !== null &&
+    (recorded.startsWith("workflow: ") || recorded.startsWith("token: "))
+  );
 }
 
 const WEBHOOK_MOVED: Step<ReconcileAnswer["webhook"]> = {

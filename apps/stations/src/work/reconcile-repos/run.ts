@@ -40,16 +40,58 @@ async function workflowMoved(repo: string): Promise<boolean> {
   );
 
   if (rows[0]?.ci_auth_mode === "token") {
-    await moveTokenOf(repo);
+    return recordingLastError(repo, "token", async () => {
+      await moveTokenOf(repo);
 
-    return true;
+      return true;
+    });
   }
 
   if (rows[0]?.workflow_moved) {
     return true;
   }
 
-  return settleRepoWorkflow(repo);
+  return recordingLastError(repo, "workflow", () => settleRepoWorkflow(repo));
+}
+
+// FR-368: a step records its failure in lore.repos.last_error under its own prefix, and its success clears only an error carrying that prefix, so lore-api's errors and the other step's survive.
+async function recordingLastError(
+  repo: string,
+  step: "workflow" | "token",
+  run: () => Promise<boolean>,
+): Promise<boolean> {
+  let moved: boolean;
+
+  try {
+    moved = await run();
+  } catch (error) {
+    await setStepError(repo, step, error);
+    throw error;
+  }
+  await clearStepError(repo, step);
+
+  return moved;
+}
+
+async function setStepError(
+  repo: string,
+  step: "workflow" | "token",
+  error: unknown,
+): Promise<void> {
+  await getPool().query(
+    "UPDATE lore.repos SET last_error = $2 WHERE full_name = $1",
+    [repo, `${step}: ${String(error)}`],
+  );
+}
+
+async function clearStepError(
+  repo: string,
+  step: "workflow" | "token",
+): Promise<void> {
+  await getPool().query(
+    "UPDATE lore.repos SET last_error = NULL WHERE full_name = $1 AND last_error LIKE $2",
+    [repo, `${step}: %`],
+  );
 }
 
 async function moveTokenOf(repo: string): Promise<void> {
