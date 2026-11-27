@@ -25,6 +25,14 @@
   "contributes": {
     "commands": [
       {
+        "command": "lore.signIn",
+        "title": "Lore: Sign in (pairing)"
+      },
+      {
+        "command": "lore.signOut",
+        "title": "Lore: Sign out"
+      },
+      {
         "command": "lore.refresh",
         "title": "Lore: Refresh spec ↔ code links"
       },

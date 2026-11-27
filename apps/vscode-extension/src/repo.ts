@@ -34,6 +34,18 @@ export function gitConfigGlobal(key: string): string | null {
   return git(["config", "--global", key]);
 }
 
+/** Remove a global git config value; a no-op when it is not set. */
+export function unsetGitConfigGlobal(key: string): void {
+  try {
+    execFileSync("git", ["config", "--global", "--unset-all", key], {
+      encoding: "utf-8",
+      timeout: 5000,
+    });
+  } catch {
+    // git exits non-zero when the key is absent: already cleared.
+  }
+}
+
 /** Repo-relative, forward-slashed path for an absolute file, or null if outside the root. */
 export function toRepoRelative(root: string, fsPath: string): string | null {
   const rel = path.relative(root, fsPath);

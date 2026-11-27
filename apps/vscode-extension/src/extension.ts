@@ -1,3 +1,4 @@
+import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import * as path from "node:path";
 import { readFile } from "node:fs/promises";
 import * as vscode from "vscode";
@@ -13,11 +14,12 @@ import {
 import { specLenses } from "./spec-lenses.js";
 import { renderHoverMarkdown } from "./hover.js";
 import { LoreClient } from "./lore-client.js";
-import { detectRepo, gitConfigGlobal, toRepoRelative } from "./repo.js";
+import { authDepsFor, authSubscriptions } from "./auth-command.js";
+import { resolveCredentials as resolvePairingCredentials } from "./pairing-auth.js";
+import { detectRepo, toRepoRelative } from "./repo.js";
 import type { OpenLocalArgs } from "./command-links.js";
 import { explainSubscriptions } from "./explain-command.js";
 import {
-  resolveCredentialField,
   decorationRange,
   entriesForPath,
   partitionByLayer,
@@ -29,6 +31,7 @@ interface State {
   /** Each opened file's coverage layer, read from lore-api once per file until the next rebuild; null while the read is on its way. */
   coverage: Map<string, SpecCodeIndex | null>;
   show: { implemented: boolean; covered: boolean };
+  secrets?: vscode.SecretStorage;
 }
 
 const state: State = {
@@ -70,11 +73,13 @@ export function deactivate(): void {
 
 /** Everything the extension owns for the window's lifetime. Pushed onto `context.subscriptions` so VS Code disposes them on deactivate — a listener left registered would keep firing against a dead index. */
 function registerSubscriptions(context: vscode.ExtensionContext): void {
+  state.secrets = context.secrets;
   context.subscriptions.push(
     decImplemented,
     decCovered,
     lensesChanged,
     ...commandSubscriptions(),
+    ...authSubscriptions(context.secrets, () => void rebuildIndex()),
     ...editorSubscriptions(),
     ...explainSubscriptions({
       workspaceRoot,
@@ -292,7 +297,7 @@ function coverageOf(root: string, rel: string): SpecCodeIndex {
 
 // Every reason the coverage can be missing (no credentials, no detectable repo, an unreachable API) leaves the local layer standing: what the workspace itself knows is still useful offline, so a failure is logged rather than surfaced.
 async function readCoverage(root: string, rel: string): Promise<void> {
-  const creds = resolveCredentials();
+  const creds = await resolveCredentials();
   const repo = detectRepo(root);
 
   if (!creds || !repo) {
@@ -323,18 +328,13 @@ async function fetchCoverage(
   return buildCoverageIndex(rel, tests);
 }
 
-function resolveCredentials(): { apiUrl: string; token: string } | null {
-  const config = vscode.workspace.getConfiguration("lore");
-  const apiUrl = resolveCredentialField(
-    config.get<string>("apiUrl"),
-    gitConfigGlobal("lore.api-url"),
-  );
-  const token = resolveCredentialField(
-    config.get<string>("token"),
-    gitConfigGlobal("lore.ingest-token"),
-  );
+function resolveCredentials(): Promise<{
+  apiUrl: string;
+  token: string;
+} | null> {
+  enforceTrue(state.secrets, Error, "Lore extension is not activated");
 
-  return apiUrl && token ? { apiUrl, token } : null;
+  return resolvePairingCredentials(authDepsFor(state.secrets));
 }
 
 function workspaceRoot(): string | null {

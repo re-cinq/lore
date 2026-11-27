@@ -6,7 +6,7 @@ import { detectRepo, toRepoRelative } from "./repo.js";
 
 export interface ExplainContext {
   workspaceRoot(): string | null;
-  credentials(): { apiUrl: string; token: string } | null;
+  credentials(): PromiseLike<{ apiUrl: string; token: string } | null>;
   /** Survives a restart, so unchanged code keeps its hint. */
   state: EntryStore;
   extensionUri: vscode.Uri;
@@ -76,7 +76,7 @@ async function explainSelection(
   cache: ExplainCache,
   gutter: ExplainGutter,
 ): Promise<void> {
-  const target = explainTarget(context);
+  const target = await explainTarget(context);
 
   if (!target) {
     void vscode.window.showErrorMessage(
@@ -136,10 +136,12 @@ interface ExplainTarget {
 }
 
 /** Everything the command needs, or null when the window has no editor, checkout or Lore credentials. */
-function explainTarget(context: ExplainContext): ExplainTarget | null {
+async function explainTarget(
+  context: ExplainContext,
+): Promise<ExplainTarget | null> {
   const editor = vscode.window.activeTextEditor;
   const root = context.workspaceRoot();
-  const creds = context.credentials();
+  const creds = await context.credentials();
   const repo = root ? detectRepo(root) : null;
 
   if (!editor || !creds) {
