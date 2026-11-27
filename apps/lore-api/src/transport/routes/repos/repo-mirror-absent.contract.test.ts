@@ -190,7 +190,12 @@ describe.skipIf(!pgReady)("a mirror is absent from API repo readers", () => {
         audit: async () => undefined,
       },
       "floor-token",
-      { repoUrl: `https://github.com/${mirror}`, access: "write" },
+      {
+        repoUrl: `https://github.com/${mirror}`,
+        access: "write",
+        runId: "run-1",
+        visitId: "visit-1",
+      },
     );
 
     expect({ result, minted }).toEqual({
@@ -209,7 +214,12 @@ describe.skipIf(!pgReady)("a mirror is absent from API repo readers", () => {
         audit: async () => undefined,
       },
       "floor-token",
-      { repoUrl: `https://github.com/${mirror}`, access: "write" },
+      {
+        repoUrl: `https://github.com/${mirror}`,
+        access: "write",
+        runId: "run-1",
+        visitId: "visit-1",
+      },
     );
 
     expect(result.code).toBe(200);

@@ -9,6 +9,9 @@ import { buildServer } from "../../../app/build-server.js";
 
 const INSTALLED_AT = new Date("2026-09-10T20:00:00.000Z");
 const FLOOR_TOKEN = "floor-shared-token";
+const FLOOR_URL = "http://floor.test";
+const RUN_ID = "run-1";
+const VISIT_ID = "visit-1";
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const PRIVATE_KEY = privateKey
   .export({ type: "pkcs8", format: "pem" })
@@ -20,6 +23,8 @@ describe("POST /api/floor/git-credential per-owner installation", () => {
 
   beforeEach(() => {
     process.env.FLOOR_GIT_CREDENTIAL_TOKEN = FLOOR_TOKEN;
+    process.env.FLOOR_API_URL = FLOOR_URL;
+    process.env.FLOOR_SERVICE_TOKEN = "floor-service-token";
     process.env.GITHUB_APP_ID = "12345";
     process.env.GITHUB_APP_PRIVATE_KEY = PRIVATE_KEY;
     process.env.GITHUB_APP_INSTALLATION_ID = "99999999";
@@ -195,7 +200,7 @@ async function requestCredential(
     method: "POST",
     url: "/api/floor/git-credential",
     headers: { authorization: `Bearer ${FLOOR_TOKEN}`, ...extraHeaders },
-    payload: { repoUrl, access: "write" },
+    payload: { repoUrl, access: "write", runId: RUN_ID, visitId: VISIT_ID },
   });
 }
 
@@ -238,6 +243,19 @@ function installationsPool(
         return queryInstallations(installations, sql, params);
       }
 
+      if (sql.includes("lore.run_starts")) {
+        return {
+          rows: [
+            {
+              start_kind: "schedule",
+              actor_github_id: null,
+              github_repo_id: "1",
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+
       if (sql.includes("lore.repos")) {
         return queryRepos(onboardedRepos, params);
       }
@@ -253,7 +271,10 @@ function queryRepos(onboardedRepos: string[], params: unknown[]) {
   const requested = String(params[0] ?? "").toLowerCase();
   const found = onboardedRepos.some((repo) => repo.toLowerCase() === requested);
 
-  return { rows: found ? [{ found: 1 }] : [], rowCount: found ? 1 : 0 };
+  return {
+    rows: found ? [{ found: 1, github_id: null, settings: {} }] : [],
+    rowCount: found ? 1 : 0,
+  };
 }
 
 async function queryInstallations(
@@ -300,7 +321,11 @@ function stubAccessTokenMinting(): string[] {
     "fetch",
     vi.fn(async (input: string | URL | Request) => {
       const url = typeof input === "string" ? input : input.toString();
-      const { pathname } = new URL(url);
+      const { pathname, origin } = new URL(url);
+
+      if (origin === FLOOR_URL) {
+        return floorResponse(pathname);
+      }
       const match = /^\/app\/installations\/(\d+)\/access_tokens$/.exec(
         pathname,
       );
@@ -339,4 +364,54 @@ function mintTokenResponse(installationId: string): Response {
     }),
     { status: 201, headers: { "content-type": "application/json" } },
   );
+}
+
+function floorResponse(pathname: string): Response {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+
+  if (pathname === `/assembly-runs/${RUN_ID}`) {
+    return json({
+      run: {
+        id: RUN_ID,
+        lineId: "code-review",
+        lineHash: "h1",
+        repo: "github.com/acme/app",
+        subjectKey: null,
+        startItems: {},
+        outcome: null,
+        reason: null,
+        createdAt: "2026-11-25T10:00:00.000Z",
+        finishedAt: null,
+      },
+      bag: {},
+    });
+  }
+
+  if (pathname === `/station-runs/${VISIT_ID}`) {
+    return json({
+      id: VISIT_ID,
+      runId: RUN_ID,
+      nodeId: "review",
+      iteration: 1,
+      stationHash: null,
+      agentDefinitionHash: null,
+      brief: { needs: {}, writes: [], prompt: "" },
+      report: null,
+      worker: null,
+      requestedBy: null,
+      branch: null,
+      deadline: null,
+      openedAt: "2026-11-25T10:00:00.000Z",
+      finishedAt: null,
+      resumedFrom: null,
+      agentSettings: null,
+      cost: null,
+    });
+  }
+
+  return json({ title: "Not Found", status: 404 }, 404);
 }

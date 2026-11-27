@@ -122,7 +122,7 @@ Each credential request names its run and visit, so lore-api can apply the rules
 ### What the floor sends with a git credential request
 
 - **FR-047**: The floor's request to its git credential provider carries `runId` and `visitId` beside `repoUrl` and `access`.
-- **FR-048**: `POST /api/floor/git-credential` refuses a request without `runId` or `visitId` with `400`.
+- **FR-048**: `POST /api/floor/git-credential` refuses a request without `runId` or `visitId` with `400` ([validated by refuses POST /api/floor/git-credential with 400 and mints nothing when runId or visitId is omitted or empty, while minting when both are present @b14b8787](apps/lore-api/src/transport/routes/floor/git-credential-required-ids.acceptance.test.ts#L38), [validated by refuses POST /api/floor/git-credential with 400 and mints nothing when runId or visitId is not a string @7b4bb956](apps/lore-api/src/transport/routes/floor/git-credential-required-ids.acceptance.test.ts#L90)).
 - **FR-049**: The first release that reads the two fields accepts a request without them from a floor older than the one that sends them, and records it; the release after refuses it (FR-048).
 - **FR-050**: The floor's request carries `start`, how the run was started as the floor knows it: `schedule` with the schedule's name for a run one of the floor's schedules started, `service` for any other.
 - **FR-051**: lore-api takes a run's starter from its own record of the run it started; it reads `start` only to recognise a run the floor's schedule started, which lore-api has no record of.

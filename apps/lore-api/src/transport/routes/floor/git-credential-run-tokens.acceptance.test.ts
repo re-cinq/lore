@@ -369,13 +369,12 @@ describe("POST /api/floor/git-credential run token scoping, review_below_write, 
     }).toEqual({
       personStatus: 200,
       eventStatus: 200,
-      withoutRunStatus: 200,
+      withoutRunStatus: 400,
       mismatchPersonStatus: 403,
       mismatchPersonBody: { error: "run_repo_mismatch" },
       mismatchScheduleStatus: 403,
       mismatchScheduleBody: { error: "run_repo_mismatch" },
       mintedRepos: [
-        { repository_ids: [2002], hasRepositoriesKey: false },
         { repository_ids: [2002], hasRepositoriesKey: false },
         { repository_ids: [2002], hasRepositoriesKey: false },
       ],
@@ -502,7 +501,7 @@ describe("POST /api/floor/git-credential run token scoping, review_below_write, 
     });
   });
 
-  it("refuses 403 visit_ended without minting or cancelling when the visit is missing, has reported, or belongs to another run, and allows an open visit or omitted visitId", async () => {
+  it("refuses 403 visit_ended without minting or cancelling when the visit is missing, has reported, or belongs to another run, and allows an open visit", async () => {
     const harness = await createHarness({
       runStarts: [
         {
@@ -564,16 +563,6 @@ describe("POST /api/floor/git-credential run token scoping, review_below_write, 
       runId: "run-open-writer",
       visitId: "visit-open",
     });
-    const omittedVisit = await requestCredential(harness.server, {
-      repoUrl: "https://github.com/acme/app",
-      access: "write",
-      runId: "run-open-writer",
-    });
-    const omittedRun = await requestCredential(harness.server, {
-      repoUrl: "https://github.com/acme/app",
-      access: "read",
-      visitId: "visit-reported",
-    });
 
     expect({
       reportedStatus: reported.statusCode,
@@ -583,8 +572,6 @@ describe("POST /api/floor/git-credential run token scoping, review_below_write, 
       otherRunStatus: otherRun.statusCode,
       otherRunBody: otherRun.result,
       openVisitStatus: openVisit.statusCode,
-      omittedVisitStatus: omittedVisit.statusCode,
-      omittedRunStatus: omittedRun.statusCode,
       floorRunReads: harness.floorRunReads,
       floorVisitReads: harness.floorVisitReads,
       permissionChecks: harness.permissionChecks,
@@ -598,11 +585,8 @@ describe("POST /api/floor/git-credential run token scoping, review_below_write, 
       otherRunStatus: 403,
       otherRunBody: { error: "visit_ended" },
       openVisitStatus: 200,
-      omittedVisitStatus: 200,
-      omittedRunStatus: 200,
       floorRunReads: [
         "run-open-reader",
-        "run-open-writer",
         "run-open-writer",
         "run-open-writer",
         "run-open-writer",
@@ -613,8 +597,8 @@ describe("POST /api/floor/git-credential run token scoping, review_below_write, 
         "visit-other-run",
         "visit-open",
       ],
-      permissionChecks: ["acme/app:alice", "acme/app:alice"],
-      mintedRepoIds: [[2002], [2002], [2002]],
+      permissionChecks: ["acme/app:alice"],
+      mintedRepoIds: [[2002]],
       cancelledRuns: [],
     });
   });

@@ -19,7 +19,12 @@ describe("handleFloorGitCredential on a repository whose identity is refused", (
         audit: async () => {},
       },
       TOKEN,
-      { repoUrl: "https://github.com/re-cinq/lore", access: "read" },
+      {
+        repoUrl: "https://github.com/re-cinq/lore",
+        access: "read",
+        runId: "run-1",
+        visitId: "visit-1",
+      },
     );
 
     expect({ result, minted }).toEqual({

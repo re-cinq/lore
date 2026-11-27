@@ -272,7 +272,12 @@ describe("repository identity characterization (current name-based behaviour)", 
         },
       },
       FLOOR_SECRET,
-      { repoUrl: "https://github.com/acme/app", access: "write" },
+      {
+        repoUrl: "https://github.com/acme/app",
+        access: "write",
+        runId: "run-1",
+        visitId: "visit-1",
+      },
     );
 
     expect({ res, minted, audited }).toEqual({

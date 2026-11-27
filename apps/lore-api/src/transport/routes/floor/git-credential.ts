@@ -44,9 +44,9 @@ export {
 const FloorGitCredentialBody = z.object({
   repoUrl: z.string().min(1),
   access: z.enum(["read", "write"]),
-  /** The floor's run and visit asking; an older floor sends neither (`specs/visit-gateway-token` FR-047). */
-  runId: z.string().min(1).optional(),
-  visitId: z.string().min(1).optional(),
+  /** The floor's run and visit asking; a request without either is refused with 400 (`specs/visit-gateway-token` FR-048). */
+  runId: z.string().min(1),
+  visitId: z.string().min(1),
 });
 
 const GitCredentialPair = z.object({
@@ -213,7 +213,7 @@ async function mintTokenForCaller(
   const { handover, mintExpiring } = ctx.deps;
   const repoId = repoIdOf(ctx.record);
 
-  if (!runId || !handover || !mintExpiring) {
+  if (!handover || !mintExpiring) {
     return ctx.deps.mint(ctx.repo, access, repoId);
   }
   const minted = await mintExpiring(ctx.repo, access, repoId);
@@ -230,15 +230,15 @@ interface StarterCheckContext {
   record: RepoRecord | null;
 }
 
-/** Checks a run in order: its start is recorded (FR-219), names this repository (FR-184), is active (FR-188), its visit has not ended (FR-189), then its starter (FR-081, FR-082, FR-210, FR-211, FR-213). Without a runId (an older floor) it lets the request through and logs the repository. */
+/** Checks a run in order: its start is recorded (FR-219), names this repository (FR-184), is active (FR-188), its visit has not ended (FR-189), then its starter (FR-081, FR-082, FR-210, FR-211, FR-213). Without a start reader it lets the request through and logs the repository. */
 async function starterGate(
   ctx: StarterCheckContext,
 ): Promise<FloorGitCredentialResult | { access: Access }> {
   const { runId } = ctx.body;
 
-  if (!runId || !ctx.deps.runStart) {
+  if (!ctx.deps.runStart) {
     console.warn(
-      `[git-credential] no runId sent for ${ctx.repo}; starter unchecked`,
+      `[git-credential] no run start reader for ${ctx.repo}; starter unchecked`,
     );
 
     return { access: ctx.body.access };
@@ -287,10 +287,10 @@ async function isRunActive(
 
 async function isVisitActive(
   deps: FloorGitCredentialDeps,
-  visitId: string | undefined,
+  visitId: string,
   runId: string,
 ): Promise<boolean> {
-  if (!visitId || !deps.visitOpenFor) {
+  if (!deps.visitOpenFor) {
     return true;
   }
 

@@ -448,7 +448,7 @@ function requestFloorCredential(
     method: "POST",
     url: "/api/floor/git-credential",
     headers: { authorization: `Bearer ${FLOOR_SECRET}` },
-    payload: { repoUrl, access: "write" },
+    payload: { repoUrl, access: "write", runId: "run-1", visitId: "visit-1" },
   });
 }
 
@@ -789,6 +789,46 @@ function handleFloorFetch(pathname: string): Response {
     return jsonResponse({ run: { id: "run-1" } }, 201);
   }
 
+  if (pathname === "/assembly-runs/run-1") {
+    return jsonResponse({
+      run: {
+        id: "run-1",
+        lineId: "code-review",
+        lineHash: "h1",
+        repo: "github.com/acme/app",
+        subjectKey: null,
+        startItems: {},
+        outcome: null,
+        reason: null,
+        createdAt: "2026-11-25T10:00:00.000Z",
+        finishedAt: null,
+      },
+      bag: {},
+    });
+  }
+
+  if (pathname === "/station-runs/visit-1") {
+    return jsonResponse({
+      id: "visit-1",
+      runId: "run-1",
+      nodeId: "review",
+      iteration: 1,
+      stationHash: null,
+      agentDefinitionHash: null,
+      brief: { needs: {}, writes: [], prompt: "" },
+      report: null,
+      worker: null,
+      requestedBy: null,
+      branch: null,
+      deadline: null,
+      openedAt: "2026-11-25T10:00:00.000Z",
+      finishedAt: null,
+      resumedFrom: null,
+      agentSettings: null,
+      cost: null,
+    });
+  }
+
   return new Response("not found", { status: 404 });
 }
 
@@ -843,6 +883,19 @@ const SQL_ROUTES: Array<{
 
       return { rows: [] };
     },
+  },
+  {
+    matches: (sql) => sql.includes("lore.run_starts"),
+    run: (state) => ({
+      rows: [
+        {
+          start_kind: "schedule",
+          actor_github_id: null,
+          github_repo_id:
+            state.repos.find((r) => r.github_id)?.github_id ?? "1",
+        },
+      ],
+    }),
   },
   {
     matches: (_sql, trimmed) => trimmed.startsWith("UPDATE lore.repos"),

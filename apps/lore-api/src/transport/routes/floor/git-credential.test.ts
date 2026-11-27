@@ -36,7 +36,7 @@ async function ask(
       },
     },
     bearer,
-    { repoUrl, access },
+    { repoUrl, access, runId: "run-1", visitId: "visit-1" },
   );
 
   return { result, minted, audited };

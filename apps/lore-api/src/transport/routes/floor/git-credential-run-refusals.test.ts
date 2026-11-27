@@ -55,6 +55,7 @@ async function settle(
       repoUrl: REPO_URL,
       access: "write",
       runId: "run-1",
+      visitId: "visit-1",
     });
   } catch {
     return "rejected";
