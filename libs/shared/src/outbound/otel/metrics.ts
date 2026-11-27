@@ -146,6 +146,10 @@ export function recordRefusedRequest(reason: RefusalReason): void {
   instruments().authRefusals.add(1, { reason });
 }
 
+export function recordStaticAuthUseMetric(run: "named" | "none"): void {
+  instruments().mcpStaticAuthUses.add(1, { run });
+}
+
 export function recordTokenRefreshFailure(): void {
   instruments().tokenRefreshFailures.add(1);
 }

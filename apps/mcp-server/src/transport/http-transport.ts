@@ -19,6 +19,7 @@ import {
   type CallerCheckFn,
   type CallerKind,
 } from "./caller-check.js";
+import { recordStaticAuthUse, runNamedBy } from "./static-auth-use.js";
 import { reportGatewayVersion } from "../work/versions/report-gateway-version.js";
 
 export interface HttpGatewayOptions {
@@ -165,21 +166,8 @@ async function routeRequest(
   if (!caller) {
     return;
   }
-  const sessionId = req.headers["mcp-session-id"] as string | undefined;
-  const serve = () => routeMcp(mcp, req, res, sessionId);
-  const bearer = forwardedBearer(caller, req);
 
-  await (bearer ? withCallerBearer(bearer, serve) : serve());
-}
-
-// Only a gateway token verified in this request is lore-api's to judge; a static-token caller is served on the gateway's own credential.
-function forwardedBearer(
-  caller: CallerKind,
-  req: IncomingMessage,
-): string | undefined {
-  return caller === "gateway"
-    ? extractBearer(req.headers.authorization)
-    : undefined;
+  await serveAdmittedCaller(mcp, caller, req, res);
 }
 
 /** Health and skills, both deliberately open: the probe cannot hold a token, and the skills bundle is org conventions rather than secrets. Returns whether the request was answered here. */
@@ -220,6 +208,32 @@ async function admittedCaller(
   }
 
   return check.caller;
+}
+
+async function serveAdmittedCaller(
+  mcp: McpContext,
+  caller: CallerKind,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  if (caller === "static") {
+    recordStaticAuthUse(runNamedBy(req.headers));
+  }
+  const sessionId = req.headers["mcp-session-id"] as string | undefined;
+  const serve = () => routeMcp(mcp, req, res, sessionId);
+  const bearer = forwardedBearer(caller, req);
+
+  await (bearer ? withCallerBearer(bearer, serve) : serve());
+}
+
+// Only a gateway token verified in this request is lore-api's to judge; a static-token caller is served on the gateway's own credential.
+function forwardedBearer(
+  caller: CallerKind,
+  req: IncomingMessage,
+): string | undefined {
+  return caller === "gateway"
+    ? extractBearer(req.headers.authorization)
+    : undefined;
 }
 
 /** POST mints or resumes a session; GET/DELETE require an already-minted one; anything else 405s. */

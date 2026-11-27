@@ -14,5 +14,9 @@ export function authInstruments(meter: Meter) {
     revocationFailures: meter.createCounter("lore.auth.revocation_failures", {
       description: "GitHub App revocation events that failed to be handled",
     }),
+    mcpStaticAuthUses: meter.createCounter("lore.mcp.static_auth_uses", {
+      description:
+        "MCP gateway requests served on the static lore-mcp-auth token, by whether the pod named its run",
+    }),
   };
 }
