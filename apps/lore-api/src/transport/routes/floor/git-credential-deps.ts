@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
 import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
 import { NOT_A_MIRROR_SQL } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
+import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import { floorClientFrom } from "@re-cinq/lore-shared/floor/floor-client.js";
 import type { RunStartRow } from "@re-cinq/lore-shared/floor/run-starts.js";
 import {
@@ -10,6 +11,7 @@ import {
   type HandoverOutcome,
   type MintedInstallationToken,
 } from "../../../outbound/installation-token-store.js";
+import { loreAppUserIdReader } from "./lore-app-user-id.js";
 import { githubNamesAnotherId } from "../../../work/repo/github-repo-identity.js";
 import { repoIdentityRefused } from "../../../work/repo/repo-identity-refused.js";
 
@@ -61,6 +63,8 @@ export interface FloorGitCredentialDeps {
   runStart?: (runId: string) => Promise<RecordedRunStart | null>;
   /** GitHub's permission, as the App, for the user with this numeric id on the repository. */
   permissionOf?: (repo: string, userId: number) => Promise<string>;
+  /** Whether this numeric id is the bot user of Lore's own GitHub App, which counts as write without a collaborator level. */
+  isLoreApp?: (repo: string, userId: number) => Promise<boolean>;
   cancelRun?: (runId: string) => Promise<void>;
   /** The repository's GitHub numeric id and raw settings (FR-184, FR-211). */
   repoRecord?: (repo: string) => Promise<RepoRecord | null>;
@@ -101,8 +105,12 @@ function githubCredentialDeps(github: PlatformGitHub) {
       ),
     permissionOf: (repo: string, userId: number) =>
       github.permissionOfUserId(repo, userId),
+    isLoreApp: async (repo: string, userId: number) =>
+      (await LORE_APP_USER_ID(repo, github)) === userId,
   };
 }
+
+const LORE_APP_USER_ID = loreAppUserIdReader(loreAppLogin);
 
 /** Undefined while no encryption key is configured: a token cannot be stored sealed, so the route hands it over as it did before storage. */
 function poolHandover(pool: Pool): InstallationTokenHandover | undefined {

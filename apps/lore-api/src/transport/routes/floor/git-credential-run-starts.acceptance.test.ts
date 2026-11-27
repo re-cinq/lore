@@ -5,7 +5,13 @@ import {
   makePool,
   useRateLimitSafeClock,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
+import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import { buildServer } from "../../../app/build-server.js";
+
+vi.mock(
+  "@re-cinq/lore-shared/project/github-installations/lore-app-login.js",
+  () => ({ loreAppLogin: vi.fn() }),
+);
 
 const INSTALLED_AT = new Date("2026-11-25T10:00:00.000Z");
 const FLOOR_TOKEN = "floor-shared-token";
@@ -192,6 +198,40 @@ describe("POST /api/floor/git-credential run-start permission gate (FR-081, FR-0
       statusCode: 403,
       mintedPodTokens: [],
       cancelledRuns: ["run-event-no-actor"],
+    });
+  });
+
+  it("mints write for an event run whose actor 9001 is the bot user of Lore's own App, asking GitHub for no collaborator level and cancelling nothing", async () => {
+    vi.mocked(loreAppLogin).mockResolvedValue("lore-agent[bot]");
+    const harness = await createHarness({
+      runStarts: [
+        {
+          runId: "run-own-app",
+          startKind: "event",
+          actorGithubId: "9001",
+          githubRepoId: "2002",
+        },
+      ],
+      usersById: { "9001": "lore-agent[bot]" },
+      permissionsByLogin: {},
+    });
+
+    const response = await requestCredential(
+      harness.server,
+      "run-own-app",
+      "write",
+    );
+
+    expect({
+      statusCode: response.statusCode,
+      permissionChecks: harness.permissionChecks,
+      mintedContents: harness.mintedPodTokens.map((p) => p.contents),
+      cancelledRuns: harness.cancelledRuns,
+    }).toEqual({
+      statusCode: 200,
+      permissionChecks: [],
+      mintedContents: ["write"],
+      cancelledRuns: [],
     });
   });
 
@@ -697,6 +737,7 @@ function handleGithubReads(
 
   return (
     handleUserRead(url, options.usersById) ??
+    handleLoginRead(url, options.usersById) ??
     handlePermissionRead(url, options) ??
     jsonResponse({ message: "Not Found" }, 404)
   );
@@ -715,6 +756,23 @@ function handleUserRead(
 
   return login
     ? jsonResponse({ id: Number(userMatch[1]), login })
+    : jsonResponse({ message: "Not Found" }, 404);
+}
+
+function handleLoginRead(
+  url: URL,
+  usersById: Record<string, string>,
+): Response | null {
+  const loginMatch = /^\/users\/([^/]+)$/.exec(url.pathname);
+
+  if (!loginMatch) {
+    return null;
+  }
+  const login = decodeURIComponent(loginMatch[1]);
+  const id = Object.keys(usersById).find((key) => usersById[key] === login);
+
+  return id
+    ? jsonResponse({ id: Number(id), login })
     : jsonResponse({ message: "Not Found" }, 404);
 }
 

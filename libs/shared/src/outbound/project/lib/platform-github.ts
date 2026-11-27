@@ -723,6 +723,14 @@ export class PlatformGitHub
     }
   }
 
+  /** The GitHub numeric user id behind a login (`<slug>[bot]` for an App's bot user), read with the client of the repository's installation. */
+  async userIdOfLogin(repo: string, login: string): Promise<number> {
+    const ok = await this.octo(repo);
+    const user = await ok.request("GET /users/{username}", { username: login });
+
+    return Number(user.data.id);
+  }
+
   /** The client for the installation of the repo's owner (the env installation when none is recorded or no repo is given), one per installation id. */
   private async octo(
     repo: string | undefined = this.defaultRepo,

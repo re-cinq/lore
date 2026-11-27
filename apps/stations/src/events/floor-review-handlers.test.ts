@@ -93,6 +93,16 @@ function writes(requests: FloorRequest[]): string[] {
     .map((request) => request.path);
 }
 
+function startedBy(requests: FloorRequest[]): unknown[] {
+  return requests
+    .filter((request) => request.path.endsWith("/start"))
+    .map(
+      (request) =>
+        (request.body as { startItems: { started_by?: { ref: unknown } } })
+          .startItems.started_by?.ref,
+    );
+}
+
 describe("floorReviewHandlers", () => {
   it("answers every review event name it asks the bus for", () => {
     const { handlers } = scene();
@@ -263,6 +273,26 @@ describe("floorReviewHandlers on a completed check suite", () => {
     expect(writes(requests)).toEqual([
       "/assembly-lines/code-review-recheck/start",
     ]);
+  });
+
+  it("records the re-check a completed check suite starts as event:4242, the id of the pull request's author, and as event: when the pull request has no author id", async () => {
+    const authored = scene({
+      runs: [FINISHED_REVIEW_RUN],
+      pull: { ...OPEN_PULL, authorId: 4242 },
+    });
+    const unauthored = scene({ runs: [FINISHED_REVIEW_RUN] });
+
+    await authored.deliver("github.check_suite.completed", {
+      pr_numbers: [412],
+    });
+    await unauthored.deliver("github.check_suite.completed", {
+      pr_numbers: [412],
+    });
+
+    expect([
+      startedBy(authored.requests),
+      startedBy(unauthored.requests),
+    ]).toEqual([["event:4242"], ["event:"]]);
   });
 
   it("starts no first review from a check suite on a pull request no review ran on, and nothing when the suite names no pull request or auto_review is off", async () => {

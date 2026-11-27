@@ -113,6 +113,87 @@ describe("handleFloorGitCredential run-start refusals", () => {
   });
 });
 
+const LORE_APP_ID = 9001;
+
+function loreAppHarness(start: RecordedRunStart) {
+  const scene = harness({
+    runStart: async (runId) => {
+      scene.calls.push(`runStart:${runId}`);
+
+      return start;
+    },
+    isLoreApp: async (repo, userId) => {
+      scene.calls.push(`isLoreApp:${repo}:${userId}`);
+
+      return userId === LORE_APP_ID;
+    },
+  });
+
+  return scene;
+}
+
+describe("handleFloorGitCredential for a run Lore's own App started", () => {
+  it("mints the credential and neither asks GitHub for a level nor cancels when the event's actor 9001 is Lore's own App", async () => {
+    const { deps, calls, minted } = loreAppHarness({
+      startKind: "event",
+      actorGithubId: LORE_APP_ID,
+      githubRepoId: 2002,
+    });
+
+    expect({ result: await settle(deps), calls, minted }).toEqual({
+      result: {
+        code: 200,
+        body: { username: "x-access-token", password: "ghs_fresh" },
+      },
+      calls: ["runStart:run-1", "isLoreApp:re-cinq/lore:9001"],
+      minted: ["re-cinq/lore", "audit"],
+    });
+  });
+
+  it("refuses 403 starter_below_write and cancels an event run with no actor without asking whether it is Lore's own App", async () => {
+    const { deps, calls, minted } = loreAppHarness({
+      startKind: "event",
+      actorGithubId: null,
+      githubRepoId: 2002,
+    });
+
+    expect({ result: await settle(deps), calls, minted }).toEqual({
+      result: { code: 403, body: { error: "starter_below_write" } },
+      calls: ["runStart:run-1", "cancel:run-1"],
+      minted: [],
+    });
+  });
+
+  it("refuses 403 starter_below_write and cancels the run of person 7 with read, who is not Lore's own App", async () => {
+    const { deps, calls, minted } = loreAppHarness(READER_RUN);
+
+    expect({ result: await settle(deps), calls, minted }).toEqual({
+      result: { code: 403, body: { error: "starter_below_write" } },
+      calls: [
+        "runStart:run-1",
+        "isLoreApp:re-cinq/lore:7",
+        "permissionOf",
+        "cancel:run-1",
+      ],
+      minted: [],
+    });
+  });
+
+  it("mints nothing and cancels nothing when GitHub errors while asked which user Lore's own App is", async () => {
+    const { deps, calls, minted } = harness({
+      isLoreApp: async () => {
+        throw new Error("GitHub 502");
+      },
+    });
+
+    expect({ result: await settle(deps), calls, minted }).toEqual({
+      result: "rejected",
+      calls: ["runStart:run-1"],
+      minted: [],
+    });
+  });
+});
+
 function recordingFloorDeps(
   calls: string[],
   overrides: Partial<FloorGitCredentialDeps> = {},

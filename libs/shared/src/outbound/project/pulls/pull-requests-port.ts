@@ -51,6 +51,8 @@ export interface PullRef {
   url: string;
   /** PR author login (`<slug>[bot]` for App-authored PRs). Absent on legacy doubles. */
   author?: string;
+  /** The author's GitHub numeric user id: a run started for the pull request by an event that names no person is recorded against it. Absent on legacy doubles. */
+  authorId?: number;
   /** Draft flag — the code-review gate skips drafts. Absent on legacy doubles. */
   draft?: boolean;
   /** Head commit sha — the PR-check publisher attaches the check to it. Absent on legacy doubles. */

@@ -801,6 +801,27 @@ describe("PlatformGitHub paginated reads + helpers", () => {
     });
   });
 
+  it("get exposes the author's numeric id 583231 as authorId, and no authorId for a pull request with no user", async () => {
+    const pull = {
+      number: 7,
+      title: "t",
+      head: { ref: "feat/x", sha: "deadbeef" },
+      state: "open",
+      html_url: "https://gh/pr/7",
+    };
+
+    state.prData = { ...pull, user: { login: "bob", id: 583231 } };
+    const authored = await gh().get("re-cinq/lore", 7);
+
+    state.prData = { ...pull, user: null };
+    const ghost = await gh().get("re-cinq/lore", 7);
+
+    expect([authored?.authorId, ghost && "authorId" in ghost]).toEqual([
+      583231,
+      false,
+    ]);
+  });
+
   it("get exposes node id PR_kw_7 and base branch main", async () => {
     state.prData = {
       number: 7,
@@ -1623,6 +1644,46 @@ describe("PlatformGitHub updateIssueComment", () => {
       comment_id: 42,
       body: "new body",
     });
+  });
+});
+
+describe("PlatformGitHub userIdOfLogin", () => {
+  beforeEach(() => {
+    state.requestCalls = [];
+    state.requestAnswers = {};
+  });
+
+  it("userIdOfLogin asks GitHub for the user behind a bot login and answers its numeric id 9001", async () => {
+    state.requestAnswers = { "GET /users/{username}": { id: 9001 } };
+
+    const id = await new PlatformGitHub({
+      GITHUB_TOKEN: "gh-token",
+    }).userIdOfLogin("re-cinq/lore", "lore-agent[bot]");
+
+    expect({ id, calls: state.requestCalls }).toEqual({
+      id: 9001,
+      calls: [
+        {
+          route: "GET /users/{username}",
+          params: { username: "lore-agent[bot]" },
+        },
+      ],
+    });
+  });
+
+  it("userIdOfLogin throws when GitHub does not answer, so no id is assumed", async () => {
+    state.requestAnswers = {
+      "GET /users/{username}": Object.assign(new Error("boom"), {
+        status: 502,
+      }),
+    };
+
+    await expect(
+      new PlatformGitHub({ GITHUB_TOKEN: "gh-token" }).userIdOfLogin(
+        "re-cinq/lore",
+        "lore-agent[bot]",
+      ),
+    ).rejects.toThrow("boom");
   });
 });
 

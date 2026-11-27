@@ -92,13 +92,17 @@ function onCiFinished(deps: FloorReviewDeps): EventHandler {
   };
 }
 
+/** A check suite names no person, so the re-check it starts is started on behalf of the pull request's author; a pull request with no author leaves the starter unnamed. */
 async function recheckReviewed(
   review: ReviewStartDeps,
   target: { repo: string; prNumber: number; autoReview: boolean },
 ): Promise<void> {
-  if (await hasReviewedPr(review.floor, target)) {
-    await startRecheck(review, target);
+  if (!(await hasReviewedPr(review.floor, target))) {
+    return;
   }
+  const pull = await review.pulls.get(target.prNumber);
+
+  await startRecheck(review, { ...target, senderGithubId: pull?.authorId });
 }
 
 function onPush(deps: FloorReviewDeps): EventHandler {

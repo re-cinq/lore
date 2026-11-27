@@ -325,11 +325,26 @@ async function starterMayWrite(
     return true;
   }
 
-  if (start.actorGithubId === null || !deps.permissionOf) {
+  return start.actorGithubId === null
+    ? false
+    : actorMayWrite(deps, repo, start.actorGithubId);
+}
+
+/** Lore's own App counts as write: GitHub answers `none` when asked for a bot's level as a collaborator. */
+async function actorMayWrite(
+  deps: FloorGitCredentialDeps,
+  repo: string,
+  actorGithubId: number,
+): Promise<boolean> {
+  if (await deps.isLoreApp?.(repo, actorGithubId)) {
+    return true;
+  }
+
+  if (!deps.permissionOf) {
     return false;
   }
 
-  return WRITE_LEVELS.has(await deps.permissionOf(repo, start.actorGithubId));
+  return WRITE_LEVELS.has(await deps.permissionOf(repo, actorGithubId));
 }
 
 function eventAllowsReadBelowWrite(

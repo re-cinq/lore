@@ -20,7 +20,7 @@ interface OctokitPull {
   created_at?: string;
   html_url: string;
   labels?: Array<{ name: string }>;
-  user?: { login?: string } | null;
+  user?: { login?: string; id?: number } | null;
   draft?: boolean;
   mergeable?: boolean | null;
   body?: string | null;
@@ -48,7 +48,7 @@ export function toPullRef(repo: string, pr: OctokitPull): PullRef {
 
 function optionalFieldsOf(
   pr: OctokitPull,
-): Partial<Pick<PullRef, OptionalPullField>> {
+): Partial<Pick<PullRef, OptionalPullField | "authorId">> {
   const headRepo = pr.head.repo;
 
   return {
@@ -58,6 +58,7 @@ function optionalFieldsOf(
     ...whenPresent("createdAt", pr.created_at),
     ...whenPresent("headRepo", headRepo?.full_name),
     ...whenPresent("body", pr.body),
+    ...(pr.user?.id ? { authorId: pr.user.id } : {}),
   };
 }
 
