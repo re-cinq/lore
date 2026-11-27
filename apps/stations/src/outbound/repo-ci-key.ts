@@ -7,11 +7,6 @@ type Env = Record<string, string | undefined>;
 
 const TIMEOUT_MS = 15_000;
 
-const CI_KEY_ANSWER = z.object({
-  token: z.string().min(1),
-  ci_auth: z.enum(["identity", "token"]),
-});
-
 /** A fresh key for the repository; lore-api revokes the repository's earlier ones. Inside stations LORE_INGEST_TOKEN is the Floor's token, so LORE_STATION_TOKEN, lore-api's, goes first. */
 export async function mintRepoCiKey(
   repo: string,
@@ -30,8 +25,24 @@ export async function mintRepoCiKey(
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
 
+  return parseCiKeyAnswer(res);
+}
+
+const CI_KEY_ANSWER = z.object({
+  token: z.string().min(1),
+  ci_auth: z.enum(["identity", "token"]),
+  workflow_moved: z.boolean().optional(),
+});
+
+async function parseCiKeyAnswer(res: Response): Promise<CiKey> {
   enforceTrue(res.ok, Error, `lore-api answered ${res.status}`);
   const body = CI_KEY_ANSWER.parse(await res.json());
 
-  return { token: body.token, ciAuth: body.ci_auth };
+  return {
+    token: body.token,
+    ciAuth: body.ci_auth,
+    ...(body.workflow_moved === undefined
+      ? {}
+      : { workflowMoved: body.workflow_moved }),
+  };
 }

@@ -1,3 +1,4 @@
+import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setPool } from "@re-cinq/lore-server-core/platform/db.js";
 import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
@@ -71,9 +72,22 @@ describe("POST /api/repos/{owner}/{repo}/ci-token refusals write no CI auth mode
       writes: [],
     });
   });
+
+  it("refuses when the repository's workflow_moved cannot be read, minting no key so the repository keeps the one it holds", async () => {
+    const lore = fakeLore({ workflowMovedFails: true });
+    const res = await lore.post(`Bearer ${ADMIN_TOKEN}`);
+
+    expect({
+      refused: res.statusCode >= 400,
+      minted: lore.writes.includes("minted"),
+    }).toEqual({
+      refused: true,
+      minted: false,
+    });
+  });
 });
 
-function fakeLore() {
+function fakeLore({ workflowMovedFails = false } = {}) {
   const writes: string[] = [];
   const handleQuery = (rawSql: string, params: unknown[] = []) => {
     const sql = String(rawSql);
@@ -90,13 +104,13 @@ function fakeLore() {
       return { rows: [{ id: "tok-1" }], rowCount: 1 };
     }
 
-    if (sql.startsWith("SELECT github_id FROM lore.repos")) {
-      return params[0] === "acme/app"
-        ? { rows: [{ github_id: "101" }], rowCount: 1 }
-        : { rows: [], rowCount: 0 };
-    }
+    enforceTrue(
+      !(workflowMovedFails && sql.includes("workflow_moved")),
+      Error,
+      "connection terminated",
+    );
 
-    return { rows: [], rowCount: 0 };
+    return selectRepoRows(sql, params);
   };
   const pool = makePool();
 
@@ -117,4 +131,15 @@ function fakeLore() {
     });
 
   return { post, writes };
+}
+
+function selectRepoRows(sql: string, params: unknown[]) {
+  if (
+    sql.startsWith("SELECT github_id FROM lore.repos") &&
+    params[0] === "acme/app"
+  ) {
+    return { rows: [{ github_id: "101" }], rowCount: 1 };
+  }
+
+  return { rows: [], rowCount: 0 };
 }

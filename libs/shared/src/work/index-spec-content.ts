@@ -120,3 +120,4 @@ export {
 } from "../domain/spec-judge.js";
 
 export { extractAssertions, type LlmJobContext } from "./spec-judge-llm.js";
+export { identityWorkflow } from "./identity-workflow.js";

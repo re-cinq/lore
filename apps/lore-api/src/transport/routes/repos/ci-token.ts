@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { ServerRoute } from "@hapi/hapi";
+import type { Request, ServerRoute } from "@hapi/hapi";
 import { z } from "zod";
 import {
   zodResponse,
@@ -11,6 +11,7 @@ import { withPool } from "../with-pool.js";
 import { githubIdentity } from "../../../work/repo/github-repo-identity.js";
 import { ciAuthMode } from "../../../work/ci-auth-mode.js";
 import {
+  repoWorkflowMoved,
   rotateRepoCiToken,
   type RepoIdentityOf,
 } from "../../../work/tokens/repo-ci-token.js";
@@ -20,6 +21,8 @@ const RepoCiTokenSchema = z.object({
   token: z.string(),
   /** The install's CI auth mode, which onboarding writes into the repository's LORE_CI_AUTH variable (FR-448, FR-484). */
   ci_auth: z.enum(["identity", "token"]),
+  /** Whether the repository's workflows were moved onto identity tokens, so onboarding must keep the moved form (FR-513). */
+  workflow_moved: z.boolean(),
 });
 
 const OPTIONS = { ...bearerScope("admin"), ...repoLevel("admin") };
@@ -41,15 +44,24 @@ export function repoCiTokenRoute(
     method: "POST",
     path: "/api/repos/{owner}/{repo}/ci-token",
     options: zodResponse(OPTIONS, RepoCiTokenSchema, DOC),
-    handler: withPool(getPool, async (pool, request, h) => {
-      const repo = `${request.params.owner}/${request.params.repo}`;
-      const ciAuth = ciAuthMode(process.env);
-      const token = await rotateRepoCiToken(pool, repo, identityOf, {
-        createdBy: principalOf(request).user?.login ?? "lore",
-        ciAuth,
-      });
-
-      return h.response({ token, ci_auth: ciAuth }).code(201);
-    }),
+    handler: withPool(getPool, async (pool, request, h) =>
+      h.response(await mintCiToken(pool, request, identityOf)).code(201),
+    ),
   };
+}
+
+async function mintCiToken(
+  pool: Pool,
+  request: Request,
+  identityOf: RepoIdentityOf,
+) {
+  const repo = `${request.params.owner}/${request.params.repo}`;
+  const ciAuth = ciAuthMode(process.env);
+  const workflowMoved = await repoWorkflowMoved(pool, repo);
+  const token = await rotateRepoCiToken(pool, repo, identityOf, {
+    createdBy: principalOf(request).user?.login ?? "lore",
+    ciAuth,
+  });
+
+  return { token, ci_auth: ciAuth, workflow_moved: workflowMoved };
 }

@@ -5,6 +5,7 @@ import {
   LORE_INGEST_WORKFLOW_PATH,
   LORE_INGEST_WORKFLOW_CONTENT,
 } from "../ingest-workflow.js";
+import { identityWorkflow } from "../identity-workflow.js";
 import {
   ONBOARD_STATIC_FILES,
   type OnboardFileOwner,
@@ -30,10 +31,15 @@ export interface OnboardScaffoldResult {
   failures: StepFailure[];
 }
 
+/** Which workflow form onboarding writes: `moved` once moved, `existing` when the CI key could not report it. */
+export type WorkflowForm = "two-mode" | "moved" | "existing";
+
 interface ScaffoldFile {
   path: string;
   owner: OnboardFileOwner;
   content: string;
+  /** The moved form of a workflow: a repository holding it is already up to date. */
+  moved?: string;
 }
 
 /** Every deterministic file: the two workflows are Lore's, the static templates carry their own owner. */
@@ -42,62 +48,110 @@ const SCAFFOLD_FILES: readonly ScaffoldFile[] = [
     path: LORE_INGEST_WORKFLOW_PATH,
     owner: "lore",
     content: LORE_INGEST_WORKFLOW_CONTENT,
+    moved: identityWorkflow(LORE_INGEST_WORKFLOW_CONTENT),
   },
   {
     path: TRACE_IMPACT_WORKFLOW_PATH,
     owner: "lore",
     content: TRACE_IMPACT_WORKFLOW_CONTENT,
+    moved: identityWorkflow(TRACE_IMPACT_WORKFLOW_CONTENT),
   },
   ...ONBOARD_STATIC_FILES,
 ];
-
-/** Whether a file is committed, given what the branch holds at its path. A Lore-owned file is committed whenever it differs from the canonical content — that IS the update; a repo-owned one only when absent. An identical file is never committed: GitHub's contents API makes a commit even for identical bytes, and an up-to-date repo would get an empty pull request. */
-export function decideScaffoldCommit(
-  file: Pick<ScaffoldFile, "owner" | "content">,
-  current: string | null,
-): boolean {
-  if (file.owner === "lore") {
-    return current !== file.content;
-  }
-
-  return current === null;
-}
 
 /** Brings the branch's deterministic files to today's requirements — the same rule for a first onboarding and a hand-triggered update. A failed file is recorded, never thrown: the agent still owes its half, and the ticket comment reports the gap. */
 export async function commitOnboardScaffold(
   repo: ScaffoldRepo,
   branch: string,
+  workflowForm: WorkflowForm = "two-mode",
 ): Promise<OnboardScaffoldResult> {
   const result: OnboardScaffoldResult = { committed: [], failures: [] };
 
   for (const file of SCAFFOLD_FILES) {
-    try {
-      await commitScaffoldFile(repo, branch, file, result);
-    } catch (err) {
-      console.error(`[onboard] failed ${file.path}: ${errorMessage(err)}`);
-      result.failures.push({ step: file.path, error: errorMessage(err) });
-    }
+    await tryCommitScaffoldFile({ repo, branch, workflowForm }, file, result);
   }
 
   return result;
 }
 
-async function commitScaffoldFile(
-  repo: ScaffoldRepo,
-  branch: string,
+interface ScaffoldTarget {
+  repo: ScaffoldRepo;
+  branch: string;
+  workflowForm: WorkflowForm;
+}
+
+async function tryCommitScaffoldFile(
+  target: ScaffoldTarget,
   file: ScaffoldFile,
   result: OnboardScaffoldResult,
 ): Promise<void> {
-  const current = await repo.read(file.path, branch);
-
-  if (!decideScaffoldCommit(file, current)) {
-    return;
+  try {
+    if (await commitScaffoldFile(target, file)) {
+      result.committed.push(file.path);
+    }
+  } catch (err) {
+    console.error(`[onboard] failed ${file.path}: ${errorMessage(err)}`);
+    result.failures.push({ step: file.path, error: errorMessage(err) });
   }
-  await repo.commitFile(
-    branch,
+}
+
+async function commitScaffoldFile(
+  target: ScaffoldTarget,
+  file: ScaffoldFile,
+): Promise<boolean> {
+  const current = await target.repo.read(file.path, target.branch);
+  const content = desiredContent(file, target.workflowForm, current);
+
+  if (content === null) {
+    return false;
+  }
+  await target.repo.commitFile(
+    target.branch,
     file.path,
-    file.content,
+    content,
     `lore: update ${file.path}`,
   );
-  result.committed.push(file.path);
+
+  return true;
+}
+
+const WORKFLOW_CONTENT: Record<
+  WorkflowForm,
+  (file: ScaffoldFile, current: string | null) => string | null
+> = {
+  "two-mode": (file) => file.content,
+  moved: (file) => file.moved ?? file.content,
+  // Without the CI key's answer an installed workflow stays as it is rather than risk moving it back.
+  existing: (file, current) => (current === null ? file.content : null),
+};
+
+function desiredContent(
+  file: ScaffoldFile,
+  workflowForm: WorkflowForm,
+  current: string | null,
+): string | null {
+  const content = file.moved
+    ? WORKFLOW_CONTENT[workflowForm](file, current)
+    : file.content;
+
+  if (
+    content === null ||
+    !decideScaffoldCommit({ ...file, content }, current)
+  ) {
+    return null;
+  }
+
+  return content;
+}
+
+/** Whether a file is committed, given what the branch holds at its path. A Lore-owned file is committed whenever it differs from the canonical content — that IS the update; a repo-owned one only when absent. An identical file is never committed: GitHub's contents API makes a commit even for identical bytes, and an up-to-date repo would get an empty pull request. */
+export function decideScaffoldCommit(
+  file: Pick<ScaffoldFile, "owner" | "content" | "moved">,
+  current: string | null,
+): boolean {
+  if (file.owner === "lore") {
+    return current !== file.content && current !== file.moved;
+  }
+
+  return current === null;
 }

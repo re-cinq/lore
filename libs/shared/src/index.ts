@@ -24,6 +24,7 @@ export {
 export * from "./work/chunker-symbols.js";
 export * from "./work/chunker-ast.js";
 export * from "./work/chunk-primitives.js";
+export * from "./work/identity-workflow.js";
 export { redactSecrets } from "./lib/redact.js";
 export * from "./domain/agents/index.js";
 export {

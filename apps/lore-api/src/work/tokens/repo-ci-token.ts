@@ -112,3 +112,16 @@ async function recordIdentity(
 
   return identity.id;
 }
+
+/** Whether the repository's workflows were moved onto GitHub identity tokens, so re-onboarding writes the moved form (FR-513). */
+export async function repoWorkflowMoved(
+  pool: Pool,
+  repo: string,
+): Promise<boolean> {
+  const { rows } = await pool.query<{ workflow_moved: boolean | null }>(
+    `SELECT workflow_moved FROM lore.repos WHERE full_name = $1`,
+    [repo],
+  );
+
+  return rows[0]?.workflow_moved === true;
+}

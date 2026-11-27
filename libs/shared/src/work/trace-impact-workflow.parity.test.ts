@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { installedAsAccepted } from "./identity-workflow.js";
 import { findRepoRoot } from "../lib/repo-root.js";
 import {
   TRACE_IMPACT_WORKFLOW_CONTENT,
@@ -15,8 +16,10 @@ describe("lore-trace-impact.yml parity", () => {
     "utf8",
   );
 
-  it("installs byte-for-byte what the canonical constant declares", () => {
-    expect(installed).toEqual(TRACE_IMPACT_WORKFLOW_CONTENT);
+  it("installs byte-for-byte what the canonical constant declares, or its moved form", () => {
+    expect(
+      installedAsAccepted(installed, TRACE_IMPACT_WORKFLOW_CONTENT),
+    ).toEqual(installed);
   });
 
   it("carries a first-line version marker matching the exported version", () => {

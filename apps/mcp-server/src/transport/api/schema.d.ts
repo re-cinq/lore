@@ -5907,6 +5907,7 @@ export interface components {
       token: string;
       /** @enum {string} */
       ci_auth: "identity" | "token";
+      workflow_moved: boolean;
     };
     RepoEventList: {
       events: {

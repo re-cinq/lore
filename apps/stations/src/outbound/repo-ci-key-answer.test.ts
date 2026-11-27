@@ -35,4 +35,18 @@ describe("mintRepoCiKey refuses an answer that is not a CI key (FR-448)", () => 
       mintRepoCiKey("acme/app", ENV, answering({ ci_auth: "identity" })),
     ).rejects.toThrow();
   });
+
+  it("throws when lore-api answers a workflow_moved that is not a boolean, so no workflow form is chosen from it", async () => {
+    await expect(
+      mintRepoCiKey(
+        "acme/app",
+        ENV,
+        answering({
+          token: "lore_repo_key",
+          ci_auth: "identity",
+          workflow_moved: "true",
+        }),
+      ),
+    ).rejects.toThrow();
+  });
 });

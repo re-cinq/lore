@@ -9,6 +9,7 @@ import {
   type BranchRepo,
 } from "@re-cinq/lore-shared/project/repo/ensure-branch.js";
 import {
+  identityWorkflow,
   LORE_INGEST_WORKFLOW_CONTENT,
   LORE_INGEST_WORKFLOW_PATH,
   TRACE_IMPACT_WORKFLOW_CONTENT,
@@ -30,27 +31,7 @@ export interface WorkflowPrDeps {
   pulls: PullOpener;
 }
 
-const TOKEN_ENV =
-  /^ *LORE_INGEST_TOKEN: \$\{\{ secrets\.LORE_INGEST_TOKEN \}\}\n/gm;
-// The unset-token refusal of the ingest step: an `elif` arm of the identity branch.
-const TOKEN_ELIF =
-  / *# Same class of misconfiguration: an unset token means every POST is\n[^\n]*\n *elif \[ -z "\$\{LORE_INGEST_TOKEN\}" \]; then\n[^\n]*\n[^\n]*\n/;
-// The graph job's refusal, a block that only applies off identity.
-const TOKEN_GUARD =
-  / *# Same class of misconfiguration: an unset token means every POST is\n[^\n]*\n[^\n]*\n *if \[ "\$\{LORE_CI_AUTH\}" != "identity" \][^\n]*\n[^\n]*\n[^\n]*\n *fi\n/;
-
-/** The canonical workflow with the shared-token path cut out: the run always trades GitHub's identity token, and no line names `LORE_INGEST_TOKEN`. */
-export function identityWorkflow(canonical: string): string {
-  return canonical
-    .replace(TOKEN_ENV, "")
-    .replace(TOKEN_GUARD, "")
-    .replace(TOKEN_ELIF, "")
-    .replace(
-      /LORE_CI_AUTH: \$\{\{ vars\.LORE_CI_AUTH \}\}/g,
-      "LORE_CI_AUTH: identity",
-    )
-    .replace(/LORE_INGEST_TOKEN/g, "LORE_IDENTITY_TOKEN");
-}
+export { identityWorkflow };
 
 /** Commits the identity-only workflows the repository has installed to one branch and opens its pull request. */
 export async function openWorkflowPr(deps: WorkflowPrDeps): Promise<PullRef> {

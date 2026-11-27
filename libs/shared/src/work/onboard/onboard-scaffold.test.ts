@@ -34,4 +34,13 @@ describe("decideScaffoldCommit", () => {
       ),
     ).toBe(false);
   });
+
+  it("returns false for a lore-owned file already in its moved form", () => {
+    expect(
+      decideScaffoldCommit(
+        { owner: "lore", content: "canonical", moved: "moved" },
+        "moved",
+      ),
+    ).toBe(false);
+  });
 });

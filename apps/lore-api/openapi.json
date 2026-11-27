@@ -24018,9 +24018,12 @@
           "ci_auth": {
             "type": "string",
             "enum": ["identity", "token"]
+          },
+          "workflow_moved": {
+            "type": "boolean"
           }
         },
-        "required": ["token", "ci_auth"],
+        "required": ["token", "ci_auth", "workflow_moved"],
         "additionalProperties": false
       },
       "RepoEventList": {

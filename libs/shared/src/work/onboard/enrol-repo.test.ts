@@ -66,7 +66,12 @@ function scene(overrides: Partial<EnrolRepoDeps> = {}) {
         return Promise.resolve();
       },
     },
-    ciKey: () => Promise.resolve({ token: "repo-ci-key", ciAuth: "token" }),
+    ciKey: () =>
+      Promise.resolve({
+        token: "repo-ci-key",
+        ciAuth: "token",
+        workflowMoved: false,
+      }),
     issues: {
       createLabels: (seed) => {
         labels.push(...seed.map((label) => label.name));
@@ -185,7 +190,8 @@ describe("enrolRepo", () => {
 
   it("sets the LORE_CI_AUTH repo variable to the mode the CI key source returned, and reports a failed write as a gap", async () => {
     const ok = scene({
-      ciKey: () => Promise.resolve({ token: "k", ciAuth: "token" }),
+      ciKey: () =>
+        Promise.resolve({ token: "k", ciAuth: "token", workflowMoved: false }),
     });
 
     await enrolRepo(ok.deps, TARGET);

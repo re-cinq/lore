@@ -14,12 +14,14 @@ import {
 import {
   configureIngestCallback,
   logIngestConfigResult,
+  type CiKey,
   type CiKeySource,
   type IngestCallbackSettings,
 } from "./onboard-ingest-callback.js";
 import {
   commitOnboardScaffold,
   type ScaffoldRepo,
+  type WorkflowForm,
 } from "./onboard-scaffold.js";
 
 export interface EnrolRepoDeps {
@@ -49,43 +51,67 @@ export async function enrolRepo(
   target: EnrolTarget,
 ): Promise<Enrolment> {
   await createDispatchLabels(deps.issues, target.repo);
-  const configFailures = await configureCallback(deps, target.repo);
-  const { committed, failures } = await commitOnboardScaffold(
+  const callback = await configureCallback(deps, target.repo);
+  const scaffold = await commitOnboardScaffold(
     deps.repo,
     target.branch,
+    callback.workflowForm,
   );
-  const gaps = {
-    failures,
-    configFailures,
-    workflowsPermissionDenied: anyWorkflowsPermissionFailure(failures),
-  };
+  const attention = await recordGaps(
+    deps,
+    target,
+    scaffold.failures,
+    callback.configFailures,
+  );
 
-  await auditGaps(deps, target, gaps);
-
-  return { committed, attention: onboardAttentionSection(gaps) };
+  return { committed: scaffold.committed, attention };
 }
 
 async function configureCallback(
   deps: EnrolRepoDeps,
   repo: string,
-): Promise<string[]> {
+): Promise<{ configFailures: string[]; workflowForm: WorkflowForm }> {
+  let workflowForm: WorkflowForm = "existing";
   const configFailures = await configureIngestCallback(
     deps.settings,
-    deps.ciKey,
+    async () => {
+      const key = await deps.ciKey();
+
+      workflowForm = workflowFormOf(key);
+
+      return key;
+    },
   );
 
   logIngestConfigResult(repo, configFailures);
 
-  return configFailures;
+  return { configFailures, workflowForm };
 }
 
-function auditGaps(
+function workflowFormOf(key: CiKey): WorkflowForm {
+  if (key.workflowMoved === undefined) {
+    return "existing";
+  }
+
+  return key.workflowMoved ? "moved" : "two-mode";
+}
+
+async function recordGaps(
   deps: EnrolRepoDeps,
   target: EnrolTarget,
-  gaps: OnboardAttention,
-): Promise<void> {
-  return auditOnboardFailuresIfAny(
+  failures: OnboardAttention["failures"],
+  configFailures: string[],
+): Promise<string> {
+  const gaps: OnboardAttention = {
+    failures,
+    configFailures,
+    workflowsPermissionDenied: anyWorkflowsPermissionFailure(failures),
+  };
+
+  await auditOnboardFailuresIfAny(
     { taskId: target.taskId, targetRepo: target.repo, ...gaps },
     deps.audit,
   );
+
+  return onboardAttentionSection(gaps);
 }

@@ -9,6 +9,8 @@ export type CiKeySource = () => Promise<CiKey>;
 export interface CiKey {
   token: string;
   ciAuth: string;
+  /** True once the repository's workflow is in the moved form (FR-513). */
+  workflowMoved?: boolean;
 }
 
 /** The slice of `project.settings` the callback writes through. */
