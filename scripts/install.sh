@@ -117,7 +117,6 @@ merge_settings() {
   fi
 
   LORE_API_URL="${LORE_API_URL:-$(git config --global lore.api-url 2>/dev/null || true)}"
-  LORE_TOKEN="${LORE_INGEST_TOKEN:-$(git config --global lore.ingest-token 2>/dev/null || true)}"
 
   if [ -z "$LORE_API_URL" ]; then
     echo ""
@@ -132,23 +131,8 @@ merge_settings() {
     return 1
   fi
 
-  if [ -z "$LORE_TOKEN" ]; then
-    echo ""
-    echo "[lore] A Lore API token is required."
-    echo "  Get it from: kubectl get secret lore-ingest-token -n lore-api -o jsonpath='{.data.token}' | base64 -d"
-    echo "  Or ask the platform team."
-    echo ""
-    if [ -r /dev/tty ]; then
-      read -r -p "[lore] Paste token: " LORE_TOKEN < /dev/tty || LORE_TOKEN=""
-    fi
-  fi
-  if [ -z "$LORE_TOKEN" ]; then
-    echo "[lore] Error: no Lore API token. Re-run with LORE_INGEST_TOKEN=<token> set."
-    return 1
-  fi
-
   git config --global lore.api-url "$LORE_API_URL"
-  git config --global lore.ingest-token "$LORE_TOKEN"
+  echo "[lore] Sign in with the lore_sign_in tool in Claude Code; no token is stored in git config."
 
   claude mcp remove -s local lore-context >/dev/null 2>&1 || true
   claude mcp remove -s user lore-context >/dev/null 2>&1 || true
@@ -156,7 +140,6 @@ merge_settings() {
   if claude mcp add -s user \
     -e "CONTEXT_PATH=$LORE_DIR" \
     -e "LORE_API_URL=$LORE_API_URL" \
-    -e "LORE_INGEST_TOKEN=$LORE_TOKEN" \
     lore-context -- node "$LORE_DIR/apps/mcp-server/dist/index.js" >/dev/null 2>&1; then
     echo "[lore] MCP server registered for every repo (user scope)"
   else

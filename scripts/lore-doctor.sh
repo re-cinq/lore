@@ -82,13 +82,28 @@ check "lore-context MCP server registered for every repo (claude mcp get from \$
   echo "     Fix: $LORE_DIR/scripts/install.sh (registers lore-context at user scope)"
 
 LORE_API_URL="${LORE_API_URL:-$(git config --global lore.api-url 2>/dev/null || true)}"
-LORE_TOKEN="${LORE_INGEST_TOKEN:-$(git config --global lore.ingest-token 2>/dev/null || true)}"
+# The person's pairing session (FR-359): OS credential store, then ~/.lore/session.json.
+resolve_session() {
+  local url="${1%/}" token=""
+  [ -n "$url" ] || return 0
+  if command -v secret-tool >/dev/null 2>&1; then
+    token="$(secret-tool lookup service lore-session account "$url" 2>/dev/null || true)"
+  elif command -v security >/dev/null 2>&1; then
+    token="$(security find-generic-password -s lore-session -a "$url" -w 2>/dev/null || true)"
+  fi
+  local file="$HOME/.lore/session.json"
+  if [ -z "$token" ] && [ -f "$file" ] && [ ! -L "$file" ] && command -v jq >/dev/null 2>&1; then
+    token="$(jq -r --arg u "$url" '.sessions[$u].token // empty' "$file" 2>/dev/null || true)"
+  fi
+  printf '%s' "$token"
+}
+LORE_TOKEN="$(resolve_session "$LORE_API_URL")"
 check "Lore API URL configured" \
   test -n "$LORE_API_URL" || \
   echo "     Fix: LORE_API_URL=https://LORE_API_DOMAIN $LORE_DIR/scripts/install.sh"
 check "Lore API token configured" \
   test -n "$LORE_TOKEN" || \
-  echo "     Fix: LORE_INGEST_TOKEN=<token> $LORE_DIR/scripts/install.sh"
+  echo "     Fix: sign in with the lore_sign_in tool of the lore-context MCP server"
 
 if [ -n "$LORE_API_URL" ] && [ -n "$LORE_TOKEN" ]; then
   API_STATUS="$(curl -s -o /dev/null -m 10 -w '%{http_code}' -H "Authorization: Bearer $LORE_TOKEN" "${LORE_API_URL%/}/api/agent-stats" 2>/dev/null || true)"
@@ -100,7 +115,7 @@ if [ -n "$LORE_API_URL" ] && [ -n "$LORE_TOKEN" ]; then
       ;;
     401|403)
       printf '  \xe2\x9c\x97  %s\n' "Lore API token rejected (HTTP $API_STATUS)"
-      echo "     Fix: get a current token from the platform team, then LORE_INGEST_TOKEN=<token> $LORE_DIR/scripts/install.sh"
+      echo "     Fix: sign in again with the lore_sign_in tool of the lore-context MCP server"
       FAIL=$((FAIL + 1))
       ;;
     ""|000)

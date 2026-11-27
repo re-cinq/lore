@@ -117,10 +117,10 @@ test("registers at user scope so Lore works in every repo, never the cwd-bound l
     /-e "LORE_API_URL=\$LORE_API_URL"/,
     "the adapter receives the API URL",
   );
-  assert.match(
+  assert.doesNotMatch(
     script,
-    /-e "LORE_INGEST_TOKEN=\$LORE_TOKEN"/,
-    "the adapter receives the token",
+    /LORE_INGEST_TOKEN/,
+    "the adapter is not handed the shared token",
   );
 });
 
@@ -150,16 +150,11 @@ test("fails with a clear error when claude is missing or registration fails", ()
   );
 });
 
-test("an env-provided API URL and token win over git config", () => {
+test("an env-provided API URL wins over git config", () => {
   assert.match(
     script,
     /LORE_API_URL="\$\{LORE_API_URL:-\$\(git config --global lore\.api-url 2>\/dev\/null \|\| true\)\}"/,
     "LORE_API_URL from the environment is kept; git config is only the fallback",
-  );
-  assert.match(
-    script,
-    /LORE_TOKEN="\$\{LORE_INGEST_TOKEN:-\$\(git config --global lore\.ingest-token 2>\/dev\/null \|\| true\)\}"/,
-    "LORE_INGEST_TOKEN from the environment is kept; git config is only the fallback",
   );
 });
 
@@ -172,21 +167,12 @@ test("prompts for the API URL on the tty and never writes an empty value to git 
   const urlGuard = script.indexOf(
     'if [ -z "$LORE_API_URL" ]; then\n    echo "[lore] Error: no Lore API URL',
   );
-  const tokenGuard = script.indexOf(
-    'if [ -z "$LORE_TOKEN" ]; then\n    echo "[lore] Error: no Lore API token',
-  );
   const urlWrite = script.indexOf(
     'git config --global lore.api-url "$LORE_API_URL"',
   );
-  const tokenWrite = script.indexOf(
-    'git config --global lore.ingest-token "$LORE_TOKEN"',
-  );
 
-  assert.ok(urlGuard !== -1 && tokenGuard !== -1, "both values are guarded");
-  assert.ok(
-    urlGuard < urlWrite && tokenGuard < tokenWrite,
-    "each write follows its non-empty guard",
-  );
+  assert.ok(urlGuard !== -1, "the URL is guarded");
+  assert.ok(urlGuard < urlWrite, "the write follows its non-empty guard");
   assert.equal(
     script.split('git config --global lore.api-url "$LORE_API_URL"').length - 1,
     1,
@@ -309,6 +295,18 @@ function runDoctor({
   const bin = join(home, "bin");
 
   mkdirSync(bin);
+  const { LORE_TEST_SESSION: session, ...doctorEnv } = env;
+
+  if (session) {
+    mkdirSync(join(home, ".lore"));
+    writeFileSync(
+      join(home, ".lore", "session.json"),
+      JSON.stringify({
+        sessions: { [doctorEnv.LORE_API_URL]: { token: session } },
+      }),
+      { mode: 0o600 },
+    );
+  }
   const stub = (name, body) => {
     writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
@@ -329,7 +327,7 @@ function runDoctor({
       GIT_CONFIG_SYSTEM: "/dev/null",
       STUB_HTTP_CODE: httpCode,
       STUB_HEALTH: health,
-      ...env,
+      ...doctorEnv,
     },
   });
 
@@ -342,7 +340,7 @@ const fixtureToken = () => `fixture-${randomBytes(6).toString("hex")}`;
 const hasJq = spawnSync("jq", ["--version"]).status === 0;
 const apiEnv = () => ({
   LORE_API_URL: "https://lore-api.example.test",
-  LORE_INGEST_TOKEN: fixtureToken(),
+  LORE_TEST_SESSION: fixtureToken(),
 });
 
 test("lore-doctor fails, not 'optional', when the API URL and token are missing", () => {

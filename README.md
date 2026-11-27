@@ -209,11 +209,10 @@ This configures the MCP server, skills, hooks, statusline, and agent ID. The MCP
 The installer needs git, Node.js 18 or newer, and the `claude` CLI, and runs on macOS and Linux. It is safe to run again after a `git pull`. It reads the backend address from git config, which you set before or after:
 
 ```bash
-git config --global lore.api-url      "https://<api host>"
-git config --global lore.ingest-token "<token>"   # optional; needed to delegate tasks
+git config --global lore.api-url "https://<api host>"
 ```
 
-The address is your Lore API host. The token is the Secret `lore-ingest-token` in the `lore-api` namespace, which your platform engineer can read. To onboard a repository, open `https://<ui host>/onboard` or ask Claude to "onboard your-org/your-repo to lore".
+The address is your Lore API host. No token goes into git config: in Claude Code, ask Lore to sign you in (the `lore_sign_in` tool), open the link it shows and confirm the code. To onboard a repository, open `https://<ui host>/onboard` or ask Claude to "onboard your-org/your-repo to lore".
 
 Then open Claude Code and type **`/lore-help`** — what Lore does, how a session works, every skill, and which one fits the job you're on.
 
