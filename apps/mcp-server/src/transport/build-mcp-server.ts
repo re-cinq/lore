@@ -12,6 +12,7 @@ import { registerCiTools } from "./tools/ci/index.js";
 import { registerTicketTools } from "./tools/tickets/index.js";
 import { registerVersionsTools } from "./tools/versions/index.js";
 import { registerRunTools } from "./tools/runs/index.js";
+import { enforceToolScope } from "./caller-scopes.js";
 import type { ServerMode } from "./tools/shared/repo-scope.js";
 
 // Conventions that hold for every lore_ tool, stated once here instead of in each tool description to keep the always-loaded tool schema small. The session rules ride here too: the MCP client delivers instructions every session, where the systemPromptSuffix install.sh once wrote was never read.
@@ -48,6 +49,7 @@ export function buildMcpServer(
   if (serverMode !== "agent") {
     registerLaptopOnlyTools(server);
   }
+  enforceToolScope(server);
 
   return server;
 }

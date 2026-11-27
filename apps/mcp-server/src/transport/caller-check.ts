@@ -6,7 +6,10 @@ import { secretEquals } from "@re-cinq/lore-shared/lib/secret-equals.js";
 export type CallerKind = "static" | "gateway";
 
 /** Which credential let the caller in (the shared static token, or a gateway token the floor signed), else the fixed reason it is refused. */
-export type CallerCheck = { refused: string } | { caller: CallerKind };
+export type CallerCheck =
+  | { refused: string }
+  | { caller: "static" }
+  | { caller: "gateway"; scopes: string[] };
 
 export type CallerCheckFn = (req: IncomingMessage) => Promise<CallerCheck>;
 
@@ -34,5 +37,10 @@ async function gatewayTokenCheck(
 ): Promise<CallerCheck> {
   const result = await verifyGatewayToken(bearer, { floorApiUrl });
 
-  return result.ok ? { caller: "gateway" } : { refused: result.reason };
+  if (!result.ok) {
+    return { refused: result.reason };
+  }
+  const { scope } = result.claims;
+
+  return { caller: "gateway", scopes: scope.split(/\s+/) };
 }

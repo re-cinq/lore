@@ -16,9 +16,10 @@ import { requiredPort } from "@re-cinq/lore-shared/lib/required-env.js";
 import { withCallerBearer } from "@re-cinq/lore-shared/http/caller-bearer.js";
 import {
   callerCheck,
+  type CallerCheck,
   type CallerCheckFn,
-  type CallerKind,
 } from "./caller-check.js";
+import { withCallerScopes } from "./caller-scopes.js";
 import { recordStaticAuthUse, runNamedBy } from "./static-auth-use.js";
 import { reportGatewayVersion } from "../work/versions/report-gateway-version.js";
 
@@ -148,6 +149,8 @@ function gatewayWiring(opts: HttpGatewayOptions): GatewayWiring {
   };
 }
 
+type AdmittedCaller = Exclude<CallerCheck, { refused: string }>;
+
 /** The gateway's four surfaces in precedence order: health (unauthenticated, for the probe), skills (unauthenticated — org conventions, not secrets), then /mcp behind the bearer. */
 async function routeRequest(
   mcp: McpContext,
@@ -161,13 +164,31 @@ async function routeRequest(
     return;
   }
 
-  const caller = await admittedCaller(wiring, req, res, url);
+  const check = await admittedCaller(wiring, req, res, url);
 
-  if (!caller) {
+  if (!check) {
     return;
   }
+  const sessionId = req.headers["mcp-session-id"] as string | undefined;
 
-  await serveAdmittedCaller(mcp, caller, req, res);
+  await withCallerContext(check, req, () => routeMcp(mcp, req, res, sessionId));
+}
+
+// Only a gateway token verified in this request is lore-api's to judge and scope-bound here; a static-token caller is served on the gateway's own credential.
+function withCallerContext<T>(
+  check: AdmittedCaller,
+  req: IncomingMessage,
+  work: () => T,
+): T {
+  if (check.caller === "static") {
+    recordStaticAuthUse(runNamedBy(req.headers));
+
+    return work();
+  }
+  const scoped = () => withCallerScopes(check.scopes, work);
+  const bearer = extractBearer(req.headers.authorization);
+
+  return bearer ? withCallerBearer(bearer, scoped) : scoped();
 }
 
 /** Health and skills, both deliberately open: the probe cannot hold a token, and the skills bundle is org conventions rather than secrets. Returns whether the request was answered here. */
@@ -192,7 +213,7 @@ async function admittedCaller(
   req: IncomingMessage,
   res: ServerResponse,
   url: string,
-): Promise<CallerKind | undefined> {
+): Promise<AdmittedCaller | undefined> {
   if (!url.startsWith("/mcp")) {
     res.writeHead(404).end();
 
@@ -207,33 +228,7 @@ async function admittedCaller(
     return undefined;
   }
 
-  return check.caller;
-}
-
-async function serveAdmittedCaller(
-  mcp: McpContext,
-  caller: CallerKind,
-  req: IncomingMessage,
-  res: ServerResponse,
-): Promise<void> {
-  if (caller === "static") {
-    recordStaticAuthUse(runNamedBy(req.headers));
-  }
-  const sessionId = req.headers["mcp-session-id"] as string | undefined;
-  const serve = () => routeMcp(mcp, req, res, sessionId);
-  const bearer = forwardedBearer(caller, req);
-
-  await (bearer ? withCallerBearer(bearer, serve) : serve());
-}
-
-// Only a gateway token verified in this request is lore-api's to judge; a static-token caller is served on the gateway's own credential.
-function forwardedBearer(
-  caller: CallerKind,
-  req: IncomingMessage,
-): string | undefined {
-  return caller === "gateway"
-    ? extractBearer(req.headers.authorization)
-    : undefined;
+  return check;
 }
 
 /** POST mints or resumes a session; GET/DELETE require an already-minted one; anything else 405s. */

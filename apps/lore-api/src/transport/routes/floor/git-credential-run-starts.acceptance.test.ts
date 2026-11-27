@@ -234,7 +234,78 @@ describe("POST /api/floor/git-credential run-start permission gate (FR-081, FR-0
       cancelledRuns: [],
     });
   });
+
+  it("keeps minting git credentials for a person-started run after its starter signs out", async () => {
+    const harness = await createHarness({
+      runStarts: [
+        {
+          runId: "run-after-logout",
+          startKind: "person",
+          actorGithubId: "123",
+          githubRepoId: "2002",
+        },
+      ],
+      usersById: { "123": "alice" },
+      permissionsByLogin: { alice: "write" },
+      starterSessionToken: STARTER_SESSION_TOKEN,
+    });
+
+    const beforeLogout = await requestMe(harness.server, STARTER_SESSION_TOKEN);
+    const logout = await requestLogout(harness.server, STARTER_SESSION_TOKEN);
+    const afterLogout = await requestMe(harness.server, STARTER_SESSION_TOKEN);
+    const credential = await requestCredential(
+      harness.server,
+      "run-after-logout",
+      "write",
+    );
+
+    expect({
+      beforeLogout: beforeLogout.statusCode,
+      logout: logout.statusCode,
+      afterLogout: afterLogout.statusCode,
+      credentialStatus: credential.statusCode,
+      permissionChecks: harness.permissionChecks,
+      cancelledRuns: harness.cancelledRuns,
+    }).toEqual({
+      beforeLogout: 200,
+      logout: 200,
+      afterLogout: 401,
+      credentialStatus: 200,
+      permissionChecks: ["acme/app:alice"],
+      cancelledRuns: [],
+    });
+  });
 });
+
+const STARTER_SESSION_TOKEN = "starter-session-token";
+
+interface FakePoolState {
+  installations: InMemoryGithubInstallations;
+  runStarts: RecordedRunStart[];
+  session: { tokenHash: string; active: boolean } | null;
+}
+
+async function requestMe(
+  server: ReturnType<typeof buildServer>,
+  token: string,
+) {
+  return server.inject({
+    method: "GET",
+    url: "/api/auth/me",
+    headers: { authorization: `Bearer ${token}` },
+  });
+}
+
+async function requestLogout(
+  server: ReturnType<typeof buildServer>,
+  token: string,
+) {
+  return server.inject({
+    method: "POST",
+    url: "/api/auth/logout",
+    headers: { authorization: `Bearer ${token}` },
+  });
+}
 
 async function requestCredential(
   server: ReturnType<typeof buildServer>,
@@ -254,10 +325,14 @@ async function requestCredential(
   });
 }
 
+const STARTER_SESSION_HASH =
+  "c3a660c2b5a5b40169adb8e25f0c4f25f63a67695a37ad3aad5640a2911f1df9";
+
 async function createHarness(options: {
   runStarts: RecordedRunStart[];
   usersById: Record<string, string>;
   permissionsByLogin: Record<string, string>;
+  starterSessionToken?: string;
 }) {
   const installations = new InMemoryGithubInstallations(() => INSTALLED_AT);
 
@@ -269,7 +344,13 @@ async function createHarness(options: {
     suspendedAt: null,
   });
 
-  const pool = createPool(installations, options.runStarts);
+  const pool = createPool({
+    installations,
+    runStarts: options.runStarts,
+    session: options.starterSessionToken
+      ? { tokenHash: STARTER_SESSION_HASH, active: true }
+      : null,
+  });
   const permissionChecks: string[] = [];
   const mintedPodTokens: Array<Record<string, string>> = [];
   const cancelledRuns: string[] = [];
@@ -290,31 +371,37 @@ async function createHarness(options: {
   };
 }
 
-function createPool(
-  installations: InMemoryGithubInstallations,
-  runStarts: RecordedRunStart[],
-) {
+function createPool(state: FakePoolState) {
   const pool = makePool();
 
   pool.query.mockImplementation((rawSql: string, params: unknown[] = []) =>
-    queryFakePool(installations, runStarts, String(rawSql), params),
+    queryFakePool(state, String(rawSql), params),
   );
+  Object.assign(pool, {
+    connect: async () => ({
+      query: pool.query,
+      release: () => undefined,
+    }),
+  });
 
   return pool;
 }
 
 async function queryFakePool(
-  installations: InMemoryGithubInstallations,
-  runStarts: RecordedRunStart[],
+  state: FakePoolState,
   sql: string,
   params: unknown[],
 ) {
+  if (sql.includes("pipeline.api_tokens")) {
+    return queryStarterSession(state.session, sql, params);
+  }
+
   if (sql.includes("lore.github_installations")) {
-    return queryInstallationRow(installations, params);
+    return queryInstallationRow(state.installations, params);
   }
 
   if (sql.includes("lore.run_starts")) {
-    return queryRunStartRow(runStarts, params);
+    return queryRunStartRow(state.runStarts, params);
   }
 
   if (sql.includes("lore.repos")) {
@@ -325,6 +412,53 @@ async function queryFakePool(
   }
 
   return { rows: [], rowCount: 0 };
+}
+
+function queryStarterSession(
+  session: FakePoolState["session"],
+  sql: string,
+  params: unknown[],
+) {
+  if (!matchesSessionHash(session, params)) {
+    return { rows: [], rowCount: 0 };
+  }
+
+  if (sql.includes("SET revoked_at")) {
+    session.active = false;
+
+    return { rows: [], rowCount: 1 };
+  }
+
+  return session.active
+    ? { rows: [starterSessionRow()], rowCount: 1 }
+    : { rows: [], rowCount: 0 };
+}
+
+function matchesSessionHash(
+  session: FakePoolState["session"],
+  params: unknown[],
+): session is NonNullable<FakePoolState["session"]> {
+  return session !== null && String(params[0] ?? "") === session.tokenHash;
+}
+
+function starterSessionRow() {
+  return {
+    id: "sess-starter-123",
+    scopes: ["read", "write", "task"],
+    kind: "user",
+    login: "alice",
+    displayName: "Alice",
+    avatarUrl: null,
+    repos: ["acme/app"],
+    github_repo_ids: [],
+    github_id: "123",
+    githubRepoId: null,
+    membership_checked_at: INSTALLED_AT,
+    reposRefreshedAt: INSTALLED_AT,
+    encryptedTokens: "sealed-session-pair",
+    startedAt: INSTALLED_AT,
+    expiresAt: null,
+  };
 }
 
 async function queryInstallationRow(

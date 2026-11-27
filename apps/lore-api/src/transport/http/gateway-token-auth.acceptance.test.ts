@@ -727,6 +727,68 @@ describe("gateway token verification, run repo binding, and context scopes in lo
       { statusCode: 401, fixedReason: true },
     ]);
   });
+
+  it("keeps accepting a visit gateway token for a person-started run after its starter signs out", async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const visits: VisitStateEntry[] = [
+      { visitId: "visit-after-logout", runId: "run-acme", state: "open" },
+    ];
+
+    globalThis.fetch = createFloorFetch(visits, "available");
+    const harness = createLoreHarness(starterSessionHandlers());
+    const visitToken = signToken(
+      baseClaims({
+        sub: "visit-after-logout",
+        run: "run-acme",
+        repo: "github.com/acme/app",
+        scope: "context:read context:write",
+        exp: nowSec + 600,
+      }),
+      FLOOR_KEY.privateKey,
+      FLOOR_JWK.kid,
+    );
+
+    const beforeLogout = await harness.call(
+      "GET",
+      "/api/auth/me",
+      STARTER_SESSION_TOKEN,
+    );
+    const logout = await harness.call(
+      "POST",
+      "/api/auth/logout",
+      STARTER_SESSION_TOKEN,
+    );
+    const afterLogout = await harness.call(
+      "GET",
+      "/api/auth/me",
+      STARTER_SESSION_TOKEN,
+    );
+    const contextGet = await harness.call(
+      "GET",
+      "/api/context?repo=acme/app",
+      visitToken,
+    );
+    const memoryWrite = await harness.call("POST", "/api/memory", visitToken, {
+      action: "write",
+      key: "after-logout",
+      value: "still-running",
+      repo: "acme/app",
+    });
+
+    expect({
+      beforeLogout: beforeLogout.statusCode,
+      logout: logout.statusCode,
+      afterLogout: afterLogout.statusCode,
+      contextGet: contextGet.statusCode,
+      memoryWrite: memoryWrite.statusCode,
+    }).toEqual({
+      beforeLogout: 200,
+      logout: 200,
+      afterLogout: 401,
+      contextGet: 200,
+      memoryWrite: 200,
+    });
+  });
 });
 
 const GATEWAY_REASONS = [
@@ -743,6 +805,54 @@ type QueryHandler = {
   matches: (sql: string) => boolean;
   rows: (params: unknown[] | undefined) => unknown[];
 };
+
+const STARTER_SESSION_TOKEN = "starter-session-token";
+const STARTER_SESSION_HASH =
+  "c3a660c2b5a5b40169adb8e25f0c4f25f63a67695a37ad3aad5640a2911f1df9";
+const STARTER_SESSION_TIME = new Date(BASE_NOW_MS + 60 * 60_000);
+const STARTER_SESSION_ROW = {
+  id: "sess-starter-1001",
+  scopes: ["read", "write", "task"],
+  kind: "user",
+  login: "alice",
+  displayName: "Alice",
+  avatarUrl: null,
+  repos: ["acme/app"],
+  github_repo_ids: [],
+  github_id: "1001",
+  githubRepoId: null,
+  membership_checked_at: STARTER_SESSION_TIME,
+  reposRefreshedAt: STARTER_SESSION_TIME,
+  encryptedTokens: "sealed-session-pair",
+  startedAt: STARTER_SESSION_TIME,
+  expiresAt: null,
+};
+
+function starterSessionHandlers(): QueryHandler[] {
+  const state = { active: true };
+
+  return [
+    {
+      matches: (sql) =>
+        sql.includes("UPDATE pipeline.api_tokens SET revoked_at"),
+      rows: (params) => {
+        if (String(params?.[0] ?? "") === STARTER_SESSION_HASH) {
+          state.active = false;
+        }
+
+        return [];
+      },
+    },
+    {
+      matches: (sql) =>
+        sql.includes("UPDATE pipeline.api_tokens SET last_used"),
+      rows: (params) =>
+        state.active && String(params?.[0] ?? "") === STARTER_SESSION_HASH
+          ? [STARTER_SESSION_ROW]
+          : [],
+    },
+  ];
+}
 
 const TEAM_CHUNKS = [
   { repo: "acme/app", content: "acme/app auth chunk" },
