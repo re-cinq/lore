@@ -39,6 +39,22 @@ describe("createSessionStore", () => {
     ]);
   });
 
+  it("stores the session on darwin by writing a quoted add-generic-password line to security -i on stdin", async () => {
+    const { calls, run } = recorder([{ code: 0 }]);
+    const store = createSessionStore({ platform: "darwin", home: home(), run });
+
+    await store.set(API, 'tok "a" b\\c');
+
+    expect(calls).toEqual([
+      {
+        cmd: "/usr/bin/security",
+        args: ["-i"],
+        input:
+          'add-generic-password -U -s "lore-session" -a "https://lore.example" -w "tok \\"a\\" b\\\\c"\n',
+      },
+    ]);
+  });
+
   it("falls back to a 0600 session.json in a 0700 directory when the credential store fails, and refuses a symlinked file", async () => {
     const dir = home();
     const { run } = recorder([{ code: 1 }, { code: 1 }]);

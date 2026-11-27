@@ -99,6 +99,10 @@ async function setStoredSession(
   apiUrl: string,
   token: string,
 ): Promise<void> {
+  if (config.platform === "darwin") {
+    enforceSingleLineDarwinInputs(apiUrl, token);
+  }
+
   if (await osStore(config, apiUrl, token)) {
     return;
   }
@@ -107,6 +111,21 @@ async function setStoredSession(
 
   sessionFile.sessions[apiUrl] = { token };
   writeSessionFile(config, sessionFile);
+}
+
+const LINE_BREAK = /[\r\n]/;
+
+function enforceSingleLineDarwinInputs(apiUrl: string, token: string): void {
+  enforceTrue(
+    !LINE_BREAK.test(token),
+    Error,
+    "Refusing to store a session token containing a newline",
+  );
+  enforceTrue(
+    !LINE_BREAK.test(apiUrl),
+    Error,
+    "Refusing to store a session for an API URL containing a newline",
+  );
 }
 
 async function clearStoredSession(
@@ -209,20 +228,31 @@ function linuxStoreCommand(apiUrl: string, token: string): OsCommand {
   };
 }
 
+// `security -i` reads stdin so the token never appears in `ps`-visible argv.
 function darwinStoreCommand(apiUrl: string, token: string): OsCommand {
-  return {
-    cmd: "/usr/bin/security",
-    args: [
-      "add-generic-password",
-      "-U",
-      "-s",
-      SERVICE,
-      "-a",
-      apiUrl,
-      "-w",
-      token,
-    ],
-  };
+  const line = [
+    "add-generic-password",
+    "-U",
+    "-s",
+    quoteForSecurity(SERVICE),
+    "-a",
+    quoteForSecurity(apiUrl),
+    "-w",
+    quoteForSecurity(token),
+  ].join(" ");
+
+  return { cmd: "/usr/bin/security", args: ["-i"], stdin: `${line}\n` };
+}
+
+function quoteForSecurity(value: string): string {
+  const backslash = String.fromCharCode(92);
+  const escaped = value
+    .split(backslash)
+    .join(backslash + backslash)
+    .split('"')
+    .join(backslash + '"');
+
+  return `"${escaped}"`;
 }
 
 async function osClear(config: StoreConfig, apiUrl: string): Promise<void> {
