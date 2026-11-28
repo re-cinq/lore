@@ -4,6 +4,7 @@ import { floorIfConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { projectFor } from "../../../outbound/project-boot.js";
+import { servedActingEnv } from "../../http/acting-env.js";
 import {
   type FloorPlanDeps,
   type PlanFloor,
@@ -26,8 +27,10 @@ import type { PlanMeta } from "@re-cinq/planning-document";
 export interface PlanVerbSeams {
   /** The live plan, which the floor's run downloads as plan.md; the plans registration supplies it. */
   livePlan?: PlanFilePorts["livePlan"];
-  /** The floor the verbs run on; the deployment's own when absent. */
+  /** The floor the verbs run on, with doubles for every GitHub and database port beside it; the deployment's own when absent. */
   floorDeps?: FloorPlanDeps;
+  /** The floor alone, under the deployment's own GitHub and database ports; the configured one when absent. */
+  floor?: PlanFloor;
   /** The pool a Refine ask is recorded on. lore-api builds its own in index.ts and never calls initPool(), so the shared getPool() throws here; the plans registration supplies this one. */
   pool?: () => Pool;
   /** The plan lifecycle service (approve, reopen, spec-work etc.); only needed at request time, not at route construction. */
@@ -50,18 +53,21 @@ export async function planVerbsFor(
   startedBy?: number,
 ): Promise<PlanVerbs> {
   const { livePlan } = seams;
-  const floor: PlanFloor | null = seams.floorDeps?.floor ?? floorIfConfigured();
+  const floor = floorOf(seams);
 
   enforceTrue(floor, apiError(503), NO_FLOOR);
   enforceTrue(livePlan, Error, NO_LIVE_PLAN);
   const deps =
-    seams.floorDeps ??
-    (await deploymentFloorDeps(plan.repo, floor, poolOf(seams)));
+    seams.floorDeps ?? deploymentFloorDeps(plan.repo, floor, poolOf(seams));
 
   return floorPlanVerbs(
     startedBy === undefined ? deps : { ...deps, startedBy },
     liveSnapshots(livePlan),
   );
+}
+
+function floorOf(seams: PlanVerbSeams): PlanFloor | null {
+  return seams.floorDeps?.floor ?? seams.floor ?? floorIfConfigured();
 }
 
 /** The plan as a spec pass is handed it, its blocks cited under the deployment's web UI. */
@@ -79,21 +85,41 @@ function poolOf(seams: PlanVerbSeams): () => Pool {
   return pool;
 }
 
-async function deploymentFloorDeps(
+// GitHub is reached as whoever asked (FR-290): with the person's own token while a person's request is served, as the App for any other caller. Read once per verb and only when a port is used, so a verb that asks GitHub nothing needs no stored token.
+function deploymentFloorDeps(
   repo: string,
   floor: PlanFloor,
   pool: () => Pool,
-): Promise<FloorPlanDeps> {
-  const { repo: files, pulls } = await projectFor(repo);
+): FloorPlanDeps {
+  const project = once(async () =>
+    projectFor(repo, await servedActingEnv(pool())),
+  );
+  const pulls = async () => (await project()).pulls;
 
   return {
     floor,
-    specBranch: (plan) => ensureSpecBranch(files, plan),
-    baseBranch: () => files.defaultBranch(),
+    specBranch: async (plan) => ensureSpecBranch((await project()).repo, plan),
+    baseBranch: async () => (await project()).repo.defaultBranch(),
     specPrState: async (_repo, prNumber) =>
-      (await pulls.get(prNumber))?.state ?? null,
-    pulls,
+      (await (await pulls()).get(prNumber))?.state ?? null,
+    pulls: reviewReads(pulls),
     recordRefineAsk: (ask) => pgRefineAsks(pool).record(ask),
     savedStory: (planId) => pgPlanStories(pool).saved(planId),
   };
+}
+
+function reviewReads(
+  pulls: () => Promise<FloorPlanDeps["pulls"]>,
+): FloorPlanDeps["pulls"] {
+  return {
+    listReviewThreads: async (pr) => (await pulls()).listReviewThreads(pr),
+    listComments: async (pr) => (await pulls()).listComments(pr),
+    listReviews: async (pr) => (await pulls()).listReviews(pr),
+  };
+}
+
+function once<T>(make: () => Promise<T>): () => Promise<T> {
+  let made: Promise<T> | undefined;
+
+  return () => (made ??= make());
 }

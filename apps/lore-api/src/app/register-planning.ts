@@ -145,8 +145,8 @@ function livePool(getPool: () => Pool | null): () => Pool {
   };
 }
 
-// Approval ends the plan and starts its spec work on the same planning line — or, with no line waiting, on a fresh one entered at the spec analysis.
-async function startSpecWork(
+/** Approval ends the plan and starts its spec work on the same planning line — or, with no line waiting, on a fresh one entered at the spec analysis. */
+export async function startSpecWork(
   meta: Parameters<NonNullable<PlanLifecycleHooks["onApproved"]>>[0],
   seams: PlanVerbSeams,
 ): Promise<void> {

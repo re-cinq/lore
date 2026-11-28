@@ -11,7 +11,13 @@ import type {
 import { setAppClientWriteGuard } from "@re-cinq/lore-shared/project/lib/app-client-guard.js";
 import { principalOf } from "./bearer-scope.js";
 
-const servingPerson = new AsyncLocalStorage<boolean>();
+/** The request of the person's session a handler is serving; null while it serves any other caller. */
+const servingPerson = new AsyncLocalStorage<Request | null>();
+
+/** The person's request the running code is serving, also from a hook or a port the handler awaits, which is handed no request; null when no person is behind it. */
+export function servedPersonRequest(): Request | null {
+  return servingPerson.getStore() ?? null;
+}
 
 /** FR-311: while a handler serves a person's session, a GitHub write through the App's client throws instead of acting as the App. */
 export function registerPersonAppClientGuard(server: Server): void {
@@ -43,7 +49,7 @@ function withPersonContext(definition: ServerRoute): ServerRoute {
     return definition;
   }
   const wrapped = (request: Request, h: ResponseToolkit) =>
-    servingPerson.run(isPerson(request), () =>
+    servingPerson.run(isPerson(request) ? request : null, () =>
       handler.call(undefined, request, h),
     ) as Lifecycle.ReturnValue;
 
