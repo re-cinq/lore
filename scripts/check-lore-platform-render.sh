@@ -275,10 +275,9 @@ for rendered_name in neutral installed; do
 	rendered_has "${!rendered_name}" "the stations of the ${rendered_name} render read the Floor's token under that name, not the shared one" \
 		'.kind == "Deployment" and .metadata.name == "lore-stations" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_INGEST_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-agent-internal-token"])'
 done
-for holder in lore-api lore-mcp-gateway; do
-	rendered_has "$internal" "the internal cluster's ${holder} still holds LORE_INGEST_TOKEN from lore-ingest-token" \
-		'.kind == "Deployment" and .metadata.name == "'"$holder"'" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_INGEST_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-ingest-token"])'
-done
+rendered_lacks "$internal" "no workload of the internal cluster reads the lore-ingest-token Secret: the shared admin token is withdrawn there" "$is_workload and $reads_shared_token"
+rendered_lacks "$internal" "the internal cluster mirrors no lore-ingest-token Secret" \
+	'.kind == "ExternalSecret" and ([.spec.data[]?.remoteRef.key] | index("lore-ingest-token"))'
 rendered_has "$internal" "the internal cluster's stations present a token of their own to lore-api" \
 	'.kind == "Deployment" and .metadata.name == "lore-stations" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-station-token"])'
 rendered_has "$internal" "the internal cluster's lore-api recognises the stations token from a Secret of its own" \

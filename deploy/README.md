@@ -210,7 +210,6 @@ The floor and the agent subsystem are separate Argo CD applications here, in the
 | Secret Manager name | Kubernetes Secret |
 | ------------------- | ----------------- |
 | `lore-db-password` | `lore-api-db-password`, `lore-db-password` (lore-ui), `lore-stations-db-password` |
-| `lore-ingest-token` | the Secret of the same name, in `lore-api` |
 | `lore-agent-internal-token` | the Secret of the same name, in `lore-api` and `lore-stations` |
 | `lore-station-token` | `lore-station-token` (lore-stations), `lore-api-station-token` (lore-api) |
 | `lore-gateway-token` | the Secret of the same name, in `lore-api`: the MCP gateway presents it for its own two calls and lore-api recognises it |
