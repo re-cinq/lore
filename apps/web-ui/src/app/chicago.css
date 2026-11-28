@@ -12,8 +12,8 @@
 
 /* Buttons — raised silver chunks that sink on press. The base rule paints them
    with --accent (navy); Win98 buttons are the button-face gray instead. */
-[data-theme-family="chicago"] button,
-[data-theme-family="chicago"] button.btn-secondary {
+:where([data-theme-family="chicago"])
+  :where(button:not([class]), button.btn, button.btn-secondary, button.danger) {
   background: var(--button-face);
   color: var(--text);
   border: none;
@@ -21,17 +21,35 @@
   box-shadow: var(--border-raised-outer), var(--border-raised-inner);
 }
 
-[data-theme-family="chicago"] button:hover,
-[data-theme-family="chicago"] button.btn-secondary:hover {
+:where([data-theme-family="chicago"])
+  :where(button:not([class]), button.btn, button.btn-secondary):hover {
   background: var(--button-face);
   color: var(--text);
 }
 
-[data-theme-family="chicago"] button.danger {
+/* globals.css paints .btn-secondary and .danger at class weight; Win98 has one
+   button face, and danger only colours the label. */
+[data-theme-family="chicago"] button.btn-secondary,
+[data-theme-family="chicago"] button.btn-secondary:hover,
+[data-theme-family="chicago"] button.danger,
+[data-theme-family="chicago"] button.danger:hover {
+  background: var(--button-face);
+  color: var(--text);
+  border: none;
+}
+
+[data-theme-family="chicago"] button.danger,
+[data-theme-family="chicago"] button.danger:hover {
   color: var(--danger);
 }
 
-[data-theme-family="chicago"] button:active {
+:where([data-theme-family="chicago"])
+  :where(
+    button:not([class]),
+    button.btn,
+    button.btn-secondary,
+    button.danger
+  ):active {
   box-shadow: var(--border-sunken-outer), var(--border-sunken-inner);
   /* Classic 1px content shove on press: +1 top/left, -1 bottom/right applied to
      the globals.css button padding (var(--space-3) var(--space-5)), so total box

@@ -10,11 +10,10 @@
 }
 
 // Layered on the global `.badge`: same pill metrics, made pressable. Nested
-// under `.row` so it outranks the lore family's blanket `button` rule.
+// under `.row` so it outranks `.badge`.
 .row .chip {
   @include t.row(var(--space-3));
   display: inline-flex;
-  min-height: 0;
   padding: var(--space-2) var(--space-4);
   background: var(--pill-bg);
   border: 1px solid transparent;

@@ -166,7 +166,10 @@ function FormFooter({ onboarded }: Pick<OnboardViewProps, "onboarded">) {
   return (
     <div className={styles.footer}>
       {onboarded.length > 0 && <OnboardedList onboarded={onboarded} />}
-      <SubmitButton className={styles.submit} pendingLabel="Onboarding…">
+      <SubmitButton
+        className={`btn ${styles.submit}`}
+        pendingLabel="Onboarding…"
+      >
         Open onboarding PR
         <Icon name="arrowRight" size={16} />
       </SubmitButton>

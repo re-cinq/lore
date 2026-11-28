@@ -20,7 +20,7 @@ export default function MarkOnboardedButton({
         action={markOnboarded}
         text="This repository is onboarded"
         pendingText="Marking it onboarded…"
-        className=""
+        className="btn"
         disabled={marked}
       />
       {marked && (

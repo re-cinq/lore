@@ -49,7 +49,7 @@ function Press(
         action={async () => props.onResult(await props.releaseNow())}
         text="Release now"
         pendingText="Starting the release…"
-        className={styles.releaseButton}
+        className={`btn ${styles.releaseButton}`}
       />
       {props.unreleased !== null && <Count unreleased={props.unreleased} />}
     </>
@@ -58,7 +58,7 @@ function Press(
 
 function NothingToRelease({ latestVersion }: { latestVersion: string | null }) {
   return (
-    <button type="button" disabled className={styles.releaseButton}>
+    <button type="button" disabled className={`btn ${styles.releaseButton}`}>
       {latestVersion
         ? `Nothing merged since ${latestVersion}`
         : "Nothing merged yet"}

@@ -32,7 +32,7 @@ export default function UpdateSetupButton(props: UpdateSetupButtonProps) {
         text={readyLabel(outcomes, repos.length)}
         pendingText="starting runs…"
         title={refusalTitle(outcomes) ?? TITLE}
-        className=""
+        className="btn"
       />
       {outcomes && <OutcomeList outcomes={outcomes} />}
     </div>

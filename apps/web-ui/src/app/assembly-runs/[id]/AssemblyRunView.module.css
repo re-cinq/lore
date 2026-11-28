@@ -155,18 +155,11 @@
   display: contents;
 }
 /* The attempt that put an item in the bag: a link to it on this page, drawn as one. */
-/* Doubled class: the Lore family's button rule carries a type selector too. */
-.putBy.putBy {
-  min-height: 0;
-  padding: 0;
-  border-radius: 0;
-  border: 0;
-  background: none;
+.putBy {
   color: var(--accent);
   font: inherit;
   cursor: pointer;
 }
-.putBy.putBy:hover {
-  background: none;
+.putBy:hover {
   text-decoration: underline;
 }

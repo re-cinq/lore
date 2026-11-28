@@ -105,10 +105,11 @@
 
 /* ----------------------------------------------------------- Buttons ----- */
 
-/* :where() keeps these at element weight, so a component's own button class
-   (a close pill, an icon button, button.danger) still wins over the default. */
+/* The skin is opt-in (see globals.css); :where() keeps it weightless, so a
+   class layered on it (button.danger, a module's tweak) still wins. */
 
-:where([data-theme-family="lore"]) button {
+:where([data-theme-family="lore"])
+  :where(button:not([class]), button.btn, button.btn-secondary, button.danger) {
   min-height: 36px;
   padding: var(--space-3) var(--space-5);
   border-radius: var(--radius-pill);
@@ -117,7 +118,8 @@
   transition: background var(--transition);
 }
 
-:where([data-theme-family="lore"]) button:hover {
+:where([data-theme-family="lore"])
+  :where(button:not([class]), button.btn):hover {
   background: var(--primary-hover);
 }
 

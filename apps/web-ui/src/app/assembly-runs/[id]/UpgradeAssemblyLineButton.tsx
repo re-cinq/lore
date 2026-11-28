@@ -20,7 +20,7 @@ export function UpgradeAssemblyLineButton({ runId }: { runId: string }) {
         action={upgrade}
         text="Upgrade assembly line"
         pendingText="Upgrading…"
-        className=""
+        className="btn"
       />
       {error ? <span className="meta">{error}</span> : null}
     </>

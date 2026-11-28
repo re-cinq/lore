@@ -16,7 +16,7 @@ export default function RouteError({
         {error.message ||
           "An unexpected error occurred while loading this page."}
       </p>
-      <button onClick={reset} className={styles.retry}>
+      <button onClick={reset} className={`btn ${styles.retry}`}>
         Try again
       </button>
     </div>

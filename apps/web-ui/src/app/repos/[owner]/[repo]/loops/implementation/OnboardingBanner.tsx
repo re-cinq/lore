@@ -85,7 +85,7 @@ function OnboardButton({ label, retry }: OnboardButtonProps) {
       action={retry}
       text={label}
       pendingText="Queuing…"
-      className=""
+      className="btn"
     />
   );
 }

@@ -20,14 +20,11 @@
   margin-bottom: var(--space-5);
 }
 
-/* Nested under .chips so the pill outranks a theme family's blanket button rule. */
-.chips .chip {
+.chip {
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 0;
   padding: var(--space-2) var(--space-5);
-  border: 0;
   border-radius: var(--radius-pill);
   background: var(--pill-bg);
   color: var(--pill-fg);
@@ -35,11 +32,11 @@
   font-weight: var(--fw-medium);
 }
 
-.chips button.chip {
+button.chip {
   cursor: pointer;
 }
 
-.chips button.chip:hover {
+button.chip:hover {
   background: var(--pill-bg-hover);
 }
 

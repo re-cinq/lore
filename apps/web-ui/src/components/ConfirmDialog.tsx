@@ -91,7 +91,7 @@ function ConfirmButton({
       pendingText={question.confirmLabel}
       pending={pending}
       disabled={!confirmable}
-      className={toneClass(question.tone) ?? ""}
+      className={toneClass(question.tone) ?? "btn"}
     />
   );
 }

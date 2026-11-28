@@ -1119,18 +1119,28 @@ pre {
 }
 
 /* --- Buttons --- */
-button {
-  padding: var(--space-3) var(--space-5);
-  background: var(--accent);
-  color: var(--text-on-accent);
+/* The button skin is opt-in: a bare <button>, or one marked .btn, .btn-secondary
+   or .danger. A button wearing a component's own class (a list row, a tab, a
+   toggle) starts blank, so it never inherits a fill, a pill or a hover tint.
+   Both rules are weightless; the skin comes after the reset and so wins. */
+:where(button) {
+  padding: 0;
+  background: none;
+  color: inherit;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   cursor: pointer;
   font-size: var(--fs-sm);
   font-weight: var(--fw-medium);
   line-height: var(--lh-sm);
 }
-button:hover {
+:where(button:not([class]), button.btn, button.btn-secondary, button.danger) {
+  padding: var(--space-3) var(--space-5);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  border-radius: var(--radius-sm);
+}
+:where(button:not([class]), button.btn):hover {
   background: var(--accent-hover);
 }
 button.danger {

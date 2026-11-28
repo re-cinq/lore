@@ -95,7 +95,7 @@ function PreviewButton({ onPreview }: { onPreview: () => Promise<void> }) {
       action={onPreview}
       text="Preview the move of the mirror's knowledge here"
       pendingText="Counting what would move…"
-      className=""
+      className="btn"
     />
   );
 }
@@ -152,7 +152,7 @@ function ConfirmMove(props: {
         text="Move now"
         pendingText="Moving the knowledge…"
         disabled={typed !== props.mirror}
-        className=""
+        className="btn"
       />
     </div>
   );

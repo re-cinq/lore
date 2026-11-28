@@ -191,20 +191,16 @@
 .table .empty {
   padding: var(--space-6);
 }
-/* Doubled class: the Lore family's button rule carries a type selector too. */
-.skipToggle.skipToggle {
+.skipToggle {
   width: 100%;
-  min-height: 0;
   padding: var(--space-4) var(--space-6);
-  border: none;
-  border-radius: 0;
   background: var(--sidebar-bg);
   color: var(--text-muted);
   font-size: var(--fs-xs);
   text-align: left;
   cursor: pointer;
 }
-.skipToggle.skipToggle:hover {
+.skipToggle:hover {
   background: var(--bg-hover);
   color: var(--text);
 }

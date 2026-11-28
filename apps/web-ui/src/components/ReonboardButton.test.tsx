@@ -14,12 +14,12 @@ describe("ReonboardButton", () => {
     await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
   });
 
-  it("is the plain global button, not the link-styled one", () => {
+  it("carries the btn class of the global button, not the link-styled one", () => {
     render(<ReonboardButton action={vi.fn()} text="Update Lore setup" />);
 
     expect(
       screen.getByRole("button", { name: "Update Lore setup" }),
-    ).toHaveAttribute("class", "");
+    ).toHaveAttribute("class", "btn");
   });
 
   it("shows a pending label and disables the button while the action runs", async () => {

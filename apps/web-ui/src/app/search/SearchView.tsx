@@ -71,7 +71,7 @@ function SearchForm({
       <QueryInput q={q} />
       <RepoFilterSelect repo={repo} repos={repos} />
       {/* eslint-disable-next-line no-restricted-syntax, re-lint/no-unguarded-async-button -- native GET search form, no mutation, no client JS state to show */}
-      <button type="submit" className={styles.submit}>
+      <button type="submit" className={`btn ${styles.submit}`}>
         Search
       </button>
     </form>

@@ -34,15 +34,13 @@
   }
 }
 
-/* Hover keeps the state's own colours, which the global button:hover (accent fill) would otherwise paint under green or red text; only a ring says it is clickable. */
-.on,
-.on:hover {
+/* Only a ring says it is clickable; hover keeps the state's own colours. */
+.on {
   color: var(--success);
   background: var(--success-bg);
 }
 
-.off,
-.off:hover {
+.off {
   color: var(--danger);
   background: var(--danger-bg);
 }

@@ -55,7 +55,7 @@ function AskButton({
       pendingText={label}
       disabled={waitingOn !== undefined}
       title={waitingOn}
-      className={buttonClassName ?? toneClass(question.tone) ?? ""}
+      className={buttonClassName ?? toneClass(question.tone) ?? "btn"}
     />
   );
 }

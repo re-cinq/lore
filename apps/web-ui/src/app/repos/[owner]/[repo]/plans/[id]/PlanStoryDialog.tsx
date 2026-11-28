@@ -152,7 +152,7 @@ function SaveStory({ form }: { form: StoryFormState }) {
       pendingText="Save"
       pending={form.busy}
       disabled={!savable}
-      className=""
+      className="btn"
     />
   );
 }
