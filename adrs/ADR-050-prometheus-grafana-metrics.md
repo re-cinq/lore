@@ -50,3 +50,7 @@ Applied on 2026-10-09 with `enable_monitoring = true` at `grafana.gcp.re-cinq.co
 - A new instrument goes into `metrics.ts` and is recorded from one site; a module-level `createCounter` anywhere else is the bug this ADR exists to name.
 - The web UI links to Grafana only when terraform hands it `GRAFANA_URL`, as it does for Headlamp.
 - The monitoring stack is applied by a person from `main`, after the services that feed it are live, so the first login opens populated dashboards.
+
+## Amendment (2026-11-26): factory metrics
+
+Beside the service-health series, the factory now gets a second family that measures whether it improves over its own earlier runs: failure stage, human gate waits and verdicts, loops back, parking reasons and per-model tokens and cost on the floor and the agent controller, and lead time, cost per merged change, first-pass rate and interventions in Lore. Every settled-run series carries `pipeline_version`, so a dashboard compares one version with the one before. The series, their labels and their owners are in [specs/factory-metrics](../specs/factory-metrics/spec.md).
