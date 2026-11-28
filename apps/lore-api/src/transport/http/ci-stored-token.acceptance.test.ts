@@ -1,8 +1,17 @@
 import { createHash, createSign, generateKeyPairSync } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { setPool } from "@re-cinq/lore-server-core/platform/db.js";
 import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 import { buildServer } from "../../app/build-server.js";
+import { startGraphStandIn } from "./graph-stand-in.fixtures.js";
 
 const ISSUER = "https://token.actions.githubusercontent.com";
 const API_URL = "https://lore-api.example";
@@ -173,6 +182,10 @@ describe("Repository stored CI token kind and authorization", () => {
   });
 
   it("accepts a repository's stored ci token on all ingest and check routes for its own repository without branch restriction", async () => {
+    const graph = await startGraphStandIn();
+
+    onTestFinished(() => graph.close());
+    process.env.LORE_DGRAPH_HTTP = graph.url;
     const { server } = createServerWith({
       repos: [{ ...ACME_REPO, default_branch: "develop" }, OTHER_REPO],
       tokens: BASE_TOKENS,
@@ -191,6 +204,7 @@ describe("Repository stored CI token kind and authorization", () => {
       ingestState: 200,
       impactBase: 200,
       impact: 200,
+      testsCovering: 200,
       specLinksParse: 200,
       caseInsensitiveIngest: 200,
     });
@@ -252,6 +266,7 @@ describe("Repository stored CI token kind and authorization", () => {
         ingestState: 403,
         impactBase: 403,
         impact: 403,
+        testsCovering: 403,
       },
       mutations: [],
     });
@@ -279,6 +294,7 @@ describe("Repository stored CI token kind and authorization", () => {
         ingestState: 403,
         impactBase: 403,
         impact: 403,
+        testsCovering: 403,
       },
       mutations: [],
     });
@@ -315,6 +331,7 @@ describe("Repository stored CI token kind and authorization", () => {
         ingestState: 401,
         impactBase: 401,
         impact: 401,
+        testsCovering: 401,
         specLinksParse: 401,
       },
       mutations: [],
@@ -346,6 +363,7 @@ describe("Repository stored CI token kind and authorization", () => {
         ingestState: 503,
         impactBase: 503,
         impact: 503,
+        testsCovering: 503,
       },
       mutations: [],
     });
@@ -484,6 +502,14 @@ async function probeRepoCiRoutes(
         url: `/api/repos/${owner}/${name}/impact`,
         headers,
         payload: { protocol: 2, files: [], docs: [] },
+      })
+    ).statusCode,
+    testsCovering: (
+      await server.inject({
+        method: "POST",
+        url: `/api/repos/${owner}/${name}/trace/tests-covering`,
+        headers,
+        payload: { changes: [{ path: "src/a.ts", ranges: [[1, 9]] }] },
       })
     ).statusCode,
   };

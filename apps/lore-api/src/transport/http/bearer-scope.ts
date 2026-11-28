@@ -129,7 +129,7 @@ function credentialsOf(principal: Principal) {
   };
 }
 
-// The routes a CI identity token or a repository's stored CI token may reach (a stored token has no ref, so FR-314 admits it on all of them): ingest only from the default branch (FR-156, FR-157), checks from any ref (FR-287); every other route is refused.
+// The routes a CI identity token or a repository's stored CI token may reach (a stored token has no ref, so FR-314 admits it on all of them): ingest only from the default branch (FR-156, FR-157), checks and the covering-tests read from any ref (FR-287, FR-536); every other route is refused.
 const CI_ROUTE_REFS: Partial<Record<string, "default" | "any">> = {
   "POST /api/repos/{owner}/{repo}/ingest": "default",
   "GET /api/repos/{owner}/{repo}/ingest-state": "default",
@@ -137,6 +137,7 @@ const CI_ROUTE_REFS: Partial<Record<string, "default" | "any">> = {
   "POST /api/repos/{owner}/{repo}/impact": "any",
   "GET /api/repos/{owner}/{repo}/impact/base": "any",
   "POST /api/spec-links/parse": "any",
+  "POST /api/repos/{owner}/{repo}/trace/tests-covering": "any",
 };
 
 function enforceCiIdentityRoute(

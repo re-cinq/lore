@@ -1,12 +1,24 @@
 import { createSign, generateKeyPairSync } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { setPool } from "@re-cinq/lore-server-core/platform/db.js";
 import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 import { buildServer } from "../../app/build-server.js";
+import {
+  startGraphStandIn,
+  type GraphStandIn,
+} from "./graph-stand-in.fixtures.js";
 
 const ISSUER = "https://token.actions.githubusercontent.com";
 const API_URL = "https://lore-api.example";
-const DGRAPH_HTTP = "http://dgraph.test:8080";
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
 
@@ -39,13 +51,21 @@ const BASE_NOW_MS = Date.parse("2026-11-21T12:00:00Z");
 
 let testClockStep = 0;
 let currentNowMs = BASE_NOW_MS;
+let graph: GraphStandIn;
 
 describe("GitHub Actions identity token authorization per route and ref", () => {
+  beforeAll(async () => {
+    graph = await startGraphStandIn();
+  });
+
+  afterAll(() => graph.close());
+
   beforeEach(() => {
+    graph.reposAsked.length = 0;
     currentNowMs = BASE_NOW_MS + testClockStep++ * 120_000;
     vi.useFakeTimers({ now: currentNowMs, toFake: ["Date"] });
     process.env.LORE_API_URL = API_URL;
-    process.env.LORE_DGRAPH_HTTP = DGRAPH_HTTP;
+    process.env.LORE_DGRAPH_HTTP = graph.url;
     delete process.env.GITHUB_HOST;
     installOidcFetch();
   });
@@ -171,13 +191,25 @@ describe("GitHub Actions identity token authorization per route and ref", () => 
       allowedPr,
       foreignImpactBase: foreignPr.impactBase,
       foreignImpact: foreignPr.impact,
+      foreignTestsCovering: foreignPr.testsCovering,
       otherRoutesDefault,
       otherRoutesPr,
     }).toEqual({
-      allowedDefault: { impactBase: 200, impact: 200, specLinksParse: 200 },
-      allowedPr: { impactBase: 200, impact: 200, specLinksParse: 200 },
+      allowedDefault: {
+        impactBase: 200,
+        impact: 200,
+        specLinksParse: 200,
+        testsCovering: 200,
+      },
+      allowedPr: {
+        impactBase: 200,
+        impact: 200,
+        specLinksParse: 200,
+        testsCovering: 200,
+      },
       foreignImpactBase: 403,
       foreignImpact: 403,
+      foreignTestsCovering: 403,
       otherRoutesDefault: {
         memory: 403,
         episode: 403,
@@ -200,6 +232,50 @@ describe("GitHub Actions identity token authorization per route and ref", () => 
         repoSettings: 403,
         taskPost: 403,
       },
+    });
+  });
+
+  it("answers an identity token from a pull request or the default branch with the tests covering its own repository's changed files, and asks the graph nothing for another repository", async () => {
+    const nowSec = Math.floor(currentNowMs / 1000);
+    const { server } = createServer();
+    const defaultToken = signJwt(baseClaims(nowSec));
+    const pullRequestToken = signJwt({
+      ...baseClaims(nowSec),
+      sub: "repo:acme/app:pull_request",
+      ref: "refs/pull/42/merge",
+      head_ref: "feature/x",
+      base_ref: "main",
+      event_name: "pull_request",
+    });
+    const fromDefault = await postTestsCovering(
+      server,
+      defaultToken,
+      "acme/app",
+    );
+    const fromPullRequest = await postTestsCovering(
+      server,
+      pullRequestToken,
+      "acme/app",
+    );
+    const reposAskedForOwn = [...graph.reposAsked];
+    const foreign = await postTestsCovering(
+      server,
+      pullRequestToken,
+      "other/secret",
+    );
+
+    expect({
+      fromDefault: answerOf(fromDefault),
+      fromPullRequest: answerOf(fromPullRequest),
+      reposAskedForOwn,
+      foreign: foreign.statusCode,
+      reposAskedAfterForeign: graph.reposAsked,
+    }).toEqual({
+      fromDefault: { status: 200, body: { tests: ["src/a.test.ts"] } },
+      fromPullRequest: { status: 200, body: { tests: ["src/a.test.ts"] } },
+      reposAskedForOwn: ["acme/app", "acme/app"],
+      foreign: 403,
+      reposAskedAfterForeign: ["acme/app", "acme/app"],
     });
   });
 
@@ -236,6 +312,7 @@ describe("GitHub Actions identity token authorization per route and ref", () => 
         impactBase: 200,
         impact: 200,
         specLinksParse: 200,
+        testsCovering: 200,
       },
       featureAllowed: {
         delta: 403,
@@ -244,6 +321,7 @@ describe("GitHub Actions identity token authorization per route and ref", () => 
         impactBase: 200,
         impact: 200,
         specLinksParse: 200,
+        testsCovering: 200,
       },
     });
   });
@@ -304,6 +382,7 @@ describe("GitHub Actions identity token authorization per route and ref", () => 
       impactBase: 200,
       impact: 200,
       specLinksParse: 200,
+      testsCovering: 200,
     });
   });
 });
@@ -367,11 +446,30 @@ async function probeCheckRoutes(
     },
   });
 
+  const testsCovering = await postTestsCovering(server, token, repo);
+
   return {
     impactBase: impactBase.statusCode,
     impact: impact.statusCode,
     specLinksParse: specLinksParse.statusCode,
+    testsCovering: testsCovering.statusCode,
   };
+}
+
+function postTestsCovering(
+  server: ReturnType<typeof buildServer>,
+  token: string,
+  repo: string,
+) {
+  return callJson(server, token, {
+    method: "POST",
+    url: `/api/repos/${repo}/trace/tests-covering`,
+    payload: { changes: [{ path: "src/a.ts", ranges: [[1, 9]] }] },
+  });
+}
+
+function answerOf(response: { statusCode: number; payload: string }) {
+  return { status: response.statusCode, body: JSON.parse(response.payload) };
 }
 
 async function probeAllCiRoutes(

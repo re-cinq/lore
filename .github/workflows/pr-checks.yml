@@ -182,11 +182,10 @@ jobs:
           echo "$(awk '/ linux-amd64$/{print $1}' checksums.txt)  lore-code-trace" | sha256sum -c -
           chmod +x lore-code-trace
 
-      # The graph lookup (POST .../trace/tests-covering) is not among the routes
-      # Lore opens to an identity token, so today it is answered 403 and the
-      # binary selects by the folder rule and the manifest's `related` alone, as
-      # it does when Lore is down. A fork's run has no identity token at all and
-      # ends the same way.
+      # Lore answers the graph lookup (POST .../trace/tests-covering) to this
+      # repository's identity token from any ref. A fork's run has no identity
+      # token, so there the binary selects by the folder rule and the manifest's
+      # `related` alone, as it does when Lore is down.
       - name: Select affected tests
         id: select
         env:
