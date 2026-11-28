@@ -22,6 +22,7 @@ const RUN_1: NonNullable<PlanRunFacts> = {
   pr_title: null,
   pr_unresolved_threads: null,
   spec_plan_summary: null,
+  spec_tickets_skip: null,
 };
 
 const analyzeVisit = (outcome: string | null) =>
@@ -117,9 +118,31 @@ describe("usePlanRunChannel", () => {
         status: "running",
         issueUrl: "https://github.com/re-cinq/lore/issues/4",
         issueNumber: 4,
+        specTicketsSkip: null,
         nodes: [{ nodeId: "analyze", outcome: null }],
       },
     });
+  });
+
+  it("carries spec_tickets_skip from plan_run onto run.specTicketsSkip", async () => {
+    const { result } = follow();
+    const channel = await socketUp();
+
+    await serverSays({
+      type: "plan_run",
+      channel,
+      run: {
+        ...RUN_1,
+        status: "finished",
+        outcome: "completed",
+        pr_number: 5,
+        spec_tickets_skip: "merged into develop, the default branch is main",
+      },
+    });
+
+    expect(result.current.run?.specTicketsSkip).toBe(
+      "merged into develop, the default branch is main",
+    );
   });
 
   it("keeps run-1's visits when its facts change, and drops them when run-2 takes over", async () => {

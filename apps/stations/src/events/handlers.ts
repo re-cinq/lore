@@ -31,7 +31,7 @@ import { tickDeps } from "../work/loop-tick/run.js";
 import { judgeFloorPullRequest } from "../work/pr-ready-check/pr-ready-check.js";
 import {
   floorSpecTicketsHandlers,
-  type FloorSpecTicketsDeps,
+  floorSpecTicketsProductionDeps,
 } from "./floor-spec-tickets-handlers.js";
 import {
   loopProgressHandlers,
@@ -64,18 +64,8 @@ import {
   floorRepoOf,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { triageStart } from "../work/issue-triage-tick/issue-triage-tick.js";
-import type { PullFileChange } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
-import {
-  type ChangedFile,
-  openSpecTicketRunsOf,
-  type OpenSpecTicketsRun,
-  SPEC_TICKETS_LINE,
-} from "@re-cinq/lore-shared/spec-tickets/floor-spec-tickets.js";
 import { startLine } from "@re-cinq/lore-shared/review/floor-line-start.js";
-import {
-  issueTriageEnabled,
-  specTicketsEnabled,
-} from "@re-cinq/lore-shared/loops/loop-enabled.js";
+import { issueTriageEnabled } from "@re-cinq/lore-shared/loops/loop-enabled.js";
 import { reportToVisit } from "@re-cinq/lore-shared/floor/floor-report.js";
 import type { MirrorOwnerOf } from "./mirror-drop.js";
 import { withProductionMirrorDrop } from "./mirror-push-sync.js";
@@ -135,44 +125,6 @@ function emitLoopTick(repo: string): Promise<void> {
       params: { repo },
     },
   });
-}
-
-async function changedFilesOf(
-  pulls: { listFileChanges(number: number): Promise<PullFileChange[]> },
-  prNumber: number,
-): Promise<ChangedFile[]> {
-  const changes = await pulls.listFileChanges(prNumber);
-
-  return changes.map(({ filename, patch }) => ({ path: filename, patch }));
-}
-
-const floorSpecTicketsDeps: FloorSpecTicketsDeps = {
-  tickets: async (repo) => {
-    const {
-      pulls,
-      repo: files,
-      settings: repoSettings,
-    } = await projectFor(repo);
-
-    return {
-      floor: floorClient(),
-      loopOn: async () => specTicketsEnabled(await repoSettings.rawSettings()),
-      defaultBranch: () => files.defaultBranch(),
-      changedFiles: (_repo, prNumber) => changedFilesOf(pulls, prNumber),
-      readSpec: (_repo, path, ref) => files.read(path, ref),
-      openRuns: openSpecTicketRuns,
-    };
-  },
-};
-
-async function openSpecTicketRuns(name: string): Promise<OpenSpecTicketsRun[]> {
-  const open = await floorClient().runs.list({
-    repo: floorRepoOf(name),
-    line: SPEC_TICKETS_LINE,
-    open: true,
-  });
-
-  return openSpecTicketRunsOf(open.items);
 }
 
 async function findParkedVisitId(
@@ -312,7 +264,10 @@ function addFloorHandlers(handlers: Map<string, EventHandler>): void {
   addHandlers(handlers, loopMergeHandlers(loopMergeDeps));
   addHandlers(handlers, loopUpkeepHandlers(loopUpkeepDeps));
   addHandlers(handlers, loopTicketStartHandlers({ tick: tickDeps() }));
-  addHandlers(handlers, floorSpecTicketsHandlers(floorSpecTicketsDeps));
+  addHandlers(
+    handlers,
+    floorSpecTicketsHandlers(floorSpecTicketsProductionDeps),
+  );
 }
 
 /** The pack repo this service watches; the sync itself is lore-api's, under its lease. */

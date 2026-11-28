@@ -153,39 +153,108 @@ export function specFilingKey(specPath: string): string {
   return `spec-${SPEC_PATH.exec(specPath)?.[1]}`;
 }
 
+/** Why a merged pull request started no spec-tickets run. */
+export type SpecTicketsSkip =
+  | { reason: "not_merged" }
+  | { reason: "upkeep_branch"; branch: string }
+  | { reason: "loop_off" }
+  | { reason: "not_default_branch"; baseRef: string; defaultBranch: string }
+  | { reason: "no_spec_changed" };
+
+type SkipByReason = {
+  [R in SpecTicketsSkip["reason"]]: Extract<SpecTicketsSkip, { reason: R }>;
+};
+
+const SKIP_DESCRIPTIONS: {
+  [R in keyof SkipByReason]: (skip: SkipByReason[R]) => string;
+} = {
+  not_merged: () => "closed without a merge",
+  upkeep_branch: ({ branch }) => `merged from the spec upkeep branch ${branch}`,
+  loop_off: () => "the spec tickets loop is switched off",
+  not_default_branch: ({ baseRef, defaultBranch }) =>
+    `merged into ${baseRef}, the default branch is ${defaultBranch}`,
+  no_spec_changed: () => "no spec changed",
+};
+
+export function describeSkip<R extends keyof SkipByReason = keyof SkipByReason>(
+  skip: SkipByReason[R],
+): string {
+  return SKIP_DESCRIPTIONS[skip.reason](skip);
+}
+
 export async function startSpecTicketRuns(
   merge: SpecMerge,
   deps: SpecTicketsDeps,
 ): Promise<string> {
-  const tally = { started: 0, skipped: 0 };
+  return (await startSpecTicketRunsWithSkip(merge, deps)).summary;
+}
 
-  for (const specPath of await specsToTicket(merge, deps)) {
+/** The summary line, and the reason when the merge started no run for want of a spec to ticket. */
+export async function startSpecTicketRunsWithSkip(
+  merge: SpecMerge,
+  deps: SpecTicketsDeps,
+): Promise<{ summary: string; skip: SpecTicketsSkip | null }> {
+  const tally = { started: 0, skipped: 0 };
+  const found = await specsToTicket(merge, deps);
+
+  if ("skip" in found) {
+    return { summary: "spec tickets: started 0, skipped 0", skip: found.skip };
+  }
+
+  for (const specPath of found.specs) {
     tally[(await startFor(specPath, merge, deps)) ? "started" : "skipped"]++;
   }
 
-  return `spec tickets: started ${tally.started}, skipped ${tally.skipped}`;
+  return {
+    summary: `spec tickets: started ${tally.started}, skipped ${tally.skipped}`,
+    skip: null,
+  };
 }
 
 async function specsToTicket(
   merge: SpecMerge,
   deps: SpecTicketsDeps,
-): Promise<string[]> {
-  const { repo, prNumber, merged, baseRef, branch } = merge;
+): Promise<{ specs: string[] } | { skip: SpecTicketsSkip }> {
+  const precheck = mergeSkip(merge);
 
-  // Spec upkeep only makes a spec follow the code it describes, so nothing it merges is work to ticket.
-  if (!merged || branch.startsWith(UPKEEP_BRANCH_PREFIX)) {
-    return [];
+  if (precheck) {
+    return { skip: precheck };
+  }
+  const repoSkip = await repoBranchSkip(merge, deps);
+
+  if (repoSkip) {
+    return { skip: repoSkip };
+  }
+  const specs = mergedSpecPaths(
+    await deps.changedFiles(merge.repo, merge.prNumber),
+  );
+
+  return specs.length > 0 ? { specs } : { skip: { reason: "no_spec_changed" } };
+}
+
+// Spec upkeep only makes a spec follow the code it describes, so nothing it merges is work to ticket.
+function mergeSkip({ merged, branch }: SpecMerge): SpecTicketsSkip | null {
+  if (!merged) {
+    return { reason: "not_merged" };
   }
 
+  return branch.startsWith(UPKEEP_BRANCH_PREFIX)
+    ? { reason: "upkeep_branch", branch }
+    : null;
+}
+
+async function repoBranchSkip(
+  { repo, baseRef }: SpecMerge,
+  deps: SpecTicketsDeps,
+): Promise<SpecTicketsSkip | null> {
   if (!(await deps.loopOn(repo))) {
-    return [];
+    return { reason: "loop_off" };
   }
+  const defaultBranch = await deps.defaultBranch(repo);
 
-  if (baseRef !== (await deps.defaultBranch(repo))) {
-    return [];
-  }
-
-  return mergedSpecPaths(await deps.changedFiles(repo, prNumber));
+  return baseRef === defaultBranch
+    ? null
+    : { reason: "not_default_branch", baseRef, defaultBranch };
 }
 
 /** One merged spec against the repository's open runs. */

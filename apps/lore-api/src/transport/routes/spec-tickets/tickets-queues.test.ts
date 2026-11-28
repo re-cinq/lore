@@ -89,4 +89,39 @@ describe("ticketsQueues", () => {
       recent: [["billing", "completed", null]],
     });
   });
+
+  it("interleaves the skipped merge of PR 5 between newer and older runs in recent, newest first", () => {
+    const queues = ticketsQueues({
+      runs: [
+        run("r3", "auth", {
+          status: "completed",
+          outcome: "success",
+          created_at: "2026-10-22T10:00:00Z",
+        }),
+        run("r2", "widgets", {
+          status: "completed",
+          outcome: "success",
+          created_at: "2026-10-20T10:00:00Z",
+        }),
+      ],
+      since: SINCE,
+      skips: [
+        {
+          repo: "acme/widgets",
+          prNumber: 5,
+          prUrl: null,
+          title: "Add billing spec",
+          reason: "no_spec_changed",
+          detail: "no spec changed",
+          createdAt: "2026-10-21T10:00:00Z",
+        },
+      ],
+    });
+
+    expect(keys(queues.recent)).toEqual([
+      ["auth", "completed", null],
+      ["#5", "skipped", "no spec changed"],
+      ["widgets", "completed", null],
+    ]);
+  });
 });

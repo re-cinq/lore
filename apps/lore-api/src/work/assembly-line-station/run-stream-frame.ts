@@ -45,6 +45,7 @@ export const PlanRunFactsSchema = RunStatusSchema.pick({
   /** Null when GitHub would not say, so a failed read never passes for a PR with no open threads. */
   pr_unresolved_threads: z.number().nullable(),
   spec_plan_summary: z.string().nullable(),
+  spec_tickets_skip: z.string().nullable(),
 });
 
 export type PlanRunFacts = z.infer<typeof PlanRunFactsSchema>;

@@ -212,10 +212,29 @@ describe("openPlanRunChannel", () => {
           pr_unresolved_threads: 1,
           issue_number: 4,
           issue_url: "https://github.com/o/r/issues/4",
+          spec_tickets_skip: null,
         },
       },
     ]);
     expect(s.feeds.joined.map((entry) => entry.runId)).toEqual([runId]);
+  });
+
+  it("includes spec_tickets_skip on plan_run when the merged spec PR recorded a skip", async () => {
+    const s = await setup();
+
+    s.deps.specTicketsSkip = async (_repo, prNumber) =>
+      `PR #${prNumber} merged into develop, the default branch is main`;
+    await s.start({ pr_number: 7 });
+    const { sent } = await s.open();
+
+    expect(sent[1]).toMatchObject({
+      type: "plan_run",
+      run: {
+        pr_number: 7,
+        spec_tickets_skip:
+          "PR #7 merged into develop, the default branch is main",
+      },
+    });
   });
 
   it("forwards the feed's run_status and node_status but no agent_event and no ci_check", async () => {

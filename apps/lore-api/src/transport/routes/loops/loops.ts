@@ -23,6 +23,7 @@ import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
+import { DB_UNAVAILABLE } from "../common-schemas.js";
 import { withPool } from "../with-pool.js";
 import { enforceRepoRow, resumeLoopOf, switchLoop } from "./loop-switch.js";
 import { codeReviewRoute } from "../code-review/code-review.js";
@@ -31,6 +32,7 @@ import { specUpkeepRoute } from "../spec-upkeep/spec-upkeep.js";
 import { dailyDigestRoute } from "../daily-digest/daily-digest.js";
 import { specTicketsRoute } from "../spec-tickets/spec-tickets.js";
 import { floorRunPagesWithoutCost } from "../floor/floor-runs.js";
+import { PgSpecTicketsSkips } from "@re-cinq/lore-shared/project/spec-tickets-skips/spec-tickets-skips-pg.js";
 import { ticketStartRoute } from "./ticket-start/ticket-start.js";
 import { loopPullReads } from "./loop-pull-reads.js";
 import {
@@ -65,8 +67,18 @@ export function loopsRoutes(getPool: () => Pool | null): ServerRoute[] {
     autoMergeRoute(getPool, floorRunPagesWithoutCost, pullReads),
     specUpkeepRoute(floorRunPagesWithoutCost, pullReads),
     dailyDigestRoute(getPool),
-    specTicketsRoute(floorRunPagesWithoutCost),
+    specTicketsRoute(floorRunPagesWithoutCost, specTicketsSkipsOf(getPool)),
   ];
+}
+
+function specTicketsSkipsOf(getPool: () => Pool | null) {
+  return (repo: string, since: string) => {
+    const pool = getPool();
+
+    enforceTrue(pool, apiError(503), DB_UNAVAILABLE);
+
+    return new PgSpecTicketsSkips(pool).listSince(repo, since);
+  };
 }
 
 function readLoopsRoute(getPool: () => Pool | null): ServerRoute {

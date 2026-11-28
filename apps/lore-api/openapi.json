@@ -21850,6 +21850,9 @@
                       },
                       "spec_plan_summary": {
                         "type": ["string", "null"]
+                      },
+                      "spec_tickets_skip": {
+                        "type": ["string", "null"]
                       }
                     },
                     "required": [
@@ -21863,7 +21866,8 @@
                       "pr_number",
                       "pr_title",
                       "pr_unresolved_threads",
-                      "spec_plan_summary"
+                      "spec_plan_summary",
+                      "spec_tickets_skip"
                     ],
                     "additionalProperties": false
                   },

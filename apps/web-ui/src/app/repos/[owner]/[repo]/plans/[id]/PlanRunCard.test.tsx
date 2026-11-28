@@ -17,6 +17,7 @@ const RUN: PlanRun = {
   prTitle: null,
   prUnresolvedThreads: null,
   specPlanSummary: null,
+  specTicketsSkip: null,
   nodes: [
     {
       nodeId: "analyze",

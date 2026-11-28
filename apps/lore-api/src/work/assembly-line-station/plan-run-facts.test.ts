@@ -42,7 +42,21 @@ describe("readPlanRunFacts", () => {
       pr_title: "Spec: checkout",
       pr_unresolved_threads: 2,
       spec_plan_summary: "Which checkout flow?",
+      spec_tickets_skip: null,
     });
+  });
+
+  it("includes the stored spec-tickets skip detail for spec PR #7 when one was recorded", async () => {
+    const facts = await readPlanRunFacts(
+      RUN,
+      async () => ({ title: "Spec: checkout", unresolved_threads: 0 }),
+      async (repo, prNumber) =>
+        `${repo}#${prNumber}: merged into develop, the default branch is main`,
+    );
+
+    expect(facts.spec_tickets_skip).toBe(
+      "o/r#7: merged into develop, the default branch is main",
+    );
   });
 
   it("keeps run-1's facts without the PR's title and threads when GitHub fails", async () => {
@@ -55,6 +69,21 @@ describe("readPlanRunFacts", () => {
       pr_number: 7,
       pr_title: null,
       pr_unresolved_threads: null,
+    });
+  });
+
+  it("keeps spec PR #7's title and leaves the skip null when the skip read fails", async () => {
+    const facts = await readPlanRunFacts(
+      RUN,
+      async () => ({ title: "Spec: checkout", unresolved_threads: 0 }),
+      async () => {
+        throw new Error("db down");
+      },
+    );
+
+    expect({ title: facts.pr_title, skip: facts.spec_tickets_skip }).toEqual({
+      title: "Spec: checkout",
+      skip: null,
     });
   });
 

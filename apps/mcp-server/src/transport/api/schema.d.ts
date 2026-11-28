@@ -5233,6 +5233,7 @@ export interface components {
             pr_title: string | null;
             pr_unresolved_threads: number | null;
             spec_plan_summary: string | null;
+            spec_tickets_skip: string | null;
           } | null;
         }
       | {

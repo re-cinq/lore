@@ -11,11 +11,25 @@ export type PrStatusRead = (
   prNumber: number,
 ) => Promise<Record<string, unknown> | null>;
 
+export type SpecTicketsSkipRead = (
+  repo: string,
+  prNumber: number,
+) => Promise<string | null>;
+
 /** A planning run keeps no task, so its row needs no task join and no cost: its story, PR and question all come from the run itself. */
 export function planRunFactsOf(
   run: AssemblyRunSummary,
   pr: Record<string, unknown> | null,
+  specTicketsSkip: string | null = null,
 ): PlanRunFacts {
+  return {
+    ...rowFacts(run),
+    ...githubFacts(pr),
+    spec_tickets_skip: specTicketsSkip,
+  };
+}
+
+function rowFacts(run: AssemblyRunSummary) {
   const row = toRunRow(run, floorEnrichmentOf(run, undefined));
   const prNumber = row.task_pr_number ?? row.args_pr_number;
 
@@ -28,7 +42,6 @@ export function planRunFactsOf(
     issue_number: row.issue_number,
     pr_url: row.pr_url ?? pullUrl(run.repo, prNumber),
     pr_number: prNumber,
-    ...githubFacts(pr),
     spec_plan_summary: row.spec_plan_summary,
   };
 }
@@ -37,13 +50,21 @@ export function planRunFactsOf(
 export async function readPlanRunFacts(
   run: AssemblyRunSummary,
   prStatus: PrStatusRead,
+  skipOf?: SpecTicketsSkipRead,
 ): Promise<PlanRunFacts> {
   const unread = planRunFactsOf(run, null);
-  const pr = unread.pr_number
-    ? await prStatus(run.repo, unread.pr_number).catch(() => null)
-    : null;
 
-  return pr ? planRunFactsOf(run, pr) : unread;
+  if (!unread.pr_number) {
+    return unread;
+  }
+  const [pr, skip] = await Promise.all([
+    prStatus(run.repo, unread.pr_number).catch(() => null),
+    skipOf
+      ? skipOf(run.repo, unread.pr_number).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  return planRunFactsOf(run, pr, skip);
 }
 
 function pullUrl(repo: string, prNumber: number | null): string | null {

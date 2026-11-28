@@ -22,6 +22,7 @@ import { planSubject } from "@re-cinq/lore-shared/project/assembly-runs/subject-
 import { PLANNING_DEFINITION } from "@re-cinq/lore-shared/project/plans/plan-run.js";
 import { PgAgentRunEvents } from "@re-cinq/lore-shared/project/agent-run-events/agent-run-events-pg.js";
 import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
+import { PgSpecTicketsSkips } from "@re-cinq/lore-shared/project/spec-tickets-skips/spec-tickets-skips-pg.js";
 import { PgTaskEvents } from "@re-cinq/lore-shared/project/task-events/task-events-pg.js";
 import { fetchPrStatus } from "../../outbound/github-client.js";
 import { pgPlanStore } from "../../outbound/plans/plan-store-pg.js";
@@ -75,11 +76,17 @@ export function planRunChannelDepsFromPool(
     runs: run.runs,
     prStatus: (repo, prNumber) =>
       fetchPrStatus(repo, prNumber, new PgGithubInstallations(pool())),
+    specTicketsSkip: (repo, prNumber) =>
+      new PgSpecTicketsSkips(pool()).detailFor(repo, prNumber),
     feeds: run.feeds,
-    watch: floorConfigured()
-      ? new PlanRunWatch({ feed: floorRunsFeed(), runs: run.runs })
-      : null,
+    watch: planWatch(run.runs),
   };
+}
+
+function planWatch(runs: RunChannelDeps["runs"]): PlanRunWatch | null {
+  return floorConfigured()
+    ? new PlanRunWatch({ feed: floorRunsFeed(), runs })
+    : null;
 }
 
 /** A plan's planning runs from Postgres and the floor, read with no cost. */

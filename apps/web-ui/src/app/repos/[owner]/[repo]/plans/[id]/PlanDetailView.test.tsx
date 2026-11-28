@@ -76,6 +76,7 @@ const QUEUED_RUN: PlanRun = {
   prTitle: null,
   prUnresolvedThreads: null,
   specPlanSummary: null,
+  specTicketsSkip: null,
   nodes: [],
 };
 

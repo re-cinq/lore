@@ -43,6 +43,7 @@ function noticeMessages({
     ...refineFailures.map(refineMessage),
     ...sketchMessages(run, refineFailures),
     ...runMessages(run, state, refineFailures),
+    ...skipMessages(run),
   ];
 }
 
@@ -62,6 +63,12 @@ function sketchMessages(
   return refineFailures.some(({ slot }) => slot === "prototype")
     ? []
     : [sketchMessage(lastPass.failureDetail)];
+}
+
+function skipMessages(run: PlanRun | null): string[] {
+  return run?.specTicketsSkip
+    ? [`The spec pull request started no spec tickets: ${run.specTicketsSkip}.`]
+    : [];
 }
 
 const AGENT_PASSES = new Set(["analyze", "sketch"]);

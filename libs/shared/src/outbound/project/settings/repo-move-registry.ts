@@ -50,6 +50,7 @@ export const REPO_KEYED_TABLES: readonly RepoKeyedTable[] = [
   keptFor("pipeline.assembly_runs", "repo"),
   keptFor("lore.changelog_releases", "repo"),
   keptFor("lore.release_schedule_attempts", "repo"),
+  keptFor("lore.spec_tickets_skips", "repo"),
   keptFor("lore.utopia_sources", "repo"),
   keptFor("pipeline.api_tokens", "repos"),
   { schema: "lore", table: "repos", repoColumn: "full_name", policy: "row" },

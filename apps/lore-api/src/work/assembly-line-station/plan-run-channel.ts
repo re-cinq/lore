@@ -9,7 +9,11 @@ import { pickPlanRun } from "@re-cinq/lore-shared/feature-planning/pick-plan-run
 import type { ChannelHandle } from "./channel-registry.js";
 import type { EndReason, FrameSink } from "./frame-sink.js";
 import type { LiveTokenVerifier } from "./live-tokens.js";
-import { readPlanRunFacts, type PrStatusRead } from "./plan-run-facts.js";
+import {
+  readPlanRunFacts,
+  type PrStatusRead,
+  type SpecTicketsSkipRead,
+} from "./plan-run-facts.js";
 import type { PlanRunListener, PlanRunWatch } from "./plan-run-watch.js";
 import type { ClosedReason, OpenMessage } from "./protocol.js";
 import type { ChannelOutlet } from "./run-channel.js";
@@ -25,6 +29,7 @@ export interface PlanRunChannelDeps {
   planRuns: (planId: string) => Promise<AssemblyRunSummary[]>;
   runs: Pick<AssemblyRunsPort, "getById">;
   prStatus: PrStatusRead;
+  specTicketsSkip?: SpecTicketsSkipRead;
   feeds: Pick<RunFeedRegistry, "join">;
   /** Null where no floor is configured: no new run is heard of, and the channel follows the run it opened on. */
   watch: Pick<PlanRunWatch, "follow"> | null;
@@ -108,7 +113,10 @@ async function withFacts(
   run: AssemblyRunRecord,
   deps: PlanRunChannelDeps,
 ): Promise<Followed> {
-  return { run, facts: await readPlanRunFacts(run, deps.prStatus) };
+  return {
+    run,
+    facts: await readPlanRunFacts(run, deps.prStatus, deps.specTicketsSkip),
+  };
 }
 
 /** One open channel. Every read runs on one chain, so a switch, a resync and a re-read never interleave and a `plan_run` never overtakes the one before it. */

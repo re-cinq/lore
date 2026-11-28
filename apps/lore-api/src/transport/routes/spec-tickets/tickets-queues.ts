@@ -21,7 +21,20 @@ export const SpecTicketsSchema = loopSectionsSchema(TicketsRowSchema);
 export type TicketsRow = z.infer<typeof TicketsRowSchema>;
 export type SpecTickets = z.infer<typeof SpecTicketsSchema>;
 
+/** A merged spec pull request that started no run, with why. */
+export interface SkippedMerge {
+  repo: string;
+  prNumber: number;
+  prUrl: string | null;
+  title: string;
+  reason: string;
+  detail: string;
+  createdAt: string;
+}
+
 export interface TicketsQueuesInput {
+  /** Merges that started no run, read from the skips store. */
+  skips?: readonly SkippedMerge[];
   /** The line's newest runs, newest first. */
   runs: readonly FloorRunRow[];
   /** Runs settled before this are not recent. */
@@ -31,6 +44,7 @@ export interface TicketsQueuesInput {
 export function ticketsQueues({
   runs,
   since,
+  skips = [],
 }: TicketsQueuesInput): SpecTickets {
   const perSpec = newestPerSpec(runs);
 
@@ -41,7 +55,22 @@ export function ticketsQueues({
     awaiting_merge: [],
     recent: perSpec
       .filter((run) => run.outcome === "success" && run.created_at >= since)
-      .map(row),
+      .map(row)
+      .concat(skips.map(skippedRow))
+      .sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? "")),
+  };
+}
+
+function skippedRow(skip: SkippedMerge): TicketsRow {
+  return {
+    ref: `#${skip.prNumber}`,
+    url: skip.prUrl,
+    title: skip.title,
+    state: "skipped",
+    blocked: skip.detail,
+    run_id: null,
+    pipeline: null,
+    created_at: skip.createdAt,
   };
 }
 

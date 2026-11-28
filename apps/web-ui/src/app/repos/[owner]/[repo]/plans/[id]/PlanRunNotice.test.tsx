@@ -27,6 +27,7 @@ const RUN: PlanRun = {
   prTitle: null,
   prUnresolvedThreads: null,
   specPlanSummary: null,
+  specTicketsSkip: null,
   nodes: [
     { ...VISIT, nodeId: "analyze", outcome: "success" },
     { ...VISIT, nodeId: "author", outcome: null },
@@ -181,5 +182,25 @@ describe("PlanRunNotice", () => {
     );
 
     expect(container.textContent).toBe("");
+  });
+
+  it("says why a finished run's merged spec pull request started no spec-tickets run", () => {
+    render(
+      <PlanRunNotice
+        run={{
+          ...RUN,
+          status: "finished",
+          outcome: "completed",
+          specTicketsSkip: "merged into develop, the default branch is main",
+          nodes: [{ ...VISIT, nodeId: "merged", outcome: "success" }],
+        }}
+        state="delivered"
+        refineFailures={[]}
+      />,
+    );
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "merged into develop, the default branch is main",
+    );
   });
 });

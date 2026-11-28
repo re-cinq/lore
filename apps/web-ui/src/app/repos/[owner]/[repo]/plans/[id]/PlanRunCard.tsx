@@ -23,6 +23,8 @@ export interface PlanRun {
   prUnresolvedThreads: number | null;
   /** The spec analysis's summary, which is its question while the line waits on the author. */
   specPlanSummary: string | null;
+  /** Why the merged spec PR started no spec-tickets run, or null when it started one or has not merged. */
+  specTicketsSkip: string | null;
   nodes: readonly AssemblyRunNode[];
 }
 

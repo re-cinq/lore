@@ -63,6 +63,20 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
     expect((await put("triage", { enabled: true }, null)).statusCode).toBe(503);
   });
 
+  it("GET spec-tickets returns 503 when the pool is null", async () => {
+    vi.mocked(projectFor).mockResolvedValue({
+      settings: { record: async () => ({ fullName: "re-cinq/lore" }) },
+    } as never);
+
+    const res = await buildServer(() => null).inject({
+      method: "GET",
+      url: "/api/repos/re-cinq/lore/spec-tickets",
+      headers: AUTH,
+    });
+
+    expect(res.statusCode).toBe(503);
+  });
+
   it("returns 404 for a repo with no row", async () => {
     expect((await get()).statusCode).toBe(404);
     expect((await put("triage", { enabled: false })).statusCode).toBe(404);

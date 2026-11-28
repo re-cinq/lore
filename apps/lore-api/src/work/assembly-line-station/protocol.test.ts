@@ -151,6 +151,7 @@ describe("server messages", () => {
           pr_title: "Spec: checkout",
           pr_unresolved_threads: 2,
           spec_plan_summary: null,
+          spec_tickets_skip: null,
         },
       },
       { type: "data", channel: "p", data: "AQI=" },

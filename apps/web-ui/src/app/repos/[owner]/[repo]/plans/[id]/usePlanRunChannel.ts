@@ -258,5 +258,6 @@ function factsOf(run: NonNullable<PlanRunFacts>): Facts {
     prTitle: run.pr_title,
     prUnresolvedThreads: run.pr_unresolved_threads,
     specPlanSummary: run.spec_plan_summary,
+    specTicketsSkip: run.spec_tickets_skip,
   };
 }
