@@ -141,6 +141,40 @@ describe("classifyWebhook", () => {
     });
   });
 
+  it("returns unknown with webhook_host_not_public, not configured, when the hook sits at http://localhost:3001/api/webhook/github", () => {
+    const localhostUrl = "http://localhost:3001/api/webhook/github";
+
+    expect(
+      classifyWebhook([hook({ config: { url: localhostUrl } })], localhostUrl),
+    ).toEqual({
+      state: "unknown",
+      canonicalUrl: localhostUrl,
+      reason: "webhook_host_not_public",
+    });
+  });
+
+  it("returns unknown with webhook_host_not_public, not missing, when no hook exists and the canonical URL is http://localhost:3001/api/webhook/github", () => {
+    const localhostUrl = "http://localhost:3001/api/webhook/github";
+
+    expect(classifyWebhook([], localhostUrl)).toEqual({
+      state: "unknown",
+      canonicalUrl: localhostUrl,
+      reason: "webhook_host_not_public",
+    });
+  });
+
+  it("returns unknown with webhook_host_not_public when the hook sits at the cluster-internal http://lore-api.lore-api.svc:3001/api/webhook/github", () => {
+    const clusterUrl = "http://lore-api.lore-api.svc:3001/api/webhook/github";
+
+    expect(
+      classifyWebhook([hook({ config: { url: clusterUrl } })], clusterUrl),
+    ).toEqual({
+      state: "unknown",
+      canonicalUrl: clusterUrl,
+      reason: "webhook_host_not_public",
+    });
+  });
+
   it("returns missing when a non-matching hook has no config url at all", () => {
     expect(classifyWebhook([hook({ config: {} })], URL).state).toBe("missing");
   });

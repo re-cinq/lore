@@ -1,3 +1,5 @@
+import { githubCanReach } from "@re-cinq/lore-shared/github-reachable-url.js";
+
 /** Classifies repo's GitHub webhooks against the canonical hook URL (`LORE_WEBHOOK_URL`, the public `/api/events` URL the ingress rewrites onto lore-api's `POST /api/webhook/github`); no IO (route lists hooks + calls this). */
 
 export const REQUIRED_EVENTS = [
@@ -44,16 +46,25 @@ export interface WebhookStatus {
   reason?: string;
 }
 
+export type HookUrlProblem =
+  "webhook_host_not_configured" | "webhook_host_not_public";
+
+export function hookUrlProblem(url: string): HookUrlProblem | null {
+  if (!url) {
+    return "webhook_host_not_configured";
+  }
+
+  return githubCanReach(url) ? null : "webhook_host_not_public";
+}
+
 export function classifyWebhook(
   hooks: RepoHook[],
   canonicalUrl: string,
 ): WebhookStatus {
-  if (!canonicalUrl) {
-    return {
-      state: "unknown",
-      canonicalUrl: "",
-      reason: "webhook_host_not_configured",
-    };
+  const reason = hookUrlProblem(canonicalUrl);
+
+  if (reason) {
+    return { state: "unknown", canonicalUrl, reason };
   }
 
   const lore = findLoreHook(hooks, canonicalUrl);

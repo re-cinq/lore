@@ -351,6 +351,22 @@ describe("computeEnrollmentChecks", () => {
     });
   });
 
+  it("webhook detail says the URL is not one GitHub can reach when the host is not public", () => {
+    expect(
+      byId(
+        computeEnrollmentChecks(
+          input({
+            webhook: { state: "unknown", reason: "webhook_host_not_public" },
+          }),
+        ),
+        "webhook",
+      ),
+    ).toMatchObject({
+      status: "unknown",
+      detail: "webhook URL is not one GitHub can reach",
+    });
+  });
+
   const HOOK_URL = "https://lore-events.gcp.re-cinq.com/api/events";
 
   it("webhook surfaces the URL to set by hand when not configured", () => {
@@ -400,6 +416,23 @@ describe("computeEnrollmentChecks", () => {
             webhook: {
               state: "unknown",
               reason: "webhook_host_not_configured",
+            },
+          }),
+        ),
+        "webhook",
+      ).copy,
+    ).toBeUndefined();
+  });
+
+  it("webhook omits the copy URL when the canonical URL http://localhost:3001/api/webhook/github is not public", () => {
+    expect(
+      byId(
+        computeEnrollmentChecks(
+          input({
+            webhook: {
+              state: "unknown",
+              canonicalUrl: "http://localhost:3001/api/webhook/github",
+              reason: "webhook_host_not_public",
             },
           }),
         ),

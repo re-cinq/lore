@@ -1,5 +1,6 @@
 /** Points the repo's workflows back at Lore, before the onboarding PR opens. */
 
+import { githubCanReach } from "../../domain/github-reachable-url.js";
 import { errorMessage } from "../../lib/error-classify.js";
 
 /** Mints the repository's own CI key (FR-078), the value of its LORE_INGEST_TOKEN secret in place of the shared admin token (FR-277, FR-278, FR-492). */
@@ -37,11 +38,10 @@ async function setIngestVariable(
   failures: string[],
 ): Promise<void> {
   const url = process.env.LORE_INGEST_URL || "";
+  const gap = ingestUrlGap(url);
 
-  if (!url) {
-    failures.push(
-      "`LORE_INGEST_URL` is not configured on the Lore deployment — set the repo variable manually or fix the deployment, or ingest calls will never reach Lore",
-    );
+  if (gap) {
+    failures.push(gap);
 
     return;
   }
@@ -53,6 +53,18 @@ async function setIngestVariable(
         `the \`LORE_INGEST_URL\` repo variable could not be set: ${errorMessage(err)}`,
       ),
     );
+}
+
+function ingestUrlGap(url: string): string | null {
+  if (!url) {
+    return "`LORE_INGEST_URL` is not configured on the Lore deployment — set the repo variable manually or fix the deployment, or ingest calls will never reach Lore";
+  }
+
+  if (!githubCanReach(url)) {
+    return `the deployment's \`LORE_INGEST_URL\` is \`${url}\`, which GitHub's runners cannot reach — set it to the public lore-api URL, or ingest calls will never reach Lore`;
+  }
+
+  return null;
 }
 
 async function setIngestSecret(

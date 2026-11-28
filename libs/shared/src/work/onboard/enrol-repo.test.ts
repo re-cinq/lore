@@ -263,6 +263,18 @@ describe("enrolRepo", () => {
     expect(attention).toContain("`LORE_INGEST_URL` is not configured");
   });
 
+  it("writes no LORE_INGEST_URL variable and reports http://localhost:3001 in attention without failing", async () => {
+    process.env.LORE_INGEST_URL = "http://localhost:3001";
+    const { deps, configured } = scene();
+
+    const { attention } = await enrolRepo(deps, TARGET);
+
+    expect({ configured, attention }).toEqual({
+      configured: ["LORE_CI_AUTH=token", "LORE_INGEST_TOKEN"],
+      attention: expect.stringContaining("http://localhost:3001"),
+    });
+  });
+
   it("skips a repo-owned file the branch already holds without reporting a gap", async () => {
     const { deps, commits } = scene({
       repo: {

@@ -24,6 +24,37 @@ describe("ensureLoreWebhook", () => {
     expect(ensureRepoWebhook).not.toHaveBeenCalled();
   });
 
+  it("skips with webhook_host_not_public for http://localhost:3001/api/webhook/github, without touching GitHub", async () => {
+    process.env.LORE_WEBHOOK_URL = "http://localhost:3001/api/webhook/github";
+    process.env.LORE_WEBHOOK_SECRET = "s3cr3t";
+    expect(await ensureLoreWebhook("o/r")).toEqual({
+      ok: false,
+      reason: "webhook_host_not_public",
+    });
+    expect(ensureRepoWebhook).not.toHaveBeenCalled();
+  });
+
+  it("skips with webhook_host_not_public for http://lore-api.lore-api.svc:3001/api/webhook/github, without touching GitHub", async () => {
+    process.env.LORE_WEBHOOK_URL =
+      "http://lore-api.lore-api.svc:3001/api/webhook/github";
+    process.env.LORE_WEBHOOK_SECRET = "s3cr3t";
+    expect(await ensureLoreWebhook("o/r")).toEqual({
+      ok: false,
+      reason: "webhook_host_not_public",
+    });
+    expect(ensureRepoWebhook).not.toHaveBeenCalled();
+  });
+
+  it("skips with webhook_host_not_public for a localhost URL even when LORE_WEBHOOK_SECRET is unset, without touching GitHub", async () => {
+    process.env.LORE_WEBHOOK_URL = "http://localhost:3001/api/webhook/github";
+    delete process.env.LORE_WEBHOOK_SECRET;
+    expect(await ensureLoreWebhook("o/r")).toEqual({
+      ok: false,
+      reason: "webhook_host_not_public",
+    });
+    expect(ensureRepoWebhook).not.toHaveBeenCalled();
+  });
+
   it("skips when LORE_WEBHOOK_SECRET is unset, without touching GitHub", async () => {
     process.env.LORE_WEBHOOK_URL = URL;
     delete process.env.LORE_WEBHOOK_SECRET;

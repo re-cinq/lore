@@ -233,6 +233,49 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
     });
   }, 15_000);
 
+  it("writes no LORE_INGEST_URL variable when LORE_INGEST_URL is http://localhost:3001", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/new-repo"],
+      permissions: { "acme/new-repo": "admin" },
+    });
+    const token = await signIn(harness.server);
+
+    process.env.LORE_INGEST_URL = "http://localhost:3001";
+    const response = await harness.server.inject({
+      method: "POST",
+      url: "/api/onboard",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { repo: "acme/new-repo" },
+    });
+
+    expect({
+      status: response.statusCode,
+      variableWrites: ingestUrlVariableWrites(harness.githubWrites),
+    }).toEqual({ status: 200, variableWrites: [] });
+  }, 15_000);
+
+  it("writes no LORE_INGEST_URL variable when LORE_INGEST_URL is unset and LORE_API_URL is http://localhost:3001", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/new-repo"],
+      permissions: { "acme/new-repo": "admin" },
+    });
+    const token = await signIn(harness.server);
+
+    delete process.env.LORE_INGEST_URL;
+    process.env.LORE_API_URL = "http://localhost:3001";
+    const response = await harness.server.inject({
+      method: "POST",
+      url: "/api/onboard",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { repo: "acme/new-repo" },
+    });
+
+    expect({
+      status: response.statusCode,
+      variableWrites: ingestUrlVariableWrites(harness.githubWrites),
+    }).toEqual({ status: 200, variableWrites: [] });
+  }, 15_000);
+
   it("opens pull requests and files issues on GitHub with the person's token on POST /api/repos/{owner}/{repo}/pulls and POST /api/repos/{owner}/{repo}/issues", async () => {
     const harness = createHarness({
       installationRepos: ["acme/app"],
@@ -739,6 +782,16 @@ function onboardOutcome(status: number, githubWrites: RecordedGithubWrite[]) {
     ),
     webhookConfig: hookCreate?.body.config,
   };
+}
+
+function ingestUrlVariableWrites(
+  githubWrites: RecordedGithubWrite[],
+): RecordedGithubWrite[] {
+  return githubWrites.filter(
+    (write) =>
+      write.path.startsWith("/repos/acme/new-repo/actions/variables") &&
+      isVariableNamed(write, "LORE_INGEST_URL"),
+  );
 }
 
 function isSealedSecret(secretPut: RecordedGithubWrite | undefined): boolean {

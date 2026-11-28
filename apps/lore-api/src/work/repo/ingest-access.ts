@@ -5,6 +5,7 @@ import {
   type EnsureLoreWebhookResult,
 } from "../webhook/webhook-ensure.js";
 import { buildOctokit } from "@re-cinq/lore-shared/project/lib/platform-github-auth.js";
+import { githubCanReach } from "@re-cinq/lore-shared/github-reachable-url.js";
 import { setRepoVariable } from "@re-cinq/lore-shared/project/lib/platform-github-repo-config.js";
 
 /** The person's client, after it has written the repo's ingest access; undefined when no person acts, so the App keeps the work. The person's few writes skip the client-side write throttle, which would otherwise queue them seconds apart. */
@@ -55,6 +56,13 @@ async function writeIngestAccess(
   const { LORE_INGEST_URL, LORE_API_URL } = process.env;
   const url = LORE_INGEST_URL || LORE_API_URL || "";
 
+  if (!githubCanReach(url)) {
+    console.warn(
+      `[onboard] LORE_INGEST_URL for ${fullName} not set: ${url} is not a URL GitHub's runners can reach`,
+    );
+
+    return;
+  }
   await setRepoVariable(octokit, fullName, "LORE_INGEST_URL", url);
 }
 

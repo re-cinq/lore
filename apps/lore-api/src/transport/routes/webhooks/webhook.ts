@@ -17,7 +17,10 @@ import {
 } from "../../../work/webhook/webhook-ensure.js";
 import { hasStoredSecret } from "../../../work/webhook/repo-webhook-secret.js";
 import { repositoryMovesOn } from "../../../work/repo/repository-moves.js";
-import { classifyWebhook } from "../../../work/webhook/webhook-status.js";
+import {
+  classifyWebhook,
+  hookUrlProblem,
+} from "../../../work/webhook/webhook-status.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { actingEnv } from "../../http/acting-env.js";
@@ -39,13 +42,6 @@ const WebhookStatusSchema = z.object({
   lastCode: z.number().nullable().optional(),
   reason: z.string().optional(),
 });
-
-/** No configured host is reported as unknown rather than as an error: the deployment is simply not wired for webhooks yet. */
-const HOST_NOT_CONFIGURED = {
-  state: "unknown",
-  canonicalUrl: "",
-  reason: "webhook_host_not_configured",
-};
 
 /** A repository's own hook on GitHub: its state and its repair. */
 export function repoWebhookRoutes(
@@ -76,6 +72,10 @@ const ENSURE_SKIP_STATUS: Partial<
   webhook_host_not_configured: {
     status: 503,
     error: "LORE_WEBHOOK_URL not configured",
+  },
+  webhook_host_not_public: {
+    status: 503,
+    error: "LORE_WEBHOOK_URL is not a URL GitHub can reach",
   },
   secret_not_configured: {
     status: 503,
@@ -144,8 +144,10 @@ async function serveWebhookStatus(
 ): Promise<ResponseObject> {
   const url = canonicalUrl();
 
-  if (!url) {
-    return h.response(HOST_NOT_CONFIGURED);
+  const reason = hookUrlProblem(url);
+
+  if (reason) {
+    return h.response({ state: "unknown", canonicalUrl: url, reason });
   }
 
   try {

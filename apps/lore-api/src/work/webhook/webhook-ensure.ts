@@ -6,10 +6,11 @@ import { errorMessage } from "@re-cinq/lore-shared";
 /** Ensures the repo's GitHub webhook points at the public `/api/events` URL (ADR-044) with the HMAC secret (best-effort, never throws). */
 
 import { ensureRepoWebhook, ensureRepoWebhookWith } from "./webhook-manage.js";
-import { REQUIRED_EVENTS } from "./webhook-status.js";
+import { REQUIRED_EVENTS, hookUrlProblem } from "./webhook-status.js";
 
 export type WebhookSkipReason =
   | "webhook_host_not_configured"
+  | "webhook_host_not_public"
   | "secret_not_configured"
   | "app_no_webhook_permission"
   | "ensure_failed";
@@ -36,11 +37,16 @@ async function ensureWithSecret(
   pool?: Pool | null,
 ): Promise<EnsureLoreWebhookResult> {
   const url = process.env.LORE_WEBHOOK_URL || "";
-  const secret = await signingSecretFor(repo, pool);
-  const unset = unsetReason(url, secret);
+  const urlProblem = hookUrlProblem(url);
 
-  if (unset) {
-    return { ok: false, reason: unset };
+  if (urlProblem) {
+    return { ok: false, reason: urlProblem };
+  }
+
+  const secret = await signingSecretFor(repo, pool);
+
+  if (!secret) {
+    return { ok: false, reason: "secret_not_configured" };
   }
 
   const { hookId, created } = await ensureHook(repo, { url, secret }, octokit);
@@ -56,14 +62,6 @@ async function signingSecretFor(
   const own = pool && key ? await ensureRepoSecret(pool, repo, key) : null;
 
   return own ?? (process.env.LORE_WEBHOOK_SECRET || "");
-}
-
-function unsetReason(url: string, secret: string): WebhookSkipReason | null {
-  if (!url) {
-    return "webhook_host_not_configured";
-  }
-
-  return secret ? null : "secret_not_configured";
 }
 
 function ensureHook(

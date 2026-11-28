@@ -70,6 +70,19 @@ describe("GET /api/repos/:o/:r/webhook", () => {
     });
   });
 
+  it("answers unknown with webhook_host_not_public for http://localhost:3001/api/webhook/github without listing the repo's hooks", async () => {
+    process.env.LORE_WEBHOOK_URL = "http://localhost:3001/api/webhook/github";
+    const res = await inject("GET", "/api/repos/o/r/webhook");
+
+    expect(res.statusCode).toBe(200);
+    expect(res.result).toEqual({
+      state: "unknown",
+      canonicalUrl: "http://localhost:3001/api/webhook/github",
+      reason: "webhook_host_not_public",
+    });
+    expect(listRepoWebhooks).not.toHaveBeenCalled();
+  });
+
   it("classifies the repo's hooks against the canonical URL", async () => {
     process.env.LORE_WEBHOOK_URL = URL;
     vi.mocked(listRepoWebhooks).mockResolvedValue([goodHook] as any);
@@ -174,6 +187,20 @@ describe("POST /api/repos/:o/:r/webhook/ensure", () => {
 
     expect(res.statusCode).toBe(503);
     expect(res.result).toEqual({ error: "LORE_WEBHOOK_URL not configured" });
+  });
+
+  it("maps a webhook_host_not_public skip to 503 naming LORE_WEBHOOK_URL", async () => {
+    process.env.LORE_WEBHOOK_URL = URL;
+    vi.mocked(ensureLoreWebhook).mockResolvedValue({
+      ok: false,
+      reason: "webhook_host_not_public",
+    });
+    const res = await inject("POST", "/api/repos/o/r/webhook/ensure");
+
+    expect(res.statusCode).toBe(503);
+    expect(res.result).toEqual({
+      error: "LORE_WEBHOOK_URL is not a URL GitHub can reach",
+    });
   });
 
   it("maps an unmapped skip reason to 500 with its detail", async () => {

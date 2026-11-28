@@ -214,16 +214,16 @@ function githubFileCheck(
   return check;
 }
 
+const UNKNOWN_WEBHOOK_DETAIL: Record<string, string> = {
+  app_no_webhook_permission: "GitHub App lacks the Webhooks permission",
+  webhook_host_not_configured: "webhook host not configured",
+  webhook_host_not_public: "webhook URL is not one GitHub can reach",
+};
+
 function unknownWebhookDetail(reason: string | undefined): string {
-  if (reason === "app_no_webhook_permission") {
-    return "GitHub App lacks the Webhooks permission";
-  }
-
-  if (reason === "webhook_host_not_configured") {
-    return "webhook host not configured";
-  }
-
-  return "could not read the webhook";
+  return (
+    (reason && UNKNOWN_WEBHOOK_DETAIL[reason]) || "could not read the webhook"
+  );
 }
 
 const WEBHOOK_STATE: Record<
@@ -328,7 +328,11 @@ function applyGithubFileDetail(
 
 /** Manual setup field (the URL) only make sense while the hook isn't already delivering. */
 function applyManualSetupFields(check: Check, w: WebhookCheck): void {
-  if (!w.canonicalUrl || w.state === "configured") {
+  if (
+    !w.canonicalUrl ||
+    w.state === "configured" ||
+    w.reason === "webhook_host_not_public"
+  ) {
     return;
   }
   check.copy = { value: w.canonicalUrl, label: "set this URL" };
