@@ -110,7 +110,7 @@ The example sends Lore's own calls to Vertex AI (Gemini, and `text-embedding-005
 - `LORE_FACT_MODEL` is set under both `lore-api.env` and `lore-stations.env`, since each service makes its own calls. If you move Lore's own calls to an OpenAI-compatible endpoint (`LORE_LLM_PROVIDER: openai`), it must name that endpoint's model or deployment, under both services, or the chart stops the install.
 - The example sets `LORE_TRACE_EXPORTER: cloud-trace`. Traces arrive only if the Google service account also holds `roles/cloudtrace.agent`.
 
-For an Anthropic key instead of Vertex, set `secrets.anthropicApiKey`, delete the `serviceAccount` block, `GCP_PROJECT` and the `vertex` entries, and also delete `LORE_TRACE_EXPORTER: cloud-trace` unless you want it. Search is then keyword-only until you set `LORE_EMBEDDING_PROVIDER: openai`, `secrets.openaiApiKey`, `OPENAI_BASE_URL` and `LORE_EMBEDDING_MODEL` (Lore asks for 768 dimensions, so the model must accept the `dimensions` parameter), and `/healthz` can report `degraded` with HTTP 200 meanwhile.
+For an Anthropic key instead of Vertex, set `secrets.anthropicApiKey`, delete the `serviceAccount` block, `GCP_PROJECT` and the `vertex` entries, and also delete `LORE_TRACE_EXPORTER: cloud-trace` unless you want it. Search is then keyword-only until you set `LORE_EMBEDDING_PROVIDER: openai`, `secrets.openaiApiKey`, `OPENAI_BASE_URL` and `LORE_EMBEDDING_MODEL` (Lore asks for 768 dimensions, so the model must accept the `dimensions` parameter), and `/healthz` can report `degraded` with HTTP 200 meanwhile. Lore's own calls then run on `ANTHROPIC_MODEL` (Claude's default when unset); the Claude 5 models (`claude-sonnet-5-5`, `claude-opus-5-5`) work from the release that offers them the tool instead of forcing it, and on an earlier one fail every structured call with `tool_choice: type "tool" and "any" are not supported for this model`.
 
 **GitHub Enterprise.** For a Server or a data-residency tenant (`<name>.ghe.com`), create both GitHub apps there and uncomment `GITHUB_HOST` in the three `env:` blocks, with the bare host name. A Server on a private address needs a rule under `floor.agentNetworkPolicy.extraEgress`, which `values.yaml` shows. github.com needs nothing.
 
@@ -293,6 +293,7 @@ Compare the new chart's `values.gke.example.yaml` with your file first. An upgra
 | `LORE_FACT_MODEL=<name> is not a model this endpoint serves` | The endpoint lists its models and that name is not among them. Use the exact deployment name. `... is not verified` means the endpoint does not list models (some gateways), so Lore could not check the name; it is not an error by itself. |
 | `lore-api: env.LORE_FACT_MODEL is required when env.LORE_LLM_PROVIDER is openai` (or `lore-stations:`) | That service's `env` sets the openai provider without a model. Add `LORE_FACT_MODEL` under it. |
 | `secrets.ingestToken is 12 characters; it must be at least 32 (openssl rand -hex 32)` (any token you set yourself) | Use a longer token, or leave it empty and the chart generates one. |
+| `tool_choice: type "tool" and "any" are not supported for this model` | Lore's own calls are on a Claude 5 model on a release that forces the tool. Upgrade Lore, or set `ANTHROPIC_MODEL` to an older Claude model until you do. |
 
 ## What this tutorial has not been tested on
 

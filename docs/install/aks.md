@@ -98,6 +98,7 @@ Replace each placeholder and every `example.com` (the chart stops on a leftover 
 | ----- | ---------- |
 | `secrets.githubApp.*`, `secrets.githubOAuth.*`, `GITHUB_ORG`, `GITHUB_APP_SLUG` | from [GitHub setup](../github-setup.md), with `https://<ui host>` and `https://<api host>` |
 | `secrets.openaiApiKey`, `OPENAI_BASE_URL` | the Foundry key and `https://<resource>.openai.azure.com/openai/v1`, for Lore's own model calls and embeddings |
+| `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL`, the Secrets `lore-anthropic-key` and `lore-stations-anthropic-key` | only when Lore's own calls run on a Claude deployment in Foundry instead of an OpenAI one: see the paragraph below the table |
 | `LORE_FACT_MODEL`, `LORE_EVAL_LLM_MODEL`, `LORE_EMBEDDING_MODEL` | the names of your Foundry deployments, since Foundry finds a model by its deployment name. `LORE_FACT_MODEL` is the chat model for Lore's own calls, `LORE_EVAL_LLM_MODEL` the chat model that scores the context Lore builds (the same deployment is fine), and `LORE_EMBEDDING_MODEL` the embedding model for search. `LORE_FACT_MODEL` is required under both `lore-api.env` and `lore-stations.env`, since each service makes its own calls: without it the chart stops the install, and every Lore model call would fail |
 | `host:` of every entry under `ingresses`, `LORE_API_URL`, `LORE_UI_URL`, `LORE_WEBHOOK_URL`, `LORE_API_PUBLIC_URL`, `LORE_WS_URL` | your hostnames. `LORE_WS_URL` is `wss://<ui host>/api/ws`, on the UI's host |
 | `lore-stations.ingestUrl` | the public `https://<api host>`. Onboarding writes it to each repository as `LORE_INGEST_URL`, which the repository's CI posts its ingest to; left empty, onboarding says the variable is not set and no repository can reach Lore |
@@ -105,6 +106,8 @@ Replace each placeholder and every `example.com` (the chart stops on a leftover 
 | Utopia lines | see the last section, or set `utopia.enabled` and `lore-platform.lore-api.utopia.enabled` to `false` and delete the `global.oidc`, `utopia` and `secrets.oidc` blocks |
 
 For an Anthropic key instead of Foundry for Lore's own calls, set `secrets.anthropicApiKey`, delete `secrets.openaiApiKey`, and delete `OPENAI_BASE_URL` and every line ending in `_PROVIDER` or `_MODEL` under `lore-api` and `lore-stations`. Search is then keyword-only, and `/healthz` can report `degraded` with HTTP 200.
+
+For Lore's own calls on a Claude model deployed in Foundry, set `LORE_LLM_PROVIDER: anthropic`, `ANTHROPIC_BASE_URL: https://<resource>.services.ai.azure.com/anthropic` (the same address as the agents' `<claude url>` in step 5, including any gateway in front of it) and `ANTHROPIC_MODEL` to the deployment's name under both `lore-api.env` and `lore-stations.env`, and put the Foundry key in the Secrets `lore-api/lore-anthropic-key` and `lore-stations/lore-stations-anthropic-key`, key `anthropic-api-key` (or in `secrets.anthropicApiKey`). Lore sends the key in the `x-api-key` header. The Claude 5 models (`claude-sonnet-5-5`, `claude-opus-5-5`) work from the release that offers them the tool instead of forcing it; on an earlier release they fail every structured call with `tool_choice: type "tool" and "any" are not supported for this model`.
 
 **GitHub Enterprise.** For a Server or a data-residency tenant (`<name>.ghe.com`), create both GitHub apps there and uncomment `GITHUB_HOST` in the three `env:` blocks, with the bare host name. A Server on a private address needs a rule under `floor.agentNetworkPolicy.extraEgress`, which `values.yaml` shows. github.com needs nothing. Your onboarded repositories' Actions runners must reach the API host.
 
@@ -141,7 +144,7 @@ kubectl -n lore-floor patch secret agent-secrets --type merge -p "{\"stringData\
 unset FOUNDRY_KEY MCP_TOKEN
 ```
 
-It prints `secret/agent-secrets patched`. A cluster runs one provider. Entra ID sign-in to Foundry is not supported, only keys. Lore's own calls send the key as `Authorization: Bearer`; an endpoint that takes the key only in another header is not supported yet. Agent pods reach only public addresses on port 443, so a Foundry resource behind a private endpoint needs a rule under `floor.agentNetworkPolicy.extraEgress`, like the one `values.yaml` shows for a GitHub Enterprise Server. For an Anthropic key, set `ANTHROPIC_API_KEY` instead and omit `AGENT_PROVIDER`.
+It prints `secret/agent-secrets patched`. A cluster runs one provider. Entra ID sign-in to Foundry is not supported, only keys. Lore's own calls on an OpenAI deployment send the key as `Authorization: Bearer`, and on a Claude deployment as `x-api-key`; an endpoint that takes the key only in another header, such as an API Management gateway that wants `Ocp-Apim-Subscription-Key`, is not supported yet, so send Lore's own calls to a route the gateway opens to one of those two. Agent pods reach only public addresses on port 443, so a Foundry resource behind a private endpoint needs a rule under `floor.agentNetworkPolicy.extraEgress`, like the one `values.yaml` shows for a GitHub Enterprise Server. For an Anthropic key, set `ANTHROPIC_API_KEY` instead and omit `AGENT_PROVIDER`.
 
 On Foundry a model is found by its deployment name, so each agent needs a deployment named exactly after its model id. The shipped agents name these models (`node scripts/list-agent-models.mjs` prints this table from the agent files, so run it on the release you install):
 
@@ -313,6 +316,8 @@ Compare the new chart's `values.aks.example.yaml` with your file first. An upgra
 | `LORE_FACT_MODEL=<name> is not a model this endpoint serves` | The endpoint lists its models and that name is not among them. Use the exact deployment name. `... is not verified` means the endpoint does not list models (some gateways), so Lore could not check the name; it is not an error by itself. |
 | `lore-api: env.LORE_FACT_MODEL is required when env.LORE_LLM_PROVIDER is openai` (or `lore-stations:`) | That service's `env` sets the openai provider without a model. Add `LORE_FACT_MODEL` under it. |
 | The migration Job fails on a managed server (`kubectl -n lore-ui logs job/lore-ui-migrate`) | Its log prints the statement `CREATE EXTENSION IF NOT EXISTS vector;`. Allow-list `vector`, have an admin run it, and run step 4 again. |
+| `401` with `Access denied due to missing subscription key` | A gateway in front of Foundry refuses the header Lore sends. See the key headers in step 5. |
+| `tool_choice: type "tool" and "any" are not supported for this model` | Lore's own calls are on a Claude 5 model (`claude-sonnet-5-5`, `claude-opus-5-5`) on a release that forces the tool. Upgrade Lore, or set `ANTHROPIC_MODEL` to an older Claude deployment until you do. |
 
 An agent run that gets a 404 from Foundry has no deployment named after the agent's model id.
 

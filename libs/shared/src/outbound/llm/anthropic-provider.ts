@@ -1,4 +1,3 @@
-import { enforceTrue } from "../../lib/enforce.js";
 import type { LlmCallOutcome } from "./call-outcome.js";
 /** Anthropic provider; proven logic with caching/cost/retries; logging via injected UsagePort (routing-aware, assembly_run_id not FK-rejected). */
 
@@ -14,7 +13,9 @@ import type {
 import { analyzeCacheBreak, computeCachePrefixHash } from "./prompt-cache.js";
 import {
   completionParams,
+  toolCallInput,
   toolCallParams,
+  toolCallSystem,
   toolsFor,
 } from "./anthropic-request.js";
 
@@ -287,31 +288,19 @@ export class AnthropicProvider implements LlmProvider {
   ): Promise<LlmToolResult<T>> {
     const tools = toolsFor(req);
     const messages = new Anthropic().messages;
-    const response = await messages.create(toolCallParams(req, model, tools));
+    const params = toolCallParams(req, model, tools);
+    const response = await messages.create(params);
     const accounting = await this.account(req, model, response, {
       start,
-      prefixHash: cachePrefixHash(req.systemPrompt, tools),
+      prefixHash: cachePrefixHash(toolCallSystem(req, model), tools),
     });
 
     logToolCall({ model, ...accounting });
 
     return withAccounting(
-      { parsed: toolInput<T>(response) },
+      { parsed: toolCallInput<T>(response, req.toolName) },
       model,
       accounting,
     );
   }
-}
-
-/** A tool call that produced no tool_use block answered something else entirely — the stop reason is the only clue, so it rides in the error. */
-function toolInput<T>(response: Anthropic.Message): T {
-  const block = response.content.find((b) => b.type === "tool_use");
-
-  enforceTrue(
-    block !== undefined,
-    Error,
-    `No tool_use block in response (stop_reason: ${response.stop_reason})`,
-  );
-
-  return block.input as T;
 }
