@@ -10,6 +10,8 @@ import { z } from "zod";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { LOOP_KINDS } from "@re-cinq/lore-shared/loops/loop-kinds.js";
+import { loopHold } from "@re-cinq/lore-shared/loops/loop-hold.js";
+import { NOT_A_MIRROR_SQL } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
 import { loopSwitchedOn } from "@re-cinq/lore-shared/loops/loop-enabled.js";
 import type { LoopKey } from "@re-cinq/lore-shared/loops/loop-kinds.js";
 import {
@@ -156,23 +158,44 @@ async function serveReadLoops(
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
   const repo = repoOf(request.params);
-  const { rows } = await pool.query<{ settings: unknown }>(
-    "SELECT settings FROM lore.repos WHERE full_name = $1",
+  const { rows } = await pool.query<RepoLoopsRow>(
+    `SELECT settings, (onboarding_pr_merged = true AND ${NOT_A_MIRROR_SQL}) AS onboarded, onboarding_pr_url FROM lore.repos WHERE full_name = $1`,
     [repo],
   );
 
   enforceTrue(rows.length > 0, apiError(404), `repo not found: ${repo}`);
 
-  return h.response({ loops: repoLoops(rows[0].settings) });
+  const { settings, onboarded, onboarding_pr_url } = rows[0];
+
+  return h.response({
+    loops: repoLoops(settings, {
+      onboarded,
+      onboardingPrUrl: onboarding_pr_url,
+    }),
+  });
+}
+
+interface RepoLoopsRow {
+  settings: unknown;
+  onboarded: boolean;
+  onboarding_pr_url: string | null;
 }
 
 /** Every loop with its switch read from the repository's raw settings. */
-export function repoLoops(settings: unknown): RepoLoop[] {
-  return LOOP_KINDS.map((kind) => ({
-    ...kind,
-    enabled: loopSwitchedOn(kind.key, settings),
-    paused: activePause(kind.key, settings),
-  }));
+export function repoLoops(
+  settings: unknown,
+  repo: { onboarded: boolean; onboardingPrUrl: string | null },
+): RepoLoop[] {
+  return LOOP_KINDS.map((kind) => {
+    const hold = loopHold(kind.key, settings, { onboarded: repo.onboarded });
+
+    return {
+      ...kind,
+      enabled: loopSwitchedOn(kind.key, settings),
+      paused: activePause(kind.key, settings),
+      held: hold && { ...hold, onboarding_pr_url: repo.onboardingPrUrl },
+    };
+  });
 }
 
 function activePause(key: LoopKey, settings: unknown): LoopPause | null {

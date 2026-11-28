@@ -24,14 +24,7 @@ export default function LoopPicker({ loops, selected, base }: LoopPickerProps) {
         All
       </Pill>
       {loops.map((loop) => (
-        <Pill
-          key={loop.key}
-          href={`${base}?loop=${loop.key}`}
-          current={loop.key === selected}
-        >
-          <StateDot enabled={loop.enabled} paused={loop.paused !== null} />
-          {loop.label}
-        </Pill>
+        <LoopPill key={loop.key} loop={loop} base={base} selected={selected} />
       ))}
     </nav>
   );
@@ -40,15 +33,42 @@ export default function LoopPicker({ loops, selected, base }: LoopPickerProps) {
 interface PillProps {
   href: string;
   current: boolean;
+  title?: string;
   children: ReactNode;
 }
 
+interface LoopPillProps {
+  loop: RepoLoop;
+  base: string;
+  selected: string;
+}
+
+function LoopPill({ loop, base, selected }: LoopPillProps) {
+  const isHeld = loop.held?.guard === "not_onboarded";
+
+  return (
+    <Pill
+      href={`${base}?loop=${loop.key}`}
+      current={loop.key === selected}
+      title={isHeld ? loop.held?.sentence : undefined}
+    >
+      <StateDot
+        enabled={loop.enabled}
+        paused={loop.paused !== null}
+        held={isHeld}
+      />
+      {loop.label}
+    </Pill>
+  );
+}
+
 /** Not prefetched, so a click always shows its pending mark: the loops' pages read GitHub and the floor, and a prefetch would hide the wait without shortening it. */
-function Pill({ href, current, children }: PillProps) {
+function Pill({ href, current, title, children }: PillProps) {
   return (
     <Link
       href={href}
       prefetch={false}
+      title={title}
       aria-current={current ? "page" : undefined}
       className={styles.pill}
     >

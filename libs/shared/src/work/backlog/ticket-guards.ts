@@ -1,14 +1,17 @@
 // What keeps a ticket from being started, asked the same way by the tick walking the backlog and by a person naming one ticket (specs/implementation-loop).
 import { writtenDependencies } from "../../domain/backlog/ticket-dependencies.js";
 import { MAX_TASK_DESCRIPTION_CHARS } from "../../domain/task-description.js";
-import { implementationLoopSwitchedOn } from "../../domain/loops/implementation-loop-enabled.js";
-import { loopPaused } from "../../domain/loops/loop-pause.js";
+import {
+  loopHold,
+  switchHold,
+  type LoopHold,
+} from "../../domain/loops/loop-hold.js";
 import type { IssueRef } from "../../outbound/project/lib/github-port.js";
 import type { LoopTickDeps } from "./implementation-loop-tick.js";
 import { ticketTextTooLong } from "./ticket-description.js";
 import { taskHoldingTicket } from "./ticket-holder.js";
 
-export type LoopGuard = "loop_off" | "loop_paused" | "not_onboarded";
+export type LoopGuard = LoopHold["guard"];
 
 export type TicketGuard =
   | LoopGuard
@@ -34,23 +37,27 @@ export async function loopGuardOf(
   settings: unknown,
   deps: Pick<TicketGuardDeps, "isOnboarded">,
 ): Promise<LoopGuard | null> {
-  if (!implementationLoopSwitchedOn(settings)) {
-    return "loop_off";
+  const switched = switchHold("implementation", settings);
+
+  if (switched) {
+    return switched.guard;
   }
+  const hold = loopHold("implementation", settings, {
+    onboarded: await deps.isOnboarded(repo),
+  });
 
-  if (loopPaused("implementation", settings)) {
-    return "loop_paused";
+  if (!hold) {
+    return null;
   }
+  logNotOnboarded(repo);
 
-  if (!(await deps.isOnboarded(repo))) {
-    console.log(
-      `[implementation-loop] ${repo}: loop enabled but the repo is not onboarded — its onboarding PR has not merged, so no ticket is picked`,
-    );
+  return hold.guard;
+}
 
-    return "not_onboarded";
-  }
-
-  return null;
+function logNotOnboarded(repo: string): void {
+  console.log(
+    `[implementation-loop] ${repo}: loop enabled but the repo is not onboarded — its onboarding PR has not merged, so no ticket is picked`,
+  );
 }
 
 /** What keeps one open ticket from being started, and the issues it waits on while that is a dependency. */

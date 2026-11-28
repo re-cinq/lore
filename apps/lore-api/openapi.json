@@ -24633,9 +24633,40 @@
                       "type": "null"
                     }
                   ]
+                },
+                "held": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "guard": {
+                          "type": "string",
+                          "enum": ["loop_off", "loop_paused", "not_onboarded"]
+                        },
+                        "sentence": {
+                          "type": "string"
+                        },
+                        "onboarding_pr_url": {
+                          "type": ["string", "null"]
+                        }
+                      },
+                      "required": ["guard", "sentence", "onboarding_pr_url"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
-              "required": ["key", "label", "description", "enabled", "paused"],
+              "required": [
+                "key",
+                "label",
+                "description",
+                "enabled",
+                "paused",
+                "held"
+              ],
               "additionalProperties": false
             }
           }

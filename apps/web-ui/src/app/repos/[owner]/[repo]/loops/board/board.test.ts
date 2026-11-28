@@ -24,6 +24,7 @@ const loop = (key: RepoLoop["key"], label: string): RepoLoop => ({
   description: "",
   enabled: true,
   paused: null,
+  held: null,
 });
 
 const REVIEW = loop("review", "Code review");

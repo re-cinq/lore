@@ -12,6 +12,14 @@ export const RepoLoopSchema = z.object({
   enabled: z.boolean(),
   /** The loop's pause while it holds, or null. */
   paused: LoopPauseSchema.nullable(),
+  /** The one guard that makes the loop start nothing, with its sentence, or null. */
+  held: z
+    .object({
+      guard: z.enum(["loop_off", "loop_paused", "not_onboarded"]),
+      sentence: z.string(),
+      onboarding_pr_url: z.string().nullable(),
+    })
+    .nullable(),
 });
 
 export const RepoLoopsSchema = z.object({

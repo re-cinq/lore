@@ -151,7 +151,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://lore-mcp.localtest.me/mc
 | the webhook with a bad signature | `401`, with a body saying signature verification failed |
 | the MCP gateway with no token | `401` |
 
-Last, open `http://lore.localtest.me` and sign in with GitHub. You land in the UI if you are a member of your organization. Every signed-in member is an administrator in Lore today.
+Last, open `http://lore.localtest.me` and sign in with GitHub. You land in the UI if you are a member of your organization. Every signed-in member is an administrator in Lore today. Onboard a repository at `/onboard`, and once its onboarding pull request has merged, switch a loop on in the repository's Loops tab: its dot turns green. A yellow dot with "On, but nothing starts: the repository's onboarding pull request has not merged" means Lore has not seen that pull request merge yet.
 
 ### Add search by meaning
 

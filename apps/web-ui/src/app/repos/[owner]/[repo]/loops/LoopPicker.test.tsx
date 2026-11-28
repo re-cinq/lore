@@ -11,6 +11,7 @@ const loops = [
     description: "",
     enabled: false,
     paused: null,
+    held: null,
   },
   {
     key: "triage" as const,
@@ -18,6 +19,7 @@ const loops = [
     description: "",
     enabled: true,
     paused: null,
+    held: null,
   },
 ];
 
@@ -110,5 +112,38 @@ describe("PendingMark", () => {
     expect(getAllByTestId("state-dot").map((d) => d.dataset.state)).toEqual([
       "paused",
     ]);
+  });
+
+  it("draws the implementation pill amber with the sentence as its title when the loop is on but the onboarding pull request has not merged", () => {
+    const { getByTestId, getAllByRole } = render(
+      <LoopPicker
+        loops={[
+          {
+            key: "implementation",
+            label: "Implementation loop",
+            description: "",
+            enabled: true,
+            paused: null,
+            held: {
+              guard: "not_onboarded",
+              sentence:
+                "On, but nothing starts: the repository's onboarding pull request has not merged",
+              onboarding_pr_url: "https://github.com/re-cinq/lore/pull/12",
+            },
+          },
+        ]}
+        selected="all"
+        base="/repos/re-cinq/lore/loops"
+      />,
+    );
+
+    expect({
+      state: getByTestId("state-dot").getAttribute("data-state"),
+      title: getAllByRole("link")[1].getAttribute("title"),
+    }).toEqual({
+      state: "held",
+      title:
+        "On, but nothing starts: the repository's onboarding pull request has not merged",
+    });
   });
 });

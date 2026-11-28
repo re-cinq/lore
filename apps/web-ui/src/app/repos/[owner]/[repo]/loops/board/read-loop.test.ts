@@ -17,6 +17,7 @@ const loop = (key: RepoLoop["key"], label: string): RepoLoop => ({
   description: "",
   enabled: true,
   paused: null,
+  held: null,
 });
 
 describe("readLoop", () => {

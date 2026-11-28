@@ -43,6 +43,7 @@ function renderView(over: Partial<ImplementationLoop> = {}) {
     description: "",
     enabled: backlog.enabled,
     paused: null,
+    held: null,
   };
   const board = loopBoard(
     [
@@ -372,6 +373,7 @@ describe("BoardView for every loop", () => {
       description: "",
       enabled: true,
       paused: null,
+      held: null,
     };
     const implementation: RepoLoop = {
       ...review,

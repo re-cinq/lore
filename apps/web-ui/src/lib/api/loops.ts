@@ -10,6 +10,7 @@ export type LoopKey = RepoLoop["key"];
 export type LoopSwitch = components["schemas"]["LoopSwitch"];
 export type LoopResume = components["schemas"]["LoopResume"];
 export type LoopPause = NonNullable<RepoLoop["paused"]>;
+export type LoopHold = NonNullable<RepoLoop["held"]>;
 
 const path = (repo: string) => `/api/repos/${repo}/loops`;
 

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import PendingActionButton from "@/components/PendingActionButton";
-import type { LoopPause } from "@/lib/api/loops";
+import type { LoopHold, LoopPause } from "@/lib/api/loops";
+import LoopHeld from "./LoopHeld";
 import LoopPaused from "./LoopPaused";
 import StateDot from "./StateDot";
 import styles from "./LoopSwitch.module.scss";
@@ -23,9 +24,11 @@ interface LoopSwitchProps {
   paused: LoopPause | null;
   /** Answers why the resume was refused, or null. */
   resume: () => Promise<string | null>;
+  /** What keeps the enabled loop from running, or null. */
+  held?: LoopHold | null;
 }
 
-/** The loop's name and its one control: a button that shows the state it is in (green On, red Off) and flips it on click; under the name, why a paused loop is held and its Resume. */
+/** The loop's name and its one control: a button that shows the state it is in (green On, red Off) and flips it on click; under the name, why a paused loop is held and its Resume, or why a loop of a repository not onboarded does nothing. */
 export default function LoopSwitch(props: LoopSwitchProps) {
   const { label, description } = props;
 
@@ -36,6 +39,9 @@ export default function LoopSwitch(props: LoopSwitchProps) {
         <p className={`meta ${styles.description}`}>{description}</p>
         {props.enabled && props.paused && (
           <LoopPaused pause={props.paused} resume={props.resume} />
+        )}
+        {props.enabled && props.held?.guard === "not_onboarded" && (
+          <LoopHeld held={props.held} />
         )}
       </div>
       <SwitchButton {...props} />

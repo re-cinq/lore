@@ -70,7 +70,7 @@ An issue carrying more than one `priority:*` label is skipped rather than resolv
 
 #### How the loop picks the next ticket
 
-A ticket is in the queue when it is open, carries exactly one `priority:*` label and has no `lore:blocked` label. A ticket with two priority labels, or a parked one, is held: the Loops tab lists it with the reason, and the loop leaves it alone.
+A ticket is in the queue when it is open, carries exactly one `priority:*` label and has no `lore:blocked` label. A ticket with two priority labels, or a parked one, is held: the Loops tab lists it with the reason, and the loop leaves it alone. A whole loop that is on but starts nothing says why too: its pill on the Loops tab is yellow, and under its name the tab says what holds it, for example that the repository's onboarding pull request has not merged, with a link to that pull request or to `/onboard`.
 
 The loop sorts the queue by a list of criteria. It compares two tickets on the first criterion, and only when they tie does it look at the next one. The default list is `priority`, then `age`: every `priority:high` ticket comes before any `priority:medium` one, and within a priority the oldest ticket goes first.
 

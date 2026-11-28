@@ -8,6 +8,7 @@ vi.mock(
 
 import { buildServer } from "../../../app/build-server.js";
 import { projectFor } from "../../../outbound/project-boot.js";
+import { NOT_A_MIRROR_SQL } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import {
   makePool,
@@ -372,5 +373,18 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
       status: 200,
       body: { ok: true, key: "merge", enabled: false },
     });
+  });
+
+  it("reads onboarded by the tick's rule, onboarding_pr_merged and not a mirror, in its one query", async () => {
+    const pool = poolWithRepo();
+
+    await get(pool);
+
+    expect({
+      queries: pool.query.mock.calls.length,
+      onboardedRule: String(pool.query.mock.calls[0][0]).includes(
+        `onboarding_pr_merged = true AND ${NOT_A_MIRROR_SQL}`,
+      ),
+    }).toEqual({ queries: 1, onboardedRule: true });
   });
 });

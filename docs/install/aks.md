@@ -146,7 +146,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<mcp host>/mcp
 | webhook, bad signature | `401` |
 | MCP gateway, no token | `401` (skip it if you left the MCP host out) |
 
-Then sign in at `https://<ui host>` and onboard a repository at `/onboard`. Lore creates the repository's webhook itself, at `https://<api host>/api/webhook/github`, so GitHub must reach that host. Lore refuses a `LORE_WEBHOOK_URL` or `ingestUrl` that names `localhost`, a loopback address or an in-cluster service: it creates no webhook and writes no `LORE_INGEST_URL` variable, and says so in the onboarding pull request and in the web UI's webhook check.
+Then sign in at `https://<ui host>` and onboard a repository at `/onboard`. Lore creates the repository's webhook itself, at `https://<api host>/api/webhook/github`, so GitHub must reach that host. Lore refuses a `LORE_WEBHOOK_URL` or `ingestUrl` that names `localhost`, a loopback address or an in-cluster service: it creates no webhook and writes no `LORE_INGEST_URL` variable, and says so in the onboarding pull request and in the web UI's webhook check. Once its onboarding pull request has merged, switch a loop on in the repository's Loops tab: its dot turns green. A yellow dot with "On, but nothing starts: the repository's onboarding pull request has not merged" means Lore has not seen that pull request merge yet.
 
 ## Run on a management node pool
 

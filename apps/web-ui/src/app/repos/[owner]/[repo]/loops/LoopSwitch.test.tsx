@@ -136,4 +136,56 @@ describe("LoopSwitch", () => {
 
     expect(queryByRole("button", { name: "Resume" })).toBeNull();
   });
+
+  it("says why nothing starts and links the onboarding pull request when the loop is on but that pull request has not merged", () => {
+    const { getByRole } = render(
+      <LoopSwitch
+        {...triageSwitch}
+        enabled
+        held={{
+          guard: "not_onboarded",
+          sentence:
+            "On, but nothing starts: the repository's onboarding pull request has not merged",
+          onboarding_pr_url: "https://github.com/re-cinq/lore/pull/12",
+        }}
+      />,
+    );
+
+    expect({
+      status: getByRole("status").textContent,
+      href: getByRole("link", {
+        name: "the onboarding pull request",
+      }).getAttribute("href"),
+    }).toEqual({
+      status:
+        "On, but nothing starts: the repository's onboarding pull request has not merged · see the onboarding pull request",
+      href: "https://github.com/re-cinq/lore/pull/12",
+    });
+  });
+
+  it("links the onboard page when the loop is held by onboarding and no onboarding pull request is stored", () => {
+    const { getByRole } = render(
+      <LoopSwitch
+        {...triageSwitch}
+        enabled
+        held={{
+          guard: "not_onboarded",
+          sentence:
+            "On, but nothing starts: the repository's onboarding pull request has not merged",
+          onboarding_pr_url: null,
+        }}
+      />,
+    );
+
+    expect({
+      status: getByRole("status").textContent,
+      href: getByRole("link", {
+        name: "onboard the repository",
+      }).getAttribute("href"),
+    }).toEqual({
+      status:
+        "On, but nothing starts: the repository's onboarding pull request has not merged · onboard the repository",
+      href: "/onboard",
+    });
+  });
 });

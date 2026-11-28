@@ -6069,6 +6069,12 @@ export interface components {
           at: string;
           until: string | null;
         } | null;
+        held: {
+          /** @enum {string} */
+          guard: "loop_off" | "loop_paused" | "not_onboarded";
+          sentence: string;
+          onboarding_pr_url: string | null;
+        } | null;
       }[];
     };
     RepoMarkOnboarded: {
