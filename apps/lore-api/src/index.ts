@@ -7,6 +7,8 @@ import { setMemoryPool } from "@re-cinq/lore-server-core/features/memory/memory.
 import { setPipelinePool } from "@re-cinq/lore-server-core/features/pipeline/pipeline.js";
 import { Llm } from "@re-cinq/lore-shared";
 import { PgUsage } from "@re-cinq/lore-shared/project/usage/usage-pg.js";
+import { PgWebhookActivity } from "@re-cinq/lore-shared/project/events/webhook-activity-pg.js";
+import { watchWebhookHealth } from "@re-cinq/lore-shared/webhook-health/webhook-health-check.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
 import {
   useMirrorOwner,
@@ -99,10 +101,22 @@ function listenThenRefreshBranches(): Promise<void> {
 
       if (pool) {
         void settleUtopiaPushKeysAtBoot(pool);
+        void watchWebhooksAtBoot(pool);
         await refreshDefaultBranchesAtBoot(pool);
       }
     },
   );
+}
+
+function watchWebhooksAtBoot(pool: Pool): Promise<() => void> {
+  const settings = new PgSettings(pool);
+
+  return watchWebhookHealth({
+    activity: new PgWebhookActivity(pool),
+    onboardedRepos: async () => (await settings.onboardedRepos()).length,
+    now: () => new Date(),
+    log: console.error,
+  });
 }
 
 /** The floor's migrations and the repository rows' GitHub ids, then lore-api's row in lore.service_versions: the build it runs. Who can read Lore's Utopia bases is checked in the background. */

@@ -148,8 +148,10 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://lore-mcp.localtest.me/mc
 | ----- | ----------- |
 | the UI | `307` and a redirect to `/auth/signin` |
 | `/healthz` | `{"status":"ok"}`. It reads `degraded`, still with HTTP 200, when search has no embedding provider (see "Add search by meaning"), or with `llm.problems` when a model setting is missing (see "If it fails") |
-| the webhook with a bad signature | `401`, with a body saying signature verification failed |
+| the webhook with a bad signature | `401`, with a body saying signature verification failed. This proves only that the route is up, not that GitHub can reach it |
 | the MCP gateway with no token | `401` |
+
+The check that GitHub reaches Lore comes after you onboard a repository: open the GitHub App's settings, Advanced, Recent deliveries (or the repository's Settings, Webhooks, Recent Deliveries) and see a green delivery, and see "Last webhook from GitHub" with a recent time on the repository's page. `/healthz` answers `degraded`, with a `webhook` entry, when a repository is onboarded and no webhook has arrived for 24 hours.
 
 Last, open `http://lore.localtest.me` and sign in with GitHub. You land in the UI if you are a member of your organization. Every signed-in member is an administrator in Lore today. Onboard a repository at `/onboard`, and once its onboarding pull request has merged, switch a loop on in the repository's Loops tab: its dot turns green. A yellow dot with "On, but nothing starts: the repository's onboarding pull request has not merged" means Lore has not seen that pull request merge yet.
 
@@ -185,6 +187,7 @@ kind delete cluster --name lore-trial
 
 | Message | Cause and fix |
 | ------- | ------------- |
+| "No webhook from GitHub yet" on the repository's page, or `/healthz` `degraded` with a `webhook` entry | GitHub's deliveries do not reach Lore. Open the GitHub App's Advanced, Recent deliveries: a TLS or certificate error there means the ingress serves an incomplete certificate chain (see step 1), any other error names what GitHub met on its way to `https://<api host>/api/webhook/github`. |
 | `lore-platform.lore-api.env.GITHUB_ORG still holds the placeholder CHANGE-ME` (the value path differs) | A placeholder is left in `my-values.yaml`. Run `grep -n CHANGE-ME my-values.yaml` and replace it. |
 | `Secret lore-api/github-app-credentials does not exist: set secrets.githubApp, or create it yourself with the keys app-id, installation-id, private-key` | You emptied a credential group and made no Secret of your own. Fill the group, or create the Secret with those keys and run the install again. |
 | `/healthz` reads `degraded` with `llm.problems`, or a lore-api or stations log line `[lore-api] LORE_FACT_MODEL is not set: the openai provider needs the model or deployment name` | Lore's own model calls have no model. Set `LORE_FACT_MODEL` to the deployment name under both `lore-api.env` and `lore-stations.env` and run the install again. The same line names a `LORE_<USE>_LLM_MODEL` a use with its own provider lacks. |

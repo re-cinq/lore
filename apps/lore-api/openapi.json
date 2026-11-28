@@ -24767,6 +24767,9 @@
           "stale": {
             "type": "boolean"
           },
+          "last_webhook_at": {
+            "type": ["string", "null"]
+          },
           "error": {
             "type": "string"
           }

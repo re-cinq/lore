@@ -54,7 +54,7 @@ Registered as the first entry in the route table, matched on path only
 4. Extract the bearer token (`Authorization` header, `Bearer ` stripped). If
    present, call `validateClientToken(pool, bearer, "read")`; absent → not
    authed. A lookup that throws (database down) also reads as not authed, so
-   the probe answers its bare status rather than a 500. ([validated by `answers the bare status when a client token's lookup throws` @03aae60a](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L170))
+   the probe answers its bare status rather than a 500. ([validated by `answers the bare status when a client token's lookup throws` @03aae60a](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L192))
 5. **Authenticated branch** (`isAuthed` true):
    1. Default `tasks = { processed_today: 0, pending: 0 }`.
    2. If `health.connected` **and** `pool` is non-null, run
@@ -69,13 +69,13 @@ Registered as the first entry in the route table, matched on path only
 ## Output
 
 - `200 { status: "ok" }` — anonymous, connected ([validated by `returns 200
-  {status:ok} unauthenticated when connected`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L57)).
+  {status:ok} unauthenticated when connected`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L62)).
 - `503 { status: "error", reason: "connection failed" }` — disconnected with `LORE_DB_HOST` set ([validated by
-  `returns 503 {status:error} when disconnected and LORE_DB_HOST set`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L64)).
+  `returns 503 {status:error} when disconnected and LORE_DB_HOST set`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L69)).
 - `200 { status: "ok" }` — disconnected with no `LORE_DB_HOST` ([validated by
-  `returns 200 ok when disconnected but no LORE_DB_HOST configured`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L80)).
+  `returns 200 ok when disconnected but no LORE_DB_HOST configured`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L85)).
 - `200 { status, database, tasks }` — authenticated + connected ([validated by
-  `includes database + task stats when authenticated and connected`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L87)).
+  `includes database + task stats when authenticated and connected`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L92)).
 - `200 { status: "degraded", database, embeddings, tasks }` — authenticated,
   connected, and the embedder has answered three or more calls in a row with no
   vector. `embeddings` carries `{ lastOkAt, lastFailureAt, lastStatus,
@@ -83,7 +83,7 @@ Registered as the first entry in the route table, matched on path only
   hybrid source is ranking keyword-only. The Vertex 403 outage of 2026-08-13 →
   09-09 ran four weeks because nothing but a pod log line said so; this is the
   value `lore-doctor` reads. ([validated by
-  `returns status degraded with the embeddings block when the embedder has 3 consecutive failures`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L100))
+  `returns status degraded with the embeddings block when the embedder has 3 consecutive failures`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L105))
 - The `error` value verbatim is the string `"error"`; the `ok` value verbatim is
   the string `"ok"`.
 
@@ -103,38 +103,43 @@ Registered as the first entry in the route table, matched on path only
 
 An anonymous probe against a connected server returns `200 { status: "ok" }` with
 no database/tasks detail. ([validated by `returns 200 {status:ok} unauthenticated
-when connected`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L57))
+when connected`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L62))
 
 A disconnected DB with `LORE_DB_HOST` configured returns `503 { status: "error", reason: "connection failed" }`.
 ([validated by `returns 503 {status:error} when disconnected and LORE_DB_HOST
-set`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L64))
+set`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L69))
 
 A disconnected DB with no `LORE_DB_HOST` configured stays `200 { status: "ok" }`.
 ([validated by `returns 200 ok when disconnected but no LORE_DB_HOST
-configured`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L80))
+configured`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L85))
 
 An authenticated probe on a connected server adds `database` and `tasks` counters.
 ([validated by `includes database + task stats when authenticated and
-connected`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L87))
+connected`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L92))
 
 A failing task-stats query degrades to zeroed counters rather than erroring.
 ([validated by `falls back to zeroed task stats when the stats query
-throws`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L125))
+throws`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L130))
 
 An authenticated probe with a null pool skips the stats query and returns zeroed
 counters. ([validated by `skips the stats query when authed but pool is
 null`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L137))
 
 A stats query returning no rows zeroes the counters. ([validated by `zeroes task
-stats when the stats query returns no rows`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L145))
+stats when the stats query returns no rows`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L150), [validated by `reports zeroed task stats when authed and the stats query finds no rows` @fc22e8cd](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L142))
 
 A duplicated `authorization` header authenticates off its first value. ([validated
 by `authenticates using the first value of a duplicated authorization
-header`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L157))
+header`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L162))
 
 The dispatcher exempts `/healthz` from rate limiting and bearer auth (no 401/403/429
 is ever returned on this path). ([validated by `returns 200 {status:ok}
-unauthenticated when connected`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L57), [validated by `rate-limit.test.ts@f2aee70c`](apps/lore-api/src/transport/http/rate-limit.test.ts#L122))
+unauthenticated when connected`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L62), [validated by `rate-limit.test.ts@f2aee70c`](apps/lore-api/src/transport/http/rate-limit.test.ts#L122))
+
+## Webhooks from GitHub
+
+- *(added 2026-11-28, re-cinq/lore-security#3290)* `/healthz` answers 200 `degraded` with `webhook.problem` when at least one repository is onboarded and no `github` event arrived in the last 24 hours, naming when the last one arrived (or that none has) and pointing at the GitHub App's Recent deliveries; within the day, or before any repository is onboarded, it says nothing. ([validated by reports no webhook from GitHub in 25 hours when one repository is onboarded @cd645679](../../../libs/shared/src/domain/webhook-health.test.ts#L5), [validated by reports nothing when the last webhook arrived 1 hour ago @a4bdb20f](../../../libs/shared/src/domain/webhook-health.test.ts#L17), [validated by reports nothing before any repository is onboarded, even with no webhook ever @962e3013](../../../libs/shared/src/domain/webhook-health.test.ts#L27), [validated by reports none has arrived yet while 2 repositories are onboarded @76bd1a3c](../../../libs/shared/src/domain/webhook-health.test.ts#L37), [validated by answers 200 degraded with the webhook problem when one repository is onboarded and GitHub sent nothing for 25 hours @b75f9137](../../../apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L227))
+- *(added 2026-11-28, re-cinq/lore-security#3290)* lore-api checks it at start and every 15 minutes and holds the result for the probe, so a probe costs no query; the newest event is read from `pipeline.events` by source and repository (`WebhookActivityPort`), and a failed read is logged, never thrown. ([validated by holds the no-webhook problem after a check with one onboarded repository and a last GitHub event 25 hours old @7873e8af](../../../libs/shared/src/work/webhook-health/webhook-health-check.test.ts#L13), [validated by holds the problem once watchWebhookHealth resolves, and logs it with the lore-api prefix @d68d27fc](../../../libs/shared/src/work/webhook-health/webhook-health-check.test.ts#L34), [validated by answers the newest github event's time for re-cinq/app and ignores its cron tick and another repo's push @ae309df5](../../../libs/shared/src/outbound/project/events/webhook-activity.contract.test.ts#L70), [validated by runs the Postgres contract, or explains why it is skipped @a80f8b2c](../../../libs/shared/src/outbound/project/events/webhook-activity.contract.test.ts#L45))
 
 ## Out of Scope
 

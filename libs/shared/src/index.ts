@@ -15,6 +15,8 @@ export {
 // "./pipeline-task-actions.js" and "./pipeline-task-status.js" ride through pipeline-tasks.js/pipeline-task-core.js re-exports above.
 export * from "./domain/pipeline-task-core.js";
 export * from "./domain/task-description.js";
+export * from "./domain/webhook-health.js";
+export * from "./work/webhook-health/webhook-health-check.js";
 export { enforceRepoTrustForTaskType } from "./domain/pipeline-task-trust.js";
 export {
   chunkFile,

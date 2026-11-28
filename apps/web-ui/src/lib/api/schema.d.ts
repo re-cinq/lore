@@ -6108,6 +6108,7 @@ export interface components {
       auto_review?: boolean;
       last_ingested_at?: string | null;
       stale?: boolean;
+      last_webhook_at?: string | null;
       error?: string;
     };
     RepoTaskList: {

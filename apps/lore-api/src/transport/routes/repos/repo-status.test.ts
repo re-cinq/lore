@@ -122,4 +122,32 @@ describe("GET /api/repo-status", () => {
 
     expect(res.statusCode).toBe(400);
   });
+
+  it("answers last_webhook_at 2026-11-27T10:00:00.000Z, the newest github event of re-cinq/lore", async () => {
+    const pool = makePool();
+
+    pool.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM lore.repos")) {
+        return {
+          rows: [
+            { settings: { auto_review: true }, last_ingested_at: new Date() }, // eslint-disable-line re-lint/no-nondeterministic-tests -- clock pinned for the file by useRateLimitSafeClock()
+          ],
+        };
+      }
+
+      if (
+        sql.includes("FROM pipeline.events WHERE source = 'github' AND repo")
+      ) {
+        return { rows: [{ at: new Date("2026-11-27T10:00:00Z") }] };
+      }
+
+      return { rows: [{ c: "1" }] };
+    });
+    const res = await get(pool, "/api/repo-status?repo=re-cinq/lore");
+
+    expect(res.result).toMatchObject({
+      onboarded: true,
+      last_webhook_at: "2026-11-27T10:00:00.000Z",
+    });
+  });
 });

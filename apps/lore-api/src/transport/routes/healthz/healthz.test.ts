@@ -20,6 +20,11 @@ import {
   resetLlmHealth,
 } from "@re-cinq/lore-shared/llm/llm-health.js";
 import {
+  checkWebhookHealth,
+  resetWebhookHealth,
+} from "@re-cinq/lore-shared/webhook-health/webhook-health-check.js";
+import { InMemoryWebhookActivity } from "@re-cinq/lore-shared/project/events/webhook-activity-memory.js";
+import {
   getHealthStatus,
   embeddingHealth,
   embedderDegraded,
@@ -214,6 +219,35 @@ describe("GET /healthz", () => {
           problems: [
             "LORE_FACT_MODEL is not set: the openai provider needs the model or deployment name",
           ],
+        },
+      },
+    });
+  });
+
+  it("answers 200 degraded with the webhook problem when one repository is onboarded and GitHub sent nothing for 25 hours", async () => {
+    const activity = new InMemoryWebhookActivity();
+
+    activity.record({
+      eventName: "github.push",
+      source: "github",
+      repo: "acme/api",
+      capturedAt: new Date("2026-11-26T23:00:00Z"),
+    });
+    await checkWebhookHealth({
+      activity,
+      onboardedRepos: async () => 1,
+      now: () => new Date("2026-11-28T00:00:00Z"),
+    });
+    const res = await inject(null);
+
+    resetWebhookHealth();
+    expect({ statusCode: res.statusCode, result: res.result }).toEqual({
+      statusCode: 200,
+      result: {
+        status: "degraded",
+        webhook: {
+          problem:
+            "no webhook from GitHub in the last 24 hours (the last arrived 2026-11-26T23:00:00.000Z) while 1 repository is onboarded: check the GitHub App's Recent deliveries",
         },
       },
     });

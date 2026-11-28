@@ -11,6 +11,7 @@ import {
   embedderDegraded,
 } from "@re-cinq/lore-server-core/platform/db.js";
 import { llmProblems } from "@re-cinq/lore-shared/llm/llm-health.js";
+import { webhookProblem } from "@re-cinq/lore-shared/webhook-health/webhook-health-check.js";
 import { validateClientToken } from "../../http/auth.js";
 
 const TASK_STATS_SQL = `SELECT count(*) FILTER (WHERE created_at > current_date)::int as today, count(*) FILTER (WHERE status = 'pending')::int as pending FROM pipeline.tasks`;
@@ -57,7 +58,9 @@ function healthResponseStatus({ connected }: { connected: boolean }): {
 }
 
 function isDegraded(): boolean {
-  return embedderDegraded() || llmProblems().length > 0;
+  return (
+    embedderDegraded() || llmProblems().length > 0 || webhookProblem() !== null
+  );
 }
 
 async function isReaderAuthed(
@@ -90,7 +93,7 @@ function anonymousBody(
     return { status, reason: health.reason };
   }
 
-  return { status, ...llmReport() };
+  return { status, ...llmReport(), ...webhookReport() };
 }
 
 async function fullHealth(
@@ -107,6 +110,7 @@ async function fullHealth(
     embeddings: embeddingHealth(),
     tasks,
     ...llmReport(),
+    ...webhookReport(),
   };
 }
 
@@ -114,6 +118,12 @@ function llmReport(): { llm?: { problems: string[] } } {
   const problems = llmProblems();
 
   return problems.length > 0 ? { llm: { problems } } : {};
+}
+
+function webhookReport(): { webhook?: { problem: string } } {
+  const problem = webhookProblem();
+
+  return problem === null ? {} : { webhook: { problem } };
 }
 
 async function fetchTaskStats(

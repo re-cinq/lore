@@ -1,4 +1,5 @@
 import { errorMessage } from "@re-cinq/lore-shared";
+import { PgWebhookActivity } from "@re-cinq/lore-shared/project/events/webhook-activity-pg.js";
 import type { Pool } from "pg";
 import type {
   Request,
@@ -28,10 +29,15 @@ const RepoStatusSchema = z.object({
   last_ingested_at: z.string().nullable().optional(),
   /** True when the last ingest is older than seven days. */
   stale: z.boolean().optional(),
+  /** The newest webhook GitHub delivered for the repository, or null: no webhook ever arrived. */
+  last_webhook_at: z.string().nullable().optional(),
   error: z.string().optional(),
 });
 
 const STALE_AFTER_MS = 7 * 86400000;
+const TASKS_RUNNING = `SELECT count(*) as c FROM pipeline.tasks WHERE target_repo = $1 AND status = 'running'`;
+const TASKS_PR_READY = `SELECT count(*) as c FROM pipeline.tasks WHERE target_repo = $1 AND status IN ('pr-created', 'review')`;
+const MEMORIES_ACTIVE = `SELECT count(*) as c FROM memory.memories WHERE is_deleted = false`;
 
 export function repoStatusRoute(getPool: () => Pool | null): ServerRoute {
   return {
@@ -118,23 +124,23 @@ function parseRepoRow(row: {
 }
 
 async function repoActivity(pool: Pool, repo: string) {
-  const running = await pool.query(
-    `SELECT count(*) as c FROM pipeline.tasks WHERE target_repo = $1 AND status = 'running'`,
-    [repo],
-  );
-  const prReady = await pool.query(
-    `SELECT count(*) as c FROM pipeline.tasks WHERE target_repo = $1 AND status IN ('pr-created', 'review')`,
-    [repo],
-  );
-  const memories = await pool.query(
-    `SELECT count(*) as c FROM memory.memories WHERE is_deleted = false`,
-  );
+  const [running, prReady, memories, lastWebhook] = await Promise.all([
+    countRows(pool, TASKS_RUNNING, [repo]),
+    countRows(pool, TASKS_PR_READY, [repo]),
+    countRows(pool, MEMORIES_ACTIVE, []),
+    new PgWebhookActivity(pool).lastGithubEventAt(repo),
+  ]);
 
   return {
-    running: rowCount(running),
-    pr_ready: rowCount(prReady),
-    memories: rowCount(memories),
+    running,
+    pr_ready: prReady,
+    memories,
+    last_webhook_at: lastWebhook?.toISOString() ?? null,
   };
+}
+
+async function countRows(pool: Pool, sql: string, params: string[]) {
+  return rowCount(await pool.query(sql, params));
 }
 
 function rowCount(result: { rows: Array<{ c?: string | number }> }): number {

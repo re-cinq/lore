@@ -161,8 +161,10 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<mcp host>/mcp
 | pods | all `Running` or `Completed`: `lore-floor-api`, `lore-floor-cluster-agent`, `agent-controller` (`lore-floor`), `lore-api`, `lore-mcp-gateway`, `lore-ui`, `lore-stations`, `lore-dgraph-alpha-0`, and the two databases |
 | `/healthz` | `{"status":"ok"}`, with no `llm.problems`. A `degraded` answer that lists one names the model setting to fix (see "If it fails") |
 | UI | `307` to `/auth/signin` |
-| webhook, bad signature | `401` |
+| webhook, bad signature | `401`. This proves only that the route is up, not that GitHub can reach it |
 | MCP gateway, no token | `401` (skip it if you left the MCP host out) |
+
+The check that GitHub reaches Lore comes after you onboard a repository: open the GitHub App's settings, Advanced, Recent deliveries (or the repository's Settings, Webhooks, Recent Deliveries) and see a green delivery, and see "Last webhook from GitHub" with a recent time on the repository's page. `/healthz` answers `degraded`, with a `webhook` entry, when a repository is onboarded and no webhook has arrived for 24 hours.
 
 Then sign in at `https://<ui host>` and onboard a repository at `/onboard`. Lore creates the repository's webhook itself, at `https://<api host>/api/webhook/github`, so GitHub must reach that host. Lore refuses a `LORE_WEBHOOK_URL` or `ingestUrl` that names `localhost`, a loopback address or an in-cluster service: it creates no webhook and writes no `LORE_INGEST_URL` variable, and says so in the onboarding pull request and in the web UI's webhook check. Once its onboarding pull request has merged, switch a loop on in the repository's Loops tab: its dot turns green. A yellow dot with "On, but nothing starts: the repository's onboarding pull request has not merged" means Lore has not seen that pull request merge yet.
 
@@ -276,6 +278,7 @@ Compare the new chart's `values.gke.example.yaml` with your file first. An upgra
 | GitHub's Recent deliveries for the repository's webhook show a TLS or certificate verification error | The ingress serves your certificate without its intermediates. Recreate the TLS Secret from the full-chain file (step 1) and check with `openssl s_client` that it answers `0 (ok)`. |
 | An agent run fails with a 404 from the model endpoint naming a model | No deployment is named after that agent's model id. Create it, or change the agent's model on `/agents` (step 5). |
 | An onboarding run says `LORE_INGEST_URL` is not set | `lore-stations.ingestUrl` is empty. Set it to `https://<api host>` (step 3), run the install again, then "Update setup" on the repository. |
+| "No webhook from GitHub yet" on the repository's page, or `/healthz` `degraded` with a `webhook` entry | GitHub's deliveries do not reach Lore. Open the GitHub App's Advanced, Recent deliveries: a TLS or certificate error there means the ingress serves an incomplete certificate chain (see step 1), any other error names what GitHub met on its way to `https://<api host>/api/webhook/github`. |
 | `utopia.oidc.issuer and utopia.oidc.allowedDomains must repeat global.oidc until Utopia reads the shared block` | The two blocks differ. Make them equal. |
 | `Secret lore-api/github-app-credentials does not exist: set secrets.githubApp, or create it yourself with the keys app-id, installation-id, private-key` | You emptied a group and made no Secret. Fill it or create the Secret. |
 | `/healthz` reads `degraded` with `llm.problems`, or a lore-api or stations log line `[lore-api] LORE_FACT_MODEL is not set: the openai provider needs the model or deployment name` | Lore's own model calls have no model. Set `LORE_FACT_MODEL` to the deployment name under both `lore-api.env` and `lore-stations.env` and run the install again. The same line names a `LORE_<USE>_LLM_MODEL` a use with its own provider lacks. |

@@ -39,6 +39,10 @@
       "types": "./dist/outbound/db/*.d.ts",
       "default": "./dist/outbound/db/*.js"
     },
+    "./webhook-health/*.js": {
+      "types": "./dist/work/webhook-health/*.d.ts",
+      "default": "./dist/work/webhook-health/*.js"
+    },
     "./changelog/*.js": {
       "types": "./dist/work/changelog/*.d.ts",
       "default": "./dist/work/changelog/*.js"

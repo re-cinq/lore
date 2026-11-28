@@ -98,3 +98,27 @@ describe("RepoHeader public mirror chip", () => {
     expect(screen.queryByText(/^public:/)).toBeNull();
   });
 });
+
+describe("RepoHeader webhook fact", () => {
+  it("shows no webhook from GitHub yet with a link to re-cinq/lore's webhook settings when none arrived", () => {
+    const { container } = render(
+      <RepoHeader
+        owner="re-cinq"
+        repo="lore"
+        record={record}
+        lastWebhookAt={null}
+        now={new Date("2026-11-28T00:00:00Z")}
+      />,
+    );
+
+    expect({
+      hasFact: container.textContent?.includes("No webhook from GitHub yet"),
+      href: screen
+        .getByRole("link", { name: "recent deliveries" })
+        .getAttribute("href"),
+    }).toEqual({
+      hasFact: true,
+      href: "https://github.com/re-cinq/lore/settings/hooks",
+    });
+  });
+});

@@ -3,6 +3,7 @@ import Link from "next/link";
 import Icon from "@/components/Icon";
 import { githubHost, githubUrls } from "@/lib/github-host";
 import type { RepoRecord } from "@/lib/api/repos";
+import WebhookFact from "./WebhookFact";
 import { freshnessIndicator, ingestAge } from "./repo-freshness";
 import styles from "./RepoHeader.module.css";
 
@@ -17,23 +18,44 @@ export interface RepoHeaderProps {
   host?: string;
   /** The public repository this one is published to (`owner/name`), when it has one. */
   publicMirror?: string | null;
+  /** When GitHub last sent a webhook for the repo; null for never, undefined when the page does not know (no fact shown). */
+  lastWebhookAt?: string | null;
+  /** The moment the webhook age is measured against; the current time when left out. */
+  now?: Date;
 }
 
 /** The header every repo tab shares: where the reader is, the repo's name, and how its context stands. */
 export default function RepoHeader(props: RepoHeaderProps) {
   const { owner, repo, description, record, host = githubHost() } = props;
+  const githubHref = `${githubUrls(host).web}/${owner}/${repo}`;
 
   return (
     <header className={styles.header}>
       <Crumbs owner={owner} repo={repo} />
       <h1 className={styles.title}>{repo}</h1>
       <RepoFacts
-        githubHref={`${githubUrls(host).web}/${owner}/${repo}`}
+        githubHref={githubHref}
         record={record}
         mirrorChip={<MirrorChip host={host} name={props.publicMirror} />}
+        webhookFact={<WebhookChip {...props} githubHref={githubHref} />}
       />
       {description && <p className={styles.desc}>{description}</p>}
     </header>
+  );
+}
+
+/** The webhook fact, shown only when the page knows when GitHub last sent one. */
+function WebhookChip(props: RepoHeaderProps & { githubHref: string }) {
+  if (props.lastWebhookAt === undefined) {
+    return null;
+  }
+
+  return (
+    <WebhookFact
+      lastWebhookAt={props.lastWebhookAt}
+      deliveriesHref={`${props.githubHref}/settings/hooks`}
+      now={props.now ?? new Date()}
+    />
   );
 }
 
@@ -53,17 +75,19 @@ interface RepoFactsProps {
   githubHref: string;
   record: RepoHeaderProps["record"];
   mirrorChip: ReactNode;
+  webhookFact: ReactNode;
 }
 
 /** Team, onboarding date, ingest freshness and the GitHub link, on one wrapping line. */
 function RepoFacts(props: RepoFactsProps) {
-  const { githubHref, record, mirrorChip } = props;
+  const { githubHref, record, mirrorChip, webhookFact } = props;
 
   return (
     <div className={styles.facts}>
       {record?.team && <span className={styles.team}>{record.team}</span>}
       {mirrorChip}
       {record && <RecordFacts record={record} />}
+      {webhookFact}
       <a
         href={githubHref}
         target="_blank"

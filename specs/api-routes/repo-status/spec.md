@@ -80,7 +80,7 @@ Always `200` JSON. Shape depends on the branch.
 
 ## Acceptance Criteria
 
-A null pool returns `{ onboarded: false }`. ([validated by `returns onboarded:false when pool is null` @731d302e](apps/lore-api/src/transport/routes/repos/repo-status.test.ts#L24))
+With no database pool the route refuses the shared token with 503. ([validated by `refuses the shared token with 503 when pool is null` @a806b33c](apps/lore-api/src/transport/routes/repos/repo-status.test.ts#L24))
 
 A missing `repo` param returns `{ onboarded: false }`. ([validated by `returns onboarded:false when no repo param` @fc3e8cb2](apps/lore-api/src/transport/routes/repos/repo-status.test.ts#L30))
 
@@ -99,6 +99,11 @@ A `repo` param that is not `owner/name` is rejected with 400. ([validated by `re
 The route counts against the `default` rate bucket, each request counted exactly once: the 200th passes and the 201st trips 429. ([validated by `rate-limit.test.ts@d30de75a`](apps/lore-api/src/transport/http/rate-limit.test.ts#L103))
 
 The route is registered as a `GET /api/repo-status` prefix match. ([implemented by @f7fc50e1](../../../apps/lore-api/src/app/build-server.ts#L90), [implemented by @06de89a2](../../../apps/lore-api/src/transport/routes/repos/repo-status.ts#L13))
+
+## Last webhook from GitHub
+
+- *(added 2026-11-28, re-cinq/lore-security#3290)* The onboarded body carries `last_webhook_at`, the time of the newest `github` event for the repository, or null when none arrived. ([validated by answers last_webhook_at 2026-11-27T10:00:00.000Z, the newest github event of re-cinq/lore @217dcb30](../../../apps/lore-api/src/transport/routes/repos/repo-status.test.ts#L126))
+- *(added 2026-11-28, re-cinq/lore-security#3290)* The repository page's header shows it as "Last webhook from GitHub: <age>", or "No webhook from GitHub yet", with a link to the repository's webhook settings (`<host>/<owner>/<repo>/settings/hooks`), whose Recent Deliveries say why GitHub could not reach Lore. ([validated by says no webhook from GitHub yet and links the recent deliveries when none arrived @f2e5f60f](../../../apps/web-ui/src/app/repos/[owner]/[repo]/WebhookFact.test.tsx#L7), [validated by says the last webhook from GitHub arrived 3 hours ago @37e1b7ec](../../../apps/web-ui/src/app/repos/[owner]/[repo]/WebhookFact.test.tsx#L25), [validated by shows no webhook from GitHub yet with a link to re-cinq/lore's webhook settings when none arrived @d514a8a0](../../../apps/web-ui/src/app/repos/[owner]/[repo]/RepoHeader.test.tsx#L103))
 
 ## Out of Scope
 
