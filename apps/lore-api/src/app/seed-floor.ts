@@ -3,13 +3,20 @@ import type { Pool } from "pg";
 import { packSyncResultLine } from "@re-cinq/lore-shared/pack-sync-result-line.js";
 import type { PackSyncResult } from "../work/pack/sync-pack.js";
 import { syncProductionPack } from "../work/pack/production-pack-deps.js";
-import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
+import {
+  floorConfigured,
+  floorIfConfigured,
+} from "@re-cinq/lore-shared/floor/floor-client.js";
 import {
   productionSeedDeps,
   seedFloorPipelines,
   type SeedDeps,
   type SeedFailure,
 } from "../work/floor/seed-floor-pipelines.js";
+import type {
+  AgentPresence,
+  FloorPresence,
+} from "../transport/routes/agent-definitions/presence.js";
 import {
   productionFloorMigrationDeps,
   runFloorMigrations,
@@ -19,6 +26,7 @@ export interface FloorSeeding {
   configured(): boolean;
   deps(pool: Pool | null): SeedDeps;
   pack(pool: Pool): Promise<PackSyncResult>;
+  presence(): Promise<Record<string, Pick<AgentPresence, "modelAvailable">>>;
   log(message: string, cause?: unknown): void;
 }
 
@@ -26,6 +34,12 @@ const production: FloorSeeding = {
   configured: () => floorConfigured(),
   deps: (pool) => productionSeedDeps(process.env, pool),
   pack: (pool) => syncProductionPack(pool),
+  presence: async () => {
+    const definitions: FloorPresence | undefined =
+      floorIfConfigured()?.agentDefinitions;
+
+    return (await definitions?.presence()) ?? {};
+  },
   log: (message, cause) => console.error(`[lore-api] ${message}`, cause ?? ""),
 };
 
@@ -42,6 +56,7 @@ export async function seedFloor(
 
     seeding.log(`floor pipelines put: ${changed.join(", ") || "none changed"}`);
     reportRefusals(seeding, failed);
+    await reportUnrunnableModels(seeding);
   } catch (err) {
     seeding.log(
       "floor pipeline put FAILED — the floor keeps what it holds:",
@@ -88,6 +103,23 @@ export async function syncPackAtBoot(
     }
   } catch (err) {
     seeding.log("pack sync crashed — the floor keeps what it holds:", err);
+  }
+}
+
+async function reportUnrunnableModels(seeding: FloorSeeding): Promise<void> {
+  try {
+    const unrunnable = Object.entries(await seeding.presence())
+      .filter(([, agent]) => agent.modelAvailable === false)
+      .map(([id]) => id)
+      .sort();
+
+    if (unrunnable.length > 0) {
+      seeding.log(
+        `agents whose model no cluster can run: ${unrunnable.join(", ")}`,
+      );
+    }
+  } catch (err) {
+    seeding.log("agent model check skipped:", err);
   }
 }
 

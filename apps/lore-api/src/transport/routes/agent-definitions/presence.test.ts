@@ -54,4 +54,20 @@ describe("GET /api/agent-definitions/presence", () => {
   it("answers no agent at all on a deployment given no floor", async () => {
     expect(await presenceFrom(null)).toEqual({ presence: {} });
   });
+
+  it("passes modelAvailable false for loop-tdd through from the floor", async () => {
+    const floor = {
+      presence: () =>
+        Promise.resolve({
+          "loop-tdd": {
+            ...LOOP_TDD_ON_EAST_ONLY["loop-tdd"],
+            modelAvailable: false,
+          },
+        }),
+    };
+
+    expect(await presenceFrom(floor)).toMatchObject({
+      presence: { "loop-tdd": { modelAvailable: false } },
+    });
+  });
 });

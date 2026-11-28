@@ -28,6 +28,7 @@ describe("AgentForm (Acceptance)", () => {
 
     const { container, getByText } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={agent}
         action={action}

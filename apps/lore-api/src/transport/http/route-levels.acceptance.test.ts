@@ -84,6 +84,7 @@ const ORG_WIDE_ROUTES = new Set<string>([
   "GET /api/agent-definitions/usage",
   "GET /api/agent-definitions/activity",
   "GET /api/agent-definitions/presence",
+  "GET /api/agent-definitions/models",
   "GET /api/skill-definitions",
   "POST /api/skill-definitions",
   "PUT /api/skill-definitions/{name}",

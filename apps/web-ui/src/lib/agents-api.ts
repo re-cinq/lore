@@ -80,6 +80,13 @@ export async function fetchAgentPresence(): Promise<Record<
   return body ? body.presence : null;
 }
 
+/** The models the live clusters' catalogs list; null when the endpoint is unreachable, so unknown never reads as "listed nowhere". */
+export type ListedModels = components["schemas"]["AgentDefinitionModels"];
+
+export function fetchListedModels(): Promise<ListedModels | null> {
+  return getCatalogJson<ListedModels>("/api/agent-definitions/models");
+}
+
 /** A catalog GET that answers null for an unreachable or unhappy endpoint rather than throwing into the render. */
 async function getCatalogJson<T>(path: string): Promise<T | null> {
   const c = await resolveLoreApiConfig();

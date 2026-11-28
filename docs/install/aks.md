@@ -155,6 +155,14 @@ On Foundry a model is found by its deployment name, so each agent needs a deploy
 
 Create one Foundry deployment for each Claude id, named exactly so, before the first run, or change those agents' model on the `/agents` page to a deployment you have. Agents that name Gemini models do not go through Foundry at all: move them to a deployed model on `/agents`. An agent whose model has no deployment fails its first run with a 404 from Foundry.
 
+Check which models the cluster can run. The subsystem keeps a model catalog, refreshed every hour, and the floor reports it:
+
+```bash
+kubectl -n lore-floor get mc default -o yaml
+```
+
+Under `status.vendors`, the entries with `provider: foundry` list each model that has a deployment. The catalog sends one tiny request per agent model to find out, so the first list can take up to an hour after the key is set; a model answered with an error is named in that entry's `error`. An agent whose model is missing has a red dot on `/agents` that names the model, and its runs fail at once, before any pod starts, with `agent <name> names model <model>, which no cluster can run`. The agent form marks such a model "not listed on any cluster". A catalog that could not tell, for example right after the install or with a key it could not read, blocks nothing.
+
 ## Verify the install
 
 ```bash

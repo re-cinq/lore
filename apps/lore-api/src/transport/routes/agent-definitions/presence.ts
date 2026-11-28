@@ -16,14 +16,22 @@ const AgentPresenceSchema = z.object({
   state: z.enum(["all", "some", "none"]),
   latest: z.string(),
   clusters: z.array(ClusterPresenceSchema),
+  modelAvailable: z
+    .union([z.boolean(), z.literal("unverified")])
+    .optional()
+    .describe(
+      "Whether the live clusters' model catalogs can run the definition's model; unverified when none can tell. Absent from a floor that predates it",
+    ),
 });
 
 const AgentPresenceResponse = z.object({
   presence: z.record(z.string(), AgentPresenceSchema),
 });
 
+export type AgentPresence = z.infer<typeof AgentPresenceSchema>;
+
 export interface FloorPresence {
-  presence(): Promise<Record<string, z.infer<typeof AgentPresenceSchema>>>;
+  presence(): Promise<Record<string, AgentPresence>>;
 }
 
 /** The floor's agent definitions, or null on a deployment that was given no floor. */

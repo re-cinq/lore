@@ -4,6 +4,7 @@ import { agentDefinitionUsageRoute } from "./usage.js";
 import { agentDefinitionActivityRoute } from "./activity.js";
 import { orgAgentDefinitionsRoute } from "./org-list.js";
 import { agentPresenceRoute } from "./presence.js";
+import { agentModelsRoute } from "./models.js";
 import { orgAgentDefinitionUpdateRoute } from "./org-update.js";
 import { orgAgentDefinitionArchiveRoute } from "./org-archive.js";
 import {
@@ -23,6 +24,7 @@ export function agentDefinitionRoutes(
     agentDefinitionActivityRoute(),
     orgAgentDefinitionsRoute(getPool),
     agentPresenceRoute(),
+    agentModelsRoute(),
     orgAgentDefinitionUpdateRoute(getPool),
     orgAgentDefinitionArchiveRoute(getPool),
     agentsPostRoute(getPool),

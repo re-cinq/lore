@@ -17,6 +17,7 @@ import {
 } from "./AgentFormFields";
 import McpServerFields from "./McpServerFields";
 import SkillFields from "./SkillFields";
+import type { ListedModels } from "@/lib/agents-api";
 import type { SkillCatalogue } from "@/lib/skill-options";
 
 export type AgentFormAction = (
@@ -36,6 +37,8 @@ export interface AgentFormProps {
   orgScope?: boolean;
   /** What the skills select offers, or why it offers nothing. */
   skills?: SkillCatalogue;
+  /** The models the clusters list, or null when unknown. */
+  listedModels: ListedModels | null;
 }
 
 export default function AgentForm(props: AgentFormProps) {
@@ -43,12 +46,11 @@ export default function AgentForm(props: AgentFormProps) {
   const [state, formAction] = useActionState(props.action, {});
   const formValues = agentFormValues(agent, { isNew, orgScope });
   const values = { ...formValues, repo, isNew, orgScope };
-  const [model, setModel] = useState(values.initialSelection);
 
   return (
     <form action={formAction} className="task-form">
       <FormPreamble values={values} />
-      <IdentityFields values={values} model={model} onSelect={setModel} />
+      <IdentityFields values={values} listedModels={props.listedModels} />
       <ExecutionFields
         values={values}
         image={agent?.image}
@@ -70,12 +72,14 @@ type AgentFormValues = ReturnType<typeof agentFormValues> & {
 
 interface IdentityFieldsProps {
   values: AgentFormValues;
-  model: string;
-  onSelect: (value: string) => void;
+  listedModels: ListedModels | null;
 }
 
 /** What this agent IS: its name and the model behind it. The name is only editable while creating — it is the key the three precedence layers resolve by. */
-function IdentityFields({ values, model, onSelect }: IdentityFieldsProps) {
+function IdentityFields(props: IdentityFieldsProps) {
+  const { values, listedModels } = props;
+  const [model, setModel] = useState(values.initialSelection);
+
   return (
     <>
       <label>Name</label>
@@ -84,8 +88,9 @@ function IdentityFields({ values, model, onSelect }: IdentityFieldsProps) {
       <label>Model</label>
       <ModelField
         selection={model}
-        onSelect={onSelect}
+        onSelect={setModel}
         customModel={values.customModel}
+        listedModels={listedModels}
       />
     </>
   );

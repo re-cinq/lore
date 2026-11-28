@@ -72,6 +72,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/agent-definitions/models": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/agent-definitions/models */
+    get: operations["get_api_agent-definitions_models"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/agent-definitions/presence": {
     parameters: {
       query?: never;
@@ -3421,6 +3438,15 @@ export interface components {
       ok: true;
       deleted: string;
     };
+    AgentDefinitionModels: {
+      verified: boolean;
+      models: string[];
+      clusters: {
+        id: string;
+        refreshedAt: string | null;
+        errors: string[];
+      }[];
+    };
     AgentDefinitionPresence: {
       presence: {
         [key: string]: {
@@ -3432,6 +3458,8 @@ export interface components {
             hash: string | null;
             current: boolean;
           }[];
+          /** @description Whether the live clusters' model catalogs can run the definition's model; unverified when none can tell. Absent from a floor that predates it */
+          modelAvailable?: boolean | "unverified";
         };
       };
     };
@@ -7683,6 +7711,30 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AgentDefinitionActivity"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "get_api_agent-definitions_models": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The models the live clusters' catalogs list, and each cluster's refresh time and vendor errors, as the floor reports them; unverified when no cluster has a catalog */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AgentDefinitionModels"];
         };
       };
       401: components["responses"]["Unauthorized"];

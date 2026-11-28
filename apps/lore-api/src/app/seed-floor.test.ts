@@ -20,6 +20,7 @@ function seeding(
   overrides: Partial<SeedDeps>,
   pack: FloorSeeding["pack"] = () =>
     Promise.resolve({ status: "unconfigured" }),
+  presence: FloorSeeding["presence"] = () => Promise.resolve({}),
 ) {
   const logged: string[] = [];
   const imported: string[] = [];
@@ -41,6 +42,7 @@ function seeding(
     configured: () => true,
     deps: () => deps,
     pack,
+    presence,
     log: (message) => logged.push(message),
   };
 
@@ -57,6 +59,24 @@ describe("seedFloor", () => {
       logged: ["floor pipelines put: assembly-lines/walk"],
       imported: ["walk"],
     });
+  });
+
+  it("logs the agents whose model no cluster can run, loop-tdd and onboard, after seeding", async () => {
+    const { floorSeeding, logged } = seeding({}, undefined, () =>
+      Promise.resolve({
+        onboard: { modelAvailable: false },
+        reviewer: { modelAvailable: true },
+        "loop-tdd": { modelAvailable: false },
+        triager: { modelAvailable: "unverified" },
+      }),
+    );
+
+    await seedFloor(null, floorSeeding);
+
+    expect(logged).toEqual([
+      "floor pipelines put: assembly-lines/walk",
+      "agents whose model no cluster can run: loop-tdd, onboard",
+    ]);
   });
 
   it("logs none changed when the floor holds the line walk as written", async () => {

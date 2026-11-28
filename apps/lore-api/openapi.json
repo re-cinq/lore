@@ -232,6 +232,44 @@
         "x-required-scope": "read"
       }
     },
+    "/api/agent-definitions/models": {
+      "get": {
+        "operationId": "get_api_agent-definitions_models",
+        "summary": "GET /api/agent-definitions/models",
+        "tags": ["Agents"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The models the live clusters' catalogs list, and each cluster's refresh time and vendor errors, as the floor reports them; unverified when no cluster has a catalog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDefinitionModels"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read"
+      }
+    },
     "/api/agent-definitions/presence": {
       "get": {
         "operationId": "get_api_agent-definitions_presence",
@@ -14933,6 +14971,44 @@
         "required": ["ok", "deleted"],
         "additionalProperties": false
       },
+      "AgentDefinitionModels": {
+        "type": "object",
+        "properties": {
+          "verified": {
+            "type": "boolean"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "clusters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "refreshedAt": {
+                  "type": ["string", "null"]
+                },
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["id", "refreshedAt", "errors"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["verified", "models", "clusters"],
+        "additionalProperties": false
+      },
       "AgentDefinitionPresence": {
         "type": "object",
         "properties": {
@@ -14969,6 +15045,18 @@
                     "required": ["id", "hash", "current"],
                     "additionalProperties": false
                   }
+                },
+                "modelAvailable": {
+                  "description": "Whether the live clusters' model catalogs can run the definition's model; unverified when none can tell. Absent from a floor that predates it",
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "string",
+                      "const": "unverified"
+                    }
+                  ]
                 }
               },
               "required": ["state", "latest", "clusters"],

@@ -146,6 +146,14 @@ unset ANTHROPIC_API_KEY MCP_TOKEN
 
 It prints `secret/agent-secrets patched`. A Gemini key goes under `GEMINI_API_KEY`. A Claude Code OAuth token goes under `CLAUDE_CODE_OAUTH_TOKEN`, with `floor.clusterAgent.modelSecretKeys: claude=CLAUDE_CODE_OAUTH_TOKEN` in your values file. A change reaches new runs only. Every agent's model must be one your key serves: `node scripts/list-agent-models.mjs` lists the model ids the shipped agents name and how many agents name each, and `/agents` changes an agent's model.
 
+Check which models the cluster can run. The subsystem keeps a model catalog, refreshed every hour, and the floor reports it:
+
+```bash
+kubectl -n lore-floor get mc default -o yaml
+```
+
+Under `status.vendors`, each vendor your key serves lists its models. An agent whose model is missing has a red dot on `/agents` that names the model, and its runs fail at once, before any pod starts, with `agent <name> names model <model>, which no cluster can run`. The agent form marks such a model "not listed on any cluster". A catalog that could not tell, for example right after the install or with a key it could not read, blocks nothing.
+
 ## Verify the install
 
 ```bash

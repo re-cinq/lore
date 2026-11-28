@@ -125,6 +125,12 @@ Platform configuration lives at `LORE_UI_DOMAIN/settings`:
 - **Dev Install Command** — copy-paste for new developer onboarding
 - **Approval Gates** — require human approval before agents process tasks (per-repo or global)
 
+## Agents and their models
+
+`LORE_UI_DOMAIN/agents` lists every agent definition. Each card's dot says whether the clusters run its latest version: green on every cluster, yellow not yet on every one, red on none. The dot is also red, and its tooltip starts with "Model <id> is not available on any cluster", when the model catalogs of the live clusters show the agent's model cannot run there: no key the cluster holds lists it, or on Foundry no deployment answers to it. Runs of that agent fail at once with `agent <name> names model <model>, which no cluster can run`, and no pod starts.
+
+The agent form's model picker marks a model "not listed on any cluster" when the catalogs are verified and none lists it. Not verified means the catalogs could not tell: the subsystem's catalog is off, has not refreshed yet, or a key could not be read. Nothing is blocked or marked then. `kubectl get mc default -n <agents namespace> -o yaml` shows a cluster's catalog.
+
 ## API security
 
 All `/api/*` endpoints require bearer token auth, enforced centrally in the router. Two token types:

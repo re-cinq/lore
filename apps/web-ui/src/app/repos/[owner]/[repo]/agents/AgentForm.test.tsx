@@ -27,7 +27,13 @@ const LORE_MCP = {
 describe("AgentForm", () => {
   it("shows an editable name input in create mode", () => {
     const { container } = render(
-      <AgentForm repo="re-cinq/lore" agent={null} action={noop} isNew />,
+      <AgentForm
+        listedModels={null}
+        repo="re-cinq/lore"
+        agent={null}
+        action={noop}
+        isNew
+      />,
     );
     const nameInput = container.querySelector(
       'input[name="name_input"]',
@@ -40,6 +46,7 @@ describe("AgentForm", () => {
   it("locks the name on edit and prefills the model", () => {
     const { container } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={agent}
         action={noop}
@@ -62,6 +69,7 @@ describe("AgentForm", () => {
   it("reveals the custom model input only when Custom… is chosen", () => {
     const { container } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={agent}
         action={noop}
@@ -81,6 +89,7 @@ describe("AgentForm", () => {
   it("starts on Custom… when the model is not in the curated list", () => {
     const { container } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={{ ...agent, model: "my-model" }}
         action={noop}
@@ -107,6 +116,7 @@ describe("AgentForm", () => {
   it("notes that values are inherited from org when editing an org agent", () => {
     const { getByText } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={agent}
         action={noop}
@@ -122,6 +132,7 @@ describe("AgentForm", () => {
   it("notes a project override when editing an already-overridden agent", () => {
     const { getByText } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={{ ...agent, project_id: "p1" }}
         action={noop}
@@ -136,7 +147,13 @@ describe("AgentForm", () => {
 
   it("shows no inherited/override note on a new agent", () => {
     const { queryByText } = render(
-      <AgentForm repo="re-cinq/lore" agent={null} action={noop} isNew />,
+      <AgentForm
+        listedModels={null}
+        repo="re-cinq/lore"
+        agent={null}
+        action={noop}
+        isNew
+      />,
     );
 
     expect(queryByText(/inherited from the organisation default/)).toBeNull();
@@ -146,6 +163,7 @@ describe("AgentForm", () => {
   it("prefills the pod-resource inputs from the agent's config", () => {
     const { container } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={{
           ...agent,
@@ -174,6 +192,7 @@ describe("AgentForm", () => {
   it("renders empty pod-resource inputs with the default limits as placeholders when config carries none", () => {
     const { container } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={agent}
         action={noop}
@@ -190,7 +209,14 @@ describe("AgentForm", () => {
 
   it("orgScope notes the org-wide save, shows the image input and hides the approval input", () => {
     const { container, getByText } = render(
-      <AgentForm repo="" agent={agent} action={noop} isNew={false} orgScope />,
+      <AgentForm
+        listedModels={null}
+        repo=""
+        agent={agent}
+        action={noop}
+        isNew={false}
+        orgScope
+      />,
     );
 
     expect(
@@ -205,6 +231,7 @@ describe("AgentForm", () => {
   it("prefills the lore MCP server's name, url and Authorization secret from the agent's config", () => {
     const { getByLabelText } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={{ ...agent, config: { mcp_servers: [LORE_MCP] } }}
         action={noop}
@@ -228,6 +255,7 @@ describe("AgentForm", () => {
   it("submits no mcp_servers field while the servers are untouched", () => {
     const { container } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={{ ...agent, config: { mcp_servers: [LORE_MCP] } }}
         action={noop}
@@ -241,6 +269,7 @@ describe("AgentForm", () => {
   it("submits the lore server and a new search server after Add MCP server is filled in", () => {
     const { container, getByText, getByLabelText } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={{ ...agent, config: { mcp_servers: [LORE_MCP] } }}
         action={noop}
@@ -270,6 +299,7 @@ describe("AgentForm", () => {
   it("submits an empty list after the only MCP server is removed", () => {
     const { container, getByLabelText } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={{ ...agent, config: { mcp_servers: [LORE_MCP] } }}
         action={noop}
@@ -288,6 +318,7 @@ describe("AgentForm", () => {
   it("shows the inherited skills lore-context on a repo's agent without writing them", () => {
     const { container, getByText } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={{ ...agent, config: { skills: ["lore-context"] } }}
         action={noop}
@@ -304,6 +335,7 @@ describe("AgentForm", () => {
   it("submits cli-design beside lore-context after cli-design is picked from the catalogue", () => {
     const { container, getByLabelText } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={{ ...agent, config: { skills: ["lore-context"] } }}
         action={noop}
@@ -327,6 +359,7 @@ describe("AgentForm", () => {
   it("submits an empty list after the only skill is removed on a repo's agent", () => {
     const { container, getByLabelText } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={{ ...agent, config: { skills: ["lore-context"] } }}
         action={noop}
@@ -344,6 +377,7 @@ describe("AgentForm", () => {
   it("offers Command and Arguments instead of a URL once the transport is stdio", () => {
     const { getByText, getByLabelText, queryByLabelText } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={agent}
         action={noop}
@@ -366,6 +400,7 @@ describe("AgentForm", () => {
   it("submits an X-API-Key header read from search-api-key after Add header is filled in", () => {
     const { container, getByText, getByLabelText } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={{ ...agent, config: { mcp_servers: [LORE_MCP] } }}
         action={noop}
@@ -395,6 +430,7 @@ describe("AgentForm", () => {
     const failing = vi.fn(async () => ({ error: "boom" }));
     const { container, findByText } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={agent}
         action={failing}
@@ -409,6 +445,7 @@ describe("AgentForm", () => {
   it("shows the default runner image as the image placeholder without prefilling it", () => {
     const { container } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={agent}
         action={noop}
@@ -427,6 +464,7 @@ describe("AgentForm", () => {
   it("does not prefill the prompt editor for an inherited org agent — so an unmodified save does not copy the org prompt", () => {
     const { container } = render(
       <AgentForm
+        listedModels={null}
         repo="re-cinq/lore"
         agent={agent}
         action={noop}

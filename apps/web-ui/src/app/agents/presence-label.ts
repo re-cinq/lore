@@ -3,7 +3,15 @@ import type { AgentPresence } from "@/lib/agents-api";
 type ClusterPresence = AgentPresence["clusters"][number];
 
 /** What the presence dot says in words: its tooltip and its accessible name. */
-export function presenceLabel(presence: AgentPresence): string {
+export function presenceLabel(presence: AgentPresence, model: string): string {
+  if (presence.modelAvailable === false) {
+    return `Model ${model} is not available on any cluster. ${stateLabel(presence)}`;
+  }
+
+  return stateLabel(presence);
+}
+
+function stateLabel(presence: AgentPresence): string {
   if (presence.state === "all") {
     return `On every cluster: ${names(presence.clusters)}`;
   }

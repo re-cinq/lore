@@ -96,7 +96,9 @@ function CardTitle({
   return (
     <>
       {title}
-      {presence && <PresenceDot presence={presence} />}
+      {presence && (
+        <PresenceDot presence={presence} model={agent.model ?? ""} />
+      )}
     </>
   );
 }

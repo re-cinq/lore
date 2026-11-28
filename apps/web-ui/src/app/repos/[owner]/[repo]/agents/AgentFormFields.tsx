@@ -2,6 +2,8 @@
 
 import PromptEditor from "@/components/prompt-editor/PromptEditor";
 import { KNOWN_MODELS } from "@/lib/agents-mirror";
+import type { ListedModels } from "@/lib/agents-api";
+import { modelOptionLabel } from "@/lib/model-option-label";
 import { type AgentFormState, type PodResources } from "@/lib/agents-form";
 import { SubmitButton } from "@/components/SubmitButton";
 import styles from "./agents.module.css";
@@ -31,21 +33,18 @@ interface ModelFieldProps {
   selection: string;
   onSelect: (value: string) => void;
   customModel: string;
+  listedModels: ListedModels | null;
 }
 
 /** A known model or a typed-in id. The custom box only exists while `Custom…` is selected, so a stale id can never be submitted alongside a picked one. */
-export function ModelField({
-  selection,
-  onSelect,
-  customModel,
-}: ModelFieldProps): React.ReactElement {
+export function ModelField(props: ModelFieldProps): React.ReactElement {
   return (
     <>
-      <ModelSelect selection={selection} onSelect={onSelect} />
-      {selection === "__custom__" && (
+      <ModelSelect {...props} />
+      {props.selection === "__custom__" && (
         <input
           name="model_custom"
-          defaultValue={customModel}
+          defaultValue={props.customModel}
           placeholder="model id (e.g. claude-opus-5-5)"
         />
       )}
@@ -191,20 +190,17 @@ export function RunLimitsFields(props: RunLimitsFieldsProps) {
 }
 
 /** The picker itself: every known model plus the escape hatch that reveals the custom box. */
-function ModelSelect({
-  selection,
-  onSelect,
-}: Omit<ModelFieldProps, "customModel">): React.ReactElement {
+function ModelSelect(props: ModelFieldProps): React.ReactElement {
   return (
     <select
       name="model_select"
-      value={selection}
-      onChange={(e) => onSelect(e.target.value)}
+      value={props.selection}
+      onChange={(e) => props.onSelect(e.target.value)}
     >
       <option value="">(inherit)</option>
       {KNOWN_MODELS.map((m) => (
         <option key={m.id} value={m.id}>
-          {m.label}
+          {modelOptionLabel(m, props.listedModels)}
         </option>
       ))}
       <option value="__custom__">Custom…</option>
