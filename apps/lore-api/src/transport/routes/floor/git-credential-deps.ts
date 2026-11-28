@@ -22,6 +22,8 @@ export interface GitCredentialMint {
   repo: string;
   access: Access;
   actor: "floor";
+  /** The floor's schedule the request named, for a run issued on the floor's word because lore-api held no start record of it (`specs/visit-gateway-token` FR-051). */
+  floorSchedule?: string;
 }
 
 export interface RepoRecord {
@@ -68,6 +70,8 @@ export interface FloorGitCredentialDeps {
   cancelRun?: (runId: string) => Promise<void>;
   /** The repository's GitHub numeric id and raw settings (FR-184, FR-211). */
   repoRecord?: (repo: string) => Promise<RepoRecord | null>;
+  /** The repository the floor's own record of the run names, in the floor's spelling (`floorRepoOf`), `repo: null` for a run of no repository; null when the floor has no such run. Binds a run lore-api holds no start record of (`specs/visit-gateway-token` FR-051). */
+  runRepo?: (runId: string) => Promise<{ repo: string | null } | null>;
   /** Whether the floor has the run and it has not finished (FR-188). */
   runOpen?: (runId: string) => Promise<boolean>;
   /** Whether the visit exists, is of this run and has not reported (FR-189). */
@@ -217,11 +221,11 @@ async function renamedAway(pool: Pool | null, repo: string): Promise<boolean> {
 
 async function auditMint(
   pool: Pool | null,
-  { repo, access, actor }: GitCredentialMint,
+  { repo, access, actor, floorSchedule }: GitCredentialMint,
 ): Promise<void> {
   await pool?.query(
     "INSERT INTO pipeline.audit_log (event_type, repo, actor, payload) VALUES ('git_credential_mint', $1, $2, $3)",
-    [repo, actor, JSON.stringify({ access })],
+    [repo, actor, JSON.stringify({ access, floor_schedule: floorSchedule })],
   );
 }
 
@@ -258,10 +262,19 @@ function mapRunStartRow(row: {
 
 function floorLivenessDeps() {
   return {
+    runRepo: repoOfFloorRun,
     runOpen: runIsOpen,
     visitOpenFor: visitIsOpenFor,
     cancelRun: cancelStarterRun,
   };
+}
+
+async function repoOfFloorRun(
+  runId: string,
+): Promise<{ repo: string | null } | null> {
+  const found = await floorClientFrom(process.env).runs.get(runId);
+
+  return found === null ? null : { repo: found.run.repo };
 }
 
 async function runIsOpen(runId: string): Promise<boolean> {

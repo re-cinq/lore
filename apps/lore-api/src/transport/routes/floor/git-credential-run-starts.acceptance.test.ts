@@ -317,12 +317,224 @@ describe("POST /api/floor/git-credential run-start permission gate (FR-081, FR-0
   });
 });
 
+describe("POST /api/floor/git-credential for a run the floor's own schedule started (FR-050, FR-051)", () => {
+  useRateLimitSafeClock();
+
+  beforeEach(() => {
+    process.env.FLOOR_GIT_CREDENTIAL_TOKEN = FLOOR_TOKEN;
+    process.env.FLOOR_API_URL = FLOOR_URL;
+    process.env.FLOOR_SERVICE_TOKEN = "floor-service-token";
+    process.env.GITHUB_APP_ID = "12345";
+    process.env.GITHUB_APP_PRIVATE_KEY = PRIVATE_KEY;
+    process.env.GITHUB_APP_INSTALLATION_ID = "42";
+  });
+
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+    globalThis.fetch = ORIGINAL_FETCH;
+    vi.restoreAllMocks();
+  });
+
+  it("mints the requested access for a run with no recorded start when the floor says its schedule started it, and audits the schedule's name", async () => {
+    const harness = await createHarness(NOTHING_RECORDED);
+
+    const response = await requestCredential(
+      harness.server,
+      "run-floor-schedule",
+      "write",
+      { kind: "schedule", name: "nightly-digest" },
+    );
+
+    expect({
+      statusCode: response.statusCode,
+      body: response.result,
+      permissionChecks: harness.permissionChecks,
+      mintedContents: harness.mintedPodTokens.map((p) => p.contents),
+      cancelledRuns: harness.cancelledRuns,
+      audits: harness.audits,
+    }).toEqual({
+      statusCode: 200,
+      body: { username: "x-access-token", password: "ghs_inst_42" },
+      permissionChecks: [],
+      mintedContents: ["write"],
+      cancelledRuns: [],
+      audits: [
+        {
+          repo: "acme/app",
+          actor: "floor",
+          payload: { access: "write", floor_schedule: "nightly-digest" },
+        },
+      ],
+    });
+  });
+
+  it("uses its own record and ignores a schedule start the request claims: a recorded starter below write is refused 403 starter_below_write, mints nothing and has its run cancelled", async () => {
+    const harness = await createHarness({
+      runStarts: [
+        {
+          runId: "run-person-read",
+          startKind: "person",
+          actorGithubId: "123",
+          githubRepoId: "2002",
+        },
+      ],
+      usersById: { "123": "alice" },
+      permissionsByLogin: { alice: "read" },
+    });
+
+    const response = await requestCredential(
+      harness.server,
+      "run-person-read",
+      "write",
+      { kind: "schedule", name: "nightly-digest" },
+    );
+
+    expect({
+      statusCode: response.statusCode,
+      body: response.result,
+      permissionChecks: harness.permissionChecks,
+      mintedPodTokens: harness.mintedPodTokens,
+      cancelledRuns: harness.cancelledRuns,
+      audits: harness.audits,
+    }).toEqual({
+      statusCode: 403,
+      body: { error: "starter_below_write" },
+      permissionChecks: ["acme/app:alice"],
+      mintedPodTokens: [],
+      cancelledRuns: ["run-person-read"],
+      audits: [],
+    });
+  });
+
+  it("audits no schedule name for a run it recorded itself, whatever start the request carries", async () => {
+    const harness = await createHarness({
+      runStarts: [
+        {
+          runId: "run-schedule",
+          startKind: "schedule",
+          actorGithubId: null,
+          githubRepoId: "2002",
+        },
+      ],
+      usersById: {},
+      permissionsByLogin: {},
+    });
+
+    const response = await requestCredential(
+      harness.server,
+      "run-schedule",
+      "read",
+      { kind: "schedule", name: "claimed-by-the-request" },
+    );
+
+    expect({
+      statusCode: response.statusCode,
+      audits: harness.audits,
+    }).toEqual({
+      statusCode: 200,
+      audits: [
+        { repo: "acme/app", actor: "floor", payload: { access: "read" } },
+      ],
+    });
+  });
+
+  it("keeps refusing a run with no recorded start as 403 run_start_unknown when the floor says a service started it", async () => {
+    const harness = await createHarness(NOTHING_RECORDED);
+
+    const response = await requestCredential(
+      harness.server,
+      "run-never-recorded",
+      "read",
+      { kind: "service" },
+    );
+
+    expect({
+      statusCode: response.statusCode,
+      body: response.result,
+      mintedPodTokens: harness.mintedPodTokens,
+      audits: harness.audits,
+    }).toEqual({
+      statusCode: 403,
+      body: { error: "run_start_unknown" },
+      mintedPodTokens: [],
+      audits: [],
+    });
+  });
+
+  it("refuses a schedule-started run with no recorded start as 403 run_repo_mismatch and mints nothing when the floor's own record of the run names another repository", async () => {
+    const harness = await createHarness(NOTHING_RECORDED);
+
+    const response = await requestCredential(
+      harness.server,
+      `${OTHER_REPO_RUN}-1`,
+      "read",
+      { kind: "schedule", name: "nightly-digest" },
+    );
+
+    expect({
+      statusCode: response.statusCode,
+      body: response.result,
+      mintedPodTokens: harness.mintedPodTokens,
+      audits: harness.audits,
+    }).toEqual({
+      statusCode: 403,
+      body: { error: "run_repo_mismatch" },
+      mintedPodTokens: [],
+      audits: [],
+    });
+  });
+
+  it("refuses with 400 and mints nothing a start that is neither a named schedule nor a service", async () => {
+    const harness = await createHarness(NOTHING_RECORDED);
+    const malformed: unknown[] = [
+      "schedule",
+      { kind: "schedule" },
+      { kind: "schedule", name: "" },
+      { kind: "schedule", name: "n".repeat(201) },
+      { kind: "person", name: "alice" },
+      {},
+    ];
+    const statuses: number[] = [];
+
+    for (const start of malformed) {
+      const response = await requestCredential(
+        harness.server,
+        "run-floor-schedule",
+        "read",
+        start,
+      );
+
+      statuses.push(response.statusCode);
+    }
+
+    expect({ statuses, mintedPodTokens: harness.mintedPodTokens }).toEqual({
+      statuses: [400, 400, 400, 400, 400, 400],
+      mintedPodTokens: [],
+    });
+  });
+});
+
+const NOTHING_RECORDED = {
+  runStarts: [],
+  usersById: {},
+  permissionsByLogin: {},
+};
+
+const OTHER_REPO_RUN = "run-of-other-repo";
+
 const STARTER_SESSION_TOKEN = "starter-session-token";
 
 interface FakePoolState {
   installations: InMemoryGithubInstallations;
   runStarts: RecordedRunStart[];
   session: { tokenHash: string; active: boolean } | null;
+  audits: AuditedMint[];
+}
+
+interface AuditedMint {
+  repo: string;
+  actor: string;
+  payload: unknown;
 }
 
 async function requestMe(
@@ -351,6 +563,7 @@ async function requestCredential(
   server: ReturnType<typeof buildServer>,
   runId: string,
   access: "read" | "write",
+  start?: unknown,
 ) {
   return server.inject({
     method: "POST",
@@ -361,6 +574,7 @@ async function requestCredential(
       access,
       runId,
       visitId: `visit-of-${runId}`,
+      ...(start === undefined ? {} : { start }),
     },
   });
 }
@@ -384,8 +598,10 @@ async function createHarness(options: {
     suspendedAt: null,
   });
 
+  const audits: AuditedMint[] = [];
   const pool = createPool({
     installations,
+    audits,
     runStarts: options.runStarts,
     session: options.starterSessionToken
       ? { tokenHash: STARTER_SESSION_HASH, active: true }
@@ -408,6 +624,7 @@ async function createHarness(options: {
     permissionChecks,
     mintedPodTokens,
     cancelledRuns,
+    audits,
   };
 }
 
@@ -444,6 +661,10 @@ async function queryFakePool(
     return queryRunStartRow(state.runStarts, params);
   }
 
+  if (sql.includes("pipeline.audit_log")) {
+    return recordAudit(state.audits, params);
+  }
+
   if (sql.includes("lore.repos")) {
     return {
       rows: [{ found: 1, github_id: "2002", id_count: 1 }],
@@ -452,6 +673,16 @@ async function queryFakePool(
   }
 
   return { rows: [], rowCount: 0 };
+}
+
+function recordAudit(audits: AuditedMint[], params: unknown[]) {
+  audits.push({
+    repo: String(params[0]),
+    actor: String(params[1]),
+    payload: JSON.parse(String(params[2])),
+  });
+
+  return { rows: [], rowCount: 1 };
 }
 
 function queryStarterSession(
@@ -611,7 +842,9 @@ function openRun(runId: string): Record<string, unknown> {
       id: runId,
       lineId: "code-review",
       lineHash: "h1",
-      repo: "github.com/acme/app",
+      repo: runId.startsWith(OTHER_REPO_RUN)
+        ? "github.com/acme/other"
+        : "github.com/acme/app",
       subjectKey: null,
       startItems: {},
       outcome: null,

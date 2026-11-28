@@ -9530,6 +9530,16 @@ export interface operations {
           access: "read" | "write";
           runId: string;
           visitId: string;
+          start?:
+            | {
+                /** @constant */
+                kind: "schedule";
+                name: string;
+              }
+            | {
+                /** @constant */
+                kind: "service";
+              };
         };
       };
     };
