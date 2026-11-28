@@ -469,4 +469,116 @@ describe("applyPack", () => {
       listed: ["acme-review"],
     });
   });
+
+  it("refuses the triage line of a pack written for Lore >=1.2.0 on Lore v1.1.1 and imports nothing", async () => {
+    const pack = fakePack();
+
+    pack.files = [
+      { path: "lore-pack.yaml", text: 'lore: ">=1.2.0"\n' },
+      { path: "triage/assembly-line.yaml", text: TRIAGE_PIPELINE_TEXT },
+      { path: "triage/agents/triager.md", text: TRIAGE_AGENT_TEXT },
+    ];
+    pack.release = "v1.1.1";
+
+    await applyPack(pack.deps());
+
+    expect({
+      floor: [...pack.floorPipelines],
+      refused: pack.sync?.refused_files,
+    }).toEqual({
+      floor: [],
+      refused: [
+        {
+          path: "triage/assembly-line.yaml",
+          reason:
+            "the pack is written for Lore >=1.2.0 and this install runs v1.1.1: upgrade Lore before you pull these lines",
+        },
+      ],
+    });
+  });
+
+  it("imports the triage line of a pack written for Lore >=1.2.0 on Lore v1.2.0", async () => {
+    const pack = fakePack();
+
+    pack.files = [
+      { path: "lore-pack.yaml", text: 'lore: ">=1.2.0"\n' },
+      { path: "triage/assembly-line.yaml", text: TRIAGE_PIPELINE_TEXT },
+      { path: "triage/agents/triager.md", text: TRIAGE_AGENT_TEXT },
+    ];
+    pack.release = "v1.2.0";
+
+    await applyPack(pack.deps());
+
+    expect({
+      floor: [...pack.floorPipelines],
+      refused: pack.sync?.refused_files,
+    }).toEqual({ floor: ["triage"], refused: [] });
+  });
+
+  it("applies the triage line of a pack with no lore-pack.yaml on Lore v1.1.1 and logs why it was not checked", async () => {
+    const pack = fakePack();
+    const warned: string[] = [];
+    const originalWarn = console.warn;
+
+    pack.files = [
+      { path: "triage/assembly-line.yaml", text: TRIAGE_PIPELINE_TEXT },
+      { path: "triage/agents/triager.md", text: TRIAGE_AGENT_TEXT },
+    ];
+    pack.release = "v1.1.1";
+    console.warn = (message: string) => {
+      warned.push(message);
+    };
+
+    try {
+      await applyPack(pack.deps());
+    } finally {
+      console.warn = originalWarn;
+    }
+
+    expect({ floor: [...pack.floorPipelines], warned }).toEqual({
+      floor: ["triage"],
+      warned: [
+        '[lore-api] pack: the pack declares no Lore release (lore-pack.yaml with lore: ">=x.y.z"), so its lines are not checked against v1.1.1',
+      ],
+    });
+  });
+
+  it("still puts the triager agent of a pack whose lines are refused for Lore >=1.2.0 on v1.1.1", async () => {
+    const pack = fakePack();
+
+    pack.files = [
+      { path: "lore-pack.yaml", text: 'lore: ">=1.2.0"\n' },
+      { path: "triage/assembly-line.yaml", text: TRIAGE_PIPELINE_TEXT },
+      { path: "triage/agents/triager.md", text: TRIAGE_AGENT_TEXT },
+    ];
+    pack.release = "v1.1.1";
+
+    await applyPack(pack.deps());
+
+    expect({
+      floor: [...pack.floorPipelines],
+      agents: [...pack.floorAgents.keys()],
+    }).toEqual({ floor: [], agents: ["triager"] });
+  });
+
+  it("still puts the acme-review skill of a pack whose lines are refused for Lore >=1.2.0 on v1.1.1", async () => {
+    const pack = fakePack();
+
+    pack.files = [
+      { path: "lore-pack.yaml", text: 'lore: ">=1.2.0"\n' },
+      { path: "triage/assembly-line.yaml", text: TRIAGE_PIPELINE_TEXT },
+      {
+        path: "skills/acme-review.md",
+        text: skillText("Acme review", "Reviews it our way."),
+      },
+    ];
+    pack.release = "v1.1.1";
+
+    await applyPack(pack.deps());
+
+    expect({
+      floor: [...pack.floorPipelines],
+      puts: pack.skillPuts,
+    }).toEqual({ floor: [], puts: ["acme-review"] });
+  });
 });

@@ -19,6 +19,7 @@ implementation-loop/
   agents/loop-dod.extra.md   text appended to a shipped agent's prompt
 skills/
   acme-review.md             a catalogue skill of your own, or your version of a shipped one
+lore-pack.yaml               the Lore release the pack is written for (optional)
 ```
 
 The template [re-cinq/lore-assembly-lines](https://github.com/re-cinq/lore-assembly-lines) holds every shipped pipeline, agent and catalogue skill in this layout, with `skills/<name>.md` for a skill and `agent-skills/` as a reference copy Lore does not read from a pack. Lore generates it: every merge to Lore's main writes it, and each release tags it with the release's version. Nobody edits it by hand, so a pull request there is overwritten. To bring a newer release into your own pack, compare with the tag of your release; do not copy files out of a Lore checkout.
@@ -44,6 +45,22 @@ Each file is checked on its own. A refused file is recorded with its reason and 
 The refused files and their reasons show on the Pack card of the Settings page and are stored with the last sync in the `pack.sync` setting, which `GET /api/pack` returns.
 
 If the pack repository cannot be reached, Lore keeps what the floor already holds and records the error. An unreachable pack is never read as an empty one.
+
+## The Lore release a pack is written for
+
+A line from a newer Lore can hand a station a file the running stations do not read. `lore-pack.yaml` at the top of the pack says which Lore releases its lines are written for, as a semver range:
+
+```yaml
+lore: ">=1.2.0"
+```
+
+When the pack is applied, Lore compares the range with the release it runs (`LORE_RELEASE`, which the install chart sets from the image tag):
+
+- The range is met: the pack is applied as usual.
+- The range is not met: none of the pack's lines is applied, and Lore's shipped lines stay on the floor. Every line file is listed among the refused files with a reason that names both versions, for example `the pack is written for Lore >=1.2.0 and this install runs v1.1.1: upgrade Lore before you pull these lines`. The pack's agents and skills are still applied.
+- The pack has no `lore-pack.yaml`, or the install does not know its release (an install deployed by commit): the pack is applied, and lore-api logs `[lore-api] pack:` with the reason it was not checked.
+
+Upgrade Lore before you pull a newer line into your pack: compare with the template's tag of the release you run, and raise the range when you copy a line from a newer one.
 
 ## Removal
 

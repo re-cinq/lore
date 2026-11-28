@@ -124,6 +124,7 @@ export interface FakePack {
   skillPuts: string[];
   skillRemovals: string[];
   sync: PackSyncState | null;
+  release: string | null;
   deps(): PackDeps;
 }
 
@@ -143,6 +144,7 @@ export function fakePack(): FakePack {
     skillPuts: [],
     skillRemovals: [],
     sync: null,
+    release: null,
     deps: () => depsOf(pack),
   };
 
@@ -162,6 +164,7 @@ function depsOf(pack: FakePack): PackDeps {
       return { commit: pack.commit, files: pack.files };
     },
     shipped: async () => SHIPPED_CATALOG,
+    loreRelease: async () => pack.release,
     ...agentPortsOf(pack),
     ...pipelinePortsOf(pack),
     ...skillPortsOf(pack),

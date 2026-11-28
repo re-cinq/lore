@@ -8,6 +8,7 @@ import { PackSyncStateSchema, type PackSyncState } from "@re-cinq/lore-shared";
 import type { FloorAgentSettings } from "@re-cinq/lore-shared/project/agents/pipeline-agents.js";
 import type { FetchedPack } from "./fetch-pack.js";
 import type { PackConfig } from "@re-cinq/lore-shared/pack-config.js";
+import { packReleaseCheck, withReleaseRefusal } from "./pack-release.js";
 import { droppedBy } from "./pack-dropped.js";
 import { putSkills, type SkillPorts } from "./apply-skills.js";
 import {
@@ -20,6 +21,8 @@ export interface PackDeps extends SkillPorts {
   /** Null when the install has no pack. */
   config: PackConfig | null;
   env: Record<string, string | undefined>;
+  /** The Lore release this install runs (LORE_RELEASE), or null when it deploys by commit. */
+  loreRelease(): Promise<string | null>;
   now(): Date;
   fetch(): Promise<FetchedPack>;
   shipped(): Promise<ShippedCatalog>;
@@ -87,7 +90,7 @@ async function applyFetched(
 ): Promise<PackApplyResult> {
   const pack = await deps.fetch();
   const shipped = await deps.shipped();
-  const overlay = packOverlay({ files: pack.files, shipped, env: deps.env });
+  const overlay = await releaseCheckedOverlay(deps, pack, shipped);
   const dropped = droppedBy(overlay, previous);
   const changed = [
     ...(await putAgents(deps, overlay, dropped.agents, shipped)),
@@ -99,6 +102,22 @@ async function applyFetched(
   await deps.writeSync(syncStateOf(deps, { config, pack, overlay, dropped }));
 
   return { status: "applied", commit: pack.commit, changed };
+}
+
+async function releaseCheckedOverlay(
+  deps: PackDeps,
+  pack: FetchedPack,
+  shipped: ShippedCatalog,
+): Promise<PackOverlay> {
+  const overlay = packOverlay({ files: pack.files, shipped, env: deps.env });
+  const manifest = pack.files.find((file) => file.path === "lore-pack.yaml");
+  const check = packReleaseCheck(manifest?.text, await deps.loreRelease());
+
+  if (check.verdict === "unverified") {
+    console.warn(`[lore-api] pack: ${check.reason}`);
+  }
+
+  return withReleaseRefusal(overlay, check, pack.files);
 }
 
 /** The pack's agents, then the shipped definition of each agent the pack no longer sets, as `agent/<name>` for each put. */

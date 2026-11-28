@@ -32,6 +32,7 @@ export function productionPackDeps(
   return {
     config: packConfig(env),
     env,
+    loreRelease: async () => env.LORE_RELEASE || null,
     now: () => new Date(),
     fetch: () => fetchPack(githubPackReader(env), packConfigOf(env)),
     shipped: shippedCatalog,

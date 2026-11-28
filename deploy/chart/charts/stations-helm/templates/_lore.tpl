@@ -73,3 +73,16 @@ Usage: {{ include "lore.requireFactModel" (list "lore-api" .Values.env) }}
 {{- fail (printf "%s: env.LORE_FACT_MODEL is required when env.LORE_LLM_PROVIDER is openai; set it to the model or deployment name Lore's own calls use" $service) -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+LORE_RELEASE, the release this service runs, when its image tag is one
+(vMAJOR.MINOR.PATCH, as the install chart stamps it); a commit tag renders
+nothing, and pack sync then accepts a pack's lines unverified.
+Usage: {{- include "lore.releaseEnv" . | nindent 12 }}
+*/}}
+{{- define "lore.releaseEnv" -}}
+{{- if regexMatch "^v[0-9]+\\.[0-9]+\\.[0-9]+$" (toString .Values.image.tag) }}
+- name: LORE_RELEASE
+  value: {{ .Values.image.tag | quote }}
+{{- end }}
+{{- end -}}

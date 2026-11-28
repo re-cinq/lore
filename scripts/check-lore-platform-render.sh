@@ -144,6 +144,12 @@ rendered_has "$(render --set lore-stations.ingestUrl=https://lore-api.example.co
 	"$stations_ingest_url"
 rendered_lacks "$(render --set lore-stations.ingestUrl=)" "an empty lore-stations.ingestUrl renders no LORE_INGEST_URL" \
 	"$stations_ingest_url"
+for service in lore-api lore-stations; do
+	release_env='.kind == "Deployment" and .metadata.name == "'"$service"'" and any(.spec.template.spec.containers[0].env[]?; .name == "LORE_RELEASE" and .value == "v1.2.3")'
+	rendered_has "$(render --set "${service}.image.tag=v1.2.3")" "${service} on image tag v1.2.3 runs with LORE_RELEASE=v1.2.3" "$release_env"
+	rendered_lacks "$(render --set "${service}.image.tag=3a1f536")" "${service} on a commit image tag runs with no LORE_RELEASE" \
+		'.kind == "Deployment" and .metadata.name == "'"$service"'" and any(.spec.template.spec.containers[0].env[]?; .name == "LORE_RELEASE")'
+done
 rendered_has "$neutral" "the azure-cost-sync courier is rendered by default (our own cluster)" \
 	'.kind == "CronJob" and (.metadata.name | endswith("azure-cost-sync"))'
 rendered_lacks "$(render --set 'lore-stations.skipCourierJobs={azure-cost-sync}')" "skipCourierJobs leaves a courier job out" \

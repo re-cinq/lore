@@ -51,6 +51,7 @@ spec:
               protocol: TCP
           {{- include "lore.requireFactModel" (list "lore-stations" .Values.env) }}
           env:
+            {{- include "lore.releaseEnv" . | nindent 12 }}
             {{- include "lore-stations.env" . | nindent 12 }}
           # /healthz answers 503 while Postgres is unreachable — every station
           # here works by reading and writing the database, so a pool that
