@@ -279,11 +279,13 @@ for holder in lore-api lore-mcp-gateway; do
 	rendered_has "$internal" "the internal cluster's ${holder} still holds LORE_INGEST_TOKEN from lore-ingest-token" \
 		'.kind == "Deployment" and .metadata.name == "'"$holder"'" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_INGEST_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-ingest-token"])'
 done
-rendered_has "$internal" "the internal cluster's stations still present the shared token to lore-api" \
-	'.kind == "Deployment" and .metadata.name == "lore-stations" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-ingest-token"])'
+rendered_has "$internal" "the internal cluster's stations present a token of their own to lore-api" \
+	'.kind == "Deployment" and .metadata.name == "lore-stations" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-station-token"])'
+rendered_has "$internal" "the internal cluster's lore-api recognises the stations token from a Secret of its own" \
+	'.kind == "Deployment" and .metadata.name == "lore-api" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-api-station-token"])'
 rendered_has "$internal" "the internal cluster renders courier CronJobs" '.kind == "CronJob" and (.metadata.name | test("^lore-stations-courier-"))'
-rendered_lacks "$internal" "every courier CronJob of the internal cluster still presents the shared token" \
-	'.kind == "CronJob" and (.metadata.name | test("^lore-stations-courier-")) and ([.spec.jobTemplate.spec.template.spec.containers[0].env[]? | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name] != ["lore-ingest-token"])'
+rendered_lacks "$internal" "every courier CronJob of the internal cluster presents the stations' own token" \
+	'.kind == "CronJob" and (.metadata.name | test("^lore-stations-courier-")) and ([.spec.jobTemplate.spec.template.spec.containers[0].env[]? | select(.name == "LORE_STATION_TOKEN") | .valueFrom.secretKeyRef.name] != ["lore-station-token"])'
 rendered_has "$installed" "the install gives the gateway FLOOR_API_URL and no gateway signing key on the gateway or lore-api" \
 	'.kind == "Deployment" and (.metadata.name == "lore-mcp-gateway" or .metadata.name == "lore-api") and ([.spec.template.spec.containers[0].env[] | select(.name | test("SIGNING_KEY|RETIRED_KEYS"))] | length) == 0'
 rendered_has "$installed" "lore-mcp-gateway reads the floor's key set at FLOOR_API_URL" \

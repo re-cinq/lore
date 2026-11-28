@@ -128,6 +128,10 @@ platform:
     - name: lore-ingest-token
       namespace: lore-api
       keys: {token: lore-ingest-token}
+    # lore-api's copy of the stations token, by which it recognises the stations service (lore-api.stationTokenSecret).
+    - name: lore-api-station-token
+      namespace: lore-api
+      keys: {token: lore-station-token}
     - name: lore-agent-internal-token
       namespace: lore-api
       keys: {token: lore-agent-internal-token}
@@ -178,9 +182,10 @@ platform:
     - name: lore-agent-internal-token
       namespace: lore-stations
       keys: {token: lore-agent-internal-token}
-    - name: lore-ingest-token
+    # The stations' own token for lore-api (lore-stations.stationTokenSecret); the same Secret Manager value as lore-api-station-token.
+    - name: lore-station-token
       namespace: lore-stations
-      keys: {token: lore-ingest-token}
+      keys: {token: lore-station-token}
     - name: lore-stations-github-app
       namespace: lore-stations
       keys: {app-id: lore-github-app-id, private-key: lore-github-app-private-key, installation-id: lore-github-app-installation-id}
@@ -276,8 +281,10 @@ lore-api:
     # Moves each onboarded repository onto its own webhook secret and CI credential (specs/machine-callers-own-credentials FR-241 onward).
     LORE_REPOSITORY_MOVES: "true"
   dbPasswordSecret: {name: lore-api-db-password, key: password}
-  # The shared admin token: every repository's CI and the MCP gateway still present it here. The chart names no Secret for it by default; withdrawing it is removing the ingestTokenSecret / stationTokenSecret entries of this file that name lore-ingest-token, once GET /api/shared-token/readiness reports ready (specs/machine-callers-own-credentials FR-121, FR-122).
+  # The shared admin token: repositories' CI and the MCP gateway still present it here. The chart names no Secret for it by default; withdrawing it is removing the ingestTokenSecret entries of this file that name lore-ingest-token, once GET /api/shared-token/readiness reports ready (specs/machine-callers-own-credentials FR-121, FR-122).
   ingestTokenSecret: {name: lore-ingest-token, key: token}
+  # The stations token lore-api recognises the stations service by (FR-100); the value the stations present.
+  stationTokenSecret: {name: lore-api-station-token, key: token}
   githubAppSecret:
     name: github-app-credentials
     appIdKey: app-id
@@ -369,6 +376,6 @@ lore-stations:
     LORE_FACT_MODEL: gemini-4-hydrogen
     LORE_GCP_BILLING_DATASET: billing_export
   anthropicAdminKeySecret: {name: lore-stations-anthropic-key, key: anthropic-admin-key}
-  # The stations and their courier CronJobs present the shared admin token to lore-api as LORE_STATION_TOKEN: this cluster has no stations token of its own yet. It was the chart's default until the chart stopped naming the shared token.
-  stationTokenSecret: {name: lore-ingest-token, key: token}
+  # The stations and their courier CronJobs present their own token to lore-api as LORE_STATION_TOKEN (FR-100), which lore-api accepts only on the routes the stations call.
+  stationTokenSecret: {name: lore-station-token, key: token}
   floor: {enabled: true}

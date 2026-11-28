@@ -210,7 +210,9 @@ The floor and the agent subsystem are separate Argo CD applications here, in the
 | Secret Manager name | Kubernetes Secret |
 | ------------------- | ----------------- |
 | `lore-db-password` | `lore-api-db-password`, `lore-db-password` (lore-ui), `lore-stations-db-password` |
-| `lore-ingest-token`, `lore-agent-internal-token` | the Secrets of the same names, in `lore-api` and `lore-stations` |
+| `lore-ingest-token` | the Secret of the same name, in `lore-api` |
+| `lore-agent-internal-token` | the Secret of the same name, in `lore-api` and `lore-stations` |
+| `lore-station-token` | `lore-station-token` (lore-stations), `lore-api-station-token` (lore-api) |
 | `lore-github-app-*` | `github-app-credentials`, `lore-stations-github-app` |
 | `lore-webhook-secret`, `lore-github-oauth-*` | `lore-webhook-secret`, `lore-github-oauth` |
 | `lore-anthropic-api-key`, `lore-gemini-api-key` | `lore-anthropic-key`, `lore-stations-anthropic-key`, and the Gemini key |

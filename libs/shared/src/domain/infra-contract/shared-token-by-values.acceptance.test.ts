@@ -66,7 +66,7 @@ describe("The shared admin token is held only where the install's values name it
     }).toEqual({ value: "", named: [], writtenOnlyWhenSet: true });
   });
 
-  it("keeps the shared admin token named for the internal cluster, on lore-api, the gateway and the stations", () => {
+  it("keeps the shared admin token named for the internal cluster on lore-api and the gateway only, the stations holding a token of their own", () => {
     const internal = parseYaml(
       read("deploy/clusters/internal-cluster.values.yaml"),
     ) as PlatformValues;
@@ -77,8 +77,14 @@ describe("The shared admin token is held only where the install's values name it
       named: [
         "lore-api.ingestTokenSecret",
         "lore-mcp-gateway.ingestTokenSecret",
-        "lore-stations.stationTokenSecret",
       ],
+    });
+    expect({
+      stations: internal["lore-stations"]?.stationTokenSecret,
+      loreApi: internal["lore-api"]?.stationTokenSecret,
+    }).toEqual({
+      stations: { name: "lore-station-token", key: "token" },
+      loreApi: { name: "lore-api-station-token", key: "token" },
     });
   });
 });
