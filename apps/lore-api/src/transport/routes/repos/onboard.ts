@@ -11,6 +11,8 @@ import { z } from "zod";
 import { enforceNotAMirror } from "../../../work/repo/enforce-not-a-mirror.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
 import { onboardRepo } from "../../../work/repo/repo-onboard.js";
+import { productionRevalidateDeps } from "./revalidate-deps.js";
+import { revalidateOnUpdate } from "../../../work/repo/revalidate-on-update.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { actingEnv } from "../../http/acting-env.js";
@@ -105,11 +107,18 @@ async function queueOnboard(pool: Pool, request: Request) {
   await enforceNotAMirror(new PgSettings(pool), repo);
   const env = await actingEnv(request, pool);
 
-  return onboardRepo(pool, repo, {
+  const result = await onboardRepo(pool, repo, {
     reonboard,
     env,
     startedBy: startedByOf(request),
   });
+
+  // Not awaited: the check waits up to a minute for GitHub's ping.
+  if (reonboard && !("blocked" in result)) {
+    void revalidateOnUpdate(productionRevalidateDeps(pool), repo);
+  }
+
+  return result;
 }
 
 /** A signed-in person starts the run as themselves; a machine caller has no person to name (FR-215). */

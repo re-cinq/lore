@@ -7,7 +7,12 @@ import {
 } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { bearerJsonHeaders } from "@re-cinq/lore-shared/project/lib/http-auth.js";
-import type { BackfillAnswer } from "./utopia-backfill-tick.js";
+
+/** What lore-api answered one call with, read whole. */
+export interface LoreApiAnswer {
+  status: number;
+  body: string;
+}
 
 export interface LoreApiTarget {
   baseUrl: string;
@@ -35,7 +40,7 @@ export function loreApiTarget(
 export function postBackfill(
   target: LoreApiTarget,
   repo: string,
-): Promise<BackfillAnswer> {
+): Promise<LoreApiAnswer> {
   return postLoreApi(target, `/api/repos/${repo}/utopia/backfill`);
 }
 
@@ -44,7 +49,7 @@ export function postUtopiaCommits(
   target: LoreApiTarget,
   repo: string,
   branch: string,
-): Promise<BackfillAnswer> {
+): Promise<LoreApiAnswer> {
   return postLoreApi(target, `/api/repos/${repo}/utopia/commits`, { branch });
 }
 
@@ -52,7 +57,7 @@ export function postUtopiaCommits(
 export function postUtopiaTracker(
   target: LoreApiTarget,
   repo: string,
-): Promise<BackfillAnswer> {
+): Promise<LoreApiAnswer> {
   return postLoreApi(target, `/api/repos/${repo}/utopia/tracker`);
 }
 
@@ -60,7 +65,7 @@ export function postUtopiaTracker(
 export function postUtopiaReleases(
   target: LoreApiTarget,
   repo: string,
-): Promise<BackfillAnswer> {
+): Promise<LoreApiAnswer> {
   return postLoreApi(target, `/api/repos/${repo}/utopia/releases`);
 }
 
@@ -68,25 +73,36 @@ export function postUtopiaReleases(
 export function postWebhookEnsure(
   target: LoreApiTarget,
   repo: string,
-): Promise<BackfillAnswer> {
+): Promise<LoreApiAnswer> {
   return postLoreApi(target, `/api/repos/${repo}/webhook/ensure`);
+}
+
+/** The check after a repo's onboarding: lore-api sets its webhook, waits for GitHub's ping, and keeps the result with the first ingest's workflows. */
+export function postOnboardingValidate(
+  target: LoreApiTarget,
+  repo: string,
+  ingest: { started: string[]; gaps: { step: string; error: string }[] },
+): Promise<LoreApiAnswer> {
+  return postLoreApi(target, `/api/repos/${repo}/onboarding/validate`, {
+    ingest,
+  });
 }
 
 /** The move of one repo's webhook secret and CI auth variable: lore-api reconciles it and answers the two steps' state. */
 export function postReconcile(
   target: LoreApiTarget,
   repo: string,
-): Promise<BackfillAnswer> {
+): Promise<LoreApiAnswer> {
   return postLoreApi(target, `/api/repos/${repo}/reconcile`);
 }
 
 /** The apply of the client's pack repo, under the lease lore-api holds: what a push to it and the catch-up tick both ask for. */
-export function postPackSync(target: LoreApiTarget): Promise<BackfillAnswer> {
+export function postPackSync(target: LoreApiTarget): Promise<LoreApiAnswer> {
   return postLoreApi(target, "/api/pack/sync");
 }
 
 /** The memory walk of the org base, `<org>/memory`, which holds the memories and episodes no onboarded repo owns. */
-export function postOrgMemory(target: LoreApiTarget): Promise<BackfillAnswer> {
+export function postOrgMemory(target: LoreApiTarget): Promise<LoreApiAnswer> {
   return postLoreApi(target, "/api/utopia/memory");
 }
 
@@ -94,7 +110,7 @@ function postLoreApi(
   target: LoreApiTarget,
   path: string,
   body?: Record<string, unknown>,
-): Promise<BackfillAnswer> {
+): Promise<LoreApiAnswer> {
   const url = new URL(`${target.baseUrl}${path}`);
   const send = url.protocol === "https:" ? httpsRequest : httpRequest;
   const req = send(url, {
@@ -113,7 +129,7 @@ function postLoreApi(
 function answerTo(
   req: ClientRequest,
   body: string | undefined,
-): Promise<BackfillAnswer> {
+): Promise<LoreApiAnswer> {
   return new Promise((resolve, reject) => {
     req.on("response", (res) => {
       readAnswer(res).then(resolve, reject);
@@ -123,7 +139,7 @@ function answerTo(
   });
 }
 
-async function readAnswer(res: IncomingMessage): Promise<BackfillAnswer> {
+async function readAnswer(res: IncomingMessage): Promise<LoreApiAnswer> {
   const chunks: Buffer[] = [];
 
   for await (const chunk of res) {

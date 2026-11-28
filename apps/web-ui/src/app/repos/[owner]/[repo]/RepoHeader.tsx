@@ -4,6 +4,9 @@ import Icon from "@/components/Icon";
 import { githubHost, githubUrls } from "@/lib/github-host";
 import type { RepoRecord } from "@/lib/api/repos";
 import WebhookFact from "./WebhookFact";
+import OnboardingChecks, {
+  type OnboardingValidation,
+} from "./OnboardingChecks";
 import { freshnessIndicator, ingestAge } from "./repo-freshness";
 import styles from "./RepoHeader.module.css";
 
@@ -22,6 +25,8 @@ export interface RepoHeaderProps {
   lastWebhookAt?: string | null;
   /** The moment the webhook age is measured against; the current time when left out. */
   now?: Date;
+  /** The check after the onboarding pull request merged; absent before one ran. */
+  onboardingValidation?: OnboardingValidation | null;
 }
 
 /** The header every repo tab shares: where the reader is, the repo's name, and how its context stands. */
@@ -39,6 +44,9 @@ export default function RepoHeader(props: RepoHeaderProps) {
         mirrorChip={<MirrorChip host={host} name={props.publicMirror} />}
         webhookFact={<WebhookChip {...props} githubHref={githubHref} />}
       />
+      {props.onboardingValidation && (
+        <OnboardingChecks validation={props.onboardingValidation} />
+      )}
       {description && <p className={styles.desc}>{description}</p>}
     </header>
   );

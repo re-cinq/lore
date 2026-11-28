@@ -6,7 +6,7 @@ import { settings } from "../../outbound/queues.js";
 import {
   loreApiTarget,
   postReconcile,
-} from "../utopia-backfill-tick/lore-api-backfill.js";
+} from "../../outbound/lore-api-client.js";
 import { reconcileRepos } from "./reconcile-repos.js";
 import { moveToken } from "./token-mode.js";
 import { mintRepoCiKey } from "../../outbound/repo-ci-key.js";

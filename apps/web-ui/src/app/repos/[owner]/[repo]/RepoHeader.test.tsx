@@ -121,4 +121,29 @@ describe("RepoHeader webhook fact", () => {
       href: "https://github.com/re-cinq/lore/settings/hooks",
     });
   });
+
+  it("lists the onboarding checks under the facts when the repository has been checked", () => {
+    const check = {
+      status: "passed" as const,
+      detail: "Lore's webhook is in place (hook 7)",
+    };
+
+    render(
+      <RepoHeader
+        owner="re-cinq"
+        repo="lore"
+        record={record}
+        onboardingValidation={{
+          at: "2026-11-28T10:00:00.000Z",
+          webhook: check,
+          roundTrip: check,
+          ingestion: check,
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByRole("list", { name: "Onboarding checks" }).children,
+    ).toHaveLength(3);
+  });
 });

@@ -24,6 +24,7 @@ const SPEC_ADMIN_ROUTES: readonly string[] = [
   "POST /api/onboard",
   "PUT /api/repos/{owner}/{repo}/settings",
   "POST /api/repos/{owner}/{repo}/webhook/ensure",
+  "POST /api/repos/{owner}/{repo}/onboarding/validate",
   "POST /api/repos/{owner}/{repo}/utopia/setup",
   "POST /api/repos/{owner}/{repo}/utopia/backfill",
   "POST /api/repos/{owner}/{repo}/utopia/backfill/coverage",
@@ -308,6 +309,13 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
   "POST /api/repos/{owner}/{repo}/webhook/ensure": {
     defaultLevel: "admin",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/webhook/ensure` }),
+  },
+  "POST /api/repos/{owner}/{repo}/onboarding/validate": {
+    defaultLevel: "admin",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/onboarding/validate`,
+      payload: { ingest: { started: [], gaps: [] } },
+    }),
   },
   "GET /api/repos/{owner}/{repo}/webhook/secret": {
     defaultLevel: "admin",

@@ -1,4 +1,8 @@
-import { errorMessage } from "@re-cinq/lore-shared";
+import {
+  errorMessage,
+  validationOf,
+  type StoredValidation,
+} from "@re-cinq/lore-shared";
 import { PgWebhookActivity } from "@re-cinq/lore-shared/project/events/webhook-activity-pg.js";
 import type { Pool } from "pg";
 import type {
@@ -13,6 +17,7 @@ import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { repoFullName } from "../common-schemas.js";
+import { OnboardingValidationSchema } from "../onboarding/onboarding-validate.js";
 
 const RepoStatusQuery = z.object({ repo: repoFullName.optional() });
 
@@ -31,6 +36,8 @@ const RepoStatusSchema = z.object({
   stale: z.boolean().optional(),
   /** The newest webhook GitHub delivered for the repository, or null: no webhook ever arrived. */
   last_webhook_at: z.string().nullable().optional(),
+  /** The check after the onboarding pull request merged: webhook, GitHub's round trip, first ingest stored; null before one ran. */
+  onboarding_validation: OnboardingValidationSchema.nullable().optional(),
   error: z.string().optional(),
 });
 
@@ -110,13 +117,36 @@ async function onboardedStatus(
     auto_review: settings.auto_review === true,
     last_ingested_at: lastIngested,
     stale: isStale(lastIngested),
+    onboarding_validation: onboardingValidation(
+      settings.onboarding_validation,
+      lastIngested,
+    ),
   };
 }
 
+interface RepoStatusSettings {
+  auto_review?: boolean;
+  onboarding_validation?: StoredValidation;
+}
+
+/** Its ingestion check is judged now, from the repository's last ingest: the stored check only says what was started. */
+function onboardingValidation(
+  stored: StoredValidation | undefined,
+  lastIngested: string | null,
+) {
+  return stored
+    ? validationOf(
+        stored,
+        lastIngested ? new Date(lastIngested) : null,
+        new Date(),
+      )
+    : null;
+}
+
 function parseRepoRow(row: {
-  settings: { auto_review?: boolean } | null;
+  settings: RepoStatusSettings | null;
   last_ingested_at: string | null;
-}): { settings: { auto_review?: boolean }; lastIngested: string | null } {
+}): { settings: RepoStatusSettings; lastIngested: string | null } {
   return {
     settings: row.settings || {},
     lastIngested: row.last_ingested_at || null,

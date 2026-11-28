@@ -4,6 +4,7 @@ import {
   startFirstIngest,
   type FirstIngestWorkflows,
 } from "@re-cinq/lore-shared/onboard/start-first-ingest.js";
+import { validateOnboardingAfterIngest } from "../../outbound/validate-after-ingest.js";
 
 type IngestProject = {
   repo: Pick<Project["repo"], "defaultBranch">;
@@ -24,6 +25,7 @@ export async function startIngestAfterMerge(
     console.log(
       `[job] merge-check: ${repo.full_name} first ingest started [${started.join(", ")}], gaps [${gaps.map((gap) => `${gap.step}: ${gap.error}`).join("; ")}]`,
     );
+    await validateOnboardingAfterIngest(repo.full_name, { started, gaps });
   } catch (err) {
     console.error(
       `[job] merge-check: ${repo.full_name} first ingest not started:`,

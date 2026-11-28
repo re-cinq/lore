@@ -18,7 +18,7 @@ vi.mock("../../outbound/project-boot.js", () => ({
 vi.mock("../../outbound/queues.js", () => ({
   settings: () => ({ onboardedRepos: async () => [{ full_name: "o/a" }] }),
 }));
-vi.mock("../utopia-backfill-tick/lore-api-backfill.js", () => ({
+vi.mock("../../outbound/lore-api-client.js", () => ({
   loreApiTarget: () => ({}),
   postReconcile: async () => ({
     status: 200,

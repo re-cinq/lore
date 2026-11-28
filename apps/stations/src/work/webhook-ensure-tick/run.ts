@@ -3,7 +3,7 @@ import { settings } from "../../outbound/queues.js";
 import {
   loreApiTarget,
   postWebhookEnsure,
-} from "../utopia-backfill-tick/lore-api-backfill.js";
+} from "../../outbound/lore-api-client.js";
 import { webhookEnsureTick } from "./webhook-ensure-tick.js";
 
 export const NO_LORE_API =

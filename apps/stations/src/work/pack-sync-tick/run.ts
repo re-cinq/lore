@@ -1,8 +1,5 @@
 // Binds the pack catch-up to lore-api as this process reaches it (composition root).
-import {
-  postPackSync,
-  loreApiTarget,
-} from "../utopia-backfill-tick/lore-api-backfill.js";
+import { postPackSync, loreApiTarget } from "../../outbound/lore-api-client.js";
 import { packSyncTick } from "./pack-sync-tick.js";
 
 export const NO_LORE_API =

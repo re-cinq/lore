@@ -15,6 +15,7 @@ import {
   type FirstIngest,
 } from "@re-cinq/lore-shared/onboard/index.js";
 import { projectFor } from "../../outbound/project-boot.js";
+import { validateOnboardingAfterIngest } from "../../outbound/validate-after-ingest.js";
 import { pipeline } from "../../outbound/queues.js";
 
 export interface StartIngestTarget {
@@ -45,6 +46,7 @@ const productionDeps: StartIngestDeps = {
       },
       write,
     );
+    await validateOnboardingAfterIngest(repo, ingest);
 
     return ingest;
   },

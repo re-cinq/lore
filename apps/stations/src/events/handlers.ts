@@ -51,7 +51,7 @@ import {
   postUtopiaCommits,
   postUtopiaReleases,
   postUtopiaTracker,
-} from "../work/utopia-backfill-tick/lore-api-backfill.js";
+} from "../outbound/lore-api-client.js";
 import {
   commitsAnswerLine,
   releasesAnswerLine,

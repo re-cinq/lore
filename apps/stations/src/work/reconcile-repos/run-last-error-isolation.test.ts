@@ -27,7 +27,7 @@ vi.mock("../../outbound/queues.js", () => ({
 vi.mock("../../outbound/repo-ci-key.js", () => ({
   mintRepoCiKey: async () => ({ token: "t" }),
 }));
-vi.mock("../utopia-backfill-tick/lore-api-backfill.js", () => ({
+vi.mock("../../outbound/lore-api-client.js", () => ({
   loreApiTarget: () => ({}),
   postReconcile: async () => ({
     status: 200,

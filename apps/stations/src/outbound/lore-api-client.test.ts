@@ -13,7 +13,7 @@ import {
   postUtopiaCommits,
   postUtopiaReleases,
   postUtopiaTracker,
-} from "./lore-api-backfill.js";
+} from "./lore-api-client.js";
 
 const servers: Server[] = [];
 

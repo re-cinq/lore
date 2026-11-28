@@ -2209,6 +2209,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/{owner}/{repo}/onboarding/validate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/repos/{owner}/{repo}/onboarding/validate */
+    post: operations["post_api_repos_owner_repo_onboarding_validate"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/repos/{owner}/{repo}/plans": {
     parameters: {
       query?: never;
@@ -6112,6 +6129,24 @@ export interface components {
     RepoOnboarded: {
       onboarded: boolean;
     };
+    RepoOnboardingValidate: {
+      at: string;
+      webhook: {
+        /** @enum {string} */
+        status: "passed" | "failed" | "waiting";
+        detail: string;
+      };
+      roundTrip: {
+        /** @enum {string} */
+        status: "passed" | "failed" | "waiting";
+        detail: string;
+      };
+      ingestion: {
+        /** @enum {string} */
+        status: "passed" | "failed" | "waiting";
+        detail: string;
+      };
+    };
     RepoReconcile: {
       /** @enum {string} */
       webhook: "moved" | "pending" | "failed";
@@ -6137,6 +6172,24 @@ export interface components {
       last_ingested_at?: string | null;
       stale?: boolean;
       last_webhook_at?: string | null;
+      onboarding_validation?: {
+        at: string;
+        webhook: {
+          /** @enum {string} */
+          status: "passed" | "failed" | "waiting";
+          detail: string;
+        };
+        roundTrip: {
+          /** @enum {string} */
+          status: "passed" | "failed" | "waiting";
+          detail: string;
+        };
+        ingestion: {
+          /** @enum {string} */
+          status: "passed" | "failed" | "waiting";
+          detail: string;
+        };
+      } | null;
       error?: string;
     };
     RepoTaskList: {
@@ -11894,6 +11947,47 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  post_api_repos_owner_repo_onboarding_validate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          ingest: {
+            started: string[];
+            gaps: {
+              step: string;
+              error: string;
+            }[];
+          };
+        };
+      };
+    };
+    responses: {
+      /** @description After the onboarding pull request merges: set the repository's webhook, wait up to a minute for GitHub's ping to be delivered, and keep the result with the first ingest's workflows */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RepoOnboardingValidate"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
       413: components["responses"]["PayloadTooLarge"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];

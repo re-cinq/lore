@@ -126,7 +126,7 @@ async function serveWebhookEnsure(
 }
 
 /** While repository moves are off, a repository with no secret of its own is ensured with the shared one and stores nothing (FR-242). */
-async function poolForEnsure(
+export async function poolForEnsure(
   pool: Pool | null,
   repo: string,
 ): Promise<Pool | null> {

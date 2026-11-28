@@ -67,6 +67,7 @@ import { githubAppWebhookRoute } from "./routes/webhooks/webhook-github-app.js";
 import { slackEventsRoute } from "./routes/webhooks/webhook-slack-events.js";
 import { incidentWebhookRoute } from "./routes/webhooks/webhook-incident.js";
 import { repoWebhookRoutes } from "./routes/webhooks/webhook.js";
+import { onboardingRoutes } from "./routes/onboarding/onboarding-validate.js";
 import { tokensRoute } from "./routes/tokens/tokens.js";
 import { sharedTokenReadinessRoute } from "./routes/shared-token/readiness.js";
 import { agentDefinitionRoutes } from "./routes/agent-definitions/agent-definition-routes.js";
@@ -294,6 +295,7 @@ function webhookRoutes(getPool: PoolGetter): ServerRoute[] {
     slackEventsRoute(),
     incidentWebhookRoute(getPool),
     ...repoWebhookRoutes(getPool),
+    ...onboardingRoutes(getPool),
     ...tokensRoute(getPool),
     sharedTokenReadinessRoute(getPool),
   ];

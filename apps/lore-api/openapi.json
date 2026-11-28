@@ -9677,6 +9677,111 @@
         ]
       }
     },
+    "/api/repos/{owner}/{repo}/onboarding/validate": {
+      "post": {
+        "operationId": "post_api_repos_owner_repo_onboarding_validate",
+        "summary": "POST /api/repos/{owner}/{repo}/onboarding/validate",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "After the onboarding pull request merges: set the repository's webhook, wait up to a minute for GitHub's ping to be delivered, and keep the result with the first ingest's workflows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoOnboardingValidate"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "write",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ingest": {
+                    "type": "object",
+                    "properties": {
+                      "started": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "gaps": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "step": {
+                              "type": "string"
+                            },
+                            "error": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["step", "error"],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": ["started", "gaps"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["ingest"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/repos/{owner}/{repo}/plans": {
       "get": {
         "operationId": "get_api_repos_owner_repo_plans",
@@ -24783,6 +24888,58 @@
         "required": ["onboarded"],
         "additionalProperties": false
       },
+      "RepoOnboardingValidate": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "webhook": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": ["passed", "failed", "waiting"]
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": ["status", "detail"],
+            "additionalProperties": false
+          },
+          "roundTrip": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": ["passed", "failed", "waiting"]
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": ["status", "detail"],
+            "additionalProperties": false
+          },
+          "ingestion": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": ["passed", "failed", "waiting"]
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": ["status", "detail"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["at", "webhook", "roundTrip", "ingestion"],
+        "additionalProperties": false
+      },
       "RepoReconcile": {
         "type": "object",
         "properties": {
@@ -24857,6 +25014,65 @@
           },
           "last_webhook_at": {
             "type": ["string", "null"]
+          },
+          "onboarding_validation": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "webhook": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": ["passed", "failed", "waiting"]
+                      },
+                      "detail": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["status", "detail"],
+                    "additionalProperties": false
+                  },
+                  "roundTrip": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": ["passed", "failed", "waiting"]
+                      },
+                      "detail": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["status", "detail"],
+                    "additionalProperties": false
+                  },
+                  "ingestion": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": ["passed", "failed", "waiting"]
+                      },
+                      "detail": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["status", "detail"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["at", "webhook", "roundTrip", "ingestion"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "error": {
             "type": "string"

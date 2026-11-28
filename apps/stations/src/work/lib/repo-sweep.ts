@@ -1,10 +1,9 @@
 // What a sweep over every onboarded repository through lore-api shares: one call a repo, each answer read whole and judged, and a tally said in one line.
 
+import type { LoreApiAnswer } from "../../outbound/lore-api-client.js";
+
 /** What lore-api answered one repo's call with, read whole. */
-export interface RepoAnswer {
-  status: number;
-  body: string;
-}
+export type RepoAnswer = LoreApiAnswer;
 
 /** A dropped socket or a timeout is that repo's failure, never the sweep's: the next repo still gets its turn. */
 export function askFor(

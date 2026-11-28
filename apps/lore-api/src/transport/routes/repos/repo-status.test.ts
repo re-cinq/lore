@@ -150,4 +150,44 @@ describe("GET /api/repo-status", () => {
       last_webhook_at: "2026-11-27T10:00:00.000Z",
     });
   });
+
+  it("answers acme/app's onboarding check with ingestion passed by the ingest at 10:20, after the check at 10:00", async () => {
+    const pool = makePool();
+    const check = {
+      status: "passed",
+      detail: "Lore's webhook is in place (hook 7)",
+    };
+    const stored = {
+      at: "2026-11-28T10:00:00.000Z",
+      webhook: check,
+      roundTrip: check,
+      ingest: { started: ["lore-ingest.yml"], gaps: [] },
+    };
+
+    pool.query.mockImplementation(async (sql: string) =>
+      sql.includes("FROM lore.repos")
+        ? {
+            rows: [
+              {
+                settings: { onboarding_validation: stored },
+                last_ingested_at: new Date("2026-11-28T10:20:00Z"),
+              },
+            ],
+          }
+        : { rows: [{ c: "0" }] },
+    );
+    const res = await get(pool, "/api/repo-status?repo=acme/app");
+
+    expect(res.result).toMatchObject({
+      onboarding_validation: {
+        at: "2026-11-28T10:00:00.000Z",
+        webhook: check,
+        roundTrip: check,
+        ingestion: {
+          status: "passed",
+          detail: "The first ingest stored records at 2026-11-28T10:20:00.000Z",
+        },
+      },
+    });
+  });
 });

@@ -40,6 +40,7 @@ const STATION_EXACT_ALLOWLIST = new Set<string>([
   "GET /api/versions",
   "POST /api/utopia/memory",
   "POST /api/repos/{owner}/{repo}/webhook/ensure",
+  "POST /api/repos/{owner}/{repo}/onboarding/validate",
   "POST /api/repos/{owner}/{repo}/utopia/tracker",
   "POST /api/repos/{owner}/{repo}/utopia/releases",
   "POST /api/repos/{owner}/{repo}/utopia/commits",
@@ -53,6 +54,10 @@ const STATION_EXACT_ALLOWLIST = new Set<string>([
 const PLAN_ID = "0f3c2a2e-6b1a-4c5e-9d2f-1a2b3c4d5e6f";
 
 const ROUTE_PROBE_OVERRIDES: Record<string, RouteProbe> = {
+  "POST /api/repos/{owner}/{repo}/onboarding/validate": {
+    url: "/api/repos/acme/app/onboarding/validate",
+    payload: { ingest: { started: [], gaps: [] } },
+  },
   "POST /api/session-summary": {
     url: "/api/session-summary",
     payload: { repo: "acme/app", session_log: "station summary" },

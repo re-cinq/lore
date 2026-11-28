@@ -4,7 +4,7 @@ import {
   loreApiTarget,
   postBackfill,
   postOrgMemory,
-} from "./lore-api-backfill.js";
+} from "../../outbound/lore-api-client.js";
 import { orgMemoryWalk } from "./org-memory-walk.js";
 import { NO_UTOPIA, utopiaBackfillTick } from "./utopia-backfill-tick.js";
 
