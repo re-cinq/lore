@@ -19,12 +19,15 @@ import { settings } from "../../outbound/queues.js";
 
 export interface OpenOnboardPrDeps {
   pulls(repo: string): Promise<PullOpener>;
+  /** The branch the repository's pull requests target. */
+  defaultBranch(repo: string): Promise<string>;
   recordOnboardingPr(repo: string, url: string): Promise<void>;
   markOnboarded(repo: string): Promise<void>;
 }
 
 const productionDeps: OpenOnboardPrDeps = {
   pulls: async (repo) => (await projectFor(repo)).pulls,
+  defaultBranch: async (repo) => (await projectFor(repo)).repo.defaultBranch(),
   recordOnboardingPr: (repo, url) => settings().setOnboardingPrUrl(repo, url),
   markOnboarded: async (repo) => {
     const record = await settings().record(repo);
@@ -99,6 +102,7 @@ async function opened(
   const pr = await ensurePull(await deps.pulls(repo), branch, {
     title: `lore: onboard ${repo}`,
     body: prBody(onboarding),
+    base: await deps.defaultBranch(repo),
   });
 
   await deps.recordOnboardingPr(repo, pr.url);

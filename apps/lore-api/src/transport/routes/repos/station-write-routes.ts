@@ -192,18 +192,26 @@ async function serveCreatePull(
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
   try {
-    const { branch, title, body, base, labels } = request.payload as z.infer<
-      typeof PullBody
-    >;
+    const payload = request.payload as z.infer<typeof PullBody>;
     const p = await projectFor(
       repoOf(request.params),
       await actingEnv(request),
     );
 
-    return h.response(
-      await p.pulls.open(branch, { title, body, base, labels }),
-    );
+    return h.response(await openPull(p, payload));
   } catch (err) {
     return fail(h, err);
   }
+}
+
+async function openPull(
+  p: Awaited<ReturnType<typeof projectFor>>,
+  { branch, title, body, base, labels }: z.infer<typeof PullBody>,
+) {
+  return p.pulls.open(branch, {
+    title,
+    body,
+    base: base ?? (await p.repo.defaultBranch()),
+    labels,
+  });
 }

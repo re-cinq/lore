@@ -66,11 +66,14 @@ function pullRef(overrides: Partial<PullRef> = {}): PullRef {
   };
 }
 
-function scene(project: OpenSpecPrProject) {
+function scene(project: Pick<OpenSpecPrProject, "pulls">) {
   const deps: OpenSpecPrDeps = {
     project: (repo) =>
       repo === "re-cinq/lore"
-        ? Promise.resolve(project)
+        ? Promise.resolve({
+            ...project,
+            repo: { defaultBranch: () => Promise.resolve("main") },
+          })
         : Promise.reject(new Error(`Not Found: ${repo}`)),
   };
 
@@ -101,8 +104,10 @@ describe("openSpecPrHandle", () => {
   });
 
   it("opens spec: spec/widget on spec/widget when no PR is open on that branch yet", async () => {
-    const opened: { branch: string; pr: { title: string; body: string } }[] =
-      [];
+    const opened: {
+      branch: string;
+      pr: { title: string; body: string; base: string };
+    }[] = [];
     const handle = scene({
       pulls: {
         update: () => Promise.reject(new Error("unused")),
@@ -132,6 +137,7 @@ describe("openSpecPrHandle", () => {
         pr: {
           title: "spec: spec/widget",
           body: "Opened by the Lore feature-planning line from `spec/widget`.",
+          base: "main",
         },
       },
     ]);

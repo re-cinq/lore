@@ -32,6 +32,8 @@ export type LoopPullOpener = PullOpener & {
 
 export interface OpenLoopPrDeps {
   pulls(repo: string): Promise<LoopPullOpener>;
+  /** The branch the repository's pull requests target. */
+  defaultBranch(repo: string): Promise<string>;
   /** The repository's pull request template on its default branch, or null when it has none. */
   template(repo: string): Promise<string | null>;
   /** Writes the pull request onto the run's task, where the run page reads it: a value a station produces stays inside the floor. */
@@ -40,6 +42,7 @@ export interface OpenLoopPrDeps {
 
 const productionDeps: OpenLoopPrDeps = {
   pulls: async (repo) => (await projectFor(repo)).pulls,
+  defaultBranch: async (repo) => (await projectFor(repo)).repo.defaultBranch(),
   template: async (repo) =>
     findPullRequestTemplate((await projectFor(repo)).repo),
   recordPr: (taskId, pr) =>
@@ -64,14 +67,7 @@ export function openLoopPrHandle(deps: OpenLoopPrDeps): Handle {
     const { repo, branch } = parseGitRef(ticket.target);
 
     try {
-      const pulls = await deps.pulls(repo);
-      const template = await deps.template(repo);
-      const draft = draftOf(branch, ticket, template);
-      const pr = await ensurePull(pulls, branch, draft, (open) =>
-        completeDraft(pulls, open, draft, template),
-      );
-
-      await deps.recordPr(ticket.task_id, pr);
+      const pr = await openAndRecordLoopPr(deps, { repo, branch }, ticket);
 
       return { outcome: "success", produced: { pr_url: pr.url } };
     } catch (err) {
@@ -80,10 +76,29 @@ export function openLoopPrHandle(deps: OpenLoopPrDeps): Handle {
   };
 }
 
+async function openAndRecordLoopPr(
+  deps: OpenLoopPrDeps,
+  { repo, branch }: { repo: string; branch: string },
+  ticket: LoopPrNeeds,
+): Promise<PullRef> {
+  const pulls = await deps.pulls(repo);
+  const template = await deps.template(repo);
+  const base = await deps.defaultBranch(repo);
+  const draft = draftOf(branch, ticket, template, base);
+  const pr = await ensurePull(pulls, branch, draft, (open) =>
+    completeDraft(pulls, open, draft, template),
+  );
+
+  await deps.recordPr(ticket.task_id, pr);
+
+  return pr;
+}
+
 function draftOf(
   branch: string,
   ticket: LoopPrNeeds,
   template: string | null,
+  base: string,
 ): PullDraft {
   const issueNumber = Number(ticket.issue_number) || null;
 
@@ -94,6 +109,7 @@ function draftOf(
     body:
       draftBody(template, branch) +
       prFooter({ issueNumber, taskId: ticket.task_id }),
+    base,
     draft: true,
   };
 }

@@ -31,6 +31,7 @@ function brief(needs: Record<string, string> = {}) {
 function scene(refusal?: Error) {
   const opened: PullDraft[] = [];
   const handle = openUpkeepPrHandle({
+    defaultBranch: () => Promise.resolve("main"),
     pulls: (repo) =>
       repo !== "acme/widgets"
         ? Promise.reject(new Error(`Not Found: ${repo}`))
@@ -74,6 +75,7 @@ describe("the spec-upkeep-open-pr station", () => {
       {
         title: "Spec upkeep 2026-10-05: drift fixes and test links",
         body: "Two statements updated.",
+        base: "main",
       },
     ]);
     expect(report).toEqual({

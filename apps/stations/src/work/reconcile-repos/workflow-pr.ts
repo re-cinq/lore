@@ -58,6 +58,7 @@ async function commitAndOpen(
   return ensurePull(deps.pulls, WORKFLOW_PR_BRANCH, {
     title: "Move Lore workflows onto GitHub identity tokens",
     body: "Lore's workflows ask GitHub for an identity token and no longer read `LORE_INGEST_TOKEN`.",
+    base: await deps.repo.defaultBranch(),
     labels: [],
   });
 }

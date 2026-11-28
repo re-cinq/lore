@@ -39,7 +39,7 @@ export class Workspace {
     branch: string,
     title: string,
     body: string,
-    base?: string,
+    base: string,
   ): Promise<PullRef> {
     enforceTrue(
       this.pulls,

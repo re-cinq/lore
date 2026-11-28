@@ -1,3 +1,4 @@
+import { enforceTrue } from "../../../lib/enforce.js";
 import type { Octokit } from "octokit";
 import type { PullRef } from "../pulls/pull-requests-port.js";
 
@@ -82,5 +83,13 @@ export async function defaultBranch(
   const { repos } = ok.rest;
   const { data: repository } = await repos.get({ owner, repo: name });
 
-  return repository.default_branch;
+  const branch: unknown = repository.default_branch;
+
+  enforceTrue(
+    !(typeof branch !== "string" || branch === ""),
+    Error,
+    `GitHub names no default branch for ${repo}`,
+  );
+
+  return branch;
 }

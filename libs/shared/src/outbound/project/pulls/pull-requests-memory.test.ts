@@ -7,9 +7,21 @@ describe("InMemoryPulls", () => {
   it("lists pull request 2 before 1 for branch sync/public-main and leaves out another branch", async () => {
     const pulls = new InMemoryPulls();
 
-    await pulls.open(REPO, "sync/public-main", { title: "first", body: "b" });
-    await pulls.open(REPO, "feature", { title: "other", body: "b" });
-    await pulls.open(REPO, "sync/public-main", { title: "second", body: "b" });
+    await pulls.open(REPO, "sync/public-main", {
+      title: "first",
+      body: "b",
+      base: "main",
+    });
+    await pulls.open(REPO, "feature", {
+      title: "other",
+      body: "b",
+      base: "main",
+    });
+    await pulls.open(REPO, "sync/public-main", {
+      title: "second",
+      body: "b",
+      base: "main",
+    });
 
     expect(
       (await pulls.listByHead(REPO, "sync/public-main")).map(
@@ -21,7 +33,11 @@ describe("InMemoryPulls", () => {
   it("marks pull request 1 merged at head h1 and lists its comment", async () => {
     const pulls = new InMemoryPulls();
 
-    await pulls.open(REPO, "sync/public-main", { title: "first", body: "b" });
+    await pulls.open(REPO, "sync/public-main", {
+      title: "first",
+      body: "b",
+      base: "main",
+    });
     pulls.seedMerged(REPO, 1, "h1");
     await pulls.comment(REPO, 1, "note");
 

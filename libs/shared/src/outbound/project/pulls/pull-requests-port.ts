@@ -184,7 +184,8 @@ export interface PullFileChange {
 export interface PullDraft {
   title: string;
   body: string;
-  base?: string;
+  /** The branch the pull request targets — the repository's default branch, resolved by the caller; no silent fallback. */
+  base: string;
   labels?: string[];
   /** Open as a draft — both review entry points gate on draft !== true, letting a line push repeatedly before review. */
   draft?: boolean;

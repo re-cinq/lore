@@ -15,9 +15,13 @@ import { specPathOfPlan } from "@re-cinq/lore-shared/feature-planning/spec-plan-
 import { projectFor } from "../../outbound/project-boot.js";
 
 export interface OpenSpecPrProject {
+  repo: { defaultBranch(): Promise<string> };
   pulls: {
     list(): Promise<PullRef[]>;
-    open(branch: string, pr: { title: string; body: string }): Promise<PullRef>;
+    open(
+      branch: string,
+      pr: { title: string; body: string; base: string },
+    ): Promise<PullRef>;
     update(number: number, fields: { body: string }): Promise<void>;
   };
 }
@@ -28,9 +32,9 @@ export interface OpenSpecPrDeps {
 
 const productionDeps: OpenSpecPrDeps = {
   project: async (repo) => {
-    const { pulls } = await projectFor(repo);
+    const { pulls, repo: repository } = await projectFor(repo);
 
-    return { pulls };
+    return { pulls, repo: repository };
   },
 };
 
@@ -39,8 +43,9 @@ export function openSpecPrHandle(deps: OpenSpecPrDeps): Handle {
     const { repo, branch } = parseGitRef(brief.needs.target);
 
     try {
-      const { pulls } = await deps.project(repo);
-      const pr = await openWithCoverage(pulls, branch, brief, tools);
+      const { pulls, repo: repository } = await deps.project(repo);
+      const base = await repository.defaultBranch();
+      const pr = await openWithCoverage(pulls, { branch, base }, brief, tools);
       const specPlan = await tools.read("spec_plan");
 
       return reported(pr.url, specPathOfPlan(specPlan.toString("utf8")));
@@ -52,7 +57,7 @@ export function openSpecPrHandle(deps: OpenSpecPrDeps): Handle {
 
 async function openWithCoverage(
   pulls: OpenSpecPrProject["pulls"],
-  branch: string,
+  { branch, base }: { branch: string; base: string },
   brief: Brief,
   tools: Tools,
 ): Promise<PullRef> {
@@ -61,6 +66,7 @@ async function openWithCoverage(
   const pr = await ensurePull(pulls, branch, {
     title: prTitle(branch, brief.needs.plan_title),
     body,
+    base,
   });
 
   // A PR an earlier pass opened still shows that pass's coverage until this one rewrites it.

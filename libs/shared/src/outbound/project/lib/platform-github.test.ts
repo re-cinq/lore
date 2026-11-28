@@ -989,7 +989,11 @@ describe("PlatformGitHub review threads (GraphQL)", () => {
   });
 
   it("open creates a ready pull request by default", async () => {
-    await gh().open("re-cinq/lore", "topic", { title: "T", body: "B" });
+    await gh().open("re-cinq/lore", "topic", {
+      title: "T",
+      body: "B",
+      base: "main",
+    });
 
     expect(state.createCall?.draft).toBeFalsy();
   });

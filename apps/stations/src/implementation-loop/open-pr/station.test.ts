@@ -45,6 +45,7 @@ function scene(
     recordPr: async (taskId, pr) => {
       recorded.push([taskId, pr]);
     },
+    defaultBranch: () => Promise.resolve("main"),
     template: (repo) =>
       repo === "re-cinq/app"
         ? Promise.resolve(template)
@@ -96,6 +97,7 @@ describe("the loop-open-pr station", () => {
         title: "Add the export button",
         body: `Opened by the Lore implementation loop from \`${BRANCH}\`.\n\n${REQUIRED_SECTIONS}\n\nCloses #77\nLore-Task: task-1`,
         draft: true,
+        base: "main",
       },
     ]);
   });

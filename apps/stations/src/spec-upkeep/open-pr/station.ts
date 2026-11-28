@@ -16,10 +16,13 @@ import { projectFor } from "../../outbound/project-boot.js";
 
 export interface OpenUpkeepPrDeps {
   pulls(repo: string): Promise<PullOpener>;
+  /** The branch the repository's pull requests target. */
+  defaultBranch(repo: string): Promise<string>;
 }
 
 const productionDeps: OpenUpkeepPrDeps = {
   pulls: async (repo) => (await projectFor(repo)).pulls,
+  defaultBranch: async (repo) => (await projectFor(repo)).repo.defaultBranch(),
 };
 
 const BODY = "pr_body";
@@ -39,6 +42,7 @@ export function openUpkeepPrHandle(deps: OpenUpkeepPrDeps): Handle {
         title: `Spec upkeep ${branch.split("/").at(-1)}: drift fixes and test links`,
         body:
           (await optionalNeedText(brief.needs, tools, BODY)) || DEFAULT_BODY,
+        base: await deps.defaultBranch(repo),
       });
 
       return { outcome: "success", produced: { pr_url: pr.url } };

@@ -63,6 +63,7 @@ function scene({ open = [], refusal }: Partial<Pulls> = {}) {
           return refusal ? Promise.reject(refusal) : Promise.resolve(pullRef());
         },
       }),
+    defaultBranch: () => Promise.resolve("main"),
     recordOnboardingPr: (repo, url) => {
       recorded.push(`${repo} ${url}`);
 

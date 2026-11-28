@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { ensurePull, type PullOpener } from "./ensure-pull.js";
 import type { PullDraft, PullRef } from "./pull-requests-port.js";
 
-const DRAFT: PullDraft = { title: "Add export", body: "body", draft: true };
+const DRAFT: PullDraft = {
+  title: "Add export",
+  body: "body",
+  base: "main",
+  draft: true,
+};
 
 function pullRef(branch: string, number: number): PullRef {
   return {

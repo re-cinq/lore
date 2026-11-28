@@ -113,7 +113,7 @@ describe("Workspace", () => {
       close: async () => {},
     });
 
-    const pr = await ws.openPr("feat", "Add feature", "body");
+    const pr = await ws.openPr("feat", "Add feature", "body", "develop");
 
     expect(log).toEqual(["push feat"]);
     expect(opened).toEqual(["re-cinq/lore#feat"]);

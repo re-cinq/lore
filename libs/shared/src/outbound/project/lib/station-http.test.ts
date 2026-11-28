@@ -119,6 +119,7 @@ describe("createStationProject", () => {
     const pr = await project.pulls.open("br", {
       title: "title",
       body: "body",
+      base: "main",
       labels: ["lore-managed"],
     });
 

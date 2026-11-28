@@ -555,6 +555,38 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       })),
     );
   }, 15_000);
+
+  it("refuses POST pulls with no base when GitHub's repository read fails, opening no pull request", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/app"],
+      permissions: { "acme/app": "write" },
+    });
+    const token = await signIn(harness.server);
+
+    answerRepositoryReadWith(() => jsonResponse({ message: "Not Found" }, 404));
+    const response = await postPullWithoutBase(harness.server, token);
+
+    expect({
+      refused: response.statusCode >= 400,
+      pullWrites: pullWritesOf(harness.githubWrites),
+    }).toEqual({ refused: true, pullWrites: 0 });
+  }, 15_000);
+
+  it("refuses POST pulls with no base when GitHub's repository read names no default branch, opening no pull request", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/app"],
+      permissions: { "acme/app": "write" },
+    });
+    const token = await signIn(harness.server);
+
+    answerRepositoryReadWith(() => jsonResponse({ full_name: "acme/app" }));
+    const response = await postPullWithoutBase(harness.server, token);
+
+    expect({
+      refused: response.statusCode >= 400,
+      pullWrites: pullWritesOf(harness.githubWrites),
+    }).toEqual({ refused: true, pullWrites: 0 });
+  }, 15_000);
 });
 
 const CHANGE_ROUTES = [
@@ -629,6 +661,44 @@ function actorOf(authorization: string): "person" | "app" | "other" {
   }
 
   return authorization.includes(APP_TOKEN) ? "app" : "other";
+}
+
+function answerRepositoryReadWith(reply: () => Response): void {
+  const harnessFetch = globalThis.fetch;
+
+  globalThis.fetch = async (input, init) => {
+    const request = await resolveFetchRequest(input, init);
+    const url = new URL(request.url);
+
+    if (
+      url.hostname === "api.github.com" &&
+      request.method === "GET" &&
+      url.pathname === "/repos/acme/app"
+    ) {
+      return reply();
+    }
+
+    return harnessFetch(input, init);
+  };
+}
+
+function postPullWithoutBase(
+  server: ReturnType<typeof buildServer>,
+  token: string,
+) {
+  return server.inject({
+    method: "POST",
+    url: "/api/repos/acme/app/pulls",
+    headers: { authorization: `Bearer ${token}` },
+    payload: { branch: "feat/x", title: "t", body: "b" },
+  });
+}
+
+function pullWritesOf(githubWrites: RecordedGithubWrite[]): number {
+  return githubWrites.filter(
+    (write) =>
+      write.method === "POST" && write.path === "/repos/acme/app/pulls",
+  ).length;
 }
 
 async function postPullAndIssue(

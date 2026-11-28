@@ -118,7 +118,7 @@ export async function open(
     title,
     body,
     head: branch,
-    base: base ?? "main",
+    base: base,
     draft,
   });
 
