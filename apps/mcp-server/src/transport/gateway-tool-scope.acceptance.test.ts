@@ -17,7 +17,6 @@ import { startHttpGatewayFromEnv } from "./http-transport.js";
 const BASE_NOW_MS = Date.parse("2026-11-26T00:00:00.000Z");
 const BASE_NOW_SEC = Math.floor(BASE_NOW_MS / 1000);
 const TEST_TIMEOUT_MS = 5000;
-const STATIC_AUTH_TOKEN = "legacy-static-auth-token";
 const FLOOR_KEY = generateKeyPairSync("ed25519");
 const FLOOR_JWK = {
   ...FLOOR_KEY.publicKey.export({ format: "jwk" }),
@@ -79,7 +78,6 @@ describe("MCP gateway per-tool scope enforcement (FR-194)", () => {
       LORE_MCP_PORT: String(gatewayPort),
       LORE_METRICS_PORT: String(metricsPort),
       LORE_MCP_SERVER_MODE: "agent",
-      LORE_MCP_AUTH_TOKEN: STATIC_AUTH_TOKEN,
       LORE_API_URL: loreApi.baseUrl,
       LORE_INGEST_TOKEN: "static-ingest-token",
       FLOOR_API_URL: floor.baseUrl,
@@ -389,28 +387,6 @@ describe("MCP gateway per-tool scope enforcement (FR-194)", () => {
       expect(summarizeOutcome(unscoped)).toEqual({
         refused: true,
         reachedLoreApi: false,
-      });
-    },
-  );
-
-  it.extend({
-    spec: "specs/machine-callers-own-credentials/spec.md#FR-194",
-  })(
-    "does not scope-check a caller that authenticates with the static token",
-    async () => {
-      const sessionId = await openSession(gatewayBaseUrl, STATIC_AUTH_TOKEN);
-      const writeMemory = await invokeTool({
-        gatewayBaseUrl,
-        sessionId,
-        token: STATIC_AUTH_TOKEN,
-        loreApi,
-        name: "lore_write_memory",
-        args: { key: "k1", value: "v1", repo: "re-cinq/lore" },
-      });
-
-      expect(summarizeOutcome(writeMemory)).toEqual({
-        refused: false,
-        reachedLoreApi: true,
       });
     },
   );

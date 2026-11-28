@@ -13,7 +13,7 @@ export type CallerCheck =
 
 export type CallerCheckFn = (req: IncomingMessage) => Promise<CallerCheck>;
 
-/** The per-request check of /mcp's bearer. The static token passes first and without a JWKS read: pods hold it until the floor mints gateway tokens (specs/visit-gateway-token FR-044). Any other bearer is a gateway token where a floor is named, and refused where none is. */
+/** The per-request check of /mcp's bearer. The static token (full mode only; agent mode passes none, FR-046) passes first and without a JWKS read. Any other bearer is a gateway token where a floor is named, and refused where none is. */
 export function callerCheck(
   floorApiUrl: string | undefined,
   authToken: string,

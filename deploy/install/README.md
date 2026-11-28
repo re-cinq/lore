@@ -88,7 +88,6 @@ only when that copy is absent.
 | `lore-agent-internal-token` | `lore-api`, `lore-stations` | `token` | generated |
 | `floor-service-token` | `lore-api`, `lore-stations` | `token` | generated |
 | `floor-git-credential-token` | `lore-api` | `token` | generated |
-| `lore-mcp-auth-token` | `lore-api` | `token` | generated |
 | `lore-webhook-secret` | `lore-api` | `secret` | generated |
 | `floor-api` | `lore-floor` | `serviceToken`, `visitTokenSecret`, `gitCredentialToken` | generated, must equal the floor tokens above |
 | `lore-anthropic-key` | `lore-api` | `anthropic-api-key` | optional |

@@ -85,9 +85,6 @@ secrets:
   # CronJobs. lore-api holds a copy in a Secret of its own to recognise it.
   stationToken: ""
   webhookSecret: ""
-  # What the MCP gateway requires from agent pods (lore-mcp-auth in agent-secrets
-  # is "Bearer " and this value). Agent pods do not hold the shared admin token.
-  mcpAuthToken: ""
   floor:
     serviceToken: ""
     visitTokenSecret: ""
@@ -367,9 +364,6 @@ lore-platform:
       # Must equal floor.api.baseUrl.
       FLOOR_API_URL: http://lore-floor-api.lore-floor.svc.cluster.local:8080
     imagePullSecrets: []
-    # The Secret this chart renders from secrets.mcpAuthToken.
-    mcpAuthTokenSecret:
-      name: lore-mcp-auth-token
     image:
       repository: ghcr.io/re-cinq/lore-mcp
       tag: "v1.1.1"

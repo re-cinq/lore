@@ -123,7 +123,7 @@ rendered_lacks "$rendered" "no Lore workload asks for a pull secret" \
   '.kind == "Deployment" and (.metadata.namespace // "" | test("^lore-(api|ui|stations)$")) and (.spec.template.spec | has("imagePullSecrets"))'
 rendered_count "$(render --set secrets.ghcr.username=user --set secrets.ghcr.token=token)" "secrets.ghcr renders the pull secret in each namespace that pulls" \
   '.kind == "Secret" and .metadata.name == "ghcr-pull-secret"' 4
-for generated in lore-agent-internal-token lore-mcp-auth-token floor-service-token floor-git-credential-token; do
+for generated in lore-agent-internal-token floor-service-token floor-git-credential-token; do
   rendered_has "$rendered" "${generated} is generated when no value is set" \
     '.kind == "Secret" and .metadata.name == "'"$generated"'" and (.stringData.token | length) == 48'
 done
@@ -133,8 +133,6 @@ rendered_has "$rendered" "Utopia's encryption key is generated as 64 hexadecimal
   '.kind == "Secret" and .metadata.name == "utopia-app" and (.stringData["secret-key"] | test("^[0-9a-f]{64}$"))'
 rendered_has "$rendered" "lore-api waits for the floor's api before it seeds the floor at boot" \
   '.kind == "Deployment" and .metadata.name == "lore-api" and ([.spec.template.spec.initContainers[]?.name] | index("wait-for-floor") != null)'
-rendered_has "$rendered" "the gateway reads its own inbound token" \
-  '.kind == "Deployment" and .metadata.name == "lore-mcp-gateway" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_MCP_AUTH_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-mcp-auth-token"])'
 pooled="$(render --set global.nodeSelector.pool=management)"
 every_workload "$pooled" "global.nodeSelector reaches every Deployment, StatefulSet, CronJob and Job of the three charts" \
   '.pod.nodeSelector.pool == "management"'
@@ -233,8 +231,6 @@ for holder in lore-api lore-mcp-gateway; do
   rendered_has "$kept" "${holder} holds the shared token once the values name its Secret" \
     '.kind == "Deployment" and .metadata.name == "'"$holder"'" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_INGEST_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-ingest-token"])'
 done
-rendered_has "$kept" "the gateway's inbound bearer stays its own Secret when the shared token is named" \
-  '.kind == "Deployment" and .metadata.name == "lore-mcp-gateway" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_MCP_AUTH_TOKEN") | .valueFrom.secretKeyRef.name] == ["lore-mcp-auth-token"])'
 
 echo "[lore] one identity provider block, required only with Utopia"
 rendered_lacks "$rendered" "the example's OIDC client lands in utopia-oauth, from secrets.oidc" \

@@ -223,11 +223,9 @@ platform:
       template:
         engineVersion: v2
         data:
-          lore-mcp-auth: "Bearer {{ .LORE_INGEST_TOKEN }}"
           ANTHROPIC_API_KEY: "{{ .ANTHROPIC_API_KEY }}"
           GEMINI_API_KEY: "{{ .GEMINI_API_KEY }}"
       keys:
-        LORE_INGEST_TOKEN: lore-ingest-token
         ANTHROPIC_API_KEY: lore-anthropic-api-key
         GEMINI_API_KEY: lore-gemini-api-key
         # ---- Lore API (lore-api namespace)
@@ -278,7 +276,7 @@ lore-api:
     # Moves each onboarded repository onto its own webhook secret and CI credential (specs/machine-callers-own-credentials FR-241 onward).
     LORE_REPOSITORY_MOVES: "true"
   dbPasswordSecret: {name: lore-api-db-password, key: password}
-  # The shared admin token: every repository's CI and the MCP gateway still present it here. The chart names no Secret for it by default; withdrawing it is removing the three ingestTokenSecret / stationTokenSecret / mcpAuthTokenSecret entries of this file that name lore-ingest-token, once GET /api/shared-token/readiness reports ready (specs/machine-callers-own-credentials FR-121, FR-122).
+  # The shared admin token: every repository's CI and the MCP gateway still present it here. The chart names no Secret for it by default; withdrawing it is removing the ingestTokenSecret / stationTokenSecret entries of this file that name lore-ingest-token, once GET /api/shared-token/readiness reports ready (specs/machine-callers-own-credentials FR-121, FR-122).
   ingestTokenSecret: {name: lore-ingest-token, key: token}
   githubAppSecret:
     name: github-app-credentials
@@ -302,9 +300,8 @@ lore-api:
     workspaceId: 01a1229e-f998-7f62-a694-8f3ea4f4dd25
 # ---- MCP gateway (lore-api namespace)
 lore-mcp-gateway:
-  # The gateway proxies to lore-api with the shared admin token, and with no Secret of its own for the inbound bearer it asks agent pods for the same token (the lore-mcp-auth key of floor-agent-secrets-lore-mcp above). Both were the chart's defaults until the chart stopped naming the shared token.
+  # The gateway proxies to lore-api with the shared admin token. Agent pods hold no static bearer: they present a floor-signed gateway token.
   ingestTokenSecret: {name: lore-ingest-token, key: token}
-  mcpAuthTokenSecret: {name: "", key: token}
   image:
     repository: ghcr.io/re-cinq/lore-security-mcp
     tag: "9c31c03"

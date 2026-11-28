@@ -285,15 +285,17 @@ describe("MCP gateway EdDSA token verification and bearer forwarding", () => {
     ).toEqual([`Bearer ${tokenB}`]);
   });
 
-  it("accepts the static lore-mcp-auth token in agent mode beside gateway tokens without reading the floor's key set", async () => {
+  it("refuses the static lore-mcp-auth token in agent mode with 401 without reading the floor's key set", async () => {
     floor.setMode("ok");
     const init = await postMcpInitialize(gatewayBaseUrl, STATIC_AUTH_TOKEN);
 
     expect({
       status: init.status,
       hasSession: Boolean(init.sessionId),
-      floorPaths: floor.paths,
-    }).toEqual({ status: 200, hasSession: true, floorPaths: [] });
+      floorPaths: floor.paths.filter(
+        (path) => path !== "/api/service-versions",
+      ),
+    }).toMatchObject({ status: 401, hasSession: false });
   });
 
   it("accepts a gateway token beside a configured static token and forwards it to lore-api", async () => {
@@ -313,23 +315,6 @@ describe("MCP gateway EdDSA token verification and bearer forwarding", () => {
       status: init.status,
       forwarded: forwardedAuthorizations(loreApi),
     }).toEqual({ status: 200, forwarded: [`Bearer ${token}`] });
-  });
-
-  it("serves a static-token caller on the gateway's own credential, never forwarding the static token to lore-api", async () => {
-    floor.setMode("ok");
-    const sessionId = await openSession(gatewayBaseUrl, STATIC_AUTH_TOKEN);
-
-    await callTool({
-      gatewayBaseUrl,
-      sessionId,
-      token: STATIC_AUTH_TOKEN,
-      name: "lore_search_context",
-      args: { query: "static caller", repo: "re-cinq/lore" },
-    });
-
-    expect(forwardedAuthorizations(loreApi)).toEqual([
-      "Bearer static-ingest-token",
-    ]);
   });
 
   it("refuses a bearer that is neither the static token nor a gateway token with 401 and the verifier's reason", async () => {

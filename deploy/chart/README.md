@@ -53,8 +53,7 @@ subchart's own values win.
 
 The shared admin token is the exception: no subchart names its Secret by
 default. `lore-api.ingestTokenSecret.name` and
-`lore-mcp-gateway.ingestTokenSecret.name` are empty, the gateway's inbound
-bearer is its own Secret (`lore-mcp-gateway.mcpAuthTokenSecret`), and the
+`lore-mcp-gateway.ingestTokenSecret.name` are empty, and the
 stations present their own token (`lore-stations.stationTokenSecret`). A cluster
 whose callers still present the shared token names `lore-ingest-token` in its
 values, as `deploy/clusters/internal-cluster.values.yaml` does; removing those

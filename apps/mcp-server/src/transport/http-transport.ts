@@ -131,9 +131,10 @@ export function startHttpGateway(opts: HttpGatewayOptions): Server {
 
 // The agent-skills bundle baked into this gateway image; the subsystem init fetches it over /skills, which is not part of MCP.
 function gatewayWiring(opts: HttpGatewayOptions): GatewayWiring {
-  const authToken = opts.authToken ?? "";
-  const floorApiUrl =
-    opts.serverMode === "agent" ? opts.floorApiUrl : undefined;
+  const agentMode = opts.serverMode === "agent";
+  // Agent mode admits only EdDSA gateway tokens: the static bearer is refused (specs/visit-gateway-token FR-046).
+  const authToken = agentMode ? "" : (opts.authToken ?? "");
+  const floorApiUrl = agentMode ? opts.floorApiUrl : undefined;
 
   enforceTrue(
     authToken || floorApiUrl,

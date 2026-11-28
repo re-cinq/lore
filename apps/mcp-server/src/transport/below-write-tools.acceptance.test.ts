@@ -17,7 +17,6 @@ import { startHttpGatewayFromEnv } from "./http-transport.js";
 const BASE_NOW_MS = Date.parse("2026-11-26T00:00:00.000Z");
 const BASE_NOW_SEC = Math.floor(BASE_NOW_MS / 1000);
 const TEST_TIMEOUT_MS = 5000;
-const STATIC_AUTH_TOKEN = "legacy-static-auth-token";
 const FLOOR_KEY = generateKeyPairSync("ed25519");
 const FLOOR_JWK = {
   ...FLOOR_KEY.publicKey.export({ format: "jwk" }),
@@ -30,16 +29,6 @@ const WRITE_TOOLS = [
   "lore_delete_memory",
   "lore_ingest_files",
   "lore_plan_edit",
-];
-
-const TOOLS_LORE_API_REFUSES_A_VISIT_TOKEN = [
-  "lore_agent_stats",
-  "lore_get_analytics",
-  "lore_list_repos",
-  "lore_my_usage",
-  "lore_onboard_repo",
-  "lore_retry_station",
-  "lore_versions",
 ];
 
 const READ_TOOLS = [
@@ -80,7 +69,6 @@ describe("MCP gateway hides Lore write tools from read-only runs (FR-095)", () =
       LORE_MCP_PORT: String(gatewayPort),
       LORE_METRICS_PORT: String(metricsPort),
       LORE_MCP_SERVER_MODE: "agent",
-      LORE_MCP_AUTH_TOKEN: STATIC_AUTH_TOKEN,
       LORE_API_URL: loreApi.baseUrl,
       LORE_INGEST_TOKEN: "static-ingest-token",
       FLOOR_API_URL: floor.baseUrl,
@@ -150,66 +138,6 @@ describe("MCP gateway hides Lore write tools from read-only runs (FR-095)", () =
         offeredWriteToolsOnReadOnly: [],
         missingReadToolsOnReadOnly: [],
         offeredContextWriteToolsWhenGranted: WRITE_TOOLS,
-      });
-    },
-  );
-
-  it.extend({
-    spec: "specs/machine-callers-own-credentials/spec.md#FR-095",
-  })(
-    "leaves tools/list unfiltered for a static-token caller that carries no scopes",
-    async () => {
-      const session = await openSession(gatewayBaseUrl, STATIC_AUTH_TOKEN);
-
-      const tools = await listToolNames(
-        gatewayBaseUrl,
-        session,
-        STATIC_AUTH_TOKEN,
-      );
-
-      expect(
-        [
-          ...READ_TOOLS,
-          ...WRITE_TOOLS,
-          ...TOOLS_LORE_API_REFUSES_A_VISIT_TOKEN,
-        ].filter((name) => !tools.includes(name)),
-      ).toEqual([]);
-    },
-  );
-
-  it.extend({
-    spec: "specs/machine-callers-own-credentials/spec.md#FR-095",
-  })(
-    "offers a token granted context:read and context:write every tool the gateway offers a static-token caller but the named ones lore-api refuses a visit token, so no other agent tool is left without a scope",
-    async () => {
-      const writeToken = signVisitToken(
-        floor.baseUrl,
-        "visit-write-every-tool",
-        "context:read context:write",
-      );
-      const staticSession = await openSession(
-        gatewayBaseUrl,
-        STATIC_AUTH_TOKEN,
-      );
-      const writeSession = await openSession(gatewayBaseUrl, writeToken);
-
-      const everyTool = await listToolNames(
-        gatewayBaseUrl,
-        staticSession,
-        STATIC_AUTH_TOKEN,
-      );
-      const offered = await listToolNames(
-        gatewayBaseUrl,
-        writeSession,
-        writeToken,
-      );
-
-      expect({
-        tools: everyTool.length > 0,
-        withheld: everyTool.filter((name) => !offered.includes(name)).sort(),
-      }).toEqual({
-        tools: true,
-        withheld: TOOLS_LORE_API_REFUSES_A_VISIT_TOKEN,
       });
     },
   );

@@ -13,7 +13,6 @@ interface SecretRef {
 
 interface ChartValues {
   ingestTokenSecret?: SecretRef;
-  mcpAuthTokenSecret?: SecretRef;
   stationTokenSecret?: SecretRef;
 }
 
@@ -26,12 +25,10 @@ describe("The shared admin token is held only where the install's values name it
     expect({
       loreApi: chartValues("lore-api-helm").ingestTokenSecret?.name,
       gateway: chartValues("lore-mcp-helm").ingestTokenSecret?.name,
-      gatewayInbound: chartValues("lore-mcp-helm").mcpAuthTokenSecret?.name,
       stationsToLoreApi: chartValues("stations-helm").stationTokenSecret?.name,
     }).toEqual({
       loreApi: "",
       gateway: "",
-      gatewayInbound: "lore-mcp-auth-token",
       stationsToLoreApi: "lore-station-token",
     });
   });
@@ -76,24 +73,18 @@ describe("The shared admin token is held only where the install's values name it
 
     expect({
       named: namesOfSharedToken(internal),
-      gatewayInbound: internal["lore-mcp-gateway"]?.mcpAuthTokenSecret?.name,
     }).toEqual({
       named: [
         "lore-api.ingestTokenSecret",
         "lore-mcp-gateway.ingestTokenSecret",
         "lore-stations.stationTokenSecret",
       ],
-      gatewayInbound: "",
     });
   });
 });
 
 function namesOfSharedToken(platform: PlatformValues): string[] {
-  const keys = [
-    "ingestTokenSecret",
-    "mcpAuthTokenSecret",
-    "stationTokenSecret",
-  ] as const;
+  const keys = ["ingestTokenSecret", "stationTokenSecret"] as const;
 
   return ["lore-api", "lore-mcp-gateway", "lore-stations"].flatMap((chart) =>
     keys

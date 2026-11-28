@@ -55,19 +55,6 @@ spec:
                   name: {{ .Values.ingestTokenSecret.name }}
                   key: {{ .Values.ingestTokenSecret.key }}
             {{- end }}
-            # Required Bearer on incoming MCP requests: what agent pods send. With
-            # mcpAuthTokenSecret unset it is the ingest token above, which hands
-            # every agent pod the admin token.
-            - name: LORE_MCP_AUTH_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  {{- if .Values.mcpAuthTokenSecret.name }}
-                  name: {{ .Values.mcpAuthTokenSecret.name }}
-                  key: {{ .Values.mcpAuthTokenSecret.key }}
-                  {{- else }}
-                  name: {{ required "lore-mcp-gateway: name mcpAuthTokenSecret (the gateway's own inbound token) or ingestTokenSecret (the shared admin token)" .Values.ingestTokenSecret.name }}
-                  key: {{ .Values.ingestTokenSecret.key }}
-                  {{- end }}
           livenessProbe:
             httpGet:
               path: /healthz

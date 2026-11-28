@@ -72,20 +72,11 @@ env:
   FLOOR_API_URL: http://floor-api.floor.svc.cluster.local:8080
 
 # The shared admin token (LORE_INGEST_TOKEN): the credential the gateway proxies
-# to lore-api with for a caller that presents the static lore-mcp-auth bearer
-# and no gateway token of its own. Empty name: the variable is not rendered
+# to lore-api with for a caller with no gateway token of its own. Empty name: the variable is not rendered
 # (specs/machine-callers-own-credentials FR-122) and only a caller with a
 # gateway token the floor signed, which the gateway forwards, reaches lore-api.
-# An install whose agent pods still present the static bearer names the Secret
-# here; removing the name again is the withdrawal.
+# An install that still needs it names the Secret here; removing the name again
+# is the withdrawal.
 ingestTokenSecret:
   name: ""
-  key: token
-
-# The Bearer the gateway requires on incoming requests, which agent pods present
-# through the lore-mcp-auth headers_secret. A Secret of the gateway's own.
-# Empty name: the Secret of ingestTokenSecret above is required instead, so
-# every agent pod holds the admin token.
-mcpAuthTokenSecret:
-  name: lore-mcp-auth-token
   key: token
