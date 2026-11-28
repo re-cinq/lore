@@ -4,14 +4,10 @@ TMP_BODY="$(mktemp)"
 trap 'rm -f "$TMP_BODY"' EXIT
 
 API_URL="${LORE_API_URL:?LORE_API_URL must be set}"
-# A read-scoped token of the smoke test's own. The repository's LORE_INGEST_TOKEN
-# secret is its CI key, which may call only the CI routes; it stays the fallback
-# until LORE_SMOKE_TOKEN is set, so a deploy before that still smoke-tests.
-TOKEN="${LORE_SMOKE_TOKEN:-${LORE_INGEST_TOKEN:-}}"
-if [ -z "$TOKEN" ]; then
-  echo "[smoke] LORE_SMOKE_TOKEN must be set" >&2
-  exit 1
-fi
+# A read-scoped token of the smoke test's own, and the only credential read
+# here: the shared LORE_INGEST_TOKEN is being withdrawn. Without it the health
+# check still judges the deploy and the repo-status check is skipped, loudly.
+TOKEN="${LORE_SMOKE_TOKEN:-}"
 FAILURES=0
 
 pass() { echo "  ✓ $1"; }
@@ -42,7 +38,11 @@ fi
 echo "[smoke] Repo status..."
 REPO_STATUS=""
 REPO_STATUS_CODE=""
+if [ -z "$TOKEN" ]; then
+  echo "::warning::LORE_SMOKE_TOKEN is not set - the repo-status check (the database behind lore-api) was NOT run"
+fi
 for _ in $(seq 1 5); do
+  [ -n "$TOKEN" ] || break
   # -w keeps the status on failure; -sf would swallow it and a 401/403 (a token
   # that no longer matches the cluster's) then reads as an empty response.
   REPO_STATUS=$(curl -s --max-time 5 -o /dev/stderr -w "%{http_code}" -H "Authorization: Bearer $TOKEN" "$API_URL/api/repo-status?repo=re-cinq/lore" 2>"$TMP_BODY" || echo "000")
@@ -51,7 +51,9 @@ for _ in $(seq 1 5); do
   echo "$REPO_STATUS" | jq -e '.onboarded == true' >/dev/null 2>&1 && break
   sleep 3
 done
-if echo "$REPO_STATUS" | jq -e '.onboarded == true' >/dev/null 2>&1; then
+if [ -z "$TOKEN" ]; then
+  echo "  - repo-status skipped"
+elif echo "$REPO_STATUS" | jq -e '.onboarded == true' >/dev/null 2>&1; then
   pass "repo-status"
 else
   fail "repo-status: HTTP ${REPO_STATUS_CODE} ${REPO_STATUS:0:200}"

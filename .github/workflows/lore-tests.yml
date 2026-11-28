@@ -20,8 +20,12 @@ concurrency:
   group: lore-tests-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# id-token: the binary asks GitHub for an identity token and posts the report
+# with it. Lore accepts it on the ingest routes from the default branch only,
+# so a dispatch from another branch is refused and ends in the warning below.
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   test-report:
@@ -110,7 +114,7 @@ jobs:
         if: hashFiles('lore-code-trace') != ''
         env:
           LORE_API_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
-          LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}
+          LORE_CI_AUTH: identity
           # Cold CI runners are slower than dev machines; give the full-suite list +
           # per-file coverage runs headroom over the 120s default.
           LORE_TRACE_TIMEOUT_MS: "600000"

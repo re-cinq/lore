@@ -1,17 +1,39 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { parse } from "yaml";
 
+const WORKFLOWS = ".github/workflows";
+
 const workflow = (path) => parse(readFileSync(path, "utf-8"));
 
-function stepEnv(path, run) {
+function stepRunning(path, run) {
   const { jobs } = workflow(path);
   const steps = Object.values(jobs).flatMap((job) => job.steps ?? []);
 
-  return steps.find((step) => String(step.run ?? "").includes(run))?.env;
+  return steps.find((step) => String(step.run ?? "").includes(run));
+}
+
+const stepEnv = (path, run) => stepRunning(path, run)?.env;
+
+const stepRun = (path, run) => stepRunning(path, run).run;
+
+// Runs a step's script with only the given environment: no ACTIONS_ID_TOKEN_REQUEST_URL unless the test passes one.
+async function bash(script, env) {
+  const out = [];
+  const code = await new Promise((resolve) => {
+    const child = spawn("bash", ["-c", script], {
+      env: { PATH: process.env.PATH, ...env },
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+
+    child.stdout.on("data", (chunk) => out.push(chunk));
+    child.on("close", resolve);
+  });
+
+  return { code, stdout: Buffer.concat(out).toString("utf-8") };
 }
 
 async function smokeAgainstLore(env) {
@@ -52,24 +74,75 @@ test("the smoke test reads repo status with its own LORE_SMOKE_TOKEN, not the re
   );
 });
 
-test("the smoke test falls back to LORE_INGEST_TOKEN until LORE_SMOKE_TOKEN is set", async () => {
+test("the smoke test without LORE_SMOKE_TOKEN passes on health alone and never sends LORE_INGEST_TOKEN", async () => {
   assert.deepEqual(
     await smokeAgainstLore({ LORE_INGEST_TOKEN: "shared-token" }),
-    { code: 0, repoStatusAuth: ["Bearer shared-token"] },
+    { code: 0, repoStatusAuth: [] },
   );
 });
 
-test("the UI and API builds hand their smoke test the LORE_SMOKE_TOKEN secret", () => {
+test("the UI and API builds hand their smoke test LORE_SMOKE_TOKEN and no other credential", () => {
   for (const path of [
     ".github/workflows/build-ui.yml",
     ".github/workflows/build-lore-api.yml",
   ]) {
-    assert.equal(
-      stepEnv(path, "scripts/smoke-test.sh")?.LORE_SMOKE_TOKEN,
-      "${{ secrets.LORE_SMOKE_TOKEN }}",
+    assert.deepEqual(
+      stepEnv(path, "scripts/smoke-test.sh"),
+      {
+        LORE_API_URL: "${{ vars.LORE_API_URL }}",
+        LORE_SMOKE_TOKEN: "${{ secrets.LORE_SMOKE_TOKEN }}",
+      },
       path,
     );
   }
+});
+
+test("no workflow of this repository reads the LORE_INGEST_TOKEN secret", () => {
+  const readers = readdirSync(WORKFLOWS).filter((file) =>
+    /secrets\.LORE_INGEST_TOKEN/.test(
+      readFileSync(`${WORKFLOWS}/${file}`, "utf-8"),
+    ),
+  );
+
+  assert.deepEqual(readers, []);
+});
+
+test("the test report posts with an identity token: id-token write for the workflow, LORE_CI_AUTH identity on the step", () => {
+  const path = `${WORKFLOWS}/lore-tests.yml`;
+
+  assert.deepEqual(workflow(path).permissions, {
+    contents: "read",
+    "id-token": "write",
+  });
+  assert.equal(
+    stepEnv(path, "./lore-code-trace --post")?.LORE_CI_AUTH,
+    "identity",
+  );
+});
+
+test("the spec-link check and the draft test selection of pr-checks each grant id-token write and run the binary with LORE_CI_AUTH identity", () => {
+  const path = `${WORKFLOWS}/pr-checks.yml`;
+  const { jobs } = workflow(path);
+
+  for (const [job, run] of [
+    ["spec-links", "./lore-code-trace links"],
+    ["affected", "./lore-code-trace affected"],
+  ]) {
+    assert.deepEqual(
+      jobs[job].permissions,
+      { contents: "read", "id-token": "write" },
+      job,
+    );
+    assert.equal(stepEnv(path, run)?.LORE_CI_AUTH, "identity", job);
+  }
+});
+
+test("the spec-link step of a run GitHub offers no identity token warns that links were not checked, passes, and never runs the binary", async () => {
+  const run = stepRun(`${WORKFLOWS}/pr-checks.yml`, "./lore-code-trace links");
+  const { code, stdout } = await bash(run, { LORE_CI_AUTH: "identity" });
+
+  assert.equal(code, 0);
+  assert.match(stdout, /^::warning::.*spec links were NOT checked/);
 });
 
 test("the onboard workflow calls /api/onboard with LORE_ADMIN_TOKEN and never reads the LORE_INGEST_TOKEN secret", () => {

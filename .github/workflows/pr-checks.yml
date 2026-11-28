@@ -129,8 +129,10 @@ jobs:
     name: affected
     if: github.event.pull_request.draft == true
     runs-on: ubuntu-latest
+    # id-token: the binary signs its graph lookup with this run's identity token.
     permissions:
       contents: read
+      id-token: write
     outputs:
       tests: ${{ steps.select.outputs.tests }}
       all: ${{ steps.select.outputs.all }}
@@ -180,11 +182,16 @@ jobs:
           echo "$(awk '/ linux-amd64$/{print $1}' checksums.txt)  lore-code-trace" | sha256sum -c -
           chmod +x lore-code-trace
 
+      # The graph lookup (POST .../trace/tests-covering) is not among the routes
+      # Lore opens to an identity token, so today it is answered 403 and the
+      # binary selects by the folder rule and the manifest's `related` alone, as
+      # it does when Lore is down. A fork's run has no identity token at all and
+      # ends the same way.
       - name: Select affected tests
         id: select
         env:
           LORE_API_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
-          LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}
+          LORE_CI_AUTH: identity
           FETCH_ALL: ${{ steps.fetch.outputs.all }}
         run: |
           if [ "${FETCH_ALL}" = "true" ] || [ ! -x lore-code-trace ] || ! ./lore-code-trace affected --base "origin/${{ github.base_ref }}" > affected.json; then
@@ -454,13 +461,18 @@ jobs:
   # includes the re-anchored links.
   #
   # lore-api parses the links and the binary judges them against the tree. A
-  # Lore that does not answer, or a fork with no secrets, is a warning and a
-  # pass: an outage must not block every pull request.
+  # Lore that does not answer, or a fork's run, which GitHub gives no identity
+  # token, is a warning and a pass: an outage must not block every pull request.
   spec-links:
     name: spec-links
     needs: format
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    # id-token: the binary asks GitHub for an identity token, which Lore accepts
+    # on POST /api/spec-links/parse from any ref of this repository.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -491,7 +503,9 @@ jobs:
           chmod +x lore-code-trace
 
       # The base branch reaches the binary as GITHUB_BASE_REF. A pull request from
-      # a fork has no token: the binary says the links were not checked and passes.
+      # a fork is offered no identity token: the step says the links were not
+      # checked and passes, where the binary alone would fail on the missing
+      # request URL.
       #
       # Do NOT add a `|| echo "::warning::"` here. The binary already decides
       # what is Lore's fault and warns on it by itself — an outage, a 403 it
@@ -502,5 +516,10 @@ jobs:
         if: hashFiles('lore-code-trace') != ''
         env:
           LORE_API_URL: ${{ vars.LORE_API_URL }}
-          LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}
-        run: ./lore-code-trace links
+          LORE_CI_AUTH: identity
+        run: |
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            echo "::warning::GitHub offered this run no identity token (a pull request from a fork) — spec links were NOT checked"
+            exit 0
+          fi
+          ./lore-code-trace links
