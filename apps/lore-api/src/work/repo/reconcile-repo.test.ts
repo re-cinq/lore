@@ -112,8 +112,12 @@ describe("reconcileRepo", () => {
     expect(await reconcileRepo(scene(null).deps)).toBeNull();
   });
 
-  it("keeps a stations workflow or token error on a clean pass, and clears its own", async () => {
-    for (const kept of ["workflow: HttpError: Not Found", "token: boom"]) {
+  it("keeps a stations workflow, token or secret-deletion error on a clean pass, and clears its own", async () => {
+    for (const kept of [
+      "workflow: HttpError: Not Found",
+      "token: boom",
+      "secret: HttpError: Resource not accessible by integration",
+    ]) {
       const written: (string | null)[] = [];
       const { deps } = scene(
         { webhook_moved: true, ci_auth_mode: "identity", last_error: kept },

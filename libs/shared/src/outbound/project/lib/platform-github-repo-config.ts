@@ -195,6 +195,26 @@ export async function setRepoSecret(
   });
 }
 
+/** Deletes a repository's Actions secret; a secret GitHub does not hold (404) is already deleted. */
+export async function deleteRepoSecret(
+  ok: Octokit,
+  repo: string,
+  name: string,
+): Promise<void> {
+  const [owner, repoName] = split(repo);
+  const { actions } = ok.rest;
+
+  await actions
+    .deleteRepoSecret({ owner, repo: repoName, secret_name: name })
+    .catch(goneOn404);
+}
+
+function goneOn404(error: unknown): void {
+  if ((error as { status?: number }).status !== 404) {
+    throw error;
+  }
+}
+
 /** The value sealed to the repo's Actions public key. GitHub never accepts a plaintext secret — the box is built client-side, so the value in flight is already unreadable to anything but that repo. */
 async function sealForRepo(value: string, publicKey: string): Promise<string> {
   // Indirected through a variable so tsc doesn't demand a declaration file; runtime-deps.test.ts pins it as a production dep of libs/shared instead.

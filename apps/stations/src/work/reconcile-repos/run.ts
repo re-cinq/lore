@@ -8,7 +8,7 @@ import {
   postReconcile,
 } from "../../outbound/lore-api-client.js";
 import { reconcileRepos } from "./reconcile-repos.js";
-import { moveToken } from "./token-mode.js";
+import { dropSharedSecret, moveToken } from "./token-mode.js";
 import { mintRepoCiKey } from "../../outbound/repo-ci-key.js";
 
 export const NO_LORE_API =
@@ -26,6 +26,7 @@ export async function runReconcileRepos(): Promise<string> {
       (await settings().onboardedRepos()).map((repo) => repo.full_name).sort(),
     reconcile: (repo) => postReconcile(target, repo),
     workflow: workflowMoved,
+    dropSecret: dropWithdrawnSecret,
     log: (line) => console.log(`[reconcile-repos] ${line}`),
   });
 }
@@ -54,10 +55,12 @@ async function workflowMoved(repo: string): Promise<boolean> {
   return recordingLastError(repo, "workflow", () => settleRepoWorkflow(repo));
 }
 
+type MoveStep = "workflow" | "token" | "secret";
+
 // FR-368: a step records its failure in lore.repos.last_error under its own prefix, and its success clears only an error carrying that prefix, so lore-api's errors and the other step's survive.
 async function recordingLastError(
   repo: string,
-  step: "workflow" | "token",
+  step: MoveStep,
   run: () => Promise<boolean>,
 ): Promise<boolean> {
   let moved: boolean;
@@ -75,7 +78,7 @@ async function recordingLastError(
 
 async function setStepError(
   repo: string,
-  step: "workflow" | "token",
+  step: MoveStep,
   error: unknown,
 ): Promise<void> {
   await getPool().query(
@@ -84,10 +87,7 @@ async function setStepError(
   );
 }
 
-async function clearStepError(
-  repo: string,
-  step: "workflow" | "token",
-): Promise<void> {
+async function clearStepError(repo: string, step: MoveStep): Promise<void> {
   await getPool().query(
     "UPDATE lore.repos SET last_error = NULL WHERE full_name = $1 AND last_error LIKE $2",
     [repo, `${step}: %`],
@@ -103,6 +103,37 @@ async function moveTokenOf(repo: string): Promise<void> {
     writeSecret: (name, value) => project.settings.setRepoSecret(name, value),
     recordMoved: () => recordTokenMoved(repo),
   });
+}
+
+// FR-486: only an identity repository's secret is left over; on a token install it holds the repository's own CI token (FR-253). A recorded deletion is the one row read of FR-243.
+async function dropWithdrawnSecret(repo: string): Promise<void> {
+  const { rows } = await getPool().query<{
+    ci_auth_mode: string | null;
+    ingest_secret_deleted: boolean;
+  }>(
+    "SELECT ci_auth_mode, ingest_secret_deleted FROM lore.repos WHERE full_name = $1",
+    [repo],
+  );
+
+  if (rows[0]?.ci_auth_mode !== "identity" || rows[0].ingest_secret_deleted) {
+    return;
+  }
+  await recordingLastError(repo, "secret", async () => {
+    await dropSharedSecret({
+      deleteSecret: async (name) =>
+        (await projectFor(repo)).settings.deleteRepoSecret(name),
+      recordDeleted: () => recordSecretDeleted(repo),
+    });
+
+    return true;
+  });
+}
+
+async function recordSecretDeleted(repo: string): Promise<void> {
+  await getPool().query(
+    "UPDATE lore.repos SET ingest_secret_deleted = true WHERE full_name = $1",
+    [repo],
+  );
 }
 
 async function hasTokenMoved(repo: string): Promise<boolean> {

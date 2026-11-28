@@ -59,11 +59,13 @@ async function recordLastError(
   }
 }
 
-/** The workflow and token steps run in the stations sweep, not here, so a clean pass here proves nothing about their errors. */
+const STATIONS_STEPS = ["workflow: ", "token: ", "secret: "];
+
+/** The workflow, token and secret-deletion steps run in the stations sweep, not here, so a clean pass here proves nothing about their errors. */
 function ownedByStations(recorded: string | null): boolean {
   return (
     recorded !== null &&
-    (recorded.startsWith("workflow: ") || recorded.startsWith("token: "))
+    STATIONS_STEPS.some((prefix) => recorded.startsWith(prefix))
   );
 }
 

@@ -16,6 +16,7 @@ import { stationMayReach } from "../../http/station-token.js";
 const WEBHOOK_URL = "https://lore-events.example.com/api/events";
 const SHARED_SECRET = "shared-webhook-secret";
 const STATION_TOKEN = "station-reconcile-token";
+const SHARED_ADMIN_TOKEN = "shared-admin-token-for-reconcile";
 const ENCRYPTION_KEY = randomBytes(32).toString("hex");
 const FIXED_TIMESTAMP = "2026-11-26T04:00:00.000Z";
 const REPO_ROOT = path.resolve(
@@ -197,7 +198,12 @@ describe("POST /api/repos/{owner}/{repo}/reconcile and LORE_REPOSITORY_MOVES gat
         },
         retry: {
           status: 200,
-          body: { webhook: "pending", ci_auth: "set", errors: [] },
+          body: {
+            webhook: "pending",
+            ci_auth: "set",
+            errors: [],
+            shared_token_withdrawn: false,
+          },
           mode: "identity",
         },
         hookFailed: {
@@ -208,7 +214,12 @@ describe("POST /api/repos/{owner}/{repo}/reconcile and LORE_REPOSITORY_MOVES gat
         },
         token: {
           status: 200,
-          body: { webhook: "pending", ci_auth: "set", errors: [] },
+          body: {
+            webhook: "pending",
+            ci_auth: "set",
+            errors: [],
+            shared_token_withdrawn: false,
+          },
           mode: "token",
           tokenMoved: false,
         },
@@ -274,16 +285,31 @@ describe("POST /api/repos/{owner}/{repo}/reconcile and LORE_REPOSITORY_MOVES gat
       }).toEqual({
         moved: {
           status: 200,
-          body: { webhook: "moved", ci_auth: "kept", errors: [] },
+          body: {
+            webhook: "moved",
+            ci_auth: "kept",
+            errors: [],
+            shared_token_withdrawn: false,
+          },
           updatesDuringMoved: 0,
         },
         whDone: {
           status: 200,
-          body: { webhook: "moved", ci_auth: "set", errors: [] },
+          body: {
+            webhook: "moved",
+            ci_auth: "set",
+            errors: [],
+            shared_token_withdrawn: false,
+          },
         },
         ciDone: {
           status: 200,
-          body: { webhook: "pending", ci_auth: "kept", errors: [] },
+          body: {
+            webhook: "pending",
+            ci_auth: "kept",
+            errors: [],
+            shared_token_withdrawn: false,
+          },
         },
         missingRepoStatus: 404,
         missingAuthStatus: 401,
@@ -313,6 +339,34 @@ describe("POST /api/repos/{owner}/{repo}/reconcile refusals write nothing", () =
     useMirrorOwner(null);
     restoreEnv();
   });
+
+  it.extend({
+    spec: "specs/machine-callers-own-credentials/spec.md#FR-531",
+  })(
+    "answers shared_token_withdrawn false while lore-api's environment holds LORE_INGEST_TOKEN and true once it holds none or an empty one, to the stations token",
+    async () => {
+      const { server } = serve([
+        repoRow("r-moved", "acme/moved", "100", {
+          webhook_secret: sealSecret("moved-secret", ENCRYPTION_KEY),
+          webhook_moved: true,
+          ci_auth_mode: "identity",
+        }),
+      ]);
+      const held = await withdrawnAnswer(server);
+
+      process.env.LORE_INGEST_TOKEN = "";
+      const empty = await withdrawnAnswer(server);
+
+      delete process.env.LORE_INGEST_TOKEN;
+      const unset = await withdrawnAnswer(server);
+
+      expect({ held, empty, unset }).toEqual({
+        held: { status: 200, withdrawn: false },
+        empty: { status: 200, withdrawn: true },
+        unset: { status: 200, withdrawn: true },
+      });
+    },
+  );
 
   it("refuses a caller with a made-up credential with 401, writing no row and sending GitHub nothing", async () => {
     const app = repoRow("r-app", "acme/app", "401");
@@ -426,6 +480,15 @@ function underMoves<T>(
   return act();
 }
 
+async function withdrawnAnswer(server: Server) {
+  const reply = await underMoves("true", () =>
+    postReconcile(server, "acme/moved"),
+  );
+  const body = reply.result as { shared_token_withdrawn?: unknown };
+
+  return { status: reply.statusCode, withdrawn: body.shared_token_withdrawn };
+}
+
 async function reconcileAcrossVariableFailure(
   server: Server,
   github: GithubStubState,
@@ -509,6 +572,7 @@ function configureEnv(): void {
   delete process.env.GITHUB_APP_PRIVATE_KEY;
   delete process.env.GITHUB_APP_INSTALLATION_ID;
   process.env.LORE_STATION_TOKEN = STATION_TOKEN;
+  process.env.LORE_INGEST_TOKEN = SHARED_ADMIN_TOKEN;
   process.env.LORE_WEBHOOK_URL = WEBHOOK_URL;
   process.env.LORE_WEBHOOK_SECRET = SHARED_SECRET;
   process.env.LORE_USER_TOKEN_ENCRYPTION_KEY = ENCRYPTION_KEY;

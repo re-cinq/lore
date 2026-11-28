@@ -29,6 +29,7 @@ export type RepoConfigWriter = Pick<
   SettingsPort,
   | "setRepoVariable"
   | "setRepoSecret"
+  | "deleteRepoSecret"
   | "workflowState"
   | "enableWorkflow"
   | "dispatchWorkflow"
@@ -66,6 +67,10 @@ export class PgSettings implements SettingsPort {
 
   setRepoSecret(repo: string, name: string, value: string): Promise<void> {
     return this.writer().setRepoSecret(repo, name, value);
+  }
+
+  deleteRepoSecret(repo: string, name: string): Promise<void> {
+    return this.writer().deleteRepoSecret(repo, name);
   }
 
   workflowState(repo: string, file: string): Promise<WorkflowState> {

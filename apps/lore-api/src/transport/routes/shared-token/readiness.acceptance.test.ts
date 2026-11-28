@@ -60,12 +60,14 @@ describe("GET /api/shared-token/readiness and observation window (FR-124, FR-125
       ready_at: DAY_30.toISOString(),
       window_started_at: DAY_0.toISOString(),
       last_use_at: null,
+      withdrawn: false,
     });
     expect(JSON.parse(day30.payload)).toEqual({
       ready: true,
       ready_at: DAY_30.toISOString(),
       window_started_at: DAY_0.toISOString(),
       last_use_at: null,
+      withdrawn: false,
     });
   });
 
@@ -94,6 +96,7 @@ describe("GET /api/shared-token/readiness and observation window (FR-124, FR-125
         ready_at: DAY_50.toISOString(),
         window_started_at: DAY_0.toISOString(),
         last_use_at: DAY_20.toISOString(),
+        withdrawn: false,
       },
     });
     expect({
@@ -106,6 +109,7 @@ describe("GET /api/shared-token/readiness and observation window (FR-124, FR-125
         ready_at: DAY_50.toISOString(),
         window_started_at: DAY_0.toISOString(),
         last_use_at: DAY_20.toISOString(),
+        withdrawn: false,
       },
     });
     expect({
@@ -118,9 +122,54 @@ describe("GET /api/shared-token/readiness and observation window (FR-124, FR-125
         ready_at: DAY_80.toISOString(),
         window_started_at: DAY_0.toISOString(),
         last_use_at: DAY_50.toISOString(),
+        withdrawn: false,
       },
     });
   });
+
+  it.extend({
+    spec: "specs/machine-callers-own-credentials/spec.md#FR-530",
+  })(
+    "reports withdrawn true once lore-api's environment holds no LORE_INGEST_TOKEN, keeping the window's fields, and refuses the former token with 401",
+    async () => {
+      vi.setSystemTime(DAY_30);
+
+      const { server, uses } = createReadinessServer({
+        window: { started_at: DAY_0, heartbeat_at: DAY_0 },
+        uses: [],
+      });
+      const before = await getReadiness(server, ADMIN_DB_TOKEN);
+
+      delete process.env.LORE_INGEST_TOKEN;
+
+      const after = await getReadiness(server, ADMIN_DB_TOKEN);
+      const formerToken = await getReadiness(server, LEGACY_TOKEN);
+
+      expect({
+        before: JSON.parse(before.payload),
+        after: JSON.parse(after.payload),
+        formerTokenStatus: formerToken.statusCode,
+        usesRecorded: uses.length,
+      }).toEqual({
+        before: {
+          ready: true,
+          ready_at: DAY_30.toISOString(),
+          window_started_at: DAY_0.toISOString(),
+          last_use_at: null,
+          withdrawn: false,
+        },
+        after: {
+          ready: true,
+          ready_at: DAY_30.toISOString(),
+          window_started_at: DAY_0.toISOString(),
+          last_use_at: null,
+          withdrawn: true,
+        },
+        formerTokenStatus: 401,
+        usesRecorded: 0,
+      });
+    },
+  );
 
   it("resets window started_at at start when heartbeat_at is 16 minutes old and leaves started_at unchanged when heartbeat_at is 14 minutes old", async () => {
     vi.setSystemTime(START_NOW);

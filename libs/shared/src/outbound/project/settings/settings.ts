@@ -19,6 +19,10 @@ export class Settings {
     return this.settings.setRepoSecret(this.repo, name, value);
   }
 
+  deleteRepoSecret(name: string): Promise<void> {
+    return this.settings.deleteRepoSecret(this.repo, name);
+  }
+
   workflowState(file: string): Promise<WorkflowState> {
     return this.settings.workflowState(this.repo, file);
   }

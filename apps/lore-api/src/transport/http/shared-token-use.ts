@@ -6,6 +6,13 @@ import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** FR-121: the shared admin token is withdrawn when lore-api's environment holds none, which is also when `configuredPrincipal` stops accepting it. */
+export function sharedTokenWithdrawn(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return !env.LORE_INGEST_TOKEN;
+}
+
 export interface SharedTokenUseStore {
   query(sql: string, params: unknown[]): Promise<unknown>;
 }

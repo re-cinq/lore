@@ -42,6 +42,7 @@ interface RepoRow {
   webhook_moved: boolean;
   workflow_moved: boolean;
   token_moved: boolean;
+  ingest_secret_deleted: boolean;
   onboarding_pr_merged: boolean;
   last_ingested_at: string;
   settings: Record<string, unknown>;
@@ -77,6 +78,7 @@ interface RepoGithubState {
   nextPrNumber: number;
   secretWrites: SecretWriteRecord[];
   secretDeletes: string[];
+  secretDeleteAttempts: string[];
 }
 
 interface SodiumBox {
@@ -97,6 +99,7 @@ interface LoreApiState {
   repos: RepoRow[];
   installMode: "identity" | "token";
   movesOn: boolean;
+  sharedTokenWithdrawn?: boolean;
   mintedTokens: Map<string, string[]>;
   mintSequence: number;
   mintAnswers?: Map<string, { status: number; body: unknown }>;
@@ -462,7 +465,260 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
       prCount: 0,
     });
   }, 60_000);
+
+  it.extend({
+    spec: "specs/machine-callers-own-credentials/spec.md#FR-486",
+  })(
+    "deletes each repository's LORE_INGEST_TOKEN once lore-api answers the shared token withdrawn on an identity install, moved or not, and asks GitHub nothing on the next run",
+    async () => {
+      const repos = [
+        repoRow("r-a", "acme/id-moved", "311", {
+          webhook_moved: true,
+          workflow_moved: true,
+        }),
+        repoRow("r-b", "acme/id-pending", "312", { webhook_moved: true }),
+      ];
+      const github = await installGithubStub({
+        initial: legacyGithubStates(repos),
+      });
+      const api = await startMockLoreApi(servers, {
+        repos,
+        installMode: "identity",
+        movesOn: true,
+        sharedTokenWithdrawn: true,
+      });
+
+      configureTestEnv(api.baseUrl);
+      installRepoPoolStub(repos);
+
+      const firstRun = await invokeReconcileStation();
+      const afterFirst = secretDeletesOf(github, repos);
+      const secondRun = await invokeReconcileStation();
+
+      expect({
+        firstSummary: summaryOf(firstRun.payload),
+        afterFirst,
+        recorded: repos.map((repo) => repo.ingest_secret_deleted),
+        secondSummary: summaryOf(secondRun.payload),
+        attemptsAfterSecond: secretDeleteAttemptsOf(github, repos),
+        secretWrites: repos.map(
+          (repo) =>
+            requireRepoGithub(github, repo.full_name).secretWrites.length,
+        ),
+      }).toEqual({
+        firstSummary:
+          "repository moves: 1 moved (acme/id-moved), 1 pending (acme/id-pending), 0 failed",
+        afterFirst: [["LORE_INGEST_TOKEN"], ["LORE_INGEST_TOKEN"]],
+        recorded: [true, true],
+        secondSummary:
+          "repository moves: 1 moved (acme/id-moved), 1 pending (acme/id-pending), 0 failed",
+        attemptsAfterSecond: [1, 1],
+        secretWrites: [0, 0],
+      });
+    },
+    60_000,
+  );
+
+  it("deletes no LORE_INGEST_TOKEN after the withdrawal on a token install, whose secret holds the repository's own CI token", async () => {
+    const repos = [
+      repoRow("r-tok", "acme/tok-kept", "313", {
+        ci_auth_mode: "token",
+        webhook_moved: true,
+      }),
+    ];
+    const github = await installGithubStub({
+      initial: legacyGithubStates(repos),
+    });
+    const api = await startMockLoreApi(servers, {
+      repos,
+      installMode: "token",
+      movesOn: true,
+      sharedTokenWithdrawn: true,
+    });
+
+    configureTestEnv(api.baseUrl);
+    installRepoPoolStub(repos);
+
+    const run = await invokeReconcileStation();
+
+    expect({
+      summary: summaryOf(run.payload),
+      deleteAttempts: secretDeleteAttemptsOf(github, repos),
+      secretWriteNames: requireRepoGithub(
+        github,
+        "acme/tok-kept",
+      ).secretWrites.map((entry) => entry.name),
+      recorded: repos[0].ingest_secret_deleted,
+    }).toEqual({
+      summary: "repository moves: 1 moved (acme/tok-kept), 0 pending, 0 failed",
+      deleteAttempts: [0],
+      secretWriteNames: ["LORE_INGEST_TOKEN"],
+      recorded: false,
+    });
+  }, 60_000);
+
+  it("deletes no LORE_INGEST_TOKEN on an identity install while lore-api answers the shared token not withdrawn", async () => {
+    const repos = [
+      repoRow("r-held", "acme/id-held", "314", {
+        webhook_moved: true,
+        workflow_moved: true,
+      }),
+    ];
+    const github = await installGithubStub({
+      initial: legacyGithubStates(repos),
+    });
+    const api = await startMockLoreApi(servers, {
+      repos,
+      installMode: "identity",
+      movesOn: true,
+      sharedTokenWithdrawn: false,
+    });
+
+    configureTestEnv(api.baseUrl);
+    installRepoPoolStub(repos);
+
+    const run = await invokeReconcileStation();
+
+    expect({
+      summary: summaryOf(run.payload),
+      deleteAttempts: secretDeleteAttemptsOf(github, repos),
+      recorded: repos[0].ingest_secret_deleted,
+    }).toEqual({
+      summary: "repository moves: 1 moved (acme/id-held), 0 pending, 0 failed",
+      deleteAttempts: [0],
+      recorded: false,
+    });
+  }, 60_000);
+
+  it.extend({
+    spec: "specs/machine-callers-own-credentials/spec.md#FR-487",
+  })(
+    "keeps moving a repository whose LORE_INGEST_TOKEN deletion GitHub refuses, deletes the next repository's, names the refused one in the summary, and deletes it on the next run",
+    async () => {
+      const repos = [
+        repoRow("r-refused", "acme/del-refused", "315", {
+          webhook_moved: true,
+        }),
+        repoRow("r-next", "acme/del-next", "316", {
+          webhook_moved: true,
+          workflow_moved: true,
+        }),
+      ];
+      const github = await installGithubStub({
+        initial: legacyGithubStates(repos),
+        failDeleteRepos: new Set(["acme/del-refused"]),
+      });
+      const api = await startMockLoreApi(servers, {
+        repos,
+        installMode: "identity",
+        movesOn: true,
+        sharedTokenWithdrawn: true,
+      });
+
+      configureTestEnv(api.baseUrl);
+      installRepoPoolStub(repos);
+
+      const firstRun = await invokeReconcileStation();
+      const afterFirst = {
+        summary: summaryOf(firstRun.payload),
+        deletes: secretDeletesOf(github, repos),
+        recorded: repos.map((repo) => repo.ingest_secret_deleted),
+        refusedPrCount: requireRepoGithub(github, "acme/del-refused").pulls
+          .length,
+      };
+
+      github.failDeleteRepos.clear();
+
+      const secondRun = await invokeReconcileStation();
+
+      expect({
+        afterFirst,
+        secondSummary: summaryOf(secondRun.payload),
+        deletes: secretDeletesOf(github, repos),
+        recorded: repos.map((repo) => repo.ingest_secret_deleted),
+        attempts: secretDeleteAttemptsOf(github, repos),
+      }).toEqual({
+        afterFirst: {
+          summary:
+            "repository moves: 1 moved (acme/del-next), 1 pending (acme/del-refused), 0 failed; LORE_INGEST_TOKEN not deleted: acme/del-refused",
+          deletes: [[], ["LORE_INGEST_TOKEN"]],
+          recorded: [false, true],
+          refusedPrCount: 1,
+        },
+        secondSummary:
+          "repository moves: 1 moved (acme/del-next), 1 pending (acme/del-refused), 0 failed",
+        deletes: [["LORE_INGEST_TOKEN"], ["LORE_INGEST_TOKEN"]],
+        recorded: [true, true],
+        attempts: [2, 1],
+      });
+    },
+    60_000,
+  );
+
+  it("records a LORE_INGEST_TOKEN that GitHub does not hold as deleted, without naming the repository in the summary", async () => {
+    const repos = [
+      repoRow("r-absent", "acme/never-had-it", "317", {
+        webhook_moved: true,
+        workflow_moved: true,
+      }),
+    ];
+    const github = await installGithubStub({
+      initial: legacyGithubStates(repos),
+      absentSecretRepos: new Set(["acme/never-had-it"]),
+    });
+    const api = await startMockLoreApi(servers, {
+      repos,
+      installMode: "identity",
+      movesOn: true,
+      sharedTokenWithdrawn: true,
+    });
+
+    configureTestEnv(api.baseUrl);
+    installRepoPoolStub(repos);
+
+    const run = await invokeReconcileStation();
+
+    expect({
+      summary: summaryOf(run.payload),
+      attempts: secretDeleteAttemptsOf(github, repos),
+      recorded: repos[0].ingest_secret_deleted,
+    }).toEqual({
+      summary:
+        "repository moves: 1 moved (acme/never-had-it), 0 pending, 0 failed",
+      attempts: [1],
+      recorded: true,
+    });
+  }, 60_000);
 });
+
+type GithubRepos = { repos: Map<string, RepoGithubState> };
+
+function legacyGithubStates(repos: RepoRow[]): Record<string, RepoGithubState> {
+  return Object.fromEntries(
+    repos.map((repo) => [
+      repo.full_name,
+      initialGithubState(repo, {
+        [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+      }),
+    ]),
+  );
+}
+
+function secretDeletesOf(github: GithubRepos, repos: RepoRow[]): string[][] {
+  return repos.map((repo) => [
+    ...requireRepoGithub(github, repo.full_name).secretDeletes,
+  ]);
+}
+
+function secretDeleteAttemptsOf(
+  github: GithubRepos,
+  repos: RepoRow[],
+): number[] {
+  return repos.map(
+    (repo) =>
+      requireRepoGithub(github, repo.full_name).secretDeleteAttempts.length,
+  );
+}
 
 function snapshotFirstTokenMove(
   run: { statusCode: number; payload: string },
@@ -635,6 +891,7 @@ function repoRow(
     webhook_moved: false,
     workflow_moved: false,
     token_moved: false,
+    ingest_secret_deleted: false,
     onboarding_pr_merged: true,
     last_ingested_at: FIXED_TIMESTAMP,
     settings: {},
@@ -657,6 +914,7 @@ function initialGithubState(
     nextPrNumber: 1,
     secretWrites: [],
     secretDeletes: [],
+    secretDeleteAttempts: [],
   };
 }
 
@@ -728,11 +986,16 @@ function applyRepoUpdate(row: RepoRow, sql: string, params: unknown[]): void {
   applyBooleanColumnUpdate(row, "workflow_moved", sql, params);
   applyBooleanColumnUpdate(row, "token_moved", sql, params);
   applyBooleanColumnUpdate(row, "webhook_moved", sql, params);
+  applyBooleanColumnUpdate(row, "ingest_secret_deleted", sql, params);
 }
 
 function applyBooleanColumnUpdate(
   row: RepoRow,
-  column: "workflow_moved" | "token_moved" | "webhook_moved",
+  column:
+    | "workflow_moved"
+    | "token_moved"
+    | "webhook_moved"
+    | "ingest_secret_deleted",
   sql: string,
   params: unknown[],
 ): void {
@@ -861,6 +1124,9 @@ function writeReconcileSuccess(
       webhook: repo.webhook_moved ? "moved" : "pending",
       ci_auth: ciAuth,
       errors: [],
+      ...(state.sharedTokenWithdrawn === undefined
+        ? {}
+        : { shared_token_withdrawn: state.sharedTokenWithdrawn }),
     }),
   );
 }
@@ -901,6 +1167,8 @@ function answerCiToken(
 async function installGithubStub(config: {
   initial: Record<string, RepoGithubState>;
   failSecretRepos?: Set<string>;
+  failDeleteRepos?: Set<string>;
+  absentSecretRepos?: Set<string>;
 }) {
   const sodium = await loadSodium();
   const keypair = sodium.crypto_box_keypair();
@@ -910,6 +1178,8 @@ async function installGithubStub(config: {
   );
   const repos = new Map(Object.entries(config.initial));
   const failSecretRepos = config.failSecretRepos ?? new Set<string>();
+  const failDeleteRepos = config.failDeleteRepos ?? new Set<string>();
+  const absentSecretRepos = config.absentSecretRepos ?? new Set<string>();
 
   globalThis.fetch = async (input, init) => {
     const req = await readFetchRequest(input, init);
@@ -927,11 +1197,18 @@ async function installGithubStub(config: {
         searchParams: url.searchParams,
         bodyText: req.bodyText,
       },
-      { sodium, keypair, publicKey, failSecretRepos },
+      {
+        sodium,
+        keypair,
+        publicKey,
+        failSecretRepos,
+        failDeleteRepos,
+        absentSecretRepos,
+      },
     );
   };
 
-  return { repos, failSecretRepos };
+  return { repos, failSecretRepos, failDeleteRepos };
 }
 
 async function loadSodium(): Promise<SodiumBox> {
@@ -955,6 +1232,8 @@ interface SecretContext {
   keypair: { publicKey: Uint8Array; privateKey: Uint8Array };
   publicKey: string;
   failSecretRepos: Set<string>;
+  failDeleteRepos: Set<string>;
+  absentSecretRepos: Set<string>;
 }
 
 function routeGithubRequest(
@@ -1028,12 +1307,32 @@ function handleNamedSecret(
   }
 
   if (req.method === "DELETE") {
-    state.secretDeletes.push(name);
-
-    return new Response(null, { status: 204 });
+    return deleteRepoSecret(state, name, secrets);
   }
 
   return jsonResponse({ message: "Not Found" }, 404);
+}
+
+function deleteRepoSecret(
+  state: RepoGithubState,
+  name: string,
+  secrets: SecretContext,
+): Response {
+  state.secretDeleteAttempts.push(name);
+
+  if (secrets.failDeleteRepos.has(state.row.full_name)) {
+    return jsonResponse(
+      { message: "Resource not accessible by integration" },
+      403,
+    );
+  }
+
+  if (secrets.absentSecretRepos.has(state.row.full_name)) {
+    return jsonResponse({ message: "Not Found" }, 404);
+  }
+  state.secretDeletes.push(name);
+
+  return new Response(null, { status: 204 });
 }
 
 function putRepoSecret(

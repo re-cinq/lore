@@ -47,6 +47,8 @@ export interface SettingsPort {
   orgSetting(key: string): Promise<string | null>;
   setRepoVariable(repo: string, name: string, value: string): Promise<void>;
   setRepoSecret(repo: string, name: string, value: string): Promise<void>;
+  /** Deletes a repository's Actions secret; one that is already gone is a success. */
+  deleteRepoSecret(repo: string, name: string): Promise<void>;
   /** A repo's Actions workflow by file name (`lore-ingest.yml`): `disabled` for any GitHub state but `active`, `missing` on a 404. */
   workflowState(repo: string, file: string): Promise<WorkflowState>;
   enableWorkflow(repo: string, file: string): Promise<void>;

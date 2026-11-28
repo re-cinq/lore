@@ -10,6 +10,7 @@ import {
 } from "../../http/zod-response.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
+import { sharedTokenWithdrawn } from "../../http/shared-token-use.js";
 import { withPool, type PooledHandler } from "../with-pool.js";
 import {
   buildOctokit,
@@ -28,6 +29,7 @@ const ReconcileSchema = z.object({
   webhook: z.enum(["moved", "pending", "failed"]),
   ci_auth: z.enum(["kept", "set", "failed"]),
   errors: z.array(z.string()),
+  shared_token_withdrawn: z.boolean(),
 });
 
 const OPTIONS = { ...bearerScope("admin"), ...repoLevel("admin") };
@@ -36,7 +38,7 @@ const DOC: ZodResponseOptions = {
   name: "RepoReconcile",
   status: 200,
   description:
-    "What the reconciliation job did for the repository: its webhook step and its LORE_CI_AUTH step, each reported on its own",
+    "What the reconciliation job did for the repository: its webhook step and its LORE_CI_AUTH step, each reported on its own, and whether the shared admin token is withdrawn (lore-api's environment holds none)",
   errors: [404],
 };
 
@@ -69,8 +71,9 @@ const serveReconcile: PooledHandler = async (pool, request, h) => {
   const repo = `${request.params.owner}/${request.params.repo}`;
   const answer = await reconcileRepo(reconcileDeps(pool, repo));
 
+  // FR-531: the stations job holds no copy of this environment, so the answer it already reads tells it.
   return answer
-    ? h.response(answer)
+    ? h.response({ ...answer, shared_token_withdrawn: sharedTokenWithdrawn() })
     : h.response({ error: "Not Found" }).code(404);
 };
 

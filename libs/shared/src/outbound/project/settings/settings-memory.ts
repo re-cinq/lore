@@ -38,10 +38,11 @@ export interface SeedRepo {
   onboarded_at?: Date | null;
 }
 
-/** In-memory SettingsPort double; var/secret writes captured in {@link vars}/{@link secrets}. */
+/** In-memory SettingsPort double; var/secret writes captured in {@link vars}/{@link secrets}, secret deletions in {@link deletedSecrets}. */
 export class InMemorySettings implements SettingsPort {
   readonly vars: Array<{ repo: string; name: string; value: string }> = [];
   readonly secrets: Array<{ repo: string; name: string; value: string }> = [];
+  readonly deletedSecrets: Array<{ repo: string; name: string }> = [];
 
   /** Workflow states keyed `<repo>/<file>`, seeded by a test; an unseeded workflow is `missing`, and enabling one makes it `active`. */
   readonly workflowStates = new Map<string, WorkflowState>();
@@ -82,6 +83,10 @@ export class InMemorySettings implements SettingsPort {
     value: string,
   ): Promise<void> {
     this.secrets.push({ repo, name, value });
+  }
+
+  async deleteRepoSecret(repo: string, name: string): Promise<void> {
+    this.deletedSecrets.push({ repo, name });
   }
 
   async workflowState(repo: string, file: string): Promise<WorkflowState> {

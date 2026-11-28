@@ -1,3 +1,4 @@
+import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { describe, expect, it } from "vitest";
 import { MOVES_OFF, reconcileRepos } from "./reconcile-repos.js";
 import type { RepoAnswer } from "../lib/repo-sweep.js";
@@ -91,4 +92,68 @@ describe("reconcileRepos", () => {
       loggedForA: true,
     });
   });
+
+  it("asks for the secret deletion only of repositories whose answer says the shared token is withdrawn, and never of an answer without the field, a refusal or a foreign body", async () => {
+    const { deps } = scene({
+      "o/withdrawn": WITHDRAWN_MOVED,
+      "o/failed-step": {
+        status: 200,
+        body: JSON.stringify({
+          webhook: "failed",
+          ci_auth: "kept",
+          errors: ["app_no_webhook_permission"],
+          shared_token_withdrawn: true,
+        }),
+      },
+      "o/held": docWith("moved", { shared_token_withdrawn: false }),
+      "o/old-api": doc("moved", "kept"),
+      "o/word": docWith("moved", { shared_token_withdrawn: "true" }),
+      "o/refused": { status: 500, body: '{"shared_token_withdrawn":true}' },
+    });
+    const dropped: string[] = [];
+
+    await reconcileRepos({
+      ...deps,
+      dropSecret: async (repo) => void dropped.push(repo),
+    });
+
+    expect(dropped).toEqual(["o/withdrawn", "o/failed-step"]);
+  });
+
+  it("logs a failed secret deletion, names the repository after the tally without changing its outcome, and still asks the next repository", async () => {
+    const { deps, logged } = scene({
+      "o/a": WITHDRAWN_MOVED,
+      "o/b": docWith("pending", { shared_token_withdrawn: true }),
+    });
+    const dropped: string[] = [];
+    const summary = await reconcileRepos({
+      ...deps,
+      dropSecret: async (repo) => {
+        dropped.push(repo);
+        enforceTrue(
+          repo !== "o/a",
+          Error,
+          "Resource not accessible by integration",
+        );
+      },
+    });
+
+    expect({ summary, dropped, logged }).toEqual({
+      summary:
+        "repository moves: 1 moved (o/a), 1 pending (o/b), 0 failed; LORE_INGEST_TOKEN not deleted: o/a",
+      dropped: ["o/a", "o/b"],
+      logged: [
+        "o/a: LORE_INGEST_TOKEN not deleted: Error: Resource not accessible by integration",
+      ],
+    });
+  });
 });
+
+function docWith(webhook: string, extra: Record<string, unknown>): RepoAnswer {
+  return {
+    status: 200,
+    body: JSON.stringify({ webhook, ci_auth: "kept", errors: [], ...extra }),
+  };
+}
+
+const WITHDRAWN_MOVED = docWith("moved", { shared_token_withdrawn: true });

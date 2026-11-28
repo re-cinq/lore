@@ -18,3 +18,14 @@ export async function moveToken(deps: TokenMoveDeps): Promise<void> {
   await deps.writeSecret(INGEST_SECRET, await deps.mint());
   await deps.recordMoved();
 }
+
+export interface SecretDropDeps {
+  deleteSecret: (name: string) => Promise<void>;
+  recordDeleted: () => Promise<void>;
+}
+
+/** FR-486, FR-487: deletes the LORE_INGEST_TOKEN secret the withdrawn shared token left behind. The deletion is recorded only after GitHub confirms it, so a failed one is asked again on the next run. Rejects when a step fails. */
+export async function dropSharedSecret(deps: SecretDropDeps): Promise<void> {
+  await deps.deleteSecret(INGEST_SECRET);
+  await deps.recordDeleted();
+}

@@ -28,6 +28,9 @@ function fakeWriter(
     setRepoSecret: async (repo, name, value) => {
       calls.push({ kind: "secret", args: [repo, name, value] });
     },
+    deleteRepoSecret: async (repo, name) => {
+      calls.push({ kind: "delete-secret", args: [repo, name] });
+    },
     workflowState: async (repo, file) => {
       calls.push({ kind: "state", args: [repo, file] });
 

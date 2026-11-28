@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Octokit } from "octokit";
 import {
+  deleteRepoSecret,
   dispatchWorkflow,
   enableWorkflow,
   workflowState,
@@ -123,5 +124,49 @@ describe("dispatchWorkflow", () => {
         },
       },
     ]);
+  });
+});
+
+function secretOctokit(failure?: Error) {
+  const deleted: Array<{ owner: string; repo: string; secret_name: string }> =
+    [];
+  const actions = {
+    deleteRepoSecret: async (params: (typeof deleted)[number]) => {
+      deleted.push(params);
+
+      if (failure) {
+        throw failure;
+      }
+    },
+  };
+
+  return { ok: { rest: { actions } } as unknown as Octokit, deleted };
+}
+
+describe("deleteRepoSecret", () => {
+  it("deletes the repository's Actions secret by name", async () => {
+    const { ok, deleted } = secretOctokit();
+
+    await deleteRepoSecret(ok, "re-cinq/lore", "LORE_INGEST_TOKEN");
+
+    expect(deleted).toEqual([
+      { owner: "re-cinq", repo: "lore", secret_name: "LORE_INGEST_TOKEN" },
+    ]);
+  });
+
+  it("succeeds when GitHub answers 404, the secret being gone already", async () => {
+    const { ok } = secretOctokit(httpError(404, "Not Found"));
+
+    await expect(
+      deleteRepoSecret(ok, "re-cinq/lore", "LORE_INGEST_TOKEN"),
+    ).resolves.toBeUndefined();
+  });
+
+  it("rejects when GitHub refuses the deletion with any other status", async () => {
+    const { ok } = secretOctokit(httpError(403, "Resource not accessible"));
+
+    await expect(
+      deleteRepoSecret(ok, "re-cinq/lore", "LORE_INGEST_TOKEN"),
+    ).rejects.toThrow("Resource not accessible");
   });
 });

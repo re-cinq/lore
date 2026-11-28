@@ -400,6 +400,10 @@ export class PlatformGitHub
     return repoConfig.setRepoSecret(await this.octo(repo), repo, name, value);
   }
 
+  async deleteRepoSecret(repo: string, name: string): Promise<void> {
+    return repoConfig.deleteRepoSecret(await this.octo(repo), repo, name);
+  }
+
   async workflowState(
     repo: string,
     file: string,

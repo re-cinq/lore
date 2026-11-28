@@ -6154,6 +6154,7 @@ export interface components {
       /** @enum {string} */
       ci_auth: "kept" | "set" | "failed";
       errors: string[];
+      shared_token_withdrawn: boolean;
     };
     RepoSessions: {
       devs: number;
@@ -6519,6 +6520,7 @@ export interface components {
       ready_at: string;
       window_started_at: string;
       last_use_at: string | null;
+      withdrawn: boolean;
     };
     SkillDefinitionCreated: {
       /** @constant */
@@ -12591,7 +12593,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description What the reconciliation job did for the repository: its webhook step and its LORE_CI_AUTH step, each reported on its own */
+      /** @description What the reconciliation job did for the repository: its webhook step and its LORE_CI_AUTH step, each reported on its own, and whether the shared admin token is withdrawn (lore-api's environment holds none) */
       200: {
         headers: {
           [name: string]: unknown;
@@ -13535,7 +13537,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Whether the shared admin token has gone 30 days without a use since the later of the window start and the last use */
+      /** @description Whether the shared admin token has gone 30 days without a use since the later of the window start and the last use, and whether it is withdrawn already (lore-api's environment holds none) */
       200: {
         headers: {
           [name: string]: unknown;

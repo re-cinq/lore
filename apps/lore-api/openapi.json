@@ -11230,7 +11230,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "What the reconciliation job did for the repository: its webhook step and its LORE_CI_AUTH step, each reported on its own",
+            "description": "What the reconciliation job did for the repository: its webhook step and its LORE_CI_AUTH step, each reported on its own, and whether the shared admin token is withdrawn (lore-api's environment holds none)",
             "content": {
               "application/json": {
                 "schema": {
@@ -13464,7 +13464,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "Whether the shared admin token has gone 30 days without a use since the later of the window start and the last use",
+            "description": "Whether the shared admin token has gone 30 days without a use since the later of the window start and the last use, and whether it is withdrawn already (lore-api's environment holds none)",
             "content": {
               "application/json": {
                 "schema": {
@@ -24991,9 +24991,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "shared_token_withdrawn": {
+            "type": "boolean"
           }
         },
-        "required": ["webhook", "ci_auth", "errors"],
+        "required": ["webhook", "ci_auth", "errors", "shared_token_withdrawn"],
         "additionalProperties": false
       },
       "RepoSessions": {
@@ -26288,9 +26291,18 @@
           },
           "last_use_at": {
             "type": ["string", "null"]
+          },
+          "withdrawn": {
+            "type": "boolean"
           }
         },
-        "required": ["ready", "ready_at", "window_started_at", "last_use_at"],
+        "required": [
+          "ready",
+          "ready_at",
+          "window_started_at",
+          "last_use_at",
+          "withdrawn"
+        ],
         "additionalProperties": false
       },
       "SkillDefinitionCreated": {
