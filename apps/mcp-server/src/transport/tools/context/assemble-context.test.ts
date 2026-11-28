@@ -254,6 +254,31 @@ describe("lore_assemble_context in the agent gateway, which has no checkout", ()
   });
 });
 
+describe("lore_assemble_context in an agent gateway that has not yet asked which build is deployed", () => {
+  it("returns the assembled text alone and asks the API for nothing but the context, with no update banner", async () => {
+    vi.resetModules();
+    const fresh = await import("./assemble-context.js");
+    const freshAgentAssemble = toolHandlers(
+      fresh.registerAssembleContextTool,
+      "agent",
+    )["lore_assemble_context"];
+
+    answering({ text: "AGENT CONTEXT", sections: [] });
+    const result = await freshAgentAssemble({
+      query: "q-agent-banner",
+      template: "default",
+      repo: "owner/r",
+    });
+
+    expect({
+      text: result.content[0].text,
+      requested: fetchMock.mock.calls.map(
+        (call) => new URL(String(call[0])).pathname,
+      ),
+    }).toEqual({ text: "AGENT CONTEXT", requested: ["/api/context"] });
+  });
+});
+
 describe("lore_assemble_context with no API configured", () => {
   it("says assembly needs the API when LORE_API_URL is unset", async () => {
     vi.stubEnv("LORE_API_URL", "");

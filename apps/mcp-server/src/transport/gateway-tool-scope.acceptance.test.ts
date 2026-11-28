@@ -394,21 +394,21 @@ describe("MCP gateway per-tool scope enforcement (FR-194)", () => {
   it.extend({
     spec: "specs/machine-callers-own-credentials/spec.md#FR-194",
   })(
-    "refuses lore_ingest_files for a context:read token and lore_get_run for a context:write token",
+    "refuses lore_write_episode for a context:read token and lore_get_run for a context:write token",
     async () => {
       const readToken = signVisitToken(
         floor.baseUrl,
-        "visit-read-ingest",
+        "visit-read-episode",
         "context:read",
       );
       const readSession = await openSession(gatewayBaseUrl, readToken);
-      const ingest = await invokeTool({
+      const episode = await invokeTool({
         gatewayBaseUrl,
         sessionId: readSession,
         token: readToken,
         loreApi,
-        name: "lore_ingest_files",
-        args: { repo: "re-cinq/lore", files: ["README.md"] },
+        name: "lore_write_episode",
+        args: { content: "seen", ref: "re-cinq/lore#1" },
       });
       const writeToken = signVisitToken(
         floor.baseUrl,
@@ -426,10 +426,10 @@ describe("MCP gateway per-tool scope enforcement (FR-194)", () => {
       });
 
       expect({
-        ingest: summarizeOutcome(ingest),
+        episode: summarizeOutcome(episode),
         getRun: summarizeOutcome(getRun),
       }).toEqual({
-        ingest: { refused: true, reachedLoreApi: false },
+        episode: { refused: true, reachedLoreApi: false },
         getRun: { refused: true, reachedLoreApi: false },
       });
     },

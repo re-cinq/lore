@@ -26,14 +26,14 @@ Registered via `server.tool` ([registration + handler](apps/mcp-server/src/trans
 - **description** (verbatim):
 
 ```text
-Lists assembly-line runs on the floor, newest first, a page at a time, returning {runs, next_cursor}; each run carries its id, line, status, repository and stages. Pass next_cursor back as cursor for the next page; repo 'all' lists every repository. Instead: lore_get_run for one run's stations and Definition of Done.
+Lists assembly-line runs on the floor, newest first, a page at a time, returning {runs, next_cursor}; each run carries its id, line, status, repository and stages. Pass next_cursor back as cursor for the next page; repo 'all' lists every repository the caller may read, which for an agent's visit is the repository of its run alone. Instead: lore_get_run for one run's stations and Definition of Done.
 ```
 
 ### Input schema (Zod)
 
 | Param | Type | Required | Notes |
 |-------|------|----------|-------|
-| `repo` | string | no | 'owner/repo', or `all` for every repository; a laptop defaults to the git remote's repository, the agent gateway to every repository. An invalid name is refused without fetching. |
+| `repo` | string | no | 'owner/repo', or `all` for every repository the caller may read; a laptop defaults to the git remote's repository, the agent gateway names none, which lore-api answers a visit with the runs of its own run's repository (`specs/visit-gateway-token` FR-060). An invalid name is refused without fetching. |
 | `status` | `queued`, `running`, `finished` or `failed` | no | Run status filter; another value is refused by the input schema. |
 | `line` | string | no | Assembly line filter. |
 | `cursor` | string | no | `next_cursor` of the previous page. |
@@ -53,9 +53,9 @@ One MCP text content block: the answer as compact JSON, or the failure text. **N
 
 The registered tool description is byte-identical to this spec's verbatim description block. ([validated by carries the verbatim description block of specs/mcp-tools/list-runs/spec.md @9bb6dcec](apps/mcp-server/src/transport/tools/runs/list-runs.test.ts#L63))
 
-The tool answers the floor's page of runs as `{runs, next_cursor}` and sends only the filters the caller gave. ([validated by returns the floor's page of runs for every repository on the agent gateway @bff8c610](apps/mcp-server/src/transport/tools/runs/list-runs.test.ts#L12), [validated by asks for repo re-cinq/lore, failed status, page c2 and 5 runs @1df66972](apps/mcp-server/src/transport/tools/runs/list-runs.test.ts#L21), [validated by filters to the git remote's repository on a laptop @c4c299b6](apps/mcp-server/src/transport/tools/runs/list-runs.test.ts#L53))
+The tool answers the floor's page of runs as `{runs, next_cursor}` and sends only the filters the caller gave. ([validated by returns the page lore-api answers on the agent gateway, naming no repository so lore-api answers a visit its own @26f8e35f](apps/mcp-server/src/transport/tools/runs/list-runs.test.ts#L12), [validated by asks for repo re-cinq/lore, failed status, page c2 and 5 runs @1df66972](apps/mcp-server/src/transport/tools/runs/list-runs.test.ts#L30), [validated by filters to the git remote's repository on a laptop @c4c299b6](apps/mcp-server/src/transport/tools/runs/list-runs.test.ts#L62))
 
-`all` lists every repository, also on a laptop. ([validated by lists every repository on a laptop when repo is 'all' @ade33a49](apps/mcp-server/src/transport/tools/runs/list-runs.test.ts#L38))
+`all` sends no repository, on a laptop and on the agent gateway, so the caller is answered every repository it may read. ([validated by names no repository on the agent gateway when repo is 'all', which lore-api answers a visit with its own repository's runs @ac72871f](apps/mcp-server/src/transport/tools/runs/list-runs.test.ts#L24), [validated by lists every repository on a laptop when repo is 'all' @ade33a49](apps/mcp-server/src/transport/tools/runs/list-runs.test.ts#L47))
 
 An invalid repository name is refused before any request. ([validated by refuses repo '../x' without fetching @9a019c94](apps/mcp-server/src/transport/tools/runs/list-runs.test.ts#L48))
 

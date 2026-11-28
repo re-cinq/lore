@@ -9,13 +9,22 @@ const textOf = async (args: Record<string, unknown>) =>
   (await agentList(args)).content[0].text;
 
 describe("lore_list_runs", () => {
-  it("returns the floor's page of runs for every repository on the agent gateway", async () => {
+  it("returns the page lore-api answers on the agent gateway, naming no repository so lore-api answers a visit its own", async () => {
     api.answer("/api/floor-runs", { runs: [{ id: "r1" }], next_cursor: "c2" });
 
-    expect(JSON.parse(await textOf({}))).toEqual({
-      runs: [{ id: "r1" }],
-      next_cursor: "c2",
+    expect({
+      page: JSON.parse(await textOf({})),
+      requested: api.requested,
+    }).toEqual({
+      page: { runs: [{ id: "r1" }], next_cursor: "c2" },
+      requested: ["/api/floor-runs"],
     });
+  });
+
+  it("names no repository on the agent gateway when repo is 'all', which lore-api answers a visit with its own repository's runs", async () => {
+    await textOf({ repo: "all", line: "code-review" });
+
+    expect(api.requested).toEqual(["/api/floor-runs?line=code-review"]);
   });
 
   it("asks for repo re-cinq/lore, failed status, page c2 and 5 runs", async () => {

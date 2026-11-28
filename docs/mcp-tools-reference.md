@@ -398,7 +398,7 @@ One-line purpose: list the floor's runs, newest first, a page at a time.
 
 | Parameter | Required | Default | Description |
 |---|---|---|---|
-| `repo` | no | git remote (laptop) / all (gateway) | `owner/repo` filter, or `all`. |
+| `repo` | no | git remote (laptop) / the visit's own repository (gateway) | `owner/repo` filter, or `all` for every repository the caller may read. A visit on the agent gateway may list only the repository of its run: another is refused. |
 | `status` | no | — | `queued`, `running`, `finished` or `failed`. |
 | `line` | no | — | Assembly line name, e.g. `implementation-loop`. |
 | `cursor` | no | — | `next_cursor` of the previous page. |
@@ -606,6 +606,7 @@ One-line purpose: fetch specific repo files from GitHub, embed them, and write t
 | `repo` | no | auto-detect | Target repo `owner/repo`; auto-detected from the cwd's git remote; fails with a detect-repo message if detection returns nothing. |
 
 - **Returns:** `Ingested N files into Lore for <repo>. M errors.`
+- **On the agent gateway:** offered to no visit token and refused when one calls it; a repository's CI ingests what merges (`specs/visit-gateway-token` FR-056).
 - **Where it runs:** runs locally in stdio mode and **proxies the embed work** to the GKE `/api/ingest` route over `LORE_API_URL` (requires `LORE_INGEST_TOKEN`); does not touch Postgres in this process. The ingested commit is local `HEAD` only when the resolved repo matches the cwd repo; otherwise GitHub's default branch is used.
 - **Cache/mutation:** WRITE (the GKE route owns chunking + Vertex embedding + chunk inserts). Invalidates the `lore_assemble_context` read cache for the repo.
 

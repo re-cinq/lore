@@ -10,14 +10,14 @@ import {
 import { queryString, readRun } from "./shared/run-read.js";
 
 export const LIST_RUNS_DESCRIPTION =
-  "Lists assembly-line runs on the floor, newest first, a page at a time, returning {runs, next_cursor}; each run carries its id, line, status, repository and stages. Pass next_cursor back as cursor for the next page; repo 'all' lists every repository. Instead: lore_get_run for one run's stations and Definition of Done.";
+  "Lists assembly-line runs on the floor, newest first, a page at a time, returning {runs, next_cursor}; each run carries its id, line, status, repository and stages. Pass next_cursor back as cursor for the next page; repo 'all' lists every repository the caller may read, which for an agent's visit is the repository of its run alone. Instead: lore_get_run for one run's stations and Definition of Done.";
 
 const LIST_RUNS_INPUT = {
   repo: z
     .string()
     .optional()
     .describe(
-      "'owner/repo', or 'all' for every repository. Defaults to the git remote's repository on a laptop and to every repository on the agent gateway.",
+      "'owner/repo', or 'all' for every repository the caller may read. Defaults to the git remote's repository on a laptop and, on the agent gateway, to the repository of the visit's run, the only one a visit may list.",
     ),
   status: AssemblyRunStatusSchema.optional().describe(
     "Only runs in this status.",

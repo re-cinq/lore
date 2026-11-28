@@ -8,7 +8,12 @@ export const ROUTE_KEY = "repoGuard";
 /** How a route finds the repository it concerns (FR-257), or that its answer spans several (FR-259). */
 export type RepoSource =
   | { from: "path" }
-  | { from: "query" | "payload"; name: string }
+  | {
+      from: "query" | "payload";
+      name: string;
+      /** A visit's gateway token that names no repository here is let through, and the route answers for the repository of the visit's run. */
+      visitOwnWhenAbsent?: true;
+    }
   | {
       from: "record";
       find: (request: Request) => Promise<string | null> | string | null;

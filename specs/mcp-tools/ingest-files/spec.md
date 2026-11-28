@@ -46,6 +46,10 @@ Fetches specific repo files from GitHub, embeds them, and writes them into Lore'
    *(amended 2026-10-01, #2344)* In the agent gateway, which has no checkout, a call
    with no `repo` is answered with the same "No repo given" text the context and CI
    tools use, and a `repo` that is not owner/name is rejected before any work.
+   *(amended 2026-11-28)* The gateway offers the tool to no visit token and refuses a
+   visit's call of it (`specs/visit-gateway-token` FR-056): a repository's CI ingests
+   what merges.
+   ([validated by offers a token granted context:read and context:write every tool of the agent gateway but the eight whose routes lore-api refuses a visit token, lore_ingest_files among them @59f1a318](apps/mcp-server/src/transport/gateway-offered-tool-routes.test.ts#L117), [validated by refuses a token granted context:write a call of lore_ingest_files before lore-api is asked @dd00e4e1](apps/mcp-server/src/transport/gateway-offered-tool-routes.test.ts#L138))
    ([validated by asks for the repo as owner/name instead of trying to detect one @77a52555](apps/mcp-server/src/transport/tools/repo/ingest-files.test.ts#L230))
 2. **Proxy config gate** — read `LORE_API_URL` + `LORE_INGEST_TOKEN`. If either
    is missing, return the literal text

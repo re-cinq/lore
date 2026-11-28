@@ -7,7 +7,7 @@ import { floorRunRows } from "../../../work/floor/floor-backed-runs.js";
 import type { FloorRunPageQuery } from "../../../work/floor/floor-run-reader.js";
 import { FloorRunPageSchema } from "../../../work/floor/floor-run-rows.js";
 import { repoFullName } from "../common-schemas.js";
-import { bearerScope } from "../../http/bearer-scope.js";
+import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { readableReposOf, repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
@@ -40,7 +40,11 @@ export const floorRunPagesWithoutCost: FloorRunPageOf = async (query) =>
 
 const READ_REPO_QUERY = {
   ...bearerScope("read"),
-  ...repoLevel("read", { from: "query", name: "repo" }),
+  ...repoLevel("read", {
+    from: "query",
+    name: "repo",
+    visitOwnWhenAbsent: true,
+  }),
 };
 
 export function floorRunsRoute(pageOf: FloorRunPageOf): ServerRoute {
@@ -57,11 +61,19 @@ export function floorRunsRoute(pageOf: FloorRunPageOf): ServerRoute {
     handler: async (request: Request, h: ResponseToolkit) =>
       h.response(
         readablePage(
-          await pageOf(request.query as FloorRunPageQuery),
+          await pageOf(pageQueryOf(request)),
           readableReposOf(request),
         ),
       ),
   };
+}
+
+/** A visit's gateway token that names no repository lists the runs of its own run's repository (visit-gateway-token FR-060). */
+function pageQueryOf(request: Request): FloorRunPageQuery {
+  const query = request.query as FloorRunPageQuery;
+  const own = principalOf(request).gateway?.repo;
+
+  return own && !query.repo ? { ...query, repo: own } : query;
 }
 
 /** A person reads only runs of repositories on their sign-in list (SC-018); a service token (null) reads every run. */

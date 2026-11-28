@@ -74,7 +74,7 @@ export function registerRepoGuard(
   });
 }
 
-/** A gateway token reaches only the repository of its run: a request naming another, or none, is refused (FR-032, SC-002). */
+/** A gateway token reaches only the repository of its run: a request naming another, or none, is refused (FR-032, SC-002), but for a route that answers a visit naming none for its own repository (FR-060). */
 async function enforceGatewayRepo(request: Request): Promise<void> {
   const gateway = request.auth.isAuthenticated
     ? principalOf(request).gateway
@@ -85,10 +85,23 @@ async function enforceGatewayRepo(request: Request): Promise<void> {
   }
   const named = await gatewayNamedRepo(request);
 
+  if (named === null && answersOwnRepoWhenUnnamed(request)) {
+    return;
+  }
+
   enforceTrue(
     named !== null && named.toLowerCase() === gateway.repo.toLowerCase(),
     refusedRepo,
     "repository not allowed",
+  );
+}
+
+function answersOwnRepoWhenUnnamed(request: Request): boolean {
+  const source = repoDeclarationOf(request)?.source;
+
+  return (
+    (source?.from === "query" || source?.from === "payload") &&
+    source.visitOwnWhenAbsent === true
   );
 }
 

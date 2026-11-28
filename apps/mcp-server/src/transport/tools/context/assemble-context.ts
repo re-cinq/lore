@@ -89,11 +89,11 @@ async function assembleForMode(
   args: Omit<AssembleContextArgs, "repo"> & { repo?: string },
   mode: ServerMode,
 ) {
-  return withRepo(args, mode, assembleContext);
+  return withRepo(args, mode, (scoped) => assembleContext(scoped, mode));
 }
 
 /** The mandatory first call: proxies entirely to the API — without LORE_API_URL there is nothing to degrade to. */
-async function assembleContext(args: AssembleContextArgs) {
+async function assembleContext(args: AssembleContextArgs, mode: ServerMode) {
   const { query, template, repo } = args;
   const proxied = await cachedAssemble(
     { query, template, repo },
@@ -107,10 +107,10 @@ async function assembleContext(args: AssembleContextArgs) {
 
     logAssembleAudit(query, resolvedTemplate ?? template, sections);
 
-    return interpretProxiedContext({ ok: true, body: text });
+    return textResult((await bannerFor(mode)) + text);
   }
 
-  return interpretProxiedContext(proxied);
+  return assemblyFailure(proxied);
 }
 
 type AssembleExtras = Pick<
@@ -193,15 +193,14 @@ function logAssembleAudit(
   );
 }
 
-async function interpretProxiedContext(
-  proxied: ProxyResult,
-): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  if (proxied.ok) {
-    const banner = await updateBanner();
+/** The gateway is no adapter a person updates, and asking lore-api which build is deployed is a route no visit token reaches (visit-gateway-token FR-059). */
+function bannerFor(mode: ServerMode): Promise<string> | string {
+  return mode === "agent" ? "" : updateBanner();
+}
 
-    return textResult(banner + proxied.body);
-  }
-
+function assemblyFailure(proxied: Exclude<ProxyResult, { ok: true }>): {
+  content: Array<{ type: "text"; text: string }>;
+} {
   if (proxied.reason === "unreachable") {
     return failedProxyError("lore_assemble_context", proxied);
   }

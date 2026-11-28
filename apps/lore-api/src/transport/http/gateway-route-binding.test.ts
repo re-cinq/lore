@@ -6,6 +6,7 @@ import { gatewayRoutes } from "./gateway-principal.js";
 import { planRouteGuard } from "./plan-route-guard.js";
 import { registerRepoGuard, repoLevel } from "./repo-guard.js";
 import { RUN_RECORD, registerRunRepoGuard } from "./run-repo-guard.js";
+import { floorRunsRoute } from "../routes/floor/floor-runs.js";
 
 const VISITS: Record<string, Principal | undefined> = {
   "acme-read-write": visitOf("acme/app", ["read", "write"]),
@@ -173,6 +174,7 @@ const OTHER: Where = {
   plan: "plan-secret",
 };
 const UNKNOWN: Where = { repo: "acme/app", run: "run-none", plan: "plan-none" };
+const NAMING_NONE: Where = { repo: "", run: "run-acme", plan: "plan-acme" };
 
 function urlOf(routePath: string, where: Where): string {
   const record = routePath.startsWith("/api/plans") ? where.plan : where.run;
@@ -181,7 +183,11 @@ function urlOf(routePath: string, where: Where): string {
     .replace(/\{(id|planId)\}/, record)
     .replace(/\{[^}]+\}/g, "x");
 
-  return routePath.includes("{") ? url : `${url}?repo=${where.repo}`;
+  if (routePath.includes("{") || where.repo === "") {
+    return url;
+  }
+
+  return `${url}?repo=${where.repo}`;
 }
 
 async function statuses(
@@ -245,8 +251,32 @@ describe("the routes a gateway token reaches for the tools an agent is offered (
     ).toEqual(every(runs, 403));
   });
 
-  it("refuses a visit token the list of runs when the request names no repository", async () => {
-    expect(await listRunsNamingNoRepo("acme-read-write")).toBe(403);
+  it("answers a visit token that lists runs and names no repository the runs of its own run's repository, keeping its other filters", async () => {
+    expect(await listRuns("/api/floor-runs?status=failed")).toEqual({
+      status: 200,
+      asked: [{ status: "failed", repo: "acme/app" }],
+    });
+  });
+
+  it("refuses a visit token the list of runs of another repository with 403, asking the floor nothing", async () => {
+    expect(await listRuns("/api/floor-runs?repo=other/secret")).toEqual({
+      status: 403,
+      asked: [],
+    });
+  });
+
+  it("still refuses a visit token with 403 on every other route that finds its repository in the query when the request names none", async () => {
+    const byQuery = TOOL_ROUTES.filter(
+      (key) => !key.includes("{") && key !== "GET /api/floor-runs",
+    );
+    const call = lore();
+    const refused: Record<string, number> = {};
+
+    for (const key of byQuery) {
+      refused[key] = await call(key, NAMING_NONE, "acme-read-write");
+    }
+
+    expect(refused).toEqual({ "GET /api/pr-status": 403 });
   });
 
   it("refuses a visit token that carries only context:read the edit of a plan of its own repository, and lets it read that plan", async () => {
@@ -276,16 +306,23 @@ describe("the routes a gateway token reaches for the tools an agent is offered (
   });
 });
 
-async function listRunsNamingNoRepo(bearer: string): Promise<number> {
+async function listRuns(url: string) {
+  const asked: unknown[] = [];
   const server = Hapi.server();
 
   registerBearerScope(server, () => null);
   registerRepoGuard(server, { canOpen: async () => true });
-  server.route(stubOf("GET /api/floor-runs"));
+  server.route(
+    floorRunsRoute(async (query) => {
+      asked.push(query);
+
+      return { runs: [], next_cursor: null };
+    }),
+  );
   const res = await server.inject({
-    url: "/api/floor-runs",
-    headers: { authorization: `Bearer ${bearer}` },
+    url,
+    headers: { authorization: "Bearer acme-read-write" },
   });
 
-  return res.statusCode;
+  return { status: res.statusCode, asked };
 }

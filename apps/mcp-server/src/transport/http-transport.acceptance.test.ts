@@ -186,7 +186,7 @@ describe("MCP gateway EdDSA token verification and bearer forwarding", () => {
         { path: "/api/assembly-runs/run-123", auth: `Bearer ${tokenB}` },
         { path: "/api/assembly-runs/run-123/nodes", auth: `Bearer ${tokenB}` },
         { path: "/api/assembly-runs/run-123/dod", auth: `Bearer ${tokenB}` },
-        { path: "/api/ingest", auth: `Bearer ${tokenA}` },
+        { path: "/api/episode", auth: `Bearer ${tokenA}` },
         {
           path: "/api/search-context?query=no+ingest+token&limit=8&repo=re-cinq%2Flore",
           auth: `Bearer ${tokenA}`,
@@ -201,12 +201,12 @@ describe("MCP gateway EdDSA token verification and bearer forwarding", () => {
     expect(refusals).toEqual({
       refusedSearchHasReason: true,
       refusedRunHasReason: true,
-      refusedIngestHasReason: true,
+      refusedEpisodeHasReason: true,
     });
     expect(loreApi.calls.map((call) => call.path)).toEqual([
       "/api/search-context?query=ended&limit=8&repo=re-cinq%2Flore",
       "/api/assembly-runs/run-123",
-      "/api/ingest",
+      "/api/episode",
     ]);
   });
 
@@ -252,8 +252,8 @@ describe("MCP gateway EdDSA token verification and bearer forwarding", () => {
     const statuses = await Promise.all(
       [undefined, `Bearer ${forged}`, `Bearer ${expired}`].map((header) =>
         postToolCallWithHeader(gatewayBaseUrl, sessionId, header, {
-          name: "lore_ingest_files",
-          args: { files: ["README.md"], repo: "re-cinq/lore" },
+          name: "lore_write_episode",
+          args: { content: "seen", ref: "re-cinq/lore#1" },
         }),
       ),
     );
@@ -505,8 +505,8 @@ async function runForwardedToolCalls(
     gatewayBaseUrl,
     sessionId: sessions.sessionA,
     token: sessions.tokenA,
-    name: "lore_ingest_files",
-    args: { files: ["README.md"], repo: "re-cinq/lore" },
+    name: "lore_write_episode",
+    args: { content: "seen", ref: "re-cinq/lore#1" },
   });
 }
 
@@ -517,7 +517,7 @@ async function runEndedVisitCalls(
 ): Promise<{
   refusedSearchHasReason: boolean;
   refusedRunHasReason: boolean;
-  refusedIngestHasReason: boolean;
+  refusedEpisodeHasReason: boolean;
 }> {
   const refusedSearch = await callTool({
     gatewayBaseUrl,
@@ -533,18 +533,18 @@ async function runEndedVisitCalls(
     name: "lore_get_run",
     args: { run_id: "run-123" },
   });
-  const refusedIngest = await callTool({
+  const refusedEpisode = await callTool({
     gatewayBaseUrl,
     sessionId,
     token,
-    name: "lore_ingest_files",
-    args: { files: ["README.md"], repo: "re-cinq/lore" },
+    name: "lore_write_episode",
+    args: { content: "seen", ref: "re-cinq/lore#1" },
   });
 
   return {
     refusedSearchHasReason: refusedSearch.includes("visit_ended"),
     refusedRunHasReason: refusedRun.includes("visit_ended"),
-    refusedIngestHasReason: refusedIngest.includes("visit_ended"),
+    refusedEpisodeHasReason: refusedEpisode.includes("visit_ended"),
   };
 }
 
@@ -831,10 +831,6 @@ function loreApiBodyFor(path: string): unknown {
 
   if (path.startsWith("/api/assembly-runs/")) {
     return { line: { id: "run-123", status: "running" } };
-  }
-
-  if (path === "/api/ingest") {
-    return { ingested: 1, errors: 0 };
   }
 
   return { ok: true };

@@ -27,7 +27,6 @@ const WRITE_TOOLS = [
   "lore_write_memory",
   "lore_write_episode",
   "lore_delete_memory",
-  "lore_ingest_files",
   "lore_plan_edit",
 ];
 
