@@ -54,6 +54,20 @@ kubectl get clusterissuer letsencrypt-prod
 
 It shows `READY True`. The chart's NetworkPolicies let the ingress controller reach cert-manager's HTTP-01 solver pods, so this issuer works with them on. Without cert-manager, remove `clusterIssuer` from the values file in step 3 and create a TLS Secret named `<ingress name>-tls` in each namespace yourself.
 
+A certificate you bring yourself must hold the whole chain, not only your host's certificate. Browsers fill in a missing intermediate on their own, so every page can work while GitHub refuses every webhook delivery with a certificate error. Create each Secret from the full-chain file your certificate authority gives you (`fullchain.pem` from Let's Encrypt), with the key beside it:
+
+```bash
+kubectl -n <namespace> create secret tls <ingress name>-tls --cert=fullchain.pem --key=privkey.pem
+```
+
+Check what a client that does not fill in intermediates sees, for every host:
+
+```bash
+openssl s_client -connect <api host>:443 -servername <api host> </dev/null 2>&1 | grep 'Verify return code'
+```
+
+It answers `Verify return code: 0 (ok)`. Counting certificates is not enough: Let's Encrypt's newer intermediates (`YR1`, `YR2`) are signed by `ISRG Root YR`, which most trust stores do not hold yet, so the chain needs three certificates, your host's, the intermediate, and `Root YR` cross-signed by `ISRG Root X1` (served at `http://yr.i.lencr.org/`). That is what `fullchain.pem` holds; your certificate and the intermediate alone still fail. Every ingress that serves a host needs the full chain: the UI host is served by two ingresses (`/` and `/api/ws`), each with its own Secret, and the controller may answer with either.
+
 ## 2. Install the databases
 
 The databases chart creates two PostgreSQL 16 clusters with pgvector and the Secrets that hold their passwords. Use the cluster's default StorageClass, or set `defaults.storageClass`. A `databases-values.yaml` is optional; the defaults are 20 GiB and 2 GiB of memory per cluster.
@@ -86,6 +100,7 @@ Replace each placeholder and every `example.com` (the chart stops on a leftover 
 | `secrets.openaiApiKey`, `OPENAI_BASE_URL` | the Foundry key and `https://<resource>.openai.azure.com/openai/v1`, for Lore's own model calls and embeddings |
 | `LORE_FACT_MODEL`, `LORE_EVAL_LLM_MODEL`, `LORE_EMBEDDING_MODEL` | the names of your Foundry deployments, since Foundry finds a model by its deployment name. `LORE_FACT_MODEL` is the chat model for Lore's own calls, `LORE_EVAL_LLM_MODEL` the chat model that scores the context Lore builds (the same deployment is fine), and `LORE_EMBEDDING_MODEL` the embedding model for search. `LORE_FACT_MODEL` is required under both `lore-api.env` and `lore-stations.env`, since each service makes its own calls: without it the chart stops the install, and every Lore model call would fail |
 | `host:` of every entry under `ingresses`, `LORE_API_URL`, `LORE_UI_URL`, `LORE_WEBHOOK_URL`, `LORE_API_PUBLIC_URL`, `LORE_WS_URL` | your hostnames. `LORE_WS_URL` is `wss://<ui host>/api/ws`, on the UI's host |
+| `lore-stations.ingestUrl` | the public `https://<api host>`. Onboarding writes it to each repository as `LORE_INGEST_URL`, which the repository's CI posts its ingest to; left empty, onboarding says the variable is not set and no repository can reach Lore |
 | `floor.agentNetworkPolicy.nodeLocalDnsAddress` | optional. The default `169.254.20.10` lets agent pods reach a NodeLocal DNSCache. If your cluster runs none, set it to `""` so they reach only the cluster's DNS pods. If it runs one on another address, put that address here |
 | Utopia lines | see the last section, or set `utopia.enabled` and `lore-platform.lore-api.utopia.enabled` to `false` and delete the `global.oidc`, `utopia` and `secrets.oidc` blocks |
 
@@ -126,7 +141,19 @@ kubectl -n lore-floor patch secret agent-secrets --type merge -p "{\"stringData\
 unset FOUNDRY_KEY MCP_TOKEN
 ```
 
-It prints `secret/agent-secrets patched`. A cluster runs one provider. Entra ID sign-in to Foundry is not supported, only keys. Lore's own calls send the key as `Authorization: Bearer`; an endpoint that takes the key only in another header is not supported yet. Agent pods reach only public addresses on port 443, so a Foundry resource behind a private endpoint needs a rule under `floor.agentNetworkPolicy.extraEgress`, like the one `values.yaml` shows for a GitHub Enterprise Server. Each agent needs a deployment named exactly after its model id, and agents that name Gemini models do not go through Foundry, so change their model on the `/agents` page. For an Anthropic key, set `ANTHROPIC_API_KEY` instead and omit `AGENT_PROVIDER`.
+It prints `secret/agent-secrets patched`. A cluster runs one provider. Entra ID sign-in to Foundry is not supported, only keys. Lore's own calls send the key as `Authorization: Bearer`; an endpoint that takes the key only in another header is not supported yet. Agent pods reach only public addresses on port 443, so a Foundry resource behind a private endpoint needs a rule under `floor.agentNetworkPolicy.extraEgress`, like the one `values.yaml` shows for a GitHub Enterprise Server. For an Anthropic key, set `ANTHROPIC_API_KEY` instead and omit `AGENT_PROVIDER`.
+
+On Foundry a model is found by its deployment name, so each agent needs a deployment named exactly after its model id. The shipped agents name these models (`node scripts/list-agent-models.mjs` prints this table from the agent files, so run it on the release you install):
+
+| Model id | Agents |
+| -------- | ------ |
+| `claude-sonnet-5-5` | 14 |
+| `gemini-4-hydrogen` | 13 |
+| `gemini-4-argon` | 7 |
+| `gemini-4-carbon` | 4 |
+| `claude-opus-5-5` | 1 |
+
+Create one Foundry deployment for each Claude id, named exactly so, before the first run, or change those agents' model on the `/agents` page to a deployment you have. Agents that name Gemini models do not go through Foundry at all: move them to a deployed model on `/agents`. An agent whose model has no deployment fails its first run with a 404 from Foundry.
 
 ## Verify the install
 
@@ -266,6 +293,9 @@ Compare the new chart's `values.aks.example.yaml` with your file first. An upgra
 
 | Message | Cause and fix |
 | ------- | ------------- |
+| GitHub's Recent deliveries for the repository's webhook show a TLS or certificate verification error | The ingress serves your certificate without its intermediates. Recreate the TLS Secret from the full-chain file (step 1) and check with `openssl s_client` that it answers `0 (ok)`. |
+| An agent run fails with a 404 from the model endpoint naming a model | No deployment is named after that agent's model id. Create it, or change the agent's model on `/agents` (step 5). |
+| An onboarding run says `LORE_INGEST_URL` is not set | `lore-stations.ingestUrl` is empty. Set it to `https://<api host>` (step 3), run the install again, then "Update setup" on the repository. |
 | `utopia.oidc.issuer and utopia.oidc.allowedDomains must repeat global.oidc until Utopia reads the shared block` | The two blocks differ. Make them equal. |
 | `Secret lore-api/github-app-credentials does not exist: set secrets.githubApp, or create it yourself with the keys app-id, installation-id, private-key` | You emptied a group and made no Secret. Fill it or create the Secret. |
 | `/healthz` reads `degraded` with `llm.problems`, or a lore-api or stations log line `[lore-api] LORE_FACT_MODEL is not set: the openai provider needs the model or deployment name` | Lore's own model calls have no model. Set `LORE_FACT_MODEL` to the deployment name under both `lore-api.env` and `lore-stations.env` and run the install again. The same line names a `LORE_<USE>_LLM_MODEL` a use with its own provider lacks. |
@@ -277,4 +307,4 @@ An agent run that gets a 404 from Foundry has no deployment named after the agen
 
 ## What this tutorial has not been tested on
 
-The charts were installed and checked on a local kind cluster only, and this page's AKS values were rendered offline with `helm template`, never applied. Nobody at re:cinq has run AKS, cert-manager certificate issuance, Traefik on AKS, backups to Azure Blob, Azure Workload Identity, Microsoft Entra sign-in to Utopia, Microsoft Foundry, GitHub Enterprise Server or a `ghe.com` tenant, managed PostgreSQL on Azure, or anything that needs real GitHub credentials or a model: sign-in, webhook delivery and an agent run.
+This page has been followed once on a real AKS cluster with a `ghe.com` tenant and Microsoft Foundry behind an API gateway, with the TLS certificates brought by hand, up to an implementation loop run: sign-in, onboarding, webhook delivery once the certificate chain was fixed, the spec-tickets line and agent runs on Foundry were exercised there. That run did not use cert-manager certificate issuance, backups to Azure Blob, Azure Workload Identity, Microsoft Entra sign-in to Utopia, GitHub Enterprise Server or managed PostgreSQL on Azure, and nobody at re:cinq has run those on AKS; the charts are otherwise checked on a local kind cluster and rendered offline with `helm template`.
