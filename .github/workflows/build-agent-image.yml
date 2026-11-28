@@ -107,3 +107,26 @@ jobs:
 
       - name: Record the lore-agent image tag for Argo CD
         run: bash scripts/ci/bump-image-tag.sh lore-agent "${{ needs.build.outputs.image_tag }}"
+
+  report-failure:
+    # A failed build or tag bump leaves agent pods on an older image while main
+    # moved on. Say so on an issue, not only in this run (#1133).
+    needs: [build, deploy]
+    if: vars.LORE_MIRROR != 'true' && github.ref == 'refs/heads/main' && failure()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: File or update the deploy-failed issue
+        env:
+          REASON: 'build ${{ needs.build.result }}, tag bump ${{ needs.deploy.result }}'
+        run: |
+          # No service reports the agent image; this is the tag Argo CD deploys,
+          # read from main as it is now (a re-run checks out its old commit).
+          git fetch --quiet origin main
+          running=$(git show origin/main:deploy/clusters/internal-cluster.values.yaml | yq '."lore-api".floor.agentImage')
+          bash scripts/ci/report-deploy-failure.sh lore-agent "${GITHUB_SHA::7}" "${running:-unknown} (recorded on main)" "$REASON"

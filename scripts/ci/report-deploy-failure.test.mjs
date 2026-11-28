@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, readFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-/** A PATH with fake `gh` + `kubectl` that record their argv, so the script runs without a cluster or a token that reaches GitHub. */
+/** A PATH with a fake `gh` that records its argv, so the script runs without a token that reaches GitHub. */
 function fakeBin({ existingIssue }) {
   const dir = mkdtempSync(join(tmpdir(), "report-deploy-failure-"));
   const log = join(dir, "calls.log");
@@ -19,20 +19,12 @@ case "$1 $2" in
 esac
 `,
   );
-  writeFileSync(
-    join(dir, "kubectl"),
-    `#!/usr/bin/env bash
-echo "kubectl $*" >> "${log}"
-echo "ghcr.io/re-cinq/lore-floor:old1234"
-`,
-  );
   chmodSync(join(dir, "gh"), 0o755);
-  chmodSync(join(dir, "kubectl"), 0o755);
 
   return { dir, log };
 }
 
-function run(env, { existingIssue = "" } = {}) {
+function run(env, { existingIssue = "", running = "old1234" } = {}) {
   const { dir, log } = fakeBin({ existingIssue });
   const stdout = execFileSync(
     "bash",
@@ -40,9 +32,8 @@ function run(env, { existingIssue = "" } = {}) {
       "scripts/ci/report-deploy-failure.sh",
       "lore-floor",
       "abc1234",
-      "lore-floor",
-      "lore-floor",
-      "helm upgrade failed (not lock contention)",
+      running,
+      "rollout check failure",
     ],
     {
       env: { ...env, PATH: `${dir}:${process.env.PATH}` },
@@ -67,14 +58,14 @@ const ci = {
   GITHUB_SERVER_URL: "https://github.com",
 };
 
-test("files a new deploy-failed issue naming the requested tag and the running image when none is open", () => {
+test("files a new deploy-failed issue naming the requested tag and the running build when none is open", () => {
   const { calls } = run(ci, { existingIssue: "" });
 
   assert.match(
     calls,
     /gh issue create --repo re-cinq\/lore --title Deploy failed: lore-floor is running an older image than main --label deploy-failed --body/,
   );
-  assert.match(calls, /ghcr\.io\/re-cinq\/lore-floor:old1234/);
+  assert.match(calls, /running \| `old1234`/);
   assert.match(calls, /requested tag \| `abc1234`/);
   assert.match(
     calls,
@@ -94,9 +85,21 @@ test("comments on the open deploy-failed issue #17 instead of filing a second on
   assert.doesNotMatch(calls, /gh issue create/);
 });
 
-test("without GH_TOKEN it explains and touches neither gh nor the cluster", () => {
+test("without GH_TOKEN it explains and never calls gh", () => {
   const { stdout, calls } = run({ GITHUB_REPOSITORY: "re-cinq/lore" });
 
   assert.match(stdout, /GH_TOKEN\/GITHUB_REPOSITORY unset/);
   assert.equal(calls, "");
+});
+
+test("says the deploy could not be confirmed, not that it failed to arrive, when the running build is unknown", () => {
+  const { calls } = run(ci, { running: "unknown" });
+
+  assert.match(calls, /deploy of `abc1234` could not be confirmed/);
+});
+
+test("says the rollout arrived late, not that an older build runs, when the service already reports the requested tag", () => {
+  const { calls } = run(ci, { running: "abc1234" });
+
+  assert.match(calls, /deploy of `abc1234` was not confirmed in time/);
 });

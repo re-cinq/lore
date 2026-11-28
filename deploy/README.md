@@ -56,6 +56,12 @@ with the UI, so the session cookie rides the socket's upgrade.
    applies `deploy/chart/charts/ui-helm/migrations/*.sql` not yet recorded in
    `lore.schema_migrations`. Both are on; they were switched off only for the
    first sync of the move to this cluster.
+4. The build workflow's `verify` job waits (up to 20 minutes) until the
+   service reports the new build, or a newer build of `main` that contains it
+   (`scripts/ci/verify-live-build.sh`): lore-api through the instance that
+   answers `GET /api/versions`, lore-ui through its public `/api/version`,
+   stations and the MCP gateway through the start they last recorded there.
+   Only then do the smoke tests run.
 
 A change that is not an image (an env var, a hostname, a resource request, a
 new ExternalSecret) is an edit to the values file or the chart, merged like
@@ -168,6 +174,30 @@ dashboard ConfigMaps rendered from `deploy/chart/files/dashboards/*.json`,
 toggled by `platform.monitoring.enabled`. Grafana:
 https://grafana.gcp.re-cinq.com. Headlamp (read-only view of the cluster):
 https://headlamp.gcp.re-cinq.com. Both use Google sign-in.
+
+## When a deploy does not arrive
+
+A merged change has not shipped until the service runs it. Two things make a
+deploy that does not arrive visible:
+
+- When a build on `main`, its tag bump or the `verify` job fails, the
+  workflow's `report-failure` job files or comments on one open
+  `deploy-failed` issue per service ("Deploy failed: <service> is running an
+  older image than main"), naming the requested tag, the running build and
+  the run.
+- The build workflows start on path filters, so after a failed build the next
+  unrelated commits would never build that service again. The hourly
+  `deploy-catch-up.yml` compares each service's tag in
+  `deploy/clusters/internal-cluster.values.yaml` with the last commit on
+  `main` that touches the service's build paths. A service left behind gets
+  its build workflow dispatched on `main` and a comment on its `deploy-failed`
+  issue. It tries once per change: when a dispatched build that already
+  contained the change did not deploy, the issue is left to a person.
+- A tag set by anything other than a `deploy(...)` bump, such as the rollback
+  revert below, counts as a deliberate pin; the catch-up leaves it alone.
+
+Close the issue once the service runs the intended build
+(`GET /api/versions` shows it).
 
 ## How to roll back
 

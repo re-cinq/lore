@@ -1,0 +1,42 @@
+name: Deploy catch-up
+
+# A service build that fails on main skips its deploy, and later commits that
+# do not touch the service's paths never start that build again: the merged fix
+# never ships and nothing says so (#1133). Every hour this compares each
+# service's deployed tag in deploy/clusters/internal-cluster.values.yaml with
+# the last commit on main that touches its build paths, restarts the build of a
+# service left behind and notes it on that service's deploy-failed issue.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-catch-up
+  cancel-in-progress: false
+
+jobs:
+  catch-up:
+    if: vars.LORE_MIRROR != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Dispatches the build workflow of a service left behind main.
+      actions: write
+      # report-deploy-failure.sh files or updates the deploy-failed issue.
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Restart the builds of services left behind main
+        run: node scripts/ci/deploy-catch-up.mjs

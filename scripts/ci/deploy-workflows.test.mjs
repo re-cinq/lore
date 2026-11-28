@@ -146,3 +146,116 @@ test("pull requests that change the install chart check the pins of the v0.0.0 a
 
   assert.equal(stepRuns(job, "check-install-pins.sh v0.0.0 "), true);
 });
+
+// The services that report their build on lore-api's GET /api/versions, by
+// the key they report under there.
+const LIVE_BUILD_KEYS = {
+  ".github/workflows/build-lore-api.yml": "lore-api",
+  ".github/workflows/build-stations.yml": "stations",
+  ".github/workflows/build-mcp-server.yml": "lore-mcp",
+  ".github/workflows/build-ui.yml": "lore-ui",
+};
+
+const jobsOf = (workflow) => parse(readFileSync(workflow, "utf-8")).jobs;
+
+test("every service deploy waits in a verify job until the service reports the deployed build, before any smoke test", () => {
+  for (const [workflow, key] of Object.entries(LIVE_BUILD_KEYS)) {
+    const jobs = jobsOf(workflow);
+
+    assert.deepEqual(
+      {
+        afterDeploy: jobs.verify?.needs.includes("deploy"),
+        fullHistory: jobs.verify?.steps[0].with?.["fetch-depth"],
+        verifies: stepRuns(jobs.verify, `verify-live-build.sh ${key} `),
+        smokeWaits: jobs.smoke ? jobs.smoke.needs === "verify" : true,
+        // without a token that can read the build, the deploy is judged by the
+        // smoke test's health check (FR-522), not reported as failed
+        warnsWhenUnreadable:
+          jobs.verify?.steps.find((step) =>
+            step.run?.includes("verify-live-build.sh"),
+          )?.env?.VERIFY_UNREADABLE === "warn",
+      },
+      {
+        afterDeploy: true,
+        fullHistory: 0,
+        verifies: true,
+        smokeWaits: true,
+        warnsWhenUnreadable: true,
+      },
+      workflow,
+    );
+  }
+});
+
+const DEPLOYED_AS = {
+  ".github/workflows/build-lore-api.yml": "lore-api",
+  ".github/workflows/build-stations.yml": "lore-stations",
+  ".github/workflows/build-mcp-server.yml": "lore-mcp-gateway",
+  ".github/workflows/build-ui.yml": "lore-ui",
+  ".github/workflows/build-agent-image.yml": "lore-agent",
+};
+
+test("every umbrella deploy workflow files its deploy-failed issue on main when the build, tag bump or rollout check fails", () => {
+  for (const workflow of UMBRELLA_DEPLOY_WORKFLOWS) {
+    const jobs = jobsOf(workflow);
+    const job = jobs["report-failure"];
+    const watched = ["build", "deploy", ...(jobs.verify ? ["verify"] : [])];
+
+    assert.deepEqual(
+      {
+        needs: job?.needs,
+        onFailure: /&& failure\(\)$/.test(job?.if ?? ""),
+        issues: job?.permissions.issues,
+        reports: stepRuns(
+          job,
+          `report-deploy-failure.sh ${DEPLOYED_AS[workflow]} `,
+        ),
+      },
+      { needs: watched, onFailure: true, issues: "write", reports: true },
+      workflow,
+    );
+  }
+});
+
+test("the hourly catch-up may restart builds and file issues, and covers every umbrella deploy workflow under the name its failure issue uses", async () => {
+  const { SERVICES } = await import("./deploy-catch-up.mjs");
+  const workflow = parse(
+    readFileSync(".github/workflows/deploy-catch-up.yml", "utf-8"),
+  );
+  const job = workflow.jobs["catch-up"];
+
+  assert.deepEqual(
+    {
+      scheduled: workflow.on.schedule.length > 0,
+      permissions: [job.permissions.actions, job.permissions.issues],
+      runs: stepRuns(job, "node scripts/ci/deploy-catch-up.mjs"),
+      covered: SERVICES.map((entry) => [
+        `.github/workflows/${entry.workflow}`,
+        entry.service,
+      ]).sort(),
+    },
+    {
+      scheduled: true,
+      permissions: ["write", "write"],
+      runs: true,
+      covered: UMBRELLA_DEPLOY_WORKFLOWS.map((path) => [
+        path,
+        DEPLOYED_AS[path],
+      ]).sort(),
+    },
+  );
+});
+
+test("each call of the shared build uploads and merges only its own digests, so one workflow can build several stages", () => {
+  const jobs = jobsOf(".github/workflows/_build-image.yml");
+  const upload = jobs.build.steps.find((step) => step.name === "Upload digest");
+  const download = jobs.merge.steps.find(
+    (step) => step.name === "Download digests",
+  );
+  const perCall = "digest-${{ inputs.target || 'image' }}-";
+
+  assert.deepEqual(
+    [upload.with.name, download.with.pattern],
+    [`${perCall}\${{ matrix.suffix }}`, `${perCall}*`],
+  );
+});

@@ -202,13 +202,13 @@ test("the node Dockerfiles build from node:22-slim with install scripts off and 
   }
 });
 
-test("the post-deploy smoke jobs run after the deploy against the deployed lore-api and ui URLs", () => {
+test("the post-deploy smoke jobs run once the cluster runs the deployed build, against the deployed lore-api URL", () => {
   const api = workflow(".github/workflows/build-lore-api.yml").jobs.smoke;
   const ui = workflow(".github/workflows/build-ui.yml").jobs.smoke;
 
-  assert.deepEqual([api.needs, ui.needs], ["deploy", ["build", "deploy"]]);
+  assert.deepEqual([api.needs, ui.needs], ["verify", "verify"]);
   assert.match(JSON.stringify(api.steps), /LORE_API_URL/);
-  assert.match(JSON.stringify(ui.steps), /LORE_UI_URL/);
+  assert.match(JSON.stringify(ui.steps), /LORE_API_URL/);
 });
 
 test("the local-dev compose stack runs pgvector/pgvector:pg16 and dgraph/standalone:v24.0.0", () => {

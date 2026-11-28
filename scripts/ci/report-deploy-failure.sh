@@ -7,21 +7,22 @@
 # (#1650 — four merged PRs' worth of code, several services still on the old
 # tag, and nothing anywhere saying so). This upserts ONE open issue per
 # service — a comment when it already exists, a new issue otherwise — naming
-# the tag that was requested, the image the cluster is actually running, and
-# the run that failed. The issue is the same surface Lore uses for anything
-# a human is expected to act on.
+# the tag that was requested, what the cluster is actually running, and the
+# run that failed. The issue is the same surface Lore uses for anything a
+# human is expected to act on.
 #
-# Usage: report-deploy-failure.sh <subchart> <image_tag> <deployment> <namespace> <reason>
-# No-op (exit 0) without GH_TOKEN + GITHUB_REPOSITORY, so a local run of the
-# deploy script never files anything. Never fails the caller: reporting a
+# Usage: report-deploy-failure.sh <service> <image_tag> <running> <reason>
+#   running: the build the service reports (live-build.sh), or "unknown".
+# CI does not reach the cluster (Argo CD deploys from main), so the caller
+# passes what it learned. No-op (exit 0) without GH_TOKEN + GITHUB_REPOSITORY,
+# so a local run never files anything. Never fails the caller: reporting a
 # failure must not mask it.
 set -uo pipefail
 
-SUBCHART="${1:?subchart, e.g. lore-floor}"
+SUBCHART="${1:?service, e.g. lore-api}"
 TAG="${2:?image tag that was being deployed}"
-DEPLOY="${3:?deployment name}"
-NS="${4:?namespace of that deployment}"
-REASON="${5:?one-line reason the deploy failed}"
+RUNNING="${3:?build the service runs, or unknown}"
+REASON="${4:?one-line reason the deploy failed}"
 
 LABEL="deploy-failed"
 
@@ -30,20 +31,27 @@ if [ -z "${GH_TOKEN:-}" ] || [ -z "${GITHUB_REPOSITORY:-}" ]; then
   exit 0
 fi
 
-running_image=$(kubectl -n "$NS" get "deployment/${DEPLOY}" \
-  -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)
 run_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID:-unknown}"
 # Tag-free on purpose: the title is the dedupe key across later failures of
 # the same service, each of which carries a new tag (the body names it).
 title="Deploy failed: ${SUBCHART} is running an older image than main"
+summary="The \`${SUBCHART}\` deploy of \`${TAG}\` did not reach the cluster, so the service keeps serving an older build while \`main\` already carries the new code."
+case "$RUNNING" in
+  "$TAG"*)
+    summary="The \`${SUBCHART}\` deploy of \`${TAG}\` was not confirmed in time: the service reports \`${TAG}\` now, so the rollout arrived only after the check gave up, or this run failed for another reason."
+    ;;
+  unknown*)
+    summary="The \`${SUBCHART}\` deploy of \`${TAG}\` could not be confirmed: which build the service runs is unknown (the version check could not answer, or the build or tag bump failed first)."
+    ;;
+esac
 body=$(
   cat <<EOF
-The \`${SUBCHART}\` deploy of \`${TAG}\` failed, so \`${DEPLOY}\` (namespace \`${NS}\`) keeps serving its previous image while \`main\` already carries the new code.
+${summary}
 
 | | |
 | --- | --- |
 | requested tag | \`${TAG}\` |
-| running image | \`${running_image:-unknown}\` |
+| running | \`${RUNNING}\` |
 | reason | ${REASON} |
 | run | ${run_url} |
 

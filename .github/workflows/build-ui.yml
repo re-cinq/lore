@@ -88,10 +88,6 @@ jobs:
       contents: write
       # main takes only pull requests; bump-image-tag.sh opens and merges one.
       pull-requests: write
-      # report-deploy-failure.sh files/updates a `deploy-failed` issue when this
-      # job's deploy fails, so a service left on an old image is visible
-      # outside the Actions tab (#1650).
-      issues: write
     env:
       GH_TOKEN: ${{ github.token }}
 
@@ -129,32 +125,56 @@ jobs:
           echo "$resp" | grep -q '"ok":true' \
             || echo "[lore] Slack notification failed (non-fatal): ${resp}"
 
-  smoke:
+  verify:
+    # Recording the tag on main is not a deploy: Argo CD rolls it out later, or
+    # not at all. Wait until the service itself reports this build (#1133).
     needs: [build, deploy]
+    if: vars.LORE_MIRROR != 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Wait until the cluster runs this build
+        run: bash scripts/ci/verify-live-build.sh lore-ui "${{ needs.build.outputs.image_tag }}"
+        env:
+          LORE_UI_URL: ${{ vars.LORE_UI_URL }}
+          LORE_API_URL: ${{ vars.LORE_API_URL }}
+          LORE_SMOKE_TOKEN: ${{ secrets.LORE_SMOKE_TOKEN }}
+          VERIFY_UNREADABLE: warn
+
+  smoke:
+    needs: verify
     if: vars.LORE_MIRROR != 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Verify the live UI is serving the built commit
-        env:
-          UI_URL: ${{ vars.LORE_UI_URL }}
-          EXPECTED: ${{ needs.build.outputs.image_tag }}
-        run: |
-          if [ -z "$UI_URL" ]; then
-            echo "[lore] LORE_UI_URL var unset; skipping version assertion."
-            exit 0
-          fi
-          # The public LB may briefly serve the old pod during rollover; poll.
-          for attempt in $(seq 1 12); do
-            live=$(curl -sf "${UI_URL%/}/api/version" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p' || true)
-            echo "[lore] attempt ${attempt}: live=${live:-<none>} expected=${EXPECTED}"
-            [ "$live" = "$EXPECTED" ] && { echo "[lore] live UI serves ${EXPECTED}."; exit 0; }
-            sleep 15
-          done
-          echo "[lore] live UI never reported ${EXPECTED} (deploy lagging or failed)."
-          exit 1
       - name: Run smoke tests
         run: bash scripts/smoke-test.sh
         env:
           LORE_API_URL: ${{ vars.LORE_API_URL }}
           LORE_SMOKE_TOKEN: ${{ secrets.LORE_SMOKE_TOKEN }}
+
+  report-failure:
+    # A failed build, tag bump or rollout leaves the cluster on an older image
+    # while main moved on. Say so on an issue, not only in this run (#1133).
+    needs: [build, deploy, verify]
+    if: vars.LORE_MIRROR != 'true' && github.ref == 'refs/heads/main' && failure()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: File or update the deploy-failed issue
+        env:
+          LORE_UI_URL: ${{ vars.LORE_UI_URL }}
+          LORE_API_URL: ${{ vars.LORE_API_URL }}
+          LORE_SMOKE_TOKEN: ${{ secrets.LORE_SMOKE_TOKEN }}
+          REASON: 'build ${{ needs.build.result }}, tag bump ${{ needs.deploy.result }}, rollout check ${{ needs.verify.result }}'
+        run: |
+          running=$(bash scripts/ci/live-build.sh lore-ui 2>/dev/null || echo unknown)
+          bash scripts/ci/report-deploy-failure.sh lore-ui "${GITHUB_SHA::7}" "${running:-unknown}" "$REASON"

@@ -66,10 +66,6 @@ jobs:
       contents: write
       # main takes only pull requests; bump-image-tag.sh opens and merges one.
       pull-requests: write
-      # report-deploy-failure.sh files/updates a `deploy-failed` issue when this
-      # job's deploy fails, so a service left on an old image is visible
-      # outside the Actions tab (#1650).
-      issues: write
     env:
       GH_TOKEN: ${{ github.token }}
 
@@ -80,3 +76,43 @@ jobs:
       - name: Record the stations image tag for Argo CD
         run: |
           bash scripts/ci/bump-image-tag.sh lore-stations "${{ needs.build.outputs.image_tag }}"
+
+  verify:
+    # Recording the tag on main is not a deploy: Argo CD rolls it out later, or
+    # not at all. Wait until the service itself reports this build (#1133).
+    needs: [build, deploy]
+    if: vars.LORE_MIRROR != 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Wait until the cluster runs this build
+        run: bash scripts/ci/verify-live-build.sh stations "${{ needs.build.outputs.image_tag }}"
+        env:
+          LORE_API_URL: ${{ vars.LORE_API_URL }}
+          LORE_SMOKE_TOKEN: ${{ secrets.LORE_SMOKE_TOKEN }}
+          VERIFY_UNREADABLE: warn
+
+  report-failure:
+    # A failed build, tag bump or rollout leaves the cluster on an older image
+    # while main moved on. Say so on an issue, not only in this run (#1133).
+    needs: [build, deploy, verify]
+    if: vars.LORE_MIRROR != 'true' && github.ref == 'refs/heads/main' && failure()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: File or update the deploy-failed issue
+        env:
+          LORE_API_URL: ${{ vars.LORE_API_URL }}
+          LORE_SMOKE_TOKEN: ${{ secrets.LORE_SMOKE_TOKEN }}
+          REASON: 'build ${{ needs.build.result }}, tag bump ${{ needs.deploy.result }}, rollout check ${{ needs.verify.result }}'
+        run: |
+          running=$(bash scripts/ci/live-build.sh stations 2>/dev/null || echo unknown)
+          bash scripts/ci/report-deploy-failure.sh lore-stations "${GITHUB_SHA::7}" "${running:-unknown}" "$REASON"
