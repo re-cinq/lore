@@ -311,7 +311,7 @@ lore-mcp-gateway:
   ingestTokenSecret: {name: lore-ingest-token, key: token}
   image:
     repository: ghcr.io/re-cinq/lore-security-mcp
-    tag: "7b52865"
+    tag: "5402e4e"
   # The floor's agent pods run in the ai-agent-subsystem's namespace. Their egress
   # rule and the gateway's NetworkPolicy both read it from here.
   agentPods:
