@@ -1,0 +1,11 @@
+{
+  "failOnSeverity": "high",
+  "registry": "https://registry.npmjs.org/",
+  "gitSources": [
+    "git+ssh://git@github.com/re-cinq/",
+    "git+https://github.com/re-cinq/"
+  ],
+  "gitCommits": [],
+  "installScripts": [],
+  "ignoredAdvisories": []
+}

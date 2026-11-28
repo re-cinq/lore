@@ -429,6 +429,33 @@ jobs:
         working-directory: apps/lore-code-trace
         run: go vet ./... && go test ./...
 
+  # Supply-chain gate (#1134; the rules are docs/security/supply-chain-hardening.md).
+  # Fails when this change brings a lockfile a high or critical advisory the base
+  # did not have, a package from outside the allowed sources or without an
+  # integrity hash, a new package with an install script, or an .npmrc,
+  # shrinkwrap or other lockfile kind. Findings already on the base are listed
+  # in the summary and never fail a pull request.
+  #
+  # It installs nothing: `npm audit --package-lock-only` reads the lockfiles in a
+  # clean directory, so no dependency code and no repository .npmrc is involved.
+  # The checkout must stay the default merge commit (no `ref:`): HEAD^1 is then
+  # the base branch as this change would land on it.
+  dependency-review:
+    name: dependency-review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Review dependency changes
+        run: node scripts/ci/dependency-gate.mjs "$(git rev-parse HEAD^1)"
+
   # Nothing else in CI renders or lints the Helm charts, so a broken template was
   # caught at deploy time — or by whoever happened to run `helm template` by hand.
   # That is not hypothetical: a one-character Go-template chomp shipped
