@@ -18,6 +18,7 @@ import type {
   OnboardedRepo,
   OnboardedRepoSettings,
   PendingOnboardingRepo,
+  UnlinkedOnboardingRepo,
   RepoRecord,
   RepoRenameOutcome,
   WorkflowState,
@@ -207,6 +208,27 @@ export class PgSettings implements SettingsPort {
     );
 
     return rows as PendingOnboardingRepo[];
+  }
+
+  async unlinkedOnboardingRepos(): Promise<UnlinkedOnboardingRepo[]> {
+    const { rows } = await this.pool.query<UnlinkedOnboardingRepo>(
+      `SELECT id, full_name, to_json(onboarded_at)#>>'{}' AS onboarded_at
+         FROM lore.repos
+        WHERE onboarding_pr_merged = false
+          AND onboarding_pr_url IS NULL
+          AND ${NOT_A_MIRROR_SQL}`,
+    );
+
+    return rows;
+  }
+
+  async recordOnboardingMerged(id: string, url: string): Promise<void> {
+    await this.pool.query(
+      `UPDATE lore.repos
+          SET onboarding_pr_url = $2, onboarding_pr_merged = true
+        WHERE id = $1`,
+      [id, url],
+    );
   }
 
   async markOnboardingMergedById(id: string): Promise<void> {

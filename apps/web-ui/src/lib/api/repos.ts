@@ -147,3 +147,13 @@ export function moveMirror(
     body,
   });
 }
+
+/** Marks a repository set up by hand as onboarded, so its loops may start work. */
+export function markRepoOnboarded(
+  repo: string,
+): Promise<ApiResult<components["schemas"]["RepoMarkOnboarded"]>> {
+  return apiFetch("lore-api", `/api/repos/${repo}/onboarded`, {
+    method: "PUT",
+    body: {},
+  });
+}

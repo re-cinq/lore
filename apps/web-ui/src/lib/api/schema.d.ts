@@ -2183,7 +2183,8 @@ export interface paths {
     };
     /** GET /api/repos/{owner}/{repo}/onboarded */
     get: operations["get_api_repos_owner_repo_onboarded"];
-    put?: never;
+    /** PUT /api/repos/{owner}/{repo}/onboarded */
+    put: operations["put_api_repos_owner_repo_onboarded"];
     post?: never;
     delete?: never;
     options?: never;
@@ -6069,6 +6070,10 @@ export interface components {
           until: string | null;
         } | null;
       }[];
+    };
+    RepoMarkOnboarded: {
+      /** @constant */
+      ok: true;
     };
     RepoOnboarded: {
       onboarded: boolean;
@@ -11797,6 +11802,40 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  put_api_repos_owner_repo_onboarded: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Mark a repository set up by hand as onboarded, so its loops may start work; recorded in the audit log with the acting person. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RepoMarkOnboarded"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      413: components["responses"]["PayloadTooLarge"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
     };

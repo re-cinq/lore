@@ -9,7 +9,7 @@ import { revalidatePath } from "next/cache";
 import { parseSettingsForm, settingsFormError } from "@/lib/settings-form";
 import SettingsView, { type RepoSettingsShape } from "./SettingsView";
 import type { SaveState } from "./SaveResultBanner";
-import { moveMirrorAction } from "./actions";
+import { markOnboardedAction, moveMirrorAction } from "./actions";
 
 interface Repo {
   full_name: string;
@@ -37,9 +37,22 @@ export default async function RepoSettings(props: RepoSettingsProps) {
       settings={(settings as RepoSettingsShape | null) ?? {}}
       allRepos={linkCandidates(repos, fullName)}
       saveAction={saveSettings}
-      moveMirror={moveMirrorAction.bind(null, fullName)}
+      {...boundActions(fullName, record.data)}
     />
   );
+}
+
+/** The server actions the settings page offers, bound to this repository; marking it onboarded is offered only until it is. */
+function boundActions(
+  fullName: string,
+  repo: { onboarding_pr_merged: boolean },
+) {
+  return {
+    moveMirror: moveMirrorAction.bind(null, fullName),
+    markOnboarded: repo.onboarding_pr_merged
+      ? undefined
+      : markOnboardedAction.bind(null, fullName),
+  };
 }
 
 /** Every other onboarded repo, alphabetised — the candidates for a cross-repo link. */

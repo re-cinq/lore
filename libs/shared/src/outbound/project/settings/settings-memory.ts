@@ -5,6 +5,7 @@ import type {
   OnboardedRepo,
   OnboardedRepoSettings,
   PendingOnboardingRepo,
+  UnlinkedOnboardingRepo,
   RepoRecord,
   RepoRenameOutcome,
   WorkflowState,
@@ -16,7 +17,13 @@ import {
   settingsWithoutLink,
 } from "./repo-move-row.js";
 import { isMirror, mirrorNameOf } from "./seeded-mirror.js";
-import { toRepoRecord } from "./seeded-repo.js";
+import {
+  mergeRepoRows,
+  pausesOf,
+  renameRowInPlace,
+  repointCrossRepoLinks,
+  toRepoRecord,
+} from "./seeded-repo.js";
 
 /** A seeded `lore.repos` row for the in-memory settings double. */
 export interface SeedRepo {
@@ -29,20 +36,6 @@ export interface SeedRepo {
   last_ingested_at?: Date | null;
   onboarding_pr_merged?: boolean;
   onboarded_at?: Date | null;
-}
-
-function pausesOf(
-  settings: Record<string, unknown> | null | undefined,
-): Record<string, unknown> {
-  const pauses = settings?.loop_pauses;
-
-  return typeof pauses === "object" && pauses !== null
-    ? (pauses as Record<string, unknown>)
-    : {};
-}
-
-function hasSettings(settings: SeedRepo["settings"]): boolean {
-  return Boolean(settings) && Object.keys(settings ?? {}).length > 0;
 }
 
 /** In-memory SettingsPort double; var/secret writes captured in {@link vars}/{@link secrets}. */
@@ -241,6 +234,30 @@ export class InMemorySettings implements SettingsPort {
       }));
   }
 
+  async unlinkedOnboardingRepos(): Promise<UnlinkedOnboardingRepo[]> {
+    return this.repos
+      .filter(
+        (r) =>
+          r.onboarding_pr_merged !== true &&
+          r.onboarding_pr_url == null &&
+          !isMirror(this.repos, r),
+      )
+      .map((r) => ({
+        id: r.id ?? "",
+        full_name: r.full_name,
+        onboarded_at: (r.onboarded_at ?? new Date(0)).toISOString(),
+      }));
+  }
+
+  async recordOnboardingMerged(id: string, url: string): Promise<void> {
+    const row = this.repos.find((r) => r.id === id);
+
+    if (row) {
+      row.onboarding_pr_url = url;
+      row.onboarding_pr_merged = true;
+    }
+  }
+
   async markOnboardingMergedById(id: string): Promise<void> {
     const row = this.repos.find((r) => r.id === id);
 
@@ -283,7 +300,7 @@ export class InMemorySettings implements SettingsPort {
     if (!source || !target) {
       return;
     }
-    this.repointCrossRepoLinks(mirror, privateRepo);
+    repointCrossRepoLinks(this.repos, mirror, privateRepo);
     target.settings = settingsWithoutLink(
       settingsAfterMirrorMerge(
         source.settings ?? null,
@@ -304,10 +321,10 @@ export class InMemorySettings implements SettingsPort {
       return "absent";
     }
     const outcome = target
-      ? this.mergeRepoRows(source, target)
-      : this.renameRowInPlace(source, to);
+      ? mergeRepoRows(this.repos, source, target)
+      : renameRowInPlace(source, to);
 
-    this.repointCrossRepoLinks(from, to);
+    repointCrossRepoLinks(this.repos, from, to);
 
     return outcome;
   }
@@ -316,37 +333,6 @@ export class InMemorySettings implements SettingsPort {
     for (const repo of this.repos) {
       if (mirrorNameOf(repo.settings)?.toLowerCase() === from.toLowerCase()) {
         repo.settings = { ...repo.settings, public_mirror: to };
-      }
-    }
-  }
-
-  private renameRowInPlace(source: SeedRepo, to: string): RepoRenameOutcome {
-    source.full_name = to;
-
-    return "renamed";
-  }
-
-  private mergeRepoRows(source: SeedRepo, target: SeedRepo): RepoRenameOutcome {
-    target.settings = hasSettings(target.settings)
-      ? target.settings
-      : source.settings;
-    this.repos.splice(this.repos.indexOf(source), 1);
-
-    return "merged";
-  }
-
-  /** Cross-repo links are stored on both sides by name, so every list naming the old repo is pointed at the new one. */
-  private repointCrossRepoLinks(from: string, to: string): void {
-    for (const repo of this.repos) {
-      const links = repo.settings?.cross_repo_repos;
-
-      if (Array.isArray(links) && links.includes(from)) {
-        repo.settings = {
-          ...repo.settings,
-          cross_repo_repos: [
-            ...new Set(links.map((link) => (link === from ? to : link))),
-          ],
-        };
       }
     }
   }

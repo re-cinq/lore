@@ -1,6 +1,62 @@
 import { randomUUID } from "node:crypto";
 import type { SeedRepo } from "./settings-memory.js";
-import type { RepoRecord } from "./settings-port.js";
+import type { RepoRecord, RepoRenameOutcome } from "./settings-port.js";
+
+export function pausesOf(
+  settings: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  const pauses = settings?.loop_pauses;
+
+  return typeof pauses === "object" && pauses !== null
+    ? (pauses as Record<string, unknown>)
+    : {};
+}
+
+/** Cross-repo links are stored on both sides by name, so every list naming the old repo is pointed at the new one. */
+export function repointCrossRepoLinks(
+  repos: SeedRepo[],
+  from: string,
+  to: string,
+): void {
+  for (const repo of repos) {
+    const links = repo.settings?.cross_repo_repos;
+
+    if (Array.isArray(links) && links.includes(from)) {
+      repo.settings = {
+        ...repo.settings,
+        cross_repo_repos: [
+          ...new Set(links.map((link) => (link === from ? to : link))),
+        ],
+      };
+    }
+  }
+}
+
+export function renameRowInPlace(
+  source: SeedRepo,
+  to: string,
+): RepoRenameOutcome {
+  source.full_name = to;
+
+  return "renamed";
+}
+
+export function mergeRepoRows(
+  repos: SeedRepo[],
+  source: SeedRepo,
+  target: SeedRepo,
+): RepoRenameOutcome {
+  target.settings = hasSettings(target.settings)
+    ? target.settings
+    : source.settings;
+  repos.splice(repos.indexOf(source), 1);
+
+  return "merged";
+}
+
+function hasSettings(settings: SeedRepo["settings"]): boolean {
+  return Boolean(settings) && Object.keys(settings ?? {}).length > 0;
+}
 
 export function toRepoRecord(row: SeedRepo): RepoRecord {
   return {

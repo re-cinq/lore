@@ -29,6 +29,11 @@ export type PendingOnboardingRepo = RepoColumn<"id" | "fullName"> & {
   onboarding_pr_url: string;
 };
 
+/** A repo onboarded with no onboarding PR url on record, so the merged `lore/onboard/` pull request is still to be found. */
+export type UnlinkedOnboardingRepo = RepoColumn<"id" | "fullName"> & {
+  onboarded_at: string;
+};
+
 /** What renaming a repo's row did: moved it in place, folded it into a row already carrying the new name, or found no row under the old name. */
 export type RepoRenameOutcome = "renamed" | "merged" | "absent";
 
@@ -82,6 +87,10 @@ export interface SettingsPort {
   pendingOnboardingRepos(): Promise<PendingOnboardingRepo[]>;
   /** Mark a repo's onboarding PR merged (+ stamp last_ingested_at), keyed by row id. */
   markOnboardingMergedById(id: string): Promise<void>;
+  /** Repos onboarded with no onboarding PR url and no merge on record. */
+  unlinkedOnboardingRepos(): Promise<UnlinkedOnboardingRepo[]>;
+  /** Record the merged onboarding PR url and mark it merged, keyed by row id. */
+  recordOnboardingMerged(id: string, url: string): Promise<void>;
   /** Forgets a repo's onboarding PR url (by row id) when that PR closed without merging — a stale non-null url would block the onboard guard forever. */
   clearOnboardingPrUrl(id: string): Promise<void>;
   /** Set the onboarding PR url for a repo. */

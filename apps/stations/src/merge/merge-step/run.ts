@@ -11,7 +11,7 @@ import type { MergeStepTask } from "./merge-step.js";
 import {
   applyOutcomeFeedback,
   promoteTrust,
-} from "../../work/merge-check/merge-check.js";
+} from "../../work/merge-check/merge-outcome.js";
 import {
   eventReporter,
   memoryLifecycle,

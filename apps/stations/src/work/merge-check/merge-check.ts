@@ -15,14 +15,17 @@ import {
   githubHost,
   githubHostPattern,
 } from "@re-cinq/lore-shared/github-host.js";
-import { nextTrust, type TrustState } from "../lib/trust-ladder.js";
+import { applyOutcomeFeedback } from "./merge-outcome.js";
 import type { Project } from "@re-cinq/lore-shared";
 import type { MergeableTask } from "@re-cinq/lore-shared/project/tasks/task-queue-port.js";
 import type { PendingOnboardingRepo } from "@re-cinq/lore-shared/project/settings/settings-port.js";
+import type { FirstIngestWorkflows } from "@re-cinq/lore-shared/onboard/start-first-ingest.js";
+import { caughtPerRepo } from "./per-repo.js";
 import {
-  startFirstIngest,
-  type FirstIngestWorkflows,
-} from "@re-cinq/lore-shared/onboard/start-first-ingest.js";
+  sweepUnlinkedOnboardingRepos,
+  type UnlinkedOnboardingDeps,
+} from "./unlinked-onboarding.js";
+import { startIngestAfterMerge } from "./start-ingest-after-merge.js";
 
 type OnboardingOutcome = "merged" | "closed" | "invalid" | "unchanged";
 
@@ -47,13 +50,22 @@ const productionSweepDeps: OnboardingSweepDeps = {
   clearOnboardingPrUrl: (id) => settings().clearOnboardingPrUrl(id),
 };
 
+const productionUnlinkedDeps: UnlinkedOnboardingDeps = {
+  projectFor: (repo) => projectFor(repo.full_name),
+  recordOnboardingMerged: (id, url) =>
+    settings().recordOnboardingMerged(id, url),
+};
+
 export async function mergeCheckJob(): Promise<string> {
   const repos = await settings().pendingOnboardingRepos();
 
   if (repos.length === 0) {
     console.log("[job] merge-check: no pending repos");
   }
-  const mergedCount = await sweepOnboardingRepos(repos, productionSweepDeps);
+  const unlinked = await settings().unlinkedOnboardingRepos();
+  const mergedCount =
+    (await sweepOnboardingRepos(repos, productionSweepDeps)) +
+    (await sweepUnlinkedOnboardingRepos(unlinked, productionUnlinkedDeps));
   const tasks = await pipeline().taskQueue.mergeableTasks();
   const taskCounts = await sweepMergeableTasks(tasks);
 
@@ -68,26 +80,18 @@ export async function sweepOnboardingRepos(
   let mergedCount = 0;
 
   for (const repo of repos) {
-    if ((await checkedOutcome(repo, deps)) === "merged") {
+    const outcome = await caughtPerRepo<OnboardingOutcome>(
+      repo.full_name,
+      "unchanged",
+      () => checkOnboardingRepo(repo, deps),
+    );
+
+    if (outcome === "merged") {
       mergedCount++;
     }
   }
 
   return mergedCount;
-}
-
-// One repo's outcome, or "unchanged" if reading it threw. Caught per repo on purpose: one repo whose PR cannot be read must not stop the sweep, because the next repo's merge is what unblocks its ingestion.
-async function checkedOutcome(
-  repo: PendingOnboardingRepo,
-  deps: OnboardingSweepDeps,
-): Promise<OnboardingOutcome> {
-  try {
-    return await checkOnboardingRepo(repo, deps);
-  } catch (err) {
-    console.error(`[job] merge-check: error checking ${repo.full_name}:`, err);
-
-    return "unchanged";
-  }
 }
 
 /** One onboarding repo's PR check: merges/clears the row as needed, reporting what happened. */
@@ -123,28 +127,6 @@ async function recordMerged(
   await startIngestAfterMerge(repo, project);
 
   return "merged";
-}
-
-/** The merged onboarding PR's push run only sends its own diff, so the first full ingestion is started here. Never raised: the repo is already marked merged and the sweep has other repos to check. */
-async function startIngestAfterMerge(
-  repo: PendingOnboardingRepo,
-  project: OnboardingProject,
-): Promise<void> {
-  try {
-    const { started, gaps } = await startFirstIngest(
-      project.settings,
-      await project.repo.defaultBranch(),
-    );
-
-    console.log(
-      `[job] merge-check: ${repo.full_name} first ingest started [${started.join(", ")}], gaps [${gaps.map((gap) => `${gap.step}: ${gap.error}`).join("; ")}]`,
-    );
-  } catch (err) {
-    console.error(
-      `[job] merge-check: ${repo.full_name} first ingest not started:`,
-      err,
-    );
-  }
 }
 
 /** Extracts owner/repo and PR number from a pull URL on the configured GitHub host, or null when the URL is not one. */
@@ -260,96 +242,4 @@ async function handleRejectedTask(task: MergeableTask): Promise<void> {
     },
   );
   await applyOutcomeFeedback(task.id, "penalize");
-}
-
-/** Boost or penalize task facts/memories by PR outcome. */
-export async function applyOutcomeFeedback(
-  taskId: string,
-  action: "boost" | "penalize",
-): Promise<void> {
-  try {
-    const refs = await pipeline().taskQueue.contextRefs(taskId);
-
-    if (!refs) {
-      return;
-    }
-    const factIds = refs.fact_ids ?? [];
-    const memoryIds = refs.memory_ids ?? [];
-
-    await (action === "boost"
-      ? memoryLifecycle().boostContributors(factIds, memoryIds)
-      : memoryLifecycle().penalizeContributors(factIds, memoryIds));
-    await recordFeedback(taskId, action, factIds, memoryIds);
-  } catch {
-    /* outcome feedback is best-effort */
-  }
-}
-
-// The audit entry for what the outcome did to the contributing facts and memories. Swallows its own failure: the boost or penalty has already landed, and losing the record of it is not a reason to report the feedback as failed.
-async function recordFeedback(
-  taskId: string,
-  action: "boost" | "penalize",
-  factIds: string[],
-  memoryIds: string[],
-): Promise<void> {
-  await memoryLifecycle()
-    .writeAuditLog({
-      agentId: "merge-check",
-      operation: "outcome-feedback",
-      metadata: {
-        task_id: taskId,
-        action,
-        fact_count: factIds.length,
-        memory_count: memoryIds.length,
-      },
-    })
-    .catch(() => {});
-}
-
-/** Bank one successful merge for progressive trust promotion. */
-export async function promoteTrust(targetRepo: string): Promise<void> {
-  try {
-    await bankMerge(targetRepo);
-  } catch {
-    /* trust promotion is best-effort */
-  }
-}
-
-// Moves the repo's trust one merge forward. A repo with no settings row and a decision that holds are both no-ops: trust is banked, not inferred, so a repo Lore knows nothing about does not start climbing.
-async function bankMerge(targetRepo: string): Promise<void> {
-  const repoSettings = await settings().rawSettings(targetRepo);
-
-  if (!repoSettings) {
-    return;
-  }
-  const trust = repoSettings.trust as TrustState | undefined;
-  const decision = nextTrust(trust);
-
-  if (decision.hold) {
-    return;
-  }
-
-  await settings().updateSettings(targetRepo, {
-    ...repoSettings,
-    trust: promotedTrust(trust, decision),
-  });
-
-  if (decision.promoted) {
-    console.log(
-      `[job] merge-check: ${targetRepo} trust promoted to ${decision.level}`,
-    );
-  }
-}
-
-// The trust block after banking one merge. `promoted_at` is stamped only on an actual promotion — every merge moves the count, but only the one that crosses a tier is a moment worth dating.
-function promotedTrust(
-  trust: TrustState | undefined,
-  decision: ReturnType<typeof nextTrust>,
-) {
-  return {
-    ...trust,
-    level: decision.level,
-    successful_tasks: decision.successfulTasks,
-    ...(decision.promoted ? { promoted_at: new Date().toISOString() } : {}),
-  };
 }

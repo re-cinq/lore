@@ -30,6 +30,14 @@ Pick your case:
 
 The values you can set are in [`deploy/install`](../../deploy/install/README.md), including the table of Secrets you can create yourself.
 
+## The loop never picks a ticket
+
+Open the repository's Loops tab. A loop that is on but starts nothing says why under its name. "The repository's onboarding pull request has not merged" means Lore has not seen onboarding finish:
+
+- If onboarding failed, the tab shows the reason and a button that runs it again.
+- If you merged the onboarding pull request yourself, from a `lore/onboard/` branch, wait a minute: Lore finds it and marks the repository onboarded.
+- If you set the repository up by hand with no onboarding pull request, an admin marks it onboarded from its Settings page ("This repository is onboarded").
+
 ## Upgrade to the GitHub-decides-access release
 
 The upgrade's cleanup is a command of the release you upgrade to. `lore-api` is stopped while the cleanup runs: it scales the `lore-api` Deployment to zero and waits until no `lore-api` pod is running, as the rollback below does. Everyone signs in again afterwards, and every token minted through Lore is minted again.

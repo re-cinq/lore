@@ -10,6 +10,7 @@ import { repoRecordRoute } from "./routes/repos/repo-record.js";
 import { orgSettingsRoutes } from "./routes/repos/org-settings.js";
 import { repoSettingsRoute } from "./routes/repos/repo-settings.js";
 import { repoCiTokenRoute } from "./routes/repos/ci-token.js";
+import { markOnboardedRoute } from "./routes/repos/repo-onboarded.js";
 import { repositoryMovesRoute } from "./routes/admin/repository-moves.js";
 import { reconcileRepoRoute } from "./routes/repos/reconcile-repo.js";
 import { utopiaRoutes } from "./routes/repos/utopia/routes.js";
@@ -189,6 +190,7 @@ function repoRoutes(getPool: PoolGetter): ServerRoute[] {
 /** Moving onboarded repositories off the shared token onto per-repository credentials. */
 const repoMoveRoutes = (getPool: PoolGetter): ServerRoute[] => [
   repoCiTokenRoute(getPool),
+  markOnboardedRoute(getPool),
   reconcileRepoRoute(getPool),
   repositoryMovesRoute(getPool),
 ];

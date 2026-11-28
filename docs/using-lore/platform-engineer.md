@@ -25,6 +25,8 @@ Onboarding opens one PR on the target repo. Lore commits its own workflows and t
 5. Lore commits its own files on the onboarding branch, and the agent writes the rest (tables below)
 6. A PR appears on the target repo. Anything Lore could not set is listed in it. Review and merge it
 
+**When the onboarding run fails.** The repo's Loops tab says "Onboarding failed: <reason>", with a button that runs onboarding again. If you open and merge the onboarding PR by hand instead, from a branch named `lore/onboard/<anything>`, Lore notices it within a minute, records that PR as the repo's onboarding PR and starts the first ingest. A repo set up entirely by hand, with no such PR, is marked onboarded by an admin from its Settings page ("This repository is onboarded"); `pipeline.audit_log` records who did it, as `repo_marked_onboarded`.
+
 **Via the CLI:**
 
 ```bash

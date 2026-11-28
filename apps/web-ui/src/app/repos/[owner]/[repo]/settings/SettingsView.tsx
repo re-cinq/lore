@@ -15,6 +15,8 @@ export type RepoSettingsShape = NonNullable<
   components["schemas"]["Repo"]["settings"]
 >;
 
+import MarkOnboardedButton from "./MarkOnboardedButton";
+
 export interface SettingsViewProps {
   fullName: string;
   team: string;
@@ -22,6 +24,8 @@ export interface SettingsViewProps {
   allRepos: { full_name: string }[];
   saveAction: SaveAction;
   moveMirror: MirrorMove;
+  /** Present only while the repository is not onboarded. */
+  markOnboarded?: () => Promise<string | null>;
 }
 
 /** Says what this tab covers, so a reader knows before scrolling which settings live here and which live on a sibling tab. */
@@ -59,7 +63,7 @@ export default function SettingsView(props: SettingsViewProps) {
 
 type SettingsSectionsProps = Pick<
   SettingsViewProps,
-  "team" | "settings" | "allRepos" | "moveMirror"
+  "team" | "settings" | "allRepos" | "moveMirror" | "markOnboarded"
 >;
 
 /** The form's five section cards, top to bottom. */
@@ -75,6 +79,9 @@ function SettingsSections(props: SettingsSectionsProps) {
         selectedRepos={settings.cross_repo_repos ?? []}
       />
       <ScheduleCards settings={settings} moveMirror={props.moveMirror} />
+      {props.markOnboarded && (
+        <MarkOnboardedButton mark={props.markOnboarded} />
+      )}
     </>
   );
 }
