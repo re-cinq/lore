@@ -12,7 +12,7 @@ import {
 } from "../../../work/loops/resume-loop.js";
 import { handleRunNode } from "../floor/run-node.js";
 import { storedBlock } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
-import { projectFor } from "../../../outbound/project-boot.js";
+import { actingProjectFor } from "../../http/acting-project.js";
 import { disarmAutoMerge } from "../repos/auto-merge-gate.js";
 
 /** Where each loop's switch lives in `lore.repos.settings`: a boolean inside a named block, or a top-level boolean. */
@@ -52,11 +52,11 @@ export async function switchLoop(
   }
 
   if (key === "implementation" && enabled) {
-    await seedBacklogLabels(repo);
+    await seedBacklogLabels(pool, repo);
   }
 
   if (key === "merge" && !enabled) {
-    await disarmAutoMerge(repo);
+    await disarmAutoMerge(pool, repo);
   }
 }
 
@@ -102,9 +102,11 @@ export async function enforceRepoRow(pool: Pool, repo: string): Promise<void> {
 }
 
 /** Seeds the implementation loop's label taxonomy (specs/implementation-loop FR1/FR7) for repos onboarded before the feature existed. Create-or-ignore, and swallowed: the settings write has already committed, so a code-host hiccup must not report the switch as failed. */
-async function seedBacklogLabels(repo: string): Promise<void> {
+async function seedBacklogLabels(pool: Pool, repo: string): Promise<void> {
   try {
-    await (await projectFor(repo)).issues.createLabels(BACKLOG_LABEL_SEED);
+    const { issues } = await actingProjectFor(repo, pool);
+
+    await issues.createLabels(BACKLOG_LABEL_SEED);
   } catch (err) {
     console.warn(
       `[implementation-loop] label seeding for ${repo} failed: ${String(err)}`,

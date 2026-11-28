@@ -1,7 +1,7 @@
 import type { IngestStart } from "@re-cinq/lore-shared";
 import type { Pool } from "pg";
 import { startFirstIngest } from "@re-cinq/lore-shared/onboard/index.js";
-import { projectFor } from "../../../outbound/project-boot.js";
+import { actingProjectFor } from "../../http/acting-project.js";
 import {
   saveValidation,
   validateThroughGithub,
@@ -18,15 +18,15 @@ export function productionRevalidateDeps(pool: Pool): RevalidateDeps {
 
       return rows[0]?.onboarding_pr_merged === true;
     },
-    startIngest: (repo) => startIngestFor(repo),
+    startIngest: (repo) => startIngestFor(pool, repo),
     validate: (repo, ingest) => validateThroughGithub(pool, repo, ingest),
     save: (repo, stored) => saveValidation(pool, repo, stored),
     log: (line) => console.log(line),
   };
 }
 
-async function startIngestFor(repo: string): Promise<IngestStart> {
-  const project = await projectFor(repo);
+async function startIngestFor(pool: Pool, repo: string): Promise<IngestStart> {
+  const project = await actingProjectFor(repo, pool);
 
   return startFirstIngest(project.settings, await project.repo.defaultBranch());
 }

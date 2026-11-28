@@ -8,6 +8,7 @@ import type {
 } from "@hapi/hapi";
 import type { Octokit } from "octokit";
 import { z } from "zod";
+import { actingOctokit } from "../../http/acting-project.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import {
@@ -127,7 +128,7 @@ export async function validateThroughGithub(
   repo: string,
   ingest: IngestStart,
 ): Promise<StoredValidation> {
-  const octokit = await getOctokit({ repo });
+  const octokit = await actingOctokit(pool, () => getOctokit({ repo }));
 
   return validateOnboarding(githubChecks(pool, repo, octokit), ingest);
 }

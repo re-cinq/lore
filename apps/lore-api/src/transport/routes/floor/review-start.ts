@@ -6,7 +6,8 @@ import {
   startReview,
   type ReviewStartDeps,
 } from "@re-cinq/lore-shared/review/floor-review-start.js";
-import { projectFor } from "../../../outbound/project-boot.js";
+import { getPool } from "@re-cinq/lore-server-core/platform/db.js";
+import { actingProjectFor } from "../../http/acting-project.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
@@ -49,7 +50,7 @@ export function reviewStartRoute(
 }
 
 async function productionDeps(repo: string): Promise<ReviewStartDeps> {
-  return reviewStartDeps(await projectFor(repo));
+  return reviewStartDeps(await actingProjectFor(repo, getPool()));
 }
 
 async function serveReviewStart(

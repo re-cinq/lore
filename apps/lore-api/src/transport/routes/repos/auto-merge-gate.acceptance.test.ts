@@ -73,7 +73,7 @@ describe("disarmAutoMerge", () => {
     } as never);
     vi.mocked(loreAppLogin).mockResolvedValue("lore-agent[bot]");
 
-    await disarmAutoMerge("re-cinq/lore");
+    await disarmAutoMerge({} as never, "re-cinq/lore");
 
     expect(listMock.mock.calls).toEqual([
       [expect.any(Object), { limit: 100 }],
@@ -115,7 +115,7 @@ describe("disarmAutoMerge", () => {
     } as never);
     vi.mocked(loreAppLogin).mockResolvedValue("lore-agent[bot]");
 
-    await disarmAutoMerge("re-cinq/lore");
+    await disarmAutoMerge({} as never, "re-cinq/lore");
 
     expect(cancelled).toEqual(["PR_142"]);
   });

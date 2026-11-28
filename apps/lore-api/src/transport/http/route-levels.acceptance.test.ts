@@ -1,12 +1,20 @@
-import { createHash, generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import type { RequestRoute } from "@hapi/hapi";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LEGACY_TOKEN,
   makePool,
   useRateLimitSafeClock,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
+import { setPool } from "@re-cinq/lore-server-core/platform/db.js";
+import { useMirrorOwner } from "@re-cinq/lore-shared/floor/floor-client.js";
+import { setAppClientWriteGuard } from "@re-cinq/lore-shared/project/lib/app-client-guard.js";
 import { buildServer } from "../../app/build-server.js";
+import { encryptTokenPair } from "../../work/auth/token-cipher.js";
+import {
+  refusePersonAppWrite,
+  servedPersonRequest,
+} from "./person-request-context.js";
 import { repoDeclarationOf, type RepoLevel } from "./repo-guard.js";
 
 const originalEnv = { ...process.env };
@@ -1375,6 +1383,246 @@ describe("POST /api/repos/{owner}/{repo}/loops/implementation/tickets/{issue}/st
   });
 });
 
+const SWEEP_EPOCH_MS = 1_900_000_000_000;
+const SWEEP_STEP_MS = 600_000;
+const FLOATING_WORK_MS = 200;
+
+const KNOWN_PERSON_WRITES: readonly string[] = [
+  "POST /api/repos/{owner}/{repo}/onboarding/validate",
+  "POST /api/repos/{owner}/{repo}/reconcile",
+  "POST /api/repos/{owner}/{repo}/webhook/ensure",
+  "PATCH /api/repos/{owner}/{repo}/issues/{number}",
+  "POST /api/repos/{owner}/{repo}/branches",
+  "POST /api/repos/{owner}/{repo}/commit",
+  "POST /api/repos/{owner}/{repo}/issues",
+  "POST /api/repos/{owner}/{repo}/pulls",
+  "PUT /api/repos/{owner}/{repo}/loops/{key}",
+];
+
+interface SweptGithubRequest {
+  route: string;
+  actor: "person" | "app";
+  request: string;
+}
+
+describe("every route a person can call, swept with the App-client guard on (FR-311)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: SWEEP_EPOCH_MS, toFake: ["Date"] });
+    process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
+    process.env.GITHUB_APP_ID = "999";
+    process.env.GITHUB_APP_PRIVATE_KEY = APP_PRIVATE_KEY;
+    process.env.GITHUB_APP_INSTALLATION_ID = "12345";
+    process.env.GITHUB_APP_CLIENT_ID = "Iv1.testclient";
+    process.env.GITHUB_APP_CLIENT_SECRET = "app-client-secret";
+    process.env.LORE_USER_TOKEN_ENCRYPTION_KEY = TOKEN_KEY;
+    process.env.FLOOR_API_URL = "https://floor.example.com";
+    process.env.FLOOR_SERVICE_TOKEN = "floor-service-token";
+    process.env.LORE_WEBHOOK_URL = "https://lore.example.com/api/events";
+    process.env.LORE_WEBHOOK_SECRET = "webhook-hmac-secret";
+    process.env.LORE_REPOSITORY_MOVES = "true";
+    delete process.env.GITHUB_TOKEN;
+    useMirrorOwner(async () => null);
+  });
+
+  afterEach(() => {
+    useMirrorOwner(null);
+    setAppClientWriteGuard(null);
+    setPool(null as never);
+    vi.useRealTimers();
+    process.env = { ...originalEnv };
+    globalThis.fetch = originalFetch;
+  });
+
+  it(
+    "reaches no GitHub write through the App's client from any registered route while it serves a person, on the request each route is probed with",
+    { timeout: 60_000 },
+    async () => {
+      const { server, call } = createLoreServer({
+        "acme/app:dana": { status: 200, permission: "admin" },
+      });
+      const github: SweptGithubRequest[] = [];
+      const refusedByGuard = recordRefusedAppWrites();
+
+      globalThis.fetch = sweepFetch(globalThis.fetch, github);
+      await callEveryRouteAsDana(server.table(), call);
+      const personWrote = new Set(
+        github.filter(({ actor }) => actor === "person").map((r) => r.route),
+      );
+
+      expect({
+        refusedByGuard,
+        appWritesForAPerson: github.filter(({ actor }) => actor === "app"),
+        knownPersonWritesNotSeen: KNOWN_PERSON_WRITES.filter(
+          (route) => !personWrote.has(route),
+        ),
+      }).toEqual({
+        refusedByGuard: [],
+        appWritesForAPerson: [],
+        knownPersonWritesNotSeen: [],
+      });
+    },
+  );
+});
+
+function recordRefusedAppWrites(): string[] {
+  const refused: string[] = [];
+
+  setAppClientWriteGuard((method, path) => {
+    try {
+      refusePersonAppWrite(method, path);
+    } catch (err) {
+      refused.push(`${servedRouteKey()} reached ${method} ${path}`);
+      throw err;
+    }
+  });
+
+  return refused;
+}
+
+function servedRouteKey(): string {
+  const served = servedPersonRequest();
+
+  return served ? routeKey(served.route) : "no person";
+}
+
+async function callEveryRouteAsDana(
+  routes: RequestRoute[],
+  call: ReturnType<typeof createLoreServer>["call"],
+): Promise<void> {
+  for (const [index, route] of routes.entries()) {
+    vi.setSystemTime(SWEEP_EPOCH_MS + (index + 1) * SWEEP_STEP_MS);
+    await injectWithDeadline(call, {
+      method: methodOf(route),
+      token: DANA_TOKEN,
+      ...requestFor(route),
+    });
+  }
+  await new Promise((resolve) => setTimeout(resolve, FLOATING_WORK_MS));
+}
+
+function methodOf(route: RequestRoute): HttpMethod {
+  return route.method === "*"
+    ? "PATCH"
+    : (route.method.toUpperCase() as HttpMethod);
+}
+
+function requestFor(route: RequestRoute): { url: string; payload?: object } {
+  const probe = ROUTE_PROBES[routeKey(route)];
+
+  if (probe) {
+    return probe.buildRequest("acme/app");
+  }
+  const url = route.path
+    .replace("{owner}", "acme")
+    .replace("{repo}", "app")
+    .replace(/\{[^}]+\}/g, "1");
+
+  return route.method === "get"
+    ? { url }
+    : { url, payload: { repo: "acme/app" } };
+}
+
+function sweepFetch(
+  identity: typeof fetch,
+  recorded: SweptGithubRequest[],
+): typeof fetch {
+  return async (input, init) => {
+    const request = new Request(input as RequestInfo, init);
+    const url = new URL(request.url);
+    const path = decodeURIComponent(url.pathname);
+
+    if (url.hostname === "floor.example.com") {
+      return floorReply(request.method);
+    }
+
+    if (isIdentityCall(path)) {
+      return identity(input, init);
+    }
+
+    return githubReply(await sweptRequestOf(request, path), recorded);
+  };
+}
+
+function isIdentityCall(path: string): boolean {
+  return path.endsWith("/access_tokens") || path.endsWith("/permission");
+}
+
+async function sweptRequestOf(
+  request: Request,
+  path: string,
+): Promise<SweptGithubRequest & { changes: boolean }> {
+  const authorization = request.headers.get("authorization") ?? "";
+  const body = request.method === "GET" ? "" : await request.text();
+
+  return {
+    route: servedRouteKey(),
+    actor: authorization.includes(PERSON_GITHUB_TOKEN) ? "person" : "app",
+    request: `${request.method} ${path}`,
+    changes: request.method !== "GET" && !isGraphqlRead(path, body),
+  };
+}
+
+function isGraphqlRead(path: string, body: string): boolean {
+  return path === "/graphql" && !/"query":"\s*mutation/.test(body);
+}
+
+function githubReply(
+  { changes, ...request }: SweptGithubRequest & { changes: boolean },
+  recorded: SweptGithubRequest[],
+): Response {
+  if (changes && request.route !== "no person") {
+    recorded.push(request);
+  }
+
+  return request.request.startsWith("GET ")
+    ? githubRead(request.request)
+    : jsonResponse(
+        request.request.endsWith("/graphql") ? { data: {} } : {},
+        201,
+      );
+}
+
+const GITHUB_SWEEP_READS: [RegExp, unknown][] = [
+  [/^GET \/repos\/[^/]+\/[^/]+$/, { default_branch: "main", id: 9001 }],
+  [/\/git\/ref\/heads\/main$/, { object: { sha: "abc123" } }],
+  [/\/(pulls|issues|labels|hooks|comments|reviews|branches|commits)$/, []],
+];
+
+function githubRead(request: string): Response {
+  const read = GITHUB_SWEEP_READS.find(([pattern]) => pattern.test(request));
+
+  return read
+    ? jsonResponse(read[1])
+    : jsonResponse({ message: "not found" }, 404);
+}
+
+const SWEPT_RUN = {
+  id: "run-acme",
+  lineId: "code-review",
+  lineHash: "hash",
+  repo: "github.com/acme/app",
+  subjectKey: "pr:1",
+  startItems: {},
+  outcome: null,
+  reason: null,
+  createdAt: "2026-10-01T09:00:00.000Z",
+  finishedAt: null,
+};
+
+const FLOOR_ANSWER = {
+  run: SWEPT_RUN,
+  visits: [],
+  items: [],
+  nextCursor: null,
+  body: { nodes: [], edges: [] },
+  id: "event-1",
+  hash: "blob-1",
+};
+
+function floorReply(method: string): Response {
+  return jsonResponse(FLOOR_ANSWER, method === "GET" ? 200 : 201);
+}
+
 function isDataWrite(sql: string): boolean {
   return (
     /\b(INSERT|UPDATE|DELETE)\b/i.test(sql) &&
@@ -1517,6 +1765,8 @@ function createLoreServer(permissions: Record<string, PermissionReply>) {
 
   const server = buildServer(() => pool as never);
 
+  setPool(pool as never);
+
   return {
     server,
     sqlCalls,
@@ -1608,6 +1858,20 @@ function isGithubRepoWrite(entry: RecordedGithubCall): boolean {
   );
 }
 
+const PERSON_GITHUB_TOKEN = "ghu_dana_access";
+const TOKEN_KEY = randomBytes(32).toString("base64");
+
+const STORED_PERSON_TOKEN = {
+  tokenId: "session-dana",
+  encryptedTokens: encryptTokenPair(
+    { accessToken: PERSON_GITHUB_TOKEN },
+    TOKEN_KEY,
+  ),
+  accessTokenExpiresAt: new Date("2100-01-01T00:00:00Z"),
+  refreshTokenExpiresAt: null,
+  refreshingUntil: null,
+};
+
 const QUERY_HANDLERS: Array<{
   match: (sql: string) => boolean;
   rows: (sql: string, params: unknown[] | undefined) => unknown[];
@@ -1615,6 +1879,14 @@ const QUERY_HANDLERS: Array<{
   {
     match: (sql) => sql.includes("UPDATE pipeline.api_tokens"),
     rows: (_sql, params) => tokenRows(params),
+  },
+  {
+    match: (sql) => sql.includes("pipeline.user_session_tokens"),
+    rows: () => [STORED_PERSON_TOKEN],
+  },
+  {
+    match: (sql) => sql.includes("FROM pipeline.api_tokens WHERE token_hash"),
+    rows: () => [{ id: "session-dana", github_id: 1004 }],
   },
   {
     match: (sql) => sql.includes("information_schema.tables"),

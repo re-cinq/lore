@@ -10,6 +10,7 @@ import {
 } from "../../http/zod-response.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
+import { actingOctokit } from "../../http/acting-project.js";
 import { sharedTokenWithdrawn } from "../../http/shared-token-use.js";
 import { withPool, type PooledHandler } from "../with-pool.js";
 import {
@@ -79,7 +80,8 @@ const serveReconcile: PooledHandler = async (pool, request, h) => {
 
 function reconcileDeps(pool: Pool, repo: string): ReconcileDeps {
   let client: ReturnType<typeof appClient> | undefined;
-  const octokit = () => (client ??= appClient(pool, repo));
+  const octokit = () =>
+    (client ??= actingOctokit(pool, () => appClient(pool, repo)));
 
   return {
     readRow: async () =>
@@ -97,7 +99,7 @@ function reconcileDeps(pool: Pool, repo: string): ReconcileDeps {
   };
 }
 
-/** One App client for both steps, without the client-side write throttle, which would queue the few writes of a repository seconds apart. */
+/** The App client any caller but a person reconciles with: one for both steps, without the client-side write throttle, which would queue the few writes of a repository seconds apart. */
 async function appClient(pool: Pool, repo: string) {
   const installationId = await installationIdFor(
     resolveInstallations(pool),

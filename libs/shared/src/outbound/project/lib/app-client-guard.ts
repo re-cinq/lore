@@ -2,7 +2,8 @@
 
 import type { HookableClient } from "./octokit-retry-policy.js";
 
-type WriteGuard = (method: string) => void;
+/** `path` is the request's route, as octokit names it (`/repos/{owner}/{repo}/git/refs`). */
+type WriteGuard = (method: string, path: string) => void;
 
 let guard: WriteGuard | null = null;
 
@@ -16,16 +17,16 @@ export function guardAppClient<T extends HookableClient>(client: T): T {
   client.hook.before("request", (options) => {
     const method = (options.method ?? "GET").toUpperCase();
 
-    if (
-      method !== "GET" &&
-      method !== "HEAD" &&
-      !mintsInstallationToken(options)
-    ) {
-      guard?.(method);
+    if (!isRead(method) && !mintsInstallationToken(options)) {
+      guard?.(method, options.url ?? "");
     }
   });
 
   return client;
+}
+
+function isRead(method: string): boolean {
+  return method === "GET" || method === "HEAD";
 }
 
 /** Minting the App's installation token is how the App authenticates, not a write to a repository, so it passes. */

@@ -17,6 +17,7 @@ import {
   type MirrorMoveSettings,
 } from "../../../work/mirror/move-mirror.js";
 import { MirrorMoveResultSchema } from "../../../work/mirror/mirror-move-result.js";
+import { actingEnv } from "../../http/acting-env.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
@@ -26,7 +27,9 @@ import { DB_UNAVAILABLE } from "../common-schemas.js";
 export type { MirrorMoveFloor };
 
 export interface MirrorMoveSeams {
-  settings: () =>
+  settings: (
+    env?: NodeJS.ProcessEnv,
+  ) =>
     (MirrorMoveSettings & Pick<SettingsPort, "record" | "rawSettings">) | null;
   floor: () => MirrorMoveFloor | null;
 }
@@ -59,16 +62,17 @@ const MIRROR_MOVE_OPTIONS = zodResponse(
   },
 );
 
-/** The production seams; the settings carry the GitHub writer that sets the mirror's Actions variable. */
+/** The production seams; the settings carry the GitHub writer that sets the mirror's Actions variable, built from the environment of whoever asked: a person's own token, the process's App for any other caller (FR-290). */
 export function mirrorMoveSeams(
   getPool: () => Pool | null,
-  repoConfig: () => RepoConfigWriter = () => new PlatformGitHub(process.env),
+  repoConfig: (env: NodeJS.ProcessEnv) => RepoConfigWriter = (env) =>
+    new PlatformGitHub(env),
 ): MirrorMoveSeams {
   return {
-    settings: () => {
+    settings: (env = process.env) => {
       const pool = getPool();
 
-      return pool ? new PgSettings(pool, repoConfig()) : null;
+      return pool ? new PgSettings(pool, repoConfig(env)) : null;
     },
     floor: () => floorIfConfigured(),
   };
@@ -82,16 +86,26 @@ export function mirrorMoveRoute(
     method: "POST",
     path: "/api/repos/{owner}/{repo}/mirror/move",
     options: MIRROR_MOVE_OPTIONS,
-    handler: (request, h) => serveMirrorMove(seams, request, h),
+    handler: async (request, h) =>
+      serveMirrorMove(seams, request, h, await actingEnvOn(getPool, request)),
   };
+}
+
+// A dry run changes nothing on GitHub, so it needs nobody's token; with no database the route answers 503 before one is read.
+async function actingEnvOn(getPool: () => Pool | null, request: Request) {
+  const pool = getPool();
+  const { dry_run: dryRun } = request.payload as z.infer<typeof MirrorMoveBody>;
+
+  return pool && !dryRun ? actingEnv(request, pool) : undefined;
 }
 
 async function serveMirrorMove(
   seams: MirrorMoveSeams,
   request: Request,
   h: ResponseToolkit,
+  env?: NodeJS.ProcessEnv,
 ) {
-  const settings = seams.settings();
+  const settings = seams.settings(env);
 
   enforceTrue(settings, apiError(503), DB_UNAVAILABLE);
   const pair = await linkedPair(settings, privateRepoOf(request));

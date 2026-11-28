@@ -10,7 +10,8 @@ import {
 import { everyFloorRun } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
 import { startValue } from "@re-cinq/lore-shared/review/floor-review-runs.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
-import { projectFor } from "../../../outbound/project-boot.js";
+import type { Pool } from "pg";
+import { actingProjectFor } from "../../http/acting-project.js";
 import { disarmLorePulls } from "../../../work/repo/auto-merge-approver.js";
 
 /** The floor line the auto-merge loop runs on. */
@@ -20,8 +21,8 @@ export const AUTO_MERGE_LINE = "auto-merge";
 const LOOP_RUNS_READ = 100;
 
 /** Switching auto merge off takes back the auto-merge Lore armed: on the pull requests its App opened and on every pull request the loop worked. A failed disarm never fails the switch: off is the safe state, the setting is already written, and the PR (or the read that failed) is named in the log for a person to disarm by hand. */
-export async function disarmAutoMerge(repo: string): Promise<void> {
-  const failed = await disarmArmedPulls(repo).catch((err: unknown) => {
+export async function disarmAutoMerge(pool: Pool, repo: string): Promise<void> {
+  const failed = await disarmArmedPulls(pool, repo).catch((err: unknown) => {
     console.error(
       `[auto-merge] could not read ${repo}'s pull requests to disarm them:`,
       err,
@@ -37,8 +38,8 @@ export async function disarmAutoMerge(repo: string): Promise<void> {
   }
 }
 
-async function disarmArmedPulls(repo: string): Promise<number[]> {
-  const { pulls, audit } = await projectFor(repo);
+async function disarmArmedPulls(pool: Pool, repo: string): Promise<number[]> {
+  const { pulls, audit } = await actingProjectFor(repo, pool);
   const [appLogin, loopPulls] = await Promise.all([
     loreAppLogin(),
     loopPullsOf(repo),

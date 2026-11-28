@@ -89,7 +89,7 @@ function enforceAllowedRoute(request: Request, principal: Principal): void {
 
   if (principal.stations) {
     enforceTrue(
-      stationMayReach(request.method, request.route.path),
+      stationMayReach(request.route.method, request.route.path),
       denied(403, "insufficient_scope"),
       "stations token not allowed on this route",
     );
@@ -100,7 +100,7 @@ function enforceAllowedRoute(request: Request, principal: Principal): void {
 function enforceGatewayOwnRoute(request: Request, principal: Principal): void {
   enforceTrue(
     !principal.gatewayOwn ||
-      gatewayOwnMayReach(request.method, request.route.path),
+      gatewayOwnMayReach(request.route.method, request.route.path),
     denied(403, "insufficient_scope"),
     "the gateway's own token not allowed on this route",
   );
@@ -144,8 +144,8 @@ function enforceCiIdentityRoute(
   request: Request,
   ciIdentity: CiIdentity,
 ): void {
-  const refs =
-    CI_ROUTE_REFS[`${request.method.toUpperCase()} ${request.route.path}`];
+  const { method, path } = request.route;
+  const refs = CI_ROUTE_REFS[`${method.toUpperCase()} ${path}`];
 
   enforceTrue(
     refs === "any" ||

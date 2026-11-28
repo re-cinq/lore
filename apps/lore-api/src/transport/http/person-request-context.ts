@@ -21,13 +21,7 @@ export function servedPersonRequest(): Request | null {
 
 /** FR-311: while a handler serves a person's session, a GitHub write through the App's client throws instead of acting as the App. */
 export function registerPersonAppClientGuard(server: Server): void {
-  setAppClientWriteGuard((method) => {
-    enforceTrue(
-      !servingPerson.getStore(),
-      Error,
-      `a person's request must not ${method} GitHub through the App's client; act with the person's token (actingEnv)`,
-    );
-  });
+  setAppClientWriteGuard(refusePersonAppWrite);
   const route = server.route.bind(server);
 
   // The handler is wrapped, not an extension: a store entered in a lifecycle extension does not reach the handler's async chain.
@@ -37,6 +31,15 @@ export function registerPersonAppClientGuard(server: Server): void {
         ? routes.map(withPersonContext)
         : withPersonContext(routes),
     )) as Server["route"];
+}
+
+/** The guard's check: throws while the running code serves a person's request. */
+export function refusePersonAppWrite(method: string, path: string): void {
+  enforceTrue(
+    !servingPerson.getStore(),
+    Error,
+    `a person's request must not ${method} ${path} on GitHub through the App's client; act with the person's token (actingEnv)`,
+  );
 }
 
 function withPersonContext(definition: ServerRoute): ServerRoute {
