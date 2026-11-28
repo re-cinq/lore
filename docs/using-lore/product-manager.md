@@ -54,6 +54,13 @@ The engineer opens the spec PR and reviews the requirements: are the user scenar
 
 After the spec PR merges, the line breaks the merged spec into stories and tasks and files each task as a GitHub Issue with a `priority:*` label. Each issue links the spec lines and plan passages it implements.
 
+A spec decomposes cleanly when it says what to build and decides what it can:
+
+- Rules about the document itself, such as who owns it, who signs it off or how the template is filled in, are not work. The story issue lists them under "Not ticketed", and no ticket is filed for them.
+- Decide in the spec what you can. A choice the code already answers is decided from the code: the ticket states it on an `Assumed:` line with the file it came from, and you can correct it on the ticket.
+- Mark a real open question as one, under Open Questions, in one sentence. Only a question the code cannot answer holds a ticket for a person.
+- Write acceptance a developer can show done in the code, a test or CI. "The product owner confirms" is not acceptance; such a ticket is sent back before it is filed.
+
 ### Step 7 — The tickets get implemented
 
 Those issues are backlog tickets. Where the repo has the implementation loop switched on, Lore works them one at a time in priority order: it opens a draft PR, works the change in test-first rounds, and marks the PR ready for review. An engineer can also take a ticket and implement it with Claude Code:

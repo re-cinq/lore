@@ -192,6 +192,36 @@ describe("storyIssueBody", () => {
       plan: body.includes("<details>"),
     }).toEqual({ underLimit: true, plan: false });
   });
+
+  it("lists the spec's line 12 sign-off rule under Not ticketed, with why it is not work", () => {
+    const body = storyIssueBody({
+      repo: REPO,
+      specSlug: "pricing",
+      stories: STORIES,
+      leftOut: [
+        {
+          line: 12,
+          text: "The product owner signs the spec off before work starts",
+          reason: "a process rule of the spec itself",
+        },
+      ],
+    });
+
+    expect(body).toContain(
+      "## Not ticketed\n\n- line 12: The product owner signs the spec off before work starts (a process rule of the spec itself)",
+    );
+  });
+
+  it("leaves out the Not ticketed section when no statement was left out", () => {
+    const body = storyIssueBody({
+      repo: REPO,
+      specSlug: "pricing",
+      stories: STORIES,
+      leftOut: [],
+    });
+
+    expect(body).not.toContain("Not ticketed");
+  });
 });
 
 describe("taskIssueBody", () => {

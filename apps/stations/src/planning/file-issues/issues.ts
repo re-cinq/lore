@@ -127,6 +127,7 @@ export function filingContext(
     story: {
       ...storyInput(input, decomposition, uiUrl),
       ...storyCoverage(decomposition, spec),
+      ...storyLeftOut(decomposition),
     },
     ...(planId ? { planId } : {}),
     ...(spec ? { spec } : {}),
@@ -173,6 +174,14 @@ function storyInput(
 // The spec's directory under specs/ — what the story issue names the feature by.
 function specSlugOf(specPath: string | undefined): string | undefined {
   return specPath?.match(/^specs\/([^/]+)/)?.[1];
+}
+
+function storyLeftOut(decomposition: DecompositionResult): {
+  leftOut?: DecompositionResult["not_ticketed"];
+} {
+  return decomposition.not_ticketed
+    ? { leftOut: decomposition.not_ticketed }
+    : {};
 }
 
 function storyPlanUrl(

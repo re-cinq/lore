@@ -573,3 +573,29 @@ describe("runIssuesStation rerun with coverage comments", () => {
     expect(rerun.steps.filter((step) => step.includes("comment"))).toEqual([]);
   });
 });
+
+describe("runIssuesStation with not_ticketed entries", () => {
+  it("files the story with the spec's line 12 sign-off rule under Not ticketed", async () => {
+    const fake = fakeProject(LABELS);
+
+    await runIssuesStation(
+      input({
+        feature_decomposition: JSON.stringify({
+          ...JSON.parse(DECOMPOSITION),
+          not_ticketed: [
+            {
+              line: 12,
+              text: "The product owner signs the spec off before work starts",
+              reason: "a process rule of the spec itself",
+            },
+          ],
+        }),
+      }),
+      { project: fake.project },
+    );
+
+    expect(fake.bodies.get(101)).toContain(
+      "## Not ticketed\n\n- line 12: The product owner signs the spec off before work starts (a process rule of the spec itself)",
+    );
+  });
+});

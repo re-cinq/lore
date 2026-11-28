@@ -296,4 +296,45 @@ describe("parseDecomposition", () => {
       { ...statement, line: 6, evidence: [] },
     ]);
   });
+
+  it("keeps the not_ticketed entry for line 12 and drops one with no text", () => {
+    const keptEntry = {
+      line: 12,
+      text: "The product owner signs the spec off before work starts",
+      reason: "a process rule of the spec itself",
+    };
+
+    const { not_ticketed } = parseDecomposition({
+      stories: structuredClone(valid.stories),
+      not_ticketed: [keptEntry, { line: 14, reason: "no text" }],
+    });
+
+    expect(not_ticketed).toEqual([keptEntry]);
+  });
+
+  it("drops not_ticketed entries with a blank reason or a line that is not a number, and leaves not_ticketed out when none is kept", () => {
+    const result = parseDecomposition({
+      stories: structuredClone(valid.stories),
+      not_ticketed: [
+        { line: 12, text: "x", reason: "" },
+        { line: "12", text: "x", reason: "y" },
+      ],
+    });
+
+    expect({ hasField: "not_ticketed" in result }).toEqual({
+      hasField: false,
+    });
+  });
+
+  it("drops a not_ticketed entry whose reason or text is only spaces", () => {
+    const result = parseDecomposition({
+      stories: structuredClone(valid.stories),
+      not_ticketed: [
+        { line: 12, text: "x", reason: "   " },
+        { line: 13, text: "  ", reason: "y" },
+      ],
+    });
+
+    expect("not_ticketed" in result).toBe(false);
+  });
 });

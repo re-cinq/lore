@@ -2,6 +2,7 @@ import { enforceTrue } from "../../lib/enforce.js";
 import { specFileOf } from "./issue-coverage.js";
 import { z } from "zod";
 import { implementationEvidenceSchema } from "./grounding.js";
+import { leftOutField } from "./left-out-field.js";
 
 const statementAssessmentSchema = z.object({
   file: z.string().min(1),
@@ -62,11 +63,20 @@ export interface UserStory {
   labels?: string[];
 }
 
+/** A statement of the spec decompose did not ticket because it is about the document, not work. */
+export interface NotTicketed {
+  line: number;
+  text: string;
+  reason: string;
+}
+
 export interface DecompositionResult {
   /** The commit the spec was read at, so its line numbers mean what decompose saw. */
   spec_commit?: string;
   stories: UserStory[];
   statements?: StatementAssessment[];
+  /** Spec statements about the document itself, which decompose leaves out of the tickets. */
+  not_ticketed?: NotTicketed[];
 }
 
 /** Parse + normalize decomposition; throws on structural failure, tolerates field-name drift. */
@@ -90,6 +100,7 @@ export function parseDecomposition(raw: unknown): DecompositionResult {
       : {}),
     stories: stories.map(normalizeStory),
     ...assessmentField((raw as Record<string, unknown>).statements),
+    ...leftOutField((raw as Record<string, unknown>).not_ticketed),
   };
 }
 

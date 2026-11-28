@@ -6,6 +6,7 @@ import type {
   UserStory,
 } from "../../domain/feature-planning/decomposition-result.js";
 import { LORE_BLOCKED_LABEL } from "../backlog/labels.js";
+import type { NotTicketed } from "../../domain/feature-planning/decomposition-result.js";
 import { implementationEvidenceLink } from "../../domain/feature-planning/grounding.js";
 
 export interface StoryIssueInput {
@@ -23,6 +24,8 @@ export interface StoryIssueInput {
   taskIssues?: ReadonlyMap<string, number>;
   /** How many of the spec's testable statements the tasks name, as `issueCoverageBrief` writes it. */
   coverage?: string;
+  /** The spec statements decompose left without a ticket, each with its reason. */
+  leftOut?: readonly NotTicketed[];
 }
 
 // GitHub refuses a body over 65,536 characters; the rest is headroom for the plan marker the filing appends after this fit.
@@ -35,10 +38,24 @@ export function storyIssueBody(input: StoryIssueInput): string {
     "",
     ...input.stories.flatMap((story) => storySection(story, input.taskIssues)),
     ...(input.coverage ? [input.coverage] : []),
+    ...leftOutSection(input.leftOut ?? []),
   ];
   const room = GITHUB_BODY_LIMIT - [...links, ...stories].join("\n").length - 1;
 
   return [...links, ...planFold(input, room), ...stories].join("\n");
+}
+
+function leftOutSection(entries: readonly NotTicketed[]): string[] {
+  return entries.length
+    ? [
+        "## Not ticketed",
+        "",
+        ...entries.map(
+          ({ line, text, reason }) => `- line ${line}: ${text} (${reason})`,
+        ),
+        "",
+      ]
+    : [];
 }
 
 const FOLD_OPEN = "<details><summary>The approved plan</summary>";

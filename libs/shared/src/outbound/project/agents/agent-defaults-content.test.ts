@@ -1277,4 +1277,47 @@ describe("the spec tickets decompose on work outside the repository", () => {
       ownTask: true,
     });
   });
+
+  it("tells spec-tickets-decompose to decide from the code on an Assumed: line and to set needs_person only for a question neither the spec nor the code answers", () => {
+    const prompt = promptOnOneLine("spec-tickets-decompose");
+
+    expect({
+      decidesFromCode: prompt.includes(
+        "Decide from the code what the code already answers.",
+      ),
+      personOnlyForUnanswered: prompt.includes(
+        "product or design decision that neither the spec nor the repository's code answers",
+      ),
+    }).toEqual({ decidesFromCode: true, personOnlyForUnanswered: true });
+  });
+
+  it("tells spec-tickets-decompose to state a decision from the code on an Assumed: line naming the file and symbol, and to name an open question in one sentence", () => {
+    const prompt = promptOnOneLine("spec-tickets-decompose");
+
+    expect({
+      assumedLine: prompt.includes(
+        "add a line to its `changes` that starts `Assumed:`, states the decision, and names the file and symbol it rests on",
+      ),
+      oneSentence: prompt.includes("name the question in one sentence"),
+    }).toEqual({ assumedLine: true, oneSentence: true });
+  });
+
+  it("tells spec-tickets-decompose to give a statement about the document no task and to list it once in not_ticketed", () => {
+    const prompt = promptOnOneLine("spec-tickets-decompose");
+
+    expect({
+      documentIsNotWork: prompt.includes(
+        "A statement about the document itself is not work.",
+      ),
+      listedOnce: prompt.includes("List each one once in `not_ticketed`"),
+    }).toEqual({ documentIsNotWork: true, listedOnce: true });
+  });
+
+  it("tells spec-tickets-decompose that no task's acceptance is a person confirming something", () => {
+    const prompt = promptOnOneLine("spec-tickets-decompose");
+
+    expect(prompt).toContain(
+      "No task's acceptance is a person confirming something.",
+    );
+  });
 });

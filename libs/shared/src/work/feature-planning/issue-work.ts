@@ -20,6 +20,9 @@ export const BASE_TASK_LABELS = ["lore-managed"] as const;
 /** What a triage child issue carries instead of a priority: nothing queues it until a person picks one (specs/issue-triage). */
 export const TRIAGE_TASK_LABEL = "triage: needs-priority";
 
+const PERSON_CONFIRMING =
+  /\b(product owner|owner|team|stakeholders?|reviewers?|someone|somebody|a person|people|a human|humans|managers?|leads?|designers?|engineers?|customers?|the client|po)\b\s+(?:\w+ly\s+)?(confirms?|confirmed|agrees?|agreed|signs? off|signed off|approves?|approved)\b/i;
+
 export interface IssueWorkOptions {
   /** The story issue's title; without one it is named after the first slice. */
   planTitle?: string;
@@ -82,7 +85,45 @@ function firstObjection(
     return `the story "${taskless.title}" breaks into no tasks — a story nobody can start is not an implementation plan`;
   }
 
-  return unknownLabelObjection(stories, repoLabels);
+  return (
+    confirmationOnlyObjection(stories) ??
+    unknownLabelObjection(stories, repoLabels)
+  );
+}
+
+/** The objection naming the first task whose every acceptance criterion is a person confirming, or null when none is. */
+function confirmationOnlyObjection(
+  stories: DecompositionResult["stories"],
+): string | null {
+  const task = stories
+    .flatMap((story) => story.tasks)
+    .find((candidate) => isConfirmationOnly(candidate.acceptance_criteria));
+
+  if (!task) {
+    return null;
+  }
+  const quoted = (task.acceptance_criteria ?? []).join("; ");
+
+  return `task ${task.id} "${task.title ?? task.description}" has no acceptance but a person confirming ("${quoted}"): give it an outcome the loop can show done, decide it from the code, or list it under not_ticketed`;
+}
+
+/** True when there is acceptance and every criterion is a person confirming. */
+function isConfirmationOnly(criteria: readonly string[] | undefined): boolean {
+  return (
+    criteria !== undefined &&
+    criteria.length > 0 &&
+    criteria.every((criterion) =>
+      clausesOf(criterion).every((clause) => PERSON_CONFIRMING.test(clause)),
+    )
+  );
+}
+
+/** The clauses of a criterion, split on semicolons and the words and, but, also. */
+function clausesOf(criterion: string): string[] {
+  return criterion
+    .split(/;|\b(?:and|but|also)\b/i)
+    .map((clause) => clause.trim())
+    .filter(Boolean);
 }
 
 /** The objection naming every label the decomposition invented, or null when all of them already exist in the repo. */

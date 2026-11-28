@@ -146,6 +146,7 @@ describe("readFloorMigrations", () => {
         "floor/0025_story_without_test_changes",
         "floor/0026_review_reads_generated_files_as_diff",
         "floor/0027_text_agents_on_gemini_4_hydrogen",
+        "floor/0028_decompose_decides_from_code",
       ],
       unshipped: [],
     });
@@ -483,6 +484,18 @@ describe("floor/0026_review_reads_generated_files_as_diff", () => {
       "prompt review-story",
       "prompt review-implementation",
       "prompt review-issue",
+    ]);
+  });
+});
+
+describe("floor/0028_decompose_decides_from_code", () => {
+  it("writes the shipped prompt of spec-tickets-decompose that lists not_ticketed statements, and nothing else", async () => {
+    const { writes } = await everyWrite(
+      "floor/0028_decompose_decides_from_code",
+    );
+
+    expect(writes.map(({ field, agent }) => `${field} ${agent}`)).toEqual([
+      "prompt spec-tickets-decompose",
     ]);
   });
 });

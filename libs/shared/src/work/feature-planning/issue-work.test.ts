@@ -267,4 +267,261 @@ describe("decideIssueWork", () => {
       "lore:blocked",
     ]);
   });
+
+  it("requests changes for task T002 whose only acceptance is a product owner confirming the price field", () => {
+    const [slice] = decomposition().stories;
+    const work = decideIssueWork(
+      decomposition({
+        stories: [
+          {
+            ...slice,
+            tasks: [
+              ...slice.tasks,
+              {
+                id: "T002",
+                description: "settle the price field",
+                title: "Confirm the price field",
+                depends_on: [],
+                parallelizable: true,
+                phase: 1,
+                file_path: "specs/pricing/spec.md",
+                acceptance_criteria: [
+                  "A product owner confirms which price field is shown",
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      REPO_LABELS,
+    );
+
+    expect(work).toEqual({
+      outcome: "changes_requested",
+      objection:
+        'task T002 "Confirm the price field" has no acceptance but a person confirming ("A product owner confirms which price field is shown"): give it an outcome the loop can show done, decide it from the code, or list it under not_ticketed',
+    });
+  });
+
+  it("files task T002 whose only acceptance is the server confirming the payment with a 200 response", () => {
+    const [slice] = decomposition().stories;
+    const work = decideIssueWork(
+      decomposition({
+        stories: [
+          {
+            ...slice,
+            tasks: [
+              ...slice.tasks,
+              {
+                id: "T002",
+                description: "settle the price field",
+                title: "Confirm the price field",
+                depends_on: [],
+                parallelizable: true,
+                phase: 1,
+                file_path: "specs/pricing/spec.md",
+                acceptance_criteria: [
+                  "The server confirms the payment with a 200 response",
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      REPO_LABELS,
+    );
+
+    expect(work.outcome).toBe("proceed");
+  });
+
+  it("files task T002 whose acceptance is a product owner confirming the field and the page showing listPrice", () => {
+    const [slice] = decomposition().stories;
+    const work = decideIssueWork(
+      decomposition({
+        stories: [
+          {
+            ...slice,
+            tasks: [
+              ...slice.tasks,
+              {
+                id: "T002",
+                description: "settle the price field",
+                title: "Confirm the price field",
+                depends_on: [],
+                parallelizable: true,
+                phase: 1,
+                file_path: "specs/pricing/spec.md",
+                acceptance_criteria: [
+                  "A product owner confirms which price field is shown",
+                  "The product page shows listPrice",
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      REPO_LABELS,
+    );
+
+    expect(work.outcome).toBe("proceed");
+  });
+
+  it("files task T002 whose one criterion is a product owner confirming the field and GET /price returning 200", () => {
+    const [slice] = decomposition().stories;
+    const work = decideIssueWork(
+      decomposition({
+        stories: [
+          {
+            ...slice,
+            tasks: [
+              ...slice.tasks,
+              {
+                id: "T002",
+                description: "settle the price field",
+                title: "Confirm the price field",
+                depends_on: [],
+                parallelizable: true,
+                phase: 1,
+                file_path: "specs/pricing/spec.md",
+                acceptance_criteria: [
+                  "The product owner confirms the field and GET /price returns 200",
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      REPO_LABELS,
+    );
+
+    expect(work.outcome).toBe("proceed");
+  });
+
+  it("files task T002 that has no acceptance criteria at all", () => {
+    const [slice] = decomposition().stories;
+    const work = decideIssueWork(
+      decomposition({
+        stories: [
+          {
+            ...slice,
+            tasks: [
+              ...slice.tasks,
+              {
+                id: "T002",
+                description: "settle the price field",
+                title: "Settle the price field",
+                depends_on: [],
+                parallelizable: true,
+                phase: 1,
+                file_path: "specs/pricing/spec.md",
+              },
+            ],
+          },
+        ],
+      }),
+      REPO_LABELS,
+    );
+
+    expect(work.outcome).toBe("proceed");
+  });
+
+  it("names task T002 by its description settle the price field when it has no title", () => {
+    const [slice] = decomposition().stories;
+    const work = decideIssueWork(
+      decomposition({
+        stories: [
+          {
+            ...slice,
+            tasks: [
+              ...slice.tasks,
+              {
+                id: "T002",
+                description: "settle the price field",
+                depends_on: [],
+                parallelizable: true,
+                phase: 1,
+                file_path: "specs/pricing/spec.md",
+                acceptance_criteria: [
+                  "A product owner confirms which price field is shown",
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      REPO_LABELS,
+    );
+
+    expect(work).toEqual({
+      outcome: "changes_requested",
+      objection:
+        'task T002 "settle the price field" has no acceptance but a person confirming ("A product owner confirms which price field is shown"): give it an outcome the loop can show done, decide it from the code, or list it under not_ticketed',
+    });
+  });
+
+  it("files task T002 whose only criterion is the customer page showing approved orders", () => {
+    const [slice] = decomposition().stories;
+    const work = decideIssueWork(
+      decomposition({
+        stories: [
+          {
+            ...slice,
+            tasks: [
+              ...slice.tasks,
+              {
+                id: "T002",
+                description: "settle the price field",
+                title: "Settle the price field",
+                depends_on: [],
+                parallelizable: true,
+                phase: 1,
+                file_path: "specs/pricing/spec.md",
+                acceptance_criteria: [
+                  "The customer page shows approved orders",
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      REPO_LABELS,
+    );
+
+    expect(work.outcome).toBe("proceed");
+  });
+
+  it("names the confirmation-only task before an invented label when a decomposition has both", () => {
+    const [slice] = decomposition().stories;
+    const work = decideIssueWork(
+      decomposition({
+        stories: [
+          {
+            ...slice,
+            labels: ["area:invented"],
+            tasks: [
+              ...slice.tasks,
+              {
+                id: "T002",
+                description: "settle the price field",
+                title: "Settle the price field",
+                depends_on: [],
+                parallelizable: true,
+                phase: 1,
+                file_path: "specs/pricing/spec.md",
+                acceptance_criteria: [
+                  "A product owner confirms which price field is shown",
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      REPO_LABELS,
+    );
+
+    expect(work).toMatchObject({ outcome: "changes_requested" });
+    expect(work.outcome === "changes_requested" && work.objection).toMatch(
+      /^task T002 /,
+    );
+  });
 });
