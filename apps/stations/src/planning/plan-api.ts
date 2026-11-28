@@ -1,6 +1,7 @@
 // The planning stations' one door to lore-api's plan routes under /api/plans: a request that is not answered 2xx fails the visit with what lore-api said.
 
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
+import { API_URL_REQUIRED_REASON } from "../outbound/boot-env.js";
 import { bearerJsonHeaders } from "@re-cinq/lore-shared/project/lib/http-auth.js";
 
 const TIMEOUT_MS = 30_000;
@@ -29,11 +30,7 @@ export async function requestPlan(
 function requiredApiUrl(): string {
   const baseUrl = process.env.LORE_API_URL;
 
-  enforceTrue(
-    baseUrl,
-    Error,
-    "the planning stations require LORE_API_URL to write to a plan",
-  );
+  enforceTrue(baseUrl, Error, API_URL_REQUIRED_REASON);
 
   return baseUrl;
 }

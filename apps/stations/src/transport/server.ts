@@ -7,7 +7,12 @@ import {
   startHapiServer,
 } from "@re-cinq/lore-shared/http/server-boot.js";
 import { stationsRoute } from "./routes/stations.js";
-import { dbHealthRoute } from "@re-cinq/lore-shared/http/db-health-route.js";
+import {
+  healthRoute,
+  type ReadinessProbe,
+} from "@re-cinq/lore-shared/http/health-route.js";
+import { isDbAvailable as poolIsDbAvailable } from "@re-cinq/lore-shared/db/pg-pool.js";
+import { API_URL_REQUIRED_REASON } from "../outbound/boot-env.js";
 import { serviceStations } from "../events/runner/service-stations.js";
 import { stationHost } from "../events/runner/station-host.js";
 import { withMirrorDropStations } from "../events/mirror-drop.js";
@@ -15,7 +20,9 @@ import { settings } from "../outbound/queues.js";
 import { registerRequestTracing } from "@re-cinq/lore-shared/http/tracing.js";
 import { traceHttp } from "@re-cinq/lore-shared/otel/metrics.js";
 
-export function buildServer(opts: { port?: number } = {}): Hapi.Server {
+export function buildServer(
+  opts: { port?: number; isDbAvailable?: () => Promise<boolean> } = {},
+): Hapi.Server {
   const server = Hapi.server({ port: opts.port ?? 0, host: "0.0.0.0" });
 
   logRequestErrors(server);
@@ -26,13 +33,10 @@ export function buildServer(opts: { port?: number } = {}): Hapi.Server {
 
   server.route([
     stationsRoute({
-      registry: () =>
-        withMirrorDropStations(serviceStations(stationHost()), (repo) =>
-          settings().mirrorOwner(repo),
-        ),
+      registry: stationRegistry,
       bearerToken: process.env.LORE_STATION_TOKEN,
     }),
-    dbHealthRoute(),
+    healthRoute(stationsProbe(opts.isDbAvailable ?? poolIsDbAvailable)),
   ]);
 
   return server;
@@ -46,4 +50,24 @@ export function startServer(port: number): Promise<() => Promise<void>> {
     port,
     ready: `listening on :${port} — ${stations}`,
   });
+}
+
+function stationRegistry() {
+  return withMirrorDropStations(serviceStations(stationHost()), (repo) =>
+    settings().mirrorOwner(repo),
+  );
+}
+
+function stationsProbe(isDbAvailable: () => Promise<boolean>): ReadinessProbe {
+  return async () => {
+    if (!(await isDbAvailable())) {
+      return null;
+    }
+
+    const connected = { database: { connected: true } };
+
+    return process.env.LORE_API_URL
+      ? connected
+      : { ...connected, status: "degraded", reason: API_URL_REQUIRED_REASON };
+  };
 }

@@ -8,6 +8,7 @@ import { getPool, initPool } from "@re-cinq/lore-shared/db/pg-pool.js";
 import { Llm } from "@re-cinq/lore-shared/llm/llm.js";
 import { watchLlmHealth } from "@re-cinq/lore-shared/llm/llm-health.js";
 import { PgRunStartStore } from "@re-cinq/lore-shared/floor/run-starts-pg.js";
+import { enforceBootEnv } from "./outbound/boot-env.js";
 import { startServer } from "./transport/server.js";
 import { createRequire } from "node:module";
 import { reportServiceStart } from "@re-cinq/lore-shared/project/service-versions/package-versions.js";
@@ -64,13 +65,12 @@ const STATIONS_REPORT = {
 
 // How long shutdown waits for the event queue to drain — long enough for a backlog, short enough not to hold a rollout past its grace period.
 async function main(): Promise<void> {
+  // Before anything connects: a refused start is one log line, not a first planning visit that fails.
+  enforceBootEnv();
+
   const metrics = startServiceMetrics();
 
-  initPool();
-  configureFloorGuards();
-  await reportServiceStart(new PgServiceVersions(getPool()), STATIONS_REPORT);
-  observeBusQueueDepth(() => deliveries().pendingCount(STATIONS_SUBSCRIBER));
-  configureLlm();
+  await initDatabaseWiring();
 
   // Before the server: a published node with nobody claiming it sits open until reaped, and merge_step has no pod fallback.
   const drain = await startStationDrain(drainDeps());
@@ -91,6 +91,14 @@ async function main(): Promise<void> {
   });
 
   onTerminationSignals(shutdown);
+}
+
+async function initDatabaseWiring(): Promise<void> {
+  initPool();
+  configureFloorGuards();
+  await reportServiceStart(new PgServiceVersions(getPool()), STATIONS_REPORT);
+  observeBusQueueDepth(() => deliveries().pendingCount(STATIONS_SUBSCRIBER));
+  configureLlm();
 }
 
 // Service-run stations may call a model (the retrospective's Haiku curation); wiring the UsagePort here makes those land in pipeline.llm_calls like the Floor's own calls.
