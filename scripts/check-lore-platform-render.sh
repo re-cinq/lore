@@ -370,6 +370,26 @@ fi
 rendered_lacks "$install_secrets" "the stations' copy of the App carries no webhook secret" \
 	'.kind == "Secret" and .metadata.name == "lore-stations-github-app" and (.stringData | has("webhook-secret"))'
 
+echo "the gateway's own token (FR-529)"
+for holder in lore-api lore-mcp-gateway; do
+	rendered_lacks "$neutral" "${holder} reads no LORE_GATEWAY_TOKEN unless gatewayTokenSecret names a Secret (FR-529)" \
+		'.kind == "Deployment" and .metadata.name == "'"$holder"'" and any(.spec.template.spec.containers[0].env[]; .name == "LORE_GATEWAY_TOKEN")'
+	rendered_has "$installed" "the installed ${holder} reads LORE_GATEWAY_TOKEN from lore-gateway-token (FR-529)" \
+		'.kind == "Deployment" and .metadata.namespace == "lore-api" and .metadata.name == "'"$holder"'" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_GATEWAY_TOKEN") | .valueFrom.secretKeyRef | "\(.name)/\(.key)"] == ["lore-gateway-token/token"])'
+	rendered_has "$internal" "the internal cluster's ${holder} reads LORE_GATEWAY_TOKEN from lore-gateway-token" \
+		'.kind == "Deployment" and .metadata.name == "'"$holder"'" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_GATEWAY_TOKEN") | .valueFrom.secretKeyRef | "\(.name)/\(.key)"] == ["lore-gateway-token/token"])'
+done
+for rendered_name in installed internal; do
+	every_workload "${!rendered_name}" "only lore-api and lore-mcp-gateway read the gateway's own token Secret in the ${rendered_name} render (FR-529)" \
+		'(.kind == "Deployment" and (.name == "lore-api" or .name == "lore-mcp-gateway")) or (([((.pod.containers + (.pod.initContainers // []))[] | (.env[]?.valueFrom.secretKeyRef.name?, .envFrom[]?.secretRef.name?)), .pod.volumes[]?.secret.secretName?] | index("lore-gateway-token")) == null)'
+done
+rendered_count "$internal" "the internal cluster fills lore-gateway-token in lore-api from the Secret Manager key of the same name, once" \
+	'.kind == "ExternalSecret" and .metadata.namespace == "lore-api" and .spec.target.name == "lore-gateway-token" and ([.spec.data[] | "\(.secretKey)=\(.remoteRef.key)"] == ["token=lore-gateway-token"])' 1
+rendered_count "$(render_install_secrets --set secrets.gatewayToken=the-gateway-own-token-of-32-chars)" "the install writes the gateway's own token to one Secret, in lore-api (FR-529)" \
+	'.kind == "Secret" and .stringData.token == "the-gateway-own-token-of-32-chars"' 1
+rendered_has "$(render_install_secrets)" "the install generates the gateway's own token when none is set (FR-529)" \
+	'.kind == "Secret" and .metadata.namespace == "lore-api" and .metadata.name == "lore-gateway-token" and (.stringData.token | length >= 32)'
+
 echo "Lore's own model (T09)"
 for service in lore-api lore-stations; do
 	no_model_error="$(render --set "${service}.env.LORE_LLM_PROVIDER=openai" 2>&1 >/dev/null || true)"

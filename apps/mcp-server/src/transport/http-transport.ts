@@ -21,6 +21,8 @@ import {
 } from "./caller-check.js";
 import { withCallerScopes } from "./caller-scopes.js";
 import { recordStaticAuthUse, runNamedBy } from "./static-auth-use.js";
+import { setApiTokenSource } from "@re-cinq/lore-server-core/outbound/proxy.js";
+import { asGatewayItself, gatewayApiToken } from "./gateway-own-token.js";
 import { reportGatewayVersion } from "../work/versions/report-gateway-version.js";
 
 export interface HttpGatewayOptions {
@@ -89,7 +91,8 @@ interface GatewayWiring {
 /** The gateway as the chart configures it: LORE_MCP_PORT is required, LORE_MCP_SERVER_MODE=agent drops the laptop-only tools. It reports its build to lore-api at start; the laptop adapter never does. */
 export function startHttpGatewayFromEnv(env: NodeJS.ProcessEnv): Server {
   void startGatewayMetrics(env);
-  void reportGatewayVersion(env);
+  setApiTokenSource(gatewayApiToken);
+  void asGatewayItself(() => reportGatewayVersion(env));
 
   return startHttpGateway({
     port: requiredPort(env, "LORE_MCP_PORT"),
@@ -205,7 +208,7 @@ async function handledUnauthenticated(
     return true;
   }
 
-  return handleSkillsRequest(req, res, skillsRoot);
+  return asGatewayItself(() => handleSkillsRequest(req, res, skillsRoot));
 }
 
 /** A 404 rather than a 401 on an unknown path, so an unauthenticated scan cannot map what exists here. Returns which kind of caller passed, or undefined when the request was already refused. */

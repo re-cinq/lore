@@ -55,6 +55,14 @@ spec:
                   name: {{ .Values.ingestTokenSecret.name }}
                   key: {{ .Values.ingestTokenSecret.key }}
             {{- end }}
+            {{- if .Values.gatewayTokenSecret.name }}
+            # Bearer of the gateway's own calls to lore-api: the catalogue read and the version report.
+            - name: LORE_GATEWAY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.gatewayTokenSecret.name }}
+                  key: {{ .Values.gatewayTokenSecret.key }}
+            {{- end }}
           livenessProbe:
             httpGet:
               path: /healthz

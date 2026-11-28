@@ -90,7 +90,7 @@ To withdraw the token:
 2. Mint yourself a token that is stored in the database, or check that you hold one, because the shared token is about to stop working for you too.
 3. Remove every name of the Secret `lore-ingest-token` from your values (`lore-platform.lore-api.ingestTokenSecret.name`, `lore-platform.lore-mcp-gateway.ingestTokenSecret.name`, and `stationTokenSecret` or `mcpAuthTokenSecret` where either names it), leave `secrets.ingestToken` empty, and upgrade.
 
-After the upgrade no workload holds the shared token, and `lore-api` accepts no token from its environment but the stations token. The Secret itself is left in the cluster; delete it once you are sure.
+After the upgrade no workload holds the shared token, and `lore-api` accepts no token from its environment but the stations token and the gateway's own token (`lore-gateway-token`, which the MCP gateway presents for its skill catalogue read and its version report, and which `lore-api` accepts on those two routes only). The Secret itself is left in the cluster; delete it once you are sure.
 
 **To get back in when no admin token is left, mint an emergency token from inside the cluster:**
 

@@ -15,6 +15,7 @@ import { registerRunTools } from "./tools/runs/index.js";
 import { registerAuthTools } from "./tools/auth/index.js";
 import { setApiTokenSource } from "@re-cinq/lore-server-core/outbound/proxy.js";
 import { enforceToolScope } from "./caller-scopes.js";
+import { gatewayApiToken } from "./gateway-own-token.js";
 import type { ServerMode } from "./tools/shared/repo-scope.js";
 
 // Conventions that hold for every lore_ tool, stated once here instead of in each tool description to keep the always-loaded tool schema small. The session rules ride here too: the MCP client delivers instructions every session, where the systemPromptSuffix install.sh once wrote was never read.
@@ -71,7 +72,7 @@ function createMcpInstance(serverMode: ServerMode): McpServer {
 
 function configureModeAuth(server: McpServer, serverMode: ServerMode): void {
   if (serverMode === "agent") {
-    setApiTokenSource(null);
+    setApiTokenSource(gatewayApiToken);
 
     return;
   }

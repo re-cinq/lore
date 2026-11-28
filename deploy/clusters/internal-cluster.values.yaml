@@ -132,6 +132,10 @@ platform:
     - name: lore-api-station-token
       namespace: lore-api
       keys: {token: lore-station-token}
+    # The gateway's own token for its catalogue read and version report: one Secret, presented by lore-mcp-gateway and recognised by lore-api (gatewayTokenSecret of both).
+    - name: lore-gateway-token
+      namespace: lore-api
+      keys: {token: lore-gateway-token}
     - name: lore-agent-internal-token
       namespace: lore-api
       keys: {token: lore-agent-internal-token}
@@ -285,6 +289,8 @@ lore-api:
   ingestTokenSecret: {name: lore-ingest-token, key: token}
   # The stations token lore-api recognises the stations service by (FR-100); the value the stations present.
   stationTokenSecret: {name: lore-api-station-token, key: token}
+  # The gateway's own token, accepted only on the two routes the gateway calls as itself (FR-523, FR-524).
+  gatewayTokenSecret: {name: lore-gateway-token, key: token}
   githubAppSecret:
     name: github-app-credentials
     appIdKey: app-id
@@ -309,6 +315,8 @@ lore-api:
 lore-mcp-gateway:
   # The gateway proxies to lore-api with the shared admin token. Agent pods hold no static bearer: they present a floor-signed gateway token.
   ingestTokenSecret: {name: lore-ingest-token, key: token}
+  # The gateway's own calls (skill catalogue, version report) carry a token of its own, so they outlive the shared token's withdrawal (FR-527).
+  gatewayTokenSecret: {name: lore-gateway-token, key: token}
   image:
     repository: ghcr.io/re-cinq/lore-security-mcp
     tag: "95916f2"

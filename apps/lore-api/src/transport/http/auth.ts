@@ -20,6 +20,7 @@ import {
   type GatewayVisit,
 } from "./gateway-principal.js";
 import { isStationToken, STATION_SCOPES } from "./station-token.js";
+import { gatewayOwnPrincipal } from "./gateway-own-token.js";
 
 // ── Rate limiter (in-memory sliding window) ─────────────────────────
 
@@ -135,6 +136,8 @@ export interface Principal {
   ciIdentity?: CiIdentity | null;
   /** True for the stations token (LORE_STATION_TOKEN), which only the routes of its list accept. */
   stations?: boolean;
+  /** True for the gateway's own token (LORE_GATEWAY_TOKEN), which only the routes of its list accept. */
+  gatewayOwn?: boolean;
   /** The row recording this request's use of the shared token, which names its repository once the request is read (FR-326). */
   sharedTokenUseId?: number | null;
   /** The visit behind a gateway token, which may reach only the context routes of its run's repository; null for every other principal. */
@@ -168,7 +171,7 @@ interface TokenRow {
   expiresAt: Date | null;
 }
 
-// Resolves a bearer token to its principal (null if missing/invalid/revoked/expired); the legacy LORE_INGEST_TOKEN, compared in constant time, resolves to full access, and to no person, without a DB hit, and LORE_STATION_TOKEN to the stations principal, likewise.
+// Resolves a bearer token to its principal (null if missing/invalid/revoked/expired); the legacy LORE_INGEST_TOKEN, compared in constant time, resolves to full access, and to no person, without a DB hit, and LORE_STATION_TOKEN to the stations principal and LORE_GATEWAY_TOKEN to the gateway's own, likewise.
 export async function resolvePrincipal(
   pool: Pool | null,
   bearerToken: string,
@@ -214,7 +217,7 @@ function configuredPrincipal(bearerToken: string): Principal | null {
     };
   }
 
-  return null;
+  return gatewayOwnPrincipal(bearerToken);
 }
 
 // Resolves a bearer token to its granted scopes (null if missing/invalid/revoked/expired).
@@ -360,12 +363,18 @@ export async function validateClientToken(
 ): Promise<boolean> {
   const principal = await resolvePrincipal(pool, bearerToken);
 
-  // The stations token reaches only the routes of its list, and a visit's gateway token only the context routes of its run: no probe is on either (FR-161).
-  if (!principal || principal.stations || principal.gateway) {
+  if (!principal || boundToRoutes(principal)) {
     return false;
   }
 
   const scopes = principal.scopes;
 
   return scopes.includes("admin") || scopes.includes(requiredScope);
+}
+
+// The stations token and the gateway's own token reach only the routes of their lists, and a visit's gateway token only the context routes of its run: no probe is on any (FR-161).
+function boundToRoutes(principal: Principal): boolean {
+  return Boolean(
+    principal.stations || principal.gatewayOwn || principal.gateway,
+  );
 }

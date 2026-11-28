@@ -85,6 +85,7 @@ only when that copy is absent.
 | `lore-ingest-token` | `lore-api`, `lore-stations` | `token` | optional: the shared admin token, written only when `secrets.ingestToken` is set, and read by no workload unless the values name it (`lore-platform.lore-api.ingestTokenSecret.name`, `lore-platform.lore-mcp-gateway.ingestTokenSecret.name`) |
 | `lore-station-token` | `lore-stations` | `token` | generated |
 | `lore-api-station-token` | `lore-api` | `token` | generated, must equal `lore-station-token` |
+| `lore-gateway-token` | `lore-api` | `token` | generated: the gateway's own token, read by `lore-mcp-gateway` (which presents it) and by `lore-api` (which accepts it on the skill catalogue read and the gateway's version report only) |
 | `lore-agent-internal-token` | `lore-api`, `lore-stations` | `token` | generated |
 | `floor-service-token` | `lore-api`, `lore-stations` | `token` | generated |
 | `floor-git-credential-token` | `lore-api` | `token` | generated |

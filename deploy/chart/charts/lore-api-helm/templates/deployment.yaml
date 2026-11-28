@@ -117,6 +117,13 @@ spec:
                   name: {{ .Values.stationTokenSecret.name }}
                   key: {{ .Values.stationTokenSecret.key }}
             {{- end }}
+            {{- if .Values.gatewayTokenSecret.name }}
+            - name: LORE_GATEWAY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.gatewayTokenSecret.name }}
+                  key: {{ .Values.gatewayTokenSecret.key }}
+            {{- end }}
             - name: GITHUB_APP_ID
               valueFrom:
                 secretKeyRef:

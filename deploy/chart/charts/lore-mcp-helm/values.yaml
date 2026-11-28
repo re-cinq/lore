@@ -80,3 +80,15 @@ env:
 ingestTokenSecret:
   name: ""
   key: token
+
+# The gateway's own token (LORE_GATEWAY_TOKEN): what it presents to lore-api for
+# the calls no caller's request stands behind, the skills registry's read of the
+# org's skill catalogue and its version report at start
+# (specs/machine-callers-own-credentials FR-523 to FR-529). lore-api accepts it
+# on those two routes only, from the same Secret (lore-api-helm
+# gatewayTokenSecret). Empty name: the variable is not rendered, and those calls
+# carry the shared token while ingestTokenSecret above names it, else nothing:
+# catalogue skills are then not served and the gateway's build is not reported.
+gatewayTokenSecret:
+  name: ""
+  key: token

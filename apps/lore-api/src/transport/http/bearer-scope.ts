@@ -25,6 +25,7 @@ import {
 import { gatewayMayReach, type GatewayVisit } from "./gateway-principal.js";
 import { repoDeclarationOf } from "./repo-declaration.js";
 import { stationMayReach } from "./station-token.js";
+import { gatewayOwnMayReach } from "./gateway-own-token.js";
 
 const STRATEGY = "bearer-scope";
 
@@ -93,6 +94,16 @@ function enforceAllowedRoute(request: Request, principal: Principal): void {
       "stations token not allowed on this route",
     );
   }
+  enforceGatewayOwnRoute(request, principal);
+}
+
+function enforceGatewayOwnRoute(request: Request, principal: Principal): void {
+  enforceTrue(
+    !principal.gatewayOwn ||
+      gatewayOwnMayReach(request.method, request.route.path),
+    denied(403, "insufficient_scope"),
+    "the gateway's own token not allowed on this route",
+  );
 }
 
 // GitHub decides for a person on a repository route (FR-035); a spanning route names none, so scope applies.

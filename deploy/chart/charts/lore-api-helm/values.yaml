@@ -121,6 +121,15 @@ stationTokenSecret:
   name: ""
   key: token
 
+# The gateway's own token (LORE_GATEWAY_TOKEN), by which lore-api recognises
+# the lore-mcp gateway on the two routes it calls outside any caller's request:
+# the skill catalogue read and its version report (FR-523, FR-524). The gateway
+# runs in this namespace, so this is the Secret it presents
+# (lore-mcp-helm gatewayTokenSecret). Empty name: no such token is configured.
+gatewayTokenSecret:
+  name: ""
+  key: token
+
 githubAppSecret:
   name: github-app-credentials
   appIdKey: app-id

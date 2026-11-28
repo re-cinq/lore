@@ -59,6 +59,12 @@ whose callers still present the shared token names `lore-ingest-token` in its
 values, as `deploy/clusters/internal-cluster.values.yaml` does; removing those
 names is the withdrawal (`docs/install/README.md`).
 
+The MCP gateway's own calls to lore-api, its read of the skill catalogue and its
+version report, carry a token of their own: `lore-mcp-gateway.gatewayTokenSecret`
+and `lore-api.gatewayTokenSecret` name the one Secret both read. Both are empty
+by default; without them those two calls carry the shared token where a cluster
+still names it, and no credential otherwise.
+
 ## Hook ordering
 
 Pre-install/pre-upgrade hooks run as Argo CD PreSync hooks on **every** sync

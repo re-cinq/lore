@@ -149,15 +149,19 @@ export async function beatSharedTokenWindow(
   ]);
 }
 
-/** FR-120/FR-406: hands the principal the environment configures (null when the bearer is no configured token) back once its use is recorded; a use of the shared token that cannot be recorded is refused, and the stations token, which is not the shared token, records none. */
+/** FR-120/FR-406: hands the principal the environment configures (null when the bearer is no configured token) back once its use is recorded; a use of the shared token that cannot be recorded is refused, and the stations token and the gateway's own token, which are not the shared token, record none. */
 export async function withSharedTokenUseRecorded<
-  Configured extends { stations?: boolean; sharedTokenUseId?: number | null },
+  Configured extends {
+    stations?: boolean;
+    gatewayOwn?: boolean;
+    sharedTokenUseId?: number | null;
+  },
 >(
   pool: Pool | null,
   principal: Configured | null,
   userAgent: string | null,
 ): Promise<Configured | null> {
-  if (principal && !principal.stations) {
+  if (principal && !principal.stations && !principal.gatewayOwn) {
     const sharedTokenUseId = await recordUseOrRefuse(pool, userAgent);
 
     recordSharedTokenUseMetric(userAgent);

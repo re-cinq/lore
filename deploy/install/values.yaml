@@ -84,6 +84,10 @@ secrets:
   # The stations token: presented only by lore-stations and its courier
   # CronJobs. lore-api holds a copy in a Secret of its own to recognise it.
   stationToken: ""
+  # The gateway's own token: presented by lore-mcp-gateway for its skill
+  # catalogue read and its version report, and accepted by lore-api on those
+  # two routes only. One Secret (lore-gateway-token) serves both.
+  gatewayToken: ""
   webhookSecret: ""
   floor:
     serviceToken: ""
@@ -300,6 +304,11 @@ lore-platform:
     stationTokenSecret:
       name: lore-api-station-token
       key: token
+    # The gateway's own token, which this chart writes; the gateway below
+    # presents it from the same Secret.
+    gatewayTokenSecret:
+      name: lore-gateway-token
+      key: token
     utopia:
       enabled: false
       # Utopia's Service is named utopia, in the release namespace.
@@ -360,6 +369,9 @@ lore-platform:
       apiUrl: http://lore-floor-api.lore-floor.svc.cluster.local:8080
   lore-mcp-gateway:
     hardened: true
+    gatewayTokenSecret:
+      name: lore-gateway-token
+      key: token
     env:
       # Must equal floor.api.baseUrl.
       FLOOR_API_URL: http://lore-floor-api.lore-floor.svc.cluster.local:8080
