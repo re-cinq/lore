@@ -17,6 +17,7 @@ import {
   type MirrorMoveSettings,
 } from "../../../work/mirror/move-mirror.js";
 import { MirrorMoveResultSchema } from "../../../work/mirror/mirror-move-result.js";
+import { resolveInstallations } from "../../../outbound/github-client-auth.js";
 import { actingEnv } from "../../http/acting-env.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
@@ -65,14 +66,16 @@ const MIRROR_MOVE_OPTIONS = zodResponse(
 /** The production seams; the settings carry the GitHub writer that sets the mirror's Actions variable, built from the environment of whoever asked: a person's own token, the process's App for any other caller (FR-290). */
 export function mirrorMoveSeams(
   getPool: () => Pool | null,
-  repoConfig: (env: NodeJS.ProcessEnv) => RepoConfigWriter = (env) =>
-    new PlatformGitHub(env),
+  repoConfig: (env: NodeJS.ProcessEnv, pool: Pool) => RepoConfigWriter = (
+    env,
+    pool,
+  ) => new PlatformGitHub(env, resolveInstallations(pool)),
 ): MirrorMoveSeams {
   return {
     settings: (env = process.env) => {
       const pool = getPool();
 
-      return pool ? new PgSettings(pool, repoConfig(env)) : null;
+      return pool ? new PgSettings(pool, repoConfig(env, pool)) : null;
     },
     floor: () => floorIfConfigured(),
   };
