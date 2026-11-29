@@ -135,9 +135,9 @@ secrets:
 
 # ---- The floor, with the agent subsystem it bundles ---------------------------
 # Any value of the floor chart can be set here:
-#   helm show values oci://ghcr.io/re-cinq/charts/floor --version 0.8.0
+#   helm show values oci://ghcr.io/re-cinq/charts/floor --version 0.11.2
 floor:
-  version: "0.8.0"
+  version: "0.11.2"
   # The agent subsystem: controller and CRDs. Agents run in the release namespace.
   subsystem:
     enabled: true
@@ -192,8 +192,8 @@ utopia:
     allowedDomains: ""
   image:
     repository: ghcr.io/re-cinq/utopia
-    tag: 0.1.0-re.45
-    digest: sha256:330990f9d9c84bdbd294cdec2d1e4c5a4edc0feaf93565a862a94b4e1278b54c
+    tag: 0.1.0-re.55
+    digest: sha256:eba9ab07c948d42e3b9a902196fd877626888cb996d2f6a9330521997a5164fa
   # This chart renders Utopia's Secrets from secrets.utopia above.
   secrets:
     external: false
