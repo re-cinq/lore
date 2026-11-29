@@ -4,6 +4,7 @@ import { everyFloorRun } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
 import {
   PLANNING_LINE,
   PlanAgentPresence,
+  type PlanAgentPresenceDeps,
   type PresenceWriter,
 } from "./plan-agent-presence.js";
 
@@ -12,22 +13,26 @@ const RUNS_PER_PAGE = 100;
 export function planAgentPresenceOn(
   floor: Pick<FloorClient, "runs" | "stationRuns">,
   writer: PresenceWriter,
+  authorWaits: PlanAgentPresenceDeps["authorWaits"],
 ): PlanAgentPresence {
   return new PlanAgentPresence({
     watchFloor: () => floor.runs.watchFloor(),
-    readRun: async (runId) => {
-      const found = await floor.runs.get(runId);
-
-      return found
-        ? {
-            run: found.run,
-            visits: await floor.stationRuns.list({ run: runId }),
-          }
-        : null;
-    },
+    readRun: (runId) => runWithVisits(floor, runId),
     openPlanningRuns: () => openPlanningRunIds(floor),
     writer,
+    authorWaits,
   });
+}
+
+async function runWithVisits(
+  floor: Pick<FloorClient, "runs" | "stationRuns">,
+  runId: string,
+) {
+  const found = await floor.runs.get(runId);
+
+  return found
+    ? { run: found.run, visits: await floor.stationRuns.list({ run: runId }) }
+    : null;
 }
 
 async function openPlanningRunIds(
