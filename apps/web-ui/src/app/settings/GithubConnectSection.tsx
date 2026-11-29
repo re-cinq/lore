@@ -15,6 +15,16 @@ export interface GithubConnectSectionProps {
   appHealth?: AppHealth | null;
 }
 
+type InstallationListProps = Pick<
+  GithubConnectSectionProps,
+  "installations" | "appHealth"
+>;
+
+interface InstallationRowProps {
+  installation: GithubInstallationRow;
+  appHealth?: AppHealth | null;
+}
+
 /** The Connect GitHub section of the settings page (specs/4-ux-repo-onboarding FR-8): the accounts Lore can serve repos for. */
 export default function GithubConnectSection({
   installations,
@@ -27,8 +37,9 @@ export default function GithubConnectSection({
       title="GitHub"
       action={installUrl && <InstallLink href={installUrl} />}
     >
+      <SectionDescription />
       <AppHealthWarnings appHealth={appHealth} />
-      <InstallationList installations={installations} />
+      <InstallationList installations={installations} appHealth={appHealth} />
     </SettingsCard>
   );
 }
@@ -38,6 +49,15 @@ function InstallLink({ href }: { href: string }) {
     <a href={href} className={styles.installLink}>
       Install on another account
     </a>
+  );
+}
+
+function SectionDescription() {
+  return (
+    <p className={styles.description}>
+      Accounts the Lore GitHub App is installed on. Repositories under these
+      accounts can be onboarded without setting an installation ID by hand.
+    </p>
   );
 }
 
@@ -62,9 +82,7 @@ function AppHealthWarnings({
 }
 
 /** The connected accounts, or the sentence that says there are none yet. */
-function InstallationList({
-  installations,
-}: Pick<GithubConnectSectionProps, "installations">) {
+function InstallationList({ installations, appHealth }: InstallationListProps) {
   if (installations.length === 0) {
     return <FirstConnectionPrompt />;
   }
@@ -75,6 +93,7 @@ function InstallationList({
         <InstallationRow
           key={installation.installation_id}
           installation={installation}
+          appHealth={appHealth}
         />
       ))}
     </ul>
@@ -90,10 +109,7 @@ function FirstConnectionPrompt() {
 }
 
 /** One account: who it is, what kind, which repos, and whether it is live. */
-function InstallationRow(props: { installation: GithubInstallationRow }) {
-  const { installation } = props;
-  const suspended = installation.suspended_at !== null;
-
+function InstallationRow({ installation, appHealth }: InstallationRowProps) {
   return (
     <li className={styles.row}>
       <span className={styles.avatar} aria-hidden="true">
@@ -101,15 +117,48 @@ function InstallationRow(props: { installation: GithubInstallationRow }) {
       </span>
       <span className={styles.account}>
         <span className={styles.login}>{installation.account_login}</span>
-        <span className={styles.detail}>{accountDetail(installation)}</span>
+        <span className={styles.detail}>
+          {accountDetail(installation, appHealth)}
+        </span>
       </span>
-      <span className={suspended ? styles.suspended : styles.installed}>
-        {suspended ? "Suspended" : "Installed"}
-      </span>
+      <StatusBadge installation={installation} />
     </li>
   );
 }
 
-function accountDetail(installation: GithubInstallationRow): string {
-  return `${installation.account_type} · ${installation.repository_selection} repos`;
+function accountDetail(
+  installation: GithubInstallationRow,
+  appHealth: AppHealth | null | undefined,
+): string {
+  const base = `${installation.account_type} · ${installation.repository_selection} repos`;
+
+  if (installation.suspended_at !== null) {
+    return `${base} · skipped while suspended`;
+  }
+
+  return membersVerified(appHealth)
+    ? `${base} · Members (read) verified`
+    : base;
+}
+
+/** True once the start-up check ran and found the Members (read) permission present. */
+function membersVerified(appHealth: AppHealth | null | undefined): boolean {
+  return (
+    appHealth?.checked === true &&
+    !appHealth.missing_permissions.includes("members")
+  );
+}
+
+function StatusBadge({
+  installation,
+}: {
+  installation: GithubInstallationRow;
+}) {
+  const suspended = installation.suspended_at !== null;
+
+  return (
+    <span className={suspended ? styles.suspended : styles.installed}>
+      {suspended ? "Suspended" : "Installed"}
+    </span>
+  );
 }

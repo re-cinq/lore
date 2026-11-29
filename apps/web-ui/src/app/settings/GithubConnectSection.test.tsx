@@ -112,4 +112,17 @@ describe("GithubConnectSection", () => {
       screen.getByRole("region", { name: "GitHub" }),
     ).not.toHaveTextContent("The App");
   });
+
+  it("explains that a suspended installation is skipped while suspended", () => {
+    render(
+      <GithubConnectSection
+        installations={[{ ...RE_CINQ, suspended_at: "2026-10-01T09:00:00Z" }]}
+        installUrl={null}
+      />,
+    );
+
+    expect(screen.getByRole("listitem")).toHaveTextContent(
+      "skipped while suspended",
+    );
+  });
 });
