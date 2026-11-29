@@ -107,6 +107,30 @@ describe("startRound", () => {
     ]);
   });
 
+  it("hands an answered question with its answer as settled, and an unanswered one as open", () => {
+    const question = (id: string, text: string, answer?: string) => ({
+      ...block(id, "questions", text),
+      kind: "question",
+      ...(answer ? { answer } : {}),
+    });
+    const plan: CitablePlan = {
+      plan_url: PLAN.plan_url,
+      blocks: [
+        question("q1", "Can a mirror sit in another organization?", "Yes."),
+        question("q2", "How many mirrors per repository?"),
+      ],
+    };
+
+    const [questions] = startRound(plan, state(), null).items.map(
+      (entry) => JSON.parse(entry) as { slot: string; text: string },
+    );
+
+    expect(questions!.text.split("\n").slice(4, 6)).toEqual([
+      "- Settled question: Can a mirror sit in another organization? Answer: Yes. ([plan](https://lore.example/plans/p1#q1))",
+      "- Open question: How many mirrors per repository? ([plan](https://lore.example/plans/p1#q2))",
+    ]);
+  });
+
   it("leaves out a section that is done or failed", () => {
     const round = startRound(
       PLAN,

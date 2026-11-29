@@ -57,8 +57,11 @@ adds it.
 Follow `.lore/spec-standard.md`, `.specify/memory/constitution.md` and
 `.specify/templates/spec-template.md` when they exist; otherwise the
 conventions of the specs already in the repository. Keep any `Status`
-row honest. Open questions stay open in the spec's Open Questions;
-never answer one for the author.
+row honest. A `> **Question**` the plan shows with a `> **Answer**`
+under it is settled: the answer is a decision of the plan, written as a
+requirement and never listed as open. Only a question with no answer
+stays open in the spec's Open Questions; never answer one for the
+author.
 
 ## The plan's sketches
 

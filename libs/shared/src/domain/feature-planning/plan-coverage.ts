@@ -7,6 +7,8 @@ interface ViewBlock {
   id: string;
   type: string;
   text: string;
+  /** A plan block's own properties; a question and its answers share a `questionId`. */
+  props?: Record<string, unknown>;
 }
 
 interface ViewSection {
@@ -24,6 +26,8 @@ export interface CitableBlock {
   slot: string;
   kind: string;
   text: string;
+  /** What a person answered a question with, which settles it; absent on an open question and on every other block. */
+  answer?: string;
   /** What a statement cites: the plan page, anchored on the block. */
   link: string;
 }
@@ -57,13 +61,64 @@ function citableBlocksOf(
     (block) => !UNCITABLE_KINDS.has(block.type) && block.text.trim() !== "",
   );
 
+  const answers = answersOf(section.blocks);
+
   return citable.map((block) => ({
     id: block.id,
     slot: section.slot,
     kind: block.type,
     text: block.text,
+    ...answerOf(block, answers),
     link: `${planUrl}#${block.id}`,
   }));
+}
+
+// Per section and by `questionId`, as plan.md renders them, so the blocks and plan.md name the same questions answered. An answer that names no question is filed nowhere, so it can settle none.
+function answersOf(blocks: readonly ViewBlock[]): Map<string, string[]> {
+  const byQuestion = new Map<string, string[]>();
+
+  for (const block of blocks) {
+    const questionId = questionIdOf(block);
+
+    if (block.type === "answer" && questionId && block.text.trim() !== "") {
+      byQuestion.set(questionId, [
+        ...(byQuestion.get(questionId) ?? []),
+        block.text.trim(),
+      ]);
+    }
+  }
+
+  return byQuestion;
+}
+
+/** The question a question or answer block belongs to; null for a block that names none, which a new block does until it is given one. */
+function questionIdOf(block: ViewBlock): string | null {
+  const questionId = block.props?.questionId;
+
+  return typeof questionId === "string" && questionId !== ""
+    ? questionId
+    : null;
+}
+
+function answerOf(
+  block: ViewBlock,
+  answers: Map<string, string[]>,
+): { answer?: string } {
+  const questionId = block.type === "question" ? questionIdOf(block) : null;
+  const answer = questionId ? answers.get(questionId) : undefined;
+
+  return answer ? { answer: answer.join(" ") } : {};
+}
+
+/** A block as the spec writer reads it: a question says whether the plan's people settled it, because a settled one is written as a requirement and an open one stays open. */
+export function writerText(block: CitableBlock): string {
+  if (block.kind !== "question") {
+    return block.text;
+  }
+
+  return block.answer
+    ? `Settled question: ${block.text} Answer: ${block.answer}`
+    : `Open question: ${block.text}`;
 }
 
 export interface PlanCoverage {
@@ -112,10 +167,10 @@ export function coverageBrief({ total, cited, missing }: PlanCoverage): string {
 }
 
 // The whole text, on one line: a line break inside it would end the list item, and the writer needs every word of what it must specify.
-function missingLine({ slot, kind, text, link }: CitableBlock): string {
-  const oneLine = text.replace(/\s+/g, " ").trim();
+function missingLine(block: CitableBlock): string {
+  const oneLine = writerText(block).replace(/\s+/g, " ").trim();
 
-  return `- ${slot} (${kind}): ${oneLine} — cite ${link}`;
+  return `- ${block.slot} (${block.kind}): ${oneLine} — cite ${block.link}`;
 }
 
 /** How many times a coverage check may send its agent back before the line goes on with the gaps listed: the spec writer before the spec PR opens, decompose before the run settles. The feature-planning line's `spec-coverage → write` and `issue-coverage → decompose` edges carry the same budget as their backstop. */

@@ -66,9 +66,13 @@ out of bounds.
 - The plan's Constraints become compliance requirements where the
   spec keeps them; its Delivery implications and hard dependencies
   on other issues land in the Issue Map or the Blocked row.
-- An Open question in the plan stays open, in the spec's own Open
-  Questions, with the choices it names. Never answer it for the
-  author.
+- A question the plan shows with an answer (a `> **Answer**` under
+  it in the plan, an `answer` on its block in
+  `/workspace/plan-blocks.json`) is settled: write the answer as a
+  requirement, never as an Open Questions bullet.
+- An Open question in the plan, one with no answer, stays open, in
+  the spec's own Open Questions, with the choices it names. Never
+  answer it for the author.
 - Every requirement you add carries the issue tag its neighbours
   carry.
 
@@ -94,7 +98,8 @@ you back with exactly those.
   When you amend a statement that already ends in a group, add the
   plan link inside it.
 - An Open question of the plan becomes an Open Questions bullet
-  that cites the question's block.
+  that cites the question's block; a question whose block carries an
+  `answer` is cited by the requirement that states that answer.
 - Copy each link exactly as the file gives it. Never shorten one,
   make one up, or cite a block for a statement that does not say
   what the block says.
@@ -208,7 +213,8 @@ Before you commit, check the artifacts you touched:
 - every plan KPI became an `SC-nnn` outcome or is named as
   deliberately dropped, with the reason;
 - every plan Constraint appears as a requirement;
-- every plan Open question is copied, not answered;
+- every plan Open question is copied, not answered, and every
+  question the plan answered is a requirement, not an open question;
 - every block in `/workspace/plan-blocks.json` is cited by at least
   one statement in the specs you touched;
 - no requirement exists that neither the plan nor the change-set

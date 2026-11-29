@@ -36,7 +36,11 @@ from your answer.
 The accepted plan is at `{plan_md_path}`. It was settled with its
 author over one or more planning rounds and is now ACCEPTED. Its
 `<!-- slot:… -->` markers and `>` quotes are the planning tool's
-bookkeeping; read past them. Do not re-open it: your job is to map an
+bookkeeping; read past them, with one exception: a `> **Question**`
+followed by a `> **Answer**` is a question the plan's people settled,
+and its answer is a decision of the plan. In your guidance route such
+an answer as a requirement, and name as Open questions only the
+questions that have no answer. Do not re-open it: your job is to map an
 agreed feature onto this repository's existing body of specs, so the
 writing step never has to guess which file to touch. The repository
 is checked out read-only at /workspace/target. Call

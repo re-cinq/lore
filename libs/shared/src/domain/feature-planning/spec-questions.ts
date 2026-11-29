@@ -3,7 +3,7 @@
 import type { CitablePlan } from "./plan-coverage.js";
 import type { SpecQuestion } from "./spec-qa.js";
 
-// A block kind the plan's people left to be settled: the spec must keep it open or answer it.
+// A block kind the plan's people wrote a note in: the spec keeps an open question open, states an answered one's answer, and acts on a comment.
 const NOTE_BLOCK_KINDS: Record<string, string> = {
   question: "an open question",
   comment: "a comment",
@@ -61,7 +61,7 @@ function uncoveredNotes(
 
   return uncovered(plan.blocks, noted).map(
     (block) =>
-      `Plan block ${block.id} (${NOTE_BLOCK_KINDS[block.kind]}) has no question of kind note.`,
+      `Plan block ${block.id} (${noteKindOf(block)}) has no question of kind note.`,
   );
 }
 
@@ -69,6 +69,12 @@ function uncovered(blocks: CitablePlan["blocks"], noted: Set<string>) {
   return blocks.filter(
     (block) => block.kind in NOTE_BLOCK_KINDS && !noted.has(block.id),
   );
+}
+
+function noteKindOf(block: CitablePlan["blocks"][number]): string {
+  return block.answer
+    ? "an answered question"
+    : (NOTE_BLOCK_KINDS[block.kind] ?? block.kind);
 }
 
 export function questionErrorsBrief(errors: readonly string[]): string {

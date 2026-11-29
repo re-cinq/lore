@@ -57,8 +57,14 @@ confirm or extend what it says.
   plan](<link>))`. A statement has ONE trailing link group; if it
   already ends in one, add the plan link inside it. Copy each link
   exactly as your section gives it.
-- An Open question in the plan stays open, in the spec's Open
-  Questions, with the choices it names. Never answer it for the author.
+- A block that starts `Settled question:` was answered by the plan's
+  people, and its `Answer:` is a decision of the plan. Write the answer
+  as a requirement statement like any other point, ending with the
+  question's link, and never list it under Open Questions; where the
+  spec already lists it as open, amend that statement.
+- A block that starts `Open question:` has no answer: it stays open,
+  in the spec's Open Questions, with the choices it names. Never
+  answer it for the author.
 - Add nothing the plan's points do not support.
 - Do not touch the spec's `Status` row, its title or its intro: they
   belong to the draft.

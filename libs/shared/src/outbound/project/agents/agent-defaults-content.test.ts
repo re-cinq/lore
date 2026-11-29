@@ -590,6 +590,36 @@ describe("the feature-planning recipe", () => {
     });
   });
 
+  it("tells spec-write that a block marked Settled question is written as a requirement citing the question and never listed as open, and that only a block marked Open question stays open", () => {
+    const prompt = promptOnOneLine("spec-write");
+
+    expect({
+      settled: prompt.includes(
+        "A block that starts `Settled question:` was answered by the plan's people, and its `Answer:` is a decision of the plan.",
+      ),
+      requirement: prompt.includes(
+        "Write the answer as a requirement statement like any other point, ending with the question's link, and never list it under Open Questions",
+      ),
+      open: prompt.includes(
+        "A block that starts `Open question:` has no answer: it stays open",
+      ),
+    }).toEqual({ settled: true, requirement: true, open: true });
+  });
+
+  it("tells spec-analysis, spec-draft and spec-rework that a question the plan shows with an answer is settled, so only a question with no answer is routed or written as open", () => {
+    expect({
+      analysis: promptOnOneLine("spec-analysis").includes(
+        "name as Open questions only the questions that have no answer",
+      ),
+      draft: promptOnOneLine("spec-draft").includes(
+        "Only a question with no answer stays open in the spec's Open Questions",
+      ),
+      rework: promptOnOneLine("spec-rework").includes(
+        "is settled: write the answer as a requirement, never as an Open Questions bullet",
+      ),
+    }).toEqual({ analysis: true, draft: true, rework: true });
+  });
+
   it("has spec-draft build the skeleton from the intent and leave technical detail to the section pods, so the draft invents none", () => {
     const prompt = promptOnOneLine("spec-draft");
 

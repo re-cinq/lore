@@ -147,6 +147,7 @@ describe("readFloorMigrations", () => {
         "floor/0026_review_reads_generated_files_as_diff",
         "floor/0027_text_agents_on_gemini_4_hydrogen",
         "floor/0028_decompose_decides_from_code",
+        "floor/0029_answered_questions_are_settled",
       ],
       unshipped: [],
     });
@@ -496,6 +497,21 @@ describe("floor/0028_decompose_decides_from_code", () => {
 
     expect(writes.map(({ field, agent }) => `${field} ${agent}`)).toEqual([
       "prompt spec-tickets-decompose",
+    ]);
+  });
+});
+
+describe("floor/0029_answered_questions_are_settled", () => {
+  it("writes the shipped prompts of spec-analysis, spec-draft, spec-write and spec-rework, which say an answered question is settled, and nothing else", async () => {
+    const { writes } = await everyWrite(
+      "floor/0029_answered_questions_are_settled",
+    );
+
+    expect(writes.map(({ field, agent }) => `${field} ${agent}`)).toEqual([
+      "prompt spec-analysis",
+      "prompt spec-draft",
+      "prompt spec-write",
+      "prompt spec-rework",
     ]);
   });
 });

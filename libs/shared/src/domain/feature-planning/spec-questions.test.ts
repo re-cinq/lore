@@ -59,6 +59,19 @@ describe("questionErrors", () => {
     ]);
   });
 
+  it("names an answered plan question that has no note question as answered, not open", () => {
+    const answered: CitablePlan = {
+      ...PLAN,
+      blocks: PLAN.blocks.map((block) =>
+        block.id === "b2" ? { ...block, answer: "EUR and DKK." } : block,
+      ),
+    };
+
+    expect(questionErrors([question({})], answered)).toEqual([
+      "Plan block b2 (an answered question) has no question of kind note.",
+    ]);
+  });
+
   it("names a question id used twice", () => {
     expect(
       questionErrors(

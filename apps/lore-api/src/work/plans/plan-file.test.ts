@@ -114,6 +114,58 @@ describe("planSnapshot", () => {
     });
   });
 
+  it("hands the answer a person wrote beside question q-mirror to plan.md and to the question's citable block, and leaves the unanswered question without one", async () => {
+    const blocks = planWith("feature", {
+      questions: [
+        textBlock(
+          "question",
+          { questionId: "q-mirror" },
+          "Can a mirror sit in another organization?",
+        ),
+        textBlock(
+          "answer",
+          { questionId: "q-mirror" },
+          "Yes, in any connected organization.",
+        ),
+        textBlock(
+          "question",
+          { questionId: "q-limit" },
+          "How many mirrors per repository?",
+        ),
+      ],
+    });
+    const snapshot = await planSnapshot(
+      PLAN,
+      { livePlan: async () => ({ meta: META, blocks }) },
+      "https://lore.example",
+    );
+
+    expect({
+      planMd: snapshot.planMarkdown.includes(
+        "Yes, in any connected organization.",
+      ),
+      cited: snapshot.citablePlan?.blocks.map(({ kind, text, answer }) => ({
+        kind,
+        text,
+        answer,
+      })),
+    }).toEqual({
+      planMd: true,
+      cited: [
+        {
+          kind: "question",
+          text: "Can a mirror sit in another organization?",
+          answer: "Yes, in any connected organization.",
+        },
+        {
+          kind: "question",
+          text: "How many mirrors per repository?",
+          answer: undefined,
+        },
+      ],
+    });
+  });
+
   it("hands sketch m-flow-1 to plan.md as a mockup-mermaid fence in the Prototype section and cites only the prose", async () => {
     const [addMockup] = agentOpsSchema.parse([
       {

@@ -1,7 +1,7 @@
 // The plan sections folded into the spec after the draft took the intent: a round hands every pending section to its own pod at once, each pod returns a patch, and a deterministic step applies the patches, so no two pods ever write the same file (see specs/7-feature-planning/spec.md FR-24).
 
 import { z } from "zod";
-import type { CitablePlan } from "./plan-coverage.js";
+import { writerText, type CitablePlan } from "./plan-coverage.js";
 import { specFileOf } from "./issue-coverage.js";
 
 /** The order sections are handed out in; the intent is the draft's and a prototype is something to look at. */
@@ -137,7 +137,7 @@ function sectionText(plan: CitablePlan, slot: string): string {
     return `## repair\n\nFix what plan-coverage.md and qa-failures.md list; no plan section is attached to this visit.\n`;
   }
   const lines = blocksOf(plan.blocks, slot).map(
-    (block) => `- ${block.text} ([plan](${block.link}))\n`,
+    (block) => `- ${writerText(block)} ([plan](${block.link}))\n`,
   );
 
   return `## ${slot}\n\n${technicalLine(slot)}\n\n${lines.join("")}`;

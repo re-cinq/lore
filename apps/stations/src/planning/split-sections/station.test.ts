@@ -93,6 +93,32 @@ describe("splitSectionsHandle", () => {
     });
   });
 
+  it("hands the questions writer the answer of an answered question as settled, and the unanswered question as open", async () => {
+    const question = (id: string, text: string) => ({
+      id,
+      slot: "questions",
+      kind: "question",
+      text,
+      link: `${PLAN_URL}#${id}`,
+    });
+    const { tools, brief, handle } = sceneOf({
+      plan_blocks: {
+        plan_url: PLAN_URL,
+        blocks: [
+          { ...question("q1", "Which currencies first?"), answer: "EUR." },
+          question("q2", "Who sets the rate?"),
+        ],
+      },
+    });
+
+    const [questions] = entriesOf(await handle(brief, tools));
+
+    expect(JSON.parse(questions!)).toEqual({
+      slot: "questions",
+      text: `## questions\n\nTechnical additions: none; add no filler.\n\n- Settled question: Which currencies first? Answer: EUR. ([plan](${PLAN_URL}#q1))\n- Open question: Who sets the rate? ([plan](${PLAN_URL}#q2))\n`,
+    });
+  });
+
   it("gives each entry the section's text with the technical rule", async () => {
     const { tools, brief, handle } = withBlocks();
 

@@ -4,6 +4,7 @@ import {
   coverageBrief,
   coverageRoundsSpent,
   planCoverage,
+  type PlanView,
 } from "./plan-coverage.js";
 
 const PLAN_URL = "https://lore.example/repos/re-cinq/lore/plans/p1";
@@ -68,6 +69,178 @@ describe("citablePlan", () => {
         },
       ],
     });
+  });
+});
+
+const ANSWERED_VIEW = {
+  sections: [
+    {
+      slot: "questions",
+      blocks: [
+        {
+          id: "q-mirror",
+          type: "question",
+          text: "Can a mirror sit in another organization?",
+          props: { questionId: "q-cross-org" },
+        },
+        {
+          id: "a-mirror",
+          type: "answer",
+          text: "Yes, in any connected organization.",
+          props: { questionId: "q-cross-org" },
+        },
+        {
+          id: "q-limit",
+          type: "question",
+          text: "How many mirrors per repository?",
+          props: { questionId: "q-mirror-limit" },
+        },
+        {
+          id: "q-name",
+          type: "question",
+          text: "Who names the mirror?",
+          props: { questionId: "q-mirror-name" },
+        },
+        {
+          id: "a-name",
+          type: "answer",
+          text: "  ",
+          props: { questionId: "q-mirror-name" },
+        },
+      ],
+    },
+  ],
+};
+
+describe("citablePlan — answered questions", () => {
+  const { blocks } = citablePlan(ANSWERED_VIEW, PLAN_URL);
+
+  it("gives question q-mirror the answer a person wrote beside it, and no answer to the question nobody answered or the one whose answer is blank", () => {
+    expect(blocks.map(({ id, answer }) => ({ id, answer }))).toEqual([
+      { id: "q-mirror", answer: "Yes, in any connected organization." },
+      { id: "q-limit", answer: undefined },
+      { id: "q-name", answer: undefined },
+    ]);
+  });
+
+  it("counts the answered question as cited once a statement stating its answer ends with the question's link", () => {
+    const spec = `- A mirror may sit in any connected organization. ([from plan](${PLAN_URL}#q-mirror))\n`;
+
+    expect(planCoverage(blocks, [spec]).missing.map(({ id }) => id)).toEqual([
+      "q-limit",
+      "q-name",
+    ]);
+  });
+
+  it("tells the writer an uncited answered question is settled, with its answer, and an uncited unanswered one is open", () => {
+    const brief = coverageBrief({
+      total: 3,
+      cited: 1,
+      missing: blocks.slice(0, 2),
+    });
+
+    expect(brief.split("\n").slice(4, 6)).toEqual([
+      `- questions (question): Settled question: Can a mirror sit in another organization? Answer: Yes, in any connected organization. — cite ${PLAN_URL}#q-mirror`,
+      `- questions (question): Open question: How many mirrors per repository? — cite ${PLAN_URL}#q-limit`,
+    ]);
+  });
+});
+
+describe("citablePlan — which answers settle a question", () => {
+  const question = {
+    id: "q-1",
+    type: "question",
+    text: "Which currencies first?",
+    props: { questionId: "q-currencies" },
+  };
+  const answer = (id: string, text: string) => ({
+    id,
+    type: "answer",
+    text,
+    props: { questionId: "q-currencies" },
+  });
+
+  it("joins the two answers written to one question, trimmed, in the order they stand", () => {
+    const view = {
+      sections: [
+        {
+          slot: "questions",
+          blocks: [
+            question,
+            answer("a-1", " EUR. "),
+            answer("a-2", "Then DKK."),
+          ],
+        },
+      ],
+    };
+
+    expect(citablePlan(view, PLAN_URL).blocks[0]?.answer).toBe(
+      "EUR. Then DKK.",
+    );
+  });
+
+  it("leaves a question open when the only answer with its id stands in another section, as plan.md does", () => {
+    const view = {
+      sections: [
+        { slot: "questions", blocks: [question] },
+        { slot: "scope", blocks: [answer("a-1", "EUR.")] },
+      ],
+    };
+
+    expect(citablePlan(view, PLAN_URL).blocks).toEqual([
+      {
+        id: "q-1",
+        slot: "questions",
+        kind: "question",
+        text: "Which currencies first?",
+        link: `${PLAN_URL}#q-1`,
+      },
+    ]);
+  });
+});
+
+describe("citablePlan — a question or an answer with no questionId", () => {
+  const answersIn = (blocks: PlanView["sections"][number]["blocks"]) =>
+    citablePlan(
+      { sections: [{ slot: "questions", blocks }] },
+      PLAN_URL,
+    ).blocks.map(({ answer }) => answer);
+
+  it("leaves a question open when neither it nor the answer in its section carries a questionId", () => {
+    expect(
+      answersIn([
+        { id: "q-2", type: "question", text: "Which currencies first?" },
+        { id: "a-2", type: "answer", text: "EUR." },
+      ]),
+    ).toEqual([undefined]);
+  });
+
+  it("leaves a question open when it and the answer in its section both carry the empty questionId a new block starts with", () => {
+    expect(
+      answersIn([
+        {
+          id: "q-2",
+          type: "question",
+          text: "Which currencies first?",
+          props: { questionId: "" },
+        },
+        { id: "a-2", type: "answer", text: "EUR.", props: { questionId: "" } },
+      ]),
+    ).toEqual([undefined]);
+  });
+
+  it("leaves a question with no questionId open beside an answer that names question q-currencies", () => {
+    expect(
+      answersIn([
+        { id: "q-2", type: "question", text: "Which currencies first?" },
+        {
+          id: "a-2",
+          type: "answer",
+          text: "EUR.",
+          props: { questionId: "q-currencies" },
+        },
+      ]),
+    ).toEqual([undefined]);
   });
 });
 
