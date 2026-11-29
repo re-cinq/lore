@@ -36,6 +36,17 @@ export function oauthConfigFrom(env: Env): OAuthConfig | null {
   };
 }
 
+/** The operator's organization allowlist, lower-cased: `GITHUB_ORGS` (comma-separated) when set, else the one login in `GITHUB_ORG` (specs/github-decides-repo-access FR-585, FR-586, FR-588). */
+export function orgAllowlistFrom(env: Env): string[] {
+  const listed = blankToUndefined(env.GITHUB_ORGS?.trim());
+  const raw = listed ?? env.GITHUB_ORG ?? "";
+
+  return raw
+    .split(",")
+    .map((login) => login.trim().toLowerCase())
+    .filter((login) => login !== "");
+}
+
 /** Where GitHub sends the person back to after they consent. */
 export function callbackUrl(config: OAuthConfig): string {
   return `${config.apiUrl}/api/auth/callback`;

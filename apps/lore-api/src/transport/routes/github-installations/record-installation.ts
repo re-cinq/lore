@@ -12,6 +12,7 @@ import { toRow } from "@re-cinq/lore-shared/lib/row.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { zodValidate } from "../../http/zod-validate.js";
+import { orgAllowlistFrom } from "../auth/oauth-config.js";
 import { withPool } from "../with-pool.js";
 import { wireSchema } from "@re-cinq/lore-shared/lib/wire-schema.js";
 import {
@@ -32,11 +33,14 @@ export const GithubInstallationWire = wireSchema(
 export interface RecordInstallationDeps {
   app: GithubApp;
   installations: GithubInstallationsRepository;
+  /** Lower-cased logins the operator named; absent means no restriction. */
+  allowlist?: readonly string[];
 }
 
 /** The recorded installation, or the 404 for an id GitHub does not know as one of this App's installations. */
 export type RecordInstallationResult =
   | { code: 200; body: z.infer<typeof GithubInstallationWire> }
+  | { code: 403; body: { error: "organization_not_configured" } }
   | { code: 404; body: { error: "not-an-installation-of-this-app" } };
 
 /** Records the installation GitHub redirected an admin back with (specs/4-ux-repo-onboarding FR-8) — only after GitHub, asked as the App, confirms the id is one of this App's installations; an id in a redirect is not evidence on its own. */
@@ -49,16 +53,23 @@ export async function handleRecordInstallation(
   if (!payload) {
     return { code: 404, body: { error: "not-an-installation-of-this-app" } };
   }
+
+  if (!isAllowedAccount(deps.allowlist, payload.account)) {
+    return { code: 403, body: { error: "organization_not_configured" } };
+  }
   const recorded = await deps.installations.upsert(
     installationFromGithub(payload),
   );
+  const row = toRow(GITHUB_INSTALLATION_COLUMNS, recorded);
 
-  return {
-    code: 200,
-    body: GithubInstallationWire.parse(
-      toRow(GITHUB_INSTALLATION_COLUMNS, recorded),
-    ),
-  };
+  return { code: 200, body: GithubInstallationWire.parse(row) };
+}
+
+function isAllowedAccount(
+  allowlist: readonly string[] | undefined,
+  account: { login: string },
+): boolean {
+  return !allowlist || allowlist.includes(account.login.toLowerCase());
 }
 
 const RecordInstallationBody = z.object({
@@ -75,7 +86,7 @@ const RECORD_INSTALLATION_OPTIONS = zodResponse(
     name: "GithubInstallation",
     description:
       "The installation Lore recorded, once GitHub confirmed it is one of this App's",
-    errors: [400, 404],
+    errors: [400, 403, 404],
   },
 );
 
@@ -103,6 +114,7 @@ async function serveRecordInstallation(
         privateKey: process.env.GITHUB_APP_PRIVATE_KEY ?? "",
       }),
       installations: new PgGithubInstallations(pool),
+      allowlist: orgAllowlistFrom(process.env),
     },
     request.payload as z.infer<typeof RecordInstallationBody>,
   );

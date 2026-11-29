@@ -1,7 +1,11 @@
 /** FR-065, FR-208: at start, read what GitHub granted the App and where it sends webhooks, and warn on gaps; never fatal. */
 
 import { githubHost, githubUrls } from "@re-cinq/lore-shared/github-host.js";
+import type { GithubInstallationPayload } from "@re-cinq/lore-shared/github-installation/installation-from-github.js";
+import type { GithubInstallationsRepository } from "@re-cinq/lore-shared/project/github-installations/github-installations-port.js";
 import { appJwt } from "../work/auth/upgrade-check.js";
+import { orgAllowlistFrom } from "../transport/routes/auth/oauth-config.js";
+import { reconcileInstallations } from "./reconcile-installations.js";
 
 const REQUIRED_PERMISSIONS = [
   "actions",
@@ -17,8 +21,6 @@ const REQUIRED_PERMISSIONS = [
   "workflows",
 ] as const;
 
-const PROBE_TIMEOUT_MS = 10_000;
-
 export interface AppStartupFindings {
   missingPermissions: string[];
   webhookUrlSet: boolean | null;
@@ -26,6 +28,7 @@ export interface AppStartupFindings {
 
 export async function checkAppAtStartup(
   env: NodeJS.ProcessEnv = process.env,
+  installations?: GithubInstallationsRepository,
 ): Promise<AppStartupFindings | null> {
   const credentials = appCredentials(env);
 
@@ -33,6 +36,10 @@ export async function checkAppAtStartup(
     return null;
   }
   const { granted, hook } = await probeApp(credentials, env);
+
+  if (installations) {
+    await reconcileAtStartup(credentials.headers, env, installations);
+  }
 
   return {
     missingPermissions: warnMissingPermissions(granted),
@@ -46,10 +53,12 @@ async function probeApp(
 ) {
   const { api } = githubUrls(githubHost(env));
   const [granted, hook] = await Promise.all([
-    probe<{ permissions?: Record<string, string> }>(
-      `${api}/app/installations/${installationId}`,
-      headers,
-    ),
+    installationId
+      ? probe<{ permissions?: Record<string, string> }>(
+          `${api}/app/installations/${installationId}`,
+          headers,
+        )
+      : null,
     probe<{ url?: string }>(`${api}/app/hook/config`, headers),
   ]);
 
@@ -61,7 +70,7 @@ function appCredentials(env: NodeJS.ProcessEnv) {
   const key = env.GITHUB_APP_PRIVATE_KEY;
   const installationId = env.GITHUB_APP_INSTALLATION_ID;
 
-  if (!appId || !key || !installationId) {
+  if (!appId || !key) {
     return null;
   }
 
@@ -72,6 +81,28 @@ function appCredentials(env: NodeJS.ProcessEnv) {
       accept: "application/vnd.github+json",
     },
   };
+}
+
+/** FR-569, FR-583: seed and refresh the allowlisted installations from GitHub's list, and warn when none of them is active. */
+async function reconcileAtStartup(
+  headers: Record<string, string>,
+  env: NodeJS.ProcessEnv,
+  installations: GithubInstallationsRepository,
+): Promise<void> {
+  const { api } = githubUrls(githubHost(env));
+  const listed = await listAllInstallations(api, headers);
+
+  if (!listed) {
+    return;
+  }
+  const allowlist = orgAllowlistFrom(env);
+  const active = await reconcileInstallations(listed, allowlist, installations);
+
+  if (active === 0) {
+    console.warn(
+      `[github-app] no allowlisted organization (${allowlist.join(", ")}) has an active installation`,
+    );
+  }
 }
 
 function warnMissingPermissions(
@@ -108,6 +139,40 @@ async function probe<T>(
   url: string,
   headers: Record<string, string>,
 ): Promise<T | null> {
+  const page = await probePage(url, headers);
+
+  return page ? (page.body as T) : null;
+}
+
+const MAX_INSTALLATION_PAGES = 50;
+
+/** Follows `Link: rel="next"`; null when any page fails, so a partial list never removes a recorded installation. */
+async function listAllInstallations(
+  api: string,
+  headers: Record<string, string>,
+): Promise<GithubInstallationPayload[] | null> {
+  const all: GithubInstallationPayload[] = [];
+  let url: string | null = `${api}/app/installations?per_page=100`;
+
+  for (let page = 0; url && page < MAX_INSTALLATION_PAGES; page += 1) {
+    const result = await probePage(url, headers);
+
+    if (!result || !Array.isArray(result.body)) {
+      return null;
+    }
+    all.push(...(result.body as GithubInstallationPayload[]));
+    url = result.next;
+  }
+
+  return url ? null : all;
+}
+
+const PROBE_TIMEOUT_MS = 10_000;
+
+async function probePage(
+  url: string,
+  headers: Record<string, string>,
+): Promise<{ body: unknown; next: string | null } | null> {
   try {
     const response = await fetch(url, {
       headers,
@@ -120,10 +185,16 @@ async function probe<T>(
       return null;
     }
 
-    return (await response.json()) as T;
+    return { body: await response.json(), next: nextLink(response.headers) };
   } catch (error) {
     console.warn(`[github-app] ${url} failed`, error);
 
     return null;
   }
+}
+
+function nextLink(headers: Headers): string | null {
+  return (
+    /<([^>]+)>\s*;\s*rel="next"/.exec(headers.get("link") ?? "")?.[1] ?? null
+  );
 }

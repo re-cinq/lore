@@ -1,22 +1,10 @@
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { ciAuthMode } from "../work/ci-auth-mode.js";
 import { configuredTokens } from "../transport/routes/floor/git-credential.js";
+import { orgAllowlistFrom } from "../transport/routes/auth/oauth-config.js";
 import { isTokenEncryptionKey } from "../outbound/secret-cipher.js";
 
 const MIN_FLOOR_GIT_CREDENTIAL_TOKEN_LENGTH = 32;
-
-const STEP3_REQUIRED_SETTINGS = [
-  "GITHUB_APP_ID",
-  "GITHUB_APP_PRIVATE_KEY",
-  "GITHUB_APP_INSTALLATION_ID",
-  "GITHUB_APP_CLIENT_ID",
-  "GITHUB_APP_CLIENT_SECRET",
-  "LORE_USER_TOKEN_ENCRYPTION_KEY",
-  "GITHUB_APP_WEBHOOK_SECRET",
-  "GITHUB_OAUTH_CLIENT_ID",
-  "GITHUB_OAUTH_CLIENT_SECRET",
-  "GITHUB_ORG",
-] as const;
 
 /** Settings only the new mode uses: any of them set means Step 3 mode is on. The App id, key and installation id, the OAuth app and the org also serve Step 2, so they do not signal it. */
 const STEP3_MODE_SIGNALS = [
@@ -40,13 +28,7 @@ export function enforceBootEnv(env: NodeJS.ProcessEnv): void {
   enforceTokenEncryptionKey(env.LORE_USER_TOKEN_ENCRYPTION_KEY);
 
   if (STEP3_MODE_SIGNALS.some((key) => isSet(env[key]))) {
-    const missing = STEP3_REQUIRED_SETTINGS.filter((key) => !isSet(env[key]));
-
-    enforceTrue(
-      missing.length === 0,
-      Error,
-      `Step 3 mode requires these settings, missing: ${missing.join(", ")}`,
-    );
+    enforceStep3Settings(env);
   }
 }
 
@@ -56,6 +38,40 @@ function enforceTokenEncryptionKey(key: string | undefined): void {
     !isSet(key) || isTokenEncryptionKey(key!),
     Error,
     "LORE_USER_TOKEN_ENCRYPTION_KEY must decode to 32 bytes: 64 hexadecimal characters (openssl rand -hex 32) or 32 bytes in base64",
+  );
+}
+
+const STEP3_REQUIRED_SETTINGS = [
+  "GITHUB_APP_ID",
+  "GITHUB_APP_PRIVATE_KEY",
+  "GITHUB_APP_INSTALLATION_ID",
+  "GITHUB_APP_CLIENT_ID",
+  "GITHUB_APP_CLIENT_SECRET",
+  "LORE_USER_TOKEN_ENCRYPTION_KEY",
+  "GITHUB_APP_WEBHOOK_SECRET",
+  "GITHUB_OAUTH_CLIENT_ID",
+  "GITHUB_OAUTH_CLIENT_SECRET",
+  "GITHUB_ORG",
+] as const;
+
+function enforceStep3Settings(env: NodeJS.ProcessEnv): void {
+  const multiOrg = isSet(env.GITHUB_ORGS);
+  const missing = STEP3_REQUIRED_SETTINGS.filter(
+    (key) =>
+      !isSet(env[key]) && !(multiOrg && key === "GITHUB_APP_INSTALLATION_ID"),
+  );
+
+  enforceTrue(
+    missing.length === 0,
+    Error,
+    `Step 3 mode requires these settings, missing: ${missing.join(", ")}`,
+  );
+  const primaryOrg = (env.GITHUB_ORG ?? "").trim();
+
+  enforceTrue(
+    !multiOrg || orgAllowlistFrom(env).includes(primaryOrg.toLowerCase()),
+    Error,
+    "GITHUB_ORGS must contain GITHUB_ORG (the primary organization)",
   );
 }
 

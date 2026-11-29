@@ -53,4 +53,24 @@ describe("handleRecordInstallation", () => {
     });
     expect(await installations.list()).toEqual([]);
   });
+
+  it("answers 403 organization_not_configured for outsider-org outside the allowlist, recording nothing", async () => {
+    const installations = new InMemoryGithubInstallations(() => INSTALLED_AT);
+    const app = new InMemoryGithubApp([
+      {
+        id: 82222222,
+        account: { login: "Outsider-Org", type: "Organization" },
+        repository_selection: "all",
+        suspended_at: null,
+      },
+    ]);
+
+    expect(
+      await handleRecordInstallation(
+        { app, installations, allowlist: ["re-cinq"] },
+        { installation_id: 82222222 },
+      ),
+    ).toEqual({ code: 403, body: { error: "organization_not_configured" } });
+    expect(await installations.list()).toEqual([]);
+  });
 });

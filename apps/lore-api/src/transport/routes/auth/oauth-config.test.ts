@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { oauthConfigFrom } from "./oauth-config.js";
+import { oauthConfigFrom, orgAllowlistFrom } from "./oauth-config.js";
 
 const ENCRYPTION_KEY = "0123456789abcdef".repeat(4);
 
@@ -57,5 +57,18 @@ describe("oauthConfigFrom", () => {
         LORE_UI_URL: undefined,
       }),
     ).toMatchObject({ org: undefined, uiUrl: undefined });
+  });
+});
+
+describe("orgAllowlistFrom", () => {
+  it("lists the lower-cased GITHUB_ORGS logins, falls back to GITHUB_ORG when unset, and ignores blanks", () => {
+    expect(
+      orgAllowlistFrom({
+        GITHUB_ORGS: " Beta-Org, ACME ,,",
+        GITHUB_ORG: "acme",
+      }),
+    ).toEqual(["beta-org", "acme"]);
+    expect(orgAllowlistFrom({ GITHUB_ORG: "Acme" })).toEqual(["acme"]);
+    expect(orgAllowlistFrom({ GITHUB_ORGS: "  " })).toEqual([]);
   });
 });

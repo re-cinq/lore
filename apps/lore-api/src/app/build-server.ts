@@ -49,6 +49,7 @@ import {
 } from "../transport/openapi/build-document.js";
 import { MAX_JSON_BODY_BYTES } from "@re-cinq/lore-shared/http/body-limits.js";
 import { logRequestErrors } from "@re-cinq/lore-shared/http/server-boot.js";
+import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
 import { checkAppAtStartup } from "./app-startup-checks.js";
 import { newAppHealthStore } from "../transport/routes/github-installations/app-health.js";
 import {
@@ -90,7 +91,7 @@ export function buildServer(
 
   const routes = registerRoutes(server, getPool, planFloor);
 
-  registerAppStartupCheck(server);
+  registerAppStartupCheck(server, getPool);
   registerSharedTokenWindow(server, getPool);
   registerRepoMoveGauges(getPool);
   reportOpenApiCoverage(routes);
@@ -129,12 +130,20 @@ function reportOpenApiCoverage(
 }
 
 /** FR-065, FR-208: probe the App after start; findings are warnings, never a refusal. */
-function registerAppStartupCheck(server: Hapi.Server): void {
+function registerAppStartupCheck(
+  server: Hapi.Server,
+  getPool: () => Pool | null,
+): void {
   const store = newAppHealthStore();
 
   server.app.appHealth = store;
   server.ext("onPostStart", () => {
-    checkAppAtStartup()
+    const pool = getPool();
+
+    checkAppAtStartup(
+      process.env,
+      pool ? new PgGithubInstallations(pool) : undefined,
+    )
       .then((findings) => {
         store.findings = findings;
       })
