@@ -8,6 +8,7 @@ import {
   PgCost,
   PgGcpCost,
 } from "@re-cinq/lore-shared/project/cost/cost-pg.js";
+import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
 import { PgUsage } from "@re-cinq/lore-shared/project/usage/usage-pg.js";
 import { PgEventDeliveries } from "@re-cinq/lore-shared/project/events/event-deliveries-pg.js";
 import type { EventDeliveriesPort } from "@re-cinq/lore-shared/project/events/event-deliveries-port.js";
@@ -27,6 +28,7 @@ export const pipeline = pipelineRepositories;
 
 let taskStoreSingleton: PgTaskStore | undefined;
 let settingsSingleton: PgSettings | undefined;
+let githubInstallationsSingleton: PgGithubInstallations | undefined;
 let memoryLifecycleSingleton: PgMemoryLifecycle | undefined;
 let costSingleton: PgCost | undefined;
 let deliveriesSingleton: EventDeliveriesPort | undefined;
@@ -39,6 +41,10 @@ export const taskStore = (): PgTaskStore =>
 /** Org-wide `lore.repos` record reads/writes. */
 export const settings = (): PgSettings =>
   (settingsSingleton ??= new PgSettings(getPool()));
+
+/** Per-owner GitHub App installation records. */
+export const githubInstallations = (): PgGithubInstallations =>
+  (githubInstallationsSingleton ??= new PgGithubInstallations(getPool()));
 
 /** memory.* lifecycle — the episode/curation write surface. */
 export const memoryLifecycle = (): PgMemoryLifecycle =>

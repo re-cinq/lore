@@ -8,7 +8,8 @@ import {
   type MirrorSyncDeps,
   type MirrorSyncResult,
 } from "@re-cinq/lore-shared/release/mirror-sync.js";
-import { settings } from "./queues.js";
+import type { GithubInstallationsRepository } from "@re-cinq/lore-shared/project/github-installations/github-installations-port.js";
+import { githubInstallations, settings } from "./queues.js";
 import { serialByKey } from "./serial-by-key.js";
 
 /** One bare clone per private repository, apart from the one a release push uses, so the two never fetch into the same cache. */
@@ -16,8 +17,10 @@ export function mirrorSyncCacheDir(repo: string): string {
   return join(tmpdir(), "lore-mirror-sync", repo.replace("/", "__"));
 }
 
-export function mirrorSyncDeps(): MirrorSyncDeps {
-  const github = new PlatformGitHub(process.env);
+export function mirrorSyncDeps(
+  installations: GithubInstallationsRepository = githubInstallations(),
+): MirrorSyncDeps {
+  const github = new PlatformGitHub(process.env, installations);
 
   return {
     settings: settings(),

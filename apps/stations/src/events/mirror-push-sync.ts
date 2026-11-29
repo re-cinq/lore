@@ -2,6 +2,8 @@
 import type { MirrorSyncResult } from "@re-cinq/lore-shared/release/mirror-sync.js";
 import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
 import type { EventHandler } from "@re-cinq/lore-shared/project/events/drain-loop.js";
+import type { GithubInstallationsRepository } from "@re-cinq/lore-shared/project/github-installations/github-installations-port.js";
+import { githubInstallations } from "../outbound/queues.js";
 import { syncMirror } from "../outbound/mirror-sync.js";
 import {
   withMirrorDrop,
@@ -36,10 +38,11 @@ export function mirrorPushSync(
 export function withProductionMirrorDrop(
   handlers: Map<string, EventHandler>,
   ownerOf: MirrorOwnerOf,
+  installations: () => GithubInstallationsRepository = githubInstallations,
 ): Map<string, EventHandler> {
   const onMirrorPush = mirrorPushSync({
     defaultBranch: (mirror) =>
-      new PlatformGitHub(process.env).getDefaultBranch(mirror),
+      new PlatformGitHub(process.env, installations()).getDefaultBranch(mirror),
     sync: syncMirror,
   });
 
