@@ -14,6 +14,7 @@ import {
 import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
 import type { SettingsPort } from "@re-cinq/lore-shared/project/settings/settings-port.js";
+import { resolveInstallations } from "../../../outbound/github-client-auth.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
@@ -55,8 +56,6 @@ const RELEASE_OPTIONS = zodResponse(
 );
 
 export function releaseNowSeams(getPool: () => Pool | null): ReleaseSeams {
-  const github = new PlatformGitHub(process.env);
-
   return {
     settings: () => {
       const pool = getPool();
@@ -64,8 +63,15 @@ export function releaseNowSeams(getPool: () => Pool | null): ReleaseSeams {
       return pool ? new PgSettings(pool) : null;
     },
     lines: () => floorIfConfigured()?.lines ?? null,
-    headSha: async (repo) =>
-      github.branchHeadSha(repo, await github.getDefaultBranch(repo)),
+    headSha: async (repo) => {
+      const pool = getPool();
+      const github = new PlatformGitHub(
+        process.env,
+        pool ? resolveInstallations(pool) : undefined,
+      );
+
+      return github.branchHeadSha(repo, await github.getDefaultBranch(repo));
+    },
   };
 }
 
