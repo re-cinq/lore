@@ -799,7 +799,7 @@ and a repo is served by the installation of its owner.
   deployment that serves every repository by its owner's recorded
   installation. ([validated by reports configured with an installations registry and no GITHUB_APP_INSTALLATION_ID, and unconfigured with neither @9a68e7de](libs/shared/src/outbound/project/lib/platform-github-installations.acceptance.test.ts#L116))
 
-- **Multi-organization intent (planned amendment):** Only operator-named
+- FR-8.28: **Multi-organization intent (planned amendment):** Only operator-named
   organizations (a list with `GITHUB_ORG` as the single-organization default)
   can be connected (`FR-8.7`, `FR-8.8`); an installation on any other account is
   refused and its members cannot sign in (`FR-9.2`). A member of any named,
