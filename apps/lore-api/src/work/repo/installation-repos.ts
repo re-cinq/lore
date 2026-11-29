@@ -12,7 +12,7 @@ export interface InstallationRepo {
 
 const INSTALLATION_PAGE_SIZE = 100;
 
-/** Lists all repositories accessible across recorded GitHub App installations, falling back to GITHUB_APP_INSTALLATION_ID when none are recorded. An installation GitHub refuses (suspended, uninstalled) is skipped, so one org cannot hide every other org's repositories. */
+/** Lists all repositories accessible across recorded GitHub App installations, falling back to GITHUB_APP_INSTALLATION_ID when none are recorded. Suspended installations are skipped without calling GitHub, and an installation GitHub still refuses is skipped, so one org cannot hide every other org's repositories. */
 export async function getInstallationRepos(
   source?: InstallationsSource,
 ): Promise<InstallationRepo[]> {
@@ -22,15 +22,16 @@ export async function getInstallationRepos(
   if (recorded.length === 0) {
     return listForInstallation();
   }
+  const active = recorded.filter((entry) => entry.suspendedAt === null);
   const perInstallation = await Promise.allSettled(
-    recorded.map((entry) => listForInstallation(entry.installationId)),
+    active.map((entry) => listForInstallation(entry.installationId)),
   );
 
   return deduplicateRepos(
     perInstallation.flatMap((outcome, index) =>
       outcome.status === "fulfilled"
         ? outcome.value
-        : skipRefusedInstallation(recorded[index].accountLogin, outcome.reason),
+        : skipRefusedInstallation(active[index].accountLogin, outcome.reason),
     ),
   );
 }

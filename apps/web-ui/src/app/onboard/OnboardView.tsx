@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { SubmitButton } from "@/components/SubmitButton";
 import { SettingsHeader } from "@/components/SettingsHeader";
 import Icon from "@/components/Icon";
@@ -53,12 +53,13 @@ export default function OnboardView({
   onboardRepoAction,
 }: OnboardViewProps) {
   const [state, formAction] = useActionState(onboardRepoAction, null);
+  const fieldKey = state?.fullName ?? "";
 
   return (
     <div className={styles.page}>
       {HEADER}
       <form action={formAction} className={`task-form ${styles.card}`}>
-        <RepoField state={state} available={available} />
+        <RepoField key={fieldKey} state={state} available={available} />
         <PrFiles />
         <FormFooter onboarded={onboarded} />
       </form>
@@ -66,64 +67,110 @@ export default function OnboardView({
   );
 }
 
+const REPO_LABEL =
+  "Add a repository — available across active connected installations";
+
 interface RepoFieldProps {
   state: OnboardState;
   available?: { full_name: string }[];
 }
 
-/** The one thing this form asks for. Refills itself from the rejected value so a typo is corrected rather than retyped. */
+/** The one thing this form asks for. Refills itself from the rejected value so a typo is corrected rather than retyped; a suggestion pill fills it too. */
 function RepoField({ state, available }: RepoFieldProps) {
   const error = state?.error;
+  const [value, setValue] = useState(state?.fullName ?? "");
 
   return (
     <div className={styles.field}>
-      <label htmlFor="full_name">Repository</label>
-      <span
-        className={`${styles.inputWrap}${error ? ` ${styles.invalid}` : ""}`}
-      >
-        <Icon name="github" size={18} className={styles.inputIcon} />
-        <RepoInput
-          defaultValue={state?.fullName ?? ""}
-          invalid={Boolean(error)}
-        />
-        <AvailableRepos available={available} />
-      </span>
-      {error ? <RepoError message={error} /> : <RepoHint />}
+      <label htmlFor="full_name">{REPO_LABEL}</label>
+      <RepoInputBox value={value} onChange={setValue} error={error} />
+      <Suggestions available={available} onPick={setValue} />
+      <RepoFeedback error={error} />
     </div>
   );
 }
 
-/** The picker's suggestions: native datalist options, so choosing one fills the slug and typing still works when there are none. */
-function AvailableRepos({ available = [] }: Pick<RepoFieldProps, "available">) {
+interface RepoInputBoxProps {
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+}
+
+function RepoInputBox({ value, onChange, error }: RepoInputBoxProps) {
+  const invalidClass = error ? ` ${styles.invalid}` : "";
+
   return (
-    <datalist id="available-repos">
-      {available.map((repo) => (
-        <option key={repo.full_name} value={repo.full_name} />
-      ))}
-    </datalist>
+    <span className={`${styles.inputWrap}${invalidClass}`}>
+      <Icon name="github" size={18} className={styles.inputIcon} />
+      <RepoInput value={value} onChange={onChange} invalid={Boolean(error)} />
+    </span>
   );
 }
 
 interface RepoInputProps {
-  defaultValue: string;
+  value: string;
+  onChange: (value: string) => void;
   invalid: boolean;
 }
 
-function RepoInput({ defaultValue, invalid }: RepoInputProps) {
+function RepoInput({ value, onChange, invalid }: RepoInputProps) {
   return (
     <input
       id="full_name"
       type="text"
       name="full_name"
-      list="available-repos"
       required
       placeholder="re-cinq/my-service"
       pattern="[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+"
       title="Format: owner/repo"
-      defaultValue={defaultValue}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
       aria-invalid={invalid || undefined}
     />
   );
+}
+
+interface SuggestionsProps {
+  available?: { full_name: string }[];
+  onPick: (fullName: string) => void;
+}
+
+/** Clickable repository pills across every active connected installation. */
+function Suggestions({ available, onPick }: SuggestionsProps) {
+  if (!available?.length) {
+    return null;
+  }
+
+  return (
+    <div className={styles.suggestions}>
+      <span className={styles.suggestLabel}>Suggestions:</span>
+      {available.map(({ full_name }) => (
+        <SuggestionPill key={full_name} fullName={full_name} onPick={onPick} />
+      ))}
+    </div>
+  );
+}
+
+function SuggestionPill({
+  fullName,
+  onPick,
+}: {
+  fullName: string;
+  onPick: (fullName: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`${styles.repoPill} ${styles.suggestionPill}`}
+      onClick={() => onPick(fullName)}
+    >
+      {fullName}
+    </button>
+  );
+}
+
+function RepoFeedback({ error }: { error?: string }) {
+  return error ? <RepoError message={error} /> : <RepoHint />;
 }
 
 /** The refusal in place of the hint, so it sits under the field it is about. */

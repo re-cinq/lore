@@ -98,30 +98,28 @@ describe("OnboardView", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("suggests each available repo in the Repository combobox", () => {
-    const { container } = render(
+  it("suggests each available repo as a pill that fills the repository input", () => {
+    render(
       <OnboardView
         onboarded={[]}
         available={[{ full_name: "re-cinq/api" }, { full_name: "re-cinq/web" }]}
         onboardRepoAction={action}
       />,
     );
-    const suggestions = [
-      ...container.querySelectorAll<HTMLOptionElement>(
-        "datalist#available-repos option",
-      ),
-    ].map((option) => option.value);
+    const input = screen.getByRole("textbox", { name: /Add a repository/ });
 
-    expect(screen.getByRole("combobox", { name: "Repository" })).toBeVisible();
-    expect(suggestions).toEqual(["re-cinq/api", "re-cinq/web"]);
+    fireEvent.click(screen.getByRole("button", { name: "re-cinq/web" }));
+
+    expect(screen.getByRole("button", { name: "re-cinq/api" })).toBeVisible();
+    expect(input).toHaveValue("re-cinq/web");
   });
 
-  it("keeps the Repository combobox usable with no suggestions when none is available", () => {
-    const { container } = render(
-      <OnboardView onboarded={[]} onboardRepoAction={action} />,
-    );
+  it("shows no Suggestions row when none is available", () => {
+    render(<OnboardView onboarded={[]} onboardRepoAction={action} />);
 
-    expect(screen.getByRole("combobox", { name: "Repository" })).toBeVisible();
-    expect(container.querySelectorAll("datalist option")).toHaveLength(0);
+    expect(
+      screen.getByRole("textbox", { name: /Add a repository/ }),
+    ).toBeVisible();
+    expect(screen.queryByText("Suggestions:")).not.toBeInTheDocument();
   });
 });
