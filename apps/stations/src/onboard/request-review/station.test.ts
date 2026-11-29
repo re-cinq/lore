@@ -11,6 +11,9 @@ const TOOLS: Tools = {
 
 const BRIEF = {
   visitId: "visit-review",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
   iteration: 1,
   needs: { pr_url: "https://github.com/re-cinq/app/pull/42" },
 };

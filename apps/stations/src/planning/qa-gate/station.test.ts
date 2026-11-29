@@ -96,6 +96,9 @@ function visitsOf({ spent = 0, recheck }: Scene) {
 
 const brief = {
   visitId: "visit-gate",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
   iteration: 1,
   needs: { qa_questions: "blob://q", qa_answers: "blob://a" },
 };

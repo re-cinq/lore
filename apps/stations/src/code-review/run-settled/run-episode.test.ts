@@ -53,6 +53,8 @@ function visit(overrides: Partial<VisitView> = {}): VisitView {
     requestedBy: null,
     branch: null,
     deadline: null,
+    openedAt: "2026-10-15T09:00:00.000Z",
+    finishedAt: null,
     resumedFrom: null,
     agentSettings: {
       model: "gemini-3.1-pro-preview",
@@ -236,6 +238,9 @@ function scene(
     handle(
       {
         visitId: "visit-settled",
+        runId: "run-1",
+        lineId: "line-1",
+        nodeId: "node-1",
         iteration: 1,
         needs: {
           run_id: "run-1",

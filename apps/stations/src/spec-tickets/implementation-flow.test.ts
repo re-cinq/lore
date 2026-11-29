@@ -157,7 +157,14 @@ function scene(
     merge_sha: "merge123",
     decomposition: "input",
   };
-  const brief = { visitId: "verify-1", iteration: 1, needs };
+  const brief = {
+    visitId: "verify-1",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
+    iteration: 1,
+    needs,
+  };
   const verify = () => verifyImplementationHandle(deps)(brief, tools);
   const file = () =>
     specTicketsIssuesHandle({

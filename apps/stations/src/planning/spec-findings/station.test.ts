@@ -43,6 +43,9 @@ function toolsReading(content: string): Tools {
 
 const brief = {
   visitId: "visit-spec-findings",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
   iteration: 1,
   needs: { plan_id: PLAN_ID, qa_verdict: "blob://verdict" },
 };

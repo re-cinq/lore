@@ -16,6 +16,9 @@ function tools(prBody: string): Tools {
 function brief(needs: Record<string, string> = {}) {
   return {
     visitId: "visit-mark-ready",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
     iteration: 1,
     needs: { pr_url: PR_URL, task_id: "task-1", ...needs },
   };

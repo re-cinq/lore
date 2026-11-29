@@ -25,6 +25,9 @@ const DECOMPOSITION = JSON.stringify({
 
 const BRIEF = {
   visitId: "visit-triage-issues",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
   iteration: 1,
   needs: {
     target: "https://github.com/re-cinq/lore@main",

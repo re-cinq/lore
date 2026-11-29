@@ -45,6 +45,9 @@ function scene(over: Partial<ChangelogCollectDeps> = {}) {
 
 const brief = (needs: Record<string, string>) => ({
   visitId: "0b0e6b1e-0000-4000-8000-000000000002",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
   iteration: 1,
   needs,
 });

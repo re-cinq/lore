@@ -57,7 +57,14 @@ const withBlocks = (
   visits: RunVisit[] = [],
 ) => sceneOf({ plan_blocks: CITABLE, ...files }, visits);
 
-const BRIEF = { visitId: "visit-split", iteration: 1, needs: {} };
+const BRIEF = {
+  visitId: "visit-split",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
+  iteration: 1,
+  needs: {},
+};
 
 const entriesOf = (report: { produced?: Record<string, string> }): string[] =>
   JSON.parse(report.produced?.sections ?? "[]") as string[];

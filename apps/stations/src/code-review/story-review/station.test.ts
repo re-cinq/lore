@@ -40,6 +40,9 @@ function station(
   });
   const brief: Brief = {
     visitId: "visit",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
     iteration: 1,
     needs: {
       revision: "a".repeat(40),

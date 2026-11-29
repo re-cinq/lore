@@ -21,6 +21,9 @@ function toolsReading(content: string): Tools {
 function brief() {
   return {
     visitId: "visit-findings",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
     iteration: 1,
     needs: { plan_id: PLAN_ID, plan_validation: "blob://validation" },
   };

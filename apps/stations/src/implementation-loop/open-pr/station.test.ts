@@ -19,6 +19,9 @@ const PR_URL = "https://github.com/re-cinq/app/pull/42";
 function brief(needs: Record<string, string> = {}) {
   return {
     visitId: "visit-open-pr",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
     iteration: 1,
     needs: {
       target: `https://github.com/re-cinq/app@${BRANCH}`,

@@ -16,6 +16,8 @@ function visit(overrides: Partial<VisitView>): VisitView {
     requestedBy: null,
     branch: null,
     deadline: null,
+    openedAt: "2026-10-15T09:00:00.000Z",
+    finishedAt: null,
     resumedFrom: null,
     agentSettings: {
       model: "gemini-3.1-pro-preview",

@@ -24,6 +24,9 @@ function scene(bumpFile: string) {
 
 const brief = (needs: Record<string, string>) => ({
   visitId: "0b0e6b1e-0000-4000-8000-000000000004",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
   iteration: 1,
   needs: { release_repo: REPO, release_sha: RELEASE_SHA, ...needs },
 });
@@ -131,6 +134,9 @@ describe("the release-tag station", () => {
       await handle(
         {
           visitId: "0b0e6b1e-0000-4000-8000-000000000005",
+          runId: "run-1",
+          lineId: "line-1",
+          nodeId: "node-1",
           iteration: 1,
           needs: { release_repo: REPO },
         },

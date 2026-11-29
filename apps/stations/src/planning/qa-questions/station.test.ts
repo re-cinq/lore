@@ -40,6 +40,9 @@ function scene(files: Record<string, string>) {
 
 const briefOf = (needs: Record<string, string>) => ({
   visitId: "visit-questions",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
   iteration: 1,
   needs,
 });

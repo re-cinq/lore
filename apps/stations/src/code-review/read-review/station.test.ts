@@ -14,7 +14,14 @@ const tools: Tools = {
 };
 
 function briefOf(needs: Record<string, string>): Brief {
-  return { visitId: "v1", iteration: 1, needs };
+  return {
+    visitId: "v1",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
+    iteration: 1,
+    needs,
+  };
 }
 
 function fakePulls(

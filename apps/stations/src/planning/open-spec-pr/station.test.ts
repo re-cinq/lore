@@ -15,7 +15,14 @@ const TOOLS: Tools = {
 };
 
 function brief(target = "https://github.com/re-cinq/lore@spec/widget") {
-  return { visitId: "visit-pr", iteration: 1, needs: { target } };
+  return {
+    visitId: "visit-pr",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
+    iteration: 1,
+    needs: { target },
+  };
 }
 
 function openedTitleFor(planTitle: string): Promise<string> {
@@ -38,6 +45,9 @@ function openedTitleFor(planTitle: string): Promise<string> {
 function briefTitled(planTitle: string) {
   return {
     visitId: "visit-pr",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
     iteration: 1,
     needs: {
       target: "https://github.com/re-cinq/lore@spec/widget",
@@ -309,6 +319,9 @@ const COVERAGE =
 function coveredBrief() {
   return {
     visitId: "visit-pr",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
     iteration: 1,
     needs: {
       target: "https://github.com/re-cinq/lore@spec/widget",

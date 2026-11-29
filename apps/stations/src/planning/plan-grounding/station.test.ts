@@ -44,7 +44,14 @@ function scene(
   return { handle: planGroundingHandle(deps), tools, edits };
 }
 
-const brief = { visitId: "visit-ground", iteration: 1, needs: NEEDS };
+const brief = {
+  visitId: "visit-ground",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
+  iteration: 1,
+  needs: NEEDS,
+};
 
 describe("planGroundingHandle", () => {
   it("puts a blocker on the section naming a retired component and reports success", async () => {

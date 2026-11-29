@@ -57,6 +57,9 @@ function scene(files = FILES) {
     handle(
       {
         visitId: "load-1",
+        runId: "run-1",
+        lineId: "line-1",
+        nodeId: "node-1",
         iteration: 1,
         needs: {
           target: "https://github.com/acme/widget@main",

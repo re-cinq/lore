@@ -117,7 +117,14 @@ function scene(
 }
 
 function brief(needs: Record<string, string> = NEEDS) {
-  return { visitId: "visit-issue-coverage", iteration: 1, needs };
+  return {
+    visitId: "visit-issue-coverage",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
+    iteration: 1,
+    needs,
+  };
 }
 
 describe("issueCoverageHandle", () => {

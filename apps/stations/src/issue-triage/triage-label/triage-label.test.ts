@@ -16,6 +16,9 @@ const VERDICT = "FR12 documents this as intended behaviour.";
 function brief(overrides: Record<string, string> = {}) {
   return {
     visitId: "visit-triage-label",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
     iteration: 1,
     needs: {
       repo: REPO,

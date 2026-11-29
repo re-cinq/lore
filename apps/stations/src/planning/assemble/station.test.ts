@@ -65,6 +65,9 @@ function scene(
     committed,
     brief: {
       visitId: "visit-assemble",
+      runId: "run-1",
+      lineId: "line-1",
+      nodeId: "node-1",
       iteration: 1,
       needs: {
         target: "https://github.com/re-cinq/lore@spec/widget",

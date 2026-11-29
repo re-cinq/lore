@@ -36,6 +36,9 @@ function scene(
       runSettledHandle(deps as never)(
         {
           visitId: "v-1",
+          runId: "run-1",
+          lineId: "line-1",
+          nodeId: "node-1",
           iteration: 1,
           needs: {
             run_id: "run-triage-1",

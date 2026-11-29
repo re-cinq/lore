@@ -265,6 +265,9 @@ describe("settlingLoopTickets", () => {
       handle(
         {
           visitId: "visit-1",
+          runId: "run-1",
+          lineId: "line-1",
+          nodeId: "node-1",
           iteration: 1,
           needs: { run_id: "run-1", line_id: lineId, outcome: "success" },
         },

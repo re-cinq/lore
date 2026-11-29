@@ -34,6 +34,9 @@ const LABELS = ["area:web-ui", "area:floor", "lore-managed", "user-story"];
 function brief() {
   return {
     visitId: "visit-issues",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
     iteration: 1,
     needs: {
       target: "https://github.com/re-cinq/lore@main",

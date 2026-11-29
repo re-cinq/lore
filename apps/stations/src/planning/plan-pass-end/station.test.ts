@@ -13,6 +13,9 @@ const TOOLS: Tools = {
 
 const brief = {
   visitId: "visit-pass-end",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
   iteration: 1,
   needs: { plan_id: PLAN_ID },
 };

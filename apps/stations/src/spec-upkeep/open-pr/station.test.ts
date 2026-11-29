@@ -21,6 +21,9 @@ function tools(prBody: string): Tools {
 function brief(needs: Record<string, string> = {}) {
   return {
     visitId: "visit-open-pr",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
     iteration: 1,
     needs: { target: `https://github.com/acme/widgets@${BRANCH}`, ...needs },
   };

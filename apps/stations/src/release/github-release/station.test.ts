@@ -22,6 +22,9 @@ function scene(notes = `${SUMMARY}\n`) {
 
 const brief = (needs: Record<string, string> = {}) => ({
   visitId: "0b0e6b1e-0000-4000-8000-000000000011",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
   iteration: 1,
   needs: {
     release_repo: SOURCE,

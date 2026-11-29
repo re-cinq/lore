@@ -48,6 +48,9 @@ function scene(over: Partial<MergeStepDeps> = {}) {
 
 const brief = (taskId = "t-1") => ({
   visitId: "visit-1",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
   iteration: 1,
   needs: { task_id: taskId },
 });

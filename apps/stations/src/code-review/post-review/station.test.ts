@@ -23,6 +23,9 @@ const changesRequestedOutput = [
 
 const brief = (needs: Record<string, string> = {}): Brief => ({
   visitId: "visit-9",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
   iteration: 1,
   needs: { pr_url: prUrl, ...needs },
 });

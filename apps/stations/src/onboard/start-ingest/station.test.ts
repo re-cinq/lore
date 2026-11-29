@@ -11,6 +11,9 @@ const TOOLS: Tools = {
 
 const BRIEF = {
   visitId: "visit-start-ingest",
+  runId: "run-1",
+  lineId: "line-1",
+  nodeId: "node-1",
   iteration: 1,
   needs: {
     target: "https://github.com/re-cinq/app@lore/onboard/app-1234abcd",

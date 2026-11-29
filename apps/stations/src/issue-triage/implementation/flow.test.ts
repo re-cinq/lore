@@ -171,6 +171,9 @@ export function scene(raw: object = assessment()) {
   };
   const brief = {
     visitId: "visit-1",
+    runId: "run-1",
+    lineId: "line-1",
+    nodeId: "node-1",
     iteration: 1,
     needs: { repo: issue.repo, issue_number: "42", verified_completion: "" },
   };
