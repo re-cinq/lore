@@ -5,6 +5,7 @@ import { importPipeline, readPipelineFile } from "@re-cinq/floor-pipeline";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { floorClientFrom } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { DbLeaseBackend } from "@re-cinq/lore-shared/project/leases/lease-backends.js";
+import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
 import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
 import { loadSkillDefaults } from "@re-cinq/lore-shared/agent-defaults/skill-defaults-files.js";
 import { PgSkillDefs } from "@re-cinq/lore-shared/project/skills/skill-defs-pg.js";
@@ -34,7 +35,7 @@ export function productionPackDeps(
     env,
     loreRelease: async () => env.LORE_RELEASE || null,
     now: () => new Date(),
-    fetch: () => fetchPack(githubPackReader(env), packConfigOf(env)),
+    fetch: () => fetchPack(githubPackReader(pool, env), packConfigOf(env)),
     shipped: shippedCatalog,
     ...floorPorts(env),
     ...skillPorts(pool),
@@ -123,8 +124,8 @@ function agentPorts(
   };
 }
 
-function githubPackReader(env: Env): PackReader {
-  const github = new PlatformGitHub(env);
+function githubPackReader(pool: Pool, env: Env): PackReader {
+  const github = new PlatformGitHub(env, new PgGithubInstallations(pool));
 
   return {
     headCommit: async (repo, ref) =>
