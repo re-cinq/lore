@@ -93,6 +93,10 @@ secrets:
     serviceToken: ""
     visitTokenSecret: ""
     gitCredentialToken: ""
+    # The Ed25519 key (PKCS#8 PEM) the floor signs each agent visit's gateway
+    # token with, which Lore's MCP gateway checks against the floor's published
+    # keys. Generated once when empty.
+    gatewaySigningKey: ""
   # REQUIRED. The GitHub App Lore acts as. Secret github-app-credentials in
   # lore-api and lore-ui, lore-stations-github-app in lore-stations. The two ids
   # are numbers; quoted or not, they are written as plain digits.
@@ -152,9 +156,9 @@ secrets:
 
 # ---- The floor, with the agent subsystem it bundles ---------------------------
 # Any value of the floor chart can be set here:
-#   helm show values oci://ghcr.io/re-cinq/charts/floor --version 0.7.0
+#   helm show values oci://ghcr.io/re-cinq/charts/floor --version 0.11.2
 floor:
-  version: "0.7.0"
+  version: "0.11.2"
   # The agent subsystem: controller and CRDs. Agents run in the release namespace.
   subsystem:
     enabled: true
@@ -162,6 +166,10 @@ floor:
     # The floor's own address. Its Service is named <release>-floor-api.
     baseUrl: http://lore-floor-api.lore-floor.svc.cluster.local:8080
     existingSecret: floor-api
+    # Without it the floor signs no gateway token and refuses every visit of an
+    # agent whose MCP server asks for one, which all of Lore's agents do.
+    gatewayKeysSecret:
+      name: floor-api
     # lore-api's in-cluster address: lore-api answers this route 404 through an ingress.
     gitCredentialUrl: http://lore-api.lore-api.svc.cluster.local:3000/api/floor/git-credential
   postgres:
@@ -210,8 +218,8 @@ utopia:
     allowedDomains: ""
   image:
     repository: ghcr.io/re-cinq/utopia
-    tag: 0.1.0-re.45
-    digest: sha256:330990f9d9c84bdbd294cdec2d1e4c5a4edc0feaf93565a862a94b4e1278b54c
+    tag: 0.1.0-re.55
+    digest: sha256:eba9ab07c948d42e3b9a902196fd877626888cb996d2f6a9330521997a5164fa
   # This chart renders Utopia's Secrets from secrets.utopia above.
   secrets:
     external: false

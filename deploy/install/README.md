@@ -90,7 +90,7 @@ only when that copy is absent.
 | `floor-service-token` | `lore-api`, `lore-stations` | `token` | generated |
 | `floor-git-credential-token` | `lore-api` | `token` | generated |
 | `lore-webhook-secret` | `lore-api` | `secret` | generated |
-| `floor-api` | `lore-floor` | `serviceToken`, `visitTokenSecret`, `gitCredentialToken` | generated, must equal the floor tokens above |
+| `floor-api` | `lore-floor` | `serviceToken`, `visitTokenSecret`, `gitCredentialToken`, `gatewaySigningKey` | generated, must equal the floor tokens above |
 | `lore-anthropic-key` | `lore-api` | `anthropic-api-key` | optional |
 | `lore-stations-anthropic-key` | `lore-stations` | `anthropic-api-key` | optional |
 | `lore-openai-key` | `lore-api` | `api-key` | optional |

@@ -71,6 +71,8 @@ done outside Helm survives an upgrade; a generated one; else the install stops.
 {{- $existing := lookup "v1" "Secret" .namespace .name -}}
 {{- if and $existing $existing.data (hasKey $existing.data .key) -}}
 {{- index $existing.data .key | b64dec -}}
+{{- else if and .generate .ed25519 -}}
+{{- genPrivateKey "ed25519" -}}
 {{- else if and .generate .hex -}}
 {{- sha256sum (randAlphaNum 48) -}}
 {{- else if .generate -}}
