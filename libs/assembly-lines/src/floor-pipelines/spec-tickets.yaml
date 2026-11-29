@@ -144,7 +144,10 @@ stations:
       - success
       - changes_requested
       - failed
-    result_required: true
+    # No result_required: the decomposition file is this station's result. The
+    # floor fails a visit that ends with no result line and no decomposition.json,
+    # and verify-implementation checks the file, so a visit that wrote it and
+    # ended with an empty last message is done, not failed and paid for again.
     needs:
       - name: target
         kind: git

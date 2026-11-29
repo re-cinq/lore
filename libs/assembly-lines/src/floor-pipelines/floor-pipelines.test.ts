@@ -2481,16 +2481,40 @@ describe("the agent stations of every floor pipeline and their result line", () 
       Object.entries(pipeline.stations)
         .filter(([, station]) => station.kind === "agent")
         .filter(
-          ([, station]) =>
+          ([id, station]) =>
             (station.result_required ?? false) !==
-            endsWithResultLine(pipeline, station),
+            (endsWithResultLine(pipeline, station) &&
+              !RESULT_IS_THE_PRODUCED_FILE.includes(
+                `${pipeline.line.id}: ${id}`,
+              )),
         )
         .map(([id]) => `${pipeline.line.id}: ${id}`),
     );
 
     expect(mismatched).toEqual([]);
   });
+
+  it("requires no result line of spec-tickets-decompose, whose decomposition.json is its result and is checked by verify-implementation (five visits that wrote it and ended with an empty final message were failed on 2026-11-29)", () => {
+    const { line, stations } = pipelineOf("spec-tickets");
+    const decompose = stations["spec-tickets-decompose"];
+
+    expect({
+      resultRequired: decompose.result_required ?? false,
+      produces: decompose.produces,
+      next: line.edges.find(
+        (edge) => edge.from === "decompose" && edge.on === "success",
+      )?.to,
+    }).toEqual({
+      resultRequired: false,
+      produces: [
+        { name: "decomposition", kind: "file", path: "decomposition.json" },
+      ],
+      next: "verify-implementation",
+    });
+  });
 });
+
+const RESULT_IS_THE_PRODUCED_FILE = ["spec-tickets: spec-tickets-decompose"];
 
 it("dedupes the verified decomposition against the filed tickets into a deduped decomposition and a report, never ending the run on a search", () => {
   const { line, stations } = pipelineOf("spec-tickets");
