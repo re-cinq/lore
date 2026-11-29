@@ -9,11 +9,13 @@
 | Owner     | Platform Engineering                                                                            |
 | Builds on | [ADR-054](../../adrs/ADR-054-github-decides-who-can-open-a-repository.md), [ADR-053](../../adrs/ADR-053-lore-api-is-the-identity-provider.md) |
 
-Lore answers "may this person do this to this repository" by asking GitHub. This spec states what [ADR-054](../../adrs/ADR-054-github-decides-who-can-open-a-repository.md) decides for people, as requirements a test can prove, in the first three steps the ADR builds them in. The fourth step, the callers that are not people, is [`specs/machine-callers-own-credentials/spec.md`](../machine-callers-own-credentials/spec.md). Requirement numbers are unique across the two specs.
+Lore answers "may this person do this to this repository" by asking GitHub. This spec states what [ADR-054](../../adrs/ADR-054-github-decides-who-can-open-a-repository.md) decides for people, as requirements a test can prove, in the first three steps the ADR builds them in. The fourth step, the callers that are not people, is [`specs/machine-callers-own-credentials/spec.md`](../machine-callers-own-credentials/spec.md). Requirement numbers are unique across the two specs. One Lore install may also serve several trusted GitHub organizations named by the operator, keeping install-wide settings, agent definitions, and memory shared with no tenant separation.
 
 ## Problem Statement
 
 Lore acts on GitHub with a GitHub App that can read and write every repository it is installed on, and Lore alone decides who may ask it to. A person's access is a list of repository names taken once at sign-in and never refreshed. Every session carries the `admin` scope. Most callers that are not people share one token with every scope, no expiry and no owner. ADR-054 has the full account and the reasons for each choice below; this spec repeats neither.
+
+A company with several GitHub organizations runs one Lore install for all of them. The organizations trust each other: a member of any of them is a member of the install, and what Lore shares across the install today (settings, agent definitions, memory) stays shared, with no tenant separation. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-1)) Although Lore already records GitHub App installations in `lore.github_installations` and serves a repository through the installation of its owner, the rest of the install still assumes one organization: sign-in admits a person by membership of the one organization named by the GITHUB_ORG setting; the repositories a session may read come from the one installation named by the GITHUB_APP_INSTALLATION_ID setting (both are required boot settings listed in `apps/lore-api/src/app/boot-env.ts`); lore-api refuses to start unless that installation belongs to `GITHUB_ORG`; release, mirror sync, the client pack, and the review script (`scripts/lore-review-pr.mjs`) always act through that one installation; an installation removed or suspended on GitHub stays in the registry and keeps being used; and the reviewer App (`lore-reviewer`) has one installation id. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-2))
 
 ## User Scenarios
 
@@ -32,6 +34,14 @@ An owner removes a member from the GitHub organisation. No request of that perso
 **Why this priority**: a session lasts up to 30 days today and a minted token for ever.
 
 **Independent Test**: remove a signed-in member who holds a minted token and a second, unused session; wait five minutes; use the first session, then the token, then the unused session.
+
+### User Story 3 - One install serves several trusted GitHub organizations (Priority: P1)
+
+An operator names the trusted GitHub organizations of the install. A member of any named, connected organization signs in, sees the repositories of the connected organizations they belong to, and can onboard one. When the GitHub App is uninstalled or suspended on GitHub, Lore takes effect without an operator and says why it stopped acting for that organization's repositories. Every Lore action on a repository (git credentials, reviews, release, mirror sync, and pack reads) uses the installation of that repository's owner.
+
+**Why this priority**: a company with several GitHub organizations cannot share one Lore install while sign-in, session repository reads, startup checks, lifecycle tracking, and per-repository actions assume a single organization.
+
+**Independent Test**: connect two named organizations on one install, sign in as a member of one or both, onboard and act on repositories in each organization, and suspend or uninstall one organization's App installation on GitHub.
 
 ## Requirements
 
@@ -370,6 +380,154 @@ Step 4 gives every caller that is not a person a credential for its one job: a r
 
 lore-api has no route that merges a pull request at a person's request today; the stations service merges. A route that is added for it falls under FR-290.
 
+### Several GitHub organizations
+
+- **Operator-named organization allowlist.** The install operator (the customer platform administrator) names the GitHub organizations the install serves as a list in the install's deployment configuration (added by this feature, with `GITHUB_ORG` as the single-organization default). Only named organizations can be connected; Lore refuses to record (`POST /api/github/installations`, `apps/lore-api/src/transport/routes/github-installations/record-installation.ts`) or serve an installation on any account outside the allowlist, and its members cannot sign in. Existing installs keep the single-organization setting as the default. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#scope-p-2), [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#ownership-p-2))
+- **Shared install state without tenant separation.** The connected organizations trust each other; org settings, agent definitions, the skill catalogue, shared memory, the knowledge graph, and cross-repository context stay shared across the install with no tenant separation. One Lore install serves a company's several GitHub organizations: a member of any of them is a member of the install, and what Lore shares across the install today (settings, agent definitions, memory) stays shared. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#scope-p-9), [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-1))
+- **Sign-in, repository visibility, and onboarding across named organizations.** A member of any named, connected organization can sign in, sees the repositories of the connected organizations they belong to, and can onboard a repository from them. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#delivery-p-3)) At sign-in and on the five-minute refresh, the person's accessible repository list is gathered across every active connected installation (`apps/lore-api/src/work/auth/session-repo-refresh.ts`, `apps/lore-api/src/work/repo/installation-repos.ts`) instead of the single `GITHUB_APP_INSTALLATION_ID`, for every connected organization where GitHub grants them access. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#scope-p-4))
+- **Unattended installation lifecycle tracking.** Uninstalling or suspending the GitHub App on GitHub takes effect in Lore without an operator, and Lore states why it stopped acting for that organization's repositories. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#delivery-p-4)) Lore updates `lore.github_installations` (including `suspended_at`) from the App's webhook (`/api/webhook/github-app`) when the App is uninstalled, suspended, or unsuspended on an organization. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#scope-p-5))
+- **Per-owner installation routing across repository actions.** Every Lore action on a repository — git credentials, reviews (including `scripts/lore-review-pr.mjs` and the `lore-reviewer` App), release, mirror sync, and pack reads — uses the installation of that repository's owner. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#delivery-p-5)) ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#scope-p-6))
+
+- **Membership admits a person; a personal account does not.** A person who is an active member of at least one connected, allowlisted organization can sign in. A personal account named in the allowlist can be connected for its repositories and admits nobody at sign-in. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#scope-p-3), [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#scope-p-11))
+- **Membership recheck across connected organizations.** Every five minutes (the membership answer lifetime constant in `apps/lore-api/src/work/auth/maker-membership.ts`), Lore checks the person's active membership across the connected organizations rather than `GITHUB_ORG` alone. A person still active in at least one stays signed in; only when they are no longer an active member of any connected organization are their sessions and minted personal tokens ended, within the same five minutes. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#scope-p-3))
+- **Installation routing for every workflow.** Every Lore service and background workflow resolves the installation of the target repository's owner organization from the installation registry (`PgGithubInstallations`) rather than a single default installation. This covers scheduled and on-demand releases, public mirror sync, client pack reads, token revocation, and the agent pull-request review tool; public mirror sync resolves the installation of each repository's own owner organization, and Lore MUST allow a private repository and its public mirror to sit in different connected organizations of the install, resolving each side's own owner installation. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#scope-p-6), [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#q-cross-org-public-mirror))
+- **Reviewer App installation per organization.** The optional second GitHub App that approves pull requests on protected branches (`lore-reviewer`, `libs/shared/src/outbound/project/github-installations/lore-reviewer.ts`) resolves the reviewer installation for each repository's organization rather than relying on a single installation identifier. Lore MUST look up the reviewer App's installation for each organization dynamically through the GitHub App API, needing only the reviewer App's credentials; the single installation setting (`GITHUB_APP_INSTALLATION_ID` as set by `lore-reviewer.ts`) is kept only as an optional backward-compatible override. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#scope-p-7), [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#q-reviewer-app-multi-org))
+- **One GitHub host per install.** One Lore install connects to a single GitHub host (github.com or one GitHub Enterprise Server instance); several hosts in one install are out of scope. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#scope-p-10))
+
+- **Single-organization installs keep working unchanged.** An existing single-organization install MUST start and operate without the operator changing its configuration or re-recording its installation; `GITHUB_ORG` and `GITHUB_APP_INSTALLATION_ID`, which `apps/lore-api/src/app/boot-env.ts` requires at boot today, stay valid as the single-organization default. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#constraints-p-1))
+- **No fallback to another organization's installation.** When a repository belongs to a connected organization whose installation is missing, suspended, or cannot mint a token, Lore MUST fail that operation with an explanation naming the organization, and MUST NOT use another organization's installation. The env-installation fallback in `libs/shared/src/outbound/project/lib/platform-github-auth.ts` (`installationIdFor`) and `apps/lore-api/src/work/repo/installation-repos.ts` therefore applies only to a single-organization install. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#constraints-p-2))
+- **Fail closed on organizations outside the allowlist.** Lore MUST NOT accept an installation (`POST /api/github/installations`), a webhook event (`/api/webhook/github-app`), or a sign-in (`GET /api/auth/callback`) for an organization that is not in the operator's allowlist, even when a GitHub owner installs the same App on another organization. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#constraints-p-3))
+- **The five-minute refresh covers every connected organization.** Gathering a person's accessible repositories and verifying their active membership across all connected organizations (`apps/lore-api/src/work/auth/session-repo-refresh.ts` with its five-minute `REPOS_MAX_AGE_MS`, and `maker-membership.ts`) MUST complete within the five-minute window without exhausting GitHub API rate limits. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#constraints-p-4))
+- **A suspended organization does not stop the others.** When one connected organization's installation is suspended on GitHub, the refresh MUST continue for the remaining active organizations and MUST withhold the suspended organization's repositories. It MUST do the same for an installation known to be uninstalled: during the five-minute session repository refresh, Lore skips installations known to be suspended or uninstalled so the remaining connected organizations continue to work. When GitHub is unreachable, Lore MUST reject the whole refresh rather than return a partial repository list. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#constraints-p-4), [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#q-partial-installation-refresh))
+- **One App identity per install.** One Lore GitHub App, and where protected-branch auto-merge is used one reviewer GitHub App (`LORE_REVIEWER_APP_ID` in `libs/shared/src/outbound/project/github-installations/lore-reviewer.ts`), is installed on each of the company's named organizations on the same GitHub host. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#constraints-p-5))
+- **`GITHUB_ORG` stays the primary organization.** The install keeps one install-wide primary organization, which is the organization in `GITHUB_ORG` (not the first organization in the allowlist), for install-wide identity and display, while every repository and membership check is routed by its own organization. It holds that role whatever its position in the list: it names the shared memory base (`<GITHUB_ORG>/memory`, `libs/shared/src/outbound/utopia/utopia-client.ts`, `apps/lore-api/src/work/utopia/memory/utopia-memory-base.ts`) and is the default for install-wide references. It has no special standing in sign-in or in which installation acts for a repository. Settled with the owner on 2026-11-27 and confirmed by the plan's answer that the install keeps one primary organization. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#constraints-p-9), [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#constraints-p-12), [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#q-primary-org-concept))
+
+- **Platform Engineering ownership.** Platform Engineering owns and operates the Lore API, the stations service, the deployment charts, the shared GitHub integration layer, and the agent execution image. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#ownership-p-1))
+- **GitHub organization owners manage the Apps.** The owners of a GitHub organization install, suspend, or uninstall the Lore GitHub App (and the optional reviewer GitHub App) on that organization and connect them from the Lore Settings page. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#ownership-p-3))
+
+- **Delivery: allowlist, startup validation, and installation recording ship together.** The configured organization list, the startup check that every connected installation belongs to a listed organization (replacing the single-installation check in `apps/lore-api/src/app/app-startup-checks.ts` and the `GITHUB_APP_INSTALLATION_ID` and `GITHUB_ORG` requirements in `apps/lore-api/src/app/boot-env.ts`), and the guard on `POST /api/github/installations` (`apps/lore-api/src/transport/routes/github-installations/record-installation.ts`) that refuses an installation sign-in would refuse MUST ship in one release, so an install never boots with an unverified allowlist. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#delivery-p-2))
+- **Delivery: multi-organization sign-in ships with the five-minute check and repository refresh.** Admitting members of any connected organization at sign-in (`apps/lore-api/src/transport/routes/auth/callback.ts`, `oauth-config.ts`) MUST ship together with the multi-organization five-minute membership check (`apps/lore-api/src/work/auth/maker-membership.ts`) and the cross-installation repository list refresh (`apps/lore-api/src/work/auth/session-repo-refresh.ts`, `apps/lore-api/src/work/repo/installation-repos.ts`), so a member's session is not dropped after five minutes and their repository list is not empty for their organization. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#delivery-p-3))
+- **Delivery: installation lifecycle sync ships with reconciliation and a visible reason.** Handling GitHub's installation removal, suspension, and unsuspension events on `POST /api/webhook/github-app` (`apps/lore-api/src/transport/routes/webhooks/webhook-github-app.ts`, recorded in `lore.github_installations` with its `suspended_at` column) MUST ship together with the startup reconciliation and the reason Lore shows (the Settings GitHub card, `apps/web-ui/src/app/settings/`) when an organization's installation stops working, so Lore never keeps using a removed installation and never stops acting without saying why. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#delivery-p-4))
+- **Delivery: registry-backed routing ships before a secondary organization onboards.** Release (`apps/lore-api/src/transport/routes/release/release-now.ts`, `apps/stations/src/release/deps.ts`, `apps/stations/src/work/release-tick/run.ts`), public mirror sync (`apps/stations/src/outbound/mirror-sync.ts`, `apps/stations/src/events/mirror-push-sync.ts`, `apps/lore-api/src/transport/routes/mirror/mirror-move.ts`), client pack reads (`apps/lore-api/src/work/pack/production-pack-deps.ts`), token revocation (`apps/lore-api/src/work/floor/revoke-run-tokens.ts`), and the agent pull-request review helper (`scripts/lore-review-pr.mjs`) MUST resolve each repository's installation by its owner organization, and this MUST ship before any secondary organization onboards repositories that use those workflows. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#delivery-p-5))
+- **Single-organization installs upgrade in place.** When the operator keeps the existing single-organization configuration, that organization MUST become the one-element allowlist and its existing default installation MUST keep serving that organization's repositories without interruption. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#delivery-p-7))
+- **Startup reconciliation.** At startup Lore MUST reconcile its recorded installations against GitHub for the allowlisted organizations, so an installation suspended, unsuspended, or removed while Lore was offline is brought up to date immediately. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#delivery-p-8))
+
+- **Intent: one install, several trusted organizations.** What should change is that the operator names the install's organizations (a list, with `GITHUB_ORG` as the single-organization default); only those can be connected, and an installation on any other account is refused and its members cannot sign in. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-3), [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-4))
+- **Intent: members of any named organization.** A member of any named organization can sign in, sees the repositories of the organizations they belong to, and can onboard one. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-5))
+- **Intent: installation lifecycle without an operator.** Uninstalling or suspending the App on GitHub takes effect in Lore without an operator, and Lore says why it stopped acting for that organization's repositories. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-6))
+- **Intent: installation of the repository's owner.** Every Lore action on a repository (git credentials, reviews, release, mirror sync, pack reads) uses the installation of that repository's owner. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-7))
+
+- **Multi-organization success criteria are counted from named records.** SC-033 is counted from the session's stored repository list (the repositories saved on the session row at sign-in and at each five-minute refresh) compared with the union of the repositories GitHub returns for the organizations the person is an active member of; SC-034 is counted per workflow as success against a repository of the secondary organization, with the installation id used equal to the `installation_id` recorded for that owner in `lore.github_installations`; SC-035 is counted as the seconds between the removal on GitHub and the first refused request, read from the session row's refresh timestamp, and MUST be at most 300. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#k-multi-org-revocation-window))
+
+- **Multi-organization sign-in is measured from the stored repository list.** The repository list saved on the person's session row at sign-in and at each five-minute refresh (`apps/lore-api/src/work/auth/session-repo-refresh.ts`) MUST equal the union of the repositories GitHub returns for the connected organizations the person is an active member of, so SC-033 is counted by comparing the two. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#k-multi-org-signin-visibility))
+- **Multi-organization revocation is measured in seconds.** The revocation window for a person removed from a connected organization, or whose repository access there is removed, MUST be at most 300 seconds, counted from the removal on GitHub to the first refused request using the person's session row and its refresh timestamp, so SC-035 is counted from those two records. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#k-multi-org-revocation-window))
+
+- **Only active members of an allowlisted organization connect an installation.** An installation must belong to an allowlisted organization and can only be connected in the Lore web UI by a signed-in person who is an active member of that organization, or when GitHub redirects them back from installing the App. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#q-who-connects-installation))
+
+- **Startup requires an active installation and seeds allowlisted installations from GitHub.** At startup Lore MUST require at least one allowlisted organization to have an active installation, and MUST automatically seed the allowlisted organizations' installations from GitHub using the App's credentials (listing the App's installations, which the startup check in `apps/lore-api/src/app/app-startup-checks.ts` and the reconciliation above can use), so the operator does not need to supply a `GITHUB_APP_INSTALLATION_ID` (required by `apps/lore-api/src/app/boot-env.ts` today). ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#q-boot-without-installation-id))
+- **An uninstalled or suspended organization's repositories pause, and resume on their own.** When an organization's GitHub App installation is uninstalled or suspended, Lore MUST pause background ticks, sweeps, and new run starts for that organization's repositories while keeping already-ingested knowledge readable, and MUST resume them automatically when the App is unsuspended or reinstalled. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#q-uninstalled-org-repo-behavior))
+
+## Sketches
+
+Per-owner installation resolution across lore-api, stations, lore-review-pr and lore-reviewer
+```mermaid
+flowchart LR
+  github["GitHub App and orgs"] -->|"installation webhook"| appWebhook["lore-api /api/webhook/github-app"]
+  appWebhook -->|"upsert / suspend / delete"| registry["lore.github_installations"]
+  auth["lore-api sign-in and maker-membership"] -->|"org logins and installation ids"| registry
+  auth -->|"membership and accessible repos"| github
+  pack["lore-api pack sync and mirror sync"] -->|"PgGithubInstallations"| platformGh["PlatformGitHub"]
+  stations["stations and lore-review-pr.mjs"] -->|"PgGithubInstallations"| platformGh
+  reviewer["loreReviewerGitHub (second App)"] -->|"LORE_REVIEWER_APP_ID"| github
+  platformGh -->|"installationIdFor(owner)"| registry
+  platformGh -->|"per-installation token"| github
+  classDef new fill:#e7f5ec,stroke:#1f7a3f,stroke-width:2px,color:#0b3d1f
+  classDef changed fill:#fff4e0,stroke:#b26a00,stroke-width:2px,color:#4a2c00
+  class appWebhook,auth,pack,stations,reviewer,platformGh changed
+```
+
+Sign-in and five-minute session refresh across connected organizations
+```mermaid
+sequenceDiagram
+  actor person as Person
+  participant api as lore-api
+  participant db as lore.github_installations
+  participant gh as GitHub API
+  person->>api: GET /api/auth/callback (code, state)
+  api->>gh: exchangeCode and fetchViewer
+  api->>db: list active connected installations (fallback GITHUB_ORG / GITHUB_APP_INSTALLATION_ID)
+  loop each connected organization
+    api->>gh: GET /user/memberships/orgs/{org}
+    api->>gh: GET /user/installations/{id}/repositories
+  end
+  alt every membership check refused 403
+    api-->>person: redirect auth_error=install_fault
+  else active member of none
+    api-->>person: redirect auth_error=not_in_org
+  else active member of at least one org
+    api->>api: union accessible repos and repoIds across installations
+    api-->>person: redirect with redeem code
+  end
+  Note over person,gh: Five-minute refresh (refreshSessionRepos and makerStillInOrg)
+  person->>api: authenticated request past 5 minutes
+  api->>db: list active connected installations
+  api->>gh: check membership and installation repos per connected org
+  alt any installation repo read fails or incomplete
+    api-->>person: 503 and keep previous session repo list
+  else person removed from every connected org
+    api->>api: revokePersonAccess(githubId)
+    api-->>person: 401 session ended
+  else person removed from one org only
+    api->>api: replace session repos with remaining orgs
+    api-->>person: 200 for remaining orgs, 403 for removed org
+  end
+```
+
+GitHub App installation webhook and startup reconciliation
+```mermaid
+sequenceDiagram
+  participant gh as GitHub
+  participant hook as POST /api/webhook/github-app
+  participant boot as lore-api startup / Connect GitHub
+  participant db as lore.github_installations
+  gh->>hook: installation event signed with GITHUB_APP_WEBHOOK_SECRET
+  hook->>hook: verifyAppSignature
+  alt action is created or new_permissions_accepted
+    hook->>db: upsert installation row (account_login, installation_id)
+  else action is suspend
+    hook->>db: set suspended_at on installation row
+  else action is unsuspend
+    hook->>db: clear suspended_at on installation row
+  else action is deleted
+    hook->>db: remove installation row
+  end
+  hook-->>gh: 202 Accepted
+  Note over boot,db: Startup check and Connect GitHub callback
+  boot->>gh: GET /app/installations as GitHub App
+  gh-->>boot: current installations and permissions
+  boot->>db: reconcile rows and update AppHealthStore per installation
+```
+
+Lifecycle of a connected organization in lore.github_installations
+```mermaid
+stateDiagram-v2
+  state "Not connected" as notConnected
+  state "Installed (active)" as installed
+  state "Suspended" as suspended
+  [*] --> notConnected
+  notConnected --> installed : POST /api/github/installations or webhook installation.created
+  notConnected --> installed : startup reconciliation from GET /app/installations
+  installed --> suspended : webhook installation.suspend or GitHub reports suspended_at
+  suspended --> installed : webhook installation.unsuspend
+  installed --> notConnected : webhook installation.deleted
+  suspended --> notConnected : webhook installation.deleted
+  note right of installed : Used for sign-in, repo refresh, onboarding and per-owner App tokens
+  note right of suspended : Shown in Settings as Suspended and skipped when listing repos or checking membership
+```
+
+Settings GitHub card and Add a repository picker across connected organizations
+[Settings GitHub card and Add a repository picker across connected organizations](sketches/m-ui-1.html)
+
 ## Success Criteria
 
 - **SC-001**: For every repository route, a person one level below what the route needs is refused ([validated by refuses with 403 on every single-repository route when the caller's GitHub permission is one level below what the route needs @d165c2a5](apps/lore-api/src/transport/http/route-levels.acceptance.test.ts#L1179)).
@@ -389,6 +547,10 @@ lore-api has no route that merges a pull request at a person's request today; th
 - **SC-023**: With lore-api running as two replicas, a session ended on one closes that session's live connections on the other.
 - **SC-031**: An install whose App lacks the permission Members (read), or that lacks any setting or Secret key the new mode needs (the App's client id or secret, the token encryption key, the App webhook's signing secret, the OAuth App's pair kept for a rollback), fails the upgrade before lore-api is stopped, and goes on serving with every session intact ([validated by fails the pre-upgrade check when the App lacks Members (read) or any required new-mode setting or Secret key is omitted @2a6c02f7](apps/lore-api/src/integration-tests/upgrade-sc026-sc031.acceptance.test.ts#L154), [validated by keeps lore-api serving with every session and minted token intact in PostgreSQL when the pre-upgrade check fails @0b04c930](apps/lore-api/src/integration-tests/upgrade-sc026-sc031.acceptance.test.ts#L206)).
 - **SC-032**: A person who signs in or mints a token at the moment they are found removed ends with no session and no token ([validated by leaves a person with no active session when sign-in finishes concurrently with or after the person is found removed @fa5d0aba](apps/lore-api/src/integration-tests/removal-race-sc032.acceptance.test.ts#L77), [validated by leaves a person with no active session and no active minted token when POST /api/tokens runs at the moment the person is found removed @56d4e671](apps/lore-api/src/integration-tests/removal-race-sc032.acceptance.test.ts#L137), [validated by blocks concurrent sign-in and token mint on the person's PostgreSQL advisory lock until removal commits, then rejects both with 401 and writes no active row @45f79be8](apps/lore-api/src/integration-tests/removal-race-sc032.acceptance.test.ts#L192)).
+
+- **SC-033**: On one install with two named, connected organizations, a person who is a member of both signs in once and sees and works on the repositories of both; a member of only one sees and works on only that organization's repositories. Measured by two test organizations on one install: the signed-in session's repository list equals the union of the repositories of the organizations the person is an active member of, counted from the session's stored repository list as the number of repositories in the symmetric difference between that list and the union of the repositories GitHub returns for those organizations, which MUST be 0 for the member of both and for the member of only one (the count is the size of the symmetric difference between the `repos` column of the person's session row in `pipeline.api_tokens` and that union, and the criterion holds when it equals 0 for each of the two test people). The count is taken from the repository list saved on the session row, as defined in the requirement "Multi-organization sign-in is measured from the stored repository list". ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#k-multi-org-signin-visibility))
+- **SC-034**: A repository in a secondary connected organization works in every Lore workflow, not only in interactive API requests: git credentials, reviews, release, mirror sync, and pack reads all succeed for it using the installation of its owner. Onboarding, code review, auto-merge, release, public mirror sync and client pack sync each resolve the installation of the target repository's organization, and never fall back to another organization's installation; the env-installation fallback applies only to a single-organization install. Measured per workflow (git credentials, review, release, mirror sync, pack read) as success against a repository of the secondary organization, with the installation id used recorded as the one in `lore.github_installations` for that owner. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#k-multi-org-station-parity))
+- **SC-035**: With several organizations connected, a person removed from any connected organization, or whose access to a repository there is removed, is refused within five minutes at most, the same window as SC-003 and SC-005. A person who is no longer an active member of any connected organization, or whose only organization's installation is suspended or removed, is blocked and has their sessions and minted tokens ended within the same five minutes. Measured as the time from the removal on GitHub to the first refused request, counted from the person's session row and refresh timestamp, at most 300 seconds, counted as the first refused request's time minus the removal time, with the refresh timestamp being `repos_refreshed_at` on the person's session row in `pipeline.api_tokens` (the criterion holds when that difference is 300 or less for each removal case), where the first refused request is the first response with status 401 or 403 after the removal and 0 requests of the person are served after it. The seconds are counted from the session row's refresh timestamp, as defined in the requirement "Multi-organization revocation is measured in seconds". ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#k-multi-org-revocation-window))
 
 ## Assumptions
 
@@ -410,3 +572,12 @@ lore-api has no route that merges a pull request at a person's request today; th
 - **GitHub Enterprise Server** — user access tokens of an App and their refresh are documented there. They have to be confirmed on a real server of the versions installers run. Choices if they fail: stop and amend ADR-054, or keep the OAuth App sign-in on such hosts.
 - **The encryption key of FR-025** — Choices: generated by the chart like the other tokens, or required from the installer.
 - **When to narrow the organisation-wide routes** — Choices: owners of the GitHub organisation only, or also a named GitHub team.
+
+
+
+
+
+
+
+
+

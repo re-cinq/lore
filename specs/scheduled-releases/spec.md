@@ -4,7 +4,7 @@
 |----------|-----------------------------------------------|
 | Feature  | Scheduled Releases                            |
 | Branch   | feat/93-scheduled-releases                     |
-| Status   | Shipped                                       |
+| Status   | In Progress                                   |
 | Created  | 2026-11-20                                    |
 | Owner    | Platform Engineering                          |
 
@@ -111,6 +111,7 @@ A private repository's main branch is published to its public mirror as versione
 - The announcement turns the Markdown of the release notes into Slack's own format: a heading and a bold run become single-star bold, a link becomes `<url|text>` and a bullet becomes `•`. ([validated by turns the heading, bold run, link and bullets of the notes into Slack mrkdwn @478f6374](apps/stations/src/release/announce/announcement.test.ts#L41))
 - A release already announced posts nothing and succeeds, and a Slack refusal after the claim fails the visit with Slack's error; the claim stands, so a retry then posts nothing, at most once by design. ([validated by succeeds and posts nothing more when v1.3.0 was already announced @e76c810b](apps/stations/src/release/announce/station.test.ts#L88), [fails with the Slack error and does not post again on a retry when Slack refuses after the claim @998737a2](apps/stations/src/release/announce/station.test.ts#L100))
 - A release-announce visit missing a need fails naming it and posts nothing. ([validated by fails naming release_notes when the run carries no release_notes, and posts nothing @ad103b6f](apps/stations/src/release/announce/station.test.ts#L118))
+- **Multi-organization installation routing (planned amendment):** Scheduled and on-demand releases act through the GitHub App installation of each repository's owner rather than a single install-wide installation; when an organization's App installation is uninstalled or suspended, Lore stops acting for that organization's repositories and says why (see [`specs/github-decides-repo-access/spec.md`](../github-decides-repo-access/spec.md)). ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-2), [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-6), [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-7))
 
 ## The release line, its schedule and the on-demand start
 

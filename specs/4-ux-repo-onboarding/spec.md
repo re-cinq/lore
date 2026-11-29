@@ -799,6 +799,26 @@ and a repo is served by the installation of its owner.
   deployment that serves every repository by its owner's recorded
   installation. ([validated by reports configured with an installations registry and no GITHUB_APP_INSTALLATION_ID, and unconfigured with neither @9a68e7de](libs/shared/src/outbound/project/lib/platform-github-installations.acceptance.test.ts#L116))
 
+- **Multi-organization intent (planned amendment):** Only operator-named
+  organizations (a list with `GITHUB_ORG` as the single-organization default)
+  can be connected (`FR-8.7`, `FR-8.8`); an installation on any other account is
+  refused and its members cannot sign in (`FR-9.2`). A member of any named,
+  connected organization can sign in, sees the repositories of the connected
+  organizations they belong to, and can onboard one. Uninstalling or
+  suspending the GitHub App takes effect without an operator, and the Settings
+  GitHub card shows why Lore stopped acting for that organization's
+  repositories (see
+  [`specs/github-decides-repo-access/sketches/m-ui-1.html`](../github-decides-repo-access/sketches/m-ui-1.html)).
+  Every repository action uses the installation of that repository's owner
+  rather than falling back across organizations to
+  `GITHUB_APP_INSTALLATION_ID` (`FR-8.23`–`FR-8.27`), as specified in
+  [`specs/github-decides-repo-access/spec.md`](../github-decides-repo-access/spec.md).
+  ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-3),
+  [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-4),
+  [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-5),
+  [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-6),
+  [from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore-security/plans/edfcb166-a4b8-4499-bc2c-b2c5bf169c7c#intent-p-7))
+
 ### FR-9: Sign-in through lore-api
 
 - FR-9.1: lore-api begins the web UI's GitHub sign-in at
