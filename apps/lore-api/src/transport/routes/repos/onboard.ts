@@ -10,6 +10,8 @@ import type {
 import { z } from "zod";
 import { enforceNotAMirror } from "../../../work/repo/enforce-not-a-mirror.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
+import { enforceInstallationActive } from "../../../work/repo/enforce-installation-active.js";
+import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
 import { onboardRepo } from "../../../work/repo/repo-onboard.js";
 import { productionRevalidateDeps } from "./revalidate-deps.js";
 import { revalidateOnUpdate } from "../../../work/repo/revalidate-on-update.js";
@@ -71,7 +73,7 @@ export function onboardRoute(getPool: () => Pool | null): ServerRoute {
       {
         name: "OnboardResult",
         description: "The queued onboarding, or the block that refused it",
-        errors: [400, 409],
+        errors: [400, 403, 409],
       },
     ),
     handler: withPool(getPool, serveOnboard),
@@ -105,6 +107,7 @@ async function queueOnboard(pool: Pool, request: Request) {
 
   await enforceRepoOpen(request, repo, "admin");
   await enforceNotAMirror(new PgSettings(pool), repo);
+  await enforceInstallationActive(new PgGithubInstallations(pool), repo);
   const env = await actingEnv(request, pool);
 
   const result = await onboardRepo(pool, repo, {

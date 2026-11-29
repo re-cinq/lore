@@ -45,6 +45,7 @@ import { specReviewResultHandlers } from "./spec-review-result-handlers.js";
 import { renameAgentVariants } from "../outbound/agent-variants.js";
 import { repoEventHandlers, type RepoEventDeps } from "./repo-handlers.js";
 import { eventProxy } from "../outbound/queues.js";
+import { installationActive } from "./installation-paused.js";
 import {
   loreApiTarget,
   postPackSync,
@@ -263,7 +264,13 @@ function addFloorHandlers(handlers: Map<string, EventHandler>): void {
   addHandlers(handlers, floorPlanHandlers(floorPlanDeps));
   addHandlers(handlers, loopMergeHandlers(loopMergeDeps));
   addHandlers(handlers, loopUpkeepHandlers(loopUpkeepDeps));
-  addHandlers(handlers, loopTicketStartHandlers({ tick: tickDeps() }));
+  addHandlers(
+    handlers,
+    loopTicketStartHandlers({
+      tick: tickDeps(),
+      installationActive,
+    }),
+  );
   addHandlers(
     handlers,
     floorSpecTicketsHandlers(floorSpecTicketsProductionDeps),

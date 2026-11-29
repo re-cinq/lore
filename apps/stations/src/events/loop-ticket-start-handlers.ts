@@ -5,6 +5,8 @@ import type { EventHandler } from "@re-cinq/lore-shared/project/events/drain-loo
 
 export interface LoopTicketStartDeps {
   tick: LoopTickDeps;
+  /** FR-584: false while the repository's organization is suspended or uninstalled. */
+  installationActive?(repo: string): Promise<boolean>;
 }
 
 const TICKET_START = "loop.ticket.start";
@@ -27,10 +29,22 @@ function onTicketStart(deps: LoopTicketStartDeps): EventHandler {
     if (!repo || !issueNumber) {
       return;
     }
-    const refusal = await startNamedTicket(repo, issueNumber, deps.tick);
+    const outcome = await startOutcome(repo, issueNumber, deps);
 
     console.log(
-      `[stations] loop-ticket-start: ${repo}#${issueNumber}: ${refusal ?? "started"}`,
+      `[stations] loop-ticket-start: ${repo}#${issueNumber}: ${outcome}`,
     );
   };
+}
+
+async function startOutcome(
+  repo: string,
+  issueNumber: number,
+  deps: LoopTicketStartDeps,
+): Promise<string> {
+  if (deps.installationActive && !(await deps.installationActive(repo))) {
+    return "paused, the organization's GitHub App installation is suspended or uninstalled";
+  }
+
+  return (await startNamedTicket(repo, issueNumber, deps.tick)) ?? "started";
 }

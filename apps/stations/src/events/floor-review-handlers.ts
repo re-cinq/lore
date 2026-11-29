@@ -23,15 +23,19 @@ import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/
 import { reviewStartDeps } from "@re-cinq/lore-shared/review/review-start-deps.js";
 import { projectFor } from "../outbound/project-boot.js";
 import { settings } from "../outbound/queues.js";
+import { installationActive } from "./installation-paused.js";
 
 export interface FloorReviewDeps {
   autoReview(repo: string): Promise<boolean>;
   review(repo: string): Promise<ReviewStartDeps>;
+  /** FR-584: false while the repository's organization is suspended or uninstalled. */
+  installationActive?(repo: string): Promise<boolean>;
 }
 
 export const floorReviewProductionDeps: FloorReviewDeps = {
   autoReview: async (repo) =>
     autoReviewEnabled(await settings().rawSettings(repo)),
+  installationActive,
   review: async (repo) => ({
     ...(await reviewStartDeps(await projectFor(repo))),
     authorMayBeReviewed: (pr) => authorMayBeReviewed(repo, pr.author),
@@ -102,12 +106,42 @@ export function floorReviewHandlers(
   deps: FloorReviewDeps,
 ): Map<string, EventHandler> {
   return new Map<string, EventHandler>([
-    ...PUSHED_OR_OPENED.map((name) => [name, onPush(deps)] as const),
-    ...COMMENTED.map((name) => [name, onComment(deps)] as const),
+    ...PUSHED_OR_OPENED.map(
+      (name) => [name, whileActive(deps, onPush(deps))] as const,
+    ),
+    ...COMMENTED.map(
+      (name) => [name, whileActive(deps, onComment(deps))] as const,
+    ),
     ["github.pull_request.closed", onClose(deps)],
-    ["github.pull_request_review.submitted", onReviewSubmitted(deps)],
-    [CI_FINISHED, onCiFinished(deps)],
+    [
+      "github.pull_request_review.submitted",
+      whileActive(deps, onReviewSubmitted(deps)),
+    ],
+    [CI_FINISHED, whileActive(deps, onCiFinished(deps))],
   ]);
+}
+
+/** FR-584: no run starts and no GitHub call for a suspended or uninstalled organization; a later event, once the installation is active, is handled as usual. */
+function whileActive(
+  deps: FloorReviewDeps,
+  handler: EventHandler,
+): EventHandler {
+  return async (params) => {
+    const repo = (params as { repo?: string }).repo;
+
+    if (
+      repo &&
+      deps.installationActive &&
+      !(await deps.installationActive(repo))
+    ) {
+      console.log(
+        `[stations] floor-review: ${repo}: paused, installation suspended or uninstalled`,
+      );
+
+      return;
+    }
+    await handler(params);
+  };
 }
 
 /** A check suite finished on a pull request's head: a re-check that waited for CI may start now. Only a pull request a review already ran on is re-checked; the first review starts from the pull request's own events. */

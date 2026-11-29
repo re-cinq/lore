@@ -35,15 +35,24 @@ export async function runLoopTick(
 
 export function tickDeps(): LoopTickDeps {
   return {
-    ...tickPortsOf({
-      settings: settings(),
-      taskQueue: pipeline().taskQueue,
-      tasks: taskStore(),
-      projectOf: projectFor,
-    }),
+    ...pausedAware(
+      tickPortsOf({
+        settings: settings(),
+        taskQueue: pipeline().taskQueue,
+        tasks: taskStore(),
+        projectOf: projectFor,
+      }),
+    ),
     openTicketRunIssues: openTicketRunIssuesOf,
     started: (ticket) => startTicketOnFloor(floorTicketDeps(), ticket),
   };
+}
+
+/** FR-584: a suspended or uninstalled organization's repos are not ticked, and are again once its installation is active. */
+function pausedAware<T extends { listRepos(): Promise<string[]> }>(
+  ports: T,
+): T {
+  return { ...ports, listRepos: () => settings().activeRepos() };
 }
 
 /** The issue of each ticket run both engines hold open for a repository: a run Lore's own Floor started before the cutover finishes there, and counts beside the floor's. */

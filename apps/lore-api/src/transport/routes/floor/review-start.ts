@@ -6,6 +6,8 @@ import {
   startReview,
   type ReviewStartDeps,
 } from "@re-cinq/lore-shared/review/floor-review-start.js";
+import { enforceInstallationActive } from "../../../work/repo/enforce-installation-active.js";
+import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
 import { getPool } from "@re-cinq/lore-server-core/platform/db.js";
 import { actingProjectFor } from "../../http/acting-project.js";
 import { bearerScope } from "../../http/bearer-scope.js";
@@ -34,7 +36,7 @@ const REVIEW_START_OPTIONS = zodResponse(
     status: 202,
     description:
       "A code-review run was started on the floor for the pull request, or joined if one is already open; null when the pull request is not open",
-    errors: [400],
+    errors: [400, 403],
   },
 );
 
@@ -59,6 +61,11 @@ async function serveReviewStart(
   h: ResponseToolkit,
 ) {
   const asked = request.payload as z.infer<typeof ReviewStartBody>;
+
+  await enforceInstallationActive(
+    new PgGithubInstallations(getPool()),
+    asked.repo,
+  );
 
   return h.response(await handleReviewStart(depsFor, asked)).code(202);
 }

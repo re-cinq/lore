@@ -1,6 +1,8 @@
 // POST a release now (specs/scheduled-releases): the Release now button starts the release line for the repository's current head whether or not a schedule is set. Whether anything merged is the line's `collect` to say, not this route's.
 import type { Request, ResponseToolkit, ServerRoute } from "@hapi/hapi";
 import type { Pool } from "pg";
+import { enforceInstallationActive } from "../../../work/repo/enforce-installation-active.js";
+import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
 import { z } from "zod";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
@@ -48,7 +50,7 @@ const RELEASE_OPTIONS = zodResponse(
     status: 202,
     description:
       "Starts the release line for the repository's current head, or joins the open run for that commit; a head with nothing new ends the run without a release",
-    errors: [404, 409],
+    errors: [403, 404, 409],
   },
 );
 
@@ -75,8 +77,24 @@ export function releaseNowRoute(
     method: "POST",
     path: "/api/repos/{owner}/{repo}/release",
     options: RELEASE_OPTIONS,
-    handler: (request, h) => serveRelease(seams, request, h),
+    handler: async (request, h) => {
+      await enforcePoolInstallation(getPool(), request.params as ReleaseParams);
+
+      return serveRelease(seams, request, h);
+    },
   };
+}
+
+async function enforcePoolInstallation(
+  pool: Pool | null,
+  { owner, repo }: ReleaseParams,
+): Promise<void> {
+  if (pool) {
+    await enforceInstallationActive(
+      new PgGithubInstallations(pool),
+      `${owner}/${repo}`,
+    );
+  }
 }
 
 async function serveRelease(

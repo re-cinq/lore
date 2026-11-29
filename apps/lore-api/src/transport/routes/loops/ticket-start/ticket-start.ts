@@ -22,6 +22,8 @@ import { projectFor } from "../../../../outbound/project-boot.js";
 import { pipelineRepositories } from "../../../../outbound/pipeline-boot.js";
 import { eventReporterFor } from "../../event-reporter.js";
 import { OkTrue } from "../../../http/ok-schema.js";
+import { enforceInstallationActive } from "../../../../work/repo/enforce-installation-active.js";
+import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
 import { withPool } from "../../with-pool.js";
 import {
   requestTicketStart,
@@ -52,7 +54,7 @@ const OPTIONS = zodResponse(
     name: "LoopTicketStart",
     description:
       "Start one named ticket of the implementation loop now, beside the runs it already has and outside implementation_loop.max_parallel. The ticket still passes the loop's guards: the loop is on and not paused, the repository is onboarded, the issue is open, has no active task and no open blocker. A refused ticket answers 409 naming the guard; one already running answers 409 with its run_id.",
-    errors: [400, 409],
+    errors: [400, 403, 409],
   },
 );
 
@@ -73,6 +75,11 @@ async function serveTicketStart(
   const { owner, repo, issue } = request.params as unknown as z.infer<
     typeof PARAMS
   >;
+
+  await enforceInstallationActive(
+    new PgGithubInstallations(pool),
+    `${owner}/${repo}`,
+  );
   const { status, body } = await requestTicketStart(
     depsFor(pool),
     `${owner}/${repo}`,

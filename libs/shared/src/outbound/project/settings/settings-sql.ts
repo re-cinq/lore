@@ -9,3 +9,9 @@ export function isMirrorSql(fullNameColumn: string): string {
 }
 
 export const NOT_A_MIRROR_SQL = `NOT ${isMirrorSql("lore.repos.full_name")}`;
+
+/** Joins a repo to its owner's installation row so a paused organization can drop out of a background sweep (FR-584); knowledge reads never use it. */
+export const INSTALLATION_JOIN_SQL = `LEFT JOIN lore.github_installations gi ON lower(gi.account_login) = lower(split_part(lore.repos.full_name, '/', 1))`;
+
+/** A repo is listed when its owner's installation is stored and not suspended; an owner with no row is uninstalled and dropped, unless no installation is stored at all (a deployment without the App), as the onboarding gate decides. `TABLE` is Postgres shorthand for `SELECT * FROM`. */
+export const ACTIVE_INSTALLATION_SQL = `((gi.account_login IS NOT NULL AND gi.suspended_at IS NULL) OR NOT EXISTS (TABLE lore.github_installations))`;
