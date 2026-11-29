@@ -121,6 +121,20 @@ export function issueCoverage(
   return { total, covered: total - missing.length, missing };
 }
 
+/** `specs` without the main spec's parts the decomposition lists as not ticketed, each named by the line it begins on: a statement about the document is no task's to name, so coverage asks decompose for none. */
+export function ticketableSpecs(
+  specs: readonly SpecFile[],
+  leftOut: readonly { line: number }[] = [],
+): SpecFile[] {
+  const lines = new Set(leftOut.map(({ line }) => line));
+
+  return specs.map((spec, index) =>
+    index === 0
+      ? { ...spec, parts: spec.parts.filter((part) => !lines.has(part.line)) }
+      : spec,
+  );
+}
+
 /** The spec.md a plan's `spec_path` names: the file itself, or the spec.md in the spec-kit directory. */
 export function specFileOf(specPath: string): string {
   return specPath.endsWith(".md")
@@ -290,9 +304,26 @@ export function storyCoverageOf(
     .filter((found) => found.ordinal !== undefined)
     .sort((a, b) => Number(a.ordinal) - Number(b.ordinal));
 
-  return [body, ...marked.map(({ comment }) => comment)].flatMap((text) =>
-    text.split("\n").filter((line) => ENTRY.test(line)),
-  );
+  return [
+    ...coverageSectionOf(body),
+    ...marked.flatMap(({ comment }) => comment.split("\n")),
+  ].filter((line) => ENTRY.test(line));
+}
+
+const COVERAGE_HEADING = "## Spec coverage";
+
+/** The lines of the body's coverage section alone: "Not ticketed" lists its statements in the same `- line N:` form, and they are not uncovered ones. */
+function coverageSectionOf(body: string): string[] {
+  const lines = body.split("\n");
+  const start = lines.lastIndexOf(COVERAGE_HEADING);
+
+  if (start === -1) {
+    return [];
+  }
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => line.startsWith("## "));
+
+  return end === -1 ? rest : rest.slice(0, end);
 }
 
 export type CoverageCommentWrite =

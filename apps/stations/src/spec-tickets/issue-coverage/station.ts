@@ -1,4 +1,4 @@
-// After the issues station files a plan's tickets, counts which testable statements of the merged spec no task names, and sends decompose back with only those until the coverage round budget is spent; then the run settles with the gaps listed on the story issue.
+// After the issues station files a plan's tickets, counts which testable statements of the merged spec no task names, and sends decompose back with only those until the coverage round budget is spent; then the run settles with the gaps listed on the story issue, which issues rewrites once when it lists them wrongly.
 
 import {
   defineStation,
@@ -16,6 +16,7 @@ import {
   issueCoverage,
   issueCoverageBrief,
   storyCoverageOf,
+  ticketableSpecs,
 } from "@re-cinq/lore-shared/feature-planning/issue-coverage.js";
 import {
   parseDecomposition,
@@ -51,6 +52,8 @@ import {
 } from "../../planning/grounded-text.js";
 
 const SUCCESS: Report = { outcome: "success" };
+/** The story issue disagrees with the count: the line sends this to issues, which rewrites the story, not to decompose. */
+const STORY_STALE = "story_stale";
 
 export function issueCoverageHandle(deps: CoverageDeps): Handle {
   return async (brief, tools) => {
@@ -217,7 +220,7 @@ function countedIn(
   options: { implementationVerified: boolean },
 ): CountedDecomposition {
   const counted = issueCoverage(
-    spec.specs,
+    ticketableSpecs(spec.specs, decomposition.not_ticketed),
     decomposition.stories.flatMap((story) => story.tasks),
     options.implementationVerified ? presentStatements(decomposition) : [],
   );
@@ -248,7 +251,7 @@ async function verdict(
   return spent < COVERAGE_ROUNDS ? { outcome: "changes_requested" } : SUCCESS;
 }
 
-// A run settling on a story whose comments were lost or never written would leave people a half list.
+// A run settling on a story whose comments were lost or never written would leave people a half list: issues rewrites it once, and a story still wrong after that fails the run.
 async function filedInFull(
   deps: CoverageDeps,
   brief: Brief,
@@ -262,11 +265,22 @@ async function filedInFull(
   if (!filed || filed.join("\n") === missing.join("\n")) {
     return SUCCESS;
   }
+  const rewritten = await storyRewritesSpent(deps, brief.visitId);
 
   return {
-    outcome: "failed",
+    outcome: rewritten > 0 ? "failed" : STORY_STALE,
     error: `the story issue lists ${filed.length} of the ${missing.length} statements no task names; rerun issues to rewrite it`,
   };
+}
+
+/** How often this run already sent the story back to issues. */
+async function storyRewritesSpent(
+  deps: CoverageDeps,
+  visitId: string,
+): Promise<number> {
+  const visits = await deps.visitsOf(visitId);
+
+  return visits.filter((visit) => visit.report?.outcome === STORY_STALE).length;
 }
 
 /** The key the story was filed under: the plan id, or on the spec-tickets line the spec's own. */

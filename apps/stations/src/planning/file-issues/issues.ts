@@ -19,6 +19,7 @@ import { planUrlOf } from "@re-cinq/lore-shared/feature-planning/plan-url.js";
 import {
   issueCoverage,
   issueCoverageBrief,
+  ticketableSpecs,
 } from "@re-cinq/lore-shared/feature-planning/issue-coverage.js";
 import { specFilesOfRun } from "@re-cinq/lore-shared/feature-planning/spec-plan-path.js";
 import { decomposedSpecs, type DecomposedSpecs } from "./decomposed-spec.js";
@@ -144,7 +145,13 @@ function storyCoverage(
   const tasks = decomposition.stories.flatMap((story) => story.tasks);
 
   return {
-    coverage: issueCoverageBrief(issueCoverage(spec.specs, tasks), spec.linkOf),
+    coverage: issueCoverageBrief(
+      issueCoverage(
+        ticketableSpecs(spec.specs, decomposition.not_ticketed),
+        tasks,
+      ),
+      spec.linkOf,
+    ),
   };
 }
 

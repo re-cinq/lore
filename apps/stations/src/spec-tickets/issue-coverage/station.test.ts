@@ -76,6 +76,11 @@ const handback = (): RunVisit => ({
   report: { outcome: "changes_requested" },
 });
 
+const storyStale = (): RunVisit => ({
+  nodeId: "issue-coverage",
+  report: { outcome: "story_stale" },
+});
+
 function scene(
   decomposed: string,
   visits: RunVisit[] = [],
@@ -208,10 +213,26 @@ describe("issueCoverageHandle", () => {
     }).toEqual({ report: { outcome: "success" }, namesFr2: true });
   });
 
-  it("fails the same way on a spec-tickets run, which names the spec and no plan", async () => {
+  it("sends a spec-tickets run, which names the spec and no plan, back to issues as story_stale when the story lists 0 of the 2 statements no task names", async () => {
     const { handle, tools } = scene(
       decomposition([]),
       [handback(), handback(), handback()],
+      [],
+    );
+
+    const report = await handle(brief(NEEDS), tools);
+
+    expect(report).toEqual({
+      outcome: "story_stale",
+      error:
+        "the story issue lists 0 of the 2 statements no task names; rerun issues to rewrite it",
+    });
+  });
+
+  it("fails once issues already rewrote the story for this run and it still lists 0 of the 2 statements no task names", async () => {
+    const { handle, tools } = scene(
+      decomposition([]),
+      [handback(), handback(), handback(), storyStale()],
       [],
     );
 
@@ -224,7 +245,7 @@ describe("issueCoverageHandle", () => {
     });
   });
 
-  it("fails naming story coverage 0 of 1 filed when the spent run would settle but the story's comments lost FR1", async () => {
+  it("sends issues back naming story coverage 0 of 1 filed when the spent run would settle but the story's comments lost FR1", async () => {
     const { handle, tools } = scene(
       decomposition([]),
       [handback(), handback(), handback()],
@@ -234,7 +255,7 @@ describe("issueCoverageHandle", () => {
     const report = await handle(brief({ ...NEEDS, plan_id: "p1" }), tools);
 
     expect(report).toEqual({
-      outcome: "failed",
+      outcome: "story_stale",
       error:
         "the story issue lists 0 of the 1 statements no task names; rerun issues to rewrite it",
     });

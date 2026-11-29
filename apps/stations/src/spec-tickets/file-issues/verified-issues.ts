@@ -13,6 +13,7 @@ import {
 import {
   issueCoverage,
   issueCoverageBrief,
+  ticketableSpecs,
 } from "@re-cinq/lore-shared/feature-planning/issue-coverage.js";
 import type { StationInput } from "@re-cinq/lore-shared/station-input.js";
 import { withoutDriftIn } from "@re-cinq/lore-shared/spec-tickets/grounded-statements.js";
@@ -128,20 +129,32 @@ function coverageContext(
   { filed, counted, original }: CoverageSources,
 ) {
   const { spec } = context;
-  const tasks = tasksOf(filed);
-  const options = { implementationVerified: true };
-  const covered = spec
-    ? issueCoverage(spec.specs, tasksOf(counted), presentStatements(original))
-    : undefined;
+  const covered = spec ? coveredIn(spec, counted, original) : undefined;
   const coverage =
     covered && spec
-      ? issueCoverageBrief(covered, spec.linkOf, options)
+      ? issueCoverageBrief(covered, spec.linkOf, {
+          implementationVerified: true,
+        })
       : undefined;
 
   return {
-    nothingRemaining: tasks.length === 0 && covered?.missing.length === 0,
+    nothingRemaining:
+      tasksOf(filed).length === 0 && covered?.missing.length === 0,
     story: { ...context.story, coverage },
   };
+}
+
+/** A statement decompose listed as not ticketed is no task's to name, so the story lists it under "Not ticketed" only. */
+function coveredIn(
+  spec: DecomposedSpecs,
+  counted: DecompositionResult,
+  original: DecompositionResult,
+) {
+  return issueCoverage(
+    ticketableSpecs(spec.specs, original.not_ticketed),
+    tasksOf(counted),
+    presentStatements(original),
+  );
 }
 
 function tasksOf(decomposition: DecompositionResult) {

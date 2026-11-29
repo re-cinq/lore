@@ -598,4 +598,37 @@ describe("runIssuesStation with not_ticketed entries", () => {
       "## Not ticketed\n\n- line 12: The product owner signs the spec off before work starts (a process rule of the spec itself)",
     );
   });
+
+  it("counts 1 of 1 statements on the plan's story when FR2 on line 8 is listed as not ticketed, and lists nothing as not covered", async () => {
+    const fake = fakeProject(LABELS, [], { "specs/live/spec.md": SPEC });
+
+    await runIssuesStation(
+      input({
+        feature_decomposition: JSON.stringify({
+          ...JSON.parse(CITING_DECOMPOSITION),
+          not_ticketed: [
+            {
+              line: 8,
+              text: "The graph renders each node event.",
+              reason: "a process rule of the spec itself",
+            },
+          ],
+        }),
+        spec_path: "specs/live/",
+      }),
+      { project: fake.project },
+    );
+
+    const story = fake.bodies.get(101) ?? "";
+
+    expect({
+      counted: story.match(
+        /\d+ of \d+ testable spec statements have a task\./g,
+      ),
+      listsUncovered: story.includes("Not covered yet"),
+    }).toEqual({
+      counted: ["1 of 1 testable spec statements have a task."],
+      listsUncovered: false,
+    });
+  });
 });

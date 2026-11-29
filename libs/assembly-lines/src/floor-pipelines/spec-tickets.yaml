@@ -101,6 +101,13 @@ line:
       to: decompose
       on: changes_requested
       iteration_max: 3
+    # A story issue whose list is not the one just counted is rewritten by the
+    # issues station; no new decomposition is needed for that. Once: the
+    # coverage station fails the run when the rewritten story is still wrong.
+    - from: issue-coverage
+      to: issues
+      on: story_stale
+      iteration_max: 1
     - from: issue-coverage
       to: failed
       on: failed
@@ -257,11 +264,12 @@ stations:
       - name: ticketing_result
         kind: file
   spec-tickets-coverage:
-    description: Counts the testable statements of the spec that no task issue covers, and sends only those back to the decompose agent.
+    description: Counts the testable statements of the spec that no task issue covers, sends only those back to the decompose agent, and sends a story issue that lists them wrongly back to the issues station.
     kind: service
     outcomes:
       - success
       - changes_requested
+      - story_stale
       - failed
     needs:
       - name: target

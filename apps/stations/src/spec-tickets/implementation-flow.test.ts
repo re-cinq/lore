@@ -26,6 +26,13 @@ const PROOF = {
   text: "ChatMessageList",
 };
 
+const SIGNED_SPEC = `${SPEC}- The spec MUST be signed off by its owner.\n`;
+const SIGN_OFF = {
+  line: 7,
+  text: "The spec MUST be signed off by its owner.",
+  reason: "a sign-off, not work",
+};
+
 type RawTask = Omit<DecompTask, "spec_lines"> & { spec_lines: number[] };
 
 function decomposition(status: "missing" | "partial" | "present" = "present") {
@@ -474,6 +481,58 @@ describe("verified spec ticket flow", () => {
         "2 of 2 testable spec statements have a task or verified implementation evidence.",
       ),
     });
+  });
+
+  it("settles with 2 of 2 covered and sends nothing back to decompose when the sign-off on line 7 is listed as not ticketed", async () => {
+    const run = scene(
+      { ...decomposition("missing"), not_ticketed: [SIGN_OFF] },
+      { [PATH]: SIGNED_SPEC },
+    );
+
+    expect([
+      await run.verify(),
+      await run.file(),
+      await run.coverage(),
+    ]).toEqual([
+      { outcome: "success" },
+      { outcome: "success" },
+      { outcome: "success" },
+    ]);
+    expect(run.artifacts.issue_coverage).toEqual(
+      "## Spec coverage\n\n2 of 2 testable spec statements have a task or verified implementation evidence.\n",
+    );
+  });
+
+  it("settles a spent run whose story lists the colour prop on line 6 as uncovered and the sign-off on line 7 as not ticketed, reading 1 uncovered statement off the story, not 2", async () => {
+    const raw = decomposition("missing");
+
+    raw.stories[0].tasks[0].spec_lines = [5];
+    const run = scene(
+      { ...raw, not_ticketed: [SIGN_OFF] },
+      { [PATH]: SIGNED_SPEC },
+    );
+
+    run.visits.push(
+      ...Array.from({ length: 3 }, () => ({
+        nodeId: "issue-coverage",
+        report: { outcome: "changes_requested" },
+      })),
+    );
+    expect([
+      await run.verify(),
+      await run.file(),
+      await run.coverage(),
+    ]).toEqual([
+      { outcome: "success" },
+      { outcome: "success" },
+      { outcome: "success" },
+    ]);
+    expect(
+      run.filed[0].body.split("\n").filter((line) => line.startsWith("- line")),
+    ).toEqual([
+      "- line 6: The widget MUST accept a colour prop. — https://github.com/re-cinq/lore/blob/merge123/specs/widget/spec.md#L6",
+      "- line 7: The spec MUST be signed off by its owner. (a sign-off, not work)",
+    ]);
   });
 
   it("keeps mixed present and missing statements actionable and drops a satisfied dependency without an issue", async () => {

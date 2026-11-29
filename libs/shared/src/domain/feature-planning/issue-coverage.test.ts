@@ -9,6 +9,7 @@ import {
   specParts,
   statementLink,
   storyCoverageOf,
+  ticketableSpecs,
 } from "./issue-coverage.js";
 import type { SpecLine } from "./decomposition-result.js";
 
@@ -246,6 +247,70 @@ describe("storyCoverageOf", () => {
       "- line 7: FR1. — https://x/L7",
       "- specs/o/spec.md line 5: FR9. — https://x/L5",
     ]);
+  });
+});
+
+describe("storyCoverageOf on a story that also lists statements as not ticketed", () => {
+  it("reads line 7 from Spec coverage and leaves out lines 49 and 245 under Not ticketed (a story listing 3 of each read as 6 of the 3 on 2026-11-29)", () => {
+    const body = [
+      "## Setup",
+      "",
+      "- T001: Build it",
+      "",
+      "## Spec coverage",
+      "",
+      "1 of 2 testable spec statements have a task. Not covered yet:",
+      "",
+      "- line 7: FR1. — https://x/L7",
+      "",
+      "## Not ticketed",
+      "",
+      "- line 49: FR-012: The work is sequenced. (a rule of the template)",
+      "- line 245: The platform team owns changes. (who owns it)",
+      "",
+    ].join("\n");
+
+    expect(storyCoverageOf(body, [], "p1")).toEqual([
+      "- line 7: FR1. — https://x/L7",
+    ]);
+  });
+
+  it("reads nothing from a story with no Spec coverage section", () => {
+    expect(
+      storyCoverageOf(
+        "## Not ticketed\n\n- line 49: FR-012. (template)\n",
+        [],
+        "p1",
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("ticketableSpecs", () => {
+  it("leaves FR1 on line 7 to be covered once FR3 on line 10 is listed as not ticketed, and keeps the second spec whole", () => {
+    const specs = [
+      {
+        file: "specs/f/spec.md",
+        parts: [
+          { line: 7, text: "FR1" },
+          { line: 10, text: "FR3" },
+        ],
+      },
+      { file: "specs/o/spec.md", parts: [{ line: 10, text: "FR9" }] },
+    ];
+
+    expect(ticketableSpecs(specs, [{ line: 10 }])).toEqual([
+      { file: "specs/f/spec.md", parts: [{ line: 7, text: "FR1" }] },
+      { file: "specs/o/spec.md", parts: [{ line: 10, text: "FR9" }] },
+    ]);
+  });
+
+  it("keeps FR1 on line 7 when the not ticketed entry names line 8, where no statement begins", () => {
+    const specs = [
+      { file: "specs/f/spec.md", parts: [{ line: 7, text: "FR1" }] },
+    ];
+
+    expect(ticketableSpecs(specs, [{ line: 8 }])).toEqual(specs);
   });
 });
 

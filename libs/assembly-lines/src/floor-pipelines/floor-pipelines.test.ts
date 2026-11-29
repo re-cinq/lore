@@ -2516,6 +2516,33 @@ function endsWithResultLine(pipeline: Pipeline, station: Station): boolean {
   return /LORE_NODE_RESULT|REVIEW_RESULT/.test(agent?.settings.prompt ?? "");
 }
 
+it("sends spec-tickets back from issue-coverage to decompose for statements no task names, three times, and to issues once for a story that lists them wrongly", () => {
+  const { line, stations } = pipelineOf("spec-tickets");
+
+  expect({
+    edges: line.edges.filter((edge) => edge.from === "issue-coverage"),
+    outcomes: stations["spec-tickets-coverage"].outcomes,
+  }).toEqual({
+    edges: [
+      { from: "issue-coverage", to: "done", on: "success" },
+      {
+        from: "issue-coverage",
+        to: "decompose",
+        on: "changes_requested",
+        iteration_max: 3,
+      },
+      {
+        from: "issue-coverage",
+        to: "issues",
+        on: "story_stale",
+        iteration_max: 1,
+      },
+      { from: "issue-coverage", to: "failed", on: "failed" },
+    ],
+    outcomes: ["success", "changes_requested", "story_stale", "failed"],
+  });
+});
+
 it("routes rejected implementation evidence back three times, gives filing the deduped artifact and coverage the verified one", () => {
   const { line, stations } = pipelineOf("spec-tickets");
 
