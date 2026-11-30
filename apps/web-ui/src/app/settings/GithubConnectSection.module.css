@@ -70,7 +70,8 @@
 }
 
 .installed,
-.suspended {
+.suspended,
+.notConnected {
   padding: var(--space-1) var(--space-4);
   border-radius: var(--radius-pill);
   font-size: var(--fs-xs);
@@ -89,5 +90,10 @@
 
 .description {
   margin: 0 0 var(--space-4);
+  color: var(--text-muted);
+}
+
+.notConnected {
+  background: var(--bg-surface);
   color: var(--text-muted);
 }

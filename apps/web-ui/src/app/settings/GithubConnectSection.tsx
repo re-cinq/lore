@@ -1,10 +1,12 @@
-import type { components } from "@/lib/api/schema";
 import Icon from "@/components/Icon";
 import { SettingsCard } from "@/components/SettingsCard";
-import type { AppHealth } from "@/lib/api/github-installations";
+import type {
+  AppHealth,
+  GithubInstallationEntry,
+} from "@/lib/api/github-installations";
 import styles from "./GithubConnectSection.module.css";
 
-export type GithubInstallationRow = components["schemas"]["GithubInstallation"];
+export type GithubInstallationRow = GithubInstallationEntry;
 
 export interface GithubConnectSectionProps {
   /** The connected accounts, as GET /api/github/installations lists them. */
@@ -91,13 +93,17 @@ function InstallationList({ installations, appHealth }: InstallationListProps) {
     <ul className={styles.list}>
       {installations.map((installation) => (
         <InstallationRow
-          key={installation.installation_id}
+          key={rowKey(installation)}
           installation={installation}
           appHealth={appHealth}
         />
       ))}
     </ul>
   );
+}
+
+function rowKey(installation: GithubInstallationRow): string {
+  return `${installation.connection_state ?? "recorded"}:${installation.account_login}`;
 }
 
 function FirstConnectionPrompt() {
@@ -110,6 +116,8 @@ function FirstConnectionPrompt() {
 
 /** One account: who it is, what kind, which repos, and whether it is live. */
 function InstallationRow({ installation, appHealth }: InstallationRowProps) {
+  const detail = accountDetail(installation, appHealth);
+
   return (
     <li className={styles.row}>
       <span className={styles.avatar} aria-hidden="true">
@@ -117,9 +125,7 @@ function InstallationRow({ installation, appHealth }: InstallationRowProps) {
       </span>
       <span className={styles.account}>
         <span className={styles.login}>{installation.account_login}</span>
-        <span className={styles.detail}>
-          {accountDetail(installation, appHealth)}
-        </span>
+        {detail !== "" && <span className={styles.detail}>{detail}</span>}
       </span>
       <StatusBadge installation={installation} />
     </li>
@@ -130,6 +136,10 @@ function accountDetail(
   installation: GithubInstallationRow,
   appHealth: AppHealth | null | undefined,
 ): string {
+  if (!("installation_id" in installation)) {
+    return "";
+  }
+
   const base = `${installation.account_type} · ${installation.repository_selection} repos`;
 
   if (installation.suspended_at !== null) {
@@ -154,6 +164,10 @@ function StatusBadge({
 }: {
   installation: GithubInstallationRow;
 }) {
+  if (!("installation_id" in installation)) {
+    return <span className={styles.notConnected}>Not connected</span>;
+  }
+
   const suspended = installation.suspended_at !== null;
 
   return (

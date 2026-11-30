@@ -4,9 +4,21 @@ import type { components } from "./schema";
 
 export type GithubInstallation = components["schemas"]["GithubInstallation"];
 
+/** One organization of the list: a recorded installation, or an allowlisted organization with none (FR-595). */
+export type GithubInstallationEntry =
+  | (components["schemas"]["GithubInstallations"][number] & {
+      connection_state?: "connected" | "suspended" | "not_connected";
+    })
+  | (GithubInstallation & {
+      connection_state?: "connected" | "suspended";
+    })
+  | (Pick<GithubInstallation, "account_login"> & {
+      connection_state: "not_connected";
+    });
+
 /** The GitHub accounts Lore is connected to (specs/4-ux-repo-onboarding FR-8), ordered by account login. */
 export function listGithubInstallations(): Promise<
-  ApiResult<GithubInstallation[]>
+  ApiResult<GithubInstallationEntry[]>
 > {
   return apiFetch("lore-api", "/api/github/installations");
 }
