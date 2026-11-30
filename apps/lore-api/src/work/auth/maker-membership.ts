@@ -125,7 +125,7 @@ export function connectedOrgs(env: NodeJS.ProcessEnv = process.env): string[] {
 }
 
 /** `GET /orgs/{org}/memberships/{login}` with the installation's token; a 404 is a person who is not in the org, any other failure throws. */
-async function activeMemberOf(
+export async function activeMemberOf(
   org: string,
   installationId: string | undefined,
   login: string,
