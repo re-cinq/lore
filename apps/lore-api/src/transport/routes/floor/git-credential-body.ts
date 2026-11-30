@@ -26,7 +26,7 @@ export type FloorGitCredentialRequest = z.infer<typeof FloorGitCredentialBody>;
 
 export type FloorGitCredentialResult =
   | { code: 200; body: { username: string; password: string } }
-  | { code: 400 | 401 | 403 | 503; body: { error: string } };
+  | { code: 400 | 401 | 403 | 409 | 503; body: { error: string } };
 
 export const refuse403 = (error: string): FloorGitCredentialResult => ({
   code: 403,

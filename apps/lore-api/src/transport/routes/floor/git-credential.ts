@@ -63,7 +63,7 @@ const ROUTE_DOC = {
   name: "FloorGitCredential",
   description:
     "A freshly minted installation token for the requested repo, as the git credential-helper username/password pair",
-  errors: [400, 401, 403, 404] as DeclaredErrorStatus[],
+  errors: [400, 401, 403, 404, 409] as DeclaredErrorStatus[],
 };
 
 /** The git-credential provider an external floor engine asks for a repo token; its own shared bearer (`FLOOR_GIT_CREDENTIAL_TOKEN`) is the auth, so no bearer scope applies. Served only to callers inside the cluster: a request that came through the ingress is answered 404. */
@@ -191,6 +191,30 @@ async function mintForAllowedCaller(
 ): Promise<FloorGitCredentialResult> {
   const record = (await deps.repoRecord?.(repo)) ?? null;
   const ctx: StarterCheckContext = { deps, repo, body, record };
+
+  try {
+    return await mintForGatedCaller(ctx);
+  } catch (error) {
+    return installationRefusal(error) ?? Promise.reject(error);
+  }
+}
+
+const INSTALLATION_REFUSALS = [
+  "organization_not_connected",
+  "installation_suspended",
+] as const;
+
+/** FR-593: a missing (FR-591) or suspended (FR-592) installation is answered 409 with its name, so the run's log says why no credential was issued. */
+function installationRefusal(error: unknown): FloorGitCredentialResult | null {
+  const message = error instanceof Error ? error.message : "";
+  const name = INSTALLATION_REFUSALS.find((n) => message.startsWith(`${n}:`));
+
+  return name ? { code: 409, body: { error: name } } : null;
+}
+
+async function mintForGatedCaller(
+  ctx: StarterCheckContext,
+): Promise<FloorGitCredentialResult> {
   const gated = await starterGate(ctx);
 
   if ("code" in gated) {
