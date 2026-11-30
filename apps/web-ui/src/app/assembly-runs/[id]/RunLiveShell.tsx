@@ -18,6 +18,7 @@ import AssemblyRunView from "./AssemblyRunView";
 import RunFactsCard from "./RunFactsCard";
 import { bagRefreshKey } from "@/lib/run-bag";
 import RunIssueCard from "./RunIssueCard";
+import PRStatusCard from "./PRStatusCard";
 import DefinitionOfDonePanel from "./DefinitionOfDonePanel";
 import { AssemblyRunOptions } from "./AssemblyRunOptions";
 import RunVisualizationPanel from "./RunVisualizationPanel";
@@ -116,6 +117,22 @@ function RunDetails({ props, run, live }: PanelSources) {
         nodes={live.nodes}
       />
       <RunIssueCard issue={props.issue ?? null} />
+      <PRStatusCard run={run} />
+      <RunProgressCards run={run} live={live} />
+      <AssemblyRunOptions run={run} upgradeAvailable={props.upgradeAvailable} />
+    </>
+  );
+}
+
+/** How far the run is from done, and what blocks it. */
+function RunProgressCards(props: {
+  run: AssemblyRun;
+  live: ReturnType<typeof initialRunLive>;
+}) {
+  const { run, live } = props;
+
+  return (
+    <>
       <DefinitionOfDonePanel runId={run.id} refreshKey={dodRefreshKey(live)} />
       <BlockedReasonBanner
         repo={run.repo}
@@ -123,7 +140,6 @@ function RunDetails({ props, run, live }: PanelSources) {
         runStatus={run.status}
         refreshKey={dodRefreshKey(live)}
       />
-      <AssemblyRunOptions run={run} upgradeAvailable={props.upgradeAvailable} />
     </>
   );
 }
