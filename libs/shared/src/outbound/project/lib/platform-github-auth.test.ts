@@ -1,7 +1,12 @@
 import { Octokit } from "octokit";
 import { afterEach, describe, expect, it } from "vitest";
+import { InMemoryGithubInstallations } from "../github-installations/github-installations-memory.js";
 import { guardAppClient, setAppClientWriteGuard } from "./app-client-guard.js";
-import { buildOctokit, octokitOptions } from "./platform-github-auth.js";
+import {
+  buildOctokit,
+  installationIdFor,
+  octokitOptions,
+} from "./platform-github-auth.js";
 
 const ORIGINAL_FETCH = globalThis.fetch;
 const GITHUB_ENV_KEYS = [
@@ -121,6 +126,73 @@ describe("guardAppClient", () => {
         "HEAD /repos/o/r",
         "POST /app/installations/42/access_tokens",
       ],
+    });
+  });
+});
+
+describe("installationIdFor", () => {
+  it("refuses a suspended owner with installation_suspended even on a single-org install, instead of falling back to GITHUB_APP_INSTALLATION_ID", async () => {
+    const installations = new InMemoryGithubInstallations(
+      () => new Date("2026-09-10T20:00:00.000Z"),
+    );
+
+    await installations.upsert({
+      installationId: "82222222",
+      accountLogin: "re-cinq",
+      accountType: "Organization",
+      repositorySelection: "all",
+      suspendedAt: new Date("2026-11-20T00:00:00.000Z"),
+    });
+
+    await expect(
+      installationIdFor(installations, "re-cinq/lore", {
+        GITHUB_APP_ID: "12345",
+        GITHUB_APP_INSTALLATION_ID: "99999999",
+      }),
+    ).rejects.toThrow(/installation_suspended.*re-cinq/);
+  });
+
+  it("returns undefined without consulting the registry when GITHUB_APP_ID is unset, even on a multi-org install with recorded, suspended, and new owners", async () => {
+    const installations = new InMemoryGithubInstallations(
+      () => new Date("2026-09-10T20:00:00.000Z"),
+    );
+
+    await installations.upsert({
+      installationId: "81111111",
+      accountLogin: "acme-corp",
+      accountType: "Organization",
+      repositorySelection: "all",
+      suspendedAt: null,
+    });
+    await installations.upsert({
+      installationId: "82222222",
+      accountLogin: "re-cinq",
+      accountType: "Organization",
+      repositorySelection: "all",
+      suspendedAt: new Date("2026-11-20T00:00:00.000Z"),
+    });
+    const tokenOnlyEnv = { GITHUB_ORGS: "acme-corp,re-cinq,third-org" };
+
+    expect({
+      recordedOwner: await installationIdFor(
+        installations,
+        "acme-corp/service",
+        tokenOnlyEnv,
+      ),
+      suspendedOwner: await installationIdFor(
+        installations,
+        "re-cinq/lore",
+        tokenOnlyEnv,
+      ),
+      thirdOwner: await installationIdFor(
+        installations,
+        "third-org/tool",
+        tokenOnlyEnv,
+      ),
+    }).toEqual({
+      recordedOwner: undefined,
+      suspendedOwner: undefined,
+      thirdOwner: undefined,
     });
   });
 });

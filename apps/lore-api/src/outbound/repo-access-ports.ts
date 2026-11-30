@@ -1,7 +1,11 @@
 // The two things repo access needs from outside: GitHub's word on a person's permission, asked as Lore's App, and the session row that remembers a repo once it was granted.
 
 import type { Pool } from "pg";
-import { buildOctokit } from "@re-cinq/lore-shared/project/lib/platform-github-auth.js";
+import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
+import {
+  buildOctokit,
+  installationIdFor,
+} from "@re-cinq/lore-shared/project/lib/platform-github-auth.js";
 
 /** GitHub's legacy base roles: `maintain` reads as write and `triage` as read. */
 export type RepoPermission = "admin" | "write" | "read" | "none";
@@ -47,6 +51,7 @@ export function repoAccessPorts(
         await askingEnv(getPool(), env, tokenHash, step3Env),
         login,
         repo,
+        getPool(),
       ).catch(noneWhenUnknown),
     remember: (tokenHash, repo) => rememberRepo(getPool(), tokenHash, repo),
     now: Date.now,
@@ -76,13 +81,14 @@ async function permissionOnGitHub(
   env: NodeJS.ProcessEnv,
   login: string,
   repo: string,
+  pool: Pool | null,
 ): Promise<RepoPermission> {
   const parsed = ownerAndNameOf(repo);
 
   if (!parsed) {
     return "none";
   }
-  const { repos } = (await buildOctokit(env)).rest;
+  const { repos } = (await octokitForRepo(env, repo, pool)).rest;
   const { data: level } = await repos.getCollaboratorPermissionLevel({
     owner: parsed.owner,
     repo: parsed.name,
@@ -104,6 +110,18 @@ function ownerAndNameOf(repo: string): { owner: string; name: string } | null {
   return DOT_SEGMENTS.has(owner) || DOT_SEGMENTS.has(name)
     ? null
     : { owner, name };
+}
+
+async function octokitForRepo(
+  env: NodeJS.ProcessEnv,
+  repo: string,
+  pool: Pool | null,
+) {
+  const installationId = pool
+    ? await installationIdFor(new PgGithubInstallations(pool), repo, env)
+    : undefined;
+
+  return buildOctokit(env, {}, installationId);
 }
 
 /** A repo or person GitHub does not know is `none`; any other failure is the caller's to refuse on. */

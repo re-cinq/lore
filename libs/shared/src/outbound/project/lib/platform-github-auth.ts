@@ -1,7 +1,9 @@
+import { enforceTrue } from "../../../lib/enforce.js";
 import type { Octokit } from "octokit";
 import { githubHost, githubUrls } from "../../../domain/github-host.js";
+import type { GithubInstallation } from "../../../domain/models/github-installation.js";
 import type { GithubInstallationsRepository } from "../github-installations/github-installations-port.js";
-import { guardAppClient } from "./app-client-guard.js";
+import { guardAppClient, mintsInstallationToken } from "./app-client-guard.js";
 import { withoutBlindRetryOnCreates } from "./octokit-retry-policy.js";
 
 /** The Octokit options every client shares: the REST base URL of the configured GitHub host. */
@@ -9,7 +11,7 @@ export function octokitOptions(env: NodeJS.ProcessEnv): { baseUrl: string } {
   return { baseUrl: githubUrls(githubHost(env)).api };
 }
 
-/** The installation recorded for the repo's owner (owner of owner/name, matched case-insensitively by the registry); undefined when there is no registry, no repo or no row, so the caller falls back to GITHUB_APP_INSTALLATION_ID. */
+/** The installation recorded for the repo's owner (owner of owner/name, matched case-insensitively by the registry); undefined when there is no registry, no repo, no GITHUB_APP_ID, or (single-organization installs only) no row, so the caller falls back to GITHUB_APP_INSTALLATION_ID. A suspended row throws installation_suspended, and with GITHUB_ORGS set a missing row throws organization_not_connected, both naming the owner. */
 export async function installationIdFor(
   installations: GithubInstallationsRepository | undefined,
   repo: string | undefined,
@@ -21,18 +23,53 @@ export async function installationIdFor(
     return undefined;
   }
 
-  return (await installations.findByAccount(owner))?.installationId;
+  return recordedInstallationId(
+    await installations.findByAccount(owner),
+    owner,
+    env,
+  );
+}
+
+function recordedInstallationId(
+  row: GithubInstallation | null,
+  owner: string,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  if (!row) {
+    return missingInstallationId(owner, env);
+  }
+  enforceTrue(
+    !row.suspendedAt,
+    Error,
+    `installation_suspended: the GitHub App installation for organization ${owner} is suspended`,
+  );
+
+  return row.installationId;
+}
+
+function missingInstallationId(
+  owner: string,
+  env: NodeJS.ProcessEnv,
+): undefined {
+  enforceTrue(
+    !env.GITHUB_ORGS?.trim(),
+    Error,
+    `organization_not_connected: no GitHub App installation is recorded for organization ${owner}`,
+  );
+
+  return undefined;
 }
 
 /** Builds the lazily-imported Octokit client — GitHub App auth when the triple is set, else a plain token. */
 export async function buildOctokit(
   env: NodeJS.ProcessEnv,
-  extra: { throttle?: { enabled: boolean } } = {},
+  extra: { throttle?: { enabled: boolean }; owner?: string } = {},
   installationId?: string,
 ): Promise<Octokit> {
-  const appAuthed = await appOctokit(env, installationId);
+  const { owner, ...octokitExtra } = extra;
+  const appAuthed = await appOctokit(env, installationId, owner);
 
-  return appAuthed ?? tokenOctokit(env, extra);
+  return appAuthed ?? tokenOctokit(env, octokitExtra);
 }
 
 async function tokenOctokit(
@@ -60,6 +97,7 @@ async function tokenOctokit(
 async function appOctokit(
   env: NodeJS.ProcessEnv,
   recordedInstallationId?: string,
+  owner?: string,
 ): Promise<Octokit | null> {
   const { GITHUB_APP_ID: appId, GITHUB_APP_PRIVATE_KEY: privateKey } = env;
   const installationId =
@@ -69,17 +107,17 @@ async function appOctokit(
     return null;
   }
 
-  return appClient(env, { appId, privateKey, installationId });
+  return appClient(env, { appId, privateKey, installationId }, owner);
 }
 
 async function appClient(
   env: NodeJS.ProcessEnv,
   auth: { appId: string; privateKey: string; installationId: string },
+  owner?: string,
 ): Promise<Octokit> {
   const { Octokit } = await import("octokit");
   const { createAppAuth } = await import("@octokit/auth-app");
-
-  return guardAppClient(
+  const client = guardAppClient(
     withoutBlindRetryOnCreates(
       new Octokit({
         ...octokitOptions(env),
@@ -88,4 +126,41 @@ async function appClient(
       }),
     ),
   );
+
+  return nameOwnerOnMintFailure(client, owner);
+}
+
+function nameOwnerOnMintFailure(
+  client: Octokit,
+  owner: string | undefined,
+): Octokit {
+  if (!owner) {
+    return client;
+  }
+  client.hook.error("request", (error, options) => {
+    throw mintsInstallationToken(options)
+      ? new InstallationTokenMintError(owner, error)
+      : error;
+  });
+
+  return client;
+}
+
+class InstallationTokenMintError extends Error {
+  readonly status?: number;
+
+  constructor(owner: string, cause: Error) {
+    super(
+      `installation_token_mint_failed: failed to mint a GitHub App installation token for organization ${owner}: ${cause.message}`,
+      { cause },
+    );
+    this.name = "InstallationTokenMintError";
+    this.status = httpStatusOf(cause);
+  }
+}
+
+function httpStatusOf(cause: Error): number | undefined {
+  return "status" in cause && typeof cause.status === "number"
+    ? cause.status
+    : undefined;
 }

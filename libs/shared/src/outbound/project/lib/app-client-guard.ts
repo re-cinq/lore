@@ -30,6 +30,6 @@ function isRead(method: string): boolean {
 }
 
 /** Minting the App's installation token is how the App authenticates, not a write to a repository, so it passes. */
-function mintsInstallationToken(options: { url?: string }): boolean {
+export function mintsInstallationToken(options: { url?: string }): boolean {
   return /\/app\/installations\/[^/]+\/access_tokens$/.test(options.url ?? "");
 }

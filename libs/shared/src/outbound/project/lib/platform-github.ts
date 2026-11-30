@@ -750,7 +750,7 @@ export class PlatformGitHub
     return Number(user.data.id);
   }
 
-  /** The client for the installation of the repo's owner (the env installation when none is recorded or no repo is given), one per installation id. */
+  /** The client for the installation of the repo's owner (the env installation when none is recorded or no repo is given), one per installation and owner. */
   private async octo(
     repo: string | undefined = this.defaultRepo,
   ): Promise<Octokit> {
@@ -759,15 +759,23 @@ export class PlatformGitHub
       repo,
       this.env,
     );
-    const key = installationId ?? "";
+    const owner = repo?.split("/")[0];
+    const key = clientCacheKey(installationId, owner);
     let client = this.clients.get(key);
 
     if (!client) {
-      client = buildOctokit(this.env, {}, installationId);
+      client = buildOctokit(this.env, { owner }, installationId);
       this.clients.set(key, client);
       client.catch(() => this.clients.delete(key));
     }
 
     return client;
   }
+}
+
+function clientCacheKey(
+  installationId: string | undefined,
+  owner: string | undefined,
+): string {
+  return `${installationId ?? ""}:${owner?.toLowerCase() ?? ""}`;
 }

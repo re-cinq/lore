@@ -6,6 +6,7 @@ vi.mock("@re-cinq/lore-shared/project/lib/platform-github-auth.js", () => ({
   buildOctokit: vi.fn(async () => ({
     rest: { repos: { getCollaboratorPermissionLevel } },
   })),
+  installationIdFor: vi.fn(async () => undefined),
 }));
 
 const { repoAccessPorts } = await import("./repo-access-ports.js");
@@ -135,7 +136,7 @@ describe("repo access ports", () => {
     }).toEqual({
       answer: "write",
       personEnvCalls: [],
-      octokitEnvs: [[appEnv]],
+      octokitEnvs: [[appEnv, {}, undefined]],
     });
   });
 
@@ -174,7 +175,12 @@ describe("repo access ports", () => {
         [pool, "ana-hash"],
         [pool, "legacy-hash"],
       ],
-      octokitEnvs: [[anaEnv], [appEnv], [appEnv], [appEnv]],
+      octokitEnvs: [
+        [anaEnv, {}, undefined],
+        [appEnv, {}, undefined],
+        [appEnv, {}, undefined],
+        [appEnv, {}, undefined],
+      ],
     });
   });
 

@@ -81,4 +81,40 @@ describe("getInstallationRepos", () => {
       },
     ]);
   });
+
+  it("returns no repos and does not fall back to GITHUB_APP_INSTALLATION_ID on a single-org install when every recorded installation is suspended", async () => {
+    const installations = new InMemoryGithubInstallations(
+      () => new Date("2026-11-21T00:00:00.000Z"),
+    );
+
+    await installations.upsert({
+      installationId: "82222222",
+      accountLogin: "re-cinq",
+      accountType: "Organization",
+      repositorySelection: "all",
+      suspendedAt: new Date("2026-11-20T00:00:00.000Z"),
+    });
+    const previousOrgs = process.env.GITHUB_ORGS;
+
+    delete process.env.GITHUB_ORGS;
+    listReposAccessibleToInstallation.mockReset();
+
+    try {
+      expect({
+        repos: await getInstallationRepos(installations),
+        calls: listReposAccessibleToInstallation.mock.calls,
+      }).toEqual({ repos: [], calls: [] });
+    } finally {
+      restoreGithubOrgs(previousOrgs);
+    }
+  });
 });
+
+function restoreGithubOrgs(previousOrgs: string | undefined): void {
+  if (previousOrgs === undefined) {
+    delete process.env.GITHUB_ORGS;
+
+    return;
+  }
+  process.env.GITHUB_ORGS = previousOrgs;
+}
