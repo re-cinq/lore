@@ -12,9 +12,9 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@codemirror/commands": "^6.11.1",
+    "@codemirror/commands": "^6.11.2",
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.43.15",
+    "@codemirror/view": "^6.44.2",
     "@google-cloud/storage": "^9.0.0",
     "@hocuspocus/provider": "^4.9.0",
     "@iconify/react": "^6.0.4",
@@ -40,15 +40,15 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "@iconify-json/lucide": "^1.2.157",
+    "@iconify-json/lucide": "^1.2.160",
     "@iconify-json/pixelarticons": "^1.2.10",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
-    "@types/node": "^22.20.5",
-    "@types/react": "^19.2.18",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
     "@vitejs/plugin-react": "^6.3.0",
-    "@vitest/coverage-v8": "^5.1.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.0.1",
     "sass": "^1.108.2",
     "typescript": "^7.0.2",
