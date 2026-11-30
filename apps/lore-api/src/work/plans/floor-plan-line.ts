@@ -167,7 +167,11 @@ export async function startFloorSpecWork(
   const line = await floorPlanLineState(deps.floor, keyOf(input.plan));
 
   enforceTrue(input.plan.status === "approved", apiError(409), NOT_APPROVED);
-  enforceTrue(!line || line.open === null, apiError(409), SPEC_WORK_RUNNING);
+  enforceTrue(
+    !line || line.open === null,
+    apiError(409, { runId: line?.lineId, run_id: line?.lineId }),
+    SPEC_WORK_RUNNING,
+  );
 
   return startSpecPass(deps, line, await amended(deps, input, line));
 }
