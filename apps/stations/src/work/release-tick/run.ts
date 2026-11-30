@@ -4,7 +4,11 @@ import {
   floorConfigured,
 } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
-import { pipeline, settings } from "../../outbound/queues.js";
+import {
+  githubInstallations,
+  pipeline,
+  settings,
+} from "../../outbound/queues.js";
 import { releaseTick } from "./release-tick.js";
 
 export const NO_FLOOR =
@@ -14,7 +18,7 @@ export async function runReleaseTick(): Promise<string> {
   if (!floorConfigured()) {
     return NO_FLOOR;
   }
-  const github = new PlatformGitHub(process.env);
+  const github = new PlatformGitHub(process.env, githubInstallations());
 
   return releaseTick({
     floor: floorClient(),

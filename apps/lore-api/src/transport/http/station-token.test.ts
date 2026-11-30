@@ -42,4 +42,13 @@ describe("station token kind", () => {
       stationMayReach("POST", "/api/context"),
     ]).toEqual([false, true]);
   });
+
+  // eslint-disable-next-line re-lint/max-comment-lines
+  // lore:validates specs/machine-callers-own-credentials/spec.md#FR-345
+  it("reaches GET /api/github/installations, the registry the review script reads, and no other method on it", () => {
+    expect([
+      stationMayReach("GET", "/api/github/installations"),
+      stationMayReach("POST", "/api/github/installations"),
+    ]).toEqual([true, false]);
+  });
 });

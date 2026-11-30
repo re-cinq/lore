@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify, parseArgs } from "node:util";
-import { buildOctokit } from "../libs/shared/dist/outbound/project/lib/platform-github-auth.js";
+import {
+  buildOctokit,
+  installationIdFor,
+} from "../libs/shared/dist/outbound/project/lib/platform-github-auth.js";
 import { PlatformGitHub } from "../libs/shared/dist/outbound/project/lib/platform-github.js";
 import { githubHost } from "../libs/shared/dist/domain/github-host.js";
 import {
@@ -42,10 +45,55 @@ function validateTarget() {
   }
 }
 
+/** The registry read over Lore's API (GET /api/github/installations): this helper has no database, yet every repository is served by its own owner's installation. Without an API it knows nothing, and GITHUB_APP_INSTALLATION_ID stays the single-org fallback; a registry that errors, or lists the owner suspended, refuses. */
+const installations = {
+  async findByAccount(account) {
+    const base = process.env.LORE_API_URL;
+    const token = process.env.LORE_STATION_TOKEN;
+
+    if (!base) {
+      return null;
+    }
+    const response = await fetch(new URL("/api/github/installations", base), {
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        `installation registry answered ${response.status}; refusing to fall back to GITHUB_APP_INSTALLATION_ID`,
+      );
+    }
+    const rows = await response.json();
+
+    if (!Array.isArray(rows)) {
+      throw new Error(
+        "installation registry answered something other than a list; refusing to fall back to GITHUB_APP_INSTALLATION_ID",
+      );
+    }
+    // An organization that is not connected comes back without an installation_id: it is no row.
+    const row = rows.find(
+      (candidate) =>
+        candidate.installation_id != null &&
+        candidate.account_login.toLowerCase() === account.toLowerCase(),
+    );
+
+    if (row?.suspended_at) {
+      throw new Error(`installation_suspended: ${account}`);
+    }
+
+    return row ? { installationId: String(row.installation_id) } : null;
+  },
+};
+
 async function prepare(cwd) {
   const [owner, repo] = values.repo.split("/");
   const target = { owner, repo };
-  const api = await buildOctokit(process.env);
+  const installationId = await installationIdFor(
+    installations,
+    values.repo,
+    process.env,
+  );
+  const api = await buildOctokit(process.env, {}, installationId);
   const pull = { ...target, pull_number: Number(values.pr) };
   const current = async () => (await api.rest.pulls.get(pull)).data;
   const pr = await current();
@@ -60,7 +108,10 @@ async function prepare(cwd) {
   });
   const mergeBase = comparison.data.merge_base_commit.sha;
   const host = githubHost();
-  const token = await new PlatformGitHub().getInstallationToken(values.repo, {
+  const token = await new PlatformGitHub(
+    process.env,
+    installations,
+  ).getInstallationToken(values.repo, {
     contents: "read",
   });
 

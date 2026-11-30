@@ -22,7 +22,7 @@ import { reviewerIsTrusted } from "@re-cinq/lore-shared/review/reviewer-is-trust
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import { reviewStartDeps } from "@re-cinq/lore-shared/review/review-start-deps.js";
 import { projectFor } from "../outbound/project-boot.js";
-import { settings } from "../outbound/queues.js";
+import { githubInstallations, settings } from "../outbound/queues.js";
 import { installationActive } from "./installation-paused.js";
 
 export interface FloorReviewDeps {
@@ -59,7 +59,10 @@ async function authorMayBeReviewed(
     {
       appLogin: loreAppLogin,
       permissionOf: (name, login) =>
-        new PlatformGitHub(process.env).permissionOfLogin(name, login),
+        new PlatformGitHub(
+          process.env,
+          githubInstallations(),
+        ).permissionOfLogin(name, login),
     },
     repo,
     author,

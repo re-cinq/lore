@@ -20,6 +20,7 @@ export const STATION_ROUTES: ReadonlySet<string> = new Set([
   "POST /api/session-summary",
   "POST /api/context",
   "GET /api/versions",
+  "GET /api/github/installations",
   "POST /api/utopia/memory",
   "POST /api/repos/{owner}/{repo}/webhook/ensure",
   "POST /api/repos/{owner}/{repo}/onboarding/validate",

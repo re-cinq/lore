@@ -10,13 +10,13 @@ import { syncMirror } from "../outbound/mirror-sync.js";
 import { closedWorkSince } from "../outbound/closed-work.js";
 import type { CommitAt, ReleaseCollectDeps } from "./collect/station.js";
 import type { ReleaseTagDeps } from "./tag/station.js";
-import { pipeline, settings } from "../outbound/queues.js";
+import { githubInstallations, pipeline, settings } from "../outbound/queues.js";
 import type { ReleaseAnnounceDeps } from "./announce/station.js";
 import type { ReleaseGitHubDeps } from "./github-release/station.js";
 import type { ReleasePublishDeps } from "./publish/station.js";
 
 export function collectDeps(): ReleaseCollectDeps {
-  const github = new PlatformGitHub(process.env);
+  const github = new PlatformGitHub(process.env, githubInstallations());
   const commitAt = async (repo: string, ref: string): Promise<CommitAt> => {
     const [commit] = await github.listBranchCommits(repo, ref, 1);
 
@@ -33,7 +33,7 @@ export function collectDeps(): ReleaseCollectDeps {
 }
 
 export function tagDeps(): ReleaseTagDeps {
-  const github = new PlatformGitHub(process.env);
+  const github = new PlatformGitHub(process.env, githubInstallations());
 
   return {
     tagSha: async (repo, tag) => {
@@ -51,7 +51,7 @@ export function mirrorCacheDir(repo: string): string {
 }
 
 export function publishDeps(): ReleasePublishDeps {
-  const github = new PlatformGitHub(process.env);
+  const github = new PlatformGitHub(process.env, githubInstallations());
 
   return {
     settings: settings(),
@@ -64,7 +64,7 @@ export function publishDeps(): ReleasePublishDeps {
 }
 
 export function githubReleaseDeps(): ReleaseGitHubDeps {
-  return new PlatformGitHub(process.env);
+  return new PlatformGitHub(process.env, githubInstallations());
 }
 
 /** Called when the stations start, after the pool exists. */
