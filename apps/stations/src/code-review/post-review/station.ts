@@ -18,10 +18,11 @@ import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { authorHasWrite } from "@re-cinq/lore-shared/review/author-has-write.js";
 import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
 import { projectFor } from "../../outbound/project-boot.js";
+import { githubInstallations } from "../../outbound/queues.js";
 import { maybePostReview, type ReviewPoster } from "./post-review.js";
 import { reviewModelOf } from "./review-model.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
-import { loreReviewerGitHub } from "@re-cinq/lore-shared/project/github-installations/lore-reviewer.js";
+import { reviewerGitHubFor } from "@re-cinq/lore-shared/project/github-installations/lore-reviewer.js";
 import { parsePullRequestUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
 import {
   findingCountOf,
@@ -73,15 +74,21 @@ const productionDeps: PostReviewDeps = {
       {
         appLogin: loreAppLogin,
         permissionOf: (name, login) =>
-          new PlatformGitHub(process.env).permissionOfLogin(name, login),
+          new PlatformGitHub(
+            process.env,
+            githubInstallations(),
+          ).permissionOfLogin(name, login),
       },
       repo,
       author,
     )),
   reviewerFor: async (repo, author) => {
-    const reviewer = loreReviewerGitHub();
+    if (author === undefined || author !== (await loreAppLogin())) {
+      return undefined;
+    }
+    const reviewer = await reviewerGitHubFor(repo);
 
-    return reviewer && author !== undefined && author === (await loreAppLogin())
+    return reviewer
       ? (number, input) => reviewer.createReview(repo, number, input)
       : undefined;
   },

@@ -35,6 +35,27 @@ export class OctokitGithubApp implements GithubApp {
   }
 }
 
+/** The id of this App's installation on an organization (`GET /orgs/{owner}/installation` under the App's JWT); null when GitHub answers 404, i.e. the App is not installed there. Every other failure propagates. */
+export async function orgInstallationId(
+  credentials: GithubAppCredentials,
+  owner: string,
+): Promise<number | null> {
+  const { apps } = (await appOctokit(credentials)).rest;
+
+  try {
+    const { data: installation } = await apps.getOrgInstallation({
+      org: owner,
+    });
+
+    return installation.id;
+  } catch (err) {
+    if ((err as { status?: number }).status === 404) {
+      return null;
+    }
+    throw err;
+  }
+}
+
 /** The App's slug from `GET /app` under its JWT; its bot login is the slug plus `[bot]`. */
 export async function appSlug(
   credentials: GithubAppCredentials,

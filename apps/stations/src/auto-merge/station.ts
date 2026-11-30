@@ -5,7 +5,7 @@ import { codeownersOf, ownersOfPath } from "@re-cinq/lore-shared/codeowners.js";
 import { parsePullRequestUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { autoMergeEnabled } from "@re-cinq/lore-shared/loops/loop-enabled.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
-import { loreReviewerGitHub } from "@re-cinq/lore-shared/project/github-installations/lore-reviewer.js";
+import { reviewerGitHubFor } from "@re-cinq/lore-shared/project/github-installations/lore-reviewer.js";
 import { projectFor } from "../outbound/project-boot.js";
 import { pipeline, taskStore } from "../outbound/queues.js";
 import { createDependencyPort } from "../outbound/task-ordering.js";
@@ -66,7 +66,7 @@ const productionDeps: ApproveMergeDeps = {
     };
   },
   approver: async (repo) => {
-    const reviewer = loreReviewerGitHub();
+    const reviewer = await reviewerGitHubFor(repo);
 
     if (reviewer) {
       return {
