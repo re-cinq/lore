@@ -195,6 +195,23 @@ describe("installationIdFor", () => {
       thirdOwner: undefined,
     });
   });
+
+  it("falls back for an unrecorded owner when GITHUB_ORGS holds only commas and spaces, and throws organization_not_connected once it names an organization", async () => {
+    const installations = new InMemoryGithubInstallations(
+      () => new Date("2026-11-21T00:00:00.000Z"),
+    );
+    const unlisted = { GITHUB_APP_ID: "12345", GITHUB_ORGS: " , ," };
+    const listed = { GITHUB_APP_ID: "12345", GITHUB_ORGS: "acme-corp" };
+
+    expect(
+      await installationIdFor(installations, "acme-corp/service", unlisted),
+    ).toBeUndefined();
+    await expect(
+      installationIdFor(installations, "acme-corp/service", listed),
+    ).rejects.toThrow(
+      "organization_not_connected: no GitHub App installation is recorded for organization acme-corp",
+    );
+  });
 });
 
 function stubGithubFetch(sentPaths: string[]): typeof fetch {

@@ -177,4 +177,54 @@ describe("POST /api/webhook/github-app", () => {
     expect(res.statusCode).toBe(503);
     expect(ended).toEqual([]);
   });
+
+  it("serves the GITHUB_ORG organization when GITHUB_ORGS holds only commas and spaces", async () => {
+    process.env.GITHUB_ORGS = " , ";
+    process.env.GITHUB_ORG = "Acme";
+    const recordedLogins: unknown[] = [];
+    const pool = {
+      query: (_sql: unknown, params: unknown[] = []) => {
+        recordedLogins.push(params[1]);
+
+        return Promise.resolve({
+          rows: [
+            {
+              installation_id: params[0],
+              account_login: params[1],
+              account_type: params[2],
+              repository_selection: params[3],
+              suspended_at: params[4],
+              installed_at: params[5],
+              updated_at: params[5],
+            },
+          ],
+        });
+      },
+    } as unknown as Pool;
+    const statuses: number[] = [];
+
+    for (const login of ["ACME", "globex"]) {
+      const body = JSON.stringify({
+        action: "created",
+        installation: {
+          id: 81111111,
+          account: { login, type: "Organization" },
+          repository_selection: "all",
+        },
+      });
+      const res = await deliver(
+        body,
+        signed(body, PRIMARY),
+        pool,
+        "installation",
+      );
+
+      statuses.push(res.statusCode);
+    }
+
+    expect({ statuses, recordedLogins }).toEqual({
+      statuses: [202, 202],
+      recordedLogins: ["ACME"],
+    });
+  });
 });

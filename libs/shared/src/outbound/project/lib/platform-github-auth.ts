@@ -1,6 +1,7 @@
 import { enforceTrue } from "../../../lib/enforce.js";
 import type { Octokit } from "octokit";
 import { githubHost, githubUrls } from "../../../domain/github-host.js";
+import { hasExplicitGithubOrgs } from "../../../domain/github-orgs.js";
 import type { GithubInstallation } from "../../../domain/models/github-installation.js";
 import type { GithubInstallationsRepository } from "../github-installations/github-installations-port.js";
 import { guardAppClient, mintsInstallationToken } from "./app-client-guard.js";
@@ -11,7 +12,7 @@ export function octokitOptions(env: NodeJS.ProcessEnv): { baseUrl: string } {
   return { baseUrl: githubUrls(githubHost(env)).api };
 }
 
-/** The installation recorded for the repo's owner (owner of owner/name, matched case-insensitively by the registry); undefined when there is no registry, no repo, no GITHUB_APP_ID, or (single-organization installs only) no row, so the caller falls back to GITHUB_APP_INSTALLATION_ID. A suspended row throws installation_suspended, and with GITHUB_ORGS set a missing row throws organization_not_connected, both naming the owner. */
+/** The installation recorded for the repo's owner (owner of owner/name, matched case-insensitively by the registry); undefined when there is no registry, no repo, no GITHUB_APP_ID, or (single-organization installs only) no row, so the caller falls back to GITHUB_APP_INSTALLATION_ID. A suspended row throws installation_suspended, and with GITHUB_ORGS naming an organization a missing row throws organization_not_connected, both naming the owner. */
 export async function installationIdFor(
   installations: GithubInstallationsRepository | undefined,
   repo: string | undefined,
@@ -52,7 +53,7 @@ function missingInstallationId(
   env: NodeJS.ProcessEnv,
 ): undefined {
   enforceTrue(
-    !env.GITHUB_ORGS?.trim(),
+    !hasExplicitGithubOrgs(env),
     Error,
     `organization_not_connected: no GitHub App installation is recorded for organization ${owner}`,
   );

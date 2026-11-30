@@ -1,6 +1,6 @@
 // What lore-api needs to run the GitHub sign-in: the GitHub App client, the token encryption key, its own public address (GitHub calls back there), and the UI and org it serves.
 
-import { connectedOrgs } from "../../../work/auth/maker-membership.js";
+import { githubOrgs } from "@re-cinq/lore-shared/github-orgs.js";
 
 export interface OAuthConfig {
   clientId: string;
@@ -29,7 +29,7 @@ export function oauthConfigFrom(env: Env): OAuthConfig | null {
     apiUrl: apiUrl.replace(/\/$/, ""),
     uiUrl: blankToUndefined(env.LORE_UI_URL),
     org: blankToUndefined(env.GITHUB_ORG),
-    orgs: connectedOrgs(env),
+    orgs: githubOrgs(env),
   };
 }
 
@@ -43,18 +43,9 @@ function appCredentials(env: Env) {
     : null;
 }
 
-/** The operator's organization allowlist, lower-cased: the logins in `GITHUB_ORGS` (comma-separated), else, when it names none, the one login in `GITHUB_ORG` (specs/github-decides-repo-access FR-585, FR-586, FR-588). */
+/** The operator's organization allowlist, read through the install's one rule (`githubOrgs`; specs/github-decides-repo-access FR-585, FR-586, FR-588). */
 export function orgAllowlistFrom(env: Env): string[] {
-  const listed = loginsIn(env.GITHUB_ORGS);
-
-  return listed.length > 0 ? listed : loginsIn(env.GITHUB_ORG);
-}
-
-function loginsIn(raw: string | undefined): string[] {
-  return (raw ?? "")
-    .split(",")
-    .map((login) => login.trim().toLowerCase())
-    .filter((login) => login !== "");
+  return githubOrgs(env);
 }
 
 /** Where GitHub sends the person back to after they consent. */

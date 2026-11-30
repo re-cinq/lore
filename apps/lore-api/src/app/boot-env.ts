@@ -1,7 +1,10 @@
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
+import {
+  hasExplicitGithubOrgs,
+  servesGithubOrg,
+} from "@re-cinq/lore-shared/github-orgs.js";
 import { ciAuthMode } from "../work/ci-auth-mode.js";
 import { configuredTokens } from "../transport/routes/floor/git-credential.js";
-import { orgAllowlistFrom } from "../transport/routes/auth/oauth-config.js";
 import { isTokenEncryptionKey } from "../outbound/secret-cipher.js";
 
 const MIN_FLOOR_GIT_CREDENTIAL_TOKEN_LENGTH = 32;
@@ -55,7 +58,7 @@ const STEP3_REQUIRED_SETTINGS = [
 ] as const;
 
 function enforceStep3Settings(env: NodeJS.ProcessEnv): void {
-  const multiOrg = isSet(env.GITHUB_ORGS);
+  const multiOrg = hasExplicitGithubOrgs(env);
   const missing = STEP3_REQUIRED_SETTINGS.filter(
     (key) =>
       !isSet(env[key]) && !(multiOrg && key === "GITHUB_APP_INSTALLATION_ID"),
@@ -66,10 +69,9 @@ function enforceStep3Settings(env: NodeJS.ProcessEnv): void {
     Error,
     `Step 3 mode requires these settings, missing: ${missing.join(", ")}`,
   );
-  const primaryOrg = (env.GITHUB_ORG ?? "").trim();
 
   enforceTrue(
-    !multiOrg || orgAllowlistFrom(env).includes(primaryOrg.toLowerCase()),
+    !multiOrg || servesGithubOrg(env, env.GITHUB_ORG ?? ""),
     Error,
     "GITHUB_ORGS must contain GITHUB_ORG (the primary organization)",
   );

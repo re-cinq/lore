@@ -1,3 +1,4 @@
+import { hasExplicitGithubOrgs } from "@re-cinq/lore-shared/github-orgs.js";
 import { getOctokit } from "../../outbound/github-client.js";
 import {
   resolveInstallations,
@@ -12,7 +13,7 @@ export interface InstallationRepo {
 
 const INSTALLATION_PAGE_SIZE = 100;
 
-/** Lists all repositories accessible across recorded GitHub App installations, falling back to GITHUB_APP_INSTALLATION_ID when none are recorded on a single-organization install (GITHUB_ORGS unset); a multi-organization install never falls back. Suspended installations are skipped without calling GitHub, and an installation GitHub still refuses is skipped, so one org cannot hide every other org's repositories. */
+/** Lists all repositories accessible across recorded GitHub App installations, falling back to GITHUB_APP_INSTALLATION_ID when none are recorded on a single-organization install (GITHUB_ORGS names no organization); a multi-organization install never falls back. Suspended installations are skipped without calling GitHub, and an installation GitHub still refuses is skipped, so one org cannot hide every other org's repositories. */
 export async function getInstallationRepos(
   source?: InstallationsSource,
 ): Promise<InstallationRepo[]> {
@@ -20,7 +21,7 @@ export async function getInstallationRepos(
   const recorded = installations ? await installations.list() : [];
 
   if (recorded.length === 0) {
-    return process.env.GITHUB_ORGS?.trim() ? [] : listForInstallation();
+    return hasExplicitGithubOrgs(process.env) ? [] : listForInstallation();
   }
   const active = recorded.filter((entry) => entry.suspendedAt === null);
   const perInstallation = await Promise.allSettled(

@@ -52,7 +52,7 @@ export async function configuredInstallationRepos(
 /** The installations to ask, or null when none is configured: active ones on a connected organization; on a single-organization install with no recorded rows, the one in GITHUB_APP_INSTALLATION_ID (FR-561). */
 async function installationIds(pool: Pool | null): Promise<string[] | null> {
   const recorded = pool ? await new PgGithubInstallations(pool).list() : [];
-  const orgs = connectedOrgs().map((org) => org.toLowerCase());
+  const orgs = connectedOrgs();
 
   if (recorded.length === 0) {
     const fixed =

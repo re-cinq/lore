@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Pool } from "pg";
-import { makerStillMember } from "./maker-membership.js";
+import { connectedOrgs, makerStillMember } from "./maker-membership.js";
 
 const APP_PRIVATE_KEY = generateKeyPairSync("rsa", {
   modulusLength: 2048,
@@ -134,6 +134,74 @@ describe("makerStillMember with several connected organizations", () => {
       revoked: statements.some((sql) => sql.includes("revoked_at")),
       fetchCalls: fetchStub.mock.calls.length,
     }).toEqual({ stillMember: false, revoked: true, fetchCalls: 0 });
+  });
+
+  it("finds the recorded globex installation for a GITHUB_ORGS entry written Globex and asks GitHub about that organization", async () => {
+    stubMultiOrgAppEnv("");
+    vi.stubEnv("GITHUB_ORG", "");
+    vi.stubEnv("GITHUB_ORGS", "Globex");
+    const { pool, statements } = transactionalPool([
+      installationRow("202", "globex", null),
+    ]);
+    const membershipCalls: Array<{ path: string; auth: string }> = [];
+
+    vi.stubGlobal("fetch", appMembershipFetchStub(membershipCalls));
+
+    const stillMember = await makerStillMember(
+      pool,
+      staleMaker,
+      undefined,
+      STALE_NOW,
+    );
+
+    expect({
+      stillMember,
+      revoked: statements.some((sql) => sql.includes("revoked_at")),
+      membershipCalls,
+    }).toEqual({
+      stillMember: true,
+      revoked: false,
+      membershipCalls: [
+        { path: "/orgs/globex/memberships/dana", auth: "token ghs_inst_202" },
+      ],
+    });
+  });
+
+  it("treats a GITHUB_ORGS that repeats one organization as a single organization and asks it once through GITHUB_APP_INSTALLATION_ID when no installation is recorded", async () => {
+    stubMultiOrgAppEnv("999");
+    vi.stubEnv("GITHUB_ORG", "");
+    vi.stubEnv("GITHUB_ORGS", "Globex, globex");
+    const { pool } = transactionalPool([]);
+    const membershipCalls: Array<{ path: string; auth: string }> = [];
+
+    vi.stubGlobal("fetch", appMembershipFetchStub(membershipCalls));
+
+    const stillMember = await makerStillMember(
+      pool,
+      staleMaker,
+      undefined,
+      STALE_NOW,
+    );
+
+    expect({ stillMember, membershipCalls }).toEqual({
+      stillMember: true,
+      membershipCalls: [
+        { path: "/orgs/globex/memberships/dana", auth: "token ghs_inst_999" },
+      ],
+    });
+  });
+});
+
+describe("connectedOrgs", () => {
+  it("returns lower-cased logins once each for a mixed-case GITHUB_ORGS with a repeat, and falls back to GITHUB_ORG for a list of only commas and spaces", () => {
+    expect(
+      [
+        { GITHUB_ORGS: "Acme, acme ,Globex" },
+        { GITHUB_ORGS: " , ,", GITHUB_ORG: "Acme" },
+        { GITHUB_ORGS: "   ", GITHUB_ORG: "Acme" },
+        { GITHUB_ORGS: " , ," },
+      ].map((env) => connectedOrgs(env)),
+    ).toEqual([["acme", "globex"], ["acme"], ["acme"], []]);
   });
 });
 

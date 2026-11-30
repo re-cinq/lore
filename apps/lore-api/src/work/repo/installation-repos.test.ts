@@ -108,6 +108,25 @@ describe("getInstallationRepos", () => {
       restoreGithubOrgs(previousOrgs);
     }
   });
+
+  it("falls back to GITHUB_APP_INSTALLATION_ID with no recorded installation when GITHUB_ORGS holds only commas and spaces, and returns no repos once it names an organization", async () => {
+    const previousOrgs = process.env.GITHUB_ORGS;
+    const listed: Record<string, number> = {};
+
+    try {
+      for (const orgs of [" , ,", "acme-corp"]) {
+        process.env.GITHUB_ORGS = orgs;
+        listReposAccessibleToInstallation.mockReset().mockResolvedValueOnce({
+          data: { repositories: repositories(1, "re-cinq") },
+        });
+        listed[orgs] = (await getInstallationRepos()).length;
+      }
+    } finally {
+      restoreGithubOrgs(previousOrgs);
+    }
+
+    expect(listed).toEqual({ " , ,": 1, "acme-corp": 0 });
+  });
 });
 
 function restoreGithubOrgs(previousOrgs: string | undefined): void {

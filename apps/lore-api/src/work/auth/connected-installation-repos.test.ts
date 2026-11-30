@@ -115,4 +115,43 @@ describe("connectedInstallationRepos refusals", () => {
       asked: fetchRepos.mock.calls.map((call) => call[1]),
     }).toEqual({ repos: ["acme/a"], asked: ["999"] });
   });
+
+  it("asks only the GITHUB_ORG organization's installation when GITHUB_ORGS holds only commas and spaces and installations are recorded", async () => {
+    vi.stubEnv("GITHUB_ORGS", " , ,");
+    vi.stubEnv("GITHUB_ORG", "Acme");
+    const pool = poolWith([
+      installationRow("1", "acme"),
+      installationRow("3", "stranger"),
+    ]);
+    const fetchRepos = vi.fn(async (_token: string, id: string) => [
+      repo(id === "1" ? "acme/a" : "stranger/c"),
+    ]);
+
+    const repos = await connectedInstallationRepos(pool, "ghu_x", fetchRepos);
+
+    expect({
+      repos: repos.map((entry) => entry.full_name),
+      asked: fetchRepos.mock.calls.map((call) => call[1]),
+    }).toEqual({ repos: ["acme/a"], asked: ["1"] });
+  });
+
+  it("keeps the GITHUB_APP_INSTALLATION_ID fallback when GITHUB_ORGS repeats one organization and no installation is recorded", async () => {
+    vi.stubEnv("GITHUB_ORGS", "Acme, acme");
+    vi.stubEnv("GITHUB_ORG", "");
+    vi.stubEnv("GITHUB_APP_INSTALLATION_ID", "999");
+    const fetchRepos = vi.fn(async (_token: string, _id: string) => [
+      repo("acme/a"),
+    ]);
+
+    const repos = await connectedInstallationRepos(
+      poolWith([]),
+      "ghu_x",
+      fetchRepos,
+    );
+
+    expect({
+      repos: repos.map((entry) => entry.full_name),
+      asked: fetchRepos.mock.calls.map((call) => call[1]),
+    }).toEqual({ repos: ["acme/a"], asked: ["999"] });
+  });
 });

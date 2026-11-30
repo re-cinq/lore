@@ -6,6 +6,7 @@ import type { Lifecycle, ServerRoute } from "@hapi/hapi";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { MAX_SERVER_BODY_BYTES } from "@re-cinq/lore-shared/http/body-limits.js";
+import { servesGithubOrg } from "@re-cinq/lore-shared/github-orgs.js";
 import { githubSignature } from "@re-cinq/lore-shared/http/github-delivery.js";
 import { verifyGitHubSignature } from "@re-cinq/lore-shared/http/github-signature.js";
 import { rawBody } from "@re-cinq/lore-shared/http/raw-body.js";
@@ -103,19 +104,7 @@ function parseJson(raw: string): unknown {
 }
 
 function isAllowedInstallation(installation: InstallationPayload): boolean {
-  const { login } = installation.account;
-
-  return allowedOrgs().includes(login.toLowerCase());
-}
-
-/** The operator's allowlist: GITHUB_ORGS, falling back to the single GITHUB_ORG; logins compare case-insensitively. */
-function allowedOrgs(): string[] {
-  const raw = process.env.GITHUB_ORGS || process.env.GITHUB_ORG || "";
-
-  return raw
-    .split(",")
-    .map((login) => login.trim().toLowerCase())
-    .filter(Boolean);
+  return servesGithubOrg(process.env, installation.account.login);
 }
 
 async function applyInstallationEvent(

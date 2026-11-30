@@ -52,4 +52,19 @@ describe("Multi-organization boot environment allowlist (FR-560, FR-583, FR-587,
       /missing: .*GITHUB_ORG\b/,
     );
   });
+
+  it("requires GITHUB_APP_INSTALLATION_ID when GITHUB_ORGS holds only commas and spaces, as on a single-organization install", () => {
+    const unlistedEnv: NodeJS.ProcessEnv = {
+      ...BASE_STEP3_ENV,
+      GITHUB_ORGS: " , ,",
+    };
+    const withoutInstallation = { ...unlistedEnv };
+
+    delete withoutInstallation.GITHUB_APP_INSTALLATION_ID;
+
+    expect(() => enforceBootEnv(unlistedEnv)).not.toThrow();
+    expect(() => enforceBootEnv(withoutInstallation)).toThrow(
+      "Step 3 mode requires these settings, missing: GITHUB_APP_INSTALLATION_ID",
+    );
+  });
 });

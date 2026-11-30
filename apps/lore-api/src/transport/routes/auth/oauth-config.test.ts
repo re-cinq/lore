@@ -83,4 +83,23 @@ describe("orgAllowlistFrom", () => {
       ].map(orgAllowlistFrom),
     ).toEqual([["acme"], ["acme"], [], []]);
   });
+
+  it("names a repeated organization once", () => {
+    expect(orgAllowlistFrom({ GITHUB_ORGS: "Acme, acme ,Globex" })).toEqual([
+      "acme",
+      "globex",
+    ]);
+  });
+});
+
+describe("oauthConfigFrom organizations", () => {
+  it("gives the sign-in the lower-cased list, each organization once, and GITHUB_ORG when GITHUB_ORGS holds only commas and spaces", () => {
+    expect(
+      [
+        { ...env, GITHUB_ORGS: "Re-Cinq, re-cinq ,Globex" },
+        { ...env, GITHUB_ORGS: " , ,", GITHUB_ORG: "Re-Cinq" },
+        { ...env, GITHUB_ORGS: " , ,", GITHUB_ORG: undefined },
+      ].map((settings) => oauthConfigFrom(settings)?.orgs),
+    ).toEqual([["re-cinq", "globex"], ["re-cinq"], []]);
+  });
 });

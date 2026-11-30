@@ -271,6 +271,10 @@
       "types": "./dist/domain/github-host.d.ts",
       "default": "./dist/domain/github-host.js"
     },
+    "./github-orgs.js": {
+      "types": "./dist/domain/github-orgs.d.ts",
+      "default": "./dist/domain/github-orgs.js"
+    },
     "./github-reachable-url.js": {
       "types": "./dist/domain/github-reachable-url.d.ts",
       "default": "./dist/domain/github-reachable-url.js"

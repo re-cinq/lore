@@ -2,6 +2,7 @@
 
 import { revokePersonAccess } from "./person-access.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
+import { githubOrgs } from "@re-cinq/lore-shared/github-orgs.js";
 import { buildOctokit } from "@re-cinq/lore-shared/project/lib/platform-github-auth.js";
 import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
 import type { Pool } from "pg";
@@ -101,7 +102,7 @@ async function activeConnectedOrgs(pool: Pool): Promise<ConnectedOrg[]> {
   );
 
   return orgs.flatMap((org) => {
-    const installationId = active.get(org.toLowerCase());
+    const installationId = active.get(org);
 
     return installationId === undefined ? [] : [{ org, installationId }];
   });
@@ -118,14 +119,9 @@ function singleOrgFallback(orgs: string[]): ConnectedOrg[] {
   }));
 }
 
-/** The operator's allowlist: GITHUB_ORGS, falling back to the single GITHUB_ORG (FR-579). */
+/** The operator's allowlist, read through the install's one rule (`githubOrgs`, FR-579). */
 export function connectedOrgs(env: NodeJS.ProcessEnv = process.env): string[] {
-  const raw = env.GITHUB_ORGS || env.GITHUB_ORG || "";
-
-  return raw
-    .split(",")
-    .map((org) => org.trim())
-    .filter(Boolean);
+  return githubOrgs(env);
 }
 
 /** `GET /orgs/{org}/memberships/{login}` with the installation's token; a 404 is a person who is not in the org, any other failure throws. */
