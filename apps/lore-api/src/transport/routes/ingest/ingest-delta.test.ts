@@ -15,6 +15,7 @@ interface FakeDeps extends IngestDeltaDeps {
   calls: Array<[string, ...unknown[]]>;
   mirrored: Array<[string, ...unknown[]]>;
   ingested: string[];
+  audited: Parameters<IngestDeltaDeps["audit"]>[0][];
 }
 
 function fakeDeps(
@@ -31,6 +32,7 @@ function fakeDeps(
   const calls: Array<[string, ...unknown[]]> = [];
   const mirrored: Array<[string, ...unknown[]]> = [];
   const ingested: string[] = [];
+  const audited: FakeDeps["audited"] = [];
   const recordProjection =
     (name: string): IngestDeltaDeps["projectSpec"] =>
     async (repo, path, content, projection) => {
@@ -49,6 +51,10 @@ function fakeDeps(
     calls,
     mirrored,
     ingested,
+    audited,
+    audit: async (entry) => {
+      audited.push(entry);
+    },
     markIngested: async (repo) => {
       ingested.push(repo);
     },
@@ -379,6 +385,12 @@ describe("POST /api/repos/{owner}/{repo}/ingest", () => {
       test_chunks: 2,
       pruned_test_files: 1,
     });
+    expect(deps.audited).toEqual([
+      expect.objectContaining({
+        event_type: "spec_trace_ingest",
+        repo: "re-cinq/lore",
+      }),
+    ]);
   });
 
   it("mirrors a main test-report at the delta's commit after projecting it", async () => {
@@ -1867,5 +1879,211 @@ describe("POST /api/repos/{owner}/{repo}/ingest body size", () => {
     });
 
     expect(res.statusCode).toBe(200);
+  });
+});
+
+describe("POST /api/repos/{owner}/{repo}/ingest spec_trace_ingest audit on refusals and failures", () => {
+  const report = (branch: string) => ({
+    commit: SHA_B,
+    branch,
+    tests: [{ id: "a.test.ts::t", name: "t", file: "a.test.ts" }],
+    results: [{ id: "a.test.ts::t", passed: true, covered: [] }],
+  });
+
+  it("audits nothing for a test-report delta refused as stale with a 409", async () => {
+    const deps = fakeDeps();
+    const server = await serverWith(deps, [
+      [/INSERT INTO pipeline\.ingest_state/, []],
+      [/SELECT commit_sha/, [{ commit_sha: "c".repeat(40) }]],
+    ]);
+    const res = await post(server, {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      report: report("main"),
+    });
+
+    expect(res.statusCode).toBe(409);
+    expect(deps.audited).toEqual([]);
+  });
+
+  it("audits nothing for a feat/x test-report delta", async () => {
+    const deps = fakeDeps();
+    const server = await serverWith(deps, casAdvances);
+    const res = await post(server, {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      report: report("feat/x"),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(deps.audited).toEqual([]);
+  });
+
+  it("audits nothing for a deletion-only test-report delta with no report", async () => {
+    const deps = fakeDeps();
+    const server = await serverWith(deps, casAdvances);
+    const res = await post(server, {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      deleted: ["gone.test.ts"],
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(deps.audited).toEqual([]);
+  });
+
+  it("audits nothing for a test-report delta whose report is null, refused with a 400", async () => {
+    const deps = fakeDeps();
+    const server = await serverWith(deps, casAdvances);
+    const res = await post(server, {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      report: null,
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(deps.audited).toEqual([]);
+  });
+
+  it("audits nothing and answers 500 when the report ingester throws", async () => {
+    const deps = fakeDeps();
+
+    deps.ingestReport = vi.fn().mockRejectedValue(new Error("dgraph down"));
+    const server = await serverWith(deps, casAdvances);
+    const res = await post(server, {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      report: report("main"),
+    });
+
+    expect(res.statusCode).toBe(500);
+    expect(deps.audited).toEqual([]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("audits nothing when the stored commit moves during projection and settle answers 409", async () => {
+    const deps = fakeDeps();
+    const server = await serverWith(deps, [
+      [/INSERT INTO pipeline\.ingest_state/, []],
+      [/SELECT commit_sha/, [{ commit_sha: SHA_A }]],
+    ]);
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const res = await post(server, {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      report: report("main"),
+    });
+
+    expect(res.statusCode).toBe(409);
+    expect(deps.audited).toEqual([]);
+    expect(logged.mock.calls).toEqual([]);
+  });
+
+  it("audits nothing and answers 500 when pruning deleted test files throws", async () => {
+    const deps = fakeDeps();
+
+    deps.pruneTests = vi
+      .fn()
+      .mockRejectedValue(new Error("dgraph prune failed"));
+    const server = await serverWith(deps, casAdvances);
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const res = await post(server, {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      deleted: ["gone.test.ts"],
+      report: report("main"),
+    });
+
+    expect(res.statusCode).toBe(500);
+    expect(deps.audited).toEqual([]);
+    expect(logged.mock.calls).toEqual([]);
+  });
+
+  it("logs the failure and still answers 200 when the spec_trace_ingest audit write fails", async () => {
+    const deps = fakeDeps();
+    const auditError = new Error("audit db down");
+
+    deps.audit = vi.fn().mockRejectedValue(auditError);
+    const server = await serverWith(deps, casAdvances);
+    const loggedError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const res = await post(server, {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      report: report("main"),
+    });
+
+    expect(loggedError).toHaveBeenCalledWith(
+      "spec-trace ingest: audit write failed for re-cinq/lore",
+      auditError,
+    );
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.payload)).toMatchObject({
+      state: "advanced",
+      test_chunks: 2,
+    });
+  });
+});
+
+describe("POST /api/repos/{owner}/{repo}/ingest spec_trace_ingest audit on chunked uploads", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("logs and audits each chunk of a chunked test-report upload, including the one that leaves the state pending", async () => {
+    const deps = fakeDeps();
+    const server = await serverWith(deps, casAdvances);
+    const chunk = (seq: number) => ({
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      seq,
+      total: 2,
+      report: { commit: SHA_B, tests: [], results: [] },
+    });
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const first = await post(server, chunk(1));
+    const auditedAfterFirst = [...deps.audited];
+
+    await post(server, chunk(2));
+
+    const expectedLine = [
+      "spec-trace ingest: repo=re-cinq/lore commit=bbbbbbbbb testChunks=2 validatedBy=1 violated=0 coverageNodes=1 coversEdges=1",
+    ];
+
+    expect(logged.mock.calls).toEqual([expectedLine, expectedLine]);
+    expect(JSON.parse(first.payload)).toMatchObject({
+      state: "pending-chunks",
+    });
+    const expectedAudit = {
+      event_type: "spec_trace_ingest",
+      repo: "re-cinq/lore",
+      payload: {
+        commit: SHA_B,
+        kind: "test-report",
+        testChunks: 2,
+        validatedBy: 1,
+        violated: 0,
+        coverageNodes: 1,
+        coversEdges: 1,
+      },
+    };
+
+    expect({ auditedAfterFirst, audited: deps.audited }).toEqual({
+      auditedAfterFirst: [expectedAudit],
+      audited: [expectedAudit, expectedAudit],
+    });
   });
 });

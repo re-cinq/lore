@@ -16,7 +16,9 @@ import {
   type SpecTraceOutcome,
   type DgraphClientPort,
 } from "@re-cinq/lore-shared";
+import type { AuditLogEntry } from "@re-cinq/lore-shared/project/audit/audit-port.js";
 import { getPool } from "@re-cinq/lore-server-core/platform/db.js";
+import { pipelineRepositories } from "../../../outbound/pipeline-boot.js";
 import { projectFor } from "../../../outbound/project-boot.js";
 import {
   heldPaths,
@@ -69,6 +71,8 @@ export interface IngestDeltaDeps {
   deleteAdr(repo: string, path: string): Promise<void>;
   deleteCode(repo: string, path: string): Promise<void>;
   ingestReport(repo: string, payload: unknown): Promise<SpecTraceOutcome>;
+  /** Appends one row to `pipeline.audit_log`; a `spec_trace_ingest` row records what a default-branch report did to the graph. */
+  audit(entry: AuditLogEntry): Promise<void>;
   pruneTests(repo: string, files: string[]): Promise<{ prunedChunks: number }>;
   /** Every test file the graph holds rows for in the repo, which a full ingest prunes against. */
   listTests(repo: string): Promise<string[]>;
@@ -230,6 +234,17 @@ export function graphOrSkipped(deps: IngestDeltaDeps): IngestDeltaDeps {
   return deps.dgraph() ? deps : { ...deps, ...NO_GRAPH };
 }
 
+/** Audit and repository metadata calls that neither Dgraph nor Utopia owns. */
+const REPO_DEPS: Pick<
+  IngestDeltaDeps,
+  "audit" | "defaultBranch" | "markIngested"
+> = {
+  audit: (entry) => pipelineRepositories().audit.write(entry),
+  defaultBranch: async (repo) => (await projectFor(repo)).repo.defaultBranch(),
+  markIngested: async (repo) =>
+    (await projectFor(repo)).settings.markIngested(),
+};
+
 /** The production deps, with the dgraph client created once and shared by every projector. */
 export const defaultDeps = (): IngestDeltaDeps => {
   let client: DgraphClientPort | null | undefined;
@@ -244,10 +259,7 @@ export const defaultDeps = (): IngestDeltaDeps => {
       ingestSpecTrace(must(), repo, "test-report", payload),
     pruneTests: (repo, files) => pruneTestFiles(must(), repo, files),
     listTests: (repo) => listTestFilePaths(must(), repo),
-    defaultBranch: async (repo) =>
-      (await projectFor(repo)).repo.defaultBranch(),
-    markIngested: async (repo) =>
-      (await projectFor(repo)).settings.markIngested(),
+    ...REPO_DEPS,
     ...UTOPIA_MIRROR,
     ...LEDGER_READS,
   };

@@ -1,5 +1,5 @@
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
-import { overlayBranchOf } from "@re-cinq/lore-shared";
+import { overlayBranchOf, type SpecTraceOutcome } from "@re-cinq/lore-shared";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { MAX_INGEST_DELTA_BODY_BYTES } from "@re-cinq/lore-shared/http/body-limits.js";
 import { zodResponse } from "../../http/zod-response.js";
@@ -176,13 +176,17 @@ async function mainDeltaResult(
   repo: string,
   body: IngestDeltaBody,
 ) {
-  const counts = await applyDelta(deps, repo, body);
+  const { reportOutcome, ...counts } = await applyDelta(deps, repo, body);
 
   await saveReportEvidence(pool, repo, body);
   const state = await settleDelta(pool, repo, body);
 
   if (state !== "pending-chunks") {
     await deps.markIngested(repo);
+  }
+
+  if (reportOutcome) {
+    await recordSpecTraceIngest(deps, repo, body.commit, reportOutcome);
   }
 
   return { kind: body.kind, commit: body.commit, state, ...counts };
@@ -224,6 +228,7 @@ async function applyDelta(
   deleted: number;
   test_chunks: number;
   pruned_test_files: number;
+  reportOutcome?: SpecTraceOutcome;
 }> {
   if (body.kind === "test-report") {
     const counts = await applyTestReportDelta(deps, repo, body);
@@ -240,24 +245,31 @@ async function applyTestReportDelta(
   deps: IngestDeltaDeps,
   repo: string,
   body: IngestDeltaBody,
-): Promise<{ test_chunks: number; pruned_test_files: number }> {
-  let testChunks = 0;
-  let prunedTestFiles = 0;
-
-  if (body.report !== undefined) {
-    testChunks = (await deps.ingestReport(repo, body.report)).testChunks;
-  }
-
+) {
+  const reportOutcome = await ingestReportIfPresent(deps, repo, body.report);
   const gone = await goneTestFiles(deps, repo, body);
 
   if (gone.deleted.length > 0) {
     await deps.pruneTests(repo, gone.deleted);
-    prunedTestFiles = gone.deleted.length;
   }
 
   await mirrorReportDelta(deps, repo, { ...body, ...gone });
 
-  return { test_chunks: testChunks, pruned_test_files: prunedTestFiles };
+  return {
+    test_chunks: reportOutcome?.testChunks ?? 0,
+    pruned_test_files: gone.deleted.length,
+    reportOutcome,
+  };
+}
+
+function ingestReportIfPresent(
+  deps: IngestDeltaDeps,
+  repo: string,
+  report: unknown,
+): Promise<SpecTraceOutcome | undefined> {
+  return report !== undefined
+    ? deps.ingestReport(repo, report)
+    : Promise.resolve(undefined);
 }
 
 /** What this delta did to the STORED commit, once its chunks have been projected. A partial upload projects its share but must NOT advance the commit — the next chunk still needs the same base — and an unmigrated `ingest_state` is not a failure either, because the graph has already absorbed the delta. Only a commit that moved under us is a conflict. */
@@ -299,4 +311,35 @@ function deltaCommit(repo: string, body: IngestDeltaBody): DeltaCommit {
     commit: body.commit,
     baseCommit: body.base_commit,
   };
+}
+
+/** The one-line log and the `spec_trace_ingest` audit row for one report's real graph effect; an audit failure is logged, never failing the ingest the graph has already absorbed. */
+async function recordSpecTraceIngest(
+  deps: IngestDeltaDeps,
+  repo: string,
+  commit: string,
+  outcome: SpecTraceOutcome,
+): Promise<void> {
+  const { testChunks, validatedBy, violated, coverageNodes, coversEdges } =
+    outcome;
+
+  console.log(
+    `spec-trace ingest: repo=${repo} commit=${commit.slice(0, 9)} testChunks=${testChunks} validatedBy=${validatedBy} violated=${violated} coverageNodes=${coverageNodes} coversEdges=${coversEdges}`,
+  );
+  await writeSpecTraceAudit(deps, repo, commit, outcome);
+}
+
+async function writeSpecTraceAudit(
+  deps: IngestDeltaDeps,
+  repo: string,
+  commit: string,
+  outcome: SpecTraceOutcome,
+): Promise<void> {
+  const payload = { commit, ...outcome };
+
+  try {
+    await deps.audit({ event_type: "spec_trace_ingest", repo, payload });
+  } catch (error) {
+    console.error(`spec-trace ingest: audit write failed for ${repo}`, error);
+  }
 }

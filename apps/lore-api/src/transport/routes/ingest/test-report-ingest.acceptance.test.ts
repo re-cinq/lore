@@ -25,6 +25,7 @@ async function serverWith(queries: { sql: string; params: unknown[] }[]) {
     ...defaultDeps(),
     dgraph: () => ({ mutate: async () => undefined }),
     ingestReport: async () => ({ testChunks: 1 }),
+    audit: async () => undefined,
     pruneTests: async () => ({ prunedChunks: 0 }),
     defaultBranch: async () => "main",
     markIngested: async () => undefined,
