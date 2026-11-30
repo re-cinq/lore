@@ -1,11 +1,15 @@
 // What lore-api needs to run the GitHub sign-in: the GitHub App client, the token encryption key, its own public address (GitHub calls back there), and the UI and org it serves.
 
+import { connectedOrgs } from "../../../work/auth/maker-membership.js";
+
 export interface OAuthConfig {
   clientId: string;
   clientSecret: string;
   apiUrl: string;
   uiUrl: string | undefined;
   org: string | undefined;
+  /** Every connected organization a person may belong to: GITHUB_ORGS, else GITHUB_ORG (FR-579). */
+  orgs?: string[];
   tokenEncryptionKey?: string;
 }
 
@@ -13,27 +17,30 @@ type Env = Record<string, string | undefined>;
 
 /** The sign-in's settings, or null while the GitHub App client, encryption key, or public address is not configured. */
 export function oauthConfigFrom(env: Env): OAuthConfig | null {
-  const clientId = env.GITHUB_APP_CLIENT_ID;
-  const clientSecret = env.GITHUB_APP_CLIENT_SECRET;
+  const credentials = appCredentials(env);
   const apiUrl = env.LORE_API_URL;
-  const tokenEncryptionKey = env.LORE_USER_TOKEN_ENCRYPTION_KEY;
 
-  if (!clientId || !clientSecret) {
-    return null;
-  }
-
-  if (!apiUrl || !tokenEncryptionKey) {
+  if (!credentials || !apiUrl) {
     return null;
   }
 
   return {
-    clientId,
-    clientSecret,
+    ...credentials,
     apiUrl: apiUrl.replace(/\/$/, ""),
     uiUrl: blankToUndefined(env.LORE_UI_URL),
     org: blankToUndefined(env.GITHUB_ORG),
-    tokenEncryptionKey,
+    orgs: connectedOrgs(env),
   };
+}
+
+function appCredentials(env: Env) {
+  const clientId = env.GITHUB_APP_CLIENT_ID;
+  const clientSecret = env.GITHUB_APP_CLIENT_SECRET;
+  const tokenEncryptionKey = env.LORE_USER_TOKEN_ENCRYPTION_KEY;
+
+  return clientId && clientSecret && tokenEncryptionKey
+    ? { clientId, clientSecret, tokenEncryptionKey }
+    : null;
 }
 
 /** The operator's organization allowlist, lower-cased: `GITHUB_ORGS` (comma-separated) when set, else the one login in `GITHUB_ORG` (specs/github-decides-repo-access FR-585, FR-586, FR-588). */

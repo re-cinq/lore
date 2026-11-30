@@ -78,6 +78,7 @@ describe("GET /api/auth/pairings/available", () => {
       apiUrl: "https://api.example.com",
       uiUrl: undefined,
       org: undefined,
+      orgs: [],
     };
     const answer = async (config: typeof oauth | null) => {
       const res = await serve([availablePairingsRoute(() => config)]).inject({

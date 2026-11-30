@@ -17,6 +17,7 @@ export const CONFIG: OAuthConfig = {
   apiUrl: "https://lore-api.example",
   uiUrl: "https://lore.example",
   org: "re-cinq",
+  orgs: ["re-cinq"],
 };
 
 const VIEWER = {

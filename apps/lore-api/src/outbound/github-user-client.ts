@@ -217,18 +217,33 @@ export async function fetchInstallationRepos(
     `${githubUrls(host).api}/user/installations/${encodeURIComponent(installationId)}/repositories?per_page=100`;
 
   while (url) {
-    const res = await getJson(url, token, fetchImpl);
+    const page = await readInstallationPage(url, token, fetchImpl);
 
-    if (!res.ok) {
-      throw new Error(`GitHub answered ${res.status} for ${url}`);
-    }
-    const body = (await res.json()) as { repositories?: GithubRepo[] };
-
-    repos.push(...(body.repositories ?? []));
-    url = nextPageUrl(res.headers.get("link"));
+    repos.push(...page.repos);
+    url = page.next;
   }
 
   return repos;
+}
+
+async function readInstallationPage(
+  url: string,
+  token: string,
+  fetchImpl: FetchLike,
+) {
+  const res = await getJson(url, token, fetchImpl);
+
+  if (!res.ok) {
+    throw Object.assign(new Error(`GitHub answered ${res.status} for ${url}`), {
+      status: res.status,
+    });
+  }
+  const body = (await res.json()) as { repositories?: GithubRepo[] };
+
+  return {
+    repos: body.repositories ?? [],
+    next: nextPageUrl(res.headers.get("link")),
+  };
 }
 
 async function reposFrom(

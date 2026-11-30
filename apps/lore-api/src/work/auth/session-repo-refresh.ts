@@ -6,6 +6,7 @@ import {
   fetchInstallationRepos,
   type GithubRepo,
 } from "../../outbound/github-user-client.js";
+import { configuredInstallationRepos } from "./connected-installation-repos.js";
 import { freshAccessToken } from "./user-token-refresh.js";
 
 export const REPOS_MAX_AGE_MS = 5 * 60_000;
@@ -19,7 +20,6 @@ export interface SessionRepoState {
 }
 
 interface RefreshSettings {
-  installationId: string;
   holderId: string;
 }
 
@@ -47,6 +47,10 @@ export async function refreshedRepos(
 
   const repos = await readFreshRepos(pool, settings, fetchRepos);
 
+  if (!repos) {
+    return kept;
+  }
+
   await pool.query(REPLACE, [session.id, repos.map((repo) => repo.full_name)]);
 
   return repos.map((repo) => repo.full_name);
@@ -66,14 +70,24 @@ export async function refreshedSession(
   }
 
   const all = await readFreshRepos(pool, settings, fetchRepos);
-  const repos = all.map((repo) => repo.full_name);
-  const repoIds = all.flatMap((repo) =>
-    repo.id === undefined ? [] : [String(repo.id)],
-  );
 
-  await pool.query(REPLACE_WITH_IDS, [session.id, repos, repoIds]);
+  if (!all) {
+    return kept;
+  }
+  const fresh = sessionRepoListOf(all);
 
-  return { repos, repoIds };
+  await pool.query(REPLACE_WITH_IDS, [session.id, fresh.repos, fresh.repoIds]);
+
+  return fresh;
+}
+
+function sessionRepoListOf(repos: GithubRepo[]): SessionRepoList {
+  return {
+    repos: repos.map((repo) => repo.full_name),
+    repoIds: repos.flatMap((repo) =>
+      repo.id === undefined ? [] : [String(repo.id)],
+    ),
+  };
 }
 
 const SELECT_HELD_BY_IDS_OR_NAMES = `SELECT full_name, github_id FROM lore.repos WHERE github_id = ANY($1::text[]) OR lower(full_name) = ANY($2::text[])`;
@@ -119,12 +133,11 @@ async function readFreshRepos(
   pool: Pool,
   settings: RefreshSettings,
   fetchRepos: typeof fetchInstallationRepos,
-): Promise<GithubRepo[]> {
+): Promise<GithubRepo[] | null> {
   try {
     const accessToken = await freshAccessToken(pool, settings.holderId);
-    const all = await fetchRepos(accessToken, settings.installationId);
 
-    return all;
+    return await configuredInstallationRepos(pool, accessToken, fetchRepos);
   } catch {
     throw apiError(503)(
       "repository list is stale and GitHub gave no fresh answer",
@@ -140,14 +153,13 @@ export function repoListDueForRefresh(session: SessionRepoState): boolean {
 /** What a refresh needs, or null while the list is fresh or the session holds no stored user token. */
 function refreshSettings(session: SessionRepoState): RefreshSettings | null {
   const key = process.env.LORE_USER_TOKEN_ENCRYPTION_KEY;
-  const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
   const holderId = holderOf(session);
 
   if (!isStale(session) || !holderId) {
     return null;
   }
 
-  return key && installationId ? { installationId, holderId } : null;
+  return key ? { holderId } : null;
 }
 
 function holderOf(session: SessionRepoState): string | null {

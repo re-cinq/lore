@@ -23,6 +23,7 @@ describe("oauthConfigFrom", () => {
       apiUrl: "https://lore-api.example",
       uiUrl: "https://lore.example",
       org: "re-cinq",
+      orgs: ["re-cinq"],
       tokenEncryptionKey: ENCRYPTION_KEY,
     });
   });

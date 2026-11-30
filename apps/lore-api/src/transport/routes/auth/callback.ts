@@ -210,23 +210,45 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
-/** Only an active member of the configured org is admitted, with their role there; with no org configured nobody is (FR-012). */
+/** Only an active member of a connected org is admitted, with their role in the first one they belong to; with no org configured nobody is (FR-012, FR-579). */
 async function roleIn(
   deps: AuthDeps,
   config: OAuthConfig,
   token: string,
 ): Promise<OrgRole | "install_fault" | null> {
-  if (!config.org) {
-    return null;
+  let outcome: "install_fault" | null = null;
+
+  for (const org of configuredOrgs(config)) {
+    const answer = await orgRoleOrFault(deps, token, org);
+
+    if (answer === "admin" || answer === "member") {
+      return answer;
+    }
+    outcome = answer ?? outcome;
   }
 
+  return outcome;
+}
+
+function configuredOrgs(config: OAuthConfig): string[] {
+  if (config.orgs) {
+    return config.orgs;
+  }
+
+  return config.org ? [config.org] : [];
+}
+
+async function orgRoleOrFault(
+  deps: AuthDeps,
+  token: string,
+  org: string,
+): Promise<OrgRole | "install_fault" | null> {
   try {
-    return await deps.github.fetchOrgRole(token, config.org);
+    return await deps.github.fetchOrgRole(token, org);
   } catch (err) {
     if (err instanceof MembershipPermissionRefused) {
       return "install_fault";
     }
-
     throw err;
   }
 }

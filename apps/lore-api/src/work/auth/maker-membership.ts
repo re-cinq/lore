@@ -3,6 +3,7 @@
 import { revokePersonAccess } from "./person-access.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { buildOctokit } from "@re-cinq/lore-shared/project/lib/platform-github-auth.js";
+import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
 import type { Pool } from "pg";
 
 /** How long an answer about a person is believed (FR-045, FR-236). */
@@ -23,13 +24,16 @@ export type MembershipOf = (login: string) => Promise<boolean>;
 export async function makerStillMember(
   pool: Pool,
   maker: MintedTokenMaker,
-  isMember: MembershipOf = activeMemberOfOrg,
+  isMember?: MembershipOf,
   now: number = Date.now(),
 ): Promise<boolean> {
   if (!needsAsking(maker, now)) {
     return true;
   }
-  const member = await askedOrInstallFault(isMember, maker.login ?? "");
+  const member = await askedOrInstallFault(
+    isMember ?? ((login) => activeMemberOfOrg(pool, login)),
+    maker.login ?? "",
+  );
 
   await (member ? stampAnswer : revokePersonAccess)(pool, maker.githubId);
 
@@ -41,7 +45,7 @@ function needsAsking(maker: MintedTokenMaker, now: number): boolean {
     maker.listRefreshDue === true ||
     now - maker.answeredAt.getTime() >= MAKER_ANSWER_TTL_MS;
 
-  return stale && Boolean(process.env.GITHUB_ORG) && Boolean(maker.login);
+  return stale && connectedOrgs().length > 0 && Boolean(maker.login);
 }
 
 async function stampAnswer(pool: Pool, githubId: number): Promise<void> {
@@ -66,10 +70,71 @@ async function askedOrInstallFault(
   }
 }
 
+/** Active in any connected organization with an active installation; one failure to ask throws, so a fault is never read as a removal. */
+async function activeMemberOfOrg(pool: Pool, login: string): Promise<boolean> {
+  for (const { org, installationId } of await activeConnectedOrgs(pool)) {
+    if (await activeMemberOf(org, installationId, login)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+interface ConnectedOrg {
+  org: string;
+  installationId: string | undefined;
+}
+
+/** The connected organizations whose installation is still active: once installations are recorded, one suspended or uninstalled no longer vouches for anyone (FR-564); with no recorded rows, only a single-organization install falls back to GITHUB_APP_INSTALLATION_ID (FR-561). */
+async function activeConnectedOrgs(pool: Pool): Promise<ConnectedOrg[]> {
+  const orgs = connectedOrgs();
+  const recorded = await new PgGithubInstallations(pool).list();
+
+  if (recorded.length === 0) {
+    return singleOrgFallback(orgs);
+  }
+  const active = new Map(
+    recorded
+      .filter((entry) => entry.suspendedAt === null)
+      .map((entry) => [entry.accountLogin.toLowerCase(), entry.installationId]),
+  );
+
+  return orgs.flatMap((org) => {
+    const installationId = active.get(org.toLowerCase());
+
+    return installationId === undefined ? [] : [{ org, installationId }];
+  });
+}
+
+function singleOrgFallback(orgs: string[]): ConnectedOrg[] {
+  if (orgs.length > 1) {
+    return [];
+  }
+
+  return orgs.map((org) => ({
+    org,
+    installationId: process.env.GITHUB_APP_INSTALLATION_ID || undefined,
+  }));
+}
+
+/** The operator's allowlist: GITHUB_ORGS, falling back to the single GITHUB_ORG (FR-579). */
+export function connectedOrgs(env: NodeJS.ProcessEnv = process.env): string[] {
+  const raw = env.GITHUB_ORGS || env.GITHUB_ORG || "";
+
+  return raw
+    .split(",")
+    .map((org) => org.trim())
+    .filter(Boolean);
+}
+
 /** `GET /orgs/{org}/memberships/{login}` with the installation's token; a 404 is a person who is not in the org, any other failure throws. */
-async function activeMemberOfOrg(login: string): Promise<boolean> {
-  const org = process.env.GITHUB_ORG ?? "";
-  const { rest } = await buildOctokit(process.env);
+async function activeMemberOf(
+  org: string,
+  installationId: string | undefined,
+  login: string,
+): Promise<boolean> {
+  const { rest } = await buildOctokit(process.env, {}, installationId);
 
   try {
     const { data: membership } = await rest.orgs.getMembershipForUser({

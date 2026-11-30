@@ -18,6 +18,7 @@ import {
   pgLoginHandoffs,
   type LoginHandoffs,
 } from "../../../work/auth/login-handoffs.js";
+import { connectedInstallationRepos } from "../../../work/auth/connected-installation-repos.js";
 import { DB_UNAVAILABLE } from "../common-schemas.js";
 import { oauthConfigFrom, type OAuthConfig } from "./oauth-config.js";
 
@@ -47,7 +48,7 @@ export function authDeps(
       exchangeCode,
       fetchViewer,
       fetchOrgRole,
-      fetchUserRepos: installationRepos,
+      fetchUserRepos: installationRepos(getPool),
     },
     config: injected.config ?? (() => oauthConfigFrom(process.env)),
     getPool,
@@ -63,17 +64,10 @@ export function requireConfig(deps: AuthDeps): OAuthConfig {
   return config;
 }
 
-/** The repositories of the App's installation the person can open, asked with their token. */
-async function installationRepos(token: string): Promise<GithubRepo[]> {
-  const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
-
-  enforceTrue(
-    installationId,
-    apiError(503),
-    "github app installation not configured",
-  );
-
-  return fetchInstallationRepos(token, installationId);
+/** The repositories the person can open across every connected organization's installation, asked with their token. */
+function installationRepos(getPool: () => Pool | null) {
+  return (token: string): Promise<GithubRepo[]> =>
+    connectedInstallationRepos(getPool(), token, fetchInstallationRepos);
 }
 
 export function poolOf(getPool: () => Pool | null): Pool {
