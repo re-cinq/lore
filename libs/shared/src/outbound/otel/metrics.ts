@@ -197,6 +197,10 @@ export function recordUtopiaMirrorFailure(repo: string): void {
   instruments().utopiaMirrorFailures.add(1, { repo });
 }
 
+export function recordReworkAfterMerge(repo: string): void {
+  instruments().reworkAfterMerge.add(1, { repo });
+}
+
 export type ContextAssemblyRecord = {
   backend: string;
   outcome: "ok" | "empty" | "error";

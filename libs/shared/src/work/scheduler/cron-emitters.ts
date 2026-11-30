@@ -57,6 +57,11 @@ export const CRON_EMITTERS: CronEmitter[] = [
     note: "one weekly-changelog run on the external floor per onboarded repo for the ISO week (UTC) that just ended; its row in lore.changelog_weeks is what the repo's Changelog tab reads (specs/repo-changelog)",
   },
   {
+    name: "rework_after_merge",
+    schedule: "0 5 * * 1",
+    note: "weekly sweep counting merged fix pull requests that touch files of a change merged within the 14 days before, on lore_rework_after_merge_total",
+  },
+  {
     name: "release",
     schedule: "*/15 * * * *",
     note: "coarse tick; each repo's days, time and timezone live in settings.release, the last attempt in lore.release_schedule_attempts; one release run on the external floor per repo that is due (specs/scheduled-releases)",

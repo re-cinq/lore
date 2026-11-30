@@ -63,4 +63,16 @@ describe("cronTickEventNames", () => {
       named: true,
     });
   });
+
+  it("schedules rework_after_merge weekly on Monday at 05:00 UTC and names cron.rework_after_merge.tick", () => {
+    expect({
+      emitter: CRON_EMITTERS.find(
+        (emitter) => emitter.name === "rework_after_merge",
+      ),
+      named: cronTickEventNames().includes("cron.rework_after_merge.tick"),
+    }).toMatchObject({
+      emitter: { schedule: "0 5 * * 1" },
+      named: true,
+    });
+  });
 });

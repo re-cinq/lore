@@ -13,6 +13,7 @@ import {
   recordFloorStart,
   recordLlmCall,
   recordLoopTicket,
+  recordReworkAfterMerge,
   recordStationRun,
   recordToolCall,
   recordUtopiaMirrorFailure,
@@ -126,6 +127,17 @@ describe("lore metrics", () => {
     const [failure] = points("lore.utopia.mirror_failures", await collected());
 
     expect(failure).toMatchObject({
+      attributes: { repo: "re-cinq/lore" },
+      value: 1,
+    });
+  });
+
+  it("counts a rework after merge of re-cinq/lore", async () => {
+    recordReworkAfterMerge("re-cinq/lore");
+
+    const [rework] = points("lore.rework_after_merge", await collected());
+
+    expect(rework).toMatchObject({
       attributes: { repo: "re-cinq/lore" },
       value: 1,
     });

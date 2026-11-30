@@ -68,6 +68,10 @@ function recordInstruments(meter: Meter) {
       description:
         "Context assemblies, by backend and outcome (ok, empty, error)",
     }),
+    reworkAfterMerge: meter.createCounter("lore.rework_after_merge", {
+      description:
+        "Merged fix pull requests touching files of a change merged within 14 days, by repo; written by the weekly sweep",
+    }),
   };
 }
 
