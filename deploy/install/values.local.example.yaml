@@ -48,6 +48,8 @@ lore-platform:
       LORE_API_URL: http://lore-api.localtest.me
       LORE_UI_URL: http://lore.localtest.me
       GITHUB_ORG: CHANGE-ME
+      # Optional: comma-separated list of allowed GitHub organization logins (multi-org installs).
+      # GITHUB_ORGS: "org-one,org-two"
   lore-ui:
     env:
       GITHUB_APP_SLUG: CHANGE-ME

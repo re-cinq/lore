@@ -47,6 +47,7 @@ Usage:
     secretKeyRef:
       name: {{ .Values.githubAppSecret.name }}
       key: {{ .Values.githubAppSecret.installationIdKey }}
+      optional: true
 {{- /* The lore-reviewer App the auto-merge loop approves as. Optional: until the
        secret is mirrored (enable_lore_reviewer) the pod starts without it, and
        the loop parks the pull requests Lore's own App opened. */}}

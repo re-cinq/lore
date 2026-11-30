@@ -86,6 +86,7 @@ What you now have, and where it goes in `my-values.yaml`:
 | Installation ID | `secrets.githubApp.installationId` |
 | Slug | `lore-platform.lore-ui.env.GITHUB_APP_SLUG` |
 | Organization name | `lore-platform.lore-api.env.GITHUB_ORG` |
+| Several organizations (optional) | `lore-platform.lore-api.env.GITHUB_ORGS`, a comma-separated list of allowed GitHub organization logins, set beside `GITHUB_ORG`. The installation ID may then stay unset |
 
 The two IDs are numbers. Write them with or without quotes.
 
@@ -111,7 +112,7 @@ People sign in to the web UI through the App's own OAuth client, not through a s
 | Client secret | `secrets.githubApp.clientSecret` |
 | A 64-hex-character key (`openssl rand -hex 32`) | `secrets.userTokenEncryptionKey`. Left empty, the chart generates one. It encrypts the GitHub token kept per session; changing it signs everybody out |
 
-Only members of the organization named in `GITHUB_ORG` can sign in. A person signs in with the App's permissions on the repositories they can open themselves; GitHub, not Lore, decides which those are.
+Only members of the organization named in `GITHUB_ORG`, or in the comma-separated `GITHUB_ORGS` list, can sign in. A person signs in with the App's permissions on the repositories they can open themselves; GitHub, not Lore, decides which those are.
 
 The install chart still asks for `secrets.githubOAuth` (Secret `lore-github-oauth`), left from the OAuth App sign-in used before. lore-api no longer reads it.
 
