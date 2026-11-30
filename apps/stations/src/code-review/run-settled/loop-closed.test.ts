@@ -214,9 +214,9 @@ describe("settlingLoopTickets", () => {
   function scene(
     run: ReturnType<typeof loopRun> | null,
     visits = [OPENED],
-    opts: { taskMerged?: boolean } = {},
+    opts: { taskMerged?: boolean; priorInfraFailures?: number } = {},
   ) {
-    const { taskMerged = false } = opts;
+    const { taskMerged = false, priorInfraFailures = 0 } = opts;
     const steps: string[] = [];
     const closed = (settled: FloorLoopRun): LoopRunClosedDeps => ({
       getTaskIssueNumber: () => Promise.resolve(7),
@@ -251,7 +251,7 @@ describe("settlingLoopTickets", () => {
 
         return Promise.resolve();
       },
-      priorInfraFailures: () => Promise.resolve(0),
+      priorInfraFailures: () => Promise.resolve(priorInfraFailures),
       maxInfraDeferrals: 3,
     });
     const handle = settlingLoopTickets(
@@ -356,5 +356,61 @@ describe("settlingLoopTickets", () => {
     await settle();
 
     expect(steps).toEqual([]);
+  });
+
+  it.each([
+    'CreateContainerConfigError: secret "agent-token" not found',
+    "BackoffLimitExceeded: Job has reached the specified backoff limit",
+  ])(
+    "defers issue 7 without lore:blocked for re-queue on the next tick when a visit fails with %s below maxInfraDeferrals",
+    async (error) => {
+      const { settle, steps } = scene(
+        loopRun({ outcome: "failed" }),
+        [planVisit("dod", { outcome: "failed", error })],
+        { priorInfraFailures: 1 },
+      );
+
+      await settle();
+
+      expect(steps).toEqual([
+        "why task-1: the run ended failed",
+        "comment #7",
+        "tick acme/widgets",
+      ]);
+    },
+  );
+
+  it("parks issue 7 with lore:blocked once CreateContainerConfigError reaches maxInfraDeferrals", async () => {
+    const error = 'CreateContainerConfigError: secret "agent-token" not found';
+    const { settle, steps } = scene(
+      loopRun({ outcome: "failed" }),
+      [planVisit("dod", { outcome: "failed", error })],
+      { priorInfraFailures: 2 },
+    );
+
+    await settle();
+
+    expect(steps).toEqual([
+      "why task-1: the run ended failed — infrastructure failure 3 of 3 on this ticket within a day, so the loop stops deferring it",
+      "label #7 lore:blocked",
+      "comment #7",
+      "tick acme/widgets",
+    ]);
+  });
+
+  it("parks issue 7 with lore:blocked immediately without deferring on a validation failure", async () => {
+    const error = "Validation failed: invalid schema";
+    const { settle, steps } = scene(loopRun({ outcome: "failed" }), [
+      planVisit("dod", { outcome: "failed", error }),
+    ]);
+
+    await settle();
+
+    expect(steps).toEqual([
+      "why task-1: the run ended failed",
+      "label #7 lore:blocked",
+      "comment #7",
+      "tick acme/widgets",
+    ]);
   });
 });

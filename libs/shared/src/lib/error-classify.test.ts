@@ -135,6 +135,14 @@ describe("classifyError", () => {
     ).toMatchObject({ category: "infra" });
   });
 
+  it("returns non-permanent infra for CreateContainerConfigError", () => {
+    const message =
+      'CreateContainerConfigError: secret "agent-token" not found';
+
+    expect(classifyError(message)).toMatchObject({ category: "infra" });
+    expect(isPermanentFailure(classifyError(message).category)).toBe(false);
+  });
+
   it("returns infra for a Job deadline and for an evicted pod", () => {
     expect(
       classifyError(

@@ -95,7 +95,7 @@ const CATEGORY_MATCHERS: ((
       : undefined,
   // Anchored to Kubernetes phrasings so a bare "timed out" from the Anthropic API isn't misreported as a pod death.
   (m) =>
-    /backofflimitexceeded|deadlineexceeded|oomkilled|evicted|\bpreempt(?:ed|ing)\b|job .* timed out|timed out waiting/i.test(
+    /backofflimitexceeded|createcontainerconfigerror|deadlineexceeded|oomkilled|evicted|\bpreempt(?:ed|ing)\b|job .* timed out|timed out waiting/i.test(
       m,
     )
       ? "infra"
