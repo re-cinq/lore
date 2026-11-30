@@ -7,7 +7,6 @@ import {
   isBotActor,
   isChangesRequestedReview,
   isReviewRequest,
-  isTrustedReviewer,
 } from "@re-cinq/lore-shared/review/code-review-decisions.js";
 import {
   closeReviewsForPr,
@@ -19,6 +18,7 @@ import {
 } from "@re-cinq/lore-shared/review/floor-review-start.js";
 import { hasReviewedPr } from "@re-cinq/lore-shared/review/floor-review-runs.js";
 import { authorHasWrite } from "@re-cinq/lore-shared/review/author-has-write.js";
+import { reviewerIsTrusted } from "@re-cinq/lore-shared/review/reviewer-is-trusted.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import { reviewStartDeps } from "@re-cinq/lore-shared/review/review-start-deps.js";
 import { projectFor } from "../outbound/project-boot.js";
@@ -30,12 +30,16 @@ export interface FloorReviewDeps {
   review(repo: string): Promise<ReviewStartDeps>;
   /** FR-584: false while the repository's organization is suspended or uninstalled. */
   installationActive?(repo: string): Promise<boolean>;
+  /** GitHub's collaborator permission of a login on the repository, which confirms a reviewer GitHub reports as CONTRIBUTOR or NONE; absent, such a reviewer is not trusted. */
+  permissionOf?(repo: string, login: string): Promise<string>;
 }
 
 export const floorReviewProductionDeps: FloorReviewDeps = {
   autoReview: async (repo) =>
     autoReviewEnabled(await settings().rawSettings(repo)),
   installationActive,
+  permissionOf: (repo, login) =>
+    new PlatformGitHub(process.env).permissionOfLogin(repo, login),
   review: async (repo) => ({
     ...(await reviewStartDeps(await projectFor(repo))),
     authorMayBeReviewed: (pr) => authorMayBeReviewed(repo, pr.author),
@@ -198,7 +202,7 @@ function onComment(deps: FloorReviewDeps): EventHandler {
   return async (params) => {
     const asked = params as unknown as CommentParams;
 
-    if (!asksForReview(asked)) {
+    if (!(await asksForReview(deps, asked))) {
       return;
     }
 
@@ -211,12 +215,21 @@ function onComment(deps: FloorReviewDeps): EventHandler {
   };
 }
 
-function asksForReview(asked: CommentParams): boolean {
-  return (
-    !isBotActor(asked.comment_author) &&
-    isTrustedReviewer(asked.comment_author_association ?? "") &&
-    isReviewRequest(asked.comment_body)
-  );
+async function asksForReview(
+  deps: FloorReviewDeps,
+  asked: CommentParams,
+): Promise<boolean> {
+  if (
+    isBotActor(asked.comment_author) ||
+    !isReviewRequest(asked.comment_body)
+  ) {
+    return false;
+  }
+
+  return reviewerIsTrusted(deps, asked.repo, {
+    login: asked.comment_author,
+    association: asked.comment_author_association ?? "",
+  });
 }
 
 /** A request-changes review from someone who may write to the repository becomes a work order; an approval, a bot's review or a stranger's starts nothing. */
@@ -225,7 +238,7 @@ function onReviewSubmitted(deps: FloorReviewDeps): EventHandler {
     const submitted = params as unknown as ReviewParams;
     const autoReview = await deps.autoReview(submitted.repo);
 
-    if (!autoReview || !ordersWork(submitted)) {
+    if (!autoReview || !(await ordersWork(deps, submitted))) {
       return;
     }
     await startReply(await deps.review(submitted.repo), {
@@ -238,12 +251,21 @@ function onReviewSubmitted(deps: FloorReviewDeps): EventHandler {
   };
 }
 
-function ordersWork(submitted: ReviewParams): boolean {
-  return (
-    Boolean(submitted.review_id) &&
-    isChangesRequestedReview(submitted.review_state) &&
-    isTrustedReviewer(submitted.review_author_association ?? "")
-  );
+async function ordersWork(
+  deps: FloorReviewDeps,
+  submitted: ReviewParams,
+): Promise<boolean> {
+  if (
+    !submitted.review_id ||
+    !isChangesRequestedReview(submitted.review_state)
+  ) {
+    return false;
+  }
+
+  return reviewerIsTrusted(deps, submitted.repo, {
+    login: submitted.review_author ?? "",
+    association: submitted.review_author_association ?? "",
+  });
 }
 
 function onClose(deps: FloorReviewDeps): EventHandler {

@@ -2,6 +2,11 @@
 
 const WRITE_LEVELS = ["admin", "maintain", "write"];
 
+/** Whether a GitHub collaborator permission lets its holder push: `write`, `maintain` or `admin`. */
+export function hasWriteLevel(permission: string): boolean {
+  return WRITE_LEVELS.includes(permission);
+}
+
 export interface AuthorWriteDeps {
   /** Lore's own App login (`<slug>[bot]`), undefined where Lore runs on a plain token. */
   appLogin(): Promise<string | undefined>;
@@ -23,5 +28,5 @@ export async function authorHasWrite(
     return true;
   }
 
-  return WRITE_LEVELS.includes(await deps.permissionOf(repo, author));
+  return hasWriteLevel(await deps.permissionOf(repo, author));
 }

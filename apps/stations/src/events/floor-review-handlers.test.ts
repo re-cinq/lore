@@ -38,13 +38,19 @@ const OPEN_REVIEW_RUN = {
 };
 
 function scene(
-  given: { autoReview?: boolean; runs?: unknown[]; pull?: PullRef } = {},
+  given: {
+    autoReview?: boolean;
+    runs?: unknown[];
+    pull?: PullRef;
+    permissionOf?: (repo: string, login: string) => Promise<string>;
+  } = {},
 ) {
   const recorded = recordedFloor((request) =>
     answerOf(request, given.runs ?? []),
   );
   const handlers = floorReviewHandlers({
     autoReview: () => Promise.resolve(given.autoReview ?? true),
+    permissionOf: given.permissionOf ?? (() => Promise.resolve("none")),
     review: () =>
       Promise.resolve({
         floor: recorded.floor,
@@ -205,6 +211,24 @@ describe("floorReviewHandlers", () => {
     expect(requests).toEqual([]);
   });
 
+  it("starts nothing for a request-changes review that names no author, or a bot, even with association MEMBER", async () => {
+    const { deliver, requests } = scene();
+
+    await deliver("github.pull_request_review.submitted", {
+      review_id: 99,
+      review_state: "changes_requested",
+      review_author_association: "MEMBER",
+    });
+    await deliver("github.pull_request_review.submitted", {
+      review_id: 100,
+      review_state: "changes_requested",
+      review_author: "other-app[bot]",
+      review_author_association: "MEMBER",
+    });
+
+    expect(requests).toEqual([]);
+  });
+
   it("starts nothing for an approving review", async () => {
     const { deliver, requests } = scene();
 
@@ -251,6 +275,106 @@ describe("floorReviewHandlers", () => {
     });
 
     expect(requests).toEqual([]);
+  });
+});
+
+const PERMISSIONS: Record<string, string> = {
+  "private-member": "write",
+  reader: "read",
+};
+
+function permissionOf(_repo: string, login: string): Promise<string> {
+  return Promise.resolve(PERMISSIONS[login] ?? "none");
+}
+
+function changesRequestedBy(login: string): Record<string, unknown> {
+  return {
+    review_id: 99,
+    review_state: "changes_requested",
+    review_author: login,
+    review_author_association: "CONTRIBUTOR",
+  };
+}
+
+function reviewAskedBy(login: string): Record<string, unknown> {
+  return {
+    comment_author: login,
+    comment_author_association: "CONTRIBUTOR",
+    comment_body: "@lore review",
+  };
+}
+
+describe("floorReviewHandlers for a reviewer GitHub reports as CONTRIBUTOR", () => {
+  it("starts code-review-reply for a request-changes review from private-member, whose permission on the repository is write", async () => {
+    const { deliver, requests } = scene({ permissionOf });
+
+    await deliver(
+      "github.pull_request_review.submitted",
+      changesRequestedBy("private-member"),
+    );
+
+    expect(writes(requests)).toEqual([
+      "/assembly-lines/code-review-reply/start",
+    ]);
+  });
+
+  it("starts nothing for a request-changes review from reader, whose permission is read, or when the permission lookup fails", async () => {
+    const read = scene({ permissionOf });
+    const failing = scene({
+      permissionOf: () => Promise.reject(new Error("GitHub answered 502")),
+    });
+
+    await read.deliver(
+      "github.pull_request_review.submitted",
+      changesRequestedBy("reader"),
+    );
+    await failing.deliver(
+      "github.pull_request_review.submitted",
+      changesRequestedBy("private-member"),
+    );
+
+    expect([read.requests, failing.requests]).toEqual([[], []]);
+  });
+
+  it("starts a forced code-review when private-member comments @lore review, and nothing when reader does", async () => {
+    const writer = scene({ permissionOf });
+    const reader = scene({ permissionOf });
+
+    await writer.deliver(
+      "github.issue_comment.created",
+      reviewAskedBy("private-member"),
+    );
+    await reader.deliver(
+      "github.issue_comment.created",
+      reviewAskedBy("reader"),
+    );
+
+    expect([writes(writer.requests), writes(reader.requests)]).toEqual([
+      ["/assembly-lines/code-review/start"],
+      [],
+    ]);
+  });
+
+  it("asks GitHub for no permission when a CONTRIBUTOR's comment is not @lore review or their review approves", async () => {
+    const asked: string[] = [];
+    const { deliver } = scene({
+      permissionOf: (_repo, login) => {
+        asked.push(login);
+
+        return Promise.resolve("write");
+      },
+    });
+
+    await deliver("github.issue_comment.created", {
+      ...reviewAskedBy("private-member"),
+      comment_body: "looks fine to me",
+    });
+    await deliver("github.pull_request_review.submitted", {
+      ...changesRequestedBy("private-member"),
+      review_state: "approved",
+    });
+
+    expect(asked).toEqual([]);
   });
 });
 
