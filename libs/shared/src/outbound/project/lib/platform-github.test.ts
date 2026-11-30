@@ -716,7 +716,16 @@ describe("PlatformGitHub paginated reads + helpers", () => {
     });
   });
 
+  it("getInstallationToken refuses an empty minted token, naming the repo and the App variables", async () => {
+    state.token = "";
+
+    await expect(gh().getInstallationToken("re-cinq/lore")).rejects.toThrow(
+      /re-cinq\/lore.*GITHUB_APP_ID.*GITHUB_APP_PRIVATE_KEY.*GITHUB_APP_INSTALLATION_ID/s,
+    );
+  });
+
   it("getInstallationToken for re-cinq/lore asks for a fresh token scoped to lore, never octokit's cached one", async () => {
+    state.token = "ghs_installtoken";
     await gh().getInstallationToken("re-cinq/lore");
 
     expect(state.authCalls.at(-1)).toEqual({
@@ -727,6 +736,7 @@ describe("PlatformGitHub paginated reads + helpers", () => {
   });
 
   it("getInstallationToken for re-cinq/lore with contents:read asks GitHub for a token narrowed to contents:read", async () => {
+    state.token = "ghs_installtoken";
     await gh().getInstallationToken("re-cinq/lore", { contents: "read" });
 
     expect(state.authCalls.at(-1)).toEqual({
@@ -738,6 +748,7 @@ describe("PlatformGitHub paginated reads + helpers", () => {
   });
 
   it("getInstallationToken for re-cinq/lore given the repository's numeric id scopes the token by that id and sends no repository name", async () => {
+    state.token = "ghs_installtoken";
     await gh().getInstallationToken("re-cinq/lore", { contents: "read" }, 2002);
 
     expect(state.authCalls.at(-1)).toEqual({

@@ -1,3 +1,4 @@
+import { enforceTrue } from "../../../lib/enforce.js";
 /* eslint-disable max-lines -- one class implementing two ports, one delegating method per port method: the length IS the port surface, and splitting the class would put half of GitHub in one file and half in another. */
 import { mergedPullsTouching } from "./platform-github-pulls-touching.js";
 import { searchCode } from "./platform-github-code-search.js";
@@ -700,9 +701,17 @@ export class PlatformGitHub
       refresh: true,
       ...scopeOf(repo, repoId),
       ...(permissions ? { permissions } : {}),
-    })) as { token: string; expiresAt: string };
+    })) as { token?: string; expiresAt: string };
 
-    return { token: auth.token, expiresAt: new Date(auth.expiresAt) };
+    const token = auth.token;
+
+    enforceTrue(
+      token?.trim(),
+      Error,
+      `GitHub minted an empty installation token for ${repo ?? "the default installation"}; check GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY and GITHUB_APP_INSTALLATION_ID`,
+    );
+
+    return { token: token as string, expiresAt: new Date(auth.expiresAt) };
   }
 
   /** The permission (`admin`, `maintain`, `write`, `triage`, `read` or `none`) GitHub reports, as the App, for the user with this numeric id on the repository; `none` when the user no longer exists or is no collaborator. */

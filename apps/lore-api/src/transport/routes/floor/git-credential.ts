@@ -8,6 +8,7 @@ import Boom from "@hapi/boom";
 import type { Pool } from "pg";
 import { z } from "zod";
 import { extractBearer } from "@re-cinq/lore-shared/http/bearer.js";
+import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { secretEquals } from "@re-cinq/lore-shared/lib/secret-equals.js";
 import {
   githubHost,
@@ -254,13 +255,28 @@ async function mintTokenForCaller(
   const repoId = repoIdOf(ctx.record);
 
   if (!handover || !mintExpiring) {
-    return ctx.deps.mint(ctx.repo, access, repoId);
+    return requireMintedToken(
+      await ctx.deps.mint(ctx.repo, access, repoId),
+      ctx.repo,
+    );
   }
   const minted = await mintExpiring(ctx.repo, access, repoId);
+
+  requireMintedToken(minted.token, ctx.repo);
   const id = await handover.store({ runId, visitId, ...minted });
   const outcome = await handover.settle(id, () => isRunActive(ctx.deps, runId));
 
   return outcome === "marked" ? null : minted.token;
+}
+
+function requireMintedToken(token: string, repo: string): string {
+  enforceTrue(
+    token.trim().length > 0,
+    Error,
+    `GitHub minted an empty installation token for ${repo}; check GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY and GITHUB_APP_INSTALLATION_ID`,
+  );
+
+  return token;
 }
 
 function repoIdOf(record: RepoRecord | null): number | undefined {
