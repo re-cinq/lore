@@ -19,6 +19,7 @@ import {
   recordUtopiaMirrorFailure,
   recordContextAssembly,
   recordRefusedRequest,
+  recordReviewChangesRequested,
   recordWebhookEvent,
   traceHttp,
 } from "./metrics.js";
@@ -117,6 +118,17 @@ describe("lore metrics", () => {
 
     expect(ticket).toMatchObject({
       attributes: { repo: "github.com/re-cinq/otto", result: "parked" },
+      value: 1,
+    });
+  });
+
+  it("counts a changes-requested review on a loop pull request of re-cinq/Otto under the floor's repository github.com/re-cinq/otto", async () => {
+    recordReviewChangesRequested("re-cinq/Otto");
+
+    const [point] = points("lore.review.changes_requested", await collected());
+
+    expect(point).toMatchObject({
+      attributes: { repo: "github.com/re-cinq/otto" },
       value: 1,
     });
   });

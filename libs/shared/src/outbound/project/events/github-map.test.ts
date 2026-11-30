@@ -166,6 +166,23 @@ describe("mapGitHubEvent — review and comments", () => {
     ]);
   });
 
+  it("carries the pull request's head branch on a submitted review", () => {
+    const [event] = mapGitHubEvent(
+      "pull_request_review",
+      {
+        ...REPO,
+        action: "submitted",
+        pull_request: {
+          number: 5,
+          head: { ref: "lore/implementation-loop/issue-7" },
+        },
+      },
+      "d5",
+    );
+
+    expect(event.params.branch).toBe("lore/implementation-loop/issue-7");
+  });
+
   it("maps a submitted review with no review block to empty review fields", () => {
     expect(
       mapGitHubEvent(

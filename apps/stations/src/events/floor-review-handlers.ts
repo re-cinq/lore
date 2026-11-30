@@ -16,6 +16,8 @@ import {
   startReview,
   type ReviewStartDeps,
 } from "@re-cinq/lore-shared/review/floor-review-start.js";
+import { recordReviewChangesRequested } from "@re-cinq/lore-shared/otel/metrics.js";
+import { issueNumberFromLoopBranch } from "@re-cinq/lore-shared/backlog/loop-merge-success.js";
 import { hasReviewedPr } from "@re-cinq/lore-shared/review/floor-review-runs.js";
 import { authorHasWrite } from "@re-cinq/lore-shared/review/author-has-write.js";
 import { reviewerIsTrusted } from "@re-cinq/lore-shared/review/reviewer-is-trusted.js";
@@ -93,6 +95,7 @@ interface CommentParams extends PullRequestParams {
 }
 // eslint-disable-next-line re-lint/no-row-types-outside-models
 interface ReviewParams extends PullRequestParams {
+  branch?: string;
   review_id?: number | null;
   review_state?: string;
   review_author?: string;
@@ -239,6 +242,8 @@ async function asksForReview(
 function onReviewSubmitted(deps: FloorReviewDeps): EventHandler {
   return async (params) => {
     const submitted = params as unknown as ReviewParams;
+
+    recordLoopChangesRequested(submitted);
     const autoReview = await deps.autoReview(submitted.repo);
 
     if (!autoReview || !(await ordersWork(deps, submitted))) {
@@ -252,6 +257,15 @@ function onReviewSubmitted(deps: FloorReviewDeps): EventHandler {
       reviewAuthor: submitted.review_author ?? "",
     });
   };
+}
+
+function recordLoopChangesRequested(submitted: ReviewParams): void {
+  if (
+    isChangesRequestedReview(submitted.review_state) &&
+    issueNumberFromLoopBranch(submitted.branch ?? "") !== null
+  ) {
+    recordReviewChangesRequested(submitted.repo);
+  }
 }
 
 async function ordersWork(

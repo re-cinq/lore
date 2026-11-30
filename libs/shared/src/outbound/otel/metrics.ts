@@ -130,6 +130,11 @@ export function recordLoopTicket(repo: string, result: LoopTicketResult): void {
   instruments().loopTickets.add(1, { repo: floorRepoOf(repo), result });
 }
 
+/** A changes-requested review landed on a loop pull request: a Gate 2 rejection. The repository is named as the floor names it. */
+export function recordReviewChangesRequested(repo: string): void {
+  instruments().reviewChangesRequested.add(1, { repo: floorRepoOf(repo) });
+}
+
 export function recordWebhookEvent(eventName: string): void {
   instruments().webhookEvents.add(1, { event: eventName });
 }

@@ -103,14 +103,15 @@ function mapPullRequestReview(
   repo: string,
   key: string,
 ): MappedEvent[] {
-  const prNumber: number | undefined = payload.pull_request?.number;
+  const pr = payload.pull_request;
 
-  return payload.action === "submitted" && prNumber
+  return payload.action === "submitted" && pr?.number
     ? oneEvent(
         "github.pull_request_review.submitted",
         {
           repo,
-          pr_number: prNumber,
+          pr_number: pr.number,
+          branch: pr.head?.ref,
           ...reviewFields(payload.review),
           ...senderParams(payload),
         },
