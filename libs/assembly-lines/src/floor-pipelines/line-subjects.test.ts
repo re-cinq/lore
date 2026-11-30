@@ -58,6 +58,12 @@ describe("the subjects the floor keys open runs on", () => {
     });
   });
 
+  it("starts an auto-merge run on the pull request's head commit sha-new, as head_sha", () => {
+    expect(autoMergeStartItems(PULL.repo, PULL).head_sha).toMatchObject({
+      ref: "sha-new",
+    });
+  });
+
   it("starts and announces a forced review of pull request 412 while its auto-merge run waits", async () => {
     const { floor, requests } = oneOpenRunPerSubject(subjectOf);
     const comments: string[] = [];

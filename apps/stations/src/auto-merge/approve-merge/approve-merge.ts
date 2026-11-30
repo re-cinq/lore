@@ -4,6 +4,10 @@ import {
   type PullReader,
 } from "../../outbound/task-ordering.js";
 import type { OwnedPath, OwnerAsk } from "./code-owner-ping.js";
+import {
+  LOOP_OFF,
+  NEEDS_ADMINISTRATION_READ,
+} from "@re-cinq/lore-shared/loops/merge-outside-failure.js";
 import type { AuditLogEntry } from "@re-cinq/lore-shared/project/audit/audit-port.js";
 import type {
   BranchRule,
@@ -103,11 +107,7 @@ interface ProtectedTarget {
   rule: Rule;
 }
 
-export const LOOP_OFF =
-  "the auto-merge loop was switched off before the pull request was approved";
-
-export const NEEDS_ADMINISTRATION_READ =
-  "needs Administration read on the GitHub App: classic branch protection answered 403 and no ruleset requires an approval, so Lore cannot tell whether the branch is unprotected";
+export { LOOP_OFF, NEEDS_ADMINISTRATION_READ };
 
 /** A branch rule that asks for an approval needs one GitHub counts; Lore's own App cannot give it on a pull request it opened. */
 async function approveProtected(

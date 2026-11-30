@@ -75,4 +75,14 @@ describe("cronTickEventNames", () => {
       named: true,
     });
   });
+
+  it("schedules auto_merge every 5 minutes and names cron.auto_merge.tick", () => {
+    expect({
+      emitter: CRON_EMITTERS.find((emitter) => emitter.name === "auto_merge"),
+      named: cronTickEventNames().includes("cron.auto_merge.tick"),
+    }).toMatchObject({
+      emitter: { schedule: "*/5 * * * *" },
+      named: true,
+    });
+  });
 });
