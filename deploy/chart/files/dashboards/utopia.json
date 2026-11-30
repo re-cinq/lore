@@ -1,7 +1,7 @@
 {
  "uid": "lore-utopia",
  "title": "Lore \u00b7 Utopia",
- "description": "Utopia's job queue, the jobs it finishes and the model calls they make, pushed over OTLP. A base is its knowledge-base id; jobs with no base show as none.",
+ "description": "Utopia's job queue, the jobs it finishes and the model calls they make, pushed over OTLP. A base is shown by its name (kb_name); jobs with no base show as none.",
  "tags": [
   "lore",
   "utopia"
@@ -19,14 +19,14 @@
   "list": [
    {
     "type": "query",
-    "name": "kb",
+    "name": "base",
     "label": "Base",
     "datasource": {
      "type": "prometheus",
      "uid": "prometheus"
     },
     "query": {
-     "query": "label_values(utopia_jobs_queue_size, kb)",
+     "query": "label_values(utopia_jobs_queue_size, kb_name)",
      "refId": "var"
     },
     "refresh": 2,
@@ -62,7 +62,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(utopia_jobs_queue_size{kb=~\"$kb\", status=\"queued\"})",
+     "expr": "sum(utopia_jobs_queue_size{kb_name=~\"$base\", status=\"queued\"})",
      "legendFormat": "",
      "refId": "A"
     }
@@ -100,7 +100,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(utopia_jobs_queue_size{kb=~\"$kb\", status=\"running\"})",
+     "expr": "sum(utopia_jobs_queue_size{kb_name=~\"$base\", status=\"running\"})",
      "legendFormat": "",
      "refId": "A"
     }
@@ -138,7 +138,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "max(utopia_jobs_queue_oldest_wait_seconds{kb=~\"$kb\"})",
+     "expr": "max(utopia_jobs_queue_oldest_wait_seconds{kb_name=~\"$base\"})",
      "legendFormat": "",
      "refId": "A"
     }
@@ -178,7 +178,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(rate(utopia_jobs_completed_total{kb=~\"$kb\"}[5m])) * 60",
+     "expr": "sum(rate(utopia_jobs_completed_total{kb_name=~\"$base\"}[5m])) * 60",
      "legendFormat": "",
      "refId": "A"
     }
@@ -216,7 +216,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(rate(utopia_jobs_completed_total{kb=~\"$kb\", outcome=\"failed\"}[5m])) / sum(rate(utopia_jobs_completed_total{kb=~\"$kb\"}[5m]))",
+     "expr": "sum(rate(utopia_jobs_completed_total{kb_name=~\"$base\", outcome=\"failed\"}[5m])) / sum(rate(utopia_jobs_completed_total{kb_name=~\"$base\"}[5m]))",
      "legendFormat": "",
      "refId": "A"
     }
@@ -256,7 +256,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(rate(utopia_llm_call_duration_seconds_count{kb=~\"$kb\", outcome=\"rate_limited\"}[5m])) / sum(rate(utopia_llm_call_duration_seconds_count{kb=~\"$kb\"}[5m]))",
+     "expr": "sum(rate(utopia_llm_call_duration_seconds_count{kb_name=~\"$base\", outcome=\"rate_limited\"}[5m])) / sum(rate(utopia_llm_call_duration_seconds_count{kb_name=~\"$base\"}[5m]))",
      "legendFormat": "",
      "refId": "A"
     }
@@ -308,8 +308,8 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum by (kb, status) (utopia_jobs_queue_size{kb=~\"$kb\"})",
-     "legendFormat": "{{kb}} {{status}}",
+     "expr": "sum by (kb_name, status) (utopia_jobs_queue_size{kb_name=~\"$base\"})",
+     "legendFormat": "{{kb_name}} {{status}}",
      "refId": "A"
     }
    ],
@@ -346,7 +346,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum by (lane) (utopia_jobs_queue_size{kb=~\"$kb\", status=\"queued\"})",
+     "expr": "sum by (lane) (utopia_jobs_queue_size{kb_name=~\"$base\", status=\"queued\"})",
      "legendFormat": "lane {{lane}}",
      "refId": "A"
     }
@@ -391,8 +391,8 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "max by (kb, lane) (utopia_jobs_queue_oldest_wait_seconds{kb=~\"$kb\"})",
-     "legendFormat": "{{kb}} lane {{lane}}",
+     "expr": "max by (kb_name, lane) (utopia_jobs_queue_oldest_wait_seconds{kb_name=~\"$base\"})",
+     "legendFormat": "{{kb_name}} lane {{lane}}",
      "refId": "A"
     }
    ],
@@ -431,7 +431,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum by (outcome) (rate(utopia_jobs_completed_total{kb=~\"$kb\"}[5m])) * 60",
+     "expr": "sum by (outcome) (rate(utopia_jobs_completed_total{kb_name=~\"$base\"}[5m])) * 60",
      "legendFormat": "{{outcome}}",
      "refId": "A"
     }
@@ -488,7 +488,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum by (kind) (rate(utopia_jobs_completed_total{kb=~\"$kb\"}[5m])) * 60",
+     "expr": "sum by (kind) (rate(utopia_jobs_completed_total{kb_name=~\"$base\"}[5m])) * 60",
      "legendFormat": "{{kind}}",
      "refId": "A"
     }
@@ -526,7 +526,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "histogram_quantile(0.95, sum by (kind, le) (rate(utopia_jobs_duration_seconds_bucket{kb=~\"$kb\"}[5m])))",
+     "expr": "histogram_quantile(0.95, sum by (kind, le) (rate(utopia_jobs_duration_seconds_bucket{kb_name=~\"$base\"}[5m])))",
      "legendFormat": "{{kind}}",
      "refId": "A"
     }
@@ -566,7 +566,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum by (kind, outcome) (rate(utopia_jobs_completed_total{kb=~\"$kb\", outcome!=\"ok\"}[5m])) * 60",
+     "expr": "sum by (kind, outcome) (rate(utopia_jobs_completed_total{kb_name=~\"$base\", outcome!=\"ok\"}[5m])) * 60",
      "legendFormat": "{{kind}} {{outcome}}",
      "refId": "A"
     }
@@ -604,8 +604,8 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum by (kb) (rate(utopia_jobs_completed_total{kb=~\"$kb\"}[5m])) * 60",
-     "legendFormat": "{{kb}}",
+     "expr": "sum by (kb_name) (rate(utopia_jobs_completed_total{kb_name=~\"$base\"}[5m])) * 60",
+     "legendFormat": "{{kb_name}}",
      "refId": "A"
     }
    ],
@@ -654,7 +654,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum by (model, outcome) (rate(utopia_llm_call_duration_seconds_count{kb=~\"$kb\"}[5m])) * 60",
+     "expr": "sum by (model, outcome) (rate(utopia_llm_call_duration_seconds_count{kb_name=~\"$base\"}[5m])) * 60",
      "legendFormat": "{{model}} {{outcome}}",
      "refId": "A"
     }
@@ -692,7 +692,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "histogram_quantile(0.95, sum by (model, task, le) (rate(utopia_llm_call_duration_seconds_bucket{kb=~\"$kb\"}[5m])))",
+     "expr": "histogram_quantile(0.95, sum by (model, task, le) (rate(utopia_llm_call_duration_seconds_bucket{kb_name=~\"$base\"}[5m])))",
      "legendFormat": "{{model}} {{task}}",
      "refId": "A"
     }
@@ -732,7 +732,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum by (model, kind) (rate(utopia_llm_tokens_total{kb=~\"$kb\"}[5m])) * 60",
+     "expr": "sum by (model, kind) (rate(utopia_llm_tokens_total{kb_name=~\"$base\"}[5m])) * 60",
      "legendFormat": "{{model}} {{kind}}",
      "refId": "A"
     }
@@ -777,7 +777,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum by (task) (rate(utopia_llm_tokens_total{kb=~\"$kb\"}[5m])) * 60",
+     "expr": "sum by (task) (rate(utopia_llm_tokens_total{kb_name=~\"$base\"}[5m])) * 60",
      "legendFormat": "{{task}}",
      "refId": "A"
     }
