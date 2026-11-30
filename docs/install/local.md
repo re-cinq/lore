@@ -187,6 +187,7 @@ kind delete cluster --name lore-trial
 
 | Message | Cause and fix |
 | ------- | ------------- |
+| `the planning stations require LORE_API_URL to write to a plan` (a planning station fails), or the stations' `/healthz` `degraded` naming `LORE_API_URL` | `lore-stations.env` has no `LORE_API_URL`, usually because your values replaced the chart's defaults. Add `LORE_API_URL: http://lore-api.lore-api.svc.cluster.local:3000` under `lore-platform.lore-stations.env`, run the install again. |
 | "No webhook from GitHub yet" on the repository's page, or `/healthz` `degraded` with a `webhook` entry | GitHub's deliveries do not reach Lore. Open the GitHub App's Advanced, Recent deliveries: a TLS or certificate error there means the ingress serves an incomplete certificate chain (see step 1), any other error names what GitHub met on its way to `https://<api host>/api/webhook/github`. |
 | `lore-platform.lore-api.env.GITHUB_ORG still holds the placeholder CHANGE-ME` (the value path differs) | A placeholder is left in `my-values.yaml`. Run `grep -n CHANGE-ME my-values.yaml` and replace it. |
 | `Secret lore-api/github-app-credentials does not exist: set secrets.githubApp, or create it yourself with the keys app-id, installation-id, private-key` | You emptied a credential group and made no Secret of your own. Fill the group, or create the Secret with those keys and run the install again. |

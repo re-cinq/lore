@@ -99,6 +99,7 @@ Replace each placeholder and every `example.com`. The file holds secrets, so kee
 | ----- | ---------- |
 | `secrets.githubApp.*`, `secrets.githubOAuth.*`, `GITHUB_ORG`, `GITHUB_APP_SLUG` | from [GitHub setup](../github-setup.md), with `https://<ui host>` and `https://<api host>` |
 | `host:` of every entry under `ingresses`, `LORE_API_URL`, `LORE_UI_URL`, `LORE_WEBHOOK_URL`, `LORE_API_PUBLIC_URL`, `LORE_WS_URL` | your hostnames. `LORE_WS_URL` is `wss://<ui host>/api/ws`, on the UI's host |
+| `lore-stations.env.LORE_API_URL` | `http://lore-api.lore-api.svc.cluster.local:3000`, `lore-api`'s in-cluster address, never the public host. The stations call `lore-api` with it (plans, run episodes, spec review results, onboarding keys). The chart sets it by default, but your `lore-stations.env` replaces the defaults, so keep this line when you override it |
 | `lore-stations.ingestUrl` | the public `https://<api host>`. Onboarding writes it to each repository as `LORE_INGEST_URL`, which the repository's CI posts its ingest to; left empty, onboarding says the variable is not set and no repository can reach Lore |
 | `GCP_PROJECT`, and `serviceAccount.annotations` under `lore-api` | your project, and `iam.gke.io/gcp-service-account: lore-api@<project>.iam.gserviceaccount.com`, the Google service account that holds `roles/aiplatform.user` |
 | Utopia lines | see the last section, or set `utopia.enabled` and `lore-platform.lore-api.utopia.enabled` to `false` and delete the `global.oidc`, `utopia` and `secrets.oidc` blocks |
@@ -283,6 +284,7 @@ Compare the new chart's `values.gke.example.yaml` with your file first. An upgra
 
 | Message | Cause and fix |
 | ------- | ------------- |
+| `the planning stations require LORE_API_URL to write to a plan` (a planning station fails), or the stations' `/healthz` `degraded` naming `LORE_API_URL` | `lore-stations.env` has no `LORE_API_URL`, usually because your values replaced the chart's defaults. Add `LORE_API_URL: http://lore-api.lore-api.svc.cluster.local:3000` under `lore-platform.lore-stations.env`, run the install again. |
 | GitHub's Recent deliveries for the repository's webhook show a TLS or certificate verification error | The ingress serves your certificate without its intermediates. Recreate the TLS Secret from the full-chain file (step 1) and check with `openssl s_client` that it answers `0 (ok)`. |
 | An agent run fails with a 404 from the model endpoint naming a model | No deployment is named after that agent's model id. Create it, or change the agent's model on `/agents` (step 5). |
 | An onboarding run says `LORE_INGEST_URL` is not set | `lore-stations.ingestUrl` is empty. Set it to `https://<api host>` (step 3), run the install again, then "Update setup" on the repository. |

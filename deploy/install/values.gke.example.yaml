@@ -113,6 +113,9 @@ lore-platform:
   lore-stations:
     ingestUrl: https://lore-api.example.com   # the lore-api ingress host
     env:
+      # In-cluster address of lore-api, never the public host. This env block
+      # replaces the chart's defaults, so keep this line.
+      LORE_API_URL: http://lore-api.lore-api.svc.cluster.local:3000
       LORE_UI_URL: https://lore.example.com
       # GITHUB_HOST: ghe.example.com
       # LORE_DB_HOST: CHANGE-ME

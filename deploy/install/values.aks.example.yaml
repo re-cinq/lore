@@ -114,6 +114,9 @@ lore-platform:
     # scheduled work), the Azure cost sync included; it needs LORE_AZURE_COST_SCOPE.
     skipCourierJobs: []
     env:
+      # In-cluster address of lore-api, never the public host. This env block
+      # replaces the chart's defaults, so keep this line.
+      LORE_API_URL: http://lore-api.lore-api.svc.cluster.local:3000
       LORE_UI_URL: https://lore.example.com
       OPENAI_BASE_URL: https://CHANGE-ME.openai.azure.com/openai/v1
       LORE_LLM_PROVIDER: openai
