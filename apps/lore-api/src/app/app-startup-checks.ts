@@ -83,19 +83,35 @@ function appCredentials(env: NodeJS.ProcessEnv) {
   };
 }
 
-/** FR-569, FR-583: seed and refresh the allowlisted installations from GitHub's list, and warn when none of them is active. */
+/** FR-569, FR-583, FR-597: seed and refresh the allowlisted installations from GitHub's list. With no organization listed it changes nothing: an emptied list must not remove every recorded installation (#3507). */
 async function reconcileAtStartup(
   headers: Record<string, string>,
   env: NodeJS.ProcessEnv,
   installations: GithubInstallationsRepository,
 ): Promise<void> {
+  const allowlist = orgAllowlistFrom(env);
+
+  if (allowlist.length === 0) {
+    console.warn(
+      "[github-app] neither GITHUB_ORGS nor GITHUB_ORG names an organization: the recorded installations were left alone",
+    );
+
+    return;
+  }
   const { api } = githubUrls(githubHost(env));
   const listed = await listAllInstallations(api, headers);
 
-  if (!listed) {
-    return;
+  if (listed) {
+    await reconcileListed(listed, allowlist, installations);
   }
-  const allowlist = orgAllowlistFrom(env);
+}
+
+/** Reconciles the registry with GitHub's list and warns when no allowlisted organization has an active installation (FR-583). */
+async function reconcileListed(
+  listed: Parameters<typeof reconcileInstallations>[0],
+  allowlist: string[],
+  installations: GithubInstallationsRepository,
+): Promise<void> {
   const active = await reconcileInstallations(listed, allowlist, installations);
 
   if (active === 0) {

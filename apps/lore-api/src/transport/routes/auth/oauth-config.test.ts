@@ -72,4 +72,15 @@ describe("orgAllowlistFrom", () => {
     expect(orgAllowlistFrom({ GITHUB_ORG: "Acme" })).toEqual(["acme"]);
     expect(orgAllowlistFrom({ GITHUB_ORGS: "  " })).toEqual([]);
   });
+
+  it("falls back to GITHUB_ORG when GITHUB_ORGS names no organization, and is empty when neither does", () => {
+    expect(
+      [
+        { GITHUB_ORGS: " , ,", GITHUB_ORG: "Acme" },
+        { GITHUB_ORGS: "", GITHUB_ORG: "Acme" },
+        { GITHUB_ORGS: " , ," },
+        {},
+      ].map(orgAllowlistFrom),
+    ).toEqual([["acme"], ["acme"], [], []]);
+  });
 });

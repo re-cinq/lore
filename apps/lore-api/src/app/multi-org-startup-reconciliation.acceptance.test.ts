@@ -202,6 +202,14 @@ describe("Multi-organization startup reconciliation (FR-569, FR-573, FR-574, FR-
     }
   });
 
+  it("leaves every recorded installation alone and warns, naming GITHUB_ORGS and GITHUB_ORG, when neither variable is set", async () => {
+    await expectRegistryLeftAlone(undefined);
+  });
+
+  it("leaves every recorded installation alone and warns when GITHUB_ORGS holds only commas and spaces and GITHUB_ORG is unset", async () => {
+    await expectRegistryLeftAlone(" , ,");
+  });
+
   it("reconciles the single GITHUB_ORG installation at startup when GITHUB_ORGS is unset and GITHUB_APP_INSTALLATION_ID is set", async () => {
     delete process.env.GITHUB_ORGS;
     process.env.GITHUB_ORG = "acme-corp";
@@ -249,6 +257,70 @@ describe("Multi-organization startup reconciliation (FR-569, FR-573, FR-574, FR-
     }
   });
 });
+
+async function expectRegistryLeftAlone(orgs: string | undefined) {
+  delete process.env.GITHUB_APP_INSTALLATION_ID;
+  delete process.env.GITHUB_ORG;
+  delete process.env.GITHUB_ORGS;
+  Object.assign(process.env, orgs === undefined ? {} : { GITHUB_ORGS: orgs });
+
+  const installations = new InMemoryGithubInstallations(() => CLOCK_INSTANT);
+
+  await installations.upsert({
+    installationId: "81111111",
+    accountLogin: "acme-corp",
+    accountType: "Organization",
+    repositorySelection: "all",
+    suspendedAt: null,
+  });
+  await installations.upsert({
+    installationId: "83333333",
+    accountLogin: "stale-org",
+    accountType: "Organization",
+    repositorySelection: "all",
+    suspendedAt: null,
+  });
+
+  const pool = installationsPool(installations);
+  const observed = stubAppListProbes([
+    {
+      id: 84444444,
+      account: { login: "beta-org", type: "Organization" },
+      repository_selection: "all",
+      suspended_at: null,
+      permissions: FULL_PERMISSIONS,
+    },
+  ]);
+  const warnings = captureWarnings();
+  const server = buildServer(() => pool as never);
+
+  try {
+    await server.start();
+    await vi.waitFor(
+      () => {
+        expect(
+          warnings
+            .lines()
+            .filter(
+              (line) =>
+                /GITHUB_ORGS\b.*GITHUB_ORG\b/.test(line) &&
+                line.includes("left alone"),
+            ),
+        ).toHaveLength(1);
+      },
+      { timeout: 500 },
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect({
+      recorded: (await installations.list()).map((row) => row.installationId),
+      listCalls: observed.listCalls,
+    }).toEqual({ recorded: ["81111111", "83333333"], listCalls: 0 });
+  } finally {
+    await server.stop();
+  }
+}
 
 function captureWarnings(): { lines: () => string[] } {
   const captured: string[] = [];

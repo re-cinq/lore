@@ -43,12 +43,15 @@ function appCredentials(env: Env) {
     : null;
 }
 
-/** The operator's organization allowlist, lower-cased: `GITHUB_ORGS` (comma-separated) when set, else the one login in `GITHUB_ORG` (specs/github-decides-repo-access FR-585, FR-586, FR-588). */
+/** The operator's organization allowlist, lower-cased: the logins in `GITHUB_ORGS` (comma-separated), else, when it names none, the one login in `GITHUB_ORG` (specs/github-decides-repo-access FR-585, FR-586, FR-588). */
 export function orgAllowlistFrom(env: Env): string[] {
-  const listed = blankToUndefined(env.GITHUB_ORGS?.trim());
-  const raw = listed ?? env.GITHUB_ORG ?? "";
+  const listed = loginsIn(env.GITHUB_ORGS);
 
-  return raw
+  return listed.length > 0 ? listed : loginsIn(env.GITHUB_ORG);
+}
+
+function loginsIn(raw: string | undefined): string[] {
+  return (raw ?? "")
     .split(",")
     .map((login) => login.trim().toLowerCase())
     .filter((login) => login !== "");
