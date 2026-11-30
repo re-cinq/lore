@@ -1,5 +1,5 @@
 // The GitHub half of the backlog view: the repo's queued issues, the open blockers of the queued ones, and the open pull requests a settled task could still hold a ticket through.
-import { orderBacklog } from "@re-cinq/lore-shared";
+import { orderBacklog, writtenDependencies } from "@re-cinq/lore-shared";
 import type { IssueRef } from "@re-cinq/lore-shared";
 import { PRIORITY_LABELS } from "@re-cinq/lore-shared/backlog/labels.js";
 import { isSettledTask } from "@re-cinq/lore-shared/backlog/ticket-holder.js";
@@ -71,7 +71,7 @@ export async function readIssues(
   const queued = orderBacklog(openIssues, { criteria });
   const [taskRows, openBlockers] = await Promise.all([
     tasksFor(openIssues.map((i) => i.number)),
-    readOpenBlockers(project.issues, queued),
+    readOpenBlockers(project.issues, queued, openIssues),
   ]);
 
   return {
@@ -85,13 +85,48 @@ export async function readIssues(
 async function readOpenBlockers(
   issues: Project["issues"],
   queued: OpenIssues,
+  openIssues: OpenIssues,
 ): Promise<Map<number, number[]>> {
-  const linked = queued.filter((i) => i.blockedByCount);
-  const blockers = await Promise.all(
-    linked.map((i) => issues.openBlockers(i.number)),
+  const open = new Set(openIssues.map((i) => i.number));
+  const held = await Promise.all(
+    queued.map(async (i): Promise<[number, number[]]> => {
+      const linked = i.blockedByCount
+        ? await issues.openBlockers(i.number)
+        : [];
+      const written = await openWritten(issues, i, linked, open);
+
+      return [i.number, [...linked, ...written]];
+    }),
   );
 
-  return new Map(linked.map((i, at) => [i.number, blockers[at]]));
+  return new Map(held.filter(([, blockers]) => blockers.length > 0));
+}
+
+/** The open issues a ticket's prose depends on, minus those already linked. */
+async function openWritten(
+  issues: Project["issues"],
+  issue: IssueRef,
+  linked: number[],
+  open: Set<number>,
+): Promise<number[]> {
+  const candidates = writtenDependencies(issue.body ?? "", issue.number).filter(
+    (n) => !linked.includes(n),
+  );
+  const closed = await Promise.all(
+    candidates.map(async (n) => !open.has(n) && (await isClosed(issues, n))),
+  );
+
+  return candidates.filter((_, idx) => !closed[idx]);
+}
+
+/** A dependency that cannot be read counts as open, the tick's own rule. */
+async function isClosed(
+  issues: Project["issues"],
+  number: number,
+): Promise<boolean> {
+  const issue = await issues.get(number).catch(() => null);
+
+  return issue?.state === "closed";
 }
 
 /** Pull requests matter only to a queued ticket whose task settled, so a backlog with none of those costs no GitHub read. */
