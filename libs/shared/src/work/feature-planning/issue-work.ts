@@ -20,9 +20,6 @@ export const BASE_TASK_LABELS = ["lore-managed"] as const;
 /** What a triage child issue carries instead of a priority: nothing queues it until a person picks one (specs/issue-triage). */
 export const TRIAGE_TASK_LABEL = "triage: needs-priority";
 
-const PERSON_CONFIRMING =
-  /\b(product owner|owner|team|stakeholders?|reviewers?|someone|somebody|a person|people|a human|humans|managers?|leads?|designers?|engineers?|customers?|the client|po)\b\s+(?:\w+ly\s+)?(confirms?|confirmed|agrees?|agreed|signs? off|signed off|approves?|approved)\b/i;
-
 export interface IssueWorkOptions {
   /** The story issue's title; without one it is named after the first slice. */
   planTitle?: string;
@@ -102,17 +99,24 @@ function confirmationOnlyObjection(
   if (!task) {
     return null;
   }
-  const quoted = (task.acceptance_criteria ?? []).join("; ");
+  const quoted = (task.acceptance_criteria ?? [])
+    .filter((criterion) => criterion.trim() !== "")
+    .join("; ");
 
   return `task ${task.id} "${task.title ?? task.description}" has no acceptance but a person confirming ("${quoted}"): give it an outcome the loop can show done, decide it from the code, or list it under not_ticketed`;
 }
 
-/** True when there is acceptance and every criterion is a person confirming. */
+const PERSON_CONFIRMING =
+  /\b(product owner|owner|team|stakeholders?|reviewers?|someone|somebody|a person|people|a human|humans|managers?|leads?|designers?|engineers?|customers?|the client|po)\b\s+(?:(?:has|have)\s+)?(?:\w+ly\s+)?(confirms?|confirmed|agrees?|agreed|signs? off|signed off|approves?|approved)\b/i;
+
+/** True when there is acceptance and every non-blank criterion is a person confirming. */
 function isConfirmationOnly(criteria: readonly string[] | undefined): boolean {
+  const present =
+    criteria?.filter((criterion) => criterion.trim() !== "") ?? [];
+
   return (
-    criteria !== undefined &&
-    criteria.length > 0 &&
-    criteria.every((criterion) =>
+    present.length > 0 &&
+    present.every((criterion) =>
       clausesOf(criterion).every((clause) => PERSON_CONFIRMING.test(clause)),
     )
   );
@@ -121,6 +125,10 @@ function isConfirmationOnly(criteria: readonly string[] | undefined): boolean {
 /** The clauses of a criterion, split on semicolons and the words and, but, also. */
 function clausesOf(criterion: string): string[] {
   return criterion
+    .replace(
+      /\breviewed\s+and\s+(?=(?:approved|confirmed|agreed|signed\s+off)\b)/gi,
+      "",
+    )
     .split(/;|\b(?:and|but|also)\b/i)
     .map((clause) => clause.trim())
     .filter(Boolean);

@@ -33,29 +33,56 @@ export const GITHUB_BODY_LIMIT = 65_000;
 
 export function storyIssueBody(input: StoryIssueInput): string {
   const links = [planLine(input), ...specLine(input), ""];
-  const stories = [
+  const tasks = [
     "Each task below is its own sub-issue of this story.",
     "",
     ...input.stories.flatMap((story) => storySection(story, input.taskIssues)),
     ...(input.coverage ? [input.coverage] : []),
-    ...leftOutSection(input.leftOut ?? []),
+  ];
+  const stories = [
+    ...tasks,
+    ...leftOutSection(
+      input.leftOut ?? [],
+      GITHUB_BODY_LIMIT - [...links, ...tasks].join("\n").length - 1,
+    ),
   ];
   const room = GITHUB_BODY_LIMIT - [...links, ...stories].join("\n").length - 1;
 
   return [...links, ...planFold(input, room), ...stories].join("\n");
 }
 
-function leftOutSection(entries: readonly NotTicketed[]): string[] {
-  return entries.length
-    ? [
-        "## Not ticketed",
-        "",
-        ...entries.map(
-          ({ line, text, reason }) => `- line ${line}: ${text} (${reason})`,
-        ),
-        "",
-      ]
-    : [];
+function leftOutSection(
+  entries: readonly NotTicketed[],
+  room: number,
+): string[] {
+  if (entries.length === 0) {
+    return [];
+  }
+  const head = ["## Not ticketed", ""];
+  const lines = entries.map(
+    ({ line, text, reason }) => `- line ${line}: ${text} (${reason})`,
+  );
+  const kept = fittingLines(lines, room - head.join("\n").length - 200);
+  const cut = lines.length - kept.length;
+  const note =
+    cut > 0 ? [`- *…and ${cut} more, cut to fit GitHub's limit.*`] : [];
+
+  return [...head, ...kept, ...note, ""];
+}
+
+function fittingLines(lines: readonly string[], budget: number): string[] {
+  const kept: string[] = [];
+  let used = 0;
+
+  for (const line of lines) {
+    if (used + line.length + 1 > budget) {
+      break;
+    }
+    kept.push(line);
+    used += line.length + 1;
+  }
+
+  return kept;
 }
 
 const FOLD_OPEN = "<details><summary>The approved plan</summary>";

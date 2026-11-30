@@ -425,6 +425,35 @@ describe("decideIssueWork", () => {
     expect(work.outcome).toBe("proceed");
   });
 
+  it("files task T002 whose only acceptance criterion is blank, since no person confirming is named", () => {
+    const [slice] = decomposition().stories;
+    const work = decideIssueWork(
+      decomposition({
+        stories: [
+          {
+            ...slice,
+            tasks: [
+              ...slice.tasks,
+              {
+                id: "T002",
+                description: "settle the price field",
+                title: "Settle the price field",
+                acceptance_criteria: ["   "],
+                depends_on: [],
+                parallelizable: true,
+                phase: 1,
+                file_path: "specs/pricing/spec.md",
+              },
+            ],
+          },
+        ],
+      }),
+      REPO_LABELS,
+    );
+
+    expect(work.outcome).toBe("proceed");
+  });
+
   it("names task T002 by its description settle the price field when it has no title", () => {
     const [slice] = decomposition().stories;
     const work = decideIssueWork(
