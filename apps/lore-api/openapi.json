@@ -4173,7 +4173,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "Every connected GitHub account, ordered by account login",
+            "description": "Every connected GitHub account and every allowlisted organization without an installation, ordered by account login",
             "content": {
               "application/json": {
                 "schema": {
@@ -19456,52 +19456,75 @@
       "GithubInstallations": {
         "type": "array",
         "items": {
-          "type": "object",
-          "properties": {
-            "installation_id": {
-              "type": "string"
-            },
-            "account_login": {
-              "type": "string"
-            },
-            "account_type": {
-              "type": "string",
-              "enum": ["Organization", "User"]
-            },
-            "repository_selection": {
-              "type": "string",
-              "enum": ["all", "selected"]
-            },
-            "suspended_at": {
-              "anyOf": [
-                {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "installation_id": {
+                  "type": "string"
+                },
+                "account_login": {
+                  "type": "string"
+                },
+                "account_type": {
+                  "type": "string",
+                  "enum": ["Organization", "User"]
+                },
+                "repository_selection": {
+                  "type": "string",
+                  "enum": ["all", "selected"]
+                },
+                "suspended_at": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "installed_at": {
                   "type": "string",
                   "format": "date-time"
                 },
-                {
-                  "type": "null"
+                "updated_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "connection_state": {
+                  "type": "string",
+                  "enum": ["connected", "suspended"]
                 }
-              ]
+              },
+              "required": [
+                "installation_id",
+                "account_login",
+                "account_type",
+                "repository_selection",
+                "suspended_at",
+                "installed_at",
+                "updated_at",
+                "connection_state"
+              ],
+              "additionalProperties": false
             },
-            "installed_at": {
-              "type": "string",
-              "format": "date-time"
-            },
-            "updated_at": {
-              "type": "string",
-              "format": "date-time"
+            {
+              "type": "object",
+              "properties": {
+                "account_login": {
+                  "type": "string"
+                },
+                "connection_state": {
+                  "type": "string",
+                  "const": "not_connected"
+                }
+              },
+              "required": ["account_login", "connection_state"],
+              "additionalProperties": false
             }
-          },
-          "required": [
-            "installation_id",
-            "account_login",
-            "account_type",
-            "repository_selection",
-            "suspended_at",
-            "installed_at",
-            "updated_at"
-          ],
-          "additionalProperties": false
+          ]
         }
       },
       "GithubPull": {

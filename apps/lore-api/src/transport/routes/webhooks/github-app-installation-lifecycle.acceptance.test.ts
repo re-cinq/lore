@@ -509,6 +509,7 @@ interface ListedInstallation {
   account_type: string;
   repository_selection: string;
   suspended_at: string | null;
+  connection_state?: string;
 }
 
 async function listInstallations(
@@ -520,7 +521,9 @@ async function listInstallations(
     headers: AUTH,
   });
 
-  return JSON.parse(response.payload) as ListedInstallation[];
+  return (JSON.parse(response.payload) as ListedInstallation[]).filter(
+    (entry) => entry.connection_state !== "not_connected",
+  );
 }
 
 function findByLogin(

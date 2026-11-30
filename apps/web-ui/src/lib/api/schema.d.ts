@@ -4582,19 +4582,28 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
     };
-    GithubInstallations: {
-      installation_id: string;
-      account_login: string;
-      /** @enum {string} */
-      account_type: "Organization" | "User";
-      /** @enum {string} */
-      repository_selection: "all" | "selected";
-      suspended_at: string | null;
-      /** Format: date-time */
-      installed_at: string;
-      /** Format: date-time */
-      updated_at: string;
-    }[];
+    GithubInstallations: (
+      | {
+          installation_id: string;
+          account_login: string;
+          /** @enum {string} */
+          account_type: "Organization" | "User";
+          /** @enum {string} */
+          repository_selection: "all" | "selected";
+          suspended_at: string | null;
+          /** Format: date-time */
+          installed_at: string;
+          /** Format: date-time */
+          updated_at: string;
+          /** @enum {string} */
+          connection_state: "connected" | "suspended";
+        }
+      | {
+          account_login: string;
+          /** @constant */
+          connection_state: "not_connected";
+        }
+    )[];
     GithubPull: {
       number: number;
       title: string;
@@ -9619,7 +9628,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Every connected GitHub account, ordered by account login */
+      /** @description Every connected GitHub account and every allowlisted organization without an installation, ordered by account login */
       200: {
         headers: {
           [name: string]: unknown;
