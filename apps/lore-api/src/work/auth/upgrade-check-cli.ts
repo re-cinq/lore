@@ -1,9 +1,11 @@
-import { runUpgradeCheck } from "./upgrade-check.js";
+import { reportUpgradeCheck, runUpgradeCheck } from "./upgrade-check.js";
 
-const { problems } = await runUpgradeCheck({ env: process.env, fetch });
+const report = reportUpgradeCheck(
+  await runUpgradeCheck({ env: process.env, fetch }),
+);
 
-for (const problem of problems) {
-  console.error(`[lore] ${problem}`);
+for (const line of report.lines) {
+  console.error(line);
 }
 
-process.exit(problems.length > 0 ? 1 : 0);
+process.exit(report.exitCode);

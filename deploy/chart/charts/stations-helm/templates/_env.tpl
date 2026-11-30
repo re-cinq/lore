@@ -1,15 +1,13 @@
 {{/*
-Shared environment block for the lore-stations Deployment.
+Shared environment block for the lore-stations Deployment. Its plain entries
+are `env` plus GITHUB_ORG and GITHUB_ORGS from global.github (lore.plainEnv).
 
 Usage:
   env:
     {{- include "lore-stations.env" . | nindent 12 }}
 */}}
 {{- define "lore-stations.env" -}}
-{{- range $key, $val := .Values.env }}
-- name: {{ $key }}
-  value: {{ $val | quote }}
-{{- end }}
+{{- include "lore.plainEnv" (list "lore-stations" .) }}
 {{- if .Values.ingestUrl }}
 - name: LORE_INGEST_URL
   value: {{ .Values.ingestUrl | quote }}

@@ -3,6 +3,12 @@
 # tags under <subchart>.image.tag (and lore-api.floor.agentImage) are bumped by
 # the build workflows.
 
+# The GitHub organization this install serves, rendered as GITHUB_ORG into
+# lore-api and the stations. No orgs list: one organization.
+global:
+  github:
+    org: re-cinq
+
 platform:
   # Secrets live in re-cinq-internal's Secret Manager (re-cinq/infrastructure,
   # projects/internal/secrets.tf), read through the default store.
@@ -278,7 +284,6 @@ lore-api:
     # GKE Autopilot general-purpose, europe-west1; /spend's estimate rates.
     LORE_GKE_CPU_HOUR_USD: "0.0489"
     LORE_GKE_MEM_GIB_HOUR_USD: "0.0054"
-    GITHUB_ORG: re-cinq
     # Moves each onboarded repository onto its own webhook secret and CI credential (specs/machine-callers-own-credentials FR-241 onward).
     LORE_REPOSITORY_MOVES: "true"
   dbPasswordSecret: {name: lore-api-db-password, key: password}

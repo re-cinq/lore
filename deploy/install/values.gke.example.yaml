@@ -17,6 +17,12 @@ global:
   oidc:
     issuer: https://accounts.google.com
     allowedDomains: CHANGE-ME                                  # e.g. example.com
+  # The GitHub organization Lore is installed for, and the one its sign-in and
+  # main App installation belong to. lore-api and the stations both read it.
+  github:
+    org: CHANGE-ME
+    # Optional: every organization this install serves, the main one included.
+    # orgs: [org-one, org-two]
 
 secrets:
   # The databases are the lore-databases chart's. For Cloud SQL instead, skip
@@ -26,7 +32,7 @@ secrets:
   # floorDbConnectionString: postgres://floor:CHANGE-ME@CHANGE-ME:5432/floor
   githubApp:
     appId: "CHANGE-ME"
-    installationId: "CHANGE-ME"
+    installationId: "CHANGE-ME"   # with global.github.orgs set, this line may be deleted
     privateKey: |
       -----BEGIN RSA PRIVATE KEY-----
       CHANGE-ME
@@ -89,9 +95,6 @@ lore-platform:
       LORE_WEBHOOK_URL: https://lore-api.example.com/api/webhook/github
       LORE_API_URL: https://lore-api.example.com
       LORE_UI_URL: https://lore.example.com
-      GITHUB_ORG: CHANGE-ME
-      # Optional: comma-separated list of allowed GitHub organization logins (multi-org installs).
-      # GITHUB_ORGS: "org-one,org-two"
       GCP_PROJECT: CHANGE-ME
       # Without Vertex: delete serviceAccount, GCP_PROJECT and the Vertex entries
       # below (Anthropic is then the default, embeddings keyword-only unless you

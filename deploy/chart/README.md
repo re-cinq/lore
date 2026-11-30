@@ -51,6 +51,21 @@ app subchart (non-root user, read-only root, dropped capabilities, seccomp),
 `global.nodeSelector` and `global.tolerations` place every workload; each
 subchart's own values win.
 
+`global.github.org` is the install's main GitHub organization and
+`global.github.orgs` the optional list of every organization it serves. The
+chart renders them as `GITHUB_ORG` and `GITHUB_ORGS` (comma-joined) into the
+workloads that read them: the lore-api Deployment, its two pre-upgrade Jobs and
+the stations Deployment. No subchart sees another's `env`, so set the
+organizations here and nowhere else. Where a subchart's own `env` also names
+`GITHUB_ORG` or `GITHUB_ORGS`, the two must agree; the chart refuses to render
+when they differ (logins compared without letter case, lists without order).
+When they agree, every workload gets the value as `global.github` writes it,
+letter case kept. Once `global.github` is used, the organizations are set there
+only: a subchart's own `env` entry is never rendered then, and one that names a
+list while `global.github.orgs` is unset stops the render. A subchart's own
+`env` entries are rendered only while `global.github` sets neither value. The render stops when the list is set and
+does not contain the main organization, compared without regard to letter case.
+
 The shared admin token is the exception: no subchart names its Secret by
 default. `lore-api.ingestTokenSecret.name` and
 `lore-mcp-gateway.ingestTokenSecret.name` are empty, and the

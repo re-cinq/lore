@@ -397,6 +397,99 @@ for service in lore-api lore-stations; do
 		render_fail "${service} with the openai provider and no LORE_FACT_MODEL rendered"
 done
 
+echo "the install's GitHub organizations, set once in global.github (FR-599 to FR-604)"
+# The workloads that read GITHUB_ORG and GITHUB_ORGS: lore-api, its two pre-upgrade Jobs, and the stations.
+reads_orgs='((.kind == "Deployment" and (.name == "lore-api" or .name == "lore-stations")) or (.kind == "Job" and (.name | test("^lore-api-upgrade-(check|cleanup)$"))))'
+org_of='[.pod.containers[0].env[]? | select(.name == "GITHUB_ORG") | .value]'
+orgs_of='[.pod.containers[0].env[]? | select(.name == "GITHUB_ORGS") | .value]'
+org_namespaces='^(lore-api|lore-ui|lore-stations)$'
+every_workload "$(render --set global.github.org=acme --set-json 'global.github.orgs=[]')" \
+	"global.github.org reaches lore-api, its upgrade Jobs and the stations as the same GITHUB_ORG, no other workload, and an empty list renders no GITHUB_ORGS" \
+	"if $reads_orgs then ($org_of == [\"acme\"] and $orgs_of == []) else ($org_of == [] and $orgs_of == []) end" "$org_namespaces"
+every_workload "$(render --set global.github.org=Acme --set 'global.github.orgs={acme,globex}')" \
+	"global.github.orgs reaches the same workloads as the same comma-joined GITHUB_ORGS, the main organization matched without regard to letter case" \
+	"if $reads_orgs then ($org_of == [\"Acme\"] and $orgs_of == [\"acme,globex\"]) else ($org_of == [] and $orgs_of == []) end" "$org_namespaces"
+every_workload "$neutral" "no workload has GITHUB_ORG or GITHUB_ORGS when the values name no organization" \
+	"$org_of == [] and $orgs_of == []" "$org_namespaces"
+is_stations='(.kind == "Deployment" and .name == "lore-stations")'
+every_workload "$(render --set lore-api.env.GITHUB_ORG=Own --set 'lore-api.env.GITHUB_ORGS=Own\, other')" \
+	"a legacy install with no global.github renders lore-api's own env.GITHUB_ORG and env.GITHUB_ORGS as written, as before, and the stations get neither" \
+	"if $is_stations then ($org_of == [] and $orgs_of == []) elif $reads_orgs then ($org_of == [\"Own\"] and $orgs_of == [\"Own, other\"]) else true end" "$org_namespaces"
+every_workload "$(render --set global.github.org=acme --set lore-api.env.GITHUB_ORG= --set lore-stations.env.GITHUB_ORGS=)" \
+	"once global.github is set, an empty env.GITHUB_ORG or env.GITHUB_ORGS of a chart is not rendered: every workload carries global.github's values and nothing else" \
+	"if $reads_orgs then ($org_of == [\"acme\"] and $orgs_of == []) else ($org_of == [] and $orgs_of == []) end" "$org_namespaces"
+every_workload "$(render --set global.github.org=acme --set 'lore-api.env.GITHUB_ORG= ACME ')" \
+	"an env.GITHUB_ORG that differs from global.github.org only in letter case and surrounding spaces renders, and every workload carries the one spelling of global.github.org" \
+	"if $reads_orgs then $org_of == [\"acme\"] else $org_of == [] end" "$org_namespaces"
+every_workload "$(render --set global.github.org=acme --set 'global.github.orgs={acme,globex}' --set 'lore-stations.env.GITHUB_ORGS=Globex\, acme\,acme')" \
+	"an env.GITHUB_ORGS naming the organizations of global.github.orgs in another order, case and count renders, and every workload carries the one spelling of global.github.orgs" \
+	"if $reads_orgs then $orgs_of == [\"acme,globex\"] else $orgs_of == [] end" "$org_namespaces"
+every_workload "$(render --set global.github.org=Acme-Corp --set 'global.github.orgs={Acme-Corp,Globex}')" \
+	"global.github.org and global.github.orgs are rendered as the operator wrote them, letter case kept" \
+	"if $reads_orgs then ($org_of == [\"Acme-Corp\"] and $orgs_of == [\"Acme-Corp,Globex\"]) else true end" "$org_namespaces"
+every_workload "$internal" "the internal cluster's lore-api, its upgrade Jobs and its stations all serve the one organization re-cinq, with no list" \
+	"if $reads_orgs then ($org_of == [\"re-cinq\"] and $orgs_of == []) else ($org_of == [] and $orgs_of == []) end" "$org_namespaces"
+while IFS='|' read -r description refusal flags; do
+	# shellcheck disable=SC2086
+	if orgs_error="$(render $flags 2>&1 >/dev/null)"; then
+		render_fail "${description}: the chart rendered"
+	elif grep -qF "$refusal" <<<"$orgs_error"; then
+		render_ok "${description}: the render stops, naming both settings"
+	else
+		render_fail "${description}: the render stopped without saying '${refusal}'"
+	fi
+done <<'ORGS'
+a list without the main organization|: GITHUB_ORGS (global.github.orgs) must contain GITHUB_ORG (global.github.org), the main organization: "acme" is not one of "globex,initech"|--set global.github.org=acme --set global.github.orgs={globex,initech}
+a list with no main organization in global.github, whatever lore-api's own env.GITHUB_ORG says|: GITHUB_ORGS (global.github.orgs) must contain GITHUB_ORG (global.github.org), the main organization: "" is not one of "globex"|--set global.github.orgs={globex} --set lore-api.env.GITHUB_ORG=globex
+lore-api's env.GITHUB_ORGS left behind when global.github.org is set and global.github.orgs is not|lore-api: env.GITHUB_ORGS is "acme,globex" but global.github.orgs is not set: the organizations are set in global.github only; move the list to global.github.orgs|--set global.github.org=acme --set lore-api.env.GITHUB_ORGS=acme\,globex
+the stations' env.GITHUB_ORGS left behind when global.github.org is set and global.github.orgs is not|lore-stations: env.GITHUB_ORGS is "acme,globex" but global.github.orgs is not set: the organizations are set in global.github only; move the list to global.github.orgs|--set global.github.org=acme --set lore-stations.env.GITHUB_ORGS=acme\,globex
+lore-api's own env list without its own main organization|lore-api: GITHUB_ORGS (global.github.orgs) must contain GITHUB_ORG (global.github.org)|--set lore-api.env.GITHUB_ORG=acme --set lore-api.env.GITHUB_ORGS=globex
+lore-api's env.GITHUB_ORG naming another organization than global.github.org|lore-api: env.GITHUB_ORG is "own" and global.github.org is "acme": the two must agree; set the organization in global.github.org only|--set global.github.org=acme --set lore-api.env.GITHUB_ORG=own
+the stations' env.GITHUB_ORG naming another organization than global.github.org|lore-stations: env.GITHUB_ORG is "own" and global.github.org is "acme": the two must agree; set the organization in global.github.org only|--set global.github.org=acme --set lore-stations.env.GITHUB_ORG=own
+lore-api's env.GITHUB_ORGS naming other organizations than global.github.orgs|lore-api: env.GITHUB_ORGS is "acme,initech" and global.github.orgs is "acme,globex": the two must agree; set the list in global.github.orgs only|--set global.github.org=acme --set global.github.orgs={acme,globex} --set lore-api.env.GITHUB_ORGS=acme\,initech
+ORGS
+if placeholder_error="$(helm template lore "$install_chart" --namespace lore-floor --set secrets.githubApp.appId=1 \
+	--set secrets.githubApp.privateKey=key --set secrets.githubApp.installationId=2 --set global.github.org=CHANGE-ME 2>&1 >/dev/null)"; then
+	render_fail "an install whose global.github.org is still CHANGE-ME renders instead of stopping"
+elif grep -q "global.github.org still holds the placeholder CHANGE-ME" <<<"$placeholder_error"; then
+	render_ok "an install whose global.github.org is still CHANGE-ME stops, naming the setting"
+else
+	render_fail "an install whose global.github.org is still CHANGE-ME stops without naming global.github.org"
+fi
+
+echo "the install's GitHub App Secrets: the installation id is optional (FR-589, CR-001)"
+render_app_secrets() { helm template lore "$install_chart" --namespace lore-floor "$@"; }
+app_secret='.kind == "Secret" and ((.metadata.namespace == "lore-api" and .metadata.name == "github-app-credentials") or (.metadata.namespace == "lore-stations" and .metadata.name == "lore-stations-github-app"))'
+if no_installation="$(render_app_secrets --set secrets.githubApp.appId=1 --set secrets.githubApp.privateKey=key 2>&1)"; then
+	rendered_count "$no_installation" "an install with an App id and private key and no installation id writes both App Secrets without an installation-id key" \
+		"$app_secret"' and .stringData["app-id"] == "1" and .stringData["private-key"] == "key" and (.stringData | has("installation-id") | not)' 2
+else
+	render_fail "an install with an App id and private key and no installation id does not render"
+fi
+rendered_count "$(render_app_secrets --set secrets.githubApp.appId=1 --set secrets.githubApp.privateKey=key --set secrets.githubApp.installationId=2)" \
+	"an install with all three writes installation-id to both App Secrets, as before" \
+	"$app_secret"' and .stringData["app-id"] == "1" and .stringData["private-key"] == "key" and .stringData["installation-id"] == "2"' 2
+while IFS='|' read -r description refusal flags; do
+	# shellcheck disable=SC2086
+	if app_error="$(render_app_secrets $flags 2>&1 >/dev/null)"; then
+		render_fail "${description}: the install rendered"
+	elif grep -qF "$refusal" <<<"$app_error"; then
+		render_ok "${description}: the install stops, naming what is empty"
+	else
+		render_fail "${description}: the install stopped without saying '${refusal}'"
+	fi
+done <<'APP'
+an App id with no private key|secrets.githubApp is set only in part: private-key are empty|--set secrets.githubApp.appId=1
+a private key with no App id|secrets.githubApp is set only in part: app-id are empty|--set secrets.githubApp.privateKey=key
+an installation id with no App id and no private key|secrets.githubApp is set only in part: app-id, private-key are empty|--set secrets.githubApp.installationId=2
+APP
+
+echo "the pre-upgrade check cannot hold the hook open (FR-611)"
+for rendered_name in neutral installed internal; do
+	rendered_has "${!rendered_name}" "the upgrade-check Job of the ${rendered_name} render ends after 240 seconds, under Helm's 300 for a hook, and is not retried" \
+		'.kind == "Job" and .metadata.name == "lore-api-upgrade-check" and .spec.activeDeadlineSeconds == 240 and .spec.backoffLimit == 0'
+done
+
 echo "the five copies of the shared helpers stay identical"
 helpers="$(sha256sum "$chart"/charts/*/templates/_lore.tpl | cut -d' ' -f1 | sort -u | wc -l)"
 if [[ "$helpers" == 1 ]]; then render_ok "every subchart's _lore.tpl is the same file"; else render_fail "the subcharts' _lore.tpl files differ"; fi

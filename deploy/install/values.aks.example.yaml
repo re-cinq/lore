@@ -16,6 +16,12 @@ global:
   oidc:
     issuer: https://login.microsoftonline.com/CHANGE-ME/v2.0   # <tenant id>
     allowedDomains: CHANGE-ME                                  # e.g. example.com
+  # The GitHub organization Lore is installed for, and the one its sign-in and
+  # main App installation belong to. lore-api and the stations both read it.
+  github:
+    org: CHANGE-ME
+    # Optional: every organization this install serves, the main one included.
+    # orgs: [org-one, org-two]
 
 secrets:
   # The databases are the lore-databases chart's. For Azure Database for
@@ -25,7 +31,7 @@ secrets:
   # floorDbConnectionString: postgres://floor:CHANGE-ME@CHANGE-ME.postgres.database.azure.com:5432/floor
   githubApp:
     appId: "CHANGE-ME"
-    installationId: "CHANGE-ME"
+    installationId: "CHANGE-ME"   # with global.github.orgs set, this line may be deleted
     privateKey: |
       -----BEGIN RSA PRIVATE KEY-----
       CHANGE-ME
@@ -84,9 +90,6 @@ lore-platform:
       LORE_WEBHOOK_URL: https://lore-api.example.com/api/webhook/github
       LORE_API_URL: https://lore-api.example.com
       LORE_UI_URL: https://lore.example.com
-      GITHUB_ORG: CHANGE-ME
-      # Optional: comma-separated list of allowed GitHub organization logins (multi-org installs).
-      # GITHUB_ORGS: "org-one,org-two"
       # GITHUB_HOST: ghe.example.com   # GitHub Enterprise Server or ghe.com; unset for github.com
       # LORE_DB_HOST: CHANGE-ME.postgres.database.azure.com   # managed Postgres only
       # OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.monitoring.svc.cluster.local:4318

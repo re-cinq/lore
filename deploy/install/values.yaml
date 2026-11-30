@@ -32,6 +32,16 @@ global:
   # utopia.oidc below (repeat the same two values there until Utopia reads
   # global.oidc itself); Lore does not use it yet, and will read the same block.
   # Required only while utopia.enabled is true.
+  # The GitHub organizations this install serves, in one place for lore-api and
+  # the stations (rendered as GITHUB_ORG and GITHUB_ORGS). org is the main
+  # organization: sign-in and the main App installation belong to it. orgs is
+  # optional, for an install that serves several: list every one, the main one
+  # included, or the install stops. An env entry of the same name under
+  # lore-platform.lore-api.env must agree with these, or the install stops; once
+  # either value here is set, the organizations are set here only. Do not set one.
+  github:
+    org: ""
+    orgs: []
   oidc:
     issuer: ""          # Microsoft Entra ID: https://login.microsoftonline.com/<tenant id>/v2.0
     allowedDomains: ""  # email domains that may sign in, comma separated
@@ -100,6 +110,11 @@ secrets:
   # REQUIRED. The GitHub App Lore acts as. Secret github-app-credentials in
   # lore-api and lore-ui, lore-stations-github-app in lore-stations. The two ids
   # are numbers; quoted or not, they are written as plain digits.
+  # appId and privateKey are always needed. installationId is needed on an
+  # install for one organization (no global.github.orgs): lore-api does not
+  # start without it there. With global.github.orgs set it may stay empty: Lore
+  # acts through the installation it records for each organization, and the
+  # Secrets then carry no installation-id key.
   githubApp:
     appId: ""
     privateKey: ""

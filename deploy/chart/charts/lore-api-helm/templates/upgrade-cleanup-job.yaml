@@ -89,9 +89,8 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["node", "dist/work/auth/upgrade-cleanup-cli.js"]
           env:
-            {{- range $key, $val := .Values.env }}
-            - name: {{ $key }}
-              value: {{ $val | quote }}
+            {{- with (include "lore.plainEnv" (list "lore-api" .) | trim) }}
+            {{- . | nindent 12 }}
             {{- end }}
             - name: LORE_DB_PASSWORD
               valueFrom:

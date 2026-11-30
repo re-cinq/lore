@@ -14,7 +14,7 @@ You need the hostnames of the install first. This page writes them as:
 | ----------- | ------- | ------- |
 | `<ui host>` | the web UI | `lore.example.com` |
 | `<api host>` | the Lore API | `lore-api.example.com` |
-| `<org>` | the GitHub organization | `acme` |
+| `<org>` | the GitHub organization. With several, the main one: the organization that owns the App | `acme` |
 
 ## 1. The GitHub App
 
@@ -31,7 +31,7 @@ Open **GitHub → Organization settings → Developer settings → GitHub Apps �
 | Webhook → Active | **on** |
 | Webhook URL | `https://<api host>/api/webhook/github-app`. On the **API** host. This is the App's own webhook, which tells Lore when the App is uninstalled or loses access; Lore still installs a webhook on each repository itself when the repository is onboarded |
 | Webhook secret | a random string (`openssl rand -hex 32`). Keep it: it goes in the Secret `github-app-credentials` under the key `webhook-secret` (`GITHUB_APP_WEBHOOK_SECRET`), and it is not `lore-webhook-secret`. The install chart takes it as `secrets.githubApp.webhookSecret`; left empty, the chart generates one, which you copy from that Secret into this field after the install |
-| Where can this GitHub App be installed? | Only on this account |
+| Where can this GitHub App be installed? | For one organization: **Only on this account**. For several organizations (`global.github.orgs`): **Any account**, because GitHub lets an App that is limited to its own account be installed nowhere else. Lore still serves only the organizations you list |
 
 ### Permissions
 
@@ -60,7 +60,7 @@ Under **Organization permissions**, set one:
 
 | Permission | Access | What Lore does with it |
 | ---------- | ------ | ---------------------- |
-| Members | Read-only | at sign-in, asks GitHub whether the person is a member of `<org>`. Without it GitHub answers 403 and nobody can sign in: the error page says the App cannot ask GitHub about membership |
+| Members | Read-only | at sign-in, asks GitHub whether the person is a member of `<org>`, or of one of the listed organizations. Without it GitHub answers 403 and nobody can sign in: the error page says the App cannot ask GitHub about membership |
 
 Leave the other organization permissions and every **Account permission** at "No access". Under **Subscribe to events**, tick nothing: repository events reach Lore through the webhook it creates on each repository, and the App webhook delivers the App's own installation events.
 
@@ -74,8 +74,8 @@ Then:
 
 1. **Create the App.** Its settings page shows the **App ID**.
 2. **Generate a private key** (on the same page, under "Private keys"). GitHub downloads a `.pem` file. It is shown once.
-3. **Install the App** on the organization ("Install App" in the left menu), on all repositories or on the ones Lore should work in.
-4. **Read the installation ID.** After installing, GitHub sends the browser to the Setup URL with `?installation_id=<number>` in the address. Before Lore is installed that page does not load, which is expected; the number is the installation ID. You can also read it later: **Organization settings → GitHub Apps → Configure** on the App opens `…/settings/installations/<number>`.
+3. **Install the App** on the organization ("Install App" in the left menu), on all repositories or on the ones Lore should work in. For several organizations, install it on every organization you list in `global.github.orgs`: an owner of each organization installs the App there from its public page (`https://github.com/apps/<slug>`) and so approves its permissions for that organization. An organization that is listed and has no installation yet is shown as not connected, and Lore does nothing there until the App is installed.
+4. **Read the installation ID.** Only an install for one organization needs it; with several organizations skip this step, because Lore finds each organization's installation itself. After installing, GitHub sends the browser to the Setup URL with `?installation_id=<number>` in the address. Before Lore is installed that page does not load, which is expected; the number is the installation ID. You can also read it later: **Organization settings → GitHub Apps → Configure** on the App opens `…/settings/installations/<number>`.
 
 What you now have, and where it goes in `my-values.yaml`:
 
@@ -83,12 +83,16 @@ What you now have, and where it goes in `my-values.yaml`:
 | ----- | ---------------------- |
 | App ID | `secrets.githubApp.appId` |
 | The whole `.pem` file | `secrets.githubApp.privateKey` |
-| Installation ID | `secrets.githubApp.installationId` |
+| Installation ID | `secrets.githubApp.installationId`. Needed on an install for one organization; the check before an upgrade fails and lore-api does not start without it there |
 | Slug | `lore-platform.lore-ui.env.GITHUB_APP_SLUG` |
-| Organization name | `lore-platform.lore-api.env.GITHUB_ORG` |
-| Several organizations (optional) | `lore-platform.lore-api.env.GITHUB_ORGS`, a comma-separated list of allowed GitHub organization logins, set beside `GITHUB_ORG`. The installation ID may then stay unset |
+| Organization name | `global.github.org`, the main organization. The chart gives it to lore-api and the stations as `GITHUB_ORG` |
+| Several organizations (optional) | `global.github.orgs`, a YAML list of every GitHub organization login the install serves, set beside `global.github.org` and containing it. The chart gives it to lore-api and the stations as `GITHUB_ORGS`, a comma-separated list. `secrets.githubApp.installationId` may then be left out, and the Secrets the install writes carry no `installation-id` key. The check before an upgrade then reads the App's installations from GitHub and checks each listed organization's installation; a listed organization that is not connected yet is a warning |
 
 The two IDs are numbers. Write them with or without quotes.
+
+`global.github` is the one place for the organizations: lore-api and the stations both read them, and an install where the two disagree acts for an organization through the wrong installation. The install stops, naming both settings, when `global.github.orgs` is set and does not contain `global.github.org`; letter case does not matter.
+
+An install made before `global.github` existed set `GITHUB_ORG` (and `GITHUB_ORGS`) under `lore-platform.lore-api.env`. That still works for lore-api while `global.github` sets neither value, but the stations never see it. Move both to `global.github` and delete the `env` entries. Once `global.github` is used, the organizations are set there only: an `env` list left behind while `global.github.orgs` is unset stops the render, naming the chart, the entry and its value. Where both places are set, the two must agree; the chart refuses to render when they differ, naming both settings and both values. When they agree, lore-api and the stations all get the value as `global.github` writes it, letter case kept.
 
 ### Checklist: settings Lore cannot read back
 
@@ -112,7 +116,7 @@ People sign in to the web UI through the App's own OAuth client, not through a s
 | Client secret | `secrets.githubApp.clientSecret` |
 | A 64-hex-character key (`openssl rand -hex 32`) | `secrets.userTokenEncryptionKey`. Left empty, the chart generates one. It encrypts the GitHub token kept per session; changing it signs everybody out |
 
-Only members of the organization named in `GITHUB_ORG`, or in the comma-separated `GITHUB_ORGS` list, can sign in. A person signs in with the App's permissions on the repositories they can open themselves; GitHub, not Lore, decides which those are.
+Only members of the organization named in `global.github.org` (`GITHUB_ORG`), or of one in the `global.github.orgs` list (`GITHUB_ORGS`), can sign in. A person signs in with the App's permissions on the repositories they can open themselves; GitHub, not Lore, decides which those are.
 
 The install chart still asks for `secrets.githubOAuth` (Secret `lore-github-oauth`), left from the OAuth App sign-in used before. lore-api no longer reads it.
 

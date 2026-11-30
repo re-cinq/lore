@@ -3,7 +3,7 @@
 import { githubHost, githubUrls } from "@re-cinq/lore-shared/github-host.js";
 import type { GithubInstallationPayload } from "@re-cinq/lore-shared/github-installation/installation-from-github.js";
 import type { GithubInstallationsRepository } from "@re-cinq/lore-shared/project/github-installations/github-installations-port.js";
-import { appJwt } from "../work/auth/upgrade-check.js";
+import { appJwt } from "../work/auth/upgrade-check-probe.js";
 import { orgAllowlistFrom } from "../transport/routes/auth/oauth-config.js";
 import { reconcileInstallations } from "./reconcile-installations.js";
 

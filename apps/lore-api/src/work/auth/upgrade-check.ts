@@ -1,9 +1,29 @@
-import { createSign } from "node:crypto";
 import { githubHost, githubUrls } from "@re-cinq/lore-shared/github-host.js";
+import {
+  hasExplicitGithubOrgs,
+  servesGithubOrg,
+} from "@re-cinq/lore-shared/github-orgs.js";
+import {
+  boundedFetch,
+  type CheckLimits,
+  DEFAULT_CHECK_LIMITS,
+} from "./upgrade-check-deadline.js";
+import {
+  checkListedOrganizations,
+  type UpgradeCheckOutcome,
+} from "./upgrade-check-listed-orgs.js";
+import {
+  appJwt,
+  githubHeaders,
+  membersProblem,
+  probeMembers,
+} from "./upgrade-check-probe.js";
 
 export interface UpgradeCheckInput {
   env: Record<string, string | undefined>;
   fetch: typeof fetch;
+  /** How long the check waits for GitHub; the defaults unless a test shortens them. */
+  limits?: CheckLimits;
 }
 
 const REQUIRED = [
@@ -19,28 +39,83 @@ const REQUIRED = [
   "GITHUB_ORG",
 ] as const;
 
+type Env = Record<string, string | undefined>;
+
+export type { UpgradeCheckOutcome };
+
 export async function runUpgradeCheck(
   input: UpgradeCheckInput,
-): Promise<{ problems: string[] }> {
-  const problems = unsetNames(input.env).map((name) => `${name} is not set`);
+): Promise<UpgradeCheckOutcome> {
+  const problems = settingProblems(input.env);
   const api = githubApi(input.env);
 
   if (typeof api !== "string") {
-    return { problems: [...problems, api.problem] };
+    return { problems: [...problems, api.problem], warnings: [] };
+  }
+  const limits = input.limits ?? DEFAULT_CHECK_LIMITS;
+  const github = await githubFindings(
+    { env: input.env, fetch: boundedFetch(input.fetch, limits) },
+    api,
+  );
+
+  return {
+    problems: [...problems, ...github.problems],
+    warnings: github.warnings,
+  };
+}
+
+/** The lines `upgrade-check-cli` prints and the code it exits with: only a problem fails the upgrade. */
+export function reportUpgradeCheck(outcome: UpgradeCheckOutcome): {
+  lines: string[];
+  exitCode: number;
+} {
+  return {
+    lines: [
+      ...outcome.problems.map((problem) => `[lore] ${problem}`),
+      ...outcome.warnings.map((warning) => `[lore] warning: ${warning}`),
+    ],
+    exitCode: outcome.problems.length > 0 ? 1 : 0,
+  };
+}
+
+/** The settings lore-api refuses to start without (`enforceBootEnv`): each unset one, and a `GITHUB_ORGS` that leaves out `GITHUB_ORG`. */
+function settingProblems(env: Env): string[] {
+  return [
+    ...unsetNames(env).map((name) => `${name} is not set`),
+    ...organizationListProblem(env),
+  ];
+}
+
+function organizationListProblem(env: Env): string[] {
+  const org = env.GITHUB_ORG ?? "";
+  const leftOut =
+    hasExplicitGithubOrgs(env) && isSet(org) && !servesGithubOrg(env, org);
+
+  return leftOut
+    ? ["GITHUB_ORGS must contain GITHUB_ORG (the primary organization)"]
+    : [];
+}
+
+/** On an install for one organization, the configured installation; where `GITHUB_ORGS` names organizations, each listed organization's installation in GitHub's list of the App's installations. */
+async function githubFindings(
+  input: UpgradeCheckInput,
+  api: string,
+): Promise<UpgradeCheckOutcome> {
+  if (hasExplicitGithubOrgs(input.env)) {
+    return organizationListProblem(input.env).length > 0
+      ? { problems: [], warnings: [] }
+      : checkListedOrganizations(input, api);
   }
   const target = installationTarget(input.env, api);
 
-  if (target) {
-    problems.push(...(await checkInstallation(input.fetch, target)));
-  }
-
-  return { problems };
+  return {
+    problems: target ? await checkInstallation(input.fetch, target) : [],
+    warnings: [],
+  };
 }
 
 /** The API of the GitHub host this install talks to (`GITHUB_HOST`, github.com when unset), or why that setting cannot be used. */
-function githubApi(
-  env: Record<string, string | undefined>,
-): string | { problem: string } {
+function githubApi(env: Env): string | { problem: string } {
   try {
     return githubUrls(githubHost(env)).api;
   } catch (err) {
@@ -56,8 +131,14 @@ interface InstallationTarget {
   api: string;
 }
 
-function unsetNames(env: Record<string, string | undefined>): string[] {
-  return REQUIRED.filter((name) => !isSet(env[name]));
+/** `GITHUB_APP_INSTALLATION_ID` is needed only on an install for one organization: with `GITHUB_ORGS` naming organizations Lore acts through each organization's own installation. */
+function unsetNames(env: Env): string[] {
+  const multiOrg = hasExplicitGithubOrgs(env);
+
+  return REQUIRED.filter(
+    (name) =>
+      !isSet(env[name]) && !(multiOrg && name === "GITHUB_APP_INSTALLATION_ID"),
+  );
 }
 
 function isSet(value: string | undefined): boolean {
@@ -104,7 +185,7 @@ async function inspectInstallation(
 ): Promise<string[]> {
   const jwt = appJwt(target.appId, target.key);
   const base = `${target.api}/app/installations/${encodeURIComponent(target.installationId)}`;
-  const lookup = await doFetch(base, { headers: headers(jwt) });
+  const lookup = await doFetch(base, { headers: githubHeaders(jwt) });
 
   if (!lookup.ok) {
     return [
@@ -132,71 +213,4 @@ function accountProblem(login: string | undefined, org: string): string[] {
   return matches
     ? []
     : [`installation account ${login ?? "(none)"} is not GITHUB_ORG ${org}`];
-}
-
-function membersProblem(level: string | undefined): string[] {
-  const granted = level === "read" || level === "write";
-
-  return granted ? [] : ["installation lacks the Members (read) permission"];
-}
-
-async function probeMembers(
-  doFetch: typeof fetch,
-  base: string,
-  jwt: string,
-  { api, org }: InstallationTarget,
-): Promise<string[]> {
-  const minted = await mintToken(doFetch, base, jwt);
-
-  if (typeof minted !== "string") {
-    return [`minting an installation token failed with ${minted.status}`];
-  }
-  const probe = await doFetch(
-    `${api}/orgs/${encodeURIComponent(org)}/members?per_page=1`,
-    { headers: headers(minted) },
-  );
-
-  return probe.ok
-    ? []
-    : [`listing members of ${org} failed with ${probe.status}`];
-}
-
-async function mintToken(
-  doFetch: typeof fetch,
-  base: string,
-  jwt: string,
-): Promise<string | { status: number }> {
-  const response = await doFetch(`${base}/access_tokens`, {
-    method: "POST",
-    headers: headers(jwt),
-  });
-
-  if (!response.ok) {
-    return { status: response.status };
-  }
-
-  return ((await response.json()) as { token: string }).token;
-}
-
-function headers(token: string): Record<string, string> {
-  return {
-    authorization: `Bearer ${token}`,
-    accept: "application/vnd.github+json",
-  };
-}
-
-export function appJwt(appId: string, privateKey: string): string {
-  const now = Math.floor(Date.now() / 1000);
-  const enc = (value: object): string =>
-    Buffer.from(JSON.stringify(value)).toString("base64url");
-  const unsigned = `${enc({ alg: "RS256", typ: "JWT" })}.${enc({
-    iat: now - 60,
-    exp: now + 540,
-    iss: appId,
-  })}`;
-  const signature = createSign("RSA-SHA256")
-    .update(unsigned)
-    .sign(privateKey, "base64url");
-
-  return `${unsigned}.${signature}`;
 }

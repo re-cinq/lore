@@ -76,7 +76,7 @@ cp lore-install/values.local.example.yaml my-values.yaml
 grep -n CHANGE-ME my-values.yaml
 ```
 
-The last command lists the header comment and eight places: the App ID, the installation ID, the private key (paste the whole PEM under `privateKey: |`, indented like the placeholder), the OAuth client ID and secret, `anthropicApiKey`, `GITHUB_ORG` and `GITHUB_APP_SLUG`. Replace each. The file holds secrets, so keep it out of git. Check it:
+The last command lists the header comment and eight places: the App ID, the installation ID, the private key (paste the whole PEM under `privateKey: |`, indented like the placeholder), the OAuth client ID and secret, `anthropicApiKey`, `global.github.org` and `GITHUB_APP_SLUG`. Replace each. The file holds secrets, so keep it out of git. Check it:
 
 ```bash
 grep -v '^ *#' my-values.yaml | grep -c CHANGE-ME
@@ -189,8 +189,9 @@ kind delete cluster --name lore-trial
 | ------- | ------------- |
 | `the planning stations require LORE_API_URL to write to a plan` (a planning station fails), or the stations' `/healthz` `degraded` naming `LORE_API_URL` | `lore-stations.env` has no `LORE_API_URL`, usually because your values replaced the chart's defaults. Add `LORE_API_URL: http://lore-api.lore-api.svc.cluster.local:3000` under `lore-platform.lore-stations.env`, run the install again. |
 | "No webhook from GitHub yet" on the repository's page, or `/healthz` `degraded` with a `webhook` entry | GitHub's deliveries do not reach Lore. Open the GitHub App's Advanced, Recent deliveries: a TLS or certificate error there means the ingress serves an incomplete certificate chain (see step 1), any other error names what GitHub met on its way to `https://<api host>/api/webhook/github`. |
-| `lore-platform.lore-api.env.GITHUB_ORG still holds the placeholder CHANGE-ME` (the value path differs) | A placeholder is left in `my-values.yaml`. Run `grep -n CHANGE-ME my-values.yaml` and replace it. |
-| `Secret lore-api/github-app-credentials does not exist: set secrets.githubApp, or create it yourself with the keys app-id, installation-id, private-key` | You emptied a credential group and made no Secret of your own. Fill the group, or create the Secret with those keys and run the install again. |
+| `global.github.org still holds the placeholder CHANGE-ME` (the value path differs) | A placeholder is left in `my-values.yaml`. Run `grep -n CHANGE-ME my-values.yaml` and replace it. |
+| `GITHUB_ORGS (global.github.orgs) must contain GITHUB_ORG (global.github.org), the main organization` | The list of organizations leaves out the main one, or `global.github.org` is empty. Add the main organization to `global.github.orgs`, or delete the list on an install for one organization. |
+| `Secret lore-api/github-app-credentials does not exist: set secrets.githubApp, or create it yourself with the keys app-id, private-key, webhook-secret` | You emptied a credential group and made no Secret of your own. Fill the group, or create the Secret with those keys and run the install again. |
 | `/healthz` reads `degraded` with `llm.problems`, or a lore-api or stations log line `[lore-api] LORE_FACT_MODEL is not set: the openai provider needs the model or deployment name` | Lore's own model calls have no model. Set `LORE_FACT_MODEL` to the deployment name under both `lore-api.env` and `lore-stations.env` and run the install again. The same line names a `LORE_<USE>_LLM_MODEL` a use with its own provider lacks. |
 | `LORE_FACT_MODEL=<name> is not a model this endpoint serves` | The endpoint lists its models and that name is not among them. Use the exact deployment name. `... is not verified` means the endpoint does not list models (some gateways), so Lore could not check the name; it is not an error by itself. |
 | `lore-api: env.LORE_FACT_MODEL is required when env.LORE_LLM_PROVIDER is openai` (or `lore-stations:`) | That service's `env` sets the openai provider without a model. Add `LORE_FACT_MODEL` under it. |

@@ -52,7 +52,7 @@ describe("Pre-upgrade Helm validation job (FR-143, FR-473, FR-474)", () => {
         ),
       usesLoreImage: templateText.includes('include "lore.image"'),
       runsUpgradeCheckCli: templateText.includes("upgrade-check-cli"),
-      templatesValuesEnv: /range\s+[^}]*\.Values\.env\b/.test(templateText),
+      templatesValuesEnv: rendersPlainEnv(repoRoot, templateText),
       wiredSecretEnvs,
       nonOptionalRefs,
       appWebhookApartFromRepoSecret,
@@ -67,7 +67,46 @@ describe("Pre-upgrade Helm validation job (FR-143, FR-473, FR-474)", () => {
       appWebhookApartFromRepoSecret: true,
     });
   });
+  it("gives the pre-upgrade check Job a deadline of 240 seconds, under Helm's 300 seconds for a hook, and no retry", () => {
+    const templateText = readFileSync(
+      path.join(
+        findRepoRoot(import.meta.url),
+        "deploy/chart/charts/lore-api-helm/templates/upgrade-check-job.yaml",
+      ),
+      "utf8",
+    );
+    const deadline = Number(
+      /^ {2}activeDeadlineSeconds: (\d+)$/m.exec(templateText)?.[1],
+    );
+
+    expect({
+      deadline,
+      underHelmsHookTimeout: deadline < 300,
+      neverRetried: /^ {2}backoffLimit: 0$/m.test(templateText),
+    }).toEqual({
+      deadline: 240,
+      underHelmsHookTimeout: true,
+      neverRetried: true,
+    });
+  });
 });
+
+function rendersPlainEnv(repoRoot: string, templateText: string): boolean {
+  const sharedTemplates = readFileSync(
+    path.join(
+      repoRoot,
+      "deploy/chart/charts/lore-api-helm/templates/_lore.tpl",
+    ),
+    "utf8",
+  );
+
+  return (
+    templateText.includes('include "lore.plainEnv" (list "lore-api" .)') &&
+    /define "lore\.plainEnv"[\s\S]*\$root\.Values\.env[\s\S]*range \$key, \$val := \$env/.test(
+      sharedTemplates,
+    )
+  );
+}
 
 function findRepoRoot(startUrl: string): string {
   let dir = path.dirname(fileURLToPath(startUrl));

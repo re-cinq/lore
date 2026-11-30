@@ -45,7 +45,7 @@ describe("Step 3 Helm upgrade cleanup job and Deployment gating (FR-332, FR-335)
       usesLoreImage: cleanupJobText.includes('include "lore.image"'),
       runsUpgradeCleanup: cleanupJobText.includes("upgrade-cleanup"),
       wiresDbPassword: /-\s+name:\s+LORE_DB_PASSWORD\b/.test(cleanupJobText),
-      templatesValuesEnv: /range\s+[^}]*\.Values\.env\b/.test(cleanupJobText),
+      templatesValuesEnv: rendersPlainEnv(repoRoot, cleanupJobText),
       hasDeploymentScaleRbac: hasRbacForDeploymentsAndPods(chartTemplatesText),
       deploymentHasHook: /helm\.sh\/hook/.test(deploymentText),
     }).toEqual({
@@ -100,6 +100,23 @@ function readTemplate(repoRoot: string, relativePath: string): string {
   );
 
   return readFileSync(fullPath, "utf8");
+}
+
+function rendersPlainEnv(repoRoot: string, templateText: string): boolean {
+  const sharedTemplates = readFileSync(
+    path.join(
+      repoRoot,
+      "deploy/chart/charts/lore-api-helm/templates/_lore.tpl",
+    ),
+    "utf8",
+  );
+
+  return (
+    templateText.includes('include "lore.plainEnv" (list "lore-api" .)') &&
+    /define "lore\.plainEnv"[\s\S]*\$root\.Values\.env[\s\S]*range \$key, \$val := \$env/.test(
+      sharedTemplates,
+    )
+  );
 }
 
 function findRepoRoot(startUrl: string): string {

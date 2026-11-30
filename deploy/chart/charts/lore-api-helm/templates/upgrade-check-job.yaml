@@ -14,6 +14,9 @@ metadata:
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
   backoffLimit: 0
+  # The check gives itself two minutes for GitHub (upgrade-check-deadline.ts);
+  # this is the last safeguard, under Helm's five minutes for a hook.
+  activeDeadlineSeconds: 240
   template:
     metadata:
       labels:
@@ -42,9 +45,8 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["node", "dist/work/auth/upgrade-check-cli.js"]
           env:
-            {{- range $key, $val := .Values.env }}
-            - name: {{ $key }}
-              value: {{ $val | quote }}
+            {{- with (include "lore.plainEnv" (list "lore-api" .) | trim) }}
+            {{- . | nindent 12 }}
             {{- end }}
             - name: GITHUB_APP_ID
               valueFrom:
