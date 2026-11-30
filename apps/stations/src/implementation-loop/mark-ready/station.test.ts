@@ -10,6 +10,7 @@ function tools(prBody: string): Tools {
     read: () => Promise.resolve(Buffer.from(prBody)),
     produce: () => Promise.resolve(),
     modelCall: () => Promise.resolve(),
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
 }

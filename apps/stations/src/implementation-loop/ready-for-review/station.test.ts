@@ -32,6 +32,7 @@ function scene(
       return Promise.resolve();
     },
     signal: new AbortController().signal,
+    start: () => Promise.reject(new Error("unexpected start")),
   };
   const deps: ReadyForReviewDeps = {
     diffOf: () => Promise.resolve("+export"),

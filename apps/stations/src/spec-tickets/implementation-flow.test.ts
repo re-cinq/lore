@@ -157,6 +157,7 @@ function scene(
       artifacts[name] = bytes.toString();
     },
     modelCall: async () => {},
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
   const needs = {

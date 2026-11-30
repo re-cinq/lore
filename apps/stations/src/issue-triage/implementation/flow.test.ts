@@ -168,6 +168,7 @@ export function scene(raw: object = assessment()) {
       artifacts[name] = bytes.toString();
     },
     modelCall: async () => {},
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
   const brief = {

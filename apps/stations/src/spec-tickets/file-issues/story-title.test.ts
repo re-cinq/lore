@@ -231,6 +231,7 @@ function toolsFor(run: Run): Tools {
     read: async () => Buffer.from(run.decomposition ?? oneSlice(run)),
     produce: async () => undefined,
     modelCall: async () => undefined,
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
 }

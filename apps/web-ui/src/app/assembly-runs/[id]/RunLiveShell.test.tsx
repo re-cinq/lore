@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, waitFor } from "@testing-library/react";
 import RunLiveShell, { type RunLiveShellProps } from "./RunLiveShell";
 import type { AssemblyRun } from "@/lib/assembly-runs";
 import {
@@ -39,6 +39,21 @@ async function settle() {
       await Promise.resolve();
     });
   }
+}
+
+async function drawnGraph(container: HTMLElement): Promise<Node> {
+  return waitFor(
+    () => {
+      const node = container.querySelector("[data-node]");
+
+      if (!node) {
+        throw new Error("graph not laid out yet");
+      }
+
+      return node;
+    },
+    { timeout: 5000 },
+  );
 }
 
 function renderShell(extra: Partial<RunLiveShellProps> = {}) {
@@ -237,7 +252,7 @@ describe("RunLiveShell", () => {
 
     const order = [
       screen.getByRole("heading", { name: "implementation", level: 1 }),
-      container.querySelector("[data-node]") as Node,
+      await drawnGraph(container),
       screen.getByText("Branch"),
       screen.getByText("Issue #42 · Show the issue on the run page"),
     ];
@@ -264,7 +279,7 @@ describe("RunLiveShell", () => {
 
     await settle();
 
-    const graph = container.querySelector("[data-node]") as Node;
+    const graph = await drawnGraph(container);
     const facts = screen.getByText("Branch");
     const notice = screen.getByText(/This run has no backing task/);
     const aside = screen.getByRole("complementary", { name: "Selected node" });

@@ -33,6 +33,7 @@ const toolsReading = (output: string): Tools => ({
   read: async () => Buffer.from(output),
   produce: async () => undefined,
   modelCall: async () => undefined,
+  start: () => Promise.reject(new Error("unexpected start")),
   signal: new AbortController().signal,
 });
 

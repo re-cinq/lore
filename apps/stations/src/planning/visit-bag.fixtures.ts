@@ -26,19 +26,28 @@ function bagTools(
   produced: Record<string, string>,
 ): Tools {
   return {
-    read: async (need) => {
-      enforceTrue(
-        need in files,
-        Error,
-        `"${need}" is not a file this visit was given`,
-      );
-
-      return Buffer.from(files[need]!);
-    },
-    produce: async (name, bytes) => {
-      produced[name] = bytes.toString();
-    },
+    read: readFrom(files),
+    produce: produceInto(produced),
     modelCall: async () => {},
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
+  };
+}
+
+function readFrom(files: Record<string, string>): Tools["read"] {
+  return async (need) => {
+    enforceTrue(
+      need in files,
+      Error,
+      `"${need}" is not a file this visit was given`,
+    );
+
+    return Buffer.from(files[need]!);
+  };
+}
+
+function produceInto(produced: Record<string, string>): Tools["produce"] {
+  return async (name, bytes) => {
+    produced[name] = bytes.toString();
   };
 }

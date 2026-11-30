@@ -20,6 +20,7 @@ function scene(found: UnlinkedSpec[] | Error, driftCount = "0") {
       return Promise.resolve();
     },
     modelCall: () => Promise.resolve(),
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
   const handle = detectUnlinkedHandle({

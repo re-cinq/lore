@@ -22,6 +22,7 @@ async function scene(options: { channel?: string; refuse?: string } = {}) {
     read: () => Promise.resolve(Buffer.from("Adds the release line.\n")),
     produce: () => Promise.resolve(),
     modelCall: () => Promise.resolve(),
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
 

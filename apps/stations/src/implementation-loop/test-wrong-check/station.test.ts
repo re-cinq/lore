@@ -25,6 +25,7 @@ function scene(over: Partial<TestWrongCheckDeps> = {}) {
       return Promise.resolve();
     },
     modelCall: () => Promise.resolve(),
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
   const deps: TestWrongCheckDeps = {

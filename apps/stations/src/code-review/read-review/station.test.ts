@@ -11,6 +11,7 @@ const tools: Tools = {
   read: async () => Buffer.from(""),
   produce: async () => undefined,
   modelCall: async () => undefined,
+  start: () => Promise.reject(new Error("unexpected start")),
   signal: new AbortController().signal,
 };
 

@@ -15,6 +15,7 @@ function scene(notes = `${SUMMARY}\n`) {
     read: () => Promise.resolve(Buffer.from(notes)),
     produce: () => Promise.resolve(),
     modelCall: () => Promise.resolve(),
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
 

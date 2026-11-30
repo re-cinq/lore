@@ -13,6 +13,7 @@ function toolsReading(replyOutput: string): Tools {
     read: async () => Buffer.from(replyOutput),
     produce: async () => undefined,
     modelCall: async () => undefined,
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
 }

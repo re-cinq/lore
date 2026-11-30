@@ -62,6 +62,7 @@ function station(
       produced[name] = value.toString();
     },
     async modelCall() {},
+    start: () => Promise.reject(new Error("unexpected start")),
   };
 
   return { work, produced, handle: () => handle(brief, tools) };

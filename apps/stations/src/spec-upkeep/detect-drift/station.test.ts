@@ -36,6 +36,7 @@ function scene(found: DriftedSpec[] | Error) {
       return Promise.resolve();
     },
     modelCall: () => Promise.resolve(),
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
   const handle = detectDriftHandle({

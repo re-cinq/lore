@@ -25,6 +25,7 @@ function scene(files: Record<string, string>) {
     read: (name) => Promise.resolve(Buffer.from(files[name] ?? "")),
     produce: () => Promise.resolve(),
     modelCall: () => Promise.resolve(),
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
   const brief = {

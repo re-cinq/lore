@@ -56,6 +56,7 @@ function scene(options: { mirror?: string; push?: MirrorPushPort } = {}) {
     read: () => Promise.resolve(Buffer.from("")),
     produce: () => Promise.resolve(),
     modelCall: () => Promise.resolve(),
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
 

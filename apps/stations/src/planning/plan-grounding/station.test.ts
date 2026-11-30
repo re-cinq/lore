@@ -26,6 +26,7 @@ function scene(
     read: async () => Promise.reject(new Error("the bag is never read")),
     produce: async () => {},
     modelCall: async () => {},
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
   const deps: PlanGroundingDeps = {

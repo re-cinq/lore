@@ -97,6 +97,7 @@ function scene(
       produced[name] = bytes.toString();
     },
     modelCall: async () => {},
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
   const deps: CoverageDeps = {
@@ -393,6 +394,7 @@ describe("issueCoverageHandle on a spec-tickets run with a drift statement", () 
         produced[name] = bytes.toString();
       },
       modelCall: async () => {},
+      start: () => Promise.reject(new Error("unexpected start")),
       signal: new AbortController().signal,
     };
     const deps: CoverageDeps = {

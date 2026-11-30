@@ -13,6 +13,7 @@ function scene(bumpFile: string) {
     read: () => Promise.resolve(Buffer.from(bumpFile)),
     produce: () => Promise.resolve(),
     modelCall: () => Promise.resolve(),
+    start: () => Promise.reject(new Error("unexpected start")),
     signal: new AbortController().signal,
   };
   const handle = releaseTagHandle({
