@@ -116,14 +116,13 @@ It ends with `STATUS: deployed`. The migrations of the floor and of Lore run bef
 
 ## 6. Give the agents their model key
 
-The floor owns the Secret `agent-secrets` and creates it empty. Put the key for agent pods into it, together with the token the MCP gateway asks agent pods for. The commands never print either value.
+The floor owns the Secret `agent-secrets` and creates it empty. Put the key for agent pods into it. The commands never print it. Agents reach Lore with a token the floor makes for each run, so you copy no token by hand. An install that came from 1.3.0 may still hold an entry `lore-mcp-auth` here: this release does not read it, and it may stay.
 
 ```bash
 read -rs ANTHROPIC_API_KEY
-MCP_TOKEN=$(kubectl -n lore-api get secret lore-mcp-auth-token -o jsonpath='{.data.token}' | base64 -d)
 kubectl -n lore-floor patch secret agent-secrets --type merge \
-  -p "{\"stringData\":{\"ANTHROPIC_API_KEY\":\"${ANTHROPIC_API_KEY}\",\"lore-mcp-auth\":\"Bearer ${MCP_TOKEN}\"}}"
-unset ANTHROPIC_API_KEY MCP_TOKEN
+  -p "{\"stringData\":{\"ANTHROPIC_API_KEY\":\"${ANTHROPIC_API_KEY}\"}}"
+unset ANTHROPIC_API_KEY
 ```
 
 The first command waits for you to paste the key and press Enter. The patch prints `secret/agent-secrets patched`. A change reaches new runs only.

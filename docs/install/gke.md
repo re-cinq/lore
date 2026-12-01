@@ -135,14 +135,13 @@ The release must be named `lore` and live in `lore-floor`. It ends with `STATUS:
 
 ## 5. Give the agents their model key
 
-The floor owns `agent-secrets` and creates it empty. Agent pods read their model credentials from it, and the MCP gateway asks them for `lore-mcp-auth`. The token is read from the cluster and never printed.
+The floor owns `agent-secrets` and creates it empty. Agent pods read their model credentials from it. The commands never print the key. Agents reach Lore with a token the floor makes for each run, so you copy no token by hand. An install that came from 1.3.0 may still hold an entry `lore-mcp-auth` here: this release does not read it, and it may stay.
 
 ```bash
 read -rs ANTHROPIC_API_KEY
-MCP_TOKEN=$(kubectl -n lore-api get secret lore-mcp-auth-token -o jsonpath='{.data.token}' | base64 -d)
 kubectl -n lore-floor patch secret agent-secrets --type merge \
-  -p "{\"stringData\":{\"ANTHROPIC_API_KEY\":\"${ANTHROPIC_API_KEY}\",\"lore-mcp-auth\":\"Bearer ${MCP_TOKEN}\"}}"
-unset ANTHROPIC_API_KEY MCP_TOKEN
+  -p "{\"stringData\":{\"ANTHROPIC_API_KEY\":\"${ANTHROPIC_API_KEY}\"}}"
+unset ANTHROPIC_API_KEY
 ```
 
 It prints `secret/agent-secrets patched`. A Gemini key goes under `GEMINI_API_KEY`. A Claude Code OAuth token goes under `CLAUDE_CODE_OAUTH_TOKEN`, with `floor.clusterAgent.modelSecretKeys: claude=CLAUDE_CODE_OAUTH_TOKEN` in your values file. A change reaches new runs only. Every agent's model must be one your key serves: `node scripts/list-agent-models.mjs` lists the model ids the shipped agents name and how many agents name each, and `/agents` changes an agent's model.

@@ -547,13 +547,12 @@ test("the requirements name the five additions as the install chart writes them,
             !(apiValues.includes(key) && check.includes(`"${setting}"`)),
         )
         .map(([key]) => key),
+      // 2.1.0 required the two; the release after it does not (the check and the start no longer list them), so only the page is held to naming them.
       oauth: named.filter(
         (setting) =>
-          !(
-            section.includes(setting) &&
-            check.includes(`"${setting}"`) &&
-            start.includes(`"${setting}"`)
-          ),
+          !section.includes(setting) ||
+          check.includes(`"${setting}"`) ||
+          start.includes(`"${setting}"`),
       ),
       ciSetting:
         section.includes("`LORE_CI_IDENTITY_TOKENS`") &&
@@ -699,5 +698,40 @@ test("the install README links to the upgrades index and to the 1.3.0 to 2.1.0 g
       guide: readme.includes("(upgrade-1.3.0-to-2.1.0.md"),
     },
     { index: true, guide: true },
+  );
+});
+
+const TUTORIALS = [
+  "docs/install/aks.md",
+  "docs/install/gke.md",
+  "docs/install/local.md",
+];
+
+test("an install tutorial reads only Secrets the install chart writes", () => {
+  const written = read("deploy/install/templates/secrets.yaml");
+  const notWritten = TUTORIALS.flatMap((path) =>
+    [...read(path).matchAll(/get secrets? +([a-z0-9-]+)/g)]
+      .map((match) => match[1])
+      .filter((name) => !written.includes(`"name" "${name}"`))
+      .map((name) => `${path}: ${name}`),
+  );
+
+  assert.deepEqual(notWritten, []);
+});
+
+test("an install tutorial puts no gateway token into agent-secrets: the shipped agents ask for a token made for each run", () => {
+  const agents = "libs/shared/src/agent-defaults";
+  const namingTheHeader = readdirSync(agents)
+    .filter((file) => file.endsWith(".md"))
+    .filter((file) =>
+      /headers_secret|lore-mcp-auth/.test(read(`${agents}/${file}`)),
+    );
+  const tutorialsWithIt = TUTORIALS.filter((path) =>
+    /MCP_TOKEN|lore-mcp-auth-token|lore-mcp-auth\\?":/.test(read(path)),
+  );
+
+  assert.deepEqual(
+    { namingTheHeader, tutorialsWithIt },
+    { namingTheHeader: [], tutorialsWithIt: [] },
   );
 });
