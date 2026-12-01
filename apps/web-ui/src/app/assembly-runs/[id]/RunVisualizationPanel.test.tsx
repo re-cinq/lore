@@ -1148,7 +1148,7 @@ describe("a run that ended", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Failed");
   });
 
-  it("says no step ran and quotes the reason for a run with a graph and no node rows, offering no outcomes toggle", async () => {
+  it("says no step ran and quotes the reason for a run with a graph and no node rows, offering no Whole line toggle", async () => {
     stubHistory([]);
     useFakeSocket();
 
@@ -1163,8 +1163,32 @@ describe("a run that ended", () => {
       "No step ran in this run. merged back into run 01750e85 (Run this station now runs in the same run)",
     );
     expect(
-      screen.queryByRole("button", { name: "Show possible outcomes" }),
+      screen.queryByRole("button", { name: "Whole line" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows the empty graph state for a definition with no nodes", async () => {
+    stubHistory([]);
+    useFakeSocket();
+
+    render(
+      <LiveSocketProvider url="ws://test/api/ws" socket={socket}>
+        <RunVisualizationPanel
+          runId="run-1"
+          runStatus="finished"
+          runOutcome="cancelled"
+          definition={{ ...definition, nodes: [], edges: [] }}
+          nodes={[]}
+          repo="re-cinq/lore"
+          reason={null}
+        />
+      </LiveSocketProvider>,
+    );
+    await settle();
+
+    expect(
+      screen.getByText("No assembly-line graph to show for this run."),
+    ).toBeInTheDocument();
   });
 });
 

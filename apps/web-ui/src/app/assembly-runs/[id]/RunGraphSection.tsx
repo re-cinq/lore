@@ -41,9 +41,11 @@ export function RunGraphSection(props: RunGraphSectionProps) {
 }
 
 function Graph(props: RunGraphSectionProps) {
-  return props.floorDefinition ? (
+  const definition = props.floorDefinition;
+
+  return definition && definition.nodes.length > 0 ? (
     <RunGraphView
-      definition={props.floorDefinition}
+      definition={definition}
       run={props.floorRun}
       waiting={props.floorWaiting}
       onSelectNode={props.onSelectNode}
