@@ -507,6 +507,12 @@ test("the upgrade guide is the one upgrade guide: alone in the index, a page of 
     .filter((line) => /^\| \d/.test(line));
   const helm = PAGES.find((page) => page.out === "upgrade/helm.md");
   const old = /upgrade-1\.3\.0-to-2\.1\.0|from-1-3-0-to-2-1-0\/[#)]/;
+  const headings = new Set(
+    read(UPGRADE_GUIDE)
+      .split("\n")
+      .filter((line) => /^#{1,4} /.test(line))
+      .map(anchorOf),
+  );
 
   assert.deepEqual(
     {
@@ -525,6 +531,13 @@ test("the upgrade guide is the one upgrade guide: alone in the index, a page of 
         ...PAGES.map((page) => page.source),
         ...handWrittenPages(),
       ].filter((path) => old.test(read(path))),
+      deadHeadings: ["website/scripts/pages.mjs", ...handWrittenPages()]
+        .filter((path) => !path.startsWith(`${DOCS}/upgrade/`))
+        .flatMap((path) =>
+          [...read(path).matchAll(/from-1-3-0-to-2-2-0\/#([a-z0-9-]+)/g)]
+            .filter(([, anchor]) => !headings.has(anchor))
+            .map(([link]) => `${path}: ${link}`),
+        ),
       oldPageIsGone: !existsSync("docs/install/upgrade-1.3.0-to-2.1.0.md"),
       oldAddress: read("website/astro.config.mjs").includes(
         '"/upgrade/from-1-3-0-to-2-1-0/": "/lore/upgrade/from-1-3-0-to-2-2-0/"',
@@ -541,6 +554,7 @@ test("the upgrade guide is the one upgrade guide: alone in the index, a page of 
       referenceIntro: true,
       sidebar: true,
       stillNamingTheOldPage: [],
+      deadHeadings: [],
       oldPageIsGone: true,
       oldAddress: true,
     },

@@ -136,7 +136,7 @@ The example has no `automated` sync policy. You start each sync yourself, and no
 ## Upgrade
 
 1. Compare the new chart's example values with yours, as for an upgrade with Helm.
-2. Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.2.0](/lore/upgrade/from-1-3-0-to-2-2-0/#with-argo-cd): it names the Secrets you create before the sync. Coming from another release before 2.0.0, read [Upgrade with Helm](/lore/upgrade/helm/) first. The decision about the shared token applies to you unchanged. The step that protects `lore-floor` does not: it belongs to the `lore-databases` chart.
+2. Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.2.0](/lore/upgrade/from-1-3-0-to-2-2-0/#upgrade-with-argo-cd): it names the Secrets you create before the sync. Coming from another release before 2.0.0, read [Upgrade with Helm](/lore/upgrade/helm/) first. The decision about the shared token applies to you unchanged. The step that protects `lore-floor` does not: it belongs to the `lore-databases` chart.
 3. Change `targetRevision` to the new version. With a constraint, a new chart version that matches is picked up by itself.
 4. Look at what the sync would change and remove, then sync.
 5. Sync a second time. Nothing should change, and no pod should restart. If a Secret or a token changes between two syncs, a value from the first section is missing.
