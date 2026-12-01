@@ -83,6 +83,8 @@ export interface AssembleOptions {
   crossRepo?: boolean;
   includeIds?: boolean;
   debug?: boolean;
+  /** Per-source retrieval deadline in ms; a section still reading after it resolves to an error so the rest assemble. */
+  sectionTimeoutMs?: number;
   graph?: GraphContextSource | null;
   /** Assemble without recording that anything was retrieved: for measuring what an agent would get (context evals), not for an agent. */
   passive?: boolean;
