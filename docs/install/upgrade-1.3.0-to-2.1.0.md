@@ -4,13 +4,6 @@
 
 This page takes an install from release 1.3.0 to release 2.1.0. Read [Requirements before you upgrade](#requirements-before-you-upgrade) first and meet every one that applies to you. Then follow [With Helm](#with-helm) when you run `helm upgrade` yourself, or [With Argo CD](#with-argo-cd) when an Argo CD application deploys the `lore-install` chart. Both end at [After the upgrade](#after-the-upgrade).
 
-**The newest release is 2.2.0.** This page takes an install to 2.1.0, and what it says was measured on 2.1.0. To go to 2.2.0, follow the same steps and write `2.2.0` where the commands and the application say `2.1.0`. Two requirements are lighter in 2.2.0:
-
-- Requirement 2: the check before the upgrade now reads every Secret the new release needs. When one of the five additions is missing, or the two copies of the stations token differ, the upgrade stops before anything is replaced, names what is missing, and 1.3.0 keeps running. On 2.1.0 the same mistake stops Lore's API.
-- Requirement 9: 2.2.0 no longer asks for the Secret `lore-github-oauth`. Keep it while you might return to 2.1.0 or older.
-
-Both were run under Argo CD on a build of 2.2.0 made before the release. A run against the published 2.2.0 charts is not on this page yet.
-
 ## Requirements before you upgrade
 
 Every row is something that must be true before you start. The rows are in order of what goes wrong when one is not met: first the ones that stop Lore or put data at risk, then the ones that only stop the upgrade, then the rest. The last column links to how to meet it.

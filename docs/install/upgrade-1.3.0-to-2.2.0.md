@@ -140,4 +140,4 @@ If the check passed and a pod still does not start, read [Things you may see](up
 
 Read [Roll back](upgrade-1.3.0-to-2.1.0.md#roll-back) in full first. We ran it from 2.1.0, with Helm and with Argo CD, and not from 2.2.0.
 
-**What was measured.** The refusals above and the upgrade under Argo CD were run on a build of 2.2.0 made before the release. Measured on the published 2.2.0: not yet, this line is replaced when that run is finished.
+**What was measured.** The refusals above and the upgrade under Argo CD were run on a build of 2.2.0 made before the release. The same run against the published 2.2.0 charts had not finished when this page was written.
