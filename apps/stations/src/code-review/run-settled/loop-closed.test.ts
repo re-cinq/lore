@@ -133,6 +133,28 @@ describe("closedLoopRunOf", () => {
     expect(visits[0].failureDetail).toBe("already resolved: merged in #2064");
   });
 
+  it("reads one dod visit that ended changes_requested with dod_blocked as a completed run of dod then done, keeping its verdict", () => {
+    const settled = closedLoopRunOf(loopRun(), [
+      planVisit("dod", {
+        outcome: "changes_requested",
+        produced: { dod_blocked: "no observable claim" },
+      }),
+    ]);
+
+    expect(settled).toMatchObject({
+      outcome: "completed",
+      visits: [
+        {
+          nodeId: "dod",
+          outcome: "changes_requested",
+          failureDetail: "no observable claim",
+          failureClass: null,
+        },
+        { nodeId: "done", outcome: "success" },
+      ],
+    });
+  });
+
   it("takes a visit's own blocked line as its failure detail, and its error when it reported none", () => {
     const { visits } = closedLoopRunOf(loopRun({ outcome: "failed" }), [
       planVisit("dod", {
@@ -218,6 +240,7 @@ describe("settlingLoopTickets", () => {
   ) {
     const { taskMerged = false, priorInfraFailures = 0 } = opts;
     const steps: string[] = [];
+    const comments: string[] = [];
     const closed = (settled: FloorLoopRun): LoopRunClosedDeps => ({
       getTaskIssueNumber: () => Promise.resolve(7),
       recordWhy: (taskId, why) => {
@@ -231,10 +254,9 @@ describe("settlingLoopTickets", () => {
 
         return Promise.resolve();
       },
-      comment: (_repo, issue) => {
+      comment: async (_repo, issue, body) => {
         steps.push(`comment #${issue}`);
-
-        return Promise.resolve();
+        comments.push(body);
       },
       closeIssue: (_repo, issue) => {
         steps.push(`close #${issue}`);
@@ -274,7 +296,7 @@ describe("settlingLoopTickets", () => {
         TOOLS,
       );
 
-    return { settle, steps };
+    return { settle, steps, comments };
   }
 
   it("only re-arms the tick for acme/widgets when the run ended green on await-pr", async () => {
@@ -408,6 +430,83 @@ describe("settlingLoopTickets", () => {
 
     expect(steps).toEqual([
       "why task-1: the run ended failed",
+      "label #7 lore:blocked",
+      "comment #7",
+      "tick acme/widgets",
+    ]);
+  });
+
+  it("parks issue 7 with lore:blocked after one dod pod that ended changes_requested with dod_blocked and pushed nothing", async () => {
+    const { settle, steps, comments } = scene(loopRun(), [
+      planVisit("dod", {
+        outcome: "changes_requested",
+        produced: { dod_blocked: "no observable claim" },
+      }),
+    ]);
+
+    await settle();
+
+    expect(steps).toEqual([
+      "why task-1: the definition-of-done step could not express this ticket as acceptance tests: no observable claim",
+      "label #7 lore:blocked",
+      "comment #7",
+      "tick acme/widgets",
+    ]);
+    expect(comments).toEqual([expect.stringContaining("no observable claim")]);
+    expect(comments[0]).not.toMatch(/pull\/\d+|pull request/i);
+  });
+
+  it("closes issue 7 quoting merged in #2064 after one dod pod that ended changes_requested with dod_resolved and pushed nothing", async () => {
+    const { settle, steps, comments } = scene(loopRun(), [
+      planVisit("dod", {
+        outcome: "changes_requested",
+        produced: { dod_resolved: "merged in #2064" },
+      }),
+    ]);
+
+    await settle();
+
+    expect(steps).toEqual(["comment #7", "close #7", "tick acme/widgets"]);
+    expect(comments).toEqual([expect.stringContaining("merged in #2064")]);
+  });
+
+  it.each([
+    ["dod_blocked", "no observable claim"],
+    ["dod_resolved", "merged in #2064"],
+  ])(
+    "keeps the %s reason %s on issue 7 with no pushed-nothing failure in its place",
+    async (verdict, reason) => {
+      const { settle, steps, comments } = scene(loopRun(), [
+        planVisit("dod", {
+          outcome: "changes_requested",
+          produced: { [verdict]: reason },
+        }),
+      ]);
+
+      await settle();
+
+      expect([...steps, ...comments].join("\n")).not.toMatch(
+        /pushed nothing|iteration_max/,
+      );
+    },
+  );
+
+  it("parks issue 7 with lore:blocked at iteration_max when dod claimed success and open-pr failed twice on the empty branch", async () => {
+    const empty = {
+      outcome: "failed",
+      error:
+        "the step before pushed nothing: lore/implementation-loop/issue-7 has no commits, so no pull request could be opened",
+    };
+    const { settle, steps } = scene(loopRun({ outcome: "iteration_max" }), [
+      planVisit("dod", SUCCESS),
+      planVisit("open-pr", empty, { iteration: 1 }),
+      planVisit("open-pr", empty, { iteration: 2 }),
+    ]);
+
+    await settle();
+
+    expect(steps).toEqual([
+      "why task-1: the run ended iteration_max",
       "label #7 lore:blocked",
       "comment #7",
       "tick acme/widgets",

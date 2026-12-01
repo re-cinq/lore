@@ -2686,3 +2686,22 @@ it("sends a write pod that failed to the assemble join, and never back to write,
     intoWrite: [{ from: "split-sections", to: "write", on: "success" }],
   });
 });
+
+it("routes dod to open-pr only on success, retries dod once on failed, and sends changes_requested straight to done", () => {
+  const { line } = pipelineOf("implementation-loop");
+
+  expect({
+    dod: edgesOn(line, "dod"),
+    openPr: edgesOn(line, "open-pr"),
+  }).toEqual({
+    dod: [
+      { from: "dod", to: "open-pr", on: "success" },
+      { from: "dod", to: "dod", on: "failed", iteration_max: 1 },
+      { from: "dod", to: "done", on: "changes_requested" },
+    ],
+    openPr: [
+      { from: "open-pr", to: "tdd-round", on: "success" },
+      { from: "open-pr", to: "open-pr", on: "failed", iteration_max: 1 },
+    ],
+  });
+});
