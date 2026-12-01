@@ -11088,7 +11088,9 @@ export interface operations {
   };
   "post_api_repos_owner_repo_ci-token": {
     parameters: {
-      query?: never;
+      query?: {
+        purpose?: "repair";
+      };
       header?: never;
       path: {
         owner: string;
@@ -11098,7 +11100,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description A fresh CI key for the repository, bound to its GitHub numeric id; every earlier key of the repository is revoked */
+      /** @description A fresh CI key for the repository, bound to its GitHub numeric id; every earlier key of the repository is revoked. With `purpose=repair` on an install in identity mode the answer is 200 with an empty token: no key is minted or revoked and nothing is recorded */
       201: {
         headers: {
           [name: string]: unknown;

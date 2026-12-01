@@ -63,6 +63,7 @@ import { defaultBranch as fetchDefaultBranch } from "./platform-github-support.j
 import * as issues from "./platform-github-issues.js";
 import { listIssueEvents } from "./platform-github-issue-events.js";
 import * as issueLinks from "./platform-github-issue-links.js";
+import * as branchCreate from "./platform-github-branch-create.js";
 import * as repoContent from "./platform-github-repo-content.js";
 import { listBranchHistory } from "./platform-github-history.js";
 import { listTrackerActivity } from "./platform-github-tracker.js";
@@ -281,7 +282,7 @@ export class PlatformGitHub
   async branchHeadSha(repo: string, branch: string): Promise<string> {
     const { git } = (await this.octo(repo)).rest;
 
-    return repoContent.branchHeadSha(git, repo, branch);
+    return branchCreate.branchHeadSha(git, repo, branch);
   }
 
   async commitEmailOf(repo: string, login: string): Promise<string | null> {
@@ -361,7 +362,7 @@ export class PlatformGitHub
     branch: string,
     base = "main",
   ): Promise<void> {
-    return repoContent.createBranch(await this.octo(repo), repo, branch, base);
+    return branchCreate.createBranch(await this.octo(repo), repo, branch, base);
   }
 
   async commitFile(
