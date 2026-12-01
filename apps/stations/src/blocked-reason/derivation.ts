@@ -10,6 +10,9 @@ import type {
   PullRef,
   PullReview,
 } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
+import type { RepoFiles } from "@re-cinq/lore-shared/project/repo/repo-files.js";
+
+export type ReasonRepo = Partial<Pick<RepoFiles, "defaultBranch">>;
 
 export type ReasonPulls = Pick<
   PullRequests,
@@ -114,8 +117,26 @@ export function deriveBlockedReason(state: PullState): BlockedReason | null {
 export async function pullState(
   pulls: ReasonPulls,
   pr: PullRef,
+  repo?: ReasonRepo,
 ): Promise<PullState> {
-  const base = pr.baseBranch ?? "main";
+  const base = await baseBranchOf(pr, repo);
+
+  return readPullChecks(pulls, pr, base);
+}
+
+/** Production `Project.repo` always resolves `defaultBranch()`; `"main"` stands in only for in-memory test doubles that omit both `baseBranch` and `defaultBranch`. */
+async function baseBranchOf(
+  pr: Pick<PullRef, "baseBranch">,
+  repo?: ReasonRepo,
+): Promise<string> {
+  return pr.baseBranch ?? (await repo?.defaultBranch?.()) ?? "main";
+}
+
+async function readPullChecks(
+  pulls: ReasonPulls,
+  pr: PullRef,
+  base: string,
+): Promise<PullState> {
   const head = pr.headSha ?? pr.branch;
   const [mergeability, rule, checks, ci, reviews] = await Promise.all([
     pulls.getMergeability(pr.number),

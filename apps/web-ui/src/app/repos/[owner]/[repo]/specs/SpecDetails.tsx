@@ -24,6 +24,7 @@ interface SpecDetailsProps {
   statements?: StatementInfo[];
   /** owner/name of the spec's repo, used to resolve relative links to GitHub. */
   repo: string;
+  /** Default branch from `getRepoMeta()`; falls back to `"main"` when GitHub metadata is unavailable or in isolated component tests. */
   branch?: string;
 }
 

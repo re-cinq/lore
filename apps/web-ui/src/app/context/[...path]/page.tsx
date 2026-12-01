@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { getChunksByPath } from "@/lib/api/chunks";
+import { getRepoMeta } from "@/lib/github";
 import { decodeCatchAllPath } from "@/lib/catch-all-path";
 import ContextFileView, {
   type ContextFileGroup,
@@ -11,22 +12,20 @@ interface ContextFileRow extends ContextFileChunk {
   repo: string | null;
 }
 
-const chunkOrder = (c: ContextFileChunk) =>
-  Number(c.metadata?.chunk_index ?? c.metadata?.start_line ?? 0);
+interface GlobalContextFileProps {
+  params: Promise<{ path: string[] }>;
+}
 
 export default async function GlobalContextFile({
   params,
-}: {
-  params: Promise<{ path: string[] }>;
-}) {
+}: GlobalContextFileProps) {
   const { path } = await params;
   const filePath = decodeCatchAllPath(path);
-
   const result = await getChunksByPath(filePath);
   const rows = (result.status === "ok"
     ? result.data.chunks
     : []) as unknown as ContextFileRow[];
-  const groups = groupByRepo(rows, filePath);
+  const groups = await withDefaultBranches(groupByRepo(rows, filePath));
 
   return (
     <ContextFileView
@@ -34,6 +33,20 @@ export default async function GlobalContextFile({
       contextLink="/context"
       groups={groups}
     />
+  );
+}
+
+async function withDefaultBranches(
+  groups: ContextFileGroup[],
+): Promise<ContextFileGroup[]> {
+  return Promise.all(
+    groups.map(async (group) => {
+      const meta = group.repo.includes("/")
+        ? await getRepoMeta(group.repo)
+        : null;
+
+      return { ...group, branch: meta?.default_branch };
+    }),
   );
 }
 
@@ -59,3 +72,6 @@ function groupByRepo(
     chunks: [...chunks].sort((a, b) => chunkOrder(a) - chunkOrder(b)),
   }));
 }
+
+const chunkOrder = (chunk: ContextFileChunk) =>
+  Number(chunk.metadata?.chunk_index ?? chunk.metadata?.start_line ?? 0);

@@ -33,8 +33,8 @@ export interface BlockedReasonProject {
   pulls: ReasonPulls;
   /** The PR's conversation and its backlog issue's: both are issue comments on GitHub. */
   issues: CommentThread;
-  /** The default branch's files: where GitHub reads CODEOWNERS from. */
-  repo: Pick<RepoFiles, "read">;
+  /** The default branch and its files: where GitHub reads the branch rule and CODEOWNERS from. */
+  repo: Pick<RepoFiles, "read"> & Partial<Pick<RepoFiles, "defaultBranch">>;
   audit: Pick<Audit, "write" | "recorded">;
   taskIssue(taskId: string): Promise<number | null>;
   autoMergeOn(): Promise<boolean>;
@@ -302,7 +302,7 @@ async function resolveBlockedReason(
     return { reason: "review_in_flight", detail: null };
   }
   const [state, blockingDependencyPr] = await Promise.all([
-    pullState(project.pulls, pr),
+    pullState(project.pulls, pr, project.repo),
     resolveBlockingDependency(project, project.pulls as PullReader, pr),
   ]);
 

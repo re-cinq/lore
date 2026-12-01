@@ -205,7 +205,7 @@ async function carryOrRecheck(
   if (held) {
     return skipped(target.prNumber, held);
   }
-  const scope = scopeAfterRebase(rebase, judged, pr.baseBranch ?? "main");
+  const scope = scopeAfterRebase(rebase, judged);
 
   return supersedeAndRecheck(deps, target, pr, {
     sinceSha,

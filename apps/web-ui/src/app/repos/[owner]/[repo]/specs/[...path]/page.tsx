@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 import Link from "next/link";
+import { getRepoMeta } from "@/lib/github";
 import { fetchTraceDocument, fetchTraceSource } from "@/lib/trace-api";
 import { toStatementInfo } from "@/lib/trace-statement-info";
 import { parseSpecStatus, type SpecStatusInfo } from "@/lib/spec-status";
@@ -17,32 +18,32 @@ export default async function RepoSpecDetail({ params }: RepoSpecDetailProps) {
   const { owner, repo, path } = await params;
   const fullName = `${owner}/${repo}`;
   const filePath = decodeCatchAllPath(path);
-  const { source, statements, status } = await readSpec(fullName, filePath);
+  const spec = await readSpec(fullName, filePath);
 
   return (
     <div>
-      <SpecBreadcrumb href={`/repos/${owner}/${repo}/specs`} status={status} />
-      <SpecBody
-        repo={fullName}
-        source={source}
-        statements={statements}
-        filePath={filePath}
+      <SpecBreadcrumb
+        href={`/repos/${owner}/${repo}/specs`}
+        status={spec.status}
       />
+      <SpecBody repo={fullName} filePath={filePath} {...spec} />
     </div>
   );
 }
 
-/** The spec as the GRAPH holds it, not as the repo does: the source renders the markdown, and the document supplies the per-statement coverage overlay laid over it. */
+/** The spec as the GRAPH holds it, plus the repository's default branch so inline links resolve on GitHub. */
 async function readSpec(fullName: string, filePath: string) {
-  const [source, doc] = await Promise.all([
+  const [source, doc, meta] = await Promise.all([
     fetchTraceSource(fullName, filePath),
     fetchTraceDocument(fullName, filePath),
+    getRepoMeta(fullName),
   ]);
 
   return {
     source,
     statements: doc ? toStatementInfo(doc.statements) : [],
     status: source ? parseSpecStatus(source) : null,
+    branch: meta?.default_branch,
   };
 }
 
@@ -62,17 +63,25 @@ function SpecBreadcrumb({ href, status }: SpecBreadcrumbProps) {
 
 interface SpecBodyProps {
   repo: string;
+  branch?: string;
   source: string | null;
   statements: StatementInfo[];
   filePath: string;
 }
 
-function SpecBody({ repo, source, statements, filePath }: SpecBodyProps) {
-  if (!source) {
-    return <EmptyGraphData filePath={filePath} />;
+function SpecBody(props: SpecBodyProps) {
+  if (!props.source) {
+    return <EmptyGraphData filePath={props.filePath} />;
   }
 
-  return <SpecDocument repo={repo} content={source} statements={statements} />;
+  return (
+    <SpecDocument
+      repo={props.repo}
+      branch={props.branch}
+      content={props.source}
+      statements={props.statements}
+    />
+  );
 }
 
 /** Why this spec is blank, and how to fix it. Almost always means the graph has not been projected yet rather than that the file is missing, so the note names the steps rather than reporting a 404. */

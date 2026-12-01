@@ -17,14 +17,17 @@ export interface CarryReads {
   netChange(base: string, head: string): Promise<FileChangeSummary[] | null>;
 }
 
-/** Where a carried approval is published: Lore's own check on the new head. */
+/** Where a carried approval is published, and the default branch when a pull request omits its base. */
 export interface CarryChecks {
   upsertCheckRun(input: CheckRunInput): Promise<void>;
+  defaultBranch?(): Promise<string>;
 }
 
 /** What a rebase of the judged commit left: Lore's approval carried to the new head, or the files whose change now differs from what it judged, null when GitHub cannot say. */
 export type RebaseVerdict =
-  { carried: string } | { differing: string[] | null };
+  | { carried: string }
+  | { differing: null }
+  | { differing: string[]; base: string };
 
 /** A rebase dropped the commit Lore judged (`sinceSha` is gone): when Lore approved that commit and the pull request still changes the same lines, the approval is published on the new head and no re-check starts; otherwise the re-check is told which files differ. */
 export async function judgeRebase(
@@ -35,9 +38,20 @@ export async function judgeRebase(
 ): Promise<RebaseVerdict> {
   const head = sinceSha || !judged ? undefined : pr.headSha;
 
-  return head && judged
-    ? carryOrDiffer(deps, { base: pr.baseBranch ?? "main", judged, head })
-    : { differing: null };
+  if (!head || !judged) {
+    return { differing: null };
+  }
+  const base = await baseBranchOf(pr, deps.checks);
+
+  return carryOrDiffer(deps, { base, judged, head });
+}
+
+/** Production `Project.repo` always resolves `defaultBranch()`; `"main"` stands in only for in-memory test doubles that omit both `baseBranch` and `defaultBranch`. */
+async function baseBranchOf(
+  pr: Pick<PullRef, "baseBranch">,
+  checks: CarryChecks,
+): Promise<string> {
+  return pr.baseBranch ?? (await checks.defaultBranch?.()) ?? "main";
 }
 
 async function carryOrDiffer(
@@ -52,7 +66,9 @@ async function carryOrDiffer(
   );
 
   if (!approved || !sameNetChange(before, after)) {
-    return { differing: differingFiles(before, after) };
+    const differing = differingFiles(before, after);
+
+    return differing ? { differing, base } : { differing: null };
   }
   await deps.checks.upsertCheckRun(carriedApprovalCheck(head, judged));
 
@@ -102,11 +118,12 @@ function keyOf(file: FileChangeSummary): string {
 export function scopeAfterRebase(
   rebase: RebaseVerdict,
   judged: string | undefined,
-  base: string,
 ): string {
-  const differing = "differing" in rebase ? rebase.differing : null;
+  if ("carried" in rebase || !rebase.differing) {
+    return "";
+  }
 
-  return judged && differing ? rebasedScope(judged, differing, base) : "";
+  return judged ? rebasedScope(judged, rebase.differing, rebase.base) : "";
 }
 
 /** The re-check's scope after a rebase that changed some files: those files' change against the base, and nothing else. */

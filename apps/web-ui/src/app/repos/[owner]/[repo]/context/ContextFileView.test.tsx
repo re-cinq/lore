@@ -96,4 +96,29 @@ describe("ContextFileView", () => {
 
     expect(container.querySelectorAll("hr").length).toBeGreaterThanOrEqual(1);
   });
+
+  it("renders both chunks of a group in full, the first all 6,000 characters of it", () => {
+    const longBody = `${"lore ".repeat(1199)}final`;
+
+    render(
+      <ContextFileView
+        filePath="docs/guide.md"
+        contextLink="/repos/o/r/context"
+        groups={[
+          {
+            repo: "o/r",
+            chunks: [
+              chunk({ id: "a", content: longBody }),
+              chunk({ id: "b", content: "the second chunk" }),
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect([
+      screen.getByText(longBody).textContent?.length,
+      screen.getByText("the second chunk").textContent,
+    ]).toEqual([longBody.length, "the second chunk"]);
+  });
 });

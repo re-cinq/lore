@@ -16,6 +16,7 @@ export interface ContextFileGroup {
   repo: string;
   /** "view in repo →" target in the global view; null/absent per-repo. */
   repoHref?: string | null;
+  /** Default branch from `getRepoMeta()`; falls back to `"main"` when GitHub metadata is unavailable or in isolated component tests. */
   branch?: string;
   chunks: ContextFileChunk[];
 }
