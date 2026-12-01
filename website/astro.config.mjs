@@ -34,7 +34,7 @@ export default defineConfig({
           items: [{ autogenerate: { directory: "install" } }],
         },
         {
-          label: "Upgrade",
+          label: "Upgrades",
           items: [{ autogenerate: { directory: "upgrade" } }],
         },
         {

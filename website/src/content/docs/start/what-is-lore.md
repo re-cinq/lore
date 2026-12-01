@@ -69,6 +69,6 @@ Lore calls out only to GitHub and to your model endpoint.
 ## Where to go next
 
 - [Pick your case](/lore/install/) to install it with Helm.
-- [Upgrade with Helm](/lore/upgrade/helm/) when a new release is out.
+- [Upgrades](/lore/upgrade/) when a new release is out.
 - [One install for several organizations](/lore/organizations/overview/) if your company has more than one GitHub organization.
 - [How Argo CD deploys Lore](/lore/argo-cd/how-it-works/) if Argo CD deploys your cluster.

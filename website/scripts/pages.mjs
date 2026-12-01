@@ -24,9 +24,15 @@ const UPGRADE_INTRO = [
   `The command is on your cluster's page: [GKE](${BASE}/install/gke/#upgrade), [AKS](${BASE}/install/aks/#upgrade) or [one machine](${BASE}/install/local/#upgrade).`,
   "An upgrade keeps every Secret and both databases.",
   "",
-  "The sections below apply when you come from a release before 2.0.0, and when you go back to one.",
+  `Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.1.0](${BASE}/upgrade/from-1-3-0-to-2-1-0/): it has every step, with Helm and with Argo CD.`,
+  "The sections below are the reference for an upgrade from a release before 2.0.0, and for going back to one.",
   `To add further GitHub organizations with an upgrade, read [Upgrade, checks and troubleshooting](${BASE}/organizations/checks/).`,
   `With Argo CD nobody runs that command: read [How Argo CD deploys Lore](${BASE}/argo-cd/how-it-works/), and [The published chart with Argo CD](${BASE}/argo-cd/published-chart/#upgrade) for the published chart.`,
+].join("\n");
+
+const UPGRADE_1_3_0_INTRO = [
+  `With Argo CD, [The published chart with Argo CD](${BASE}/argo-cd/published-chart/) describes the application this page upgrades.`,
+  `To serve several GitHub organizations after the upgrade, read [One install for several organizations](${BASE}/organizations/overview/).`,
 ].join("\n");
 
 const ORGANIZATIONS_NOTE = `One install can serve several GitHub organizations, from release 2.1.0: read [One install for several organizations](${BASE}/organizations/overview/).`;
@@ -94,12 +100,32 @@ export const PAGES = [
       "The lore-install chart: namespace safety on upgrade, and the table of Secrets you set as values or create yourself.",
   },
   {
+    source: "docs/install/upgrades.md",
+    out: "upgrade/index.md",
+    route: "/upgrade/",
+    order: 1,
+    label: "Upgrades",
+    description:
+      "One page for each upgrade that needs more than the upgrade command, and what holds for every upgrade.",
+  },
+  {
+    source: "docs/install/upgrade-1.3.0-to-2.1.0.md",
+    out: "upgrade/from-1-3-0-to-2-1-0.md",
+    route: "/upgrade/from-1-3-0-to-2-1-0/",
+    order: 2,
+    label: "From 1.3.0 to 2.1.0",
+    intro: UPGRADE_1_3_0_INTRO,
+    description:
+      "Every step from release 1.3.0 to 2.1.0, with Helm and with Argo CD: new Secrets, the shared token, the checks, and rolling back.",
+  },
+  {
     source: "docs/install/README.md",
     from: UPGRADE,
     out: "upgrade/helm.md",
     route: "/upgrade/helm/",
-    order: 1,
+    order: 3,
     title: "Upgrade with Helm",
+    label: "Reference: upgrade and rollback",
     intro: UPGRADE_INTRO,
     description:
       "The order to upgrade in, what the upgrade runs by itself, withdrawing the shared token, and rolling back.",

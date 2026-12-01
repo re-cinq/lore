@@ -44,6 +44,8 @@ With a client pack, upgrade Lore first and pull newer lines into the pack after.
 
 ## Upgrade to the GitHub-decides-access release
 
+Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.1.0](upgrade-1.3.0-to-2.1.0.md): it has every step in order, with Helm and with Argo CD, and [Upgrades](upgrades.md) lists the pages of this kind. This section is the reference they point to.
+
 Upgrade in this order. It was rehearsed from release 1.3.0 on 2026-12-01.
 
 1. **Protect `lore-floor` if the install was made with Helm 4.** The install command of the earlier guides used `--create-namespace`, and Helm 4 then strips the namespace's protection. The `lore-databases` upgrade refuses to run on such a namespace: it stops with `upgrade stopped to protect lore-floor` and changes nothing. Run the two commands under [namespace safety on upgrade](../../deploy/install/README.md#namespace-safety-on-upgrade), then go on. Running them on a namespace that is already protected does no harm.
