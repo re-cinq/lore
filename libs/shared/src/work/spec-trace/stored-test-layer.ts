@@ -33,6 +33,7 @@ export interface StoredSuite {
   name?: string;
   file?: string;
   parentUid?: string;
+  specUid?: string;
 }
 
 /** One file a stored Coverage covers: the File node, its xid and repo, and the ranges facet on the edge to it. */
@@ -88,6 +89,7 @@ export interface PlannedSuite {
   name: string | undefined;
   file: string;
   parentUid: string | undefined;
+  specUid?: string;
 }
 
 /** What the ingest would write for one TestChunk. */
@@ -130,7 +132,8 @@ export function isSuiteUnchanged(
     stored.repo === planned.repo &&
     stored.file === planned.file &&
     writtenMatches(stored.name, planned.name) &&
-    writtenMatches(stored.parentUid, planned.parentUid)
+    writtenMatches(stored.parentUid, planned.parentUid) &&
+    writtenMatches(stored.specUid, planned.specUid)
   );
 }
 

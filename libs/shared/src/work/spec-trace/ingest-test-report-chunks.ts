@@ -7,8 +7,10 @@ import type {
 import { upsertByXid } from "../../outbound/spec-trace/dgraph-upsert.js";
 import {
   rootEdge,
+  scopedXid,
   type TraceScope,
 } from "../../domain/spec-trace/trace-scope.js";
+import { parseSpecAnchor } from "../../domain/spec-trace/spec-anchor.js";
 import {
   fileScopedTestChunkXid,
   suiteLevelXid,
@@ -119,17 +121,13 @@ async function projectSuiteChain(
 
 /** The uid of one level of the chain: the stored one when the graph holds it as written, else the one the upsert writes. */
 async function suiteLevelUid(
-  { dgraph, scope, stored }: TestLayerWrite,
+  layer: TestLayerWrite,
   descriptor: TestDescriptor,
   { level, parentUid }: { level: number; parentUid: string | undefined },
 ): Promise<string> {
+  const { dgraph, scope, stored } = layer;
   const xid = suiteLevelXid(scope, descriptor, level);
-  const planned = {
-    repo: scope.key,
-    name: descriptor.suite?.[level],
-    file: descriptor.file,
-    parentUid,
-  };
+  const planned = await plannedSuite(layer, descriptor, { level, parentUid });
   const held = stored.suites.get(xid);
 
   if (held && isSuiteUnchanged(held, planned)) {
@@ -139,13 +137,57 @@ async function suiteLevelUid(
   return upsertByXid(dgraph, "TestSuite", xid, suiteFields(planned));
 }
 
+async function plannedSuite(
+  { dgraph, scope }: TestLayerWrite,
+  descriptor: TestDescriptor,
+  { level, parentUid }: { level: number; parentUid: string | undefined },
+): Promise<PlannedSuite> {
+  const name = descriptor.suite?.[level];
+
+  return {
+    repo: scope.key,
+    name,
+    file: descriptor.file,
+    parentUid,
+    specUid: await resolveSuiteSpecUid(dgraph, scope, name),
+  };
+}
+
+/** The Spec node a suite name points at — a repo-relative spec path (`*.md`) or a `path#ordinal` anchor — looked up or upserted by xid; undefined for any other name. */
+async function resolveSuiteSpecUid(
+  dgraph: DgraphClientPort,
+  scope: TraceScope,
+  name: string | undefined,
+): Promise<string | undefined> {
+  const specPath = parseSpecAnchor(name)?.specPath ?? name;
+
+  if (!specPath || !isRepoRelativeSpecPath(specPath)) {
+    return undefined;
+  }
+
+  return upsertByXid(dgraph, "Spec", scopedXid(scope, specPath), {
+    "Spec.repo": scope.key,
+    "Spec.file_path": specPath,
+  });
+}
+
+/** A markdown path inside the repo: no whitespace, `#` or xid separator `|`, not absolute, no `..` segment. */
+function isRepoRelativeSpecPath(path: string): boolean {
+  return (
+    /^[^\s#|]+\.md$/.test(path) &&
+    !path.startsWith("/") &&
+    !path.split("/").includes("..")
+  );
+}
+
 /** The node fields for one level of a suite chain; `parent` is spread in only when there is a level above it. */
-function suiteFields({ repo, name, file, parentUid }: PlannedSuite) {
+function suiteFields({ repo, name, file, parentUid, specUid }: PlannedSuite) {
   return {
     "TestSuite.repo": repo,
     "TestSuite.name": name,
     "TestSuite.file_path": file,
     ...(parentUid ? { "TestSuite.parent": { uid: parentUid } } : {}),
+    ...(specUid ? { "TestSuite.spec": { uid: specUid } } : {}),
   };
 }
 

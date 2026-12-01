@@ -27,7 +27,7 @@ const READ_BLOCKS: Record<keyof LayerKeys, string> = {
     start: TestChunk.start_line end: TestChunk.end_line suite: TestChunk.suite { uid }
   }`,
   suites: `suites(func: eq(TestSuite.xid, ${LIST})) {
-    uid xid: TestSuite.xid repo: TestSuite.repo name: TestSuite.name file: TestSuite.file_path parent: TestSuite.parent { uid }
+    uid xid: TestSuite.xid repo: TestSuite.repo name: TestSuite.name file: TestSuite.file_path parent: TestSuite.parent { uid } spec: TestSuite.spec { uid }
   }`,
   coverage: `coverage(func: eq(Coverage.xid, ${LIST})) {
     uid xid: Coverage.xid repo: Coverage.repo tool: Coverage.tool commit: Coverage.commit
@@ -122,6 +122,7 @@ function suiteOf(row: Record<string, unknown>): StoredSuite {
     ...stringField("name", row["name"]),
     ...stringField("file", row["file"]),
     ...stringField("parentUid", firstUid(row["parent"])),
+    ...stringField("specUid", firstUid(row["spec"])),
   };
 }
 
