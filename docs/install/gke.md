@@ -55,7 +55,7 @@ kubectl get clusterissuer letsencrypt-prod
 
 It shows `READY True`. Without cert-manager, remove `clusterIssuer` from the values file in step 3 and create a TLS Secret named `<ingress name>-tls` in each namespace yourself.
 
-A certificate you bring yourself must hold the whole chain, not only your host's certificate. Browsers fill in a missing intermediate on their own, so every page can work while GitHub refuses every webhook delivery with a certificate error. Create each Secret from the full-chain file your certificate authority gives you (`fullchain.pem` from Let's Encrypt), with the key beside it:
+A certificate you bring yourself must hold the whole chain in the Secret's `tls.crt`, your host's certificate followed by every intermediate, not only your host's certificate. Browsers fill in a missing intermediate on their own, so every page can work while GitHub refuses every webhook delivery with a certificate error. Create each Secret from the full-chain file your certificate authority gives you (`fullchain.pem` from Let's Encrypt), with the key beside it:
 
 ```bash
 kubectl -n <namespace> create secret tls <ingress name>-tls --cert=fullchain.pem --key=privkey.pem
