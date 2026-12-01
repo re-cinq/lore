@@ -126,6 +126,19 @@ describe("lore_assemble_context request", () => {
     expect(timeoutSpy).toHaveBeenCalledWith(45_000);
   });
 
+  it("sends no backend to GET /api/context when the call names none, so the install's default answers", async () => {
+    answering({ text: "CONTEXT" });
+    await assembleContext({
+      query: "q-default",
+      template: "default",
+      repo: "owner/r",
+    });
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      "https://lore.example/api/context?query=q-default&template=default&repo=owner%2Fr",
+    );
+  });
+
   it("forwards backend=utopia to GET /api/context", async () => {
     answering({ text: "UTOPIA CONTEXT" });
     await assembleContext({

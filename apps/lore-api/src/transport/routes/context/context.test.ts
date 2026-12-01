@@ -80,7 +80,7 @@ describe("GET /api/context", () => {
       trace: [{ section: "repo", included: true }],
     } as any);
     const pool = makePool();
-    const res = await get(pool, "/api/context?query=hi&debug=1");
+    const res = await get(pool, "/api/context?query=hi&debug=1&backend=utopia");
 
     expect(vi.mocked(assembleContext).mock.calls[0]).toEqual([
       pool,
@@ -279,6 +279,24 @@ describe("GET /api/context", () => {
     expect(vi.mocked(assembleContext).mock.calls[0][2]?.backend).toBe("both");
   });
 
+  it("assembles from lore when neither the request nor the repo names a backend, on an install without Utopia", async () => {
+    vi.mocked(assembleContext).mockResolvedValue({ text: "ctx", sections: [] });
+    delete process.env.UTOPIA_API_URL;
+    delete process.env.UTOPIA_TOKEN;
+    await get(makePool(), "/api/context?query=hi&repo=o/r");
+
+    expect(vi.mocked(assembleContext).mock.calls[0][2]?.backend).toBe("lore");
+  });
+
+  it("assembles from utopia when neither the request nor the repo names a backend, on an install with Utopia", async () => {
+    vi.mocked(assembleContext).mockResolvedValue({ text: "ctx", sections: [] });
+    process.env.UTOPIA_API_URL = "https://utopia.example";
+    process.env.UTOPIA_TOKEN = "utp_pat_x";
+    await get(makePool(), "/api/context?query=hi&repo=o/r");
+
+    expect(vi.mocked(assembleContext).mock.calls[0][2]?.backend).toBe("utopia");
+  });
+
   it("assembles from lore when the request names backend=lore-v2 and the settings page says off", async () => {
     vi.mocked(assembleContext).mockResolvedValue({ text: "ctx", sections: [] });
     const pool = makePool();
@@ -357,7 +375,7 @@ describe("GET /api/context assembly report", () => {
       sections: [],
       trace: traceKeeping("docs", 120),
     } as any);
-    await get(makePool(), "/api/context?query=hi&repo=o/r");
+    await get(makePool(), "/api/context?query=hi&repo=o/r&backend=utopia");
 
     expect(log.mock.calls.map(([line]) => line)).toEqual([
       expect.stringMatching(
@@ -376,8 +394,8 @@ describe("GET /api/context assembly report", () => {
       text: "",
       trace: { sections: [] },
     } as any);
-    await get(makePool(), "/api/context?query=hi&repo=o/r");
-    await get(makePool(), "/api/context?query=hi&repo=o/r");
+    await get(makePool(), "/api/context?query=hi&repo=o/r&backend=utopia");
+    await get(makePool(), "/api/context?query=hi&repo=o/r&backend=utopia");
 
     expect(await assemblyCounts()).toEqual([
       { attributes: { backend: "utopia", outcome: "ok" }, value: 1 },
@@ -387,7 +405,10 @@ describe("GET /api/context assembly report", () => {
 
   it("counts outcome=error and answers 500 when the assembly throws", async () => {
     vi.mocked(assembleContext).mockRejectedValue(new Error("utopia down"));
-    const res = await get(makePool(), "/api/context?query=hi&repo=o/r");
+    const res = await get(
+      makePool(),
+      "/api/context?query=hi&repo=o/r&backend=utopia",
+    );
 
     expect({
       status: res.statusCode,

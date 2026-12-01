@@ -17,6 +17,7 @@ import { readableReposOf, repoLevel } from "../../http/repo-guard.js";
 import { clampedLimit } from "../common-schemas.js";
 import {
   KnowledgeBackendSchema,
+  resolveBackend,
   searchBackend,
 } from "@re-cinq/lore-shared/knowledge-backend.js";
 import { repoContextSettings } from "@re-cinq/lore-server-core/features/context/cross-repo.js";
@@ -43,7 +44,8 @@ const SearchContextQuery = z.object({
   query: z.string().min(1),
   team: z.string().optional(),
   limit: clampedLimit.default(8),
-  backend: KnowledgeBackendSchema.default("utopia"),
+  // Unset → the install's own default: Utopia where it is configured, else Lore's store. The repo's settings.context_backend is not read here.
+  backend: KnowledgeBackendSchema.optional(),
   /** `owner/name`; names the Utopia base and docs source to read. */
   repo: z.string().optional(),
 });
@@ -79,8 +81,9 @@ async function serveSearchContext(
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
-  const { query, team, limit, backend, repo } =
+  const { query, team, limit, repo, ...asked } =
     request.query as SearchContextQuery;
+  const backend = resolveBackend(asked.backend);
   const readable = readableReposOf(request);
   const arm = await utopiaArmFor(pool, repo);
   const loreArm = () =>

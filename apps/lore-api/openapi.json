@@ -13227,7 +13227,6 @@
             "in": "query",
             "required": false,
             "schema": {
-              "default": "utopia",
               "type": "string",
               "enum": ["lore", "utopia", "both"]
             }

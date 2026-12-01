@@ -30,7 +30,7 @@ export interface AssemblyScope {
   backend: KnowledgeBackend;
 }
 
-/** The repository's settings and the store its context is read from: the one asked for, else the repository's own, else Utopia. */
+/** The repository's settings and the store its context is read from: the one asked for, else the repository's own, else the install's default: Utopia where it has a reader, Lore's own store where it has none. */
 export async function assemblyScope(
   pool: Pool,
   repo: string | undefined,

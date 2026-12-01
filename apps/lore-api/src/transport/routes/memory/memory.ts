@@ -82,7 +82,7 @@ const MemoryBody = z.discriminatedUnion("action", [
     // Carried from lore_search_memory, which has no pool of its own to honor them with (ADR-032).
     include_invalidated: z.boolean().default(false), // eslint-disable-line re-lint/no-flag-params -- a zod default VALUE, not a flag argument
     graph_augment: z.boolean().default(false), // eslint-disable-line re-lint/no-flag-params -- a zod default VALUE, not a flag argument
-    // Unset lets the repo's settings.context_backend choose before the Utopia default (resolveBackend).
+    // Unset lets the repo's settings.context_backend choose before the install's default (resolveBackend): Utopia where it is configured, else Lore's store.
     backend: KnowledgeBackendSchema.optional(),
   }),
   z.object({

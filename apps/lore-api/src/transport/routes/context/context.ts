@@ -44,7 +44,7 @@ const ContextQuery = z.object({
     .default(8000),
   agent_id: z.string().optional(),
   cross_repo: boolFlag,
-  // Unset → the repo's settings.context_backend, then "utopia"; an unknown store is a 400, never a silent Lore read. Only lore-v2 runs the context builder.
+  // Unset → the repo's settings.context_backend, then the install's default ("utopia" with a Utopia reader, else "lore"); an unknown store is a 400, never a silent Lore read. Only lore-v2 runs the context builder.
   backend: ContextBackendSchema.optional(),
 });
 

@@ -1,17 +1,50 @@
 import { describe, it, expect } from "vitest";
-import { resolveBackend, searchBackend } from "./knowledge-backend.js";
+import {
+  installBackend,
+  resolveBackend,
+  searchBackend,
+} from "./knowledge-backend.js";
+
+const WITH_UTOPIA = {
+  UTOPIA_API_URL: "https://utopia.example",
+  UTOPIA_TOKEN: "utp_pat_x",
+};
 
 describe("resolveBackend", () => {
   it("returns utopia when the request names utopia over a repo set to both", () => {
-    expect(resolveBackend("utopia", "both")).toBe("utopia");
+    expect(resolveBackend("utopia", "both", {})).toBe("utopia");
   });
 
   it("returns both when the request names none and the repo is set to both", () => {
-    expect(resolveBackend(undefined, "both")).toBe("both");
+    expect(resolveBackend(undefined, "both", {})).toBe("both");
   });
 
-  it("returns utopia when neither the request nor the repo names a backend", () => {
-    expect(resolveBackend()).toBe("utopia");
+  it("returns utopia when neither the request nor the repo names a backend on an install with a Utopia reader", () => {
+    expect(resolveBackend(undefined, undefined, WITH_UTOPIA)).toBe("utopia");
+  });
+
+  it("returns lore when neither the request nor the repo names a backend on an install without Utopia", () => {
+    expect(resolveBackend(undefined, undefined, {})).toBe("lore");
+  });
+
+  it("keeps a utopia the repo or the request names on an install without Utopia: only the unset default follows the install", () => {
+    expect([
+      resolveBackend(undefined, "utopia", {}),
+      resolveBackend("utopia", undefined, {}),
+      resolveBackend("both", "lore", {}),
+    ]).toEqual(["utopia", "utopia", "both"]);
+  });
+});
+
+describe("installBackend", () => {
+  it("is utopia only where the install has both the Utopia URL and its token", () => {
+    expect([
+      installBackend(WITH_UTOPIA),
+      installBackend({ UTOPIA_API_URL: "https://utopia.example" }),
+      installBackend({ UTOPIA_TOKEN: "utp_pat_x" }),
+      installBackend({ UTOPIA_API_URL: "", UTOPIA_TOKEN: "" }),
+      installBackend({}),
+    ]).toEqual(["utopia", "lore", "lore", "lore", "lore"]);
   });
 });
 

@@ -3,9 +3,9 @@ import {
   type KnowledgeBackend,
 } from "@re-cinq/lore-shared/knowledge-backend.js";
 
-// Optional, not defaulted: an unset backend lets the API apply the repo's settings.context_backend before falling back to Utopia.
+// Optional, not defaulted: an unset backend lets the API apply the repo's settings.context_backend before the install's default: Utopia where it is configured, else Lore's own store.
 export const backendParam = KnowledgeBackendSchema.optional().describe(
-  "utopia (default), lore, or both — compare Lore's stores with Utopia; Utopia sources fill in as their readers land.",
+  "lore, utopia, or both — compare Lore's stores with Utopia; unset, the install's default: Utopia where it is configured, else Lore's own store.",
 );
 
 /** Only the API reads Utopia; a search the adapter answers offline reads Lore alone, so it refuses a Utopia read rather than answer it with Lore's data. */

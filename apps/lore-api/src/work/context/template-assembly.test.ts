@@ -12,7 +12,7 @@ vi.mock("../utopia/memory/utopia-memory-search.js", () => ({
 
 import type { Pool } from "pg";
 import { assembleContext } from "@re-cinq/lore-server-core/features/context/context-assembly.js";
-import { templateAssembly } from "./template-assembly.js";
+import { assemblyScope, templateAssembly } from "./template-assembly.js";
 
 const ENV = { ...process.env };
 
@@ -60,5 +60,44 @@ describe("templateAssembly", () => {
     delete process.env.LORE_TRACE_BACKEND;
     await assembleFor(poolLogging([]));
     expect(couplingPort()).toBeNull();
+  });
+});
+
+describe("assemblyScope", () => {
+  const poolWithSettings = (settings: object) =>
+    ({ query: async () => ({ rows: [{ settings }] }) }) as unknown as Pool;
+  const installWithUtopia = () => {
+    process.env.UTOPIA_API_URL = "https://utopia.example";
+    process.env.UTOPIA_TOKEN = "utp_pat_x";
+  };
+  const installWithoutUtopia = () => {
+    delete process.env.UTOPIA_API_URL;
+    delete process.env.UTOPIA_TOKEN;
+  };
+
+  it("reads Lore's own store for a request and a repository that name none, on an install without Utopia", async () => {
+    installWithoutUtopia();
+
+    expect(
+      (await assemblyScope(poolWithSettings({}), "o/r", undefined)).backend,
+    ).toBe("lore");
+  });
+
+  it("reads Utopia for a request and a repository that name none, on an install with Utopia", async () => {
+    installWithUtopia();
+
+    expect(
+      (await assemblyScope(poolWithSettings({}), "o/r", undefined)).backend,
+    ).toBe("utopia");
+  });
+
+  it("reads the store the repository's context_backend names, and the request's before it, whatever the install has", async () => {
+    installWithoutUtopia();
+    const pinned = poolWithSettings({ context_backend: "utopia" });
+
+    expect([
+      (await assemblyScope(pinned, "o/r", undefined)).backend,
+      (await assemblyScope(pinned, "o/r", "both")).backend,
+    ]).toEqual(["utopia", "both"]);
   });
 });

@@ -482,17 +482,12 @@ describe("POST /api/memory search backend", () => {
     vi.clearAllMocks();
   });
 
-  it("answers no hits and a no-reader note when the search names no backend, without searching Lore", async () => {
+  it("answers Lore's hits, as a Lore search does, when the search names no backend on an install without Utopia", async () => {
     memoryDbUp();
+    vi.mocked(searchMemories).mockResolvedValue([{ m: 1 }] as never);
     const res = await post({ action: "search", query: "q" });
 
-    expect({
-      body: res.result,
-      searched: vi.mocked(searchMemories).mock.calls.length,
-    }).toEqual({
-      body: { results: [], notes: ["search_memory: no Utopia reader yet"] },
-      searched: 0,
-    });
+    expect(res.result).toEqual([{ m: 1 }]);
   });
 
   it("answers no hits and a no-reader note for backend utopia, without searching Lore", async () => {

@@ -6,7 +6,7 @@ Lore is installed with two Helm charts on one Kubernetes cluster, and every imag
 - The floor and the agent subsystem: the engine that runs each agent in its own pod.
 - Dgraph, a graph store for memory and traces.
 - Two PostgreSQL databases, run by CloudNativePG from the `lore-databases` chart, or your own.
-- Utopia, a knowledge graph of your specs and ADRs. It is optional and off by default.
+- Utopia, a knowledge graph of your specs and ADRs. It is optional and off by default. Without it, agents and developers get their context from Lore's own store. With it, context is read from Utopia unless a repository's settings name another store.
 
 GitHub is the one mandatory external service: a GitHub App and an OAuth App on your organization ([GitHub setup](../github-setup.md)). Besides GitHub you bring a model endpoint (Anthropic, Vertex AI or Microsoft Foundry). Any ingress controller works.
 

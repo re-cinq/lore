@@ -56,10 +56,26 @@ describe("answerScope", () => {
   const poolWith = (settings: unknown) =>
     ({ query: async () => ({ rows: [{ settings }] }) }) as unknown as Pool;
 
-  it("answers a repository's questions over utopia when its settings name no store", async () => {
+  const ENV = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...ENV };
+  });
+
+  it("answers a repository's questions over utopia when its settings name no store, on an install with Utopia", async () => {
+    process.env.UTOPIA_API_URL = "https://utopia.example";
+    process.env.UTOPIA_TOKEN = "utp_pat_x";
     const scope = await answerScope(poolWith({}), "re-cinq/lore");
 
     expect(scope.backend).toBe("utopia");
+  });
+
+  it("answers a repository's questions over lore when its settings name no store, on an install without Utopia", async () => {
+    delete process.env.UTOPIA_API_URL;
+    delete process.env.UTOPIA_TOKEN;
+    const scope = await answerScope(poolWith({}), "re-cinq/lore");
+
+    expect(scope.backend).toBe("lore");
   });
 
   it("answers a repository's questions over lore when its settings say context_backend lore", async () => {

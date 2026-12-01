@@ -46,7 +46,14 @@ describe("GET /api/search-context", () => {
     vi.mocked(hybridSearch).mockReset();
     vi.mocked(repoContextSettings).mockResolvedValue({ crossRepo: false });
     vi.mocked(utopiaReadsFrom).mockReturnValue(null);
+    delete process.env.UTOPIA_API_URL;
+    delete process.env.UTOPIA_TOKEN;
   });
+
+  const installWithUtopia = () => {
+    process.env.UTOPIA_API_URL = "https://utopia.example";
+    process.env.UTOPIA_TOKEN = "utp_pat_x";
+  };
 
   const mirrorWithHits = (hits: object[]) => {
     vi.mocked(repoContextSettings).mockResolvedValue({
@@ -140,7 +147,20 @@ describe("GET /api/search-context", () => {
     }).toEqual({ status: 400, searched: 0 });
   });
 
-  it("answers no passages and a no-reader note when the request names no repo, without searching Lore", async () => {
+  it("answers Lore's passages and no note for a request that names no backend on an install without Utopia", async () => {
+    vi.mocked(hybridSearch).mockResolvedValue([hit("deploy on Friday", 0.03)]);
+
+    const res = await get("/api/search-context?query=deploys&repo=o/r");
+
+    expect(res.result).toEqual({
+      results: [
+        { content: "deploy on Friday", score: 0.03, source_path: null },
+      ],
+    });
+  });
+
+  it("answers no passages and a no-reader note when the request names no repo on an install with Utopia, without searching Lore", async () => {
+    installWithUtopia();
     const res = await get("/api/search-context?query=deploys");
 
     expect({
@@ -152,7 +172,8 @@ describe("GET /api/search-context", () => {
     });
   });
 
-  it("answers the repo's docs-source documents scored so the best is 1 for repo=o/r with no backend", async () => {
+  it("answers the repo's docs-source documents scored so the best is 1 for repo=o/r with no backend on an install with Utopia", async () => {
+    installWithUtopia();
     mirrorWithHits([
       docHit("adrs/ADR-016.md", 0.8, "two keys"),
       docHit("docs/deploy.md", 0.4, "deploy on Friday"),

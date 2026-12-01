@@ -20,12 +20,25 @@ export function storeOf(
   return backend === "lore-v2" ? "lore" : backend;
 }
 
-/** The request's choice wins, then the repo's `settings.context_backend`, then Utopia. */
+/** What says an install can read Utopia: the reader is built from its URL and its token (`utopiaReadsFrom`). */
+export type UtopiaReaderEnv = Partial<
+  Record<"UTOPIA_API_URL" | "UTOPIA_TOKEN", string | undefined>
+>;
+
+/** The store an install reads when nothing names one: Utopia where the install has a Utopia reader, else Lore's own. An install without Utopia then answers from what it ingested; read from Utopia by default, it answered an empty block (seen on a 1.3.0 install on 2026-12-01). */
+export function installBackend(
+  env: UtopiaReaderEnv = process.env,
+): KnowledgeBackend {
+  return env.UTOPIA_API_URL && env.UTOPIA_TOKEN ? "utopia" : "lore";
+}
+
+/** The request's choice wins, then the repo's `settings.context_backend`, then the install's own default (`installBackend`). */
 export function resolveBackend(
   requested?: KnowledgeBackend,
   repoSetting?: KnowledgeBackend,
+  env: UtopiaReaderEnv = process.env,
 ): KnowledgeBackend {
-  return requested ?? repoSetting ?? "utopia";
+  return requested ?? repoSetting ?? installBackend(env);
 }
 
 /** What a source with no Utopia reader answers in its place: said out loud, never Lore's data under Utopia's name. */
