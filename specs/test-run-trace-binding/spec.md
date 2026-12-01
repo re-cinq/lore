@@ -52,7 +52,9 @@ hash binds a descriptor whose file matches the link's path and whose
 `[startLine, endLine]` span contains the link's line. The producer (`list-tests.mjs`) calls it after segmentation, so anchored
 descriptors arrive at `/test-report` and `ingestTestReport`'s existing anchor
 path fires deterministically — `validated_by` on every run, `violated` whenever
-that exact linked test fails. Zero LLM, zero new graph code.
+that exact linked test fails. ([validated by `stamps anchorHash before bindDescriptorsToSpecLinks so hashed links bind across stale line numbers while unhashable lines fall back to line ranges`](scripts/list-tests-anchor-hash.acceptance.test.mjs#L32))
+
+Zero LLM, zero new graph code.
 
 **Producer constraint (discovered live).** The inline links are line-precise
 (646/646 carry `#Lline`), but `vitest list --json` emits only `{name, file}` —

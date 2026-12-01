@@ -4,6 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { anchorHashOf } from "../../dist/domain/anchor-hash.js";
 import { bindDescriptorsToSpecLinks } from "../../dist/work/spec-trace/bind-descriptors-to-spec-links.js";
 import { resolveTestLines } from "../../dist/work/spec-trace/resolve-test-lines.js";
 import { PKGS, SCOPE } from "./trace-packages.mjs";
@@ -65,6 +66,25 @@ function readSpecSources(root) {
     }));
 }
 
+// Stamp the content hash of each test's declaration line so a hashed spec link
+// binds it even when the link's `#Lnn` has gone stale. An unhashable line, or a
+// descriptor with no valid `startLine`, stays unstamped and binds by line range.
+function withAnchorHash(descriptor, lines) {
+  const { startLine } = descriptor;
+
+  if (
+    descriptor.anchorHash !== undefined ||
+    !Number.isInteger(startLine) ||
+    startLine < 1 ||
+    startLine > lines.length
+  ) {
+    return descriptor;
+  }
+  const anchorHash = anchorHashOf(lines[startLine - 1]);
+
+  return anchorHash === null ? descriptor : { ...descriptor, anchorHash };
+}
+
 function resolveLines(descriptors) {
   const byFile = new Map();
 
@@ -79,8 +99,13 @@ function resolveLines(descriptors) {
 
   for (const [file, group] of byFile) {
     try {
+      const content = readFileSync(join(ROOT, file), "utf-8");
+      const lines = content.split("\n");
+
       resolved.push(
-        ...resolveTestLines(readFileSync(join(ROOT, file), "utf-8"), group),
+        ...resolveTestLines(content, group).map((descriptor) =>
+          withAnchorHash(descriptor, lines),
+        ),
       );
     } catch {
       resolved.push(...group); // unreadable file — leave its descriptors line-blind
