@@ -350,7 +350,7 @@ The tool retrieves from all available sources:
 1. A single `lore_assemble_context` call replaces 3+ separate MCP
    tool calls for agents starting a task.
 2. The "review" template produces measurably more relevant context
-   for code review tasks than the generic `get_context` call.
+   for code review tasks than the generic `get_context` call. ([validated by `forwards templateName 'review' in assembleForEval to surface review sections and omit episode filler` @9b12b8f4](apps/lore-api/src/app/review-template-relevance.acceptance.test.ts#L38), [`surfaces review-relevant sources without episode noise compared to generic /api/search-context` @2ac175c2](apps/lore-api/src/app/review-template-relevance.acceptance.test.ts#L56), [`forwards templateName 'review' to the assembly` @a0394e0b](apps/lore-api/src/work/context-evals/assembled-for-eval.test.ts#L101))
 3. Token budget is respected — output never exceeds the requested
    limit.
 4. Adding or modifying a template requires only a YAML file

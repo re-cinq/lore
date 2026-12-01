@@ -38,13 +38,26 @@ function sectionSources({
     }));
 }
 
+export interface AssembleForEvalOptions {
+  backend?: KnowledgeBackend;
+  templateName?: string;
+}
+
+/** The fourth argument is a backend, or options naming the backend and the template (`"review"` evaluates the code-review assembly). */
 export async function assembleForEval(
   pool: Pool,
   repo: string,
   question: string,
-  backend?: KnowledgeBackend,
+  options?: KnowledgeBackend | AssembleForEvalOptions,
 ): Promise<AssembledForEval> {
-  const result = await assembled(pool, { repo, query: question, backend });
+  const { backend, templateName }: AssembleForEvalOptions =
+    typeof options === "string" ? { backend: options } : (options ?? {});
+  const result = await assembled(pool, {
+    repo,
+    query: question,
+    backend,
+    templateName,
+  });
 
   return { text: result.text, sources: sourcesOf(result.trace) };
 }

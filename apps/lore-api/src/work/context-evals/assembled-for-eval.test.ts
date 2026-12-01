@@ -1,7 +1,25 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import type { Pool } from "pg";
+import { assembleContext } from "@re-cinq/lore-server-core/features/context/context-assembly.js";
 import type { AssemblyTrace } from "@re-cinq/lore-shared/project/knowledge/context-assembly.js";
 import { noUtopiaReader } from "@re-cinq/lore-shared/knowledge-backend.js";
-import { sourcesOf } from "./assembled-for-eval.js";
+import { assembleForEval, sourcesOf } from "./assembled-for-eval.js";
+
+vi.mock(
+  "@re-cinq/lore-server-core/features/context/context-assembly.js",
+  () => ({ assembleContext: vi.fn() }),
+);
+vi.mock("@re-cinq/lore-server-core/features/context/cross-repo.js", () => ({
+  repoContextSettings: () =>
+    Promise.resolve({
+      crossRepo: false,
+      contextBackend: "lore",
+      utopiaMirror: false,
+    }),
+}));
+vi.mock("../utopia/memory/utopia-memory-search.js", () => ({
+  utopiaAssemblyOptions: () => Promise.resolve({}),
+}));
 
 type Section = AssemblyTrace["sections"][number];
 
@@ -76,5 +94,25 @@ describe("sourcesOf", () => {
 
   it("returns no sources when the assembly carried no trace", () => {
     expect(sourcesOf(undefined)).toEqual([]);
+  });
+});
+
+describe("assembleForEval", () => {
+  it("forwards templateName 'review' to the assembly", async () => {
+    vi.mocked(assembleContext).mockResolvedValue({
+      text: "",
+      trace: undefined,
+    } as Awaited<ReturnType<typeof assembleContext>>);
+
+    await assembleForEval({} as Pool, "o/r", "q", {
+      backend: "lore",
+      templateName: "review",
+    });
+
+    expect(assembleContext).toHaveBeenCalledWith(
+      expect.anything(),
+      "q",
+      expect.objectContaining({ templateName: "review", backend: "lore" }),
+    );
   });
 });
