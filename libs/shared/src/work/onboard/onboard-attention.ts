@@ -42,7 +42,7 @@ export function onboardAttentionSection({
 
   if (workflowsPermissionDenied) {
     lines.push(
-      `GitHub rejected the workflow files: ${failureHint("github-workflows-permission")} Then re-run onboarding (or use the dashboard's fix-ingest button).`,
+      `GitHub rejected the workflow files: ${failureHint("github-workflows-permission")} Then re-run onboarding (or use the dashboard's Update setup action).`,
       "",
     );
   }

@@ -38,6 +38,8 @@ export interface EnrolTarget {
   /** The onboarding branch, which must already exist. */
   branch: string;
   taskId: string;
+  /** The ticket to comment the gaps on, when the task has one. */
+  issueNumber?: number;
 }
 
 export interface Enrolment {
@@ -64,7 +66,19 @@ export async function enrolRepo(
     callback.configFailures,
   );
 
+  await commentOnTicket(deps, target, attention);
+
   return { committed: scaffold.committed, attention };
+}
+
+async function commentOnTicket(
+  deps: EnrolRepoDeps,
+  target: EnrolTarget,
+  attention: string,
+): Promise<void> {
+  if (attention !== "" && target.issueNumber !== undefined) {
+    await deps.issues.comment?.(target.issueNumber, attention);
+  }
 }
 
 async function configureCallback(

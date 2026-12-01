@@ -64,7 +64,12 @@ export function enrolHandle(deps: EnrolDeps): Handle {
     try {
       const credential = await carriedCredential(needs, tools);
       const { attention } = await deps.enrol(
-        { repo, branch, taskId: needs.task_id },
+        {
+          repo,
+          branch,
+          taskId: needs.task_id,
+          ...ticketOf(needs),
+        },
         credential,
       );
 
@@ -73,6 +78,16 @@ export function enrolHandle(deps: EnrolDeps): Handle {
       return { outcome: "failed", error: errorMessage(err) };
     }
   };
+}
+
+function ticketOf(needs: Record<string, string>): { issueNumber?: number } {
+  const named = needs.issue_number;
+
+  return typeof named === "string" &&
+    /^[1-9]\d*$/.test(named) &&
+    Number.isSafeInteger(Number(named))
+    ? { issueNumber: Number(named) }
+    : {};
 }
 
 /** A declared credential that is blank is an error: falling back to the App would defeat FR-296. */

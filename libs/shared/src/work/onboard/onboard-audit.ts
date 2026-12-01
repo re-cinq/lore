@@ -59,6 +59,8 @@ interface LabelSeed {
 /** The slice of `project.issues` the label seeding writes through. */
 export interface LabelIssues {
   createLabels(labels: LabelSeed[]): Promise<unknown>;
+  /** Posts a comment on a ticket; absent where the caller cannot comment. */
+  comment?(number: number, body: string): Promise<unknown>;
 }
 
 /** Best-effort dispatch-label setup; a failure here doesn't block onboarding. */

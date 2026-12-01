@@ -103,6 +103,25 @@ describe("enrolRepo", () => {
     expect(enrolment.attention).toBe("");
   });
 
+  it("points a workflows-permission gap at the dashboard's Update setup action", async () => {
+    const { deps } = scene({
+      repo: {
+        read: () => Promise.resolve(null),
+        commitFile: (_branch, path) =>
+          path === LORE_INGEST_WORKFLOW_PATH
+            ? Promise.reject(
+                new Error("Resource not accessible by integration"),
+              )
+            : Promise.resolve(),
+      },
+    });
+
+    const { attention } = await enrolRepo(deps, TARGET);
+
+    expect(attention).toContain("Update setup");
+    expect(attention).not.toContain("fix-ingest button");
+  });
+
   it("seeds the lore dispatch label and sets the ingest variable and secret on the repository", async () => {
     const { deps, labels, configured } = scene();
 
