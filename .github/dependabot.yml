@@ -3,7 +3,11 @@
 # separately from the root workspaces. Patch and minor updates arrive grouped
 # in one pull request per directory; majors arrive one by one.
 # The OpenTelemetry packages only build at matching versions, so they move
-# together in one pull request, majors included. The team's own @re-cinq
+# together in one pull request. They are held on the SDK 2 line (api 1.9,
+# SDK 2.x, experimental 0.2xx): Google's Cloud Trace exporter, which lore-api
+# sends its traces through, peers on SDK 2 only, and the SDK 3 line breaks
+# the Prometheus endpoints. They move to 3 together with a switch to Google's
+# OTLP endpoint. The team's own @re-cinq
 # packages, whose 0.x minors can break, move in a pull request of their own.
 # The minor-and-patch group excludes both, so neither lands there.
 # Lore runs on Node 22, so @types/node stays on its 22 line.
@@ -35,6 +39,10 @@ updates:
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
       - dependency-name: web-tree-sitter
+      - dependency-name: "@opentelemetry/api"
+        versions: [">=1.10.0"]
+      - dependency-name: "@opentelemetry/*"
+        versions: [">=0.300.0 <1.0.0", ">=3.0.0"]
     groups:
       opentelemetry:
         patterns: ["@opentelemetry/*"]

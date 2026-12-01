@@ -7,7 +7,7 @@ const config = parse(readFileSync(".github/dependabot.yml", "utf-8"));
 const updateFor = (directory) =>
   config.updates.find((update) => update.directory === directory);
 
-test("the root workspaces move every OpenTelemetry package together, majors included, in a group of its own", () => {
+test("the root workspaces move every OpenTelemetry package together in a group of its own", () => {
   assert.deepEqual(updateFor("/").groups.opentelemetry, {
     patterns: ["@opentelemetry/*"],
   });
@@ -40,12 +40,26 @@ test("both directories keep @types/node on the Node major Lore runs on", () => {
 });
 
 test("the root workspaces hold web-tree-sitter, whose newer releases cannot load the tree-sitter-wasms grammars", () => {
-  assert.deepEqual(updateFor("/").ignore.slice(1), [
-    { "dependency-name": "web-tree-sitter" },
-  ]);
+  assert.deepEqual(updateFor("/").ignore[1], {
+    "dependency-name": "web-tree-sitter",
+  });
   assert.match(
     readFileSync("libs/shared/package.json", "utf-8"),
     /"web-tree-sitter": "\^0\.24\.\d+"/,
+  );
+});
+
+test("the root workspaces hold OpenTelemetry on api 1.9 and the SDK 2 line, the one Google's Cloud Trace exporter peers on", () => {
+  assert.deepEqual(updateFor("/").ignore.slice(2), [
+    { "dependency-name": "@opentelemetry/api", versions: [">=1.10.0"] },
+    {
+      "dependency-name": "@opentelemetry/*",
+      versions: [">=0.300.0 <1.0.0", ">=3.0.0"],
+    },
+  ]);
+  assert.match(
+    readFileSync("apps/lore-api/package.json", "utf-8"),
+    /"@google-cloud\/opentelemetry-cloud-trace-exporter": "\^3\./,
   );
 });
 
