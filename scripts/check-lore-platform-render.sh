@@ -369,6 +369,16 @@ fi
 rendered_lacks "$install_secrets" "the stations' copy of the App carries no webhook secret" \
 	'.kind == "Secret" and .metadata.name == "lore-stations-github-app" and (.stringData | has("webhook-secret"))'
 
+echo "lore-reviewer App credentials in lore-stations"
+rendered_has "$internal" "the internal cluster mirrors lore-reviewer-app into lore-stations from the three lore-reviewer-app-* Secret Manager keys" \
+	'.kind == "ExternalSecret" and .metadata.namespace == "lore-stations" and .spec.target.name == "lore-reviewer-app" and ([.spec.data[] | "\(.secretKey)=\(.remoteRef.key)"] | sort) == ["app-id=lore-reviewer-app-id", "installation-id=lore-reviewer-app-installation-id", "private-key=lore-reviewer-app-private-key"]'
+for rendered_name in neutral installed internal; do
+	for reviewer_env in LORE_REVIEWER_APP_ID LORE_REVIEWER_APP_PRIVATE_KEY LORE_REVIEWER_APP_INSTALLATION_ID; do
+		rendered_has "${!rendered_name}" "the ${rendered_name} render's lore-stations reads ${reviewer_env} from the optional lore-reviewer-app Secret" \
+			'.kind == "Deployment" and .metadata.name == "lore-stations" and ([.spec.template.spec.containers[0].env[] | select(.name == "'"$reviewer_env"'") | .valueFrom.secretKeyRef | select(.name == "lore-reviewer-app" and .optional == true)] | length) == 1'
+	done
+done
+
 echo "the gateway's own token (FR-529)"
 for holder in lore-api lore-mcp-gateway; do
 	rendered_lacks "$neutral" "${holder} reads no LORE_GATEWAY_TOKEN unless gatewayTokenSecret names a Secret (FR-529)" \
