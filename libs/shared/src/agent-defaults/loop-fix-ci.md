@@ -29,6 +29,7 @@ config:
   skills:
     - lore-context
     - testing
+    - tdd-loop
   skills_source: ${LORE_SKILLS_URL}
   mcp_servers:
     - name: lore
