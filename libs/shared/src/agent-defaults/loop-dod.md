@@ -213,6 +213,10 @@ TRACEABILITY:
   you did not write are repointed after the merge by a job of their own,
   so leave them alone. Where it is not, re-verify every #Lnn link on the
   statements you touch yourself.
+- Each #Lnn anchor must land on the line of the assertion or it() it
+  validates, never on a blank or closing line.
+- When you replace or remove a test, rewrite the spec statement it
+  validated instead of appending a new sentence to it.
 - Stamp the test's spec anchor (the "specs/<path>#<ordinal>" it
   validates) so the repo's tests.list surfaces it as the descriptor's
   `spec` field and the VALIDATED_BY link is established automatically —

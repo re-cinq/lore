@@ -139,6 +139,24 @@ describe("the delivering recipes", () => {
     }
   });
 
+  it("tells every recipe that writes tests to land anchors on the assertion or it() line and to rewrite, not append, the spec statement of a replaced or removed test", () => {
+    for (const name of ["loop-dod", "loop-tdd-round"]) {
+      const prompt = promptOnOneLine(name);
+
+      expect(
+        {
+          anchorLine: prompt.includes(
+            "Each #Lnn anchor must land on the line of the assertion or it() it validates",
+          ),
+          rewrite: prompt.includes(
+            "rewrite the spec statement it validated instead of appending",
+          ),
+        },
+        name,
+      ).toEqual({ anchorLine: true, rewrite: true });
+    }
+  });
+
   it("documents all three provenance forms in loop-tdd-round — inline spec link, lore:validates annotation, and Lore-Validates trailer", () => {
     const round = promptOf("loop-tdd-round");
 
