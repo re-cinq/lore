@@ -55,14 +55,14 @@ Upgrade in this order. It was rehearsed from release 1.3.0 on 2026-12-01.
 
 The upgrade runs two jobs in the namespace `lore-api` before it replaces anything. You run neither by hand.
 
-- `lore-api-upgrade-check` asks GitHub about the App's installation and its permissions. When something is missing it fails, and the upgrade stops before any change. From release 2.1.1 it also reads every Secret the new release cannot start without, in each namespace, and names each missing Secret and key in one run ([what an upgrade checks first](../../deploy/install/README.md#what-an-upgrade-checks-first)).
+- `lore-api-upgrade-check` asks GitHub about the App's installation and its permissions. When something is missing it fails, and the upgrade stops before any change. From release 2.2.0 it also reads every Secret the new release cannot start without, in each namespace, and names each missing Secret and key in one run ([what an upgrade checks first](../../deploy/install/README.md#what-an-upgrade-checks-first)).
 - `lore-api-upgrade-cleanup` runs the cleanup command of the new release (`node dist/work/auth/upgrade-cleanup-cli.js`). It scales the `lore-api` Deployment to zero and waits until no `lore-api` pod is running, as the rollback below does. Then it ends every session and every token minted through Lore that is not bound to a GitHub identity. It runs once: a later upgrade skips it.
 
 A job that succeeded is removed. A job that failed stays, so read why with `kubectl -n lore-api logs job/<job name>`, fix the cause and upgrade again. Do not go on after a failed upgrade as if it had finished.
 
 Sessions made on release 1.3.0 are bound to a GitHub identity, so people stay signed in through the upgrade. Sessions and tokens from before that end, and their owners sign in or mint again.
 
-Releases up to 2.1.0 ask for `secrets.githubOAuth` (Secret `lore-github-oauth`), left from a separate OAuth App that nothing reads any more. From release 2.1.1 on neither the chart nor lore-api asks for it. Keep the Secret, with any non-empty text in both entries, while you might roll back to release 2.1.0 or older; the OAuth App itself can be deleted on GitHub ([GitHub setup](../github-setup.md)).
+Releases up to 2.1.0 ask for `secrets.githubOAuth` (Secret `lore-github-oauth`), left from a separate OAuth App that nothing reads any more. From release 2.2.0 on neither the chart nor lore-api asks for it. Keep the Secret, with any non-empty text in both entries, while you might roll back to release 2.1.0 or older; the OAuth App itself can be deleted on GitHub ([GitHub setup](../github-setup.md)).
 
 ### Check after the upgrade
 
