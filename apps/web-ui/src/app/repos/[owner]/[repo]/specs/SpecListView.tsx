@@ -2,6 +2,7 @@
 
 // Spec list from /trace API: cards grouped by folder, statuses from graph (source of truth).
 import SpecCard from "./SpecCard";
+import TestCommandsSetup from "./TestCommandsSetup";
 import DocListToolbar, { useDocListView } from "@/components/DocListToolbar";
 import {
   filterDocCards,
@@ -23,16 +24,19 @@ export default function SpecListView(props: SpecListViewProps) {
   const view = useDocListView();
 
   // No specs at all and none MATCHING are different answers: the first says the repo has none, the second that this filter is too narrow.
-  if (specs.length === 0) {
-    return <EmptySpecs />;
-  }
-
   return (
-    <SpecListBody
-      view={view}
-      base={`/repos/${owner}/${repo}`}
-      model={visibleSpecs(specs, statuses, view)}
-    />
+    <>
+      {specs.length === 0 ? (
+        <EmptySpecs />
+      ) : (
+        <SpecListBody
+          view={view}
+          base={`/repos/${owner}/${repo}`}
+          model={visibleSpecs(specs, statuses, view)}
+        />
+      )}
+      <TestCommandsSetup />
+    </>
   );
 }
 

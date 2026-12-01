@@ -1,4 +1,5 @@
 import type { components } from "@/lib/api/schema";
+import TestCommandsSetup from "./specs/TestCommandsSetup";
 
 export type OnboardingValidation = NonNullable<
   components["schemas"]["RepoStatus"]["onboarding_validation"]
@@ -17,12 +18,15 @@ export default function OnboardingChecks({
   validation: OnboardingValidation;
 }) {
   return (
-    <ul aria-label="Onboarding checks">
-      {CHECKS.map(([key, name]) => (
-        <li key={key} data-status={validation[key].status}>
-          {name}: {validation[key].status}. {validation[key].detail}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul aria-label="Onboarding checks">
+        {CHECKS.map(([key, name]) => (
+          <li key={key} data-status={validation[key].status}>
+            {name}: {validation[key].status}. {validation[key].detail}
+          </li>
+        ))}
+      </ul>
+      <TestCommandsSetup />
+    </>
   );
 }

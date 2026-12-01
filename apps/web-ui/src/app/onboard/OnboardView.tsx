@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { SubmitButton } from "@/components/SubmitButton";
 import { SettingsHeader } from "@/components/SettingsHeader";
 import Icon from "@/components/Icon";
+import TestCommandsSetup from "../repos/[owner]/[repo]/specs/TestCommandsSetup";
 import styles from "./OnboardView.module.css";
 
 export type OnboardState = { error?: string; fullName?: string } | null;
@@ -63,6 +64,7 @@ export default function OnboardView({
         <PrFiles />
         <FormFooter onboarded={onboarded} />
       </form>
+      <TestCommandsSetup />
     </div>
   );
 }

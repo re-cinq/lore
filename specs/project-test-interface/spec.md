@@ -128,7 +128,7 @@ result). The developer runs it with Claude Code **in their project**;
 Claude detects the toolchain itself and implements the two commands +
 writes the manifest to the contract. The prompt names no language — it
 instructs Claude to discover the runner — so it works anywhere the
-per-toolchain templates don't.
+per-toolchain templates don't. ([validated by `renders TestCommandsSetup with the copyable setup prompt on the repo specs view` @a3e58b08](apps/web-ui/src/app/repos/[owner]/[repo]/specs/SpecListView.acceptance.test.tsx#L24), [validated by `renders TestCommandsSetup with the copyable setup prompt when the repo has no specs` @657bf127](apps/web-ui/src/app/repos/[owner]/[repo]/specs/SpecListView.acceptance.test.tsx#L44), [validated by `renders TestCommandsSetup with the copyable setup prompt in the repo onboarding status` @f3ede021](apps/web-ui/src/app/repos/[owner]/[repo]/OnboardingChecks.acceptance.test.tsx#L10), [validated by `renders TestCommandsSetup with the copyable setup prompt on the onboard view` @98829939](apps/web-ui/src/app/onboard/OnboardTestCommandsSetup.acceptance.test.tsx#L18))
 
 > **Prompt (rendered by the UI, copy to run with Claude in your repo):**
 >
