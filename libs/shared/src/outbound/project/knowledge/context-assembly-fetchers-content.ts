@@ -1,4 +1,8 @@
-import { searchMemories } from "./memory-search.js";
+import {
+  searchMemories,
+  type MemorySearchOptions,
+  type MemorySearchResult,
+} from "./memory-search.js";
 import { resolveChunkSchemaForRepo } from "../chunks/chunk-schema.js";
 import type { PgPool } from "../../memory-store.js";
 import type { FetchResult } from "./context-assembly-types.js";
@@ -13,7 +17,6 @@ import type {
   SourceReader,
 } from "./context-assembly-fetchers-types.js";
 import type { SourceItem } from "./context-assembly-format.js";
-import type { MemorySearchResult } from "./memory-search.js";
 
 /** Content/knowledge context sources: repo docs+specs, source code, ADRs, agent memory, episodes, and rule files. */
 
@@ -23,10 +26,13 @@ const RECENT_CONFLICTS_SQL = `SELECT new_fact_id FROM memory.fact_conflicts
 async function fetchMemories(
   pool: PgPool,
   query: string,
-  reader: SourceReader = {},
+  options: MemorySearchOptions = {},
 ): Promise<FetchResult> {
   try {
-    const results = await searchMemories(pool, query, { ...reader, limit: 10 });
+    const results = await searchMemories(pool, query, {
+      limit: 10,
+      ...options,
+    });
 
     if (results.length === 0) {
       return { sources: [], status: "empty" };
@@ -258,6 +264,9 @@ export const contentFetchers: Record<string, SourceFetcher> = {
     }),
 
   memories: (pool, query, _repo, reader) => fetchMemories(pool, query, reader),
+
+  facts: (pool, query, _repo, reader) =>
+    fetchMemories(pool, query, { ...reader, sources: ["fact"] }),
 
   episodes: (pool, query, _repo, reader) => fetchEpisodes(pool, query, reader),
 

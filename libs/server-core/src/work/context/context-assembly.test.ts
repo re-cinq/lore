@@ -6,6 +6,11 @@ beforeAll(() => {
 
 import { loadTemplates, assembleContext } from "./context-assembly.js";
 import { join } from "node:path";
+import {
+  Embeddings,
+  FakeEmbeddingProvider,
+  resetEmbeddingHealth,
+} from "@re-cinq/lore-shared";
 import { docDocument } from "@re-cinq/lore-shared/utopia/doc-text.js";
 import type { SearchHit } from "@re-cinq/lore-shared/utopia/read-shapes.js";
 import type { UtopiaReads } from "@re-cinq/lore-shared/utopia/utopia-reads.js";
@@ -74,21 +79,23 @@ describe("loadTemplates", () => {
 
 describe("assembleContext", () => {
   it("returns empty text when no sources return data", async () => {
-    const mockPool = {
-      query: async () => ({ rows: [] }),
-    };
+    const mockPool = { query: async () => ({ rows: [] }) };
 
-    const result = await assembleContext(
-      mockPool as unknown as Parameters<typeof assembleContext>[0],
-      "test query",
-      {
-        templateName: "default",
-        maxTokens: 8000,
-      },
-    );
+    resetEmbeddingHealth();
+    Embeddings.setInstance(new FakeEmbeddingProvider(() => null));
 
-    expect(result.text).toBe("");
-    expect(result.sections).toEqual([]);
+    try {
+      const result = await assembleContext(
+        mockPool as unknown as Parameters<typeof assembleContext>[0],
+        "test query",
+        { templateName: "default", maxTokens: 8000 },
+      );
+
+      expect(result.text).toBe("");
+      expect(result.sections).toEqual([]);
+    } finally {
+      Embeddings.reset();
+    }
   });
 
   it("assembles context from repo source", async () => {
@@ -632,5 +639,33 @@ describe("assembleContext — the Utopia arm", () => {
       searched,
       sectionCount: result.text.split("<section ").length - 1,
     }).toEqual({ searched: [], sectionCount: 0 });
+  });
+});
+
+describe("assembleContext — degraded embedder", () => {
+  it("prepends the embeddings-unavailable warning when the embedder fails across three default sections", async () => {
+    const mockPool = { query: async () => ({ rows: [] }) };
+
+    Embeddings.reset();
+    resetEmbeddingHealth();
+    const result = await assembleContext(
+      mockPool as unknown as Parameters<typeof assembleContext>[0],
+      "test query",
+      {
+        templateName: "default",
+        maxTokens: 8000,
+        debug: true,
+      },
+    );
+
+    expect({
+      text: result.text,
+      sections: result.sections,
+      embedderDegraded: result.trace?.embedderDegraded,
+    }).toEqual({
+      text: "> ⚠ **Embeddings unavailable** — ranking is keyword-only (the embedder failed 3 times in a row, last: no call reached it). Semantic matches and memory search are missing from this bundle.\n\n",
+      sections: [],
+      embedderDegraded: true,
+    });
   });
 });

@@ -26,6 +26,11 @@ sections:
     priority: 2
     max_tokens: 3000
 
+  - header: "Relevant Facts"
+    source: facts
+    priority: 2
+    max_tokens: 2000
+
   # The commits that changed the files the task names, each with its pull
   # request and issues. Utopia only; the Lore database keeps no commits.
   - header: "Recent Changes"

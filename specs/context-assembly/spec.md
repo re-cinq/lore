@@ -143,8 +143,13 @@ The tool retrieves from all available sources:
   (from `get_adrs` logic).
 - FR-2.3: **Memories** — agent-specific and shared pool memories
   (from `lore_search_memory` logic).
-- FR-2.4: **Facts** — including episode-derived facts
-  (from `lore_search_memory` fact search).
+- FR-2.4: **Facts** — memory-derived facts from `lore_search_memory` fact
+  search (`sources: ["fact"]` over `memory.facts` where `episode_id` is null,
+  marking recent `memory.fact_conflicts`; *(amended 2026-12-01)* episode-derived
+  rows in `memory.facts` carry `source = 'episode'` and are retrieved by
+  `episodes` in FR-2.5a, while under `utopia` `MEMORY_SECTIONS` keeps `fact`
+  hits matching the query's terms and answers `empty` when `utopiaMemoryHits`
+  returns only mirrored `memories` and `episodes` documents). ([validated by queries fact legs for fact sources only, excludes episode-derived rows, resolves recent conflicts, and formats fact items @538bb2f1](libs/shared/src/outbound/project/knowledge/context-assembly-facts.acceptance.test.ts#L18), [validated by answers facts from Utopia memory search with formatted fact items @044c92c4](libs/shared/src/outbound/project/knowledge/context-assembly-facts.acceptance.test.ts#L85), [validated by answers empty for facts when utopiaMemoryHits returns only mirrored memory and episode documents @7405b854](libs/shared/src/outbound/project/knowledge/context-assembly-facts.acceptance.test.ts#L129), [validated by keeps a fact of acme/other out when the reader may read only acme/a @acfdd385](libs/shared/src/outbound/project/knowledge/context-assembly-facts.acceptance.test.ts#L194), [validated by writes no retrieval UPDATE and no audit row for a passive read of fact f1 @0365f9f7](libs/shared/src/outbound/project/knowledge/context-assembly-facts.acceptance.test.ts#L221), [validated by answers status error with no facts when the fact search fails @d2015baf](libs/shared/src/outbound/project/knowledge/context-assembly-facts.acceptance.test.ts#L237))
 - FR-2.5: **Graph** — related entities and relationships
   (from `lore_query_graph` logic, 1-hop). The entities looked up are the
   query's three most distinctive terms, not its first three long words —
@@ -226,7 +231,7 @@ The tool retrieves from all available sources:
 - FR-3.2: A template defines:
   - `sections`: ordered list of context sections to include.
   - `section.source`: which source to pull from (repo, adrs,
-    memories, facts, graph).
+    memories, facts, graph). ([validated by dispatches repo, adrs, memories, facts, and graph section sources into assembled sections @2aacc23f](libs/server-core/src/work/context/context-assembly-facts.acceptance.test.ts#L120), [validated by includes Relevant Facts from Lore without returning status error @d2d6f21f](libs/server-core/src/work/context/context-assembly-facts.acceptance.test.ts#L22), [validated by includes Relevant Facts from Utopia memory search under backend utopia @408ee461](libs/server-core/src/work/context/context-assembly-facts.acceptance.test.ts#L58), [validated by `assembles context from repo source` @d1997aab](libs/server-core/src/work/context/context-assembly.test.ts#L101), [validated by `emits XML-tagged documents carrying provenance, with markdown contained` @00cd099c](libs/server-core/src/work/context/context-assembly.test.ts#L166))
   - `section.priority`: 1 (highest) to 5 (lowest). Determines
     truncation order when token budget is tight.
   - `section.max_tokens`: per-section token budget (optional).
@@ -304,7 +309,7 @@ The tool retrieves from all available sources:
   streak. Three failures in a row is *degraded*. A degraded embedder prepends a
   keyword-only warning to the assembled block — the agent reading it should
   know semantic matches and memory search are missing — and the debug trace
-  carries `embedderDegraded`. ([validated by `reports consecutiveFailures 2 and lastStatus 403 after two 403 responses` @5e7cac27](libs/shared/src/outbound/embeddings/embedding-service.test.ts#L55), [`embedding-service.test.ts@65a40906`](libs/shared/src/outbound/embeddings/embedding-service.test.ts#L69), [`embedding-service.test.ts@b75ffd27`](libs/shared/src/outbound/embeddings/embedding-service.test.ts#L90), [`context-freshness.test.ts@b2050df9`](libs/shared/src/outbound/project/knowledge/context-freshness.test.ts#L7), [`context-freshness.test.ts@20a62002`](libs/shared/src/outbound/project/knowledge/context-freshness.test.ts#L20))
+  carries `embedderDegraded`. ([validated by `reports consecutiveFailures 2 and lastStatus 403 after two 403 responses` @5e7cac27](libs/shared/src/outbound/embeddings/embedding-service.test.ts#L55), [`embedding-service.test.ts@65a40906`](libs/shared/src/outbound/embeddings/embedding-service.test.ts#L69), [`embedding-service.test.ts@b75ffd27`](libs/shared/src/outbound/embeddings/embedding-service.test.ts#L90), [`context-freshness.test.ts@b2050df9`](libs/shared/src/outbound/project/knowledge/context-freshness.test.ts#L7), [`context-freshness.test.ts@20a62002`](libs/shared/src/outbound/project/knowledge/context-freshness.test.ts#L20), [validated by prepends the embeddings-unavailable warning when the embedder fails across three default sections @0d80241f](libs/server-core/src/work/context/context-assembly.test.ts#L646))
 
 ## Scope Boundaries
 

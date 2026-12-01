@@ -23,6 +23,12 @@ const MEMORY_SECTIONS = {
     toItem: toMemoryItem,
     keepsUnnamed: false,
   },
+  facts: {
+    kind: "fact",
+    limit: 3,
+    toItem: toMemoryItem,
+    keepsUnnamed: false,
+  },
   episodes: {
     kind: "episode",
     limit: 3,
