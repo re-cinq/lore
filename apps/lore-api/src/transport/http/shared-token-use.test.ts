@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   recordSharedTokenUse,
+  sharedTokenQuietDays,
   sharedTokenReadiness,
   startSharedTokenWindow,
 } from "./shared-token-use.js";
@@ -59,6 +60,41 @@ describe("shared token use recording and readiness", () => {
         now: at(30),
       }),
     ).toEqual({ ready: false, readyAt: at(50) });
+  });
+
+  it("counts the quiet period it is given instead of 30 days: with 7, it is not ready on day 6 and ready on day 7", () => {
+    const week = { startedAt: DAY_0, lastUseAt: null, quietDays: 7 };
+
+    expect([
+      sharedTokenReadiness({ ...week, now: at(6) }).ready,
+      sharedTokenReadiness({ ...week, now: at(7) }),
+    ]).toEqual([false, { ready: true, readyAt: at(7) }]);
+  });
+
+  it("reads the quiet period from LORE_SHARED_TOKEN_QUIET_DAYS, 30 days when it is unset or blank", () => {
+    expect([
+      sharedTokenQuietDays({}),
+      sharedTokenQuietDays({ LORE_SHARED_TOKEN_QUIET_DAYS: "  " }),
+      sharedTokenQuietDays({ LORE_SHARED_TOKEN_QUIET_DAYS: "7" }),
+      sharedTokenQuietDays({ LORE_SHARED_TOKEN_QUIET_DAYS: " 90 " }),
+    ]).toEqual([30, 30, 7, 90]);
+  });
+
+  it("refuses a LORE_SHARED_TOKEN_QUIET_DAYS that is not a whole number of at least 1, naming the setting", () => {
+    const refused = ["0", "-3", "1.5", "seven", "7d", "1e2"].map((value) => {
+      try {
+        return sharedTokenQuietDays({ LORE_SHARED_TOKEN_QUIET_DAYS: value });
+      } catch (err) {
+        return (err as Error).message;
+      }
+    });
+
+    expect(refused).toEqual(
+      refused.map(
+        () =>
+          "LORE_SHARED_TOKEN_QUIET_DAYS must be a whole number of days, 1 or more",
+      ),
+    );
   });
 
   it("restarts the window at start only when heartbeat_at is more than 15 minutes old", async () => {

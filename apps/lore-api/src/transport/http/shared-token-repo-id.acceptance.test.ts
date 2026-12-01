@@ -87,11 +87,7 @@ describe("Shared-token use records target repository GitHub numeric id (FR-326)"
         "lore-ci-workflow/1.0",
         { repo: "acme/app", files: [] },
       );
-      const readinessReply = await send(
-        "GET",
-        "/api/shared-token/readiness",
-        "lore-cli/1.0",
-      );
+      const noRepoReply = await send("GET", "/api/tokens", "lore-cli/1.0");
       const unknownRepoReply = await send(
         "GET",
         "/api/repo-status?repo=acme/unknown",
@@ -103,7 +99,7 @@ describe("Shared-token use records target repository GitHub numeric id (FR-326)"
           pathReply.statusCode,
           queryReply.statusCode,
           payloadReply.statusCode,
-          readinessReply.statusCode,
+          noRepoReply.statusCode,
           unknownRepoReply.statusCode,
         ],
         recorded: recordedUses.map((use) => ({

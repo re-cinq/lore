@@ -17,11 +17,13 @@ import {
 } from "@re-cinq/lore-shared/otel/metrics.js";
 import {
   resolvePrincipal,
+  resolvePrincipalUnrecorded,
   type CiIdentity,
   type Principal,
   type TokenScope,
   type UserIdentity,
 } from "./auth.js";
+import { READINESS_PATH } from "./shared-token-use.js";
 import { gatewayMayReach, type GatewayVisit } from "./gateway-principal.js";
 import { repoDeclarationOf } from "./repo-declaration.js";
 import { stationMayReach } from "./station-token.js";
@@ -207,12 +209,19 @@ async function principalFor(
   bearer: string,
 ): Promise<Principal | null> {
   try {
-    return await resolvePrincipal(pool, bearer, userAgentOf(request));
+    return asksReadiness(request)
+      ? await resolvePrincipalUnrecorded(pool, bearer)
+      : await resolvePrincipal(pool, bearer, userAgentOf(request));
   } catch (err) {
     rethrowBoom(err);
     request.log(["error", "db"], err as Error);
     throw apiError(503)("database unavailable");
   }
+}
+
+/** The readiness question is asked about the shared token; counted as a use of it, the question would start the quiet period again each time it is asked. Every other route records the use. */
+function asksReadiness(request: Request): boolean {
+  return request.method === "get" && request.path === READINESS_PATH;
 }
 
 function userAgentOf(request: Request): string | null {

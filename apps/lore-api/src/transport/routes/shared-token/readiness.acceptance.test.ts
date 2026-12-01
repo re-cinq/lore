@@ -25,7 +25,7 @@ const DAY_20 = new Date(DAY_0.getTime() + 20 * DAY_MS);
 const DAY_29 = new Date(DAY_0.getTime() + 29 * DAY_MS);
 const DAY_30 = new Date(DAY_0.getTime() + 30 * DAY_MS);
 const DAY_50 = new Date(DAY_0.getTime() + 50 * DAY_MS);
-const DAY_80 = new Date(DAY_0.getTime() + 80 * DAY_MS);
+const DAY_7 = new Date(DAY_0.getTime() + 7 * DAY_MS);
 const START_NOW = new Date("2026-11-25T12:00:00.000Z");
 
 const ORIGINAL_ENV = { ...process.env };
@@ -61,6 +61,7 @@ describe("GET /api/shared-token/readiness and observation window (FR-124, FR-125
       window_started_at: DAY_0.toISOString(),
       last_use_at: null,
       withdrawn: false,
+      quiet_days: 30,
     });
     expect(JSON.parse(day30.payload)).toEqual({
       ready: true,
@@ -68,10 +69,11 @@ describe("GET /api/shared-token/readiness and observation window (FR-124, FR-125
       window_started_at: DAY_0.toISOString(),
       last_use_at: null,
       withdrawn: false,
+      quiet_days: 30,
     });
   });
 
-  it("restarts the 30-day countdown from a recorded use on day 20 including one with null caller, and moves ready_at when asked with the shared token", async () => {
+  it("restarts the 30-day countdown from a recorded use on day 20 including one with null caller, and leaves ready_at where it is when asked with the shared token", async () => {
     vi.setSystemTime(DAY_30);
 
     const { server } = createReadinessServer({
@@ -97,6 +99,7 @@ describe("GET /api/shared-token/readiness and observation window (FR-124, FR-125
         window_started_at: DAY_0.toISOString(),
         last_use_at: DAY_20.toISOString(),
         withdrawn: false,
+        quiet_days: 30,
       },
     });
     expect({
@@ -110,6 +113,7 @@ describe("GET /api/shared-token/readiness and observation window (FR-124, FR-125
         window_started_at: DAY_0.toISOString(),
         last_use_at: DAY_20.toISOString(),
         withdrawn: false,
+        quiet_days: 30,
       },
     });
     expect({
@@ -118,12 +122,56 @@ describe("GET /api/shared-token/readiness and observation window (FR-124, FR-125
     }).toEqual({
       status: 200,
       body: {
-        ready: false,
-        ready_at: DAY_80.toISOString(),
+        ready: true,
+        ready_at: DAY_50.toISOString(),
         window_started_at: DAY_0.toISOString(),
-        last_use_at: DAY_50.toISOString(),
+        last_use_at: DAY_20.toISOString(),
         withdrawn: false,
+        quiet_days: 30,
       },
+    });
+  });
+
+  it("records no use for the readiness question asked with the shared token, and still records one for another route asked with it", async () => {
+    const { server, uses } = createReadinessServer({
+      window: { started_at: DAY_0, heartbeat_at: DAY_0 },
+      uses: [],
+    });
+
+    await getReadiness(server, LEGACY_TOKEN);
+
+    const afterQuestion = uses.length;
+
+    await server.inject({
+      method: "GET",
+      url: "/api/tokens",
+      headers: { authorization: `Bearer ${LEGACY_TOKEN}` },
+    });
+
+    expect({ afterQuestion, afterOtherRoute: uses.length }).toEqual({
+      afterQuestion: 0,
+      afterOtherRoute: 1,
+    });
+  });
+
+  it("counts LORE_SHARED_TOKEN_QUIET_DAYS instead of 30 days and says so: with 7, the token is ready 7 days after the window start", async () => {
+    process.env.LORE_SHARED_TOKEN_QUIET_DAYS = "7";
+    vi.setSystemTime(DAY_7);
+
+    const { server } = createReadinessServer({
+      window: { started_at: DAY_0, heartbeat_at: DAY_0 },
+      uses: [],
+    });
+
+    expect(
+      JSON.parse((await getReadiness(server, ADMIN_DB_TOKEN)).payload),
+    ).toEqual({
+      ready: true,
+      ready_at: DAY_7.toISOString(),
+      window_started_at: DAY_0.toISOString(),
+      last_use_at: null,
+      withdrawn: false,
+      quiet_days: 7,
     });
   });
 
@@ -157,6 +205,7 @@ describe("GET /api/shared-token/readiness and observation window (FR-124, FR-125
           window_started_at: DAY_0.toISOString(),
           last_use_at: null,
           withdrawn: false,
+          quiet_days: 30,
         },
         after: {
           ready: true,
@@ -164,6 +213,7 @@ describe("GET /api/shared-token/readiness and observation window (FR-124, FR-125
           window_started_at: DAY_0.toISOString(),
           last_use_at: null,
           withdrawn: true,
+          quiet_days: 30,
         },
         formerTokenStatus: 401,
         usesRecorded: 0,

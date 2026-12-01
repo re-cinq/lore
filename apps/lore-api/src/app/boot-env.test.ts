@@ -67,6 +67,15 @@ describe("enforceBootEnv", () => {
     ).not.toThrow();
   });
 
+  it("refuses to start with a LORE_SHARED_TOKEN_QUIET_DAYS of 0, naming the setting, and starts with 7", () => {
+    expect(() => enforceBootEnv({ LORE_SHARED_TOKEN_QUIET_DAYS: "0" })).toThrow(
+      "LORE_SHARED_TOKEN_QUIET_DAYS must be a whole number of days, 1 or more",
+    );
+    expect(() =>
+      enforceBootEnv({ LORE_SHARED_TOKEN_QUIET_DAYS: "7" }),
+    ).not.toThrow();
+  });
+
   it("refuses a LORE_USER_TOKEN_ENCRYPTION_KEY that does not decode to 32 bytes, naming the setting", () => {
     const keys = [
       "short",

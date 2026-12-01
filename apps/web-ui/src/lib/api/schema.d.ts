@@ -6569,6 +6569,7 @@ export interface components {
       window_started_at: string;
       last_use_at: string | null;
       withdrawn: boolean;
+      quiet_days: number;
     };
     SkillDefinitionCreated: {
       /** @constant */
@@ -13612,7 +13613,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Whether the shared admin token has gone 30 days without a use since the later of the window start and the last use, and whether it is withdrawn already (lore-api's environment holds none) */
+      /** @description Whether the shared admin token has gone its quiet period (`quiet_days`: 30, or LORE_SHARED_TOKEN_QUIET_DAYS) without a use since the later of the window start and the last use, and whether it is withdrawn already (lore-api's environment holds none). Asking with the shared token is not counted as a use */
       200: {
         headers: {
           [name: string]: unknown;

@@ -155,6 +155,7 @@ function readiness(state: { ready: boolean; withdrawn: boolean }) {
     window_started_at: DAY_0.toISOString(),
     last_use_at: dayAt(20).toISOString(),
     withdrawn: state.withdrawn,
+    quiet_days: 30,
   };
 }
 

@@ -13515,7 +13515,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "Whether the shared admin token has gone 30 days without a use since the later of the window start and the last use, and whether it is withdrawn already (lore-api's environment holds none)",
+            "description": "Whether the shared admin token has gone its quiet period (`quiet_days`: 30, or LORE_SHARED_TOKEN_QUIET_DAYS) without a use since the later of the window start and the last use, and whether it is withdrawn already (lore-api's environment holds none). Asking with the shared token is not counted as a use",
             "content": {
               "application/json": {
                 "schema": {
@@ -26419,6 +26419,11 @@
           },
           "withdrawn": {
             "type": "boolean"
+          },
+          "quiet_days": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -26426,7 +26431,8 @@
           "ready_at",
           "window_started_at",
           "last_use_at",
-          "withdrawn"
+          "withdrawn",
+          "quiet_days"
         ],
         "additionalProperties": false
       },

@@ -4,7 +4,31 @@ import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { recordSharedTokenUseMetric } from "@re-cinq/lore-shared/otel/metrics.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 
-const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const DEFAULT_QUIET_DAYS = 30;
+
+/** The path of the readiness question, which is asked about the shared token and is no use of it. */
+export const READINESS_PATH = "/api/shared-token/readiness";
+
+/** How many days the shared token must go unused before it is reported ready for withdrawal: LORE_SHARED_TOKEN_QUIET_DAYS, a whole number of 1 or more, else 30. A value that is set and is no such number throws, so lore-api does not start counting a period nobody asked for. */
+export function sharedTokenQuietDays(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const raw = env.LORE_SHARED_TOKEN_QUIET_DAYS?.trim();
+
+  if (!raw) {
+    return DEFAULT_QUIET_DAYS;
+  }
+
+  enforceTrue(
+    /^[1-9]\d*$/.test(raw),
+    Error,
+    "LORE_SHARED_TOKEN_QUIET_DAYS must be a whole number of days, 1 or more",
+  );
+
+  return Number(raw);
+}
 
 /** FR-121: the shared admin token is withdrawn when lore-api's environment holds none, which is also when `configuredPrincipal` stops accepting it. */
 export function sharedTokenWithdrawn(
@@ -78,15 +102,18 @@ export interface SharedTokenReadinessInput {
   startedAt: Date;
   lastUseAt: Date | null;
   now: Date;
+  /** The quiet period in days; 30 when left out. */
+  quietDays?: number;
 }
 
 export function sharedTokenReadiness({
   startedAt,
   lastUseAt,
   now,
+  quietDays = DEFAULT_QUIET_DAYS,
 }: SharedTokenReadinessInput): { ready: boolean; readyAt: Date } {
   const from = Math.max(startedAt.getTime(), lastUseAt?.getTime() ?? 0);
-  const readyAt = new Date(from + WINDOW_MS);
+  const readyAt = new Date(from + quietDays * DAY_MS);
 
   return { ready: now.getTime() >= readyAt.getTime(), readyAt };
 }

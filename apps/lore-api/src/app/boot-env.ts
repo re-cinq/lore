@@ -6,6 +6,7 @@ import {
 import { ciAuthMode } from "../work/ci-auth-mode.js";
 import { configuredTokens } from "../transport/routes/floor/git-credential.js";
 import { isTokenEncryptionKey } from "../outbound/secret-cipher.js";
+import { sharedTokenQuietDays } from "../transport/http/shared-token-use.js";
 
 const MIN_FLOOR_GIT_CREDENTIAL_TOKEN_LENGTH = 32;
 
@@ -29,6 +30,7 @@ export function enforceBootEnv(env: NodeJS.ProcessEnv): void {
 
   ciAuthMode(env);
   enforceTokenEncryptionKey(env.LORE_USER_TOKEN_ENCRYPTION_KEY);
+  sharedTokenQuietDays(env);
 
   if (STEP3_MODE_SIGNALS.some((key) => isSet(env[key]))) {
     enforceStep3Settings(env);

@@ -196,6 +196,14 @@ export async function resolvePrincipal(
   return lookupPrincipal(pool, hashOf(bearerToken));
 }
 
+/** The same principal with no use of the shared token recorded: for the readiness question alone, which asks about the token and must not start its quiet period again. */
+export const resolvePrincipalUnrecorded = async (
+  pool: Pool | null,
+  bearerToken: string,
+): Promise<Principal | null> =>
+  configuredPrincipal(bearerToken) ??
+  (pool ? resolvePrincipal(pool, bearerToken) : null);
+
 function hashOf(bearerToken: string): string {
   return createHash("sha256").update(bearerToken).digest("hex");
 }
