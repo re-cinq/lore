@@ -30,7 +30,7 @@ export interface MergeProject {
       | (Pick<
           PullRef,
           "state" | "author" | "nodeId" | "baseBranch" | "autoMerge"
-        > & { body?: string | null })
+        > & { body?: string | null; branch?: string })
       | null
     >;
     getBranchRule(
@@ -38,12 +38,17 @@ export interface MergeProject {
     ): Promise<
       Pick<
         BranchRule,
-        "requiredApprovals" | "codeOwnersReview" | "classicProtectionReadable"
+        | "requiredApprovals"
+        | "codeOwnersReview"
+        | "classicProtectionReadable"
+        | "requiresUpToDate"
       >
     >;
     enableAutoMerge(nodeId: string, method: MergeMethod): Promise<void>;
     merge(number: number, method: MergeMethod): Promise<void>;
   };
+  /** How many commits the default branch has that this branch lacks; undefined when GitHub cannot compare them. */
+  branchBehindBy?(branch: string): Promise<number | undefined>;
   /** The changed files a CODEOWNERS row gives an owner, each with its owners. */
   codeOwners(prNumber: number): Promise<OwnedPath[]>;
   /** Tells the owners of those files, once per pull request, what only they can still do. */
@@ -82,14 +87,14 @@ export async function approveAndMerge(
     return settledStep(pull?.state);
   }
 
-  const block = await armingBlock(project, prNumber, pull.body);
+  const rule = await ruleOf(project, pull.baseBranch);
+  const block = await armingBlock(project, prNumber, pull, rule);
 
   if (block) {
     return { outcome: "failed", reason: block };
   }
 
   const usable = approverFor(approver, pull.author);
-  const rule = await ruleOf(project, pull.baseBranch);
 
   return rule.requiredApprovals > 0
     ? approveProtected(project, usable, { prNumber, pull, rule })
@@ -98,7 +103,10 @@ export async function approveAndMerge(
 
 type Rule = Pick<
   BranchRule,
-  "requiredApprovals" | "codeOwnersReview" | "classicProtectionReadable"
+  | "requiredApprovals"
+  | "codeOwnersReview"
+  | "classicProtectionReadable"
+  | "requiresUpToDate"
 >;
 
 interface ProtectedTarget {
@@ -132,21 +140,41 @@ export const NEEDS_REVIEWER =
 export const NEEDS_CODE_OWNER =
   "needs a code owner: it changes a path CODEOWNERS assigns, and no rule on this branch asks for their approval before Lore merges";
 
+export const BEHIND_MAIN =
+  "behind main: its checks ran on an older base than the default branch's tip";
+
 export const BLOCKED_BY_DEPENDENCY =
   "a dependency PR in the same task group has not merged yet; merge it first";
 
 async function armingBlock(
   project: MergeProject,
   prNumber: number,
-  body: string | null | undefined,
+  pull: { body?: string | null; branch?: string },
+  rule: Rule,
 ): Promise<string | null> {
   if (!(await project.loopOn())) {
     return LOOP_OFF;
   }
 
-  const dep = await depsBlocker(project, prNumber, body);
+  if (await behindWithoutBranchRule(project, pull.branch, rule)) {
+    return BEHIND_MAIN;
+  }
+
+  const dep = await depsBlocker(project, prNumber, pull.body);
 
   return dep != null ? BLOCKED_BY_DEPENDENCY : null;
+}
+
+async function behindWithoutBranchRule(
+  project: MergeProject,
+  branch: string | undefined,
+  rule: Rule,
+): Promise<boolean> {
+  if (rule.requiresUpToDate || !branch || !project.branchBehindBy) {
+    return false;
+  }
+
+  return ((await project.branchBehindBy(branch)) ?? 1) > 0;
 }
 
 function depsBlocker(

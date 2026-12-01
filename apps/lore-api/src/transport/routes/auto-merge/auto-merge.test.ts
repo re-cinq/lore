@@ -131,4 +131,82 @@ describe("GET /api/repos/{owner}/{repo}/auto-merge", () => {
       read: 0,
     });
   });
+
+  it("surfaces a held behind-main pull request under current with its base_behind label from pr_blocked_reasons", async () => {
+    vi.useFakeTimers({
+      now: Date.parse("2026-10-23T12:00:00Z"),
+      toFake: ["Date"],
+    });
+    const pool = makePool();
+
+    pool.query.mockResolvedValue({
+      rows: [{ pr_number: "10", reason: "base_behind", detail: "main" }],
+    });
+    vi.mocked(projectFor).mockResolvedValue({
+      settings: {
+        record: async () => ({ fullName: "re-cinq/lore" }),
+        rawSettings: async () => ({
+          auto_merge: { enabled: true, min_age_hours: 24 },
+        }),
+      },
+      pulls: {
+        list: async () => [
+          {
+            number: 10,
+            title: "Stale base",
+            url: PR(10),
+            state: "open",
+            author: "gedaiu",
+            headSha: "s10",
+            createdAt: "2026-10-23T10:00:00Z",
+          },
+        ],
+        listMergedSince: async () => [],
+        listChecks: async () => [
+          {
+            id: 1,
+            name: "lore/code-review",
+            status: "completed",
+            conclusion: "success",
+          },
+        ],
+      },
+    } as never);
+
+    try {
+      const res = await serve(pool, async () => ({
+        runs: [
+          {
+            id: "run-10",
+            pr_url: PR(10),
+            status: "running",
+            outcome: null,
+            reason: null,
+            created_at: "2026-10-23T10:05:00Z",
+            pipeline: [{ node_id: "await-merge", state: "waiting" }],
+          },
+        ] as never,
+        next_cursor: null,
+      })).inject("/api/repos/re-cinq/lore/auto-merge");
+      const body = JSON.parse(res.payload);
+
+      expect({
+        status: res.statusCode,
+        current: body.current.map(
+          (r: { pr_number: number; state: string; blocked: string }) => [
+            r.pr_number,
+            r.state,
+            r.blocked,
+          ],
+        ),
+        awaitingMerge: body.awaiting_merge,
+      }).toEqual({
+        status: 200,
+        current: [[10, "running", "Behind main; needs the base merged in"]],
+        awaitingMerge: [],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

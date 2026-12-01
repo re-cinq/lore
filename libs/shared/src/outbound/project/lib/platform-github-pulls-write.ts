@@ -1,6 +1,10 @@
 import { errorMessage } from "../../../lib/error-classify.js";
 import type { Octokit } from "octokit";
-import type { PullDraft, BranchUpdate } from "../pulls/pull-requests-port.js";
+import type {
+  PullDraft,
+  BranchUpdate,
+  BranchUpdateMethod,
+} from "../pulls/pull-requests-port.js";
 import type {
   PullRef,
   PRReviewEvent,
@@ -229,15 +233,17 @@ export async function updateBranch(
   ok: Octokit,
   repo: string,
   number: number,
-  expectedHeadSha: string,
+  expected: string | { headSha: string; updateMethod?: BranchUpdateMethod },
 ): Promise<BranchUpdate> {
   const pr = await pullRequestNode(ok, repo, number);
 
   if (!pr) {
     return { updated: false, reason: `pull request ${number} not found` };
   }
+  const spec: { headSha: string; updateMethod?: BranchUpdateMethod } =
+    typeof expected === "string" ? { headSha: expected } : expected;
 
-  return rebaseNode(ok, pr.id, expectedHeadSha);
+  return updateNode(ok, pr.id, spec.headSha, spec.updateMethod ?? "REBASE");
 }
 
 const UPDATE_BRANCH = `mutation ($pullRequestId: ID!, $expectedHeadOid: GitObjectID!, $updateMethod: PullRequestBranchUpdateMethod!) {
@@ -246,16 +252,17 @@ const UPDATE_BRANCH = `mutation ($pullRequestId: ID!, $expectedHeadOid: GitObjec
   }
 }`;
 
-async function rebaseNode(
+async function updateNode(
   ok: Octokit,
   pullRequestId: string,
   expectedHeadOid: string,
+  updateMethod: BranchUpdateMethod,
 ): Promise<BranchUpdate> {
   try {
     await ok.graphql(UPDATE_BRANCH, {
       pullRequestId,
       expectedHeadOid,
-      updateMethod: "REBASE",
+      updateMethod,
     });
 
     return { updated: true };

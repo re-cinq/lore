@@ -29,6 +29,8 @@ export interface BranchRule {
   requiredChecks: string[];
   /** False when classic protection answered 403 (App lacks Administration: read), so 0 required approvals from rulesets alone cannot prove the branch is unprotected. */
   classicProtectionReadable?: boolean;
+  /** True when a ruleset or classic protection requires branches to be up to date with the base before merging, so GitHub itself keeps green checks from running on an old base. */
+  requiresUpToDate?: boolean;
 }
 
 /** GitHub's own verdict on a PR: `mergeable` is null while GitHub is still computing; `state` is its `mergeable_state` (clean, blocked, behind, dirty, unstable, unknown…). */
@@ -40,6 +42,9 @@ export interface Mergeability {
 /** What GitHub answered a request to put a pull request's branch on its base: done, or why not (a conflict, a moved head, a pull request it cannot read). */
 export type BranchUpdate =
   { updated: true } | { updated: false; reason: string };
+
+/** How GitHub puts the base into a branch: `REBASE` replays the branch on it, `MERGE` merges the base into the head (the "Update branch" button). */
+export type BranchUpdateMethod = "REBASE" | "MERGE";
 
 export interface PullRef {
   repo: string;
@@ -254,6 +259,7 @@ export interface PullRequestsPort {
     repo: string,
     number: number,
     expectedHeadSha: string,
+    updateMethod?: BranchUpdateMethod,
   ): Promise<BranchUpdate>;
   /** Files differing between two refs; agent-watcher uses it for the no-changes vs PR decision (Agent.status carries no changedFiles). */
   changedFileCount(repo: string, base: string, head: string): Promise<number>;

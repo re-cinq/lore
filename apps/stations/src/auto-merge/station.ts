@@ -52,6 +52,7 @@ const productionDeps: ApproveMergeDeps = {
     return {
       pulls: project.pulls,
       audit: project.audit,
+      branchBehindBy: (branch) => project.repo.branchBehindBy(branch),
       codeOwners: (prNumber) => ownedChanges(project, prNumber),
       askCodeOwners: async (prNumber, owned, ask) => {
         const comments = await project.pulls.listIssueComments(prNumber);

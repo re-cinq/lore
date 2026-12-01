@@ -381,24 +381,44 @@ function handleRepoGithubGet(
     return pullResponse(repo, author);
   }
 
-  if (pathname === `/repos/${repo}/rules/branches/main`) {
-    return jsonResponse([
-      {
-        type: "pull_request",
-        parameters: { required_approving_review_count: 1 },
-      },
-    ]);
+  const canned = staticRepoGet(pathname, repo);
+
+  if (canned) {
+    return canned;
   }
 
-  if (pathname === `/repos/${repo}/branches/main/protection`) {
-    return jsonResponse({ message: "Branch not protected" }, 404);
-  }
+  return pathname.includes("/contents/")
+    ? jsonResponse({ message: "Not Found" }, 404)
+    : jsonResponse([]);
+}
 
-  if (pathname.includes("/contents/")) {
-    return jsonResponse({ message: "Not Found" }, 404);
-  }
+function staticRepoGet(pathname: string, repo: string): Response | undefined {
+  const routes = new Map<string, () => Response>([
+    [
+      `/repos/${repo}`,
+      () => jsonResponse({ default_branch: "main", full_name: repo }),
+    ],
+    [
+      `/repos/${repo}/compare/main...lore%2Ffeat`,
+      () => jsonResponse({ status: "identical", behind_by: 0, ahead_by: 1 }),
+    ],
+    [
+      `/repos/${repo}/rules/branches/main`,
+      () =>
+        jsonResponse([
+          {
+            type: "pull_request",
+            parameters: { required_approving_review_count: 1 },
+          },
+        ]),
+    ],
+    [
+      `/repos/${repo}/branches/main/protection`,
+      () => jsonResponse({ message: "Branch not protected" }, 404),
+    ],
+  ]);
 
-  return jsonResponse([]);
+  return routes.get(pathname)?.();
 }
 
 function handleOrgInstallationLookup(

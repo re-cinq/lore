@@ -30,7 +30,15 @@ export interface MergeWaitReads {
   ): Promise<{ createdAt: string | null; mergeable: boolean | null }>;
   minAgeHours(repo: string): Promise<number>;
   now(): number;
+  /** Puts a pull request that is behind the default branch up to date by merging the default branch into its head, so the checks judged are those of the merge. `current`: nothing to do; `updated`: a new head, whose checks are yet to run; `held`: behind and not updatable, recorded as the "behind main" hold. */
+  syncWithBase?(
+    repo: string,
+    number: number,
+    headSha: string,
+  ): Promise<BaseSync>;
 }
+
+export type BaseSync = "current" | "updated" | "held";
 
 export type MergeWaitDeps = Pick<
   PrReadyCheckDeps,
@@ -55,11 +63,26 @@ export async function mergeReportForRun(
   if (!prNumber || !headSha) {
     return null;
   }
+
+  if (!(await headIsCurrent(run.repo, { prNumber, headSha }, deps))) {
+    return null;
+  }
   const verdict = decideMergeReady(
     await mergeInput(run.repo, deps, { prNumber, headSha }),
   );
 
   return verdict.kind === "ready" ? { outcome: "success", args: {} } : null;
+}
+
+async function headIsCurrent(
+  repo: string,
+  pr: { prNumber: number; headSha: string },
+  deps: Pick<MergeWaitDeps, "syncWithBase">,
+): Promise<boolean> {
+  const sync =
+    (await deps.syncWithBase?.(repo, pr.prNumber, pr.headSha)) ?? "current";
+
+  return sync === "current";
 }
 
 async function mergeInput(
@@ -110,7 +133,7 @@ function ageHours(createdAt: string | null, now: number): number {
 
 type MergeProjectOf = (
   repo: string,
-) => Promise<Pick<Project, "pulls" | "settings">>;
+) => Promise<Pick<Project, "pulls" | "settings" | "repo">>;
 
 /** The reads only the auto-merge wait makes, through the sweep's per-repo cache. */
 export function mergeReads(projectOf: MergeProjectOf): MergeWaitReads {
@@ -122,7 +145,86 @@ export function mergeReads(projectOf: MergeProjectOf): MergeWaitReads {
         await (await projectOf(repo)).settings.rawSettings(),
       ),
     now: () => Date.now(),
+    syncWithBase: async (repo, number, headSha) =>
+      syncWithBase(await projectOf(repo), repo, number, headSha),
   };
+}
+
+const BEHIND_MAIN = { reason: "base_behind", detail: "main" } as const;
+
+async function syncWithBase(
+  project: Pick<Project, "pulls" | "repo">,
+  repo: string,
+  number: number,
+  headSha: string,
+): Promise<BaseSync> {
+  const pull = await project.pulls.get(number);
+
+  if (!pull) {
+    return "current";
+  }
+  const state = await behindUnsyncedBase(project, pull);
+
+  return state === "current"
+    ? "current"
+    : settleBehindPull(project.pulls, { repo, number, headSha }, pull, state);
+}
+
+// An unknown distance (compare failed, e.g. a fork's branch) is not "current".
+async function behindUnsyncedBase(
+  project: Pick<Project, "pulls" | "repo">,
+  pull: Pick<PullRef, "branch" | "baseBranch">,
+): Promise<"current" | "behind" | "unknown"> {
+  const behindBy = await project.repo.branchBehindBy(pull.branch);
+
+  if (
+    behindBy === 0 ||
+    (await baseRequiresUpToDate(project.pulls, pull.baseBranch))
+  ) {
+    return "current";
+  }
+
+  return behindBy === undefined ? "unknown" : "behind";
+}
+
+async function baseRequiresUpToDate(
+  pulls: Pick<Project["pulls"], "getBranchRule">,
+  baseBranch: string | undefined,
+): Promise<boolean> {
+  if (!baseBranch) {
+    return false;
+  }
+
+  return (await pulls.getBranchRule(baseBranch)).requiresUpToDate === true;
+}
+
+async function settleBehindPull(
+  pulls: Pick<Project["pulls"], "updateBranch">,
+  target: { repo: string; number: number; headSha: string },
+  pull: Pick<PullRef, "headRepo" | "headSha">,
+  state: "behind" | "unknown",
+): Promise<"updated" | "held"> {
+  if (state !== "behind" || !sameRepoPull(pull, target.repo)) {
+    return recordBehindMain(target.repo, target.number);
+  }
+  const sha = pull.headSha ?? target.headSha;
+  const update = await pulls.updateBranch(target.number, sha, "MERGE");
+
+  return update.updated
+    ? "updated"
+    : recordBehindMain(target.repo, target.number);
+}
+
+function sameRepoPull(pull: Pick<PullRef, "headRepo">, repo: string): boolean {
+  return !pull.headRepo || pull.headRepo.toLowerCase() === repo.toLowerCase();
+}
+
+async function recordBehindMain(repo: string, number: number): Promise<"held"> {
+  const { pipeline } = await import("../../outbound/queues.js");
+
+  await pipeline().prBlockedReasons.record(repo, number, BEHIND_MAIN);
+
+  return "held";
 }
 
 function pullFactsOf(pull: Pick<PullRef, "createdAt" | "mergeable"> | null): {

@@ -18,6 +18,7 @@ import type {
   BranchRule,
   FileChangeSummary,
   BranchUpdate,
+  BranchUpdateMethod,
   Mergeability,
 } from "./pull-requests-port.js";
 
@@ -85,8 +86,17 @@ export class PullRequests {
     return this.pulls.getMergeability(this.repo, number);
   }
 
-  updateBranch(number: number, expectedHeadSha: string): Promise<BranchUpdate> {
-    return this.pulls.updateBranch(this.repo, number, expectedHeadSha);
+  updateBranch(
+    number: number,
+    expectedHeadSha: string,
+    updateMethod?: BranchUpdateMethod,
+  ): Promise<BranchUpdate> {
+    return this.pulls.updateBranch(
+      this.repo,
+      number,
+      expectedHeadSha,
+      updateMethod,
+    );
   }
 
   merge(number: number, method?: MergeMethod): Promise<void> {

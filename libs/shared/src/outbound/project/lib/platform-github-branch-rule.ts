@@ -8,6 +8,7 @@ interface RulesetRule {
     required_approving_review_count?: number;
     require_code_owner_review?: boolean;
     required_status_checks?: Array<{ context: string }>;
+    strict_required_status_checks_policy?: boolean;
   };
 }
 
@@ -17,6 +18,7 @@ interface ClassicProtection {
     require_code_owner_reviews?: boolean;
   };
   required_status_checks?: {
+    strict?: boolean;
     contexts?: string[];
     checks?: Array<{ context: string }>;
   };
@@ -79,6 +81,7 @@ function branchRuleOf(rules: RulesetRule[], classic: ClassicRead): BranchRule {
       ...new Set(demands.flatMap((d) => d.requiredChecks)),
     ].sort(),
     classicProtectionReadable: classic.readable,
+    ...(demands.some((d) => d.requiresUpToDate) && { requiresUpToDate: true }),
   };
 }
 
@@ -91,6 +94,9 @@ function rulesetDemand(
     requiredChecks: (parameters.required_status_checks ?? []).map(
       (check) => check.context,
     ),
+    ...(parameters.strict_required_status_checks_policy === true && {
+      requiresUpToDate: true,
+    }),
   };
 }
 
@@ -101,11 +107,18 @@ function classicDemand(classic: ClassicProtection): BranchRule {
   return {
     requiredApprovals: reviews.required_approving_review_count ?? 0,
     codeOwnersReview: reviews.require_code_owner_reviews === true,
-    requiredChecks: [
-      ...(checks.contexts ?? []),
-      ...(checks.checks ?? []).map((check) => check.context),
-    ],
+    requiredChecks: classicRequiredChecks(checks),
+    ...(checks.strict === true && { requiresUpToDate: true }),
   };
+}
+
+function classicRequiredChecks(
+  checks: NonNullable<ClassicProtection["required_status_checks"]>,
+): string[] {
+  return [
+    ...(checks.contexts ?? []),
+    ...(checks.checks ?? []).map((check) => check.context),
+  ];
 }
 
 export async function getMergeability(

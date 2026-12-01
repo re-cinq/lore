@@ -65,3 +65,37 @@ describe("updateBranch", () => {
     });
   });
 });
+
+describe("updateBranch update method", () => {
+  it("sends MERGE to updatePullRequestBranch when the caller asks for a merge update", async () => {
+    const { ok, calls } = github({ id: "PR_1" });
+
+    expect({
+      answer: await updateBranch(ok, "re-cinq/app", 42, {
+        headSha: "abc",
+        updateMethod: "MERGE",
+      }),
+      vars: calls.at(-1)?.vars,
+    }).toEqual({
+      answer: { updated: true },
+      vars: {
+        pullRequestId: "PR_1",
+        expectedHeadOid: "abc",
+        updateMethod: "MERGE",
+      },
+    });
+  });
+
+  it("defaults updateMethod to REBASE when only the expected head sha or no method is given", async () => {
+    const bare = github({ id: "PR_1" });
+    const omitted = github({ id: "PR_1" });
+
+    await updateBranch(bare.ok, "re-cinq/app", 42, "abc");
+    await updateBranch(omitted.ok, "re-cinq/app", 42, { headSha: "abc" });
+
+    expect([
+      bare.calls.at(-1)?.vars.updateMethod,
+      omitted.calls.at(-1)?.vars.updateMethod,
+    ]).toEqual(["REBASE", "REBASE"]);
+  });
+});

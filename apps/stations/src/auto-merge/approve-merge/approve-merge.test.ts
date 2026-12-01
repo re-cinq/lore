@@ -6,6 +6,7 @@ import {
   NEEDS_CODE_OWNER,
   NEEDS_REVIEWER,
   LOOP_OFF,
+  BEHIND_MAIN,
   type Approver,
   type MergeProject,
 } from "./approve-merge.js";
@@ -21,6 +22,7 @@ function scene(opts: {
   loopOn?: boolean;
   codeOwnersReview?: boolean;
   classicProtectionReadable?: boolean;
+  behindBy?: number;
 }) {
   const steps: string[] = [];
   const project: MergeProject = {
@@ -29,6 +31,7 @@ function scene(opts: {
         state: opts.state ?? "open",
         author: opts.author ?? "gedaiu",
         nodeId: "PR_7",
+        branch: "feat/seven",
         baseBranch: "main",
         autoMerge: opts.autoMerge ?? false,
       }),
@@ -52,6 +55,7 @@ function scene(opts: {
     askCodeOwners: async (number, owned, ask) => {
       steps.push(`ask-owners:${number}:${owned.length}:${ask}`);
     },
+    branchBehindBy: async () => opts.behindBy ?? 0,
     loopOn: async () => opts.loopOn ?? true,
     audit: {
       write: async (row) => {
@@ -150,6 +154,15 @@ describe("approveAndMerge", () => {
     });
   });
 
+  it("approves, arms and merges nothing for a PR whose head is behind main, whose green checks ran on an old base", async () => {
+    const { project, approver, steps } = scene({ behindBy: 3 });
+
+    expect({
+      step: await approveAndMerge(project, approver(LORE), 7),
+      steps,
+    }).toEqual({ step: { outcome: "failed", reason: BEHIND_MAIN }, steps: [] });
+  });
+
   it("approves and merges nothing once the loop was switched off while the run waited", async () => {
     const { project, approver, steps } = scene({ loopOn: false });
 
@@ -209,5 +222,34 @@ describe("approveAndMerge", () => {
       step: { outcome: "failed", reason: NEEDS_ADMINISTRATION_READ },
       steps: [],
     });
+  });
+
+  it("does not refuse a PR as behind main when the project offers no branch comparison or the pull carries no branch", async () => {
+    const { project, approver } = scene({ behindBy: 3 });
+    const withoutCompare: MergeProject = {
+      ...project,
+      branchBehindBy: undefined,
+    };
+    const withoutBranch: MergeProject = {
+      ...project,
+      pulls: {
+        ...project.pulls,
+        get: async () => ({
+          state: "open",
+          author: "gedaiu",
+          nodeId: "PR_7",
+          baseBranch: "main",
+          autoMerge: false,
+        }),
+      },
+    };
+
+    expect([
+      await approveAndMerge(withoutCompare, approver(LORE), 7),
+      await approveAndMerge(withoutBranch, approver(LORE), 7),
+    ]).toEqual([
+      { outcome: "success", state: "armed" },
+      { outcome: "success", state: "armed" },
+    ]);
   });
 });

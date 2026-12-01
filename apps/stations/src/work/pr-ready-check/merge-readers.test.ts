@@ -51,6 +51,14 @@ describe("mergeReportForRun", () => {
     });
   });
 
+  it("stays silent for a green #42 whose head was just updated with main, or is behind main and cannot be", async () => {
+    for (const sync of ["updated", "held"] as const) {
+      expect(
+        await mergeReportForRun(RUN, deps({ syncWithBase: async () => sync })),
+      ).toBeNull();
+    }
+  });
+
   it("stays silent for #42 opened 6 hours ago against the 24 hour minimum", async () => {
     expect(
       await mergeReportForRun(
@@ -102,4 +110,77 @@ describe("mergeReportForRun", () => {
       ),
     ).toBeNull();
   });
+
+  it("keeps minimum age unchanged after merging main into a behind head, holding a 2 hour old PR until 24 hours and releasing a 30 hour old PR once checks and review pass on the new head", async () => {
+    const young = await updatedHeadDeps("2026-10-23T10:00:00Z");
+    const mature = await updatedHeadDeps("2026-10-22T06:00:00Z");
+
+    const youngSteps = [
+      await mergeReportForRun(RUN, young.at("2026-10-23T12:00:00Z")),
+      await mergeReportForRun(RUN, young.at("2026-10-23T12:05:00Z")),
+      await mergeReportForRun(RUN, young.at("2026-10-24T11:00:00Z")),
+    ];
+    const matureSteps = [
+      await mergeReportForRun(RUN, mature.at("2026-10-23T12:00:00Z")),
+      await mergeReportForRun(RUN, mature.at("2026-10-23T12:05:00Z")),
+    ];
+
+    expect({
+      youngSteps,
+      matureSteps,
+      methods: [young.methods, mature.methods],
+    }).toEqual({
+      youngSteps: [null, null, { outcome: "success", args: {} }],
+      matureSteps: [null, { outcome: "success", args: {} }],
+      methods: [["MERGE"], ["MERGE"]],
+    });
+  });
 });
+
+async function updatedHeadDeps(createdAt: string) {
+  const { mergeReads } = await import("./merge-readers.js");
+  let headSha = "sha-old";
+  let behindBy = 2;
+  const methods: string[] = [];
+  const reads = mergeReads(
+    async () =>
+      ({
+        pulls: {
+          get: async () => ({
+            number: 42,
+            branch: "feat/forty-two",
+            baseBranch: "main",
+            headSha,
+            createdAt,
+            mergeable: true,
+          }),
+          getBranchRule: async () => ({ requiredApprovals: 0 }),
+          updateBranch: async (_n: number, _sha: string, method?: string) => {
+            methods.push(method ?? "REBASE");
+            headSha = "sha-new";
+            behindBy = 0;
+
+            return { updated: true as const };
+          },
+        },
+        settings: {
+          rawSettings: async () => ({
+            auto_merge: { enabled: true, min_age_hours: 24 },
+          }),
+        },
+        repo: { branchBehindBy: async () => behindBy },
+      }) as never,
+  );
+
+  return {
+    methods,
+    at: (iso: string): MergeWaitDeps =>
+      deps({
+        ...reads,
+        now: () => Date.parse(iso),
+        listPrCommits: async () => [
+          { sha: headSha, message: "commit", parents: [] } as never,
+        ],
+      }),
+  };
+}

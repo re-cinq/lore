@@ -55,6 +55,7 @@ import type {
   BranchRule,
   FileChangeSummary,
   BranchUpdate,
+  BranchUpdateMethod,
   Mergeability,
 } from "../pulls/pull-requests-port.js";
 import { defaultBranch as fetchDefaultBranch } from "./platform-github-support.js";
@@ -474,13 +475,12 @@ export class PlatformGitHub
     repo: string,
     number: number,
     expectedHeadSha: string,
+    updateMethod?: BranchUpdateMethod,
   ): Promise<BranchUpdate> {
-    return pullsWrite.updateBranch(
-      await this.octo(repo),
-      repo,
-      number,
-      expectedHeadSha,
-    );
+    return pullsWrite.updateBranch(await this.octo(repo), repo, number, {
+      headSha: expectedHeadSha,
+      updateMethod,
+    });
   }
 
   async changedFileCount(
