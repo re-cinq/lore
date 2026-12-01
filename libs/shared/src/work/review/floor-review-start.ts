@@ -26,6 +26,8 @@ import {
   pullRequestUrl,
   valueItem,
 } from "../../outbound/floor/floor-items.js";
+import { type ReviewProgressProject } from "./review-progress.js";
+import { announceReview } from "./review-announcement.js";
 import { linkedIssueNumber } from "../../domain/pr-body.js";
 import {
   decideReviewOnOpen,
@@ -46,7 +48,6 @@ import {
   type PullRequestRef,
 } from "./floor-review-runs.js";
 import { startLine } from "./floor-line-start.js";
-import { REVIEW_HELP } from "./review-summary.js";
 import {
   openThreadsItem,
   readRecheckHandOff,
@@ -66,7 +67,7 @@ export interface ReviewPulls
   listCommits(number: number): Promise<PullCommit[]>;
 }
 
-export interface ReviewIssues {
+export interface ReviewIssues extends Partial<ReviewProgressProject["issues"]> {
   get(number: number): Promise<IssueRef | null>;
 }
 
@@ -126,7 +127,7 @@ export async function startReview(
   const started = await startReviewLine(deps, input, pr);
 
   if (!started.joined) {
-    await announceReview(deps, input.prNumber, started.run.id);
+    await announceReview(deps, pr, started.run);
   }
 
   return started.run.id;
@@ -327,21 +328,6 @@ async function linkedIssueItem(
 
 export function issueMarkdown(issue: IssueRef): string {
   return `# ${issue.title} (#${issue.number})\n\n${issue.body ?? ""}\n`;
-}
-
-async function announceReview(
-  { pulls, uiUrl }: ReviewStartDeps,
-  prNumber: number,
-  runId: string,
-): Promise<void> {
-  const link = uiUrl
-    ? `[${runId}](${uiUrl.replace(/\/+$/, "")}/assembly-runs/${runId})`
-    : runId;
-
-  await pulls.comment(
-    prNumber,
-    `Lore is reviewing this PR — ${link}.\n\n${REVIEW_HELP}`,
-  );
 }
 
 /** Says why this push gets no pass of its own, where a silent null would read as a dropped event. */

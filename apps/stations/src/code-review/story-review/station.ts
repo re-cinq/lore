@@ -51,6 +51,7 @@ type ProgressVisit = {
 };
 
 interface ProgressDeps {
+  uiUrl?: string;
   appLogin(): Promise<string | undefined>;
   visit(visitId: string): Promise<ProgressVisit | undefined>;
   project(repo: string): Promise<ReviewProgressProject>;
@@ -159,15 +160,15 @@ async function publishProgress(
   { visit, stage, state, progress }: Publication,
   signal: AbortSignal,
 ): Promise<void> {
-  if (url) {
-    const target = hostedTarget(url, revision, visit);
-    const body =
-      progress.comment(revision, state) +
-      preparationNote(state, preparation_failed);
+  const run = { runId: visit.runId, uiUrl: deps.uiUrl };
+  const body =
+    progress.comment(revision, state, run) +
+    preparationNote(state, preparation_failed);
 
+  if (url) {
     await publishHosted(
       deps,
-      target,
+      hostedTarget(url, revision, visit),
       { ...identityOf(visit), stage, body, headSha: revision },
       signal,
     );
@@ -299,6 +300,9 @@ async function readOutputs(
 }
 
 const productionDeps: ProgressDeps = {
+  get uiUrl() {
+    return process.env.LORE_UI_URL;
+  },
   appLogin: loreAppLogin,
   visit: progressVisit,
   project: projectFor,

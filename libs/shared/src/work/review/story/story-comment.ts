@@ -9,7 +9,13 @@ import {
 } from "./story-model.js";
 import { counted, escapeMarkdown, LINKS_ONLY } from "./story-text.js";
 
+export interface RunLink {
+  runId: string;
+  uiUrl?: string;
+}
+
 interface Publication {
+  run?: RunLink;
   revision: string;
   state: ReviewState;
   required: readonly PassName[];
@@ -18,22 +24,39 @@ interface Publication {
 export function commentOf(
   review: Review,
   incomplete: string[],
-  { revision, state, required }: Publication,
+  { revision, state, required, run }: Publication,
 ): string {
   return [
     "## Lore code review",
     `Reviewed revision \`${revision}\` · **${verdictOf(review, state, incomplete)}** · ${counted(review.gaps.length, "gap")}`,
+    ...runLine(run),
     ...(required.length ? [] : [LINKS_ONLY]),
     ...storyLines(review),
     ...gapTable(review.gaps),
     ...declinedList(review.declined),
     ...closedList(review.closed),
     ...checkNotes(review.checks),
+    ...endNotes(incomplete, state),
+  ].join("\n\n");
+}
+
+function endNotes(incomplete: string[], state: ReviewState): string[] {
+  return [
     ...(incomplete.length ? [`Incomplete — ${incomplete.join(", ")}`] : []),
     ...(state === "failed"
       ? ["Lore reviews this revision from its whole diff instead."]
       : []),
-  ].join("\n\n");
+  ];
+}
+
+function runLine(run?: RunLink): string[] {
+  if (!run?.uiUrl) {
+    return [];
+  }
+
+  return [
+    `Assembly run: [${run.runId}](${run.uiUrl.replace(/\/+$/, "")}/assembly-runs/${run.runId})`,
+  ];
 }
 
 /** What each check says about how far it went, folded away: the story and the gaps are what the reader came for. */

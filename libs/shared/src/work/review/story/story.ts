@@ -1,7 +1,7 @@
 // The one-story review: the story the tests tell, the gaps the implementation and the issue leave against it, and the review GitHub is given.
 import type { ReviewFinding, ReviewOutput } from "../review-findings.js";
 import type { Gap } from "./story-answers.js";
-import { commentOf } from "./story-comment.js";
+import { commentOf, type RunLink } from "./story-comment.js";
 import {
   asksForChanges,
   kinds,
@@ -35,7 +35,7 @@ export function storyReview(
   required: readonly PassName[],
 ): {
   incomplete: string[];
-  comment(revision: string, state: ReviewState): string;
+  comment(revision: string, state: ReviewState, run?: RunLink): string;
 } {
   const review = reviewOf(outputs);
   const incomplete = required
@@ -44,8 +44,8 @@ export function storyReview(
 
   return {
     incomplete,
-    comment: (revision, state) =>
-      commentOf(review, incomplete, { revision, state, required }),
+    comment: (revision, state, run) =>
+      commentOf(review, incomplete, { revision, state, required, run }),
   };
 }
 

@@ -52,6 +52,26 @@ const outputs = (issue_check: string): PassOutputs => ({
 });
 
 describe("storyReview", () => {
+  it("links the assembly run under the heading when it is given a run and the UI address", () => {
+    const comment = storyReview({ story }, upTo(1)).comment(
+      REVISION,
+      "running",
+      { runId: "run-7", uiUrl: "https://lore.test/" },
+    );
+
+    expect(comment.split("\n\n")[2]).toBe(
+      "Assembly run: [run-7](https://lore.test/assembly-runs/run-7)",
+    );
+  });
+
+  it("writes the same comment as with no run when it is given a run id but no UI address", () => {
+    const review = storyReview({ story }, upTo(1));
+
+    expect(review.comment(REVISION, "running", { runId: "run-7" })).toBe(
+      review.comment(REVISION, "running"),
+    );
+  });
+
   it("shows the short story, with the full story and its tests folded under it, as In progress once tell-story has answered", () => {
     expect(storyReview({ story }, upTo(1)).comment(REVISION, "running")).toBe(
       [

@@ -19,7 +19,9 @@ import { authorHasWrite } from "@re-cinq/lore-shared/review/author-has-write.js"
 import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
 import { projectFor } from "../../outbound/project-boot.js";
 import { githubInstallations } from "../../outbound/queues.js";
+import type { ReviewProgressProject } from "@re-cinq/lore-shared/review/review-progress.js";
 import { maybePostReview, type ReviewPoster } from "./post-review.js";
+import { posterOf } from "./review-poster.js";
 import { reviewModelOf } from "./review-model.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import { reviewerGitHubFor } from "@re-cinq/lore-shared/project/github-installations/lore-reviewer.js";
@@ -44,10 +46,13 @@ export interface ReviewProject {
       branch: string,
     ): Promise<Pick<BranchRule, "requiredApprovals">>;
   };
+  /** With `appLogin`, lets the FR5.1 fallback update the one Lore-owned summary comment. */
+  issues?: ReviewProgressProject["issues"];
   upsertCheckRun(input: CheckRunInput): Promise<void>;
 }
 
 export interface PostReviewDeps {
+  appLogin?(): Promise<string | undefined>;
   project(repo: string): Promise<ReviewProject>;
   reviewModel(visitId: string): Promise<string | undefined>;
   /** How lore-reviewer posts a review on a pull request `author` opened; nothing when Lore's own App may give the verdict there. */
@@ -65,9 +70,11 @@ const productionDeps: PostReviewDeps = {
 
     return {
       pulls: project.pulls,
+      issues: project.issues,
       upsertCheckRun: (input) => project.repo.upsertCheckRun(input),
     };
   },
+  appLogin: loreAppLogin,
   reviewModel: reviewModelOf,
   authorBelowWrite: async (repo, author) =>
     !(await authorHasWrite(
@@ -171,7 +178,7 @@ async function openVisit(
 
   return {
     project,
-    poster: posterFor(project.pulls, await deps.reviewerFor(repo, pull.author)),
+    poster: await posterOf(deps, brief, { project, pull, repo, headSha }),
     approvalCounts: await approvalCountsOn(project, pull),
     belowWrite: await belowWriteOn(deps, repo, pull.author),
     target: { prNumber, headSha },
@@ -261,23 +268,6 @@ interface PostOptions {
   allowApprove: boolean;
   commentOnly: boolean;
   commitId: string;
-}
-
-function posterFor(
-  pulls: ReviewPoster,
-  createReview: ReviewPoster["createReview"] | undefined,
-): ReviewPoster {
-  if (!createReview) {
-    return pulls;
-  }
-
-  return {
-    createReview,
-    comment: (number, body) => pulls.comment(number, body),
-    getDiff: (number) => pulls.getDiff(number),
-    listReviews: pulls.listReviews?.bind(pulls),
-    listIssueComments: pulls.listIssueComments?.bind(pulls),
-  };
 }
 
 async function postToPullRequest(
