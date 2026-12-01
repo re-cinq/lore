@@ -1,0 +1,79 @@
+name: Main Checks
+
+# Runs the quick checks of pr-checks.yml on main after every merge.
+#
+# A pull request's checks run on its own branch, not on the branch merged with
+# main, so two pull requests that are each green can leave main red (a test one
+# adds against code the other changes). Nothing ran these checks on main, so
+# such a break stayed unseen until the next pull request met it. This finds it
+# within minutes of the merge and says so on an issue. It does not prevent it.
+#
+# It stands alone: no build or deploy job needs it, so it never holds a deploy.
+
+on:
+  push:
+    branches: [main]
+    # The deploy bumps the build workflows merge change only the image tags in
+    # this file. A push that changes nothing else starts no run; a merge that
+    # changes it beside other files still does.
+    paths-ignore:
+      - 'deploy/clusters/internal-cluster.values.yaml'
+  workflow_dispatch:
+
+# The newest commit on main is the one that matters: a newer push supersedes a
+# run that is still going.
+concurrency:
+  group: main-checks
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# The same heap pr-checks.yml gives its rows on this repository's runner.
+env:
+  NODE_OPTIONS: --max-old-space-size=5120
+
+jobs:
+  quick-checks:
+    name: quick-checks
+    if: vars.LORE_MIRROR != 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      failed: ${{ steps.failed.outputs.names }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # The row of pr-checks.yml, through the steps every row shares. The log is
+      # kept so the report can name the checks that failed.
+      - uses: ./.github/actions/ci-row
+        with:
+          build: npm run build -w @re-cinq/lore-shared
+          test: bash scripts/ci/run-quick-checks.sh 2>&1 | tee quick-checks.log
+      - name: Name the failed checks
+        id: failed
+        if: failure()
+        run: |
+          names=$(grep -m1 '^\[lore\] failed: ' quick-checks.log 2>/dev/null | sed 's/^\[lore\] failed: //' || true)
+          echo "names=${names:-unknown}" >> "$GITHUB_OUTPUT"
+
+  report-failure:
+    # A red main leaves nothing but a red X in a workflow nobody re-opens. Say so
+    # on an issue, as a failed deploy does: one open issue, a comment on it for
+    # every later failure while main stays red.
+    needs: quick-checks
+    if: vars.LORE_MIRROR != 'true' && failure()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: File or update the main-checks-failed issue
+        env:
+          FAILED: ${{ needs.quick-checks.outputs.failed }}
+        run: bash scripts/ci/report-main-checks-failure.sh "$GITHUB_SHA" "${FAILED:-unknown}"
