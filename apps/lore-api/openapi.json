@@ -24322,6 +24322,22 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "base_image": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ghcr.io/re-cinq/lore-agent:latest",
+                          "ghcr.io/re-cinq/lore-agent-node:latest",
+                          "ghcr.io/re-cinq/lore-agent-python:latest",
+                          "ghcr.io/re-cinq/lore-agent-go:latest"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": {}
@@ -24834,6 +24850,22 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "base_image": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ghcr.io/re-cinq/lore-agent:latest",
+                                "ghcr.io/re-cinq/lore-agent-node:latest",
+                                "ghcr.io/re-cinq/lore-agent-python:latest",
+                                "ghcr.io/re-cinq/lore-agent-go:latest"
+                              ]
                             },
                             {
                               "type": "null"

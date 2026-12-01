@@ -5960,6 +5960,14 @@ export interface components {
               time?: string;
               timezone?: string;
             } | null;
+            base_image?:
+              | (
+                  | "ghcr.io/re-cinq/lore-agent:latest"
+                  | "ghcr.io/re-cinq/lore-agent-node:latest"
+                  | "ghcr.io/re-cinq/lore-agent-python:latest"
+                  | "ghcr.io/re-cinq/lore-agent-go:latest"
+                )
+              | null;
           } & {
             [key: string]: unknown;
           })
@@ -6113,6 +6121,14 @@ export interface components {
                 time?: string;
                 timezone?: string;
               } | null;
+              base_image?:
+                | (
+                    | "ghcr.io/re-cinq/lore-agent:latest"
+                    | "ghcr.io/re-cinq/lore-agent-node:latest"
+                    | "ghcr.io/re-cinq/lore-agent-python:latest"
+                    | "ghcr.io/re-cinq/lore-agent-go:latest"
+                  )
+                | null;
             } & {
               [key: string]: unknown;
             })

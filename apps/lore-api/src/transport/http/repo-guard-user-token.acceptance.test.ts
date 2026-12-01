@@ -944,17 +944,34 @@ function handleReposSql(
     return { rows: [{ team: null }] };
   }
 
-  if (sql.includes("SELECT full_name, team FROM lore.repos")) {
+  if (sql.includes("AS base_image FROM lore.repos")) {
     const found = repos.find((repo) => repo.full_name === params[0]);
 
     return {
       rows: found
-        ? [{ full_name: found.full_name, team: found.team ?? null }]
+        ? [
+            {
+              team: found.team ?? null,
+              base_image: baseImageOf(found.settings),
+            },
+          ]
         : [],
     };
   }
 
   return { rows: [] };
+}
+
+function baseImageOf(settings: unknown): unknown {
+  if (
+    typeof settings === "object" &&
+    settings !== null &&
+    "base_image" in settings
+  ) {
+    return settings.base_image ?? null;
+  }
+
+  return null;
 }
 
 function insertColumnsOf(sql: string, tableName: string): string[] {

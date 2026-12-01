@@ -54,7 +54,7 @@ describe("Base Image UI Controls (Acceptance)", () => {
       <SettingsView
         fullName="re-cinq/lore"
         team="platform"
-        settings={{ base_image: "node:20-alpine" }}
+        settings={{ base_image: "ghcr.io/re-cinq/lore-agent-node:latest" }}
         allRepos={[]}
         saveAction={vi.fn(async () => INITIAL_SAVE_STATE)}
         moveMirror={vi.fn(async () => ({ ok: false as const, said: "unused" }))}
@@ -79,7 +79,7 @@ describe("Base Image UI Controls (Acceptance)", () => {
       status: "ok",
       data: {
         full_name: "re-cinq/lore",
-        settings: { base_image: "node:20-alpine" },
+        settings: { base_image: "ghcr.io/re-cinq/lore-agent-node:latest" },
       },
     });
     getAgentActivity.mockResolvedValue({ status: "ok", data: { agents: [] } });
@@ -92,7 +92,7 @@ describe("Base Image UI Controls (Acceptance)", () => {
       'select[name="base_image"]',
     ) as HTMLSelectElement;
 
-    expect(select?.value).toBe("node:20-alpine");
+    expect(select?.value).toBe("ghcr.io/re-cinq/lore-agent-node:latest");
     expect(container.textContent).toContain("repo-base");
   });
 

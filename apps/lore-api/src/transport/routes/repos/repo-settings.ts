@@ -1,4 +1,4 @@
-import { insertEvent } from "@re-cinq/lore-shared";
+import { insertEvent, type PgPool } from "@re-cinq/lore-shared";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import type { Pool } from "pg";
@@ -10,7 +10,7 @@ import type {
 } from "@hapi/hapi";
 import { z } from "zod";
 import { zodResponse } from "../../http/zod-response.js";
-import { bearerScope } from "../../http/bearer-scope.js";
+import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { storedBlock } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
@@ -23,6 +23,7 @@ import {
   PublicMirrorSchema,
   ReleaseSettingsSchema,
 } from "@re-cinq/lore-shared/models/repo-settings.js";
+import { enforcedBaseImageChange, saveAudited } from "./repo-base-image.js";
 import { enforceNotAMirror } from "../../../work/repo/enforce-not-a-mirror.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
 import { KnowledgeBackendSchema } from "@re-cinq/lore-shared/knowledge-backend.js";
@@ -63,17 +64,19 @@ async function serveRepoSettings(
 ): Promise<ResponseObject> {
   const repo = `${request.params.owner}/${request.params.repo}`;
   const body = request.payload as RepoSettingsBody;
-  const existingTeam = await loadRepoTeam(pool, repo);
-
-  enforceBodyInvariants(body);
-  await enforceMirrorValid(
-    new PgSettings(pool),
-    repo,
-    body.settings?.public_mirror,
+  const stored = await loadRepoRow(pool, repo);
+  const change = enforcedBaseImageChange(
+    body.settings?.base_image,
+    stored.base_image,
   );
 
-  await applyRepoUpdates(pool, repo, body);
-  await handleTeamChange(pool, repo, body.team, existingTeam);
+  const actor = principalOf(request).user?.login ?? "service";
+
+  await enforcePatchValid(pool, repo, body);
+  await saveAudited(pool, { repo, change, actor }, (db) =>
+    applyRepoUpdates(db, repo, body),
+  );
+  await handleTeamChange(pool, repo, body.team, stored.team);
 
   return h.response({ ok: true });
 }
@@ -88,6 +91,19 @@ async function handleTeamChange(
   if (bodyTeam !== undefined && (bodyTeam || null) !== existingTeam) {
     await notifyTeamChanged(pool, repo);
   }
+}
+
+async function enforcePatchValid(
+  pool: Pool,
+  repo: string,
+  body: RepoSettingsBody,
+): Promise<void> {
+  enforceBodyInvariants(body);
+  await enforceMirrorValid(
+    new PgSettings(pool),
+    repo,
+    body.settings?.public_mirror,
+  );
 }
 
 function enforceBodyInvariants(body: RepoSettingsBody): void {
@@ -143,16 +159,21 @@ function enforceNoDarkFactory(body: RepoSettingsBody): void {
   );
 }
 
-/** The stored team for a repo, refusing when the repo was never onboarded. */
-async function loadRepoTeam(pool: Pool, repo: string): Promise<string | null> {
-  const { rows } = await pool.query<{ team: string | null }>(
-    `SELECT full_name, team FROM lore.repos WHERE full_name = $1`,
+interface StoredRepo {
+  team: string | null;
+  base_image: string | null;
+}
+
+/** The stored team and base image of a repo, refusing when the repo was never onboarded. */
+async function loadRepoRow(pool: Pool, repo: string): Promise<StoredRepo> {
+  const { rows } = await pool.query<StoredRepo>(
+    `SELECT team, settings->'base_image' AS base_image FROM lore.repos WHERE full_name = $1`,
     [repo],
   );
 
   enforceTrue(rows.length !== 0, apiError(404), "Repo not found");
 
-  return rows[0].team;
+  return { team: rows[0].team, base_image: rows[0].base_image ?? null };
 }
 
 /** The digest block is read by a station with no user in front of it, so a malformed one (a weekday of 9, a time of "9am") is refused here rather than stored (specs/daily-digest FR1). */
@@ -252,7 +273,7 @@ function hasPublicMirror(
 
 /** Writes the columns this patch touched; a patch that names none is a client error. */
 async function applyRepoUpdates(
-  pool: Pool,
+  pool: PgPool,
   repo: string,
   body: RepoSettingsBody,
 ): Promise<void> {

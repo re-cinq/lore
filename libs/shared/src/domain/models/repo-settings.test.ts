@@ -48,3 +48,14 @@ describe("RepoSettingsSchema public_mirror", () => {
     ).toBe(true);
   });
 });
+
+describe("RepoSettingsSchema base_image", () => {
+  it("keeps base_image as a declared field, not a passthrough key", () => {
+    const image = "ghcr.io/re-cinq/lore-agent-go:latest";
+
+    expect([
+      RepoSettingsSchema.safeParse({ base_image: image }).data?.base_image,
+      RepoSettingsSchema.safeParse({ base_image: 5 }).success,
+    ]).toEqual([image, false]);
+  });
+});

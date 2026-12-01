@@ -10,6 +10,7 @@ import {
 import type { ReleaseSettings } from "../release-settings.js";
 import type { Assert, Equals } from "./schema-equals.js";
 import { KnowledgeBackendSchema } from "../knowledge-backend.js";
+import { BaseImageSchema } from "./approved-images.js";
 
 /** The lore.repos.settings JSONB column; SNAKE_CASE keys; unknown keys pass through; every key is optional. */
 
@@ -119,6 +120,7 @@ export const RepoSettingsSchema = z
     context_backend: KnowledgeBackendSchema.optional(),
     public_mirror: PublicMirrorSchema.nullable().optional(),
     release: ReleaseSettingsSchema.nullable().optional(),
+    base_image: BaseImageSchema.nullable().optional(),
   })
   .passthrough();
 

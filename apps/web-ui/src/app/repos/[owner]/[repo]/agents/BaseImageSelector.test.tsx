@@ -28,11 +28,13 @@ describe("BaseImageSelector", () => {
   });
 
   it("pre-selects the given value", () => {
-    const { container } = render(<BaseImageSelector value="node:20-alpine" />);
+    const { container } = render(
+      <BaseImageSelector value="ghcr.io/re-cinq/lore-agent-node:latest" />,
+    );
     const select = container.querySelector(
       'select[name="base_image"]',
     ) as HTMLSelectElement;
 
-    expect(select.value).toBe("node:20-alpine");
+    expect(select.value).toBe("ghcr.io/re-cinq/lore-agent-node:latest");
   });
 });
