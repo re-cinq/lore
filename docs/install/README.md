@@ -76,12 +76,10 @@ Do not change the key in `lore-user-token-key` while push keys are encrypted wit
 
 The `ingest-secret-repair` sweep is not the way to move those repositories. Use the section below. What the sweep does depends on the mode:
 
-- **Identity tokens.** It sets the repository variables `LORE_INGEST_URL` and `LORE_CI_AUTH` and writes no key. It still revokes the key a repository held of its own. A workflow written by an earlier release does not read `LORE_CI_AUTH`. Where that repository holds the shared token, nothing changes for it. Where it held a key of its own, it keeps sending the revoked key and its CI is refused. Either way the sweep counts the repository as repaired.
-- **A key per repository.** It revokes the repository's earlier key and writes a new one into `LORE_INGEST_TOKEN`. A repository that already had a key of its own keeps the revoked one until a failed sweep is fixed and run again.
+- **Identity tokens.** It sets the repository variable `LORE_INGEST_URL` and nothing else. It writes no key, revokes none, and leaves the repository's CI authentication and the `LORE_CI_AUTH` variable as they are. It answers `ingest secret repair: N repositories had LORE_INGEST_URL set, their CI authentication left as it is: this install uses GitHub identity tokens, so no key is written; workflows move through the reconciliation job; M failed`.
+- **A key per repository.** It revokes the repository's earlier key and writes a new one into `LORE_INGEST_TOKEN`, and answers `ingest secret repair: N repaired, M failed`. When writing the secret fails, the earlier key is already revoked: the failure says so, and that repository's CI is refused until the sweep runs again and succeeds. It also records this mode on every repository it goes through, after which `lore-api` does not start with the other mode, so choose the mode before you run it.
 
-In both modes it records the install's CI mode on every repository it goes through. After that `lore-api` does not start with the other mode, so choose the mode before you run it. It also writes `lore-platform.lore-stations.ingestUrl` into each repository's `LORE_INGEST_URL` variable, so check that value first.
-
-It answers `200` with `ingest secret repair: N repaired, M failed`, only once it has gone through every repository, and its log names each repository that failed. The command below waits for that answer however long it takes. The workflow files stay as they are.
+In both modes it writes `lore-platform.lore-stations.ingestUrl` into each repository's `LORE_INGEST_URL` variable, so check that value first. It answers only once it has gone through every repository, and its log names each repository that failed. The command below waits for that answer however long it takes. The workflow files stay as they are.
 
 ```bash
 kubectl exec -n lore-stations deploy/lore-stations -- node -e \
@@ -107,12 +105,12 @@ A repository onboarded by a release before 2.0.0 holds the shared token in its `
    - `LORE_CI_IDENTITY_TOKENS: "true"`, identity tokens: a workflow asks GitHub for a token on every run, and no secret is stored in the repository. Left empty, this is the mode on github.com.
    - `LORE_CI_IDENTITY_TOKENS: "false"`, a key per repository: Lore writes the repository's own key into its `LORE_INGEST_TOKEN` secret.
    - With `GITHUB_HOST` set, `lore-api` does not start until the setting is `"true"` or `"false"`.
-   - The mode is recorded on each repository when it is onboarded, moved or put through the `ingest-secret-repair` sweep. From then on `lore-api` does not start with the other mode, and its log names the setting and one such repository.
+   - The mode is recorded on each repository when it is onboarded or moved, and, with a key per repository, when it is put through the `ingest-secret-repair` sweep. From then on `lore-api` does not start with the other mode, and its log names the setting and one such repository.
 3. **Switch the moves on.** Set `lore-platform.lore-api.env.LORE_REPOSITORY_MOVES: "true"` and upgrade. Only the exact value `true` counts. Read the warning under this list first.
 4. **The reconciliation job moves each repository.** It runs every hour at minute 17. For each onboarded repository it:
    - gives the webhook a signing secret of its own. `webhook_moved` turns true once a delivery signed with it has arrived, so GitHub must reach the API host;
    - sets the repository variable `LORE_CI_AUTH` to the mode;
-   - with identity tokens, opens one pull request, "Move Lore workflows onto GitHub identity tokens", from the branch `lore/identity-token-workflow`. It rewrites `lore-ingest.yml`, and `lore-trace-impact.yml` where the repository has it;
+   - with identity tokens, opens one pull request, "Move Lore workflows onto GitHub identity tokens", from the branch `lore/identity-token-workflow`. It holds every Lore workflow that still reads the `LORE_INGEST_TOKEN` secret on the default branch: `lore-ingest.yml` and `lore-trace-impact.yml` are replaced by Lore's current form of them, and in `lore-tests.yml` only the lines that authenticate change;
    - with a key per repository, writes the key into `LORE_INGEST_TOKEN`. No pull request is opened and the workflow files stay as they are.
 
    To run it at once, without waiting for the hour:
@@ -136,7 +134,11 @@ A repository onboarded by a release before 2.0.0 holds the shared token in its `
 
 **With identity tokens, two addresses must be the same.** A workflow asks GitHub for a token made out to the repository variable `LORE_INGEST_URL`, which Lore writes from `lore-platform.lore-stations.ingestUrl`. `lore-api` accepts only a token made out to its own `LORE_API_URL`, set under `lore-platform.lore-api.env`. Where the two differ, every run is refused with `401`.
 
-**Known limit with identity tokens: the tests workflow is not moved.** The pull request does not rewrite `lore-tests.yml`. One written by a release before 2.0.0 still sends `LORE_INGEST_TOKEN`, and it ends its report step with a soft fail, so after the withdrawal its report to Lore is refused while the run stays green. Until Lore moves this file too, change it by hand in each repository: give the job `permissions` of `id-token: write` and `contents: read`, pass `LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}` to the step that runs `lore-code-trace --post`, and remove `LORE_INGEST_TOKEN` from it.
+**What the pull request changes, and when to look closer.** With identity tokens a repository counts as moved when none of its Lore workflows reads the `LORE_INGEST_TOKEN` secret on its default branch. The job reads the files each run. A repository already recorded as moved loses the record when a workflow reads the secret again, for example after an older release rewrote it, and gets a new pull request.
+
+- `lore-ingest.yml` and `lore-trace-impact.yml` are replaced whole by Lore's current form. If you changed these two files in a repository (paths, pinned versions, inputs, steps of your own), compare the pull request with your file before merging and carry your changes over.
+- `lore-tests.yml` was written for the repository's own toolchain, so Lore changes only its authentication: the step that runs `lore-code-trace` gets `LORE_CI_AUTH: identity` in place of the secret, and `id-token: write` is granted. A file Lore does not recognise is left as it is; the repository then shows as failed in the move report, and its `last_error` names the file and the lines to change by hand.
+- The report step of `lore-tests.yml` keeps its soft fail, so a Lore outage does not fail the repository's CI. A report Lore refuses for another reason shows as a warning on the run.
 
 **Before you withdraw the shared token, check where each repository stands.** Read `GET /api/admin/repository-moves` first (an admin token is required): it is the evidence. It lists every onboarded repository by its GitHub numeric id with its current name, whether its webhook, workflows and CI token have moved (`webhook_moved`, `workflow_moved`, `token_moved`), the time of its last request made with the shared token (`last_shared_token_use_at`), and the error of the last step that failed for it (`last_error`). Which flags turn true depends on the CI mode; the list above says which. A repository whose flags for its mode are `false`, or with a recent use or an error, has not finished moving.
 
