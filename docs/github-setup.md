@@ -148,7 +148,7 @@ A self-hosted GitHub Enterprise Server (3.11 or newer) works with one change: se
 - The onboarded workflows use `actions/checkout@v4` and `actions/github-script@v7`, so the instance needs GitHub Connect enabled or those actions synced to it.
 - The Actions runners must reach the Lore API URL, and the Server must reach the API host to deliver webhooks.
 
-Enterprise Cloud on github.com is github.com, so nothing changes. Enterprise Cloud with data residency (`<name>.ghe.com`) works the same way with `GITHUB_HOST` set to `<name>.ghe.com`, except that Lore reaches its API at `https://api.<name>.ghe.com` with no `/api/v3`. Lore has not been run against a real `ghe.com` tenant.
+Enterprise Cloud on github.com is github.com, so nothing changes. Enterprise Cloud with data residency (`<name>.ghe.com`) works the same way with `GITHUB_HOST` set to `<name>.ghe.com`, except that Lore reaches its API at `https://api.<name>.ghe.com` with no `/api/v3`.
 
 ## After the install
 

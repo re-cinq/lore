@@ -132,7 +132,7 @@ A repository onboarded by a release before 2.0.0 holds the shared token in its `
 7. **Withdraw the shared token**, as "To withdraw the token" below describes.
 8. **With identity tokens, the job then deletes the leftover secret.** Its next run removes `LORE_INGEST_TOKEN` from each repository, where it opens nothing any more.
 
-**Switching the moves on is one-way for a rollback.** A release before 2.0.0 does not know a repository's own webhook secret, so it refuses every delivery from a repository that has moved. The CI of a moved repository was not tried against such a release either. Set `LORE_REPOSITORY_MOVES` only when you no longer intend to roll back to a release before 2.0.0.
+**Switching the moves on is one-way for a rollback.** A release before 2.0.0 does not know a repository's own webhook secret, so it refuses every delivery from a repository that has moved. Set `LORE_REPOSITORY_MOVES` only when you no longer intend to roll back to a release before 2.0.0.
 
 **With identity tokens, two addresses must be the same.** A workflow asks GitHub for a token made out to the repository variable `LORE_INGEST_URL`, which Lore writes from `lore-platform.lore-stations.ingestUrl`. `lore-api` accepts only a token made out to its own `LORE_API_URL`, set under `lore-platform.lore-api.env`. Where the two differ, every run is refused with `401`.
 
@@ -175,7 +175,7 @@ It prints an admin token that names you as its maker. Without `--hours` it expir
 
 The rollback step is a job of the release you upgraded to, so run it before you install the older release. It scales the `lore-api` Deployment to zero and waits until no `lore-api` pod is running. Only then does it end every session, revoke every token minted since the upgrade, and delete every stored GitHub token. If a pod is still running when the wait ends, it fails and changes nothing.
 
-A release before 2.0.0 does not know a repository's own webhook secret. If you set `LORE_REPOSITORY_MOVES` and repositories have moved, such a release refuses every webhook delivery from them, and their CI was not tried against it. Roll back to a release before 2.0.0 only while no repository has moved.
+A release before 2.0.0 does not know a repository's own webhook secret. If you set `LORE_REPOSITORY_MOVES` and repositories have moved, such a release refuses every webhook delivery from them. Roll back to a release before 2.0.0 only while no repository has moved.
 
 The older release cannot read encrypted Utopia push keys, and the rollback job stops `lore-api`, so open them first: set `LORE_UTOPIA_PUSH_KEYS_PLAIN: "1"` under `lore-platform.lore-api.env`, upgrade with it, and wait for the log line `[utopia] opened N stored push keys back to plain text`. Then:
 

@@ -5,10 +5,6 @@ sidebar:
   order: 4
 ---
 
-:::caution[Not yet proven end to end on two organizations]
-See [the note on the first page](/lore/organizations/overview/). This page describes what the code does.
-:::
-
 ## Upgrading to several organizations
 
 1. Upgrade to release 2.1.0 or newer first, with your values as they are. Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.2.0](/lore/upgrade/from-1-3-0-to-2-2-0/); from another release before 2.0.0, follow [Upgrade with Helm](/lore/upgrade/helm/).

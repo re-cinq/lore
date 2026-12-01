@@ -7,7 +7,7 @@ Terms used in this guide: **your values file** is the file of settings Lore was 
 ## Prerequisites
 
 - **A backup of both databases,** `lore-db` and `floor-db` in the namespace `lore-db`. The upgrade changes the database schema, and a rollback does not revert it.
-- **No agent run in progress.** In Lore's web UI, the **Assembly runs** page shows no run as running or queued. Switch off the loops of each repository for the duration of the upgrade. A run that is in progress across the upgrade loses its access to Lore and fails.
+- **No agent run in progress.** In Lore's web UI, the **Assembly runs** page shows no run as running or queued. Switch off the loops of each repository for the duration of the upgrade. A run that is in progress across the upgrade loses its access to Lore and may fail.
 - **Helm 3.10 or newer,** and `kubectl` access to the cluster.
 - **A copy of your 1.3.0 values file.** A rollback needs it unchanged.
 - **The GitHub App's client ID and client secret** are in the Secret `github-app-credentials` in the namespace `lore-api`, under the keys `client-id` and `client-secret`. [GitHub setup](../github-setup.md) describes where to find them.

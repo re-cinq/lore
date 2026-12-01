@@ -310,7 +310,7 @@ function proseLines(page) {
 
 /** Words of a report on a test run. A guide states what the product does; it does not tell how it was tried. */
 const REPORT_LANGUAGE =
-  /\bwe |\bour |in the run\b|in our runs|was measured|measured on|test install|did not try|was not run|not verified|send us/i;
+  /\bwe |\bour |in the run\b|in our runs|was measured|measured on|test install|did not try|was not run|not verified|send us|not (?:yet |been )*tested|untested|not yet (?:run|proven)|has not been run|was not tried|unproven|rehears/i;
 
 test("the upgrade guide stays short: 200 lines, three sentences to a paragraph, four columns to a table", () => {
   const lines = read(UPGRADE_GUIDE).trimEnd().split("\n");
@@ -572,9 +572,7 @@ test("the upgrade guide reads as a guide, not as a report on a test run", () => 
 });
 
 /** Lines of published pages that still carry report language, each waiting for a decision on the claim it makes. */
-const REPORT_LANGUAGE_LEFT = {
-  "docs/install/local.md": ["We have not run this page with a real GitHub App"],
-};
+const REPORT_LANGUAGE_LEFT = {};
 
 test("no published page carries the words of a test report, apart from the lines listed as left", () => {
   const published = [
