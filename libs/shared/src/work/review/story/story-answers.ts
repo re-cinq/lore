@@ -33,13 +33,20 @@ const gap = z.object({
     "missing_implementation",
     "untold",
     "unlinked",
+    "cost",
+    "access",
+    "failure",
   ]),
   subject: text,
   detail: text,
   location: place
     .extend({ side: z.enum(["LEFT", "RIGHT"]).optional() })
     .optional(),
-  proposal: text.optional(),
+  // An untold gap asks a question, and a model then often gives an empty proposal: that is a gap with none, never a reason to drop the whole answer.
+  proposal: z.preprocess(
+    (value) => (typeof value === "string" && !value.trim() ? undefined : value),
+    text.optional(),
+  ),
   replaces_line: z.boolean().optional(),
   evidence: z.array(reference).default([]),
 });

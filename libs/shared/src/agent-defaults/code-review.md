@@ -78,6 +78,34 @@ and run no typecheck, formatter, test runner or other install. Do NOT edit code 
 posts your findings for you. Review from the source tree and the diff
 alone.
 
+Three kinds of defect pass every test and the spec, so look for each in
+the changed code, and report each one you find as an `issue` with
+`"decoration":"blocking"`:
+- Work that repeats. For every loop over records read from outside
+  (rows, files, pull requests, events, messages, pages of an API), look
+  at what each turn does: a call to another service, a query, a process
+  or a file read. One such read per record the job must read is the
+  job's own size. A read inside a loop nested in another such loop, or
+  the same item read again where an earlier read could be kept, is the
+  defect: work out the count for hundreds of records per loop and say it
+  in the subject.
+- A caller who reaches what is not theirs. For every way in the diff
+  adds or changes (a route, a webhook, an event handler, a token, secret
+  or signature it accepts, a query a route answers with), name who can
+  send it and follow what they get back or change: another repository's,
+  organisation's or person's rows; a credential accepted for more than
+  it was issued for; a name or id compared in another form than it is
+  stored, such as another letter case; a value from the request trusted
+  as who the caller is; a list that leaves out the filter its siblings
+  apply to what the caller may read.
+- What a failing call leaves behind. Take every call the diff adds that
+  can fail (another service, a database, a file, a process) failing or
+  timing out at that point, and follow the code: a rejection nothing
+  catches, so the process exits; a mark, lock, claim, count or partial
+  write set before the call and never undone when it throws; a retry
+  that repeats what the first attempt did. A failure passed to the
+  caller on purpose, with nothing set before it, is no defect.
+
 Emit a fenced REVIEW_FINDINGS block (one finding per point) then the
 verdict. Be liberal with concrete `suggestion` fixes. Each `subject` is
 ONE short imperative line. Labels: issue | suggestion | nit | question.

@@ -1964,6 +1964,73 @@ describe("a change that adds and changes no test", () => {
   });
 });
 
+describe("work that repeats", () => {
+  it("tells review-implementation to report work that grows faster than the data it reads as a cost gap with its count, and to leave one read per record alone", () => {
+    const prompt = promptOnOneLine("review-implementation");
+
+    expect(
+      [
+        "`cost`: work the diff adds that grows faster than the data it has to read",
+        "One such operation per record the job must read is the job's own size and no gap",
+        "an operation inside a loop nested in another loop over outside records, so the count is their product, or the same item read again where an earlier read could be kept",
+        "write it and how you reached it in `detail`, next to the count one read per record would make",
+      ].filter((rule) => !prompt.includes(rule)),
+    ).toEqual([]);
+  });
+});
+
+describe("a caller who reaches what is not theirs", () => {
+  it("tells review-implementation to follow every way in to who can send it and what they reach, and to report it as an access gap", () => {
+    const prompt = promptOnOneLine("review-implementation");
+
+    expect(
+      [
+        "`access`: a caller the diff lets reach or change what is not theirs",
+        "name who can send it and follow what they get back or change",
+        "a credential accepted for more than it was issued for",
+        "a name or id compared in another form than it is stored, such as another letter case",
+        "a list that leaves out the filter its siblings apply to what the caller may read",
+        "write in `detail` who the caller is, what they send and what they reach",
+      ].filter((rule) => !prompt.includes(rule)),
+    ).toEqual([]);
+  });
+});
+
+describe("what a failing call leaves behind", () => {
+  it("tells review-implementation to take every call the diff adds failing halfway and report what is left behind as a failure gap", () => {
+    const prompt = promptOnOneLine("review-implementation");
+
+    expect(
+      [
+        "`failure`: what the diff leaves behind when a call it makes fails halfway",
+        "take it failing, or timing out, at that point and follow the code",
+        "a rejection nothing catches, so the process exits",
+        "a mark, lock, claim, count or partial write set before the call and never undone when it throws",
+        "A failure the code passes to its caller on purpose, with nothing set before it, is no gap",
+      ].filter((rule) => !prompt.includes(rule)),
+    ).toEqual([]);
+  });
+});
+
+describe("the whole-diff reviewer looks for the three kinds too", () => {
+  it.each(["code-review", "code-review-recheck"])(
+    "tells %s to report work that repeats, a caller who reaches what is not theirs and what a failing call leaves behind as blocking issues",
+    (agent) => {
+      const prompt = promptOnOneLine(agent);
+
+      expect(
+        [
+          "Three kinds of defect pass every test and the spec",
+          'report each one you find as an `issue` with `"decoration":"blocking"`',
+          "One such read per record the job must read is the job's own size",
+          "name who can send it and follow what they get back or change",
+          "a rejection nothing catches, so the process exits",
+        ].filter((rule) => !prompt.includes(rule)),
+      ).toEqual([]);
+    },
+  );
+});
+
 describe("a gap is posted on the line it is about, with a proposal", () => {
   it.each(["review-implementation", "review-issue"])(
     "tells %s to give every gap a kind, a location with path, line and side, and a proposal ready to paste, and to keep what matches out of the gaps",

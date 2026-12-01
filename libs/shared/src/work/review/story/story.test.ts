@@ -197,10 +197,56 @@ describe("formalReview", () => {
     ["contradiction", "changes_requested"],
     ["missing_implementation", "changes_requested"],
     ["untold", "approved"],
+    ["cost", "changes_requested"],
+    ["access", "changes_requested"],
+    ["failure", "changes_requested"],
   ])("answers a lone %s gap with %s", (kind, verdict) => {
     expect(
       formalReview(outputs(issueGaps({ ...missingTest, kind })))?.verdict,
     ).toBe(verdict);
+  });
+
+  it("names a cost gap Cost on its line", () => {
+    const repeated = {
+      ...missingTest,
+      kind: "cost",
+      subject: "files listed again for every fix",
+    };
+
+    expect(
+      formalReview(outputs(issueGaps(repeated)))?.findings[0],
+    ).toMatchObject({
+      line: 13,
+      subject: "Cost: files listed again for every fix",
+    });
+  });
+
+  it.each([
+    ["access", "Access"],
+    ["failure", "Failure"],
+  ])("names a %s gap %s on its line", (kind, label) => {
+    expect(
+      formalReview(
+        outputs(issueGaps({ ...missingTest, kind, subject: "the subject" })),
+      )?.findings[0],
+    ).toMatchObject({ subject: `${label}: the subject` });
+  });
+
+  it("reads a gap with an empty proposal as a gap with no proposal", () => {
+    const question = { ...missingTest, kind: "untold", proposal: "" };
+
+    expect(formalReview(outputs(issueGaps(question)))).toMatchObject({
+      verdict: "approved",
+      findings: [
+        {
+          subject: "Untold: the rule is not in the identity section",
+          discussion: [
+            "FR-027 says so; no test tells it.",
+            "Evidence: specs/support-agent-prompt-and-model/spec.md FR-027",
+          ].join("\n\n"),
+        },
+      ],
+    });
   });
 
   it("keeps a gap with no place in the pull request's files in the review body", () => {

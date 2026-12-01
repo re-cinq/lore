@@ -148,6 +148,7 @@ describe("readFloorMigrations", () => {
         "floor/0027_text_agents_on_gemini_4_hydrogen",
         "floor/0028_decompose_decides_from_code",
         "floor/0029_answered_questions_are_settled",
+        "floor/0030_review_reports_cost_access_and_failure",
       ],
       unshipped: [],
     });
@@ -497,6 +498,20 @@ describe("floor/0028_decompose_decides_from_code", () => {
 
     expect(writes.map(({ field, agent }) => `${field} ${agent}`)).toEqual([
       "prompt spec-tickets-decompose",
+    ]);
+  });
+});
+
+describe("floor/0030_review_reports_cost_access_and_failure", () => {
+  it("writes the shipped prompts of review-implementation, code-review and code-review-recheck, which report work that repeats, a caller who reaches what is not theirs and what a failing call leaves behind, and nothing else", async () => {
+    const { writes } = await everyWrite(
+      "floor/0030_review_reports_cost_access_and_failure",
+    );
+
+    expect(writes.map(({ field, agent }) => `${field} ${agent}`)).toEqual([
+      "prompt review-implementation",
+      "prompt code-review",
+      "prompt code-review-recheck",
     ]);
   });
 });

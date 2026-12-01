@@ -90,3 +90,6 @@ output/
 # jscpd duplication reports (npm run dup)
 reports/
 .lore-nextauth-secret
+
+# Local review bench, kept out of the repository
+scripts/review-bench/

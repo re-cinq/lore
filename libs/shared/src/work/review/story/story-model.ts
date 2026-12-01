@@ -27,6 +27,9 @@ export const kinds: Record<Gap["kind"], string> = {
   missing_implementation: "Missing implementation",
   untold: "Untold",
   unlinked: "No test link",
+  cost: "Cost",
+  access: "Access",
+  failure: "Failure",
 };
 
 export interface Review {
