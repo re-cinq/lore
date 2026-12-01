@@ -3,7 +3,7 @@
 | Field     | Value                                                                    |
 |-----------|--------------------------------------------------------------------------|
 | Feature   | Factory Metrics                                                          |
-| Status    | Draft                                                                    |
+| Status    | In Progress                                                              |
 | Created   | 2026-11-26                                                               |
 | Owner     | Platform Engineering                                                     |
 | Builds on | [ADR-050](../../adrs/ADR-050-prometheus-grafana-metrics.md)              |
@@ -53,7 +53,7 @@ The factory has to show whether it improves over time, comparing each run only w
 
 ## Derived in PromQL and Grafana
 
-These need no new series: median and P85 by `histogram_quantile`, the number of runs by a histogram's `_count` with a "not enough runs" threshold, the weekly trend by `offset 1w`, the comparison with the previous version by `pipeline_version`, and cost at constant prices by a recording rule over tokens per model and the baseline price list.
+These need no new series: median and P85 by `histogram_quantile`, the number of runs by a histogram's `_count` with a "not enough runs" threshold, the weekly trend by `offset 1w`, the comparison with the previous version by `pipeline_version`, and cost at constant prices by a recording rule over tokens per model and the baseline price list. ([validated by defines a PrometheusRule recording rule in monitoring.yaml computing constant-price cost from per-model token counters and baseline Anthropic/Gemini rates @ce1c073a](libs/shared/src/domain/infra-contract/factory-metrics-dashboard.acceptance.test.ts#L60), [validated by includes Grafana dashboard panels for median and P85 quantiles, _count with a not-enough-runs threshold, offset 1w weekly trend, pipeline_version comparison, and the constant-price recording rule @cb7dca07](libs/shared/src/domain/infra-contract/factory-metrics-dashboard.acceptance.test.ts#L75))
 
 ## Out of scope
 

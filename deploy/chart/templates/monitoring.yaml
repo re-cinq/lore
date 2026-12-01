@@ -43,6 +43,110 @@ spec:
               PVC {{ "{{" }} $labels.persistentvolumeclaim {{ "}}" }} in namespace
               {{ "{{" }} $labels.namespace {{ "}}" }} is at
               {{ "{{" }} $value | humanizePercentage {{ "}}" }} capacity.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: lore-factory-constant-price
+  namespace: lore-ui
+spec:
+  groups:
+    - name: factory-constant-price
+      interval: 5m
+      rules:
+        # Cost at constant prices: tokens per model times the baseline $/token rates of
+        # MODEL_PRICING (anthropic-pricing.ts) and GEMINI_MODEL_PRICING (gemini-pricing.ts).
+        - record: model:factory_cost_constant_price_dollars:increase5m
+          expr: |
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="claude-fable-5",kind="in"}[5m])) * 1e-05
+              + sum by (model) (increase(floor_tokens_total{model="claude-fable-5",kind="out"}[5m])) * 5e-05,
+              "model", "claude-fable-5", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="claude-opus-5-5",kind="in"}[5m])) * 4e-06
+              + sum by (model) (increase(floor_tokens_total{model="claude-opus-5-5",kind="out"}[5m])) * 2e-05,
+              "model", "claude-opus-5-5", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="claude-opus-5",kind="in"}[5m])) * 5e-06
+              + sum by (model) (increase(floor_tokens_total{model="claude-opus-5",kind="out"}[5m])) * 2.5e-05,
+              "model", "claude-opus-5", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="claude-opus-4-8",kind="in"}[5m])) * 5e-06
+              + sum by (model) (increase(floor_tokens_total{model="claude-opus-4-8",kind="out"}[5m])) * 2.5e-05,
+              "model", "claude-opus-4-8", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="claude-sonnet-5-5",kind="in"}[5m])) * 2e-06
+              + sum by (model) (increase(floor_tokens_total{model="claude-sonnet-5-5",kind="out"}[5m])) * 1e-05,
+              "model", "claude-sonnet-5-5", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="claude-sonnet-5",kind="in"}[5m])) * 2e-06
+              + sum by (model) (increase(floor_tokens_total{model="claude-sonnet-5",kind="out"}[5m])) * 1e-05,
+              "model", "claude-sonnet-5", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="claude-sonnet-4-6",kind="in"}[5m])) * 3e-06
+              + sum by (model) (increase(floor_tokens_total{model="claude-sonnet-4-6",kind="out"}[5m])) * 1.5e-05,
+              "model", "claude-sonnet-4-6", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="claude-haiku-5-5",kind="in"}[5m])) * 1e-07
+              + sum by (model) (increase(floor_tokens_total{model="claude-haiku-5-5",kind="out"}[5m])) * 5e-07,
+              "model", "claude-haiku-5-5", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="claude-haiku-4-5-20251001",kind="in"}[5m])) * 8e-07
+              + sum by (model) (increase(floor_tokens_total{model="claude-haiku-4-5-20251001",kind="out"}[5m])) * 4e-06,
+              "model", "claude-haiku-4-5-20251001", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="gemini-2.5-pro",kind="in"}[5m])) * 1.25e-06
+              + sum by (model) (increase(floor_tokens_total{model="gemini-2.5-pro",kind="out"}[5m])) * 1e-05,
+              "model", "gemini-2.5-pro", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="gemini-2.5-flash",kind="in"}[5m])) * 3e-07
+              + sum by (model) (increase(floor_tokens_total{model="gemini-2.5-flash",kind="out"}[5m])) * 2.5e-06,
+              "model", "gemini-2.5-flash", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="gemini-2.5-flash-lite",kind="in"}[5m])) * 1e-07
+              + sum by (model) (increase(floor_tokens_total{model="gemini-2.5-flash-lite",kind="out"}[5m])) * 4e-07,
+              "model", "gemini-2.5-flash-lite", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="gemini-3.1-pro-preview",kind="in"}[5m])) * 2e-06
+              + sum by (model) (increase(floor_tokens_total{model="gemini-3.1-pro-preview",kind="out"}[5m])) * 1.2e-05,
+              "model", "gemini-3.1-pro-preview", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="gemini-4-hydrogen",kind="in"}[5m])) * 1.5e-06
+              + sum by (model) (increase(floor_tokens_total{model="gemini-4-hydrogen",kind="out"}[5m])) * 7.5e-06,
+              "model", "gemini-4-hydrogen", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="gemini-4-argon",kind="in"}[5m])) * 2e-06
+              + sum by (model) (increase(floor_tokens_total{model="gemini-4-argon",kind="out"}[5m])) * 1e-05,
+              "model", "gemini-4-argon", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="gemini-3-flash-preview",kind="in"}[5m])) * 5e-07
+              + sum by (model) (increase(floor_tokens_total{model="gemini-3-flash-preview",kind="out"}[5m])) * 3e-06,
+              "model", "gemini-3-flash-preview", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="gemini-3.7-flash",kind="in"}[5m])) * 7.5e-07
+              + sum by (model) (increase(floor_tokens_total{model="gemini-3.7-flash",kind="out"}[5m])) * 3.75e-06,
+              "model", "gemini-3.7-flash", "", "")
+            or
+            label_replace(
+              sum by (model) (increase(floor_tokens_total{model="gemini-3.1-flash-lite",kind="in"}[5m])) * 2.5e-07
+              + sum by (model) (increase(floor_tokens_total{model="gemini-3.1-flash-lite",kind="out"}[5m])) * 1.5e-06,
+              "model", "gemini-3.1-flash-lite", "", "")
 {{- range $path, $_ := .Files.Glob "files/dashboards/*.json" }}
 ---
 apiVersion: v1
