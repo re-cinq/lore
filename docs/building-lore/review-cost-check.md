@@ -96,9 +96,9 @@ A pull request the story review cannot take, one over its 2 MiB evidence limit o
 
 | Case | Today's prompt | With the three kinds |
 |---|---|---|
-| #3135 repeated listing | 0/3 | 3/3 |
-| #284 guards per slot | 0/3 (seen 3/3, as a suggestion) | 1/3 |
-| Seeded recount query | 0/3 | 2/3 |
+| #3135 repeated listing | 0/3 (seen 2/3, as a suggestion) | 3/3 |
+| #284 guards per slot | 0/3 (seen 3/3, as a suggestion) | 3/3 |
+| Seeded recount query | 0/3 | 3/3 |
 | #3043 webhook secrets | 2/3 | 3/3 |
 | Seeded cross-repository list | 3/3 | 3/3 |
 | #2295 run feed | 3/3 | 3/3 |
@@ -106,7 +106,20 @@ A pull request the story review cannot take, one over its 2 MiB evidence limit o
 | Seeded first-page read | 3/3 | 3/3 |
 | Four controls | clean | clean |
 
-Reading the checkout, the whole-diff reviewer already found most access and failure flaws. Repeated work it missed, or filed as a suggestion; the three kinds, each a blocking issue, moved it to 6 of 9.
+Reading the checkout, the whole-diff reviewer already found most access and failure flaws. Repeated work it missed, or filed as a suggestion. With the three kinds, each a blocking issue, it found all 9. The first count of this table said 6 of 9: three runs had named the right flaw, blocking and on the right line, in words the case's `match` did not cover ("inside the agents loop", "across 5 slots ... 500 guard queries"). Read by hand, they are catches, and the patterns now take those words too. The controls stay clean under them.
+
+## Does a shorter prompt focus better?
+
+`code-review` asks for much more than the three kinds: reading the change as its user, the conventions, a lint check. To see whether that length costs the defect check its focus, the three repeated-work cases and their control were run on 2026-12-01 with a prompt that keeps only the checkout instructions, the three kinds and the answer format, on the same model and checkouts.
+
+| Case | Whole `code-review` | Defects only |
+|---|---|---|
+| #3135 repeated listing | 3/3 | 3/3 |
+| #284 guards per slot | 3/3 | 3/3 |
+| Seeded recount query | 3/3 | 3/3 |
+| #3135 after its fix (control) | clean | clean |
+
+The shorter prompt found nothing more, so on these cases the length of the prompt does not hide the defects, and the defect check stays a part of `code-review` rather than a station of its own. A case the whole prompt misses would be needed to tell the two apart.
 
 ## How it was run
 
