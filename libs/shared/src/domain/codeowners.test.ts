@@ -62,6 +62,45 @@ describe("ownersOfPath", () => {
   });
 });
 
+describe("ownersOfPath agent-instruction floor", () => {
+  // eslint-disable-next-line re-lint/max-comment-lines
+  // lore:validates specs/protected-branch-merge/spec.md#sensitive-path-detection-via-codeowners
+  it("gives CODEOWNERS and the recursive agent-instruction floor to humans at any depth and leaves routine files unowned", () => {
+    const text = [
+      "/CODEOWNERS @eng",
+      "**/CLAUDE.md @eng @admin",
+      "**/AGENTS.md @eng",
+      "**/GEMINI.md @eng",
+      "**/.claude/** @eng",
+      "**/.gemini/** @eng",
+    ].join("\n");
+
+    expect(
+      owners(text, [
+        "CODEOWNERS",
+        "apps/web-ui/CLAUDE.md",
+        "scripts/onboarding-templates/AGENTS.md",
+        "apps/web-ui/GEMINI.md",
+        ".claude/settings.json",
+        "apps/mcp-server/agent-skills/hooks/gemini/.gemini/settings.json",
+        "apps/web-ui/CODEOWNERS",
+        "src/a.ts",
+      ]),
+    ).toEqual({
+      CODEOWNERS: ["@eng"],
+      "apps/web-ui/CLAUDE.md": ["@eng", "@admin"],
+      "scripts/onboarding-templates/AGENTS.md": ["@eng"],
+      "apps/web-ui/GEMINI.md": ["@eng"],
+      ".claude/settings.json": ["@eng"],
+      "apps/mcp-server/agent-skills/hooks/gemini/.gemini/settings.json": [
+        "@eng",
+      ],
+      "apps/web-ui/CODEOWNERS": [],
+      "src/a.ts": [],
+    });
+  });
+});
+
 describe("codeownersOf", () => {
   it("reads the first CODEOWNERS present, .github/ before the root, and none when there is none", async () => {
     const files: Record<string, string> = {
