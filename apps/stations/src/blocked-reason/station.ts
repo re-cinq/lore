@@ -1,8 +1,6 @@
 // The blocked-reason station: on every GitHub event that can change why a Lore PR is not merging, it derives the reason again and, only when it changed, records it, audits it and edits the one comment on the PR and on its backlog issue (specs/protected-branch-merge).
 
-import { loreTaskIdOf } from "@re-cinq/lore-shared";
 import type { BlockedReason } from "@re-cinq/lore-shared/blocked-reason.js";
-import { codeownersOf, ownedPaths } from "@re-cinq/lore-shared/codeowners.js";
 import type { Audit } from "@re-cinq/lore-shared/project/audit/audit.js";
 import type { AppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import type { PrBlockedReasonsPort } from "@re-cinq/lore-shared/project/pr-blocked-reasons/pr-blocked-reasons-port.js";
@@ -16,13 +14,13 @@ import {
 } from "../outbound/task-ordering.js";
 import { announceReason, type CommentThread } from "./comment.js";
 import {
-  approvers,
   deriveBlockedReason,
   pullState,
   reasonChange,
   sameReason,
   type ReasonPulls,
 } from "./derivation.js";
+import { auditMerge } from "./merge-audit.js";
 
 export type { TaskGroupRef };
 
@@ -42,7 +40,11 @@ export interface BlockedReasonProject {
   autoMergeOn(): Promise<boolean>;
   taskGroup?(prNumber: number): Promise<TaskGroupRef | undefined>;
   hasReviewInFlight?(prNumber: number): Promise<boolean>;
-  getTaskDependsOn?(taskId: string, pulls?: PullReader): Promise<string[]>;
+  getTaskDependsOn?(
+    taskId: string,
+    pulls?: PullReader,
+    repo?: string,
+  ): Promise<string[]>;
   getTaskPr?(taskId: string): Promise<number | null>;
   /** Arms auto-merge on a PR a merged dependency just unblocked. */
   armAutoMerge?(prNumber: number): Promise<void>;
@@ -179,47 +181,6 @@ async function canArmDependent(
   }
 
   return (await reasons.current(repo, prNumber)) === null;
-}
-
-/** The `pr_merged` row the KPI view counts; a redelivered close finds it written and writes no second one. */
-async function auditMerge(
-  project: BlockedReasonProject,
-  login: string,
-  number: number,
-): Promise<string> {
-  const pr = await project.pulls.get(number);
-
-  if (pr?.author !== login) {
-    return `#${number} not Lore's`;
-  }
-
-  if (await project.audit.recorded("pr_merged", { prNumber: number })) {
-    return `#${number} merge already audited`;
-  }
-  await writeMerge(project, pr);
-
-  return `#${number} merge audited`;
-}
-
-async function writeMerge(
-  { pulls, repo, audit }: BlockedReasonProject,
-  pr: PullRef,
-): Promise<void> {
-  const taskId = loreTaskIdOf(pr.body);
-  const [files, reviews, codeowners] = await Promise.all([
-    pulls.listFiles(pr.number),
-    pulls.listReviews(pr.number),
-    codeownersOf(repo),
-  ]);
-  const payload = {
-    prNumber: pr.number,
-    mergedAt: pr.mergedAt ?? null,
-    taskId,
-    sensitivePaths: ownedPaths(files, codeowners),
-    approvedBy: approvers(reviews),
-  };
-
-  await audit.write({ event_type: "pr_merged", task_id: taskId, payload });
 }
 
 function pullNumbersIn(params: ReasonEvent["params"]): number[] {

@@ -3,7 +3,12 @@ import { loreTaskIdOf, type PipelineTask } from "@re-cinq/lore-shared";
 import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 
 export interface DependencyPort {
-  getTaskDependsOn(taskId: string, pulls?: PullReader): Promise<string[]>;
+  /** With `repo`, a task that targets another repository has no dependencies here. */
+  getTaskDependsOn(
+    taskId: string,
+    pulls?: PullReader,
+    repo?: string,
+  ): Promise<string[]>;
   getTaskPr(taskId: string): Promise<number | null>;
 }
 
@@ -68,10 +73,11 @@ export function createDependencyPort(
   const keysByPulls = new WeakMap<PullReader, KeyCache>();
 
   return {
-    getTaskDependsOn: (taskId, pulls) =>
+    getTaskDependsOn: (taskId, pulls, repo) =>
       resolveTaskDependsOn(
         { tasks, queue, pulls, keys: keysFor(keysByPulls, pulls) },
         taskId,
+        repo,
       ),
     getTaskPr: async (taskId) =>
       (await queue.prInfo(taskId))?.pr_number ?? null,
@@ -95,10 +101,11 @@ function keysFor(
 async function resolveTaskDependsOn(
   src: OrderingSources,
   taskId: string,
+  repo?: string,
 ): Promise<string[]> {
   const task = await src.tasks.getById(taskId);
 
-  if (!task) {
+  if (!task || (repo !== undefined && task.target_repo !== repo)) {
     return [];
   }
   const explicit = await mapGroupDependencies(
