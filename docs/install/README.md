@@ -44,9 +44,9 @@ With a client pack, upgrade Lore first and pull newer lines into the pack after.
 
 ## Upgrade to the GitHub-decides-access release
 
-Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.1.0](upgrade-1.3.0-to-2.1.0.md): it has every step in order, with Helm and with Argo CD, and [Upgrades](upgrades.md) lists the pages of this kind. This section is the reference they point to.
+Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.2.0](upgrade-1.3.0-to-2.2.0.md), with Argo CD or with Helm. [Upgrades](upgrades.md) lists the upgrade guides. This section is the reference they point to.
 
-Upgrade in this order. It was rehearsed from release 1.3.0 on 2026-12-01.
+Upgrade in this order.
 
 1. **Protect `lore-floor` if the install was made with Helm 4.** The install command of the earlier guides used `--create-namespace`, and Helm 4 then strips the namespace's protection. The `lore-databases` upgrade refuses to run on such a namespace: it stops with `upgrade stopped to protect lore-floor` and changes nothing. Run the two commands under [namespace safety on upgrade](../../deploy/install/README.md#namespace-safety-on-upgrade), then go on. Running them on a namespace that is already protected does no harm.
 2. **Upgrade `lore-databases`.** The databases are not restarted and keep their volumes.
@@ -100,7 +100,7 @@ A repository's own key may call only `POST /api/ingest`, `POST /api/repos/{owner
 
 ### Move repositories off the shared token
 
-A repository onboarded by a release before 2.0.0 holds the shared token in its `LORE_INGEST_TOKEN` secret, and its webhook is signed with the install's one webhook secret. Lore moves each repository to credentials of its own, but only after you switch that on. The whole path was run on 2026-12-01 on an install upgraded from release 1.3.0, with identity tokens.
+A repository onboarded by a release before 2.0.0 holds the shared token in its `LORE_INGEST_TOKEN` secret, and its webhook is signed with the install's one webhook secret. Lore moves each repository to credentials of its own, but only after you switch that on.
 
 1. **Keep the shared token through the upgrade.** Add the two names described under "Withdrawing the shared token" below. CI in every repository keeps working as before.
 2. **Choose the CI mode, once.** Set it under `lore-platform.lore-api.env`.
@@ -132,7 +132,7 @@ A repository onboarded by a release before 2.0.0 holds the shared token in its `
 7. **Withdraw the shared token**, as "To withdraw the token" below describes.
 8. **With identity tokens, the job then deletes the leftover secret.** Its next run removes `LORE_INGEST_TOKEN` from each repository, where it opens nothing any more.
 
-**Switching the moves on is one-way for a rollback.** A release before 2.0.0 does not know a repository's own webhook secret, so it refuses every delivery from a repository that has moved. The CI of a moved repository was not tried against such a release either. Set `LORE_REPOSITORY_MOVES` only when you no longer intend to roll back to a release before 2.0.0.
+**Switching the moves on is one-way for a rollback.** A release before 2.0.0 does not know a repository's own webhook secret, so it refuses every delivery from a repository that has moved. Set `LORE_REPOSITORY_MOVES` only when you no longer intend to roll back to a release before 2.0.0.
 
 **With identity tokens, two addresses must be the same.** A workflow asks GitHub for a token made out to the repository variable `LORE_INGEST_URL`, which Lore writes from `lore-platform.lore-stations.ingestUrl`. `lore-api` accepts only a token made out to its own `LORE_API_URL`, set under `lore-platform.lore-api.env`. Where the two differ, every run is refused with `401`.
 
@@ -175,7 +175,7 @@ It prints an admin token that names you as its maker. Without `--hours` it expir
 
 The rollback step is a job of the release you upgraded to, so run it before you install the older release. It scales the `lore-api` Deployment to zero and waits until no `lore-api` pod is running. Only then does it end every session, revoke every token minted since the upgrade, and delete every stored GitHub token. If a pod is still running when the wait ends, it fails and changes nothing.
 
-A release before 2.0.0 does not know a repository's own webhook secret. If you set `LORE_REPOSITORY_MOVES` and repositories have moved, such a release refuses every webhook delivery from them, and their CI was not tried against it. Roll back to a release before 2.0.0 only while no repository has moved.
+A release before 2.0.0 does not know a repository's own webhook secret. If you set `LORE_REPOSITORY_MOVES` and repositories have moved, such a release refuses every webhook delivery from them. Roll back to a release before 2.0.0 only while no repository has moved.
 
 The older release cannot read encrypted Utopia push keys, and the rollback job stops `lore-api`, so open them first: set `LORE_UTOPIA_PUSH_KEYS_PLAIN: "1"` under `lore-platform.lore-api.env`, upgrade with it, and wait for the log line `[utopia] opened N stored push keys back to plain text`. Then:
 

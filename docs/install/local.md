@@ -15,7 +15,7 @@ GitHub cannot reach your machine, so webhooks do not arrive unless you add a tun
 
 ## 1. Create the cluster
 
-kind's default network plugin enforces NetworkPolicy, so the policies Lore ships are tested here. Save as `kind-config.yaml`:
+kind's default network plugin enforces NetworkPolicy, so the policies Lore ships are enforced here. Save as `kind-config.yaml`:
 
 ```yaml
 kind: Cluster
@@ -197,7 +197,3 @@ kind delete cluster --name lore-trial
 | `the release must be named lore and live in lore-floor: helm upgrade --install lore oci://ghcr.io/re-cinq/charts/lore-install -n lore-floor -f <values>` | The release name or the namespace is not `lore` and `lore-floor`. Use `-n lore-floor` and the name `lore`. |
 
 A pod stuck in `Pending` or `OOMKilled` means Docker has too little memory. Raise Docker's limit and run the install again.
-
-## What this tutorial has not been tested on
-
-The charts were installed and checked on a local kind cluster only, on dummy GitHub values: every pod became ready, both migrations ran, and the checks above gave the results shown. We have not run this page with a real GitHub App, so sign-in, webhook delivery and an agent run on a real repository are unproven, and so is anything that needs a model key. We have not run AKS, GKE, certificate issuance by cert-manager, backups to object storage, workload identity, Microsoft Entra sign-in or Microsoft Foundry.

@@ -6,10 +6,6 @@ sidebar:
   label: What it is, and before you start
 ---
 
-:::caution[Not yet proven end to end on two organizations]
-The parts on these pages are built and tested one by one. One install working two organizations from sign-in to a merged pull request has not been run end to end yet. These pages describe what the code does.
-:::
-
 This needs release 2.1.0 or newer.
 
 A company with several GitHub organizations can run one Lore install for all of them. You name the organizations in the install's values. A member of any of them can sign in, and Lore works each repository through the GitHub App installation of the organization that owns it.

@@ -318,7 +318,3 @@ Compare the new chart's `values.aks.example.yaml` with your file first. An upgra
 | The migration Job fails on a managed server (`kubectl -n lore-ui logs job/lore-ui-migrate`) | Its log prints the statement `CREATE EXTENSION IF NOT EXISTS vector;`. Allow-list `vector`, have an admin run it, and run step 4 again. |
 | `401` with `Access denied due to missing subscription key` | A gateway in front of Foundry refuses the header Lore sends. See the key headers in step 5. |
 | `tool_choice: type "tool" and "any" are not supported for this model` | Lore's own calls are on a Claude 5 model (`claude-sonnet-5-5`, `claude-opus-5-5`) on a release that forces the tool. Upgrade Lore, or set `ANTHROPIC_MODEL` to an older Claude deployment until you do. |
-
-## What this tutorial has not been tested on
-
-This page has been followed once on a real AKS cluster with a `ghe.com` tenant and Microsoft Foundry behind an API gateway, with the TLS certificates brought by hand, up to an implementation loop run: sign-in, onboarding, webhook delivery once the certificate chain was fixed, the spec-tickets line and agent runs on Foundry were exercised there. That run did not use cert-manager certificate issuance, backups to Azure Blob, Azure Workload Identity, Microsoft Entra sign-in to Utopia, GitHub Enterprise Server or managed PostgreSQL on Azure, and nobody at re:cinq has run those on AKS; the charts are otherwise checked on a local kind cluster and rendered offline with `helm template`.

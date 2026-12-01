@@ -1,10 +1,10 @@
 # Upgrades
 
-One page for each upgrade that needs more than the upgrade command. Each page lists every step in order: what to do, what you see, how to check it, and what to do when it fails.
+One guide for each upgrade that needs more than the upgrade command: the prerequisites, the procedure with Argo CD and with Helm, how to verify it, and how to roll back.
 
 | You run | You go to | Page |
 | ------- | --------- | ---- |
-| 1.3.0 | 2.1.0 | [Upgrade from 1.3.0 to 2.1.0](upgrade-1.3.0-to-2.1.0.md) |
+| 1.3.0 | 2.2.0 | [Upgrade from 1.3.0 to 2.2.0](upgrade-1.3.0-to-2.2.0.md) |
 
 For two releases that are not in this table, use the upgrade command of your cluster's page ([GKE](gke.md#upgrade), [AKS](aks.md#upgrade), [one machine](local.md#upgrade)), or set the new chart version in your Argo CD application, and read the notes of the release you go to.
 

@@ -295,7 +295,3 @@ Compare the new chart's `values.gke.example.yaml` with your file first. An upgra
 | `lore-api: env.LORE_FACT_MODEL is required when env.LORE_LLM_PROVIDER is openai` (or `lore-stations:`) | That service's `env` sets the openai provider without a model. Add `LORE_FACT_MODEL` under it. |
 | `secrets.ingestToken is 12 characters; it must be at least 32 (openssl rand -hex 32)` (any token you set yourself) | Use a longer token, or leave it empty and the chart generates one. |
 | `tool_choice: type "tool" and "any" are not supported for this model` | Lore's own calls are on a Claude 5 model on a release that forces the tool. Upgrade Lore, or set `ANTHROPIC_MODEL` to an older Claude model until you do. |
-
-## What this tutorial has not been tested on
-
-The charts were installed and checked on a local kind cluster only, and this page's GKE values were rendered offline with `helm template`, never applied. Nobody at re:cinq has run these steps on GKE, nor cert-manager certificate issuance, Traefik on GKE, backups to Cloud Storage, Workload Identity for Lore's service accounts, Vertex AI through these values, Google sign-in to Utopia, Cloud SQL, GitHub Enterprise Server or a `ghe.com` tenant, or anything that needs real GitHub credentials or a model: sign-in, webhook delivery and an agent run.
