@@ -38,22 +38,11 @@ export interface AssemblyRun extends AssemblyRequest {
   crossRepo: boolean | undefined;
   startedAt: number;
   timings: Record<string, number>;
-  sectionTimeoutMs: number;
-}
-
-/** Default per-source deadline: leaves headroom under the 500ms assembly budget (specs/context-assembly NFR-1). */
-const DEFAULT_SECTION_TIMEOUT_MS = 400;
-
-export interface AssemblyRunOptions {
-  templateName?: string;
-  maxTokens?: number;
-  crossRepo?: boolean;
-  sectionTimeoutMs?: number;
 }
 
 export function assemblyRun(
   query: string,
-  options: AssemblyRunOptions,
+  options: { templateName?: string; maxTokens?: number; crossRepo?: boolean },
 ): AssemblyRun {
   const templateName = options.templateName ?? "default";
 
@@ -65,7 +54,6 @@ export function assemblyRun(
     template: getTemplate(templateName),
     startedAt: Date.now(),
     timings: {},
-    sectionTimeoutMs: options.sectionTimeoutMs ?? DEFAULT_SECTION_TIMEOUT_MS,
   };
 }
 
@@ -95,7 +83,6 @@ export async function fetchSections(
     activeSections(run.template, run),
     readSection,
     run.timings,
-    run.sectionTimeoutMs,
   );
 }
 
@@ -104,7 +91,6 @@ async function fetchAllSections(
   activeSections: TemplateSection[],
   readSection: SectionReader,
   timings: Record<string, number>,
-  sectionTimeoutMs: number,
 ): Promise<FetchedSection[]> {
   return Promise.all(
     activeSections.map(async (section) => {
@@ -112,7 +98,7 @@ async function fetchAllSections(
       let res: FetchResult;
 
       try {
-        res = await withDeadline(readSection(section), sectionTimeoutMs);
+        res = await readSection(section);
       } catch {
         res = { sources: [], status: "error" };
       }
@@ -121,23 +107,6 @@ async function fetchAllSections(
       return { section, res };
     }),
   );
-}
-
-/** Resolves to an error result when the read outlasts the deadline; the timer is cleared as soon as the read settles. */
-async function withDeadline(
-  read: Promise<FetchResult>,
-  ms: number,
-): Promise<FetchResult> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<FetchResult>((resolve) => {
-    timer = setTimeout(() => resolve({ sources: [], status: "error" }), ms);
-  });
-
-  try {
-    return await Promise.race([read, deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /** The XML-tagged text an agent receives, plus the per-section token counts. An assembly that found NOTHING still returns the freshness warning on its own — silence would read as "your context is fine" rather than "there is none". */
