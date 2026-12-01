@@ -267,7 +267,7 @@ Only one run happens at a time, across all lore-api replicas. If you start the c
 
 ## Upgrade
 
-See [namespace safety on upgrade](../../deploy/install/README.md#namespace-safety-on-upgrade) before upgrading an installation made with Helm 4 and `--create-namespace`.
+Coming from a release before 2.0.0, follow [Upgrade to the GitHub-decides-access release](README.md#upgrade-to-the-github-decides-access-release) first: it gives the order, and what the upgrade does by itself. An installation made with Helm 4 and `--create-namespace` needs [namespace safety on upgrade](../../deploy/install/README.md#namespace-safety-on-upgrade) before its databases are upgraded.
 
 ```bash
 helm upgrade --install lore oci://ghcr.io/re-cinq/charts/lore-install --version <new version> \

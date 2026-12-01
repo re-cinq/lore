@@ -44,10 +44,21 @@ With a client pack, upgrade Lore first and pull newer lines into the pack after.
 
 ## Upgrade to the GitHub-decides-access release
 
-The upgrade's cleanup is a command of the release you upgrade to. `lore-api` is stopped while the cleanup runs: it scales the `lore-api` Deployment to zero and waits until no `lore-api` pod is running, as the rollback below does. Everyone signs in again afterwards, and every token minted through Lore is minted again.
+Upgrade in this order. It was rehearsed from release 1.3.0 on 2026-12-01.
 
-1. Run the cleanup command from the new release's image, with the same service account and database settings as the rollback command: `node dist/work/auth/upgrade-cleanup-cli.js`.
-2. Wait for it to finish. Do not go on while it is running or after it has failed; fix the cause and run it again.
+1. **Protect `lore-floor` if the install was made with Helm 4.** The install command of the earlier guides used `--create-namespace`, and Helm 4 then strips the namespace's protection. The `lore-databases` upgrade refuses to run on such a namespace: it stops with `upgrade stopped to protect lore-floor` and changes nothing. Run the two commands under [namespace safety on upgrade](../../deploy/install/README.md#namespace-safety-on-upgrade), then go on. Running them on a namespace that is already protected does no harm.
+2. **Upgrade `lore-databases`.** The databases are not restarted and keep their volumes.
+3. **Decide about the shared token.** While any caller still presents it, add the two names described under "Withdrawing the shared token" below to your values. Without them this upgrade withdraws the token.
+4. **Upgrade `lore-install`** with the upgrade command of your cluster's page.
+
+The upgrade runs two jobs in the namespace `lore-api` before it replaces anything. You run neither by hand.
+
+- `lore-api-upgrade-check` asks GitHub about the App's installation and its permissions. When something is missing it fails, and the upgrade stops before any change.
+- `lore-api-upgrade-cleanup` runs the cleanup command of the new release (`node dist/work/auth/upgrade-cleanup-cli.js`). It scales the `lore-api` Deployment to zero and waits until no `lore-api` pod is running, as the rollback below does. Then it ends every session and every token minted through Lore that is not bound to a GitHub identity. It runs once: a later upgrade skips it.
+
+A job that succeeded is removed. A job that failed stays, so read why with `kubectl -n lore-api logs job/<job name>`, fix the cause and upgrade again. Do not go on after a failed upgrade as if it had finished.
+
+Sessions made on release 1.3.0 are bound to a GitHub identity, so people stay signed in through the upgrade. Sessions and tokens from before that end, and their owners sign in or mint again.
 
 The release keeps the OAuth App's client id and secret (`secrets.githubOAuth`), so an older release you roll back to still signs people in through the OAuth App.
 
