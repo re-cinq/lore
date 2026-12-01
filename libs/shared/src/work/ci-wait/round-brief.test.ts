@@ -80,4 +80,10 @@ describe("roundBriefOf", () => {
       ].join("\n"),
     );
   });
+
+  it("renders an empty brief, with no CI failure section, when there is no feedback, review or hand-off", () => {
+    const brief = roundBriefOf({ feedback: null, review: null, handoff: null });
+
+    expect(brief).toBe("");
+  });
 });

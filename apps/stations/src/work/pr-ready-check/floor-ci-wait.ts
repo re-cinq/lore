@@ -70,6 +70,8 @@ interface CiWait {
   nodeId: string;
   prNumber: number;
   handoff: RoundHandoff | null;
+  /** An earlier visit produced a round_brief that a green verdict must clear. */
+  staleBrief: boolean;
 }
 
 type Settled = "resumed" | "blocked" | "waiting" | "closed";
@@ -135,6 +137,7 @@ function ciWaitOf(run: RunView, visits: VisitView[]): CiWait | null {
     nodeId: newest.nodeId,
     prNumber,
     handoff: handoffOf(visits),
+    staleBrief: producedLast(visits, "round_brief") !== undefined,
     run: sliceOf(run, { pr_number: prNumber, ...lastRedSha(visits) }),
   };
 }
@@ -217,7 +220,7 @@ async function verdictOf(
   if (!judged) {
     return null;
   }
-  const produced = await producedOf(deps.floor, judged, wait.handoff);
+  const produced = await producedOf(deps.floor, judged, wait);
   const broken = brokenTestOf(wait, judged);
 
   if (broken) {
@@ -267,26 +270,51 @@ function judgeFor(deps: FloorCiWaitDeps, nodeId: string): Judge {
   return nodeId === PR_NODE ? deps.judgePr : deps.judge;
 }
 
-/** The feedback values a wait station declares, and the round brief stored as a file; the reason stays with the outcome that routes on it. A verdict that names no failed check and carries no review findings produces nothing. */
+/** The feedback values a wait station declares, and the round brief stored as a file; the reason stays with the outcome that routes on it. A verdict that names no failed check and carries no review findings produces nothing unless a prior brief in the bag must be cleared. */
 async function producedOf(
   floor: CiWaitFloor,
   judged: ParkedReport,
-  handoff: RoundHandoff | null,
+  wait: CiWait,
 ): Promise<Record<string, string>> {
   const values = feedbackValuesOf(judged);
-  const feedback = feedbackOf(values);
-  const review = reviewOf(judged);
+  const brief = briefTextOf(values, judged, wait);
 
-  if (!feedback && !review) {
+  if (brief === null) {
     return values;
   }
-  const brief = roundBriefOf({ feedback, review, handoff });
   const stored = await floor.blobs.put(
     new TextEncoder().encode(brief),
     "text/markdown",
   );
 
   return { ...values, round_brief: stored.hash };
+}
+
+function briefTextOf(
+  values: FeedbackValues,
+  judged: ParkedReport,
+  wait: CiWait,
+): string | null {
+  const feedback = feedbackOf(values);
+  const review = reviewOf(judged);
+
+  if (feedback || review) {
+    return roundBriefOf({ feedback, review, handoff: wait.handoff });
+  }
+
+  return clearsBrief(wait, judged) ? "" : null;
+}
+
+/** A green verdict on a per-push or end-of-line wait overwrites a brief an earlier red verdict left in the run bag. */
+function clearsBrief(
+  { nodeId, staleBrief }: CiWait,
+  judged: ParkedReport,
+): boolean {
+  return (
+    staleBrief &&
+    judged.outcome === "success" &&
+    (nodeId === CI_NODE || nodeId === PR_NODE)
+  );
 }
 
 const FEEDBACK_VALUES = [
