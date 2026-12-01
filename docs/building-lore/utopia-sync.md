@@ -1,6 +1,6 @@
 # How Lore syncs with Utopia
 
-Lore copies what it ingests into Utopia, a knowledge base that runs beside it. Each onboarded repository gets its own knowledge base there, and lore-api pushes the repository's specs, ADRs, tests, code links, commits, issues, pull requests, releases and memories into it. Agents then read it back. When a request names no store and the repository sets no `context_backend`, `lore_assemble_context`, `lore_search_context` and `lore_search_memory` all read from Utopia ([`resolveBackend`](../../libs/shared/src/domain/knowledge-backend.ts)).
+Lore copies what it ingests into Utopia, a knowledge base that runs beside it. Each onboarded repository gets its own knowledge base there, and lore-api pushes the repository's specs, ADRs, tests, code links, commits, issues, pull requests, releases and memories into it. Agents then read it back. When a request names no store and the repository sets no `context_backend`, `lore_assemble_context` and `lore_search_memory` read from Utopia ([`resolveBackend`](../../libs/shared/src/domain/knowledge-backend.ts)). `lore_search_context` reads from Utopia whenever a request names no store, whatever the repository's `context_backend` says.
 
 This page explains how lore-api reaches Utopia, which event pushes which kind of data, and what happens when a push fails. The reasons behind the design are in [ADR-052](../../adrs/ADR-052-code-to-spec-graph-mirrored-in-utopia.md), and the testable requirements are in [the utopia-graph-mirror spec](../../specs/utopia-graph-mirror/spec.md).
 
@@ -89,13 +89,15 @@ Setup creates no sources. Each source is created on the first push of its kind (
 | Source | Type | Extracts facts | Holds | Item ids |
 | --- | --- | --- | --- | --- |
 | `docs` | api | yes | Every spec, ADR and other markdown document, whole, led by its path, repository, kind and status | `doc:<path>` |
-| `test-coverage` | statements | n/a | Spec statements with their `validated_by`, `implemented_by` and `decided_by` links; tests with their outcome and what they `covers`; code definitions and their relations; the names and links of commits, issues, pull requests, tags and releases | `stmt:<path>#<n>`, `test:<path>#<hash>`, `code:<path>` and others |
+| `test-coverage` | statements | n/a | Spec statements with their `validated_by`, `implemented_by` and `decided_by` links; tests with their outcome and what they `covers`; code definitions and their relations; the names and links of commits, issues, pull requests, tags and releases | `stmt:<path>#s:<key>`, `test:<path>#<hash>`, `test:<path>#<hash>.lines`, `code:<path>` and others |
 | `commits` | api | only with `history_extract` | Each default-branch commit: author, date, parents, pull request, issues, files changed, message | `commit:<sha>` |
 | `issues` | api | only with `history_extract` | Each issue: state, author, labels, dates, body | `issue:<n>` |
 | `pull-requests` | api | only with `history_extract` | Each pull request, in the same shape | `pull:<n>` |
 | `releases` | api | only with `history_extract` | Each tag and published release, with its notes | `tag:<name>`, `release:<tag>` |
 | `memories` | api | yes | Each memory: key, then value | `memory:<agent>/<key>` |
 | `episodes` | api | yes | Each episode | `episode:<id>` |
+
+A statement's `<key>` is its label, such as `fr7_13` for FR7.13 (dots become underscores), or a hash of its words when it has no label ([`names.ts`](../../libs/shared/src/domain/utopia/names.ts)). Items pushed before 2026-11-26 were numbered by position, `stmt:<path>#0003`. The backfill replaces that form.
 
 The `commits` source is stored under the kind `git-history`. Memory sources live in their own table, `lore.utopia_memory_sources`, because a memory with no repository goes to the org's `<org>/memory` base.
 
@@ -143,7 +145,8 @@ The `ingest` job of the same workflow posts the changed files to `POST /api/inge
 `lore-tests.yml` runs on every push to the default branch (the affected tests only), in full every Sunday at 03:00 UTC, and on dispatch. It runs `lore-code-trace --post`, which sends a `test-report` to the same ingest route. [`mirrorTestReport`](../../libs/shared/src/work/utopia/test-coverage/mirror-test-report.ts) pushes each test file's tests to `test-coverage`.
 
 - A test item is keyed on its anchor hash, carries `outcome` passed or failed, and marks each spec statement it names as `validated_by` or `violated_by` it.
-- Covered line ranges are turned into the code definitions they fall in, so a test `covers` a definition. Line numbers are never pushed, because they change with every edit.
+- Covered line ranges are turned into the code definitions they fall in, so a test `covers` a definition. The test's own item names no line, so an edit that only moves lines leaves it unchanged.
+- The lines travel in an item of their own, `<test item id>.lines`, pushed after the test's items. It holds where the test stands in its file, when the runner knows, and the ranges it ran in each covered file ([`test-lines.ts`](../../libs/shared/src/domain/utopia/test-coverage/test-lines.ts)). Only this small item is pushed again when lines move.
 - A report from any other branch goes to the branch overlay in the graph and is not mirrored.
 
 ### Commits
@@ -200,7 +203,7 @@ A repository turns it on with `settings.utopia.history_extract: true`. The next 
 | Memory search (`lore_search_memory`) | The `memories` and `episodes` sources of the repository base and `<org>/memory` |
 | Ticket search (`lore_search_tickets`) | The `issues` source, with each issue's state read again from GitHub ([`ticket-search.ts`](../../apps/lore-api/src/transport/routes/tickets/ticket-search.ts)) |
 
-Every read uses `UTOPIA_TOKEN` ([`utopia-reads.ts`](../../libs/shared/src/outbound/utopia/utopia-reads.ts)). The MCP tools take a `backend` parameter (`utopia`, `lore` or `both`), and a repository can set `settings.context_backend` to change its default. A read that cannot reach Utopia comes back with a note in its answer, not an error.
+Every read uses `UTOPIA_TOKEN` ([`utopia-reads.ts`](../../libs/shared/src/outbound/utopia/utopia-reads.ts)). The MCP tools take a `backend` parameter (`utopia`, `lore` or `both`), and a repository can set `settings.context_backend` to change its default. The note `<source>: no Utopia reader yet` appears in an answer only where Lore has no reader to ask: `UTOPIA_API_URL` or `UTOPIA_TOKEN` is unset, the repository has no knowledge base, or no base holds a memory source yet ([`searchBackend`](../../libs/shared/src/domain/knowledge-backend.ts)). With a reader configured, `lore_search_context` and `lore_search_memory` fail when Utopia cannot be reached or `UTOPIA_TOKEN` has expired. That holds under `backend=both` too: the Lore half is not returned alone.
 
 ## When a push fails
 
@@ -226,7 +229,7 @@ The walk routes and the backfill do report errors: 503 with no Utopia configured
 
 ## Limits
 
-- Tests and code have no backfill. Code that missed its push reaches Utopia on the next `lore-ingest.yml` run, and tests on the next `lore-tests.yml` run, at the latest the full run on Sunday.
+- The weekly backfill does not cover tests and code. They have a route of their own, `POST /api/repos/:owner/:repo/utopia/backfill/coverage` (admin scope, no body), which nothing runs on a schedule. It pushes a code item for every source file at the head of the default branch and the tests of the branch's newest stored report. Those tests carry their outcomes and no covered lines, so they cover nothing until CI reports them again. A file whose item the ledger already holds is skipped. Without that route, code that missed its push reaches Utopia on the next `lore-ingest.yml` run, and tests on the next `lore-tests.yml` run, at the latest the full run on Sunday.
 - A commit that changes only code does not start `lore-ingest.yml`. Its code links reach Utopia with the next push that touches a doc path, or with a manual dispatch of the workflow.
 - Setting `history_extract` back to false does not switch extraction off again on sources it was turned on for.
 - The guards that keep one setup and one walk per repository at a time are held in memory, per process. Across lore-api replicas, setup finds the base by name, so a repository still ends up with one base.

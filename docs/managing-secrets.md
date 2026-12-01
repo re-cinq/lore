@@ -202,8 +202,10 @@ restart lore-api, then revoke the old token in the same Utopia page. A token tha
 expired or was revoked makes every setup, source creation and cleanup sweep fail
 with a 401, each a failed mirror, logged and counted on
 `lore_utopia_mirror_failures_total`, never a failed ingest. Reads from Utopia
-fail too, and come back as notes instead of context. Sources that already exist
-keep receiving pushes, because they push with their own source key.
+fail too: `lore_search_context` and `lore_search_memory` answer an error, also
+under `backend=both`, and not a note. The note `no Utopia reader yet` is only
+given where no reader is configured at all. Sources that already exist keep
+receiving pushes, because they push with their own source key.
 
 ## The Utopia source keys (`lore.utopia_kind_sources`, `lore.utopia_memory_sources`)
 
@@ -218,20 +220,62 @@ routes serve settings whole. A source key can push to its one source and read
 nothing. Utopia hands it out once, when lore-api creates the source on the first
 push of that kind, using `UTOPIA_TOKEN`.
 
-To rotate a source's key, delete the source in Utopia so the old key stops
-working, then delete its row, as `lore`:
+Lore has no route that changes a source's key in place. A rotation replaces the
+source, and the order matters.
+
+Utopia holds one document with a given content in a knowledge base
+(specs/utopia-graph-mirror FR18.6). Deleting a source stops its key. Nothing in
+this repository shows that it also removes the source's documents, and Utopia
+removes documents one at a time (ADR-052). While the old documents are in the
+base, an identical `test:`, `code:` or `stmt:` item pushed to the new source
+comes back `duplicate`. That is a failed mirror, and the old facts stay.
+
+So rotate in this order:
+
+1. Remove the old source's documents in Utopia, and check that the base no
+   longer holds them. Expect about 10 seconds a document (ADR-052).
+2. Delete the source in Utopia, so the old key stops working.
+3. Delete its row in Lore, as `lore`. The table depends on the kind.
+
+For a repository kind (`docs`, `test-coverage`, `git-history`, `issues`,
+`pull-requests`, `releases`; the `commits` source is stored as `git-history`):
 
 ```sql
 DELETE FROM lore.utopia_kind_sources
  WHERE lower(repo) = lower('<o>/<r>') AND kind = '<kind>';
 ```
 
+For `memories` or `episodes`, the row is keyed by base, not by repository. The
+base is `<o>/<r>` for a repository, and `<org>/memory` for the memories and
+episodes that name no repository:
+
+```sql
+DELETE FROM lore.utopia_memory_sources
+ WHERE lower(base) = lower('<base>') AND kind = '<memories or episodes>';
+```
+
+The statement on `lore.utopia_kind_sources` does nothing for these two kinds.
+The memory row also holds the memory walk's cursor, so deleting it starts that
+walk from the beginning.
+
 The next push of that kind creates a fresh source and stores its key. To refill
-it, clear the walk cursors with `POST /api/repos/<o>/<r>/utopia/reset` and run
-`POST /api/repos/<o>/<r>/utopia/backfill`. For `test-coverage`, also delete the
-repo's rows in `lore.utopia_pushed_items` first, or the backfill skips the
-statements it believes are already there. Tests and code refill on the next
-`lore-tests.yml` and `lore-ingest.yml` runs.
+it:
+
+- **Documents, commits, issues, pull requests, releases:** clear the walk
+  cursors with `POST /api/repos/<o>/<r>/utopia/reset` and run
+  `POST /api/repos/<o>/<r>/utopia/backfill`.
+- **`test-coverage`:** first delete the repo's rows in
+  `lore.utopia_pushed_items`, or both backfills skip what they believe is
+  already there. Then run the backfill above for the statements, and
+  `POST /api/repos/<o>/<r>/utopia/backfill/coverage` for the code items and
+  the tests of the newest stored report. Those tests come without covered
+  lines until the next `lore-tests.yml` run reports them again.
+- **`memories` and `episodes` of a repository:** the same
+  `POST /api/repos/<o>/<r>/utopia/backfill`, whose last step walks them.
+- **`memories` and `episodes` of `<org>/memory`:** `POST /api/utopia/memory`.
+
+Read each answer's `failed` count. A `duplicate` there means step 1 was not
+finished.
 
 ## Dashboards and Utopia
 
