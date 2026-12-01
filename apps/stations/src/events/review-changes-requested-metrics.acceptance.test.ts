@@ -26,7 +26,10 @@ interface ReviewSeed {
   login: string;
   association: string;
   prNumber: number;
+  reviewId?: number;
 }
+
+let lastReviewId = 1000;
 
 const REPO = "acme/widgets";
 const METRIC_NAME = "lore_review_changes_requested_total";
@@ -146,6 +149,31 @@ describe("Gate 2 changes-requested metric on loop pull requests", () => {
     }
   });
 
+  it("counts review 77 once when the bus delivers it twice on loop pull request 42", async () => {
+    const started = startPrometheusMetrics({
+      serviceName: "stations",
+      port: 19485,
+    });
+    const review = {
+      branch: "lore/implementation-loop/issue-7",
+      state: "changes_requested",
+      login: "alice",
+      association: "MEMBER",
+      prNumber: 42,
+      reviewId: 77,
+    };
+
+    try {
+      await deliverReview({ ...review, deliveryId: "d-first" });
+      await deliverReview({ ...review, deliveryId: "d-redelivered" });
+      const family = await scrapeCounter(19485, METRIC_NAME);
+
+      expect(summarizeFamily(family).values).toEqual([1]);
+    } finally {
+      await started.stop();
+    }
+  });
+
   it("still counts a changes_requested review on a loop pull request when auto-review is off for the repo", async () => {
     const started = startPrometheusMetrics({
       serviceName: "stations",
@@ -163,7 +191,7 @@ describe("Gate 2 changes-requested metric on loop pull requests", () => {
             head: { ref: "lore/implementation-loop/issue-7" },
           },
           review: {
-            id: 901,
+            id: 950,
             state: "changes_requested",
             user: { login: "alice" },
             author_association: "MEMBER",
@@ -224,7 +252,7 @@ async function deliverReview(seed: ReviewSeed): Promise<void> {
         head: { ref: seed.branch },
       },
       review: {
-        id: 901,
+        id: seed.reviewId ?? ++lastReviewId,
         state: seed.state,
         user: { login: seed.login },
         author_association: seed.association,

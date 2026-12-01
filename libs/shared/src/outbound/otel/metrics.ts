@@ -135,6 +135,11 @@ export function recordReviewChangesRequested(repo: string): void {
   instruments().reviewChangesRequested.add(1, { repo: floorRepoOf(repo) });
 }
 
+/** A human requested changes on a head the Lore code review check passed. The repository is named as the floor names it. */
+export function recordReviewRejectedAfterPass(repo: string): void {
+  instruments().reviewRejectedAfterPass.add(1, { repo: floorRepoOf(repo) });
+}
+
 export type LeadTimePhase = "queued_to_pr" | "pr_to_merged" | "total";
 
 /** One phase of a loop ticket's lead time, in seconds, under the floor's repository name. */

@@ -35,11 +35,24 @@ function loopCounters(meter: Meter) {
       description:
         "Implementation loop tickets settled, by repository and result (merged, closed_done, parked, deferred, requeued)",
     }),
+    ...reviewCounters(meter),
+  };
+}
+
+function reviewCounters(meter: Meter) {
+  return {
     reviewChangesRequested: meter.createCounter(
       "lore.review.changes_requested",
       {
         description:
           "Changes-requested reviews on implementation loop pull requests (Gate 2 rejections), by repo",
+      },
+    ),
+    reviewRejectedAfterPass: meter.createCounter(
+      "lore.review.rejected_after_pass",
+      {
+        description:
+          "Human changes-requested reviews on a head the lore/code-review check passed, by repo",
       },
     ),
   };

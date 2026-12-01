@@ -236,6 +236,7 @@ function reviewTriggerEvent(
 interface SubmittedReview {
   id?: number;
   state?: string;
+  commit_id?: unknown;
   user?: { login?: string };
   body?: string;
   author_association?: string;
@@ -246,10 +247,17 @@ function reviewFields(review: SubmittedReview = {}): Record<string, unknown> {
   return {
     review_id: review.id ?? null,
     review_state: review.state ?? "",
+    ...reviewCommitParams(review.commit_id),
     review_author: commentAuthor(review.user),
     review_author_association: review.author_association ?? "",
     review_body: review.body ?? "",
   };
+}
+
+function reviewCommitParams(commitId: unknown) {
+  return typeof commitId === "string" && commitId.length > 0
+    ? { review_commit_id: commitId }
+    : {};
 }
 
 interface SubmittedComment {
@@ -271,13 +279,7 @@ function commentParams(
   };
 }
 
-function issueSummary(issue: GitHubPayload): {
-  number: number;
-  title: string;
-  body: string;
-  html_url: string;
-  labels: string[];
-} {
+function issueSummary(issue: GitHubPayload) {
   return {
     number: issue.number,
     title: issue.title ?? "",
@@ -294,9 +296,7 @@ function previousNameOf(change?: {
 }
 
 /** The GitHub numeric id of whoever caused the event: the person a run it starts is recorded against (FR-215). Absent when the payload names no sender. */
-function senderParams(payload: GitHubPayload): {
-  sender_github_id?: number;
-} {
+function senderParams(payload: GitHubPayload) {
   const id: unknown = payload.sender?.id;
 
   return typeof id === "number" ? { sender_github_id: id } : {};

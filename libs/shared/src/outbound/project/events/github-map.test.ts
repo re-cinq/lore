@@ -573,3 +573,58 @@ describe("mapGitHubEvent — guards", () => {
     ).toEqual([]);
   });
 });
+
+describe("mapGitHubEvent — review commit sha", () => {
+  it("carries the reviewed commit sha on a submitted review", () => {
+    const [event] = mapGitHubEvent(
+      "pull_request_review",
+      {
+        ...REPO,
+        action: "submitted",
+        pull_request: {
+          number: 5,
+          head: { ref: "feat/auth", sha: "sha-current-head" },
+        },
+        review: {
+          id: 901,
+          state: "changes_requested",
+          commit_id: "sha-reviewed-commit",
+          user: { login: "alice" },
+          author_association: "MEMBER",
+          body: "Needs changes",
+        },
+      },
+      "d24",
+    );
+
+    expect(event.params.review_commit_id).toBe("sha-reviewed-commit");
+  });
+
+  it.each([[undefined], [""], [42]])(
+    "omits review_commit_id when the review commit_id is %p",
+    (commitId) => {
+      const [event] = mapGitHubEvent(
+        "pull_request_review",
+        {
+          ...REPO,
+          action: "submitted",
+          pull_request: {
+            number: 5,
+            head: { ref: "feat/auth", sha: "sha-current-head" },
+          },
+          review: {
+            id: 902,
+            state: "changes_requested",
+            commit_id: commitId,
+            user: { login: "alice" },
+            author_association: "MEMBER",
+            body: "Needs changes",
+          },
+        },
+        "d25",
+      );
+
+      expect(event.params).not.toHaveProperty("review_commit_id");
+    },
+  );
+});

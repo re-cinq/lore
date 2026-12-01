@@ -16,8 +16,6 @@ import {
   startReview,
   type ReviewStartDeps,
 } from "@re-cinq/lore-shared/review/floor-review-start.js";
-import { recordReviewChangesRequested } from "@re-cinq/lore-shared/otel/metrics.js";
-import { issueNumberFromLoopBranch } from "@re-cinq/lore-shared/backlog/loop-merge-success.js";
 import { hasReviewedPr } from "@re-cinq/lore-shared/review/floor-review-runs.js";
 import { authorHasWrite } from "@re-cinq/lore-shared/review/author-has-write.js";
 import { reviewerIsTrusted } from "@re-cinq/lore-shared/review/reviewer-is-trusted.js";
@@ -26,6 +24,7 @@ import { reviewStartDeps } from "@re-cinq/lore-shared/review/review-start-deps.j
 import { projectFor } from "../outbound/project-boot.js";
 import { githubInstallations, settings } from "../outbound/queues.js";
 import { installationActive } from "./installation-paused.js";
+import { recordReviewMetrics } from "./review-metrics.js";
 
 export interface FloorReviewDeps {
   autoReview(repo: string): Promise<boolean>;
@@ -98,6 +97,7 @@ interface ReviewParams extends PullRequestParams {
   branch?: string;
   review_id?: number | null;
   review_state?: string;
+  review_commit_id?: string;
   review_author?: string;
   review_author_association?: string;
 }
@@ -243,7 +243,7 @@ function onReviewSubmitted(deps: FloorReviewDeps): EventHandler {
   return async (params) => {
     const submitted = params as unknown as ReviewParams;
 
-    recordLoopChangesRequested(submitted);
+    recordReviewMetrics((repo) => deps.review(repo), submitted);
     const autoReview = await deps.autoReview(submitted.repo);
 
     if (!autoReview || !(await ordersWork(deps, submitted))) {
@@ -257,15 +257,6 @@ function onReviewSubmitted(deps: FloorReviewDeps): EventHandler {
       reviewAuthor: submitted.review_author ?? "",
     });
   };
-}
-
-function recordLoopChangesRequested(submitted: ReviewParams): void {
-  if (
-    isChangesRequestedReview(submitted.review_state) &&
-    issueNumberFromLoopBranch(submitted.branch ?? "") !== null
-  ) {
-    recordReviewChangesRequested(submitted.repo);
-  }
 }
 
 async function ordersWork(
@@ -294,10 +285,7 @@ function onClose(deps: FloorReviewDeps): EventHandler {
   };
 }
 
-function targetOf(params: PullRequestParams): {
-  repo: string;
-  prNumber: number;
-} {
+function targetOf(params: PullRequestParams) {
   return { repo: params.repo, prNumber: params.pr_number };
 }
 
