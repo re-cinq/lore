@@ -75,7 +75,7 @@ One-line purpose: search the ingested-document corpus (CLAUDE.md, ADRs, team doc
 | `query` | yes | — | Natural-language search query (e.g. `how are pipeline tasks authenticated`). |
 | `team` | no | `org_shared` | Scope: a Postgres team schema name; an empty/no-result team transparently retries `org_shared`. Omit to search org-wide. |
 | `limit` | no | `8` | Maximum number of passages to return. |
-| `backend` | no | `lore` | `lore`, `utopia`, or `both`. Sent to `GET /api/search-context`; `utopia` returns no passages and the note `search_context: no Utopia reader yet`, `both` Lore's passages and that note. Without an API, `utopia`/`both` are refused rather than answered from local files. |
+| `backend` | no | the repo's `context_backend`, else `utopia` | `lore`, `utopia`, or `both`. Sent to `GET /api/search-context`; `utopia` returns one passage per document from the repo's Utopia `docs` source, `both` Lore's passages and Utopia's together. A repo with no Utopia knowledge base answers `utopia` with no passages and the note `search_context: no Utopia reader yet`. Without an API, `utopia`/`both` are refused rather than answered from local files. |
 
 - **Returns:** one text block; each hit is `**Score:** <rrf>` (DB path) or `**Source:** <relative-path>` (file path) followed by the passage, joined by `---`; or a no-results message.
 - **Where it runs:** always through `GET /api/search-context` (hybrid vector + BM25 fused by Reciprocal Rank Fusion, server-side). With no `LORE_API_URL` it says so; there is no local file scan.

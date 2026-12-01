@@ -154,9 +154,12 @@ kubectl -n lore-stations rollout restart deploy/lore-stations
 
 ## The Utopia write token (`lore-utopia-lore-api-token`)
 
-With it, lore-api sets a repo's knowledge base up on the repo's first spec or ADR
-ingest instead of waiting for someone to run the setup route (ADR-052 amendment
-2026-10-15). It is a Utopia **personal access token with `write` scope**
+With it, lore-api sets a repo's knowledge base up on the repo's first push to
+Utopia instead of waiting for someone to run the setup route (ADR-052 amendment
+2026-10-15). It is also the credential every Utopia read uses (context assembly,
+search-context, memory and ticket search), the one that creates each source, and
+the one that runs the cleanup sweep after a tombstone. See
+[How Lore syncs with Utopia](building-lore/utopia-sync.md). It is a Utopia **personal access token with `write` scope**
 (`utp_pat_…`) of a Utopia person kept for Lore, the "Lore" service person, who is
 **workspace admin** of the workspace Lore's knowledge bases live in. Utopia
 accepts it on the setup routes only from deeplethe/utopia#1244 on; until that
@@ -196,32 +199,39 @@ it as `UTOPIA_WORKSPACE_ID` in lore-api's `env` in the values file.
 
 To rotate: issue a new token the same way, add it as a new version, force-sync,
 restart lore-api, then revoke the old token in the same Utopia page. A token that
-expired or was revoked makes every setup fail with a 401; that is a failed
-mirror, logged and counted on `lore_utopia_mirror_failures_total`, never a failed
-ingest. Repos already set up keep pushing: they push with their own source key,
-not with this token.
+expired or was revoked makes every setup, source creation and cleanup sweep fail
+with a 401, each a failed mirror, logged and counted on
+`lore_utopia_mirror_failures_total`, never a failed ingest. Reads from Utopia
+fail too, and come back as notes instead of context. Sources that already exist
+keep receiving pushes, because they push with their own source key.
 
-## The Utopia source key (`lore.utopia_sources`)
+## The Utopia source keys (`lore.utopia_kind_sources`, `lore.utopia_memory_sources`)
 
-The key lore-api pushes a repo's spec/ADR chain with (ADR-052) is not a Secret
-Manager secret. It lives in `lore.utopia_sources` (migration 0109), one row per
-repo, which only the `lore` role can read and no route ever answers; the repo's
-settings hold only the knowledge base and source ids, since the repo read routes
-serve settings whole. It is a per-source key: it can push to that one source of
-that one knowledge base and read nothing. Utopia hands it out once, when the
-source is created.
+The keys lore-api pushes with (ADR-052) are not Secret Manager secrets. Each
+source in a repo's knowledge base (`docs`, `test-coverage`, `commits`, `issues`,
+`pull-requests`, `releases`) has its own key, stored in
+`lore.utopia_kind_sources`, one row per repo and kind. The `memories` and
+`episodes` sources of a base keep theirs in `lore.utopia_memory_sources`. Only
+the `lore` role reads these tables and no route answers them. The repo's
+settings hold only the knowledge base and docs source ids, since the repo read
+routes serve settings whole. A source key can push to its one source and read
+nothing. Utopia hands it out once, when lore-api creates the source on the first
+push of that kind, using `UTOPIA_TOKEN`.
 
-To rotate it: in Utopia, `rotate-token` on the source (or delete the source), so
-the old key stops working, then re-run `POST /api/repos/<o>/<r>/utopia/setup`
-with a session token and the workspace id. Setup keeps a source whose key the
-table still holds, so clear the row first, as `lore`:
+To rotate a source's key, delete the source in Utopia so the old key stops
+working, then delete its row, as `lore`:
 
 ```sql
-DELETE FROM lore.utopia_sources WHERE lower(repo) = lower('<o>/<r>');
+DELETE FROM lore.utopia_kind_sources
+ WHERE lower(repo) = lower('<o>/<r>') AND kind = '<kind>';
 ```
 
-Setup then creates a fresh `lore` source, overwrites the row with its key and
-points the settings at it.
+The next push of that kind creates a fresh source and stores its key. To refill
+it, clear the walk cursors with `POST /api/repos/<o>/<r>/utopia/reset` and run
+`POST /api/repos/<o>/<r>/utopia/backfill`. For `test-coverage`, also delete the
+repo's rows in `lore.utopia_pushed_items` first, or the backfill skips the
+statements it believes are already there. Tests and code refill on the next
+`lore-tests.yml` and `lore-ingest.yml` runs.
 
 ## Dashboards and Utopia
 
