@@ -7,6 +7,7 @@ import {
   autoMergeStartItems,
   floorRepoOf,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
+import { everyFloorRun } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
 import { loreReviewVerdict } from "@re-cinq/lore-shared/project/pulls/check-runs.js";
 import { startLine } from "@re-cinq/lore-shared/review/floor-line-start.js";
 import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
@@ -51,13 +52,14 @@ async function reviewPassed(repo: string, pull: PullRef): Promise<boolean> {
   return loreReviewVerdict(checks) === "approved";
 }
 
-/** How many of the loop's newest runs a tick reads per repository: enough to cover every open pull request's last run. */
+/** How many of the loop's runs a tick reads per page; every page is read. */
 const RUNS_READ = 100;
 
 async function workedPulls(repo: string): Promise<WorkedPulls> {
-  const { items: loopRuns } = await floorClient().runs.list(
+  const loopRuns = await everyFloorRun(
+    floorClient().runs,
     { repo: floorRepoOf(repo), line: LINE },
-    { limit: RUNS_READ },
+    { limit: RUNS_READ, maxPages: Infinity },
   );
 
   return workedPullsOf(loopRuns);

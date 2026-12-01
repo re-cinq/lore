@@ -437,3 +437,18 @@ describe("floorReviewHandlers on a completed check suite", () => {
     ]).toEqual([[], [], []]);
   });
 });
+
+describe("floorReviewHandlers on a push", () => {
+  it("starts code-review on a push to an unreviewed pull request and code-review-recheck on a push after a review finished", async () => {
+    const first = scene();
+    const again = scene({ runs: [FINISHED_REVIEW_RUN] });
+
+    await first.deliver("github.pull_request.synchronize", {});
+    await again.deliver("github.pull_request.synchronize", {});
+
+    expect([writes(first.requests), writes(again.requests)]).toEqual([
+      ["/assembly-lines/code-review/start"],
+      ["/assembly-lines/code-review-recheck/start"],
+    ]);
+  });
+});
