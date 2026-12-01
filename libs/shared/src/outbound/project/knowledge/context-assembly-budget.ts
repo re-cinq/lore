@@ -59,6 +59,7 @@ const STATUS_REASON: Record<FetchStatus, string> = {
   error: "source error",
   "no-match": "no rule matched the query",
   disabled: "source disabled",
+  timeout: "source timed out",
 };
 
 interface SectionFit {

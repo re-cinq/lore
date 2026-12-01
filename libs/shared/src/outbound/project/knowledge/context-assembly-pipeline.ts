@@ -37,12 +37,20 @@ export interface AssemblyRun extends AssemblyRequest {
   query: string;
   crossRepo: boolean | undefined;
   startedAt: number;
+  sectionTimeoutMs: number | undefined;
   timings: Record<string, number>;
+}
+
+export interface AssemblyRunOptions {
+  templateName?: string;
+  maxTokens?: number;
+  crossRepo?: boolean;
+  sectionTimeoutMs?: number;
 }
 
 export function assemblyRun(
   query: string,
-  options: { templateName?: string; maxTokens?: number; crossRepo?: boolean },
+  options: AssemblyRunOptions,
 ): AssemblyRun {
   const templateName = options.templateName ?? "default";
 
@@ -53,6 +61,7 @@ export function assemblyRun(
     crossRepo: options.crossRepo,
     template: getTemplate(templateName),
     startedAt: Date.now(),
+    sectionTimeoutMs: options.sectionTimeoutMs,
     timings: {},
   };
 }
@@ -83,6 +92,7 @@ export async function fetchSections(
     activeSections(run.template, run),
     readSection,
     run.timings,
+    run.sectionTimeoutMs,
   );
 }
 
@@ -91,6 +101,7 @@ async function fetchAllSections(
   activeSections: TemplateSection[],
   readSection: SectionReader,
   timings: Record<string, number>,
+  sectionTimeoutMs?: number,
 ): Promise<FetchedSection[]> {
   return Promise.all(
     activeSections.map(async (section) => {
@@ -98,7 +109,7 @@ async function fetchAllSections(
       let res: FetchResult;
 
       try {
-        res = await readSection(section);
+        res = await withDeadline(readSection(section), sectionTimeoutMs);
       } catch {
         res = { sources: [], status: "error" };
       }
@@ -107,6 +118,33 @@ async function fetchAllSections(
       return { section, res };
     }),
   );
+}
+
+/** setTimeout clamps delays above 2^31-1 ms to 1ms, so a larger deadline means unbounded. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+const TIMED_OUT: FetchResult = { sources: [], status: "timeout" };
+
+/** Races a reader against the deadline when one is set; a stalled source resolves to a "timeout" result, and the timer is always cleared so fast sections leave nothing pending. */
+async function withDeadline(
+  pending: Promise<FetchResult>,
+  timeoutMs?: number,
+): Promise<FetchResult> {
+  if (timeoutMs === undefined || !(timeoutMs > 0) || timeoutMs > MAX_TIMER_MS) {
+    return pending;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    return await Promise.race([
+      pending,
+      new Promise<FetchResult>((resolve) => {
+        timer = setTimeout(() => resolve(TIMED_OUT), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The XML-tagged text an agent receives, plus the per-section token counts. An assembly that found NOTHING still returns the freshness warning on its own — silence would read as "your context is fine" rather than "there is none". */

@@ -81,6 +81,8 @@ export interface AssembleOptions {
   repo?: string;
   agentId?: string;
   crossRepo?: boolean;
+  /** Per-source retrieval deadline in ms; a source still reading when it passes is reported as "timeout". Unbounded when omitted or not positive. */
+  sectionTimeoutMs?: number;
   includeIds?: boolean;
   debug?: boolean;
   graph?: GraphContextSource | null;

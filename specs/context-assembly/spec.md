@@ -290,7 +290,7 @@ The tool retrieves from all available sources:
 ### NFR-1: Performance
 
 - `lore_assemble_context` returns in under 500ms (parallel retrieval
-  from all sources).
+  from all sources). ([validated by `records status timeout and omitReason source timed out when a section reader stalls past sectionTimeoutMs` @c994e29c](libs/shared/src/outbound/project/knowledge/context-assembly-timeout.acceptance.test.ts#L42), [`completes parallel multi-source assembleContext under 500ms when one source stalls past sectionTimeoutMs` @67c6190a](libs/shared/src/outbound/project/knowledge/context-assembly-timeout.acceptance.test.ts#L89), [`does not time out a source when sectionTimeoutMs is %s (not a positive deadline)` @dd9a78ca](libs/shared/src/outbound/project/knowledge/context-assembly-timeout.acceptance.test.ts#L135), [`does not time out every source after 1ms when sectionTimeoutMs exceeds the timer range` @9ba4e68e](libs/shared/src/outbound/project/knowledge/context-assembly-timeout.acceptance.test.ts#L146), [`reports a source that rejects before the deadline as error, not timeout` @7925f02e](libs/shared/src/outbound/project/knowledge/context-assembly-timeout.acceptance.test.ts#L154), [`reports a source that throws synchronously under a deadline as error` @a9c2cc52](libs/shared/src/outbound/project/knowledge/context-assembly-timeout.acceptance.test.ts#L162))
 - Template loading is cached at startup (not read from disk on
   every call).
 
@@ -361,4 +361,4 @@ The tool retrieves from all available sources:
 4. Adding or modifying a template requires only a YAML file
    change, no code changes.
 5. Context assembly latency stays under 500ms despite hitting
-   multiple sources.
+   multiple sources. ([validated by `completes parallel multi-source assembleContext under 500ms when one source stalls past sectionTimeoutMs` @67c6190a](libs/shared/src/outbound/project/knowledge/context-assembly-timeout.acceptance.test.ts#L89))

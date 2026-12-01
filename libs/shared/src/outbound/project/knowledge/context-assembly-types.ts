@@ -3,7 +3,8 @@ import type { TemplateSection } from "./context-assembly-templates.js";
 
 /** Shared fetch-status + trace shapes used by every context-assembly source and the budget allocator. */
 
-export type FetchStatus = "ok" | "empty" | "error" | "no-match" | "disabled";
+export type FetchStatus =
+  "ok" | "empty" | "error" | "no-match" | "disabled" | "timeout";
 
 export interface FetchResult {
   sources: SourceItem[];
