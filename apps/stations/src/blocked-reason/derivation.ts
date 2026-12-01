@@ -1,13 +1,27 @@
 // What blocks a PR from merging, derived from what GitHub says about it: one reason, the first that holds in the spec's order, or null when nothing does.
 
 import type { BlockedReason } from "@re-cinq/lore-shared/blocked-reason.js";
+import type { PullRequests } from "@re-cinq/lore-shared/project/pulls/pull-requests.js";
 import type {
   BranchRule,
   CheckRun,
   CiConclusion,
   Mergeability,
+  PullRef,
   PullReview,
 } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
+
+export type ReasonPulls = Pick<
+  PullRequests,
+  | "get"
+  | "list"
+  | "getMergeability"
+  | "getBranchRule"
+  | "listChecks"
+  | "ciConclusion"
+  | "listReviews"
+  | "listFiles"
+>;
 
 export interface PullState {
   /** The branch the PR merges into. */
@@ -97,6 +111,27 @@ export function deriveBlockedReason(state: PullState): BlockedReason | null {
   return null;
 }
 
+export async function pullState(
+  pulls: ReasonPulls,
+  pr: PullRef,
+): Promise<PullState> {
+  const base = pr.baseBranch ?? "main";
+  const head = pr.headSha ?? pr.branch;
+  const [mergeability, rule, checks, ci, reviews] = await Promise.all([
+    pulls.getMergeability(pr.number),
+    pulls.getBranchRule(base),
+    pulls.listChecks(head),
+    pulls.ciConclusion(head),
+    pulls.listReviews(pr.number),
+  ]);
+  const approvals = approvalCount(reviews);
+
+  return { base, mergeability, rule, checks, ci, approvals };
+}
+
+export const approvalCount = (reviews: PullReview[]): number =>
+  approvers(reviews).length;
+
 const VERDICTS = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
 
 /** Reviewers whose latest verdict is APPROVED; a plain comment changes no verdict, as on GitHub. */
@@ -112,8 +147,24 @@ export function approvers(reviews: PullReview[]): string[] {
     .map(([user]) => user);
 }
 
-export const approvalCount = (reviews: PullReview[]): number =>
-  approvers(reviews).length;
+export const reasonChange = (
+  prNumber: number,
+  from: BlockedReason | null,
+  to: BlockedReason | null,
+) => ({
+  prNumber,
+  from: codeOf(from),
+  to: codeOf(to),
+  detail: to?.detail ?? null,
+});
+
+const codeOf = (blocked: BlockedReason | null) => blocked?.reason ?? null;
+
+export const sameReason = (
+  current: BlockedReason | null,
+  next: BlockedReason | null,
+): boolean =>
+  current?.reason === next?.reason && current?.detail === next?.detail;
 
 const PASSING = new Set(["success", "neutral", "skipped"]);
 

@@ -6,7 +6,6 @@ import { codeownersOf, ownedPaths } from "@re-cinq/lore-shared/codeowners.js";
 import type { Audit } from "@re-cinq/lore-shared/project/audit/audit.js";
 import type { AppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import type { PrBlockedReasonsPort } from "@re-cinq/lore-shared/project/pr-blocked-reasons/pr-blocked-reasons-port.js";
-import type { PullRequests } from "@re-cinq/lore-shared/project/pulls/pull-requests.js";
 import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import type { RepoFiles } from "@re-cinq/lore-shared/project/repo/repo-files.js";
 import {
@@ -17,10 +16,12 @@ import {
 } from "../outbound/task-ordering.js";
 import { announceReason, type CommentThread } from "./comment.js";
 import {
-  approvalCount,
   approvers,
   deriveBlockedReason,
-  type PullState,
+  pullState,
+  reasonChange,
+  sameReason,
+  type ReasonPulls,
 } from "./derivation.js";
 
 export type { TaskGroupRef };
@@ -29,18 +30,6 @@ export interface ReasonEvent {
   name: string;
   params: Readonly<Record<string, unknown>>;
 }
-
-type ReasonPulls = Pick<
-  PullRequests,
-  | "get"
-  | "list"
-  | "getMergeability"
-  | "getBranchRule"
-  | "listChecks"
-  | "ciConclusion"
-  | "listReviews"
-  | "listFiles"
->;
 
 export interface BlockedReasonProject {
   pulls: ReasonPulls;
@@ -53,8 +42,10 @@ export interface BlockedReasonProject {
   autoMergeOn(): Promise<boolean>;
   taskGroup?(prNumber: number): Promise<TaskGroupRef | undefined>;
   hasReviewInFlight?(prNumber: number): Promise<boolean>;
-  getTaskDependsOn?(taskId: string): Promise<string[]>;
+  getTaskDependsOn?(taskId: string, pulls?: PullReader): Promise<string[]>;
   getTaskPr?(taskId: string): Promise<number | null>;
+  /** Arms auto-merge on a PR a merged dependency just unblocked. */
+  armAutoMerge?(prNumber: number): Promise<void>;
 }
 
 export interface BlockedReasonDeps {
@@ -150,7 +141,44 @@ async function refreshDependents(
   );
   const dependents = await dependentOpenPulls(project, candidates, closedPulls);
 
-  return Promise.all(dependents.map((pr) => refresh(scope, pr)));
+  return Promise.all(dependents.map((pr) => refreshDependent(scope, pr)));
+}
+
+async function refreshDependent(
+  scope: RepoScope,
+  pr: PullRef,
+): Promise<string> {
+  const outcome = await refresh(scope, pr);
+
+  return armDependent(scope, pr.number, outcome);
+}
+
+async function armDependent(
+  scope: RepoScope,
+  prNumber: number,
+  outcome: string,
+): Promise<string> {
+  try {
+    if (!(await canArmDependent(scope, prNumber))) {
+      return outcome;
+    }
+    await scope.project.armAutoMerge?.(prNumber);
+
+    return `${outcome}; #${prNumber} auto-merge armed`;
+  } catch (error) {
+    return `${outcome}; #${prNumber} auto-merge arming failed: ${String(error)}`;
+  }
+}
+
+async function canArmDependent(
+  { repo, project, reasons }: RepoScope,
+  prNumber: number,
+): Promise<boolean> {
+  if (!project.armAutoMerge || !(await project.autoMergeOn())) {
+    return false;
+  }
+
+  return (await reasons.current(repo, prNumber)) === null;
 }
 
 /** The `pr_merged` row the KPI view counts; a redelivered close finds it written and writes no second one. */
@@ -319,43 +347,3 @@ async function resolveBlockedReason(
 
   return deriveBlockedReason({ ...state, blockingDependencyPr });
 }
-
-const codeOf = (blocked: BlockedReason | null) => blocked?.reason ?? null;
-
-const reasonChange = (
-  prNumber: number,
-  from: BlockedReason | null,
-  to: BlockedReason | null,
-) => ({
-  prNumber,
-  from: codeOf(from),
-  to: codeOf(to),
-  detail: to?.detail ?? null,
-});
-
-async function pullState(pulls: ReasonPulls, pr: PullRef): Promise<PullState> {
-  const base = pr.baseBranch ?? "main";
-  const head = pr.headSha ?? pr.branch;
-  const [mergeability, rule, checks, ci, reviews] = await Promise.all([
-    pulls.getMergeability(pr.number),
-    pulls.getBranchRule(base),
-    pulls.listChecks(head),
-    pulls.ciConclusion(head),
-    pulls.listReviews(pr.number),
-  ]);
-
-  return {
-    base,
-    mergeability,
-    rule,
-    checks,
-    ci,
-    approvals: approvalCount(reviews),
-  };
-}
-
-const sameReason = (
-  current: BlockedReason | null,
-  next: BlockedReason | null,
-): boolean =>
-  current?.reason === next?.reason && current?.detail === next?.detail;

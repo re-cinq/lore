@@ -38,7 +38,11 @@ import {
 import { startCodeReviewStations } from "./code-review/index.js";
 import { startPlanningStations } from "./planning/index.js";
 import { startMergeStations } from "./merge/index.js";
-import { startAutoMergeStations } from "./auto-merge/station.js";
+import {
+  armAutoMergeFor,
+  startAutoMergeStations,
+} from "./auto-merge/station.js";
+import { useAutoMergeArmer } from "./outbound/auto-merge-arm.js";
 import { startDigestStations } from "./digest/index.js";
 import { startChangelogStations } from "./changelog/index.js";
 import { startReleaseStations } from "./release/index.js";
@@ -96,6 +100,7 @@ async function main(): Promise<void> {
 async function initDatabaseWiring(): Promise<void> {
   initPool();
   configureFloorGuards();
+  useAutoMergeArmer(armAutoMergeFor);
   await reportServiceStart(new PgServiceVersions(getPool()), STATIONS_REPORT);
   observeBusQueueDepth(() => deliveries().pendingCount(STATIONS_SUBSCRIBER));
   configureLlm();

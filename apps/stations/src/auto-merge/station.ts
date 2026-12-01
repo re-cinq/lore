@@ -13,6 +13,7 @@ import {
   approveAndMerge,
   type Approver,
   type MergeProject,
+  type MergeStep,
 } from "./approve-merge/approve-merge.js";
 import {
   askedAlready,
@@ -99,6 +100,18 @@ async function ownedChanges(
   return files
     .map((path) => ({ path, owners: ownersOfPath(path, codeowners) }))
     .filter((row) => row.owners.length > 0);
+}
+
+/** Runs the approve-and-merge step for one PR outside a floor dispatch. */
+export async function armAutoMergeFor(
+  repo: string,
+  prNumber: number,
+): Promise<MergeStep> {
+  return approveAndMerge(
+    await productionDeps.project(repo),
+    await productionDeps.approver(repo),
+    prNumber,
+  );
 }
 
 export function startAutoMergeStations(): RunningStation[] {

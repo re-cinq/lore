@@ -9,6 +9,7 @@ import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/
 import type { TaskList } from "@re-cinq/lore-shared/project/tasks/task-list.js";
 import { openFloorReviewCount } from "@re-cinq/lore-shared/review/floor-review-runs.js";
 import { isReviewDefinition } from "@re-cinq/lore-shared/review/review-definitions.js";
+import { armAutoMerge } from "../outbound/auto-merge-arm.js";
 import { projectFor } from "../outbound/project-boot.js";
 import { pipeline, taskStore } from "../outbound/queues.js";
 import { createDependencyPort } from "../outbound/task-ordering.js";
@@ -34,21 +35,27 @@ async function buildProject(
   ordering: ReturnType<typeof createDependencyPort>,
 ): Promise<BlockedReasonProject> {
   const project = await projectFor(repo);
-  const { tasks } = project;
+  const { tasks, settings } = project;
 
   return {
     pulls: project.pulls,
     issues: project.issues,
     repo: project.repo,
     audit: project.audit,
-    taskIssue: async (taskId) =>
-      (await tasks.getById(taskId))?.issueNumber ?? null,
-    autoMergeOn: async () =>
-      autoMergeEnabled(await project.settings.rawSettings()),
+    taskIssue: (id) => taskIssueOf(tasks, id),
+    autoMergeOn: async () => autoMergeEnabled(await settings.rawSettings()),
     taskGroup: (prNumber) => readTaskGroup(repo, prNumber, tasks),
     hasReviewInFlight: (prNumber) => reviewInFlight(repo, prNumber),
+    armAutoMerge: (prNumber) => armAutoMerge(repo, prNumber),
     ...ordering,
   };
+}
+
+async function taskIssueOf(
+  tasks: TaskList,
+  taskId: string,
+): Promise<number | null> {
+  return (await tasks.getById(taskId))?.issueNumber ?? null;
 }
 
 async function readTaskGroup(
