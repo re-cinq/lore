@@ -1,8 +1,12 @@
 # Deploying Lore
 
-Lore runs on the GKE Autopilot cluster `internal-cluster` in the GCP project
-`re-cinq-internal`, deployed by Argo CD. Nothing in this repository or its CI
-talks to the cluster: a release is a merge to `main`, and the cluster pulls it.
+Lore runs on a GKE Autopilot cluster, deployed by Argo CD. Nothing in this
+repository or its CI talks to the cluster: a release is a merge to `main`, and
+the cluster pulls it.
+
+This page names no project, cluster or web address. Where it writes
+`<project>`, `<cluster>`, `<region>` or an `<... address>`, the team finds the
+real value in the infrastructure repository.
 
 ## What Argo CD watches
 
@@ -21,7 +25,7 @@ deleted by hand on the cluster is put back within minutes. A manual
 `helm upgrade` against the cluster is wrong for the same reason, and Argo does
 not run `helm install`, so `helm list` shows nothing there.
 
-UI: https://argocd.gcp.re-cinq.com (Google sign-in, re-cinq.com accounts).
+UI: `<argo cd address>` (Google sign-in, company accounts).
 
 `deploy/chart/` is the umbrella chart: the service subcharts under
 `chart/charts/` (lore-api, lore-mcp-gateway, lore-ui, lore-stations, lore-db
@@ -30,7 +34,7 @@ ExternalSecrets, ingresses, the `lore-db` CloudNativePG cluster with its
 backups, Dgraph, and the monitoring objects. [`chart/README.md`](chart/README.md)
 describes the chart itself.
 
-One ingress shares a hostname: `lore-ui-live` sends `lore.gcp.re-cinq.com/api/ws`
+One ingress shares a hostname: `lore-ui-live` sends `<ui host>/api/ws`
 (the live socket, ADR-048) to lore-api, while every other path of that host stays
 with the UI, so the session cookie rides the socket's upgrade.
 
@@ -131,12 +135,12 @@ again from the Actions tab, the image step is a no-op the second time.
 
 ## How to add a secret
 
-Secret values live in Secret Manager in `re-cinq-internal` and nowhere in git.
+Secret values live in Secret Manager in `<project>` and nowhere in git.
 
 1. Declare the container in re-cinq/infrastructure,
    `projects/internal/secrets.tf`; merge and apply.
 2. Add the value:
-   `printf '%s' "$VALUE" | gcloud secrets versions add <name> --project=re-cinq-internal --data-file=-`.
+   `printf '%s' "$VALUE" | gcloud secrets versions add <name> --project=<project> --data-file=-`.
 3. Map it under `platform.externalSecrets` in the values file (Kubernetes
    Secret name, namespace, and `keys` from Secret key to Secret Manager name),
    and reference it from the service's `secretKeyRef` in the same PR. The
@@ -156,7 +160,7 @@ and Health Healthy, and the resource tree shows which object is still
 progressing or degraded, with its events and logs. From a terminal:
 
 ```sh
-gcloud container clusters get-credentials internal-cluster --region europe-west1 --project re-cinq-internal
+gcloud container clusters get-credentials <cluster> --region <region> --project <project>
 kubectl -n argocd get application lore
 kubectl -n lore-api rollout status deployment/lore-api
 kubectl -n lore-ui rollout status deployment/lore-ui
@@ -171,9 +175,9 @@ Metrics and dashboards are cluster-wide (Prometheus, Grafana and Headlamp are
 installed by re-cinq/infrastructure). Lore declares what it wants scraped and
 shown in `deploy/chart/templates/monitoring.yaml`: ServiceMonitors and the
 dashboard ConfigMaps rendered from `deploy/chart/files/dashboards/*.json`,
-toggled by `platform.monitoring.enabled`. Grafana:
-https://grafana.gcp.re-cinq.com. Headlamp (read-only view of the cluster):
-https://headlamp.gcp.re-cinq.com. Both use Google sign-in.
+toggled by `platform.monitoring.enabled`. Grafana is at `<grafana address>`
+and Headlamp, a read-only view of the cluster, at `<headlamp address>`. Both
+use Google sign-in.
 
 ## When a deploy does not arrive
 
