@@ -5,15 +5,15 @@ export async function localManifest(): Promise<{
   root: string;
   manifest: Awaited<
     ReturnType<
-      typeof import("../../../../work/spec-trace/spec-trace-tools.js").loadTestCommandManifest
+      typeof import("../../../../work/spec-trace/spec-trace-tools.js").loadTestCommandManifests
     >
   >;
 }> {
-  const { loadTestCommandManifest } =
+  const { loadTestCommandManifests } =
     await import("../../../../work/spec-trace/spec-trace-tools.js");
   const root = checkoutRoot() ?? process.cwd();
 
-  return { root, manifest: loadTestCommandManifest(root) };
+  return { root, manifest: await loadTestCommandManifests(root) };
 }
 
 function checkoutRoot(): string | null {

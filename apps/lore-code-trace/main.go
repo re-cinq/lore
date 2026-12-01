@@ -233,19 +233,26 @@ func buildCombinedReport(ctx context.Context, manifests []Manifest, root, ingest
 func buildReportWithScope(ctx context.Context, manifests []Manifest, root string, meta reportMeta, logw io.Writer, scopeOf func(Manifest) testScope) (TestReport, bool, error) {
 	combined := TestReport{Commit: meta.Commit, Branch: meta.Branch, Tests: []TestDescriptor{}, Results: []TaggedRunResult{}}
 	everyManifestNarrowed := true
+	listable, succeeded := 0, 0
 	for _, m := range manifests {
 		if m.runsWhole() {
 			fmt.Fprintf(logw, "[lore-code-trace] skipping run-whole entry %q — it has no list command, so it has no tests to report\n", m.Run)
 			continue
 		}
+		listable++
 		scope := scopeOf(m)
 		everyManifestNarrowed = everyManifestNarrowed && !scope.all
 		report, err := buildReport(ctx, m, root, meta, scope, runConcurrency, logw)
 		if err != nil {
-			return TestReport{}, false, err
+			fmt.Fprintf(logw, "[lore-code-trace] skipping manifest entry %q — %v\n", m.Run, err)
+			continue
 		}
+		succeeded++
 		combined.Tests = append(combined.Tests, report.Tests...)
 		combined.Results = append(combined.Results, report.Results...)
+	}
+	if listable > 0 && succeeded == 0 {
+		return combined, everyManifestNarrowed, fmt.Errorf("every manifest entry with a list command failed (%d)", listable)
 	}
 	return combined, everyManifestNarrowed, nil
 }

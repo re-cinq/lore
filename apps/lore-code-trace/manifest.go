@@ -44,9 +44,13 @@ func parseManifest(data []byte) ([]Manifest, error) {
 		for _, e := range entries {
 			m, err := validateManifest(e)
 			if err != nil {
-				return nil, err
+				fmt.Fprintf(os.Stderr, "[lore-code-trace] skipping invalid manifest entry: %v\n", err)
+				continue
 			}
 			valid = append(valid, m)
+		}
+		if len(valid) == 0 {
+			return nil, fmt.Errorf("manifest: no entry has a usable run command")
 		}
 		return valid, nil
 	}

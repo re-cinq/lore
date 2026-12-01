@@ -43,12 +43,9 @@ root and manifest are resolved at call time, not passed by the caller.
 
 1. Resolve the repo root: `getRepoRoot()` (git toplevel of the cwd) or fall back
    to `process.cwd()`.
-2. Load the manifest with `loadTestCommandManifest(root)`
-   ([loader@7ab99ce6](../../../apps/mcp-server/src/work/spec-trace/spec-trace-tools.ts#L130)) —
-   reads `<root>/.lore/test-commands.yml`, parses the YAML, and resolves it to a
-   `TestCommandManifest` (or `null` when the file is absent).
+2. Load the manifest with `loadTestCommandManifests(root)` ([loader@506b4501](../../../apps/mcp-server/src/work/spec-trace/spec-trace-tools.ts#L190)) — resolves `lore.repos.settings.test_commands` ahead of `<root>/.lore/test-commands.yml` (a failed, refused or non-JSON settings answer falls back to the file), keeps every polyglot entry, and returns `null` when neither declares a manifest. ([validated by `prefers lore.repos.settings.test_commands over .lore/test-commands.yml in lore_list_tests and lore_run_test` @2e5ff523](apps/mcp-server/src/transport/tools/spec-trace/test-commands.acceptance.test.ts#L39), [validated by `never runs test_commands carried in a refused (401) settings answer, and falls back to .lore/test-commands.yml` @36ae6c26](apps/mcp-server/src/transport/tools/spec-trace/test-commands.acceptance.test.ts#L133), [validated by `falls back to .lore/test-commands.yml when the settings answer is 200 but not JSON` @4b20912c](apps/mcp-server/src/transport/tools/spec-trace/test-commands.acceptance.test.ts#L202), [validated by `lists descriptors across all polyglot manifest entries` @5d698cd1](apps/mcp-server/src/transport/tools/spec-trace/test-commands.acceptance.test.ts#L225), [validated by `falls back to .lore/test-commands.yml when the settings request fails, and returns null when neither declares a manifest` @fb109954](apps/mcp-server/src/transport/tools/spec-trace/test-commands.acceptance.test.ts#L334))
 3. Delegate to `listTestsTool(process.env, manifest, root)`
-   ([handler@c9fb1b1e](../../../apps/mcp-server/src/work/spec-trace/spec-trace-tools.ts#L68)):
+   ([handler@bf1a2f5e](../../../apps/mcp-server/src/work/spec-trace/spec-trace-tools.ts#L68)):
    1. **Trust-boundary gate** — `executionRefusal(env)`
       ([gate@1dc76dec](../../../libs/shared/src/outbound/project/lib/trust.ts#L12)) returns a non-null
       string when `LORE_DB_HOST` is set (i.e. the shared cluster server). When

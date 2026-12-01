@@ -11,6 +11,8 @@ import {
   type CoveredChunk,
   type TestCommandManifest,
 } from "@re-cinq/lore-shared";
+import { proxyGetApi } from "@re-cinq/lore-server-core/proxy.js";
+import { detectCurrentRepo } from "@re-cinq/lore-server-core/features/repo/repo-detect.js";
 
 // Relocated to @re-cinq/lore-shared (project/lib/trust.ts); re-exported here for back-compat with existing importers.
 export { executionRefusal };
@@ -60,48 +62,34 @@ import {
 
 export { runTestsList, runTestsRun, parseCommandJson };
 
+type Manifests = TestCommandManifest | TestCommandManifest[] | null;
+type ListableManifest = TestCommandManifest & { list: string };
+
 export async function listTestsTool(
   env: NodeJS.ProcessEnv,
-  manifest: TestCommandManifest | null,
+  manifests: Manifests,
   cwd: string,
 ): Promise<string> {
-  const refusal = testInterfaceRefusal(env, manifest);
-
-  if (refusal) {
-    return refusal;
-  }
-
-  if (!manifest?.list) {
-    return NO_LIST_COMMAND;
-  }
-
-  const descriptors = await runTestsList(
-    manifest.list,
-    resolveCwd(manifest, cwd),
+  return withManifestEntries(env, manifests, (entries) =>
+    listEntries(entries, cwd),
   );
-
-  return JSON.stringify(
-    stripDescriptorPaths(descriptors, manifest.path_prefix_strip),
-  );
-}
-
-function resolveCwd(manifest: TestCommandManifest, cwd: string): string {
-  return join(cwd, manifest.cwd || ".");
-}
-
-// These tools answer with a plain string, so an unmet precondition IS the return value rather than a thrown error.
-function testInterfaceRefusal(
-  env: NodeJS.ProcessEnv,
-  manifest: TestCommandManifest | null,
-): string | null {
-  return executionRefusal(env) ?? (manifest ? null : NO_MANIFEST);
 }
 
 export async function runTestTool(
   env: NodeJS.ProcessEnv,
-  manifest: TestCommandManifest | null,
+  manifests: Manifests,
   selector: string,
   cwd: string,
+): Promise<string> {
+  return withManifestEntries(env, manifests, (entries) =>
+    runManifestEntry(entryForSelector(entries, selector), selector, cwd),
+  );
+}
+
+async function withManifestEntries(
+  env: NodeJS.ProcessEnv,
+  manifests: Manifests,
+  action: (entries: TestCommandManifest[]) => Promise<string>,
 ): Promise<string> {
   const refusal = executionRefusal(env);
 
@@ -109,10 +97,45 @@ export async function runTestTool(
     return refusal;
   }
 
-  if (!manifest) {
+  const entries = asEntries(manifests);
+
+  if (entries.length === 0) {
     return NO_MANIFEST;
   }
 
+  return action(entries);
+}
+
+async function listEntries(
+  entries: TestCommandManifest[],
+  cwd: string,
+): Promise<string> {
+  const listable = entries.filter(hasListCommand);
+
+  if (listable.length === 0) {
+    return NO_LIST_COMMAND;
+  }
+
+  const descriptors: TestDescriptor[] = [];
+
+  for (const entry of listable) {
+    const listed = await runTestsList(entry.list, resolveCwd(entry, cwd));
+
+    descriptors.push(...stripDescriptorPaths(listed, entry.path_prefix_strip));
+  }
+
+  return JSON.stringify(descriptors);
+}
+
+function hasListCommand(entry: TestCommandManifest): entry is ListableManifest {
+  return Boolean(entry.list);
+}
+
+async function runManifestEntry(
+  manifest: TestCommandManifest,
+  selector: string,
+  cwd: string,
+): Promise<string> {
   const result = await runTestsRun(
     manifest.run,
     selector,
@@ -120,6 +143,32 @@ export async function runTestTool(
   );
 
   return JSON.stringify(stripCoveredPaths(result, manifest.path_prefix_strip));
+}
+
+// The entry owning a selector is the one whose cwd prefixes it; a selector no cwd claims belongs to the first entry.
+function entryForSelector(
+  entries: TestCommandManifest[],
+  selector: string,
+): TestCommandManifest {
+  const owner = entries.find((entry) => {
+    const dir = (entry.cwd || ".").replace(/^\.\//, "").replace(/\/$/, "");
+
+    return dir !== "." && selector.startsWith(`${dir}/`);
+  });
+
+  return owner ?? entries[0];
+}
+
+function asEntries(manifests: Manifests): TestCommandManifest[] {
+  if (!manifests) {
+    return [];
+  }
+
+  return Array.isArray(manifests) ? manifests : [manifests];
+}
+
+function resolveCwd(manifest: TestCommandManifest, cwd: string): string {
+  return join(cwd, manifest.cwd || ".");
 }
 
 export function loadTestCommandManifest(
@@ -135,4 +184,43 @@ export function loadTestCommandManifest(
   const resolved = resolveTestCommandManifest({ file: parsed });
 
   return resolved?.[0] ?? null;
+}
+
+/** Every manifest entry for a checkout: `lore.repos.settings.test_commands` wins over `.lore/test-commands.yml`, and a polyglot list keeps all its entries. */
+export async function loadTestCommandManifests(
+  repoRoot: string,
+): Promise<TestCommandManifest[] | null> {
+  const manifestPath = join(repoRoot, ".lore", "test-commands.yml");
+  const file = existsSync(manifestPath)
+    ? parse(readFileSync(manifestPath, "utf-8"))
+    : undefined;
+
+  return resolveTestCommandManifest({
+    settings: await settingsTestCommands(),
+    file,
+  });
+}
+
+async function settingsTestCommands(): Promise<unknown> {
+  const repo = detectCurrentRepo();
+
+  if (!repo) {
+    return undefined;
+  }
+
+  const result = await proxyGetApi(`/api/repos/${repo}`);
+
+  if (!result.ok) {
+    return undefined;
+  }
+
+  try {
+    const body = JSON.parse(result.body) as {
+      settings?: { test_commands?: unknown };
+    };
+
+    return body.settings?.test_commands ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
