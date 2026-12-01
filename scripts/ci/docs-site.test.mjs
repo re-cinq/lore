@@ -266,9 +266,11 @@ test("the upgrade pages come in the order index, upgrade guides, reference", () 
   );
 });
 
-test("an upgrade guide carries both tracks and the sections every step list ends in", () => {
-  const guides = readdirSync("docs/install").filter((file) =>
-    /^upgrade-.+-to-.+\.md$/.test(file),
+test("an upgrade reference carries both tracks and the sections every step list ends in", () => {
+  const guides = readdirSync("docs/install").filter(
+    (file) =>
+      /^upgrade-.+-to-.+\.md$/.test(file) &&
+      `docs/install/${file}` !== SHORT_GUIDE,
   );
   const wanted = [
     "## Requirements before you upgrade",
@@ -295,6 +297,171 @@ test("an upgrade guide carries both tracks and the sections every step list ends
 });
 
 const UPGRADE_GUIDE = "docs/install/upgrade-1.3.0-to-2.1.0.md";
+
+/** The page a customer follows: short, with every detail a link into the reference above. */
+const SHORT_GUIDE = "docs/install/upgrade-1.3.0-to-2.2.0.md";
+
+/** The links of a page into another file, as [anchor or "", whole link]. */
+function linksInto(page, file) {
+  return [...page.matchAll(/\]\(([^)#\s]+)(?:#([^)\s]+))?\)/g)]
+    .filter(([, target]) => target === file)
+    .map(([whole, , anchor]) => [anchor ?? "", whole]);
+}
+
+test("the short upgrade page stays short: 150 lines, three sentences to a paragraph, four columns to a table", () => {
+  const lines = read(SHORT_GUIDE).trimEnd().split("\n");
+  const prose = lines.filter(
+    (line, index) =>
+      line !== "" &&
+      !/^(#|\||```|\s|- |\d+\. )/.test(line) &&
+      !inFence(lines, index),
+  );
+
+  assert.deepEqual(
+    {
+      tooLong: lines.length > 150 ? lines.length : 0,
+      longParagraphs: prose.filter(
+        (line) => (line.match(/[.!?](\s|$)/g) ?? []).length > 3,
+      ),
+      wideTables: lines.filter(
+        (line) => line.startsWith("|") && line.split("|").length - 2 > 4,
+      ),
+      dashes: lines.filter((line) => line.includes("\u2014")),
+    },
+    { tooLong: 0, longParagraphs: [], wideTables: [], dashes: [] },
+  );
+});
+
+/** Whether a line sits inside a fenced code block. */
+function inFence(lines, index) {
+  return (
+    lines.slice(0, index).filter((line) => line.trimStart().startsWith("```"))
+      .length %
+      2 ===
+    1
+  );
+}
+
+test("the short upgrade page carries its sections in order, and every link into the reference lands on a heading there", () => {
+  const page = read(SHORT_GUIDE);
+  const headings = page.split("\n").filter((line) => line.startsWith("## "));
+  const anchors = new Set(
+    read(UPGRADE_GUIDE)
+      .split("\n")
+      .filter((line) => /^#{2,3} /.test(line))
+      .map(anchorOf),
+  );
+  const links = linksInto(page, "upgrade-1.3.0-to-2.1.0.md");
+
+  assert.deepEqual(
+    {
+      headings,
+      some: links.length > 5,
+      dead: links
+        .filter(([anchor]) => anchor !== "" && !anchors.has(anchor))
+        .map(([, whole]) => whole),
+    },
+    {
+      headings: [
+        "## Before you start",
+        "## Create the five additions",
+        "## With Argo CD",
+        "## With Helm",
+        "## If the upgrade stops",
+        "## After the upgrade",
+        "## Roll back",
+      ],
+      some: true,
+      dead: [],
+    },
+  );
+});
+
+test("the short upgrade page creates the five additions the reference lists, and every version it names is 2.2.0", () => {
+  const page = read(SHORT_GUIDE);
+  const block = sectionOf(page, "## Create the five additions");
+  const additions = tableAfter(
+    sectionOf(read(UPGRADE_GUIDE), "## Requirements before you upgrade"),
+    "The five additions of requirement 2",
+  ).map(([, secret, namespace, key]) => ({
+    secret: secret.split(",")[0].replaceAll("`", ""),
+    namespace: namespace.replaceAll("`", ""),
+    key: key.split(",")[0].replaceAll("`", ""),
+  }));
+  const versions = [
+    ...page.matchAll(/(?:--version |targetRevision: )(\S+)/g),
+  ].map(([, version]) => version);
+
+  assert.deepEqual(
+    {
+      five: additions.length,
+      missing: additions
+        .filter(
+          ({ secret, namespace, key }) =>
+            !new RegExp(
+              `kubectl -n ${namespace} (create secret generic|patch secret) ${secret} [^\\n]*(\\\\\\n[^\\n]*)?${key}`,
+            ).test(block),
+        )
+        .map(({ secret, key }) => `${secret}/${key}`),
+      someVersions: versions.length >= 3,
+      otherVersions: versions.filter((version) => version !== "2.2.0"),
+    },
+    { five: 5, missing: [], someVersions: true, otherVersions: [] },
+  );
+});
+
+test("the short upgrade page quotes the refusals of the check as the code words them", () => {
+  const page = read(SHORT_GUIDE);
+  const code = read("apps/lore-api/src/work/auth/upgrade-check-secrets.ts");
+  const quoted = [
+    "is missing",
+    "has no key",
+    "must hold the same value",
+    "Nothing was changed. The Secrets and their keys are listed in deploy/install/README.md: create what is missing, then upgrade again",
+  ];
+
+  assert.deepEqual(
+    quoted.filter((text) => !page.includes(text) || !code.includes(text)),
+    [],
+  );
+});
+
+test("the short upgrade page comes first: in the index, in the site's order, and in the install README", () => {
+  const index = read("docs/install/upgrades.md");
+  const rows = index.split("\n").filter((line) => /^\| \d/.test(line));
+  const order = (out) => PAGES.find((page) => page.out === out)?.order;
+  const short = PAGES.find(
+    (page) => page.out === "upgrade/from-1-3-0-to-2-2-0.md",
+  );
+  const reference = PAGES.find(
+    (page) => page.out === "upgrade/from-1-3-0-to-2-1-0.md",
+  );
+
+  assert.deepEqual(
+    {
+      firstRow: rows[0]?.includes("](upgrade-1.3.0-to-2.2.0.md)"),
+      shortBeforeReference:
+        order("upgrade/from-1-3-0-to-2-2-0.md") <
+        order("upgrade/from-1-3-0-to-2-1-0.md"),
+      labels: [short?.label, reference?.label],
+      readme: read("docs/install/README.md").includes(
+        "(upgrade-1.3.0-to-2.2.0.md",
+      ),
+      referenceSaysSo: read(UPGRADE_GUIDE)
+        .split("\n")
+        .slice(0, 6)
+        .join("\n")
+        .includes("(upgrade-1.3.0-to-2.2.0.md)"),
+    },
+    {
+      firstRow: true,
+      shortBeforeReference: true,
+      labels: ["From 1.3.0 to 2.2.0", "Upgrade reference: every detail"],
+      readme: true,
+      referenceSaysSo: true,
+    },
+  );
+});
 
 test("the 1.3.0 to 2.1.0 guide names every setting the upgrade check requires, and quotes messages as the code and charts word them", () => {
   const guide = read(UPGRADE_GUIDE);
@@ -681,7 +848,7 @@ test("the upgrade reference page points to the 1.3.0 guide, and the guide page c
     [
       true,
       "Reference: upgrade and rollback",
-      "From 1.3.0 to 2.1.0",
+      "Upgrade reference: every detail",
       true,
       true,
       true,
