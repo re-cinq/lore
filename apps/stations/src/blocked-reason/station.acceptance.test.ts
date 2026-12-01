@@ -189,4 +189,78 @@ describe("Blocked Reason Acceptance Tests", () => {
       detail: null,
     });
   });
+
+  it("counts unclassified refusals per PR and resets a PR's count on a refresh", async () => {
+    const w = world([pr(7), pr(8)]);
+    const unclassified = (prNumber: number) => ({
+      name: "lore.pull_request.merge_refused",
+      params: {
+        repo: REPO,
+        pr_number: prNumber,
+        message: "unknown server error",
+      },
+    });
+
+    await runBlockedReason(unclassified(7), w.deps);
+    await runBlockedReason(unclassified(7), w.deps);
+    await runBlockedReason(unclassified(8), w.deps);
+    await runBlockedReason(unclassified(8), w.deps);
+    expect({
+      pr7: await w.reasons.current(REPO, 7),
+      pr8: await w.reasons.current(REPO, 8),
+    }).toEqual({ pr7: null, pr8: null });
+
+    await runBlockedReason(
+      {
+        name: "github.pull_request.synchronize",
+        params: { repo: REPO, pr_number: 7 },
+      },
+      w.deps,
+    );
+    await runBlockedReason(unclassified(8), w.deps);
+    await runBlockedReason(unclassified(7), w.deps);
+    await runBlockedReason(unclassified(7), w.deps);
+    expect({
+      pr7: await w.reasons.current(REPO, 7),
+      pr8: await w.reasons.current(REPO, 8),
+    }).toEqual({
+      pr7: null,
+      pr8: { reason: "github_refused", detail: "unknown server error" },
+    });
+
+    await runBlockedReason(unclassified(7), w.deps);
+    expect(await w.reasons.current(REPO, 7)).toEqual({
+      reason: "github_refused",
+      detail: "unknown server error",
+    });
+  });
+
+  it("resets a PR's unclassified refusal count when a named refusal arrives", async () => {
+    const w = world([pr(7)]);
+    const refusal = (message: string) => ({
+      name: "lore.pull_request.merge_refused",
+      params: { repo: REPO, pr_number: 7, message },
+    });
+
+    await runBlockedReason(refusal("unknown server error"), w.deps);
+    await runBlockedReason(refusal("unknown server error"), w.deps);
+    await runBlockedReason(refusal("Pull request is not mergeable"), w.deps);
+    await runBlockedReason(refusal("gateway timeout"), w.deps);
+    await runBlockedReason(refusal("gateway timeout"), w.deps);
+    const afterTwoUnclassified = await w.reasons.current(REPO, 7);
+
+    await runBlockedReason(refusal("gateway timeout"), w.deps);
+    const afterThirdUnclassified = await w.reasons.current(REPO, 7);
+
+    expect({ afterTwoUnclassified, afterThirdUnclassified }).toEqual({
+      afterTwoUnclassified: {
+        reason: "github_refused",
+        detail: "Pull request is not mergeable",
+      },
+      afterThirdUnclassified: {
+        reason: "github_refused",
+        detail: "gateway timeout",
+      },
+    });
+  });
 });

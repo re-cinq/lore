@@ -7,7 +7,7 @@ import { autoMergeEnabled } from "@re-cinq/lore-shared/loops/loop-enabled.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import { reviewerGitHubFor } from "@re-cinq/lore-shared/project/github-installations/lore-reviewer.js";
 import { projectFor } from "../outbound/project-boot.js";
-import { pipeline, taskStore } from "../outbound/queues.js";
+import { eventProxy, pipeline, taskStore } from "../outbound/queues.js";
 import { createDependencyPort } from "../outbound/task-ordering.js";
 import {
   approveAndMerge,
@@ -24,25 +24,45 @@ import {
 export interface ApproveMergeDeps {
   project(repo: string): Promise<MergeProject>;
   approver(repo: string): Promise<Approver | null>;
+  /** Reports a GitHub refusal so blocked-reason can classify it. */
+  emitRefusal?(repo: string, prNumber: number, message: string): Promise<void>;
 }
 
 export function approveMergeHandle(deps: ApproveMergeDeps): Handle {
   return async (brief): Promise<Report> => {
     const { repo, prNumber } = parsePullRequestUrl(brief.needs.pr_url);
-    const step = await approveAndMerge(
-      await deps.project(repo),
-      await deps.approver(repo),
-      prNumber,
-    );
+    const step = await runApproveAndMerge(deps, repo, prNumber);
 
-    return step.outcome === "success"
-      ? { outcome: "success", produced: { merge_state: step.state } }
-      : {
-          outcome: "failed",
-          produced: { merge_blocked: step.reason },
-          error: step.reason,
-        };
+    return reportForMergeStep(step);
   };
+}
+
+async function runApproveAndMerge(
+  deps: ApproveMergeDeps,
+  repo: string,
+  prNumber: number,
+): Promise<MergeStep> {
+  const project = await deps.project(repo);
+  const approver = await deps.approver(repo);
+
+  try {
+    return await approveAndMerge(project, approver, prNumber);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    await deps.emitRefusal?.(repo, prNumber, message).catch(() => undefined);
+    throw error;
+  }
+}
+
+function reportForMergeStep(step: MergeStep): Report {
+  return step.outcome === "success"
+    ? { outcome: "success", produced: { merge_state: step.state } }
+    : {
+        outcome: "failed",
+        produced: { merge_blocked: step.reason },
+        error: step.reason,
+      };
 }
 
 const productionDeps: ApproveMergeDeps = {
@@ -83,6 +103,15 @@ const productionDeps: ApproveMergeDeps = {
       approve: (prNumber, body) => pulls.review(prNumber, body, "APPROVE"),
     };
   },
+  emitRefusal: (repo, prNumber, message) =>
+    eventProxy().emit({
+      kind: "event",
+      event: {
+        eventName: "lore.pull_request.merge_refused",
+        source: "internal",
+        params: { repo, pr_number: prNumber, message },
+      },
+    }),
 };
 
 type Project = Awaited<ReturnType<typeof projectFor>>;
