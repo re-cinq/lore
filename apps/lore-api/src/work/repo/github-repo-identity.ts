@@ -27,22 +27,39 @@ export async function resolvedGithubIdentity(
   try {
     return await identityOf(fullName);
   } catch (err) {
-    console.error(
-      `[repo-identity] No GitHub id for ${fullName}:`,
-      errorMessage(err),
-    );
+    logNoGithubIdentity(fullName, err);
 
     return undefined;
   }
 }
 
-/** Whether GitHub, asked through the App installation, names the repository by an id other than the one recorded on its row: the name now belongs to a different repository. A lookup GitHub does not answer refuses too, so a private repository is never passed unchecked (FR-050). */
+/** Whether GitHub, asked through the App installation, names the repository by an id other than the one recorded on its row: the name now belongs to a different repository. A lookup GitHub does not answer refuses too, so a private repository is never passed unchecked (FR-050). A lookup refused because the owner's organization has no active installation is thrown on, so the caller names the organization (FR-593) rather than calling the repository unresolved. */
 export async function githubNamesAnotherId(
   fullName: string,
   recordedId: string,
   identityOf: RepoIdentityOf = githubIdentity,
 ): Promise<boolean> {
-  const answer = await resolvedGithubIdentity(fullName, identityOf);
+  try {
+    return (await identityOf(fullName)).id !== recordedId;
+  } catch (err) {
+    if (isOrganizationRefusal(err)) {
+      throw err;
+    }
+    logNoGithubIdentity(fullName, err);
 
-  return answer?.id !== recordedId;
+    return true;
+  }
+}
+
+function isOrganizationRefusal(err: unknown): boolean {
+  return /^(organization_not_connected|installation_suspended):/.test(
+    errorMessage(err),
+  );
+}
+
+function logNoGithubIdentity(fullName: string, err: unknown): void {
+  console.error(
+    `[repo-identity] No GitHub id for ${fullName}:`,
+    errorMessage(err),
+  );
 }

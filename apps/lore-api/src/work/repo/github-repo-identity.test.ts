@@ -28,6 +28,19 @@ describe("githubNamesAnotherId", () => {
       unanswered: await githubNamesAnotherId("acme/app", "1001", noAnswer),
     }).toEqual({ sameId: false, anotherId: true, unanswered: true });
   });
+
+  it.each(["organization_not_connected", "installation_suspended"])(
+    "rethrows %s naming secondary-org instead of answering the lookup as unanswered",
+    async (name) => {
+      const refused = async (): Promise<never> => {
+        throw new Error(`${name}: secondary-org`);
+      };
+
+      await expect(
+        githubNamesAnotherId("secondary-org/svc", "1001", refused),
+      ).rejects.toThrow(new Error(`${name}: secondary-org`));
+    },
+  );
 });
 
 describe("githubIdentity", () => {

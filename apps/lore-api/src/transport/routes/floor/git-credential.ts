@@ -135,7 +135,8 @@ export async function handleFloorGitCredential(
 ): Promise<FloorGitCredentialResult> {
   const repo = repoOfUrl(body.repoUrl);
   const denied =
-    refusal(deps.tokens, bearer, repo) ?? (await repoGate(deps, repo));
+    refusal(deps.tokens, bearer, repo) ??
+    (await repoGate(deps, repo).catch(answerInstallationRefusal));
 
   if (denied) {
     return denied;
@@ -193,11 +194,7 @@ async function mintForAllowedCaller(
   const record = (await deps.repoRecord?.(repo)) ?? null;
   const ctx: StarterCheckContext = { deps, repo, body, record };
 
-  try {
-    return await mintForGatedCaller(ctx);
-  } catch (error) {
-    return installationRefusal(error) ?? Promise.reject(error);
-  }
+  return mintForGatedCaller(ctx).catch(answerInstallationRefusal);
 }
 
 const INSTALLATION_REFUSALS = [
@@ -205,12 +202,16 @@ const INSTALLATION_REFUSALS = [
   "installation_suspended",
 ] as const;
 
-/** FR-593: a missing (FR-591) or suspended (FR-592) installation is answered 409 with its name, so the run's log says why no credential was issued. */
-function installationRefusal(error: unknown): FloorGitCredentialResult | null {
+/** FR-593: a missing (FR-591) or suspended (FR-592) installation, refused by the identity check or by the mint, is answered 409 with its name, so the run's log says why no credential was issued; any other error is thrown on. */
+function answerInstallationRefusal(
+  error: unknown,
+): Promise<FloorGitCredentialResult> {
   const message = error instanceof Error ? error.message : "";
   const name = INSTALLATION_REFUSALS.find((n) => message.startsWith(`${n}:`));
 
-  return name ? { code: 409, body: { error: name } } : null;
+  return name
+    ? Promise.resolve({ code: 409, body: { error: name } })
+    : Promise.reject(error);
 }
 
 async function mintForGatedCaller(
