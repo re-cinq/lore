@@ -411,6 +411,30 @@ describe("InMemoryTaskStore list + events", () => {
     expect((await store.list()).total).toBe(3);
   });
 
+  it("listByGroup returns every task in the group regardless of how many newer tasks exist", async () => {
+    const newer: SeedStoreTask[] = Array.from({ length: 250 }, (_, i) => ({
+      id: `n${i}`,
+      status: "pending",
+      created_at: at(10 + i),
+    }));
+    const store = new InMemoryTaskStore([
+      { id: "g1", status: "pending", created_at: at(1), task_group_id: "grp" },
+      { id: "g2", status: "pending", created_at: at(2), task_group_id: "grp" },
+      {
+        id: "o1",
+        status: "pending",
+        created_at: at(3),
+        task_group_id: "other",
+      },
+      ...newer,
+    ]);
+
+    expect((await store.listByGroup("grp")).map((t) => t.id).sort()).toEqual([
+      "g1",
+      "g2",
+    ]);
+  });
+
   it("getWithEvents returns the task with its events oldest-first, null when absent", async () => {
     const store = new InMemoryTaskStore([{ id: "t1", status: "running" }], {
       now: tick(T0),

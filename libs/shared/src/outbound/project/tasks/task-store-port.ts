@@ -72,6 +72,8 @@ export interface TaskStorePort {
   running(repo: string): Promise<PipelineTask[]>;
   executed(repo: string): Promise<PipelineTask[]>;
   list(status?: string, limit?: number): Promise<TaskListResult>;
+  /** Every task sharing `task_group_id`, across repositories and without a row cap. */
+  listByGroup(groupId: string): Promise<PipelineTask[]>;
   // by-id reads
   getById(id: string): Promise<PipelineTask | null>;
   getWithEvents(id: string): Promise<TaskWithEvents | null>;

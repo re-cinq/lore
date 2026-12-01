@@ -225,6 +225,10 @@ export class InMemoryTaskStore implements TaskStorePort {
     return this.queries.list(status, limit);
   }
 
+  listByGroup(groupId: string): Promise<PipelineTask[]> {
+    return this.queries.listByGroup(groupId);
+  }
+
   getWithEvents(id: string): Promise<TaskWithEvents | null> {
     return this.queries.getWithEvents(id);
   }

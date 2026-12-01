@@ -71,6 +71,10 @@ export class TaskList {
     return this.store.list(status, limit);
   }
 
+  listByGroup(groupId: string): Promise<PipelineTask[]> {
+    return this.store.listByGroup(groupId);
+  }
+
   getWithEvents(id: string): Promise<TaskWithEvents | null> {
     return this.store.getWithEvents(id);
   }

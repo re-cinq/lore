@@ -71,6 +71,15 @@ export class PgTaskStore implements TaskStorePort {
     return listTasks(this.pool, status, limit) as Promise<TaskListResult>;
   }
 
+  async listByGroup(groupId: string): Promise<PipelineTask[]> {
+    const { rows } = await this.pool.query<PipelineTask>(
+      `SELECT ${selectList(PIPELINE_TASK_COLUMNS)} FROM pipeline.tasks WHERE task_group_id = $1`,
+      [groupId],
+    );
+
+    return rows;
+  }
+
   getWithEvents(id: string): Promise<TaskWithEvents | null> {
     return getTask(this.pool, id) as Promise<TaskWithEvents | null>;
   }

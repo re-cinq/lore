@@ -139,6 +139,12 @@ export class TaskQueryStore {
     };
   }
 
+  async listByGroup(groupId: string): Promise<PipelineTask[]> {
+    return this.tasks.filter(
+      (t) => t.task_group_id === groupId,
+    ) as unknown as PipelineTask[];
+  }
+
   async getWithEvents(id: string): Promise<TaskWithEvents | null> {
     const task = this.findById(id);
 

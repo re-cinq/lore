@@ -10,6 +10,8 @@ export interface DependencyPort {
     repo?: string,
   ): Promise<string[]>;
   getTaskPr(taskId: string): Promise<number | null>;
+  /** False when the two tasks target different repositories. */
+  sameRepo?(taskId: string, otherId: string): Promise<boolean>;
 }
 
 export interface PullReader {
@@ -20,10 +22,7 @@ export interface PullReader {
 
 export interface TaskReader {
   getById(id: string): Promise<PipelineTask | null>;
-  list(
-    status?: string,
-    limit?: number,
-  ): Promise<{ tasks: Pick<PipelineTask, "id">[] }>;
+  listByGroup(groupId: string): Promise<PipelineTask[]>;
 }
 
 export interface TaskPrLookup {
@@ -66,6 +65,20 @@ async function taskGroupBlocker(
 
 type KeyCache = Map<string, Promise<string>>;
 
+interface OrderingSources {
+  tasks: TaskReader;
+  queue: TaskPrLookup;
+  pulls?: PullReader;
+  keys: KeyCache;
+}
+
+interface TargetOrder {
+  task: PipelineTask;
+  ownKey: string | undefined;
+  siblings: PipelineTask[];
+  explicit: string[];
+}
+
 export function createDependencyPort(
   tasks: TaskReader,
   queue: TaskPrLookup,
@@ -81,6 +94,7 @@ export function createDependencyPort(
       ),
     getTaskPr: async (taskId) =>
       (await queue.prInfo(taskId))?.pr_number ?? null,
+    sameRepo: (taskId, otherId) => sameTargetRepo(tasks, taskId, otherId),
   };
 }
 
@@ -98,6 +112,21 @@ function keysFor(
   return keys;
 }
 
+async function sameTargetRepo(
+  tasks: TaskReader,
+  taskId: string,
+  otherId: string,
+): Promise<boolean> {
+  const [first, second] = await Promise.all([
+    tasks.getById(taskId),
+    tasks.getById(otherId),
+  ]);
+
+  return (
+    first == null || second == null || first.target_repo === second.target_repo
+  );
+}
+
 async function resolveTaskDependsOn(
   src: OrderingSources,
   taskId: string,
@@ -108,74 +137,35 @@ async function resolveTaskDependsOn(
   if (!task || (repo !== undefined && task.target_repo !== repo)) {
     return [];
   }
-  const explicit = await mapGroupDependencies(
-    src.tasks,
-    task.task_group_id,
-    rawDependsOn(task),
-  );
-  const older = await olderIndependentSiblings(src, task, explicit);
+  const refs = rawDependsOn(task);
 
-  return [...explicit, ...older];
-}
-
-function rawDependsOn(task: PipelineTask | null): string[] {
-  const raw = task?.context_bundle?.depends_on;
-
-  return Array.isArray(raw)
-    ? raw.filter((ref): ref is string => typeof ref === "string")
-    : [];
-}
-
-async function mapGroupDependencies(
-  tasks: TaskReader,
-  groupId: string | null | undefined,
-  refs: string[],
-): Promise<string[]> {
-  if (!groupId || refs.length === 0) {
+  if (!task.task_group_id) {
     return refs;
   }
+  const siblings = await src.tasks.listByGroup(task.task_group_id);
+  const explicit = refs.map((ref) => matchSiblingId(siblings, ref) ?? ref);
+  const older = await olderIndependentSiblings(src, task, siblings, explicit);
 
-  const siblings = await groupSiblings(tasks, groupId);
-
-  return refs.map((ref) => matchSiblingId(siblings, ref) ?? ref);
-}
-
-interface OrderingSources {
-  tasks: TaskReader;
-  queue: TaskPrLookup;
-  pulls?: PullReader;
-  keys: KeyCache;
-}
-
-interface KeyedSibling {
-  sib: PipelineTask;
-  key: string;
-}
-
-interface TargetOrder {
-  task: PipelineTask;
-  ownKey: string | undefined;
-  siblings: PipelineTask[];
-  explicit: string[];
+  return [...explicit, ...older];
 }
 
 async function olderIndependentSiblings(
   src: OrderingSources,
   task: PipelineTask,
+  siblings: PipelineTask[],
   explicit: string[],
 ): Promise<string[]> {
-  if (!task.task_group_id || !task.created_at) {
+  if (!task.created_at) {
     return [];
   }
-  const siblings = await groupSiblings(src.tasks, task.task_group_id);
   const keyed = await Promise.all(
     siblings.map(async (sib) => ({ sib, key: await orderingKey(src, sib) })),
   );
   const ownKey = keyed.find((row) => row.sib.id === task.id)?.key;
-  const target = { task, ownKey, siblings, explicit };
+  const target: TargetOrder = { task, ownKey, siblings, explicit };
 
   return keyed
-    .filter((entry) => isOlderIndependent(entry, target))
+    .filter(({ sib, key }) => isOlderIndependent(sib, key, target))
     .sort((a, b) => a.key.localeCompare(b.key))
     .map(({ sib }) => sib.id);
 }
@@ -204,16 +194,22 @@ async function readOrderingKey(
 }
 
 function isOlderIndependent(
-  { sib, key }: KeyedSibling,
+  sib: PipelineTask,
+  key: string,
   { task, ownKey, siblings, explicit }: TargetOrder,
 ): boolean {
-  const older = ownKey !== undefined && sib.id !== task.id && key < ownKey;
+  const older =
+    ownKey !== undefined && key < ownKey && isSameRepoPeer(sib, task);
 
   if (!older || explicit.includes(sib.id)) {
     return false;
   }
 
   return !siblingDependsOn(sib, task, siblings);
+}
+
+function isSameRepoPeer(sib: PipelineTask, task: PipelineTask): boolean {
+  return sib.id !== task.id && sib.target_repo === task.target_repo;
 }
 
 function siblingDependsOn(
@@ -228,16 +224,12 @@ function siblingDependsOn(
   return resolved.includes(target.id);
 }
 
-async function groupSiblings(
-  tasks: TaskReader,
-  groupId: string,
-): Promise<PipelineTask[]> {
-  const { tasks: listed } = await tasks.list(undefined, 200);
-  const full = await Promise.all(listed.map((row) => tasks.getById(row.id)));
+function rawDependsOn(task: PipelineTask): string[] {
+  const raw = task.context_bundle?.depends_on;
 
-  return full.filter(
-    (row): row is PipelineTask => row != null && row.task_group_id === groupId,
-  );
+  return Array.isArray(raw)
+    ? raw.filter((ref): ref is string => typeof ref === "string")
+    : [];
 }
 
 function matchSiblingId(
@@ -249,6 +241,13 @@ function matchSiblingId(
   )?.id;
 }
 
+interface BlockerLookup {
+  port: Pick<DependencyPort, "getTaskPr" | "sameRepo">;
+  pulls: PullReader;
+  prNumber: number;
+  taskId: string;
+}
+
 export async function blockingDependencyPrOpt(
   port: Partial<DependencyPort>,
   pulls: PullReader,
@@ -256,39 +255,60 @@ export async function blockingDependencyPrOpt(
   body: string | null | undefined,
 ): Promise<number | null> {
   const taskId = loreTaskIdOf(body);
-  const getTaskPr = port.getTaskPr?.bind(port);
 
-  if (!taskId || !port.getTaskDependsOn || !getTaskPr) {
+  if (!taskId || !resolvesBlockers(port)) {
     return null;
   }
   const depIds = await port.getTaskDependsOn(taskId, pulls);
 
-  return findFirstBlocker(pulls, prNumber, depIds, getTaskPr);
+  return findFirstBlocker(depIds, { port, pulls, prNumber, taskId });
+}
+
+function resolvesBlockers(
+  port: Partial<DependencyPort>,
+): port is Pick<DependencyPort, "getTaskDependsOn" | "getTaskPr" | "sameRepo"> {
+  return Boolean(port.getTaskDependsOn && port.getTaskPr);
 }
 
 async function findFirstBlocker(
-  pulls: PullReader,
-  prNumber: number,
   depTaskIds: string[],
-  getTaskPr: (id: string) => Promise<number | null>,
+  ctx: BlockerLookup,
 ): Promise<number | null> {
   for (const depTaskId of depTaskIds) {
-    const depPrNumber = await getTaskPr(depTaskId);
+    const blocker = await blockerPrFor(depTaskId, ctx);
 
-    if (await isUnmergedDep(pulls, prNumber, depPrNumber)) {
-      return depPrNumber;
+    if (blocker !== null) {
+      return blocker;
     }
   }
 
   return null;
 }
 
+async function blockerPrFor(
+  depTaskId: string,
+  ctx: BlockerLookup,
+): Promise<number | null> {
+  const depPr = await ctx.port.getTaskPr(depTaskId);
+
+  if (depPr == null) {
+    return null;
+  }
+
+  // Cross-repo PR numbers cannot be read via this repo's pulls; fail closed.
+  if ((await ctx.port.sameRepo?.(ctx.taskId, depTaskId)) === false) {
+    return depPr;
+  }
+
+  return (await isUnmergedDep(ctx.pulls, ctx.prNumber, depPr)) ? depPr : null;
+}
+
 async function isUnmergedDep(
   pulls: PullReader,
   prNumber: number,
-  depPrNumber: number | null,
+  depPrNumber: number,
 ): Promise<boolean> {
-  if (depPrNumber == null || depPrNumber === prNumber) {
+  if (depPrNumber === prNumber) {
     return false;
   }
 
@@ -307,30 +327,22 @@ export async function dependentOpenPulls<T extends PullRef>(
   closedPulls: readonly (Pick<PullRef, "number" | "body"> | null)[],
   pulls: PullReader | undefined = deps.pulls,
 ): Promise<T[]> {
-  const { getTaskDependsOn } = deps;
+  const lookup = deps.getTaskDependsOn?.bind(deps);
+  const closedTaskIds = closedIdsOf(closedPulls);
 
-  if (!getTaskDependsOn) {
+  if (!lookup || closedTaskIds.size === 0) {
     return [];
   }
 
-  const closedTaskIds = closedIdsOf(closedPulls);
-  const lookup = getTaskDependsOn.bind(deps);
-
-  return closedTaskIds.size > 0
-    ? filterDependents(openPulls, closedTaskIds, (taskId) =>
-        lookup(taskId, pulls),
-      )
-    : [];
+  return filterDependents(openPulls, closedTaskIds, (taskId) =>
+    lookup(taskId, pulls),
+  );
 }
 
 function closedIdsOf(
   closedPulls: readonly (Pick<PullRef, "number" | "body"> | null)[],
 ): Set<string> {
-  const ids = closedPulls
-    .map((pr) => loreTaskIdOf(pr?.body))
-    .filter((id): id is string => id !== null);
-
-  return new Set(ids);
+  return new Set(closedPulls.flatMap((pr) => loreTaskIdOf(pr?.body) ?? []));
 }
 
 async function filterDependents<T extends PullRef>(
@@ -355,12 +367,7 @@ async function dependsOnAnyTask(
   getTaskDependsOn: (taskId: string) => Promise<string[]>,
 ): Promise<boolean> {
   const taskId = loreTaskIdOf(pr.body);
-
-  if (!taskId) {
-    return false;
-  }
-
-  const depIds = await getTaskDependsOn(taskId);
+  const depIds = taskId ? await getTaskDependsOn(taskId) : [];
 
   return depIds.some((id) => closedTaskIds.has(id));
 }

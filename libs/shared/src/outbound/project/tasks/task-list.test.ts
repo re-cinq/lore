@@ -34,6 +34,8 @@ function fakeStore(rows: PipelineTask[]): TaskStorePort {
           r.description.startsWith(descriptionPrefix) &&
           statuses.includes(r.status),
       ),
+    listByGroup: async (groupId) =>
+      rows.filter((r) => r.task_group_id === groupId),
     driftTasksForSpec: async () => [],
     findStuckRunning: async () => [],
     countRecentFailures: async () => 0,
