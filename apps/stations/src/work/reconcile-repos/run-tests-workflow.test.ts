@@ -13,14 +13,13 @@ const query = vi.fn(async (sql: string, _params?: unknown[]) => {
 
   return { rows: sql.startsWith("SELECT") ? [{ ...row }] : [] };
 });
-const settleWorkflowPr = vi.fn(async (): Promise<boolean> => true);
 
 type Stale = () => Promise<void>;
-const settleTestsWorkflow = vi.fn(
-  async (_onStale: Stale): Promise<boolean> => true,
+const settleWorkflowPr = vi.fn(
+  async (_onStale?: Stale): Promise<boolean> => true,
 );
-const staleThen = (answer: () => boolean) => async (onStale: Stale) => {
-  await onStale();
+const staleThen = (answer: () => boolean) => async (onStale?: Stale) => {
+  await onStale?.();
 
   return answer();
 };
@@ -46,9 +45,8 @@ vi.mock("./token-mode.js", () => ({
   dropSharedSecret: async () => {},
 }));
 vi.mock("./workflow-pr.js", () => ({
-  settleWorkflowPr: () => settleWorkflowPr(),
-  settleTestsWorkflow: (_deps: unknown, onStale: Stale) =>
-    settleTestsWorkflow(onStale),
+  settleWorkflowPr: (_deps: unknown, onStale?: Stale) =>
+    settleWorkflowPr(onStale),
 }));
 
 const { runReconcileRepos } = await import("./run.js");
@@ -57,13 +55,14 @@ function start(mode: string): void {
   Object.assign(row, { workflow_moved: true, ci_auth_mode: mode });
   query.mockClear();
   settleWorkflowPr.mockClear();
-  settleTestsWorkflow.mockClear();
 }
 
 function asked() {
+  const calls = settleWorkflowPr.mock.calls;
+
   return {
-    tests: settleTestsWorkflow.mock.calls.length,
-    all: settleWorkflowPr.mock.calls.length,
+    asRecorded: calls.filter(([onStale]) => onStale !== undefined).length,
+    asUnrecorded: calls.filter(([onStale]) => onStale === undefined).length,
   };
 }
 
@@ -72,7 +71,7 @@ describe("runReconcileRepos and a row recorded as moved", () => {
     vi.restoreAllMocks();
   });
 
-  it("asks about lore-tests.yml alone and keeps the record while the file reads no secret", async () => {
+  it("asks what the default branch holds and keeps the record while no workflow reads the secret", async () => {
     start("identity");
 
     expect({
@@ -83,15 +82,15 @@ describe("runReconcileRepos and a row recorded as moved", () => {
         .length,
     }).toEqual({
       summary: "repository moves: 1 moved (o/a), 0 pending, 0 failed",
-      asked: { tests: 1, all: 0 },
+      asked: { asRecorded: 1, asUnrecorded: 0 },
       moved: true,
       writes: 0,
     });
   });
 
-  it("takes the record back and reports the repository pending while the file still reads the secret", async () => {
+  it("takes the record back and reports the repository pending once a workflow reads the secret again", async () => {
     start("identity");
-    settleTestsWorkflow.mockImplementationOnce(staleThen(() => false));
+    settleWorkflowPr.mockImplementationOnce(staleThen(() => false));
 
     expect({
       summary: await runReconcileRepos(),
@@ -104,7 +103,7 @@ describe("runReconcileRepos and a row recorded as moved", () => {
 
   it("goes through the whole workflow step again once the record is taken back, and records the move when it settles", async () => {
     start("identity");
-    settleTestsWorkflow.mockImplementationOnce(staleThen(() => false));
+    settleWorkflowPr.mockImplementationOnce(staleThen(() => false));
     await runReconcileRepos();
 
     expect({
@@ -113,14 +112,14 @@ describe("runReconcileRepos and a row recorded as moved", () => {
       moved: row.workflow_moved,
     }).toEqual({
       summary: "repository moves: 1 moved (o/a), 0 pending, 0 failed",
-      asked: { tests: 1, all: 1 },
+      asked: { asRecorded: 1, asUnrecorded: 1 },
       moved: true,
     });
   });
 
-  it("takes the record back and fails the repository when the file needs a manual edit", async () => {
+  it("takes the record back and fails the repository when lore-tests.yml needs a manual edit", async () => {
     start("identity");
-    settleTestsWorkflow.mockImplementationOnce(
+    settleWorkflowPr.mockImplementationOnce(
       staleThen(() => {
         throw new Error("needs a manual edit");
       }),
@@ -139,9 +138,9 @@ describe("runReconcileRepos and a row recorded as moved", () => {
     });
   });
 
-  it("leaves a moved repository moved, and writes no error on its row, when reading the file failed", async () => {
+  it("leaves a moved repository moved, and writes no error on its row, when reading a workflow failed", async () => {
     start("identity");
-    settleTestsWorkflow.mockRejectedValueOnce(new Error("read timed out"));
+    settleWorkflowPr.mockRejectedValueOnce(new Error("read timed out"));
 
     expect({
       summary: await runReconcileRepos(),
@@ -159,7 +158,7 @@ describe("runReconcileRepos and a row recorded as moved", () => {
     start("identity");
     const logged = vi.spyOn(console, "log").mockImplementation(() => {});
 
-    settleTestsWorkflow.mockImplementationOnce(
+    settleWorkflowPr.mockImplementationOnce(
       staleThen(() => {
         throw new Error("needs a manual edit");
       }),
@@ -182,6 +181,6 @@ describe("runReconcileRepos and a row recorded as moved", () => {
 
     await runReconcileRepos();
 
-    expect(asked()).toEqual({ tests: 0, all: 0 });
+    expect(asked()).toEqual({ asRecorded: 0, asUnrecorded: 0 });
   });
 });

@@ -7,11 +7,7 @@ import {
 import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { describe, expect, it } from "vitest";
 import { LORE_TESTS_WORKFLOW_PATH } from "./tests-workflow.js";
-import {
-  settleTestsWorkflow,
-  settleWorkflowPr,
-  WORKFLOW_PR_BRANCH,
-} from "./workflow-pr.js";
+import { settleWorkflowPr, WORKFLOW_PR_BRANCH } from "./workflow-pr.js";
 
 const READS_SECRET = `name: Lore Tests
 permissions:
@@ -25,6 +21,8 @@ jobs:
           LORE_INGEST_TOKEN: \${{ secrets.LORE_INGEST_TOKEN }}
         run: ./lore-code-trace --post || echo "::warning::Lore test ingest failed"
 `;
+const OLD_INGEST =
+  "env:\n  LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}\n";
 const MOVED = READS_SECRET.replace(
   "LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}",
   "LORE_CI_AUTH: identity",
@@ -88,7 +86,7 @@ function scene(files: Record<string, string>, onBranch: string[] = []) {
 describe("settleWorkflowPr and lore-tests.yml", () => {
   it("moves lore-tests.yml in the same pull request as the ingest workflow", async () => {
     const { deps, committed, opened } = scene({
-      [LORE_INGEST_WORKFLOW_PATH]: "old",
+      [LORE_INGEST_WORKFLOW_PATH]: OLD_INGEST,
       [LORE_TESTS_WORKFLOW_PATH]: READS_SECRET,
     });
 
@@ -166,49 +164,22 @@ describe("settleWorkflowPr and lore-tests.yml", () => {
     expect(cut).toEqual([`${WORKFLOW_PR_BRANCH} from main`]);
   });
 
-  it("looks only at lore-tests.yml for a row recorded as moved: one read and no listing while it reads no secret, a pull request for that file alone while it does", async () => {
-    const reads = scene({
-      [LORE_INGEST_WORKFLOW_PATH]: "another form",
-      [LORE_TESTS_WORKFLOW_PATH]: READS_SECRET,
-    });
-    const moved = scene({
-      [LORE_INGEST_WORKFLOW_PATH]: "another form",
-      [LORE_TESTS_WORKFLOW_PATH]: MOVED,
-    });
+  it("says a recorded row is stale only once it has read the files, and before it asks GitHub for anything else", async () => {
+    const reads = scene({ [LORE_TESTS_WORKFLOW_PATH]: READS_SECRET });
+    const moved = scene({ [LORE_TESTS_WORKFLOW_PATH]: MOVED });
 
     expect({
-      reads: await settleTestsWorkflow(reads.deps, reads.stale),
+      reads: await settleWorkflowPr(reads.deps, reads.stale),
       readsFiles: [...reads.committed.keys()],
-      moved: await settleTestsWorkflow(moved.deps, moved.stale),
-      movedAsked: moved.asked,
+      order: reads.asked.filter((ask) => !ask.startsWith("read ")),
+      moved: await settleWorkflowPr(moved.deps, moved.stale),
+      movedAsked: moved.asked.filter((ask) => !ask.startsWith("read ")),
     }).toEqual({
       reads: false,
       readsFiles: [LORE_TESTS_WORKFLOW_PATH],
+      order: ["stale", "list pull requests"],
       moved: true,
-      movedAsked: [`read ${LORE_TESTS_WORKFLOW_PATH}`],
-    });
-  });
-
-  it("says the file is stale only once it has read it, and before it asks GitHub for anything else", async () => {
-    const reads = scene({ [LORE_TESTS_WORKFLOW_PATH]: READS_SECRET });
-    const unread = scene({ [LORE_TESTS_WORKFLOW_PATH]: READS_SECRET });
-
-    unread.deps.repo.read = () => Promise.reject(new Error("read timed out"));
-    await settleTestsWorkflow(reads.deps, reads.stale);
-
-    await expect(
-      settleTestsWorkflow(unread.deps, unread.stale),
-    ).rejects.toThrow("read timed out");
-    expect({
-      reads: reads.asked.slice(0, 3),
-      unread: unread.asked,
-    }).toEqual({
-      reads: [
-        `read ${LORE_TESTS_WORKFLOW_PATH}`,
-        "stale",
-        "list pull requests",
-      ],
-      unread: [],
+      movedAsked: [],
     });
   });
 
@@ -219,12 +190,12 @@ describe("settleWorkflowPr and lore-tests.yml", () => {
     const manual = scene({ [LORE_TESTS_WORKFLOW_PATH]: NOT_RECOGNISED });
 
     expect({
-      waiting: await settleTestsWorkflow(waiting.deps, waiting.stale),
+      waiting: await settleWorkflowPr(waiting.deps, waiting.stale),
       opened: waiting.opened.length,
     }).toEqual({ waiting: false, opened: 0 });
-    await expect(
-      settleTestsWorkflow(manual.deps, manual.stale),
-    ).rejects.toThrow(/needs a manual edit/);
+    await expect(settleWorkflowPr(manual.deps, manual.stale)).rejects.toThrow(
+      /needs a manual edit/,
+    );
   });
 
   it("leaves a Lore workflow that is already in the identity form out of the pull request", async () => {
@@ -273,7 +244,7 @@ describe("settleWorkflowPr and lore-tests.yml", () => {
 describe("settleWorkflowPr refusals for lore-tests.yml", () => {
   it("fails, naming the file and the edit, for a lore-tests.yml it does not recognise, and still opens the pull request for the other workflows without touching that file", async () => {
     const { deps, committed, opened } = scene({
-      [LORE_INGEST_WORKFLOW_PATH]: "old",
+      [LORE_INGEST_WORKFLOW_PATH]: OLD_INGEST,
       [LORE_TESTS_WORKFLOW_PATH]: NOT_RECOGNISED,
     });
 

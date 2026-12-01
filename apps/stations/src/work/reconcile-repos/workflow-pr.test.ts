@@ -12,14 +12,17 @@ import {
   WORKFLOW_PR_BRANCH,
 } from "./workflow-pr.js";
 
-function scene(installed: string[]) {
+const READS_SECRET =
+  "env:\n  LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}\n";
+
+function scene(installed: string[], held = READS_SECRET) {
   const committed = new Map<string, string>();
   const opened: { branch: string; title: string }[] = [];
   const branches: string[] = [];
   const deps = {
     repo: {
       read: (path: string) =>
-        Promise.resolve(installed.includes(path) ? "old" : null),
+        Promise.resolve(installed.includes(path) ? held : null),
       branchExists: async () => false,
       createBranch: (branch: string) => {
         branches.push(branch);
@@ -84,7 +87,21 @@ describe("openWorkflowPr", () => {
 });
 
 describe("settleWorkflowPr", () => {
-  it("answers true without opening anything once the workflow pull request has merged", async () => {
+  it("answers true without opening anything while the workflow on the default branch reads no secret", async () => {
+    const { deps, opened } = scene(
+      [LORE_INGEST_WORKFLOW_PATH],
+      "name: Lore Context Ingest\n",
+    );
+
+    const done = await settleWorkflowPr({
+      ...deps,
+      pulls: { ...deps.pulls, listByHead: () => Promise.resolve([]) },
+    });
+
+    expect({ done, opened }).toEqual({ done: true, opened: [] });
+  });
+
+  it("opens the pull request again, and answers false, when one merged before and the workflow reads the secret again", async () => {
     const { deps, opened } = scene([LORE_INGEST_WORKFLOW_PATH]);
     const merged = { number: 7, branch: "b", state: "merged" } as never;
 
@@ -93,7 +110,10 @@ describe("settleWorkflowPr", () => {
       pulls: { ...deps.pulls, listByHead: () => Promise.resolve([merged]) },
     });
 
-    expect({ done, opened }).toEqual({ done: true, opened: [] });
+    expect({ done, opened: opened.map((pr) => pr.branch) }).toEqual({
+      done: false,
+      opened: [WORKFLOW_PR_BRANCH],
+    });
   });
 
   it("opens a fresh workflow pull request when the only one on the branch was closed unmerged", async () => {

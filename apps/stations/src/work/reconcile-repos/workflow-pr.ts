@@ -16,6 +16,7 @@ import {
   LORE_TESTS_WORKFLOW_PATH,
   MANUAL_EDIT,
   moveTestsWorkflow,
+  readsIngestSecret,
   type TestsWorkflowMove,
 } from "./tests-workflow.js";
 
@@ -38,7 +39,7 @@ export { identityWorkflow };
 
 /** Commits the identity-only workflows the repository has installed to one branch and opens its pull request. */
 export async function openWorkflowPr(deps: WorkflowPrDeps): Promise<PullRef> {
-  return commitAndOpen(deps, await changes(deps));
+  return commitAndOpen(deps, (await held(deps)).files);
 }
 
 type WorkflowChange = { path: string; content: string };
@@ -85,11 +86,21 @@ function pullBody(files: WorkflowChange[]): string {
   ].join("\n");
 }
 
-async function changes(deps: WorkflowPrDeps): Promise<WorkflowChange[]> {
-  return [...(await templated(deps)), ...rewritten(await testsMove(deps))];
+/** What the default branch still holds in a form that reads the secret: the Lore workflows to replace, and what lore-tests.yml needs. */
+interface Held {
+  files: WorkflowChange[];
+  tests: TestsWorkflowMove;
 }
 
-/** The two workflows Lore owns whole: each is replaced by its identity-only form where the repository has it in another form. */
+/** One read of each of the three workflows (FR-249f). */
+async function held(deps: WorkflowPrDeps): Promise<Held> {
+  const lore = await templated(deps);
+  const tests = await testsMove(deps);
+
+  return { files: [...lore, ...rewritten(tests)], tests };
+}
+
+/** The two workflows Lore owns whole: each is replaced by its identity-only form where the repository has it and it reads the secret. One that reads no secret is left as it is, whatever form it has. */
 async function templated(deps: WorkflowPrDeps): Promise<WorkflowChange[]> {
   const wanted = [
     [LORE_INGEST_WORKFLOW_PATH, LORE_INGEST_WORKFLOW_CONTENT],
@@ -98,11 +109,10 @@ async function templated(deps: WorkflowPrDeps): Promise<WorkflowChange[]> {
   const out: WorkflowChange[] = [];
 
   for (const [path, canonical] of wanted) {
-    const moved = identityWorkflow(canonical);
-    const held = await deps.repo.read(path);
+    const text = await deps.repo.read(path);
 
-    if (held !== null && held !== moved) {
-      out.push({ path, content: moved });
+    if (text !== null && readsIngestSecret(text)) {
+      out.push({ path, content: identityWorkflow(canonical) });
     }
   }
 
@@ -126,31 +136,16 @@ export interface WorkflowSettleDeps extends WorkflowPrDeps {
   pulls: PullOpener & { listByHead(branch: string): Promise<PullRef[]> };
 }
 
-/** True once the workflow pull request has merged and lore-tests.yml on the default branch reads no LORE_INGEST_TOKEN secret, or when the repository has no installed workflow to change, in which case no branch and no pull request is opened; otherwise it is opened, or the open one reused untouched, and the answer is false (FR-249, FR-249b). */
+const NOTHING = (): Promise<void> => Promise.resolve();
+
+/** True while none of the Lore workflows the repository has reads the LORE_INGEST_TOKEN secret on its default branch (FR-249, FR-249f). The default branch decides, not the history of pull requests: an earlier one that merged settles nothing, because a re-onboarding by an older release, or a revert, puts the old form back. Once a workflow is known to read the secret, `onStale` runs, so a caller whose row is recorded as moved takes the record back for that reason alone and not for a read that failed (FR-249e). Then one pull request is opened with every file that needs it, unless one is open on the branch, and the answer is false. */
 export async function settleWorkflowPr(
   deps: WorkflowSettleDeps,
+  onStale: () => Promise<void> = NOTHING,
 ): Promise<boolean> {
-  const onBranch = await deps.pulls.listByHead(WORKFLOW_PR_BRANCH);
+  const { files, tests } = await held(deps);
 
-  if (onBranch.some((pr) => pr.state === "open")) {
-    return false;
-  }
-  const tests = await testsMove(deps);
-  const merged = onBranch.some((pr) => pr.state === "merged");
-
-  const lore = merged ? [] : await templated(deps);
-
-  return opened(deps, tests, [...lore, ...rewritten(tests)]);
-}
-
-/** For a row already recorded as moved (FR-249e): one read of lore-tests.yml, and true while it reads no secret. Once the file is known to read it, `onStale` runs, so the caller takes the record back for that reason alone and not for a read that failed; then that file alone gets a pull request, unless one is open on the branch, and the answer is false. */
-export async function settleTestsWorkflow(
-  deps: WorkflowSettleDeps,
-  onStale: () => Promise<void>,
-): Promise<boolean> {
-  const tests = await testsMove(deps);
-
-  if (tests.kind === "moved") {
+  if (files.length === 0 && tests.kind === "moved") {
     return true;
   }
   await onStale();
@@ -160,10 +155,10 @@ export async function settleTestsWorkflow(
     return false;
   }
 
-  return opened(deps, tests, rewritten(tests));
+  return opened(deps, tests, files);
 }
 
-/** Opens the pull request for the files, when there are any, and answers whether nothing was left to change. */
+/** Opens the pull request for the files, when there are any, and answers false: the workflows are moved only once the default branch holds them. An unrecognised lore-tests.yml fails here, after the other files got their pull request. */
 async function opened(
   deps: WorkflowPrDeps,
   tests: TestsWorkflowMove,
@@ -174,7 +169,7 @@ async function opened(
   }
   enforceRecognised(tests);
 
-  return files.length === 0;
+  return false;
 }
 
 /** A lore-tests.yml the rewrite does not recognise is left as it is and fails the step, so the repository is not counted as moved and its `last_error` says what a person has to edit. */

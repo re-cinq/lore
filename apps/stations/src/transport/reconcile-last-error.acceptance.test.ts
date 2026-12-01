@@ -30,6 +30,11 @@ jobs:
         run: curl -H "Authorization: Bearer \${LORE_INGEST_TOKEN}" "\${LORE_INGEST_URL}/api/ingest"
 `;
 
+const MOVED_INGEST_WORKFLOW = LEGACY_INGEST_WORKFLOW.replace(
+  "LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}",
+  "LORE_CI_AUTH: identity",
+);
+
 interface RepoRow {
   id: string;
   owner: string;
@@ -123,7 +128,7 @@ describe("reconcile-repos last_error recording (FR-368)", () => {
           [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
         }),
         "acme/clean": initialGithubState(cleanApp, {
-          [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+          [INGEST_WORKFLOW_PATH]: MOVED_INGEST_WORKFLOW,
         }),
       });
       const api = await startMockLoreApi(servers, repos);

@@ -1,7 +1,7 @@
 // Binds the reconciliation job to the ports this process holds (composition root).
 import { getPool } from "@re-cinq/lore-shared/db/pg-pool.js";
 import { projectFor } from "../../outbound/project-boot.js";
-import { settleTestsWorkflow, settleWorkflowPr } from "./workflow-pr.js";
+import { settleWorkflowPr } from "./workflow-pr.js";
 import { settings } from "../../outbound/queues.js";
 import {
   loreApiTarget,
@@ -166,14 +166,14 @@ async function settleRepoWorkflow(repo: string): Promise<boolean> {
   return true;
 }
 
-// FR-249e: a row recorded as moved is still asked about its lore-tests.yml, one content read a run. It loses the record only once that file is known to read the secret, so a read that failed leaves a moved repository moved. Only then is the failure written to last_error, and a write that fails does not replace the error it was recording.
+// FR-249e: a row recorded as moved is still asked what its default branch holds, one content read a workflow a run. It loses the record only once a workflow is known to read the secret, so a read that failed leaves a moved repository moved. Only then is the failure written to last_error, and a write that fails does not replace the error it was recording.
 async function settleRecordedWorkflow(repo: string): Promise<boolean> {
   const project = await projectFor(repo);
   const deps = { repo: project.repo, pulls: project.pulls };
   const stale: string[] = [];
 
   try {
-    return await settleTestsWorkflow(deps, async () => {
+    return await settleWorkflowPr(deps, async () => {
       await takeBackWorkflowMoved(repo);
       stale.push(repo);
     });

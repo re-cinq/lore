@@ -30,6 +30,11 @@ jobs:
         run: curl -H "Authorization: Bearer \${LORE_INGEST_TOKEN}" "\${LORE_INGEST_URL}/api/ingest"
 `;
 
+const MOVED_INGEST_WORKFLOW = LEGACY_INGEST_WORKFLOW.replace(
+  "LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}",
+  "LORE_CI_AUTH: identity",
+);
+
 interface RepoRow {
   id: string;
   owner: string;
@@ -698,7 +703,9 @@ function legacyGithubStates(repos: RepoRow[]): Record<string, RepoGithubState> {
     repos.map((repo) => [
       repo.full_name,
       initialGithubState(repo, {
-        [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+        [INGEST_WORKFLOW_PATH]: repo.workflow_moved
+          ? MOVED_INGEST_WORKFLOW
+          : LEGACY_INGEST_WORKFLOW,
       }),
     ]),
   );

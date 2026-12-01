@@ -26,12 +26,17 @@ interface Edit {
 
 class Unrecognised extends Error {}
 
+/** True when a workflow reads the LORE_INGEST_TOKEN secret on a line that is not a comment: the one thing that stops working when the shared token is withdrawn. */
+export function readsIngestSecret(text: string): boolean {
+  return text.split("\n").some((line) => reads(line, `secrets.${SECRET}`));
+}
+
 /** A file that reads no LORE_INGEST_TOKEN secret is moved already; one that does is rewritten, or handed to a person with the reason when its shape is not one this knows. */
 export function moveTestsWorkflow(text: string): TestsWorkflowMove {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(eol);
 
-  if (!lines.some((line) => reads(line, `secrets.${SECRET}`))) {
+  if (!readsIngestSecret(text)) {
     return { kind: "moved" };
   }
 
