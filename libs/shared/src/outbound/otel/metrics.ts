@@ -154,6 +154,17 @@ export function recordTicketLeadTime(
   });
 }
 
+/** The human actions the factory needed for a story, each read from one GitHub event. */
+export type HumanInterventionKind =
+  "pr_closed_unmerged" | "human_commit" | "park_answered" | "ticket_edited";
+
+export function recordHumanIntervention(
+  repo: string,
+  kind: HumanInterventionKind,
+): void {
+  instruments().humanInterventions.add(1, { repo: floorRepoOf(repo), kind });
+}
+
 export function recordWebhookEvent(eventName: string): void {
   instruments().webhookEvents.add(1, { event: eventName });
 }

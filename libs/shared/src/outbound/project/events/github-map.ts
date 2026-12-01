@@ -8,7 +8,14 @@ import {
   TRACKER_CHANGED,
 } from "./github-map-mirror.js";
 import { branchPushParams, checkSuiteParams } from "./github-map-ci.js";
-import { closedPrParams, labelNames } from "./github-map-pr.js";
+import {
+  mapIssue,
+  senderLoginParams,
+  senderParams,
+} from "./github-map-issues.js";
+import { closedPrParams } from "./github-map-pr.js";
+
+export type { MappedEvent };
 
 const PR_REVIEW_TRIGGER_ACTIONS = new Set([
   "synchronize",
@@ -27,6 +34,8 @@ export const GITHUB_EVENT_NAMES: string[] = [
   "github.pull_request_review_comment.created",
   "github.issue_comment.created",
   "github.issues.labeled",
+  "github.issues.unlabeled",
+  "github.issues.edited",
   "github.repository.renamed",
   "github.check_suite.completed",
   "github.push",
@@ -48,7 +57,7 @@ const EVENT_MAPPERS: Record<string, EventMapper | undefined> = {
   pull_request_review: mapPullRequestReview,
   issue_comment: mapIssueComment,
   pull_request_review_comment: mapReviewComment,
-  issues: mapIssueLabeled,
+  issues: mapIssue,
   repository: mapRepositoryRenamed,
   check_suite: (payload, repo, key) =>
     eventWhen(
@@ -81,15 +90,14 @@ function mapPullRequest(
   repo: string,
   key: string,
 ): MappedEvent[] {
-  const pr = payload.pull_request;
-  const prNumber: number | undefined = pr?.number;
+  const prNumber: number | undefined = payload.pull_request?.number;
 
   if (!prNumber) {
     return [];
   }
 
   if (payload.action === "closed") {
-    return closedPrEvent(pr, prNumber, repo, key);
+    return closedPrEvent(payload, repo, key);
   }
 
   if (PR_REVIEW_TRIGGER_ACTIONS.has(payload.action)) {
@@ -166,27 +174,6 @@ function mapReviewComment(
     : [];
 }
 
-function mapIssueLabeled(
-  payload: GitHubPayload,
-  repo: string,
-  key: string,
-): MappedEvent[] {
-  const label: string | undefined = payload.label?.name;
-
-  return payload.action === "labeled" && payload.issue && label
-    ? oneEvent(
-        "github.issues.labeled",
-        {
-          repo,
-          label,
-          issue: issueSummary(payload.issue),
-          ...senderParams(payload),
-        },
-        key,
-      )
-    : [];
-}
-
 function mapRepositoryRenamed(
   payload: GitHubPayload,
   repo: string,
@@ -207,15 +194,16 @@ function mapRepositoryRenamed(
 }
 
 function closedPrEvent(
-  pr: GitHubPayload,
-  prNumber: number,
+  payload: GitHubPayload,
   repo: string,
   key: string,
 ): MappedEvent[] {
+  const pr = payload.pull_request;
+
   // Emit for merged AND unmerged: specPrMerge guards on `merged`, code-review's onClose finishes on any.
   return oneEvent(
     "github.pull_request.closed",
-    closedPrParams(pr, prNumber, repo),
+    { ...closedPrParams(pr, pr.number, repo), ...senderLoginParams(payload) },
     key,
   );
 }
@@ -279,27 +267,10 @@ function commentParams(
   };
 }
 
-function issueSummary(issue: GitHubPayload) {
-  return {
-    number: issue.number,
-    title: issue.title ?? "",
-    body: issue.body ?? "",
-    html_url: issue.html_url ?? "",
-    labels: labelNames(issue.labels),
-  };
-}
-
 function previousNameOf(change?: {
   name?: { from?: string };
 }): string | undefined {
   return change?.name?.from;
-}
-
-/** The GitHub numeric id of whoever caused the event: the person a run it starts is recorded against (FR-215). Absent when the payload names no sender. */
-function senderParams(payload: GitHubPayload) {
-  const id: unknown = payload.sender?.id;
-
-  return typeof id === "number" ? { sender_github_id: id } : {};
 }
 
 function commentAuthor(user?: { login?: string }): string {

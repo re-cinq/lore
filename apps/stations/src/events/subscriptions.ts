@@ -14,6 +14,7 @@ import { LOOP_MERGE_EVENTS } from "./loop-merge-handlers.js";
 import { LOOP_PROGRESS_EVENTS } from "./loop-progress-handlers.js";
 import { LOOP_TICKET_START_EVENTS } from "./loop-ticket-start-handlers.js";
 import { LOOP_UPKEEP_EVENTS } from "./loop-upkeep-handlers.js";
+import { HUMAN_INTERVENTION_EVENTS } from "./human-intervention-handlers.js";
 import { REPO_EVENTS } from "./repo-handlers.js";
 import { SPEC_REVIEW_RESULT_EVENTS } from "./spec-review-result-handlers.js";
 
@@ -28,6 +29,7 @@ export function stationSubscriptions(
     ...REPO_EVENTS,
     ...LOOP_PROGRESS_EVENTS,
     ...SPEC_REVIEW_RESULT_EVENTS,
+    ...HUMAN_INTERVENTION_EVENTS,
     ...floorEvents(env),
   ].map((eventName) => ({
     eventName,

@@ -9,31 +9,7 @@ import {
   floorConfigured,
 } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { projectFor } from "../outbound/project-boot.js";
-import { settings, pipeline, taskStore } from "../outbound/queues.js";
-import {
-  floorReviewHandlers,
-  floorReviewProductionDeps,
-} from "./floor-review-handlers.js";
-import {
-  floorPlanHandlers,
-  type FloorPlanDeps,
-} from "./floor-plan-handlers.js";
-import {
-  loopMergeHandlers,
-  withProjectIssues,
-  type LoopMergeDeps,
-} from "./loop-merge-handlers.js";
-import {
-  loopUpkeepHandlers,
-  type LoopUpkeepDeps,
-} from "./loop-upkeep-handlers.js";
-import { loopTicketStartHandlers } from "./loop-ticket-start-handlers.js";
-import { tickDeps } from "../work/loop-tick/run.js";
-import { judgeFloorPullRequest } from "../work/pr-ready-check/pr-ready-check.js";
-import {
-  floorSpecTicketsHandlers,
-  floorSpecTicketsProductionDeps,
-} from "./floor-spec-tickets-handlers.js";
+import { settings, pipeline } from "../outbound/queues.js";
 import {
   loopProgressHandlers,
   loopProgressProductionDeps,
@@ -42,11 +18,11 @@ import { packConfig } from "@re-cinq/lore-shared/pack-config.js";
 import { packPushHandlers, type PackPushDeps } from "./pack-push-handlers.js";
 import { packSyncAnswerLine } from "../work/pack-sync-tick/pack-sync-answer.js";
 import { addHandlers } from "./compose-handlers.js";
+import { addFloorHandlers } from "./floor-handlers.js";
+import { humanInterventionHandlers } from "./human-intervention-handlers.js";
 import { specReviewResultHandlers } from "./spec-review-result-handlers.js";
 import { renameAgentVariants } from "../outbound/agent-variants.js";
 import { repoEventHandlers, type RepoEventDeps } from "./repo-handlers.js";
-import { eventProxy } from "../outbound/queues.js";
-import { installationActive } from "./installation-paused.js";
 import {
   loreApiTarget,
   postPackSync,
@@ -76,53 +52,6 @@ import { openPrOnBranch } from "@re-cinq/lore-shared/backlog/ticket-holder.js";
 import { chunkSchemaOrOrgShared } from "@re-cinq/lore-shared/project/chunks/chunk-schema.js";
 import { PgChunks } from "@re-cinq/lore-shared/project/chunks/chunks-pg.js";
 import { getPool } from "@re-cinq/lore-shared/db/pg-pool.js";
-
-const floorPlanDeps: FloorPlanDeps = { floor: floorClient };
-
-const loopMergeDeps: LoopMergeDeps = withProjectIssues(
-  {
-    floor: floorClient,
-    tasks: {
-      latestLoopTaskByIssue: (repo, issueNumber) =>
-        pipeline().taskQueue.latestLoopTaskByIssue(repo, issueNumber),
-      setStatusIf: (id, expected, status, extra) =>
-        taskStore().setStatusIf(id, expected, status, extra),
-      recordEvent: (id, from, to, meta) =>
-        taskStore().recordEvent(id, from, to, meta),
-    },
-    emitTick: emitLoopTick,
-  },
-  projectFor,
-);
-
-const loopUpkeepDeps: LoopUpkeepDeps = {
-  floor: floorClient,
-  project: async (repo) => {
-    const project = await projectFor(repo);
-
-    return {
-      pulls: project.pulls,
-      repo: project.repo,
-      issues: project.issues,
-      settings: project.settings,
-    };
-  },
-  latestLoopTaskByIssue: (repo, issueNumber) =>
-    pipeline().taskQueue.latestLoopTaskByIssue(repo, issueNumber),
-  judgeParked: judgeFloorPullRequest,
-};
-
-/** Queued rather than inserted, so a router blip costs a late tick and not a lost one: the next ticket starts in seconds, not at the next safety tick. Mirrors `loop-closed-deps.ts`'s own `queueLoopTick`. */
-function emitLoopTick(repo: string): Promise<void> {
-  return eventProxy().emit({
-    kind: "event",
-    event: {
-      eventName: "cron.implementation_loop.tick",
-      source: "internal",
-      params: { repo },
-    },
-  });
-}
 
 async function findParkedVisitId(
   floor: ReturnType<typeof floorClient>,
@@ -251,26 +180,9 @@ export function buildStationHandlers(
 
   addHandlers(handlers, loopProgressHandlers(loopProgressProductionDeps));
   addHandlers(handlers, specReviewResultHandlers());
+  addHandlers(handlers, humanInterventionHandlers());
 
   return withProductionMirrorDrop(handlers, mirrorOwnerOf);
-}
-
-function addFloorHandlers(handlers: Map<string, EventHandler>): void {
-  addHandlers(handlers, floorReviewHandlers(floorReviewProductionDeps));
-  addHandlers(handlers, floorPlanHandlers(floorPlanDeps));
-  addHandlers(handlers, loopMergeHandlers(loopMergeDeps));
-  addHandlers(handlers, loopUpkeepHandlers(loopUpkeepDeps));
-  addHandlers(
-    handlers,
-    loopTicketStartHandlers({
-      tick: tickDeps(),
-      installationActive,
-    }),
-  );
-  addHandlers(
-    handlers,
-    floorSpecTicketsHandlers(floorSpecTicketsProductionDeps),
-  );
 }
 
 /** The pack repo this service watches; the sync itself is lore-api's, under its lease. */

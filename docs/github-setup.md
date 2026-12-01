@@ -174,4 +174,6 @@ Check that GitHub and Lore agree:
 | Lore sees the App | **Settings → GitHub** in the UI | the organization is listed as connected |
 | A repository's webhook exists | onboard a repository, then `gh api repos/<org>/<repo>/hooks --jq '.[].config.url'` | the `/api/webhook/github` URL |
 
+Lore reads these actions of the subscribed events for `lore_human_interventions_total`, so no new subscription is needed: `issues.edited` and `issues.unlabeled` (removing `lore:blocked`), commit authors on `push`, and `pull_request.closed`. Actors whose login ends in `[bot]` never count.
+
 To let Lore work in more repositories later, change the App's repository access on GitHub (**Organization settings → GitHub Apps → Configure**). Nothing changes in the cluster.
