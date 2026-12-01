@@ -6,6 +6,6 @@
     "git+https://github.com/re-cinq/"
   ],
   "gitCommits": [],
-  "installScripts": [],
+  "installScripts": ["fsevents"],
   "ignoredAdvisories": []
 }

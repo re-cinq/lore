@@ -10,9 +10,14 @@ import { parse } from "yaml";
 const EXEMPT_WORKFLOWS = {
   "lore-ingest.yml":
     "its content is the template Lore installs in every onboarded repo (ingest-workflow.ts); on a mirror it is disabled in the repository's Actions settings",
+  "docs.yml":
+    "it publishes the documentation site from the public repository, so its jobs run there and nowhere else; the last test checks that",
 };
 
 const GUARD = "vars.LORE_MIRROR != 'true'";
+// The opposite guard, for a workflow that is meant to run on the mirror only.
+const MIRROR_ONLY = "vars.LORE_MIRROR == 'true'";
+const MIRROR_ONLY_WORKFLOWS = ["docs.yml"];
 const MIRROR_TRIGGERS = ["push", "schedule", "workflow_run", "release"];
 const WORKFLOWS_DIR = ".github/workflows";
 
@@ -70,7 +75,7 @@ function topLevelConjuncts(expression) {
   return conjuncts.map((conjunct) => conjunct.replace(/\s+/g, " ").trim());
 }
 
-function isGuarded(condition) {
+function isGuarded(condition, guard = GUARD) {
   if (condition === undefined) {
     return false;
   }
@@ -78,7 +83,13 @@ function isGuarded(condition) {
     .trim()
     .replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, "$1");
 
-  return topLevelConjuncts(expression).includes(GUARD);
+  return topLevelConjuncts(expression).includes(guard);
+}
+
+function jobsRunningOffTheMirror(workflow) {
+  return Object.entries(workflow.jobs)
+    .filter(([, job]) => !isGuarded(job.if, MIRROR_ONLY))
+    .map(([name]) => name);
 }
 
 function unguardedJobs(workflow) {
@@ -218,4 +229,67 @@ test("every job of every workflow that push, schedule, workflow_run, release or 
     );
 
   assert.deepEqual(unguarded, []);
+});
+
+test("flags a job of a mirror-only workflow that has no if, or carries the usual guard", () => {
+  const workflow = parse(`
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+  check:
+    if: vars.LORE_MIRROR != 'true'
+    runs-on: ubuntu-latest
+  deploy:
+    if: vars.LORE_MIRROR == 'true'
+    runs-on: ubuntu-latest
+`);
+
+  assert.deepEqual(jobsRunningOffTheMirror(workflow), ["build", "check"]);
+});
+
+test("every job of a workflow that publishes from the public repository runs on the mirror only", () => {
+  const running = MIRROR_ONLY_WORKFLOWS.flatMap((file) =>
+    jobsRunningOffTheMirror(
+      parse(readFileSync(`${WORKFLOWS_DIR}/${file}`, "utf-8")),
+    ).map((job) => `${file}: ${job}`),
+  );
+
+  assert.deepEqual(running, []);
+});
+
+test("a workflow held to the mirror-only guard passes the usual check through the exemption list alone", () => {
+  const exempt = Object.keys(EXEMPT_WORKFLOWS);
+  const flaggedWithoutTheList = MIRROR_ONLY_WORKFLOWS.filter(
+    (file) =>
+      unguardedJobs(parse(readFileSync(`${WORKFLOWS_DIR}/${file}`, "utf-8")))
+        .length > 0,
+  );
+
+  assert.deepEqual(
+    {
+      exempt: MIRROR_ONLY_WORKFLOWS.every((file) => exempt.includes(file)),
+      flaggedWithoutTheList,
+    },
+    { exempt: true, flaggedWithoutTheList: MIRROR_ONLY_WORKFLOWS },
+  );
+});
+
+test("the docs workflow starts by hand, and on a push to main that changes the site, a guide it is built from or the workflow itself, and on nothing else", () => {
+  const { on } = parse(readFileSync(`${WORKFLOWS_DIR}/docs.yml`, "utf-8"));
+
+  assert.deepEqual(on, {
+    push: {
+      branches: ["main"],
+      paths: [
+        "website/**",
+        "docs/install/**",
+        "docs/github-setup.md",
+        "deploy/install/README.md",
+        ".github/workflows/docs.yml",
+      ],
+    },
+    workflow_dispatch: null,
+  });
 });

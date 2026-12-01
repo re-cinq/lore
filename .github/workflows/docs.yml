@@ -1,0 +1,62 @@
+name: Docs
+
+# Builds the documentation site under website/ and publishes it to GitHub Pages.
+#
+# The site is published from the PUBLIC repository only (ADR-055). Every job
+# carries `vars.LORE_MIRROR == 'true'`, the opposite of the guard the other
+# workflows carry: on the public repository the jobs run, here they are skipped.
+# scripts/ci/mirror-guards.test.mjs exempts this file from the usual guard and
+# checks this one in its place.
+#
+# Nothing is published until GitHub Pages is switched on for the public
+# repository with the source "GitHub Actions" (website/README.md).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "docs/install/**"
+      - "docs/github-setup.md"
+      - "deploy/install/README.md"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a deployment in progress is never cancelled.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: vars.LORE_MIRROR == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      # Installs website/'s packages, runs its build (which first writes the
+      # pages made from the guides) and uploads the result for Pages.
+      - name: Build with Astro
+        uses: withastro/action@b7d53628f8b666036b0238aadb0b984a2a489f26 # v6
+        with:
+          path: ./website
+          node-version: 22
+
+  deploy:
+    if: vars.LORE_MIRROR == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5

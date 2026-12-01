@@ -5,8 +5,12 @@
 <h1 align="center">Lore</h1>
 
 <p align="center">
-  Shared context infrastructure for Claude Code.<br/>
-  Org awareness + agent memory + task pipeline in one platform.
+  A software factory for your repositories.<br/>
+  Tickets and plans go in, reviewed pull requests come out.
+</p>
+
+<p align="center">
+  The documentation is at <a href="https://re-cinq.github.io/lore/">https://re-cinq.github.io/lore/</a>. It covers what Lore is, and how to install and upgrade it with Helm and with Argo CD.
 </p>
 
 <p align="center">

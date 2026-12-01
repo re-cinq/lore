@@ -39,6 +39,8 @@ export default tseslint.config(
       // routes/dist is SOURCE (the /dist download endpoint), not build output
       "!apps/lore-api/src/api/routes/dist/**",
       "**/.next/**",
+      // Astro's generated types for the documentation site (website/).
+      "**/.astro/**",
       "**/node_modules/**",
       // A git worktree is a SECOND checkout of this repo living inside it
       // (gitignored, .gitignore:48). Linting it re-reports every finding in the

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.astro/
+
+# Written by scripts/generate-pages.mjs from the guides under docs/ and
+# deploy/install/: the guides are the source, these pages are a build product.
+src/content/docs/install/
+src/content/docs/upgrade/

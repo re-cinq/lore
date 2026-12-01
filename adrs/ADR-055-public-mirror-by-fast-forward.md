@@ -60,3 +60,9 @@ Every commit on the public repository's `main` also arrives on the private repos
 - The sync runs on the release tick's 15 minutes, at once on a push to the mirror's default branch (the one event of a mirror the stations drain no longer drops), and when a release finds the public `main` diverged, whose failure then names the sync pull request.
 - The rest of the decision stands: the release still fast-forwards the public `main` to the private head and never forces it. After a merge commit the public head is an ancestor of the private `main`, so that fast-forward succeeds.
 
+## Amendment 2026-12-01: the documentation site is published from the public repository
+
+The documentation site under `website/` is public, so it is built and published where the public repository is, and not from here.
+
+- `docs.yml` deploys the site to the public repository's GitHub Pages, and each of its jobs carries `vars.LORE_MIRROR == 'true'`, the opposite of the guard above: on the public repository the jobs run, here they are skipped. ([validated by every job of a workflow that publishes from the public repository runs on the mirror only @f33c86df](../scripts/ci/mirror-guards.test.mjs#L252))
+- The guard test exempts `docs.yml` from the usual guard through its explicit list and holds it to this one. ([validated by a workflow held to the mirror-only guard passes the usual check through the exemption list alone @51ff6d82](../scripts/ci/mirror-guards.test.mjs#L262), [validated by flags a job of a mirror-only workflow that has no if, or carries the usual guard @ce9d2a3a](../scripts/ci/mirror-guards.test.mjs#L234))

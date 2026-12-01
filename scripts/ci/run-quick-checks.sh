@@ -27,6 +27,11 @@ checks=(
   # The scripts' own tests (find: node 22 resolves a bare directory as a module);
   # includes the spec-parser parity check, which needs compiled shared.
   "scripts|find scripts -name '*.test.mjs' -print0 | xargs -0 node --test && npx tsx --test scripts/dev/*.test.ts"
+  # The documentation site's pages made from the guides (website/): its own
+  # tests (one `node --test` each, which is how check-orphaned-tests.mjs finds
+  # a test's runner), then the pages themselves, which fails on a guide heading the site
+  # splits at that was renamed, and on a private name in a public page.
+  "docs-site|node --test website/scripts/markdown.test.mjs && node --test website/scripts/pages.test.mjs && node --test website/scripts/pages-links.test.mjs && node --test website/scripts/generate-pages.test.mjs && node website/scripts/generate-pages.mjs"
   # VS Code extension; resolves @re-cinq/lore-shared from the built package.
   "lore-vscode|npm test -w lore-vscode"
   # server-core imports compiled @re-cinq/lore-shared.

@@ -1,0 +1,27 @@
+{
+  "name": "lore-website",
+  "private": true,
+  "type": "module",
+  "version": "0.0.1",
+  "scripts": {
+    "dev": "astro dev",
+    "start": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro",
+    "pages:generate": "node scripts/generate-pages.mjs",
+    "test": "node --test scripts/markdown.test.mjs scripts/pages.test.mjs scripts/pages-links.test.mjs scripts/generate-pages.test.mjs",
+    "prebuild": "npm run pages:generate",
+    "predev": "npm run pages:generate",
+    "prestart": "npm run pages:generate"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.2",
+    "astro": "^7.4.13",
+    "sharp": "^0.35.6",
+    "starlight-links-validator": "^0.27.1"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.0"
+  }
+}

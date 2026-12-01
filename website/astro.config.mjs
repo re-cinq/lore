@@ -1,0 +1,51 @@
+// @ts-check
+import { defineConfig } from "astro/config";
+import starlight from "@astrojs/starlight";
+import starlightLinksValidator from "starlight-links-validator";
+
+// https://astro.build/config
+export default defineConfig({
+  // The site is the GitHub Pages project site of the public repository, served
+  // under its name, so assets and links must be prefixed with `base` or they
+  // resolve to the domain root and 404.
+  site: "https://re-cinq.github.io",
+  base: "/lore",
+  integrations: [
+    starlight({
+      title: "Lore",
+      description:
+        "A software factory on your own cluster. Tickets and plans go in, reviewed pull requests come out.",
+      social: [
+        {
+          icon: "github",
+          label: "GitHub",
+          href: "https://github.com/re-cinq/lore",
+        },
+      ],
+      plugins: [starlightLinksValidator()],
+      customCss: ["./src/styles/re-cinq-tokens.css", "./src/styles/custom.css"],
+      sidebar: [
+        {
+          label: "Start here",
+          items: [{ autogenerate: { directory: "start" } }],
+        },
+        {
+          label: "Install",
+          items: [{ autogenerate: { directory: "install" } }],
+        },
+        {
+          label: "Upgrade",
+          items: [{ autogenerate: { directory: "upgrade" } }],
+        },
+        {
+          label: "Several organizations",
+          items: [{ autogenerate: { directory: "organizations" } }],
+        },
+        {
+          label: "Argo CD",
+          items: [{ autogenerate: { directory: "argo-cd" } }],
+        },
+      ],
+    }),
+  ],
+});

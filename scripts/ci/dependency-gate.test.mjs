@@ -1012,3 +1012,20 @@ test("the audit runs in a directory of its own, without npm_config_* variables f
     repo.remove();
   }
 });
+
+test("the committed policy approves every install script the documentation site's lockfile brings, which is fsevents alone", () => {
+  const { installScripts } = JSON.parse(
+    readFileSync(".github/dependency-policy.json", "utf8"),
+  );
+  const { packages } = JSON.parse(
+    readFileSync("website/package-lock.json", "utf8"),
+  );
+  const withScript = Object.entries(packages)
+    .filter(([, entry]) => entry.hasInstallScript)
+    .map(([path]) => path.replace(/^.*node_modules\//, ""));
+
+  assert.deepEqual(
+    [withScript, withScript.filter((name) => !installScripts.includes(name))],
+    [["fsevents"], []],
+  );
+});

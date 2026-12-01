@@ -1,0 +1,34 @@
+---
+title: Lore
+description: A software factory on your own cluster. Tickets and plans go in, reviewed pull requests come out.
+template: splash
+hero:
+  tagline: A software factory on your own cluster. Tickets and plans go in, reviewed pull requests come out.
+  actions:
+    - text: What Lore is
+      link: /lore/start/what-is-lore/
+      icon: right-arrow
+    - text: Install
+      link: /lore/install/
+      variant: secondary
+    - text: View on GitHub
+      link: https://github.com/re-cinq/lore
+      icon: external
+      variant: minimal
+---
+
+Lore is a software factory for the repositories of your GitHub organization. A ticket or a plan goes in. Agents write the tests and the code, review the change, fix what CI reports and keep the pull request mergeable. A reviewed pull request comes out, and you decide whether a person merges it or Lore does.
+
+The work runs on assembly lines. An assembly line is the steps a piece of work goes through. Each step is a station: an agent in its own pod, a fixed script, or a person. The floor is the engine that runs the lines. A loop is an assembly line a repository switches on, which then runs by itself, such as the implementation loop that takes the next ticket from the backlog.
+
+The agents work from shared context: your conventions, architecture decisions, specs and what earlier work learned. Your developers' own Claude Code sessions read the same context. Lore keeps it current from every push to a repository's main branch.
+
+You install Lore on one Kubernetes cluster with two Helm charts. GitHub is the one external service it needs.
+
+| I want to                          | Read                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| understand the factory             | [What Lore is](/lore/start/what-is-lore/)                              |
+| install it with Helm               | [Pick your case](/lore/install/)                                       |
+| upgrade it with Helm               | [Upgrade with Helm](/lore/upgrade/helm/)                               |
+| serve several GitHub organizations | [One install for several organizations](/lore/organizations/overview/) |
+| deploy it with Argo CD             | [How Argo CD deploys Lore](/lore/argo-cd/how-it-works/)                |
