@@ -201,8 +201,8 @@ spec:
                   optional: true
             {{- end }}
             {{- if .Values.githubOAuthSecret.name }}
-            # optional: a Secret that has not synced yet leaves the sign-in
-            # answering 503; it must never keep the whole API from starting.
+            # The OAuth App of releases before 2.0.0. lore-api reads neither
+            # variable; they are passed only where an install names the Secret.
             - name: GITHUB_OAUTH_CLIENT_ID
               valueFrom:
                 secretKeyRef:

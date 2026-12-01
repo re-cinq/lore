@@ -11,7 +11,7 @@ You will have Lore, the floor and the agent subsystem running on an AKS cluster,
 | A default StorageClass for ReadWriteOnce volumes | your cloud admin |
 | Room for the workloads: 3 nodes of 8 vCPU and 32 GiB for the platform, 2 of the same size for agents (a sizing estimate from requests and limits, not a measurement) | your cloud admin |
 | Two to four DNS names for one public IP. Always the UI and the API. Utopia if you keep it on. The MCP gateway only if something outside the cluster has to call it: agent pods use its in-cluster address, so to leave it out delete the `lore-mcp` line under `ingresses` | your cloud admin |
-| A GitHub App and an OAuth App ([GitHub setup](../github-setup.md)) | your GitHub organization owner |
+| A GitHub App ([GitHub setup](../github-setup.md)) | your GitHub organization owner |
 | A Foundry resource with a chat deployment and an embedding deployment whose model accepts the `dimensions` parameter (Lore asks for 768; `text-embedding-3-small` does, `text-embedding-ada-002` does not), and its key | your cloud admin |
 
 Lore calls out only to GitHub and to your model endpoint. Every signed-in member of your GitHub organization is an administrator in Lore today.
@@ -96,7 +96,7 @@ Replace each placeholder and every `example.com` (the chart stops on a leftover 
 
 | Value | What it is |
 | ----- | ---------- |
-| `secrets.githubApp.*`, `secrets.githubOAuth.*`, `global.github.org`, `GITHUB_APP_SLUG` | from [GitHub setup](../github-setup.md), with `https://<ui host>` and `https://<api host>` |
+| `secrets.githubApp.*`, `global.github.org`, `GITHUB_APP_SLUG` | from [GitHub setup](../github-setup.md), with `https://<ui host>` and `https://<api host>` |
 | `secrets.openaiApiKey`, `OPENAI_BASE_URL` | the Foundry key and `https://<resource>.openai.azure.com/openai/v1`, for Lore's own model calls and embeddings |
 | `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL`, the Secrets `lore-anthropic-key` and `lore-stations-anthropic-key` | only when Lore's own calls run on a Claude deployment in Foundry instead of an OpenAI one: see the paragraph below the table |
 | `LORE_FACT_MODEL`, `LORE_EVAL_LLM_MODEL`, `LORE_EMBEDDING_MODEL` | the names of your Foundry deployments, since Foundry finds a model by its deployment name. `LORE_FACT_MODEL` is the chat model for Lore's own calls, `LORE_EVAL_LLM_MODEL` the chat model that scores the context Lore builds (the same deployment is fine), and `LORE_EMBEDDING_MODEL` the embedding model for search. `LORE_FACT_MODEL` is required under both `lore-api.env` and `lore-stations.env`, since each service makes its own calls: without it the chart stops the install, and every Lore model call would fail |

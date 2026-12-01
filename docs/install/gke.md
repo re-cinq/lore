@@ -11,7 +11,7 @@ You will have Lore, the floor and the agent subsystem running on a GKE cluster, 
 | A default StorageClass for ReadWriteOnce volumes | your cloud admin |
 | Room for the workloads: 3 nodes of 8 vCPU and 32 GiB for the platform, 2 of the same size for agents (an estimate from requests and limits, not a measurement) | your cloud admin |
 | Two to four DNS names for one public IP. Always the UI and the API. Utopia if you keep it on. The MCP gateway only if something outside the cluster has to call it: agent pods use its in-cluster address, so to leave it out delete the `lore-mcp` line under `ingresses` | your cloud admin |
-| A GitHub App and an OAuth App ([GitHub setup](../github-setup.md)) | your GitHub organization owner |
+| A GitHub App ([GitHub setup](../github-setup.md)) | your GitHub organization owner |
 | For Lore's own model calls: a Google service account with `roles/aiplatform.user` (Vertex), or an Anthropic API key | your cloud admin, or you |
 | For the agents: an Anthropic or a Gemini API key (step 5), also when Lore's own calls use Vertex | you |
 
@@ -97,7 +97,7 @@ Replace each placeholder and every `example.com`. The file holds secrets, so kee
 
 | Value | What it is |
 | ----- | ---------- |
-| `secrets.githubApp.*`, `secrets.githubOAuth.*`, `global.github.org`, `GITHUB_APP_SLUG` | from [GitHub setup](../github-setup.md), with `https://<ui host>` and `https://<api host>` |
+| `secrets.githubApp.*`, `global.github.org`, `GITHUB_APP_SLUG` | from [GitHub setup](../github-setup.md), with `https://<ui host>` and `https://<api host>` |
 | `host:` of every entry under `ingresses`, `LORE_API_URL`, `LORE_UI_URL`, `LORE_WEBHOOK_URL`, `LORE_API_PUBLIC_URL`, `LORE_WS_URL` | your hostnames. `LORE_WS_URL` is `wss://<ui host>/api/ws`, on the UI's host |
 | `lore-stations.env.LORE_API_URL` | `http://lore-api.lore-api.svc.cluster.local:3000`, `lore-api`'s in-cluster address, never the public host. The stations call `lore-api` with it (plans, run episodes, spec review results, onboarding keys). The chart sets it by default, but your `lore-stations.env` replaces the defaults, so keep this line when you override it |
 | `lore-stations.ingestUrl` | the public `https://<api host>`. Onboarding writes it to each repository as `LORE_INGEST_URL`, which the repository's CI posts its ingest to; left empty, onboarding says the variable is not set and no repository can reach Lore |

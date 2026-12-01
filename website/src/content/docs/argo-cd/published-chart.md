@@ -124,7 +124,7 @@ spec:
 
 The values start from the chart's `values.minimal.example.yaml` and differ from it in four ways:
 
-- **No `secrets:` values.** The file sets the App's ID, key and installation ID, the OAuth client and a model key there. Here you create the Secrets yourself, and `secrets.create: false` says so.
+- **No `secrets:` values.** The file sets the App's ID, key, installation ID and client, and a model key there. Here you create the Secrets yourself, and `secrets.create: false` says so.
 - **`namespaces: []`**, which the file does not have.
 - **Real hostnames with TLS.** The file is written for a trial on plain HTTP: it sets `ingressTls: false` and uses `http://` and `ws://` addresses. The example leaves that line out, uses `https://` and `wss://`, and names a `clusterIssuer`, as the GKE and AKS example files do. Without cert-manager, remove `clusterIssuer` and create the TLS Secrets yourself.
 - **Placeholders** for the organization and the App's slug where the file says `CHANGE-ME`.

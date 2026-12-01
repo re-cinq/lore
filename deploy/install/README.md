@@ -77,7 +77,7 @@ only when that copy is absent.
 | `github-app-credentials` | `lore-api`, `lore-ui` | `app-id`, `private-key`, and `installation-id` on an install for one organization (it may be left out when `global.github.orgs` is set, because Lore then acts through the installation it records for each organization); in `lore-api` also `client-id`, `client-secret` (sign-in) and `webhook-secret` (the App's own webhook; generated when `secrets.githubApp.webhookSecret` is empty, and lore-api does not start without it) | required |
 | `lore-user-token-key` | `lore-api` | `key` | required, generated when empty |
 | `lore-stations-github-app` | `lore-stations` | `app-id`, `private-key`, and `installation-id` under the same rule | required |
-| `lore-github-oauth` | `lore-api` | `client-id`, `client-secret` | required by the chart, no longer read by lore-api |
+| `lore-github-oauth` | `lore-api` | `client-id`, `client-secret` | not needed and not read: left from the separate OAuth App of earlier releases. Written only when `secrets.githubOAuth` is set. Keep it while you might roll back to release 2.1.0 or older |
 | `lore-api-db-password` | `lore-api` | `password` | required, made by `lore-databases` |
 | `lore-db-password` | `lore-ui` | `password` | required, made by `lore-databases` |
 | `lore-stations-db-password` | `lore-stations` | `password` | required, made by `lore-databases` |

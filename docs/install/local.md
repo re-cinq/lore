@@ -10,7 +10,7 @@ GitHub cannot reach your machine, so webhooks do not arrive unless you add a tun
 | -------- | --------------- |
 | Docker, `kind`, `kubectl`, Helm 3.10 or newer, `curl` | you |
 | Docker memory comfortably above 4 GiB (this example lets Dgraph use up to 4 GiB) | you |
-| A GitHub App and an OAuth App on your organization, made with the URLs in step 3 ([GitHub setup](../github-setup.md)) | your GitHub organization owner |
+| A GitHub App on your organization, made with the URLs in step 3 ([GitHub setup](../github-setup.md)) | your GitHub organization owner |
 | An Anthropic API key, for Lore's own model calls | you |
 
 ## 1. Create the cluster
@@ -62,9 +62,9 @@ helm upgrade --install traefik traefik/traefik --version 42.4.1 -n traefik --cre
 
 Each command ends with `STATUS: deployed`.
 
-## 3. Create the GitHub App and the OAuth App
+## 3. Create the GitHub App
 
-Follow [GitHub setup](../github-setup.md) with these values: `<ui host>` is `lore.localtest.me`, `<api host>` is `lore-api.localtest.me`, and the URLs start with `http://`. You come away with an App ID, an installation ID, a private key file, the App's slug, an OAuth client ID and secret, and the organization name.
+Follow [GitHub setup](../github-setup.md) with these values: `<ui host>` is `lore.localtest.me`, `<api host>` is `lore-api.localtest.me`, and the URLs start with `http://`. You come away with an App ID, an installation ID, a private key file, the App's slug, the App's client ID and client secret, and the organization name.
 
 ## 4. Fill in the values file
 
@@ -76,7 +76,7 @@ cp lore-install/values.local.example.yaml my-values.yaml
 grep -n CHANGE-ME my-values.yaml
 ```
 
-The last command lists the header comment and eight places: the App ID, the installation ID, the private key (paste the whole PEM under `privateKey: |`, indented like the placeholder), the OAuth client ID and secret, `anthropicApiKey`, `global.github.org` and `GITHUB_APP_SLUG`. Replace each. The file holds secrets, so keep it out of git. Check it:
+The last command lists the header comment and eight places: the App ID, the installation ID, the private key (paste the whole PEM under `privateKey: |`, indented like the placeholder), the App's client ID and client secret, `anthropicApiKey`, `global.github.org` and `GITHUB_APP_SLUG`. Replace each. The file holds secrets, so keep it out of git. Check it:
 
 ```bash
 grep -v '^ *#' my-values.yaml | grep -c CHANGE-ME

@@ -28,7 +28,8 @@ secrets:
       -----BEGIN RSA PRIVATE KEY-----
       CHANGE-ME
       -----END RSA PRIVATE KEY-----
-  githubOAuth:
+    # The App's own client, which people sign in through (the client ID
+    # starts with Iv; it is not the App ID).
     clientId: CHANGE-ME
     clientSecret: CHANGE-ME
   anthropicApiKey: CHANGE-ME

@@ -20,8 +20,6 @@ const OTHER_STEP3_TABLE_KEYS = [
   "GITHUB_APP_INSTALLATION_ID",
   "LORE_USER_TOKEN_ENCRYPTION_KEY",
   "GITHUB_APP_WEBHOOK_SECRET",
-  "GITHUB_OAUTH_CLIENT_ID",
-  "GITHUB_OAUTH_CLIENT_SECRET",
   "GITHUB_ORG",
 ] as const;
 
@@ -58,6 +56,23 @@ describe("Step 3 boot validation (FR-381, FR-382, FR-064)", () => {
     expect(() => enforceBootEnv(BASE_STEP3_ENV)).not.toThrow();
     expect(() => enforceBootEnv({})).not.toThrow();
   });
+  it("starts in Step 3 mode with GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET unset or empty, and with both set", () => {
+    const withoutOAuthApp: NodeJS.ProcessEnv = { ...BASE_STEP3_ENV };
+
+    delete withoutOAuthApp.GITHUB_OAUTH_CLIENT_ID;
+    delete withoutOAuthApp.GITHUB_OAUTH_CLIENT_SECRET;
+
+    expect(() => enforceBootEnv(withoutOAuthApp)).not.toThrow();
+    expect(() =>
+      enforceBootEnv({
+        ...BASE_STEP3_ENV,
+        GITHUB_OAUTH_CLIENT_ID: "",
+        GITHUB_OAUTH_CLIENT_SECRET: " ",
+      }),
+    ).not.toThrow();
+    expect(() => enforceBootEnv(BASE_STEP3_ENV)).not.toThrow();
+  });
+
   it("starts in Step 2 mode with only the App id, key and installation id, the OAuth app and GITHUB_ORG set", () => {
     const step2Env = Object.fromEntries(
       [

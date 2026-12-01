@@ -8,7 +8,7 @@ Lore is installed with two Helm charts on one Kubernetes cluster, and every imag
 - Two PostgreSQL databases, run by CloudNativePG from the `lore-databases` chart, or your own.
 - Utopia, a knowledge graph of your specs and ADRs. It is optional and off by default. Without it, agents and developers get their context from Lore's own store. With it, context is read from Utopia unless a repository's settings name another store.
 
-GitHub is the one mandatory external service: a GitHub App and an OAuth App on your organization ([GitHub setup](../github-setup.md)). Besides GitHub you bring a model endpoint (Anthropic, Vertex AI or Microsoft Foundry). Any ingress controller works.
+GitHub is the one mandatory external service: a GitHub App on your organization ([GitHub setup](../github-setup.md)). Besides GitHub you bring a model endpoint (Anthropic, Vertex AI or Microsoft Foundry). Any ingress controller works.
 
 ## Words these pages use
 
@@ -60,7 +60,7 @@ A job that succeeded is removed. A job that failed stays, so read why with `kube
 
 Sessions made on release 1.3.0 are bound to a GitHub identity, so people stay signed in through the upgrade. Sessions and tokens from before that end, and their owners sign in or mint again.
 
-The release keeps the OAuth App's client id and secret (`secrets.githubOAuth`), so an older release you roll back to still signs people in through the OAuth App.
+Releases up to 2.1.0 ask for `secrets.githubOAuth` (Secret `lore-github-oauth`), left from a separate OAuth App that nothing reads any more. From release 2.1.1 on neither the chart nor lore-api asks for it. Keep the Secret, with any non-empty text in both entries, while you might roll back to release 2.1.0 or older; the OAuth App itself can be deleted on GitHub ([GitHub setup](../github-setup.md)).
 
 ### Check after the upgrade
 

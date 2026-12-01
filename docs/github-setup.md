@@ -118,7 +118,11 @@ People sign in to the web UI through the App's own OAuth client, not through a s
 
 Only members of the organization named in `global.github.org` (`GITHUB_ORG`), or of one in the `global.github.orgs` list (`GITHUB_ORGS`), can sign in. A person signs in with the App's permissions on the repositories they can open themselves; GitHub, not Lore, decides which those are.
 
-The install chart still asks for `secrets.githubOAuth` (Secret `lore-github-oauth`), left from the OAuth App sign-in used before. lore-api no longer reads it.
+Lore needs one GitHub App, plus the optional reviewer App below. It needs no separate OAuth App.
+
+Earlier releases asked for a separate OAuth App as well (`secrets.githubOAuth`, Secret `lore-github-oauth`). Nothing reads it: no release from 1.2.0 on signs anyone in through it. If you made one, you can delete it on GitHub, under your organization's **Settings → Developer settings → OAuth Apps**.
+
+From release 2.1.1 on, the chart and lore-api no longer ask for `secrets.githubOAuth` or the Secret `lore-github-oauth`. After the upgrade to 2.1.1 you can remove the values and delete the Secret; an upgrade never deletes the Secret for you. Keep the Secret, with any non-empty text in `client-id` and `client-secret`, for as long as you might roll back to release 2.1.0 or older: those releases do not install or start without it, although they do not use what it holds.
 
 ## 3. Optional: the reviewer App
 
@@ -137,7 +141,7 @@ Install it on the same repositories. Its three values go into a Secret named `lo
 
 ## GitHub Enterprise Server
 
-A self-hosted GitHub Enterprise Server (3.11 or newer) works with one change: set `GITHUB_HOST` to its bare host name, for example `ghe.example.com`, in the `lore-api`, `lore-ui` and `lore-stations` `env:` blocks. Everything above then happens on that instance: create the GitHub App and the OAuth App in the Server's own organization settings, not on github.com, and use the Server's URLs in the checks below. Lore reaches its API at `https://<host>/api/v3` and sends sign-in to `https://<host>/login/oauth/authorize`. What else the Server needs:
+A self-hosted GitHub Enterprise Server (3.11 or newer) works with one change: set `GITHUB_HOST` to its bare host name, for example `ghe.example.com`, in the `lore-api`, `lore-ui` and `lore-stations` `env:` blocks. Everything above then happens on that instance: create the GitHub App in the Server's own organization settings, not on github.com, and use the Server's URLs in the checks below. Lore reaches its API at `https://<host>/api/v3` and sends sign-in to `https://<host>/login/oauth/authorize`. What else the Server needs:
 
 - The instance must be GitHub Enterprise Server 3.11 or newer, because Lore reads branch rules through `rules/branches`. No Server instance has run it yet.
 - Agents must reach the Server. When it has a private address, allow it in `floor.agentNetworkPolicy.extraEgress` (the commented example in `deploy/install/values.yaml`).

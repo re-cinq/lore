@@ -64,7 +64,7 @@ namespaces: [lore-api, lore-ui, lore-stations]
 # characters. A Secret this chart wrote carries the label
 # lore-install.re-cinq.com/managed; one without it is treated as yours.
 #
-# Only GitHub is mandatory: githubApp and githubOAuth. Utopia, Slack, Google and
+# Only GitHub is mandatory: githubApp. Utopia, Slack, Google and
 # Azure are off until you switch them on.
 secrets:
   # false: this chart writes no Secret at all; every Secret of the table is yours.
@@ -133,8 +133,10 @@ secrets:
   # characters, openssl rand -hex 32). Generated once when empty. Secret
   # lore-user-token-key in lore-api, which holds nothing else.
   userTokenEncryptionKey: ""
-  # REQUIRED by this chart, but no longer read: people sign in through
-  # githubApp's clientId/clientSecret. Secret lore-github-oauth in lore-api.
+  # Not needed: the separate OAuth App of earlier releases is no longer used,
+  # people sign in through githubApp's clientId/clientSecret. Leave both empty.
+  # Set, they are still written to the Secret lore-github-oauth in lore-api,
+  # which nothing reads; a Secret already there is left as it is.
   githubOAuth:
     clientId: ""
     clientSecret: ""

@@ -156,7 +156,7 @@ rendered_has "$signin" "the GitHub App's own client id and secret are keys clien
   '.kind == "Secret" and .metadata.name == "github-app-credentials" and .metadata.namespace == "lore-api" and .stringData["client-id"] == "Iv23appclient" and .stringData["client-secret"] == "app-client-secret"'
 rendered_has "$signin" "lore-api reads the App's client from github-app-credentials" \
   '.kind == "Deployment" and .metadata.name == "lore-api" and ([.spec.template.spec.containers[0].env[] | select(.name == "GITHUB_APP_CLIENT_ID" or .name == "GITHUB_APP_CLIENT_SECRET") | .valueFrom.secretKeyRef.name] == ["github-app-credentials", "github-app-credentials"])'
-rendered_has "$signin" "the Step 3 upgrade release keeps the OAuth App's client id and secret in lore-github-oauth from secrets.githubOAuth (FR-147)" \
+rendered_has "$signin" "an install that still sets secrets.githubOAuth gets its client id and secret in lore-github-oauth as before (FR-147)" \
   '.kind == "Secret" and .metadata.name == "lore-github-oauth" and .metadata.namespace == "lore-api" and .stringData["client-id"] == "oauth-client-id" and .stringData["client-secret"] == "oauth-client-secret"'
 rendered_has "$signin" "lore-api sets GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET from lore-github-oauth next to the Step 3 App settings (FR-147)" \
   '.kind == "Deployment" and .metadata.name == "lore-api" and ([.spec.template.spec.containers[0].env[] | select(.name == "GITHUB_APP_CLIENT_ID" or .name == "GITHUB_APP_CLIENT_SECRET") | .valueFrom.secretKeyRef.name] == ["github-app-credentials", "github-app-credentials"]) and ([.spec.template.spec.containers[0].env[] | select(.name == "GITHUB_OAUTH_CLIENT_ID" or .name == "GITHUB_OAUTH_CLIENT_SECRET") | .valueFrom.secretKeyRef.name] == ["lore-github-oauth", "lore-github-oauth"])'
@@ -205,10 +205,14 @@ fi
 
 echo "[lore] a Secret of your own instead of a value"
 byo="$(render_minimal --set-string secrets.githubApp.appId= --set-string secrets.githubApp.privateKey= --set-string secrets.githubApp.installationId= \
-  --set-string secrets.githubOAuth.clientId= --set-string secrets.githubOAuth.clientSecret= --set-string secrets.anthropicApiKey=)" \
+  --set-string secrets.githubApp.clientId= --set-string secrets.githubApp.clientSecret= --set-string secrets.anthropicApiKey=)" \
   && render_ok "empty credential groups render (helm template cannot read the cluster)" || render_fail "empty credential groups fail an offline render"
 rendered_lacks "${byo:-}" "an empty GitHub or model group writes no Secret" \
   '.kind == "Secret" and (.metadata.name | test("github-app|github-oauth|anthropic"))'
+rendered_lacks "$minimal" "an install that sets no secrets.githubOAuth writes no lore-github-oauth Secret: the OAuth App of earlier releases is not required" \
+  '.kind == "Secret" and .metadata.name == "lore-github-oauth"'
+oauth_partial_error="$(render_minimal --set secrets.githubOAuth.clientId=oauth-client-id 2>&1 >/dev/null || true)"
+grep -q 'secrets.githubOAuth is set only in part' <<<"$oauth_partial_error" && render_ok "an OAuth App group set only in part is refused" || render_fail "a partial OAuth App group was accepted"
 partial_error="$(render_minimal --set-string secrets.githubApp.appId= 2>&1 >/dev/null || true)"
 grep -q 'secrets.githubApp is set only in part' <<<"$partial_error" && render_ok "a GitHub App set only in part is refused" || render_fail "a partial GitHub App was accepted"
 rendered_has "$minimal" "set values write the GitHub Secret, labelled as this chart's" \

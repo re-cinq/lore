@@ -162,9 +162,10 @@ webhookSecret:
   name: lore-webhook-secret
   key: secret
 
-# The GitHub OAuth app lore-api signs people in with for the web UI
-# (/api/auth/*, ADR-053). An empty name leaves the sign-in off: the routes
-# answer 503 and the UI cannot start a session.
+# The Secret of the separate GitHub OAuth App that earlier releases asked for.
+# lore-api no longer reads or requires it: people sign in through the GitHub
+# App's own client (githubAppSecret above). Leave the name empty; a name set
+# here only passes the two values on as environment variables nobody reads.
 githubOAuthSecret:
   name: ""
   clientIdKey: client-id

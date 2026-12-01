@@ -91,18 +91,22 @@ spec:
                   name: {{ .Values.userTokenKeySecret.name | default "lore-user-token-key" }}
                   key: {{ .Values.userTokenKeySecret.key }}
                   optional: true
+            {{- if .Values.githubOAuthSecret.name }}
+            # Not checked and not read by lore-api: passed only where an
+            # install still names the Secret, so its Job stays as it was.
             - name: GITHUB_OAUTH_CLIENT_ID
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.githubOAuthSecret.name | default "github-oauth-credentials" }}
+                  name: {{ .Values.githubOAuthSecret.name }}
                   key: {{ .Values.githubOAuthSecret.clientIdKey }}
                   optional: true
             - name: GITHUB_OAUTH_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.githubOAuthSecret.name | default "github-oauth-credentials" }}
+                  name: {{ .Values.githubOAuthSecret.name }}
                   key: {{ .Values.githubOAuthSecret.clientSecretKey }}
                   optional: true
+            {{- end }}
           {{- with (include "lore.containerSecurityContext" . | trim) }}
           {{- . | nindent 10 }}
           {{- end }}

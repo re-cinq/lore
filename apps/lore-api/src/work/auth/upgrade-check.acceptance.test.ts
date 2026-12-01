@@ -16,8 +16,6 @@ const REQUIRED_ENV_NAMES = [
   "GITHUB_APP_CLIENT_SECRET",
   "LORE_USER_TOKEN_ENCRYPTION_KEY",
   "GITHUB_APP_WEBHOOK_SECRET",
-  "GITHUB_OAUTH_CLIENT_ID",
-  "GITHUB_OAUTH_CLIENT_SECRET",
   "GITHUB_ORG",
 ] as const;
 
@@ -122,8 +120,6 @@ describe("Pre-upgrade GitHub App and Secret validation (FR-143, FR-443, FR-385, 
       "GITHUB_APP_CLIENT_SECRET",
       "LORE_USER_TOKEN_ENCRYPTION_KEY",
       "GITHUB_APP_WEBHOOK_SECRET",
-      "GITHUB_OAUTH_CLIENT_ID",
-      "GITHUB_OAUTH_CLIENT_SECRET",
     ] as const;
 
     const partialOmitted = await runUpgradeCheck({

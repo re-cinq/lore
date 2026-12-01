@@ -97,38 +97,33 @@ describe("Step 3 release keeps the OAuth App for rollback (FR-147, FR-148)", () 
     });
   });
 
-  it("keeps secrets.githubOAuth in deploy/install/values.yaml and requires GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET in runUpgradeCheck so an older release rolled back to finds them", async () => {
+  it("keeps secrets.githubOAuth in deploy/install/values.yaml and reports the same from runUpgradeCheck with GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET unset as with both set", async () => {
     const repoRoot = findRepoRoot(import.meta.url);
     const values = parseInstallValues(repoRoot);
-    let githubCalls = 0;
-    const countingFetch: typeof fetch = async () => {
-      githubCalls += 1;
-
-      return new Response("{}");
-    };
-    const withoutId = await runUpgradeCheck({
-      env: omitKey(COMPLETE_STEP3_ENV, "GITHUB_OAUTH_CLIENT_ID"),
-      fetch: countingFetch,
+    const githubFetch: typeof fetch = async () => new Response("{}");
+    const withBoth = await runUpgradeCheck({
+      env: COMPLETE_STEP3_ENV,
+      fetch: githubFetch,
     });
-    const withoutSecret = await runUpgradeCheck({
-      env: omitKey(COMPLETE_STEP3_ENV, "GITHUB_OAUTH_CLIENT_SECRET"),
-      fetch: countingFetch,
+    const withNeither = await runUpgradeCheck({
+      env: {
+        ...COMPLETE_STEP3_ENV,
+        GITHUB_OAUTH_CLIENT_ID: undefined,
+        GITHUB_OAUTH_CLIENT_SECRET: undefined,
+      },
+      fetch: githubFetch,
     });
 
     expect({
       oauthValueKeys: sortedKeys(values.secrets.githubOAuth),
-      missingIdProblem: withoutId.problems.some((problem) =>
-        problem.includes("GITHUB_OAUTH_CLIENT_ID"),
+      problemsWithNeither: withNeither.problems,
+      namesAnOAuthAppSetting: withNeither.problems.some((problem) =>
+        problem.includes("GITHUB_OAUTH_CLIENT"),
       ),
-      missingSecretProblem: withoutSecret.problems.some((problem) =>
-        problem.includes("GITHUB_OAUTH_CLIENT_SECRET"),
-      ),
-      githubCalls,
     }).toEqual({
       oauthValueKeys: ["clientId", "clientSecret"],
-      missingIdProblem: true,
-      missingSecretProblem: true,
-      githubCalls: 0,
+      problemsWithNeither: withBoth.problems,
+      namesAnOAuthAppSetting: false,
     });
   });
 
@@ -258,13 +253,6 @@ function parseInstallValues(repoRoot: string): InstallValues {
 
 function sortedKeys(record: Record<string, unknown>): string[] {
   return Object.keys(record).sort();
-}
-
-function omitKey(
-  env: Record<string, string>,
-  omitted: string,
-): Record<string, string | undefined> {
-  return { ...env, [omitted]: undefined };
 }
 
 function readKeptOAuthConfig(

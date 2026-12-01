@@ -10,7 +10,7 @@ import { sharedTokenQuietDays } from "../transport/http/shared-token-use.js";
 
 const MIN_FLOOR_GIT_CREDENTIAL_TOKEN_LENGTH = 32;
 
-/** Settings only the new mode uses: any of them set means Step 3 mode is on. The App id, key and installation id, the OAuth app and the org also serve Step 2, so they do not signal it. */
+/** Settings only the new mode uses: any of them set means Step 3 mode is on. The App id, key and installation id and the org also serve Step 2, so they do not signal it. */
 const STEP3_MODE_SIGNALS = [
   "GITHUB_APP_CLIENT_ID",
   "GITHUB_APP_CLIENT_SECRET",
@@ -54,8 +54,6 @@ const STEP3_REQUIRED_SETTINGS = [
   "GITHUB_APP_CLIENT_SECRET",
   "LORE_USER_TOKEN_ENCRYPTION_KEY",
   "GITHUB_APP_WEBHOOK_SECRET",
-  "GITHUB_OAUTH_CLIENT_ID",
-  "GITHUB_OAUTH_CLIENT_SECRET",
   "GITHUB_ORG",
 ] as const;
 

@@ -64,3 +64,50 @@
     dashboard, rendered only where monitoring is switched on. The 2.0.0 chart
     already renders rules of this kind there, so the install has the
     definition; the rule is new and changes no existing object.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=GITHUB_OAUTH_CLIENT_ID
+  change: removed
+  index: 23
+  before:
+    name: GITHUB_OAUTH_CLIENT_ID
+    valueFrom:
+      secretKeyRef:
+        name: github-oauth-credentials
+        key: client-id
+        optional: true
+  fixtures:
+    - platform-defaults
+    - platform-ci-shape
+    - platform-ingress-variants
+    - platform-plain-http
+    - platform-database
+    - platform-database-restore
+  reason: >-
+    The pre-upgrade check no longer asks for the client id of the separate
+    GitHub OAuth App, which nothing reads: people sign in through the GitHub
+    App's own client. Where the values name no Secret for it, the Job stops
+    passing the variable. The install chart names the Secret, so its Job is
+    unchanged. The Job is a hook that is deleted and created again on every
+    upgrade, so no stored object changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=GITHUB_OAUTH_CLIENT_SECRET
+  change: removed
+  index: 24
+  before:
+    name: GITHUB_OAUTH_CLIENT_SECRET
+    valueFrom:
+      secretKeyRef:
+        name: github-oauth-credentials
+        key: client-secret
+        optional: true
+  fixtures:
+    - platform-defaults
+    - platform-ci-shape
+    - platform-ingress-variants
+    - platform-plain-http
+    - platform-database
+    - platform-database-restore
+  reason: >-
+    The same for the client secret of the separate GitHub OAuth App: the
+    pre-upgrade check no longer asks for it, and the Job passes it only where
+    the values name its Secret.

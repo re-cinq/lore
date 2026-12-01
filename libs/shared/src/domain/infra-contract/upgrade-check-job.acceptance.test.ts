@@ -12,8 +12,6 @@ const REQUIRED_SECRET_ENVS = [
   "GITHUB_APP_CLIENT_SECRET",
   "LORE_USER_TOKEN_ENCRYPTION_KEY",
   "GITHUB_APP_WEBHOOK_SECRET",
-  "GITHUB_OAUTH_CLIENT_ID",
-  "GITHUB_OAUTH_CLIENT_SECRET",
 ] as const;
 
 describe("Pre-upgrade Helm validation job (FR-143, FR-473, FR-474)", () => {
@@ -67,6 +65,53 @@ describe("Pre-upgrade Helm validation job (FR-143, FR-473, FR-474)", () => {
       appWebhookApartFromRepoSecret: true,
     });
   });
+  it("passes GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET to the pre-upgrade check Job only where githubOAuthSecret.name is set, and writes lore-github-oauth only where secrets.githubOAuth is set", () => {
+    const repoRoot = findRepoRoot(import.meta.url);
+    const jobText = readFileSync(
+      path.join(
+        repoRoot,
+        "deploy/chart/charts/lore-api-helm/templates/upgrade-check-job.yaml",
+      ),
+      "utf8",
+    );
+    const secretsText = readFileSync(
+      path.join(repoRoot, "deploy/install/templates/secrets.yaml"),
+      "utf8",
+    );
+    const guardedJobBlock =
+      /\{\{- if \.Values\.githubOAuthSecret\.name \}\}([\s\S]*?)\{\{- end \}\}/.exec(
+        jobText,
+      )?.[1] ?? "";
+    const jobOutsideGuard = jobText.replace(guardedJobBlock, "");
+    const guardedSecretBlock =
+      /\{\{- if or \$s\.githubOAuth\.clientId \$s\.githubOAuth\.clientSecret \}\}([\s\S]*?)\{\{- end \}\}/.exec(
+        secretsText,
+      )?.[1] ?? "";
+
+    expect({
+      guardedJobEnvs: [
+        "GITHUB_OAUTH_CLIENT_ID",
+        "GITHUB_OAUTH_CLIENT_SECRET",
+      ].filter((name) =>
+        new RegExp(`-\\s+name:\\s+${name}\\b`).test(guardedJobBlock),
+      ),
+      namedOutsideTheGuard: /GITHUB_OAUTH_CLIENT/.test(jobOutsideGuard),
+      fallbackSecretName: jobText.includes("github-oauth-credentials"),
+      secretWrittenInsideGuard: guardedSecretBlock.includes(
+        '"name" "lore-github-oauth"',
+      ),
+      secretWrittenOutsideGuard: secretsText
+        .replace(guardedSecretBlock, "")
+        .includes('"name" "lore-github-oauth"'),
+    }).toEqual({
+      guardedJobEnvs: ["GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"],
+      namedOutsideTheGuard: false,
+      fallbackSecretName: false,
+      secretWrittenInsideGuard: true,
+      secretWrittenOutsideGuard: false,
+    });
+  });
+
   it("gives the pre-upgrade check Job a deadline of 240 seconds, under Helm's 300 seconds for a hook, and no retry", () => {
     const templateText = readFileSync(
       path.join(
