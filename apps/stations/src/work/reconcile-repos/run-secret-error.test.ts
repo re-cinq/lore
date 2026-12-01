@@ -16,7 +16,10 @@ vi.mock("@re-cinq/lore-shared/db/pg-pool.js", () => ({
   getPool: () => ({ query }),
 }));
 vi.mock("../../outbound/project-boot.js", () => ({
-  projectFor: async () => ({ repo: "o/a", settings: { deleteRepoSecret } }),
+  projectFor: async () => ({
+    repo: { read: async () => null },
+    settings: { deleteRepoSecret },
+  }),
 }));
 vi.mock("../../outbound/queues.js", () => ({
   settings: () => ({ onboardedRepos: async () => [{ full_name: "o/a" }] }),

@@ -11,6 +11,11 @@ import { buildStationHandlers } from "../events/handlers.js";
 import { resetServiceStations } from "../events/runner/service-stations.js";
 import { buildServer } from "./server.js";
 
+vi.mock("../outbound/project-boot.js", async (original) => ({
+  ...(await original<typeof import("../outbound/project-boot.js")>()),
+  projectFor: async () => ({ repo: { read: async () => null }, pulls: {} }),
+}));
+
 const STATION_TOKEN = "stations-reconcile-token";
 const FIXED_TIMESTAMP = "2026-11-26T04:00:00.000Z";
 

@@ -1,7 +1,7 @@
 // Binds the reconciliation job to the ports this process holds (composition root).
 import { getPool } from "@re-cinq/lore-shared/db/pg-pool.js";
 import { projectFor } from "../../outbound/project-boot.js";
-import { settleWorkflowPr } from "./workflow-pr.js";
+import { settleTestsWorkflow, settleWorkflowPr } from "./workflow-pr.js";
 import { settings } from "../../outbound/queues.js";
 import {
   loreApiTarget,
@@ -49,7 +49,7 @@ async function workflowMoved(repo: string): Promise<boolean> {
   }
 
   if (rows[0]?.workflow_moved) {
-    return true;
+    return settleRecordedWorkflow(repo);
   }
 
   return recordingLastError(repo, "workflow", () => settleRepoWorkflow(repo));
@@ -164,4 +164,30 @@ async function settleRepoWorkflow(repo: string): Promise<boolean> {
   );
 
   return true;
+}
+
+// FR-249e: a row recorded as moved is still asked about its lore-tests.yml, one content read a run. It loses the record only once that file is known to read the secret, so a read that failed leaves a moved repository moved. Only then is the failure written to last_error, and a write that fails does not replace the error it was recording.
+async function settleRecordedWorkflow(repo: string): Promise<boolean> {
+  const project = await projectFor(repo);
+  const deps = { repo: project.repo, pulls: project.pulls };
+  const stale: string[] = [];
+
+  try {
+    return await settleTestsWorkflow(deps, async () => {
+      await takeBackWorkflowMoved(repo);
+      stale.push(repo);
+    });
+  } catch (error) {
+    if (stale.length > 0) {
+      await setStepError(repo, "workflow", error).catch(() => undefined);
+    }
+    throw error;
+  }
+}
+
+async function takeBackWorkflowMoved(repo: string): Promise<void> {
+  await getPool().query(
+    "UPDATE lore.repos SET workflow_moved = false WHERE full_name = $1",
+    [repo],
+  );
 }
