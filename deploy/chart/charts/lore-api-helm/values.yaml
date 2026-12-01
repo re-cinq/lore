@@ -80,9 +80,9 @@ resources:
 env:
   # The GitHub host this install talks to; empty is github.com. A GitHub Enterprise Server is its bare host name, e.g. ghe.example.com.
   GITHUB_HOST: ""
-  # CI authentication mode of this install: "true" gives repositories GitHub identity tokens, "false" the LORE_INGEST_TOKEN secret. Empty is unset: identity on github.com, and lore-api refuses to start when GITHUB_HOST is set.
+  # CI authentication mode of this install: "true" gives repositories GitHub identity tokens, "false" the LORE_INGEST_TOKEN secret. Empty is unset: identity on github.com, and lore-api refuses to start when GITHUB_HOST is set. The mode is recorded on each repository, and lore-api does not start with the other one afterwards: choose it once (docs/install/README.md, "Move repositories off the shared token").
   LORE_CI_IDENTITY_TOKENS: ""
-  # Set to "true" once the first Step 4 release is the release a rollback returns to: only then does the reconciliation job move repositories and does an onboarded repository with no stored secret get a webhook secret of its own. Anything else leaves them unmoved.
+  # Set to "true" to move repositories off the shared token (docs/install/README.md, "Move repositories off the shared token"): only then does the hourly reconciliation job give each onboarded repository a webhook secret and CI credentials of its own. Anything else leaves them unmoved. Set it only when you no longer intend to roll back to a release before 2.0.0, which refuses the webhook deliveries of a repository that has moved.
   LORE_REPOSITORY_MOVES: ""
   # The public repository whose latest GitHub release the sidebar compares the running version with ("owner/name"). Always read from github.com, whatever GITHUB_HOST says.
   LORE_PUBLIC_REPO: re-cinq/lore
