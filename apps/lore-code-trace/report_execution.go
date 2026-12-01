@@ -63,6 +63,7 @@ func matchNativeSnapshot(file string, discovered, executed []TestDescriptor) ([]
 		delete(byRunnerID, listed.RunnerID)
 		runtime.Spec = listed.Spec
 		runtime.EndLine = listed.EndLine
+		runtime.AnchorHash = listed.AnchorHash
 		runtime.Passed = nil
 		runtime.Execution = normalizedExecution(runtime.Execution)
 		matched = append(matched, runtime)

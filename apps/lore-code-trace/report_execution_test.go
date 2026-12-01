@@ -277,3 +277,33 @@ func TestBuildReportUnknownNativeCountsMatchTheFinalWholeFileSnapshot(t *testing
 		})
 	}
 }
+
+// lore:validates specs/test-run-trace-binding/spec.md#42
+func TestMatchNativeSnapshotCopiesAnchorHashFromDiscovered(t *testing.T) {
+	discovered := []TestDescriptor{nativeTest("one", "unknown", 2)}
+	discovered[0].Spec = json.RawMessage(`"specs/x/spec.md#1"`)
+	end := 4
+	discovered[0].EndLine = &end
+	discovered[0].AnchorHash = "a3f9c1d2"
+	executed := []TestDescriptor{nativeTest("one", "passed", 2)}
+	matched, ok := matchNativeSnapshot("src/a.test.ts", discovered, executed)
+	if !ok || len(matched) != 1 {
+		t.Fatalf("snapshot did not match: %#v", matched)
+	}
+	if matched[0].AnchorHash != "a3f9c1d2" || string(matched[0].Spec) != `"specs/x/spec.md#1"` || matched[0].EndLine == nil || *matched[0].EndLine != 4 {
+		t.Fatalf("matched descriptor lost discovered fields: %#v", matched[0])
+	}
+}
+
+func TestMatchNativeSnapshotDropsAnAnchorHashTheRunnerSnapshotClaims(t *testing.T) {
+	discovered := []TestDescriptor{nativeTest("one", "unknown", 2)}
+	executed := []TestDescriptor{nativeTest("one", "passed", 2)}
+	executed[0].AnchorHash = "ffffffff"
+	matched, ok := matchNativeSnapshot("src/a.test.ts", discovered, executed)
+	if !ok || len(matched) != 1 {
+		t.Fatalf("snapshot did not match: %#v", matched)
+	}
+	if matched[0].AnchorHash != "" {
+		t.Fatalf("matched descriptor kept the runner's AnchorHash %q, want the discovered (empty) one", matched[0].AnchorHash)
+	}
+}

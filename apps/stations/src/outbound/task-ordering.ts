@@ -328,7 +328,9 @@ export async function dependentOpenPulls<T extends PullRef>(
   pulls: PullReader | undefined = deps.pulls,
 ): Promise<T[]> {
   const lookup = deps.getTaskDependsOn?.bind(deps);
-  const closedTaskIds = closedIdsOf(closedPulls);
+  const closedTaskIds = new Set(
+    closedPulls.flatMap((pr) => loreTaskIdOf(pr?.body) ?? []),
+  );
 
   if (!lookup || closedTaskIds.size === 0) {
     return [];
@@ -339,12 +341,6 @@ export async function dependentOpenPulls<T extends PullRef>(
   );
 }
 
-function closedIdsOf(
-  closedPulls: readonly (Pick<PullRef, "number" | "body"> | null)[],
-): Set<string> {
-  return new Set(closedPulls.flatMap((pr) => loreTaskIdOf(pr?.body) ?? []));
-}
-
 async function filterDependents<T extends PullRef>(
   openPulls: readonly T[],
   closedTaskIds: Set<string>,
@@ -353,21 +349,13 @@ async function filterDependents<T extends PullRef>(
   const matched: T[] = [];
 
   for (const pr of openPulls) {
-    if (await dependsOnAnyTask(pr, closedTaskIds, getTaskDependsOn)) {
+    const taskId = loreTaskIdOf(pr.body);
+    const depIds = taskId ? await getTaskDependsOn(taskId) : [];
+
+    if (depIds.some((id) => closedTaskIds.has(id))) {
       matched.push(pr);
     }
   }
 
   return matched;
-}
-
-async function dependsOnAnyTask(
-  pr: PullRef,
-  closedTaskIds: Set<string>,
-  getTaskDependsOn: (taskId: string) => Promise<string[]>,
-): Promise<boolean> {
-  const taskId = loreTaskIdOf(pr.body);
-  const depIds = taskId ? await getTaskDependsOn(taskId) : [];
-
-  return depIds.some((id) => closedTaskIds.has(id));
 }
