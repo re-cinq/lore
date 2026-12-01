@@ -46,7 +46,7 @@ With a client pack, upgrade Lore first and pull newer lines into the pack after.
 
 Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.2.0](upgrade-1.3.0-to-2.2.0.md), with Argo CD or with Helm. [Upgrades](upgrades.md) lists the upgrade guides. This section is the reference they point to.
 
-Upgrade in this order. It was rehearsed from release 1.3.0 on 2026-12-01.
+Upgrade in this order.
 
 1. **Protect `lore-floor` if the install was made with Helm 4.** The install command of the earlier guides used `--create-namespace`, and Helm 4 then strips the namespace's protection. The `lore-databases` upgrade refuses to run on such a namespace: it stops with `upgrade stopped to protect lore-floor` and changes nothing. Run the two commands under [namespace safety on upgrade](../../deploy/install/README.md#namespace-safety-on-upgrade), then go on. Running them on a namespace that is already protected does no harm.
 2. **Upgrade `lore-databases`.** The databases are not restarted and keep their volumes.
@@ -100,7 +100,7 @@ A repository's own key may call only `POST /api/ingest`, `POST /api/repos/{owner
 
 ### Move repositories off the shared token
 
-A repository onboarded by a release before 2.0.0 holds the shared token in its `LORE_INGEST_TOKEN` secret, and its webhook is signed with the install's one webhook secret. Lore moves each repository to credentials of its own, but only after you switch that on. The whole path was run on 2026-12-01 on an install upgraded from release 1.3.0, with identity tokens.
+A repository onboarded by a release before 2.0.0 holds the shared token in its `LORE_INGEST_TOKEN` secret, and its webhook is signed with the install's one webhook secret. Lore moves each repository to credentials of its own, but only after you switch that on.
 
 1. **Keep the shared token through the upgrade.** Add the two names described under "Withdrawing the shared token" below. CI in every repository keeps working as before.
 2. **Choose the CI mode, once.** Set it under `lore-platform.lore-api.env`.

@@ -498,6 +498,7 @@ function handWrittenPages() {
   return readdirSync(DOCS, { recursive: true })
     .map(String)
     .filter((file) => /\.mdx?$/.test(file))
+    .filter((file) => !PAGES.some((page) => page.out === file))
     .map((file) => `${DOCS}/${file}`);
 }
 
@@ -567,6 +568,35 @@ test("the upgrade guide reads as a guide, not as a report on a test run", () => 
       .filter(([, line]) => REPORT_LANGUAGE.test(line))
       .map(([number, line]) => `${number}: ${line.slice(0, 100)}`),
     [],
+  );
+});
+
+/** Lines of published pages that still carry report language, each waiting for a decision on the claim it makes. */
+const REPORT_LANGUAGE_LEFT = {
+  "docs/install/local.md": ["We have not run this page with a real GitHub App"],
+};
+
+test("no published page carries the words of a test report, apart from the lines listed as left", () => {
+  const published = [
+    ...new Set([...PAGES.map((page) => page.source), ...handWrittenPages()]),
+  ];
+  const left = (path) => REPORT_LANGUAGE_LEFT[path] ?? [];
+
+  assert.deepEqual(
+    {
+      hits: published.flatMap((path) =>
+        proseLines(read(path))
+          .filter(([, line]) => REPORT_LANGUAGE.test(line))
+          .filter(([, line]) => !left(path).some((text) => line.includes(text)))
+          .map(([number, line]) => `${path}:${number}: ${line.slice(0, 100)}`),
+      ),
+      staleAllowance: Object.keys(REPORT_LANGUAGE_LEFT).flatMap((path) =>
+        left(path)
+          .filter((text) => !read(path).includes(text))
+          .map((text) => `${path}: ${text}`),
+      ),
+    },
+    { hits: [], staleAllowance: [] },
   );
 });
 
