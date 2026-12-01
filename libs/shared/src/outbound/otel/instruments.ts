@@ -1,6 +1,24 @@
-import type { Meter } from "@opentelemetry/api";
+import { metrics, type Meter, type MeterProvider } from "@opentelemetry/api";
 import { authInstruments } from "./auth-instruments.js";
 import { floorInstruments } from "./floor-instruments.js";
+
+type Instruments = ReturnType<typeof instrumentsOf>;
+
+let cached: { provider: MeterProvider; instruments: Instruments } | null = null;
+
+// Memoized per provider: the SDK hands back the same instrument for the same name, so a rebuild after a late registration costs one pass.
+export function instruments(): Instruments {
+  const provider = metrics.getMeterProvider();
+
+  if (cached?.provider !== provider) {
+    cached = {
+      provider,
+      instruments: instrumentsOf(provider.getMeter("lore")),
+    };
+  }
+
+  return cached.instruments;
+}
 
 export function instrumentsOf(meter: Meter) {
   return {

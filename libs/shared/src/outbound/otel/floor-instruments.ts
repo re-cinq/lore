@@ -9,6 +9,7 @@ export function floorInstruments(meter: Meter) {
     ...floorCoreInstruments(meter),
     ...loopCounters(meter),
     ...loopHistograms(meter),
+    ...reviewInstruments(meter),
   };
 }
 
@@ -71,5 +72,21 @@ function loopHistograms(meter: Meter) {
         explicitBucketBoundaries: LEAD_TIME_BUCKETS,
       },
     }),
+  };
+}
+
+function reviewInstruments(meter: Meter) {
+  return {
+    openBlockingFindings: meter.createGauge("lore.open_blocking_findings", {
+      description:
+        "Blocking Lore findings still open when the repository's latest pull request merged",
+    }),
+    openBlockingFindingsAtMerge: meter.createCounter(
+      "lore.open_blocking_findings.at_merge",
+      {
+        description:
+          "Blocking Lore findings open at merge, summed over merged pull requests, by repo",
+      },
+    ),
   };
 }

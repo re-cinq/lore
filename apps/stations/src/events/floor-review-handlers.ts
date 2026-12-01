@@ -25,6 +25,10 @@ import { projectFor } from "../outbound/project-boot.js";
 import { githubInstallations, settings } from "../outbound/queues.js";
 import { installationActive } from "./installation-paused.js";
 import { recordReviewMetrics } from "./review-metrics.js";
+import {
+  recordOpenBlockingFindingsAtMerge,
+  type ClosedPullRequest,
+} from "./merge-findings-metrics.js";
 
 export interface FloorReviewDeps {
   autoReview(repo: string): Promise<boolean>;
@@ -278,10 +282,13 @@ async function ordersWork(
 
 function onClose(deps: FloorReviewDeps): EventHandler {
   return async (params) => {
-    const closed = params as unknown as PullRequestParams;
-    const { floor } = await deps.review(closed.repo);
+    const closed = params as unknown as ClosedPullRequest;
+    const review = await deps.review(closed.repo);
 
-    await closeReviewsForPr(floor, targetOf(closed));
+    await closeReviewsForPr(review.floor, targetOf(closed));
+    await whileActive(deps, () =>
+      recordOpenBlockingFindingsAtMerge(review, closed),
+    )(params);
   };
 }
 

@@ -294,4 +294,23 @@ describe("lore metrics", () => {
       value: 1,
     });
   });
+
+  it("records nothing for a negative count of open blocking findings", async () => {
+    const { recordOpenBlockingFindings } = await import("./metrics.js");
+
+    recordOpenBlockingFindings("re-cinq/neg", -1);
+
+    const all = await collected();
+
+    expect(
+      points("lore.open_blocking_findings", all).filter(
+        (point) => point.attributes.repo === "re-cinq/neg",
+      ),
+    ).toEqual([]);
+    expect(
+      points("lore.open_blocking_findings.at_merge", all).filter(
+        (point) => point.attributes.repo === "re-cinq/neg",
+      ),
+    ).toEqual([]);
+  });
 });
