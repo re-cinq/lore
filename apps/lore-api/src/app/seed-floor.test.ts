@@ -24,6 +24,8 @@ function seeding(
 ) {
   const logged: string[] = [];
   const imported: string[] = [];
+  const waits: number[] = [];
+  const background: Promise<void>[] = [];
   const deps: SeedDeps = {
     files: () => Promise.resolve([{ name: "walk.yaml", text: LINE }]),
     env: {},
@@ -44,9 +46,17 @@ function seeding(
     pack,
     presence,
     log: (message) => logged.push(message),
+    wait: (ms) => {
+      waits.push(ms);
+
+      return Promise.resolve();
+    },
+    later: (task) => {
+      background.push(task());
+    },
   };
 
-  return { floorSeeding, logged, imported };
+  return { floorSeeding, logged, imported, waits, background };
 }
 
 describe("seedFloor", () => {
@@ -103,6 +113,144 @@ describe("seedFloor", () => {
       "floor pipelines put: none changed",
       "floor REFUSED, and keeps what it holds for: walk.yaml (invalid station body)",
     ]);
+  });
+
+  it("puts walk.yaml again after the start, once the floor that did not answer the first put is back", async () => {
+    let asked = 0;
+    const { floorSeeding, logged, waits, background } = seeding({
+      importPipeline: () => {
+        asked += 1;
+
+        return asked === 1
+          ? Promise.reject(new TypeError("fetch failed"))
+          : Promise.resolve([
+              { kind: "assembly-lines", id: "walk", changed: true },
+            ]);
+      },
+    });
+
+    await seedFloor(null, floorSeeding);
+    await Promise.all(background);
+
+    expect({ logged, waits }).toEqual({
+      logged: [
+        "floor pipelines put: none changed",
+        "floor did not answer for: walk.yaml (fetch failed). Trying again in the background",
+        "floor pipelines put on retry 1: assembly-lines/walk",
+      ],
+      waits: [5_000],
+    });
+  });
+
+  it("gives up on walk.yaml after five retries of a floor that stays out of reach, and says the next start puts it", async () => {
+    const { floorSeeding, logged, waits, background } = seeding({
+      importPipeline: () => Promise.reject(new TypeError("fetch failed")),
+    });
+
+    await seedFloor(null, floorSeeding);
+    await Promise.all(background);
+
+    expect({ last: logged.at(-1), waits }).toEqual({
+      last: "floor still out of reach after 5 retries for: walk.yaml. The next start puts it",
+      waits: [5_000, 15_000, 45_000, 120_000, 300_000],
+    });
+  });
+
+  it("keeps walk.yaml for the next retry and logs why when a retry's read throws", async () => {
+    let reads = 0;
+    const { floorSeeding, logged, waits, background } = seeding({
+      files: () => {
+        reads += 1;
+
+        return reads === 2
+          ? Promise.reject(new Error("connect ECONNREFUSED"))
+          : Promise.resolve([{ name: "walk.yaml", text: LINE }]);
+      },
+      importPipeline: () => Promise.reject(new TypeError("fetch failed")),
+    });
+
+    await seedFloor(null, floorSeeding);
+    await Promise.all(background);
+
+    expect({
+      first: logged[2],
+      last: logged.at(-1),
+      waits,
+    }).toEqual({
+      first: "floor pipeline put FAILED on retry 1, trying again:",
+      last: "floor still out of reach after 5 retries for: walk.yaml. The next start puts it",
+      waits: [5_000, 15_000, 45_000, 120_000, 300_000],
+    });
+  });
+
+  it("stops retrying walk.yaml once a retry gets the floor's refusal, and reports it", async () => {
+    let asked = 0;
+    const { floorSeeding, logged, waits, background } = seeding({
+      importPipeline: () => {
+        asked += 1;
+
+        return asked === 1
+          ? Promise.reject(new TypeError("fetch failed"))
+          : Promise.reject(new Error("invalid station body"));
+      },
+    });
+
+    await seedFloor(null, floorSeeding);
+    await Promise.all(background);
+
+    expect({
+      waits,
+      asked,
+      refused: logged.filter((line) => line.includes("REFUSED")),
+    }).toEqual({
+      waits: [5_000],
+      asked: 2,
+      refused: [
+        "floor REFUSED, and keeps what it holds for: walk.yaml (invalid station body)",
+      ],
+    });
+  });
+
+  it("does not put walk.yaml again when the floor refused it", async () => {
+    const { floorSeeding, waits, background } = seeding({
+      importPipeline: () => Promise.reject(new Error("invalid station body")),
+    });
+
+    await seedFloor(null, floorSeeding);
+    await Promise.all(background);
+
+    expect({ waits, started: background.length }).toEqual({
+      waits: [],
+      started: 0,
+    });
+  });
+
+  it("retries only the file the floor did not answer, not the one it took", async () => {
+    let failOnce = true;
+    const { floorSeeding, imported, background } = seeding({
+      files: () =>
+        Promise.resolve([
+          { name: "walk.yaml", text: LINE },
+          { name: "run.yaml", text: LINE.replace("id: walk", "id: run") },
+        ]),
+      importPipeline: (pipeline) => {
+        const id = pipeline.line?.id ?? "";
+
+        if (id === "run" && failOnce) {
+          failOnce = false;
+
+          return Promise.reject(new TypeError("fetch failed"));
+        }
+        imported.push(id);
+
+        return Promise.resolve([{ kind: "assembly-lines", id, changed: true }]);
+      },
+    });
+
+    await seedFloor(null, floorSeeding);
+    await Promise.all(background);
+
+    expect(imported).toEqual(["walk", "run"]);
   });
 
   it("logs the failure and does not throw when reading the files throws", async () => {

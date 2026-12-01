@@ -72,6 +72,8 @@ function definitionsWithEnvironment(
 export interface SeedFailure {
   name: string;
   reason: string;
+  /** Set when the floor did not judge the file: it never answered, or answered 502, 503 or 504. Such a put is worth trying again; a refusal is not. */
+  unreached?: true;
 }
 
 export interface Seeded {
@@ -115,8 +117,34 @@ async function putOne(
 
     tally.changed.push(...puts.filter((put) => put.changed).map(putName));
   } catch (cause) {
-    tally.failed.push({ name: file.name, reason: reasonOf(cause) });
+    tally.failed.push(failureOf(file.name, cause));
   }
+}
+
+function failureOf(name: string, cause: unknown): SeedFailure {
+  const failure = { name, reason: reasonOf(cause) };
+
+  return floorUnreached(cause) ? { ...failure, unreached: true } : failure;
+}
+
+/** The statuses a proxy or a floor that is starting answers with. A 500 is the floor failing on the file itself, so it is reported as a refusal and not tried again. */
+const UNAVAILABLE = new Set([502, 503, 504]);
+
+/** What says nothing about the file: a 502, 503 or 504, a fetch that got no connection (undici throws a TypeError named "fetch failed"; any other TypeError is a bug in the put path) and a timeout. The floor restarts during the same upgrade that restarts lore-api. */
+function floorUnreached(cause: unknown): boolean {
+  if (isFloorProblem(cause)) {
+    return UNAVAILABLE.has(cause.status);
+  }
+
+  return cause instanceof Error && (fetchFailed(cause) || timedOut(cause));
+}
+
+function fetchFailed(cause: Error): boolean {
+  return cause instanceof TypeError && cause.message === "fetch failed";
+}
+
+function timedOut(cause: Error): boolean {
+  return cause.name === "TimeoutError";
 }
 
 function unseededOnly(pipeline: Pipeline, held: ReadonlySet<string>): Pipeline {

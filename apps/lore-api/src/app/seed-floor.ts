@@ -28,6 +28,9 @@ export interface FloorSeeding {
   pack(pool: Pool): Promise<PackSyncResult>;
   presence(): Promise<Record<string, Pick<AgentPresence, "modelAvailable">>>;
   log(message: string, cause?: unknown): void;
+  wait(ms: number): Promise<void>;
+  /** Runs a task after the boot went on, so a floor that is still restarting holds up nothing. */
+  later(task: () => Promise<void>): void;
 }
 
 const production: FloorSeeding = {
@@ -41,7 +44,17 @@ const production: FloorSeeding = {
     return (await definitions?.presence()) ?? {};
   },
   log: (message, cause) => console.error(`[lore-api] ${message}`, cause ?? ""),
+  wait: (ms) =>
+    new Promise((resolve) => {
+      setTimeout(resolve, ms).unref();
+    }),
+  later: (task) => {
+    void task();
+  },
 };
+
+/** The waits before each retry of a put the floor did not answer: eight minutes in all, longer than a floor takes to restart during an upgrade. */
+export const RETRY_WAITS_MS = [5_000, 15_000, 45_000, 120_000, 300_000];
 
 export async function seedFloor(
   pool: Pool | null,
@@ -55,7 +68,8 @@ export async function seedFloor(
     const { changed, failed } = await seedFloorPipelines(seeding.deps(pool));
 
     seeding.log(`floor pipelines put: ${changed.join(", ") || "none changed"}`);
-    reportRefusals(seeding, failed);
+    reportRefusals(seeding, failed.filter(refused));
+    retryLater(seeding, pool, failed.filter(unreached));
     await reportUnrunnableModels(seeding);
   } catch (err) {
     seeding.log(
@@ -63,6 +77,101 @@ export async function seedFloor(
       err,
     );
   }
+}
+
+function unreached(failure: SeedFailure): boolean {
+  return failure.unreached === true;
+}
+
+function refused(failure: SeedFailure): boolean {
+  return !unreached(failure);
+}
+
+/** A put the floor did not answer is tried again after the boot: on 2026-12-01 an upgrade restarted the floor beside lore-api, one put failed with "fetch failed", and the floor kept the old line until lore-api next started. */
+function retryLater(
+  seeding: FloorSeeding,
+  pool: Pool | null,
+  failed: SeedFailure[],
+): void {
+  if (failed.length === 0) {
+    return;
+  }
+
+  seeding.log(
+    `floor did not answer for: ${failed.map(described).join(", ")}. Trying again in the background`,
+  );
+  seeding.later(() => retryUnreached(seeding, pool, namesOf(failed)));
+}
+
+async function retryUnreached(
+  seeding: FloorSeeding,
+  pool: Pool | null,
+  names: string[],
+): Promise<void> {
+  let left = names;
+
+  for (const [index, wait] of RETRY_WAITS_MS.entries()) {
+    await seeding.wait(wait);
+    left = await retryOnce(seeding, pool, left, index + 1);
+
+    if (left.length === 0) {
+      return;
+    }
+  }
+
+  seeding.log(
+    `floor still out of reach after ${RETRY_WAITS_MS.length} retries for: ${left.join(", ")}. The next start puts ${left.length === 1 ? "it" : "them"}`,
+  );
+}
+
+/** Puts the named files again and answers the ones the floor still did not answer. A read that throws (the floor's own list of agents is asked first) leaves all of them. */
+async function retryOnce(
+  seeding: FloorSeeding,
+  pool: Pool | null,
+  names: string[],
+  attempt: number,
+): Promise<string[]> {
+  try {
+    return await putAgain(
+      seeding,
+      onlyFiles(seeding.deps(pool), names),
+      attempt,
+    );
+  } catch (err) {
+    seeding.log(
+      `floor pipeline put FAILED on retry ${attempt}, trying again:`,
+      err,
+    );
+
+    return names;
+  }
+}
+
+async function putAgain(
+  seeding: FloorSeeding,
+  deps: SeedDeps,
+  attempt: number,
+): Promise<string[]> {
+  const { changed, failed } = await seedFloorPipelines(deps);
+
+  seeding.log(
+    `floor pipelines put on retry ${attempt}: ${changed.join(", ") || "none changed"}`,
+  );
+  reportRefusals(seeding, failed.filter(refused));
+
+  return namesOf(failed.filter(unreached));
+}
+
+function onlyFiles(deps: SeedDeps, names: string[]): SeedDeps {
+  return {
+    ...deps,
+    files: async () =>
+      (await deps.files()).filter((file) => names.includes(file.name)),
+  };
+}
+
+function namesOf(failed: SeedFailure[]): string[] {
+  return failed.map((failure) => failure.name);
 }
 
 /** After seeding, so an agent a migration names already exists on the floor. A failed migration and the ones after it run again on the next boot. */

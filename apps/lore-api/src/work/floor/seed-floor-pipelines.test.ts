@@ -222,6 +222,63 @@ describe("seedFloorPipelines", () => {
     });
   });
 
+  it("marks a.yaml as unreached when the put never got an answer or the floor answered 503, and leaves a 400 unmarked", async () => {
+    const { deps } = fakeFloor([]);
+    const asked = { method: "POST", path: "/assembly-lines" };
+    const answers: unknown[] = [
+      new TypeError("fetch failed"),
+      new FloorProblem(
+        { type: "about:blank", title: "unavailable", status: 503 },
+        asked,
+      ),
+      new FloorProblem(
+        { type: "about:blank", title: "invalid line body", status: 400 },
+        asked,
+      ),
+    ];
+    const seen: Array<boolean | undefined> = [];
+
+    for (const answer of answers) {
+      deps.importPipeline = () => Promise.reject(answer);
+      seen.push((await seedFloorPipelines(deps)).failed[0].unreached);
+    }
+
+    expect(seen).toEqual([true, true, undefined]);
+  });
+
+  it("marks a.yaml as unreached when the put timed out", async () => {
+    const { deps } = fakeFloor([]);
+    const timeout = new Error("timed out");
+
+    timeout.name = "TimeoutError";
+    deps.importPipeline = () => Promise.reject(timeout);
+
+    expect((await seedFloorPipelines(deps)).failed[0].unreached).toBe(true);
+  });
+
+  it("marks a.yaml as unreached for a 502 and a 504, and leaves it unmarked when the floor answered 500 or the put threw a TypeError of its own", async () => {
+    const { deps } = fakeFloor([]);
+    const answered = (status: number) =>
+      new FloorProblem(
+        { type: "about:blank", title: "answer", status },
+        { method: "POST", path: "/assembly-lines" },
+      );
+    const answers: unknown[] = [
+      answered(502),
+      answered(504),
+      answered(500),
+      new TypeError("puts is not iterable"),
+    ];
+    const seen: Array<boolean | undefined> = [];
+
+    for (const answer of answers) {
+      deps.importPipeline = () => Promise.reject(answer);
+      seen.push((await seedFloorPipelines(deps)).failed[0].unreached);
+    }
+
+    expect(seen).toEqual([true, true, undefined, undefined]);
+  });
+
   it("names a station two pipelines share once", async () => {
     const { deps } = fakeFloor([]);
     const shared = { kind: "stations", id: "post-review", changed: true };
