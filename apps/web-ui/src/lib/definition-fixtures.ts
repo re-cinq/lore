@@ -1,15 +1,6 @@
 // Blueprint graphs as TEST FIXTURES. Runs carry their own graph (FR6.38), so these pin shapes for tests rather than describing what ships.
 
 import type { AssemblyLineDefinition } from "./assembly-line-definition";
-import {
-  gapDetectDefinition,
-  ingestDefinition,
-  specCoverageBackfillDefinition,
-  specCoverageValidateDefinition,
-  specDriftDefinition,
-} from "./definition-fixtures-internal-events";
-
-export * from "./definition-fixtures-internal-events";
 
 export const codeReviewDefinition: AssemblyLineDefinition = {
   name: "code-review",
@@ -26,42 +17,6 @@ export const codeReviewDefinition: AssemblyLineDefinition = {
     { from: "review", to: "done", on: "success" },
     { from: "review", to: "done", on: "changes_requested" },
     { from: "review", to: "done", on: "failed" },
-  ],
-};
-
-export const codeReviewRecheckDefinition: AssemblyLineDefinition = {
-  name: "code-review-recheck",
-  description:
-    "Fast re-check after a new push — re-assess the updated diff and emit a REVIEW_RESULT verdict so the PR's formal APPROVE / REQUEST_CHANGES tracks the fix. Cheap model, short timeout. Started per push once the deep review has run.",
-  version: 1,
-  entry: "recheck",
-  exit: "done",
-  nodes: [
-    { id: "recheck", type: "agent" },
-    { id: "done", type: "retrospective" },
-  ],
-  edges: [
-    { from: "recheck", to: "done", on: "success" },
-    { from: "recheck", to: "done", on: "changes_requested" },
-    { from: "recheck", to: "done", on: "failed" },
-  ],
-};
-
-export const codeReviewReplyDefinition: AssemblyLineDefinition = {
-  name: "code-review-reply",
-  description:
-    "Act on a human reply to a review comment — answer in-thread, or (on approval) commit the fix. Started by the comment-triage router or a submitted review.",
-  version: 1,
-  entry: "reply",
-  exit: "done",
-  nodes: [
-    { id: "reply", type: "agent" },
-    { id: "done", type: "retrospective" },
-  ],
-  edges: [
-    { from: "reply", to: "done", on: "success" },
-    { from: "reply", to: "done", on: "changes_requested" },
-    { from: "reply", to: "done", on: "failed" },
   ],
 };
 
@@ -110,31 +65,6 @@ export const featurePlanningDefinition: AssemblyLineDefinition = {
   ],
 };
 
-export const gapFillDefinition: AssemblyLineDefinition = {
-  name: "gap-fill",
-  description:
-    "Draft missing context as docs, validate, push. No human review on the auto-merge path.",
-  version: 1,
-  entry: "draft",
-  exit: "done",
-  nodes: [
-    { id: "draft", type: "agent" },
-    { id: "validate", type: "validate" },
-    { id: "push", type: "agent" },
-    { id: "retrospective", type: "retrospective" },
-    { id: "done", type: "retrospective" },
-  ],
-  edges: [
-    { from: "draft", to: "validate", on: "success" },
-    { from: "draft", to: "retrospective", on: "changes_requested" },
-    { from: "draft", to: "draft", on: "failed", iteration_max: 1 },
-    { from: "validate", to: "push", on: "success" },
-    { from: "validate", to: "draft", on: "failed", iteration_max: 1 },
-    { from: "push", to: "retrospective", on: "always" },
-    { from: "retrospective", to: "done", on: "always" },
-  ],
-};
-
 // The graph of the `implementation` line, deleted on 2026-10-01 (#2328). Kept as a fixture because runs that walked it are still stored with this graph and the run page still draws them.
 export const implementationDefinition: AssemblyLineDefinition = {
   name: "implementation",
@@ -171,17 +101,3 @@ export const implementationDefinition: AssemblyLineDefinition = {
     { from: "retrospective", to: "done", on: "always" },
   ],
 };
-
-export const builtinDefinitions: AssemblyLineDefinition[] = [
-  codeReviewDefinition,
-  codeReviewRecheckDefinition,
-  codeReviewReplyDefinition,
-  featurePlanningDefinition,
-  gapDetectDefinition,
-  gapFillDefinition,
-  implementationDefinition,
-  ingestDefinition,
-  specCoverageBackfillDefinition,
-  specCoverageValidateDefinition,
-  specDriftDefinition,
-];
