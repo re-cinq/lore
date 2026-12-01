@@ -23,6 +23,7 @@ export type {
   IssueRef,
   IssueFilter,
   IssueState,
+  IssueEvent,
   GitHubReleasePort,
   ReleaseInput,
   ReleaseEdit,

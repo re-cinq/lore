@@ -47,6 +47,8 @@ describe("mapGitHubEvent — pull_request", () => {
           branch: "lore/feature-request/auth-abcd1234",
           base_ref: "main",
           merge_commit_sha: "sha9",
+          created_at: null,
+          merged_at: null,
           body: "Refs #7\n\nLore-Task: task-1",
           labels: ["spec"],
         },
@@ -59,6 +61,27 @@ describe("mapGitHubEvent — pull_request", () => {
         dedupeKey: "github:d2:utopia",
       },
     ]);
+  });
+
+  it("forwards created_at and merged_at of the pull request on github.pull_request.closed", () => {
+    const payload = {
+      ...REPO,
+      action: "closed",
+      pull_request: {
+        number: 11,
+        merged: true,
+        created_at: "2026-11-27T10:00:00.000Z",
+        merged_at: "2026-11-27T12:00:00.000Z",
+        head: { ref: "lore/implementation-loop/issue-42" },
+      },
+    };
+
+    const [closed] = mapGitHubEvent("pull_request", payload, "d9");
+
+    expect(closed.params).toMatchObject({
+      created_at: "2026-11-27T10:00:00.000Z",
+      merged_at: "2026-11-27T12:00:00.000Z",
+    });
   });
 
   it("maps closed-without-merge to the same event with merged:false (so code-review can finish its line)", () => {
@@ -84,6 +107,8 @@ describe("mapGitHubEvent — pull_request", () => {
           branch: "feature/x",
           base_ref: "",
           merge_commit_sha: null,
+          created_at: null,
+          merged_at: null,
           body: null,
           labels: [],
         },

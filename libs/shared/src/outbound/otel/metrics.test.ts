@@ -15,6 +15,7 @@ import {
   recordLoopTicket,
   recordReworkAfterMerge,
   recordStationRun,
+  recordTicketLeadTime,
   recordToolCall,
   recordUtopiaMirrorFailure,
   recordContextAssembly,
@@ -130,6 +131,37 @@ describe("lore metrics", () => {
     expect(point).toMatchObject({
       attributes: { repo: "github.com/re-cinq/otto" },
       value: 1,
+    });
+  });
+
+  it("records a 7200 second queued_to_pr lead time of re-cinq/Otto under github.com/re-cinq/otto", async () => {
+    recordTicketLeadTime("re-cinq/Otto", "queued_to_pr", 7200);
+
+    const [lead] = points("lore.ticket.lead_time_seconds", await collected());
+
+    expect(lead).toMatchObject({
+      attributes: { repo: "github.com/re-cinq/otto", phase: "queued_to_pr" },
+      value: { count: 1, sum: 7200 },
+    });
+  });
+
+  it("buckets lead times with explicit boundaries from one minute to one week", async () => {
+    recordTicketLeadTime("re-cinq/Otto", "total", 7200);
+
+    const lead = points(
+      "lore.ticket.lead_time_seconds",
+      await collected(),
+    ).find((point) => point.attributes.phase === "total");
+
+    expect(lead).toMatchObject({
+      value: {
+        buckets: {
+          boundaries: [
+            60, 300, 900, 1800, 3600, 7200, 14400, 28800, 43200, 86400, 172800,
+            604800,
+          ],
+        },
+      },
     });
   });
 

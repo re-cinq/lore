@@ -51,6 +51,13 @@ export interface IssueFilter {
   since?: string;
 }
 
+/** One event from an issue's REST event history (`GET /repos/{owner}/{repo}/issues/{issue_number}/events`). */
+export interface IssueEvent {
+  event: string;
+  label?: string;
+  createdAt: string;
+}
+
 export type CheckStatus = "queued" | "in_progress" | "completed";
 export type CheckConclusion = "success" | "neutral" | "failure" | "cancelled";
 
@@ -169,6 +176,8 @@ export interface GitHubPort {
   updateIssue(repo: string, number: number, edit: IssueEdit): Promise<void>;
   commentOnIssue(repo: string, number: number, body: string): Promise<void>;
   listIssueComments(repo: string, number: number): Promise<IssueComment[]>;
+  /** Events recorded on the issue (`labeled`, `unlabeled`, `closed`, ...), oldest first. */
+  listIssueEvents(repo: string, number: number): Promise<IssueEvent[]>;
   /** Pull requests that mention the issue, read from its timeline's cross-references. */
   listLinkedPullRequests(
     repo: string,

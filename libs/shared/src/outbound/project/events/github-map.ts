@@ -8,6 +8,7 @@ import {
   TRACKER_CHANGED,
 } from "./github-map-mirror.js";
 import { branchPushParams, checkSuiteParams } from "./github-map-ci.js";
+import { closedPrParams, labelNames } from "./github-map-pr.js";
 
 const PR_REVIEW_TRIGGER_ACTIONS = new Set([
   "synchronize",
@@ -214,24 +215,9 @@ function closedPrEvent(
   // Emit for merged AND unmerged: specPrMerge guards on `merged`, code-review's onClose finishes on any.
   return oneEvent(
     "github.pull_request.closed",
-    {
-      repo,
-      pr_number: prNumber,
-      merged: pr.merged === true,
-      ...closedPrRefs(pr),
-      body: pr.body ?? null,
-      labels: labelNames(pr.labels),
-    },
+    closedPrParams(pr, prNumber, repo),
     key,
   );
-}
-
-function closedPrRefs(pr: GitHubPayload) {
-  return {
-    branch: pr.head?.ref ?? "",
-    base_ref: pr.base?.ref ?? "",
-    merge_commit_sha: pr.merge_commit_sha ?? null,
-  };
 }
 
 function reviewTriggerEvent(
@@ -335,12 +321,4 @@ function eventWhen(
   key: string,
 ): MappedEvent[] {
   return params ? oneEvent(eventName, params, key) : [];
-}
-
-function labelNames(labels: unknown): string[] {
-  return Array.isArray(labels)
-    ? (labels
-        .map((l: { name?: string } | null | undefined) => l?.name)
-        .filter(Boolean) as string[])
-    : [];
 }

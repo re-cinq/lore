@@ -31,6 +31,7 @@ import type {
   IssueRef,
   IssueFilter,
   IssueState,
+  IssueEvent,
   CloseReason,
   IssueEdit,
   CheckRunInput,
@@ -60,6 +61,7 @@ import type {
 } from "../pulls/pull-requests-port.js";
 import { defaultBranch as fetchDefaultBranch } from "./platform-github-support.js";
 import * as issues from "./platform-github-issues.js";
+import { listIssueEvents } from "./platform-github-issue-events.js";
 import * as issueLinks from "./platform-github-issue-links.js";
 import * as repoContent from "./platform-github-repo-content.js";
 import { listBranchHistory } from "./platform-github-history.js";
@@ -127,6 +129,10 @@ export class PlatformGitHub
 
   async getIssueLabels(repo: string, number: number): Promise<string[]> {
     return issues.getIssueLabels(await this.octo(repo), repo, number);
+  }
+
+  async listIssueEvents(repo: string, number: number): Promise<IssueEvent[]> {
+    return listIssueEvents(await this.octo(repo), repo, number);
   }
 
   async listLinkedPullRequests(

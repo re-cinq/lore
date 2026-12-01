@@ -58,6 +58,17 @@ function fakeGitHub(issues: IssueRef[], calls: string[] = []): GitHubPort {
     createBranch: async () => {},
     commitFile: async () => {},
     listIssueComments: async () => [],
+    listIssueEvents: async (repo, number) => {
+      calls.push(`events:${repo}:${number}`);
+
+      return [
+        {
+          event: "labeled",
+          label: "priority:high",
+          createdAt: "2026-11-27T08:00:00Z",
+        },
+      ];
+    },
     listLinkedPullRequests: async () => [],
     updateIssueComment: async () => {},
     upsertCheckRun: async () => {},
@@ -152,6 +163,22 @@ describe("IssueCollection", () => {
     expect(calls).toEqual([
       "sub:re-cinq/lore:2260:2261",
       "update:re-cinq/lore:2260:User story: triage:sections",
+    ]);
+  });
+
+  it("lists #42's issue events bound to its own repo", async () => {
+    const calls: string[] = [];
+    const issues = new IssueCollection("re-cinq/lore", fakeGitHub([], calls));
+
+    const events = await issues.listEvents(42);
+
+    expect(calls).toEqual(["events:re-cinq/lore:42"]);
+    expect(events).toEqual([
+      {
+        event: "labeled",
+        label: "priority:high",
+        createdAt: "2026-11-27T08:00:00Z",
+      },
     ]);
   });
 });

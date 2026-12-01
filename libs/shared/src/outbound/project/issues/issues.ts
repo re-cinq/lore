@@ -3,6 +3,7 @@ import type {
   GitHubPort,
   IssueRef,
   IssueFilter,
+  IssueEvent,
   CloseReason,
   IssueEdit,
 } from "../lib/github-port.js";
@@ -52,6 +53,10 @@ export class IssueCollection {
 
   listComments(number: number): Promise<IssueComment[]> {
     return this.github.listIssueComments(this.repo, number);
+  }
+
+  listEvents(number: number): Promise<IssueEvent[]> {
+    return this.github.listIssueEvents(this.repo, number);
   }
 
   linkedPullRequests(number: number): Promise<LinkedPullRequest[]> {

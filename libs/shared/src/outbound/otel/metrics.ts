@@ -135,6 +135,20 @@ export function recordReviewChangesRequested(repo: string): void {
   instruments().reviewChangesRequested.add(1, { repo: floorRepoOf(repo) });
 }
 
+export type LeadTimePhase = "queued_to_pr" | "pr_to_merged" | "total";
+
+/** One phase of a loop ticket's lead time, in seconds, under the floor's repository name. */
+export function recordTicketLeadTime(
+  repo: string,
+  phase: LeadTimePhase,
+  seconds: number,
+): void {
+  instruments().ticketLeadTime.record(seconds, {
+    repo: floorRepoOf(repo),
+    phase,
+  });
+}
+
 export function recordWebhookEvent(eventName: string): void {
   instruments().webhookEvents.add(1, { event: eventName });
 }

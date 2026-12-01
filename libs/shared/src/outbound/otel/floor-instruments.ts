@@ -1,6 +1,18 @@
 import type { Meter } from "@opentelemetry/api";
 
+const LEAD_TIME_BUCKETS = [
+  60, 300, 900, 1800, 3600, 7200, 14400, 28800, 43200, 86400, 172800, 604800,
+];
+
 export function floorInstruments(meter: Meter) {
+  return {
+    ...floorCoreInstruments(meter),
+    ...loopCounters(meter),
+    ...loopHistograms(meter),
+  };
+}
+
+function floorCoreInstruments(meter: Meter) {
   return {
     floorStarts: meter.createCounter("lore.floor.starts", {
       description:
@@ -14,11 +26,10 @@ export function floorInstruments(meter: Meter) {
       description:
         "Spec and ADR ingests whose mirror into Utopia failed, by repo; the ingest itself still landed",
     }),
-    ...loopInstruments(meter),
   };
 }
 
-function loopInstruments(meter: Meter) {
+function loopCounters(meter: Meter) {
   return {
     loopTickets: meter.createCounter("lore.loop.tickets", {
       description:
@@ -31,5 +42,17 @@ function loopInstruments(meter: Meter) {
           "Changes-requested reviews on implementation loop pull requests (Gate 2 rejections), by repo",
       },
     ),
+  };
+}
+
+function loopHistograms(meter: Meter) {
+  return {
+    ticketLeadTime: meter.createHistogram("lore.ticket.lead_time_seconds", {
+      description:
+        "Lead time of an implementation loop ticket in seconds, by repository and phase (queued_to_pr, pr_to_merged, total)",
+      advice: {
+        explicitBucketBoundaries: LEAD_TIME_BUCKETS,
+      },
+    }),
   };
 }

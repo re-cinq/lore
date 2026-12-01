@@ -20,6 +20,7 @@ import {
 } from "./floor-plan-handlers.js";
 import {
   loopMergeHandlers,
+  withProjectIssues,
   type LoopMergeDeps,
 } from "./loop-merge-handlers.js";
 import {
@@ -78,8 +79,8 @@ import { getPool } from "@re-cinq/lore-shared/db/pg-pool.js";
 
 const floorPlanDeps: FloorPlanDeps = { floor: floorClient };
 
-const loopMergeDeps: LoopMergeDeps = {
-  settle: {
+const loopMergeDeps: LoopMergeDeps = withProjectIssues(
+  {
     floor: floorClient,
     tasks: {
       latestLoopTaskByIssue: (repo, issueNumber) =>
@@ -89,15 +90,10 @@ const loopMergeDeps: LoopMergeDeps = {
       recordEvent: (id, from, to, meta) =>
         taskStore().recordEvent(id, from, to, meta),
     },
-    comment: async (repo, issueNumber, body) =>
-      (await projectFor(repo)).issues.comment(issueNumber, body),
-    removeLabel: async (repo, issueNumber, label) =>
-      (await projectFor(repo)).issues.removeLabel(issueNumber, label),
-    closeIssue: async (repo, issueNumber) =>
-      (await projectFor(repo)).issues.close(issueNumber, "completed"),
     emitTick: emitLoopTick,
   },
-};
+  projectFor,
+);
 
 const loopUpkeepDeps: LoopUpkeepDeps = {
   floor: floorClient,
