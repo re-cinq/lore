@@ -122,7 +122,7 @@ Lore needs one GitHub App, plus the optional reviewer App below. It needs no sep
 
 Earlier releases asked for a separate OAuth App as well (`secrets.githubOAuth`, Secret `lore-github-oauth`). Nothing reads it: no release from 1.2.0 on signs anyone in through it. If you made one, you can delete it on GitHub, under your organization's **Settings → Developer settings → OAuth Apps**.
 
-From release 2.1.1 on, the chart and lore-api no longer ask for `secrets.githubOAuth` or the Secret `lore-github-oauth`. After the upgrade to 2.1.1 you can remove the values and delete the Secret; an upgrade never deletes the Secret for you. Keep the Secret, with any non-empty text in `client-id` and `client-secret`, for as long as you might roll back to release 2.1.0 or older: those releases do not install or start without it, although they do not use what it holds.
+From release 2.2.0 on, the chart and lore-api no longer ask for `secrets.githubOAuth` or the Secret `lore-github-oauth`. After the upgrade to 2.2.0 you can remove the values and delete the Secret; an upgrade never deletes the Secret for you. Keep the Secret, with any non-empty text in `client-id` and `client-secret`, for as long as you might roll back to release 2.1.0 or older: those releases do not install or start without it, although they do not use what it holds.
 
 ## 3. Optional: the reviewer App
 
