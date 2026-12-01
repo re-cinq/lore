@@ -3,6 +3,14 @@ namespace: lore-api
 
 replicaCount: 1
 
+# Set to true for the one upgrade that prepares a rollback to a release older
+# than 2.0.0 (docs/install/README.md, "Roll back"). That upgrade runs the
+# rollback cleanup as a pre-upgrade Job instead of the upgrade check and the
+# upgrade cleanup, and leaves lore-api at zero replicas, so nobody signs in
+# again before the older release is installed. Leave it false otherwise.
+rollbackCleanup:
+  enabled: false
+
 # Where the pods run. Empty: anywhere. Unset here, global.nodeSelector and
 # global.tolerations of the parent chart apply; set here, they win.
 nodeSelector: {}

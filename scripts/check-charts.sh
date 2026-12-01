@@ -93,6 +93,29 @@ if ! grep -q 'helm.sh/hook": pre-upgrade' <<<"$cleanup" || ! grep -q 'kind: Role
   say "FAIL upgrade-cleanup-job.yaml is not a pre-upgrade hook with RBAC"; failed=1
 fi
 
+# The rollback cleanup (docs/install/README.md, "Roll back"): off by default, and
+# when on it takes the place of both upgrade hooks and leaves lore-api stopped.
+say "assert lore-api rollback-cleanup hook"
+default="$(helm template ci "$charts_dir/lore-api-helm" --is-upgrade 2>/dev/null || true)"
+if grep -q 'rollback-cleanup' <<<"$default"; then
+  say "FAIL the rollback cleanup renders without rollbackCleanup.enabled"; failed=1
+fi
+rollback="$(helm template ci "$charts_dir/lore-api-helm" --is-upgrade --set rollbackCleanup.enabled=true 2>/dev/null || true)"
+for kind in ServiceAccount Role RoleBinding Job; do
+  if ! grep -A3 "^kind: ${kind}\$" <<<"$rollback" | grep -q 'name: lore-api-rollback-cleanup$'; then
+    say "FAIL rollbackCleanup.enabled renders no ${kind} lore-api-rollback-cleanup"; failed=1
+  fi
+done
+if ! grep -q 'command: \["node", "dist/work/auth/rollback-cleanup-cli.js"\]' <<<"$rollback"; then
+  say "FAIL the rollback cleanup Job does not run rollback-cleanup-cli.js"; failed=1
+fi
+if grep -q 'upgrade-cleanup-cli.js\|upgrade-check-cli.js' <<<"$rollback"; then
+  say "FAIL rollbackCleanup.enabled still renders an upgrade hook"; failed=1
+fi
+if ! grep -q '^  replicas: 0$' <<<"$rollback"; then
+  say "FAIL rollbackCleanup.enabled does not leave lore-api at zero replicas"; failed=1
+fi
+
 databases="$root/deploy/databases"
 check "$databases"
 

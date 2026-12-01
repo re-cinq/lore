@@ -6,7 +6,7 @@ metadata:
   labels:
     app: lore-api
 spec:
-  replicas: {{ .Values.replicaCount }}
+  replicas: {{ ternary 0 .Values.replicaCount (eq (toString ((.Values.rollbackCleanup).enabled)) "true") }}
   selector:
     matchLabels:
       app: lore-api

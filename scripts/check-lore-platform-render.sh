@@ -500,6 +500,19 @@ for rendered_name in neutral installed internal; do
 		'.kind == "Job" and .metadata.name == "lore-api-upgrade-check" and .spec.activeDeadlineSeconds == 240 and .spec.backoffLimit == 0'
 done
 
+echo "the rollback cleanup takes the place of the upgrade hooks (docs/install/README.md, Roll back)"
+rollback="$(render_installed --is-upgrade --set lore-api.rollbackCleanup.enabled=true)"
+rendered_lacks "$installed" "no rollback cleanup renders unless rollbackCleanup.enabled is set" \
+	'(.metadata.name // "") | test("rollback-cleanup")'
+rendered_has "$rollback" "rollbackCleanup.enabled renders the rollback cleanup Job as a pre-upgrade hook that mounts its token" \
+	'.kind == "Job" and .metadata.name == "lore-api-rollback-cleanup" and .metadata.annotations["helm.sh/hook"] == "pre-upgrade" and .spec.template.spec.serviceAccountName == "lore-api-rollback-cleanup" and .spec.template.spec.containers[0].command == ["node", "dist/work/auth/rollback-cleanup-cli.js"]'
+rendered_has "$rollback" "the rollback cleanup may scale the Deployment and list its pods" \
+	'.kind == "Role" and .metadata.name == "lore-api-rollback-cleanup" and (.rules | any(.resources | index("deployments/scale"))) and (.rules | any(.resources | index("pods")))'
+rendered_lacks "$rollback" "rollbackCleanup.enabled renders neither the upgrade check nor the upgrade cleanup" \
+	'(.metadata.name // "") | test("upgrade-check|upgrade-cleanup")'
+rendered_has "$rollback" "rollbackCleanup.enabled leaves lore-api at zero replicas until the older release is installed" \
+	'.kind == "Deployment" and .metadata.name == "lore-api" and .spec.replicas == 0'
+
 echo "the five copies of the shared helpers stay identical"
 helpers="$(sha256sum "$chart"/charts/*/templates/_lore.tpl | cut -d' ' -f1 | sort -u | wc -l)"
 if [[ "$helpers" == 1 ]]; then render_ok "every subchart's _lore.tpl is the same file"; else render_fail "the subcharts' _lore.tpl files differ"; fi

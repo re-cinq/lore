@@ -115,13 +115,24 @@ It prints an admin token that names you as its maker. Without `--hours` it expir
 
 ## Roll back from the GitHub-decides-access release
 
-The rollback step is a command of the release you upgraded to, so run it before you install the older release. It scales the `lore-api` Deployment to zero and waits until no `lore-api` pod is running. Only then does it end every session, revoke every token minted since the upgrade, and delete every stored GitHub token. If a pod is still running when the wait ends, it fails and changes nothing.
+The rollback step is a job of the release you upgraded to, so run it before you install the older release. It scales the `lore-api` Deployment to zero and waits until no `lore-api` pod is running. Only then does it end every session, revoke every token minted since the upgrade, and delete every stored GitHub token. If a pod is still running when the wait ends, it fails and changes nothing.
 
-The older release cannot read encrypted Utopia push keys, and the rollback command stops `lore-api`, so open them first: set `LORE_UTOPIA_PUSH_KEYS_PLAIN: "1"` under `lore-platform.lore-api.env`, upgrade with it, and wait for the log line `[utopia] opened N stored push keys back to plain text`. Then:
+The older release cannot read encrypted Utopia push keys, and the rollback job stops `lore-api`, so open them first: set `LORE_UTOPIA_PUSH_KEYS_PLAIN: "1"` under `lore-platform.lore-api.env`, upgrade with it, and wait for the log line `[utopia] opened N stored push keys back to plain text`. Then:
 
-1. Run the rollback command from the upgraded release's image, with a service account that may scale the Deployment and list its pods and has the database settings `lore-api` uses. It scales the Deployment `lore-api` in the namespace `lore-api`; set `LORE_DEPLOYMENT_NAME` or `LORE_NAMESPACE` if yours are named differently: `node dist/work/auth/rollback-cleanup-cli.js`.
-2. Wait for it to finish. Do not go on while it is running or after it has failed; fix the cause (usually a pod that will not stop) and run it again.
-3. Only when it has finished, install the older release with `helm upgrade`.
+1. Upgrade the release you run, at the version it runs and with your values, and set `lore-platform.lore-api.rollbackCleanup.enabled` to `true`:
+
+   ```bash
+   helm upgrade lore oci://ghcr.io/re-cinq/charts/lore-install --version <the version you run> \
+     -n lore-floor -f my-values.yaml --set lore-platform.lore-api.rollbackCleanup.enabled=true \
+     --wait --timeout 15m
+   ```
+
+   Before anything else changes, this runs the job `lore-api-rollback-cleanup` in the namespace `lore-api`, with a service account of its own that may scale the Deployment and list its pods. The upgrade check and the upgrade cleanup do not run. `lore-api` stays at zero replicas afterwards, so nobody signs in again before the older release is there.
+
+2. Wait for the upgrade to finish. If it fails, the job failed: read its log with `kubectl -n lore-api logs job/lore-api-rollback-cleanup`, fix the cause (usually a pod that will not stop) and run the same command again. Do not go on after a failure.
+3. Only when it has finished, install the older release with `helm upgrade`, without the setting. The older release starts `lore-api` again.
+
+Release 2.0.0 does not have this setting. To roll back from 2.0.0, upgrade to a later 2.x release first and roll back from there, or run the command the job runs yourself, from the `lore-api` image of the release you run: `node dist/work/auth/rollback-cleanup-cli.js`. It needs a service account that may patch `deployments/scale` and list pods in the namespace `lore-api`, and the database settings `lore-api` uses. It scales the Deployment `lore-api` in the namespace `lore-api`; set `LORE_DEPLOYMENT_NAME` or `LORE_NAMESPACE` if yours are named differently.
 
 Everyone signs in again after a rollback, and every token minted since the upgrade stops working. Tokens minted before the upgrade keep working.
 

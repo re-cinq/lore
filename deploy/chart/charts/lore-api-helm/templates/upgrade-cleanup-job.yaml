@@ -1,3 +1,5 @@
+{{- /* One cleanup per upgrade: the upgrade cleanup, or, when rollbackCleanup.enabled is set, the rollback cleanup that must run before an older release is installed. */ -}}
+{{- $kind := ternary "rollback-cleanup" "upgrade-cleanup" (eq (toString ((.Values.rollbackCleanup).enabled)) "true") -}}
 # Step 3 upgrade cleanup (FR-332 to FR-335): scales lore-api to zero, waits for
 # no pod, then ends every pre-upgrade session and revokes every pre-upgrade token.
 # A pre-upgrade hook runs to completion before the Deployment rolls out, and it
@@ -5,7 +7,7 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: lore-api-upgrade-cleanup
+  name: lore-api-{{ $kind }}
   namespace: {{ .Values.namespace }}
   annotations:
     "helm.sh/hook": pre-upgrade
@@ -15,7 +17,7 @@ metadata:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: lore-api-upgrade-cleanup
+  name: lore-api-{{ $kind }}
   namespace: {{ .Values.namespace }}
   annotations:
     "helm.sh/hook": pre-upgrade
@@ -32,7 +34,7 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: lore-api-upgrade-cleanup
+  name: lore-api-{{ $kind }}
   namespace: {{ .Values.namespace }}
   annotations:
     "helm.sh/hook": pre-upgrade
@@ -41,19 +43,19 @@ metadata:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: lore-api-upgrade-cleanup
+  name: lore-api-{{ $kind }}
 subjects:
   - kind: ServiceAccount
-    name: lore-api-upgrade-cleanup
+    name: lore-api-{{ $kind }}
     namespace: {{ .Values.namespace }}
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ .Chart.Name }}-upgrade-cleanup
+  name: {{ .Chart.Name }}-{{ $kind }}
   namespace: {{ .Values.namespace }}
   labels:
-    app: lore-api-upgrade-cleanup
+    app: lore-api-{{ $kind }}
   annotations:
     "helm.sh/hook": pre-upgrade
     "helm.sh/hook-weight": "0"
@@ -64,7 +66,7 @@ spec:
   template:
     metadata:
       labels:
-        app: lore-api-upgrade-cleanup
+        app: lore-api-{{ $kind }}
         {{- with (include "lore.podLabels" . | trim) }}
         {{- . | nindent 8 }}
         {{- end }}
@@ -74,7 +76,7 @@ spec:
       {{- end }}
     spec:
       restartPolicy: Never
-      serviceAccountName: lore-api-upgrade-cleanup
+      serviceAccountName: lore-api-{{ $kind }}
       automountServiceAccountToken: true
       {{- with (include "lore.podSettings" . | trim) }}
       {{- . | nindent 6 }}
@@ -84,10 +86,10 @@ spec:
         {{- toYaml .Values.imagePullSecrets | nindent 8 }}
       {{- end }}
       containers:
-        - name: upgrade-cleanup
+        - name: {{ $kind }}
           image: {{ include "lore.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: ["node", "dist/work/auth/upgrade-cleanup-cli.js"]
+          command: ["node", "dist/work/auth/{{ $kind }}-cli.js"]
           env:
             {{- with (include "lore.plainEnv" (list "lore-api" .) | trim) }}
             {{- . | nindent 12 }}
