@@ -1,5 +1,6 @@
 // Enrolling a repository: its dispatch labels, the ingest callback, and the verbatim scaffolding on the onboarding branch. Everything that could not be done is audited and handed back as the "needs attention" section, so the caller decides where a person reads it.
 
+import { decideTestInterfaceCheck } from "../../domain/test-command-manifest.js";
 import {
   anyWorkflowsPermissionFailure,
   onboardAttentionSection,
@@ -26,7 +27,9 @@ import {
 
 export interface EnrolRepoDeps {
   repo: ScaffoldRepo;
-  settings: IngestCallbackSettings;
+  settings: IngestCallbackSettings & {
+    rawSettings?(): Promise<Record<string, unknown> | null>;
+  };
   /** The repository's own CI key, written as its LORE_INGEST_TOKEN secret. */
   ciKey: CiKeySource;
   issues: LabelIssues;
@@ -52,18 +55,12 @@ export async function enrolRepo(
   deps: EnrolRepoDeps,
   target: EnrolTarget,
 ): Promise<Enrolment> {
-  await createDispatchLabels(deps.issues, target.repo);
-  const callback = await configureCallback(deps, target.repo);
-  const scaffold = await commitOnboardScaffold(
-    deps.repo,
-    target.branch,
-    callback.workflowForm,
-  );
+  const scaffold = await applyEnrolment(deps, target);
   const attention = await recordGaps(
     deps,
     target,
     scaffold.failures,
-    callback.configFailures,
+    scaffold.configFailures,
   );
 
   await commentOnTicket(deps, target, attention);
@@ -71,13 +68,39 @@ export async function enrolRepo(
   return { committed: scaffold.committed, attention };
 }
 
-async function commentOnTicket(
+async function applyEnrolment(deps: EnrolRepoDeps, target: EnrolTarget) {
+  await createDispatchLabels(deps.issues, target.repo);
+  const callback = await configureCallback(deps, target.repo);
+  const scaffold = await commitOnboardScaffold(
+    deps.repo,
+    target.branch,
+    callback.workflowForm,
+  );
+
+  await logTestInterfaceCheck(deps, target.branch).catch(() => undefined);
+
+  return { ...scaffold, configFailures: callback.configFailures };
+}
+
+/** Reports a repo whose test interface (manifest in a file or in settings, plus the lore-tests workflow) is already in place; nothing is scaffolded either way. */
+async function logTestInterfaceCheck(
   deps: EnrolRepoDeps,
-  target: EnrolTarget,
-  attention: string,
+  branch: string,
 ): Promise<void> {
-  if (attention !== "" && target.issueNumber !== undefined) {
-    await deps.issues.comment?.(target.issueNumber, attention);
+  const manifestFile = await deps.repo.read(".lore/test-commands.yml", branch);
+  const workflowFile = await deps.repo.read(
+    ".github/workflows/lore-tests.yml",
+    branch,
+  );
+  const settings = await deps.settings.rawSettings?.();
+  const check = decideTestInterfaceCheck({
+    manifestFileDeclared: manifestFile !== null,
+    workflowFileDeclared: workflowFile !== null,
+    settingsTestCommands: settings?.test_commands,
+  });
+
+  if (check.status === "configured") {
+    console.log("test interface: configured");
   }
 }
 
@@ -128,4 +151,14 @@ async function recordGaps(
   );
 
   return onboardAttentionSection(gaps);
+}
+
+async function commentOnTicket(
+  deps: EnrolRepoDeps,
+  target: EnrolTarget,
+  attention: string,
+): Promise<void> {
+  if (attention !== "" && target.issueNumber !== undefined) {
+    await deps.issues.comment?.(target.issueNumber, attention);
+  }
 }

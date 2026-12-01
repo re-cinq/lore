@@ -12,6 +12,7 @@ import {
   type OnboardBlock,
   type OnboardDecision,
   type OnboardRepoRow,
+  type OnboardTicketOptions,
   type OnboardState,
   type OnboardTaskRow,
 } from "@re-cinq/lore-shared";
@@ -270,7 +271,9 @@ async function writeOnboard(
   if (!decision.allowed) {
     return refuseOnboard(client, fullName, decision);
   }
-  const ticket = ticketFor(fullName, state);
+  const ticket = ticketFor(fullName, state, {
+    testCommandsDeclared: await testCommandsDeclared(client, fullName),
+  });
   const written = await insertRepoAndTask(
     client,
     { fullName, owner, name, github },
@@ -332,10 +335,25 @@ async function refuseOnboard(
 function ticketFor(
   fullName: string,
   state: Pick<OnboardState, "onboardingPrMerged">,
+  options: OnboardTicketOptions,
 ): string {
   return state.onboardingPrMerged
-    ? onboardUpdateTicketBody(fullName)
-    : onboardTicketBody(fullName);
+    ? onboardUpdateTicketBody(fullName, options)
+    : onboardTicketBody(fullName, options);
+}
+
+/** Whether `lore.repos.settings.test_commands` already declares the test-command manifest. */
+async function testCommandsDeclared(
+  client: PoolClient,
+  fullName: string,
+): Promise<boolean> {
+  const { rows } = await client.query<{ settings?: unknown }>(
+    "SELECT settings FROM lore.repos WHERE full_name = $1",
+    [fullName],
+  );
+  const settings = rows[0]?.settings as { test_commands?: unknown } | null;
+
+  return (settings?.test_commands ?? null) !== null;
 }
 
 /** The repo row FIRST, then its task. The order is load-bearing: the task's trust gate reads that row, so a task created before it would be judged against a repo that does not exist yet. Re-onboarding refreshes the timestamp rather than inserting a second row. */

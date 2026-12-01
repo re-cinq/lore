@@ -169,7 +169,10 @@ export const ONBOARD_DETERMINISTIC_PATHS: readonly string[] = [
 ];
 
 // The onboarding TICKET: the issue body the onboard assembly line implements. It is the whole spec the agent gets, so it names every file owed, with its prompt, and every rule — a one-line description once let an agent redefine the job (#1745).
-export function onboardTicketBody(repo: string): string {
+export function onboardTicketBody(
+  repo: string,
+  options: OnboardTicketOptions = {},
+): string {
   return [
     `Onboard ${repo} into Lore.`,
     "",
@@ -177,7 +180,7 @@ export function onboardTicketBody(repo: string): string {
     ...ONBOARD_DETERMINISTIC_PATHS.map((path) => `- \`${path}\``),
     "",
     "Author the files that need reading this repository. Each one is owed only when it does not exist yet:",
-    ...owedFileLines(),
+    ...owedFileLines(options),
     "",
     ...ruleLines(),
   ].join("\n");
@@ -190,7 +193,10 @@ export const ONBOARD_INSTRUCTED_WORKFLOWS: readonly string[] = [
 ];
 
 // The UPDATE ticket: the same line, triggered by hand on a repo that is already onboarded, bringing its setup to today's requirements in one PR. Lore's own files are refreshed by the Floor before the agent runs; the agent adds what is newly owed and realigns only the workflows written from a Lore instruction — everything else the repository has edited since is the repository's.
-export function onboardUpdateTicketBody(repo: string): string {
+export function onboardUpdateTicketBody(
+  repo: string,
+  options: OnboardTicketOptions = {},
+): string {
   return [
     `Update ${repo}'s Lore setup to the current requirements.`,
     "",
@@ -198,7 +204,7 @@ export function onboardUpdateTicketBody(repo: string): string {
     ...ONBOARD_DETERMINISTIC_PATHS.map((path) => `- \`${path}\``),
     "",
     "Add each of these files that does not exist yet:",
-    ...owedFileLines(),
+    ...owedFileLines(options),
     "",
     "Realign these workflows with their instruction above when they exist but no longer follow it, changing only what the instruction requires:",
     ...ONBOARD_INSTRUCTED_WORKFLOWS.map((path) => `- \`${path}\``),
@@ -208,11 +214,21 @@ export function onboardUpdateTicketBody(repo: string): string {
   ].join("\n");
 }
 
-function owedFileLines(): string[] {
+/** What the repository already declares, so the ticket does not owe it. */
+export interface OnboardTicketOptions {
+  /** `lore.repos.settings.test_commands` is declared: the manifest file is not owed. */
+  testCommandsDeclared?: boolean;
+}
+
+function owedFileLines(options: OnboardTicketOptions): string[] {
   return [
     ...ONBOARD_FILES.map((file) => `- \`${file.path}\` — ${file.prompt}`),
     ...adrLines(),
-    `- \`.lore/test-commands.yml\` — only when the repo declares no test-command manifest. ${TEST_COMMAND_MANIFEST_SCAFFOLD_PROMPT}`,
+    ...(options.testCommandsDeclared === true
+      ? []
+      : [
+          `- \`.lore/test-commands.yml\` — only when the repo declares no test-command manifest. ${TEST_COMMAND_MANIFEST_SCAFFOLD_PROMPT}`,
+        ]),
     `- \`.github/workflows/lore-tests.yml\` — only when absent. ${LORE_TESTS_INSTRUCTION}`,
   ];
 }
