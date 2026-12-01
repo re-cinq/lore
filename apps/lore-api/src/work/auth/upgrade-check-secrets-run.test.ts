@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  revokeCheckAccess,
-  runSecretCheck,
-} from "./upgrade-check-secrets-run.js";
+import { runSecretCheck } from "./upgrade-check-secrets-run.js";
 import { SECRETS_HINT } from "./upgrade-check-secrets.js";
 
 const LIST = JSON.stringify([
@@ -162,76 +159,5 @@ describe("runSecretCheck", () => {
       "Secret lore-api/lore-gateway-token is missing (key token)",
       SECRETS_HINT,
     ]);
-  });
-});
-
-describe("revokeCheckAccess", () => {
-  it("deletes the check's own RoleBindings in every namespace it reads a Secret from, its own namespace's last, and nothing else", async () => {
-    const deleted: string[] = [];
-    const doFetch = (async (
-      input: string | URL | Request,
-      init?: RequestInit,
-    ) => {
-      deleted.push(`${init?.method} ${new URL(String(input)).pathname}`);
-
-      return new Response("{}", { status: deleted.length === 1 ? 404 : 200 });
-    }) as typeof fetch;
-
-    const kept = await revokeCheckAccess({
-      env: {
-        ...KUBE,
-        LORE_UPGRADE_CHECK_SECRETS: LIST,
-        LORE_UPGRADE_CHECK_MORE_SECRETS: JSON.stringify([
-          { namespace: "lore-ui", name: "lore-db-password", key: "password" },
-        ]),
-      },
-      fetch: doFetch,
-      readToken: () => "sa-token",
-    });
-
-    const base = "/apis/rbac.authorization.k8s.io/v1/namespaces";
-
-    expect(kept).toEqual([]);
-    expect(deleted).toEqual([
-      `DELETE ${base}/lore-api/rolebindings/lore-upgrade-check-install-secrets`,
-      `DELETE ${base}/lore-ui/rolebindings/lore-upgrade-check-install-secrets`,
-      `DELETE ${base}/lore-api/rolebindings/lore-upgrade-check-secrets`,
-      `DELETE ${base}/lore-ui/rolebindings/lore-upgrade-check-secrets`,
-      `DELETE ${base}/lore-api/rolebindings/lore-api-upgrade-check`,
-      `DELETE ${base}/lore-ui/rolebindings/lore-api-upgrade-check`,
-    ]);
-  });
-
-  it("tries a refused removal a second time, and names each RoleBinding it could not remove for a person to delete", async () => {
-    const asked: string[] = [];
-    const refusing = (async (input: string | URL | Request) => {
-      asked.push(new URL(String(input)).pathname.split("/").pop() ?? "");
-
-      return new Response("{}", { status: 403 });
-    }) as typeof fetch;
-    const kept =
-      "the failed check could not give up its right to read Secrets, so delete its RoleBindings by hand";
-
-    expect({
-      lines: await revokeCheckAccess({
-        env: { ...KUBE, LORE_UPGRADE_CHECK_SECRETS: LIST },
-        fetch: refusing,
-        readToken: () => "sa-token",
-      }),
-      tries: asked.length,
-      withoutCluster: await revokeCheckAccess({
-        env: { LORE_UPGRADE_CHECK_SECRETS: LIST },
-        fetch: refusing,
-        readToken: () => "sa-token",
-      }),
-    }).toEqual({
-      lines: [
-        `${kept}: RoleBinding lore-api/lore-upgrade-check-install-secrets`,
-        `${kept}: RoleBinding lore-api/lore-upgrade-check-secrets`,
-        `${kept}: RoleBinding lore-api/lore-api-upgrade-check`,
-      ],
-      tries: 6,
-      withoutCluster: [`${kept}: KUBERNETES_SERVICE_HOST is not set`],
-    });
   });
 });

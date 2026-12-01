@@ -1,6 +1,7 @@
 // Runs the required-Secrets check from inside the pre-upgrade Job: the list the chart handed over, read through the cluster's own API with the Job's service account.
 import {
   checkRequiredSecrets,
+  listNamespacesOf,
   requiredSecretsOf,
   SECRETS_HINT,
 } from "./upgrade-check-secrets.js";
@@ -62,35 +63,65 @@ function timed(doFetch: typeof fetch): typeof fetch {
     })) as typeof fetch;
 }
 
-/** The RoleBindings the chart gives the check's account, by the names the three charts use. */
-const BINDINGS = [
-  "lore-upgrade-check-install-secrets",
-  "lore-upgrade-check-secrets",
+/** The RoleBinding each chart makes for the list it hands over, in the order of the lists' settings: lore-api's chart for its own list, the platform chart for the other services', the install chart for the floor's and Utopia's. Each exists only in the namespaces its list names. */
+const BINDING_OF_LIST = [
   "lore-api-upgrade-check",
+  "lore-upgrade-check-secrets",
+  "lore-upgrade-check-install-secrets",
 ];
 
-/** Takes the check's own rights away, in every namespace it was given any: a failed check leaves its Roles behind until the next attempt, and they must then let nobody read a Secret. Answers one line for each RoleBinding that could not be removed, which a person must then delete; a binding that is not there is removed. */
+/** Takes the check's own rights away: a failed check leaves its Roles behind until the next attempt, and they must then let nobody read a Secret. It asks only for the RoleBindings the charts made, lore-api's own last, because the cluster refuses a name the check has no right to, there or not. Answers one line for each of those that could not be removed, which a person must then delete; one that is already gone is removed. */
 export async function revokeCheckAccess(
   run: SecretCheckRun,
 ): Promise<string[]> {
   const access = accessOf(run);
-  const namespaces = [
-    ...new Set(requiredSecretsOf(run.env).required.map((one) => one.namespace)),
-  ];
+  const bindings = bindingsOf(run.env);
+  const unknown = unknownBindings(run.env);
 
   if (typeof access === "string") {
-    return namespaces.length > 0 ? [`${KEPT}: ${access}`] : [];
+    return bindings.length + unknown.length > 0 ? [`${KEPT}: ${access}`] : [];
   }
   const kept: string[] = [];
 
-  for (const name of BINDINGS) {
-    const remove = (namespace: string): Promise<string[]> =>
-      deleteBinding(run.fetch, access, namespace, name);
-
-    kept.push(...(await Promise.all(namespaces.map(remove))).flat());
+  for (const { namespace, name } of bindings) {
+    kept.push(...(await deleteBinding(run.fetch, access, namespace, name)));
   }
 
-  return kept;
+  return [...kept, ...unknown];
+}
+
+/** One line for each list that cannot be read: the check cannot tell which namespaces that list's RoleBinding is in, so a person must look. */
+function unknownBindings(env: SecretCheckRun["env"]): string[] {
+  return listNamespacesOf(env).flatMap((namespaces, list) =>
+    namespaces === null
+      ? [
+          `${KEPT}: every RoleBinding named ${BINDING_OF_LIST[list]}, in whichever namespace`,
+        ]
+      : [],
+  );
+}
+
+/** What the check does about its own rights once it knows how it ended: nothing after a check that passed, which the upgrade removes with its rights; after one that failed and stays, it gives them up, and answers the lines of revokeCheckAccess. */
+export async function giveUpAccessAfter(
+  exitCode: number,
+  run: SecretCheckRun,
+): Promise<string[]> {
+  return exitCode === 0 ? [] : revokeCheckAccess(run);
+}
+
+/** The RoleBindings the charts made for the lists in the environment, lore-api's own last. */
+function bindingsOf(
+  env: SecretCheckRun["env"],
+): { namespace: string; name: string }[] {
+  return listNamespacesOf(env)
+    .map((namespaces, list) =>
+      (namespaces ?? []).map((namespace) => ({
+        namespace,
+        name: BINDING_OF_LIST[list],
+      })),
+    )
+    .reverse()
+    .flat();
 }
 
 const KEPT =

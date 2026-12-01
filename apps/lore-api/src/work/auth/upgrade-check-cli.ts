@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import {
-  revokeCheckAccess,
+  giveUpAccessAfter,
   runSecretCheck,
 } from "./upgrade-check-secrets-run.js";
 import { reportUpgradeCheck, runUpgradeCheck } from "./upgrade-check.js";
@@ -26,11 +26,8 @@ for (const line of report.lines) {
   console.error(line);
 }
 
-// A check that passed is removed with its rights by the upgrade; one that failed stays, so it gives its rights up itself.
-if (report.exitCode !== 0) {
-  for (const line of await revokeCheckAccess(cluster)) {
-    console.error(`[lore] ${line}`);
-  }
+for (const line of await giveUpAccessAfter(report.exitCode, cluster)) {
+  console.error(`[lore] ${line}`);
 }
 
 process.exit(report.exitCode);

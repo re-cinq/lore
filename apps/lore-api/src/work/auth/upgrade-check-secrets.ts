@@ -23,6 +23,17 @@ const SETTINGS = [
 
 type Env = Record<string, string | undefined>;
 
+/** For each setting, in the order of SETTINGS: the namespaces its list names, in which the chart that hands the list over binds the check's account; null for a list that cannot be read. */
+export function listNamespacesOf(env: Env): (string[] | null)[] {
+  return SETTINGS.map((setting) => {
+    const list = listOf(setting, env[setting]);
+
+    return list.problems.length > 0
+      ? null
+      : [...new Set(list.required.map((one) => one.namespace))];
+  });
+}
+
 /** The Secrets the settings name, each namespace, name and key once; a setting that is no such list is a problem by its name. */
 export function requiredSecretsOf(env: Env): {
   required: RequiredSecret[];
