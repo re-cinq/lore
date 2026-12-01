@@ -44,7 +44,7 @@ With a client pack, upgrade Lore first and pull newer lines into the pack after.
 
 ## Upgrade to the GitHub-decides-access release
 
-Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.2.0](upgrade-1.3.0-to-2.2.0.md): one short page, with Argo CD and with Helm. [The upgrade reference](upgrade-1.3.0-to-2.1.0.md) has every detail behind it, and [Upgrades](upgrades.md) lists the pages of this kind. This section is the reference they point to.
+Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.2.0](upgrade-1.3.0-to-2.2.0.md), with Argo CD or with Helm. [Upgrades](upgrades.md) lists the upgrade guides. This section is the reference they point to.
 
 Upgrade in this order. It was rehearsed from release 1.3.0 on 2026-12-01.
 
