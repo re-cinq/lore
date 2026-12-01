@@ -11,6 +11,7 @@ import { eventProxy, pipeline, taskStore } from "../outbound/queues.js";
 import { createDependencyPort } from "../outbound/task-ordering.js";
 import {
   approveAndMerge,
+  REFUSED_BY_GITHUB,
   type Approver,
   type MergeProject,
   type MergeStep,
@@ -46,12 +47,29 @@ async function runApproveAndMerge(
   const approver = await deps.approver(repo);
 
   try {
-    return await approveAndMerge(project, approver, prNumber);
+    const step = await approveAndMerge(project, approver, prNumber);
+
+    await emitGitHubRefusal(deps, { repo, prNumber }, step);
+
+    return step;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
 
     await deps.emitRefusal?.(repo, prNumber, message).catch(() => undefined);
     throw error;
+  }
+}
+
+/** A merge GitHub refused comes back as a named refusal, not a throw: it is announced like one that threw, so the blocked-reason station still hears of it. */
+async function emitGitHubRefusal(
+  deps: ApproveMergeDeps,
+  { repo, prNumber }: { repo: string; prNumber: number },
+  step: MergeStep,
+): Promise<void> {
+  if (step.outcome === "failed" && step.reason.startsWith(REFUSED_BY_GITHUB)) {
+    await deps
+      .emitRefusal?.(repo, prNumber, step.reason)
+      .catch(() => undefined);
   }
 }
 

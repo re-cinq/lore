@@ -247,10 +247,36 @@ async function mergeUnprotected(
     return { outcome: "failed", reason: NEEDS_CODE_OWNER };
   }
   await approver?.approve(prNumber, APPROVAL_BODY);
-  await project.pulls.merge(prNumber, SQUASH);
+  const refusal = await mergeRefusal(project, prNumber);
+
+  if (refusal) {
+    return { outcome: "failed", reason: refusal };
+  }
   await project.audit.write(auditRow("auto_merge_merged", prNumber));
 
   return { outcome: "success", state: "merged" };
+}
+
+export const REFUSED_BY_GITHUB = "GitHub refused the merge";
+
+/** GitHub answers 405 to a merge a rule of the branch forbids (a comment left open, a required check) and 409 to one the head no longer allows. Both are the pull request's own state, reported as a refusal so the loop waits for a push. Any other error is thrown: the step failed, the pull request did not. */
+async function mergeRefusal(
+  project: MergeProject,
+  prNumber: number,
+): Promise<string | null> {
+  try {
+    await project.pulls.merge(prNumber, SQUASH);
+
+    return null;
+  } catch (error) {
+    const { status, message } = error as { status?: number; message?: string };
+
+    if (status !== 405 && status !== 409) {
+      throw error;
+    }
+
+    return `${REFUSED_BY_GITHUB}: ${message || status}`;
+  }
 }
 
 /** Asks the owners of the changed paths CODEOWNERS assigns, read once; true when there were any. */

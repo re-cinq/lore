@@ -7,6 +7,7 @@ import type { MergeProject } from "./approve-merge.js";
 function project(opts: {
   classicProtectionReadable: boolean;
   owned: string[];
+  mergeStatus?: number;
 }): MergeProject {
   return {
     pulls: {
@@ -21,7 +22,13 @@ function project(opts: {
         classicProtectionReadable: opts.classicProtectionReadable,
       }),
       enableAutoMerge: async () => {},
-      merge: async () => {},
+      merge: async () => {
+        if (opts.mergeStatus) {
+          throw Object.assign(new Error("All comments must be resolved."), {
+            status: opts.mergeStatus,
+          });
+        }
+      },
     },
     codeOwners: async () =>
       opts.owned.map((path) => ({ path, owners: ["@acme/platform"] })),
@@ -50,6 +57,20 @@ describe("the approve station's report", () => {
     );
 
     expect(failedOutsidePull([{ iteration: 1, report }])).toBe(true);
+  });
+
+  it("is not an outside failure when GitHub refuses the merge with 405 or 409, so the loop waits for a push", async () => {
+    const reports = await Promise.all(
+      [405, 409].map((mergeStatus) =>
+        approveReport(
+          project({ classicProtectionReadable: true, owned: [], mergeStatus }),
+        ),
+      ),
+    );
+
+    expect(
+      reports.map((report) => failedOutsidePull([{ iteration: 1, report }])),
+    ).toEqual([false, false]);
   });
 
   it("is not an outside failure when the pull request changes a code owner's path", async () => {

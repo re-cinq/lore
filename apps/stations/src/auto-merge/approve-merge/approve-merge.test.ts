@@ -5,6 +5,7 @@ import {
   NEEDS_ADMINISTRATION_READ,
   NEEDS_CODE_OWNER,
   NEEDS_REVIEWER,
+  REFUSED_BY_GITHUB,
   LOOP_OFF,
   BEHIND_MAIN,
   type Approver,
@@ -23,6 +24,7 @@ function scene(opts: {
   codeOwnersReview?: boolean;
   classicProtectionReadable?: boolean;
   behindBy?: number;
+  mergeFails?: { status: number; message?: string };
 }) {
   const steps: string[] = [];
   const project: MergeProject = {
@@ -44,6 +46,11 @@ function scene(opts: {
         steps.push(`arm:${nodeId}:${method}`);
       },
       merge: async (number, method) => {
+        if (opts.mergeFails) {
+          throw Object.assign(new Error(opts.mergeFails.message), {
+            status: opts.mergeFails.status,
+          });
+        }
         steps.push(`merge:${number}:${method}`);
       },
     },
@@ -109,6 +116,41 @@ describe("approveAndMerge", () => {
       step: { outcome: "success", state: "merged" },
       steps: ["approve:7:true", "merge:7:squash", "audit:auto_merge_merged"],
     });
+  });
+
+  it("reports GitHub's refusal to merge, such as a rule that wants every comment resolved, as the pull request's own block", async () => {
+    const { project, approver } = scene({
+      requiredApprovals: 0,
+      mergeFails: { status: 405, message: "All comments must be resolved." },
+    });
+
+    expect(await approveAndMerge(project, approver(LORE), 7)).toEqual({
+      outcome: "failed",
+      reason: `${REFUSED_BY_GITHUB}: All comments must be resolved.`,
+    });
+  });
+
+  it("reports a 409 from the merge as a refusal, naming the status when GitHub gave no message", async () => {
+    const { project, approver } = scene({
+      requiredApprovals: 0,
+      mergeFails: { status: 409, message: "" },
+    });
+
+    expect(await approveAndMerge(project, approver(LORE), 7)).toEqual({
+      outcome: "failed",
+      reason: `${REFUSED_BY_GITHUB}: 409`,
+    });
+  });
+
+  it("lets a merge that failed at GitHub's end, such as a 502, fail the step with no refusal named", async () => {
+    const { project, approver } = scene({
+      requiredApprovals: 0,
+      mergeFails: { status: 502, message: "Bad Gateway" },
+    });
+
+    await expect(approveAndMerge(project, approver(LORE), 7)).rejects.toThrow(
+      "Bad Gateway",
+    );
   });
 
   it("parks a PR on an unprotected branch that changes a CODEOWNERS path, merging nothing and asking its code owners", async () => {

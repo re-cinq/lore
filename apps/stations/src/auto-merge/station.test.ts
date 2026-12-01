@@ -102,4 +102,44 @@ describe("approveMergeHandle refusals", () => {
       handle(briefFor("https://github.com/acme/widgets/pull/7"), {} as Tools),
     ).rejects.toThrow(new Error("Base branch was modified"));
   });
+
+  it("emits merge_refused for a merge GitHub refused with 405, and still reports the refusal when emitting fails", async () => {
+    const emitted: unknown[] = [];
+    const project = refusingProject("unused");
+
+    project.pulls.get = async () => ({
+      state: "open",
+      author: "gedaiu",
+      baseBranch: "main",
+    });
+    project.pulls.merge = async () => {
+      throw Object.assign(new Error("All comments must be resolved."), {
+        status: 405,
+      });
+    };
+    const handle = approveMergeHandle({
+      project: async () => project,
+      approver: async () => null,
+      emitRefusal: async (...args) => {
+        emitted.push(args);
+        throw new Error("event queue unavailable");
+      },
+    });
+    const reason = "GitHub refused the merge: All comments must be resolved.";
+
+    expect({
+      report: await handle(
+        briefFor("https://github.com/acme/widgets/pull/7"),
+        {} as Tools,
+      ),
+      emitted,
+    }).toEqual({
+      report: {
+        outcome: "failed",
+        produced: { merge_blocked: reason },
+        error: reason,
+      },
+      emitted: [["acme/widgets", 7, reason]],
+    });
+  });
 });
