@@ -3,6 +3,8 @@ import { enforceTrue } from "../../lib/enforce.js";
 import type { TraceDocument } from "../../domain/spec-trace/assemble-trace-document.js";
 import {
   decideGraphDrift,
+  decideHeuristicDrift,
+  type DriftAssertion,
   isAssertionSource,
   type DriftedStatement,
 } from "./spec-drift-rules.js";
@@ -11,6 +13,10 @@ export interface UpkeepSources {
   /** Every spec path the repository holds. */
   specPaths(): Promise<string[]>;
   document(specPath: string): Promise<TraceDocument>;
+  /** The assertions a spec makes about code; with `knownSymbols`, lets an unprojected spec be checked by symbol membership. */
+  assertionsFor?(specPath: string): Promise<DriftAssertion[]>;
+  /** Lower-cased names of the symbols the code defines. */
+  knownSymbols?(): Promise<Set<string>>;
 }
 
 export interface DriftedSpec {
@@ -37,7 +43,10 @@ export async function findDrift(
   const drifted: DriftedSpec[] = [];
 
   for (const doc of await documentsOf(sources)) {
-    const { statements } = decideGraphDrift(doc);
+    const graph = decideGraphDrift(doc);
+    const statements = graph.available
+      ? graph.statements
+      : await heuristicStatements(sources, doc.filePath);
 
     if (statements.length > 0 && drifted.length < maxSpecs) {
       drifted.push({ specPath: doc.filePath, statements });
@@ -45,6 +54,37 @@ export async function findDrift(
   }
 
   return drifted;
+}
+
+// An unprojected spec has no graph to read: its top-level symbols are checked against the code instead. Without both inputs there is no heuristic drift.
+async function heuristicStatements(
+  sources: UpkeepSources,
+  specPath: string,
+): Promise<DriftedStatement[]> {
+  if (!sources.assertionsFor || !sources.knownSymbols) {
+    return [];
+  }
+
+  const decision = decideHeuristicDrift(
+    await sources.assertionsFor(specPath),
+    await sources.knownSymbols(),
+  );
+
+  return decision.drifted ? decision.missing.map(heuristicStatement) : [];
+}
+
+function heuristicStatement(
+  assertion: DriftAssertion,
+  index: number,
+): DriftedStatement {
+  const detail = assertion.description ? `: ${assertion.description}` : "";
+
+  return {
+    text: `${assertion.kind} ${assertion.name}${detail}`,
+    ordinal: index + 1,
+    reason: "missing-symbol",
+    links: [],
+  };
 }
 
 /** The testable statements no test validates, `maxStatements` at most across the repository. */
@@ -100,6 +140,7 @@ function untestedOf(doc: TraceDocument): UnlinkedStatement[] {
 
 const WHY: Record<DriftedStatement["reason"], string> = {
   violated: "a test bound to this statement fails",
+  "missing-symbol": "the code has no such symbol",
 };
 
 export function driftBrief(drifted: readonly DriftedSpec[]): string {

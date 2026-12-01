@@ -57,7 +57,7 @@ export interface DriftedStatement {
   text: string;
   ordinal: number;
   section?: string;
-  reason: "violated";
+  reason: "violated" | "missing-symbol";
   links: { kind: string; label: string; path?: string; line?: number }[];
 }
 

@@ -201,6 +201,28 @@ describe("findUnlinked", () => {
   });
 });
 
+describe("the drift brief for an unprojected spec", () => {
+  it("names each missing top-level symbol and why it drifted", async () => {
+    const names = ["AlphaWidget", "BetaWidget", "GammaWidget"];
+    const found = await findDrift(
+      {
+        ...sources([doc("specs/widget/spec.md", [])]),
+        assertionsFor: () =>
+          Promise.resolve(
+            names.map((name) => ({ name, kind: "class", description: "" })),
+          ),
+        knownSymbols: () => Promise.resolve(new Set<string>()),
+      },
+      3,
+    );
+    const brief = driftBrief(found);
+
+    expect(brief).toContain("AlphaWidget");
+    expect(brief).toContain("GammaWidget");
+    expect(brief).toContain("Why: the code has no such symbol");
+  });
+});
+
 describe("the briefs", () => {
   it("writes the drift brief with the spec, the statement, why it drifted and the test bound to it", async () => {
     const found = await findDrift(
