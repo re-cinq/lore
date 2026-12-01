@@ -111,3 +111,1639 @@
     The same for the client secret of the separate GitHub OAuth App: the
     pre-upgrade check no longer asks for it, and the Job passes it only where
     the values name its Secret.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/automountServiceAccountToken
+  change: changed
+  before: false
+  after: true
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: The pre-upgrade check now reads the Secrets the new release needs through
+    the cluster's API, so its pod mounts the token of its own account. The Job is
+    a hook that is deleted and created again on every upgrade, so no stored object
+    changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_INSTALL_SECRETS
+  change: added
+  index: 32
+  after:
+    name: LORE_UPGRADE_CHECK_INSTALL_SECRETS
+    valueFrom:
+      configMapKeyRef:
+        name: lore-upgrade-check-install-secrets
+        key: secrets
+        optional: true
+  fixtures:
+  - install-aks
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  reason: A list of more Secrets for the check to read, taken from a ConfigMap when
+    it is there. It holds names only, never a value. A new variable on a hook Job,
+    so no stored object changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_MORE_SECRETS
+  change: added
+  index: 31
+  after:
+    name: LORE_UPGRADE_CHECK_MORE_SECRETS
+    valueFrom:
+      configMapKeyRef:
+        name: lore-upgrade-check-secrets
+        key: secrets
+        optional: true
+  fixtures:
+  - install-aks
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  reason: A list of more Secrets for the check to read, taken from a ConfigMap when
+    it is there. It holds names only, never a value. A new variable on a hook Job,
+    so no stored object changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_SECRETS
+  change: added
+  index: 30
+  after:
+    name: LORE_UPGRADE_CHECK_SECRETS
+    value: '[{"key":"password","name":"lore-api-db-password","namespace":"lore-api"},{"equals":"station-token","key":"token","name":"lore-api-station-token","namespace":"lore-api"},{"key":"token","name":"lore-gateway-token","namespace":"lore-api"},{"key":"app-id","name":"github-app-credentials","namespace":"lore-api"},{"key":"private-key","name":"github-app-credentials","namespace":"lore-api"},{"key":"secret","name":"lore-webhook-secret","namespace":"lore-api"},{"key":"token","name":"lore-agent-internal-token","namespace":"lore-api"},{"key":"token","name":"floor-service-token","namespace":"lore-api"},{"key":"token","name":"floor-git-credential-token","namespace":"lore-api"}]'
+  fixtures:
+  - install-aks
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  reason: 'The list of Secrets and keys lore-api cannot start without, by name:
+    the check reads each before anything is stopped. It holds names only, never
+    a value. A new variable on a hook Job, so no stored object changes.'
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=NODE_EXTRA_CA_CERTS
+  change: added
+  index: 33
+  after:
+    name: NODE_EXTRA_CA_CERTS
+    value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+  fixtures:
+  - install-aks
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  reason: The check trusts the cluster's own certificate authority when it asks
+    the cluster's API for a Secret. A new variable on a hook Job, so no stored object
+    changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/serviceAccountName
+  change: changed
+  before: lore-api
+  after: lore-api-upgrade-check
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: The pre-upgrade check runs as an account of its own, which may get the
+    Secrets it checks by name and nothing else, in place of lore-api's account.
+    The Job is a hook that is deleted and created again on every upgrade, so no
+    stored object changes.
+- object: rbac.authorization.k8s.io/v1 Role lore-api/lore-api-upgrade-check
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-api-upgrade-check
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - floor-git-credential-token
+      - floor-service-token
+      - github-app-credentials
+      - lore-agent-internal-token
+      - lore-api-db-password
+      - lore-api-station-token
+      - lore-gateway-token
+      - lore-webhook-secret
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-api-upgrade-check
+      verbs:
+      - delete
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: rbac.authorization.k8s.io/v1 Role lore-api/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - lore-gateway-token
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-upgrade-check-secrets
+      verbs:
+      - delete
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/lore-upgrade-check-install-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-upgrade-check-install-secrets
+      namespace: lore-floor
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - floor-api
+      - floor-postgres
+      - utopia-app
+      - utopia-app-db-credentials
+      - utopia-db-credentials
+      - utopia-oauth
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-upgrade-check-install-secrets
+      verbs:
+      - delete
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-monitoring-and-network-policies
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: rbac.authorization.k8s.io/v1 Role lore-stations/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: lore-stations
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - floor-service-token
+      - lore-agent-internal-token
+      - lore-station-token
+      - lore-stations-db-password
+      - lore-stations-github-app
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-upgrade-check-secrets
+      verbs:
+      - delete
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: rbac.authorization.k8s.io/v1 Role lore-ui/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: lore-ui
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - lore-db-password
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-upgrade-check-secrets
+      verbs:
+      - delete
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: rbac.authorization.k8s.io/v1 RoleBinding lore-api/lore-api-upgrade-check
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: lore-api-upgrade-check
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: lore-api-upgrade-check
+    subjects:
+    - kind: ServiceAccount
+      name: lore-api-upgrade-check
+      namespace: lore-api
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: Gives the Role of the same name to the account of the pre-upgrade check,
+    and to no other. It is a pre-upgrade hook, created before the check runs and
+    deleted after it, so no stored object changes.
+- object: rbac.authorization.k8s.io/v1 RoleBinding lore-api/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: lore-upgrade-check-secrets
+    subjects:
+    - kind: ServiceAccount
+      name: lore-api-upgrade-check
+      namespace: lore-api
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: Gives the Role of the same name to the account of the pre-upgrade check,
+    and to no other. It is a pre-upgrade hook, created before the check runs and
+    deleted after it, so no stored object changes.
+- object: rbac.authorization.k8s.io/v1 RoleBinding lore-floor/lore-upgrade-check-install-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: lore-upgrade-check-install-secrets
+      namespace: lore-floor
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: lore-upgrade-check-install-secrets
+    subjects:
+    - kind: ServiceAccount
+      name: lore-api-upgrade-check
+      namespace: lore-api
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  reason: Gives the Role of the same name to the account of the pre-upgrade check,
+    and to no other. It is a pre-upgrade hook, created before the check runs and
+    deleted after it, so no stored object changes.
+- object: rbac.authorization.k8s.io/v1 RoleBinding lore-stations/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: lore-stations
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: lore-upgrade-check-secrets
+    subjects:
+    - kind: ServiceAccount
+      name: lore-api-upgrade-check
+      namespace: lore-api
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: Gives the Role of the same name to the account of the pre-upgrade check,
+    and to no other. It is a pre-upgrade hook, created before the check runs and
+    deleted after it, so no stored object changes.
+- object: rbac.authorization.k8s.io/v1 RoleBinding lore-ui/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: lore-ui
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: lore-upgrade-check-secrets
+    subjects:
+    - kind: ServiceAccount
+      name: lore-api-upgrade-check
+      namespace: lore-api
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: Gives the Role of the same name to the account of the pre-upgrade check,
+    and to no other. It is a pre-upgrade hook, created before the check runs and
+    deleted after it, so no stored object changes.
+- object: v1 ConfigMap lore-api/lore-upgrade-check-install-secrets
+  change: added
+  after:
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: lore-upgrade-check-install-secrets
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    data:
+      secrets: '[{"key":"connectionString","name":"floor-postgres","namespace":"lore-floor"},{"key":"serviceToken","name":"floor-api","namespace":"lore-floor"},{"key":"visitTokenSecret","name":"floor-api","namespace":"lore-floor"},{"key":"gitCredentialToken","name":"floor-api","namespace":"lore-floor"},{"key":"gatewaySigningKey","name":"floor-api","namespace":"lore-floor"},{"key":"password","name":"utopia-db-credentials","namespace":"lore-floor"},{"key":"password","name":"utopia-app-db-credentials","namespace":"lore-floor"},{"key":"secret-key","name":"utopia-app","namespace":"lore-floor"},{"key":"client-id","name":"utopia-oauth","namespace":"lore-floor"},{"key":"client-secret","name":"utopia-oauth","namespace":"lore-floor"}]'
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-monitoring-and-network-policies
+  reason: The Secrets and keys the floor and Utopia cannot start without, by name,
+    for the pre-upgrade check to read before anything is stopped. It holds names
+    only, never a value. It is a pre-upgrade hook, created before the check runs
+    and deleted after it, so no stored object changes.
+- object: v1 ConfigMap lore-api/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    data:
+      secrets: '[{"key":"token","name":"lore-gateway-token","namespace":"lore-api"},{"key":"password","name":"lore-stations-db-password","namespace":"lore-stations"},{"key":"token","name":"lore-agent-internal-token","namespace":"lore-stations"},{"equals":"station-token","key":"token","name":"lore-station-token","namespace":"lore-stations"},{"key":"app-id","name":"lore-stations-github-app","namespace":"lore-stations"},{"key":"private-key","name":"lore-stations-github-app","namespace":"lore-stations"},{"key":"token","name":"floor-service-token","namespace":"lore-stations"},{"key":"password","name":"lore-db-password","namespace":"lore-ui"}]'
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  reason: The Secrets and keys the gateway, the stations and the UI cannot start
+    without, by name, for the pre-upgrade check to read before anything is stopped.
+    It holds names only, never a value. It is a pre-upgrade hook, created before
+    the check runs and deleted after it, so no stored object changes.
+- object: v1 ServiceAccount lore-api/lore-api-upgrade-check
+  change: added
+  after:
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: lore-api-upgrade-check
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: The account the pre-upgrade check runs as, so that the right to read Secrets
+    is given to the check alone and not to lore-api. It is a pre-upgrade hook, created
+    before the check runs and deleted after it, so no stored object changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_INSTALL_SECRETS
+  change: added
+  index: 28
+  after:
+    name: LORE_UPGRADE_CHECK_INSTALL_SECRETS
+    valueFrom:
+      configMapKeyRef:
+        name: lore-upgrade-check-install-secrets
+        key: secrets
+        optional: true
+  fixtures:
+  - install-gke
+  reason: A list of more Secrets for the check to read, taken from a ConfigMap when
+    it is there. It holds names only, never a value. A new variable on a hook Job,
+    so no stored object changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_MORE_SECRETS
+  change: added
+  index: 27
+  after:
+    name: LORE_UPGRADE_CHECK_MORE_SECRETS
+    valueFrom:
+      configMapKeyRef:
+        name: lore-upgrade-check-secrets
+        key: secrets
+        optional: true
+  fixtures:
+  - install-gke
+  reason: A list of more Secrets for the check to read, taken from a ConfigMap when
+    it is there. It holds names only, never a value. A new variable on a hook Job,
+    so no stored object changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_SECRETS
+  change: added
+  index: 26
+  after:
+    name: LORE_UPGRADE_CHECK_SECRETS
+    value: '[{"key":"password","name":"lore-api-db-password","namespace":"lore-api"},{"equals":"station-token","key":"token","name":"lore-api-station-token","namespace":"lore-api"},{"key":"token","name":"lore-gateway-token","namespace":"lore-api"},{"key":"app-id","name":"github-app-credentials","namespace":"lore-api"},{"key":"private-key","name":"github-app-credentials","namespace":"lore-api"},{"key":"secret","name":"lore-webhook-secret","namespace":"lore-api"},{"key":"token","name":"lore-agent-internal-token","namespace":"lore-api"},{"key":"token","name":"floor-service-token","namespace":"lore-api"},{"key":"token","name":"floor-git-credential-token","namespace":"lore-api"}]'
+  fixtures:
+  - install-gke
+  reason: 'The list of Secrets and keys lore-api cannot start without, by name:
+    the check reads each before anything is stopped. It holds names only, never
+    a value. A new variable on a hook Job, so no stored object changes.'
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=NODE_EXTRA_CA_CERTS
+  change: added
+  index: 29
+  after:
+    name: NODE_EXTRA_CA_CERTS
+    value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+  fixtures:
+  - install-gke
+  reason: The check trusts the cluster's own certificate authority when it asks
+    the cluster's API for a Secret. A new variable on a hook Job, so no stored object
+    changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_INSTALL_SECRETS
+  change: added
+  index: 25
+  after:
+    name: LORE_UPGRADE_CHECK_INSTALL_SECRETS
+    valueFrom:
+      configMapKeyRef:
+        name: lore-upgrade-check-install-secrets
+        key: secrets
+        optional: true
+  fixtures:
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  reason: A list of more Secrets for the check to read, taken from a ConfigMap when
+    it is there. It holds names only, never a value. A new variable on a hook Job,
+    so no stored object changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_MORE_SECRETS
+  change: added
+  index: 24
+  after:
+    name: LORE_UPGRADE_CHECK_MORE_SECRETS
+    valueFrom:
+      configMapKeyRef:
+        name: lore-upgrade-check-secrets
+        key: secrets
+        optional: true
+  fixtures:
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  reason: A list of more Secrets for the check to read, taken from a ConfigMap when
+    it is there. It holds names only, never a value. A new variable on a hook Job,
+    so no stored object changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_SECRETS
+  change: added
+  index: 23
+  after:
+    name: LORE_UPGRADE_CHECK_SECRETS
+    value: '[{"key":"password","name":"lore-api-db-password","namespace":"lore-api"},{"equals":"station-token","key":"token","name":"lore-api-station-token","namespace":"lore-api"},{"key":"token","name":"lore-gateway-token","namespace":"lore-api"},{"key":"app-id","name":"github-app-credentials","namespace":"lore-api"},{"key":"private-key","name":"github-app-credentials","namespace":"lore-api"},{"key":"secret","name":"lore-webhook-secret","namespace":"lore-api"},{"key":"token","name":"lore-agent-internal-token","namespace":"lore-api"},{"key":"token","name":"floor-service-token","namespace":"lore-api"},{"key":"token","name":"floor-git-credential-token","namespace":"lore-api"}]'
+  fixtures:
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  reason: 'The list of Secrets and keys lore-api cannot start without, by name:
+    the check reads each before anything is stopped. It holds names only, never
+    a value. A new variable on a hook Job, so no stored object changes.'
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=NODE_EXTRA_CA_CERTS
+  change: added
+  index: 26
+  after:
+    name: NODE_EXTRA_CA_CERTS
+    value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+  fixtures:
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  reason: The check trusts the cluster's own certificate authority when it asks
+    the cluster's API for a Secret. A new variable on a hook Job, so no stored object
+    changes.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/lore-upgrade-check-install-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-upgrade-check-install-secrets
+      namespace: lore-floor
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - floor-api
+      - floor-postgres
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-upgrade-check-install-secrets
+      verbs:
+      - delete
+  fixtures:
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-custom-service-namespaces
+  - install-floor-no-git-credential
+  - install-floor-cluster-agent-only
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: v1 ConfigMap lore-api/lore-upgrade-check-install-secrets
+  change: added
+  after:
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: lore-upgrade-check-install-secrets
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    data:
+      secrets: '[{"key":"connectionString","name":"floor-postgres","namespace":"lore-floor"},{"key":"serviceToken","name":"floor-api","namespace":"lore-floor"},{"key":"visitTokenSecret","name":"floor-api","namespace":"lore-floor"},{"key":"gitCredentialToken","name":"floor-api","namespace":"lore-floor"},{"key":"gatewaySigningKey","name":"floor-api","namespace":"lore-floor"}]'
+  fixtures:
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  reason: The Secrets and keys the floor and Utopia cannot start without, by name,
+    for the pre-upgrade check to read before anything is stopped. It holds names
+    only, never a value. It is a pre-upgrade hook, created before the check runs
+    and deleted after it, so no stored object changes.
+- object: batch/v1 Job acme-api/lore-api-upgrade-check
+  path: /spec/template/spec/automountServiceAccountToken
+  change: changed
+  before: false
+  after: true
+  fixtures:
+  - install-custom-service-namespaces
+  reason: The pre-upgrade check now reads the Secrets the new release needs through
+    the cluster's API, so its pod mounts the token of its own account. The Job is
+    a hook that is deleted and created again on every upgrade, so no stored object
+    changes.
+- object: batch/v1 Job acme-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_INSTALL_SECRETS
+  change: added
+  index: 25
+  after:
+    name: LORE_UPGRADE_CHECK_INSTALL_SECRETS
+    valueFrom:
+      configMapKeyRef:
+        name: lore-upgrade-check-install-secrets
+        key: secrets
+        optional: true
+  fixtures:
+  - install-custom-service-namespaces
+  reason: A list of more Secrets for the check to read, taken from a ConfigMap when
+    it is there. It holds names only, never a value. A new variable on a hook Job,
+    so no stored object changes.
+- object: batch/v1 Job acme-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_MORE_SECRETS
+  change: added
+  index: 24
+  after:
+    name: LORE_UPGRADE_CHECK_MORE_SECRETS
+    valueFrom:
+      configMapKeyRef:
+        name: lore-upgrade-check-secrets
+        key: secrets
+        optional: true
+  fixtures:
+  - install-custom-service-namespaces
+  reason: A list of more Secrets for the check to read, taken from a ConfigMap when
+    it is there. It holds names only, never a value. A new variable on a hook Job,
+    so no stored object changes.
+- object: batch/v1 Job acme-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_SECRETS
+  change: added
+  index: 23
+  after:
+    name: LORE_UPGRADE_CHECK_SECRETS
+    value: '[{"key":"password","name":"lore-api-db-password","namespace":"acme-api"},{"equals":"station-token","key":"token","name":"lore-api-station-token","namespace":"acme-api"},{"key":"token","name":"lore-gateway-token","namespace":"acme-api"},{"key":"app-id","name":"github-app-credentials","namespace":"acme-api"},{"key":"private-key","name":"github-app-credentials","namespace":"acme-api"},{"key":"secret","name":"lore-webhook-secret","namespace":"acme-api"},{"key":"token","name":"lore-agent-internal-token","namespace":"acme-api"},{"key":"token","name":"floor-service-token","namespace":"acme-api"},{"key":"token","name":"floor-git-credential-token","namespace":"acme-api"}]'
+  fixtures:
+  - install-custom-service-namespaces
+  reason: 'The list of Secrets and keys lore-api cannot start without, by name:
+    the check reads each before anything is stopped. It holds names only, never
+    a value. A new variable on a hook Job, so no stored object changes.'
+- object: batch/v1 Job acme-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=NODE_EXTRA_CA_CERTS
+  change: added
+  index: 26
+  after:
+    name: NODE_EXTRA_CA_CERTS
+    value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+  fixtures:
+  - install-custom-service-namespaces
+  reason: The check trusts the cluster's own certificate authority when it asks
+    the cluster's API for a Secret. A new variable on a hook Job, so no stored object
+    changes.
+- object: batch/v1 Job acme-api/lore-api-upgrade-check
+  path: /spec/template/spec/serviceAccountName
+  change: changed
+  before: lore-api
+  after: lore-api-upgrade-check
+  fixtures:
+  - install-custom-service-namespaces
+  reason: The pre-upgrade check runs as an account of its own, which may get the
+    Secrets it checks by name and nothing else, in place of lore-api's account.
+    The Job is a hook that is deleted and created again on every upgrade, so no
+    stored object changes.
+- object: rbac.authorization.k8s.io/v1 Role acme-api/lore-api-upgrade-check
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-api-upgrade-check
+      namespace: acme-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - floor-git-credential-token
+      - floor-service-token
+      - github-app-credentials
+      - lore-agent-internal-token
+      - lore-api-db-password
+      - lore-api-station-token
+      - lore-gateway-token
+      - lore-webhook-secret
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-api-upgrade-check
+      verbs:
+      - delete
+  fixtures:
+  - install-custom-service-namespaces
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: rbac.authorization.k8s.io/v1 Role acme-api/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: acme-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - lore-gateway-token
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-upgrade-check-secrets
+      verbs:
+      - delete
+  fixtures:
+  - install-custom-service-namespaces
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: rbac.authorization.k8s.io/v1 Role acme-stations/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: acme-stations
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - floor-service-token
+      - lore-agent-internal-token
+      - lore-station-token
+      - lore-stations-db-password
+      - lore-stations-github-app
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-upgrade-check-secrets
+      verbs:
+      - delete
+  fixtures:
+  - install-custom-service-namespaces
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: rbac.authorization.k8s.io/v1 Role acme-ui/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: acme-ui
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - lore-db-password
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-upgrade-check-secrets
+      verbs:
+      - delete
+  fixtures:
+  - install-custom-service-namespaces
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: rbac.authorization.k8s.io/v1 RoleBinding acme-api/lore-api-upgrade-check
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: lore-api-upgrade-check
+      namespace: acme-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: lore-api-upgrade-check
+    subjects:
+    - kind: ServiceAccount
+      name: lore-api-upgrade-check
+      namespace: acme-api
+  fixtures:
+  - install-custom-service-namespaces
+  reason: Gives the Role of the same name to the account of the pre-upgrade check,
+    and to no other. It is a pre-upgrade hook, created before the check runs and
+    deleted after it, so no stored object changes.
+- object: rbac.authorization.k8s.io/v1 RoleBinding acme-api/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: acme-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: lore-upgrade-check-secrets
+    subjects:
+    - kind: ServiceAccount
+      name: lore-api-upgrade-check
+      namespace: acme-api
+  fixtures:
+  - install-custom-service-namespaces
+  reason: Gives the Role of the same name to the account of the pre-upgrade check,
+    and to no other. It is a pre-upgrade hook, created before the check runs and
+    deleted after it, so no stored object changes.
+- object: rbac.authorization.k8s.io/v1 RoleBinding acme-stations/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: acme-stations
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: lore-upgrade-check-secrets
+    subjects:
+    - kind: ServiceAccount
+      name: lore-api-upgrade-check
+      namespace: acme-api
+  fixtures:
+  - install-custom-service-namespaces
+  reason: Gives the Role of the same name to the account of the pre-upgrade check,
+    and to no other. It is a pre-upgrade hook, created before the check runs and
+    deleted after it, so no stored object changes.
+- object: rbac.authorization.k8s.io/v1 RoleBinding acme-ui/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: acme-ui
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: lore-upgrade-check-secrets
+    subjects:
+    - kind: ServiceAccount
+      name: lore-api-upgrade-check
+      namespace: acme-api
+  fixtures:
+  - install-custom-service-namespaces
+  reason: Gives the Role of the same name to the account of the pre-upgrade check,
+    and to no other. It is a pre-upgrade hook, created before the check runs and
+    deleted after it, so no stored object changes.
+- object: rbac.authorization.k8s.io/v1 RoleBinding lore-floor/lore-upgrade-check-install-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: lore-upgrade-check-install-secrets
+      namespace: lore-floor
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: lore-upgrade-check-install-secrets
+    subjects:
+    - kind: ServiceAccount
+      name: lore-api-upgrade-check
+      namespace: acme-api
+  fixtures:
+  - install-custom-service-namespaces
+  reason: Gives the Role of the same name to the account of the pre-upgrade check,
+    and to no other. It is a pre-upgrade hook, created before the check runs and
+    deleted after it, so no stored object changes.
+- object: v1 ConfigMap acme-api/lore-upgrade-check-install-secrets
+  change: added
+  after:
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: lore-upgrade-check-install-secrets
+      namespace: acme-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    data:
+      secrets: '[{"key":"connectionString","name":"floor-postgres","namespace":"lore-floor"},{"key":"serviceToken","name":"floor-api","namespace":"lore-floor"},{"key":"visitTokenSecret","name":"floor-api","namespace":"lore-floor"},{"key":"gitCredentialToken","name":"floor-api","namespace":"lore-floor"},{"key":"gatewaySigningKey","name":"floor-api","namespace":"lore-floor"}]'
+  fixtures:
+  - install-custom-service-namespaces
+  reason: The Secrets and keys the floor and Utopia cannot start without, by name,
+    for the pre-upgrade check to read before anything is stopped. It holds names
+    only, never a value. It is a pre-upgrade hook, created before the check runs
+    and deleted after it, so no stored object changes.
+- object: v1 ConfigMap acme-api/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: acme-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    data:
+      secrets: '[{"key":"token","name":"lore-gateway-token","namespace":"acme-api"},{"key":"password","name":"lore-stations-db-password","namespace":"acme-stations"},{"key":"token","name":"lore-agent-internal-token","namespace":"acme-stations"},{"equals":"station-token","key":"token","name":"lore-station-token","namespace":"acme-stations"},{"key":"app-id","name":"lore-stations-github-app","namespace":"acme-stations"},{"key":"private-key","name":"lore-stations-github-app","namespace":"acme-stations"},{"key":"token","name":"floor-service-token","namespace":"acme-stations"},{"key":"password","name":"lore-db-password","namespace":"acme-ui"}]'
+  fixtures:
+  - install-custom-service-namespaces
+  reason: The Secrets and keys the gateway, the stations and the UI cannot start
+    without, by name, for the pre-upgrade check to read before anything is stopped.
+    It holds names only, never a value. It is a pre-upgrade hook, created before
+    the check runs and deleted after it, so no stored object changes.
+- object: v1 ServiceAccount acme-api/lore-api-upgrade-check
+  change: added
+  after:
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: lore-api-upgrade-check
+      namespace: acme-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+  fixtures:
+  - install-custom-service-namespaces
+  reason: The account the pre-upgrade check runs as, so that the right to read Secrets
+    is given to the check alone and not to lore-api. It is a pre-upgrade hook, created
+    before the check runs and deleted after it, so no stored object changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/activeDeadlineSeconds
+  change: added
+  after: 240
+  fixtures:
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  reason: A list of more Secrets for the check to read, taken from a ConfigMap when
+    it is there. It holds names only, never a value. A new variable on a hook Job,
+    so no stored object changes.
+- object: v1 ConfigMap lore-api/lore-upgrade-check-install-secrets
+  change: added
+  after:
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: lore-upgrade-check-install-secrets
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    data:
+      secrets: '[{"key":"connectionString","name":"floor-postgres","namespace":"lore-floor"},{"key":"serviceToken","name":"floor-api","namespace":"lore-floor"},{"key":"visitTokenSecret","name":"floor-api","namespace":"lore-floor"},{"key":"gatewaySigningKey","name":"floor-api","namespace":"lore-floor"}]'
+  fixtures:
+  - install-floor-no-git-credential
+  reason: The Secrets and keys the floor and Utopia cannot start without, by name,
+    for the pre-upgrade check to read before anything is stopped. It holds names
+    only, never a value. It is a pre-upgrade hook, created before the check runs
+    and deleted after it, so no stored object changes.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/lore-upgrade-check-install-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-upgrade-check-install-secrets
+      namespace: lore-floor
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - floor-postgres
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-upgrade-check-install-secrets
+      verbs:
+      - delete
+  fixtures:
+  - install-floor-workloads-off
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: v1 ConfigMap lore-api/lore-upgrade-check-install-secrets
+  change: added
+  after:
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: lore-upgrade-check-install-secrets
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    data:
+      secrets: '[{"key":"connectionString","name":"floor-postgres","namespace":"lore-floor"}]'
+  fixtures:
+  - install-floor-workloads-off
+  reason: The Secrets and keys the floor and Utopia cannot start without, by name,
+    for the pre-upgrade check to read before anything is stopped. It holds names
+    only, never a value. It is a pre-upgrade hook, created before the check runs
+    and deleted after it, so no stored object changes.
+- object: v1 ConfigMap lore-api/lore-upgrade-check-install-secrets
+  change: added
+  after:
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: lore-upgrade-check-install-secrets
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    data:
+      secrets: '[{"key":"connectionString","name":"floor-postgres","namespace":"lore-floor"},{"key":"serviceToken","name":"floor-api","namespace":"lore-floor"}]'
+  fixtures:
+  - install-floor-cluster-agent-only
+  reason: The Secrets and keys the floor and Utopia cannot start without, by name,
+    for the pre-upgrade check to read before anything is stopped. It holds names
+    only, never a value. It is a pre-upgrade hook, created before the check runs
+    and deleted after it, so no stored object changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_INSTALL_SECRETS
+  change: added
+  index: 18
+  after:
+    name: LORE_UPGRADE_CHECK_INSTALL_SECRETS
+    valueFrom:
+      configMapKeyRef:
+        name: lore-upgrade-check-install-secrets
+        key: secrets
+        optional: true
+  fixtures:
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: A list of more Secrets for the check to read, taken from a ConfigMap when
+    it is there. It holds names only, never a value. A new variable on a hook Job,
+    so no stored object changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_MORE_SECRETS
+  change: added
+  index: 17
+  after:
+    name: LORE_UPGRADE_CHECK_MORE_SECRETS
+    valueFrom:
+      configMapKeyRef:
+        name: lore-upgrade-check-secrets
+        key: secrets
+        optional: true
+  fixtures:
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: A list of more Secrets for the check to read, taken from a ConfigMap when
+    it is there. It holds names only, never a value. A new variable on a hook Job,
+    so no stored object changes.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=LORE_UPGRADE_CHECK_SECRETS
+  change: added
+  index: 16
+  after:
+    name: LORE_UPGRADE_CHECK_SECRETS
+    value: '[{"key":"password","name":"lore-api-db-password","namespace":"lore-api"},{"key":"app-id","name":"github-app-credentials","namespace":"lore-api"},{"key":"private-key","name":"github-app-credentials","namespace":"lore-api"},{"key":"secret","name":"lore-webhook-secret","namespace":"lore-api"},{"key":"token","name":"lore-agent-internal-token","namespace":"lore-api"},{"name":"ghcr-pull-secret","namespace":"lore-api"}]'
+  fixtures:
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: 'The list of Secrets and keys lore-api cannot start without, by name:
+    the check reads each before anything is stopped. It holds names only, never
+    a value. A new variable on a hook Job, so no stored object changes.'
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/template/spec/containers/name=upgrade-check/env/name=NODE_EXTRA_CA_CERTS
+  change: added
+  index: 19
+  after:
+    name: NODE_EXTRA_CA_CERTS
+    value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+  fixtures:
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: The check trusts the cluster's own certificate authority when it asks
+    the cluster's API for a Secret. A new variable on a hook Job, so no stored object
+    changes.
+- object: rbac.authorization.k8s.io/v1 Role lore-api/lore-api-upgrade-check
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-api-upgrade-check
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - ghcr-pull-secret
+      - github-app-credentials
+      - lore-agent-internal-token
+      - lore-api-db-password
+      - lore-webhook-secret
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-api-upgrade-check
+      verbs:
+      - delete
+  fixtures:
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: rbac.authorization.k8s.io/v1 Role lore-api/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - ghcr-pull-secret
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-upgrade-check-secrets
+      verbs:
+      - delete
+  fixtures:
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: rbac.authorization.k8s.io/v1 Role lore-stations/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: lore-stations
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - ghcr-pull-secret
+      - lore-agent-internal-token
+      - lore-station-token
+      - lore-stations-db-password
+      - lore-stations-github-app
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-upgrade-check-secrets
+      verbs:
+      - delete
+  fixtures:
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: rbac.authorization.k8s.io/v1 Role lore-ui/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: lore-ui
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - ghcr-pull-secret
+      - lore-db-password
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-upgrade-check-secrets
+      verbs:
+      - delete
+  fixtures:
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. It allows nothing else: no list, no write, no other Secret. Without it a
+    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
+    hook, created before the check runs and deleted after it, so no stored object
+    changes.'
+- object: v1 ConfigMap lore-api/lore-upgrade-check-secrets
+  change: added
+  after:
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: lore-upgrade-check-secrets
+      namespace: lore-api
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    data:
+      secrets: '[{"name":"ghcr-pull-secret","namespace":"lore-api"},{"key":"password","name":"lore-stations-db-password","namespace":"lore-stations"},{"key":"token","name":"lore-agent-internal-token","namespace":"lore-stations"},{"equals":"station-token","key":"token","name":"lore-station-token","namespace":"lore-stations"},{"key":"app-id","name":"lore-stations-github-app","namespace":"lore-stations"},{"key":"private-key","name":"lore-stations-github-app","namespace":"lore-stations"},{"name":"ghcr-pull-secret","namespace":"lore-stations"},{"key":"password","name":"lore-db-password","namespace":"lore-ui"},{"name":"ghcr-pull-secret","namespace":"lore-ui"}]'
+  fixtures:
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: The Secrets and keys the gateway, the stations and the UI cannot start
+    without, by name, for the pre-upgrade check to read before anything is stopped.
+    It holds names only, never a value. It is a pre-upgrade hook, created before
+    the check runs and deleted after it, so no stored object changes.

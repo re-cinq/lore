@@ -113,7 +113,7 @@ The example sends Lore's own calls to Vertex AI (Gemini, and `text-embedding-005
 
 For an Anthropic key instead of Vertex, set `secrets.anthropicApiKey`, delete the `serviceAccount` block, `GCP_PROJECT` and the `vertex` entries, and also delete `LORE_TRACE_EXPORTER: cloud-trace` unless you want it. Search is then keyword-only until you set `LORE_EMBEDDING_PROVIDER: openai`, `secrets.openaiApiKey`, `OPENAI_BASE_URL` and `LORE_EMBEDDING_MODEL` (Lore asks for 768 dimensions, so the model must accept the `dimensions` parameter), and `/healthz` can report `degraded` with HTTP 200 meanwhile. Lore's own calls then run on `ANTHROPIC_MODEL` (Claude's default when unset); the Claude 5 models (`claude-sonnet-5-5`, `claude-opus-5-5`) work from the release that offers them the tool instead of forcing it, and on an earlier one fail every structured call with `tool_choice: type "tool" and "any" are not supported for this model`.
 
-**GitHub Enterprise.** For a Server or a data-residency tenant (`<name>.ghe.com`), create both GitHub apps there and uncomment `GITHUB_HOST` in the three `env:` blocks, with the bare host name. A Server on a private address needs a rule under `floor.agentNetworkPolicy.extraEgress`, which `values.yaml` shows. github.com needs nothing.
+**GitHub Enterprise.** For a Server or a data-residency tenant (`<name>.ghe.com`), create the GitHub App there and uncomment `GITHUB_HOST` in the three `env:` blocks, with the bare host name. A Server on a private address needs a rule under `floor.agentNetworkPolicy.extraEgress`, which `values.yaml` shows. github.com needs nothing.
 
 Check the file offline:
 

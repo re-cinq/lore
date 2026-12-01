@@ -1,0 +1,8 @@
+# The floor api runs elsewhere and only the cluster agent runs here: the floor
+# pods read the database and the service token, and no other key of the floor
+# api Secret.
+floor:
+  api:
+    enabled: false
+  clusterAgent:
+    floorUrl: https://floor.example.com

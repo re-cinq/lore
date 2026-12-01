@@ -105,6 +105,51 @@ only when that copy is absent.
 
 `agent-secrets` in `lore-floor` belongs to the floor chart (it holds the agents' model key).
 
+### What an upgrade checks first
+
+Before an upgrade replaces anything, the job `lore-api-upgrade-check` reads the Secrets below
+and stops the upgrade when one is missing, lacks a key, or holds an empty key. It names each as
+namespace, Secret and key, all of them in one run, and says that nothing was changed. The
+release that is running goes on serving. It never prints a value.
+
+- In `lore-api`: `lore-api-db-password`, `github-app-credentials` (`app-id`, `private-key`),
+  `lore-api-station-token`, `lore-gateway-token`, `lore-agent-internal-token`,
+  `lore-webhook-secret`, `floor-service-token`, `floor-git-credential-token`, and
+  `lore-ingest-token` only when your values name it.
+- In `lore-stations`: `lore-stations-db-password`, `lore-stations-github-app` (`app-id`,
+  `private-key`), `lore-station-token`, `lore-agent-internal-token`, `floor-service-token`.
+- In `lore-ui`: `lore-db-password`.
+- In `lore-floor`: `floor-postgres`, and of `floor-api` the keys the floor's pods read:
+  `serviceToken` while the floor's api or cluster agent runs, and `visitTokenSecret`,
+  `gatewaySigningKey` and (while `floor.api.gitCredentialUrl` is set) `gitCredentialToken`
+  while its api runs. With Utopia also `utopia-oauth` (`client-id`, `client-secret`),
+  `utopia-db-credentials` and `utopia-app-db-credentials` (`password`), and `utopia-app`.
+- In every namespace: the registry pull Secret, when your values name one
+  (`imagePullSecrets`). It only has to exist.
+
+It also stops the upgrade when `lore-station-token` and `lore-api-station-token` hold different
+values. The other keys of `github-app-credentials` and `lore-user-token-key` are checked by the
+same job as settings, and reported by the setting's name. Optional Secrets and `agent-secrets`
+are not checked.
+
+The job runs as its own account, `lore-api-upgrade-check`, which may read exactly these Secrets
+by name and nothing else. The chart creates the account and its rights (a Role and a RoleBinding
+named `lore-api-upgrade-check`, `lore-upgrade-check-secrets` or
+`lore-upgrade-check-install-secrets` in each namespace above) just before the check and removes
+them when the upgrade's checks have passed. A check that fails removes its own RoleBindings
+before it ends, so the account that stays with the failed job can read nothing; when it cannot
+remove one, it names that RoleBinding in its log for you to delete. The emptied account and the
+Roles stay until the next attempt replaces them. A check whose pod never starts removes nothing:
+that happens when the registry pull Secret of the `lore-api` namespace itself is missing, and
+the upgrade then stops after four minutes with the pod's image pull error and no list.
+
+An install that restricts what a chart may create (an Argo CD project, an admission policy) must
+allow these Role and RoleBinding objects and the ServiceAccount `lore-api-upgrade-check` in the
+four namespaces. Without them the check cannot read the Secrets, fails, and the upgrade stops.
+
+When you create the Secrets yourself (`secrets.create: false`), create every Secret a
+new release adds before you upgrade to it: this check is what tells you which one is missing.
+
 ## Identity and the one identity provider block
 
 A workload identity is a label and an annotation, set by values and not by the chart:

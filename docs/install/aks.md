@@ -110,7 +110,7 @@ For an Anthropic key instead of Foundry for Lore's own calls, set `secrets.anthr
 
 For Lore's own calls on a Claude model deployed in Foundry, set `LORE_LLM_PROVIDER: anthropic`, `ANTHROPIC_BASE_URL: https://<resource>.services.ai.azure.com/anthropic` (the same address as the agents' `<claude url>` in step 5, including any gateway in front of it) and `ANTHROPIC_MODEL` to the deployment's name under both `lore-api.env` and `lore-stations.env`, and put the Foundry key in the Secrets `lore-api/lore-anthropic-key` and `lore-stations/lore-stations-anthropic-key`, key `anthropic-api-key` (or in `secrets.anthropicApiKey`). Lore sends the key in the `x-api-key` header. The Claude 5 models (`claude-sonnet-5-5`, `claude-opus-5-5`) work from the release that offers them the tool instead of forcing it; on an earlier release they fail every structured call with `tool_choice: type "tool" and "any" are not supported for this model`.
 
-**GitHub Enterprise.** For a Server or a data-residency tenant (`<name>.ghe.com`), create both GitHub apps there and uncomment `GITHUB_HOST` in the three `env:` blocks, with the bare host name. A Server on a private address needs a rule under `floor.agentNetworkPolicy.extraEgress`, which `values.yaml` shows. github.com needs nothing. Your onboarded repositories' Actions runners must reach the API host.
+**GitHub Enterprise.** For a Server or a data-residency tenant (`<name>.ghe.com`), create the GitHub App there and uncomment `GITHUB_HOST` in the three `env:` blocks, with the bare host name. A Server on a private address needs a rule under `floor.agentNetworkPolicy.extraEgress`, which `values.yaml` shows. github.com needs nothing. Your onboarded repositories' Actions runners must reach the API host.
 
 Check the file offline:
 

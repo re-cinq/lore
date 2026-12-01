@@ -1,7 +1,61 @@
 {{- if ne (toString ((.Values.rollbackCleanup).enabled)) "true" -}}
-# Runs before anything is stopped (FR-143, FR-473): the check reads its Secrets
-# as optional so a missing Secret or key reaches it as an unset variable and is
-# reported by name, not as a pod that cannot start.
+{{- $required := include "lore-api.requiredSecrets" . | fromYamlArray -}}
+# The check's own account (FR-613): it may read exactly the Secrets lore-api
+# cannot start without, by name, and nothing else. The umbrella chart adds the
+# same for the other workloads' Secrets (templates/upgrade-check-secrets.yaml).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lore-api-upgrade-check
+  namespace: {{ .Values.namespace }}
+  annotations:
+    "helm.sh/hook": pre-upgrade
+    "helm.sh/hook-weight": "-6"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: lore-api-upgrade-check
+  namespace: {{ .Values.namespace }}
+  annotations:
+    "helm.sh/hook": pre-upgrade
+    "helm.sh/hook-weight": "-6"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: {{ include "lore.requiredSecretNames" $required }}
+    verbs: ["get"]
+  # A check that fails takes its own rights away before it ends.
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["rolebindings"]
+    resourceNames: ["lore-api-upgrade-check"]
+    verbs: ["delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: lore-api-upgrade-check
+  namespace: {{ .Values.namespace }}
+  annotations:
+    "helm.sh/hook": pre-upgrade
+    "helm.sh/hook-weight": "-6"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: lore-api-upgrade-check
+subjects:
+  - kind: ServiceAccount
+    name: lore-api-upgrade-check
+    namespace: {{ .Values.namespace }}
+---
+# Runs before anything is stopped (FR-143, FR-473, FR-613): the check reads its
+# own settings' Secrets as optional so a missing Secret or key reaches it as an
+# unset variable and is reported by name, not as a pod that cannot start. The
+# Secrets the workloads need it reads through the cluster's API, so one run
+# names every missing one, in every namespace, while the release still serves.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -31,8 +85,8 @@ spec:
       {{- end }}
     spec:
       restartPolicy: Never
-      serviceAccountName: lore-api
-      automountServiceAccountToken: false
+      serviceAccountName: lore-api-upgrade-check
+      automountServiceAccountToken: true
       {{- with (include "lore.podSettings" . | trim) }}
       {{- . | nindent 6 }}
       {{- end }}
@@ -49,6 +103,25 @@ spec:
             {{- with (include "lore.plainEnv" (list "lore-api" .) | trim) }}
             {{- . | nindent 12 }}
             {{- end }}
+            - name: LORE_UPGRADE_CHECK_SECRETS
+              value: {{ $required | toJson | quote }}
+            # The other workloads' Secrets, from the umbrella chart; absent when
+            # this chart is installed alone.
+            - name: LORE_UPGRADE_CHECK_MORE_SECRETS
+              valueFrom:
+                configMapKeyRef:
+                  name: lore-upgrade-check-secrets
+                  key: secrets
+                  optional: true
+            # The floor's and Utopia's Secrets, from the install chart.
+            - name: LORE_UPGRADE_CHECK_INSTALL_SECRETS
+              valueFrom:
+                configMapKeyRef:
+                  name: lore-upgrade-check-install-secrets
+                  key: secrets
+                  optional: true
+            - name: NODE_EXTRA_CA_CERTS
+              value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
             - name: GITHUB_APP_ID
               valueFrom:
                 secretKeyRef:

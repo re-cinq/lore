@@ -32,6 +32,15 @@
 - name: install-custom-service-namespaces
   chart: lore-install
   values: [example:values.minimal.example.yaml, fixtures/install-custom-service-namespaces.yaml]
+- name: install-floor-no-git-credential
+  chart: lore-install
+  values: [example:values.minimal.example.yaml, fixtures/install-floor-no-git-credential.yaml]
+- name: install-floor-workloads-off
+  chart: lore-install
+  values: [example:values.minimal.example.yaml, fixtures/install-floor-workloads-off.yaml]
+- name: install-floor-cluster-agent-only
+  chart: lore-install
+  values: [example:values.minimal.example.yaml, fixtures/install-floor-cluster-agent-only.yaml]
 - name: platform-defaults
   chart: lore-platform
   values: []

@@ -1,0 +1,8 @@
+# Neither the floor api nor its cluster agent runs here: only the floor migration
+# Job reads a Secret (the database), so the pre-upgrade check asks for no key
+# of the floor api Secret.
+floor:
+  api:
+    enabled: false
+  clusterAgent:
+    enabled: false

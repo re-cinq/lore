@@ -82,9 +82,21 @@ if ! grep -q 'helm.sh/hook": pre-upgrade' <<<"$job"; then
   say "FAIL upgrade-check-job.yaml is not a pre-upgrade hook"; failed=1
 fi
 refs="$(grep -c 'secretKeyRef:' <<<"$job" || true)"
-optional="$(grep -c 'optional: true' <<<"$job" || true)"
+optional="$(grep -A3 'secretKeyRef:' <<<"$job" | grep -c 'optional: true' || true)"
 if (( refs == 0 || refs != optional )); then
   say "FAIL upgrade-check-job.yaml: $refs secretKeyRef, $optional optional"; failed=1
+fi
+# It reads the Secrets the workloads need through the cluster's API (FR-613), as
+# an account of its own that may get those Secrets by name and do nothing else,
+# in place before the check (weight -5) and so before the cleanup (weight 0).
+if ! grep -q 'serviceAccountName: lore-api-upgrade-check$' <<<"$job" || ! grep -q 'name: LORE_UPGRADE_CHECK_SECRETS$' <<<"$job"; then
+  say "FAIL the upgrade check does not run as its own account with its list of Secrets"; failed=1
+fi
+if [[ "$(grep -c '"helm.sh/hook-weight": "-6"' <<<"$job")" != 3 || "$(grep -c '"helm.sh/hook-weight": "-5"' <<<"$job")" != 1 ]]; then
+  say "FAIL the upgrade check's account, Role and RoleBinding are not in place before it"; failed=1
+fi
+if [[ "$(grep -A1 'resourceNames:' <<<"$job" | grep -c 'verbs: \["get"\]$')" != 1 || "$(grep -A1 'resourceNames: \["lore-api-upgrade-check"\]$' <<<"$job" | grep -c 'verbs: \["delete"\]$')" != 1 || "$(grep -c 'verbs:' <<<"$job")" != 2 ]]; then
+  say "FAIL the upgrade check's Role is not get on named Secrets and the removal of its own binding alone"; failed=1
 fi
 
 say "assert lore-api upgrade-cleanup hook"
@@ -109,7 +121,7 @@ done
 if ! grep -q 'command: \["node", "dist/work/auth/rollback-cleanup-cli.js"\]' <<<"$rollback"; then
   say "FAIL the rollback cleanup Job does not run rollback-cleanup-cli.js"; failed=1
 fi
-if grep -q 'upgrade-cleanup-cli.js\|upgrade-check-cli.js' <<<"$rollback"; then
+if grep -q 'upgrade-cleanup-cli.js\|upgrade-check-cli.js\|name: lore-api-upgrade-check$' <<<"$rollback"; then
   say "FAIL rollbackCleanup.enabled still renders an upgrade hook"; failed=1
 fi
 if ! grep -q '^  replicas: 0$' <<<"$rollback"; then

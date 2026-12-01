@@ -92,8 +92,8 @@ every_workload "$neutral" "no scheduling rule appears unless one is set" \
 	'(.pod | has("nodeSelector") or has("tolerations")) | not' "$lore_namespaces"
 
 echo "service accounts and storage"
-every_workload "$neutral" "every workload has a dedicated ServiceAccount, and only the reconciler and the upgrade cleanup mount their token" \
-	'(.pod.serviceAccountName // "default") != "default" and (.pod.automountServiceAccountToken == false or .name == "lore-db-ownership-reconciler" or .name == "lore-api-upgrade-cleanup")' "$lore_namespaces"
+every_workload "$neutral" "every workload has a dedicated ServiceAccount, and only the reconciler, the upgrade check and the upgrade cleanup mount their token" \
+	'(.pod.serviceAccountName // "default") != "default" and (.pod.automountServiceAccountToken == false or .name == "lore-db-ownership-reconciler" or .name == "lore-api-upgrade-check" or .name == "lore-api-upgrade-cleanup")' "$lore_namespaces"
 service_accounts_exist "$neutral" "$lore_namespaces"
 rendered_lacks "$neutral" "no cloud identity annotation on a ServiceAccount unless a value sets one" \
 	'.kind == "ServiceAccount" and ((.metadata.annotations // {}) | keys | any(test("^(iam\\.gke\\.io|azure\\.workload\\.identity|eks\\.amazonaws\\.com)")))'
@@ -341,6 +341,11 @@ install_secrets="$(helm template lore "$install_chart" --namespace lore-floor --
 	--set secrets.githubApp.appId=1 --set secrets.githubApp.privateKey=key --set secrets.githubApp.installationId=2)"
 rendered_count "$install_secrets" "the install writes the one stations token to the stations and to lore-api's own Secret (FR-508)" \
 	'.kind == "Secret" and .stringData.token == "the-stations-token-of-32-characters" and ((.metadata.namespace == "lore-stations" and .metadata.name == "'"$station_token_secret"'") or (.metadata.namespace == "lore-api" and .metadata.name == "'"$lore_api_station_secret"'"))' 2
+# These templates render here without the floor's chart beside them, so no
+# default of that chart is in the values: the list for the pre-upgrade check
+# must still name the floor's Secrets, with that chart's own key names.
+rendered_has "$install_secrets" "the install lists the floor's Secrets for the pre-upgrade check without the floor's chart packaged beside it (FR-613)" \
+	'.kind == "ConfigMap" and .metadata.name == "lore-upgrade-check-install-secrets" and .metadata.namespace == "lore-api" and ([.data.secrets | fromjson | .[] | "\(.namespace)/\(.name)#\(.key)"] == ["lore-floor/floor-postgres#connectionString", "lore-floor/floor-api#serviceToken", "lore-floor/floor-api#visitTokenSecret", "lore-floor/floor-api#gitCredentialToken", "lore-floor/floor-api#gatewaySigningKey"])'
 
 echo "the install's own Secrets (deploy/install/templates)"
 render_install_secrets() {
@@ -499,6 +504,18 @@ for rendered_name in neutral installed internal; do
 	rendered_has "${!rendered_name}" "the upgrade-check Job of the ${rendered_name} render ends after 240 seconds, under Helm's 300 for a hook, and is not retried" \
 		'.kind == "Job" and .metadata.name == "lore-api-upgrade-check" and .spec.activeDeadlineSeconds == 240 and .spec.backoffLimit == 0'
 done
+
+echo "the pre-upgrade check reads the Secrets the workloads need, before anything is stopped (FR-613)"
+for rendered_name in neutral installed internal; do
+	rendered_has "${!rendered_name}" "the upgrade-check Job of the ${rendered_name} render runs as its own account, at weight -5, before the cleanup at 0" \
+		'.kind == "Job" and .metadata.name == "lore-api-upgrade-check" and .spec.template.spec.serviceAccountName == "lore-api-upgrade-check" and .metadata.annotations["helm.sh/hook"] == "pre-upgrade" and .metadata.annotations["helm.sh/hook-weight"] == "-5"'
+	rendered_has "${!rendered_name}" "the ${rendered_name} render gives the check a list of the other workloads' Secrets, in place before it" \
+		'.kind == "ConfigMap" and .metadata.name == "lore-upgrade-check-secrets" and .metadata.annotations["helm.sh/hook"] == "pre-upgrade" and .metadata.annotations["helm.sh/hook-weight"] == "-6" and (.data.secrets | fromjson | length) > 0'
+	rendered_lacks "${!rendered_name}" "no Role of the ${rendered_name} render gives the check more than get on named Secrets and the removal of its own binding" \
+		'.kind == "Role" and (.metadata.name | test("upgrade-check")) and (.rules != [{"apiGroups": [""], "resources": ["secrets"], "resourceNames": .rules[0].resourceNames, "verbs": ["get"]}, {"apiGroups": ["rbac.authorization.k8s.io"], "resources": ["rolebindings"], "resourceNames": [.metadata.name], "verbs": ["delete"]}] or (.rules[0].resourceNames | length) == 0 or .metadata.annotations["helm.sh/hook-weight"] != "-6")'
+done
+rendered_has "$neutral" "the station token of lore-stations must equal lore-api's when lore-api reads one" \
+	'.kind == "ConfigMap" and .metadata.name == "lore-upgrade-check-secrets" and (.data.secrets | fromjson | any(.namespace == "lore-stations" and .equals == "station-token"))'
 
 echo "the rollback cleanup takes the place of the upgrade hooks (docs/install/README.md, Roll back)"
 rollback="$(render_installed --is-upgrade --set lore-api.rollbackCleanup.enabled=true)"

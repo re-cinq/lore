@@ -36,6 +36,7 @@ import {
   identityOf,
   parseRender,
 } from "./contract.mjs";
+import { requiredSecretProblems } from "./required-secrets.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../../..");
@@ -337,6 +338,16 @@ try {
           break;
         }
         const found = compareContracts(contract, contractOf(objects));
+
+        // The pre-upgrade check must read every Secret this render's pods
+        // cannot start without, or an upgrade stops lore-api and cannot start it.
+        for (const problem of upgrade
+          ? requiredSecretProblems(objects, RELEASES[fixture.chart].namespace)
+          : []) {
+          if (!unsafe.includes(problem)) {
+            unsafe.push(problem);
+          }
+        }
 
         for (const difference of found) {
           if (

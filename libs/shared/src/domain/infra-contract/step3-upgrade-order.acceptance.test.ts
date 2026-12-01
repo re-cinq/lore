@@ -17,7 +17,7 @@ const REQUIRED_DEPLOYMENT_SECRETS = [
 ] as const;
 
 describe("Step 3 Helm upgrade gating and Deployment secret wiring (FR-145, FR-387, FR-064)", () => {
-  it("wires every Step 3 secret including GITHUB_APP_WEBHOOK_SECRET into the lore-api Deployment without a hook, and keeps upgrade-check-job as an unprivileged pre-upgrade hook before weight 0 so a check failure leaves the outgoing lore-api serving and touches no DB", () => {
+  it("wires every Step 3 secret including GITHUB_APP_WEBHOOK_SECRET into the lore-api Deployment without a hook, and keeps upgrade-check-job as a pre-upgrade hook before weight 0 that may only get named Secrets and remove its own binding, so a check failure leaves the outgoing lore-api serving and touches no DB", () => {
     const repoRoot = findRepoRoot(import.meta.url);
     const deploymentText = readTemplate(
       repoRoot,
@@ -30,9 +30,12 @@ describe("Step 3 Helm upgrade gating and Deployment secret wiring (FR-145, FR-38
     const deploymentSecretEnvs = REQUIRED_DEPLOYMENT_SECRETS.filter((name) =>
       new RegExp(`-\\s+name:\\s+${name}\\b`).test(deploymentText),
     );
-    const hookWeightMatch =
-      /["']?helm\.sh\/hook-weight["']?:\s*["']?(-?\d+)["']?/.exec(checkJobText);
-    const checkHookWeight = hookWeightMatch ? Number(hookWeightMatch[1]) : 0;
+    const hookWeights = [
+      ...checkJobText.matchAll(
+        /["']?helm\.sh\/hook-weight["']?:\s*["']?(-?\d+)["']?/g,
+      ),
+    ].map((match) => Number(match[1]));
+    const rules = checkJobText.match(/^\s*verbs:.*$/gm) ?? [];
 
     expect({
       deploymentSecretEnvs,
@@ -41,11 +44,20 @@ describe("Step 3 Helm upgrade gating and Deployment secret wiring (FR-145, FR-38
         /["']?helm\.sh\/hook["']?:\s*["']?[^"'\n]*pre-upgrade/.test(
           checkJobText,
         ),
-      checkRunsBeforeWeightZero: checkHookWeight < 0,
+      checkRunsBeforeWeightZero:
+        hookWeights.length > 0 && hookWeights.every((weight) => weight < 0),
       checkDoesNotRetry: /\bbackoffLimit:\s*0\b/.test(checkJobText),
-      checkHasNoKubeToken: /\bautomountServiceAccountToken:\s*false\b/.test(
-        checkJobText,
-      ),
+      checkRunsAsItsOwnAccount:
+        /\bserviceAccountName:\s*lore-api-upgrade-check\s*$/m.test(
+          checkJobText,
+        ),
+      checkMayOnlyGetNamedSecrets:
+        rules.map((rule) => rule.trim()).join("|") ===
+          'verbs: ["get"]|verbs: ["delete"]' &&
+        /resources:\s*\["rolebindings"\]\s*\n\s*resourceNames:\s*\["lore-api-upgrade-check"\]/.test(
+          checkJobText,
+        ) &&
+        /resources:\s*\["secrets"\]\s*\n\s*resourceNames:/.test(checkJobText),
       checkHasNoDbPassword: !/LORE_DB_PASSWORD|PGPASSWORD/.test(checkJobText),
     }).toEqual({
       deploymentSecretEnvs: [...REQUIRED_DEPLOYMENT_SECRETS],
@@ -53,7 +65,8 @@ describe("Step 3 Helm upgrade gating and Deployment secret wiring (FR-145, FR-38
       checkIsPreUpgradeHook: true,
       checkRunsBeforeWeightZero: true,
       checkDoesNotRetry: true,
-      checkHasNoKubeToken: true,
+      checkRunsAsItsOwnAccount: true,
+      checkMayOnlyGetNamedSecrets: true,
       checkHasNoDbPassword: true,
     });
   });
