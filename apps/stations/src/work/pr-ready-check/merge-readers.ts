@@ -23,11 +23,8 @@ import type {
 
 /** The reads only the auto-merge wait makes, beside the sweep's own. */
 export interface MergeWaitReads {
-  /** When the pull request was opened, and whether it conflicts with its base. */
-  pullFacts(
-    repo: string,
-    number: number,
-  ): Promise<{ createdAt: string | null; mergeable: boolean | null }>;
+  /** When the pull request was opened, whether it conflicts with its base, and whether its base branch wants every conversation resolved. */
+  pullFacts(repo: string, number: number): Promise<PullFacts>;
   minAgeHours(repo: string): Promise<number>;
   now(): number;
   /** Puts a pull request that is behind the default branch up to date by merging the default branch into its head, so the checks judged are those of the merge. `current`: nothing to do; `updated`: a new head, whose checks are yet to run; `held`: behind and not updatable, recorded as the "behind main" hold. */
@@ -39,6 +36,13 @@ export interface MergeWaitReads {
 }
 
 export type BaseSync = "current" | "updated" | "held";
+
+export interface PullFacts {
+  createdAt: string | null;
+  mergeable: boolean | null;
+  /** True where the base branch's rule wants every conversation resolved: GitHub then refuses the merge on an unresolved thread a later push made outdated, so the wait counts it too. */
+  countsOutdatedThreads?: boolean;
+}
 
 export type MergeWaitDeps = Pick<
   PrReadyCheckDeps,
@@ -96,7 +100,7 @@ async function mergeInput(
     mergeable: read.facts.mergeable,
     ci: ciConclusionOf(externalCheckRuns(read.checks)),
     hasCiHistory: read.hasCiHistory,
-    unresolvedThreads: openThreads(read.threads).length,
+    unresolvedThreads: holdingThreads(read.threads, read.facts).length,
     openReviewRuns: read.openReviewRuns,
     review: loreReviewVerdict(read.checks),
     ageHours: ageHours(read.facts.createdAt, deps.now()),
@@ -122,8 +126,16 @@ async function readMergeFacts(
   return { checks, threads, openReviewRuns, hasCiHistory, facts, minAgeHours };
 }
 
-function openThreads(threads: readonly ReviewThread[]): ReviewThread[] {
-  return threads.filter((t) => !t.isResolved && !t.isOutdated);
+/** An outdated thread holds the wait only where the base branch's rule makes GitHub count it; elsewhere a push that moved the code on answers it, as before. */
+function holdingThreads(
+  threads: readonly ReviewThread[],
+  facts: Pick<PullFacts, "countsOutdatedThreads">,
+): ReviewThread[] {
+  const unresolved = threads.filter((t) => !t.isResolved);
+
+  return facts.countsOutdatedThreads
+    ? unresolved
+    : unresolved.filter((t) => !t.isOutdated);
 }
 
 /** A pull request whose opening time GitHub did not answer is treated as old enough: the age guards against merging too soon, not against a read that failed. */
@@ -135,25 +147,51 @@ type MergeProjectOf = (
   repo: string,
 ) => Promise<Pick<Project, "pulls" | "settings" | "repo">>;
 
-/** The reads only the auto-merge wait makes, through the sweep's per-repo cache. */
+type BaseRule = Awaited<ReturnType<Project["pulls"]["getBranchRule"]>>;
+type RuleOf = (baseBranch: string) => Promise<BaseRule>;
+type SyncProject = Pick<Project, "pulls" | "repo"> & { ruleOf: RuleOf };
+
+/** The reads only the auto-merge wait makes, through the sweep's per-repo cache. Build them once per sweep: they read a base branch's rule once for every pull request on it. */
 export function mergeReads(projectOf: MergeProjectOf): MergeWaitReads {
+  const rules = branchRules(projectOf);
+
   return {
     pullFacts: async (repo, number) =>
-      pullFactsOf(await (await projectOf(repo)).pulls.get(number)),
+      pullFactsOf((await projectOf(repo)).pulls, rules(repo), number),
     minAgeHours: async (repo) =>
       autoMergeMinAgeHours(
         await (await projectOf(repo)).settings.rawSettings(),
       ),
     now: () => Date.now(),
-    syncWithBase: async (repo, number, headSha) =>
-      syncWithBase(await projectOf(repo), repo, number, headSha),
+    syncWithBase: async (repo, number, headSha) => {
+      const { pulls, repo: git } = await projectOf(repo);
+      const project = { pulls, repo: git, ruleOf: rules(repo) };
+
+      return syncWithBase(project, repo, number, headSha);
+    },
+  };
+}
+
+/** A rule belongs to its branch, not to a pull request, so it is read once per repository and branch for as long as these reads live. A read that failed is kept too: every pull request on that branch gets the same answer in one sweep. */
+function branchRules(projectOf: MergeProjectOf): (repo: string) => RuleOf {
+  const read = new Map<string, Promise<BaseRule>>();
+
+  return (repo) => (baseBranch) => {
+    const key = `${repo}@${baseBranch}`;
+    const rule =
+      read.get(key) ??
+      projectOf(repo).then(({ pulls }) => pulls.getBranchRule(baseBranch));
+
+    read.set(key, rule);
+
+    return rule;
   };
 }
 
 const BEHIND_MAIN = { reason: "base_behind", detail: "main" } as const;
 
 async function syncWithBase(
-  project: Pick<Project, "pulls" | "repo">,
+  project: SyncProject,
   repo: string,
   number: number,
   headSha: string,
@@ -172,14 +210,14 @@ async function syncWithBase(
 
 // An unknown distance (compare failed, e.g. a fork's branch) is not "current".
 async function behindUnsyncedBase(
-  project: Pick<Project, "pulls" | "repo">,
+  project: Pick<SyncProject, "repo" | "ruleOf">,
   pull: Pick<PullRef, "branch" | "baseBranch">,
 ): Promise<"current" | "behind" | "unknown"> {
   const behindBy = await project.repo.branchBehindBy(pull.branch);
 
   if (
     behindBy === 0 ||
-    (await baseRequiresUpToDate(project.pulls, pull.baseBranch))
+    (await baseRequiresUpToDate(project.ruleOf, pull.baseBranch))
   ) {
     return "current";
   }
@@ -188,14 +226,14 @@ async function behindUnsyncedBase(
 }
 
 async function baseRequiresUpToDate(
-  pulls: Pick<Project["pulls"], "getBranchRule">,
+  ruleOf: RuleOf,
   baseBranch: string | undefined,
 ): Promise<boolean> {
   if (!baseBranch) {
     return false;
   }
 
-  return (await pulls.getBranchRule(baseBranch)).requiresUpToDate === true;
+  return (await ruleOf(baseBranch)).requiresUpToDate === true;
 }
 
 async function settleBehindPull(
@@ -227,12 +265,36 @@ async function recordBehindMain(repo: string, number: number): Promise<"held"> {
   return "held";
 }
 
-function pullFactsOf(pull: Pick<PullRef, "createdAt" | "mergeable"> | null): {
-  createdAt: string | null;
-  mergeable: boolean | null;
-} {
+async function pullFactsOf(
+  pulls: Pick<Project["pulls"], "get">,
+  ruleOf: RuleOf,
+  number: number,
+): Promise<PullFacts> {
+  const pull = await pulls.get(number);
+
   return {
     createdAt: pull?.createdAt ?? null,
     mergeable: pull?.mergeable ?? null,
+    countsOutdatedThreads: await baseWantsThreadsResolved(
+      ruleOf,
+      pull?.baseBranch,
+    ),
   };
+}
+
+/** A rule that cannot be read counts no outdated thread and is logged: the read is a side input, so the pull request's other facts still stand, and the approve step, which reads the same rule, is where such a failure shows. */
+async function baseWantsThreadsResolved(
+  ruleOf: RuleOf,
+  baseBranch: string | undefined,
+): Promise<boolean> {
+  if (!baseBranch) {
+    return false;
+  }
+  const rule = await ruleOf(baseBranch).catch((error: unknown) => {
+    console.warn(`[auto-merge] rule of ${baseBranch} not read`, error);
+
+    return null;
+  });
+
+  return rule?.requiresConversationResolution === true;
 }

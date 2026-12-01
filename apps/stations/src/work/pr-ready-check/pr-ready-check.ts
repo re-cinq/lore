@@ -153,15 +153,17 @@ async function floorSummary(
   ];
 }
 
-function floorJudges(
+/** One sweep's judges. The merge reads are built once here, so every run the sweep judges shares one read of a base branch's rule. */
+export function floorJudges(
   deps: PrReadyCheckDeps,
   projectOf: SweepProjectOf,
 ): Omit<FloorCiWaitDeps, "floor" | "only"> {
+  const merge = { ...deps, ...mergeReads(projectOf) };
+
   return {
     judge: (run) => ciReportForRun(run, deps),
     judgePr: (run) => prReportForRun(run, deps),
-    judgeMerge: (run) =>
-      mergeReportForRun(run, { ...deps, ...mergeReads(projectOf) }),
+    judgeMerge: (run) => mergeReportForRun(run, merge),
     prState: async (repo, prNumber) =>
       (await (await projectOf(repo)).pulls.get(prNumber))?.state ?? null,
   };

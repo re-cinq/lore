@@ -31,6 +31,8 @@ export interface BranchRule {
   classicProtectionReadable?: boolean;
   /** True when a ruleset or classic protection requires branches to be up to date with the base before merging, so GitHub itself keeps green checks from running on an old base. */
   requiresUpToDate?: boolean;
+  /** True when a ruleset or classic protection wants every conversation resolved before merging. GitHub then refuses the merge while any review thread is unresolved, an outdated one included. */
+  requiresConversationResolution?: boolean;
 }
 
 /** GitHub's own verdict on a PR: `mergeable` is null while GitHub is still computing; `state` is its `mergeable_state` (clean, blocked, behind, dirty, unstable, unknown…). */

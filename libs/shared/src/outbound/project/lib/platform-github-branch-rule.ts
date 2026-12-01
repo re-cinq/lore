@@ -9,6 +9,7 @@ interface RulesetRule {
     require_code_owner_review?: boolean;
     required_status_checks?: Array<{ context: string }>;
     strict_required_status_checks_policy?: boolean;
+    required_review_thread_resolution?: boolean;
   };
 }
 
@@ -24,7 +25,12 @@ interface ClassicProtection {
   };
 }
 
-/** The branch rule from the rulesets that apply to the branch and its classic protection; classic protection answers 404 when absent and 403 to an App without Administration read (`classicProtectionReadable: false`). */
+/** Classic protection's "require conversation resolution before merging". */
+interface ClassicConversations {
+  required_conversation_resolution?: { enabled?: boolean };
+}
+
+/** The branch rule from the rulesets that apply to the branch and its classic protection; classic protection answers 404 when absent and 403 to an App without Administration read (`classicProtectionReadable: false`), and what it would have demanded is then read as not demanded. */
 export async function getBranchRule(
   ok: Octokit,
   repo: string,
@@ -40,8 +46,10 @@ export async function getBranchRule(
   return branchRuleOf(rules.data as RulesetRule[], classic);
 }
 
+type ClassicRules = ClassicProtection & ClassicConversations;
+
 interface ClassicRead {
-  protection: ClassicProtection;
+  protection: ClassicRules;
   readable: boolean;
 }
 
@@ -57,7 +65,7 @@ async function classicProtection(
       where,
     );
 
-    return { protection: protection as ClassicProtection, readable: true };
+    return { protection: protection as ClassicRules, readable: true };
   } catch (err) {
     const { status } = err as { status?: number };
 
@@ -82,6 +90,9 @@ function branchRuleOf(rules: RulesetRule[], classic: ClassicRead): BranchRule {
     ].sort(),
     classicProtectionReadable: classic.readable,
     ...(demands.some((d) => d.requiresUpToDate) && { requiresUpToDate: true }),
+    ...(demands.some((d) => d.requiresConversationResolution) && {
+      requiresConversationResolution: true,
+    }),
   };
 }
 
@@ -97,10 +108,13 @@ function rulesetDemand(
     ...(parameters.strict_required_status_checks_policy === true && {
       requiresUpToDate: true,
     }),
+    ...(parameters.required_review_thread_resolution === true && {
+      requiresConversationResolution: true,
+    }),
   };
 }
 
-function classicDemand(classic: ClassicProtection): BranchRule {
+function classicDemand(classic: ClassicRules): BranchRule {
   const reviews = classic.required_pull_request_reviews ?? {};
   const checks = classic.required_status_checks ?? {};
 
@@ -109,7 +123,16 @@ function classicDemand(classic: ClassicProtection): BranchRule {
     codeOwnersReview: reviews.require_code_owner_reviews === true,
     requiredChecks: classicRequiredChecks(checks),
     ...(checks.strict === true && { requiresUpToDate: true }),
+    ...conversationDemand(classic),
   };
+}
+
+function conversationDemand(
+  classic: ClassicConversations,
+): Pick<BranchRule, "requiresConversationResolution"> {
+  const wanted = classic.required_conversation_resolution?.enabled === true;
+
+  return wanted ? { requiresConversationResolution: true } : {};
 }
 
 function classicRequiredChecks(

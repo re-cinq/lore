@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import type { ParkedTarget } from "@re-cinq/lore-shared/project/assembly-runs/parked-node.js";
 import {
+  floorJudges,
   openReviewRunCounter,
   prReadyCheckSweep,
   type PrReadyCheckDeps,
@@ -711,5 +712,72 @@ describe("prReadyCheckSweep on review threads a later commit answered", () => {
       replies: d.replies,
       reasons: d.reported.map((r) => r.args?.reason),
     }).toEqual({ resolved: [], replies: [], reasons: ["unresolved_threads"] });
+  });
+});
+
+describe("one sweep's auto-merge judges", () => {
+  const mergeRun = (prNumber: number) => ({
+    id: `run-${prNumber}`,
+    blueprintName: "auto-merge",
+    repo: "re-cinq/bowman-ui",
+    status: "running",
+    args: { pr_number: prNumber },
+    graph: null,
+  });
+
+  function sweepOnMain() {
+    const rulesAsked: string[] = [];
+    const greenChecks = ["build", "lore/code-review"].map((name, id) => ({
+      id,
+      name,
+      status: "completed",
+      conclusion: "success",
+    }));
+    const deps = {
+      listPrCommits: async () => [{ sha: "0a88293", message: "fix" }],
+      listChecks: async () => greenChecks,
+      hasCiHistory: async () => true,
+      listReviewThreads: async () => [],
+      countOpenReviewRuns: async () => 0,
+    } as unknown as PrReadyCheckDeps;
+    const project = {
+      pulls: {
+        get: async (number: number) => ({
+          number,
+          branch: `fix/${number}`,
+          baseBranch: "main",
+          createdAt: "2026-11-16T12:42:04Z",
+          mergeable: true,
+        }),
+        getBranchRule: async (branch: string) => {
+          rulesAsked.push(branch);
+
+          return { requiredApprovals: 0, requiresUpToDate: true };
+        },
+      },
+      settings: { rawSettings: async () => ({}) },
+      repo: { branchBehindBy: async () => 2 },
+    };
+
+    return {
+      rulesAsked,
+      judges: floorJudges(deps, async () => project as never),
+    };
+  }
+
+  it("reads the rule of main once for two judged runs in one sweep", async () => {
+    const { judges, rulesAsked } = sweepOnMain();
+    const reports = [
+      await judges.judgeMerge(mergeRun(423) as never),
+      await judges.judgeMerge(mergeRun(424) as never),
+    ];
+
+    expect({ reports, rulesAsked }).toEqual({
+      reports: [
+        { outcome: "success", args: {} },
+        { outcome: "success", args: {} },
+      ],
+      rulesAsked: ["main"],
+    });
   });
 });
