@@ -11,10 +11,41 @@ type PRStatusCardProps = {
 
 /** Container: live PR status for a run, nothing rendered without a task and a PR. */
 export default function PRStatusCard({ run }: PRStatusCardProps) {
-  const hasPr = Boolean(run.taskId && (run.prUrl || run.prNumber));
-  const details = usePrDetails(hasPr ? run.taskId : null);
+  const taskId = prTaskId(run);
+  const prState = usePrDetails(taskId);
 
-  return hasPr && details ? <PRStatusCardView details={details} /> : null;
+  if (!taskId || prState.status === "loading") {
+    return null;
+  }
+
+  return prState.status === "loaded" ? (
+    <PRStatusCardView details={prState.details} />
+  ) : (
+    <PRStatusUnavailable run={run} />
+  );
+}
+
+function prTaskId(run: PRStatusCardProps["run"]): string | null {
+  if (!run.prUrl && !run.prNumber) {
+    return null;
+  }
+
+  return run.taskId || null;
+}
+
+function PRStatusUnavailable({ run }: PRStatusCardProps) {
+  return (
+    <CollapsibleCard title="Pull request" defaultOpen>
+      <p>Status unavailable</p>
+      {run.prUrl ? (
+        <a href={run.prUrl} target="_blank" rel="noreferrer">
+          {run.prNumber ? `#${run.prNumber}` : run.prUrl}
+        </a>
+      ) : (
+        <span>#{run.prNumber}</span>
+      )}
+    </CollapsibleCard>
+  );
 }
 
 function PRStatusCardView({ details }: { details: PRDetails }) {

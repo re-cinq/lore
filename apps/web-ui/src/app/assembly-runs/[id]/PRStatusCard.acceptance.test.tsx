@@ -203,7 +203,7 @@ describe("PRStatusCard on run detail view", () => {
 });
 
 describe("PRStatusCard when the pr-status upstream does not answer with PR details", () => {
-  it("renders no card when the pr-status route answers 500 with an error body", async () => {
+  it("shows Status unavailable instead of PR details when the pr-status route answers 500 with an error body", async () => {
     const fetchMock = vi.fn(async () =>
       Response.json({ error: "GitHub unavailable" }, { status: 500 }),
     );
@@ -220,12 +220,12 @@ describe("PRStatusCard when the pr-status upstream does not answer with PR detai
     expect(prCardShown()).toEqual({
       runPageStillRendered: true,
       pill: false,
-      title: false,
+      title: true,
       checksSummary: false,
     });
   });
 
-  it("renders no card when the pr-status fetch rejects", async () => {
+  it("shows Status unavailable instead of PR details when the pr-status fetch rejects", async () => {
     const fetchMock = vi.fn(async () => {
       throw new TypeError("network down");
     });
@@ -242,12 +242,12 @@ describe("PRStatusCard when the pr-status upstream does not answer with PR detai
     expect(prCardShown()).toEqual({
       runPageStillRendered: true,
       pill: false,
-      title: false,
+      title: true,
       checksSummary: false,
     });
   });
 
-  it("renders no card when the pr-status body is not PR details (no checks or reviews arrays)", async () => {
+  it("shows Status unavailable instead of PR details when the pr-status body is not PR details (no checks or reviews arrays)", async () => {
     const fetchMock = vi.fn(async () =>
       Response.json({
         computed_status: "approved",
@@ -268,12 +268,12 @@ describe("PRStatusCard when the pr-status upstream does not answer with PR detai
     expect(prCardShown()).toEqual({
       runPageStillRendered: true,
       pill: false,
-      title: false,
+      title: true,
       checksSummary: false,
     });
   });
 
-  it("passes an abort signal to the pr-status request and renders no card when it times out", async () => {
+  it("passes an abort signal to the pr-status request and shows Status unavailable instead of PR details when it times out", async () => {
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
     const fetchMock = vi.fn(
       async (_input: string | Request | URL, _init?: RequestInit) => {
@@ -303,7 +303,7 @@ describe("PRStatusCard when the pr-status upstream does not answer with PR detai
       card: {
         runPageStillRendered: true,
         pill: false,
-        title: false,
+        title: true,
         checksSummary: false,
       },
     });
