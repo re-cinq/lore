@@ -73,11 +73,16 @@ function SpecCanvas({ spec, statements }: SpecCanvasProps) {
       {...handlers}
     >
       <SpecMarkdown spec={spec} rehypePlugins={rehypePlugins} />
-      {hover && hovered && (
+      {hover && hovered && !isQuietGap(hovered) && (
         <HoverPopover at={hover} statement={hovered} spec={spec} />
       )}
     </div>
   );
+}
+
+/** An untested, non-violated statement is a visible gap shown by colour alone — no popover. */
+function isQuietGap(statement: StatementInfo): boolean {
+  return statement.state === "untested" && !statement.violated;
 }
 
 interface SpecMarkdownProps {

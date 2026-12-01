@@ -514,3 +514,23 @@ describe("SpecDetails sanitization", () => {
     expect(mark?.textContent).toContain("(like this)");
   });
 });
+
+describe("SpecDetails untested hover popover", () => {
+  it("shows no hover popover on a non-violated untested statement", () => {
+    const md = "## Acceptance Criteria\n\n- Re-queues a stale task.\n";
+    const statements = [
+      stmt({
+        ordinal: 0,
+        text: "Re-queues a stale task.",
+        kind: "list-item",
+        state: "untested",
+      }),
+    ];
+    const { container } = renderSpec(md, statements);
+    const mark = container.querySelector('mark[data-state="untested"]');
+
+    fireEvent.mouseOver(mark!);
+
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+});

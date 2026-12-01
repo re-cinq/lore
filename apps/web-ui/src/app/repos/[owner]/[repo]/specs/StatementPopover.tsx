@@ -38,7 +38,7 @@ function StatementState({ statement, repo, branch }: StatementViewProps) {
   }
 
   if (statement.state === "untested") {
-    return <UntestedState />;
+    return null;
   }
 
   return <TestedState statement={statement} repo={repo} branch={branch} />;
@@ -53,19 +53,6 @@ function NarrativeState({ category }: { category?: string | null }) {
       <div className={styles.popoverHint}>
         Excluded from the coverage denominator — context, not a verifiable
         requirement.
-      </div>
-    </div>
-  );
-}
-
-/** A real gap, with the exact syntax that closes it. Showing the form beats naming it: the link goes at the END of the statement, which is the part people get wrong. */
-function UntestedState() {
-  return (
-    <div className={styles.popoverUntested}>
-      <strong>Untested</strong>
-      <div className={styles.popoverHint}>
-        Add an inline test link at end of this statement:{" "}
-        <code>([label](path/to/test.ts#L42))</code>
       </div>
     </div>
   );

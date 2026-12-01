@@ -274,7 +274,7 @@ parsing the spec markdown, not from a DB query.
   hovering reveals the linked test name and source URL (the
   popover content comes from the link itself — no rationale,
   because nothing was inferred).
-- Red statements are visible gaps. No popover, just colour.
+- Red statements are visible gaps. No popover, just colour. ([validated by renders no hover popover for non-violated untested statements while keeping the violated popover @54422b34](apps/web-ui/src/app/repos/[owner]/[repo]/specs/SpecDetailsUntestedHover.acceptance.test.tsx#L23), [validated by shows no hover popover on a non-violated untested statement @3fc419f5](apps/web-ui/src/app/repos/[owner]/[repo]/specs/SpecDetails.test.tsx#L519))
 - Grey statements (narrative) hover reveals the section category
   (intro / vision / limitation / etc.). ([validated by surfaces the narrative section category in the hover popover @03668910](apps/web-ui/src/app/repos/[owner]/[repo]/specs/SpecDetails.acceptance.test.tsx#L34))
 
