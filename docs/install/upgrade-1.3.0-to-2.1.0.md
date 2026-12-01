@@ -1,5 +1,7 @@
 # Upgrade from 1.3.0 to 2.1.0
 
+**Most readers want the short page: [Upgrade from 1.3.0 to 2.2.0](upgrade-1.3.0-to-2.2.0.md).** This page is the reference behind it. It has every requirement, every message and what was measured, and it describes release 2.1.0.
+
 This page takes an install from release 1.3.0 to release 2.1.0. Read [Requirements before you upgrade](#requirements-before-you-upgrade) first and meet every one that applies to you. Then follow [With Helm](#with-helm) when you run `helm upgrade` yourself, or [With Argo CD](#with-argo-cd) when an Argo CD application deploys the `lore-install` chart. Both end at [After the upgrade](#after-the-upgrade).
 
 **The newest release is 2.2.0.** This page takes an install to 2.1.0, and what it says was measured on 2.1.0. To go to 2.2.0, follow the same steps and write `2.2.0` where the commands and the application say `2.1.0`. Two requirements are lighter in 2.2.0:

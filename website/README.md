@@ -15,7 +15,7 @@ Every page is a file under `website/src/content/docs/`. Some are written there b
 | `argo-cd/` | Written by hand. |
 | `organizations/` | Written by hand. |
 | `install/` | Generated from `docs/install/`, `docs/github-setup.md` and `deploy/install/README.md`. |
-| `upgrade/` | Generated from `docs/install/upgrades.md`, `docs/install/upgrade-1.3.0-to-2.1.0.md`, and the upgrade and rollback sections of `docs/install/README.md`. |
+| `upgrade/` | Generated from `docs/install/upgrades.md`, `docs/install/upgrade-1.3.0-to-2.2.0.md`, `docs/install/upgrade-1.3.0-to-2.1.0.md`, and the upgrade and rollback sections of `docs/install/README.md`. |
 
 - **A generated page is never edited.** `website/scripts/generate-pages.mjs` writes it: it adds a title block, points the guide's relative links at the site, and sends a link to any other file to the public repository. The two generated folders are git-ignored. To change such a page, edit the guide.
 - **`website/scripts/pages.mjs` lists which guide becomes which page.** A guide that is split over two pages is split at a heading named there. Renaming that heading in the guide fails the `docs-site` check of a pull request, which `scripts/ci/run-quick-checks.sh` runs.
