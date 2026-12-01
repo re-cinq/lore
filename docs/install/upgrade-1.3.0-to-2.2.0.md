@@ -2,10 +2,13 @@
 
 This guide upgrades a Lore install from release 1.3.0 to release 2.2.0, with Argo CD or with Helm. Plan a maintenance window: Lore's API is unavailable for a few minutes while the upgrade runs.
 
+> **Important: create the new Secrets before you upgrade.** If you manage Lore's Secrets yourself (`secrets.create: false`, the usual setup with Argo CD), release 2.2.0 needs five additions that release 1.3.0 did not have. Create all of them first, as described in [New Secrets](#new-secrets). Do not change the chart version or sync before they exist.
+
 Terms used in this guide: **your values file** is the file of settings Lore was installed with. Under Argo CD it is the values of the application.
 
 ## Prerequisites
 
+- **The new Secrets exist,** if you manage Lore's Secrets yourself. See [New Secrets](#new-secrets).
 - **A backup of both databases,** `lore-db` and `floor-db` in the namespace `lore-db`. The upgrade changes the database schema, and a rollback does not revert it.
 - **No agent run in progress.** In Lore's web UI, the **Assembly runs** page shows no run as running or queued. Switch off the loops of each repository for the duration of the upgrade. A run that is in progress across the upgrade loses its access to Lore and may fail.
 - **Helm 3.10 or newer,** and `kubectl` access to the cluster.
@@ -49,7 +52,7 @@ An install that sets `LORE_LLM_PROVIDER: openai` must also set `LORE_FACT_MODEL`
 
 Skip this section when the chart creates Lore's Secrets, which is the default with Helm. It applies when you manage the Secrets yourself (`secrets.create: false`), which is the usual setup with Argo CD.
 
-Release 2.2.0 requires the following, in addition to the Secrets of 1.3.0. Create them before you upgrade.
+Release 2.2.0 requires the following, in addition to the Secrets of 1.3.0. **Create all five before you change the chart version or sync.** An upgrade that starts without them stops.
 
 | Secret | Namespace | Key | Value |
 | ------ | --------- | --- | ----- |
