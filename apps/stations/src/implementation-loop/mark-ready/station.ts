@@ -7,7 +7,7 @@ import {
   type RunningStation,
   type Tools,
 } from "@re-cinq/floor-station";
-import { clampPrTitle, prFooter } from "@re-cinq/lore-shared";
+import { clampPrTitle, mapWithLimit, prFooter } from "@re-cinq/lore-shared";
 import { parsePullRequestUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { errorMessage } from "@re-cinq/lore-shared/lib/error-classify.js";
 import { optionalNeedText } from "../../domain/need-text.js";
@@ -17,6 +17,12 @@ import {
   requiredSections,
   withSections,
 } from "../pr-sections.js";
+import {
+  findRottenAnchors,
+  formatAnchorRotComment,
+  type RottenAnchor,
+  targetsToRead,
+} from "./anchor-rot.js";
 
 export interface MarkReadyPulls {
   update(
@@ -24,18 +30,29 @@ export interface MarkReadyPulls {
     fields: { title?: string; body?: string },
   ): Promise<void>;
   markReady(number: number): Promise<void>;
+  listFiles(number: number): Promise<string[]>;
+  get(number: number): Promise<{ headSha?: string; branch: string } | null>;
+  comment(number: number, body: string): Promise<void>;
+}
+
+/** Reads a file of the repository at a ref; null when it does not exist there. */
+export interface MarkReadyRepo {
+  read(path: string, ref?: string): Promise<string | null>;
+  tree(ref?: string): Promise<string[]>;
 }
 
 export interface MarkReadyDeps {
   pulls(repo: string): Promise<MarkReadyPulls>;
   /** The repository's pull request template on its default branch, or null when it has none. */
   template(repo: string): Promise<string | null>;
+  repo(repo: string): Promise<MarkReadyRepo>;
 }
 
 const productionDeps: MarkReadyDeps = {
   pulls: async (repo) => (await projectFor(repo)).pulls,
   template: async (repo) =>
     findPullRequestTemplate((await projectFor(repo)).repo),
+  repo: async (repo) => (await projectFor(repo)).repo,
 };
 
 const BODY = "pr_body";
@@ -57,6 +74,7 @@ export function markReadyHandle(deps: MarkReadyDeps): Handle {
       if (Object.keys(rewrite).length > 0) {
         await pulls.update(prNumber, rewrite);
       }
+      await checkAnchorRot(deps, repo, pulls, prNumber);
       await pulls.markReady(prNumber);
 
       return { outcome: "success" };
@@ -64,6 +82,86 @@ export function markReadyHandle(deps: MarkReadyDeps): Handle {
       return { outcome: "failed", error: errorMessage(err) };
     }
   };
+}
+
+/** Posts one comment listing the `#Lnn` anchors in the PR's changed markdown that no longer land on a live line. Visibility only: a failure is logged and never stops the flip. */
+async function checkAnchorRot(
+  deps: MarkReadyDeps,
+  repo: string,
+  pulls: MarkReadyPulls,
+  prNumber: number,
+): Promise<void> {
+  try {
+    const rotten = await rotInChangedMarkdown(deps, repo, pulls, prNumber);
+
+    if (rotten.length > 0) {
+      await pulls.comment(prNumber, formatAnchorRotComment(rotten));
+    }
+  } catch (err) {
+    console.warn(
+      `anchor-rot check failed for ${repo}#${prNumber}: ${errorMessage(err)}`,
+    );
+  }
+}
+
+async function rotInChangedMarkdown(
+  deps: MarkReadyDeps,
+  repo: string,
+  pulls: MarkReadyPulls,
+  prNumber: number,
+): Promise<RottenAnchor[]> {
+  const changed = (await pulls.listFiles(prNumber)).filter((file) =>
+    file.endsWith(".md"),
+  );
+  const pull = changed.length > 0 ? await pulls.get(prNumber) : null;
+
+  const ref = pull === null ? "" : (pull.headSha ?? pull.branch);
+
+  if (!ref) {
+    return [];
+  }
+
+  return rotAt(await deps.repo(repo), ref, changed);
+}
+
+async function rotAt(
+  source: MarkReadyRepo,
+  ref: string,
+  changed: string[],
+): Promise<RottenAnchor[]> {
+  const exists = new Set(await source.tree(ref));
+  const docContents = await readFiles(source, ref, changed);
+  const docs = [...docContents].map(([path, content]) => ({ path, content }));
+  const targets = targetsToRead(docs, exists).filter(
+    (path) => !docContents.has(path),
+  );
+  const targetContents = await readFiles(source, ref, targets);
+
+  return findRottenAnchors(docs, {
+    exists,
+    contents: new Map([...docContents, ...targetContents]),
+  });
+}
+
+const ANCHOR_READ_LIMIT = 8;
+
+/** The files that exist at the ref, read a few at a time; a path that reads as null is left out. */
+async function readFiles(
+  source: MarkReadyRepo,
+  ref: string,
+  paths: string[],
+): Promise<Map<string, string>> {
+  const contents = await mapWithLimit(paths, ANCHOR_READ_LIMIT, (path) =>
+    source.read(path, ref),
+  );
+
+  return new Map(
+    paths.flatMap((path, i) => {
+      const content = contents[i];
+
+      return content === null ? [] : [[path, content] as const];
+    }),
+  );
 }
 
 /** What the agent wrote, read from the bag, against the repository's template. */

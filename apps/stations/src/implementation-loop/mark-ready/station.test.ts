@@ -43,6 +43,9 @@ function scene(
 
       return Promise.resolve();
     },
+    listFiles: () => Promise.resolve([]),
+    get: () => Promise.resolve(null),
+    comment: () => Promise.resolve(),
     ...overrides,
   };
 
@@ -50,6 +53,11 @@ function scene(
     handle: markReadyHandle({
       pulls: () => Promise.resolve(pulls),
       template: () => Promise.resolve(template),
+      repo: () =>
+        Promise.resolve({
+          read: () => Promise.resolve(null),
+          tree: () => Promise.resolve([]),
+        }),
     }),
     steps,
   };
