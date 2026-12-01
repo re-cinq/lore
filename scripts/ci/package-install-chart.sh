@@ -107,7 +107,7 @@ grep -Eq -- '(^|/)lore-platform/charts/lore-api/Chart.yaml$' <<<"$platform_listi
   || fail "the lore-platform chart inside ${ARCHIVE} holds no lore-api subchart"
 
 FILLED="$WORK/values.filled.yaml"
-sed 's/CHANGE-ME/render-check-value-0123456789abcdef/g' "$REPO/$VALUES_EXAMPLE" >"$FILLED"
+bash "$REPO/scripts/ci/fill-example-placeholders.sh" "$REPO/$VALUES_EXAMPLE" "$FILLED"
 render() { helm template lore "$ARCHIVE" -n lore-floor -f "$FILLED" "$@"; }
 
 rendered="$(render)" || fail "helm template of ${ARCHIVE} with ${VALUES_EXAMPLE} failed"
@@ -169,7 +169,7 @@ rendered_has "$rendered" "lore-api reads the user token encryption key from lore
 
 echo "[lore] only GitHub is mandatory: the minimal example"
 MINIMAL="$WORK/values.minimal.filled.yaml"
-sed 's/CHANGE-ME/render-check-value-0123456789abcdef/g' "$REPO/deploy/install/values.minimal.example.yaml" >"$MINIMAL"
+bash "$REPO/scripts/ci/fill-example-placeholders.sh" "$REPO/deploy/install/values.minimal.example.yaml" "$MINIMAL"
 render_minimal() { helm template lore "$ARCHIVE" -n lore-floor -f "$MINIMAL" "$@"; }
 minimal="$(render_minimal)" || fail "helm template of ${ARCHIVE} with values.minimal.example.yaml failed"
 yq -e '.utopia.enabled == false and .["lore-platform"]["lore-api"].utopia.enabled == false' "$REPO/deploy/install/values.yaml" >/dev/null \
@@ -248,7 +248,7 @@ rendered_has "$rendered" "Utopia reads the issuer of the example" \
 for example in gke local minimal; do
   file="deploy/install/values.${example}.example.yaml"
   filled_example="$WORK/values.${example}.filled.yaml"
-  sed 's/CHANGE-ME/render-check-value-0123456789abcdef/g' "$REPO/$file" >"$filled_example"
+  bash "$REPO/scripts/ci/fill-example-placeholders.sh" "$REPO/$file" "$filled_example"
   echo "[lore] assertions on ${file}"
   example_rendered="$(helm template lore "$ARCHIVE" -n lore-floor -f "$filled_example" --set global.nodeSelector.pool=management)" \
     || fail "helm template of ${ARCHIVE} with ${file} failed"

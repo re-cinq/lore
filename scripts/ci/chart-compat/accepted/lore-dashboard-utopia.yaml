@@ -1,0 +1,818 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lore-dashboard-utopia
+  namespace: lore-ui
+  labels:
+    grafana_dashboard: "1"
+  annotations:
+    grafana_folder: Lore
+data:
+  utopia.json: >-
+    {
+     "uid": "lore-utopia",
+     "title": "Lore \u00b7 Utopia",
+     "description": "Utopia's job queue, the jobs it finishes and the model calls they make, pushed over OTLP. A base is shown by its name (kb_name); jobs with no base show as none.",
+     "tags": [
+      "lore",
+      "utopia"
+     ],
+     "timezone": "utc",
+     "schemaVersion": 39,
+     "time": {
+      "from": "now-24h",
+      "to": "now"
+     },
+     "refresh": "1m",
+     "editable": true,
+     "graphTooltip": 1,
+     "templating": {
+      "list": [
+       {
+        "type": "query",
+        "name": "base",
+        "label": "Base",
+        "datasource": {
+         "type": "prometheus",
+         "uid": "prometheus"
+        },
+        "query": {
+         "query": "label_values(utopia_jobs_queue_size, kb_name)",
+         "refId": "var"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "sort": 1,
+        "current": {},
+        "options": [],
+        "allValue": ".*"
+       }
+      ]
+     },
+     "annotations": {
+      "list": []
+     },
+     "panels": [
+      {
+       "type": "stat",
+       "title": "Queued jobs",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 3
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(utopia_jobs_queue_size{kb_name=~\"$base\", status=\"queued\"})",
+         "legendFormat": "",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       },
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+       }
+      },
+      {
+       "type": "stat",
+       "title": "Running jobs",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 3
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(utopia_jobs_queue_size{kb_name=~\"$base\", status=\"running\"})",
+         "legendFormat": "",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       },
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+       }
+      },
+      {
+       "type": "stat",
+       "title": "Oldest queued wait",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 3
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max(utopia_jobs_queue_oldest_wait_seconds{kb_name=~\"$base\"})",
+         "legendFormat": "",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s"
+        },
+        "overrides": []
+       },
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+       }
+      },
+      {
+       "type": "stat",
+       "title": "Jobs done/min",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 3
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(rate(utopia_jobs_completed_total{kb_name=~\"$base\"}[5m])) * 60",
+         "legendFormat": "",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       },
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+       }
+      },
+      {
+       "type": "stat",
+       "title": "Job failure share",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 3
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(rate(utopia_jobs_completed_total{kb_name=~\"$base\", outcome=\"failed\"}[5m])) / sum(rate(utopia_jobs_completed_total{kb_name=~\"$base\"}[5m]))",
+         "legendFormat": "",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percentunit"
+        },
+        "overrides": []
+       },
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+       }
+      },
+      {
+       "type": "stat",
+       "title": "Model calls rate-limited",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 3
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(rate(utopia_llm_call_duration_seconds_count{kb_name=~\"$base\", outcome=\"rate_limited\"}[5m])) / sum(rate(utopia_llm_call_duration_seconds_count{kb_name=~\"$base\"}[5m]))",
+         "legendFormat": "",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percentunit"
+        },
+        "overrides": []
+       },
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+       }
+      },
+      {
+       "type": "row",
+       "title": "Queue",
+       "collapsed": false,
+       "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 24,
+        "h": 1
+       },
+       "panels": []
+      },
+      {
+       "type": "timeseries",
+       "title": "Jobs waiting and running, by base and status",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (kb_name, status) (utopia_jobs_queue_size{kb_name=~\"$base\"})",
+         "legendFormat": "{{kb_name}} {{status}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      },
+      {
+       "type": "timeseries",
+       "title": "Queued jobs, by lane",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (lane) (utopia_jobs_queue_size{kb_name=~\"$base\", status=\"queued\"})",
+         "legendFormat": "lane {{lane}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "custom": {
+          "stacking": {
+           "mode": "normal"
+          },
+          "fillOpacity": 30
+         }
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      },
+      {
+       "type": "timeseries",
+       "title": "Oldest queued job's wait, by base and lane",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max by (kb_name, lane) (utopia_jobs_queue_oldest_wait_seconds{kb_name=~\"$base\"})",
+         "legendFormat": "{{kb_name}} lane {{lane}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s"
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      },
+      {
+       "type": "timeseries",
+       "title": "Jobs finished per minute, by outcome",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (outcome) (rate(utopia_jobs_completed_total{kb_name=~\"$base\"}[5m])) * 60",
+         "legendFormat": "{{outcome}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "custom": {
+          "stacking": {
+           "mode": "normal"
+          },
+          "fillOpacity": 30
+         }
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      },
+      {
+       "type": "row",
+       "title": "Jobs",
+       "collapsed": false,
+       "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 1
+       },
+       "panels": []
+      },
+      {
+       "type": "timeseries",
+       "title": "Jobs finished per minute, by kind",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (kind) (rate(utopia_jobs_completed_total{kb_name=~\"$base\"}[5m])) * 60",
+         "legendFormat": "{{kind}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      },
+      {
+       "type": "timeseries",
+       "title": "Job duration p95, by kind",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "histogram_quantile(0.95, sum by (kind, le) (rate(utopia_jobs_duration_seconds_bucket{kb_name=~\"$base\"}[5m])))",
+         "legendFormat": "{{kind}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s"
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      },
+      {
+       "type": "timeseries",
+       "title": "Jobs retried or failed per minute, by kind",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (kind, outcome) (rate(utopia_jobs_completed_total{kb_name=~\"$base\", outcome!=\"ok\"}[5m])) * 60",
+         "legendFormat": "{{kind}} {{outcome}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      },
+      {
+       "type": "timeseries",
+       "title": "Jobs finished per minute, by base",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 29,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (kb_name) (rate(utopia_jobs_completed_total{kb_name=~\"$base\"}[5m])) * 60",
+         "legendFormat": "{{kb_name}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      },
+      {
+       "type": "row",
+       "title": "Model calls",
+       "collapsed": false,
+       "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 24,
+        "h": 1
+       },
+       "panels": []
+      },
+      {
+       "type": "timeseries",
+       "title": "Model calls per minute, by model and outcome",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (model, outcome) (rate(utopia_llm_call_duration_seconds_count{kb_name=~\"$base\"}[5m])) * 60",
+         "legendFormat": "{{model}} {{outcome}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      },
+      {
+       "type": "timeseries",
+       "title": "Model call duration p95, by model and task",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 38,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "histogram_quantile(0.95, sum by (model, task, le) (rate(utopia_llm_call_duration_seconds_bucket{kb_name=~\"$base\"}[5m])))",
+         "legendFormat": "{{model}} {{task}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s"
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      },
+      {
+       "type": "timeseries",
+       "title": "Tokens per minute, by model and kind",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (model, kind) (rate(utopia_llm_tokens_total{kb_name=~\"$base\"}[5m])) * 60",
+         "legendFormat": "{{model}} {{kind}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "custom": {
+          "stacking": {
+           "mode": "normal"
+          },
+          "fillOpacity": 30
+         }
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      },
+      {
+       "type": "timeseries",
+       "title": "Tokens per minute, by task",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 46,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (task) (rate(utopia_llm_tokens_total{kb_name=~\"$base\"}[5m])) * 60",
+         "legendFormat": "{{task}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "custom": {
+          "stacking": {
+           "mode": "normal"
+          },
+          "fillOpacity": 30
+         }
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      }
+     ]
+    }

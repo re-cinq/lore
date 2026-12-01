@@ -13,7 +13,7 @@ const PINNED_BY_TAG_BEFORE_THE_RULE = {
   "_build-image.yml docker/login-action@v4": 2,
   "_build-image.yml docker/metadata-action@v5": 1,
   "_build-image.yml docker/setup-buildx-action@v3": 2,
-  "helm-render.yml azure/setup-helm@v4": 2,
+  "helm-render.yml azure/setup-helm@v4": 1,
   "pr-checks.yml stefanzweifel/git-auto-commit-action@v5": 1,
 };
 

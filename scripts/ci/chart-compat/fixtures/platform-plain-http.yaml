@@ -1,0 +1,9 @@
+# No TLS section at all: plain HTTP, as on a laptop.
+platform:
+  ingressTls: false
+  ingresses:
+    - name: lore-ui
+      namespace: lore-ui
+      host: lore.localhost
+      service: lore-ui
+      port: 3000

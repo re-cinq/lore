@@ -1,0 +1,7 @@
+namespace: data
+secretNamespaces: [acme-api, acme-ui, acme-stations, acme-floor]
+podSecurity: baseline
+lore:
+  name: acme-lore-db
+floor:
+  name: acme-floor-db

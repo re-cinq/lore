@@ -1,0 +1,8 @@
+{
+  "version": "2.0.0",
+  "registry": "oci://ghcr.io/re-cinq/charts",
+  "archives": {
+    "lore-install": "29a3110f8a8b1fbc0cea8685dc6903a12a10ca2c61a57637b983e14185464057",
+    "lore-databases": "297685b768cb7ad50e71f20f4d282ec1c2d71bdd20e9e561eef22941eec22957"
+  }
+}

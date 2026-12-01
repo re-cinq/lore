@@ -1,0 +1,7 @@
+floor:
+  backup:
+    schedule: "0 30 2 * * *"
+    retention: 14d
+    configuration:
+      destinationPath: gs://backups/floor-db
+      googleCredentials: { gkeEnvironment: true }

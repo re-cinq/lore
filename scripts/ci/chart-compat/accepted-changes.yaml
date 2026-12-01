@@ -1,0 +1,66 @@
+# Every difference between what the baseline release renders and what this tree
+# renders for the same values, each with the reason an upgrade across it is
+# safe. The check fails on a difference that is not here, and on an entry here
+# that a fixture it lists no longer shows. An added object is written down
+# whole, under `after` or in a file under accepted/ named by `afterFile`
+# (check.mjs --show prints it), and is held from then on like any other object.
+- object: batch/v1 Job lore-api/lore-api-upgrade-check
+  path: /spec/activeDeadlineSeconds
+  change: added
+  after: 240
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - platform-defaults
+    - platform-ci-shape
+    - platform-ingress-variants
+    - platform-plain-http
+    - platform-database
+    - platform-database-restore
+  reason: >-
+    The pre-upgrade check gets an overall time limit, so an upgrade stops with a
+    message when GitHub does not answer instead of waiting for Helm's timeout.
+    The Job is a hook that Helm deletes and creates again on every upgrade, so
+    no stored object changes.
+- object: v1 ConfigMap lore-ui/lore-dashboard-utopia
+  change: added
+  afterFile: accepted/lore-dashboard-utopia.yaml
+  fixtures:
+    - install-monitoring-and-network-policies
+  reason: >-
+    A Grafana dashboard for Utopia, rendered only where monitoring is switched
+    on. It is a new ConfigMap that nothing else reads, so an upgrade adds one
+    object and changes none.
+- object: batch/v1 Job acme-api/lore-api-upgrade-check
+  path: /spec/activeDeadlineSeconds
+  change: added
+  after: 240
+  fixtures:
+    - install-custom-service-namespaces
+  reason: >-
+    The same time limit on the pre-upgrade check, where the install renamed
+    the namespace of lore-api.
+- object: v1 ConfigMap lore-ui/lore-dashboard-factory-metrics
+  change: added
+  afterFile: accepted/lore-dashboard-factory-metrics.yaml
+  fixtures:
+    - install-monitoring-and-network-policies
+  reason: >-
+    A Grafana dashboard for the factory's metrics, rendered only where
+    monitoring is switched on. It is a new ConfigMap that nothing else reads,
+    so an upgrade adds one object and changes none.
+- object: monitoring.coreos.com/v1 PrometheusRule lore-ui/lore-factory-constant-price
+  change: added
+  afterFile: accepted/lore-factory-constant-price.yaml
+  fixtures:
+    - install-monitoring-and-network-policies
+  reason: >-
+    A recording rule that prices token counts at fixed prices for the factory
+    dashboard, rendered only where monitoring is switched on. The 2.0.0 chart
+    already renders rules of this kind there, so the install has the
+    definition; the rule is new and changes no existing object.

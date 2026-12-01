@@ -1,0 +1,50 @@
+# Every branch of the platform chart's ingress template, and ExternalSecrets in
+# each of their forms: a cluster issuer, external-dns, an ingress class, a
+# certificate issued ahead of its ingress, annotations of the installer's own,
+# a TLS secret with a name of its own, a path, and Secrets read from a store
+# with a target, a creation policy and a template.
+platform:
+  clusterIssuer: letsencrypt
+  externalDns: true
+  ingressClassName: nginx
+  secretStore: company-store
+  ingresses:
+    - name: lore-api
+      namespace: lore-api
+      host: lore-api.example.com
+      service: lore-api
+      port: 3000
+    - name: lore-webhooks
+      namespace: lore-api
+      host: hooks.example.com
+      service: lore-api
+      port: 3000
+      path: /api/webhook
+      pathType: Exact
+      certificate: lore-webhooks
+      tlsSecret: hooks-certificate
+      annotations:
+        nginx.ingress.kubernetes.io/proxy-body-size: 2m
+    - name: lore-ui
+      namespace: lore-ui
+      host: lore.example.com
+      service: lore-ui
+      port: 3000
+      tlsSecret: wildcard-example-com
+  externalSecrets:
+    - name: lore-github-app
+      namespace: lore-api
+      keys:
+        app-id: lore-github-app-id
+        private-key: lore-github-app-private-key
+    - name: lore-db-credentials
+      namespace: lore-ui
+      target: lore-db-app
+      creationPolicy: Merge
+      keys:
+        password: lore-db-password
+      template:
+        type: kubernetes.io/basic-auth
+        data:
+          username: lore
+          password: "{{ .password }}"

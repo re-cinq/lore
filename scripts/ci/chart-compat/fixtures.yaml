@@ -1,0 +1,70 @@
+# The values each chart is rendered with, once from the baseline release and
+# once from this tree. A fixture is the values a customer of the baseline could
+# have: an install example as that release shipped it (`example:`, read from the
+# baseline archive, placeholders filled), with files from fixtures/ laid over
+# it. Nothing here may name a value the baseline's charts do not know, because
+# the question is what an upgrade does to an install that changed nothing.
+# The database fixtures cover a backup on both clusters, on either one and on
+# neither. Restore is a mode of the platform chart's own database
+# (platform.database.restore), covered by platform-database-restore beside the
+# fresh platform-database; the lore-databases chart has none.
+- name: install-aks
+  chart: lore-install
+  values: [example:values.aks.example.yaml]
+- name: install-gke
+  chart: lore-install
+  values: [example:values.gke.example.yaml]
+- name: install-local
+  chart: lore-install
+  values: [example:values.local.example.yaml]
+- name: install-minimal
+  chart: lore-install
+  values: [example:values.minimal.example.yaml]
+- name: install-secrets-from-outside
+  chart: lore-install
+  values: [example:values.minimal.example.yaml, fixtures/install-secrets-from-outside.yaml]
+- name: install-utopia-off
+  chart: lore-install
+  values: [example:values.aks.example.yaml, fixtures/install-utopia-off.yaml]
+- name: install-monitoring-and-network-policies
+  chart: lore-install
+  values: [example:values.aks.example.yaml, fixtures/install-monitoring-and-network-policies.yaml]
+- name: install-custom-service-namespaces
+  chart: lore-install
+  values: [example:values.minimal.example.yaml, fixtures/install-custom-service-namespaces.yaml]
+- name: platform-defaults
+  chart: lore-platform
+  values: []
+- name: platform-ci-shape
+  chart: lore-platform
+  values: [fixtures/platform-ci-shape.yaml]
+- name: platform-ingress-variants
+  chart: lore-platform
+  values: [fixtures/platform-ingress-variants.yaml]
+- name: platform-plain-http
+  chart: lore-platform
+  values: [fixtures/platform-plain-http.yaml]
+- name: platform-database
+  chart: lore-platform
+  values: [fixtures/platform-database.yaml]
+- name: platform-database-restore
+  chart: lore-platform
+  values: [fixtures/platform-database-restore.yaml]
+- name: databases-defaults
+  chart: lore-databases
+  values: []
+- name: databases-custom-namespaces
+  chart: lore-databases
+  values: [fixtures/databases-custom-namespaces.yaml]
+- name: databases-backups
+  chart: lore-databases
+  values: [fixtures/databases-backups.yaml]
+- name: databases-backup-lore-only
+  chart: lore-databases
+  values: [fixtures/databases-backup-lore-only.yaml]
+- name: databases-backup-floor-only
+  chart: lore-databases
+  values: [fixtures/databases-backup-floor-only.yaml]
+- name: databases-two-instances
+  chart: lore-databases
+  values: [fixtures/databases-two-instances.yaml]

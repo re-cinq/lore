@@ -96,10 +96,13 @@ install guide name no release.
    commits you want have merged to `main`. Those values are what gets released.
 2. Tag the commit and push the tag:
    `git tag vX.Y.Z <commit of main> && git push origin vX.Y.Z`.
-3. `.github/workflows/release.yml` checks the tag, runs
+3. `.github/workflows/release.yml` checks the tag. Before it publishes
+   anything, its `compatibility` job packages the charts of the commit and
+   checks that an upgrade changes no object (below). Then it runs
    `scripts/ci/release-images.sh`, verifies the digests, packages the install
    chart, checks that the archive pins every image to the version
-   (`scripts/ci/check-install-pins.sh`), pushes it, and completes the GitHub
+   (`scripts/ci/check-install-pins.sh`), runs the upgrade check on that
+   archive too, pushes it, and completes the GitHub
    release: it appends the chart address and the image table to the release of
    that tag if one exists, and creates the release otherwise. Utopia's chart
    comes from the git tag `v<utopia.image.tag>` of re-cinq/utopia, so that tag
@@ -115,6 +118,31 @@ merge to `main`. Both jobs mint a GitHub App token from the secrets
 contents write on that repository only. Set the repository variable
 `LORE_PACK_PUBLISH_HOLD` to `true` to hold both, for an embargoed prompt or hook
 fix; the next merge after unsetting it publishes everything held back.
+
+An upgrade must not change what an install already has. Before the release
+publishes anything, and on every pull request that touches the charts, the
+three charts (`lore-install`, `lore-platform`, `lore-databases`) are rendered
+twice with the same values, once from release 2.0.0 as published and once
+from the tree, and every object is compared whole
+(`scripts/ci/chart-compat/check.mjs`). The values are that release's own
+install examples and the files under `scripts/ci/chart-compat/fixtures/`,
+listed in `fixtures.yaml`. What the comparison leaves out is named at the top
+of `contract.mjs`: an image's tag and digest, the labels that carry a chart
+version, the release variable where it names its own image's tag, the values
+of a Secret, and `status`. Any other difference fails the check unless
+`accepted-changes.yaml` holds it, for the fixtures that show it, with the
+reason an upgrade across it is safe; an entry there that a fixture no longer
+shows fails too. An added object is written down whole (`--show '<identity>'`
+prints it) and is held from then on like the rest. So a pull request that
+changes an object says so in that file, and a reviewer reads it. The baseline
+is fixed at 2.0.0, its archives pinned by digest in `baseline.json`; a later
+release is not yet compared with the one before it, so moving the baseline
+forward is a change to that file. The check renders without a
+cluster; on a pull request it runs under Helm 4 and under 3.10, the oldest
+the install guide supports (older ones cannot render the charts). What a
+chart reads from the cluster while it installs (`lookup`) is not covered by
+it yet. To run it:
+`bash scripts/ci/package-install-chart.sh v0.0.0 /tmp/chart && node scripts/ci/chart-compat/check.mjs --candidate /tmp/chart`.
 
 To check the packaging before tagging, run
 `bash scripts/ci/package-install-chart.sh v0.0.0 /tmp/chart` and then

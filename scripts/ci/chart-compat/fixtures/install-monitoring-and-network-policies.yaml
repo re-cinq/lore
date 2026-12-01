@@ -1,0 +1,6 @@
+lore-platform:
+  platform:
+    monitoring:
+      enabled: true
+    networkPolicies:
+      enabled: true

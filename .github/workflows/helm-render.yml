@@ -15,6 +15,11 @@ on:
       - 'scripts/ci/package-install-chart.sh'
       - 'scripts/ci/check-install-pins.sh'
       - 'scripts/ci/stamp-image-tags.sh'
+      - 'scripts/ci/fill-example-placeholders.sh'
+      - 'scripts/ci/chart-compat/**'
+      # The comparison runs on Node with the repository's own packages.
+      - 'package.json'
+      - 'package-lock.json'
       - 'scripts/infra/setup-spec-trace-schema.sh'
       - '.github/workflows/helm-render.yml'
   workflow_dispatch:
@@ -39,13 +44,46 @@ jobs:
   # The release publishes deploy/install with its three charts inside; this
   # keeps that packaging from breaking between releases. It needs the floor
   # chart version named in deploy/install/Chart.yaml to be published.
+  # It also holds the packaged charts to release 2.0.0: an install that
+  # upgrades with the values it has must get the objects it had
+  # (scripts/ci/chart-compat, deploy/README.md).
   install-chart-package:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: azure/setup-helm@v4
+      # Exact versions: the comparison must not move when Helm publishes.
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: v4.3.2
       - name: Package the install chart
         run: bash scripts/ci/package-install-chart.sh v0.0.0 "$RUNNER_TEMP/install-chart"
       - name: Packaged install chart pins the stamped version
         run: bash scripts/ci/check-install-pins.sh v0.0.0 "$RUNNER_TEMP/install-chart/lore-install-0.0.0.tgz"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install deps
+        run: npm ci --ignore-scripts
+      - name: An upgrade from the baseline release changes no object
+        run: node scripts/ci/chart-compat/check.mjs --candidate "$RUNNER_TEMP/install-chart"
+      # --show is how an added object gets into the ledger, so its output must
+      # be the manifest alone, and an object no fixture adds must fail.
+      - name: --show prints an added object as the ledger holds it
+        run: |
+          node scripts/ci/chart-compat/check.mjs --candidate "$RUNNER_TEMP/install-chart" \
+            --show "monitoring.coreos.com/v1 PrometheusRule lore-ui/lore-factory-constant-price" \
+            | diff - scripts/ci/chart-compat/accepted/lore-factory-constant-price.yaml
+          if node scripts/ci/chart-compat/check.mjs --candidate "$RUNNER_TEMP/install-chart" \
+            --show "v1 Secret none/none" > "$RUNNER_TEMP/show.out"; then
+            echo "[lore] --show succeeded for an object no fixture adds"; exit 1
+          fi
+          test ! -s "$RUNNER_TEMP/show.out"
+      # The install guide supports Helm 3.10 and newer, so the same comparison
+      # runs under the oldest Helm it names.
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: v3.10.3
+      - name: The same under the oldest supported Helm
+        run: node scripts/ci/chart-compat/check.mjs --candidate "$RUNNER_TEMP/install-chart"

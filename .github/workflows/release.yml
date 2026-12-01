@@ -43,9 +43,51 @@ jobs:
             exit 1
           fi
 
-  images:
+  # Before anything is published: the charts of this commit are packaged and
+  # held to the baseline release, because an upgrade must change no object an
+  # install already has (scripts/ci/chart-compat). This job only reads; the
+  # image, chart and pack jobs wait for it.
+  compatibility:
     if: vars.LORE_MIRROR != 'true'
     needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: v4.3.2
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install deps
+        run: npm ci --ignore-scripts
+
+      - name: Package the install chart
+        env:
+          TAG: ${{ github.ref_name }}
+        run: bash scripts/ci/package-install-chart.sh "$TAG" dist
+
+      - name: An upgrade from the baseline release changes no object
+        run: node scripts/ci/chart-compat/check.mjs --candidate dist
+
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: v3.10.3
+
+      - name: The same under the oldest supported Helm
+        run: node scripts/ci/chart-compat/check.mjs --candidate dist
+
+  images:
+    if: vars.LORE_MIRROR != 'true'
+    needs: [verify, compatibility]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -83,7 +125,7 @@ jobs:
   # After the images: a published chart never names an image that is missing.
   chart:
     if: vars.LORE_MIRROR != 'true'
-    needs: images
+    needs: [compatibility, images]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -93,12 +135,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # The same exact Helm as the check before it: the archive that is pushed
+      # is compared under the version the release was checked with.
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
-
-      - name: Log in to GHCR
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GITHUB_TOKEN"
+        with:
+          version: v4.3.2
 
       - name: Package the install chart
         env:
@@ -111,6 +152,25 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: bash scripts/ci/check-install-pins.sh "$TAG" "dist/lore-install-${TAG#v}.tgz"
 
+      # The archives pushed below are the ones compared here: they differ from
+      # the ones the compatibility job built by the image digests they pin.
+      # No package cache in this job, and the registry login comes after every
+      # step that runs the repository's Node packages.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Install deps
+        run: npm ci --ignore-scripts
+
+      - name: An upgrade from the baseline release changes no object
+        run: node scripts/ci/chart-compat/check.mjs --candidate dist
+
+      - name: Log in to GHCR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GITHUB_TOKEN"
+
       - name: Push the install chart and the databases chart
         env:
           TAG: ${{ github.ref_name }}
@@ -122,7 +182,7 @@ jobs:
   # on a commit holding what this release exports; its main does not move.
   pack-tag:
     if: vars.LORE_MIRROR != 'true' && vars.LORE_PACK_PUBLISH_HOLD != 'true'
-    needs: verify
+    needs: [verify, compatibility]
     runs-on: ubuntu-latest
     permissions:
       contents: read

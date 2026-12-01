@@ -1,0 +1,7 @@
+lore:
+  backup:
+    schedule: "0 0 2 * * *"
+    retention: 30d
+    configuration:
+      destinationPath: s3://backups/lore-db
+      s3Credentials: { inheritFromIAMRole: true }

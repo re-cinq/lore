@@ -6,7 +6,7 @@ You will have Lore, the floor and the agent subsystem running on a GKE cluster, 
 
 | You need | Who provides it |
 | -------- | --------------- |
-| GKE 1.30 or newer (the Traefik chart of step 1 needs it; with another ingress controller, 1.29 for CloudNativePG) with Workload Identity, Helm 3.8 or newer, `kubectl` with cluster-admin once (the operators install CRDs) | your cloud admin |
+| GKE 1.30 or newer (the Traefik chart of step 1 needs it; with another ingress controller, 1.29 for CloudNativePG) with Workload Identity, Helm 3.10 or newer, `kubectl` with cluster-admin once (the operators install CRDs) | your cloud admin |
 | A network plugin that enforces NetworkPolicy (GKE Dataplane V2 does). Without enforcement the agent pods' egress rules have no effect | your cloud admin |
 | A default StorageClass for ReadWriteOnce volumes | your cloud admin |
 | Room for the workloads: 3 nodes of 8 vCPU and 32 GiB for the platform, 2 of the same size for agents (an estimate from requests and limits, not a measurement) | your cloud admin |

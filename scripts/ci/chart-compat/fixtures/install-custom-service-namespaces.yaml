@@ -1,0 +1,11 @@
+# The service namespaces renamed, as an install that shares a cluster might.
+namespaces: [acme-api, acme-ui, acme-stations]
+lore-platform:
+  lore-api:
+    namespace: acme-api
+  lore-mcp-gateway:
+    namespace: acme-api
+  lore-ui:
+    namespace: acme-ui
+  lore-stations:
+    namespace: acme-stations

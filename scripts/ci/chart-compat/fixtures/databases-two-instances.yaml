@@ -1,0 +1,4 @@
+defaults:
+  instances: 2
+global:
+  nodeSelector: { pool: data }

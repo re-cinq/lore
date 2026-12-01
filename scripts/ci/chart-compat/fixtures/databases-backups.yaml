@@ -1,0 +1,17 @@
+defaults:
+  storageClass: premium
+  size: 50Gi
+lore:
+  backup:
+    schedule: "0 0 2 * * *"
+    retention: 30d
+    configuration:
+      destinationPath: https://account.blob.core.windows.net/backups/lore-db
+      azureCredentials: { inheritFromAzureAD: true }
+floor:
+  backup:
+    schedule: "0 30 2 * * *"
+    retention: 14d
+    configuration:
+      destinationPath: https://account.blob.core.windows.net/backups/floor-db
+      azureCredentials: { inheritFromAzureAD: true }

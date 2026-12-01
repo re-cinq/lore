@@ -8,7 +8,7 @@ GitHub cannot reach your machine, so webhooks do not arrive unless you add a tun
 
 | You need | Who provides it |
 | -------- | --------------- |
-| Docker, `kind`, `kubectl`, Helm 3.8 or newer, `curl` | you |
+| Docker, `kind`, `kubectl`, Helm 3.10 or newer, `curl` | you |
 | Docker memory comfortably above 4 GiB (this example lets Dgraph use up to 4 GiB) | you |
 | A GitHub App and an OAuth App on your organization, made with the URLs in step 3 ([GitHub setup](../github-setup.md)) | your GitHub organization owner |
 | An Anthropic API key, for Lore's own model calls | you |

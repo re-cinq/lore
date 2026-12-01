@@ -1,0 +1,12 @@
+# The platform chart's own database (platform.database), created fresh.
+platform:
+  database:
+    image: ghcr.io/cloudnative-pg/postgresql:16.6-standard-bookworm
+    backupSchedule: "0 0 2 * * *"
+    size: 50Gi
+    backupBucket: acme-lore-backups
+    backupRetention: 30d
+    backupServiceAccount: lore-db@acme.iam.gserviceaccount.com
+    resources:
+      requests: { cpu: 250m, memory: 512Mi }
+      limits: { cpu: "2", memory: 2Gi }
