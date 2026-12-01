@@ -60,7 +60,7 @@ export function registerQueryTraceTool(server: McpServer, mode: ServerMode) {
   server.registerTool(
     "lore-query-trace",
     {
-      description: `READ side of spec-traceability: returns per-statement coverage for a spec — which tests validate each statement and which are violated. Read-only; executes and builds nothing. The graph is (re)projected by CI — specs/adrs on push, tests via lore-tests.yml — not by an MCP tool. Instead: to enumerate or run tests locally use lore_list_tests / lore_run_test.`,
+      description: `READ side of spec-traceability: returns per-statement coverage for a spec — which tests validate each statement and which are drifted or violated. Read-only; executes and builds nothing. The graph is (re)projected by CI — specs/adrs on push, tests via lore-tests.yml — not by an MCP tool. Instead: to enumerate or run tests locally use lore_list_tests / lore_run_test.`,
       // Loose, so an argument the schema does not name, such as the retired `failures_touching`, reaches the handler instead of being dropped.
       inputSchema: z.looseObject({
         ...QUERY_TRACE_INPUT,

@@ -16,7 +16,7 @@ The `lore-query-trace` MCP tool proxies a read to the remote `/trace/document` r
 Registered via `server.tool` ([registration@cf264dab](apps/mcp-server/src/transport/tools/spec-trace/query-trace.ts#L63), [validated by registers the domain's tools in order @8b744b0f](apps/mcp-server/src/transport/tools/spec-trace/index.test.ts#L6)).
 
 - **name**: `lore-query-trace` ([validated by registers the domain's tools in order @8b744b0f](apps/mcp-server/src/transport/tools/spec-trace/index.test.ts#L6))
-- **description** (verbatim):
+- **description** (verbatim): ([validated by registers the verbatim tool description from the spec @792a71f8](apps/mcp-server/src/transport/tools/spec-trace/query-trace.acceptance.test.ts#L12))
 
 ```text
 READ side of spec-traceability: returns per-statement coverage for a spec — which tests validate each statement and which are drifted or violated. Read-only; executes and builds nothing. The graph is (re)projected by CI — specs/adrs on push, tests via lore-tests.yml — not by an MCP tool. Instead: to enumerate or run tests locally use lore_list_tests / lore_run_test.
