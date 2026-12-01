@@ -5,7 +5,7 @@ import pg from "pg";
 import { setPool } from "@re-cinq/lore-server-core/platform/db.js";
 import { setMemoryPool } from "@re-cinq/lore-server-core/features/memory/memory.js";
 import { setPipelinePool } from "@re-cinq/lore-server-core/features/pipeline/pipeline.js";
-import { Llm } from "@re-cinq/lore-shared";
+import { embeddingsStartLine, Llm } from "@re-cinq/lore-shared";
 import { PgUsage } from "@re-cinq/lore-shared/project/usage/usage-pg.js";
 import { PgWebhookActivity } from "@re-cinq/lore-shared/project/events/webhook-activity-pg.js";
 import { watchWebhookHealth } from "@re-cinq/lore-shared/webhook-health/webhook-health-check.js";
@@ -64,12 +64,7 @@ async function main() {
 
   const dbHost = process.env.LORE_DB_HOST;
 
-  if (!dbHost) {
-    console.error(
-      "[lore-api] Database mode: none (LORE_DB_HOST not set) — routes fail soft with 503",
-    );
-  }
-
+  logStartModes(dbHost);
   state.pool = dbHost ? connectDatabase(dbHost) : null;
 
   loadDefaultTemplates();
@@ -84,6 +79,17 @@ async function main() {
   }
 
   await listenThenRefreshBranches();
+}
+
+/** The modes an operator chose, said once at start: an install with no embeddings key searches by keywords on purpose, and one with no database serves 503s. */
+function logStartModes(dbHost: string | undefined): void {
+  console.error(`[lore-api] ${embeddingsStartLine()}`);
+
+  if (!dbHost) {
+    console.error(
+      "[lore-api] Database mode: none (LORE_DB_HOST not set) — routes fail soft with 503",
+    );
+  }
 }
 
 /** Once the port is open, the repository rows' default branches are brought up to GitHub's in the background: GitHub never holds the start. The stored Utopia push keys are settled in the background too, after a delay that lets the pod this one replaces stop first. */

@@ -5,6 +5,7 @@ import type { Pool } from "pg";
 import {
   getQueryEmbedding,
   embeddingHealth,
+  embeddingReport,
   embedderDegraded,
 } from "@re-cinq/lore-shared";
 import { chunkSchemaOrOrgShared } from "@re-cinq/lore-shared/project/chunks/chunk-schema.js";
@@ -16,7 +17,12 @@ import {
 } from "@re-cinq/lore-shared/project/knowledge/hybrid-rrf-core.js";
 
 // Re-exported from shared embedding-service singleton for back-compat.
-export { getQueryEmbedding, embeddingHealth, embedderDegraded };
+export {
+  getQueryEmbedding,
+  embeddingHealth,
+  embeddingReport,
+  embedderDegraded,
+};
 
 let pool: Pool | null = null;
 

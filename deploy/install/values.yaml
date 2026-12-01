@@ -306,8 +306,8 @@ lore-platform:
       # collector of yours.
       LORE_TRACE_EXPORTER: none
       # Embeddings (search by meaning): Vertex AI is the application's default.
-      # `openai` with no OPENAI_API_KEY makes no call at all and search falls
-      # back to keywords, so lore-api reports "degraded" on /healthz (HTTP 200).
+      # `openai` with no OPENAI_API_KEY makes no call at all and search is by
+      # keywords. /healthz stays "ok" and says so (embeddings.mode: keyword).
       # For vectors set secrets.openaiApiKey and OPENAI_BASE_URL / LORE_EMBEDDING_MODEL
       # (any OpenAI-compatible API, 768 dimensions), as values.aks.example.yaml does.
       LORE_EMBEDDING_PROVIDER: openai

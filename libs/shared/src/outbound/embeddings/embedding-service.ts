@@ -1,6 +1,11 @@
 // The vendor-neutral embedding entry point: delegates to the configured `EmbeddingProvider` and degrades to null when it throws, so callers fall back to keyword-only search.
 
-import { recordEmbeddingOutcome } from "./embedding-health.js";
+import {
+  embeddingHealth,
+  recordEmbeddingOutcome,
+  type EmbeddingHealth,
+} from "./embedding-health.js";
+import type { EmbeddingProvider } from "./embedding-provider.js";
 import { Embeddings } from "./embeddings.js";
 
 export {
@@ -36,5 +41,44 @@ export async function getQueryEmbeddings(
     recordEmbeddingOutcome({ ok: false, status: null });
 
     return texts.map(() => null);
+  }
+}
+
+/** What `/healthz` shows of the embedder: its health, whether the install configured one, and the search mode that follows. */
+export interface EmbeddingReport extends EmbeddingHealth {
+  configured: boolean;
+  /** `keyword` when no embedder is configured; `hybrid` (vectors and keywords) otherwise, also while a configured embedder is failing. */
+  mode: "hybrid" | "keyword";
+}
+
+export function embeddingReport(): EmbeddingReport {
+  const configured = activeProvider()?.configured ?? true;
+
+  return {
+    ...embeddingHealth(),
+    configured,
+    mode: configured ? "hybrid" : "keyword",
+  };
+}
+
+/** One line for a service's start: the mode an operator chose, said once, not as a warning on every search. */
+export function embeddingsStartLine(): string {
+  const provider = activeProvider();
+
+  if (!provider) {
+    return "embeddings: the configured provider could not be built";
+  }
+
+  return provider.configured
+    ? `embeddings: ${provider.vendor} ${provider.model}`
+    : "embeddings: not configured, search is by keywords";
+}
+
+/** Null when the provider cannot be built (an unknown `LORE_EMBEDDING_PROVIDER`): that is a fault the first embedding call reports, so it reads as configured. */
+function activeProvider(): EmbeddingProvider | null {
+  try {
+    return Embeddings.instance;
+  } catch {
+    return null;
   }
 }

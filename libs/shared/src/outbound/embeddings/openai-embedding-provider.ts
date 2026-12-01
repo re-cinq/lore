@@ -27,16 +27,19 @@ export class OpenAiEmbeddingProvider implements EmbeddingProvider {
   readonly vendor = "openai";
   readonly model: string;
   readonly dimensions = DIMENSIONS;
+  readonly configured: boolean;
   private readonly baseUrl: string;
 
   constructor(private readonly opts: OpenAiEmbeddingProviderOptions = {}) {
     this.model = opts.model || DEFAULT_MODEL;
+    this.configured = Boolean(opts.apiKey);
     this.baseUrl = (opts.baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, "");
   }
 
   async embed(texts: string[]): Promise<Array<number[] | null>> {
-    if (!this.opts.apiKey) {
-      return refused(texts, null);
+    // No key is the install's choice of keyword search: nothing is asked, so nothing failed.
+    if (!this.configured) {
+      return texts.map(() => null);
     }
 
     return embedBatchwise(texts, (batch) => this.embedBatch(batch));

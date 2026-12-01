@@ -84,6 +84,7 @@ Registered as the first entry in the route table, matched on path only
   09-09 ran four weeks because nothing but a pod log line said so; this is the
   value `lore-doctor` reads. ([validated by
   `returns status degraded with the embeddings block when the embedder has 3 consecutive failures`](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L105))
+- `200 { status: "ok", database, embeddings, tasks }` with `embeddings.configured: false` and `embeddings.mode: "keyword"` — authenticated, connected, and the install configured no embedder (the OpenAI-compatible provider with no key). Keyword search is then the operator's choice and no failure is counted, so the status is not `degraded`. With an embedder configured the block carries `configured: true` and `mode: "hybrid"`. ([validated by returns status ok and says search is by keywords when no embedder is configured @82d27028](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L271), [validated by carries configured true and mode hybrid in the embeddings block of an install with an embedder @2db954db](apps/lore-api/src/transport/routes/healthz/healthz.test.ts#L297))
 - The `error` value verbatim is the string `"error"`; the `ok` value verbatim is
   the string `"ok"`.
 

@@ -138,6 +138,8 @@ if [ "${API_OK:-0}" = "1" ]; then
       printf '  \xe2\x9c\x97  %s\n' "Embeddings status unavailable (token lacks read scope)"
       echo "     Fix: use a token with read scope"
       FAIL=$((FAIL + 1))
+    elif printf '%s' "$HEALTH" | jq -e '.embeddings.configured == false' >/dev/null 2>&1; then
+      printf '  \xe2\x97\x8b  %s\n' "Embeddings not configured (search is by keywords; add an embeddings key for search by meaning)"
     elif printf '%s' "$HEALTH" | jq -e '.embeddings.consecutiveFailures == 0' >/dev/null 2>&1; then
       printf '  \xe2\x9c\x93  %s\n' "Embeddings healthy (lore-api can reach Vertex AI)"
       PASS=$((PASS + 1))

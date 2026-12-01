@@ -5,6 +5,7 @@ import type { EmbeddingProvider } from "./embedding-provider.js";
 export class FakeEmbeddingProvider implements EmbeddingProvider {
   readonly vendor = "fake";
   readonly model = "fake";
+  readonly configured = true;
   readonly dimensions: number;
   readonly calls: string[][] = [];
 

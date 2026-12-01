@@ -7,7 +7,7 @@ import type {
 } from "@hapi/hapi";
 import {
   getHealthStatus,
-  embeddingHealth,
+  embeddingReport,
   embedderDegraded,
 } from "@re-cinq/lore-server-core/platform/db.js";
 import { llmProblems } from "@re-cinq/lore-shared/llm/llm-health.js";
@@ -107,7 +107,7 @@ async function fullHealth(
   return {
     status,
     database: health,
-    embeddings: embeddingHealth(),
+    embeddings: embeddingReport(),
     tasks,
     ...llmReport(),
     ...webhookReport(),

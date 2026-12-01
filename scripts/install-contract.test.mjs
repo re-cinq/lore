@@ -417,6 +417,24 @@ test(
   },
 );
 
+test(
+  "lore-doctor says search is by keywords, and counts no failure, when the install configured no embedder",
+  { skip: !hasJq },
+  () => {
+    const { stdout } = runDoctor({
+      env: apiEnv(),
+      health:
+        '{"embeddings":{"consecutiveFailures":0,"configured":false,"mode":"keyword"}}',
+    });
+
+    assert.match(
+      stdout,
+      /○ {2}Embeddings not configured \(search is by keywords/,
+    );
+    assert.doesNotMatch(stdout, /Embeddings healthy|Embeddings unhealthy/);
+  },
+);
+
 test("lore-doctor prints the Results line last", () => {
   const env = apiEnv();
 

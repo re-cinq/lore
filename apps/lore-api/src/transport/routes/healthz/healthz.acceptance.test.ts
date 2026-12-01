@@ -5,13 +5,13 @@ vi.mock("@re-cinq/lore-server-core/platform/db.js", () => ({
   getHealthStatus: vi.fn(),
   isDbAvailable: vi.fn(),
   getQueryEmbedding: vi.fn(),
-  embeddingHealth: vi.fn(),
+  embeddingReport: vi.fn(),
   embedderDegraded: vi.fn(),
 }));
 
 import {
   getHealthStatus,
-  embeddingHealth,
+  embeddingReport,
   embedderDegraded,
 } from "@re-cinq/lore-server-core/platform/db.js";
 
@@ -25,12 +25,12 @@ const inject = (pool: unknown) =>
 describe("GET /healthz acceptance", () => {
   beforeEach(() => {
     delete process.env.LORE_DB_HOST;
-    vi.mocked(embeddingHealth).mockReturnValue({
+    vi.mocked(embeddingReport).mockReturnValue({
       lastOkAt: "2026-09-09T10:00:00.000Z",
       lastFailureAt: null,
       lastStatus: null,
       consecutiveFailures: 0,
-    });
+    } as ReturnType<typeof embeddingReport>);
     vi.mocked(embedderDegraded).mockReturnValue(false);
   });
   afterEach(() => {

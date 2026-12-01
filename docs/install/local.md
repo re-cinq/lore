@@ -147,7 +147,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://lore-mcp.localtest.me/mc
 | Check | Good result |
 | ----- | ----------- |
 | the UI | `307` and a redirect to `/auth/signin` |
-| `/healthz` | `{"status":"ok"}`. It reads `degraded`, still with HTTP 200, when search has no embedding provider (see "Add search by meaning"), or with `llm.problems` when a model setting is missing (see "If it fails") |
+| `/healthz` | `{"status":"ok"}`, also when search has no embedding key: that is keyword search by your choice, and the answer to a caller with a read token says so (`embeddings.configured: false`, `embeddings.mode: keyword`; see "Add search by meaning"). It reads `degraded`, still with HTTP 200, when an embedding key is set and the embedder fails three calls in a row, or with `llm.problems` when a model setting is missing (see "If it fails") |
 | the webhook with a bad signature | `401`, with a body saying signature verification failed. This proves only that the route is up, not that GitHub can reach it |
 | the MCP gateway with no token | `401` |
 

@@ -18,6 +18,7 @@ export class VertexEmbeddingProvider implements EmbeddingProvider {
   readonly vendor = "vertex";
   readonly model = VERTEX_MODEL;
   readonly dimensions = 768;
+  readonly configured = true;
 
   /** Resolves the Vertex credential and project, then embeds batch by batch; nulls throughout when either is missing. */
   async embed(texts: string[]): Promise<Array<number[] | null>> {

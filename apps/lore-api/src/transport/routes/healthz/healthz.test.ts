@@ -11,7 +11,7 @@ vi.mock("@re-cinq/lore-server-core/platform/db.js", () => ({
   getHealthStatus: vi.fn(),
   isDbAvailable: vi.fn(),
   getQueryEmbedding: vi.fn(),
-  embeddingHealth: vi.fn(),
+  embeddingReport: vi.fn(),
   embedderDegraded: vi.fn(),
 }));
 
@@ -26,7 +26,7 @@ import {
 import { InMemoryWebhookActivity } from "@re-cinq/lore-shared/project/events/webhook-activity-memory.js";
 import {
   getHealthStatus,
-  embeddingHealth,
+  embeddingReport,
   embedderDegraded,
 } from "@re-cinq/lore-server-core/platform/db.js";
 
@@ -51,7 +51,7 @@ describe("GET /healthz", () => {
     process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
     delete process.env.LORE_DB_HOST;
     vi.mocked(getHealthStatus).mockResolvedValue({ connected: true } as any);
-    vi.mocked(embeddingHealth).mockReturnValue(HEALTHY_EMBEDDER);
+    vi.mocked(embeddingReport).mockReturnValue(hybrid(HEALTHY_EMBEDDER));
     vi.mocked(embedderDegraded).mockReturnValue(false);
   });
   afterEach(() => {
@@ -112,7 +112,7 @@ describe("GET /healthz", () => {
     };
 
     pool.query.mockResolvedValue({ rows: [{ today: 0, pending: 0 }] });
-    vi.mocked(embeddingHealth).mockReturnValue(failing);
+    vi.mocked(embeddingReport).mockReturnValue(hybrid(failing));
     vi.mocked(embedderDegraded).mockReturnValue(true);
     const res = await inject(pool, AUTH);
 
@@ -121,7 +121,7 @@ describe("GET /healthz", () => {
       body: {
         status: "degraded",
         database: { connected: true },
-        embeddings: failing,
+        embeddings: hybrid(failing),
         tasks: { processed_today: 0, pending: 0 },
       },
     });
@@ -267,4 +267,49 @@ describe("GET /healthz", () => {
       },
     });
   });
+
+  it("returns status ok and says search is by keywords when no embedder is configured", async () => {
+    const pool = makePool();
+    const keywordOnly = {
+      lastOkAt: null,
+      lastFailureAt: null,
+      lastStatus: null,
+      consecutiveFailures: 0,
+      configured: false,
+      mode: "keyword" as const,
+    };
+
+    pool.query.mockResolvedValue({ rows: [{ today: 0, pending: 0 }] });
+    vi.mocked(embeddingReport).mockReturnValue(keywordOnly);
+    const res = await inject(pool, AUTH);
+
+    expect({ code: res.statusCode, body: res.result }).toEqual({
+      code: 200,
+      body: {
+        status: "ok",
+        database: { connected: true },
+        embeddings: keywordOnly,
+        tasks: { processed_today: 0, pending: 0 },
+      },
+    });
+  });
+
+  it("carries configured true and mode hybrid in the embeddings block of an install with an embedder", async () => {
+    const pool = makePool();
+
+    pool.query.mockResolvedValue({ rows: [{ today: 0, pending: 0 }] });
+    const res = await inject(pool, AUTH);
+
+    expect((res.result as { embeddings: unknown }).embeddings).toEqual({
+      ...HEALTHY_EMBEDDER,
+      configured: true,
+      mode: "hybrid",
+    });
+  });
 });
+
+function hybrid<Health extends object>(
+  health: Health,
+): Health & { configured: true; mode: "hybrid" } {
+  return { ...health, configured: true, mode: "hybrid" };
+}

@@ -4,12 +4,15 @@ import {
   getQueryEmbedding,
   getQueryEmbeddings,
   embeddingHealth,
+  embeddingReport,
+  embeddingsStartLine,
   embedderDegraded,
   resetEmbeddingHealth,
 } from "./embedding-service.js";
 import { resetGoogleProjectCache } from "../google/access-token.js";
 import { Embeddings } from "./embeddings.js";
 import { FakeEmbeddingProvider } from "./fake-embedding-provider.js";
+import { OpenAiEmbeddingProvider } from "./openai-embedding-provider.js";
 
 const SAVED = { ...process.env };
 
@@ -235,6 +238,112 @@ describe("getQueryEmbeddings through an installed provider", () => {
     expect(embeddingHealth()).toMatchObject({
       lastStatus: null,
       consecutiveFailures: 1,
+    });
+  });
+});
+
+describe("an install with no embeddings key", () => {
+  beforeEach(() => resetEmbeddingHealth());
+
+  it("is not degraded after five searches, calls nothing, and reports keyword mode", async () => {
+    const fetchFn = vi.fn();
+
+    Embeddings.setInstance(
+      new OpenAiEmbeddingProvider({
+        fetchFn: fetchFn as unknown as typeof fetch,
+      }),
+    );
+    const answers = [];
+
+    for (const query of ["a", "b", "c", "d", "e"]) {
+      answers.push(await getQueryEmbedding(query));
+    }
+
+    expect({
+      answers,
+      calls: fetchFn.mock.calls.length,
+      degraded: embedderDegraded(),
+      report: embeddingReport(),
+    }).toEqual({
+      answers: [null, null, null, null, null],
+      calls: 0,
+      degraded: false,
+      report: {
+        lastOkAt: null,
+        lastFailureAt: null,
+        lastStatus: null,
+        consecutiveFailures: 0,
+        configured: false,
+        mode: "keyword",
+      },
+    });
+  });
+
+  it("says so in its start line, and names vendor and model where a key is set", () => {
+    Embeddings.setInstance(new OpenAiEmbeddingProvider());
+    const without = embeddingsStartLine();
+
+    Embeddings.setInstance(
+      new OpenAiEmbeddingProvider({ apiKey: "k", model: "m-1" }),
+    );
+
+    expect([without, embeddingsStartLine()]).toEqual([
+      "embeddings: not configured, search is by keywords",
+      "embeddings: openai m-1",
+    ]);
+  });
+});
+
+describe("an install whose embeddings key stopped working", () => {
+  beforeEach(() => resetEmbeddingHealth());
+
+  it("is degraded after three refused calls and reports hybrid mode with the failures", async () => {
+    const fetchFn = vi.fn(async () => ({ ok: false, status: 401 }) as Response);
+
+    Embeddings.setInstance(
+      new OpenAiEmbeddingProvider({
+        apiKey: "revoked",
+        fetchFn: fetchFn as unknown as typeof fetch,
+      }),
+    );
+    await getQueryEmbedding("a");
+    await getQueryEmbedding("b");
+    await getQueryEmbedding("c");
+
+    expect({
+      calls: fetchFn.mock.calls.length,
+      degraded: embedderDegraded(),
+      report: embeddingReport(),
+    }).toMatchObject({
+      calls: 3,
+      degraded: true,
+      report: {
+        lastStatus: 401,
+        consecutiveFailures: 3,
+        configured: true,
+        mode: "hybrid",
+      },
+    });
+  });
+
+  it("reports hybrid mode and no failure once a call is answered", async () => {
+    Embeddings.setInstance(new FakeEmbeddingProvider());
+    await getQueryEmbedding("hi");
+
+    expect(embeddingReport()).toMatchObject({
+      consecutiveFailures: 0,
+      configured: true,
+      mode: "hybrid",
+    });
+  });
+
+  it("reports a provider that cannot be built as configured, so its failures still show", () => {
+    Embeddings.reset();
+    process.env.LORE_EMBEDDING_PROVIDER = "voyage";
+
+    expect(embeddingReport()).toMatchObject({
+      configured: true,
+      mode: "hybrid",
     });
   });
 });

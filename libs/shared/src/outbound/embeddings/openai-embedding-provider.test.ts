@@ -128,13 +128,21 @@ describe("OpenAiEmbeddingProvider", () => {
     });
   });
 
-  it("returns nulls without calling out and records a failure with status null when there is no key", async () => {
+  it("is configured with a key and not configured without one", () => {
+    expect([
+      new OpenAiEmbeddingProvider({ apiKey: "k" }).configured,
+      new OpenAiEmbeddingProvider().configured,
+      new OpenAiEmbeddingProvider({ apiKey: "" }).configured,
+    ]).toEqual([true, false, false]);
+  });
+
+  it("returns nulls without calling out and counts no failure when there is no key: nothing was asked of it", async () => {
     const provider = new OpenAiEmbeddingProvider({ fetchFn: neverCalled() });
 
     expect(await provider.embed(["a", "b"])).toEqual([null, null]);
     expect(embeddingHealth()).toMatchObject({
-      lastStatus: null,
-      consecutiveFailures: 1,
+      lastFailureAt: null,
+      consecutiveFailures: 0,
     });
   });
 

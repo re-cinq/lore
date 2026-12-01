@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { computeFreshness, embeddingWarning } from "./context-assembly.js";
+import {
+  embeddingHealth,
+  getQueryEmbedding,
+  resetEmbeddingHealth,
+} from "../../embeddings/embedding-service.js";
+import { Embeddings } from "../../embeddings/embeddings.js";
+import { OpenAiEmbeddingProvider } from "../../embeddings/openai-embedding-provider.js";
 
 const DAY_MS = 86400000;
 
@@ -26,6 +33,48 @@ describe("embeddingWarning", () => {
         consecutiveFailures: 2,
       }),
     ).toBe("");
+  });
+});
+
+describe("embeddingWarning on an install with no embeddings key", () => {
+  it("adds nothing after five searches: keyword search is that install's choice, not a fault", async () => {
+    resetEmbeddingHealth();
+    Embeddings.setInstance(new OpenAiEmbeddingProvider());
+
+    try {
+      for (const query of ["a", "b", "c", "d", "e"]) {
+        await getQueryEmbedding(query);
+      }
+
+      expect(embeddingWarning(embeddingHealth())).toBe("");
+    } finally {
+      Embeddings.reset();
+      resetEmbeddingHealth();
+    }
+  });
+
+  it("still warns after three refused calls where a key is set", async () => {
+    resetEmbeddingHealth();
+    Embeddings.setInstance(
+      new OpenAiEmbeddingProvider({
+        apiKey: "revoked",
+        fetchFn: (async () =>
+          ({ ok: false, status: 401 }) as Response) as typeof fetch,
+      }),
+    );
+
+    try {
+      for (const query of ["a", "b", "c"]) {
+        await getQueryEmbedding(query);
+      }
+
+      expect(embeddingWarning(embeddingHealth())).toContain(
+        "the embedder failed 3 times in a row, last: HTTP 401",
+      );
+    } finally {
+      Embeddings.reset();
+      resetEmbeddingHealth();
+    }
   });
 });
 
