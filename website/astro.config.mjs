@@ -10,6 +10,11 @@ export default defineConfig({
   // resolve to the domain root and 404.
   site: "https://re-cinq.github.io",
   base: "/lore",
+  // The first address of the upgrade guide, kept working. A redirect's target
+  // is not prefixed with `base`, so it is spelled out.
+  redirects: {
+    "/upgrade/from-1-3-0-to-2-1-0/": "/lore/upgrade/from-1-3-0-to-2-2-0/",
+  },
   integrations: [
     starlight({
       title: "Lore",
@@ -38,12 +43,12 @@ export default defineConfig({
           items: [{ autogenerate: { directory: "upgrade" } }],
         },
         {
-          label: "Several organizations",
-          items: [{ autogenerate: { directory: "organizations" } }],
-        },
-        {
           label: "Argo CD",
           items: [{ autogenerate: { directory: "argo-cd" } }],
+        },
+        {
+          label: "Several organizations",
+          items: [{ autogenerate: { directory: "organizations" } }],
         },
       ],
     }),

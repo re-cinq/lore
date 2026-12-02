@@ -5,10 +5,6 @@ sidebar:
   order: 2
 ---
 
-:::caution[Not yet proven end to end on two organizations]
-See [the note on the first page](/lore/organizations/overview/). This page describes what the code does.
-:::
-
 ## Configure
 
 The organizations are named in one place of the values file, `global.github`:

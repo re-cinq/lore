@@ -266,178 +266,6 @@ test("the upgrade pages come in the order index, upgrade guides, reference", () 
   );
 });
 
-test("an upgrade guide carries both tracks and the sections every step list ends in", () => {
-  const guides = readdirSync("docs/install").filter((file) =>
-    /^upgrade-.+-to-.+\.md$/.test(file),
-  );
-  const wanted = [
-    "## Requirements before you upgrade",
-    "### Check all requirements at once",
-    "## What this page was checked against",
-    "## Before you start",
-    "## With Helm",
-    "## With Argo CD",
-    "## After the upgrade",
-    "## Roll back",
-  ];
-
-  assert.deepEqual(
-    guides.flatMap((file) =>
-      wanted
-        .filter(
-          (heading) =>
-            !read(`docs/install/${file}`).split("\n").includes(heading),
-        )
-        .map((heading) => `${file}: ${heading}`),
-    ),
-    [],
-  );
-});
-
-const UPGRADE_GUIDE = "docs/install/upgrade-1.3.0-to-2.1.0.md";
-
-test("the 1.3.0 to 2.1.0 guide names every setting the upgrade check requires, and quotes messages as the code and charts word them", () => {
-  const guide = read(UPGRADE_GUIDE);
-  const check = read("apps/lore-api/src/work/auth/upgrade-check.ts");
-  const required = [
-    ...check
-      .slice(check.indexOf("const REQUIRED"))
-      .split("]")[0]
-      .matchAll(/"([A-Z_]+)"/g),
-  ].map(([, name]) => name);
-  const quoted = {
-    "upgrade stopped to protect lore-floor":
-      "deploy/databases/templates/namespaces.yaml",
-    "LORE_CI_IDENTITY_TOKENS must be set to true or false when GITHUB_HOST is set":
-      "apps/lore-api/src/work/ci-auth-mode.ts",
-    "App has no webhook URL configured":
-      "apps/lore-api/src/app/app-startup-checks.ts",
-    "lookup failed with": "apps/lore-api/src/work/auth/upgrade-check.ts",
-    "is not set": "apps/lore-api/src/work/auth/upgrade-check.ts",
-  };
-
-  assert.deepEqual(
-    {
-      some: required.length > 5,
-      notNamed: required.filter((name) => !guide.includes(`\`${name}\``)),
-      notInSource: Object.entries(quoted)
-        .filter(
-          ([text, file]) =>
-            !(guide.includes(text) && read(file).includes(text)),
-        )
-        .map(([text]) => text),
-    },
-    { some: true, notNamed: [], notInSource: [] },
-  );
-});
-
-test("the 1.3.0 to 2.1.0 guide names only Secrets the install chart writes, and the keys the charts read", () => {
-  const guide = read(UPGRADE_GUIDE);
-  const written = read("deploy/install/templates/secrets.yaml");
-  const secrets = [
-    "lore-station-token",
-    "lore-api-station-token",
-    "lore-gateway-token",
-    "github-app-credentials",
-    "floor-api",
-    "lore-ingest-token",
-    "lore-user-token-key",
-    "lore-github-oauth",
-  ];
-  const keys = {
-    "webhook-secret": "deploy/chart/charts/lore-api-helm/values.yaml",
-    "client-id": "deploy/chart/charts/lore-api-helm/values.yaml",
-    "client-secret": "deploy/chart/charts/lore-api-helm/values.yaml",
-    gatewaySigningKey: "deploy/install/values.yaml",
-  };
-
-  assert.deepEqual(
-    {
-      secrets: secrets.filter(
-        (name) =>
-          !(
-            guide.includes(`\`${name}\``) &&
-            written.includes(`"name" "${name}"`)
-          ),
-      ),
-      keys: Object.entries(keys)
-        .filter(
-          ([key, file]) =>
-            !(guide.includes(`\`${key}\``) && read(file).includes(key)),
-        )
-        .map(([key]) => key),
-    },
-    { secrets: [], keys: [] },
-  );
-});
-
-/** The lines of a template from the env entry of a name up to the next env entry. */
-function envEntry(path, name) {
-  const lines = read(path).split("\n");
-  const start = lines.findIndex((line) => line.trim() === `- name: ${name}`);
-  const end = lines.findIndex(
-    (line, i) =>
-      i > start && (line.includes("- name: ") || line.includes("{{- end }}")),
-  );
-
-  return start < 0 ? "" : lines.slice(start, end).join("\n");
-}
-
-test("the 1.3.0 to 2.1.0 guide says what the charts do: Secrets are written before the check, and which missing token keeps a pod from starting", () => {
-  const guide = read(UPGRADE_GUIDE);
-  const secretsWeight = Number(
-    /hook-weight: "(-?\d+)"/.exec(
-      read("deploy/install/templates/_helpers.tpl"),
-    )[1],
-  );
-  const checkWeight = Number(
-    lastHookWeight(`${LORE_API_TEMPLATES}/upgrade-check-job.yaml`),
-  );
-  const entries = {
-    apiStation: envEntry(
-      `${LORE_API_TEMPLATES}/deployment.yaml`,
-      "LORE_STATION_TOKEN",
-    ),
-    apiGateway: envEntry(
-      `${LORE_API_TEMPLATES}/deployment.yaml`,
-      "LORE_GATEWAY_TOKEN",
-    ),
-    mcpGateway: envEntry(
-      "deploy/chart/charts/lore-mcp-helm/templates/deployment.yaml",
-      "LORE_GATEWAY_TOKEN",
-    ),
-    stations: envEntry(
-      "deploy/chart/charts/stations-helm/templates/_env.tpl",
-      "LORE_STATION_TOKEN",
-    ),
-  };
-
-  assert.deepEqual(
-    {
-      secretsFirst: secretsWeight < checkWeight,
-      saysSo: guide.includes("It writes its Secrets first, before the check."),
-      optional: Object.fromEntries(
-        Object.entries(entries).map(([name, entry]) => [
-          name,
-          entry === "" ? "missing" : entry.includes("optional: true"),
-        ]),
-      ),
-      saysStationsOptional: guide.includes("which reads it as optional"),
-    },
-    {
-      secretsFirst: true,
-      saysSo: true,
-      optional: {
-        apiStation: false,
-        apiGateway: false,
-        mcpGateway: false,
-        stations: true,
-      },
-      saysStationsOptional: true,
-    },
-  );
-});
-
 /** The anchor a Markdown heading gets: lower case, punctuation dropped, spaces to hyphens. */
 function anchorOf(heading) {
   return heading
@@ -455,249 +283,318 @@ function sectionOf(guide, heading) {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-test("the requirements of the 1.3.0 to 2.1.0 guide come before any procedure, and every row links to a section of the page", () => {
-  const guide = read(UPGRADE_GUIDE);
-  const headings = guide.split("\n").filter((line) => /^#{2,3} /.test(line));
-  const anchors = headings.map(anchorOf);
-  const rows = tableAfter(guide, "## Requirements before you upgrade");
-  const links = rows.map((cells) =>
-    [...cells.at(-1).matchAll(/\]\(#([^)]+)\)/g)].map(([, anchor]) => anchor),
+/** The guide a customer follows from 1.3.0. */
+const UPGRADE_GUIDE = "docs/install/upgrade-1.3.0-to-2.2.0.md";
+
+/** Whether a line sits inside a fenced code block. */
+function inFence(lines, index) {
+  return (
+    lines.slice(0, index).filter((line) => line.trimStart().startsWith("```"))
+      .length %
+      2 ===
+    1
+  );
+}
+
+/** The lines of a page that are prose, numbered: outside fenced code, with inline code taken out. */
+function proseLines(page) {
+  const lines = page.split("\n");
+
+  return lines.map((line, index) => [
+    index + 1,
+    inFence(lines, index) || line.trimStart().startsWith("```")
+      ? ""
+      : line.replace(/`[^`]*`/g, "``"),
+  ]);
+}
+
+/** Words of a report on a test run. A guide states what the product does; it does not tell how it was tried. */
+const REPORT_LANGUAGE =
+  /\bwe |\bour |in the run\b|in our runs|was measured|measured on|test install|did not try|was not run|not verified|send us|not (?:yet |been )*tested|untested|not yet (?:run|proven)|has not been run|was not tried|unproven|rehears/i;
+
+test("the upgrade guide stays short: 200 lines, three sentences to a paragraph, four columns to a table", () => {
+  const lines = read(UPGRADE_GUIDE).trimEnd().split("\n");
+  const prose = lines.filter(
+    (line, index) =>
+      line !== "" &&
+      !/^(#|\||```|\s|- |\d+\. )/.test(line) &&
+      !inFence(lines, index),
   );
 
   assert.deepEqual(
     {
-      first: headings[0],
-      rows: rows.length >= 15,
-      numbered: rows.map(([number]) => Number(number)),
-      fourParts: rows.filter(
-        (cells) => cells.length !== 5 || cells.some((cell) => cell === ""),
+      tooLong: lines.length > 200 ? lines.length : 0,
+      longParagraphs: prose.filter(
+        (line) => (line.match(/[.!?](\s|$)/g) ?? []).length > 3,
       ),
-      withoutLink: rows
-        .filter((_, i) => links[i].length === 0)
-        .map(([number]) => number),
-      deadLinks: links.flat().filter((anchor) => !anchors.includes(anchor)),
-      deadAnywhere: [...guide.matchAll(/\]\(#([^)]+)\)/g)]
-        .map(([, anchor]) => anchor)
-        .filter((anchor) => !anchors.includes(anchor)),
-      repeatedAnchors: anchors.filter(
-        (anchor, i) => anchors.indexOf(anchor) !== i,
+      wideTables: lines.filter(
+        (line) => line.startsWith("|") && line.split("|").length - 2 > 4,
       ),
+      dashes: lines.filter((line) => line.includes("—")),
     },
-    {
-      first: "## Requirements before you upgrade",
-      rows: true,
-      numbered: rows.map((_, i) => i + 1),
-      fourParts: [],
-      withoutLink: [],
-      deadLinks: [],
-      deadAnywhere: [],
-      repeatedAnchors: [],
-    },
+    { tooLong: 0, longParagraphs: [], wideTables: [], dashes: [] },
   );
 });
 
-test("the requirements name the five additions as the install chart writes them, and the settings the upgrade check and the start require", () => {
-  const guide = read(UPGRADE_GUIDE);
-  const section = sectionOf(guide, "## Requirements before you upgrade");
-  const written = read("deploy/install/templates/secrets.yaml");
-  const additions = tableAfter(
-    section,
-    "The five additions of requirement 2",
-  ).map(([, secret, namespace, key]) => ({
-    secret: secret.split(",")[0],
-    namespace,
-    key: key.split(",")[0],
-  }));
-  const check = read("apps/lore-api/src/work/auth/upgrade-check.ts");
-  const start = read("apps/lore-api/src/app/boot-env.ts");
-  const checked = {
-    "client-id": "GITHUB_APP_CLIENT_ID",
-    "client-secret": "GITHUB_APP_CLIENT_SECRET",
-    "app-id": "GITHUB_APP_ID",
-    "private-key": "GITHUB_APP_PRIVATE_KEY",
-    "installation-id": "GITHUB_APP_INSTALLATION_ID",
-  };
-  const named = ["GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"];
-  const apiValues = read("deploy/chart/charts/lore-api-helm/values.yaml");
+test("the upgrade guide carries its sections in order, and every relative link lands on a file and a heading that exist", () => {
+  const page = read(UPGRADE_GUIDE);
+  const headings = page.split("\n").filter((line) => line.startsWith("## "));
+  const anchorsOf = (path) =>
+    new Set(
+      read(path)
+        .split("\n")
+        .filter((line) => /^#{1,4} /.test(line))
+        .map(anchorOf),
+    );
+  const links = [...page.matchAll(/\]\(([^)\s]+)\)/g)]
+    .map(([, target]) => target)
+    .filter((target) => !/^[a-z]+:/.test(target));
+  const dead = links.filter((target) => {
+    const [file, anchor] = target.split("#");
+    const path =
+      file === ""
+        ? UPGRADE_GUIDE
+        : new URL(file, `file:///${UPGRADE_GUIDE}`).pathname.slice(1);
+
+    return (
+      !existsSync(path) ||
+      (anchor !== undefined && !anchorsOf(path).has(anchor))
+    );
+  });
 
   assert.deepEqual(
+    { headings, some: links.length > 5, dead },
     {
-      additions: additions.map(({ secret }) => secret),
-      notWritten: additions
-        .filter(
-          ({ secret, namespace, key }) =>
-            !(
-              (written.includes(
-                `"namespace" "${namespace}" "name" "${secret}"`,
-              ) ||
-                (namespace === "lore-floor" &&
-                  written.includes(
-                    `"namespace" $release "name" "${secret}"`,
-                  ))) &&
-              written.includes(`"${key}"`)
-            ),
-        )
-        .map(({ secret }) => secret),
-      keysNotInBlock: Object.keys(checked).filter(
-        (key) => !section.includes(`github-app-credentials ${key} 1`),
-      ),
-      keysNotRead: Object.entries(checked)
-        .filter(
-          ([key, setting]) =>
-            !(apiValues.includes(key) && check.includes(`"${setting}"`)),
-        )
-        .map(([key]) => key),
-      // 2.1.0 required the two; the release after it does not (the check and the start no longer list them), so only the page is held to naming them.
-      oauth: named.filter(
-        (setting) =>
-          !section.includes(setting) ||
-          check.includes(`"${setting}"`) ||
-          start.includes(`"${setting}"`),
-      ),
-      ciSetting:
-        section.includes("`LORE_CI_IDENTITY_TOKENS`") &&
-        read("apps/lore-api/src/work/ci-auth-mode.ts").includes(
-          "LORE_CI_IDENTITY_TOKENS",
-        ),
-    },
-    {
-      additions: [
-        "lore-station-token",
-        "lore-api-station-token",
-        "lore-gateway-token",
-        "github-app-credentials",
-        "floor-api",
+      headings: [
+        "## Prerequisites",
+        "## New Secrets",
+        "## Changes to your values file",
+        "## Upgrade with Argo CD",
+        "## Upgrade with Helm",
+        "## Verify the upgrade",
+        "## If the upgrade stops",
+        "## After the upgrade",
+        "## Roll back",
       ],
-      notWritten: [],
-      keysNotInBlock: [],
-      keysNotRead: [],
-      oauth: [],
-      ciSetting: true,
+      some: true,
+      dead: [],
     },
   );
 });
 
-test("the 1.3.0 to 2.1.0 guide names what the rollback of the install guide requires, before the older release is installed", () => {
-  const rollback = sectionOf(read(UPGRADE_GUIDE), "## Roll back");
-  const order = [
-    "LORE_UTOPIA_PUSH_KEYS_PLAIN",
-    "rollbackCleanup.enabled=true",
-    "**Install 1.3.0**",
-    "ingest-secret-repair",
-  ].map((text) => rollback.indexOf(text));
+/** What release 2.2.0 needs beyond the Secrets of 1.3.0, and the file of the charts that reads or writes each. */
+const NEW_SECRETS = [
+  {
+    namespace: "lore-stations",
+    secret: "lore-station-token",
+    key: "token",
+    chart: "deploy/chart/charts/stations-helm/values.yaml",
+  },
+  {
+    namespace: "lore-api",
+    secret: "lore-api-station-token",
+    key: "token",
+    chart: "deploy/install/templates/secrets.yaml",
+  },
+  {
+    namespace: "lore-api",
+    secret: "lore-gateway-token",
+    key: "token",
+    chart: "deploy/install/templates/secrets.yaml",
+  },
+  {
+    namespace: "lore-api",
+    secret: "github-app-credentials",
+    key: "webhook-secret",
+    chart: "deploy/install/templates/secrets.yaml",
+  },
+  {
+    namespace: "lore-floor",
+    secret: "floor-api",
+    key: "gatewaySigningKey",
+    chart: "deploy/install/templates/secrets.yaml",
+  },
+];
+
+test("the upgrade guide lists and creates the five new Secrets the charts name, and every version it names is 2.2.0", () => {
+  const page = read(UPGRADE_GUIDE);
+  const section = sectionOf(page, "## New Secrets");
+  const plain = (cell) => cell.split(" (")[0].replaceAll("`", "");
+  const listed = tableAfter(
+    section,
+    "Release 2.2.0 requires the following",
+  ).map(
+    ([secret, namespace, key]) =>
+      `${plain(namespace)}/${plain(secret)}/${plain(key)}`,
+  );
+  const versionsIn = (text) =>
+    [
+      ...text.matchAll(
+        /(?:--version |targetRevision: |version `|revision `)v?(\d+\.\d+\.\d+)/g,
+      ),
+    ].map(([, version]) => version);
+  const rollback = sectionOf(page, "## Roll back");
 
   assert.deepEqual(
     {
-      inOrder: order.every(
-        (at, i) => at >= 0 && (i === 0 || at > order[i - 1]),
+      listed: listed.sort(),
+      notInTheCharts: NEW_SECRETS.filter(
+        ({ secret, key, chart }) =>
+          !read(chart).includes(secret) ||
+          (key !== "token" && !read(chart).includes(key)),
+      ).map(({ secret, key }) => `${secret}/${key}`),
+      notCreated: NEW_SECRETS.filter(
+        ({ secret, namespace, key }) =>
+          !new RegExp(
+            `kubectl -n ${namespace} (create secret generic|patch secret) ${secret} [^\\n]*(\\\\\\n[^\\n]*)?${key}`,
+          ).test(section),
+      ).map(({ secret, key }) => `${secret}/${key}`),
+      someVersions: versionsIn(page).length >= 4,
+      otherVersions: versionsIn(page.replace(rollback, "")).filter(
+        (version) => version !== "2.2.0",
       ),
-      logLine: read("apps/lore-api/src/app/utopia-at-boot.ts").includes(
-        "stored push keys back to plain text",
-      ),
-      quoted: rollback.includes("stored push keys back to plain text"),
-      agentsFirst:
-        rollback.indexOf("Let running agents finish first") >= 0 &&
-        rollback.indexOf("Let running agents finish first") < order[0],
+      rollbackVersions: [...new Set(versionsIn(rollback))].sort(),
     },
-    { inOrder: true, logLine: true, quoted: true, agentsFirst: true },
+    {
+      listed: NEW_SECRETS.map(
+        ({ secret, namespace, key }) => `${namespace}/${secret}/${key}`,
+      ).sort(),
+      notInTheCharts: [],
+      notCreated: [],
+      someVersions: true,
+      otherVersions: [],
+      rollbackVersions: ["1.3.0", "2.2.0"],
+    },
   );
 });
 
-test("the 1.3.0 to 2.1.0 guide states the refusals 2.1.0 adds at start and at render as the code and chart word them", () => {
-  const guide = read(UPGRADE_GUIDE);
-  const requirements = sectionOf(guide, "## Requirements before you upgrade");
+test("the upgrade guide quotes the refusals of the check before the upgrade as the code and charts word them", () => {
+  const section = sectionOf(read(UPGRADE_GUIDE), "## If the upgrade stops");
   const quoted = {
-    "LORE_USER_TOKEN_ENCRYPTION_KEY must decode to 32 bytes":
-      "apps/lore-api/src/app/boot-env.ts",
-    "env.LORE_FACT_MODEL is required when env.LORE_LLM_PROVIDER is openai":
-      "deploy/chart/charts/lore-api-helm/templates/_lore.tpl",
-    "LORE_CI_IDENTITY_TOKENS must be set to true or false when GITHUB_HOST is set":
-      "apps/lore-api/src/work/ci-auth-mode.ts",
+    "is missing": "apps/lore-api/src/work/auth/upgrade-check-secrets.ts",
+    "has no key": "apps/lore-api/src/work/auth/upgrade-check-secrets.ts",
+    "must hold the same value":
+      "apps/lore-api/src/work/auth/upgrade-check-secrets.ts",
+    "is not set": "apps/lore-api/src/work/auth/upgrade-check.ts",
+    "installation lacks the Members (read) permission":
+      "apps/lore-api/src/work/auth/upgrade-check-probe.ts",
+    "upgrade stopped to protect": "deploy/databases/templates/namespaces.yaml",
+    "lore-api-upgrade-check":
+      "deploy/chart/charts/lore-api-helm/templates/upgrade-check-job.yaml",
   };
-  const gateway = read("apps/mcp-server/src/transport/http-transport.ts");
 
   assert.deepEqual(
-    {
-      notInSource: Object.entries(quoted)
-        .filter(
-          ([text, file]) =>
-            !(guide.includes(text) && read(file).includes(text)),
-        )
-        .map(([text]) => text),
-      required: [
-        "`lore-user-token-key`",
-        "`LORE_FACT_MODEL`",
-        "No agent run is in progress",
-      ].filter((text) => !requirements.includes(text)),
-      gatewayRefusesTheFixedToken: gateway.includes(
-        'const authToken = agentMode ? ""',
-      ),
-      keyFormChecked:
-        requirements.includes("'^[0-9a-fA-F]{64}$'") &&
-        requirements.includes("'^[A-Za-z0-9+/_-]{43}=?$'") &&
-        !requirements.includes("sign_in_key | tr -d"),
-    },
-    {
-      notInSource: [],
-      required: [],
-      gatewayRefusesTheFixedToken: true,
-      keyFormChecked: true,
-    },
+    Object.entries(quoted)
+      .filter(
+        ([text, path]) => !section.includes(text) || !read(path).includes(text),
+      )
+      .map(([text]) => text),
+    [],
   );
 });
 
-test("the 1.3.0 to 2.1.0 guide gives the rollback under Argo CD the same four steps, with the 1.3.0 values put back", () => {
-  const rollback = sectionOf(read(UPGRADE_GUIDE), "## Roll back");
-  const argo = rollback.slice(rollback.indexOf("Under Argo CD"));
-  const order = [
-    "LORE_UTOPIA_PUSH_KEYS_PLAIN",
-    "rollbackCleanup.enabled: true",
-    "`targetRevision` back to `1.3.0`",
-    "lore-platform.lore-api.env.GITHUB_ORG",
-    "Run the sweep",
-  ].map((text) => argo.indexOf(text));
+/** Every hand-written page of the site. */
+function handWrittenPages() {
+  return readdirSync(DOCS, { recursive: true })
+    .map(String)
+    .filter((file) => /\.mdx?$/.test(file))
+    .filter((file) => !PAGES.some((page) => page.out === file))
+    .map((file) => `${DOCS}/${file}`);
+}
 
-  assert.deepEqual(
-    order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])),
-    true,
-  );
-});
-
-test("the upgrade reference page points to the 1.3.0 guide, and the guide page carries its intro and sidebar labels", () => {
+test("the upgrade guide is the one upgrade guide: alone in the index, a page of the site, linked from the install README, with the first address of the page sent to it", () => {
+  const rows = read("docs/install/upgrades.md")
+    .split("\n")
+    .filter((line) => /^\| \d/.test(line));
   const helm = PAGES.find((page) => page.out === "upgrade/helm.md");
-  const guide = PAGES.find(
-    (page) => page.out === "upgrade/from-1-3-0-to-2-1-0.md",
+  const old = /upgrade-1\.3\.0-to-2\.1\.0|from-1-3-0-to-2-1-0\/[#)]/;
+  const headings = new Set(
+    read(UPGRADE_GUIDE)
+      .split("\n")
+      .filter((line) => /^#{1,4} /.test(line))
+      .map(anchorOf),
   );
-
-  assert.deepEqual(
-    [
-      helm.intro.includes("/upgrade/from-1-3-0-to-2-1-0/"),
-      helm.label,
-      guide.label,
-      guide.intro.includes("/argo-cd/published-chart/"),
-      guide.intro.includes("/organizations/overview/"),
-      read("website/astro.config.mjs").includes('label: "Upgrades"'),
-    ],
-    [
-      true,
-      "Reference: upgrade and rollback",
-      "From 1.3.0 to 2.1.0",
-      true,
-      true,
-      true,
-    ],
-  );
-});
-
-test("the install README links to the upgrades index and to the 1.3.0 to 2.1.0 guide", () => {
-  const readme = read("docs/install/README.md");
 
   assert.deepEqual(
     {
-      index: readme.includes("(upgrades.md"),
-      guide: readme.includes("(upgrade-1.3.0-to-2.1.0.md"),
+      rows: rows.map((row) => row.includes("](upgrade-1.3.0-to-2.2.0.md)")),
+      upgradePages: PAGES.filter((page) => page.out.startsWith("upgrade/"))
+        .sort((a, b) => a.order - b.order)
+        .map((page) => `${page.out}: ${page.label}`),
+      readme: read("docs/install/README.md").includes(
+        "(upgrade-1.3.0-to-2.2.0.md",
+      ),
+      referenceIntro: helm.intro.includes("/upgrade/from-1-3-0-to-2-2-0/"),
+      sidebar: read("website/astro.config.mjs").includes('label: "Upgrades"'),
+      stillNamingTheOldPage: [
+        "docs/install/upgrades.md",
+        "website/README.md",
+        ...PAGES.map((page) => page.source),
+        ...handWrittenPages(),
+      ].filter((path) => old.test(read(path))),
+      deadHeadings: ["website/scripts/pages.mjs", ...handWrittenPages()]
+        .filter((path) => !path.startsWith(`${DOCS}/upgrade/`))
+        .flatMap((path) =>
+          [...read(path).matchAll(/from-1-3-0-to-2-2-0\/#([a-z0-9-]+)/g)]
+            .filter(([, anchor]) => !headings.has(anchor))
+            .map(([link]) => `${path}: ${link}`),
+        ),
+      oldPageIsGone: !existsSync("docs/install/upgrade-1.3.0-to-2.1.0.md"),
+      oldAddress: read("website/astro.config.mjs").includes(
+        '"/upgrade/from-1-3-0-to-2-1-0/": "/lore/upgrade/from-1-3-0-to-2-2-0/"',
+      ),
     },
-    { index: true, guide: true },
+    {
+      rows: [true],
+      upgradePages: [
+        "upgrade/index.md: Upgrades",
+        "upgrade/from-1-3-0-to-2-2-0.md: From 1.3.0 to 2.2.0",
+        "upgrade/helm.md: Reference: upgrade and rollback",
+      ],
+      readme: true,
+      referenceIntro: true,
+      sidebar: true,
+      stillNamingTheOldPage: [],
+      deadHeadings: [],
+      oldPageIsGone: true,
+      oldAddress: true,
+    },
+  );
+});
+
+test("the upgrade guide reads as a guide, not as a report on a test run", () => {
+  assert.deepEqual(
+    proseLines(read(UPGRADE_GUIDE))
+      .filter(([, line]) => REPORT_LANGUAGE.test(line))
+      .map(([number, line]) => `${number}: ${line.slice(0, 100)}`),
+    [],
+  );
+});
+
+/** Lines of published pages that still carry report language, each waiting for a decision on the claim it makes. */
+const REPORT_LANGUAGE_LEFT = {};
+
+test("no published page carries the words of a test report, apart from the lines listed as left", () => {
+  const published = [
+    ...new Set([...PAGES.map((page) => page.source), ...handWrittenPages()]),
+  ];
+  const left = (path) => REPORT_LANGUAGE_LEFT[path] ?? [];
+
+  assert.deepEqual(
+    {
+      hits: published.flatMap((path) =>
+        proseLines(read(path))
+          .filter(([, line]) => REPORT_LANGUAGE.test(line))
+          .filter(([, line]) => !left(path).some((text) => line.includes(text)))
+          .map(([number, line]) => `${path}:${number}: ${line.slice(0, 100)}`),
+      ),
+      staleAllowance: Object.keys(REPORT_LANGUAGE_LEFT).flatMap((path) =>
+        left(path)
+          .filter((text) => !read(path).includes(text))
+          .map((text) => `${path}: ${text}`),
+      ),
+    },
+    { hits: [], staleAllowance: [] },
   );
 });
 

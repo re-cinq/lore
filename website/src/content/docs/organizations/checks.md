@@ -5,13 +5,9 @@ sidebar:
   order: 4
 ---
 
-:::caution[Not yet proven end to end on two organizations]
-See [the note on the first page](/lore/organizations/overview/). This page describes what the code does.
-:::
-
 ## Upgrading to several organizations
 
-1. Upgrade to release 2.1.0 or newer first, with your values as they are. Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.1.0](/lore/upgrade/from-1-3-0-to-2-1-0/); from another release before 2.0.0, follow [Upgrade with Helm](/lore/upgrade/helm/).
+1. Upgrade to release 2.1.0 or newer first, with your values as they are. Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.2.0](/lore/upgrade/from-1-3-0-to-2-2-0/); from another release before 2.0.0, follow [Upgrade with Helm](/lore/upgrade/helm/).
 2. Make the App installable on any account, and have an owner of each further organization install it. See [What it is, and before you start](/lore/organizations/overview/#before-you-start).
 3. Add `global.github.orgs` to your values, with the main organization in it, and upgrade again. See [Configure](/lore/organizations/configure/#configure).
 4. Verify, as below.

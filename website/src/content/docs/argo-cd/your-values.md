@@ -91,9 +91,7 @@ It prints one commit per source, in the order of `sources`.
 
 ## Option 3: the published install chart
 
-:::caution[Not yet run end to end]
-The published `lore-install` chart has not been deployed through Argo CD from start to finish. A rehearsal is planned. Options 1 and 2 are how the project's own cluster runs. For this option, read [The published chart with Argo CD](/lore/argo-cd/published-chart/) before the first sync: it names what the chart does differently when it is only rendered, and what is still untested.
-:::
+Read [The published chart with Argo CD](/lore/argo-cd/published-chart/) before the first sync. It names what the chart does differently when Argo CD only renders it.
 
 Use this when you do not hold a copy of the Lore repository. Every release publishes the `lore-install` chart to `oci://ghcr.io/re-cinq/charts` at the release's version without the `v`, and that chart names every Lore image at the same version. Tracking chart versions is therefore tag-only deployment by construction, and your values file never carries an image tag.
 

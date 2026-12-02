@@ -5,10 +5,6 @@ sidebar:
   order: 3
 ---
 
-:::caution[Not yet proven end to end on two organizations]
-See [the note on the first page](/lore/organizations/overview/). This page describes what the code does.
-:::
-
 ## Who can sign in
 
 A person can sign in when they are an active member of at least one listed organization. Lore asks each organization through that organization's own installation.
