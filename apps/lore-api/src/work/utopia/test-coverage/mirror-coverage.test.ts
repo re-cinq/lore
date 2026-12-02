@@ -565,6 +565,42 @@ describe("mirrorReportFor with no graph store", () => {
     expect(publishedCoverage()).toBeNull();
   });
 
+  it("records no coverage commit for a report sent in three parts whose part 2 never reached the mirror", async () => {
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 1, total: 3 },
+    });
+
+    await mirrorReportFor("re-cinq/lore", {
+      ...REPORT,
+      part: { seq: 3, total: 3 },
+    });
+
+    expect(publishedCoverage()).toBeNull();
+  });
+
+  it("records ccc… for a report sent in three parts whose part 2 CI sent twice", async () => {
+    for (const seq of [1, 2, 2, 3]) {
+      await mirrorReportFor("re-cinq/lore", {
+        ...COVERING_REPORT,
+        part: { seq, total: 3 },
+      });
+    }
+
+    expect(publishedCoverage()).toBe("c".repeat(40));
+  });
+
+  it("records ccc… for a report sent in three parts that all reached the mirror in order", async () => {
+    for (const seq of [1, 2, 3]) {
+      await mirrorReportFor("re-cinq/lore", {
+        ...COVERING_REPORT,
+        part: { seq, total: 3 },
+      });
+    }
+
+    expect(publishedCoverage()).toBe("c".repeat(40));
+  });
+
   it("records no coverage commit for a report that covered no line", async () => {
     await mirrorReportFor("re-cinq/lore", REPORT);
 
@@ -643,6 +679,36 @@ describe("mirrorReportFor sending a failed part again", () => {
       waits: [30_000, 60_000, 120_000, 240_000],
       published: null,
     });
+  });
+
+  it("keeps ccc… as the time report ccc… began once its failing part was given up", async () => {
+    droppedTestItemPushesLeft = Number.POSITIVE_INFINITY;
+    const { clock } = fakeClock();
+
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock).catch(
+      () => undefined,
+    );
+
+    expect({
+      began: ingestState.get("utopia-coverage-began"),
+      published: publishedCoverage(),
+    }).toEqual({ began: C, published: null });
+  });
+
+  it("sends a failing part that arrived 11.6 minutes before its queued mirror started not again, the 30 s wait ending past 12 minutes", async () => {
+    droppedTestItemPushesLeft = 2;
+    const { waits, clock } = fakeClock();
+
+    await mirrorReportFor(
+      "re-cinq/lore",
+      { ...COVERING_REPORT, arrivedAt: -696_000 },
+      clock,
+    ).catch(() => undefined);
+
+    expect({
+      waits,
+      published: publishedCoverage(),
+    }).toEqual({ waits: [], published: null });
   });
 
   it("sends a part whose test item Utopia refuses with 400 only once and records no coverage commit", async () => {
@@ -856,6 +922,44 @@ describe("mirrorReportFor sending a failed part again", () => {
       pending: ingestState.get("utopia-coverage-pending"),
       published: publishedCoverage(),
     }).toEqual({ pending: D, published: null });
+  });
+
+  it("records ddd… for report ddd… sent in two parts when part 2 of the older report ccc… lands between them", async () => {
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 1, total: 3 },
+    });
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      commit: D,
+      part: { seq: 1, total: 2 },
+    });
+    await mirrorReportFor("re-cinq/lore", {
+      ...REPORT,
+      part: { seq: 2, total: 3 },
+    });
+
+    await mirrorReportFor("re-cinq/lore", {
+      ...REPORT,
+      commit: D,
+      part: { seq: 2, total: 2 },
+    });
+
+    expect(publishedCoverage()).toBe(D);
+  });
+
+  it("records re-cinq/lore's sweep as owed under sweep:docs when a part's sweep after a tombstone answered 503 before it was sent again", async () => {
+    pushedItems.set("test:src/a.test.ts", ["test:src/a.test.ts#old"]);
+    failedCleanupsLeft = 2;
+    const { clock } = fakeClock();
+
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock);
+
+    expect(
+      pool.query.mock.calls
+        .map(([, params]) => (params as unknown[] | undefined)?.[1])
+        .filter((key) => key === "sweep:docs"),
+    ).toEqual(["sweep:docs"]);
   });
 });
 

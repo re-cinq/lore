@@ -44,6 +44,8 @@ export interface MirroredReport {
   report: unknown;
   commit: string;
   part?: ReportPart;
+  /** When the part's request came, on the mirror clock: a part queued behind others counts its send-again window from then, not from when its mirror started. */
+  arrivedAt?: number;
 }
 
 /** Which part of a report this is, 1-based. */
@@ -70,20 +72,19 @@ export async function mirrorReportFor(
 
 async function mirrorPart(
   repo: string,
-  { report, commit, part = WHOLE }: MirroredReport,
+  { report, commit, part = WHOLE, arrivedAt }: MirroredReport,
   clock: PartRetryClock,
 ): Promise<void> {
   const ledger = coverageLedger(getPool(), repo, commit);
   const run = { repo, ...reportRuns(report) };
   const sweep = owedSweep(repo);
+  const overtaken = () => ledger.overtaken();
 
   await (part.seq === 1 ? ledger.begin() : Promise.resolve());
   await pushedOrForgotten(
     ledger,
     () => pushRun(repo, commit, run, { report, sweep }),
-    sendAgain(`${repo} test report at ${commit}`, clock, () =>
-      ledger.overtaken(),
-    ),
+    sendAgain(`${repo} test report at ${commit}`, clock, overtaken, arrivedAt),
     () => sweep.payIfOwed(),
   );
   await partPushed(ledger, run.results, part);
@@ -94,6 +95,12 @@ async function partPushed(
   results: TestReportInput["results"],
   part: ReportPart,
 ): Promise<void> {
+  if (!(await ledger.partInOrder(part.seq))) {
+    await ledger.forget();
+
+    return;
+  }
+
   if (coversLines(results)) {
     await ledger.covered();
   }

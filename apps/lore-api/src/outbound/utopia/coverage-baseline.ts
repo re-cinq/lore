@@ -10,10 +10,13 @@ import {
 const PENDING_KIND = `${MIRRORED_COVERAGE_KIND}-pending`;
 /** The report being mirrored, once a part of it that covered lines was pushed. */
 const COVERED_KIND = `${MIRRORED_COVERAGE_KIND}-covered`;
+/** The report's last part pushed whole, as `<commit>@<seq>`. */
+const PART_KIND = `${MIRRORED_COVERAGE_KIND}-part`;
 const EVERY_KIND = [
   MIRRORED_COVERAGE_KIND,
   PENDING_KIND,
   COVERED_KIND,
+  PART_KIND,
   MIRRORED_COVERAGE_BEGAN_KIND,
 ];
 
@@ -40,6 +43,8 @@ export interface CoverageLedger {
   forget(): Promise<void>;
   /** Another report began since this one did, so what is recorded is that report's. */
   overtaken(): Promise<boolean>;
+  /** Part `seq` was pushed whole: whether it follows the last part this report pushed whole, or is that part sent again by CI, so a part lost on the way (a lore-api that stopped with it still queued) is noticed before the report is published. */
+  partInOrder(seq: number): Promise<boolean>;
 }
 
 export function coverageLedger(
@@ -87,7 +92,36 @@ class PgCoverageLedger implements CoverageLedger {
 
       return;
     }
-    await this.clear([MIRRORED_COVERAGE_KIND, PENDING_KIND, COVERED_KIND]);
+    await this.clear([
+      MIRRORED_COVERAGE_KIND,
+      PENDING_KIND,
+      COVERED_KIND,
+      PART_KIND,
+    ]);
+  }
+
+  /** Records this part as the report's last one in order, unless a newer report began: its parts are that report's to record. */
+  async partInOrder(seq: number): Promise<boolean> {
+    const { rows } = await this.pool.query<{ commit_sha: string }>(READ_SQL, [
+      this.repo,
+      PART_KIND,
+    ]);
+    const last = rows.at(0)?.commit_sha;
+    const inOrder =
+      seq === 1 ||
+      last === `${this.commit}@${seq - 1}` ||
+      last === `${this.commit}@${seq}`;
+
+    if (await this.overtaken()) {
+      return inOrder;
+    }
+    await this.pool.query(WRITE_SQL, [
+      this.repo,
+      PART_KIND,
+      `${this.commit}@${seq}`,
+    ]);
+
+    return inOrder;
   }
 
   async overtaken(): Promise<boolean> {

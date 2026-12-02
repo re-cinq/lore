@@ -55,9 +55,8 @@ export function sendAgain(
   label: string,
   clock: PartRetryClock,
   overtaken: () => Promise<boolean>,
+  arrived = clock.now(),
 ): SendAgain {
-  const arrived = clock.now();
-
   const inWindow = (waitMs = 0) =>
     clock.now() - arrived + waitMs <= PART_RETRY_WINDOW_MS;
 

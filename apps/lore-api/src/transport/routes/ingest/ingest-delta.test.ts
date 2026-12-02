@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import Hapi from "@hapi/hapi";
 import { ingestDeltaRoute, type IngestDeltaDeps } from "./ingest-delta.js";
 import type { HeldKind } from "../../../outbound/utopia/pushed-items.js";
+import { queuedMirrorsDone } from "../../../work/utopia/mirror-queue.js";
 
 const SHA_A = "a".repeat(40); // eslint-disable-line re-lint/declare-near-use -- paired fixture shas belong together at the head of the file
 const SHA_B = "b".repeat(40);
@@ -412,7 +413,13 @@ describe("POST /api/repos/{owner}/{repo}/ingest", () => {
     });
 
     expect({ mirrored: deps.mirrored, projectedBeforeMirror }).toEqual({
-      mirrored: [["mirrorReport", "re-cinq/lore", { report, commit: SHA_B }]],
+      mirrored: [
+        [
+          "mirrorReport",
+          "re-cinq/lore",
+          { report, commit: SHA_B, arrivedAt: expect.any(Number) },
+        ],
+      ],
       projectedBeforeMirror: [["ingestReport"]],
     });
   });
@@ -1145,7 +1152,11 @@ describe("POST /api/repos/{owner}/{repo}/ingest with no graph store configured",
       state: "advanced",
       savedReport: true,
       mirrored: [
-        ["mirrorReport", "re-cinq/lore", { report: mainReport, commit: SHA_B }],
+        [
+          "mirrorReport",
+          "re-cinq/lore",
+          { report: mainReport, commit: SHA_B, arrivedAt: expect.any(Number) },
+        ],
       ],
       advancedTo: [SHA_B],
     });
@@ -1163,8 +1174,44 @@ describe("POST /api/repos/{owner}/{repo}/ingest with no graph store configured",
     });
 
     expect(deps.mirrored).toEqual([
-      ["mirrorReport", "re-cinq/lore", { report, commit: "c".repeat(40) }],
+      [
+        "mirrorReport",
+        "re-cinq/lore",
+        { report, commit: "c".repeat(40), arrivedAt: expect.any(Number) },
+      ],
     ]);
+  });
+
+  it("answers 200 to part 1 of 2 of a main test report while its Utopia mirror is still running", async () => {
+    let letGo: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (letGo = resolve));
+    let mirrorFinished = false;
+    const deps = fakeDeps({}, undefined, async () => {
+      await held;
+      mirrorFinished = true;
+    });
+    const res = await post(await serverWith(deps, casAdvances), {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      seq: 1,
+      total: 2,
+      report: mainReport,
+    });
+    const answeredBeforeMirror = !mirrorFinished;
+
+    letGo();
+    await queuedMirrorsDone("re-cinq/lore");
+
+    expect({
+      status: res.statusCode,
+      answeredBeforeMirror,
+      mirrorFinished,
+    }).toEqual({
+      status: 200,
+      answeredBeforeMirror: true,
+      mirrorFinished: true,
+    });
   });
 
   it("hands the mirror part 2 of 2 of a main test report sent in two parts, with no graph store", async () => {
@@ -1183,7 +1230,12 @@ describe("POST /api/repos/{owner}/{repo}/ingest with no graph store configured",
       [
         "mirrorReport",
         "re-cinq/lore",
-        { report: mainReport, commit: SHA_B, part: { seq: 2, total: 2 } },
+        {
+          report: mainReport,
+          commit: SHA_B,
+          arrivedAt: expect.any(Number),
+          part: { seq: 2, total: 2 },
+        },
       ],
     ]);
   });
@@ -1985,7 +2037,7 @@ describe("POST /api/repos/{owner}/{repo}/ingest spec_trace_ingest audit on refus
 
     expect(res.statusCode).toBe(409);
     expect(deps.audited).toEqual([]);
-    expect(logged.mock.calls).toEqual([]);
+    expect(specTraceLines(logged.mock.calls)).toEqual([]);
   });
 
   it("audits nothing and answers 500 when pruning deleted test files throws", async () => {
@@ -2063,7 +2115,10 @@ describe("POST /api/repos/{owner}/{repo}/ingest spec_trace_ingest audit on chunk
       "spec-trace ingest: repo=re-cinq/lore commit=bbbbbbbbb testChunks=2 validatedBy=1 violated=0 coverageNodes=1 coversEdges=1",
     ];
 
-    expect(logged.mock.calls).toEqual([expectedLine, expectedLine]);
+    expect(specTraceLines(logged.mock.calls)).toEqual([
+      expectedLine,
+      expectedLine,
+    ]);
     expect(JSON.parse(first.payload)).toMatchObject({
       state: "pending-chunks",
     });
@@ -2087,3 +2142,7 @@ describe("POST /api/repos/{owner}/{repo}/ingest spec_trace_ingest audit on chunk
     });
   });
 });
+
+function specTraceLines(calls: unknown[][]): unknown[][] {
+  return calls.filter(([line]) => String(line).startsWith("spec-trace ingest"));
+}

@@ -28,7 +28,9 @@ describe("Spec-trace ingest observability (acceptance)", () => {
 
     const response = await postTestReport(server);
 
-    const lines = logged.mock.calls.map(([line]) => String(line));
+    const lines = logged.mock.calls
+      .map(([line]) => String(line))
+      .filter((line) => line.startsWith("spec-trace ingest"));
 
     expect(response.statusCode).toBe(200);
     expect(JSON.parse(response.payload)).toEqual({
