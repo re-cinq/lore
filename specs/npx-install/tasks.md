@@ -40,7 +40,7 @@ Implementing this checklist replaces the clone-and-build laptop install with one
 - [ ] T010 [P] [US1] Add the launcher, adds `scripts/lore-mcp-launcher.sh`: `npx -y --loglevel=error @re-cinq/lore-mcp@latest` with a 5-second registry timeout, `npx --offline` fallback, one retry on `ENOTEMPTY`, exit 1 with a `[lore]` line when nothing can start; adds `scripts/lore-mcp-launcher.test.mjs` with a registry on a closed port (FR-016, FR-017, FR-018)
 - [ ] T011 [US1] Add `setup --local <checkout>` registering `node <checkout>/apps/mcp-server/dist/index.js`, in `apps/mcp-server/src/setup/setup.ts` and its test (FR-014) (depends on T009)
 - [ ] T012 [US1] Replace `scripts/install.sh` with a shim that runs `npx -y @re-cinq/lore-mcp@latest setup`, and rewrite `scripts/install-contract.test.mjs` to pin the shim; the clone, build, team, settings and skills cases it pins today move to the new `apps/mcp-server/src/setup/setup.test.ts` (FR-015) (depends on T011)
-- [ ] T013 [US1] Add the checks to `scripts/lore-doctor.sh`: Node 22, the registered `node` and `npx` paths, `npm config get @re-cinq:registry`, installed version against the adapter's, and the hint that `~/.re-cinq/lore` can be deleted (FR-026) (depends on T012)
+- [ ] T013 [US1] Add the checks to `scripts/lore-doctor.sh`: Node 22, the registered `node` and `npx` paths, `npm config get @re-cinq:registry`, installed version against the adapter's, and the hint that `~/.re-cinq/lore` can be deleted; adds `scripts/lore-doctor.test.mjs`, which runs the doctor under a temporary `HOME` with a fake `npm` and `claude` on the PATH and checks each failure line (FR-026) (depends on T012)
 
 ## Phase 4: User Story 2 — A release publishes the package (P2)
 
