@@ -42,7 +42,7 @@ The adapter in `apps/mcp-server` is bundled with esbuild into one file that carr
 - **Install**: the developer runs `npx -y @re-cinq/lore-mcp@latest setup`. `apps/mcp-server/src/index.ts` dispatches on its first argument: `setup` goes to the new `apps/mcp-server/src/setup/` module, anything else starts the server as today (stdio, or HTTP when `LORE_MCP_HTTP=1`).
 - **Session start**: Claude Code runs the registered command, `~/.lore/bin/lore-mcp`. The launcher runs `npx -y --loglevel=error @re-cinq/lore-mcp@latest` under a 5-second registry timeout (`npm_config_fetch_timeout`, `npm_config_fetch_retries=0`), falls back to `npx --offline`, retries once on `ENOTEMPTY`. Before connecting the transport the adapter runs the refresh (new `apps/mcp-server/src/work/install/refresh.ts`), which never blocks the start for longer than its file writes and logs to stderr only.
 - **Hooks**: SessionStart runs `node ~/.lore/bin/lore-merge-settings.js` and `node ~/.lore/bin/lore-version-check.mjs`; the statusline runs `~/.lore/bin/lore-statusline.sh`; the Stop hook is unchanged apart from its path.
-- **Release**: a `v*` tag pushed to the public repository by the ADR-055 sync starts `.github/workflows/npm-publish.yml`; on the private repository its one job is skipped by `vars.LORE_MIRROR == 'true'`.
+- **Release**: a `v*` tag pushed to the public repository by the ADR-055 sync starts `.github/workflows/npm-publish.yml`; on the private repository its one job is skipped because the `vars.LORE_MIRROR == 'true'` guard does not hold there.
 
 ### Data model
 
