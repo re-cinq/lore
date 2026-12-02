@@ -1,4 +1,4 @@
-// One test run as Utopia statement items: one item per test, keyed on the test's anchor hash (Repository contains SourceFile contains Test), each with the test's attributes, the statements it validates or violates, and the definitions it covers, split across `#hash.2`, `#hash.3` when its covered files overflow Utopia's push limits.
+// One test run as Utopia statement items: one item per test, keyed on the test's anchor hash (Repository contains SourceFile contains Test), each with the test's attributes, the statements it validates or violates, and the definitions it covers, split by covered file across `#hash` and `#hash.N` when its covered files overflow Utopia's push limits.
 
 import { anchorHashOf } from "../../anchor-hash.js";
 import {
@@ -11,7 +11,12 @@ import type {
   TaggedRunResult,
   TestDescriptor,
 } from "../../test-report.js";
-import { joinFragments, splitToFit, type Fragment } from "../fragments.js";
+import {
+  joinFragments,
+  splitByKey,
+  type Fragment,
+  type KeyedPart,
+} from "../fragments.js";
 import {
   blobUrl,
   definitionName,
@@ -150,7 +155,7 @@ function hashOf(descriptor: TestDescriptor): string {
   );
 }
 
-/** One test's items: its head and attributes in every item, the files it covers packed after them; a test that covers hundreds of files spans `#hash`, `#hash.2`, … instead of overflowing one. Its lines and covered ranges follow in `#hash.lines`. */
+/** One test's items: its head and attributes in every item, the files it covers packed after them; a test that covers hundreds of files spans `#hash` and `#hash.N` items, each covered file's parts in the same one whatever else the test covers. Its lines and covered ranges follow in `#hash.lines`. */
 function testItems(
   input: ReportContext,
   path: string,
@@ -166,7 +171,7 @@ function testItems(
   const { definitions } = input;
 
   return [
-    ...splitToFit(externalId, coverParts(input, test, covered), (part) =>
+    ...splitByKey(externalId, coverParts(input, test, covered), (part) =>
       joinFragments(head, part),
     ),
     ...testLinesItems({ test, externalId, descriptor, covered, definitions }),
@@ -285,24 +290,36 @@ function outcomeFragment(
   };
 }
 
-/** One part per covered definition, and one for the file when a covered range lies outside every definition the file is known to have. No line reaches the push: an edit that only moves lines leaves the item as it was. */
+/** One part per covered definition, and one for the file when a covered range lies outside every definition the file is known to have, each keyed by its file and then by what it names, so the parts of one file share an item. No line reaches the push: an edit that only moves lines leaves the item as it was. */
 function coverParts(
   input: TestReportInput,
   test: string,
   covered: CoveredChunk[],
-): Fragment[] {
+): KeyedPart<Fragment>[] {
   return [...rangesByFile(covered)].flatMap(([path, ranges]) => {
     const file = fileName(input.repo, path);
     const { symbols, outside } = coveredSymbols(
       input.definitions?.get(path) ?? [],
       ranges,
     );
-    const definitions = symbols.map((symbol) =>
-      definitionCover(test, file, definitionName(input.repo, path, symbol)),
-    );
+    const definitions = symbols.map((symbol) => {
+      const definition = definitionName(input.repo, path, symbol);
 
-    return outside ? [fileCover(test, file), ...definitions] : definitions;
+      return keyed(path, definition, definitionCover(test, file, definition));
+    });
+
+    return outside
+      ? [keyed(path, file, fileCover(test, file)), ...definitions]
+      : definitions;
   });
+}
+
+function keyed(
+  path: string,
+  name: string,
+  part: Fragment,
+): KeyedPart<Fragment> {
+  return { keys: [path, name], part };
 }
 
 function definitionCover(

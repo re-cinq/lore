@@ -2,7 +2,7 @@
 
 import type { CoveredChunk, TestDescriptor } from "../../test-report.js";
 import type { CodeSpan } from "./code-statements.js";
-import { joinFragments, splitToFit, type Fragment } from "../fragments.js";
+import { joinFragments, splitByKey, type Fragment } from "../fragments.js";
 import { attribute, type StatementItem } from "../statements.js";
 
 export interface LineRange {
@@ -20,11 +20,14 @@ export interface TestLines {
   definitions?: ReadonlyMap<string, readonly CodeSpan[]>;
 }
 
-/** `<test item id>.lines`, split as a test's item is split when its ranges overflow; none when the runner gave no line and no range. */
+/** `<test item id>.lines`, split by covered file as a test's item is split when its ranges overflow; none when the runner gave no line and no range. */
 export function testLinesItems(lines: TestLines): StatementItem[] {
   const parts = [...rangesByFile(lines.covered)].flatMap(([path, ranges]) =>
     relativeRanges(path, ranges, lines.definitions?.get(path) ?? []).map(
-      ([name, named]) => rangesPart(lines.test, name, named),
+      ([name, named]) => ({
+        keys: [path, name] as const,
+        part: rangesPart(lines.test, name, named),
+      }),
     ),
   );
   const head = linesHead(lines.test, lines.descriptor);
@@ -33,7 +36,7 @@ export function testLinesItems(lines: TestLines): StatementItem[] {
     return [];
   }
 
-  return splitToFit(`${lines.externalId}.lines`, parts, (group) =>
+  return splitByKey(`${lines.externalId}.lines`, parts, (group) =>
     joinFragments(head, group),
   );
 }

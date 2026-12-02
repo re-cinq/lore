@@ -251,7 +251,7 @@ lore-api:
       iam.gke.io/gcp-service-account: lore-api@re-cinq-internal.iam.gserviceaccount.com
   image:
     repository: ghcr.io/re-cinq/lore-security-api
-    tag: "eebc1c0"
+    tag: "f78d1d5"
   env:
     # Every model call of lore-api itself (fact and graph extraction, episode
     # curation, the context evals' question writer) runs on Gemini under the
@@ -318,7 +318,7 @@ lore-mcp-gateway:
   gatewayTokenSecret: {name: lore-gateway-token, key: token}
   image:
     repository: ghcr.io/re-cinq/lore-security-mcp
-    tag: "fcf850d"
+    tag: "f78d1d5"
   # The floor's agent pods run in the ai-agent-subsystem's namespace. Their egress
   # rule and the gateway's NetworkPolicy both read it from here.
   agentPods:
@@ -361,7 +361,7 @@ lore-stations:
   ingestUrl: https://lore-api.gcp.re-cinq.com
   image:
     repository: ghcr.io/re-cinq/lore-security-stations
-    tag: "fcf850d"
+    tag: "f78d1d5"
   serviceAccount:
     annotations:
       iam.gke.io/gcp-service-account: lore-stations@re-cinq-internal.iam.gserviceaccount.com
