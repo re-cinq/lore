@@ -8,11 +8,13 @@ import {
 } from "../../domain/utopia/statements.js";
 import type { PushedItemLedger } from "./docs/mirror-document.js";
 import type { IngestDocument } from "../../domain/utopia/memory/memory-documents.js";
-import type {
-  DocumentPushOutcome,
-  PushAction,
-  PushOutcome,
+import {
+  UtopiaError,
+  type DocumentPushOutcome,
+  type PushAction,
+  type PushOutcome,
 } from "../../outbound/utopia/utopia-client.js";
+import { busyStatus } from "../../outbound/utopia/utopia-retries.js";
 
 export const CONCURRENCY = 4;
 
@@ -72,7 +74,7 @@ export async function pushItemsNamingFailed(
   };
 }
 
-/** One key's items and the tombstones of its parts gone since the last push; the ledger moves on only when every item landed. */
+/** One key's items and the tombstones of its parts gone since the last push, a failed one pushed once more ({@link pushItemsOnceMore}); the ledger moves on only when every item landed. */
 export async function mirrorKeyedItems(
   deps: LedgeredMirrorDeps,
   key: string,
@@ -82,7 +84,7 @@ export async function mirrorKeyedItems(
     await deps.ledger.pushedFor(key),
     current,
   );
-  const outcome = await pushItems(deps, [...current, ...removed]);
+  const outcome = await pushItemsOnceMore(deps, [...current, ...removed]);
 
   if (outcome.failed.length === 0) {
     await deps.ledger.record(
@@ -93,6 +95,30 @@ export async function mirrorKeyedItems(
 
   return { outcome, dropped: removed.length > 0 };
 }
+
+/** {@link pushItems} for a mirror whose pass publishes only when every item landed: an item whose push failed where a later one can land is pushed once more after the rest of the queue, alone, and named under `failed` only when that push fails too. */
+function pushItemsOnceMore(
+  deps: MirrorDeps,
+  queue: PushItem[],
+): Promise<MirrorOutcome> {
+  return pushAll(queue, {
+    idOf: (pushed) => pushed.externalId,
+    push: deps.push,
+    again: mayLandLater,
+  });
+}
+
+/** Utopia was busy (429, 5xx) or the push got no answer, rather than refused for what it holds or answered `duplicate`. */
+function mayLandLater(error: unknown): boolean {
+  if (error instanceof DuplicateContent) {
+    return false;
+  }
+
+  return !(error instanceof UtopiaError) || busyStatus(error.status);
+}
+
+/** Another document holds the item's content: no later push of it lands. */
+class DuplicateContent extends Error {}
 
 /** {@link pushItems} for whole text documents, the way an `api` source takes them. */
 export function pushDocuments(
@@ -124,23 +150,59 @@ async function pushAll<Payload>(
   target: PushTarget<Payload>,
 ): Promise<MirrorOutcome> {
   const outcome = emptyOutcome(queue.length);
-  const pending = [...queue];
+  const later: Payload[] = [];
+
+  await drain([...queue], (next) =>
+    pushOne(next, { ...target, later }, outcome),
+  );
+  await pushOnceMore(later, target, outcome);
+
+  return outcome;
+}
+
+/** The failed items pushed once more one at a time, so a busy Utopia is not hit at full width again; once one fails again the rest are named under `failed` unpushed, so a Utopia that hangs costs one more push, not one per item. */
+async function pushOnceMore<Payload>(
+  later: Payload[],
+  target: PushTarget<Payload>,
+  outcome: MirrorOutcome,
+): Promise<void> {
+  const failedBefore = outcome.failed.length;
+
+  for (let next = later.shift(); next; next = later.shift()) {
+    await pushOne(next, target, outcome);
+
+    if (outcome.failed.length > failedBefore) {
+      break;
+    }
+  }
+  const error = new Error("not pushed again, the push before it failed twice");
+
+  later.forEach((rest) => failed(rest, target, { outcome, error }));
+}
+
+async function drain<Payload>(
+  pending: Payload[],
+  push: (next: Payload) => Promise<void>,
+): Promise<void> {
   const worker = async () => {
     for (let next = pending.shift(); next; next = pending.shift()) {
-      await pushOne(next, target, outcome);
+      await push(next);
     }
   };
 
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-
-  return outcome;
 }
 
 interface PushTarget<Payload> {
   idOf: (payload: Payload) => string;
   push: (payload: Payload) => Promise<{ action: PushAction | "moved" }>;
   onFailure?: (id: string) => void;
+  /** Whether a push that threw this is worth one more push once the rest of the queue is through. */
+  again?: (error: unknown) => boolean;
 }
+
+/** `later` takes the payloads to push once more; without it a failed push is final. */
+type PushTurn<Payload> = PushTarget<Payload> & { later?: Payload[] };
 
 function emptyOutcome(count: number): MirrorOutcome {
   return { items: count, created: 0, updated: 0, unchanged: 0, failed: [] };
@@ -157,7 +219,7 @@ export function mirrorFailure(outcome: MirrorOutcome): string | null {
 
 async function pushOne<Payload>(
   payload: Payload,
-  target: PushTarget<Payload>,
+  target: PushTurn<Payload>,
   outcome: MirrorOutcome,
 ): Promise<void> {
   try {
@@ -167,11 +229,26 @@ async function pushOne<Payload>(
       outcome[counted] += 1;
     }
   } catch (error) {
-    target.onFailure?.(target.idOf(payload));
-    outcome.failed.push(
-      `${target.idOf(payload)}: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    failed(payload, target, { outcome, error });
   }
+}
+
+function failed<Payload>(
+  payload: Payload,
+  target: PushTurn<Payload>,
+  push: { outcome: MirrorOutcome; error: unknown },
+): void {
+  const { outcome, error } = push;
+
+  if (target.later && target.again?.(error)) {
+    target.later.push(payload);
+
+    return;
+  }
+  target.onFailure?.(target.idOf(payload));
+  outcome.failed.push(
+    `${target.idOf(payload)}: ${error instanceof Error ? error.message : String(error)}`,
+  );
 }
 
 /** A `moved` document is the content of another identity arriving under this one: an update. */
@@ -180,7 +257,7 @@ function landed(
 ): "created" | "updated" | "unchanged" | null {
   enforceTrue(
     action !== "duplicate",
-    Error,
+    DuplicateContent,
     "duplicate, another document in the knowledge base holds the same content",
   );
 

@@ -94,6 +94,19 @@ let server: Server;
 let answer: Record<string, unknown>;
 let heldCoverageSource: boolean;
 let cleanupStatus: number;
+let busyTestItemPushesLeft: number;
+
+const pushStatusOf = (body: Record<string, unknown>): number => {
+  const id = String(body.external_id ?? "");
+
+  if (busyTestItemPushesLeft > 0 && id !== "" && !id.endsWith(".lines")) {
+    busyTestItemPushesLeft -= 1;
+
+    return 503;
+  }
+
+  return 200;
+};
 
 const readBody = (req: IncomingMessage) =>
   new Promise<string>((resolve) => {
@@ -115,7 +128,7 @@ beforeAll(async () => {
     res.setHeader("content-type", "application/json");
     res.statusCode = req.url?.endsWith("/missing/cleanup")
       ? cleanupStatus
-      : 200;
+      : pushStatusOf(body);
     res.end(
       JSON.stringify(
         req.url?.endsWith("/sources")
@@ -144,6 +157,7 @@ beforeEach(() => {
   answer = { action: "created" };
   heldCoverageSource = true;
   cleanupStatus = 200;
+  busyTestItemPushesLeft = 0;
   pool.query.mockClear();
   vi.stubEnv("UTOPIA_TOKEN", "utp_pat_lore");
   vi.stubEnv("UTOPIA_WORKSPACE_ID", "ws-lore");
@@ -404,6 +418,22 @@ describe("mirrorReportFor with no graph store", () => {
     );
 
     expect(publishedCoverage()).toBeNull();
+  });
+
+  it("records ccc… once the test's item, answered 503 twice, lands on its second push, the .lines item that landed pushed once", async () => {
+    busyTestItemPushesLeft = 2;
+
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT);
+    const pushedIds = bodies.flatMap((body) =>
+      typeof body.external_id === "string" ? [body.external_id] : [],
+    );
+    const linesPushes = pushedIds.filter((id) => id.endsWith(".lines"));
+
+    expect({
+      published: publishedCoverage(),
+      item: pushedIds.length - linesPushes.length,
+      lines: linesPushes.length,
+    }).toEqual({ published: "c".repeat(40), item: 3, lines: 1 });
   });
 
   it("withdraws the recorded coverage commit when a later covering report fails to push", async () => {

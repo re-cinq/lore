@@ -20,6 +20,7 @@ interface Seen {
 const seen: Seen[] = [];
 let failPushesLeft = 0;
 let answerDelayMs = 0;
+let slowPushesLeft = 0;
 let server: Server;
 let baseUrl: string;
 
@@ -89,6 +90,20 @@ const answerOf = (req: IncomingMessage, body: string): [number, unknown] => {
   return route ? route(body) : [404, { error: "none" }];
 };
 
+const delayOf = (req: IncomingMessage, status: number): number => {
+  if (
+    status < 500 &&
+    slowPushesLeft > 0 &&
+    /\/(statements|ingest)$/.test(req.url ?? "")
+  ) {
+    slowPushesLeft -= 1;
+
+    return 200;
+  }
+
+  return answerDelayMs;
+};
+
 beforeAll(async () => {
   server = createServer(async (req, res) => {
     const body = await readBody(req);
@@ -102,7 +117,7 @@ beforeAll(async () => {
     });
     const [status, payload] = answerOf(req, body);
 
-    await new Promise((resolve) => setTimeout(resolve, answerDelayMs));
+    await new Promise((resolve) => setTimeout(resolve, delayOf(req, status)));
 
     res.setHeader("content-type", "application/json");
     res.statusCode = status;
@@ -124,10 +139,17 @@ afterAll(() => new Promise<void>((r) => server.close(() => r())));
 beforeEach(() => {
   seen.length = 0;
   failPushesLeft = 0;
+  slowPushesLeft = 0;
 });
 
 const client = () =>
   utopiaClientFrom({ UTOPIA_API_URL: baseUrl }, { retryDelayMs: 1 });
+
+const hurried = () =>
+  utopiaClientFrom(
+    { UTOPIA_API_URL: baseUrl },
+    { retryDelayMs: 1, requestTimeoutMs: 50 },
+  );
 
 const PUSH = {
   externalId: "doc:specs/x/spec.md",
@@ -267,6 +289,81 @@ describe("pushStatements", () => {
       bodyLength: (failure as UtopiaError).body.length,
       requests: seen.length,
     }).toEqual({ instance: true, status: 422, bodyLength: 300, requests: 1 });
+  });
+});
+
+describe("a push Utopia does not answer in time", () => {
+  it("sends doc:specs/x/spec.md again after its first push timed out and returns the second answer", async () => {
+    slowPushesLeft = 1;
+    const outcome = await hurried().pushStatements(
+      { id: "src-1", key: "utp_key" },
+      tombstone("doc:specs/x/spec.md"),
+    );
+
+    expect({ outcome, requests: seen.length }).toEqual({
+      outcome: { action: "marked_missing" },
+      requests: 2,
+    });
+  });
+
+  it("sends memory:a again after its first push to the api source timed out", async () => {
+    slowPushesLeft = 1;
+    const outcome = await hurried().pushDocument(
+      { id: "src-mem", key: "utp_mem" },
+      { external_id: "memory:a", filename: "a", content: "a" },
+    );
+
+    expect({ outcome, requests: seen.length }).toEqual({
+      outcome: { action: "updated" },
+      requests: 2,
+    });
+  });
+
+  it("gives up with the TimeoutError after three pushes of doc:specs/x/spec.md timed out", async () => {
+    slowPushesLeft = 5;
+    const failure = await hurried()
+      .pushStatements(
+        { id: "src-1", key: "utp_key" },
+        tombstone("doc:specs/x/spec.md"),
+      )
+      .catch((error: unknown) => (error as Error).name);
+
+    expect({ failure, requests: seen.length }).toEqual({
+      failure: "TimeoutError",
+      requests: 3,
+    });
+  });
+
+  it("sends doc:specs/x/spec.md a third time when it was answered 503 and its second push timed out", async () => {
+    failPushesLeft = 1;
+    slowPushesLeft = 1;
+    const outcome = await hurried().pushStatements(
+      { id: "src-1", key: "utp_key" },
+      tombstone("doc:specs/x/spec.md"),
+    );
+
+    expect({ outcome, requests: seen.length }).toEqual({
+      outcome: { action: "marked_missing" },
+      requests: 3,
+    });
+  });
+
+  it("does not create the base Workspace default again when its creation timed out", async () => {
+    answerDelayMs = 200;
+
+    try {
+      const failure = await hurried()
+        .withCredential("jwt-1")
+        .createKnowledgeBase("ws-1", "Workspace default")
+        .catch((error: unknown) => (error as Error).name);
+
+      expect({ failure, requests: seen.length }).toEqual({
+        failure: "TimeoutError",
+        requests: 1,
+      });
+    } finally {
+      answerDelayMs = 0;
+    }
   });
 });
 

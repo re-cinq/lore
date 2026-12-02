@@ -7,6 +7,7 @@ import {
 } from "./utopia-source-requests.js";
 import { enforceTrue } from "../../lib/enforce.js";
 import { enforceBearer } from "./utopia-bearer.js";
+import { answeredWithRetries } from "./utopia-retries.js";
 import { baseCallsOf } from "./utopia-base-requests.js";
 import { wireBody, type PushItem } from "../../domain/utopia/statements.js";
 import type { IngestDocument } from "../../domain/utopia/memory/memory-documents.js";
@@ -110,7 +111,7 @@ export interface UtopiaClient {
 }
 
 export interface UtopiaClientOptions {
-  /** The wait before the one retry a 429 or 5xx gets. */
+  /** The wait before the one retry a 429 or 5xx gets, and before a push that timed out is sent again. */
   retryDelayMs?: number;
   /** How long a push or a read waits for its answer. */
   requestTimeoutMs?: number;
@@ -175,11 +176,13 @@ function sourcePushes(
       request<PushOutcome>(`/sources/${source.id}/statements`, {
         token: source.key,
         json: wireBody(pushed),
+        repeatable: true,
       }),
     pushDocument: (source, document) =>
       request<DocumentPushOutcome>(`/sources/${source.id}/ingest`, {
         token: source.key,
         json: document,
+        repeatable: true,
       }),
   };
 }
@@ -211,14 +214,14 @@ export interface RequestOptions {
   form?: FormData;
   /** An ontology import plans against the whole base, writes every class and relation, and queues alignment: on a busy base it outlasts a push's wait by far. */
   heavy?: boolean;
+  /** A push: Utopia keys it by its external id and answers the same content `unchanged`, so one that timed out is sent again. */
+  repeatable?: boolean;
 }
 
 export type Requester = <T>(
   path: string,
   options: RequestOptions,
 ) => Promise<T>;
-
-const RETRY_STATUS = (status: number) => status === 429 || status >= 500;
 
 const BODY_EXCERPT = 300;
 
@@ -232,17 +235,16 @@ interface RequesterTiming {
   importTimeoutMs: number;
 }
 
-/** A 429 or 5xx is retried once; any other refusal throws a `UtopiaError` at once. */
+/** A 429 or 5xx is retried once and a push that timed out is sent again (`answeredWithRetries`); any other refusal throws a `UtopiaError` at once. */
 function requester(base: string, timing: RequesterTiming): Requester {
   return async <T>(path: string, options: RequestOptions): Promise<T> => {
     const timeoutMs = options.heavy
       ? timing.importTimeoutMs
       : timing.requestTimeoutMs;
-    const call = () => send(`${base}${path}`, options, timeoutMs);
-    const first = await call();
-    const response = RETRY_STATUS(first.status)
-      ? await retryAfter(timing.retryDelayMs, call)
-      : first;
+    const response = await answeredWithRetries(
+      () => send(`${base}${path}`, options, timeoutMs),
+      { delayMs: timing.retryDelayMs, repeatable: options.repeatable ?? false },
+    );
 
     enforceTrue(
       response.ok,
@@ -288,15 +290,6 @@ function headersOf(options: RequestOptions): Record<string, string> {
     authorization: `Bearer ${options.token}`,
     ...(json ? {} : { "content-type": "application/json" }),
   };
-}
-
-async function retryAfter(
-  delayMs: number,
-  again: () => Promise<Answer>,
-): Promise<Answer> {
-  await new Promise((resolve) => setTimeout(resolve, delayMs));
-
-  return again();
 }
 
 function sessionOf(request: Requester, bearer: string): UtopiaSession {
