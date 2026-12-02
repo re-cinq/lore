@@ -24,7 +24,7 @@ const UPGRADE_INTRO = [
   `The command is on your cluster's page: [GKE](${BASE}/install/gke/#upgrade), [AKS](${BASE}/install/aks/#upgrade) or [one machine](${BASE}/install/local/#upgrade).`,
   "An upgrade keeps every Secret and both databases.",
   "",
-  `Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.2.0](${BASE}/upgrade/from-1-3-0-to-2-2-0/), with Argo CD or with Helm.`,
+  `Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.3.0](${BASE}/upgrade/from-1-3-0-to-2-3-0/), with Argo CD or with Helm.`,
   "The sections below are the reference for an upgrade from a release before 2.0.0, and for going back to one.",
   `To add further GitHub organizations with an upgrade, read [Upgrade, checks and troubleshooting](${BASE}/organizations/checks/).`,
   `With Argo CD nobody runs that command: read [How Argo CD deploys Lore](${BASE}/argo-cd/how-it-works/), and [The published chart with Argo CD](${BASE}/argo-cd/published-chart/#upgrade) for the published chart.`,
@@ -104,13 +104,13 @@ export const PAGES = [
       "One page for each upgrade that needs more than the upgrade command, and what holds for every upgrade.",
   },
   {
-    source: "docs/install/upgrade-1.3.0-to-2.2.0.md",
-    out: "upgrade/from-1-3-0-to-2-2-0.md",
-    route: "/upgrade/from-1-3-0-to-2-2-0/",
+    source: "docs/install/upgrade-1.3.0-to-2.3.0.md",
+    out: "upgrade/from-1-3-0-to-2-3-0.md",
+    route: "/upgrade/from-1-3-0-to-2-3-0/",
     order: 2,
-    label: "From 1.3.0 to 2.2.0",
+    label: "From 1.3.0 to 2.3.0",
     description:
-      "The upgrade from release 1.3.0 to 2.2.0, with Argo CD or with Helm: prerequisites, new Secrets, the procedure, verification and rollback.",
+      "The upgrade from release 1.3.0 to 2.3.0, with Argo CD or with Helm: prerequisites, new Secrets, the procedure, verification and rollback.",
   },
   {
     source: "docs/install/README.md",
