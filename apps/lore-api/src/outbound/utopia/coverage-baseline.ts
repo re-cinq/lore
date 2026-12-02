@@ -36,8 +36,10 @@ export interface CoverageLedger {
   covered(): Promise<void>;
   /** The report's last part was pushed whole: publish its commit when no part failed and one covered lines. */
   finish(): Promise<void>;
-  /** A push failed after some items may have landed: nothing is published until a report is mirrored whole. */
+  /** A push failed after some items may have landed: nothing is published until a report is mirrored whole. The time this report began is kept, so an older report still sending sees it was overtaken; a report that began since this one keeps its own state but loses a commit it published, which this report's items may have overwritten. */
   forget(): Promise<void>;
+  /** Another report began since this one did, so what is recorded is that report's. */
+  overtaken(): Promise<boolean>;
 }
 
 export function coverageLedger(
@@ -67,17 +69,35 @@ class PgCoverageLedger implements CoverageLedger {
     }
   }
 
+  /** Clears only this report's pending state: one that failed has none left, and another report's is that report's. */
   async finish(): Promise<void> {
-    const whole = await this.holds(PENDING_KIND);
+    if (!(await this.holds(PENDING_KIND))) {
+      return;
+    }
 
-    if (whole && (await this.holds(COVERED_KIND))) {
+    if (await this.holds(COVERED_KIND)) {
       await this.write(MIRRORED_COVERAGE_KIND);
     }
     await this.clear([PENDING_KIND, COVERED_KIND]);
   }
 
   async forget(): Promise<void> {
-    await this.clear(EVERY_KIND);
+    if (await this.overtaken()) {
+      await this.clear([MIRRORED_COVERAGE_KIND]);
+
+      return;
+    }
+    await this.clear([MIRRORED_COVERAGE_KIND, PENDING_KIND, COVERED_KIND]);
+  }
+
+  async overtaken(): Promise<boolean> {
+    const { rows } = await this.pool.query<{ commit_sha: string }>(READ_SQL, [
+      this.repo,
+      MIRRORED_COVERAGE_BEGAN_KIND,
+    ]);
+    const began = rows.at(0)?.commit_sha;
+
+    return began !== undefined && began !== this.commit;
   }
 
   /** Whether the kind names this report's commit. */

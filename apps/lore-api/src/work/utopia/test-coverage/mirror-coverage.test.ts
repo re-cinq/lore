@@ -8,7 +8,12 @@ import {
   afterEach,
   vi,
 } from "vitest";
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
@@ -81,6 +86,7 @@ vi.mock("../../../outbound/project-boot.js", () => ({
   }),
 }));
 
+import { coverageLedger } from "../../../outbound/utopia/coverage-baseline.js";
 import {
   mirrorCodeFor,
   mirrorReportFor,
@@ -95,17 +101,73 @@ let answer: Record<string, unknown>;
 let heldCoverageSource: boolean;
 let cleanupStatus: number;
 let busyTestItemPushesLeft: number;
+let busyStatus: number;
+let droppedTestItemPushesLeft: number;
+let refusedTestItemStatus: number | null;
+let failedCleanupsLeft: number;
+const pushedItems = new Map<string, string[]>();
 
-const pushStatusOf = (body: Record<string, unknown>): number => {
+const testItemPush = (body: Record<string, unknown>): boolean => {
   const id = String(body.external_id ?? "");
 
-  if (busyTestItemPushesLeft > 0 && id !== "" && !id.endsWith(".lines")) {
+  return id !== "" && !id.endsWith(".lines");
+};
+
+const pushStatusOf = (body: Record<string, unknown>): number => {
+  if (refusedTestItemStatus !== null && testItemPush(body)) {
+    return refusedTestItemStatus;
+  }
+
+  if (busyTestItemPushesLeft > 0 && testItemPush(body)) {
     busyTestItemPushesLeft -= 1;
+
+    return busyStatus;
+  }
+
+  return 200;
+};
+
+const droppedPush = (body: Record<string, unknown>): boolean => {
+  if (droppedTestItemPushesLeft > 0 && testItemPush(body)) {
+    droppedTestItemPushesLeft -= 1;
+
+    return true;
+  }
+
+  return false;
+};
+
+const cleanupStatusNow = (): number => {
+  if (failedCleanupsLeft > 0) {
+    failedCleanupsLeft -= 1;
 
     return 503;
   }
 
-  return 200;
+  return cleanupStatus;
+};
+
+const pushedItemsAnswer = (sql: string, params: unknown[]) => {
+  const [, path, ids] = params as [string, string, string[]];
+
+  if (/^\s*INSERT/.test(sql)) {
+    pushedItems.set(path, ids);
+
+    return [];
+  }
+  const held = pushedItems.get(path);
+
+  return held ? [{ external_ids: held }] : [];
+};
+
+const storedRows = (sql: string, params: unknown[]) => {
+  if (/pipeline\.ingest_state/.test(sql)) {
+    return ingestStateAnswer(sql, params);
+  }
+
+  return /lore\.utopia_pushed_items/.test(sql) && pushedItems.size > 0
+    ? pushedItemsAnswer(sql, params)
+    : null;
 };
 
 const readBody = (req: IncomingMessage) =>
@@ -125,17 +187,13 @@ beforeAll(async () => {
 
     seen.push(`${req.method} ${req.url} ${req.headers.authorization}`);
     bodies.push(body);
-    res.setHeader("content-type", "application/json");
-    res.statusCode = req.url?.endsWith("/missing/cleanup")
-      ? cleanupStatus
-      : pushStatusOf(body);
-    res.end(
-      JSON.stringify(
-        req.url?.endsWith("/sources")
-          ? { ingest_token: "utp_new", source: { id: "src-new" } }
-          : answer,
-      ),
-    );
+
+    if (droppedPush(body)) {
+      req.socket.destroy();
+
+      return;
+    }
+    answerRequest(req, res, body);
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const addr = server.address();
@@ -148,6 +206,24 @@ beforeAll(async () => {
   process.env.UTOPIA_API_URL = `http://127.0.0.1:${addr.port}`;
 });
 
+function answerRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  body: Record<string, unknown>,
+): void {
+  res.setHeader("content-type", "application/json");
+  res.statusCode = req.url?.endsWith("/missing/cleanup")
+    ? cleanupStatusNow()
+    : pushStatusOf(body);
+  res.end(
+    JSON.stringify(
+      req.url?.endsWith("/sources")
+        ? { ingest_token: "utp_new", source: { id: "src-new" } }
+        : answer,
+    ),
+  );
+}
+
 afterAll(() => new Promise<void>((r) => server.close(() => r())));
 
 beforeEach(() => {
@@ -158,13 +234,20 @@ beforeEach(() => {
   heldCoverageSource = true;
   cleanupStatus = 200;
   busyTestItemPushesLeft = 0;
+  busyStatus = 503;
+  droppedTestItemPushesLeft = 0;
+  refusedTestItemStatus = null;
+  failedCleanupsLeft = 0;
+  pushedItems.clear();
   pool.query.mockClear();
   vi.stubEnv("UTOPIA_TOKEN", "utp_pat_lore");
   vi.stubEnv("UTOPIA_WORKSPACE_ID", "ws-lore");
   ingestState.clear();
   pool.query.mockImplementation(async (sql: string, params: unknown[] = []) => {
-    if (/pipeline\.ingest_state/.test(sql)) {
-      return { rows: ingestStateAnswer(sql, params) };
+    const stored = storedRows(sql, params);
+
+    if (stored) {
+      return { rows: stored };
     }
 
     if (/FROM lore\.utopia_kind_sources/.test(sql)) {
@@ -486,6 +569,293 @@ describe("mirrorReportFor with no graph store", () => {
     await mirrorReportFor("re-cinq/lore", REPORT);
 
     expect(publishedCoverage()).toBeNull();
+  });
+});
+
+function fakeClock(
+  sendTakesMs = 0,
+  onWait: () => Promise<void> | void = () => undefined,
+) {
+  let now = 0;
+  const waits: number[] = [];
+
+  return {
+    waits,
+    clock: {
+      now: () => now,
+      wait: async (ms: number) => {
+        waits.push(ms);
+        now += ms + sendTakesMs;
+        await onWait();
+      },
+    },
+  };
+}
+
+const C = "c".repeat(40);
+
+const fileReport = (file: string) => ({
+  ...COVERING_REPORT,
+  report: {
+    tests: [{ ...REPORT.report.tests[0], id: `${file}::counts rounds`, file }],
+    results: [
+      { ...COVERING_REPORT.report.results[0], id: `${file}::counts rounds` },
+    ],
+  },
+});
+const D = "d".repeat(40);
+
+describe("mirrorReportFor sending a failed part again", () => {
+  beforeEach(() => {
+    vi.stubEnv("LORE_DGRAPH_HTTP", "");
+  });
+
+  it("records ccc… after the last part when part 1's test item got no answer twice and part 1, sent again 30 s later, landed", async () => {
+    droppedTestItemPushesLeft = 2;
+    const { waits, clock } = fakeClock();
+
+    await mirrorReportFor(
+      "re-cinq/lore",
+      { ...COVERING_REPORT, part: { seq: 1, total: 2 } },
+      clock,
+    );
+    await mirrorReportFor(
+      "re-cinq/lore",
+      { ...REPORT, part: { seq: 2, total: 2 } },
+      clock,
+    );
+
+    expect({ waits, published: publishedCoverage() }).toEqual({
+      waits: [30_000],
+      published: C,
+    });
+  });
+
+  it("sends a part that keeps getting no answer again after 30, 60, 120 and 240 s, then rejects and records no coverage commit", async () => {
+    droppedTestItemPushesLeft = Number.POSITIVE_INFINITY;
+    const { waits, clock } = fakeClock();
+
+    await expect(
+      mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock),
+    ).rejects.toThrow("fetch failed");
+
+    expect({ waits, published: publishedCoverage() }).toEqual({
+      waits: [30_000, 60_000, 120_000, 240_000],
+      published: null,
+    });
+  });
+
+  it("sends a part whose test item Utopia refuses with 400 only once and records no coverage commit", async () => {
+    refusedTestItemStatus = 400;
+    const { waits, clock } = fakeClock();
+
+    await expect(
+      mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock),
+    ).rejects.toThrow("utopia answered 400");
+
+    expect({ waits, published: publishedCoverage() }).toEqual({
+      waits: [],
+      published: null,
+    });
+  });
+
+  it("starts no new send of a failing part later than 12 minutes after it arrived, each send taking 4 minutes", async () => {
+    droppedTestItemPushesLeft = Number.POSITIVE_INFINITY;
+    const { waits, clock } = fakeClock(4 * 60_000);
+
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock).catch(
+      () => undefined,
+    );
+
+    expect(waits).toEqual([30_000, 60_000, 120_000]);
+  });
+
+  it("sends a part whose test item Utopia refuses with 400 and a body naming a timeout only once", async () => {
+    refusedTestItemStatus = 400;
+    answer = { error: "statement timeout" };
+    const { waits, clock } = fakeClock();
+
+    await expect(
+      mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock),
+    ).rejects.toThrow("utopia answered 400");
+
+    expect(waits).toEqual([]);
+  });
+
+  it("records ccc… after sending a part of src/a b.test.ts again whose test item Utopia answered 503 four times", async () => {
+    busyTestItemPushesLeft = 4;
+    const { waits, clock } = fakeClock();
+
+    await mirrorReportFor(
+      "re-cinq/lore",
+      fileReport("src/a b.test.ts"),
+      clock,
+    ).catch(() => undefined);
+
+    expect({ waits, published: publishedCoverage() }).toEqual({
+      waits: [30_000],
+      published: C,
+    });
+  });
+
+  it("records ccc… after sending a part again whose test item Utopia answered 429 four times", async () => {
+    busyTestItemPushesLeft = 4;
+    busyStatus = 429;
+    const { waits, clock } = fakeClock();
+
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock);
+
+    expect({ waits, published: publishedCoverage() }).toEqual({
+      waits: [30_000],
+      published: C,
+    });
+  });
+
+  it("records ccc… after sending a part again whose test item Utopia answered 500 four times", async () => {
+    busyTestItemPushesLeft = 4;
+    busyStatus = 500;
+    const { waits, clock } = fakeClock();
+
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock);
+
+    expect({ waits, published: publishedCoverage() }).toEqual({
+      waits: [30_000],
+      published: C,
+    });
+  });
+
+  it("logs that the part of re-cinq/lore's test report at ccc… is sent again in 30 s with the reason fetch failed", async () => {
+    droppedTestItemPushesLeft = 2;
+    const warned = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+    const { clock } = fakeClock();
+
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock);
+
+    expect(warned.mock.calls.map(([line]) => String(line))).toEqual([
+      `[utopia-mirror] re-cinq/lore test report at ${C}: sending the part again in 30 s: 1 of 2 items failed: test:src/a.test.ts#483b3bb1: fetch failed`,
+    ]);
+    warned.mockRestore();
+  });
+
+  it("sends a part of src/timeout.test.ts that Utopia answered duplicate only once", async () => {
+    answer = { action: "duplicate" };
+    const { waits, clock } = fakeClock();
+
+    await mirrorReportFor(
+      "re-cinq/lore",
+      fileReport("src/timeout.test.ts"),
+      clock,
+    ).catch(() => undefined);
+
+    expect(waits).toEqual([]);
+  });
+
+  it("sends nothing more once the wait before the next send woke later than 12 minutes after the part arrived", async () => {
+    droppedTestItemPushesLeft = Number.POSITIVE_INFINITY;
+    const { waits, clock } = fakeClock(13 * 60_000);
+
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock).catch(
+      () => undefined,
+    );
+
+    expect({
+      waits,
+      testItemPushes: bodies.filter(testItemPush).length,
+    }).toEqual({
+      waits: [30_000],
+      testItemPushes: 2,
+    });
+  });
+
+  it("does not send a failing part of report ccc… again once report ddd… began and failed meanwhile", async () => {
+    droppedTestItemPushesLeft = Number.POSITIVE_INFINITY;
+    const { waits, clock } = fakeClock(0, async () => {
+      const newer = coverageLedger(pool as never, "re-cinq/lore", D);
+
+      await newer.begin();
+      await newer.forget();
+    });
+
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock).catch(
+      () => undefined,
+    );
+
+    expect({
+      waits,
+      testItemPushes: bodies.filter(testItemPush).length,
+    }).toEqual({
+      waits: [30_000],
+      testItemPushes: 2,
+    });
+  });
+
+  it("sweeps the test-coverage source src-cov before sending again a part whose sweep after a tombstone answered 503, then records ccc…", async () => {
+    pushedItems.set("test:src/a.test.ts", ["test:src/a.test.ts#old"]);
+    failedCleanupsLeft = 2;
+    const { clock } = fakeClock();
+
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock);
+
+    expect({
+      cleanups: seen.filter((call) => call.includes("/missing/cleanup")).length,
+      published: publishedCoverage(),
+    }).toEqual({ cleanups: 3, published: C });
+  });
+
+  it("stops sending a failing part of report ccc… again once report ddd… began, and leaves ddd…'s state in place", async () => {
+    droppedTestItemPushesLeft = Number.POSITIVE_INFINITY;
+    const { waits, clock } = fakeClock(0, () => {
+      ingestState.set("utopia-coverage-began", D);
+      ingestState.set("utopia-coverage-pending", D);
+    });
+
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock).catch(
+      () => undefined,
+    );
+
+    expect({
+      waits,
+      began: ingestState.get("utopia-coverage-began"),
+      pending: ingestState.get("utopia-coverage-pending"),
+    }).toEqual({ waits: [30_000], began: D, pending: D });
+  });
+
+  it("withdraws the commit ddd… published while a failing part of the older report ccc… waited, and keeps ddd… as the report that began", async () => {
+    droppedTestItemPushesLeft = Number.POSITIVE_INFINITY;
+    const { clock } = fakeClock(0, () => {
+      ingestState.set("utopia-coverage-began", D);
+      ingestState.set("utopia-coverage", D);
+    });
+
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT, clock).catch(
+      () => undefined,
+    );
+
+    expect({
+      published: publishedCoverage(),
+      began: ingestState.get("utopia-coverage-began"),
+    }).toEqual({ published: null, began: D });
+  });
+
+  it("leaves report ddd…'s pending state in place when the last part of report ccc… lands after ddd… began", async () => {
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 1, total: 2 },
+    });
+    ingestState.set("utopia-coverage-began", D);
+    ingestState.set("utopia-coverage-pending", D);
+
+    await mirrorReportFor("re-cinq/lore", {
+      ...REPORT,
+      part: { seq: 2, total: 2 },
+    });
+
+    expect({
+      pending: ingestState.get("utopia-coverage-pending"),
+      published: publishedCoverage(),
+    }).toEqual({ pending: D, published: null });
   });
 });
 
