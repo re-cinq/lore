@@ -4,7 +4,7 @@ One guide for each upgrade that needs more than the upgrade command: the prerequ
 
 | You run | You go to | Page |
 | ------- | --------- | ---- |
-| 1.3.0 | 2.2.0 | [Upgrade from 1.3.0 to 2.2.0](upgrade-1.3.0-to-2.2.0.md) |
+| 1.3.0 | 2.3.0 | [Upgrade from 1.3.0 to 2.3.0](upgrade-1.3.0-to-2.3.0.md) |
 
 For two releases that are not in this table, set the new chart version in your Argo CD application, or use the upgrade command of your cluster's page ([GKE](gke.md#upgrade), [AKS](aks.md#upgrade), [one machine](local.md#upgrade)), and read the notes of the release you go to.
 
