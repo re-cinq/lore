@@ -3,6 +3,14 @@
 This guide upgrades a Lore install from release 1.3.0 to release 2.2.0, with Argo CD or with Helm. Plan a maintenance window: Lore's API is unavailable for a few minutes while the upgrade runs.
 
 > **Important: create the new Secrets before you upgrade.** If you manage Lore's Secrets yourself (`secrets.create: false`, the usual setup with Argo CD), release 2.2.0 needs five additions that release 1.3.0 did not have. Create all of them first, as described in [New Secrets](#new-secrets). Do not change the chart version or sync before they exist.
+>
+> **If a Secret is missing, the upgrade cannot complete, and Lore can be unavailable until every one of them exists:**
+>
+> - Lore's new components do not start without their Secrets.
+> - Under Argo CD the sync does not finish. The application stays out of sync or in progress and keeps retrying, and it does not always show a clear failure.
+> - If the two copies of the stations token differ, Lore's scheduled work is refused.
+>
+> Release 2.2.0 checks for these Secrets before it replaces anything, and names what is missing. Release 2.1.0 does not, so upgrade to 2.2.0, not to 2.1.0.
 
 Terms used in this guide: **your values file** is the file of settings Lore was installed with. Under Argo CD it is the values of the application.
 
@@ -19,7 +27,7 @@ Terms used in this guide: **your values file** is the file of settings Lore was 
 
 This section applies when you manage Lore's Secrets yourself (`secrets.create: false`), which is the usual setup with Argo CD. With Helm the chart creates these Secrets by default, and you can skip it.
 
-Release 2.2.0 requires the following, in addition to the Secrets of 1.3.0. **Create all five before you change the chart version or sync.** An upgrade that starts without them stops.
+Release 2.2.0 requires the following, in addition to the Secrets of 1.3.0. **Create all five before you change the chart version or sync.** An upgrade that starts without them cannot complete, and Lore can be unavailable until they exist.
 
 | Secret | Namespace | Key | Value |
 | ------ | --------- | --- | ----- |
