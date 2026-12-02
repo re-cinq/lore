@@ -29,6 +29,9 @@ function cleanupInput(pool: pg.Pool): UpgradeCleanupInput {
     namespace: process.env.LORE_NAMESPACE ?? "lore-api",
     deploymentName: process.env.LORE_DEPLOYMENT_NAME ?? "lore-api",
     waitTimeoutMs: 300_000,
+    // Under the Job's deadline of 270 s, so a first install whose migrations are late still ends well.
+    schemaWaitMs: 150_000,
     pollIntervalMs: 5_000,
+    log: (line) => console.error(`[lore] ${line}`),
   };
 }

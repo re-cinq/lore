@@ -13,7 +13,12 @@ export async function runRollbackCleanup(
 ): Promise<void> {
   const doFetch = input.fetch ?? fetch;
 
-  await scaleToZero(doFetch, input);
+  // No Deployment (404) is nothing to stop: with no pod running the state is cleared all the same, so a release that was only half installed can still be rolled back.
+  if ((await scaleToZero(doFetch, input)) === "absent") {
+    input.log?.(
+      `no Deployment ${input.deploymentName} in ${input.namespace}: there is nothing to stop`,
+    );
+  }
   await waitForZeroPods(doFetch, input);
   await clearPostUpgradeState(input.pool);
 }
