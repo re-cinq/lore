@@ -2,15 +2,51 @@
 
 This guide upgrades a Lore install from release 1.3.0 to release 2.2.0, with Argo CD or with Helm. Plan a maintenance window: Lore's API is unavailable for a few minutes while the upgrade runs.
 
+> **Important: create the new Secrets before you upgrade.** If you manage Lore's Secrets yourself (`secrets.create: false`, the usual setup with Argo CD), release 2.2.0 needs five additions that release 1.3.0 did not have. Create all of them first, as described in [New Secrets](#new-secrets). Do not change the chart version or sync before they exist.
+
 Terms used in this guide: **your values file** is the file of settings Lore was installed with. Under Argo CD it is the values of the application.
 
 ## Prerequisites
 
+- **The new Secrets exist,** if you manage Lore's Secrets yourself. See [New Secrets](#new-secrets).
 - **A backup of both databases,** `lore-db` and `floor-db` in the namespace `lore-db`. The upgrade changes the database schema, and a rollback does not revert it.
 - **No agent run in progress.** In Lore's web UI, the **Assembly runs** page shows no run as running or queued. Switch off the loops of each repository for the duration of the upgrade. A run that is in progress across the upgrade loses its access to Lore and may fail.
 - **Helm 3.10 or newer,** and `kubectl` access to the cluster.
 - **A copy of your 1.3.0 values file.** A rollback needs it unchanged.
 - **The GitHub App's client ID and client secret** are in the Secret `github-app-credentials` in the namespace `lore-api`, under the keys `client-id` and `client-secret`. [GitHub setup](../github-setup.md) describes where to find them.
+
+## New Secrets
+
+This section applies when you manage Lore's Secrets yourself (`secrets.create: false`), which is the usual setup with Argo CD. With Helm the chart creates these Secrets by default, and you can skip it.
+
+Release 2.2.0 requires the following, in addition to the Secrets of 1.3.0. **Create all five before you change the chart version or sync.** An upgrade that starts without them stops.
+
+| Secret | Namespace | Key | Value |
+| ------ | --------- | --- | ----- |
+| `lore-station-token` | `lore-stations` | `token` | a random string of at least 32 characters |
+| `lore-api-station-token` | `lore-api` | `token` | the same value as `lore-station-token` |
+| `lore-gateway-token` | `lore-api` | `token` | a random string of at least 32 characters |
+| `github-app-credentials` (existing) | `lore-api` | `webhook-secret` (new key) | a random string of at least 32 characters |
+| `floor-api` (existing) | `lore-floor` | `gatewaySigningKey` (new key) | an Ed25519 private key, PEM, PKCS#8 |
+
+Create them with the tool that manages your Secrets, for example your secret store operator. With `kubectl` and OpenSSL 1.1.1 or newer:
+
+```bash
+STATION_TOKEN=$(openssl rand -hex 32)
+kubectl -n lore-stations create secret generic lore-station-token --from-literal=token="$STATION_TOKEN"
+kubectl -n lore-api create secret generic lore-api-station-token --from-literal=token="$STATION_TOKEN"
+unset STATION_TOKEN
+
+kubectl -n lore-api create secret generic lore-gateway-token --from-literal=token="$(openssl rand -hex 32)"
+
+kubectl -n lore-api patch secret github-app-credentials --type merge \
+  -p "{\"stringData\":{\"webhook-secret\":\"$(openssl rand -hex 32)\"}}"
+
+kubectl -n lore-floor patch secret floor-api --type merge \
+  -p "{\"data\":{\"gatewaySigningKey\":\"$(openssl genpkey -algorithm ed25519 | base64 | tr -d '\n')\"}}"
+```
+
+The upgrade verifies these Secrets before it changes anything. See [If the upgrade stops](#if-the-upgrade-stops).
 
 ## Changes to your values file
 
@@ -45,57 +81,35 @@ lore-platform:
 
 An install that sets `LORE_LLM_PROVIDER: openai` must also set `LORE_FACT_MODEL` to the model or deployment name, under both `lore-platform.lore-api.env` and `lore-platform.lore-stations.env`.
 
-## New Secrets
-
-Skip this section when the chart creates Lore's Secrets, which is the default with Helm. It applies when you manage the Secrets yourself (`secrets.create: false`), which is the usual setup with Argo CD.
-
-Release 2.2.0 requires the following, in addition to the Secrets of 1.3.0. Create them before you upgrade.
-
-| Secret | Namespace | Key | Value |
-| ------ | --------- | --- | ----- |
-| `lore-station-token` | `lore-stations` | `token` | a random string of at least 32 characters |
-| `lore-api-station-token` | `lore-api` | `token` | the same value as `lore-station-token` |
-| `lore-gateway-token` | `lore-api` | `token` | a random string of at least 32 characters |
-| `github-app-credentials` (existing) | `lore-api` | `webhook-secret` (new key) | a random string of at least 32 characters |
-| `floor-api` (existing) | `lore-floor` | `gatewaySigningKey` (new key) | an Ed25519 private key, PEM, PKCS#8 |
-
-Create them with the tool that manages your Secrets, for example your secret store operator. With `kubectl` and OpenSSL 1.1.1 or newer:
-
-```bash
-STATION_TOKEN=$(openssl rand -hex 32)
-kubectl -n lore-stations create secret generic lore-station-token --from-literal=token="$STATION_TOKEN"
-kubectl -n lore-api create secret generic lore-api-station-token --from-literal=token="$STATION_TOKEN"
-unset STATION_TOKEN
-
-kubectl -n lore-api create secret generic lore-gateway-token --from-literal=token="$(openssl rand -hex 32)"
-
-kubectl -n lore-api patch secret github-app-credentials --type merge \
-  -p "{\"stringData\":{\"webhook-secret\":\"$(openssl rand -hex 32)\"}}"
-
-kubectl -n lore-floor patch secret floor-api --type merge \
-  -p "{\"data\":{\"gatewaySigningKey\":\"$(openssl genpkey -algorithm ed25519 | base64 | tr -d '\n')\"}}"
-```
-
-The upgrade verifies these Secrets before it changes anything. See [If the upgrade stops](#if-the-upgrade-stops).
-
 ## Upgrade with Argo CD
 
 This procedure is for an application that deploys the published `lore-install` chart, with the databases installed by the `lore-databases` chart.
 
-1. Upgrade the databases chart:
+1. **Create the new Secrets.** Follow [New Secrets](#new-secrets), then confirm that all of them exist:
+
+   ```bash
+   kubectl -n lore-stations get secret lore-station-token
+   kubectl -n lore-api get secret lore-api-station-token lore-gateway-token
+   kubectl -n lore-api get secret github-app-credentials -o jsonpath='{.data.webhook-secret}' | wc -c
+   kubectl -n lore-floor get secret floor-api -o jsonpath='{.data.gatewaySigningKey}' | wc -c
+   ```
+
+   The first two commands list three Secrets. The last two print a number above 0. Do not continue until they do.
+
+2. Upgrade the databases chart:
 
    ```bash
    helm upgrade --install lore-databases oci://ghcr.io/re-cinq/charts/lore-databases --version 2.2.0 -n lore-db
    kubectl -n lore-db wait --for=condition=Ready cluster/lore-db cluster/floor-db --timeout=300s
    ```
 
-2. In one change to the application, add the entries of [Changes to your values file](#changes-to-your-values-file) and set the chart version:
+3. In one change to the application, add the entries of [Changes to your values file](#changes-to-your-values-file) and set the chart version:
 
    ```yaml
    targetRevision: 2.2.0
    ```
 
-3. Let Argo CD sync, then go to [Verify the upgrade](#verify-the-upgrade).
+4. Let Argo CD sync, then go to [Verify the upgrade](#verify-the-upgrade).
 
 ## Upgrade with Helm
 

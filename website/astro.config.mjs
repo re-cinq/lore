@@ -35,6 +35,10 @@ export default defineConfig({
           items: [{ autogenerate: { directory: "start" } }],
         },
         {
+          label: "Argo CD",
+          items: [{ autogenerate: { directory: "argo-cd" } }],
+        },
+        {
           label: "Install",
           items: [{ autogenerate: { directory: "install" } }],
         },
@@ -45,10 +49,6 @@ export default defineConfig({
         {
           label: "Several organizations",
           items: [{ autogenerate: { directory: "organizations" } }],
-        },
-        {
-          label: "Argo CD",
-          items: [{ autogenerate: { directory: "argo-cd" } }],
         },
       ],
     }),
