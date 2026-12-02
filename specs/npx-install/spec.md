@@ -1,0 +1,147 @@
+# Feature Specification: Install Lore with npx
+
+| Feature    | Install Lore with npx |
+| ---------- | --------------------- |
+| Branch     | npx-install           |
+| Status     | Draft                 |
+| Created    | 2026-12-02            |
+| Owner      | Platform Engineering  |
+| Supersedes | [specs/mcp-self-update](../mcp-self-update/spec.md) |
+
+Lore's laptop install becomes one command, `npx -y @re-cinq/lore-mcp@latest setup`, which this feature adds: the MCP adapter ships as one bundled npm package that carries its skills, hooks and statusline, and nothing is cloned.
+
+## Problem Statement
+
+Installing Lore today clones `git@github.com:re-cinq/lore.git` into `~/.re-cinq/lore` and builds three workspaces there (`scripts/install.sh`). The clone needs a GitHub SSH key, so a person outside the org cannot run it, and it takes minutes. Everything the laptop runs reads from that checkout: Claude Code starts `node ~/.re-cinq/lore/apps/mcp-server/dist/index.js`, the hooks and the statusline run scripts from it, the skills are copied from it, `lore_update` and `scripts/lore-update.sh` pull and rebuild it, `lore-doctor`, `/lore-help` and the VS Code extension read it. The adapter imports `@re-cinq/lore-shared` and `@re-cinq/lore-server-core`, which are private workspaces that pull the Google Cloud Storage client, dgraph, tree-sitter and the floor client, so the package cannot simply be published as it is.
+
+Decisions taken on 2026-12-02: the package replaces the whole install; it is one package with both libraries bundled in; it publishes on `vX.Y.Z` release tags only, from a job on the public mirror with provenance and npm trusted publishing; Claude Code starts `@latest`; the release tag and commit are baked into the bundle; `setup` moves an old install over and leaves `~/.re-cinq/lore` in place; the VS Code extension, specify-cli and agentdb stay part of the install.
+
+## User Scenarios *(mandatory)*
+
+### User Story 1 - A developer installs Lore with one command (Priority: P1)
+
+A developer with Node 22 and Claude Code runs `npx -y @re-cinq/lore-mcp@latest setup`, gives the Lore API URL, and opens Claude Code in any repository with Lore connected. A developer who installed from the clone runs the same command and moves over.
+
+**Why this priority**: it is the feature; without it nothing else matters.
+
+**Independent Test**: build the package tarball, run `setup` from it under a temporary `HOME` with a fake `claude` on the PATH, then start the registered command and complete an MCP handshake.
+
+**Acceptance Scenarios**:
+
+1. **Given** a laptop with no Lore, **When** the developer runs `setup` and gives the API URL, **Then** `lore-context` is registered at user scope, the hooks, statusline and skills are in place, and Claude Code starts the server.
+2. **Given** a laptop installed from the clone, **When** the developer runs `setup`, **Then** every hook that pointed into `~/.re-cinq/lore` points at the new location, no hook is listed twice, and `~/.re-cinq/lore` is untouched.
+3. **Given** a laptop where Claude Code is started from the desktop app without nvm on its PATH, **When** Claude Code starts the server, **Then** it finds the Node that `setup` ran under.
+
+### User Story 2 - A release publishes the package (Priority: P2)
+
+A release tag on `main` publishes the package to npm, with provenance, from the public repository, with no token stored anywhere.
+
+**Why this priority**: until a release publishes it, developers can only install from a tarball.
+
+**Independent Test**: run the stamping and dist-tag script against tags and an npm registry answer, and the mirror guard test against the workflow.
+
+**Acceptance Scenarios**:
+
+1. **Given** the tag `v2.4.0` on the public repository, **When** the publish workflow runs, **Then** npm holds `@re-cinq/lore-mcp@2.4.0` under the `latest` dist-tag with a provenance statement.
+2. **Given** a re-run after `2.4.0` was already published, **When** the workflow runs again, **Then** it skips the publish and passes.
+3. **Given** the same tag on the private repository, **When** its workflows run, **Then** no job publishes.
+
+### User Story 3 - Every session runs the newest release (Priority: P3)
+
+Each Claude Code session starts the newest published release; the skills, hooks and statusline follow the adapter's version without the developer doing anything; the developer is told only when the laptop really is behind.
+
+**Why this priority**: it replaces `lore_update`, which this feature deletes.
+
+**Independent Test**: start the adapter with a baked version different from the recorded one and check the files it rewrites; run the version check against npm answers.
+
+**Acceptance Scenarios**:
+
+1. **Given** a laptop set up with release 2.3.0, **When** 2.4.0 is published and a session starts, **Then** the server is 2.4.0 and the skills and hooks are those of 2.4.0.
+2. **Given** a laptop with no network, **When** a session starts, **Then** the last cached release starts.
+
+### Edge Cases
+
+- The registry does not answer (offline, a proxy blocking npmjs.org, an npm outage): the cached release starts; with no cached release the launcher exits 1 naming the cause.
+- Two sessions start at once and both resolve the package: both start.
+- A hook runs while the adapter rewrites `~/.lore/bin/`: it reads a whole file, old or new.
+- A release is rolled back on npm: the next session rewrites the files back to the older release.
+- A user's `.npmrc` sends the `@re-cinq` scope to a private registry: `lore-doctor` names it.
+- A skill a release no longer ships: it is removed; a skill Lore never installed is never touched.
+- A patch release on an older line: it does not become `latest`.
+- npx writes install progress while the server starts: nothing but JSON-RPC reaches stdout.
+- A person works on Lore itself: `setup --local` runs the server from their checkout.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+#### The package
+
+- **FR-001**: `apps/mcp-server` MUST add a bundle build (esbuild, already used by `apps/vscode-extension`) that writes one ESM file, `apps/mcp-server/dist/index.js`, holding `@re-cinq/lore-shared` and `@re-cinq/lore-server-core`; the MCP SDK, zod, yaml and glob stay runtime dependencies, and the two workspace libraries move to `devDependencies` so the published manifest names no unpublished package.
+- **FR-002**: The bundle MUST hold none of the Google Cloud Storage client, the dgraph client, tree-sitter, pg, the floor client or the OpenTelemetry SDK; a new test reads esbuild's metafile and fails on any of them. The gateway-only Prometheus import in `apps/mcp-server/src/transport/http-transport.ts` stays out of the bundle, and the dynamic import in `apps/mcp-server/src/transport/tools/spec-trace/shared/local-manifest.ts` is inside it.
+- **FR-003**: `loadDefaultTemplates` in `libs/server-core/src/work/context/context-assembly.ts` MUST find the context templates from the bundle, which ships them as `dist/templates/*.yaml`, as well as from source and from `libs/server-core/dist`.
+- **FR-004**: The bundle MUST carry the release version and commit it was built from, and `lore_versions` (`apps/mcp-server/src/work/versions/versions-api.ts`) MUST report them for the laptop adapter in place of the `~/.lore/mcp-build-head` marker.
+- **FR-005**: The package manifest MUST follow ADR-045 (`@re-cinq/lore-mcp`, Apache-2.0, ESM, an `exports` map, `publishConfig.access: public`, `repository.directory: apps/mcp-server`) and add `bin: { "lore-mcp": "dist/index.js" }`, `engines.node: ">=22"` and a `files` list holding the bundle, the templates, the platform skills from `.claude/skills/`, the hook and statusline scripts and the VS Code extension's `.vsix`.
+- **FR-006**: Run with no subcommand the binary MUST be the stdio MCP server, writing nothing to stdout but JSON-RPC; a new smoke test in `.github/workflows/build-mcp-server.yml` packs the tarball, starts it with `npx -y --loglevel=error <tarball>` against a fake lore-api, completes an MCP initialize, lists the tools, and gets a templated answer from `lore_assemble_context`.
+- **FR-007**: The gateway image built by `apps/mcp-server/Dockerfile` MUST keep building from source and serving as it does today.
+
+#### Setup
+
+- **FR-008**: `lore-mcp setup` MUST check Node 22 or newer and `claude` on the PATH, read the API URL from `LORE_API_URL` or `git config --global lore.api-url`, ask for it on the terminal when neither holds one, and store it in git config, as `scripts/install.sh` does.
+- **FR-009**: `setup` MUST copy the hook and statusline scripts to `~/.lore/bin/` and the skills to `~/.claude/skills/`, and write `~/.lore/installed.json` with the version it installed and the names of the skills it owns.
+- **FR-010**: `setup` MUST register `lore-context` with `claude mcp add -s user`, pointing at the launcher `~/.lore/bin/lore-mcp` with `LORE_API_URL` and the absolute paths of the `node` and `npx` it ran under, and without `CONTEXT_PATH`.
+- **FR-011**: `setup` MUST merge the hooks and statusline into `~/.claude/settings.json` through `scripts/lore-merge-settings.js`, which replaces every Lore command an older install left under `~/.re-cinq/lore/` with its `~/.lore/bin/` equivalent rather than adding one beside it.
+- **FR-012**: `setup` MUST install the extension's `.vsix` with `code --install-extension` when an editor CLI is on the PATH, install specify-cli and agentdb as `scripts/install.sh` does, and write `~/.lore/agent-id` when there is none.
+- **FR-013**: A second run of `setup` MUST leave the same files and one copy of each hook, and no run MUST delete `~/.re-cinq/lore`.
+- **FR-014**: `setup --local <checkout>` MUST register `node <checkout>/apps/mcp-server/dist/index.js` in place of the launcher.
+- **FR-015**: `scripts/install.sh` MUST run `npx -y @re-cinq/lore-mcp@latest setup` and nothing else of the old install, and `scripts/install-contract.test.mjs` pins that in place of the clone and build it pins today.
+
+#### Starting the server
+
+- **FR-016**: The launcher `~/.lore/bin/lore-mcp`, which this feature adds as `scripts/lore-mcp-launcher.sh`, MUST run `npx -y --loglevel=error @re-cinq/lore-mcp@latest`, and when the registry does not answer within 5 seconds run the cached release with `npx --offline`.
+- **FR-017**: With no cached release and no registry the launcher MUST exit 1 with one `[lore]` line on stderr naming the cause.
+- **FR-018**: When npx fails with `ENOTEMPTY` because another session is installing the same package, the launcher MUST retry once.
+
+#### Following releases
+
+- **FR-019**: At start the adapter MUST compare its baked version with `~/.lore/installed.json` and, when they differ in either direction, rewrite `~/.lore/bin/` and its skills from the package and record the new version.
+- **FR-020**: Every file the refresh writes MUST be written under a temporary name and renamed into place, so a reader sees a whole file and two refreshes at once leave whole files.
+- **FR-021**: The refresh MUST delete a skill listed in `installed.json` that the new release no longer ships, MUST NOT touch a skill `installed.json` does not list, and MUST log each Lore skill it overwrote that had been edited.
+- **FR-022**: `scripts/lore-version-check.mjs`, run by the SessionStart hook, MUST print a behind line only when npm's newest release is above the baked version, and print nothing when npm cannot be read; it no longer compares with lore-api's `latest.build`, which on the internal cluster is a commit of `main` and never a release.
+- **FR-023**: `lore_update` (`apps/mcp-server/src/transport/tools/update/`), `apps/mcp-server/src/work/update/`, `scripts/lore-update.sh` and the `~/.lore/mcp-build-head` marker MUST be removed, with the gateway-mode exclusion of `lore_update` in `apps/mcp-server/src/transport/build-mcp-server.ts`.
+- **FR-024**: `scripts/lore-statusline.sh`, `scripts/lore-vscode-install.sh`, `.claude/skills/lore-help/SKILL.md` and `scripts/lore-doctor.sh` MUST read `~/.lore/installed.json` and `~/.lore/bin/` in place of the checkout, and no file in the package MUST name `~/.re-cinq/lore` except `setup`'s migration and the doctor's hint that it can be deleted.
+- **FR-025**: `scripts/lore-gen-constitution.py` MUST stop defaulting `CONTEXT_PATH` to the checkout, and `libs/server-core/src/work/memory/static-graph.ts` MUST NOT read `graphrag/` from the working directory when `CONTEXT_PATH` is unset.
+
+#### lore-doctor
+
+- **FR-026**: `scripts/lore-doctor.sh` MUST check Node 22 or newer, that the registered `node` and `npx` paths exist, that `npm config get @re-cinq:registry` is unset or npmjs.org, and that the installed version matches the adapter's, and MUST say an old `~/.re-cinq/lore` can be deleted.
+
+#### Publishing
+
+- **FR-027**: A new workflow, `.github/workflows/npm-publish.yml`, MUST publish the package on `v*` tags, with every job guarded by `vars.LORE_MIRROR == 'true'` as `.github/workflows/docs.yml` is, and `scripts/ci/mirror-guards.test.mjs` MUST hold it to that guard through its exemption list.
+- **FR-028**: A new script, `scripts/ci/stamp-npm-version.mjs`, MUST write the tag's version into the package manifest before the build, fail when the stamped version and the tag differ, answer "skip" when npm already holds the version, and name `latest` as the dist-tag only when the version is the highest released one, otherwise `release-X.Y`.
+- **FR-029**: The workflow MUST run `npm ci --ignore-scripts`, build the bundle and the `.vsix`, and run `npm publish --provenance --access public` over OIDC with no `NPM_TOKEN`; its actions are pinned by SHA, checkout carries `persist-credentials: false`, and its permissions are `contents: read` and `id-token: write`.
+- **FR-030**: ADR-045 MUST carry an amendment allowing one package published from a monorepo directory from the public mirror's tag, and ADR-055 one naming the npm bundle as the one artifact built on the public repository, from the commit the private release tagged.
+
+#### Documentation
+
+- **FR-031**: `CLAUDE.md` (Developer Setup, Running Locally), `docs/using-lore/developer.md`, `apps/mcp-server/README.md` and `scripts/onboarding-templates/AGENTS.md` MUST describe `npx` and no longer the clone, and `specs/mcp-self-update/spec.md` MUST read Retired.
+
+## Success Criteria *(mandatory)*
+
+- **SC-001**: A developer with Node 22 and Claude Code goes from no Lore to `lore-context` connected in one command, with no git clone and no build on the laptop.
+- **SC-002**: No laptop install reads `~/.re-cinq/lore` once `setup` has run.
+- **SC-003**: Every release tag after the first publish puts the same version on npm with provenance, with no token stored in either repository.
+
+## Assumptions
+
+- A person does the first publish of `@re-cinq/lore-mcp` once with a short-lived npm token, registers the public mirror's publish workflow as its trusted publisher on npmjs.com, and revokes the token, as ADR-045 describes; the npm `@re-cinq` organisation already exists, since `@re-cinq/floor-client` is published there.
+- A person accepts the ADR-045 and ADR-055 amendments.
+- After the first publish a person checks once, on a laptop where Claude Code starts from the desktop app, that `/mcp` shows `lore-context` connected and `/lore-help` lists the skills.
+- Windows stays unsupported, as today: the hooks are bash.
+- Until a `next` channel exists, an adapter one release behind must keep working against the API of `main`, which the internal cluster runs.
+- The VS Code extension ships in the tarball, not on a marketplace.
+
+## Open Questions
+
+- **A channel for internal developers** — Choices: release tags only (decided for now), or also publish every merge to `main` under a `next` dist-tag. Open because ADR-045 leaves dist-tags out of scope and release-only means internal developers run a release-old adapter against `main`'s API.
