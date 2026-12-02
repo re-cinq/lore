@@ -229,7 +229,7 @@ describe("testReportItems", () => {
     ]);
   });
 
-  it("splits a test covering 400 files into #hash, #hash.2 and #hash.3, each repeating the test and its outcome and each within the push limits", () => {
+  it("splits a test covering 400 files into #hash, #hash.5 and #hash.3, each repeating the test and its outcome and each within the push limits", () => {
     const pushed = build([ROUNDS_TEST], passing(coveringFiles(400)));
 
     expect({
@@ -241,7 +241,7 @@ describe("testReportItems", () => {
     }).toEqual({
       ids: [
         "test:src/a.test.ts#483b3bb1",
-        "test:src/a.test.ts#483b3bb1.2",
+        "test:src/a.test.ts#483b3bb1.5",
         "test:src/a.test.ts#483b3bb1.3",
       ],
       fits: [true, true, true],
@@ -589,7 +589,7 @@ describe("testReportItems lines", () => {
     expect(pushed).toEqual([]);
   });
 
-  it("splits the ranges of a test covering 400 files into #hash.lines, #hash.lines.2 and #hash.lines.3, each within the push limits", () => {
+  it("splits the ranges of a test covering 400 files into #hash.lines, #hash.lines.5 and #hash.lines.3, each within the push limits", () => {
     const pushed = linesOf([ROUNDS_TEST], passing(coveringFiles(400)));
 
     expect({
@@ -599,14 +599,59 @@ describe("testReportItems lines", () => {
     }).toEqual({
       ids: [
         "test:src/a.test.ts#483b3bb1.lines",
-        "test:src/a.test.ts#483b3bb1.lines.2",
+        "test:src/a.test.ts#483b3bb1.lines.5",
         "test:src/a.test.ts#483b3bb1.lines.3",
       ],
       fits: [true, true, true],
       ranges: 400,
     });
   });
+
+  it("changes #hash.3 alone of a test's three items when it covers a 401st file", () => {
+    const before = build([ROUNDS_TEST], passing(coveringFiles(400)));
+    const after = build([ROUNDS_TEST], passing(coveringFiles(401)));
+
+    expect(changedIds(before, after)).toEqual([
+      "test:src/a.test.ts#483b3bb1.3",
+    ]);
+  });
+
+  it("changes #hash.lines.3 alone of a test's three lines items when it covers a 401st file", () => {
+    const before = linesOf([ROUNDS_TEST], passing(coveringFiles(400)));
+    const after = linesOf([ROUNDS_TEST], passing(coveringFiles(401)));
+
+    expect(changedIds(before, after)).toEqual([
+      "test:src/a.test.ts#483b3bb1.lines.3",
+    ]);
+  });
+  it("repeats re-cinq/lore contains src/a.test.ts and the file's path in each of the three items of a test covering 400 files", () => {
+    const pushed = build([ROUNDS_TEST], passing(coveringFiles(400)));
+
+    expect(pushed.map((part) => relationsOf([part], "contains")[0])).toEqual(
+      pushed.map(() => relation("re-cinq/lore", "contains", FILE)),
+    );
+    expect(
+      pushed.map((part) =>
+        part.s.some((row) => row[1] === FILE && row[2] === "path"),
+      ),
+    ).toEqual([true, true, true]);
+  });
 });
+
+function changedIds(before: StatementItem[], after: StatementItem[]): string[] {
+  const bodyOf = (pushedItems: StatementItem[]) =>
+    new Map(
+      pushedItems.map((pushedItem) => [
+        pushedItem.externalId,
+        JSON.stringify(pushedItem),
+      ]),
+    );
+  const [was, now] = [bodyOf(before), bodyOf(after)];
+
+  return [...new Set([...was.keys(), ...now.keys()])].filter(
+    (id) => was.get(id) !== now.get(id),
+  );
+}
 
 function buildAll(
   tests: TestDescriptor[],
