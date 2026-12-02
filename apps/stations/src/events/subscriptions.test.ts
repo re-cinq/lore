@@ -19,7 +19,7 @@ describe("what the stations service subscribes to", () => {
   it("subscribes each name once, so one delivery is not asked for twice", () => {
     const names = stationSubscriptions().map((s) => s.eventName);
 
-    expect(names.length).toBe(new Set(names).size);
+    expect(names).toEqual([...new Set(names)]);
   });
 
   it("names one subscriber for the whole service, since two replicas share a backlog", () => {
@@ -69,6 +69,7 @@ describe("the review events, which only a deployment with a floor asks for", () 
       "github.pull_request.opened",
       "github.pull_request.ready_for_review",
       "github.pull_request.reopened",
+      "github.pull_request.review_requested",
       "github.pull_request.synchronize",
       "github.pull_request_review.submitted",
     ]);

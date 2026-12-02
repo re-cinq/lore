@@ -72,6 +72,12 @@ function loopHistograms(meter: Meter) {
         explicitBucketBoundaries: LEAD_TIME_BUCKETS,
       },
     }),
+    reviewResponse: meter.createHistogram("lore.review.response_seconds", {
+      description: "Seconds a requested review waited for a person",
+      advice: {
+        explicitBucketBoundaries: LEAD_TIME_BUCKETS,
+      },
+    }),
   };
 }
 

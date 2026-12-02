@@ -153,6 +153,11 @@ export function recordTicketLeadTime(
   });
 }
 
+/** How long a requested review waited for a person, in seconds, under the repository as the floor names it. */
+export function recordReviewResponse(repo: string, seconds: number): void {
+  instruments().reviewResponse.record(seconds, { repo: floorRepoOf(repo) });
+}
+
 /** Lore's blocking findings still open when a pull request merged: the gauge holds the newest merge's count for the repository (including zero), and the counter sums every open finding across merges. */
 export function recordOpenBlockingFindings(repo: string, open: number): void {
   if (open < 0) {

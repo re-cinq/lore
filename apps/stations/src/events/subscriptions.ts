@@ -16,6 +16,7 @@ import { LOOP_TICKET_START_EVENTS } from "./loop-ticket-start-handlers.js";
 import { LOOP_UPKEEP_EVENTS } from "./loop-upkeep-handlers.js";
 import { HUMAN_INTERVENTION_EVENTS } from "./human-intervention-handlers.js";
 import { REPO_EVENTS } from "./repo-handlers.js";
+import { REVIEW_RESPONSE_EVENTS } from "./review-response-handlers.js";
 import { SPEC_REVIEW_RESULT_EVENTS } from "./spec-review-result-handlers.js";
 
 // One subscriber per ROLE not per replica — two stations pods share one backlog, same as two Floors.
@@ -29,11 +30,10 @@ export function stationSubscriptions(
     ...REPO_EVENTS,
     ...LOOP_PROGRESS_EVENTS,
     ...SPEC_REVIEW_RESULT_EVENTS,
+    ...REVIEW_RESPONSE_EVENTS,
     ...HUMAN_INTERVENTION_EVENTS,
     ...floorEvents(env),
-  ].map((eventName) => ({
-    eventName,
-  }));
+  ].map((eventName) => ({ eventName }));
   const sweeps = Object.values(STATIONS).flatMap((mod) =>
     eventSubscriptionsOf(mod.manifest),
   );

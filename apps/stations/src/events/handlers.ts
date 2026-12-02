@@ -18,6 +18,7 @@ import { packConfig } from "@re-cinq/lore-shared/pack-config.js";
 import { packPushHandlers, type PackPushDeps } from "./pack-push-handlers.js";
 import { packSyncAnswerLine } from "../work/pack-sync-tick/pack-sync-answer.js";
 import { addHandlers } from "./compose-handlers.js";
+import { reviewResponseHandlers } from "./review-response-handlers.js";
 import { addFloorHandlers } from "./floor-handlers.js";
 import { humanInterventionHandlers } from "./human-intervention-handlers.js";
 import { specReviewResultHandlers } from "./spec-review-result-handlers.js";
@@ -89,27 +90,12 @@ const repoEventDeps: RepoEventDeps = {
   renameRepo: async (from, to) =>
     `${await settings().renameRepo(from, to)}; ${await renameAgentVariants(from, to)}`,
   // This service holds no GitHub reader for history and no Utopia key: the walk runs in lore-api.
-  mirrorCommits: async (repo, branch) => {
-    const target = loreApiTarget();
-
-    return target
-      ? commitsAnswerLine(await postUtopiaCommits(target, repo, branch))
-      : NO_LORE_API;
-  },
-  mirrorTracker: async (repo) => {
-    const target = loreApiTarget();
-
-    return target
-      ? trackerAnswerLine(await postUtopiaTracker(target, repo))
-      : NO_LORE_API;
-  },
-  mirrorReleases: async (repo) => {
-    const target = loreApiTarget();
-
-    return target
-      ? releasesAnswerLine(await postUtopiaReleases(target, repo))
-      : NO_LORE_API;
-  },
+  mirrorCommits: (repo, branch) =>
+    runMirror((t) => postUtopiaCommits(t, repo, branch), commitsAnswerLine),
+  mirrorTracker: (repo) =>
+    runMirror((t) => postUtopiaTracker(t, repo), trackerAnswerLine),
+  mirrorReleases: (repo) =>
+    runMirror((t) => postUtopiaReleases(t, repo), releasesAnswerLine),
   relocateChunks: (repo) =>
     relocateOnTeamChange(
       {
@@ -159,6 +145,15 @@ const repoEventDeps: RepoEventDeps = {
     reportToVisit(floorClient().events, visitId, { outcome: "success" }),
 };
 
+async function runMirror<T>(
+  post: (target: NonNullable<ReturnType<typeof loreApiTarget>>) => Promise<T>,
+  format: (result: T) => string,
+): Promise<string> {
+  const target = loreApiTarget();
+
+  return target ? format(await post(target)) : NO_LORE_API;
+}
+
 export function buildStationHandlers(
   mirrorOwnerOf: MirrorOwnerOf = (repo) => settings().mirrorOwner(repo),
 ): Map<string, EventHandler> {
@@ -180,6 +175,7 @@ export function buildStationHandlers(
 
   addHandlers(handlers, loopProgressHandlers(loopProgressProductionDeps));
   addHandlers(handlers, specReviewResultHandlers());
+  addHandlers(handlers, reviewResponseHandlers());
   addHandlers(handlers, humanInterventionHandlers());
 
   return withProductionMirrorDrop(handlers, mirrorOwnerOf);

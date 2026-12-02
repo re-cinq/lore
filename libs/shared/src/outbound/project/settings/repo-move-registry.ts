@@ -44,6 +44,7 @@ export const REPO_KEYED_TABLES: readonly RepoKeyedTable[] = [
   movedWith("pipeline.test_reports", "repo", ["commit"]),
   keptFor("pipeline.tasks", "target_repo"),
   keptFor("pipeline.pr_blocked_reasons", "repo"),
+  keptFor("lore.review_requests", "repo"),
   keptFor("pipeline.audit_log", "repo"),
   keptFor("pipeline.events", "repo"),
   keptFor("pipeline.assembly_lines", "repo"),

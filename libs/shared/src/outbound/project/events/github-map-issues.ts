@@ -1,7 +1,11 @@
-// Maps GitHub `issues` webhook actions (`labeled`, `unlabeled`, `edited`) onto internal bus events, plus the shared sender-field helpers.
+// Maps GitHub `issues` webhook actions (`labeled`, `unlabeled`, `edited`) onto internal bus events.
 
 import type { MappedEvent } from "./github-map-mirror.js";
-import { labelNames } from "./github-map-pr.js";
+import {
+  labelNames,
+  senderLoginParams,
+  senderParams,
+} from "./github-map-pr.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- GitHub webhook payload; shape varies by event type and is navigated defensively below
 type GitHubPayload = any;
@@ -96,22 +100,4 @@ function issueSummary(issue: GitHubPayload): {
     html_url: issue.html_url ?? "",
     labels: labelNames(issue.labels),
   };
-}
-
-/** The GitHub numeric id of whoever caused the event: the person a run it starts is recorded against (FR-215). Absent when the payload names no sender. */
-export function senderParams(payload: GitHubPayload): {
-  sender_github_id?: number;
-} {
-  const id: unknown = payload.sender?.id;
-
-  return typeof id === "number" ? { sender_github_id: id } : {};
-}
-
-/** The login of whoever caused the event, for the human-intervention counter (a `[bot]` login is not a person). */
-export function senderLoginParams(payload: GitHubPayload): {
-  sender_login?: string;
-} {
-  const login: unknown = payload.sender?.login;
-
-  return typeof login === "string" ? { sender_login: login } : {};
 }

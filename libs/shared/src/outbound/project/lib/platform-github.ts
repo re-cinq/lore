@@ -738,6 +738,29 @@ export class PlatformGitHub
     }
   }
 
+  /** Whether the login is an active member of the org team, one read with the installation of the repo's owner; a 404 (no member, or no such team) is false. */
+  async isTeamMember(
+    repo: string,
+    teamSlug: string,
+    login: string,
+  ): Promise<boolean> {
+    const ok = await this.octo(repo);
+
+    try {
+      const membership = await ok.request(
+        "GET /orgs/{org}/teams/{team_slug}/memberships/{username}",
+        { org: repo.split("/")[0] ?? "", team_slug: teamSlug, username: login },
+      );
+
+      return membership.data.state === "active";
+    } catch (error) {
+      if ((error as { status?: number }).status === 404) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
   /** The permission GitHub reports, as the App, for the user with this login on the repository; `none` when they are no collaborator. */
   async permissionOfLogin(repo: string, login: string): Promise<string> {
     const ok = await this.octo(repo);

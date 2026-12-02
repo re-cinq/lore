@@ -22,6 +22,7 @@ import {
   recordRefusedRequest,
   recordReviewChangesRequested,
   recordReviewRejectedAfterPass,
+  recordReviewResponse,
   recordWebhookEvent,
   traceHttp,
 } from "./metrics.js";
@@ -292,6 +293,17 @@ describe("lore metrics", () => {
     expect(point).toMatchObject({
       attributes: { method: "GET", path: "/api/repos", status: "200" },
       value: 1,
+    });
+  });
+
+  it("observes 5400 seconds of review response for re-cinq/Otto under github.com/re-cinq/otto", async () => {
+    recordReviewResponse("re-cinq/Otto", 5400);
+
+    const [point] = points("lore.review.response_seconds", await collected());
+
+    expect(point).toMatchObject({
+      attributes: { repo: "github.com/re-cinq/otto" },
+      value: { count: 1, sum: 5400 },
     });
   });
 

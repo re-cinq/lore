@@ -568,3 +568,18 @@ describe.skipIf(!pg)("absorbMirrorRow cross-repo links", () => {
     expect(await linksOf(scene.target)).toEqual(["acme/linked"]);
   });
 });
+
+describe("REPO_KEYED_TABLES review_requests policy", () => {
+  it("keeps review requests under their repo when a mirror's knowledge moves", () => {
+    expect(
+      REPO_KEYED_TABLES.find(
+        (entry) => entry.schema === "lore" && entry.table === "review_requests",
+      ),
+    ).toEqual({
+      schema: "lore",
+      table: "review_requests",
+      repoColumn: "repo",
+      policy: "keep",
+    });
+  });
+});

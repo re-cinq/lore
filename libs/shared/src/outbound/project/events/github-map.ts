@@ -8,21 +8,14 @@ import {
   TRACKER_CHANGED,
 } from "./github-map-mirror.js";
 import { branchPushParams, checkSuiteParams } from "./github-map-ci.js";
+import { mapIssue } from "./github-map-issues.js";
 import {
-  mapIssue,
-  senderLoginParams,
+  mapPullRequest,
+  PR_REVIEW_TRIGGER_ACTIONS,
   senderParams,
-} from "./github-map-issues.js";
-import { closedPrParams } from "./github-map-pr.js";
+} from "./github-map-pr.js";
 
 export type { MappedEvent };
-
-const PR_REVIEW_TRIGGER_ACTIONS = new Set([
-  "synchronize",
-  "opened",
-  "reopened",
-  "ready_for_review",
-]);
 
 /** Every event name `mapGitHubEvent` can produce (the registry must cover each). */
 export const GITHUB_EVENT_NAMES: string[] = [
@@ -30,6 +23,7 @@ export const GITHUB_EVENT_NAMES: string[] = [
   ...[...PR_REVIEW_TRIGGER_ACTIONS].map(
     (action) => `github.pull_request.${action}`,
   ),
+  "github.pull_request.review_requested",
   "github.pull_request_review.submitted",
   "github.pull_request_review_comment.created",
   "github.issue_comment.created",
@@ -83,28 +77,6 @@ export function mapGitHubEvent(
   const own = mapper ? mapper(payload, repo, githubDedupeKey(deliveryId)) : [];
 
   return [...own, ...mirrorEvents(eventType, payload, repo, deliveryId)];
-}
-
-function mapPullRequest(
-  payload: GitHubPayload,
-  repo: string,
-  key: string,
-): MappedEvent[] {
-  const prNumber: number | undefined = payload.pull_request?.number;
-
-  if (!prNumber) {
-    return [];
-  }
-
-  if (payload.action === "closed") {
-    return closedPrEvent(payload, repo, key);
-  }
-
-  if (PR_REVIEW_TRIGGER_ACTIONS.has(payload.action)) {
-    return reviewTriggerEvent(payload, prNumber, repo, key);
-  }
-
-  return [];
 }
 
 function mapPullRequestReview(
@@ -193,34 +165,6 @@ function mapRepositoryRenamed(
   );
 }
 
-function closedPrEvent(
-  payload: GitHubPayload,
-  repo: string,
-  key: string,
-): MappedEvent[] {
-  const pr = payload.pull_request;
-
-  // Emit for merged AND unmerged: specPrMerge guards on `merged`, code-review's onClose finishes on any.
-  return oneEvent(
-    "github.pull_request.closed",
-    { ...closedPrParams(pr, pr.number, repo), ...senderLoginParams(payload) },
-    key,
-  );
-}
-
-function reviewTriggerEvent(
-  payload: GitHubPayload,
-  prNumber: number,
-  repo: string,
-  key: string,
-): MappedEvent[] {
-  return oneEvent(
-    `github.pull_request.${payload.action}`,
-    { repo, pr_number: prNumber, ...senderParams(payload) },
-    key,
-  );
-}
-
 interface SubmittedReview {
   id?: number;
   state?: string;
@@ -228,17 +172,33 @@ interface SubmittedReview {
   user?: { login?: string };
   body?: string;
   author_association?: string;
+  submitted_at?: string;
 }
 
 /** `review_author_association` is GitHub's own word on the reviewer's standing; the reply line starts only for one who may write. */
-function reviewFields(review: SubmittedReview = {}): Record<string, unknown> {
+function reviewFields(review?: SubmittedReview): Record<string, unknown> {
+  const r = review ?? {};
+
+  return {
+    ...reviewContentFields(r),
+    ...reviewAuthorFields(r),
+  };
+}
+
+function reviewContentFields(review: SubmittedReview): Record<string, unknown> {
   return {
     review_id: review.id ?? null,
     review_state: review.state ?? "",
     ...reviewCommitParams(review.commit_id),
+    review_body: review.body ?? "",
+    submitted_at: review.submitted_at ?? null,
+  };
+}
+
+function reviewAuthorFields(review: SubmittedReview): Record<string, unknown> {
+  return {
     review_author: commentAuthor(review.user),
     review_author_association: review.author_association ?? "",
-    review_body: review.body ?? "",
   };
 }
 

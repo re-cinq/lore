@@ -166,6 +166,8 @@ gh api repos/<org>/<repo>/hooks --method POST --input - <<'JSON'
 JSON
 ```
 
+The repository webhook already subscribes to `pull_request`, so the `lore_review_response_seconds` metric needs no new subscription: Lore reads the `review_requested` action of `pull_request` to learn when a review was requested.
+
 The secret must equal the value of `lore-webhook-secret` in the `lore-api` namespace, or every delivery is refused with `401`. Read it with `kubectl -n lore-api get secret lore-webhook-secret -o jsonpath='{.data.secret}' | base64 -d` and paste it in without echoing it.
 
 The loop's lead-time metric (`lore_ticket_lead_time_seconds`) is recorded when a loop pull request merges: the `pull_request` webhook event triggers it and Lore reads the issue's event history through the API, so no new webhook subscription is needed and the Issues permission this page already lists covers it.
