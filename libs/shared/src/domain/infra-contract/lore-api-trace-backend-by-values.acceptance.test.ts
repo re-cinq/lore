@@ -16,6 +16,10 @@ interface UtopiaValues {
 
 interface LoreApiChartValues {
   utopia?: UtopiaValues;
+  resources?: {
+    limits?: Record<string, unknown>;
+    requests?: unknown;
+  };
 }
 
 interface ClusterValues {
@@ -48,6 +52,16 @@ describe("lore-api LORE_TRACE_BACKEND by chart values", () => {
       rendersOnlyWhenSet: true,
       renderedOnce: 1,
       internalCluster: { enabled: true, traceBackend: "both" },
+    });
+  });
+
+  it("gives lore-api 2Gi of memory on the internal cluster and leaves its CPU limit and requests to the chart", () => {
+    const cluster = parse(
+      read("deploy/clusters/internal-cluster.values.yaml"),
+    ) as ClusterValues;
+
+    expect(cluster["lore-api"]?.resources).toEqual({
+      limits: { memory: "2Gi" },
     });
   });
 });
