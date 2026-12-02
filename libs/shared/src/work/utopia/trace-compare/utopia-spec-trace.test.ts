@@ -82,6 +82,7 @@ function fakeReads(
       ],
     }),
     entitiesByName: async () => [],
+    entitiesContaining: async () => [],
     entityDetail: async (_kb, id) => ({
       entity: {
         id,
@@ -190,6 +191,7 @@ function tombstonedSpecReads(
   return {
     ontology: async () => parseOntology(fixture("ontology.json")),
     entitiesByName: async () => [],
+    entitiesContaining: async () => [],
     entityDetail: async (_kb, id) => parseEntityDetail(TOMBSTONED.details[id]),
     instancesOf: async (_kb, _type, missing) =>
       parseInstancePage(

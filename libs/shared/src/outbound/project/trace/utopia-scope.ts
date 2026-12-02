@@ -8,7 +8,7 @@ import { UTOPIA_READ_LIMIT } from "./utopia-code-graph.js";
 export type DocumentReads = Pick<UtopiaReads, "documentByExternalId">;
 export type GraphReads = Pick<
   UtopiaGraphReads,
-  "entitiesByName" | "entityDetail"
+  "entitiesByName" | "entitiesContaining" | "entityDetail"
 >;
 
 export interface Scope {
@@ -30,6 +30,8 @@ function gatedScope({ reads, graph }: Scope, gate: Gate): Scope {
     },
     graph: {
       entitiesByName: (...args) => gate(() => graph.entitiesByName(...args)),
+      entitiesContaining: (...args) =>
+        gate(() => graph.entitiesContaining(...args)),
       entityDetail: (...args) => gate(() => graph.entityDetail(...args)),
     },
   };

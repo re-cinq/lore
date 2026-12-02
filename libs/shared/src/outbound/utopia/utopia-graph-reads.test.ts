@@ -28,6 +28,10 @@ const ROUTES: Record<string, () => [number, string]> = {
   [`${KB}/ontology`]: () => [200, fixture("ontology.json")],
   [`${KB}/entities?q=re-cinq%2Flore%3Aspecs%2Futopia-graph-mirror%2Fspec.md%23s0003&exact=true&limit=100&offset=0`]:
     () => [200, fixture("entities-by-name.json")],
+  [`${KB}/entities?q=%23s0003&limit=100&offset=0`]: () => [
+    200,
+    fixture("entities-by-name.json"),
+  ],
   [`${KB}/entities/${STATEMENT}`]: () => [200, fixture("entity-detail.json")],
   [`${INSTANCES}?page=0&per=100&${MISSING}`]: () => [
     200,
@@ -145,6 +149,16 @@ describe("entitiesByName", () => {
       "kb-1",
       "re-cinq/lore:specs/utopia-graph-mirror/spec.md#s0003",
     );
+
+    expect(found.map((entity) => [entity.id, entity.typeKey])).toEqual([
+      [STATEMENT, "statement"],
+    ]);
+  });
+});
+
+describe("entitiesContaining", () => {
+  it("asks for #s0003 without exact=true and returns the statement whose canonical name contains it", async () => {
+    const found = await reads.entitiesContaining("kb-1", "#s0003");
 
     expect(found.map((entity) => [entity.id, entity.typeKey])).toEqual([
       [STATEMENT, "statement"],

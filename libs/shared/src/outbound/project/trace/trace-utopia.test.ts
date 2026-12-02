@@ -39,6 +39,11 @@ const noGraph = (asked: string[]) => ({
 
     return [];
   },
+  entitiesContaining: async (_kb: string, text: string) => {
+    asked.push(text);
+
+    return [];
+  },
   entityDetail: async (_kb: string, id: string) => {
     asked.push(id);
 

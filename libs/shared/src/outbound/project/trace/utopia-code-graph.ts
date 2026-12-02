@@ -26,7 +26,10 @@ export interface Neighbour {
 export interface CodeGraphReads {
   records: Pick<MirroredDocRecords, "itemIds">;
   reads: Pick<UtopiaReads, "documentByExternalId">;
-  graph: Pick<UtopiaGraphReads, "entitiesByName" | "entityDetail">;
+  graph: Pick<
+    UtopiaGraphReads,
+    "entitiesByName" | "entitiesContaining" | "entityDetail"
+  >;
 }
 
 /** How many Utopia reads one call of the trace port has in flight at most. */
@@ -85,6 +88,23 @@ export class UtopiaCodeGraph {
     return found
       .filter((node) => isOfKind(node, kind) && this.owns(node.name))
       .map(({ id, name: named }) => ({ id, name: named }));
+  }
+
+  /** The repo's definitions whose symbol is `symbol` in any of its files, `<repo>:<path>#<symbol>`, found by their canonical names, which Utopia matches as soon as it holds the entity, not by the bare `known_as` name, which it matches only once its phrase alignment has bound it. */
+  async definitionsOf(symbol: string): Promise<Neighbour[]> {
+    const suffix = `#${symbol}`.toLowerCase();
+    const found = await this.once(`containing ${suffix}`, () =>
+      this.using.graph.entitiesContaining(this.source.kbId, `#${symbol}`),
+    );
+
+    return found
+      .filter(
+        (node) =>
+          isOfKind(node, "CodeDefinition") &&
+          this.owns(node.name) &&
+          endsIn(node.name, suffix),
+      )
+      .map(({ id, name }) => ({ id, name }));
   }
 
   /** The entities on the other side of the entity's facts with this predicate, in the direction given. */
@@ -173,6 +193,11 @@ function isOfKind(node: EntityNode, kind: string): boolean {
   return [node.typeKey, node.typeLabel].some(
     (given) => given !== null && squashed(given) === wanted,
   );
+}
+
+/** Whether the name ends in the lower-cased suffix, whatever case Utopia gives it back in. */
+function endsIn(name: string, suffix: string): boolean {
+  return name.toLowerCase().endsWith(suffix);
 }
 
 function squashed(name: string): string {

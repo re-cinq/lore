@@ -39,6 +39,7 @@ const READS: SpecTraceReads = {
     ],
   }),
   entitiesByName: async () => [],
+  entitiesContaining: async () => [],
   entityDetail: async (_kb, id) => ({
     entity: { id, name: id, typeKey: null, typeLabel: null, degree: 1 },
     facts: [

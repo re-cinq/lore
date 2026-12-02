@@ -70,19 +70,14 @@ async function standingCall(
     : null;
 }
 
-/** The definitions of the repo named `<repo>:<path>#<symbol>`, found by the symbol, by its bare method name, which the mirror records as an alias when the name is unique in its file, and for a method by its class, whose files name the method's entity exactly. */
+/** The definitions of the repo named `<repo>:<path>#<symbol>`, a method such as `Runner.step` by its whole symbol, found by the canonical name: the bare `known_as` name Lore pushes beside it is matched by Utopia only once its phrase alignment has bound it, which may take days. */
 async function definitionsNamed(
   graph: UtopiaCodeGraph,
   symbol: string,
 ): Promise<Neighbour[]> {
-  const cut = symbol.lastIndexOf(".");
-  const names = new Set([symbol, symbol.slice(cut + 1)]);
-  const found = await Promise.all([
-    ...[...names].map((name) => graph.entities(name, "CodeDefinition")),
-    cut > 0 ? methodsOfClass(graph, symbol.slice(0, cut), symbol) : [],
-  ]);
+  const found = await graph.definitionsOf(symbol);
   const standing = await Promise.all(
-    distinct(found.flat()).map(async (entity) =>
+    distinct(found).map(async (entity) =>
       (await definitionOf(graph, entity.name))?.symbol === symbol
         ? [entity]
         : [],
@@ -90,25 +85,6 @@ async function definitionsNamed(
   );
 
   return standing.flat();
-}
-
-/** The method `symbol` in each file that defines the class it belongs to, by its exact entity name. */
-async function methodsOfClass(
-  graph: UtopiaCodeGraph,
-  container: string,
-  symbol: string,
-): Promise<Neighbour[]> {
-  const classes = await graph.entities(container, "CodeDefinition");
-  const files = new Set(
-    classes.flatMap((entity) => splitName(graph, entity.name)?.filePath ?? []),
-  );
-  const methods = await Promise.all(
-    [...files].map((path) =>
-      graph.entities(`${graph.repo}:${path}#${symbol}`, "CodeDefinition"),
-    ),
-  );
-
-  return methods.flat();
 }
 
 async function definitionOf(

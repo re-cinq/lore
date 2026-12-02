@@ -573,9 +573,14 @@ const FACTS: Record<string, ReturnType<typeof fact>[]> = {
 const NAMED: Record<string, string[]> = {
   [`${REPO}:src/count.ts`]: ["file-count"],
   [`${REPO}:src/a.test.ts`]: ["file-a"],
-  count: ["def-count"],
-  run: ["def-run"],
 };
+
+const CONTAINED = ["#count", "#run"];
+
+const containing = (text: string) =>
+  Object.keys(NODES).filter((id) =>
+    NODES[id][0].toLowerCase().includes(text.toLowerCase()),
+  );
 
 const ENTITIES = "/api/v1/kbs/kb-1/entities";
 
@@ -593,6 +598,10 @@ const UTOPIA_GRAPH: Record<string, unknown> = Object.fromEntries([
   ...Object.entries(NAMED).map(([name, ids]) => [
     `${ENTITIES}?q=${encodeURIComponent(name)}&exact=true&limit=100&offset=0`,
     { entities: ids.map(nodeOf), total: ids.length },
+  ]),
+  ...CONTAINED.map((text) => [
+    `${ENTITIES}?q=${encodeURIComponent(text)}&limit=100&offset=0`,
+    { entities: containing(text).map(nodeOf), total: containing(text).length },
   ]),
   ...Object.entries(FACTS).map(([id, facts]) => [
     `${ENTITIES}/${id}`,

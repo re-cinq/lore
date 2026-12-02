@@ -38,6 +38,17 @@ const graphOver = (asked: string[]) =>
             node("f1", "o/r:src/count.ts", "source_file"),
           ];
         },
+        entitiesContaining: async (_kb, text) => {
+          asked.push(`containing ${text}`);
+
+          return [
+            node("d1", "o/r:src/count.ts#count", "code_definition"),
+            node("d2", "o/other:src/count.ts#count", "code_definition"),
+            node("d3", "o/r:src/count.ts#counter", "code_definition"),
+            node("d4", "o/r:src/tally.ts#Tally.count", "code_definition"),
+            node("t1", "o/r:src/count.test.ts::#count rounds", "test"),
+          ];
+        },
         entityDetail: async () => null,
       },
     },
@@ -56,6 +67,21 @@ describe("UtopiaCodeGraph", () => {
       first: [{ id: "d1", name: "o/r:src/count.ts#count" }],
       second: [{ id: "d1", name: "o/r:src/count.ts#count" }],
       asked: ["name count"],
+    });
+  });
+
+  it("finds o/r's definitions of count by the canonical names ending in #count, not counter, Tally.count, another repo's or a test, and asks Utopia once", async () => {
+    const asked: string[] = [];
+    const graph = graphOver(asked);
+
+    expect({
+      first: await graph.definitionsOf("count"),
+      second: await graph.definitionsOf("count"),
+      asked,
+    }).toEqual({
+      first: [{ id: "d1", name: "o/r:src/count.ts#count" }],
+      second: [{ id: "d1", name: "o/r:src/count.ts#count" }],
+      asked: ["containing #count"],
     });
   });
 

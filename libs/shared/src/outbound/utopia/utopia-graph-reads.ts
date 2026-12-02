@@ -39,6 +39,8 @@ export interface UtopiaGraphReads {
   ontology(kbId: string): Promise<Ontology>;
   /** Every entity whose canonical name or current alias is exactly `name`, paged to the end. */
   entitiesByName(kbId: string, name: string): Promise<EntityNode[]>;
+  /** Every entity whose canonical name or current alias contains `text`, ignoring case, paged to the end: found by the canonical name even before Utopia binds the `known_as` names Lore pushed. */
+  entitiesContaining(kbId: string, text: string): Promise<EntityNode[]>;
   /** Null when the base holds no such entity. */
   entityDetail(kbId: string, entityId: string): Promise<EntityDetail | null>;
   /** Every instance of the type, by name, paged to the end. */
@@ -82,7 +84,7 @@ function graphReadsOver(request: Requester, token: string): UtopiaGraphReads {
     ontology: cachedPerBase((kbId) =>
       get(`/kbs/${kbId}/ontology`).then(parseOntology),
     ),
-    entitiesByName: (kbId, name) => entitiesByName(get, kbId, name),
+    ...entitySearches(get),
     entityDetail: (kbId, entityId) =>
       get(`/kbs/${kbId}/entities/${entityId}`).then(
         parseEntityDetail,
@@ -119,12 +121,24 @@ function cachedPerBase(
   };
 }
 
-async function entitiesByName(
+/** The exact-name search and the substring search over the same entity listing. */
+function entitySearches(
+  get: Get,
+): Pick<UtopiaGraphReads, "entitiesByName" | "entitiesContaining"> {
+  return {
+    entitiesByName: (kbId, name) =>
+      entitiesAsked(get, kbId, `q=${encodeURIComponent(name)}&exact=true`),
+    entitiesContaining: (kbId, text) =>
+      entitiesAsked(get, kbId, `q=${encodeURIComponent(text)}`),
+  };
+}
+
+async function entitiesAsked(
   get: Get,
   kbId: string,
-  name: string,
+  search: string,
 ): Promise<EntityNode[]> {
-  const query = `q=${encodeURIComponent(name)}&exact=true&limit=${GRAPH_PAGE_SIZE}`;
+  const query = `${search}&limit=${GRAPH_PAGE_SIZE}`;
   const found = await allPages(async (index) => {
     const matches = parseEntityMatches(
       await get(
