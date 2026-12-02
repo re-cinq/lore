@@ -279,6 +279,10 @@ spec:
                   key: token
                   optional: true
             {{- end }}
+            {{- with .Values.utopia.traceBackend }}
+            - name: LORE_TRACE_BACKEND
+              value: {{ . | quote }}
+            {{- end }}
             {{- end }}
           livenessProbe:
             tcpSocket:

@@ -230,6 +230,12 @@ utopia:
   apiUrl: http://utopia.utopia.svc.cluster.local
   workspaceId: ""
   tokenSecret: ""
+  # Which store answers lore-api's trace reads (LORE_TRACE_BACKEND). Empty
+  # leaves the variable unset, which is lore-api's default `lore`: Dgraph
+  # answers and Utopia is not read. `both`: Dgraph still answers, Utopia is
+  # asked the same in the background and every difference is logged. `utopia`:
+  # Utopia answers. Read only while enabled is true.
+  traceBackend: ""
 
 # Optional key for Lore's own model calls and embeddings against any
 # OpenAI-compatible API (OpenAI, Microsoft Foundry). Selected with the env

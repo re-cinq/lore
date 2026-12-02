@@ -1,0 +1,57 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
+
+const REPO_ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../../../..",
+);
+
+interface UtopiaValues {
+  enabled?: boolean;
+  traceBackend?: string;
+}
+
+interface LoreApiChartValues {
+  utopia?: UtopiaValues;
+}
+
+interface ClusterValues {
+  "lore-api"?: LoreApiChartValues;
+}
+
+const ENV_ONLY_WHEN_SET_INSIDE_UTOPIA_ENABLED =
+  /\{\{- if \.Values\.utopia\.enabled \}\}\n[\s\S]*?\{\{- with \.Values\.utopia\.traceBackend \}\}\n\s+- name: LORE_TRACE_BACKEND\n\s+value: \{\{ \. \| quote \}\}\n\s+\{\{- end \}\}\n\s+\{\{- end \}\}\n\s+livenessProbe:/;
+
+describe("lore-api LORE_TRACE_BACKEND by chart values", () => {
+  it("renders LORE_TRACE_BACKEND from utopia.traceBackend only when it is set, leaves it empty by default and names both on the internal cluster", () => {
+    const values = parse(
+      read("deploy/chart/charts/lore-api-helm/values.yaml"),
+    ) as LoreApiChartValues;
+    const cluster = parse(
+      read("deploy/clusters/internal-cluster.values.yaml"),
+    ) as ClusterValues;
+    const deployment = read(
+      "deploy/chart/charts/lore-api-helm/templates/deployment.yaml",
+    );
+
+    expect({
+      chartDefault: values.utopia?.traceBackend,
+      rendersOnlyWhenSet:
+        ENV_ONLY_WHEN_SET_INSIDE_UTOPIA_ENABLED.test(deployment),
+      renderedOnce: deployment.split("LORE_TRACE_BACKEND").length - 1,
+      internalCluster: cluster["lore-api"]?.utopia,
+    }).toMatchObject({
+      chartDefault: "",
+      rendersOnlyWhenSet: true,
+      renderedOnce: 1,
+      internalCluster: { enabled: true, traceBackend: "both" },
+    });
+  });
+});
+
+function read(relativePath: string): string {
+  return readFileSync(path.join(REPO_ROOT, relativePath), "utf8");
+}

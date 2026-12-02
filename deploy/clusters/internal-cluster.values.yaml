@@ -311,6 +311,10 @@ lore-api:
     apiUrl: http://utopia.utopia.svc.cluster.local
     tokenSecret: utopia-token
     workspaceId: 01a1229e-f998-7f62-a694-8f3ea4f4dd25
+    # Dgraph keeps answering the trace reads; Utopia is asked the same in the
+    # background and each difference is logged as "[trace] lore and utopia
+    # differ on ...". Empty goes back to Dgraph alone.
+    traceBackend: both
 # ---- MCP gateway (lore-api namespace)
 lore-mcp-gateway:
   # The gateway holds no shared admin token: it forwards an agent visit's floor-signed gateway token, and its own calls carry the token below.
