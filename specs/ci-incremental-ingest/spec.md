@@ -95,6 +95,12 @@ already owns the dgraph egress and the Vertex embed path.
   anything is written, with or without `LORE_DGRAPH_HTTP`.
   ([validated by refuses a test-report delta whose report is null with a 400, and saves, mirrors, advances and stamps nothing, with no graph store @2e9c3c7c](apps/lore-api/src/transport/routes/ingest/ingest-delta.test.ts#L1168))
 
+  *(added 2026-12-02)* A report whose `results` is `null` or missing, as
+  the runner sends for a chunk of one test file without results, is read as
+  one with no results, so the chunk is projected and mirrored instead of
+  failing with a 500 and stopping the upload.
+  ([validated by projects and mirrors a test-report chunk that has no results field with no results @3a8aeb46](apps/lore-api/src/transport/routes/ingest/ingest-delta.test.ts#L433), [validated by projects and mirrors a test-report chunk whose results CI sent as null with no results @a54ce12f](apps/lore-api/src/transport/routes/ingest/ingest-delta.test.ts#L427))
+
   A test-report delta built on a branch other than the repo's default one is
   work in flight, not `main`. *(amended 2026-11-25, ADR-052: branch overlays are
   dropped)* Its report is saved to `pipeline.test_reports` beside the default

@@ -424,6 +424,16 @@ describe("POST /api/repos/{owner}/{repo}/ingest", () => {
     });
   });
 
+  it("projects and mirrors a test-report chunk whose results CI sent as null with no results", async () => {
+    expect(await projectedAndMirroredFor({ results: null })).toEqual(
+      LISTED_NO_RESULTS,
+    );
+  });
+
+  it("projects and mirrors a test-report chunk that has no results field with no results", async () => {
+    expect(await projectedAndMirroredFor({})).toEqual(LISTED_NO_RESULTS);
+  });
+
   it("tombstones the deleted test files of a test-report delta", async () => {
     const deps = fakeDeps();
     const server = await serverWith(deps, casAdvances);
@@ -2145,4 +2155,44 @@ describe("POST /api/repos/{owner}/{repo}/ingest spec_trace_ingest audit on chunk
 
 function specTraceLines(calls: unknown[][]): unknown[][] {
   return calls.filter(([line]) => String(line).startsWith("spec-trace ingest"));
+}
+
+const NULL_RESULTS_TESTS = [
+  { id: "a.test.ts::t", name: "t", file: "a.test.ts" },
+];
+
+const LISTED_NO_RESULTS = {
+  status: 200,
+  projected: [
+    [
+      "ingestReport",
+      "re-cinq/lore",
+      { tests: NULL_RESULTS_TESTS, results: [] },
+    ],
+  ],
+  mirrored: [
+    {
+      report: { tests: NULL_RESULTS_TESTS, results: [] },
+      commit: SHA_B,
+      arrivedAt: expect.any(Number),
+    },
+  ],
+};
+
+async function projectedAndMirroredFor(results: { results?: null }) {
+  const deps = fakeDeps();
+  const server = await serverWith(deps, casAdvances);
+
+  const res = await post(server, {
+    kind: "test-report",
+    commit: SHA_B,
+    base_commit: SHA_A,
+    report: { tests: NULL_RESULTS_TESTS, ...results },
+  });
+
+  return {
+    status: res.statusCode,
+    projected: deps.calls.filter(([name]) => name === "ingestReport"),
+    mirrored: deps.mirrored.map(([, , mirrored]) => mirrored),
+  };
 }

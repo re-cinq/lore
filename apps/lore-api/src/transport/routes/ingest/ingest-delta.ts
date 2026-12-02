@@ -23,7 +23,11 @@ import {
 import { applyDocDelta } from "./ingest-doc-delta.js";
 import { goneTestFiles } from "./ingest-report-gone.js";
 import { mirrorReportDelta } from "./ingest-report-mirror.js";
-import { assertReportIdentity, saveReportEvidence } from "./report-evidence.js";
+import {
+  assertReportIdentity,
+  saveReportEvidence,
+  withListedResults,
+} from "./report-evidence.js";
 import {
   advanceStoredCommit,
   storedCommit,
@@ -69,7 +73,7 @@ const IngestDeltaBody = z.object({
   /** Re-project doc files whose content hash is unchanged, and prune past the suspicious-tree fuse. */
   force: z.boolean().optional(),
   /** The incremental test report (`test-report` kind only). */
-  report: z.unknown().optional(),
+  report: z.unknown().optional().transform(withListedResults),
 });
 
 type IngestDeltaBody = z.infer<typeof IngestDeltaBody>;

@@ -22,6 +22,18 @@ type ReportedTests = ReturnType<typeof parseTestDescriptors>;
 
 const parsedByReport = new WeakMap<object, ReportedTests>();
 
+/** A report whose `results` CI sent as `null`, as its client does for a chunk of one test file without results, reads as one with none: every step after the route iterates the list. Anything that is not a report object is left for {@link assertReportIdentity} to refuse. */
+export function withListedResults(report: unknown): unknown {
+  const isReport =
+    typeof report === "object" && report !== null && !Array.isArray(report);
+
+  if (!isReport || (report as EvidenceReport).results != null) {
+    return report;
+  }
+
+  return { ...report, results: [] };
+}
+
 export function assertReportIdentity(body: ReportEnvelope): void {
   if (body.kind !== "test-report" || body.report === undefined) {
     return;
