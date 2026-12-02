@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { repoLoops } from "./loops.js";
+import { repoLoops } from "./repo-loops.js";
 
 describe("repoLoops", () => {
   it("answers the implementation loop held as not_onboarded with the onboarding pull request when it is on and that pull request has not merged", () => {

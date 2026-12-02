@@ -1,7 +1,10 @@
 // The GitHub half of the backlog view: the repo's queued issues, the open blockers of the queued ones, and the open pull requests a settled task could still hold a ticket through.
-import { orderBacklog, writtenDependencies } from "@re-cinq/lore-shared";
-import type { IssueRef } from "@re-cinq/lore-shared";
-import { PRIORITY_LABELS } from "@re-cinq/lore-shared/backlog/labels.js";
+import {
+  orderBacklog,
+  PRIORITY_LABELS,
+  writtenDependencies,
+  type IssueRef,
+} from "@re-cinq/lore-shared";
 import { isSettledTask } from "@re-cinq/lore-shared/backlog/ticket-holder.js";
 import { projectFor } from "../../../outbound/project-boot.js";
 import { memoizeWithTtl } from "../../../work/chunks/ttl-memo.js";

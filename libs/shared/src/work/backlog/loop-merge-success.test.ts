@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { RunView } from "@re-cinq/floor-client";
-import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import type { RunsOf } from "../../outbound/project/runs/runs.js";
-import { InMemoryFloorRuns } from "../../outbound/project/runs/runs-memory.js";
+import { inMemoryRunsOf } from "../../outbound/project/runs/runs-memory.js";
 import type { RunsPort } from "../../outbound/project/runs/runs-port.js";
-import { LORE_BLOCKED_LABEL } from "./labels.js";
+import { LORE_BLOCKED_LABEL } from "../../domain/backlog/labels.js";
 import {
   issueNumberFromLoopBranch,
   settleMergedLoopTicket,
@@ -46,8 +45,7 @@ function runsOver(
   runs: Pick<RunsPort["runs"], "list" | "cancel">,
 ): RunsOf<"every" | "cancel"> {
   return async (repo) =>
-    new FloorRuns(repo, {
-      lines: new InMemoryFloorRuns().lines,
+    inMemoryRunsOf(repo, {
       runs: { ...runs, get: async () => ({ run: run(), bag: {} }) },
     });
 }

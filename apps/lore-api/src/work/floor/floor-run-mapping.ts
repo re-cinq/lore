@@ -1,7 +1,6 @@
 import { startValue } from "@re-cinq/lore-shared/review/floor-review-runs.js";
 import type {
   Item,
-  LineBody,
   LineNode,
   RunView,
   StationRunRecordView,
@@ -16,6 +15,7 @@ import type {
   RunGraph,
   RunGraphNode,
 } from "@re-cinq/lore-shared/project/assembly-runs/run-graph.js";
+import type { FloorLineBody } from "@re-cinq/lore-shared/floor/run-node-by-hand.js";
 import { resolveRoute } from "./route-template.js";
 import { withoutHostPrefix } from "./floor-repo-name.js";
 import type { AgentRunTurnRow } from "@re-cinq/lore-shared/project/agent-run-turns/agent-run-turns-port.js";
@@ -37,9 +37,6 @@ const MARKER_NODE_TYPE = "retrospective";
 const PULL_REQUEST_URL = /\/pull\/(\d+)$/;
 const MILLIS_PER_MINUTE = 60_000;
 const EVENT_ID_ROW_SPAN = 100;
-
-/** A line as the floor sends it. floor-client 0.1.6 does not type `fail` yet; the floor sends it for a line that has one. */
-export type FloorLineBody = LineBody & { fail?: string };
 
 export const AGENT_CR_PREFIX = "floor-";
 export const FAILED_OUTCOMES = new Set(["error", "failed", "cancelled"]);

@@ -22,7 +22,7 @@ import {
   signed,
 } from "../post-review/post-review.js";
 import { projectFor } from "../../outbound/project-boot.js";
-import { settings, taskStore } from "../../outbound/queues.js";
+import { taskStore } from "../../outbound/queues.js";
 import { postSessionSummary } from "../../outbound/session-summary.js";
 import { pausingLoopsOnCredit, type CreditPauseDeps } from "./credit-pause.js";
 import { settlingLoopTickets } from "./loop-closed.js";
@@ -228,7 +228,8 @@ const episodeDeps: RunEpisodeDeps = {
 const creditPauseDeps: CreditPauseDeps = {
   run: productionDeps.run,
   visits: (runId) => floorClient().stationRuns.list({ run: runId }),
-  pauseLoop: (repo, key, pause) => settings().pauseLoop(repo, key, pause),
+  pauseLoop: async (repo, key, pause) =>
+    (await projectFor(repo)).loops.pause(key, pause),
   now: () => new Date(),
 };
 

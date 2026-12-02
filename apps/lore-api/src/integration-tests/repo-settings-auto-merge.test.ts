@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import pg from "pg";
 import { buildServer } from "../app/build-server.js";
+import { setPool } from "@re-cinq/lore-server-core/platform/db.js";
 import {
   AUTH,
   LEGACY_TOKEN,
@@ -22,6 +23,7 @@ describe("PUT /api/repos/{owner}/{repo}/settings with an auto_merge block", () =
       password: process.env.LORE_DB_PASSWORD || "test",
     });
     await pool.query("DELETE FROM lore.repos WHERE full_name = $1", [REPO]);
+    setPool(pool);
   });
 
   afterEach(async () => {
@@ -29,6 +31,7 @@ describe("PUT /api/repos/{owner}/{repo}/settings with an auto_merge block", () =
   });
 
   afterAll(async () => {
+    setPool(null as never);
     process.env.LORE_INGEST_TOKEN = token;
     await pool?.end();
   });

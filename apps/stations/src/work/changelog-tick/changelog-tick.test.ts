@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryChangelogReleases } from "@re-cinq/lore-shared/project/changelog-releases/changelog-releases-memory.js";
 import { InMemoryChangelogWeeks } from "@re-cinq/lore-shared/project/changelog-weeks/changelog-weeks-memory.js";
-import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
-import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
-import type { RunsPort } from "@re-cinq/lore-shared/project/runs/runs-port.js";
+import { inMemoryRunsOf } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
 import { changelogTick, type ChangelogTickDeps } from "./changelog-tick.js";
 
 const MONDAY_0600 = new Date("2026-10-26T06:00:00Z");
@@ -28,33 +26,30 @@ function scene(
     releases,
     now: () => MONDAY_0600,
     runsOf: async (repo) =>
-      runsOver(repo, {
-        start: (line, starting) => {
-          const values = Object.fromEntries(
-            Object.entries(starting.startItems ?? {}).map(([name, started]) => [
-              name,
-              (started as { ref: string }).ref,
-            ]),
-          );
+      inMemoryRunsOf(repo, {
+        lines: {
+          start: (line, starting) => {
+            const values = Object.fromEntries(
+              Object.entries(starting.startItems ?? {}).map(
+                ([name, started]) => [name, (started as { ref: string }).ref],
+              ),
+            );
 
-          if (refusing.includes(values.changelog_repo as string)) {
-            return Promise.reject(new Error("floor down"));
-          }
-          started.push({ line, repo: starting.repo, values });
+            if (refusing.includes(values.changelog_repo as string)) {
+              return Promise.reject(new Error("floor down"));
+            }
+            started.push({ line, repo: starting.repo, values });
 
-          return Promise.resolve({
-            run: { id: "run-new" },
-            joined: false,
-          } as never);
+            return Promise.resolve({
+              run: { id: "run-new" },
+              joined: false,
+            } as never);
+          },
         },
       }),
   };
 
   return { deps, started, weeks, releases };
-}
-
-function runsOver(repo: string, lines: RunsPort["lines"]) {
-  return new FloorRuns(repo, { lines, runs: new InMemoryFloorRuns().runs });
 }
 
 describe("the changelog tick", () => {

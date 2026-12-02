@@ -1,0 +1,88 @@
+// A repository's loops: their switches, pauses and resume, over settings, runs and issues.
+import { BACKLOG_LABEL_SEED } from "../../../domain/backlog/labels.js";
+import type { ReportedVisit } from "../../../domain/loops/credit-failure.js";
+import type { LoopKey, LoopSwitch } from "../../../domain/loops/loop-kinds.js";
+import { loopPause, type LoopPause } from "../../../domain/loops/loop-pause.js";
+import { repoLoops, type RepoLoop } from "../../../domain/loops/repo-loops.js";
+import { resumeLoop } from "../../../domain/loops/resume-loop.js";
+import { enforceTrue } from "../../../lib/enforce.js";
+import type { IssueCollection } from "../issues/issues.js";
+import type { FloorRuns } from "../runs/runs.js";
+import type { SettingsPort } from "../settings/settings-port.js";
+
+const RESUME_ACTOR = "lore:loop-resume";
+
+export interface LoopsDeps {
+  settings: SettingsPort;
+  runs: Pick<FloorRuns, "retryStation"> & {
+    visits(runId: string): Promise<ReportedVisit[]>;
+  };
+  issues: Pick<IssueCollection, "createLabels">;
+}
+
+export class Loops {
+  constructor(
+    private readonly fullName: string,
+    private readonly deps: LoopsDeps,
+  ) {}
+
+  async list(): Promise<RepoLoop[]> {
+    const { settings } = this.deps;
+    const [record, onboarded] = await Promise.all([
+      settings.record(this.fullName),
+      settings.isOnboarded(this.fullName),
+    ]);
+
+    enforceTrue(
+      record,
+      Error,
+      `${this.fullName} is not a repository Lore knows`,
+    );
+
+    return repoLoops(record.settings, {
+      onboarded,
+      onboardingPrUrl: record.onboardingPrUrl,
+    });
+  }
+
+  /** Switching a loop on also forgets its pause; switching the implementation loop on also seeds its labels, and a code-host failure there is swallowed because the switch has already committed. */
+  async switch({ key, enabled }: LoopSwitch): Promise<void> {
+    await this.deps.settings.switchLoop(this.fullName, { key, enabled });
+
+    if (enabled) {
+      await this.resume(key);
+    }
+
+    if (key === "implementation" && enabled) {
+      await this.seedBacklogLabels();
+    }
+  }
+
+  pause(key: LoopKey, pause: LoopPause): Promise<void> {
+    return this.deps.settings.pauseLoop(this.fullName, key, pause);
+  }
+
+  /** Runs the station a pause starved again where the loop needs it, forgets the pause, and answers the run started again, or null. */
+  async resume(key: LoopKey): Promise<string | null> {
+    const { settings, runs } = this.deps;
+    const pause = loopPause(key, await settings.rawSettings(this.fullName));
+
+    return resumeLoop(key, pause, {
+      resume: () => settings.resumeLoop(this.fullName, key),
+      visits: (runId) => runs.visits(runId),
+      rerun: async (runId, nodeId) => {
+        await runs.retryStation({ runId, nodeId, actor: RESUME_ACTOR });
+      },
+    });
+  }
+
+  private async seedBacklogLabels(): Promise<void> {
+    try {
+      await this.deps.issues.createLabels(BACKLOG_LABEL_SEED);
+    } catch (err) {
+      console.warn(
+        `[implementation-loop] label seeding for ${this.fullName} failed: ${String(err)}`,
+      );
+    }
+  }
+}

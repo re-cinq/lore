@@ -6,7 +6,10 @@ import type {
 } from "../../outbound/project/pulls/pull-requests-port.js";
 import { parseGitRef } from "../../outbound/floor/floor-items.js";
 import { startLoopRun, type LoopFloor } from "./floor-loop.js";
-import { LOOP_PARKING_PREFIX, LORE_BLOCKED_LABEL } from "./labels.js";
+import {
+  LOOP_PARKING_PREFIX,
+  LORE_BLOCKED_LABEL,
+} from "../../domain/backlog/labels.js";
 import { issueNumberFromLoopBranch } from "./loop-merge-success.js";
 import { implementationTicketDescription } from "./ticket-description.js";
 

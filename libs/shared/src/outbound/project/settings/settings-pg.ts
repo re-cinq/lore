@@ -1,5 +1,5 @@
 import { enforceTrue } from "../../../lib/enforce.js";
-import type { LoopKey } from "../../../domain/loops/loop-kinds.js";
+import type { LoopKey, LoopSwitch } from "../../../domain/loops/loop-kinds.js";
 import type { LoopPause } from "../../../domain/loops/loop-pause.js";
 import {
   ACTIVE_INSTALLATION_SQL,
@@ -39,6 +39,30 @@ export type RepoConfigWriter = Pick<
   | "enableWorkflow"
   | "dispatchWorkflow"
 >;
+
+/** Where each loop's switch lives in `lore.repos.settings`: a boolean inside a named block, or a top-level boolean. */
+const SWITCH_SQL: Record<LoopKey, string> = {
+  implementation: blockSwitchSql("implementation_loop"),
+  review: `UPDATE lore.repos
+              SET settings = COALESCE(settings, '{}'::jsonb)
+                || jsonb_build_object('auto_review', $2::boolean)
+            WHERE full_name = $1`,
+  merge: blockSwitchSql("auto_merge"),
+  triage: blockSwitchSql("issue_triage"),
+  upkeep: blockSwitchSql("spec_upkeep"),
+  digest: blockSwitchSql("digest"),
+  tickets: blockSwitchSql("spec_tickets"),
+};
+
+/** Merges rather than replaces at BOTH levels — the repo's other settings and the block's own other keys must survive a switch. */
+function blockSwitchSql(block: string): string {
+  return `UPDATE lore.repos
+            SET settings = COALESCE(settings, '{}'::jsonb)
+              || jsonb_build_object('${block}',
+                   ${storedBlock(block)}
+                     || jsonb_build_object('enabled', $2::boolean))
+          WHERE full_name = $1`;
+}
 
 /** Reads lore.repos.settings JSONB; delegates var/secret writes to GitHub adapter. */
 export class PgSettings implements SettingsPort {
@@ -130,6 +154,10 @@ export class PgSettings implements SettingsPort {
     );
 
     return rows[0]?.full_name ?? null;
+  }
+
+  async switchLoop(repo: string, { key, enabled }: LoopSwitch): Promise<void> {
+    await this.pool.query(SWITCH_SQL[key], [repo, enabled]);
   }
 
   async pauseLoop(repo: string, key: LoopKey, pause: LoopPause): Promise<void> {

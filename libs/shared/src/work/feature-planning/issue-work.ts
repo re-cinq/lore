@@ -4,7 +4,7 @@ import {
   DEFAULT_PRIORITY,
   LORE_BLOCKED_LABEL,
   PRIORITY_LABELS,
-} from "../backlog/labels.js";
+} from "../../domain/backlog/labels.js";
 import type {
   DecompTask,
   DecompositionResult,

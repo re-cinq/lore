@@ -1,10 +1,7 @@
 // Resuming a loop (specs/loop-pause FR2, FR4): forget its pause, and for a loop started once per item, run again the station whose credit ran out, since nothing else would start that item again.
-import {
-  creditFailedVisitOf,
-  type ReportedVisit,
-} from "@re-cinq/lore-shared/loops/credit-failure.js";
-import type { LoopKey } from "@re-cinq/lore-shared/loops/loop-kinds.js";
-import type { LoopPause } from "@re-cinq/lore-shared/loops/loop-pause.js";
+import { creditFailedVisitOf, type ReportedVisit } from "./credit-failure.js";
+import type { LoopKey } from "./loop-kinds.js";
+import type { LoopPause } from "./loop-pause.js";
 
 /** Loops that start a run once per item (a merged spec, a week) and would never start it again. The rest pick the item up again themselves: the implementation loop's tick takes the ticket, the triage sweep the issue; review approved without one, auto merge runs no model, and a digest run again would post a day already past beside the next one. */
 const RERUN_ON_RESUME: readonly LoopKey[] = ["tickets", "upkeep"];

@@ -3,7 +3,7 @@ import {
   LOOP_LINE,
   type LoopFloor,
 } from "@re-cinq/lore-shared/backlog/floor-loop.js";
-import { LORE_BLOCKED_LABEL } from "@re-cinq/lore-shared/backlog/labels.js";
+import { LORE_BLOCKED_LABEL } from "@re-cinq/lore-shared";
 import { issueNumberFromLoopBranch } from "@re-cinq/lore-shared/backlog/loop-merge-success.js";
 import {
   decideUpkeep,

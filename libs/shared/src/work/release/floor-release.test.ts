@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { FloorRuns } from "../../outbound/project/runs/runs.js";
-import { InMemoryFloorRuns } from "../../outbound/project/runs/runs-memory.js";
-import type { RunsPort } from "../../outbound/project/runs/runs-port.js";
+import {
+  inMemoryRunsOf,
+  type FloorParts,
+} from "../../outbound/project/runs/runs-memory.js";
 import { startRelease } from "./floor-release.js";
 
 const HEAD = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
@@ -9,7 +10,7 @@ const HEAD = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 function floorJoiningOpenRuns() {
   const started: Array<{ line: string; repo: unknown; values: unknown }> = [];
   const opened = new Map<string, string>();
-  const lines: RunsPort["lines"] = {
+  const lines: FloorParts["lines"] = {
     start: (line, starting) => {
       const values = Object.fromEntries(
         Object.entries(starting.startItems ?? {}).map(([name, startItem]) => [
@@ -31,10 +32,7 @@ function floorJoiningOpenRuns() {
   };
 
   return {
-    runs: new FloorRuns("re-cinq/lore-security", {
-      lines,
-      runs: new InMemoryFloorRuns().runs,
-    }),
+    runs: inMemoryRunsOf("re-cinq/lore-security", { lines }),
     started,
   };
 }

@@ -9,23 +9,15 @@ import type {
 import { z } from "zod";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
-import { LOOP_KINDS } from "@re-cinq/lore-shared/loops/loop-kinds.js";
-import { loopHold } from "@re-cinq/lore-shared/loops/loop-hold.js";
-import { NOT_A_MIRROR_SQL } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
-import { loopSwitchedOn } from "@re-cinq/lore-shared/loops/loop-enabled.js";
-import type { LoopKey } from "@re-cinq/lore-shared/loops/loop-kinds.js";
-import {
-  loopPause,
-  pauseActive,
-  type LoopPause,
-} from "@re-cinq/lore-shared/loops/loop-pause.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { DB_UNAVAILABLE } from "../common-schemas.js";
 import { withPool } from "../with-pool.js";
-import { enforceRepoRow, resumeLoopOf, switchLoop } from "./loop-switch.js";
+import { actingProjectFor } from "../../http/acting-project.js";
+import { disarmAutoMerge } from "../repos/auto-merge-gate.js";
+import { enforceRepoRow } from "./loop-switch.js";
 import { codeReviewRoute } from "../code-review/code-review.js";
 import { autoMergeRoute } from "../auto-merge/auto-merge.js";
 import { specUpkeepRoute } from "../spec-upkeep/spec-upkeep.js";
@@ -41,7 +33,6 @@ import {
   LoopSwitchBodySchema,
   LoopSwitchResultSchema,
   RepoLoopsSchema,
-  type RepoLoop,
 } from "./loops-schema.js";
 
 const PATH = "/api/repos/{owner}/{repo}/loops";
@@ -159,7 +150,8 @@ async function serveResumeLoop(
   const repo = repoOf(request.params);
 
   await enforceRepoRow(pool, repo);
-  const rerun = await resumeLoopOf(pool, repo, key);
+  const { loops } = await actingProjectFor(repo, pool);
+  const rerun = await loops.resume(key);
 
   return h.response({ ok: true as const, key, rerun_run_id: rerun }).code(200);
 }
@@ -170,50 +162,12 @@ async function serveReadLoops(
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
   const repo = repoOf(request.params);
-  const { rows } = await pool.query<RepoLoopsRow>(
-    `SELECT settings, (onboarding_pr_merged = true AND ${NOT_A_MIRROR_SQL}) AS onboarded, onboarding_pr_url FROM lore.repos WHERE full_name = $1`,
-    [repo],
-  );
 
-  enforceTrue(rows.length > 0, apiError(404), `repo not found: ${repo}`);
+  await enforceRepoRow(pool, repo);
 
-  const { settings, onboarded, onboarding_pr_url } = rows[0];
+  const { loops } = await actingProjectFor(repo, pool);
 
-  return h.response({
-    loops: repoLoops(settings, {
-      onboarded,
-      onboardingPrUrl: onboarding_pr_url,
-    }),
-  });
-}
-
-interface RepoLoopsRow {
-  settings: unknown;
-  onboarded: boolean;
-  onboarding_pr_url: string | null;
-}
-
-/** Every loop with its switch read from the repository's raw settings. */
-export function repoLoops(
-  settings: unknown,
-  repo: { onboarded: boolean; onboardingPrUrl: string | null },
-): RepoLoop[] {
-  return LOOP_KINDS.map((kind) => {
-    const hold = loopHold(kind.key, settings, { onboarded: repo.onboarded });
-
-    return {
-      ...kind,
-      enabled: loopSwitchedOn(kind.key, settings),
-      paused: activePause(kind.key, settings),
-      held: hold && { ...hold, onboarding_pr_url: repo.onboardingPrUrl },
-    };
-  });
-}
-
-function activePause(key: LoopKey, settings: unknown): LoopPause | null {
-  const pause = loopPause(key, settings);
-
-  return pauseActive(pause, new Date()) ? pause : null;
+  return h.response({ loops: await loops.list() });
 }
 
 async function serveSwitchLoop(
@@ -226,7 +180,14 @@ async function serveSwitchLoop(
   const repo = repoOf(request.params);
 
   await enforceRepoRow(pool, repo);
-  await switchLoop(pool, repo, { key, enabled });
+
+  const { loops } = await actingProjectFor(repo, pool);
+
+  await loops.switch({ key, enabled });
+
+  if (key === "merge" && !enabled) {
+    await disarmAutoMerge(pool, repo);
+  }
 
   return h.response({ ok: true as const, key, enabled }).code(200);
 }

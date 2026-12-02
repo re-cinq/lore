@@ -5,7 +5,7 @@ import type {
   DecompTask,
   UserStory,
 } from "../../domain/feature-planning/decomposition-result.js";
-import { LORE_BLOCKED_LABEL } from "../backlog/labels.js";
+import { LORE_BLOCKED_LABEL } from "../../domain/backlog/labels.js";
 import type { NotTicketed } from "../../domain/feature-planning/decomposition-result.js";
 import { implementationEvidenceLink } from "../../domain/feature-planning/grounding.js";
 

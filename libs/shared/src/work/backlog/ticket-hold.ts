@@ -1,6 +1,9 @@
 // Why the implementation loop is not working a ticket, and what its reader does about it. The one place that wording lives: the backlog page shows it per ticket, since a reader cannot see the driver's log.
 import { classifyError } from "../../lib/error-classify.js";
-import { LORE_BLOCKED_LABEL, PRIORITY_LABELS } from "./labels.js";
+import {
+  LORE_BLOCKED_LABEL,
+  PRIORITY_LABELS,
+} from "../../domain/backlog/labels.js";
 import { ticketTextTooLong } from "./ticket-description.js";
 
 export const TICKET_HOLD_KINDS = [

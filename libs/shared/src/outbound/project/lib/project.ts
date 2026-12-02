@@ -3,6 +3,7 @@ import { ChunkStore } from "../chunks/chunks.js";
 import { IssueCollection } from "../issues/issues.js";
 import { RepoFiles } from "../repo/repo-files.js";
 import { PullRequests } from "../pulls/pull-requests.js";
+import { Loops } from "../loops/loops.js";
 import { Settings } from "../settings/settings.js";
 import { Memory } from "../memory/memory.js";
 import { TaskList } from "../tasks/task-list.js";
@@ -60,6 +61,14 @@ export class Project {
       this.fullName,
       this.port<PullRequestsPort>("pulls"),
     );
+  }
+
+  get loops(): Loops {
+    return new Loops(this.fullName, {
+      settings: this.port<SettingsPort>("settings"),
+      runs: this.runs,
+      issues: this.issues,
+    });
   }
 
   get settings(): Settings {

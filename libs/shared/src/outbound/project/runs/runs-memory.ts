@@ -1,12 +1,25 @@
 // In-memory floor runs: the behavioural double for RunsPort.
-import type { RunFilter, StartedRun } from "@re-cinq/floor-client";
+import type { RunFilter, StartedRun, VisitView } from "@re-cinq/floor-client";
 import { enforceTrue } from "../../../lib/enforce.js";
 import type { RunsPort } from "./runs-port.js";
+import { FloorRuns } from "./runs.js";
 
 type RunView = StartedRun["run"];
 
+const NO_EVENTS = "the in-memory floor holds no events";
+
 export class InMemoryFloorRuns implements RunsPort {
   private readonly kept = new Map<string, RunView>();
+  private readonly visited = new Map<string, VisitView[]>();
+
+  /** Seeds the station visits `stationRuns.list` answers for a run. */
+  visit(runId: string, visits: Partial<VisitView>[]): void {
+    this.visited.set(runId, visits as VisitView[]);
+  }
+
+  readonly stationRuns: RunsPort["stationRuns"] = {
+    list: async ({ run }) => (run ? this.visited.get(run) : undefined) ?? [],
+  };
 
   readonly lines: RunsPort["lines"] = {
     start: async (lineId, starting): Promise<StartedRun> => {
@@ -27,6 +40,13 @@ export class InMemoryFloorRuns implements RunsPort {
 
       return { run, joined: false };
     },
+    version: async () => null,
+  };
+
+  /** Holds no events: running a station again by hand is tested over the recorded floor. */
+  readonly events: RunsPort["events"] = {
+    post: () => Promise.reject(new Error(NO_EVENTS)),
+    get: () => Promise.reject(new Error(NO_EVENTS)),
   };
 
   readonly runs: RunsPort["runs"] = {
@@ -74,4 +94,26 @@ function matches(run: RunView, filter: RunFilter): boolean {
     ([field, valueOf]) =>
       filter[field] === undefined || valueOf(run) === filter[field],
   );
+}
+
+/** The parts of the floor a test answers itself; the rest is the in-memory floor. */
+export interface FloorParts {
+  lines?: Partial<RunsPort["lines"]>;
+  runs?: Partial<RunsPort["runs"]>;
+  stationRuns?: Partial<RunsPort["stationRuns"]>;
+}
+
+/** `repo`'s runs over the in-memory floor, with the parts a test answers itself in their place. */
+export function inMemoryRunsOf(
+  repo: string,
+  parts: FloorParts = {},
+): FloorRuns {
+  const memory = new InMemoryFloorRuns();
+
+  return new FloorRuns(repo, {
+    ...memory,
+    lines: { ...memory.lines, ...parts.lines },
+    runs: { ...memory.runs, ...parts.runs },
+    stationRuns: { ...memory.stationRuns, ...parts.stationRuns },
+  });
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { LoopKey } from "@re-cinq/lore-shared/loops/loop-kinds.js";
-import type { LoopPause } from "@re-cinq/lore-shared/loops/loop-pause.js";
-import type { ReportedVisit } from "@re-cinq/lore-shared/loops/credit-failure.js";
+import type { LoopKey } from "./loop-kinds.js";
+import type { LoopPause } from "./loop-pause.js";
+import type { ReportedVisit } from "./credit-failure.js";
 import { resumeLoop } from "./resume-loop.js";
 
 const CREDIT = "Your credit balance is too low to access the Anthropic API.";

@@ -4,7 +4,7 @@ import type { FloorRuns, RunsOf } from "../../outbound/project/runs/runs.js";
 import { startValueOf } from "../../outbound/floor/run-start-items.js";
 import type { StuckRunningTask } from "../../outbound/project/tasks/task-store-port.js";
 import { LOOP_LINE } from "./floor-loop.js";
-import { LORE_BLOCKED_LABEL } from "./labels.js";
+import { LORE_BLOCKED_LABEL } from "../../domain/backlog/labels.js";
 import type { TaskTransitionDeps } from "./task-transition-deps.js";
 
 /** Default when the env var is unset or not a positive integer — mirrors `loop-infra-deferral.ts`'s `DEFAULT_INFRA_DEFERRALS`. */

@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryChangelogReleases } from "@re-cinq/lore-shared/project/changelog-releases/changelog-releases-memory.js";
-import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
-import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
-import type { RunsPort } from "@re-cinq/lore-shared/project/runs/runs-port.js";
+import { inMemoryRunsOf } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
 import { releaseTick, type ReleaseTickDeps } from "./release-tick.js";
-
-function runsOver(repo: string, lines: RunsPort["lines"]) {
-  return new FloorRuns(repo, { lines, runs: new InMemoryFloorRuns().runs });
-}
 
 const FRIDAY_1015_BERLIN = new Date("2026-11-20T09:15:00Z");
 const FRIDAY_0700_BERLIN = new Date("2026-11-20T06:00:00Z");
@@ -44,24 +38,26 @@ function scene(
         : Promise.resolve(HEAD),
     now: () => now,
     runsOf: async (repo) =>
-      runsOver(repo, {
-        start: (line, starting) => {
-          started.push({
-            line,
-            values: Object.fromEntries(
-              Object.entries(starting.startItems ?? {}).map(
-                ([name, startItem]) => [
-                  name,
-                  (startItem as { ref: string }).ref,
-                ],
+      inMemoryRunsOf(repo, {
+        lines: {
+          start: (line, starting) => {
+            started.push({
+              line,
+              values: Object.fromEntries(
+                Object.entries(starting.startItems ?? {}).map(
+                  ([name, startItem]) => [
+                    name,
+                    (startItem as { ref: string }).ref,
+                  ],
+                ),
               ),
-            ),
-          });
+            });
 
-          return Promise.resolve({
-            run: { id: "run-new" },
-            joined: false,
-          } as never);
+            return Promise.resolve({
+              run: { id: "run-new" },
+              joined: false,
+            } as never);
+          },
         },
       }),
   };
@@ -241,8 +237,10 @@ describe("the release tick", () => {
     const refusing = {
       ...deps,
       runsOf: async (repo: string) =>
-        runsOver(repo, {
-          start: () => Promise.reject(new Error("floor down")),
+        inMemoryRunsOf(repo, {
+          lines: {
+            start: () => Promise.reject(new Error("floor down")),
+          },
         }),
     };
 

@@ -11,7 +11,8 @@ import {
   type FloorPatience,
   type HandStartFloor,
   type RunNodeAsk,
-} from "../../../work/floor/run-node-by-hand.js";
+  RunNodeRefusal,
+} from "@re-cinq/lore-shared/floor/run-node-by-hand.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { RUN_RECORD } from "../../http/run-repo-guard.js";
@@ -87,11 +88,18 @@ export async function handleRunNode(
   ask: RunNodeAsk,
   patience?: FloorPatience,
 ): Promise<z.infer<typeof NodeRunAsked>> {
-  const { runId, pending } = await runNodeByHand(floor, ask, patience);
+  const { runId, pending } = await runNodeByHand(floor, ask, patience).catch(
+    answerRefusal,
+  );
 
   await reviveTaskIfAny(floor, pool, runId);
 
   return { run_id: runId, pending };
+}
+
+/** A node the floor will not run again is answered with the status its refusal names; anything else is a failure. */
+function answerRefusal(err: unknown): never {
+  throw err instanceof RunNodeRefusal ? apiError(err.status)(err.message) : err;
 }
 
 /** A by-hand start never touches Postgres on its own (it only posts a floor event) — so a ticket's task would stay frozen at its old terminal status while the revived run is live, and the settle station's CAS (`setStatusIf(id, "running", ...)`) would silently no-op once it finishes. Flip it back to `running` here, for exactly the lines that carry a task. */

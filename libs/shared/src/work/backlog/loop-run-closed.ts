@@ -4,7 +4,10 @@ import {
   type LoopTicketResult,
 } from "../../outbound/otel/metrics.js";
 import type { RunGraph } from "../../domain/run-graph.js";
-import { LOOP_PARKING_PREFIX, LORE_BLOCKED_LABEL } from "./labels.js";
+import {
+  LOOP_PARKING_PREFIX,
+  LORE_BLOCKED_LABEL,
+} from "../../domain/backlog/labels.js";
 import {
   commentDeferral,
   commentRequeue,

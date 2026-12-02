@@ -10,6 +10,8 @@ async function refuse(): Promise<never> {
 }
 
 export const noFloorRuns: RunsPort = {
-  lines: { start: refuse },
+  lines: { start: refuse, version: refuse },
   runs: { list: refuse, get: refuse, cancel: refuse },
+  stationRuns: { list: refuse },
+  events: { post: refuse, get: refuse },
 };

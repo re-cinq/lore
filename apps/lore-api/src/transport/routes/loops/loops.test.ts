@@ -9,6 +9,8 @@ vi.mock(
 import { buildServer } from "../../../app/build-server.js";
 import { projectFor } from "../../../outbound/project-boot.js";
 import { NOT_A_MIRROR_SQL } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
+import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
+import { Loops } from "@re-cinq/lore-shared/project/loops/loops.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import {
   makePool,
@@ -27,9 +29,18 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
   afterEach(() => {
     process.env = { ...originalEnv };
     vi.clearAllMocks();
+    vi.mocked(projectFor).mockReset();
   });
 
+  function projectOverByDefault(pool: unknown) {
+    if (!vi.mocked(projectFor).getMockImplementation()) {
+      vi.mocked(projectFor).mockResolvedValue(projectOver(pool as never));
+    }
+  }
+
   function get(pool: unknown = makePool()) {
+    projectOverByDefault(pool);
+
     return buildServer(() => pool as never).inject({
       method: "GET",
       url: "/api/repos/re-cinq/lore/loops",
@@ -38,6 +49,8 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
   }
 
   function put(key: string, payload: unknown, pool: unknown = makePool()) {
+    projectOverByDefault(pool);
+
     return buildServer(() => pool as never).inject({
       method: "PUT",
       url: `/api/repos/re-cinq/lore/loops/${key}`,
@@ -46,16 +59,48 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
     });
   }
 
+  function updatesOf(pool: ReturnType<typeof makePool>): unknown[] {
+    return pool.query.mock.calls.filter(([sql]) =>
+      String(sql).includes("UPDATE lore.repos"),
+    );
+  }
+
   function poolWithRepo(settings: unknown = {}) {
     const pool = makePool();
+    const row = { full_name: "re-cinq/lore", settings };
 
-    pool.query
-      .mockResolvedValueOnce({
-        rows: [{ full_name: "re-cinq/lore", settings }],
-      })
-      .mockResolvedValue({ rows: [] });
+    pool.query.mockImplementation(async (sql: unknown) => {
+      const text = String(sql);
+      const answers =
+        text.includes("SELECT full_name FROM") ||
+        text.includes("SELECT settings FROM") ||
+        text.includes("LOWER(full_name)");
+
+      return { rows: answers ? [row] : [] };
+    });
 
     return pool;
+  }
+
+  function projectOver(
+    pool: ReturnType<typeof makePool>,
+    github: { issues?: unknown; pulls?: unknown; audit?: unknown } = {},
+  ) {
+    return {
+      ...github,
+      loops: new Loops("re-cinq/lore", {
+        settings: new PgSettings(pool as never),
+        runs: {
+          visits: async () => [],
+          retryStation: async () => {
+            throw new Error("no floor in this test");
+          },
+        },
+        issues: (github.issues ?? {
+          createLabels: async () => {},
+        }) as never,
+      }),
+    } as never;
   }
 
   it("returns 503 when the pool is null", async () => {
@@ -77,9 +122,17 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
     expect(res.statusCode).toBe(503);
   });
 
-  it("returns 404 for a repo with no row", async () => {
-    expect((await get()).statusCode).toBe(404);
-    expect((await put("triage", { enabled: false })).statusCode).toBe(404);
+  it("returns 404 for a repo with no row, and switches nothing", async () => {
+    const pool = makePool();
+    const statuses = [
+      (await get(pool)).statusCode,
+      (await put("triage", { enabled: false }, pool)).statusCode,
+    ];
+
+    expect({ statuses, updates: updatesOf(pool) }).toEqual({
+      statuses: [404, 404],
+      updates: [],
+    });
   });
 
   it("GET lists implementation, review, merge and digest off and triage, upkeep and tickets on for a repo with empty settings", async () => {
@@ -168,6 +221,8 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
   it("DELETE review pause forgets it and echoes the key", async () => {
     const pool = poolWithRepo();
 
+    projectOverByDefault(pool);
+
     const res = await buildServer(() => pool as never).inject({
       method: "DELETE",
       url: "/api/repos/re-cinq/lore/loops/review/pause",
@@ -188,14 +243,18 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
     });
   });
 
-  it("DELETE a pause on a repo with no row answers 404", async () => {
-    const res = await buildServer(() => makePool() as never).inject({
+  it("DELETE a pause on a repo with no row answers 404, and resumes nothing", async () => {
+    const pool = makePool();
+    const res = await buildServer(() => pool as never).inject({
       method: "DELETE",
       url: "/api/repos/re-cinq/lore/loops/review/pause",
       headers: AUTH,
     });
 
-    expect(res.statusCode).toBe(404);
+    expect({ status: res.statusCode, updates: updatesOf(pool) }).toEqual({
+      status: 404,
+      updates: [],
+    });
   });
 
   it("PUT upkeep off writes spec_upkeep.enabled false", async () => {
@@ -215,6 +274,13 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
 
   it("PUT triage off writes issue_triage.enabled under admin scope and echoes the state", async () => {
     const pool = poolWithRepo();
+    const seeded: unknown[] = [];
+
+    vi.mocked(projectFor).mockResolvedValue(
+      projectOver(pool, {
+        issues: { createLabels: (l: unknown) => seeded.push(l) },
+      }),
+    );
 
     const res = await put("triage", { enabled: false }, pool);
 
@@ -229,20 +295,22 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
       body: { ok: true, key: "triage", enabled: false },
       updateParams: ["re-cinq/lore", false],
     });
-    expect(projectFor).not.toHaveBeenCalled();
+    expect(seeded).toEqual([]);
   });
 
   it("PUT implementation on writes implementation_loop.enabled and seeds the priority and lore:blocked labels", async () => {
     const pool = poolWithRepo();
     const seeded: Array<{ name: string }> = [];
 
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: {
-        createLabels: async (labels: Array<{ name: string }>) => {
-          seeded.push(...labels);
+    vi.mocked(projectFor).mockResolvedValue(
+      projectOver(pool, {
+        issues: {
+          createLabels: async (labels: Array<{ name: string }>) => {
+            seeded.push(...labels);
+          },
         },
-      },
-    } as never);
+      }),
+    );
 
     const res = await put("implementation", { enabled: true }, pool);
     const update = pool.query.mock.calls.find(([sql]) =>
@@ -287,23 +355,52 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
   });
 
   it("PUT implementation off seeds nothing", async () => {
-    const res = await put("implementation", { enabled: false }, poolWithRepo());
+    const pool = poolWithRepo();
+    const seeded: unknown[] = [];
 
-    expect(res.statusCode).toBe(200);
-    expect(projectFor).not.toHaveBeenCalled();
+    vi.mocked(projectFor).mockResolvedValue(
+      projectOver(pool, {
+        issues: { createLabels: (l: unknown) => seeded.push(l) },
+      }),
+    );
+
+    const res = await put("implementation", { enabled: false }, pool);
+
+    expect({ status: res.statusCode, seeded }).toEqual({
+      status: 200,
+      seeded: [],
+    });
   });
 
   it("a label-seeding failure does not fail the switch write", async () => {
-    vi.mocked(projectFor).mockRejectedValue(new Error("github down"));
+    const pool = poolWithRepo();
 
-    const res = await put("implementation", { enabled: true }, poolWithRepo());
+    vi.mocked(projectFor).mockResolvedValue(
+      projectOver(pool, {
+        issues: {
+          createLabels: async () => {
+            throw new Error("github down");
+          },
+        },
+      }),
+    );
+
+    const res = await put("implementation", { enabled: true }, pool);
 
     expect(res.statusCode).toBe(200);
   });
 
-  it("PUT rejects a key no loop has and a payload without a boolean enabled", async () => {
-    expect((await put("changelog", { enabled: true })).statusCode).toBe(400);
-    expect((await put("triage", { enabled: "yes" })).statusCode).toBe(400);
+  it("PUT rejects a key no loop has and a payload without a boolean enabled, and switches nothing", async () => {
+    const pool = poolWithRepo();
+    const statuses = [
+      (await put("changelog", { enabled: true }, pool)).statusCode,
+      (await put("triage", { enabled: "yes" }, pool)).statusCode,
+    ];
+
+    expect({ statuses, updates: updatesOf(pool) }).toEqual({
+      statuses: [400, 400],
+      updates: [],
+    });
   });
 
   it("PUT merge on writes auto_merge.enabled with no approval asked", async () => {
@@ -332,18 +429,20 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
     const pool = poolWithRepo();
     const cancelled: string[] = [];
 
-    vi.mocked(projectFor).mockResolvedValue({
-      pulls: {
-        list: async () => [
-          { number: 7, nodeId: "PR_7", author: "lore[bot]", autoMerge: true },
-          { number: 8, nodeId: "PR_8", author: "someone", autoMerge: true },
-        ],
-        cancelAutoMerge: async (nodeId: string) => {
-          cancelled.push(nodeId);
+    vi.mocked(projectFor).mockResolvedValue(
+      projectOver(pool, {
+        pulls: {
+          list: async () => [
+            { number: 7, nodeId: "PR_7", author: "lore[bot]", autoMerge: true },
+            { number: 8, nodeId: "PR_8", author: "someone", autoMerge: true },
+          ],
+          cancelAutoMerge: async (nodeId: string) => {
+            cancelled.push(nodeId);
+          },
         },
-      },
-      audit: { write: async () => {} },
-    } as never);
+        audit: { write: async () => {} },
+      }),
+    );
     vi.mocked(loreAppLogin).mockResolvedValue("lore[bot]");
 
     const res = await put("merge", { enabled: false }, pool);
@@ -379,7 +478,15 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
   it("PUT merge off still answers 200 when GitHub cannot list the pull requests to disarm", async () => {
     const pool = poolWithRepo();
 
-    vi.mocked(projectFor).mockRejectedValue(new Error("github down"));
+    vi.mocked(projectFor).mockResolvedValue(
+      projectOver(pool, {
+        pulls: {
+          list: async () => {
+            throw new Error("github down");
+          },
+        },
+      }),
+    );
 
     const res = await put("merge", { enabled: false }, pool);
 
@@ -394,9 +501,13 @@ describe("/api/repos/{owner}/{repo}/loops", () => {
 
     await get(pool);
 
+    const onboardedReads = pool.query.mock.calls.filter(([sql]) =>
+      String(sql).includes("onboarding_pr_merged = true"),
+    );
+
     expect({
-      queries: pool.query.mock.calls.length,
-      onboardedRule: String(pool.query.mock.calls[0][0]).includes(
+      queries: onboardedReads.length,
+      onboardedRule: String(onboardedReads[0]?.[0]).includes(
         `onboarding_pr_merged = true AND ${NOT_A_MIRROR_SQL}`,
       ),
     }).toEqual({ queries: 1, onboardedRule: true });

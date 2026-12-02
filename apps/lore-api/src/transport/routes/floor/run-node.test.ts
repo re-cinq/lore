@@ -7,6 +7,7 @@ import {
   FLOOR_RUN_LOOP,
 } from "../../../work/floor/floor-run.fixtures.js";
 import Hapi from "@hapi/hapi";
+import Boom from "@hapi/boom";
 import { registerBearerScope } from "../../http/bearer-scope.js";
 import { handleRunNode, runNodeRoute } from "./run-node.js";
 
@@ -34,6 +35,44 @@ describe("handleRunNode", () => {
     );
 
     expect(answer).toEqual({ run_id: "run-1", pending: false });
+  });
+
+  it("answers 404 when the floor has no run run-9, and touches no task", async () => {
+    const { floor } = recordedFloor((request) => ANSWERS[request.path] ?? null);
+    const pool = fakePool();
+
+    await expect(
+      handleRunNode(
+        floor,
+        pool as never,
+        { runId: "run-9", nodeId: "review", actor: "gedaiu" },
+        { pollMs: 250, budgetMs: 250, sleep: () => Promise.resolve() },
+      ),
+    ).rejects.toMatchObject({
+      output: {
+        statusCode: 404,
+        payload: { error: "the floor has no run run-9" },
+      },
+    });
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  it("passes the floor's 500 on reading run-1 through as it came, not as a refusal", async () => {
+    const { floor } = recordedFloor(
+      () => new Response("floor down", { status: 500 }),
+    );
+
+    const failure = await handleRunNode(
+      floor,
+      fakePool() as never,
+      { runId: "run-1", nodeId: "review", actor: "gedaiu" },
+      { pollMs: 250, budgetMs: 250, sleep: () => Promise.resolve() },
+    ).catch((err: unknown) => err);
+
+    expect({
+      floorStatus: (failure as { status?: number }).status,
+      refusal: Boom.isBoom(failure),
+    }).toEqual({ floorStatus: 500, refusal: false });
   });
 
   it("touches no pipeline.tasks row for a code-review run (no task_id to revive)", async () => {

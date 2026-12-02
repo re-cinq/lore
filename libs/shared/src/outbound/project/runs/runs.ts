@@ -6,6 +6,7 @@ import type {
   RunView,
   StartedRun,
   StartRun,
+  VisitView,
 } from "@re-cinq/floor-client";
 import { enforceTrue } from "../../../lib/enforce.js";
 import { floorRepoOf } from "../../floor/floor-items.js";
@@ -17,6 +18,13 @@ import {
   type RunPagesAsk,
   type RunWalk,
 } from "../../floor/floor-run-pages.js";
+import {
+  runNodeByHand,
+  RunNodeRefusal,
+  type FloorPatience,
+  type NodeRunAsked,
+  type RunNodeAsk,
+} from "../../floor/run-node-by-hand.js";
 import type { RunsPort } from "./runs-port.js";
 
 /** What a repository's runs are filtered by: the floor's own filter, with the repository fixed. */
@@ -90,6 +98,27 @@ export class FloorRuns {
     );
 
     return this.floor.runs.cancel(runId, reason);
+  }
+
+  /** The run's station visits; none for a run of another repository, as for a run the floor does not have. */
+  async visits(runId: string): Promise<VisitView[]> {
+    return (await this.get(runId))
+      ? this.floor.stationRuns.list({ run: runId })
+      : [];
+  }
+
+  /** Runs one node of the repository's run again by hand; a run of another repository is refused 404, before anything is posted. */
+  async retryStation(
+    ask: RunNodeAsk,
+    patience?: FloorPatience,
+  ): Promise<NodeRunAsked> {
+    enforceTrue(
+      await this.get(ask.runId),
+      (message) => new RunNodeRefusal(message, 404),
+      `${this.fullName} has no run ${ask.runId}`,
+    );
+
+    return runNodeByHand(this.floor, ask, patience);
   }
 
   /** The repository leads the filter, as the floor's query reads it, and stays this one's whatever the filter handed in carries. */

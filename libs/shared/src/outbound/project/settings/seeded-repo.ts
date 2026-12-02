@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import type { LoopPause } from "../../../domain/loops/loop-pause.js";
+import type { LoopKey, LoopSwitch } from "../../../domain/loops/loop-kinds.js";
 import type { SeedRepo } from "./settings-memory.js";
 import type { RepoRecord, RepoRenameOutcome } from "./settings-port.js";
 
@@ -106,5 +108,58 @@ function repoExtras(
   return {
     settings: row.settings ?? null,
     outcomeStats: row.outcome_stats ?? null,
+  };
+}
+
+const SWITCH_BLOCK: Record<Exclude<LoopKey, "review">, string> = {
+  implementation: "implementation_loop",
+  merge: "auto_merge",
+  triage: "issue_triage",
+  upkeep: "spec_upkeep",
+  digest: "digest",
+  tickets: "spec_tickets",
+};
+
+export function pauseRow(
+  row: SeedRepo | undefined,
+  key: LoopKey,
+  pause: LoopPause,
+): void {
+  if (row) {
+    row.settings = {
+      ...row.settings,
+      loop_pauses: { ...pausesOf(row.settings), [key]: pause },
+    };
+  }
+}
+
+export function resumeRow(row: SeedRepo | undefined, key: LoopKey): void {
+  if (row?.settings) {
+    const { [key]: _resumed, ...kept } = pausesOf(row.settings);
+
+    row.settings = { ...row.settings, loop_pauses: kept };
+  }
+}
+
+/** Flips one loop's switch, keeping the repo's other settings and the block's other keys. */
+export function switchRow(row: SeedRepo | undefined, change: LoopSwitch): void {
+  if (row) {
+    row.settings = switchedSettings(row.settings, change);
+  }
+}
+
+function switchedSettings(
+  settings: SeedRepo["settings"],
+  { key, enabled }: LoopSwitch,
+): SeedRepo["settings"] {
+  if (key === "review") {
+    return { ...settings, auto_review: enabled };
+  }
+
+  const block = SWITCH_BLOCK[key];
+
+  return {
+    ...settings,
+    [block]: { ...(settings?.[block] as object | undefined), enabled },
   };
 }

@@ -1,5 +1,8 @@
 import type { IssueRef } from "../../outbound/project/lib/github-port.js";
-import { LORE_BLOCKED_LABEL, PRIORITY_LABELS } from "./labels.js";
+import {
+  LORE_BLOCKED_LABEL,
+  PRIORITY_LABELS,
+} from "../../domain/backlog/labels.js";
 
 export type RankingCriterion = "priority" | "age" | "unblocks" | "size";
 

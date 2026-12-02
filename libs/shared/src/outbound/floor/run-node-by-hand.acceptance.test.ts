@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FloorEventView, LineBody } from "@re-cinq/floor-client";
-import {
-  recordedFloor,
-  type FloorRequest,
-} from "@re-cinq/lore-shared/floor/recorded-floor.js";
+import { recordedFloor, type FloorRequest } from "./recorded-floor.js";
 import { FLOOR_RUN } from "./floor-run.fixtures.js";
 import {
   runNodeByHand,

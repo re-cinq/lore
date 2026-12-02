@@ -3,7 +3,7 @@
 import { errorMessage, type StepFailure } from "../../lib/error-classify.js";
 import { DISPATCH_LABELS } from "../../domain/task-types/dispatch-labels.js";
 import type { AuditLogEntry } from "../../outbound/project/audit/audit-port.js";
-import { BACKLOG_LABEL_SEED } from "../backlog/labels.js";
+import { BACKLOG_LABEL_SEED } from "../../domain/backlog/labels.js";
 
 /** What an onboard-failure audit entry needs. */
 export interface OnboardFailureAudit {

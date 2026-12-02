@@ -1,8 +1,7 @@
 import type { Item, RunView } from "@re-cinq/floor-client";
 import { describe, expect, it, vi } from "vitest";
 import { fileItem, valueItem } from "../../outbound/floor/floor-items.js";
-import { FloorRuns } from "../../outbound/project/runs/runs.js";
-import { InMemoryFloorRuns } from "../../outbound/project/runs/runs-memory.js";
+import { inMemoryRunsOf } from "../../outbound/project/runs/runs-memory.js";
 import { specBaseline } from "./spec-baseline.js";
 
 const SPEC_PATH = "specs/widget/spec.md";
@@ -83,16 +82,11 @@ function sources(floor: Floor) {
     return { run, bag };
   });
 
-  const kept = new InMemoryFloorRuns();
-
   return {
     list,
     get,
     floor: {
-      runs: new FloorRuns(PLANNED.repo, {
-        lines: kept.lines,
-        runs: { ...kept.runs, list, get },
-      }),
+      runs: inMemoryRunsOf(PLANNED.repo, { runs: { list, get } }),
       blobs: {
         get: async (hash: string) => {
           const stored = blobs[hash];

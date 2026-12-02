@@ -190,6 +190,12 @@ export {
 // The implementation loop's backlog: pure queue ordering + label taxonomy (FR1).
 export * from "./work/backlog/index.js";
 export { writtenDependencies } from "./domain/backlog/ticket-dependencies.js";
+export {
+  PRIORITY_LABELS,
+  LORE_BLOCKED_LABEL,
+  BACKLOG_LABEL_SEED,
+  type PriorityLabel,
+} from "./domain/backlog/labels.js";
 
 // Subject-key formatting functions for API query construction (FR6.51).
 export {

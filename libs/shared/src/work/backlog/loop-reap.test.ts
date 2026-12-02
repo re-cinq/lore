@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RunFilter, RunPage, RunView } from "@re-cinq/floor-client";
-import { FloorRuns } from "../../outbound/project/runs/runs.js";
-import { InMemoryFloorRuns } from "../../outbound/project/runs/runs-memory.js";
+import { inMemoryRunsOf } from "../../outbound/project/runs/runs-memory.js";
 import type { RunsPort } from "../../outbound/project/runs/runs-port.js";
-import { LORE_BLOCKED_LABEL } from "./labels.js";
+import { LORE_BLOCKED_LABEL } from "../../domain/backlog/labels.js";
 import {
   reapStuckLoopTasks,
   DEFAULT_REAP_RETRIES,
@@ -46,13 +45,7 @@ const runOf = (taskId: string) =>
   });
 
 function runsOver(list: RunsPort["runs"]["list"]): LoopReapDeps["runsOf"] {
-  const memory = new InMemoryFloorRuns();
-
-  return async (repo) =>
-    new FloorRuns(repo, {
-      lines: memory.lines,
-      runs: { ...memory.runs, list },
-    });
+  return async (repo) => inMemoryRunsOf(repo, { runs: { list } });
 }
 
 function loreFailingOnPageTwo(

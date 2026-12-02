@@ -1,5 +1,5 @@
 // The upkeep's give-up rule at work (specs/external-floor FR12.19b): each pull request's upkeep runs since its ticket's last park are judged, and an exhausted one parks its ticket with the reason instead of getting another run.
-import { LORE_BLOCKED_LABEL } from "@re-cinq/lore-shared/backlog/labels.js";
+import { LORE_BLOCKED_LABEL } from "@re-cinq/lore-shared";
 import { issueNumberFromLoopBranch } from "@re-cinq/lore-shared/backlog/loop-merge-success.js";
 import {
   lastParkedAt,

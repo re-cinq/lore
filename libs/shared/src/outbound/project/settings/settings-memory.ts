@@ -1,4 +1,4 @@
-import type { LoopKey } from "../../../domain/loops/loop-kinds.js";
+import type { LoopKey, LoopSwitch } from "../../../domain/loops/loop-kinds.js";
 import type { LoopPause } from "../../../domain/loops/loop-pause.js";
 import type {
   SettingsPort,
@@ -19,7 +19,9 @@ import {
 import { isMirror, mirrorNameOf } from "./seeded-mirror.js";
 import {
   mergeRepoRows,
-  pausesOf,
+  pauseRow,
+  resumeRow,
+  switchRow,
   renameRowInPlace,
   repointCrossRepoLinks,
   toRepoRecord,
@@ -138,25 +140,16 @@ export class InMemorySettings implements SettingsPort {
     return owner?.full_name ?? null;
   }
 
-  async pauseLoop(repo: string, key: LoopKey, pause: LoopPause): Promise<void> {
-    const row = this.row(repo);
+  async switchLoop(repo: string, change: LoopSwitch): Promise<void> {
+    switchRow(this.row(repo), change);
+  }
 
-    if (row) {
-      row.settings = {
-        ...row.settings,
-        loop_pauses: { ...pausesOf(row.settings), [key]: pause },
-      };
-    }
+  async pauseLoop(repo: string, key: LoopKey, pause: LoopPause): Promise<void> {
+    pauseRow(this.row(repo), key, pause);
   }
 
   async resumeLoop(repo: string, key: LoopKey): Promise<void> {
-    const row = this.row(repo);
-
-    if (row?.settings) {
-      const { [key]: _resumed, ...kept } = pausesOf(row.settings);
-
-      row.settings = { ...row.settings, loop_pauses: kept };
-    }
+    resumeRow(this.row(repo), key);
   }
 
   async updateSettings(

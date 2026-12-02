@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import Hapi from "@hapi/hapi";
 import { registerBearerScope } from "../../http/bearer-scope.js";
-import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
-import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
-import type { RunsPort } from "@re-cinq/lore-shared/project/runs/runs-port.js";
+import {
+  inMemoryRunsOf,
+  type FloorParts,
+} from "@re-cinq/lore-shared/project/runs/runs-memory.js";
 import { changelogIntroRoute } from "./changelog-intro.js";
 import {
   AUTH,
@@ -16,7 +17,7 @@ const THURSDAY_W45 = new Date("2026-11-05T12:00:00Z");
 
 function scene({ withFloor }: { withFloor: boolean } = { withFloor: true }) {
   const started: Array<{ line: string; key: unknown }> = [];
-  const lines: RunsPort["lines"] = {
+  const lines: FloorParts["lines"] = {
     start: (line, starting) => {
       started.push({
         line,
@@ -31,13 +32,7 @@ function scene({ withFloor }: { withFloor: boolean } = { withFloor: true }) {
   registerBearerScope(server, () => makePool() as never);
   server.route(
     changelogIntroRoute(
-      async (repo) =>
-        withFloor
-          ? new FloorRuns(repo, {
-              lines,
-              runs: new InMemoryFloorRuns().runs,
-            })
-          : null,
+      async (repo) => (withFloor ? inMemoryRunsOf(repo, { lines }) : null),
       () => THURSDAY_W45,
     ),
   );

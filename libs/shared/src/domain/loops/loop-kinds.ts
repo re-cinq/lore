@@ -60,3 +60,9 @@ export function isLoopKey(value: unknown): value is LoopKey {
 export function loopKind(key: LoopKey): LoopKind {
   return LOOP_KINDS.find((kind) => kind.key === key) as LoopKind;
 }
+
+/** One loop's switch set on or off. */
+export interface LoopSwitch {
+  key: LoopKey;
+  enabled: boolean;
+}

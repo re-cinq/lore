@@ -210,4 +210,19 @@ describe("Project wiring", () => {
       );
     });
   });
+
+  it("refuses project.loops.list on re-cinq/lore when lore.repos holds no row for it", async () => {
+    const project = await createProject(
+      "re-cinq/lore",
+      fakePool([]),
+      noDgraph,
+      {
+        env: {},
+      },
+    );
+
+    await expect(project.loops.list()).rejects.toThrow(
+      new Error("re-cinq/lore is not a repository Lore knows"),
+    );
+  });
 });

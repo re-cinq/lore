@@ -2,9 +2,10 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import Hapi from "@hapi/hapi";
 import { InMemorySettings } from "@re-cinq/lore-shared/project/settings/settings-memory.js";
 import { registerBearerScope } from "../../http/bearer-scope.js";
-import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
-import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
-import type { RunsPort } from "@re-cinq/lore-shared/project/runs/runs-port.js";
+import {
+  inMemoryRunsOf,
+  type FloorParts,
+} from "@re-cinq/lore-shared/project/runs/runs-memory.js";
 import { releaseNowRoute } from "./release-now.js";
 import {
   AUTH,
@@ -18,7 +19,7 @@ const HEAD = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 function scene({ withFloor }: { withFloor: boolean } = { withFloor: true }) {
   const started: Array<{ line: string; key: unknown }> = [];
   const opened = new Map<string, string>();
-  const lines: RunsPort["lines"] = {
+  const lines: FloorParts["lines"] = {
     start: (line, starting) => {
       const key = (starting.startItems?.release_key as { ref: string }).ref;
       const joined = opened.has(key);
@@ -47,12 +48,7 @@ function scene({ withFloor }: { withFloor: boolean } = { withFloor: true }) {
     releaseNowRoute(() => null, {
       settings: () => settings,
       runs: async (repo) =>
-        withFloor
-          ? new FloorRuns(repo, {
-              lines,
-              runs: new InMemoryFloorRuns().runs,
-            })
-          : null,
+        withFloor ? inMemoryRunsOf(repo, { lines }) : null,
       headSha: () => Promise.resolve(HEAD),
     }),
   );

@@ -197,3 +197,31 @@ describe("FloorRuns", () => {
     expect(await lore.get(run.id)).toMatchObject({ run: { outcome: null } });
   });
 });
+
+describe("FloorRuns.visits", () => {
+  const REVIEWED = [{ nodeId: "review", report: { outcome: "success" } }];
+
+  it("reads the review visit of re-cinq/lore's run-1", async () => {
+    const floor = new InMemoryFloorRuns();
+    const lore = new FloorRuns("re-cinq/lore", floor);
+    const { run } = await lore.start("code-review", { startItems: SCHEDULED });
+
+    floor.visit(run.id, REVIEWED);
+
+    expect(await lore.visits(run.id)).toMatchObject(REVIEWED);
+  });
+
+  it("answers no visits for re-cinq/other's run-1 read through re-cinq/lore", async () => {
+    const floor = new InMemoryFloorRuns();
+    const { run } = await new FloorRuns("re-cinq/other", floor).start(
+      "code-review",
+      { startItems: SCHEDULED },
+    );
+
+    floor.visit(run.id, REVIEWED);
+
+    expect(await new FloorRuns("re-cinq/lore", floor).visits(run.id)).toEqual(
+      [],
+    );
+  });
+});

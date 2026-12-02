@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { projectFor } from "../../outbound/project-boot.js";
-import { switchLoop } from "../routes/loops/loop-switch.js";
+import type { Pool } from "pg";
+import type { LoopSwitch } from "@re-cinq/lore-shared/loops/loop-kinds.js";
+import { disarmAutoMerge } from "../routes/repos/auto-merge-gate.js";
+import { actingProjectFor } from "./acting-project.js";
 import { reviewStartRoute } from "../routes/floor/review-start.js";
 import {
   mirrorMoveRoute,
@@ -27,6 +30,14 @@ function projectsAsked(): string[][] {
   return vi
     .mocked(projectFor)
     .mock.calls.map(([repo, env]) => [repo, tokenOf(env)]);
+}
+
+async function switchLoop(pool: Pool, repo: string, change: LoopSwitch) {
+  await (await actingProjectFor(repo, pool)).loops.switch(change);
+
+  if (change.key === "merge" && !change.enabled) {
+    await disarmAutoMerge(pool, repo);
+  }
 }
 
 async function askedBy(

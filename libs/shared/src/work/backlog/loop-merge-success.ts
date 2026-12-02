@@ -2,7 +2,7 @@
 import { recordLoopTicket } from "../../outbound/otel/metrics.js";
 import { startValueOf } from "../../outbound/floor/run-start-items.js";
 import { openFloorTicketRuns } from "./floor-loop.js";
-import { LORE_BLOCKED_LABEL } from "./labels.js";
+import { LORE_BLOCKED_LABEL } from "../../domain/backlog/labels.js";
 import { linkedIssueNumber } from "../../domain/pr-body.js";
 import type { TaskTransitionDeps } from "./task-transition-deps.js";
 import type { RunsOf } from "../../outbound/project/runs/runs.js";

@@ -63,7 +63,7 @@ function contract(
   name: string,
   make: () => { port: SettingsPort; seed: Seed },
 ) {
-  describe(`SettingsPort loop pauses (${name})`, () => {
+  describe(`SettingsPort loop pauses and switches (${name})`, () => {
     const newRepo = () => `test-pause/${randomUUID().slice(0, 8)}`;
 
     it("stores the implementation pause and keeps the switch and other settings", async () => {
@@ -123,6 +123,48 @@ function contract(
       expect(loopPause("digest", await port.rawSettings(repo))).toEqual(
         creditPause,
       );
+    });
+
+    it("switches the merge loop off and keeps min_age_hours 48 and the repo's other settings", async () => {
+      const { port, seed } = make();
+      const repo = newRepo();
+
+      await seed(repo, {
+        auto_merge: { enabled: true, min_age_hours: 48 },
+        trust: "x",
+      });
+      await port.switchLoop(repo, { key: "merge", enabled: false });
+
+      expect(await port.rawSettings(repo)).toEqual({
+        auto_merge: { enabled: false, min_age_hours: 48 },
+        trust: "x",
+      });
+    });
+
+    it("switches the review loop on as the top-level auto_review", async () => {
+      const { port, seed } = make();
+      const repo = newRepo();
+
+      await seed(repo, { auto_review: false });
+      await port.switchLoop(repo, { key: "review", enabled: true });
+
+      expect(await port.rawSettings(repo)).toEqual({ auto_review: true });
+    });
+
+    it("switches the tickets loop on for a repo whose settings column is null", async () => {
+      const { port, seed } = make();
+      const repo = newRepo();
+
+      await seed(repo, {});
+      await port.updateSettings(
+        repo,
+        null as unknown as Record<string, unknown>,
+      );
+      await port.switchLoop(repo, { key: "tickets", enabled: true });
+
+      expect(await port.rawSettings(repo)).toEqual({
+        spec_tickets: { enabled: true },
+      });
     });
   });
 }

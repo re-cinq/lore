@@ -1,50 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { FloorEventView, LineBody } from "@re-cinq/floor-client";
-import {
-  recordedFloor,
-  type FloorRequest,
-} from "@re-cinq/lore-shared/floor/recorded-floor.js";
-import { FLOOR_RUN } from "./floor-run.fixtures.js";
+import type { FloorEventView } from "@re-cinq/floor-client";
+import { recordedFloor, type FloorRequest } from "./recorded-floor.js";
+import { ACKED, FLOOR_RUN, LINE, POSTED } from "./floor-run.fixtures.js";
 import {
   runNodeByHand,
   startEventFor,
   type FloorPatience,
-  type HandStartLine,
 } from "./run-node-by-hand.js";
-
-const LINE: LineBody & HandStartLine = {
-  entry: "review",
-  exit: "done",
-  fail: "gave-up",
-  args: {},
-  nodes: [
-    { id: "review", station: "code-review" },
-    { id: "post-review", station: "post-review", start: "manual.review.post" },
-    { id: "done" },
-    { id: "gave-up" },
-  ],
-  edges: [],
-};
-
-const POSTED: FloorEventView = {
-  id: "event-7",
-  name: "node.review.start",
-  payload: { runId: "run-1", requestedBy: "gedaiu" },
-  dedupeKey: null,
-  tags: [],
-  runId: null,
-  availableAt: "2026-10-06T10:00:00.000Z",
-  createdAt: "2026-10-06T10:00:00.000Z",
-  claimedAt: null,
-  claimedBy: null,
-  ackedAt: null,
-  attempts: 0,
-  lastError: null,
-  deadAt: null,
-  droppedAt: null,
-};
-
-const ACKED = { ...POSTED, ackedAt: "2026-10-06T10:00:01.000Z" };
 
 const DEAD = {
   ...POSTED,
@@ -139,7 +101,7 @@ describe("runNodeByHand", () => {
     await expect(
       runNodeByHand(floor, ask("review"), NO_WAIT),
     ).rejects.toMatchObject({
-      output: { statusCode: 409 },
+      status: 409,
       message: "node review of run run-1 is already running",
     });
   });
@@ -153,18 +115,35 @@ describe("runNodeByHand", () => {
 
     await expect(
       runNodeByHand(floor, ask(nodeId), NO_WAIT),
-    ).rejects.toMatchObject({ output: { statusCode: 400 } });
+    ).rejects.toMatchObject({ status: 400 });
     expect(posts(requests)).toEqual([]);
   });
 
-  it("refuses run-2, which the floor does not have, with 404", async () => {
-    const { floor } = scene([]);
+  it("refuses run-2, which the floor does not have, with 404 and posts nothing", async () => {
+    const { floor, requests } = scene([]);
 
     await expect(
       runNodeByHand(floor, ask("review", "run-2"), NO_WAIT),
     ).rejects.toMatchObject({
-      output: { statusCode: 404 },
+      status: 404,
       message: "the floor has no run run-2",
     });
+    expect(posts(requests)).toEqual([]);
+  });
+
+  it("refuses run-3, whose line version code-review@hash-gone the floor no longer has, with 404 and posts nothing", async () => {
+    const { floor, requests } = recordedFloor((request: FloorRequest) =>
+      request.path === "/assembly-runs/run-3"
+        ? { run: { ...FLOOR_RUN, id: "run-3", lineHash: "hash-gone" }, bag: {} }
+        : undefined,
+    );
+
+    await expect(
+      runNodeByHand(floor, ask("review", "run-3"), NO_WAIT),
+    ).rejects.toMatchObject({
+      status: 404,
+      message: "the floor has no line code-review@hash-gone",
+    });
+    expect(posts(requests)).toEqual([]);
   });
 });

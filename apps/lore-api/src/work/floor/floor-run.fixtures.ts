@@ -6,26 +6,15 @@ import type {
   StationRunRecordView,
   VisitView,
 } from "@re-cinq/floor-client";
+import {
+  FLOOR_RUN,
+  PR_URL,
+} from "@re-cinq/lore-shared/floor/floor-run.fixtures.js";
 import type { FloorRequest } from "@re-cinq/lore-shared/floor/recorded-floor.js";
 
-export const SECRET_PROMPT = "You are the secret reviewer prompt";
-export const PR_URL = "https://github.com/re-cinq/lore/pull/412";
+export { FLOOR_RUN, PR_URL };
 
-export const FLOOR_RUN: RunView = {
-  id: "run-1",
-  lineId: "code-review",
-  lineHash: "hash-1",
-  repo: "github.com/re-cinq/lore",
-  subjectKey: `pr_url:${PR_URL}`,
-  startItems: {
-    repo: { kind: "git", ref: "github.com/re-cinq/lore@fix/login", by: "lore" },
-    pr_url: { kind: "value", ref: PR_URL, by: "lore" },
-  },
-  createdAt: "2026-09-30T10:00:00.000Z",
-  outcome: null,
-  reason: null,
-  finishedAt: null,
-};
+export const SECRET_PROMPT = "You are the secret reviewer prompt";
 
 /** A loop run a by-hand start reopened: the line a backlog ticket's task keys its status on. */
 export const FLOOR_RUN_LOOP: RunView = {

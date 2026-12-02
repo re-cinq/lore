@@ -1,8 +1,25 @@
 // A person runs one node of a floor run again (ADR-049): the start event the node declares, with no iteration, which the floor reads as a start by hand; it reopens a finished run to take it.
-import type { FloorClient, FloorEventView } from "@re-cinq/floor-client";
-import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
-import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
-import type { FloorLineBody } from "./floor-run-mapping.js";
+import type {
+  FloorClient,
+  FloorEventView,
+  LineBody,
+} from "@re-cinq/floor-client";
+import { enforceTrue } from "../../lib/enforce.js";
+
+/** A line as the floor sends it. floor-client 0.1.6 does not type `fail` yet; the floor sends it for a line that has one. */
+export type FloorLineBody = LineBody & { fail?: string };
+
+/** Why a node cannot run again by hand, with the status a caller answering over HTTP gives it: 400 for a node the line cannot start, 404 for a run or line the floor does not have, 409 when the floor refuses. Asking again changes nothing. */
+export class RunNodeRefusal extends Error {
+  readonly maxAttempts = 1;
+
+  constructor(
+    message: string,
+    readonly status: 400 | 404 | 409,
+  ) {
+    super(message);
+  }
+}
 
 /** The parts of a line a start by hand reads. */
 export type HandStartLine = Pick<
@@ -52,10 +69,10 @@ export function startEventFor(line: HandStartLine, nodeId: string): string {
   const startId = nodeToStart(line, nodeId);
   const node = line.nodes.find((candidate) => candidate.id === startId);
 
-  enforceTrue(node, apiError(400), `the line has no node ${startId}`);
+  enforceTrue(node, refused(400), `the line has no node ${startId}`);
   enforceTrue(
     startId !== line.exit && startId !== line.fail,
-    apiError(400),
+    refused(400),
     `${startId} ends the run; there is no station to run`,
   );
 
@@ -135,13 +152,13 @@ async function lineOfRun(
 ): Promise<HandStartLine> {
   const found = await floor.runs.get(runId);
 
-  enforceTrue(found, apiError(404), `the floor has no run ${runId}`);
+  enforceTrue(found, refused(404), `the floor has no run ${runId}`);
   const { lineId, lineHash } = found.run;
   const line = await floor.lines.version(lineId, lineHash);
 
   enforceTrue(
     line,
-    apiError(404),
+    refused(404),
     `the floor has no line ${lineId}@${lineHash}`,
   );
 
@@ -169,9 +186,13 @@ async function awaitTaken(
 function isTaken(event: FloorEventView | null): boolean {
   enforceTrue(
     !event?.deadAt,
-    apiError(409),
+    refused(409),
     event?.lastError ?? "the floor refused the start",
   );
 
   return Boolean(event?.ackedAt);
+}
+
+function refused(status: RunNodeRefusal["status"]) {
+  return (message: string) => new RunNodeRefusal(message, status);
 }

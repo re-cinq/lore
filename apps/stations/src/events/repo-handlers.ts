@@ -5,7 +5,7 @@ import {
   type LabelDispatchDeps,
   type LabeledIssue,
 } from "@re-cinq/lore-shared/backlog/label-dispatch.js";
-import { PRIORITY_LABELS } from "@re-cinq/lore-shared/backlog/labels.js";
+import { PRIORITY_LABELS } from "@re-cinq/lore-shared";
 
 export interface RepoEventDeps {
   /** The ports a labelled Issue of this repository is dispatched through. */
