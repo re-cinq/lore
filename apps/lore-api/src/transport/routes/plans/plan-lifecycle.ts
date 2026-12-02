@@ -16,8 +16,8 @@ import {
   type PlanApprover,
 } from "../../../work/plans/plan-approval.js";
 import { NOT_APPROVED } from "../../../work/plans/planning-line.js";
-import { pgPlanStore } from "../../../outbound/plans/plan-store-pg.js";
 import { planVerbsFor, type PlanVerbSeams } from "./plan-verbs-for.js";
+import { repoPlan } from "./repo-plan.js";
 import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
@@ -283,7 +283,7 @@ async function planWithVerbs(
   pool: Pool,
   request: Request,
 ) {
-  const plan = await repoPlan(() => pool, request);
+  const plan = await repoPlan(pool, request);
 
   return {
     plan,
@@ -293,14 +293,4 @@ async function planWithVerbs(
       principalOf(request).user?.githubId ?? undefined,
     ),
   };
-}
-
-// The plan the path names, only when it belongs to the path's repo.
-async function repoPlan(db: () => Pool, request: Request): Promise<PlanMeta> {
-  const meta = await pgPlanStore(db).getMeta(String(request.params.id));
-  const repo = `${request.params.owner}/${request.params.repo}`;
-
-  enforceTrue(meta?.repo === repo, apiError(404), "plan not found");
-
-  return meta;
 }

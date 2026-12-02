@@ -4,14 +4,10 @@ import { z } from "zod";
 import { docName } from "@re-cinq/planning-document";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
-import {
-  deletePlan,
-  listPlanMetas,
-  pgPlanStore,
-} from "../../../outbound/plans/plan-store-pg.js";
 import type { StalePlan } from "../../../work/plans/stale-refine-asks.js";
 import { mintCollabToken } from "../../../work/plans/collab-tokens.js";
 import { planVerbsFor, type PlanVerbSeams } from "./plan-verbs-for.js";
+import { pathPlans, repoPlan } from "./repo-plan.js";
 import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
@@ -61,7 +57,7 @@ function listPlansRoute(getPool: () => Pool | null): ServerRoute {
       },
     ),
     handler: withPool(getPool, async (pool, request, h) =>
-      h.response({ plans: await listPlanMetas(() => pool, repoOf(request)) }),
+      h.response({ plans: await (await pathPlans(pool, request)).list() }),
     ),
   };
 }
@@ -79,11 +75,12 @@ function deletePlanRoute(getPool: () => Pool | null): ServerRoute {
       errors: [404],
     }),
     handler: withPool(getPool, async (pool, request, h) => {
-      const plan = await repoPlan(() => pool, request);
+      const plans = await pathPlans(pool, request);
+      const deleted = await plans.delete(String(request.params.id));
 
-      await deletePlan(() => pool, plan.id);
+      enforceTrue(deleted, apiError(404), "plan not found");
 
-      return h.response({ id: plan.id });
+      return h.response({ id: deleted.id });
     }),
   };
 }
@@ -100,7 +97,7 @@ function collabTokenRoute(
     path: `${BASE}/{id}/collab-token`,
     options: COLLAB_TOKEN_OPTIONS,
     handler: withPool(getPool, (pool, request, h) =>
-      serveCollabToken(() => pool, request, h, seams),
+      serveCollabToken(pool, request, h, seams),
     ),
   };
 }
@@ -131,18 +128,15 @@ const COLLAB_TOKEN_OPTIONS = zodResponse(
 );
 
 async function serveCollabToken(
-  pool: () => Pool,
+  pool: Pool,
   request: Request,
   h: ResponseToolkit,
   seams: PlanVerbSeams,
 ) {
   const repo = repoOf(request);
-  const planId = String(request.params.id);
-  const meta = await pgPlanStore(pool).getMeta(planId);
-
-  enforceTrue(meta?.repo === repo, apiError(404), "plan not found");
+  const { id: planId } = await repoPlan(pool, request);
   const body = request.payload as z.infer<typeof CollabTokenBody>;
-  const token = await mintCollabToken(pool, {
+  const token = await mintCollabToken(() => pool, {
     planId,
     repo,
     ...body,
@@ -176,7 +170,7 @@ function draftingRoute(
     path: `${BASE}/{id}/drafting`,
     options: DRAFTING_OPTIONS,
     handler: withPool(getPool, async (pool, request, h) => {
-      const plan = await repoPlan(() => pool, request);
+      const plan = await repoPlan(pool, request);
       const verbs = await planVerbsFor(plan, seams, callerGithubId(request));
       const body = request.payload as z.infer<typeof DraftingBody>;
 
@@ -214,7 +208,7 @@ function refineRoute(
     path: `${BASE}/{id}/refine`,
     options: REFINE_OPTIONS,
     handler: withPool(getPool, async (pool, request, h) => {
-      const plan = await repoPlan(() => pool, request);
+      const plan = await repoPlan(pool, request);
       const verbs = await planVerbsFor(plan, seams, callerGithubId(request));
       const refine = request.payload as z.infer<typeof RefineBody>;
 
@@ -246,15 +240,6 @@ const REFINE_OPTIONS = zodResponse(
     errors: [404, 409],
   },
 );
-
-// The plan the path names, only when it belongs to the path's repo.
-async function repoPlan(db: () => Pool, request: Request) {
-  const meta = await pgPlanStore(db).getMeta(String(request.params.id));
-
-  enforceTrue(meta?.repo === repoOf(request), apiError(404), "plan not found");
-
-  return meta;
-}
 
 // The GitHub numeric id of the signed-in person behind the request; a bearer token has none.
 function callerGithubId(request: Request): number | undefined {

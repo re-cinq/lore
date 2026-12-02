@@ -1,4 +1,4 @@
-import { startValue } from "@re-cinq/lore-shared/review/floor-review-runs.js";
+import { startValueOf } from "@re-cinq/lore-shared/floor/run-start-items.js";
 import type {
   Item,
   LineNode,
@@ -200,7 +200,7 @@ function runIdentityOf(run: RunView): RunIdentity {
     id: run.id,
     blueprintName: run.lineId,
     // A line that keeps a `pipeline.tasks` row is started with it as `task_id`.
-    taskId: startValue(run, "task_id") ?? null,
+    taskId: startValueOf(run, "task_id") ?? null,
     repo: withoutHostPrefix(run.repo ?? ""),
     branch: branchOf(run.startItems),
     subjectKey: run.subjectKey,

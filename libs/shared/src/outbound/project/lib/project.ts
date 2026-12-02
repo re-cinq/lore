@@ -4,6 +4,7 @@ import { IssueCollection } from "../issues/issues.js";
 import { RepoFiles } from "../repo/repo-files.js";
 import { PullRequests } from "../pulls/pull-requests.js";
 import { Loops } from "../loops/loops.js";
+import { Plans } from "../plans/plans.js";
 import { Settings } from "../settings/settings.js";
 import { Memory } from "../memory/memory.js";
 import { TaskList } from "../tasks/task-list.js";
@@ -39,6 +40,7 @@ import type { UsagePort } from "../usage/usage-port.js";
 import type { ChunksPort } from "../chunks/chunks-port.js";
 import type { PipelineRepositories } from "../pipeline/pipeline-repositories.js";
 import type { RunsPort } from "../runs/runs-port.js";
+import type { PlanRecords } from "../plans/plan-records-port.js";
 
 /** The unified internal API, built by createProject; a sub-facade for an un-wired port throws a clear error. Writes never live here — they live on the Workspace returned by cache(). */
 export class Project {
@@ -68,6 +70,15 @@ export class Project {
       settings: this.port<SettingsPort>("settings"),
       runs: this.runs,
       issues: this.issues,
+    });
+  }
+
+  /** The repository's plans and each one's planning run on the floor. */
+  get plans(): Plans {
+    return new Plans(this.fullName, {
+      records: this.port<PlanRecords>("plans"),
+      runs: this.runs,
+      stationRuns: this.port<RunsPort>("runs").stationRuns,
     });
   }
 

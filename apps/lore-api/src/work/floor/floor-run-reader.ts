@@ -14,7 +14,7 @@ import type {
 } from "@re-cinq/lore-shared/project/assembly-runs/assembly-runs-port.js";
 import type { AgentRunTurnRow } from "@re-cinq/lore-shared/project/agent-run-turns/agent-run-turns-port.js";
 import type { RunGraph } from "@re-cinq/lore-shared/project/assembly-runs/run-graph.js";
-import { startValue } from "@re-cinq/lore-shared/review/floor-review-runs.js";
+import { startValueOf } from "@re-cinq/lore-shared/floor/run-start-items.js";
 import {
   miniPipeline,
   type PipelineNode,
@@ -191,7 +191,7 @@ export class FloorRunReader {
         ...(cursor ? { cursor } : {}),
       });
       const started = listed.items.filter(
-        (run) => startValue(run, "task_id") === taskId,
+        (run) => startValueOf(run, "task_id") === taskId,
       );
 
       if (started.length > 0 || !listed.nextCursor) {

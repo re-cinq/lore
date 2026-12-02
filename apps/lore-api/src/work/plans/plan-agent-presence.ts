@@ -1,7 +1,7 @@
 // Shows the planning agent on its plan for as long as one of the planning line's agent stations is working on it, so the plan's people see it is being worked on from the moment the floor opens the visit, not from the agent's first edit. One floor-wide watch, one owner of the agent's presence (see specs/7-feature-planning/spec.md FR-18). The same watch tells lore-api when a line starts waiting on its plan's author, whichever edge sent it there (FR-24.23).
 import type { FloorWatch, RunView, VisitView } from "@re-cinq/floor-client";
-import { startValue } from "@re-cinq/lore-shared/review/floor-review-runs.js";
-import { planLineOf } from "@re-cinq/lore-shared/feature-planning/floor-plan-runs.js";
+import { startValueOf } from "@re-cinq/lore-shared/floor/run-start-items.js";
+import { planLineOf } from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
 import type { AuthorWait } from "./plan-author-wait.js";
 
 export const PLANNING_LINE = "feature-planning";
@@ -33,7 +33,7 @@ export function agentShownOn(
   run: RunView,
   visits: readonly VisitView[],
 ): AgentShown | null {
-  const planId = startValue(run, "plan_id");
+  const planId = startValueOf(run, "plan_id");
 
   if (run.lineId !== PLANNING_LINE || !planId) {
     return null;
@@ -56,7 +56,7 @@ export function authorWaitOf(
   run: RunView,
   visits: VisitView[],
 ): AuthorWait | null {
-  const planId = startValue(run, "plan_id");
+  const planId = startValueOf(run, "plan_id");
 
   if (run.lineId !== PLANNING_LINE || !planId) {
     return null;

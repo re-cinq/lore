@@ -18,7 +18,7 @@ export class InMemoryFloorRuns implements RunsPort {
   }
 
   readonly stationRuns: RunsPort["stationRuns"] = {
-    list: async ({ run }) => (run ? this.visited.get(run) : undefined) ?? [],
+    list: async ({ run }) => this.visited.get(run) ?? [],
   };
 
   readonly lines: RunsPort["lines"] = {

@@ -150,6 +150,28 @@ jobs:
           LORE_TEST_DATABASE: "1"
         run: npx vitest run --root libs/shared src/outbound/project/settings/settings-rename-mirror.contract.test.ts
 
+      - name: Loop pauses and switches against real Postgres
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: lore
+          PGPASSWORD: test
+          PGDATABASE: lore
+          LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
+        run: npx vitest run --root libs/shared src/outbound/project/settings/settings-loop-pause.contract.test.ts
+
+      - name: Plan records against real Postgres
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: lore
+          PGPASSWORD: test
+          PGDATABASE: lore
+          LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
+        run: npx vitest run --root libs/shared src/outbound/project/plans/plan-records.contract.test.ts
+
       - name: Installation-pause repo filter against real Postgres
         env:
           PGHOST: localhost

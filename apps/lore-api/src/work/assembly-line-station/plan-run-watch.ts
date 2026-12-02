@@ -4,7 +4,7 @@ import type {
   AssemblyRunRecord,
   AssemblyRunsPort,
 } from "@re-cinq/lore-shared/project/assembly-runs/assembly-runs-port.js";
-import { floorPlanSubject } from "@re-cinq/lore-shared/feature-planning/floor-plan-runs.js";
+import { floorPlanSubject } from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
 import type {
   FloorRunsFeed,
   RunsMembership,

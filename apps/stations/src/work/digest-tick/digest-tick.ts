@@ -4,7 +4,7 @@ import type {
   FloorRuns,
   RunsOf,
 } from "@re-cinq/lore-shared/project/runs/runs.js";
-import { isOpen } from "@re-cinq/lore-shared/review/floor-review-runs.js";
+import { isOpen } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
 import {
   DAILY_DIGEST_LINE,
   MAX_RUNS_PER_CHANNEL_DAY,

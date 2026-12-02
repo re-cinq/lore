@@ -159,3 +159,8 @@ export async function findFloorRun(
 function readToEndRefusal(filter: RunFilter): string {
   return `the floor's run list for ${JSON.stringify(filter)} was not read to its end`;
 }
+
+/** A run the floor has not finished: queued, running or parked on a station. */
+export function isOpen(run: RunView): boolean {
+  return run.finishedAt === null;
+}

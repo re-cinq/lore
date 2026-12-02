@@ -6,7 +6,7 @@ import {
   type ParkedVisit,
   type PlanLineFloor,
   type FloorPlanLine,
-} from "@re-cinq/lore-shared/feature-planning/floor-plan-runs.js";
+} from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
 import {
   fileItem,
   gitItem,

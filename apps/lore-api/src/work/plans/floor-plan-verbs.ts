@@ -13,7 +13,7 @@ import {
   sketchFloorPlan,
   validateFloorPlan,
 } from "./floor-plan-by-hand.js";
-import { floorPlanLineState } from "@re-cinq/lore-shared/feature-planning/floor-plan-runs.js";
+import { floorPlanLineState } from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
 import { reopenWhenAuthorWaits } from "./planning-line.js";
 import type {
   PlanContentVerbs,

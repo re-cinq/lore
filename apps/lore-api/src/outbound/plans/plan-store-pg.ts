@@ -1,10 +1,5 @@
 import type { Pool } from "pg";
-import { z } from "zod";
-import type {
-  Approval,
-  PlanDocument,
-  PlanMeta,
-} from "@re-cinq/planning-document";
+import type { PlanDocument, PlanMeta } from "@re-cinq/planning-document";
 import {
   PlanNotFoundError,
   type MetaPatch,
@@ -22,11 +17,13 @@ import {
   selectList,
   type DbRow,
 } from "@re-cinq/lore-shared/lib/row.js";
+import { PLAN_COLUMNS, PLAN_TABLE } from "@re-cinq/lore-shared/models/plan.js";
 import {
-  PLAN_COLUMNS,
-  PLAN_TABLE,
-  type Plan,
-} from "@re-cinq/lore-shared/models/plan.js";
+  isPlanId,
+  PgPlanRecords,
+  PLAN_SELECT,
+  planMetaOf,
+} from "@re-cinq/lore-shared/project/plans/plan-records-pg.js";
 import { PLAN_STATE_TABLE } from "@re-cinq/lore-shared/models/plan-state.js";
 import {
   PLAN_VERSION_COLUMNS,
@@ -37,12 +34,10 @@ import {
 /** The pool, read per call: lore-api builds its server before the pool exists. */
 export type Db = () => Pool;
 
-const PLAN_SELECT = selectList(PLAN_COLUMNS);
 const VERSION_SELECT = selectList(PLAN_VERSION_COLUMNS);
 
 const INSERT_PLAN = `INSERT INTO ${PLAN_TABLE} (repo, title, type, created_by)
   VALUES ($1, $2, $3, $4) RETURNING ${PLAN_SELECT}`;
-const SELECT_PLAN = `SELECT ${PLAN_SELECT} FROM ${PLAN_TABLE} WHERE id = $1`;
 const SELECT_STATE = `SELECT state FROM ${PLAN_STATE_TABLE} WHERE plan_id = $1`;
 const UPSERT_STATE = `INSERT INTO ${PLAN_STATE_TABLE} (plan_id, state, json, content_hash)
   VALUES ($1, $2, $3, $4)
@@ -57,9 +52,6 @@ const SELECT_VERSIONS = `SELECT ${VERSION_SELECT} FROM ${PLAN_VERSION_TABLE}
   WHERE plan_id = $1 ORDER BY version`;
 const SELECT_VERSION = `SELECT ${VERSION_SELECT} FROM ${PLAN_VERSION_TABLE}
   WHERE plan_id = $1 AND version = $2`;
-const SELECT_REPO_PLANS = `SELECT ${PLAN_SELECT} FROM ${PLAN_TABLE}
-  WHERE repo = $1 ORDER BY updated_at DESC`;
-const DELETE_PLAN = `DELETE FROM ${PLAN_TABLE} WHERE id = $1`;
 
 // The columns a MetaPatch field is stored in.
 const PATCH_COLUMNS: Record<keyof MetaPatch, string> = {
@@ -69,13 +61,11 @@ const PATCH_COLUMNS: Record<keyof MetaPatch, string> = {
   version: PLAN_COLUMNS.currentVersion,
 };
 
-const PLAN_ID = z.uuid();
-
 /** The planning-sync PlanStore on lore.plans / plan_state / plan_versions; checked by the library's own checkPlanStore. */
 export function pgPlanStore(db: Db): PlanStore {
   return {
     createPlan: (input) => createPlan(db, input),
-    getMeta: (planId) => getMeta(db, planId),
+    getMeta: (planId) => new PgPlanRecords(db()).get(planId),
     updateMeta: (planId, patch) => updateMeta(db, planId, patch),
     loadState: (planId) => loadState(db, planId),
     storeState: (input) => storeState(db, input),
@@ -84,11 +74,6 @@ export function pgPlanStore(db: Db): PlanStore {
     listVersions: (planId) => listVersions(db, planId),
     getVersion: (planId, number) => getVersion(db, planId, number),
   };
-}
-
-/** The plans of one repo, most recently changed first. */
-export async function listPlanMetas(db: Db, repo: string): Promise<PlanMeta[]> {
-  return (await rows(db, SELECT_REPO_PLANS, [repo])).map(metaOf);
 }
 
 /** The plans across the given authorized repositories, most recently changed first. */
@@ -104,12 +89,7 @@ export async function listCrossRepoPlanMetas(
     [repos],
   );
 
-  return result.rows.map(metaOf);
-}
-
-/** Removes the plan for good; its state, versions and collab tokens go with it (ON DELETE CASCADE). */
-export async function deletePlan(db: Db, planId: string): Promise<void> {
-  await planRows(db, planId, DELETE_PLAN);
+  return result.rows.map(planMetaOf);
 }
 
 async function createPlan(db: Db, input: NewPlan): Promise<PlanMeta> {
@@ -120,13 +100,7 @@ async function createPlan(db: Db, input: NewPlan): Promise<PlanMeta> {
     input.createdBy,
   ]);
 
-  return metaOf(row);
-}
-
-async function getMeta(db: Db, planId: string): Promise<PlanMeta | null> {
-  const row = await planRow(db, planId, SELECT_PLAN);
-
-  return row ? metaOf(row) : null;
+  return planMetaOf(row);
 }
 
 async function updateMeta(
@@ -139,7 +113,7 @@ async function updateMeta(
 
   enforceTrue(row, PlanNotFoundError, `unknown plan ${planId}`);
 
-  return metaOf(row);
+  return planMetaOf(row);
 }
 
 // An UPDATE of just the patched fields; $1 is the plan id.
@@ -220,24 +194,6 @@ async function getVersion(
   return row ? versionOf(row) : null;
 }
 
-function metaOf(row: DbRow): PlanMeta {
-  const plan = fromRow<Plan>(PLAN_COLUMNS, row);
-
-  return {
-    schemaVersion: 1,
-    id: plan.id,
-    repo: plan.repo,
-    type: plan.type as PlanMeta["type"],
-    templateVersion: plan.templateVersion,
-    title: plan.title,
-    status: plan.status as PlanMeta["status"],
-    approval: plan.approval as Approval | null,
-    version: plan.currentVersion,
-    createdBy: plan.createdBy,
-    updatedAt: plan.updatedAt.toISOString(),
-  };
-}
-
 function versionOf(row: DbRow): PlanVersion {
   const version = fromRow<PlanVersionRow>(PLAN_VERSION_COLUMNS, row);
 
@@ -264,9 +220,7 @@ async function planRows(
   text: string,
   params: unknown[] = [],
 ): Promise<DbRow[]> {
-  return PLAN_ID.safeParse(planId).success
-    ? rows(db, text, [planId, ...params])
-    : [];
+  return isPlanId(planId) ? rows(db, text, [planId, ...params]) : [];
 }
 
 async function planRow(

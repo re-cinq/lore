@@ -4,9 +4,9 @@ import {
   planRun,
   planVisit,
   recordedPlanFloor,
-} from "../../outbound/floor/recorded-plan-floor.js";
+} from "../../floor/recorded-plan-floor.js";
 import type { FloorClient } from "@re-cinq/floor-client";
-import { FloorRuns } from "../../outbound/project/runs/runs.js";
+import { FloorRuns } from "../runs/runs.js";
 import {
   floorPlanLineState,
   visitParkedOnSpecPr,

@@ -1,5 +1,5 @@
 import { createGraphlessProject } from "@re-cinq/lore-shared/project/graphless-project.js";
-import type { Project } from "@re-cinq/lore-shared";
+import type { PgPool, Project } from "@re-cinq/lore-shared";
 import type {
   FloorRuns,
   RunsOf,
@@ -18,6 +18,22 @@ export function projectFor(
     env,
     providers: { pipeline: pipelineRepositories() },
   });
+}
+
+const projectsOnPool = new WeakMap<PgPool, Map<string, Promise<Project>>>();
+
+/** The repository's Project over the pool a route was handed rather than the process's, its `pipeline.*` adapters over that pool too; built once per repository and pool, since every port reads its store afresh on each call. */
+export function projectOn(pool: PgPool, repo: string): Promise<Project> {
+  const projects =
+    projectsOnPool.get(pool) ?? new Map<string, Promise<Project>>();
+  const project =
+    projects.get(repo) ??
+    createGraphlessProject(repo, { pool, service: "lore-api", providers: {} });
+
+  projects.set(repo, project);
+  projectsOnPool.set(pool, projects);
+
+  return project;
 }
 
 /** The repository's runs on the floor. */

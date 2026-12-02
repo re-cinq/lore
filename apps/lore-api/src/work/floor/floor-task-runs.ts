@@ -2,7 +2,7 @@
 import type { RunView } from "@re-cinq/floor-client";
 import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import type { RunsPort } from "@re-cinq/lore-shared/project/runs/runs-port.js";
-import { startValue } from "@re-cinq/lore-shared/review/floor-review-runs.js";
+import { startValueOf } from "@re-cinq/lore-shared/floor/run-start-items.js";
 
 /** Which tasks' runs to find, on which line of which repository. */
 export interface TaskRunsAsk {
@@ -43,7 +43,7 @@ function keepNewest(
   found: Map<string, RunView>,
 ): void {
   for (const run of runs) {
-    const taskId = startValue(run, "task_id");
+    const taskId = startValueOf(run, "task_id");
 
     if (taskId && wanted.has(taskId) && !found.has(taskId)) {
       found.set(taskId, run);

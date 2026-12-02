@@ -4,7 +4,7 @@ import { decideResumeFromClosedPr } from "@re-cinq/lore-shared/project/assembly-
 import {
   visitParkedOnSpecPr,
   type PlanLineFloor,
-} from "@re-cinq/lore-shared/feature-planning/floor-plan-runs.js";
+} from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
 import {
   reportToVisit,
   type VisitReporter,

@@ -225,4 +225,23 @@ describe("Project wiring", () => {
       new Error("re-cinq/lore is not a repository Lore knows"),
     );
   });
+
+  it("lists re-cinq/lore's plans from lore.plans through the wired pg records", async () => {
+    const capture: Array<{ text: string; params?: unknown[] }> = [];
+    const project = await createProject(
+      "re-cinq/lore",
+      fakePool(capture),
+      noDgraph,
+      { env: {} },
+    );
+
+    await project.plans.list();
+
+    expect(capture).toMatchObject([
+      {
+        text: expect.stringContaining("FROM lore.plans"),
+        params: ["re-cinq/lore"],
+      },
+    ]);
+  });
 });

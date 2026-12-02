@@ -1,12 +1,10 @@
 import type { FloorClient, RunView, VisitView } from "@re-cinq/floor-client";
-import { parseGitRef } from "../../outbound/floor/floor-items.js";
-import type { ParkedTarget } from "../../outbound/project/assembly-runs/parked-node.js";
-import {
-  PLANNING_DEFINITION,
-  type PlanLine,
-} from "../../outbound/project/plans/plan-run.js";
-import type { RunsOf } from "../../outbound/project/runs/runs.js";
-import { isOpen, startValue } from "../review/floor-review-runs.js";
+import { parseGitRef } from "../../floor/floor-items.js";
+import type { ParkedTarget } from "../assembly-runs/parked-node.js";
+import { PLANNING_DEFINITION, type PlanLine } from "./plan-run.js";
+import type { RunsOf } from "../runs/runs.js";
+import { isOpen } from "../../floor/floor-run-pages.js";
+import { startValueOf } from "../../floor/run-start-items.js";
 
 export const AUTHOR_NODE = "author";
 export const MERGED_NODE = "merged";
@@ -119,7 +117,7 @@ export function planLineOf(run: RunView, visits: VisitView[]): FloorPlanLine {
     parkedMerged: open ? parkedVisit(visits, MERGED_NODE) : null,
     merged: visits.some(mergedSucceeded),
     storyIssue: storyIssueOf(run),
-    starter: startValue(run, "started_by") ?? null,
+    starter: startValueOf(run, "started_by") ?? null,
     lineHash: run.lineHash,
   };
 }
@@ -164,14 +162,14 @@ function prNumberOf(prUrl: string | null): number | null {
 }
 
 function storyIssueOf(run: RunView): number | null {
-  const digits = startValue(run, "story_issue");
+  const digits = startValueOf(run, "story_issue");
 
   return digits ? Number(digits) : null;
 }
 
 // A run started by hand may name no branch; the line then has none to report.
 function branchOf(run: RunView): string | null {
-  const ref = startValue(run, "repo");
+  const ref = startValueOf(run, "repo");
 
   return ref?.includes("@") ? parseGitRef(ref).branch : null;
 }

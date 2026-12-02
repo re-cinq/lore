@@ -5,7 +5,7 @@ import {
 } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { parsePullRequestUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
 import type { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
-import { startValue } from "@re-cinq/lore-shared/review/floor-review-runs.js";
+import { startValueOf } from "@re-cinq/lore-shared/floor/run-start-items.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import type { Pool } from "pg";
 import { actingProjectFor } from "../../http/acting-project.js";
@@ -63,7 +63,7 @@ async function loopPullsOf(
 
 function prNumbersFromRuns(loopRuns: RunView[]): number[] {
   return loopRuns.flatMap((run) => {
-    const url = startValue(run, "pr_url");
+    const url = startValueOf(run, "pr_url");
 
     return url ? [parsePullRequestUrl(url).prNumber] : [];
   });

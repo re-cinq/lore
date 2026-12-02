@@ -30,7 +30,7 @@ function deps(plans: Record<string, string>) {
   return {
     minted,
     route: {
-      planRepo: async (planId: string) => plans[planId] ?? null,
+      hasPlan: async (repo: string, planId: string) => plans[planId] === repo,
       mint: async (planId: string, user: typeof ANA) => {
         minted.push({ planId, user });
 

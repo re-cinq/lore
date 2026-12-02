@@ -166,6 +166,17 @@ function contract(
         spec_tickets: { enabled: true },
       });
     });
+
+    it("leaves no settings behind when a repo nobody onboarded is paused, resumed and switched", async () => {
+      const { port } = make();
+      const repo = newRepo();
+
+      await port.pauseLoop(repo, "review", creditPause);
+      await port.resumeLoop(repo, "review");
+      await port.switchLoop(repo, { key: "merge", enabled: true });
+
+      expect(await port.rawSettings(repo)).toBeNull();
+    });
   });
 }
 

@@ -5,6 +5,7 @@ import {
   ACTIVE_INSTALLATION_SQL,
   INSTALLATION_JOIN_SQL,
   NOT_A_MIRROR_SQL,
+  STORED_SETTINGS,
   storedBlock,
 } from "./settings-sql.js";
 import { selectList, fromRow } from "../../../lib/row.js";
@@ -44,7 +45,7 @@ export type RepoConfigWriter = Pick<
 const SWITCH_SQL: Record<LoopKey, string> = {
   implementation: blockSwitchSql("implementation_loop"),
   review: `UPDATE lore.repos
-              SET settings = COALESCE(settings, '{}'::jsonb)
+              SET settings = ${STORED_SETTINGS}
                 || jsonb_build_object('auto_review', $2::boolean)
             WHERE full_name = $1`,
   merge: blockSwitchSql("auto_merge"),
@@ -57,7 +58,7 @@ const SWITCH_SQL: Record<LoopKey, string> = {
 /** Merges rather than replaces at BOTH levels — the repo's other settings and the block's own other keys must survive a switch. */
 function blockSwitchSql(block: string): string {
   return `UPDATE lore.repos
-            SET settings = COALESCE(settings, '{}'::jsonb)
+            SET settings = ${STORED_SETTINGS}
               || jsonb_build_object('${block}',
                    ${storedBlock(block)}
                      || jsonb_build_object('enabled', $2::boolean))
@@ -163,7 +164,7 @@ export class PgSettings implements SettingsPort {
   async pauseLoop(repo: string, key: LoopKey, pause: LoopPause): Promise<void> {
     await this.pool.query(
       `UPDATE lore.repos
-          SET settings = (CASE WHEN jsonb_typeof(settings) = 'object' THEN settings ELSE '{}'::jsonb END)
+          SET settings = ${STORED_SETTINGS}
             || jsonb_build_object('loop_pauses',
                  ${storedBlock("loop_pauses")} || jsonb_build_object($2::text, $3::jsonb))
         WHERE full_name = $1`,

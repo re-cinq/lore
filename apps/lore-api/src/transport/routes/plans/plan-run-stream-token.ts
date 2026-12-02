@@ -5,7 +5,7 @@ import type { Pool } from "pg";
 import type { z } from "zod";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
-import { pgPlanStore } from "../../../outbound/plans/plan-store-pg.js";
+import { projectOn } from "../../../outbound/project-boot.js";
 import { mintLiveToken } from "../../../work/assembly-line-station/live-tokens.js";
 import {
   StreamTokenBody,
@@ -24,8 +24,8 @@ const OPTIONS = streamTokenOptions({
 
 /** Injectable for tests; production reads the plan through the pool. */
 export interface PlanRunStreamTokenDeps {
-  /** The repository the plan belongs to; null for no such plan. */
-  planRepo: (planId: string) => Promise<string | null>;
+  /** Whether the repository holds the plan. */
+  hasPlan: (repo: string, planId: string) => Promise<boolean>;
   mint: (
     planId: string,
     user: LiveUser,
@@ -48,8 +48,8 @@ export function planRunStreamTokenRoute(
 
 function pgDeps(pool: Pool): PlanRunStreamTokenDeps {
   return {
-    planRepo: async (planId) =>
-      (await pgPlanStore(() => pool).getMeta(planId))?.repo ?? null,
+    hasPlan: async (repo, planId) =>
+      (await (await projectOn(pool, repo)).plans.get(planId)) !== null,
     mint: (planId, user) =>
       mintLiveToken(() => pool, { kind: "plan-run", subject: planId, user }),
   };
@@ -64,7 +64,7 @@ async function serveToken(
   const repo = `${request.params.owner}/${request.params.repo}`;
 
   enforceTrue(
-    (await deps.planRepo(planId)) === repo,
+    await deps.hasPlan(repo, planId),
     apiError(404),
     "plan not found",
   );

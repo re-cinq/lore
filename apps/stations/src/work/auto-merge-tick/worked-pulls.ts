@@ -1,9 +1,7 @@
 // What the floor's auto-merge runs say about a repository's pull requests: which one a run is working, and the newest settled run on each head.
 import type { RunView } from "@re-cinq/lore-shared/floor/floor-client.js";
-import {
-  isOpen,
-  startValue,
-} from "@re-cinq/lore-shared/review/floor-review-runs.js";
+import { isOpen } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
+import { startValueOf } from "@re-cinq/lore-shared/floor/run-start-items.js";
 import {
   headKey,
   type SettledRun,
@@ -24,13 +22,13 @@ interface NamedRun {
 }
 
 function namedRun(run: RunView): NamedRun[] {
-  const url = startValue(run, "pr_url");
+  const url = startValueOf(run, "pr_url");
 
   return url ? [{ run, url }] : [];
 }
 
 function settledOf({ run, url }: NamedRun): [string, SettledRun][] {
-  const head = headKey(url, startValue(run, "head_sha"));
+  const head = headKey(url, startValueOf(run, "head_sha"));
 
   return run.finishedAt === null
     ? []

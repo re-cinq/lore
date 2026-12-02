@@ -4,7 +4,7 @@ import {
   valueItem,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
 import type { RunsOf } from "@re-cinq/lore-shared/project/runs/runs.js";
-import { isOpen } from "@re-cinq/lore-shared/review/floor-review-runs.js";
+import { isOpen } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
 import type { StartMergeLineDeps } from "./start-merge-line.js";
 
 export const MERGE_LINE = "merge";

@@ -57,6 +57,14 @@ describe("/api/plans on lore-api", () => {
       }
     ).meta.id;
 
+  const planRunTokens = async (planId: string) =>
+    (
+      await pool.query(
+        "SELECT 1 FROM lore.live_tokens WHERE kind = 'plan-run' AND subject = $1",
+        [planId],
+      )
+    ).rowCount;
+
   const call = async (
     method: string,
     url: string,
@@ -204,6 +212,36 @@ describe("/api/plans on lore-api", () => {
     expect(minted.status).toBe(404);
   });
 
+  it("mints a plan-run stream token for Ana's plan, recorded against the plan", async () => {
+    const planId = await createPlan();
+    const minted = await call(
+      "POST",
+      `/api/repos/${REPO}/plans/${planId}/run-stream-token`,
+      TOKEN,
+      { user: { id: "ana", name: "Ana" } },
+    );
+
+    expect({
+      status: minted.status,
+      tokens: await planRunTokens(planId),
+    }).toEqual({ status: 200, tokens: 1 });
+  });
+
+  it("answers 404 to a plan-run stream token for Ana's plan under another repo, minting nothing", async () => {
+    const planId = await createPlan();
+    const minted = await call(
+      "POST",
+      `/api/repos/acme/other/plans/${planId}/run-stream-token`,
+      TOKEN,
+      { user: { id: "ana", name: "Ana" } },
+    );
+
+    expect({
+      status: minted.status,
+      tokens: await planRunTokens(planId),
+    }).toEqual({ status: 404, tokens: 0 });
+  });
+
   it("starts the planning agent's draft of Ana's plan as a feature-planning run on the floor", async () => {
     const planId = await createPlan();
     const started = await call(
@@ -335,6 +373,17 @@ describe("/api/plans on lore-api", () => {
       read: 404,
       versions: 0,
     });
+  });
+
+  it("answers the stored lowercase id to a delete of Ana's plan that spells it in capitals", async () => {
+    const planId = await createPlan();
+    const deleted = await call(
+      "DELETE",
+      `/api/repos/${REPO}/plans/${planId.toUpperCase()}`,
+      TOKEN,
+    );
+
+    expect(deleted).toEqual({ status: 200, body: { id: planId } });
   });
 
   it("answers 404 to deleting Ana's plan under another repo, and keeps it", async () => {

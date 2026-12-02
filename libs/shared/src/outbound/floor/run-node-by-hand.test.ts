@@ -64,6 +64,16 @@ describe("startEventFor", () => {
   it("answers manual.review.post for the post-review node, which declares that start", () => {
     expect(startEventFor(LINE, "post-review")).toBe("manual.review.post");
   });
+
+  it("answers node.fix.start for fix, whose one feeding node build names no station", () => {
+    const line = {
+      ...LINE,
+      nodes: [...LINE.nodes, { id: "build" }, { id: "fix", station: "fix" }],
+      edges: [{ from: "build", to: "fix", on: "failed" }],
+    };
+
+    expect(startEventFor(line, "fix")).toBe("node.fix.start");
+  });
 });
 
 describe("runNodeByHand", () => {
@@ -83,6 +93,15 @@ describe("runNodeByHand", () => {
           },
         },
       ],
+    });
+  });
+
+  it("waits on its own between polls when no patience is handed in, and answers not pending once the floor acks", async () => {
+    const { floor } = scene([POSTED, ACKED]);
+
+    expect(await runNodeByHand(floor, ask("review"))).toEqual({
+      runId: "run-1",
+      pending: false,
     });
   });
 

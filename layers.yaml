@@ -211,13 +211,16 @@ layers:
     # Every way out: the Project facade and its adapters, the pg pool, the
     # Kubernetes and Dgraph clients, the LLM providers, embeddings.
     # `outbound/floor` is the one importer of the floor's client: everything else
-    # in Lore reaches the external floor through it.
+    # in Lore reaches the external floor through it. `planning-document` is the
+    # plan's own shape (zod alone), what `project.plans` answers; the collab
+    # server's `planning-sync` stays in lore-api.
     outbound:
       - domain
       - lib
       - test-helpers
       - "@re-cinq/floor-client"
       - "@re-cinq/floor-pipeline"
+      - "@re-cinq/planning-document"
     work:
       - outbound
       - domain

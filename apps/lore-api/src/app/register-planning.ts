@@ -18,7 +18,7 @@ import {
   type PlanStoryPorts,
 } from "../work/plans/plan-story.js";
 import { onboardedProject } from "../transport/routes/repos/github-read.js";
-import { floorPlanLineState } from "@re-cinq/lore-shared/feature-planning/floor-plan-runs.js";
+import { floorPlanLineState } from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
 import type { PlanFilePorts } from "../work/plans/plan-file.js";
 import type { PlanLifecyclePorts } from "../transport/routes/plans/plan-lifecycle.js";
 import { collabAuthenticator } from "../work/plans/collab-tokens.js";

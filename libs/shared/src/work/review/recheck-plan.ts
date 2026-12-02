@@ -12,9 +12,9 @@ import {
   loreReviewVerdict,
 } from "../../outbound/project/pulls/check-runs.js";
 import { decideRecheck } from "./code-review-decisions.js";
+import { isOpen } from "../../outbound/floor/floor-run-pages.js";
 import {
   headShaOf,
-  isOpen,
   judgedShas,
   lastJudgedSha,
   rangeSince,

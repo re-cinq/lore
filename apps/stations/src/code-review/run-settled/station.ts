@@ -225,7 +225,7 @@ const episodeDeps: RunEpisodeDeps = {
   warn: (message) => console.warn(message),
 };
 
-const creditPauseDeps: CreditPauseDeps = {
+export const creditPauseDeps: CreditPauseDeps = {
   run: productionDeps.run,
   visits: (runId) => floorClient().stationRuns.list({ run: runId }),
   pauseLoop: async (repo, key, pause) =>

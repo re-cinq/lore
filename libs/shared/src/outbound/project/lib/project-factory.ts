@@ -56,17 +56,19 @@ interface StoredPortDeps {
   providers: ReturnType<typeof resolveProjectOptions>["providers"];
 }
 
-/** The ports this deployment's own stores answer: memory, tasks, chunks, runs, knowledge. `pipeline.*` tables are org-wide, so a caller that already built that bundle passes it in and every repo shares those adapters; the fallback keeps tests and bootstrap callers working as before. */
+/** The ports this deployment's own stores answer: memory, tasks, chunks, plans, runs, knowledge. `pipeline.*` tables are org-wide, so a caller that already built that bundle passes it in and every repo shares those adapters; the fallback keeps tests and bootstrap callers working as before. */
 async function registerStoredPorts(
   ports: Map<string, unknown>,
   { pgPool, dgraphClient, providers }: StoredPortDeps,
 ): Promise<void> {
-  const [bridge, store, tasks, chunks, runs, trace] = await storedModules();
+  const [bridge, store, tasks, chunks, runs, trace, plans] =
+    await storedModules();
   const memory = store.selectMemoryStore({ pgPool });
 
   ports.set("memory", new bridge.MemoryStoreBridge(memory));
   ports.set("tasks", new tasks.PgTaskStore(pgPool));
   ports.set("chunks", new chunks.PgChunks(pgPool));
+  ports.set("plans", new plans.PgPlanRecords(pgPool));
   ports.set("trace", providers.trace ?? new trace.DgraphTrace(dgraphClient));
   registerPipelinePorts(ports, providers.pipeline, {
     assemblyRuns: new runs.PgAssemblyRuns(pgPool),
@@ -82,6 +84,7 @@ function storedModules() {
     import("../chunks/chunks-pg.js"),
     import("../assembly-runs/assembly-runs-pg.js"),
     import("../trace/trace-dgraph.js"),
+    import("../plans/plan-records-pg.js"),
   ]);
 }
 

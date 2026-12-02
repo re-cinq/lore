@@ -1,10 +1,12 @@
 // What the floor holds about one pull request's reviews: the read side of the review lines, for everything in Lore that asks whether a review ran or is still running.
-import type { FloorClient, Item, RunView } from "@re-cinq/floor-client";
+import type { FloorClient, RunView } from "@re-cinq/floor-client";
 import type { PullCommit } from "../../outbound/project/pulls/pull-requests-port.js";
 import {
   floorRepoOf,
   pullRequestUrl,
 } from "../../outbound/floor/floor-items.js";
+import { isOpen } from "../../outbound/floor/floor-run-pages.js";
+import { startValueOf } from "../../outbound/floor/run-start-items.js";
 
 export const REVIEW_LINE = "code-review";
 export const RECHECK_LINE = "code-review-recheck";
@@ -69,12 +71,8 @@ export async function reviewRunsForPr(
 
   return pages
     .flatMap((page) => page.items)
-    .filter((run) => startValue(run, "pr_url") === url)
+    .filter((run) => startValueOf(run, "pr_url") === url)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
-
-export function isOpen(run: RunView): boolean {
-  return run.finishedAt === null;
 }
 
 const VERDICT_LINES: readonly string[] = [REVIEW_LINE, RECHECK_LINE];
@@ -89,15 +87,9 @@ export function lastJudgedSha(runs: readonly RunView[]): string | undefined {
 }
 
 export function headShaOf(run: RunView): string[] {
-  const sha = startValue(run, "head_sha");
+  const sha = startValueOf(run, "head_sha");
 
   return sha ? [sha] : [];
-}
-
-export function startValue(run: RunView, name: string): string | undefined {
-  const startItems: Partial<Record<string, Item>> = run.startItems;
-
-  return startItems[name]?.ref;
 }
 
 /** Where the last verdict left off: the sha it judged and the commits pushed since. After a rebase the judged commit is no longer on the branch, so there is no range and the whole pull request is new again. */

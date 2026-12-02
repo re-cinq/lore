@@ -3,7 +3,7 @@ import type { RunFilter } from "@re-cinq/floor-client";
 import { floorRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { LOOP_LINE } from "@re-cinq/lore-shared/backlog/floor-loop.js";
 import { floorTaskSubject } from "@re-cinq/lore-shared/floor/floor-task-runs.js";
-import { floorPlanSubject } from "@re-cinq/lore-shared/feature-planning/floor-plan-runs.js";
+import { floorPlanSubject } from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
 import type {
   AssemblyRunQuery,
   AssemblyRunStatus,

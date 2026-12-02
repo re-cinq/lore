@@ -5,7 +5,7 @@ import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import {
   floorPlanLineState,
   type FloorPlanLine,
-} from "@re-cinq/lore-shared/feature-planning/floor-plan-runs.js";
+} from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
 import { askNode } from "@re-cinq/lore-shared/floor/run-node-by-hand.js";
 import {
   keyOf,
