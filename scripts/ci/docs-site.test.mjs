@@ -367,8 +367,8 @@ test("the upgrade guide carries its sections in order, and every relative link l
     {
       headings: [
         "## Prerequisites",
-        "## Changes to your values file",
         "## New Secrets",
+        "## Changes to your values file",
         "## Upgrade with Argo CD",
         "## Upgrade with Helm",
         "## Verify the upgrade",
