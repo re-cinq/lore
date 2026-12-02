@@ -4,6 +4,7 @@ import {
   recordedFloor,
   type FloorRequest,
 } from "@re-cinq/lore-shared/floor/recorded-floor.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import {
   FLOOR_REVIEW_EVENTS,
   floorReviewHandlers,
@@ -51,9 +52,10 @@ function scene(
   const handlers = floorReviewHandlers({
     autoReview: () => Promise.resolve(given.autoReview ?? true),
     permissionOf: given.permissionOf ?? (() => Promise.resolve("none")),
-    review: () =>
+    review: (repo) =>
       Promise.resolve({
         floor: recorded.floor,
+        runs: new FloorRuns(repo, recorded.floor),
         pulls: {
           get: () => Promise.resolve(given.pull ?? OPEN_PULL),
           comment: () => Promise.resolve(),

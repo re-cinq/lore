@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recordedFloor } from "../../outbound/floor/recorded-floor.js";
+import { recordedFloor } from "./recorded-floor.js";
 import { startLine } from "./floor-line-start.js";
 
 const STARTING = { repo: "github.com/re-cinq/lore", startItems: {} };

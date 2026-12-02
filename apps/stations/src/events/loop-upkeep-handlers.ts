@@ -2,7 +2,6 @@
 import {
   LOOP_LINE,
   type LoopFloor,
-  type LoopRunsFloor,
 } from "@re-cinq/lore-shared/backlog/floor-loop.js";
 import { LORE_BLOCKED_LABEL } from "@re-cinq/lore-shared/backlog/labels.js";
 import { issueNumberFromLoopBranch } from "@re-cinq/lore-shared/backlog/loop-merge-success.js";
@@ -15,8 +14,7 @@ import {
   upkeepOrder,
   type UpkeepFacts,
 } from "@re-cinq/lore-shared/backlog/loop-pr-upkeep.js";
-import { floorRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
-import { everyFloorRun } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
+import type { RunsOf } from "@re-cinq/lore-shared/project/runs/runs.js";
 import {
   ciConclusionOf,
   ciJudgedSha,
@@ -56,8 +54,13 @@ export interface UpkeepProject {
   settings: { rawSettings(): Promise<unknown> };
 }
 
+/** The floor as the upkeep uses it: lines started and the loop's runs read. */
+export interface UpkeepFloor extends LoopFloor {
+  runsOf: RunsOf<"start" | "every" | "page">;
+}
+
 export interface LoopUpkeepDeps {
-  floor(): LoopFloor & LoopRunsFloor;
+  floor(): UpkeepFloor;
   project(repo: string): Promise<UpkeepProject>;
   /** The newest loop task of the ticket: what the run carries as `task_id`. */
   latestLoopTaskByIssue(
@@ -185,8 +188,7 @@ async function upkeepEach(scope: Scope, pulls: PullRef[]): Promise<void> {
 
 /** Every open loop run of the repository, on whichever page of the floor's list: a run past the first page still works its branch. */
 async function openLoopRuns({ repo, deps }: Scope) {
-  return everyFloorRun(deps.floor().runs, {
-    repo: floorRepoOf(repo),
+  return (await deps.floor().runsOf(repo)).every({
     line: LOOP_LINE,
     open: true,
   });
@@ -238,11 +240,9 @@ function starts(scope: Scope, due: readonly PullRef[]): Promise<string>[] {
 
 /** The loop line's runs of the repository, open and finished, newest first: where each pull request's last upkeep run is read from. */
 async function loopRuns({ repo, deps }: Scope) {
-  const { runs } = deps.floor();
-  const { items: lineRuns } = await runs.list(
-    { repo: floorRepoOf(repo), line: LOOP_LINE },
-    { limit: 200 },
-  );
+  const { items: lineRuns } = await (
+    await deps.floor().runsOf(repo)
+  ).page({ line: LOOP_LINE }, { limit: 200 });
 
   return lineRuns;
 }

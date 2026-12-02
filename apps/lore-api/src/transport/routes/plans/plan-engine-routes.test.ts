@@ -1,3 +1,4 @@
+import { planFloorOf } from "../../../work/plans/plan-floor.js";
 import Hapi from "@hapi/hapi";
 import type { Pool } from "pg";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -84,7 +85,7 @@ function subject(
       blocks: [],
     }),
     floorDeps: {
-      floor: recorded.floor,
+      floor: planFloorOf(recorded.floor),
       specBranch: async (plan) => specBranchOf(plan),
       baseBranch: () => Promise.resolve("main"),
       specPrState: () => Promise.resolve(null),

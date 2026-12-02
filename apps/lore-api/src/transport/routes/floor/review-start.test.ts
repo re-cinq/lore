@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { recordedFloor } from "@re-cinq/lore-shared/floor/recorded-floor.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { handleReviewStart } from "./review-start.js";
 
 const PULL: PullRef = {
@@ -21,9 +22,10 @@ function scene(pull: PullRef | null) {
       ? { items: [], nextCursor: null }
       : { run: { id: "run-new" }, joined: true },
   );
-  const depsFor = () =>
+  const depsFor = (repo: string) =>
     Promise.resolve({
       floor: recorded.floor,
+      runs: new FloorRuns(repo, recorded.floor),
       pulls: {
         get: () => Promise.resolve(pull),
         comment: () => Promise.resolve(),

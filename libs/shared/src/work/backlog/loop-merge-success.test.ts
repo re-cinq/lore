@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { RunView } from "@re-cinq/floor-client";
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
+import type { RunsOf } from "../../outbound/project/runs/runs.js";
+import { InMemoryFloorRuns } from "../../outbound/project/runs/runs-memory.js";
+import type { RunsPort } from "../../outbound/project/runs/runs-port.js";
 import { LORE_BLOCKED_LABEL } from "./labels.js";
 import {
   issueNumberFromLoopBranch,
@@ -38,6 +42,16 @@ function run(overrides: Partial<RunView> = {}): RunView {
   };
 }
 
+function runsOver(
+  runs: Pick<RunsPort["runs"], "list" | "cancel">,
+): RunsOf<"every" | "cancel"> {
+  return async (repo) =>
+    new FloorRuns(repo, {
+      lines: new InMemoryFloorRuns().lines,
+      runs: { ...runs, get: async () => ({ run: run(), bag: {} }) },
+    });
+}
+
 function deps(overrides: Partial<MergeSuccessDeps> = {}) {
   const cancelled: Array<{ runId: string; reason: string }> = [];
   const flipped: Array<{ id: string; status: string }> = [];
@@ -52,14 +66,12 @@ function deps(overrides: Partial<MergeSuccessDeps> = {}) {
   const closed: Array<{ repo: string; issueNumber: number }> = [];
   const ticked: string[] = [];
   const base: MergeSuccessDeps = {
-    floor: () => ({
-      runs: {
-        list: async () => ({ items: [], nextCursor: null }),
-        cancel: async (runId: string, reason: string) => {
-          cancelled.push({ runId, reason });
+    runsOf: runsOver({
+      list: async () => ({ items: [], nextCursor: null }),
+      cancel: async (runId: string, reason: string) => {
+        cancelled.push({ runId, reason });
 
-          return run();
-        },
+        return run();
       },
     }),
     tasks: {
@@ -141,14 +153,12 @@ describe("settleMergedLoopTicket", () => {
 
   it("cancels the still-open floor run carrying this task's id before settling it", async () => {
     const { deps: d, cancelled } = deps({
-      floor: () => ({
-        runs: {
-          list: async () => ({ items: [run()], nextCursor: null }),
-          cancel: async (runId: string, reason: string) => {
-            cancelled.push({ runId, reason });
+      runsOf: runsOver({
+        list: async () => ({ items: [run()], nextCursor: null }),
+        cancel: async (runId: string, reason: string) => {
+          cancelled.push({ runId, reason });
 
-            return run();
-          },
+          return run();
         },
       }),
     });
@@ -169,20 +179,18 @@ describe("settleMergedLoopTicket", () => {
         },
       });
       const { deps: d, cancelled } = deps({
-        floor: () => ({
-          runs: {
-            list: async (filter) => ({
-              items: [keyed].filter(
-                ({ subjectKey }) =>
-                  !("subject" in filter) || filter.subject === subjectKey,
-              ),
-              nextCursor: null,
-            }),
-            cancel: async (runId: string, reason: string) => {
-              cancelled.push({ runId, reason });
+        runsOf: runsOver({
+          list: async (filter) => ({
+            items: [keyed].filter(
+              ({ subjectKey }) =>
+                !("subject" in filter) || filter.subject === subjectKey,
+            ),
+            nextCursor: null,
+          }),
+          cancel: async (runId: string, reason: string) => {
+            cancelled.push({ runId, reason });
 
-              return run();
-            },
+            return run();
           },
         }),
       });
@@ -198,14 +206,12 @@ describe("settleMergedLoopTicket", () => {
       startItems: { task_id: { kind: "value", ref: "task-2", by: "lore" } },
     });
     const { deps: d, cancelled } = deps({
-      floor: () => ({
-        runs: {
-          list: async () => ({ items: [otherTaskRun], nextCursor: null }),
-          cancel: async (runId: string, reason: string) => {
-            cancelled.push({ runId, reason });
+      runsOf: runsOver({
+        list: async () => ({ items: [otherTaskRun], nextCursor: null }),
+        cancel: async (runId: string, reason: string) => {
+          cancelled.push({ runId, reason });
 
-            return run();
-          },
+          return run();
         },
       }),
     });

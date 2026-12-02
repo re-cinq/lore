@@ -6,6 +6,7 @@ import {
   floorRepoOf,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { oneOpenRunPerSubject } from "@re-cinq/lore-shared/floor/recorded-floor.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { handleReviewStart } from "./review-start.js";
 
 const PULL: PullRef = {
@@ -26,9 +27,10 @@ describe("handleReviewStart with an auto-merge run waiting on the pull request",
       line === "auto-merge" ? AUTO_MERGE_SUBJECT : "pr_url",
     );
     const comments: string[] = [];
-    const depsFor = () =>
+    const depsFor = (repo: string) =>
       Promise.resolve({
         floor,
+        runs: new FloorRuns(repo, floor),
         pulls: {
           get: () => Promise.resolve(PULL),
           comment: (_number: number, body: string) => {

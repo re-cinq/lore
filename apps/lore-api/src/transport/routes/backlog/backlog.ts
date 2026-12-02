@@ -8,10 +8,8 @@ import type {
 } from "@hapi/hapi";
 import { rankingCriteriaFor } from "@re-cinq/lore-shared";
 import { selectList } from "@re-cinq/lore-shared/lib/row.js";
-import {
-  floorClient,
-  floorConfigured,
-} from "@re-cinq/lore-shared/floor/floor-client.js";
+import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
+import { runsOf } from "../../../outbound/project-boot.js";
 import { floorRunReader } from "../../../work/floor/floor-backed-runs.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
@@ -230,7 +228,7 @@ async function readCurrentRunIds(pool: Pool, repo: string): Promise<string[]> {
   const legacyIds = rows.map(({ id }) => id);
 
   return floorConfigured()
-    ? [...legacyIds, ...(await ticketRunIdsOf(floorClient(), repo))]
+    ? [...legacyIds, ...(await ticketRunIdsOf(await runsOf(repo)))]
     : legacyIds;
 }
 

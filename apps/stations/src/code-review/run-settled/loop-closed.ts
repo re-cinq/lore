@@ -17,12 +17,12 @@ import {
 } from "@re-cinq/lore-shared/backlog/loop-run-closed.js";
 import { DOD_RESOLVED_PREFIX } from "@re-cinq/lore-shared/dod-verdict.js";
 import {
-  floorRepoOf,
   loreRepoOf,
   parseGitRef,
   parsePullRequestUrl,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { classifyError } from "@re-cinq/lore-shared/lib/error-classify.js";
+import type { RunsOf } from "@re-cinq/lore-shared/project/runs/runs.js";
 import type { RunGraph } from "@re-cinq/lore-shared/project/assembly-runs/run-graph.js";
 import { startValueOf } from "./run-settled.js";
 
@@ -237,7 +237,7 @@ function classOf(error: string): string {
 const RUNS_READ = 50;
 
 export interface InfraFailuresFloor {
-  runs: Pick<FloorClient["runs"], "list">;
+  runsOf: RunsOf<"page">;
   stationRuns: Pick<FloorClient["stationRuns"], "list">;
 }
 
@@ -246,10 +246,9 @@ export async function floorInfraFailures(
   floor: InfraFailuresFloor,
   { repo, branch, since, excludeRunId }: InfraFailureCountInput,
 ): Promise<number> {
-  const { items: finished } = await floor.runs.list(
-    { repo: floorRepoOf(repo), line: LOOP_LINE, open: false },
-    { limit: RUNS_READ },
-  );
+  const { items: finished } = await (
+    await floor.runsOf(repo)
+  ).page({ line: LOOP_LINE, open: false }, { limit: RUNS_READ });
   const earlier = finished.filter(
     (run) =>
       run.id !== excludeRunId &&

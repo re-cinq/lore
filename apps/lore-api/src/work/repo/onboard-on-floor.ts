@@ -72,7 +72,7 @@ function onboardOnFloorDeps(
   const tasks = new PgTaskStore(pool);
 
   return {
-    floor: floorClient(),
+    floor: onboardFloor(env),
     ensureBranch: async (repo, branch) =>
       ensureBranch((await projectFor(repo, env)).repo, branch),
     failTask: async (taskId, reason) => {
@@ -84,6 +84,13 @@ function onboardOnFloorDeps(
         await tasks.recordEvent(taskId, "running", "failed", { error: reason });
       }
     },
+  };
+}
+
+function onboardFloor(env?: NodeJS.ProcessEnv): OnboardFloor {
+  return {
+    runsOf: async (repo) => (await projectFor(repo, env)).runs,
+    blobs: floorClient().blobs,
   };
 }
 

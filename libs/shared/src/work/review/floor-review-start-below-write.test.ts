@@ -1,3 +1,4 @@
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import { describe, expect, it } from "vitest";
 import type { RunView } from "@re-cinq/floor-client";
 import type {
@@ -74,6 +75,7 @@ function scene(
   });
   const deps: ReviewStartDeps = {
     floor: recorded.floor,
+    runs: new FloorRuns(TARGET.repo, recorded.floor),
     pulls: {
       get: () => Promise.resolve(PULL),
       comment: () => Promise.resolve(),

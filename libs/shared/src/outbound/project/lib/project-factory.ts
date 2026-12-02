@@ -5,7 +5,12 @@ import type { PipelineRepositories } from "../pipeline/pipeline-repositories.js"
 import type { LeasePool } from "../leases/lease-backends.js";
 import type { AssemblyRunsPort } from "../assembly-runs/assembly-runs-port.js";
 import { Project } from "./project.js";
-import { floorClientFrom, floorConfigured } from "../../floor/floor-client.js";
+import {
+  floorClient,
+  floorClientFrom,
+  floorConfigured,
+} from "../../floor/floor-client.js";
+import { noFloorRuns } from "../runs/runs-no-floor.js";
 
 /** Builds a Project from a repo fullName + two DB connections; Project owns port init (every adapter is constructed here via dynamic import so no heavy dep loads statically). Boot-time composition root, called once per repo. */
 export interface ProjectOptions {
@@ -152,6 +157,10 @@ async function registerLedgerPorts(
   const [audit, usage] = await ledgerModules();
 
   ports.set("agentDefs", await agentDefsForEnv(env));
+  ports.set(
+    "runs",
+    providers.runs ?? (floorConfigured() ? floorClient() : noFloorRuns),
+  );
   ports.set(
     "audit",
     fromPipelineOrDefault(

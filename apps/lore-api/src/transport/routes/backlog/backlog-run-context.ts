@@ -3,8 +3,8 @@ import type { Pool } from "pg";
 import {
   LOOP_LINE,
   openFloorTicketRuns,
-  type LoopRunsFloor,
 } from "@re-cinq/lore-shared/backlog/floor-loop.js";
+import type { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import type {
   FloorRunReader,
   TaskRunContext,
@@ -13,10 +13,9 @@ import type { LoopRunRow, LoopTaskRow, NodeRow } from "./backlog-ticket.js";
 
 /** The ids of the repository's open ticket runs on the floor, under either key a ticket's run has had. */
 export async function ticketRunIdsOf(
-  floor: LoopRunsFloor,
-  repo: string,
+  runs: Pick<FloorRuns, "every">,
 ): Promise<string[]> {
-  return (await openFloorTicketRuns(floor, repo)).map(({ id }) => id);
+  return (await openFloorTicketRuns(runs)).map(({ id }) => id);
 }
 
 interface RunContext {

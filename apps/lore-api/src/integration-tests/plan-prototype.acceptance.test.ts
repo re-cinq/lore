@@ -1,3 +1,4 @@
+import { planFloorOf } from "../work/plans/plan-floor.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash } from "node:crypto";
 import type { Server } from "@hapi/hapi";
@@ -36,7 +37,7 @@ describe("Plan prototype validation (spec 205)", () => {
 
     server = buildServer(() => pool, 0, {
       get floor() {
-        return recorded.floor;
+        return planFloorOf(recorded.floor);
       },
       specBranch: async (plan) => specBranchOf(plan),
       baseBranch: () => Promise.resolve("main"),

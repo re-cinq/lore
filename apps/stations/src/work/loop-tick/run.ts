@@ -16,7 +16,7 @@ import {
 } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { ensureBranch } from "@re-cinq/lore-shared/project/repo/ensure-branch.js";
 import { backlogSubject } from "@re-cinq/lore-shared/project/assembly-runs/subject-keys.js";
-import { projectFor } from "../../outbound/project-boot.js";
+import { projectFor, runsOf } from "../../outbound/project-boot.js";
 import { pipeline, settings, taskStore } from "../../outbound/queues.js";
 
 export const NO_FLOOR =
@@ -64,13 +64,16 @@ async function openTicketRunIssuesOf(repo: string): Promise<(number | null)[]> {
 
   return openTicketRunIssues(
     legacy,
-    await openFloorTicketRuns(floorClient(), repo),
+    await openFloorTicketRuns(await runsOf(repo)),
   );
 }
 
 function floorTicketDeps(): FloorTicketDeps {
   return {
-    floor: floorClient(),
+    floor: {
+      runsOf,
+      blobs: floorClient().blobs,
+    },
     claim: (taskId) => moveTask(taskId, { from: "pending", to: "running" }),
     ensureBranch: async (repo, branch) =>
       ensureBranch((await projectFor(repo)).repo, branch),

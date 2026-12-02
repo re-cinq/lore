@@ -1,5 +1,5 @@
 // The changelog's tick (specs/repo-changelog): on Mondays, start one weekly-changelog run on the floor per repository for the week that just ended. Over HTTP with `weeks` it backfills the weeks a repository has no changelog for yet.
-import type { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
+import type { RunsOf } from "@re-cinq/lore-shared/project/runs/runs.js";
 import {
   startChangelogWeek,
   type RepoWeek,
@@ -12,10 +12,8 @@ import type { ChangelogWeeksPort } from "@re-cinq/lore-shared/project/changelog-
 
 const MAX_WEEKS = 12;
 
-type Floor = ReturnType<typeof floorClient>;
-
 export interface ChangelogTickDeps {
-  floor: { lines: Pick<Floor["lines"], "start"> };
+  runsOf: RunsOf;
   repoSettings(): Promise<OnboardedRepoSettings[]>;
   weeks: Pick<ChangelogWeeksPort, "writtenWeeks">;
   releases: Pick<ChangelogReleasesPort, "latest">;
@@ -85,7 +83,7 @@ async function startOrLog(
   deps: ChangelogTickDeps,
 ): Promise<boolean> {
   try {
-    await startChangelogWeek(deps.floor.lines, entry);
+    await startChangelogWeek(await deps.runsOf(entry.repo), entry);
 
     return true;
   } catch (err) {

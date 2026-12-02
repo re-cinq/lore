@@ -1,6 +1,5 @@
 import type { Pool } from "pg";
 import { floorPlanVerbs } from "../../../work/plans/floor-plan-verbs.js";
-import { floorIfConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { projectFor } from "../../../outbound/project-boot.js";
@@ -9,6 +8,7 @@ import {
   type FloorPlanDeps,
   type PlanFloor,
 } from "../../../work/plans/floor-plan-line.js";
+import { planFloorIfConfigured } from "../../../work/plans/plan-floor.js";
 import type {
   PlanSubject,
   PlanVerbs,
@@ -67,7 +67,7 @@ export async function planVerbsFor(
 }
 
 function floorOf(seams: PlanVerbSeams): PlanFloor | null {
-  return seams.floorDeps?.floor ?? seams.floor ?? floorIfConfigured();
+  return seams.floorDeps?.floor ?? seams.floor ?? planFloorIfConfigured();
 }
 
 /** The plan as a spec pass is handed it, its blocks cited under the deployment's web UI. */

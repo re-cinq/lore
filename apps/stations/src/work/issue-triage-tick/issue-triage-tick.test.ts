@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
+import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
+import type { RunsPort } from "@re-cinq/lore-shared/project/runs/runs-port.js";
 import {
   enabledTriageRepos,
   issueTriageTick,
@@ -30,19 +33,25 @@ function scene(opts: {
       Promise.resolve((opts.openRuns ?? {})[repo] ?? []),
     defaultBranch: () => Promise.resolve("main"),
     cap: opts.cap ?? 3,
-    floor: {
-      start: (
-        line: string,
-        starting: { repo: string; startItems: Record<string, unknown> },
-      ) => {
-        started.push({ line, ...starting });
+    runsOf: (repo: string) =>
+      Promise.resolve(
+        new FloorRuns(repo, {
+          ...new InMemoryFloorRuns(),
+          lines: {
+            start: (
+              line: string,
+              starting: { repo: string; startItems: Record<string, unknown> },
+            ) => {
+              started.push({ line, ...starting });
 
-        return Promise.resolve({
-          run: { id: `run-${started.length}` },
-          joined: false,
-        });
-      },
-    },
+              return Promise.resolve({
+                run: { id: `run-${started.length}` },
+                joined: false,
+              });
+            },
+          },
+        } as unknown as RunsPort),
+      ),
   } as unknown as IssueTriageTickDeps;
 
   return { deps, started };

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { FloorClient } from "@re-cinq/floor-client";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import type { Report, Tools } from "@re-cinq/floor-station";
 import type { LoopRunClosedDeps } from "@re-cinq/lore-shared/backlog/loop-run-closed.js";
 import {
@@ -183,6 +185,13 @@ describe("closedLoopRunOf", () => {
   });
 });
 
+function infraFloorOf(floor: FloorClient) {
+  return {
+    runsOf: async (repo: string) => new FloorRuns(repo, floor),
+    stationRuns: floor.stationRuns,
+  };
+}
+
 describe("floorInfraFailures", () => {
   const SINCE = new Date("2026-10-01T00:00:00.000Z");
   const ASKED = {
@@ -204,7 +213,7 @@ describe("floorInfraFailures", () => {
       loopRun({ id: "run-before", outcome: "iteration_max" }),
     ]);
 
-    expect(await floorInfraFailures(floor, ASKED)).toBe(1);
+    expect(await floorInfraFailures(infraFloorOf(floor), ASKED)).toBe(1);
   });
 
   it("leaves out the run that just closed, a run on another ticket's branch and a run from before the window", async () => {
@@ -228,7 +237,7 @@ describe("floorInfraFailures", () => {
       }),
     ]);
 
-    expect(await floorInfraFailures(floor, ASKED)).toBe(0);
+    expect(await floorInfraFailures(infraFloorOf(floor), ASKED)).toBe(0);
   });
 });
 

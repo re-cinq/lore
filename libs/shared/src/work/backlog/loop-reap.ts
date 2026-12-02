@@ -1,10 +1,9 @@
 // Nothing moves a `pipeline.tasks` row of task_type `implementation-loop` off `running` except a settled-run event arriving from the floor (ADR-049) — so a dispatch that crashes before the floor ever registers a run leaves the task stuck at `running` forever, with no trace and no retry. This sweep catches exactly that: tasks `running` for longer than a floor run could plausibly take to even start, with no matching run on the floor at all.
 import { errorMessage } from "../../lib/error-classify.js";
-import { floorRepoOf } from "../../outbound/floor/floor-items.js";
-import { walkFloorRuns } from "../../outbound/floor/floor-run-pages.js";
+import type { FloorRuns, RunsOf } from "../../outbound/project/runs/runs.js";
 import { startValueOf } from "../../outbound/floor/run-start-items.js";
 import type { StuckRunningTask } from "../../outbound/project/tasks/task-store-port.js";
-import { LOOP_LINE, type LoopRunsFloor } from "./floor-loop.js";
+import { LOOP_LINE } from "./floor-loop.js";
 import { LORE_BLOCKED_LABEL } from "./labels.js";
 import type { TaskTransitionDeps } from "./task-transition-deps.js";
 
@@ -28,7 +27,7 @@ const REASON_PREFIX = "no floor run was ever created for this task";
 export type StuckTask = StuckRunningTask;
 
 export interface LoopReapDeps {
-  floor: LoopRunsFloor;
+  runsOf: RunsOf<"walk">;
   tasks: TaskTransitionDeps & {
     findStuckRunning(
       taskType: string,
@@ -51,7 +50,7 @@ export async function reapStuckLoopTasks(deps: LoopReapDeps): Promise<string> {
     LOOP_LINE,
     STUCK_AFTER_MINUTES,
   );
-  const orphaned = await orphanedOf(deps.floor, stuck);
+  const orphaned = await orphanedOf(deps.runsOf, stuck);
   const results = await Promise.all(
     orphaned.map((task) => reapOne(deps, task)),
   );
@@ -62,14 +61,14 @@ export async function reapStuckLoopTasks(deps: LoopReapDeps): Promise<string> {
 
 /** The stuck tasks the floor has no run for, each repository's loop runs walked once for all of its stuck tasks; one repository's failed read holds back only its own tasks. */
 async function orphanedOf(
-  floor: LoopRunsFloor,
+  runsOf: RunsOf<"walk">,
   stuck: readonly StuckTask[],
 ): Promise<StuckTask[]> {
   const repos = [...new Set(stuck.map((task) => task.target_repo))];
   const perRepo = await Promise.all(
     repos.map((repo) =>
       orphanedOrNoneIn(
-        floor,
+        runsOf,
         repo,
         stuck.filter((task) => task.target_repo === repo),
       ),
@@ -81,12 +80,12 @@ async function orphanedOf(
 
 /** A repository whose runs could not be read reaps nothing this sweep: the next sweep asks again. */
 async function orphanedOrNoneIn(
-  floor: LoopRunsFloor,
+  runsOf: RunsOf<"walk">,
   repo: string,
   tasks: readonly StuckTask[],
 ): Promise<StuckTask[]> {
   try {
-    return await orphanedIn(floor, repo, tasks);
+    return await orphanedIn(await runsOf(repo), tasks);
   } catch (err) {
     console.error(
       `[loop-reap] could not read ${repo}'s loop runs; its ${tasks.length} stuck task(s) wait for the next sweep: ${errorMessage(err)}`,
@@ -98,20 +97,15 @@ async function orphanedOrNoneIn(
 
 /** Any run at all — open or finished, on whichever page of the floor's list — carrying a task's id as its `task_id` start item means the floor DOES know about it: leave it alone (either it's genuinely still working, or its settlement is the delivery-reaper's job to redeliver, not this sweep's). A walk that stopped short of the list's end (the page cap, or a cursor already followed) proves no run absent, so it reaps nothing. */
 async function orphanedIn(
-  floor: LoopRunsFloor,
-  repo: string,
+  runs: Pick<FloorRuns, "walk">,
   tasks: readonly StuckTask[],
 ): Promise<StuckTask[]> {
   const unseen = new Set(tasks.map(({ id }) => id));
-  const walk = await walkFloorRuns(
-    floor.runs,
-    { repo: floorRepoOf(repo), line: LOOP_LINE },
-    (page) => {
-      page.forEach((run) => unseen.delete(startValueOf(run, "task_id") ?? ""));
+  const walk = await runs.walk({ line: LOOP_LINE }, (page) => {
+    page.forEach((run) => unseen.delete(startValueOf(run, "task_id") ?? ""));
 
-      return unseen.size === 0;
-    },
-  );
+    return unseen.size === 0;
+  });
 
   return walk.truncated ? [] : tasks.filter(({ id }) => unseen.has(id));
 }

@@ -1,4 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
+import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
+import type { RunsPort } from "@re-cinq/lore-shared/project/runs/runs-port.js";
 import { disarmAutoMerge } from "./auto-merge-gate.js";
 import {
   floorClient,
@@ -43,6 +46,15 @@ vi.mock(
 import { projectFor } from "../../../outbound/project-boot.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 
+function runsOver(list: RunsPort["runs"]["list"]) {
+  const memory = new InMemoryFloorRuns();
+
+  return new FloorRuns("re-cinq/lore", {
+    lines: memory.lines,
+    runs: { ...memory.runs, list },
+  });
+}
+
 describe("disarmAutoMerge", () => {
   it("enumerates all loop runs when they span multiple pages", async () => {
     const listMock = vi.mocked(floorClient().runs.list);
@@ -70,6 +82,7 @@ describe("disarmAutoMerge", () => {
         },
       },
       audit: { write: async () => {} },
+      runs: runsOver(listMock),
     } as never);
     vi.mocked(loreAppLogin).mockResolvedValue("lore-agent[bot]");
 
@@ -112,6 +125,7 @@ describe("disarmAutoMerge", () => {
         },
       },
       audit: { write: async () => {} },
+      runs: runsOver(listMock),
     } as never);
     vi.mocked(loreAppLogin).mockResolvedValue("lore-agent[bot]");
 

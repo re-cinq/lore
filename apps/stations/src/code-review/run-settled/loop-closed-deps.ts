@@ -7,7 +7,7 @@ import {
   loopProgressProductionDeps,
   publishLoopRunProgress,
 } from "../../outbound/loop-progress.js";
-import { projectFor } from "../../outbound/project-boot.js";
+import { projectFor, runsOf } from "../../outbound/project-boot.js";
 import { eventProxy, pipeline, taskStore } from "../../outbound/queues.js";
 import {
   floorInfraFailures,
@@ -35,16 +35,15 @@ function closedDepsFor(settled: FloorLoopRun): LoopRunClosedDeps {
       pipeline().taskQueue.setColumns(taskId, { failure_reason: why }),
     listStationRuns: () => Promise.resolve(settled.visits),
     priorInfraFailures: (repo, branch, since, excludeRunId) =>
-      floorInfraFailures(floorClient(), {
-        repo,
-        branch,
-        since,
-        excludeRunId,
-      }),
+      floorInfraFailures(infraFloor(), { repo, branch, since, excludeRunId }),
     maxInfraDeferrals: infraDeferralsFromEnv(process.env),
     ...ticketPortsOf(projectFor),
     emitTick: queueLoopTick,
   };
+}
+
+function infraFloor() {
+  return { runsOf, stationRuns: floorClient().stationRuns };
 }
 
 async function taskIssueNumber(taskId: string): Promise<number | null> {

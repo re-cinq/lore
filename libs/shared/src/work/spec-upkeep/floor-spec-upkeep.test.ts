@@ -3,6 +3,7 @@ import {
   planRun,
   recordedPlanFloor,
 } from "../../outbound/floor/recorded-plan-floor.js";
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import {
   enabledUpkeepRepos,
   SPEC_UPKEEP_LINE,
@@ -17,6 +18,7 @@ function scene(openBranches: Record<string, string[]> = {}) {
   const recorded = recordedPlanFloor();
   const deps: UpkeepTickDeps = {
     floor: recorded.floor,
+    runsOf: async (repo) => new FloorRuns(repo, recorded.floor),
     repos: () => Promise.resolve(["acme/widgets", "acme/gears"]),
     openPrBranches: (repo) => Promise.resolve(openBranches[repo] ?? []),
     now: () => MONDAY,
@@ -149,6 +151,7 @@ describe("specUpkeepTick", () => {
       {},
       {
         floor: recorded.floor,
+        runsOf: async (repo) => new FloorRuns(repo, recorded.floor),
         repos: () => Promise.resolve(repos),
         openPrBranches: () => Promise.resolve([]),
         now: () => MONDAY,

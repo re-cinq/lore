@@ -13,6 +13,7 @@ import type {
   ReviewThread,
 } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { LORE_REVIEW_MARKER } from "@re-cinq/lore-shared/review/lore-review.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { floorReviewHandlers } from "./floor-review-handlers.js";
 
 const METRICS_PORT = 19501;
@@ -363,8 +364,9 @@ function depsWith(overrides: SceneOverrides) {
   return {
     autoReview: async () => true,
     installationActive: overrides.installationActive,
-    review: async () => ({
+    review: async (repo: string) => ({
       floor: recorded.floor,
+      runs: new FloorRuns(repo, recorded.floor),
       pulls: {
         get: async () => seeded.pull,
         comment: async () => {},
@@ -406,6 +408,7 @@ function createSeededScene() {
     autoReview: async () => true,
     review: async (repo) => ({
       floor: recorded.floor,
+      runs: new FloorRuns(repo, recorded.floor),
       pulls: {
         get: async (prNumber) =>
           pullsByKey.get(`${repo}#${prNumber}`)?.pull ?? null,

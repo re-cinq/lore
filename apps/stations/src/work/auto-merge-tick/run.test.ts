@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunView } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { FloorRunsTruncated } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
+import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
 import type { AutoMergeTickDeps } from "./auto-merge-tick.js";
 
 const list = vi.fn();
@@ -10,7 +12,14 @@ vi.mock("@re-cinq/lore-shared/floor/floor-client.js", () => ({
   floorClient: () => ({ runs: { list } }),
   floorConfigured: () => true,
 }));
-vi.mock("../../outbound/project-boot.js", () => ({ projectFor: vi.fn() }));
+vi.mock("../../outbound/project-boot.js", () => ({
+  projectFor: vi.fn(),
+  runsOf: async (repo: string) =>
+    new FloorRuns(repo, {
+      lines: new InMemoryFloorRuns().lines,
+      runs: { ...new InMemoryFloorRuns().runs, list },
+    }),
+}));
 vi.mock("../../outbound/queues.js", () => ({ settings: vi.fn() }));
 vi.mock("./auto-merge-tick.js", async (original) => ({
   ...(await original<typeof import("./auto-merge-tick.js")>()),

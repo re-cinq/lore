@@ -4,6 +4,8 @@ import {
   planVisit,
   recordedPlanFloor,
 } from "@re-cinq/lore-shared/floor/recorded-plan-floor.js";
+import type { RecordedFloor } from "@re-cinq/lore-shared/floor/recorded-floor.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import {
   FLOOR_PLAN_EVENTS,
   closedSpecPrOf,
@@ -28,12 +30,21 @@ const ON_AUTHOR_AFTER_MERGED = [
   planVisit("author", null),
 ];
 
+function planFloorOf(floor: RecordedFloor["floor"]) {
+  return {
+    ...floor,
+    runsOf: async (repo: string) => new FloorRuns(repo, floor),
+  };
+}
+
 function scene(visits = ON_MERGED) {
   const recorded = recordedPlanFloor({
     runs: [planRun()],
     visits: { "run-open": visits },
   });
-  const handlers = floorPlanHandlers({ floor: () => recorded.floor });
+  const handlers = floorPlanHandlers({
+    floor: () => planFloorOf(recorded.floor),
+  });
   const close = (params: Record<string, unknown>) =>
     handlers.get("github.pull_request.closed")!({
       repo: "re-cinq/lore",
@@ -105,7 +116,9 @@ describe("floorPlanHandlers", () => {
 
   it("asks the floor nothing for a close that names no pull request", async () => {
     const recorded = recordedPlanFloor();
-    const handlers = floorPlanHandlers({ floor: () => recorded.floor });
+    const handlers = floorPlanHandlers({
+      floor: () => planFloorOf(recorded.floor),
+    });
 
     await handlers.get("github.pull_request.closed")!({ repo: "re-cinq/lore" });
 

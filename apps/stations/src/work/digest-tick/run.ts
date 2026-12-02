@@ -1,8 +1,6 @@
 // Binds the digest tick to the ports this process holds (composition root).
-import {
-  floorClient,
-  floorConfigured,
-} from "@re-cinq/lore-shared/floor/floor-client.js";
+import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
+import { runsOf } from "../../outbound/project-boot.js";
 import { pipeline, settings } from "../../outbound/queues.js";
 import { digestTick } from "./digest-tick.js";
 
@@ -21,6 +19,6 @@ export async function runDigestTick(
     orgSetting: (key: string) => settings().orgSetting(key),
     posts: pipeline().digestPosts,
     now: () => new Date(),
-    floor: floorClient(),
+    runsOf,
   });
 }

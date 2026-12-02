@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { readPipelineFile } from "@re-cinq/floor-pipeline";
 import { recordedPlanFloor } from "@re-cinq/lore-shared/floor/recorded-plan-floor.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { startOnboardRun } from "@re-cinq/lore-shared/onboard/floor-onboard.js";
 
 const ONBOARD_LINE_FILE = path.resolve(
@@ -18,13 +19,19 @@ describe("startOnboardRun", () => {
       readFileSync(ONBOARD_LINE_FILE, "utf-8"),
     ).line?.args;
 
-    await startOnboardRun(floor, {
-      repo: "re-cinq/app",
-      branch: "lore/onboard/1234abcd",
-      taskId: "1234abcd-0000-4000-8000-000000000000",
-      ticket: "ticket",
-      startedBy: "person:1",
-    });
+    await startOnboardRun(
+      {
+        runsOf: async (repo) => new FloorRuns(repo, floor),
+        blobs: floor.blobs,
+      },
+      {
+        repo: "re-cinq/app",
+        branch: "lore/onboard/1234abcd",
+        taskId: "1234abcd-0000-4000-8000-000000000000",
+        ticket: "ticket",
+        startedBy: "person:1",
+      },
+    );
 
     const startItems = (
       requests.at(-1)?.body as {

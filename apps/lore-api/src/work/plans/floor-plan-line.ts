@@ -9,7 +9,6 @@ import {
 } from "@re-cinq/lore-shared/feature-planning/floor-plan-runs.js";
 import {
   fileItem,
-  floorRepoOf,
   gitItem,
   personStart,
   scheduleStart,
@@ -20,7 +19,7 @@ import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { PLANNING_DEFINITION } from "@re-cinq/lore-shared/project/plans/plan-run.js";
 import type { CitablePlan } from "@re-cinq/lore-shared/feature-planning/plan-coverage.js";
-import { startLine } from "@re-cinq/lore-shared/review/floor-line-start.js";
+import type { RunsOf } from "@re-cinq/lore-shared/project/runs/runs.js";
 import {
   briefFor,
   openPrBrief,
@@ -45,9 +44,11 @@ import { type SpecReviewReads } from "./spec-rework.js";
 import { storeCitable, storeMarkdown } from "./plan-blobs.js";
 
 export interface PlanFloor extends PlanLineFloor {
-  /** `cancel` beyond the reads: reopening a plan ends the spec work writing specs from it. */
-  runs: Pick<FloorClient["runs"], "list" | "cancel">;
-  lines: Pick<FloorClient["lines"], "start" | "version">;
+  /** Reads and starts beyond `PlanLineFloor`'s: a plan's run is started on its repository. */
+  runsOf: RunsOf<"page" | "start">;
+  /** `cancel`: reopening a plan ends the spec work writing specs from it. */
+  runs: Pick<FloorClient["runs"], "cancel">;
+  lines: Pick<FloorClient["lines"], "version">;
   events: Pick<FloorClient["events"], "post">;
   blobs: Pick<FloorClient["blobs"], "put">;
 }
@@ -301,8 +302,9 @@ export async function startPlanRun(
     await deps.savedStory(plan.id),
     previous?.storyIssue,
   );
-  const started = await startLine(deps.floor.lines, PLANNING_DEFINITION, {
-    repo: floorRepoOf(plan.repo),
+  const started = await (
+    await deps.floor.runsOf(plan.repo)
+  ).start(PLANNING_DEFINITION, {
     startItems: await startItemsOf(deps, start, storyIssue, previous),
     ...(entry ? { entry } : {}),
   });

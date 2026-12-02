@@ -1,13 +1,10 @@
 // Switching the auto-merge loop off (specs/protected-branch-merge): the auto-merge Lore armed is taken back.
 import {
   floorConfigured,
-  floorClient,
+  type RunView,
 } from "@re-cinq/lore-shared/floor/floor-client.js";
-import {
-  floorRepoOf,
-  parsePullRequestUrl,
-} from "@re-cinq/lore-shared/floor/floor-items.js";
-import { everyFloorRun } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
+import { parsePullRequestUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
+import type { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { startValue } from "@re-cinq/lore-shared/review/floor-review-runs.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import type { Pool } from "pg";
@@ -39,35 +36,32 @@ export async function disarmAutoMerge(pool: Pool, repo: string): Promise<void> {
 }
 
 async function disarmArmedPulls(pool: Pool, repo: string): Promise<number[]> {
-  const { pulls, audit } = await actingProjectFor(repo, pool);
+  const { pulls, audit, runs } = await actingProjectFor(repo, pool);
   const [appLogin, loopPulls] = await Promise.all([
     loreAppLogin(),
-    loopPullsOf(repo),
+    loopPullsOf(runs),
   ]);
 
   return disarmLorePulls({ pulls, audit, appLogin, loopPulls });
 }
 
 /** The pull requests the loop's runs were started for, paginating until all runs are enumerated: disarming must reach every pull request the loop armed, so this walk has no page cap. */
-async function loopPullsOf(repo: string): Promise<Set<number>> {
+async function loopPullsOf(
+  runs: Pick<FloorRuns, "every">,
+): Promise<Set<number>> {
   if (!floorConfigured()) {
     return new Set();
   }
 
-  const loopRuns = await everyFloorRun(
-    floorClient().runs,
-    { repo: floorRepoOf(repo), line: AUTO_MERGE_LINE },
+  const loopRuns = await runs.every(
+    { line: AUTO_MERGE_LINE },
     { limit: LOOP_RUNS_READ, maxPages: Infinity },
   );
 
   return new Set(prNumbersFromRuns(loopRuns));
 }
 
-function prNumbersFromRuns(
-  loopRuns: Awaited<
-    ReturnType<ReturnType<typeof floorClient>["runs"]["list"]>
-  >["items"],
-): number[] {
+function prNumbersFromRuns(loopRuns: RunView[]): number[] {
   return loopRuns.flatMap((run) => {
     const url = startValue(run, "pr_url");
 

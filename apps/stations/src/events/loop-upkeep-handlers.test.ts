@@ -1,3 +1,4 @@
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { describe, expect, it } from "vitest";
 import {
   planRun,
@@ -131,7 +132,11 @@ function scene(input: SceneInput = {}) {
     },
   };
   const handlers = loopUpkeepHandlers({
-    floor: () => recorded.floor,
+    floor: () => ({
+      runs: recorded.floor.runs,
+      blobs: recorded.floor.blobs,
+      runsOf: async (repo) => new FloorRuns(repo, recorded.floor),
+    }),
     project: async () => project,
     latestLoopTaskByIssue: async () => ({ id: "task-1" }),
     judgeParked: judgeParkedOf(input, recorded.floor, judged),

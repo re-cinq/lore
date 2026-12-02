@@ -37,8 +37,8 @@ import { DB_UNAVAILABLE } from "../transport/routes/common-schemas.js";
 import {
   floorClient,
   floorConfigured,
-  floorIfConfigured,
 } from "@re-cinq/lore-shared/floor/floor-client.js";
+import { planFloorIfConfigured } from "../work/plans/plan-floor.js";
 import { planAgentPresenceOn } from "../work/plans/plan-agent-presence-floor.js";
 import type {
   PlanAgentPresenceDeps,
@@ -126,7 +126,7 @@ function authorWaitsOf(pool: () => Pool, sync: PlanningSync) {
 // A stale ask is only judged where a floor can say whether an agent holds the plan.
 function staleAskCheck(sync: PlanningSync, seams: PlanVerbSeams) {
   return async (plan: StalePlan): Promise<unknown> => {
-    const floor = seams.floorDeps?.floor ?? floorIfConfigured();
+    const floor = seams.floorDeps?.floor ?? planFloorIfConfigured();
 
     return floor
       ? clearStaleAsks(liveAskDeps(sync, floor), plan, new Date())
@@ -206,7 +206,7 @@ function storyPorts(
     plan: (planId) => store.getMeta(planId),
     stories: pgPlanStories(pool),
     runStory: async (plan) =>
-      runStoryOn(floorDeps?.floor ?? floorIfConfigured(), plan),
+      runStoryOn(floorDeps?.floor ?? planFloorIfConfigured(), plan),
   };
 }
 

@@ -2,7 +2,6 @@ export * from "./carry-approval.js";
 export * from "./code-review-decisions.js";
 export * from "./conventional-comment.js";
 export * from "./diff-hunks.js";
-export * from "./floor-line-start.js";
 export * from "./floor-review-runs.js";
 export * from "./floor-review-start.js";
 export * from "./lore-review.js";

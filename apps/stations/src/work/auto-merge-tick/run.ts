@@ -3,15 +3,10 @@ import {
   floorClient,
   floorConfigured,
 } from "@re-cinq/lore-shared/floor/floor-client.js";
-import {
-  autoMergeStartItems,
-  floorRepoOf,
-} from "@re-cinq/lore-shared/floor/floor-items.js";
-import { everyFloorRun } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
+import { autoMergeStartItems } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { loreReviewVerdict } from "@re-cinq/lore-shared/project/pulls/check-runs.js";
-import { startLine } from "@re-cinq/lore-shared/review/floor-line-start.js";
 import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
-import { projectFor } from "../../outbound/project-boot.js";
+import { projectFor, runsOf } from "../../outbound/project-boot.js";
 import { settings } from "../../outbound/queues.js";
 import {
   autoMergeTick,
@@ -56,11 +51,9 @@ async function reviewPassed(repo: string, pull: PullRef): Promise<boolean> {
 const RUNS_READ = 100;
 
 async function workedPulls(repo: string): Promise<WorkedPulls> {
-  const loopRuns = await everyFloorRun(
-    floorClient().runs,
-    { repo: floorRepoOf(repo), line: LINE },
-    { limit: RUNS_READ, maxPages: Infinity },
-  );
+  const loopRuns = await (
+    await runsOf(repo)
+  ).every({ line: LINE }, { limit: RUNS_READ, maxPages: Infinity });
 
   return workedPullsOf(loopRuns);
 }
@@ -70,8 +63,7 @@ const failedOutside = outsideFailureReader((query) =>
 );
 
 async function startRun(repo: string, pull: PullRef): Promise<void> {
-  await startLine(floorClient().lines, LINE, {
-    repo: floorRepoOf(repo),
-    startItems: autoMergeStartItems(repo, pull),
-  });
+  await (
+    await runsOf(repo)
+  ).start(LINE, { startItems: autoMergeStartItems(repo, pull) });
 }

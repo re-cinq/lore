@@ -8,8 +8,7 @@ import {
 } from "../../outbound/queues.js";
 import { startMergeLine } from "./start-merge-line.js";
 import { floorMergeLinePorts } from "./floor-merge-line.js";
-import { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
-import { projectFor } from "../../outbound/project-boot.js";
+import { projectFor, runsOf } from "../../outbound/project-boot.js";
 import { writeEpisodeWithCuration } from "@re-cinq/lore-shared";
 import {
   githubHost,
@@ -199,7 +198,7 @@ async function checkMergeableTask(
 
   if (await project.pulls.isMerged(task.pr_number)) {
     // The merge line runs on the external floor; a deployment with none fails this task's check loudly instead of queueing a run nothing walks.
-    await startMergeLine(task, floorMergeLinePorts(floorClient()));
+    await startMergeLine(task, floorMergeLinePorts(runsOf));
     console.log(
       `[job] merge-check: task ${task.id} PR #${task.pr_number} merged`,
     );

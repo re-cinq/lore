@@ -1,8 +1,6 @@
 // Binds the changelog tick to the ports this process holds (composition root).
-import {
-  floorClient,
-  floorConfigured,
-} from "@re-cinq/lore-shared/floor/floor-client.js";
+import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
+import { runsOf } from "../../outbound/project-boot.js";
 import { pipeline, settings } from "../../outbound/queues.js";
 import { changelogTick } from "./changelog-tick.js";
 
@@ -17,7 +15,7 @@ export async function runChangelogTick(
   }
 
   return changelogTick(params, {
-    floor: floorClient(),
+    runsOf,
     repoSettings: () => settings().onboardedRepoSettings(),
     weeks: pipeline().changelogWeeks,
     releases: pipeline().changelogReleases,

@@ -1,6 +1,8 @@
 import type { Item, RunView } from "@re-cinq/floor-client";
 import { describe, expect, it, vi } from "vitest";
 import { fileItem, valueItem } from "../../outbound/floor/floor-items.js";
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
+import { InMemoryFloorRuns } from "../../outbound/project/runs/runs-memory.js";
 import { specBaseline } from "./spec-baseline.js";
 
 const SPEC_PATH = "specs/widget/spec.md";
@@ -81,10 +83,16 @@ function sources(floor: Floor) {
     return { run, bag };
   });
 
+  const kept = new InMemoryFloorRuns();
+
   return {
     list,
+    get,
     floor: {
-      runs: { list, get },
+      runs: new FloorRuns(PLANNED.repo, {
+        lines: kept.lines,
+        runs: { ...kept.runs, list, get },
+      }),
       blobs: {
         get: async (hash: string) => {
           const stored = blobs[hash];
@@ -259,7 +267,7 @@ describe("specBaseline", () => {
   it("takes the spec with no verdicts when the floor no longer has the successful run", async () => {
     const given = sources({ pages: [[SUCCEEDED]] });
 
-    given.floor.runs.get.mockResolvedValueOnce(null as never);
+    given.get.mockResolvedValueOnce(null as never);
 
     expect(await specBaseline(given, PLANNED)).toMatchObject({
       commit: "c2",

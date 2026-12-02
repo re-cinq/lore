@@ -128,7 +128,7 @@ export class FloorRunReader {
   async taskRunContexts(
     ask: TaskRunsAsk,
   ): Promise<Map<string, TaskRunContext>> {
-    const runs = await newestRunPerTask(this.floor.runs, ask);
+    const runs = await newestRunPerTask(this.floor, ask);
     const contexts = await Promise.all(
       [...runs].map(
         async ([taskId, run]) => [taskId, await this.contextOf(run)] as const,

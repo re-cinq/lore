@@ -2,6 +2,10 @@
 
 import { createGraphlessProject } from "@re-cinq/lore-shared/project/graphless-project.js";
 import type { Project } from "@re-cinq/lore-shared";
+import type {
+  FloorRuns,
+  RunsOf,
+} from "@re-cinq/lore-shared/project/runs/runs.js";
 import { getPool } from "@re-cinq/lore-shared/db/pg-pool.js";
 import { pipelineRepositories } from "./queues.js";
 
@@ -13,3 +17,7 @@ export function projectFor(repo: string): Promise<Project> {
     providers: { pipeline: pipelineRepositories() },
   });
 }
+
+/** The repository's runs on the floor, for a step that starts lines on several repositories. */
+export const runsOf: RunsOf<keyof FloorRuns> = async (repo) =>
+  (await projectFor(repo)).runs;

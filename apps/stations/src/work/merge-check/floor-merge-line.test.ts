@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  floorMergeLinePorts,
-  type MergeLineFloor,
-} from "./floor-merge-line.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
+import type { RunsPort } from "@re-cinq/lore-shared/project/runs/runs-port.js";
+import { floorMergeLinePorts } from "./floor-merge-line.js";
 import { startMergeLine } from "./start-merge-line.js";
 
 interface FloorRun {
@@ -13,7 +12,7 @@ interface FloorRun {
 function floorWith(runs: FloorRun[]) {
   const listed: unknown[] = [];
   const started: unknown[] = [];
-  const floor = {
+  const port = {
     runs: {
       list: (filter: unknown) => {
         listed.push(filter);
@@ -28,7 +27,8 @@ function floorWith(runs: FloorRun[]) {
         return Promise.resolve({ run: { id: "run-new" }, joined: false });
       },
     },
-  } as unknown as MergeLineFloor;
+  } as unknown as RunsPort;
+  const floor = async (repo: string) => new FloorRuns(repo, port);
 
   return { floor, listed, started };
 }

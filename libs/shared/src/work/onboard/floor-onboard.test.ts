@@ -3,9 +3,17 @@ import {
   PLAN_BLOB_HASH,
   recordedPlanFloor,
 } from "../../outbound/floor/recorded-plan-floor.js";
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import { onboardBranchOf, startOnboardRun } from "./floor-onboard.js";
 
 const TASK_ID = "1234abcd-0000-4000-8000-000000000000";
+
+function onboardFloorOf(floor: ReturnType<typeof recordedPlanFloor>["floor"]) {
+  return {
+    runsOf: async (repo: string) => new FloorRuns(repo, floor),
+    blobs: floor.blobs,
+  };
+}
 
 describe("onboardBranchOf", () => {
   it("names the branch lore/onboard/1234abcd for task 1234abcd-…", () => {
@@ -17,7 +25,7 @@ describe("startOnboardRun", () => {
   it("starts the onboard line for github.com/re-cinq/app on the branch, the task and the stored ticket", async () => {
     const { floor, requests } = recordedPlanFloor();
 
-    await startOnboardRun(floor, {
+    await startOnboardRun(onboardFloorOf(floor), {
       repo: "re-cinq/App",
       branch: "lore/onboard/1234abcd",
       taskId: TASK_ID,
@@ -48,7 +56,7 @@ describe("startOnboardRun", () => {
     const { floor } = recordedPlanFloor();
 
     expect(
-      await startOnboardRun(floor, {
+      await startOnboardRun(onboardFloorOf(floor), {
         repo: "re-cinq/app",
         branch: "lore/onboard/1234abcd",
         taskId: TASK_ID,
@@ -61,7 +69,7 @@ describe("startOnboardRun", () => {
   it("hands the person's token to the run as a credential file item", async () => {
     const { floor, requests } = recordedPlanFloor();
 
-    await startOnboardRun(floor, {
+    await startOnboardRun(onboardFloorOf(floor), {
       repo: "re-cinq/app",
       branch: "lore/onboard/1234abcd",
       taskId: TASK_ID,

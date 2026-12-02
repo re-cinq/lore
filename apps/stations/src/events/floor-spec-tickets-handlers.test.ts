@@ -1,3 +1,4 @@
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { describe, expect, it } from "vitest";
 import { recordedPlanFloor } from "@re-cinq/lore-shared/floor/recorded-plan-floor.js";
 import {
@@ -35,9 +36,10 @@ describe("floorSpecTicketsHandlers", () => {
   it("starts a spec-tickets run for a merged specs/<name>/spec.md on the default branch", async () => {
     const recorded = recordedPlanFloor();
     const handlers = floorSpecTicketsHandlers({
-      tickets: () =>
+      tickets: (repo) =>
         Promise.resolve({
           floor: recorded.floor,
+          runs: new FloorRuns(repo, recorded.floor),
           loopOn: async () => true,
           defaultBranch: () => Promise.resolve("main"),
           changedFiles: () =>

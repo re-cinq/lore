@@ -7,7 +7,7 @@ import {
   enabledUpkeepRepos,
   specUpkeepTick,
 } from "@re-cinq/lore-shared/spec-upkeep/floor-spec-upkeep.js";
-import { projectFor } from "../../outbound/project-boot.js";
+import { projectFor, runsOf } from "../../outbound/project-boot.js";
 import { settings } from "../../outbound/queues.js";
 
 export const NO_FLOOR =
@@ -22,6 +22,7 @@ export async function runSpecUpkeepTick(
 
   return specUpkeepTick(params, {
     floor: floorClient(),
+    runsOf,
     repos: async () =>
       enabledUpkeepRepos(await settings().onboardedRepoSettings()),
     openPrBranches: async (repo) =>

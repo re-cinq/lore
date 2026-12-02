@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { recordedPlanFloor } from "../../outbound/floor/recorded-plan-floor.js";
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import {
   mergedSpecPaths,
   specNameOfRunKey,
@@ -29,6 +30,7 @@ function scene(
   const recorded = recordedPlanFloor();
   const deps: SpecTicketsDeps = {
     floor: recorded.floor,
+    runs: new FloorRuns(MERGE.repo, recorded.floor),
     loopOn: async () => true,
     defaultBranch: () => Promise.resolve("main"),
     changedFiles: () =>

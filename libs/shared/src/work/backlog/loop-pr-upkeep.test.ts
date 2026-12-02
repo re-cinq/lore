@@ -4,6 +4,7 @@ import {
   planRun,
   recordedPlanFloor,
 } from "../../outbound/floor/recorded-plan-floor.js";
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import {
   decideUpkeep,
   isLoopPull,
@@ -102,12 +103,18 @@ describe("startUpkeepRun", () => {
   it("starts implementation-loop at sync-pr for pull request 12, keyed on upkeep-12, with the ticket, task and pull request url", async () => {
     const recorded = recordedPlanFloor();
 
-    await startUpkeepRun(recorded.floor, {
-      repo: "acme/widgets",
-      pull: PULL,
-      issue: { number: 7, title: "Add the export button", body: "Export." },
-      taskId: "task-1",
-    });
+    await startUpkeepRun(
+      {
+        runsOf: async (repo) => new FloorRuns(repo, recorded.floor),
+        blobs: recorded.floor.blobs,
+      },
+      {
+        repo: "acme/widgets",
+        pull: PULL,
+        issue: { number: 7, title: "Add the export button", body: "Export." },
+        taskId: "task-1",
+      },
+    );
 
     expect(
       recorded.requests

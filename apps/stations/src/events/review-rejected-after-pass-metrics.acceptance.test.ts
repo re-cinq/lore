@@ -10,6 +10,7 @@ import type {
   CheckRun,
   PullRef,
 } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { floorReviewHandlers } from "./floor-review-handlers.js";
 
 interface CounterSample {
@@ -471,8 +472,9 @@ function handlerDeps(
 
   return {
     autoReview: async () => true,
-    review: async () => ({
+    review: async (repo: string) => ({
       floor: recorded.floor,
+      runs: new FloorRuns(repo, recorded.floor),
       pulls: {
         get: async () => pullFixture(seed),
         comment: async () => {},

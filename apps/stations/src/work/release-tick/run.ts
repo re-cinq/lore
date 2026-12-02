@@ -1,9 +1,7 @@
 // Binds the release tick to the ports this process holds (composition root).
-import {
-  floorClient,
-  floorConfigured,
-} from "@re-cinq/lore-shared/floor/floor-client.js";
+import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
+import { runsOf } from "../../outbound/project-boot.js";
 import {
   githubInstallations,
   pipeline,
@@ -21,7 +19,7 @@ export async function runReleaseTick(): Promise<string> {
   const github = new PlatformGitHub(process.env, githubInstallations());
 
   return releaseTick({
-    floor: floorClient(),
+    runsOf,
     repoSettings: () => settings().onboardedRepoSettings(),
     releases: pipeline().changelogReleases,
     headSha: async (repo) =>

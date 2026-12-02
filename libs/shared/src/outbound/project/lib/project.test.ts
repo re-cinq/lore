@@ -1,6 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { createProject } from "./project-factory.js";
 import { Project } from "./project.js";
+import { InMemoryFloorRuns } from "../runs/runs-memory.js";
+import { useMirrorOwner } from "../../floor/floor-client.js";
+import { MirrorRefusal } from "../../floor/mirror-refusal.js";
 import type { PgPool, DgraphClientPort } from "../../memory-store.js";
 
 function fakePool(
@@ -129,5 +132,82 @@ describe("Project wiring", () => {
       null,
       "{}",
     ]);
+  });
+
+  it("starts code-review on re-cinq/lore through the runs port the providers hand in", async () => {
+    const floor = new InMemoryFloorRuns();
+    const project = await createProject(
+      "re-cinq/lore",
+      fakePool([]),
+      noDgraph,
+      {
+        env: {},
+        providers: { runs: floor },
+      },
+    );
+
+    await project.runs.start("code-review", {
+      startItems: {
+        started_by: { kind: "value", ref: "schedule", by: "lore" },
+      },
+    });
+
+    expect(
+      await floor.runs.list({ repo: "github.com/re-cinq/lore" }),
+    ).toMatchObject({
+      items: [{ lineId: "code-review" }],
+    });
+  });
+
+  it("refuses project.runs on re-cinq/lore when the process names no floor, whatever env the project acts with", async () => {
+    const project = await createProject(
+      "re-cinq/lore",
+      fakePool([]),
+      noDgraph,
+      {
+        env: {
+          FLOOR_API_URL: "https://floor.example",
+          FLOOR_SERVICE_TOKEN: "token",
+        },
+      },
+    );
+
+    await expect(project.runs.page()).rejects.toThrow(
+      new Error(
+        "Runs live on the floor, and this deployment has none: set FLOOR_API_URL and FLOOR_SERVICE_TOKEN to start or read them.",
+      ),
+    );
+  });
+
+  describe("on a process with a floor", () => {
+    afterEach(() => {
+      useMirrorOwner(null);
+      vi.unstubAllEnvs();
+    });
+
+    it("starts re-cinq/lore's runs through the process's guarded floor client, which refuses while no mirror lookup is given", async () => {
+      vi.stubEnv("FLOOR_API_URL", "http://floor.invalid");
+      vi.stubEnv("FLOOR_SERVICE_TOKEN", "secret");
+      const project = await createProject(
+        "re-cinq/lore",
+        fakePool([]),
+        noDgraph,
+        {
+          env: {},
+        },
+      );
+
+      await expect(
+        project.runs.start("code-review", {
+          startItems: {
+            started_by: { kind: "value", ref: "schedule", by: "lore" },
+          },
+        }),
+      ).rejects.toThrow(
+        new MirrorRefusal(
+          "no mirror lookup was given to this process: the floor starts nothing until it has one",
+        ),
+      );
+    });
   });
 });

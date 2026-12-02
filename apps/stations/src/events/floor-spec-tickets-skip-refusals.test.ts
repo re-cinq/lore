@@ -1,3 +1,4 @@
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const record = vi.hoisted(() => vi.fn());
@@ -105,8 +106,9 @@ function withRecordedSkips(overrides: Partial<SpecTicketsDeps>) {
   });
 
   const handlers = floorSpecTicketsHandlers({
-    tickets: async (): Promise<SpecTicketsDeps> => ({
+    tickets: async (repo: string): Promise<SpecTicketsDeps> => ({
       floor: recorded.floor,
+      runs: new FloorRuns(repo, recorded.floor),
       loopOn: async () => true,
       defaultBranch: async () => "main",
       changedFiles: async () => [{ path: "specs/a/spec.md", patch: null }],

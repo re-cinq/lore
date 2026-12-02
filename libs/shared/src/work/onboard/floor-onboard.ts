@@ -2,18 +2,17 @@
 import type { FloorClient } from "@re-cinq/floor-client";
 import {
   fileItem,
-  floorRepoOf,
   gitItem,
   valueItem,
 } from "../../outbound/floor/floor-items.js";
-import { startLine } from "../review/floor-line-start.js";
+import type { RunsOf } from "../../outbound/project/runs/runs.js";
 
 export const ONBOARD_LINE = "onboard";
 
 const TASK_ID_PREFIX = 8;
 
 export interface OnboardFloor {
-  lines: Pick<FloorClient["lines"], "start">;
+  runsOf: RunsOf;
   blobs: Pick<FloorClient["blobs"], "put">;
 }
 
@@ -38,8 +37,8 @@ export async function startOnboardRun(
   floor: OnboardFloor,
   start: OnboardStart,
 ): Promise<string> {
-  const started = await startLine(floor.lines, ONBOARD_LINE, {
-    repo: floorRepoOf(start.repo),
+  const runs = await floor.runsOf(start.repo);
+  const started = await runs.start(ONBOARD_LINE, {
     startItems: await startItemsOf(floor, start),
   });
 

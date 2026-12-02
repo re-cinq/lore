@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { recordedFloor } from "@re-cinq/lore-shared/floor/recorded-floor.js";
 import {
   withRunStarts,
@@ -58,7 +59,7 @@ describe("Scheduled issue-triage runs record schedule (FR-215)", () => {
         openRuns: async () => [],
         defaultBranch: async () => "main",
         cap: 3,
-        floor: { start: floor.lines.start },
+        runsOf: async (repo) => new FloorRuns(repo, floor),
       };
 
       await issueTriageTick({}, deps);

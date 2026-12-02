@@ -21,7 +21,6 @@ import {
 } from "./recheck-plan.js";
 import {
   fileItem,
-  floorRepoOf,
   gitItem,
   pullRequestUrl,
   valueItem,
@@ -47,7 +46,7 @@ import {
   reviewRunsForPr,
   type PullRequestRef,
 } from "./floor-review-runs.js";
-import { startLine } from "./floor-line-start.js";
+import type { FloorRuns } from "../../outbound/project/runs/runs.js";
 import {
   openThreadsItem,
   readRecheckHandOff,
@@ -55,7 +54,6 @@ import {
 } from "./lore-review.js";
 
 export interface ReviewFloor {
-  lines: Pick<FloorClient["lines"], "start">;
   runs: Pick<FloorClient["runs"], "list" | "cancel">;
   blobs: Pick<FloorClient["blobs"], "put">;
 }
@@ -73,6 +71,7 @@ export interface ReviewIssues extends Partial<ReviewProgressProject["issues"]> {
 
 export interface ReviewStartDeps {
   floor: ReviewFloor;
+  runs: Pick<FloorRuns, "start">;
   pulls: ReviewPulls;
   issues: ReviewIssues;
   checks: CarryChecks;
@@ -157,8 +156,7 @@ async function startReviewLine(
 ): Promise<StartedRun> {
   const description = reviewDescription(input.repo, input.prNumber, pr.branch);
 
-  return startLine(deps.floor.lines, REVIEW_LINE, {
-    repo: floorRepoOf(input.repo),
+  return deps.runs.start(REVIEW_LINE, {
     startItems: {
       ...(await reviewItems(deps, pr, description)),
       started_by: valueItem(eventStarter(input.senderGithubId)),
@@ -223,8 +221,7 @@ async function supersedeAndRecheck(
 ): Promise<string> {
   await cancelOlderRecheckRuns(deps.floor, target, pr.headSha ?? "");
   const startItems = await recheckStartItems(deps, target, pr, range);
-  const started = await startLine(deps.floor.lines, RECHECK_LINE, {
-    repo: floorRepoOf(target.repo),
+  const started = await deps.runs.start(RECHECK_LINE, {
     startItems,
   });
 
@@ -242,8 +239,7 @@ export async function startReply(
   if (!decideReviewOnReply(gate).start) {
     return null;
   }
-  const started = await startLine(deps.floor.lines, REPLY_LINE, {
-    repo: floorRepoOf(input.repo),
+  const started = await deps.runs.start(REPLY_LINE, {
     startItems: {
       ...(await pullRequestItems(deps, pr!)),
       review_id: valueItem(input.reviewId),

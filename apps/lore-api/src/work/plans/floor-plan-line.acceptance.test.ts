@@ -8,6 +8,7 @@ import {
 import type { FloorRequest } from "@re-cinq/lore-shared/floor/recorded-floor.js";
 import { specBranchOf } from "@re-cinq/lore-shared/feature-planning/spec-branch.js";
 import { startFloorSpecWork, type FloorPlanDeps } from "./floor-plan-line.js";
+import { planFloorOf } from "./plan-floor.js";
 import { SPEC_WORK_RUNNING } from "./planning-line.js";
 
 const APPROVED = {
@@ -31,7 +32,7 @@ function sceneWithOpenSpecRun(runId: string) {
     },
   });
   const deps: FloorPlanDeps = {
-    floor: recorded.floor,
+    floor: planFloorOf(recorded.floor),
     specBranch: async (plan) => specBranchOf(plan),
     baseBranch: () => Promise.resolve("main"),
     specPrState: async () => null,

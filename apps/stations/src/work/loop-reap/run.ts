@@ -5,11 +5,8 @@ import {
   reapStuckLoopTasks,
   type LoopReapDeps,
 } from "@re-cinq/lore-shared/backlog/loop-reap.js";
-import {
-  floorClient,
-  floorConfigured,
-} from "@re-cinq/lore-shared/floor/floor-client.js";
-import { projectFor } from "../../outbound/project-boot.js";
+import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
+import { projectFor, runsOf } from "../../outbound/project-boot.js";
 import { taskStore } from "../../outbound/queues.js";
 
 export const NO_FLOOR = "no external floor configured: nothing to reap";
@@ -26,7 +23,7 @@ function reapDeps(): LoopReapDeps {
   const { addLabel, comment } = ticketPortsOf(projectFor);
 
   return {
-    floor: floorClient(),
+    runsOf,
     tasks: taskStore(),
     addLabel,
     comment,

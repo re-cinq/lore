@@ -22,6 +22,7 @@ import {
   startFloorSpecWork,
   type FloorPlanDeps,
 } from "./floor-plan-line.js";
+import { planFloorOf } from "./plan-floor.js";
 import type { RefineAsk } from "./refine-asks.js";
 import type { SavedStory } from "./plan-stories.js";
 import type { SpecReviewReads } from "./spec-rework.js";
@@ -117,7 +118,7 @@ function scene(
   const asks: RefineAsk[] = [];
   const specPrsRead: number[] = [];
   const deps: FloorPlanDeps = {
-    floor: recorded.floor,
+    floor: planFloorOf(recorded.floor),
     specBranch: async (plan) => (branchesFor.push(plan.id), specBranchOf(plan)),
     baseBranch: () => Promise.resolve("main"),
     specPrState: async (_repo, prNumber) => (

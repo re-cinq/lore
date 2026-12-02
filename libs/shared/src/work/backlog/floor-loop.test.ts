@@ -4,6 +4,7 @@ import {
   planRun,
   recordedPlanFloor,
 } from "../../outbound/floor/recorded-plan-floor.js";
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import {
   openFloorTicketRuns,
   openRunOfTicket,
@@ -27,7 +28,10 @@ function scene(overrides: Partial<Omit<FloorTicketDeps, "floor">> = {}) {
   const recorded = recordedPlanFloor();
   const steps: string[] = [];
   const deps: FloorTicketDeps = {
-    floor: recorded.floor,
+    floor: {
+      runsOf: async (repo) => new FloorRuns(repo, recorded.floor),
+      blobs: recorded.floor.blobs,
+    },
     claim: async (taskId) => {
       steps.push(`claim ${taskId}`);
 
@@ -148,7 +152,7 @@ describe("openFloorTicketRuns", () => {
   it("asks the floor for the open implementation-loop runs of github.com/acme/widgets, whatever their subject", async () => {
     const { floor, requests } = recordedPlanFloor();
 
-    await openFloorTicketRuns(floor, "Acme/Widgets");
+    await openFloorTicketRuns(new FloorRuns("Acme/Widgets", floor));
 
     expect(requests.map((request) => request.path)).toEqual([
       "/assembly-runs?repo=github.com%2Facme%2Fwidgets&line=implementation-loop&open=true",
@@ -160,7 +164,9 @@ describe("openFloorTicketRuns", () => {
       runs: [loopRun("run-7", "ticket-7"), loopRun("run-9", "ticket-9")],
     });
 
-    const open = await openFloorTicketRuns(floor, "acme/widgets");
+    const open = await openFloorTicketRuns(
+      new FloorRuns("acme/widgets", floor),
+    );
 
     expect(open.map(({ id }) => id)).toEqual(["run-7", "run-9"]);
   });
@@ -170,7 +176,9 @@ describe("openFloorTicketRuns", () => {
       runs: [loopRun("run-old", "tickets")],
     });
 
-    const open = await openFloorTicketRuns(floor, "acme/widgets");
+    const open = await openFloorTicketRuns(
+      new FloorRuns("acme/widgets", floor),
+    );
 
     expect(open.map(({ id }) => id)).toEqual(["run-old"]);
   });
@@ -184,7 +192,9 @@ describe("openFloorTicketRuns", () => {
       ],
     });
 
-    const open = await openFloorTicketRuns(floor, "acme/widgets");
+    const open = await openFloorTicketRuns(
+      new FloorRuns("acme/widgets", floor),
+    );
 
     expect(open.map(({ id }) => id)).toEqual(["run-7"]);
   });
@@ -202,7 +212,9 @@ describe("openFloorTicketRuns", () => {
       runsPerPage: 50,
     });
 
-    const open = await openFloorTicketRuns(floor, "acme/widgets");
+    const open = await openFloorTicketRuns(
+      new FloorRuns("acme/widgets", floor),
+    );
 
     expect(open.map(({ id }) => id)).toEqual(["run-7", "run-9"]);
   });
@@ -210,7 +222,9 @@ describe("openFloorTicketRuns", () => {
   it("answers nothing when the repository has no loop run open", async () => {
     const { floor } = recordedPlanFloor();
 
-    expect(await openFloorTicketRuns(floor, "acme/widgets")).toEqual([]);
+    expect(
+      await openFloorTicketRuns(new FloorRuns("acme/widgets", floor)),
+    ).toEqual([]);
   });
 });
 
@@ -239,7 +253,9 @@ describe("openRunOfTicket", () => {
       ],
     });
 
-    expect(await openRunOfTicket(floor, "acme/widgets", 9)).toEqual({
+    expect(
+      await openRunOfTicket(new FloorRuns("acme/widgets", floor), 9),
+    ).toEqual({
       id: "run-9",
     });
   });
@@ -249,7 +265,9 @@ describe("openRunOfTicket", () => {
       runs: [forIssue("run-9", "ticket-9", 9)],
     });
 
-    expect(await openRunOfTicket(floor, "acme/widgets", 11)).toBeNull();
+    expect(
+      await openRunOfTicket(new FloorRuns("acme/widgets", floor), 11),
+    ).toBeNull();
   });
 });
 

@@ -4,11 +4,10 @@ import { parseDocStatus, statusTier } from "../../domain/spec-status.js";
 import { isTestFile } from "../../domain/test-paths.js";
 import {
   scheduleStart,
-  floorRepoOf,
   gitItem,
   valueItem,
 } from "../../outbound/floor/floor-items.js";
-import { startLine } from "../review/floor-line-start.js";
+import type { FloorRuns } from "../../outbound/project/runs/runs.js";
 import { planIdOfSpecBranch } from "../feature-planning/spec-branch.js";
 import { UPKEEP_BRANCH_PREFIX } from "../spec-upkeep/floor-spec-upkeep.js";
 
@@ -38,9 +37,9 @@ export interface OpenSpecTicketsRun {
 
 export interface SpecTicketsDeps {
   floor: {
-    lines: Pick<FloorClient["lines"], "start">;
     runs: Pick<FloorClient["runs"], "cancel">;
   };
+  runs: Pick<FloorRuns, "start">;
   /** The repository's spec tickets loop is on (`spec_tickets.enabled`, specs/spec-tickets FR14). */
   loopOn(repo: string): Promise<boolean>;
   defaultBranch(repo: string): Promise<string>;
@@ -279,8 +278,7 @@ async function startFor(
     return false;
   }
   await cancelEarlierRuns(revision, merge.repo, deps.floor.runs);
-  await startLine(deps.floor.lines, SPEC_TICKETS_LINE, {
-    repo: floorRepoOf(merge.repo),
+  await deps.runs.start(SPEC_TICKETS_LINE, {
     startItems: startItemsOf(specPath, revision.key, merge),
   });
 

@@ -4,14 +4,12 @@ import { errorMessage } from "../../lib/error-classify.js";
 import {
   scheduleStart,
   fileItem,
-  floorRepoOf,
   gitItem,
   valueItem,
 } from "../../outbound/floor/floor-items.js";
-import { everyFloorRun } from "../../outbound/floor/floor-run-pages.js";
 import { issueOfImplementationLoopBranch } from "../../outbound/project/assembly-runs/subject-keys.js";
 import { startValueOf } from "../../outbound/floor/run-start-items.js";
-import { startLine } from "../review/floor-line-start.js";
+import type { FloorRuns, RunsOf } from "../../outbound/project/runs/runs.js";
 import type { StartedTicket } from "./implementation-loop-tick.js";
 import type { OpenPr } from "./resume-branch.js";
 
@@ -39,7 +37,7 @@ export function isPlanTaskBacklog(backlog: string | undefined): boolean {
 }
 
 export interface LoopFloor {
-  lines: Pick<FloorClient["lines"], "start">;
+  runsOf: RunsOf;
   blobs: Pick<FloorClient["blobs"], "put">;
 }
 
@@ -102,8 +100,9 @@ export async function startLoopRun(
     "text/markdown",
   );
 
-  await startLine(floor.lines, LOOP_LINE, {
-    repo: floorRepoOf(start.repo),
+  const runs = await floor.runsOf(start.repo);
+
+  await runs.start(LOOP_LINE, {
     startItems: loopStartItems(start, stored.hash),
     ...(start.entry ? { entry: start.entry } : {}),
   });
@@ -125,10 +124,6 @@ function loopStartItems(
   };
 }
 
-export interface LoopRunsFloor {
-  runs: Pick<FloorClient["runs"], "list">;
-}
-
 /** Whether a run is a backlog ticket's, under either key: its issue's, or the one every ticket run shared before. An upkeep run and a plan's task are not. */
 export function isTicketRun(run: RunView): boolean {
   const backlog = startValueOf(run, "backlog");
@@ -141,14 +136,9 @@ export function isTicketRun(run: RunView): boolean {
 
 /** The repository's open ticket runs, over every page of the floor's list: what keeps the tick from starting more than `implementation_loop.max_parallel`. */
 export async function openFloorTicketRuns(
-  floor: LoopRunsFloor,
-  repo: string,
+  runs: Pick<FloorRuns, "every">,
 ): Promise<RunView[]> {
-  const openRuns = await everyFloorRun(floor.runs, {
-    repo: floorRepoOf(repo),
-    line: LOOP_LINE,
-    open: true,
-  });
+  const openRuns = await runs.every({ line: LOOP_LINE, open: true });
 
   return openRuns.filter(isTicketRun);
 }
@@ -174,11 +164,10 @@ export function openTicketRunIssues(
 
 /** The open run of one ticket, or null: how a named ticket already running is told from one that can start. */
 export async function openRunOfTicket(
-  floor: LoopRunsFloor,
-  repo: string,
+  runs: Pick<FloorRuns, "every">,
   issueNumber: number,
 ): Promise<{ id: string } | null> {
-  const run = (await openFloorTicketRuns(floor, repo)).find(
+  const run = (await openFloorTicketRuns(runs)).find(
     (open) => startValueOf(open, "issue_number") === String(issueNumber),
   );
 

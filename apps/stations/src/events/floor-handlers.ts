@@ -2,7 +2,7 @@
 
 import type { EventHandler } from "@re-cinq/lore-shared/project/events/drain-loop.js";
 import { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
-import { projectFor } from "../outbound/project-boot.js";
+import { projectFor, runsOf } from "../outbound/project-boot.js";
 import { eventProxy, pipeline, taskStore } from "../outbound/queues.js";
 import { tickDeps } from "../work/loop-tick/run.js";
 import { judgeFloorPullRequest } from "../work/pr-ready-check/pr-ready-check.js";
@@ -31,11 +31,13 @@ import {
   floorSpecTicketsProductionDeps,
 } from "./floor-spec-tickets-handlers.js";
 
-const floorPlanDeps: FloorPlanDeps = { floor: floorClient };
+const floorPlanDeps: FloorPlanDeps = {
+  floor: () => ({ ...floorClient(), runsOf }),
+};
 
 const loopMergeDeps: LoopMergeDeps = withProjectIssues(
   {
-    floor: floorClient,
+    runsOf,
     tasks: {
       latestLoopTaskByIssue: (repo, issueNumber) =>
         pipeline().taskQueue.latestLoopTaskByIssue(repo, issueNumber),
@@ -50,7 +52,7 @@ const loopMergeDeps: LoopMergeDeps = withProjectIssues(
 );
 
 const loopUpkeepDeps: LoopUpkeepDeps = {
-  floor: floorClient,
+  floor: () => ({ blobs: floorClient().blobs, runsOf }),
   project: async (repo) => {
     const project = await projectFor(repo);
 

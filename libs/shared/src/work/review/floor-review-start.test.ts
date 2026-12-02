@@ -25,6 +25,7 @@ import {
   startReview,
   type ReviewStartDeps,
 } from "./floor-review-start.js";
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import { openFloorReviewCount } from "./floor-review-runs.js";
 
 const PR_URL = "https://github.com/re-cinq/lore/pull/412";
@@ -99,6 +100,7 @@ function scene(given: Scene = {}) {
   );
   const deps: ReviewStartDeps = {
     floor: recorded.floor,
+    runs: new FloorRuns(TARGET.repo, recorded.floor),
     pulls: {
       get: () => Promise.resolve(given.pr === undefined ? pull() : given.pr),
       comment: (_number, body) => {

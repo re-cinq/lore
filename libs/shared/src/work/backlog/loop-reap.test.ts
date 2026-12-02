@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RunFilter, RunPage, RunView } from "@re-cinq/floor-client";
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
+import { InMemoryFloorRuns } from "../../outbound/project/runs/runs-memory.js";
+import type { RunsPort } from "../../outbound/project/runs/runs-port.js";
 import { LORE_BLOCKED_LABEL } from "./labels.js";
 import {
   reapStuckLoopTasks,
@@ -42,6 +45,16 @@ const runOf = (taskId: string) =>
     startItems: { task_id: { kind: "value", ref: taskId, by: "lore" } },
   });
 
+function runsOver(list: RunsPort["runs"]["list"]): LoopReapDeps["runsOf"] {
+  const memory = new InMemoryFloorRuns();
+
+  return async (repo) =>
+    new FloorRuns(repo, {
+      lines: memory.lines,
+      runs: { ...memory.runs, list },
+    });
+}
+
 function loreFailingOnPageTwo(
   filter: RunFilter,
   page?: { cursor?: string },
@@ -70,7 +83,7 @@ function deps(
   const labels: Array<{ repo: string; issueNumber: number; label: string }> =
     [];
   const base: LoopReapDeps = {
-    floor: { runs: { list: async () => ({ items: [], nextCursor: null }) } },
+    runsOf: runsOver(async () => EMPTY_PAGE),
     tasks: {
       findStuckRunning: async () => [task()],
       countRecentFailures: async () => 0,
@@ -126,9 +139,7 @@ describe("reapStuckLoopTasks", () => {
 
   it("leaves a task alone when the floor has ANY run carrying its task_id, open or finished", async () => {
     const { deps: d, flipped } = deps({
-      floor: {
-        runs: { list: async () => ({ items: [run()], nextCursor: null }) },
-      },
+      runsOf: runsOver(async () => ({ items: [run()], nextCursor: null })),
     });
 
     await reapStuckLoopTasks(d);
@@ -139,17 +150,13 @@ describe("reapStuckLoopTasks", () => {
   it("leaves a task alone when its run is keyed backlog:ticket-7, whatever the subject the floor was asked for", async () => {
     const keyed = run({ subjectKey: "backlog:ticket-7" });
     const { deps: d, flipped } = deps({
-      floor: {
-        runs: {
-          list: async (filter) => ({
-            items: [keyed].filter(
-              ({ subjectKey }) =>
-                !("subject" in filter) || filter.subject === subjectKey,
-            ),
-            nextCursor: null,
-          }),
-        },
-      },
+      runsOf: runsOver(async (filter) => ({
+        items: [keyed].filter(
+          ({ subjectKey }) =>
+            !("subject" in filter) || filter.subject === subjectKey,
+        ),
+        nextCursor: null,
+      })),
     });
 
     await reapStuckLoopTasks(d);
@@ -163,14 +170,11 @@ describe("reapStuckLoopTasks", () => {
       startItems: { task_id: { kind: "value", ref: "task-2", by: "lore" } },
     });
     const { deps: d, flipped } = deps({
-      floor: {
-        runs: {
-          list: async (_filter, page) =>
-            page?.cursor === "page-2"
-              ? { items: [run()], nextCursor: null }
-              : { items: [otherTaskRun], nextCursor: "page-2" },
-        },
-      },
+      runsOf: runsOver(async (_filter, page) =>
+        page?.cursor === "page-2"
+          ? { items: [run()], nextCursor: null }
+          : { items: [otherTaskRun], nextCursor: "page-2" },
+      ),
     });
 
     await reapStuckLoopTasks(d);
@@ -189,15 +193,11 @@ describe("reapStuckLoopTasks", () => {
     };
     const { deps: d, flipped } = deps(
       {
-        floor: {
-          runs: {
-            list: async (_filter, page) => {
-              cursorsAsked.push(page?.cursor);
+        runsOf: runsOver(async (_filter, page) => {
+          cursorsAsked.push(page?.cursor);
 
-              return pages[page?.cursor ?? "first"] ?? EMPTY_PAGE;
-            },
-          },
-        },
+          return pages[page?.cursor ?? "first"] ?? EMPTY_PAGE;
+        }),
       },
       {
         findStuckRunning: async () =>
@@ -217,14 +217,10 @@ describe("reapStuckLoopTasks", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     let pagesRead = 0;
     const { deps: d, flipped } = deps({
-      floor: {
-        runs: {
-          list: async () => ({
-            items: [runOf(`other-${++pagesRead}`)],
-            nextCursor: `page-${pagesRead + 1}`,
-          }),
-        },
-      },
+      runsOf: runsOver(async () => ({
+        items: [runOf(`other-${++pagesRead}`)],
+        nextCursor: `page-${pagesRead + 1}`,
+      })),
     });
 
     await reapStuckLoopTasks(d);
@@ -235,14 +231,10 @@ describe("reapStuckLoopTasks", () => {
   it("leaves a task alone when the floor hands back cursor page-2 a second time before its run turned up", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { deps: d, flipped } = deps({
-      floor: {
-        runs: {
-          list: async () => ({
-            items: [runOf("task-2")],
-            nextCursor: "page-2",
-          }),
-        },
-      },
+      runsOf: runsOver(async () => ({
+        items: [runOf("task-2")],
+        nextCursor: "page-2",
+      })),
     });
 
     await reapStuckLoopTasks(d);
@@ -254,11 +246,7 @@ describe("reapStuckLoopTasks", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { deps: d, flipped } = deps(
       {
-        floor: {
-          runs: {
-            list: loreFailingOnPageTwo,
-          },
-        },
+        runsOf: runsOver(loreFailingOnPageTwo),
       },
       {
         findStuckRunning: async () => [
@@ -278,11 +266,10 @@ describe("reapStuckLoopTasks", () => {
       startItems: { task_id: { kind: "value", ref: "task-2", by: "lore" } },
     });
     const { deps: d, flipped } = deps({
-      floor: {
-        runs: {
-          list: async () => ({ items: [otherTaskRun], nextCursor: null }),
-        },
-      },
+      runsOf: runsOver(async () => ({
+        items: [otherTaskRun],
+        nextCursor: null,
+      })),
     });
 
     await reapStuckLoopTasks(d);

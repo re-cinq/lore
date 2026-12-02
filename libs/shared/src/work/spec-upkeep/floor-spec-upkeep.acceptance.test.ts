@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { recordedPlanFloor } from "../../outbound/floor/recorded-plan-floor.js";
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import { MAX_RUNS_PER_TICK, specUpkeepTick } from "./floor-spec-upkeep.js";
 
 describe("spec upkeep throttling", () => {
@@ -9,6 +10,7 @@ describe("spec upkeep throttling", () => {
       {},
       {
         floor: recorded.floor,
+        runsOf: async (repo) => new FloorRuns(repo, recorded.floor),
         repos: () =>
           Promise.resolve(
             Array.from({ length: 50 }, (_, i) => `acme/repo-${i}`),

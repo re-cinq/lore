@@ -56,9 +56,15 @@ describe("where a floor client is built and a line is started", () => {
   it("starts a line with lines.start in floor-line-start.ts, upgrade-run.ts and the mirror-refusal.ts and run-starts.ts that guard it only", () => {
     expect(filesMatching(/\blines\.start\(/)).toEqual([
       "apps/lore-api/src/work/floor/upgrade-run.ts",
+      "libs/shared/src/outbound/floor/floor-line-start.ts",
       "libs/shared/src/outbound/floor/mirror-refusal.ts",
       "libs/shared/src/outbound/floor/run-starts.ts",
-      "libs/shared/src/work/review/floor-line-start.ts",
+    ]);
+  });
+
+  it("calls startLine in FloorRuns only", () => {
+    expect(filesMatching(/(?<!function )\bstartLine\(/)).toEqual([
+      "libs/shared/src/outbound/project/runs/runs.ts",
     ]);
   });
 });

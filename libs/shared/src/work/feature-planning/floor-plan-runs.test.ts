@@ -5,7 +5,20 @@ import {
   planVisit,
   recordedPlanFloor,
 } from "../../outbound/floor/recorded-plan-floor.js";
-import { floorPlanLineState, visitParkedOnSpecPr } from "./floor-plan-runs.js";
+import type { FloorClient } from "@re-cinq/floor-client";
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
+import {
+  floorPlanLineState,
+  visitParkedOnSpecPr,
+  type PlanLineFloor,
+} from "./floor-plan-runs.js";
+
+function planLineOver(floor: FloorClient): PlanLineFloor {
+  return {
+    runsOf: async (repo) => new FloorRuns(repo, floor),
+    stationRuns: floor.stationRuns,
+  };
+}
 
 const REPO = "re-cinq/lore";
 const SPEC_PR_URL = "https://github.com/re-cinq/lore/pull/12";
@@ -33,7 +46,7 @@ describe("floorPlanLineState", () => {
   it("asks the floor for the feature-planning runs of github.com/re-cinq/lore on subject plan_id:p1", async () => {
     const { floor, requests } = recordedPlanFloor({ runs: [], visits: {} });
 
-    await floorPlanLineState(floor, PLAN_KEY);
+    await floorPlanLineState(planLineOver(floor), PLAN_KEY);
 
     expect(requests).toEqual([
       {
@@ -47,7 +60,7 @@ describe("floorPlanLineState", () => {
   it("answers null when the floor holds no run for plan p1", async () => {
     const { floor } = recordedPlanFloor({ runs: [], visits: {} });
 
-    expect(await floorPlanLineState(floor, PLAN_KEY)).toBeNull();
+    expect(await floorPlanLineState(planLineOver(floor), PLAN_KEY)).toBeNull();
   });
 
   it("reads the open run run-open rather than the finished run run-done that came after it", async () => {
@@ -61,7 +74,9 @@ describe("floorPlanLineState", () => {
       visits: { "run-open": PARKED_ON_AUTHOR },
     });
 
-    expect(await floorPlanLineState(floor, PLAN_KEY)).toMatchObject({
+    expect(
+      await floorPlanLineState(planLineOver(floor), PLAN_KEY),
+    ).toMatchObject({
       lineId: "run-open",
       status: "open",
     });
@@ -73,7 +88,9 @@ describe("floorPlanLineState", () => {
       visits: { "run-open": PARKED_ON_AUTHOR },
     });
 
-    expect(await floorPlanLineState(floor, PLAN_KEY)).toMatchObject({
+    expect(
+      await floorPlanLineState(planLineOver(floor), PLAN_KEY),
+    ).toMatchObject({
       open: "author",
       parkedAuthor: {
         lineId: "run-open",
@@ -93,7 +110,9 @@ describe("floorPlanLineState", () => {
       },
     });
 
-    expect(await floorPlanLineState(floor, PLAN_KEY)).toMatchObject({
+    expect(
+      await floorPlanLineState(planLineOver(floor), PLAN_KEY),
+    ).toMatchObject({
       open: "analyze",
       parkedAuthor: null,
     });
@@ -110,7 +129,9 @@ describe("floorPlanLineState", () => {
       },
     });
 
-    expect(await floorPlanLineState(floor, PLAN_KEY)).toMatchObject({
+    expect(
+      await floorPlanLineState(planLineOver(floor), PLAN_KEY),
+    ).toMatchObject({
       open: "validate",
       parkedAuthor: null,
     });
@@ -122,7 +143,9 @@ describe("floorPlanLineState", () => {
       visits: { "run-open": [planVisit("analyze", SUCCESS)] },
     });
 
-    expect(await floorPlanLineState(floor, PLAN_KEY)).toMatchObject({
+    expect(
+      await floorPlanLineState(planLineOver(floor), PLAN_KEY),
+    ).toMatchObject({
       open: "analyze",
     });
   });
@@ -133,7 +156,9 @@ describe("floorPlanLineState", () => {
       visits: { "run-open": PARKED_ON_MERGED },
     });
 
-    expect(await floorPlanLineState(floor, PLAN_KEY)).toMatchObject({
+    expect(
+      await floorPlanLineState(planLineOver(floor), PLAN_KEY),
+    ).toMatchObject({
       prUrl: SPEC_PR_URL,
       prNumber: 12,
       parkedMerged: { nodeId: "merged", visitId: "visit-merged" },
@@ -153,7 +178,9 @@ describe("floorPlanLineState", () => {
       },
     });
 
-    expect(await floorPlanLineState(floor, PLAN_KEY)).toMatchObject({
+    expect(
+      await floorPlanLineState(planLineOver(floor), PLAN_KEY),
+    ).toMatchObject({
       merged: true,
       parkedMerged: null,
       open: "decompose",
@@ -163,7 +190,9 @@ describe("floorPlanLineState", () => {
   it("reads the branch lore/feature-planning/p1 from the run's repo start item", async () => {
     const { floor } = recordedPlanFloor({ runs: [planRun()], visits: {} });
 
-    expect(await floorPlanLineState(floor, PLAN_KEY)).toMatchObject({
+    expect(
+      await floorPlanLineState(planLineOver(floor), PLAN_KEY),
+    ).toMatchObject({
       branch: "lore/feature-planning/p1",
     });
   });
@@ -176,7 +205,9 @@ describe("floorPlanLineState", () => {
     });
     const { floor } = recordedPlanFloor({ runs: [bare], visits: {} });
 
-    expect(await floorPlanLineState(floor, PLAN_KEY)).toMatchObject({
+    expect(
+      await floorPlanLineState(planLineOver(floor), PLAN_KEY),
+    ).toMatchObject({
       branch: null,
     });
   });
@@ -191,7 +222,9 @@ describe("floorPlanLineState", () => {
       visits: { "run-open": PARKED_ON_AUTHOR },
     });
 
-    expect(await floorPlanLineState(floor, PLAN_KEY)).toMatchObject({
+    expect(
+      await floorPlanLineState(planLineOver(floor), PLAN_KEY),
+    ).toMatchObject({
       status: "finished",
       outcome: "success",
       open: null,
@@ -204,7 +237,10 @@ describe("visitParkedOnSpecPr", () => {
   it("asks the floor for the open feature-planning runs of github.com/re-cinq/lore", async () => {
     const { floor, requests } = recordedPlanFloor({ runs: [], visits: {} });
 
-    await visitParkedOnSpecPr(floor, { repo: REPO, prNumber: 12 });
+    await visitParkedOnSpecPr(planLineOver(floor), {
+      repo: REPO,
+      prNumber: 12,
+    });
 
     expect(requests.map((request) => request.path)).toEqual([
       "/assembly-runs?repo=github.com%2Fre-cinq%2Flore&line=feature-planning&open=true",
@@ -218,7 +254,10 @@ describe("visitParkedOnSpecPr", () => {
     });
 
     expect(
-      await visitParkedOnSpecPr(floor, { repo: REPO, prNumber: 12 }),
+      await visitParkedOnSpecPr(planLineOver(floor), {
+        repo: REPO,
+        prNumber: 12,
+      }),
     ).toEqual({
       lineId: "run-open",
       nodeId: "merged",
@@ -234,7 +273,10 @@ describe("visitParkedOnSpecPr", () => {
     });
 
     expect(
-      await visitParkedOnSpecPr(floor, { repo: REPO, prNumber: 13 }),
+      await visitParkedOnSpecPr(planLineOver(floor), {
+        repo: REPO,
+        prNumber: 13,
+      }),
     ).toBeNull();
   });
 
@@ -250,7 +292,10 @@ describe("visitParkedOnSpecPr", () => {
     });
 
     expect(
-      await visitParkedOnSpecPr(floor, { repo: REPO, prNumber: 12 }),
+      await visitParkedOnSpecPr(planLineOver(floor), {
+        repo: REPO,
+        prNumber: 12,
+      }),
     ).toBeNull();
   });
 });

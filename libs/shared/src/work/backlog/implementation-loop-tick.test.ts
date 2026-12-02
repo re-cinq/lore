@@ -5,6 +5,7 @@ import {
   recordedPlanFloor,
 } from "../../outbound/floor/recorded-plan-floor.js";
 import type { IssueRef } from "../../outbound/project/lib/github-port.js";
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import { openFloorTicketRuns, ticketRunIssue } from "./floor-loop.js";
 import {
   createImplementationLoopTickHandler,
@@ -183,7 +184,9 @@ describe("createImplementationLoopTickHandler", () => {
     const floor = floorWithTicketRunsOnPageTwo();
     const d = deps({
       openTicketRunIssues: async (repo) =>
-        (await openFloorTicketRuns(floor, repo)).map(ticketRunIssue),
+        (await openFloorTicketRuns(new FloorRuns(repo, floor))).map(
+          ticketRunIssue,
+        ),
       rawSettings: async () => ({
         implementation_loop: { enabled: true, max_parallel: 2 },
       }),

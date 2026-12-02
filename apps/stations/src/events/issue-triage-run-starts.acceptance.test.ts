@@ -6,6 +6,7 @@ import {
   type RunStartRow,
   type RunStartStore,
 } from "@re-cinq/lore-shared/floor/run-starts.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { mapGitHubEvent } from "@re-cinq/lore-shared/project/events/github-map.js";
 import { triageStart } from "../work/issue-triage-tick/issue-triage-tick.js";
 
@@ -88,17 +89,17 @@ describe("Event-started issue-triage runs carry sender provenance (FR-215)", () 
           rows.push(row);
         },
       };
-      const floor = withRunStarts(recorded.floor, store);
+      const runs = new FloorRuns(REPO, withRunStarts(recorded.floor, store));
       const issue = {
         number: 7,
         url: "https://github.com/acme/widgets/issues/7",
       };
 
-      await floor.lines.start(
+      await runs.start(
         "issue-triage",
         triageStart(REPO, issue, "main", eventStart(456)),
       );
-      await floor.lines.start(
+      await runs.start(
         "issue-triage",
         triageStart(REPO, issue, "main", eventStart(undefined)),
       );

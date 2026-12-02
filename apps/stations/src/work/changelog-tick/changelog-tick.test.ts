@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryChangelogReleases } from "@re-cinq/lore-shared/project/changelog-releases/changelog-releases-memory.js";
 import { InMemoryChangelogWeeks } from "@re-cinq/lore-shared/project/changelog-weeks/changelog-weeks-memory.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
+import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
+import type { RunsPort } from "@re-cinq/lore-shared/project/runs/runs-port.js";
 import { changelogTick, type ChangelogTickDeps } from "./changelog-tick.js";
 
 const MONDAY_0600 = new Date("2026-10-26T06:00:00Z");
@@ -24,8 +27,8 @@ function scene(
     weeks,
     releases,
     now: () => MONDAY_0600,
-    floor: {
-      lines: {
+    runsOf: async (repo) =>
+      runsOver(repo, {
         start: (line, starting) => {
           const values = Object.fromEntries(
             Object.entries(starting.startItems ?? {}).map(([name, started]) => [
@@ -44,11 +47,14 @@ function scene(
             joined: false,
           } as never);
         },
-      },
-    },
+      }),
   };
 
   return { deps, started, weeks, releases };
+}
+
+function runsOver(repo: string, lines: RunsPort["lines"]) {
+  return new FloorRuns(repo, { lines, runs: new InMemoryFloorRuns().runs });
 }
 
 describe("the changelog tick", () => {

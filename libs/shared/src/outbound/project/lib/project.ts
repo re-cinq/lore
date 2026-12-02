@@ -12,6 +12,7 @@ import { TestSuite } from "../test-runner/test-suite.js";
 import { TraceView } from "../trace/trace.js";
 import { AgentDefs, AgentDefsWriter } from "../agents/agent-defs.js";
 import { Workspace } from "../workspace/workspace.js";
+import { FloorRuns } from "../runs/runs.js";
 
 import { Audit } from "../audit/audit.js";
 
@@ -36,6 +37,7 @@ import type { AuditPort } from "../audit/audit-port.js";
 import type { UsagePort } from "../usage/usage-port.js";
 import type { ChunksPort } from "../chunks/chunks-port.js";
 import type { PipelineRepositories } from "../pipeline/pipeline-repositories.js";
+import type { RunsPort } from "../runs/runs-port.js";
 
 /** The unified internal API, built by createProject; a sub-facade for an un-wired port throws a clear error. Writes never live here — they live on the Workspace returned by cache(). */
 export class Project {
@@ -78,6 +80,11 @@ export class Project {
       this.fullName,
       this.port<AssemblyRunsPort>("assemblyRuns"),
     );
+  }
+
+  /** The repository's runs on the external floor. */
+  get runs(): FloorRuns {
+    return new FloorRuns(this.fullName, this.port<RunsPort>("runs"));
   }
 
   get knowledge(): KnowledgeView {

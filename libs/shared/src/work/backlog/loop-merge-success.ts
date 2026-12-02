@@ -5,7 +5,7 @@ import { openFloorTicketRuns } from "./floor-loop.js";
 import { LORE_BLOCKED_LABEL } from "./labels.js";
 import { linkedIssueNumber } from "../../domain/pr-body.js";
 import type { TaskTransitionDeps } from "./task-transition-deps.js";
-import type { RunView, RunPage } from "@re-cinq/floor-client";
+import type { RunsOf } from "../../outbound/project/runs/runs.js";
 
 const LOOP_BRANCH_ISSUE = /^lore\/implementation-loop\/issue-(\d+)$/;
 
@@ -21,19 +21,8 @@ export interface LoopTask {
   status: string;
 }
 
-export interface MergeSuccessFloor {
-  runs: {
-    list(filter: {
-      repo: string;
-      line: string;
-      open: boolean;
-    }): Promise<RunPage>;
-    cancel(runId: string, reason: string): Promise<RunView>;
-  };
-}
-
 export interface MergeSuccessDeps {
-  floor(): MergeSuccessFloor;
+  runsOf: RunsOf<"every" | "cancel">;
   tasks: TaskTransitionDeps & {
     /** The newest loop task for the issue, any status — a `failed` (loop-reap'd) or `completed` (parked at `await-pr`) task is exactly the kind a human merging the branch by hand should be able to settle. */
     latestLoopTaskByIssue(
@@ -68,7 +57,7 @@ export async function settleMergedLoopTicket(
   if (task.status === "merged") {
     return "task already settled";
   }
-  await cancelOpenRun(deps.floor(), repo, task.id);
+  await cancelOpenRun(deps.runsOf, repo, task.id);
 
   return markMerged(deps, repo, issueNumber, { task, prBody });
 }
@@ -122,16 +111,17 @@ function isPartialLorePr(prBody?: string | null): boolean {
 }
 
 async function cancelOpenRun(
-  floor: MergeSuccessFloor,
+  runsOf: MergeSuccessDeps["runsOf"],
   repo: string,
   taskId: string,
 ): Promise<void> {
-  const run = (await openFloorTicketRuns(floor, repo)).find(
+  const runs = await runsOf(repo);
+  const run = (await openFloorTicketRuns(runs)).find(
     (candidate) => startValueOf(candidate, "task_id") === taskId,
   );
 
   if (run) {
-    await floor.runs.cancel(run.id, "pr-merged");
+    await runs.cancel(run.id, "pr-merged");
   }
 }
 

@@ -7,7 +7,7 @@ import {
   gitItem,
   valueItem,
 } from "../../outbound/floor/floor-items.js";
-import { startLine } from "../review/floor-line-start.js";
+import type { RunsOf } from "../../outbound/project/runs/runs.js";
 import { specUpkeepEnabled } from "../../domain/loops/loop-enabled.js";
 
 export const SPEC_UPKEEP_LINE = "spec-upkeep";
@@ -44,9 +44,9 @@ export function enabledUpkeepRepos(
 
 export interface UpkeepTickDeps {
   floor: {
-    lines: Pick<FloorClient["lines"], "start">;
     runs: Pick<FloorClient["runs"], "list">;
   };
+  runsOf: RunsOf;
   /** The repositories the upkeep covers. */
   repos(): Promise<string[]>;
   /** The branches of the repository's open pull requests. */
@@ -137,9 +137,9 @@ async function startFor(repo: string, deps: UpkeepTickDeps): Promise<Started> {
 /** Keyed on the day, so a second tick the same day joins the run instead of starting another. */
 async function startRun(repo: string, deps: UpkeepTickDeps): Promise<void> {
   const now = deps.now();
+  const runs = await deps.runsOf(repo);
 
-  await startLine(deps.floor.lines, SPEC_UPKEEP_LINE, {
-    repo: floorRepoOf(repo),
+  await runs.start(SPEC_UPKEEP_LINE, {
     startItems: {
       repo: gitItem(repo, upkeepBranch(now)),
       upkeep: valueItem(dayOf(now)),

@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import Hapi from "@hapi/hapi";
 import { registerBearerScope } from "../../http/bearer-scope.js";
-import { changelogIntroRoute, type ChangelogLines } from "./changelog-intro.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
+import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
+import type { RunsPort } from "@re-cinq/lore-shared/project/runs/runs-port.js";
+import { changelogIntroRoute } from "./changelog-intro.js";
 import {
   AUTH,
   LEGACY_TOKEN,
@@ -13,7 +16,7 @@ const THURSDAY_W45 = new Date("2026-11-05T12:00:00Z");
 
 function scene({ withFloor }: { withFloor: boolean } = { withFloor: true }) {
   const started: Array<{ line: string; key: unknown }> = [];
-  const lines: ReturnType<ChangelogLines> = {
+  const lines: RunsPort["lines"] = {
     start: (line, starting) => {
       started.push({
         line,
@@ -28,7 +31,13 @@ function scene({ withFloor }: { withFloor: boolean } = { withFloor: true }) {
   registerBearerScope(server, () => makePool() as never);
   server.route(
     changelogIntroRoute(
-      () => (withFloor ? lines : null),
+      async (repo) =>
+        withFloor
+          ? new FloorRuns(repo, {
+              lines,
+              runs: new InMemoryFloorRuns().runs,
+            })
+          : null,
       () => THURSDAY_W45,
     ),
   );

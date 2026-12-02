@@ -4,15 +4,15 @@ import {
   parseDecomposition,
   type StatementAssessment,
 } from "../../domain/feature-planning/decomposition-result.js";
-import { floorRepoOf } from "../../outbound/floor/floor-items.js";
+import type { FloorRuns } from "../../outbound/project/runs/runs.js";
 import { SPEC_TICKETS_LINE } from "./floor-spec-tickets.js";
 import type { SettleBaseline } from "./settled-statements.js";
 
-type Floor = Pick<FloorClient, "runs" | "blobs">;
+type Floor = Pick<FloorClient, "blobs">;
 
 export interface BaselineSources {
   floor: {
-    runs: Pick<Floor["runs"], "list" | "get">;
+    runs: Pick<FloorRuns, "page" | "get">;
     blobs: Pick<Floor["blobs"], "get">;
   };
   /** The file as the commit holds it; null when the commit has none. */
@@ -65,13 +65,13 @@ export async function specBaseline(
 /** The finished runs of the spec, newest first. */
 async function* earlierRuns(
   runs: BaselineSources["floor"]["runs"],
-  { repo, specPath }: PlannedSpec,
+  { specPath }: PlannedSpec,
 ): AsyncGenerator<EarlierRun> {
   let cursor: string | undefined;
 
   for (let page = 0; page < PAGES; page += 1) {
-    const { items: finished, nextCursor } = await runs.list(
-      { repo: floorRepoOf(repo), line: SPEC_TICKETS_LINE, open: false },
+    const { items: finished, nextCursor } = await runs.page(
+      { line: SPEC_TICKETS_LINE, open: false },
       { limit: PAGE_SIZE, cursor },
     );
 

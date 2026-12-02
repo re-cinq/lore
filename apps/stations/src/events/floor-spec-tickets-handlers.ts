@@ -2,7 +2,6 @@
 import { z } from "zod";
 import { getPool } from "@re-cinq/lore-shared/db/pg-pool.js";
 import { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
-import { floorRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { githubPullUrl } from "@re-cinq/lore-shared/github-host.js";
 import { specTicketsEnabled } from "@re-cinq/lore-shared/loops/loop-enabled.js";
 import type { EventHandler } from "@re-cinq/lore-shared/project/events/drain-loop.js";
@@ -19,7 +18,7 @@ import {
   type SpecTicketsDeps,
   type SpecTicketsSkip,
 } from "@re-cinq/lore-shared/spec-tickets/floor-spec-tickets.js";
-import { projectFor } from "../outbound/project-boot.js";
+import { projectFor, runsOf } from "../outbound/project-boot.js";
 
 const PR_CLOSED = "github.pull_request.closed";
 
@@ -116,11 +115,13 @@ export const floorSpecTicketsProductionDeps: FloorSpecTicketsDeps = {
     const {
       pulls,
       repo: files,
+      runs,
       settings: repoSettings,
     } = await projectFor(repo);
 
     return {
       floor: floorClient(),
+      runs,
       loopOn: async () => specTicketsEnabled(await repoSettings.rawSettings()),
       defaultBranch: () => files.defaultBranch(),
       changedFiles: (_repo, prNumber) => changedFilesOf(pulls, prNumber),
@@ -153,8 +154,9 @@ async function changedFilesOf(
 }
 
 async function openSpecTicketRuns(name: string): Promise<OpenSpecTicketsRun[]> {
-  const open = await floorClient().runs.list({
-    repo: floorRepoOf(name),
+  const open = await (
+    await runsOf(name)
+  ).page({
     line: SPEC_TICKETS_LINE,
     open: true,
   });

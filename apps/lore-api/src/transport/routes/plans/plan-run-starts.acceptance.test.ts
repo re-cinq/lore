@@ -20,6 +20,7 @@ import {
   approveFloorPlan,
   type FloorPlanDeps,
 } from "../../../work/plans/floor-plan-line.js";
+import { planFloorOf } from "../../../work/plans/plan-floor.js";
 import {
   planLifecycleRoutes,
   type PlanLifecyclePorts,
@@ -135,7 +136,7 @@ describe("Planning runs record their starter and repository (FR-080, FR-215)", (
         },
       ]);
       const deps: FloorPlanDeps = {
-        floor: withRunStarts(recorded.floor, store),
+        floor: planFloorOf(withRunStarts(recorded.floor, store)),
         specBranch: async (plan) => specBranchOf(plan),
         baseBranch: () => Promise.resolve("main"),
         specPrState: () => Promise.resolve(null),
@@ -195,7 +196,7 @@ describe("Planning runs record their starter and repository (FR-080, FR-215)", (
       const recorded = recordedPlanFloor({ runs: [firstRun] });
       const { store, rows } = memoryRunStartStore();
       const deps: FloorPlanDeps = {
-        floor: withRunStarts(recorded.floor, store),
+        floor: planFloorOf(withRunStarts(recorded.floor, store)),
         specBranch: async (plan) => specBranchOf(plan),
         baseBranch: () => Promise.resolve("main"),
         specPrState: () => Promise.resolve(null),
@@ -327,7 +328,7 @@ function serverScene(
       blocks: [],
     }),
     floorDeps: {
-      floor,
+      floor: planFloorOf(floor),
       specBranch: async (plan) => specBranchOf(plan),
       baseBranch: () => Promise.resolve("main"),
       specPrState: () => Promise.resolve(null),

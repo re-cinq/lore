@@ -50,10 +50,11 @@ const productionDeps: LoadTicketsDeps = {
   filed: async (repo, filingKey) =>
     existingPlanIssues(await projectFor(repo), filingKey),
   sourcesFor: async (repo) => {
-    const files = (await projectFor(repo)).repo;
+    const project = await projectFor(repo);
+    const files = project.repo;
 
     return {
-      floor: floorClient(),
+      floor: { runs: project.runs, blobs: floorClient().blobs },
       readSpec: (path, ref) => files.read(path, ref),
       firstParent: async (sha) => {
         const history = await files.branchHistory(sha, { limit: 1 });

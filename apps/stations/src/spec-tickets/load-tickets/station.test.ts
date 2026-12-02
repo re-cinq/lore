@@ -1,6 +1,8 @@
 import type { Tools } from "@re-cinq/floor-station";
 import { valueItem } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { describe, expect, it, vi } from "vitest";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
+import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
 import { loadTicketsHandle } from "./station.js";
 import { runCoordinates } from "../../test-helpers/brief.fixtures.js";
 
@@ -34,6 +36,7 @@ const PLANNED = {
 
 function scene(files = FILES) {
   const produced: Record<string, string> = {};
+  const kept = new InMemoryFloorRuns();
   const list = vi.fn(async () => ({ items: [PLANNED], nextCursor: null }));
   const tools: Tools = {
     read: async () => Buffer.from(""),
@@ -48,7 +51,10 @@ function scene(files = FILES) {
     filed: async () => ({ tasks: new Map() }),
     sourcesFor: async () => ({
       floor: {
-        runs: { list, get: async () => null },
+        runs: new FloorRuns("acme/widget", {
+          lines: kept.lines,
+          runs: { ...kept.runs, list, get: async () => null },
+        }),
         blobs: { get: async () => null },
       },
       readSpec: async (path, ref) => files[ref]?.[path] ?? null,

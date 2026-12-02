@@ -1,3 +1,4 @@
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import { expect, it } from "vitest";
 import type { RunView } from "@re-cinq/floor-client";
 import type {
@@ -144,6 +145,7 @@ it("routes startReview announcement through the single Lore-owned summary commen
   };
   const deps: ReviewStartDeps = {
     floor: recorded.floor,
+    runs: new FloorRuns("re-cinq/lore", recorded.floor),
     pulls,
     issues,
     checks: { upsertCheckRun: async () => {} },

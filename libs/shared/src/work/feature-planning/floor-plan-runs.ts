@@ -1,10 +1,11 @@
 import type { FloorClient, RunView, VisitView } from "@re-cinq/floor-client";
-import { floorRepoOf, parseGitRef } from "../../outbound/floor/floor-items.js";
+import { parseGitRef } from "../../outbound/floor/floor-items.js";
 import type { ParkedTarget } from "../../outbound/project/assembly-runs/parked-node.js";
 import {
   PLANNING_DEFINITION,
   type PlanLine,
 } from "../../outbound/project/plans/plan-run.js";
+import type { RunsOf } from "../../outbound/project/runs/runs.js";
 import { isOpen, startValue } from "../review/floor-review-runs.js";
 
 export const AUTHOR_NODE = "author";
@@ -14,7 +15,7 @@ const ENTRY_NODE = "analyze";
 const PULL_NUMBER = /\/pull\/(\d+)\/?$/;
 
 export interface PlanLineFloor {
-  runs: Pick<FloorClient["runs"], "list">;
+  runsOf: RunsOf<"page">;
   stationRuns: Pick<FloorClient["stationRuns"], "list">;
 }
 
@@ -44,9 +45,8 @@ export interface PlanKey {
 }
 
 /** What the floor is asked for a plan's planning runs, newest first. */
-export function planRunsFilter({ repo, planId }: PlanKey) {
+export function planRunsFilter({ planId }: PlanKey) {
   return {
-    repo: floorRepoOf(repo),
     line: PLANNING_DEFINITION,
     subject: floorPlanSubject(planId),
   };
@@ -62,7 +62,9 @@ export async function floorPlanLineState(
   floor: PlanLineFloor,
   key: PlanKey,
 ): Promise<FloorPlanLine | null> {
-  const { items: runs } = await floor.runs.list(planRunsFilter(key));
+  const { items: runs } = await (
+    await floor.runsOf(key.repo)
+  ).page(planRunsFilter(key));
   const run = runs.find(isOpen) ?? runs.at(0);
 
   return run ? lineOfRun(floor, run) : null;
@@ -73,8 +75,9 @@ export async function openPlanLines(
   floor: PlanLineFloor,
   repo: string,
 ): Promise<FloorPlanLine[]> {
-  const { items: open } = await floor.runs.list({
-    repo: floorRepoOf(repo),
+  const { items: open } = await (
+    await floor.runsOf(repo)
+  ).page({
     line: PLANNING_DEFINITION,
     open: true,
   });

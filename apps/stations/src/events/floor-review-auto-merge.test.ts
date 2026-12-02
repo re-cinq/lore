@@ -6,6 +6,7 @@ import {
   floorRepoOf,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { oneOpenRunPerSubject } from "@re-cinq/lore-shared/floor/recorded-floor.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { floorReviewHandlers } from "./floor-review-handlers.js";
 
 const PULL: PullRef = {
@@ -29,9 +30,10 @@ describe("floorReviewHandlers with an auto-merge run waiting on the pull request
     const comments: string[] = [];
     const handlers = floorReviewHandlers({
       autoReview: async () => true,
-      review: () =>
+      review: (repo) =>
         Promise.resolve({
           floor,
+          runs: new FloorRuns(repo, floor),
           pulls: {
             get: () => Promise.resolve(PULL),
             comment: (_number: number, body: string) => {

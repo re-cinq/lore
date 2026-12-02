@@ -1,7 +1,5 @@
 // Picks the oldest `triage: needs-triage`-labelled issues up to a per-repo concurrency cap and starts a floor run for each issue no open run holds; a run parked at the human gate holds its issue but no slot, with no shared context between runs (specs/issue-triage/spec.md FR9).
-import type { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
 import {
-  floorRepoOf,
   gitItem,
   scheduleStart,
   valueItem,
@@ -9,8 +7,7 @@ import {
 
 import type { OnboardedRepoSettings } from "@re-cinq/lore-shared/project/settings/settings-port.js";
 import { issueTriageEnabled } from "@re-cinq/lore-shared/loops/loop-enabled.js";
-
-type Floor = ReturnType<typeof floorClient>;
+import type { RunsOf } from "@re-cinq/lore-shared/project/runs/runs.js";
 
 /** The onboarded repositories whose triage loop is switched on (specs/issue-triage FR33): the sweep looks at no other. */
 export function enabledTriageRepos(
@@ -59,9 +56,7 @@ export interface IssueTriageTickDeps {
   defaultBranch(repo: string): Promise<string>;
   /** Per-repo concurrency cap. */
   cap: number;
-  floor: {
-    start: Floor["lines"]["start"];
-  };
+  runsOf: RunsOf;
 }
 
 export async function issueTriageTick(
@@ -101,10 +96,13 @@ async function startRuns(
   issues: IssueTriageIssue[],
   deps: IssueTriageTickDeps,
 ): Promise<number> {
-  const branch = await deps.defaultBranch(repo);
+  const [branch, runs] = await Promise.all([
+    deps.defaultBranch(repo),
+    deps.runsOf(repo),
+  ]);
 
   for (const issue of issues) {
-    await deps.floor.start(ISSUE_TRIAGE_LINE, triageStart(repo, issue, branch));
+    await runs.start(ISSUE_TRIAGE_LINE, triageStart(repo, issue, branch));
   }
 
   return issues.length;
@@ -118,7 +116,6 @@ export function triageStart(
   starter: ReturnType<typeof scheduleStart> = scheduleStart(),
 ) {
   return {
-    repo: floorRepoOf(repo),
     startItems: {
       target: gitItem(repo, branch),
       issue_url: valueItem(issue.url),

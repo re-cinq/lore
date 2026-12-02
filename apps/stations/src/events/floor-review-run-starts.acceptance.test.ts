@@ -5,6 +5,7 @@ import {
   recordedFloor,
   type FloorRequest,
 } from "@re-cinq/lore-shared/floor/recorded-floor.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { floorReviewHandlers } from "./floor-review-handlers.js";
 
 const PR_URL = "https://github.com/acme/app/pull/7";
@@ -57,9 +58,10 @@ async function triggerPrOpened(input: {
   const recorded = recordedFloor((request) => answerOf(request));
   const handlers = floorReviewHandlers({
     autoReview: async () => true,
-    review: () =>
+    review: (repo) =>
       Promise.resolve({
         floor: recorded.floor,
+        runs: new FloorRuns(repo, recorded.floor),
         pulls: {
           get: () => Promise.resolve(input.pull),
           comment: () => Promise.resolve(),

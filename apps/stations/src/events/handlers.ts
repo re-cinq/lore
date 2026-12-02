@@ -8,7 +8,7 @@ import {
   floorClient,
   floorConfigured,
 } from "@re-cinq/lore-shared/floor/floor-client.js";
-import { projectFor } from "../outbound/project-boot.js";
+import { projectFor, runsOf } from "../outbound/project-boot.js";
 import { settings, pipeline } from "../outbound/queues.js";
 import {
   loopProgressHandlers,
@@ -38,12 +38,8 @@ import {
 } from "../work/utopia-backfill-tick/commits-answer.js";
 import { NO_LORE_API } from "../work/utopia-backfill-tick/run.js";
 import { NO_LORE_API as NO_PACK_LORE_API } from "../work/pack-sync-tick/run.js";
-import {
-  eventStart,
-  floorRepoOf,
-} from "@re-cinq/lore-shared/floor/floor-items.js";
+import { eventStart } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { triageStart } from "../work/issue-triage-tick/issue-triage-tick.js";
-import { startLine } from "@re-cinq/lore-shared/review/floor-line-start.js";
 import { issueTriageEnabled } from "@re-cinq/lore-shared/loops/loop-enabled.js";
 import { reportToVisit } from "@re-cinq/lore-shared/floor/floor-report.js";
 import type { MirrorOwnerOf } from "./mirror-drop.js";
@@ -110,8 +106,9 @@ const repoEventDeps: RepoEventDeps = {
     issueTriageEnabled(await settings().rawSettings(repo)),
   startIssueTriage: async (repo, issueNumber, issueUrl, senderGithubId) => {
     const branch = await (await projectFor(repo)).repo.defaultBranch();
-    const started = await startLine(
-      floorClient().lines,
+    const started = await (
+      await runsOf(repo)
+    ).start(
       "issue-triage",
       triageStart(
         repo,
@@ -125,8 +122,9 @@ const repoEventDeps: RepoEventDeps = {
   },
   findParkedTriageVisit: async (repo, issueNumber) => {
     const floor = floorClient();
-    const { items: runs } = await floor.runs.list({
-      repo: floorRepoOf(repo),
+    const { items: runs } = await (
+      await runsOf(repo)
+    ).page({
       line: "issue-triage",
       open: true,
     });

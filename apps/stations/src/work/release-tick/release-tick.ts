@@ -1,5 +1,5 @@
 // The scheduled release's tick (specs/scheduled-releases): start one release run on the floor per repository whose schedule is due. A day with nothing merged ends its run empty and stores no release, so the tick marks each repository once its run started, and starts it once per local day.
-import type { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
+import type { RunsOf } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { startRelease } from "@re-cinq/lore-shared/release/floor-release.js";
 import { decideReleaseDue } from "@re-cinq/lore-shared/release/decide-release-due.js";
 import {
@@ -9,10 +9,8 @@ import {
 import type { ChangelogReleasesPort } from "@re-cinq/lore-shared/project/changelog-releases/changelog-releases-port.js";
 import type { OnboardedRepoSettings } from "@re-cinq/lore-shared/project/settings/settings-port.js";
 
-type Floor = ReturnType<typeof floorClient>;
-
 export interface ReleaseTickDeps {
-  floor: { lines: Pick<Floor["lines"], "start"> };
+  runsOf: RunsOf;
   repoSettings(): Promise<OnboardedRepoSettings[]>;
   releases: Pick<
     ChangelogReleasesPort,
@@ -69,7 +67,7 @@ async function startOrLog(
   deps: ReleaseTickDeps,
 ): Promise<boolean> {
   try {
-    await startRelease(deps.floor.lines, {
+    await startRelease(await deps.runsOf(repo), {
       repo,
       sha: await deps.headSha(repo),
     });

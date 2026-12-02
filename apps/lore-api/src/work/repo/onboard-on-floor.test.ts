@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { recordedPlanFloor } from "@re-cinq/lore-shared/floor/recorded-plan-floor.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import {
   startOnboardingOnFloor,
   type OnboardOnFloorDeps,
@@ -16,7 +17,10 @@ function scene(overrides: Partial<OnboardOnFloorDeps> = {}) {
   const recorded = recordedPlanFloor();
   const steps: string[] = [];
   const deps: OnboardOnFloorDeps = {
-    floor: recorded.floor,
+    floor: {
+      runsOf: async (repo) => new FloorRuns(repo, recorded.floor),
+      blobs: recorded.floor.blobs,
+    },
     ensureBranch: (repo, branch) => {
       steps.push(`branch ${repo} ${branch}`);
 

@@ -1,3 +1,4 @@
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import { describe, expect, it } from "vitest";
 import type { RunView } from "@re-cinq/floor-client";
 import type { CheckRunInput } from "../../outbound/project/lib/github-port.js";
@@ -164,6 +165,7 @@ function createScene(given: {
   };
   const deps: ReviewStartDeps = {
     floor: recorded.floor,
+    runs: new FloorRuns(REPO, recorded.floor),
     pulls: {
       get: async () => pull,
       comment: async () => undefined,

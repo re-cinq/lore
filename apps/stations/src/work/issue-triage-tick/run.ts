@@ -3,9 +3,7 @@ import {
   floorClient,
   floorConfigured,
 } from "@re-cinq/lore-shared/floor/floor-client.js";
-import { floorRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
-import { startLine } from "@re-cinq/lore-shared/review/floor-line-start.js";
-import { projectFor } from "../../outbound/project-boot.js";
+import { projectFor, runsOf } from "../../outbound/project-boot.js";
 import { settings } from "../../outbound/queues.js";
 import {
   enabledTriageRepos,
@@ -36,9 +34,7 @@ export async function runIssueTriageTick(
     defaultBranch: async (repo) =>
       (await projectFor(repo)).repo.defaultBranch(),
     cap: DEFAULT_CAP,
-    floor: {
-      start: (line, args) => startLine(floorClient().lines, line, args),
-    },
+    runsOf,
   });
 }
 
@@ -58,16 +54,16 @@ async function fetchNeedsTriageIssues(
 }
 
 async function listOpenRuns(repo: string): Promise<OpenTriageRun[]> {
-  const floor = floorClient();
-  const { items: runs } = await floor.runs.list({
-    repo: floorRepoOf(repo),
+  const { items: runs } = await (
+    await runsOf(repo)
+  ).page({
     line: "issue-triage",
     open: true,
   });
 
   return Promise.all(
     runs.map(async (run) => {
-      const visits = await floor.stationRuns.list({ run: run.id });
+      const visits = await floorClient().stationRuns.list({ run: run.id });
       const { issue_number: issueItem } = run.startItems;
 
       return {

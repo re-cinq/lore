@@ -5,7 +5,7 @@ import {
   type FloorProblem,
   type StartedRun,
 } from "@re-cinq/floor-client";
-import { recordFloorStart } from "../../outbound/otel/metrics.js";
+import { recordFloorStart } from "../otel/metrics.js";
 
 type LineStarter = Pick<FloorClient["lines"], "start">;
 

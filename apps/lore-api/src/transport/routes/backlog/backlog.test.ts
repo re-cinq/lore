@@ -1,3 +1,4 @@
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 vi.mock("../../../outbound/project-boot.js", () => ({ projectFor: vi.fn() }));
@@ -1183,7 +1184,7 @@ describe("ticketRunIdsOf", () => {
       ],
     });
 
-    expect(await ticketRunIdsOf(floor, "re-cinq/lore")).toEqual([
+    expect(await ticketRunIdsOf(new FloorRuns("re-cinq/lore", floor))).toEqual([
       "run-7",
       "run-old",
     ]);

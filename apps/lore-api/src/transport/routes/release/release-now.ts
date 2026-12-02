@@ -6,11 +6,10 @@ import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-insta
 import { z } from "zod";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
-import { floorIfConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
-import {
-  startRelease,
-  type ReleaseLineStarter,
-} from "@re-cinq/lore-shared/release/floor-release.js";
+import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
+import { startRelease } from "@re-cinq/lore-shared/release/floor-release.js";
+import type { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
+import { runsOf } from "../../../outbound/project-boot.js";
 import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
 import type { SettingsPort } from "@re-cinq/lore-shared/project/settings/settings-port.js";
@@ -21,12 +20,14 @@ import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { DB_UNAVAILABLE } from "../common-schemas.js";
 
-/** The floor's lines, or null on a deployment that was given no floor. */
-export type ReleaseLines = () => ReleaseLineStarter | null;
+/** The repository's runs on the floor, or null on a deployment that was given no floor. */
+export type ReleaseRuns = (
+  repo: string,
+) => Promise<Pick<FloorRuns, "start"> | null>;
 
 export interface ReleaseSeams {
   settings: () => Pick<SettingsPort, "record" | "mirrorOwner"> | null;
-  lines: ReleaseLines;
+  runs: ReleaseRuns;
   headSha: (repo: string) => Promise<string>;
 }
 
@@ -62,7 +63,7 @@ export function releaseNowSeams(getPool: () => Pool | null): ReleaseSeams {
 
       return pool ? new PgSettings(pool) : null;
     },
-    lines: () => floorIfConfigured()?.lines ?? null,
+    runs: async (repo) => (floorConfigured() ? runsOf(repo) : null),
     headSha: async (repo) => {
       const pool = getPool();
       const github = new PlatformGitHub(
@@ -108,12 +109,12 @@ async function serveRelease(
   request: Request,
   h: ResponseToolkit,
 ) {
-  const lines = seams.lines();
   const repo = await releasableRepo(seams, request.params as ReleaseParams);
+  const runs = await seams.runs(repo);
 
-  enforceTrue(lines, apiError(503), "no_floor");
+  enforceTrue(runs, apiError(503), "no_floor");
 
-  const { run, joined } = await startRelease(lines, {
+  const { run, joined } = await startRelease(runs, {
     repo,
     sha: await seams.headSha(repo),
   });

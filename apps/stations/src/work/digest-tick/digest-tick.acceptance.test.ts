@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryDigestPosts } from "@re-cinq/lore-shared/project/digest-posts/digest-posts-memory.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
+import type { RunsPort } from "@re-cinq/lore-shared/project/runs/runs-port.js";
 import { digestTick, type DigestTickDeps } from "./digest-tick.js";
 
 const FRIDAY_0905_BERLIN = new Date("2026-09-25T07:05:00Z");
@@ -21,18 +23,19 @@ function scene(rows: ReturnType<typeof repoRow>[]) {
         : Promise.resolve(null),
     posts: new InMemoryDigestPosts(() => FRIDAY_0905_BERLIN),
     now: () => FRIDAY_0905_BERLIN,
-    floor: {
-      runs: {
-        list: () => Promise.resolve({ items: [] }),
-      },
-      lines: {
-        start: (line: string, starting: Record<string, unknown>) => {
-          started.push({ line, starting });
-
-          return Promise.resolve({ run: { id: "run-new" }, joined: false });
+    runsOf: async (repo: string) =>
+      new FloorRuns(repo, {
+        runs: {
+          list: () => Promise.resolve({ items: [] }),
         },
-      },
-    },
+        lines: {
+          start: (line: string, starting: Record<string, unknown>) => {
+            started.push({ line, starting });
+
+            return Promise.resolve({ run: { id: "run-new" }, joined: false });
+          },
+        },
+      } as unknown as RunsPort),
   } as unknown as DigestTickDeps;
 
   return { deps, started };

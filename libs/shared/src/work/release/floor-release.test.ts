@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { startRelease, type ReleaseLineStarter } from "./floor-release.js";
+import { FloorRuns } from "../../outbound/project/runs/runs.js";
+import { InMemoryFloorRuns } from "../../outbound/project/runs/runs-memory.js";
+import type { RunsPort } from "../../outbound/project/runs/runs-port.js";
+import { startRelease } from "./floor-release.js";
 
 const HEAD = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 
 function floorJoiningOpenRuns() {
   const started: Array<{ line: string; repo: unknown; values: unknown }> = [];
   const opened = new Map<string, string>();
-  const lines: ReleaseLineStarter = {
+  const lines: RunsPort["lines"] = {
     start: (line, starting) => {
       const values = Object.fromEntries(
         Object.entries(starting.startItems ?? {}).map(([name, startItem]) => [
@@ -27,14 +30,20 @@ function floorJoiningOpenRuns() {
     },
   };
 
-  return { lines, started };
+  return {
+    runs: new FloorRuns("re-cinq/lore-security", {
+      lines,
+      runs: new InMemoryFloorRuns().runs,
+    }),
+    started,
+  };
 }
 
 describe("startRelease", () => {
   it("starts the release line for re-cinq/lore-security at a1b2c3d keyed re-cinq/lore-security:a1b2c3d", async () => {
-    const { lines, started } = floorJoiningOpenRuns();
+    const { runs, started } = floorJoiningOpenRuns();
 
-    await startRelease(lines, { repo: "re-cinq/lore-security", sha: HEAD });
+    await startRelease(runs, { repo: "re-cinq/lore-security", sha: HEAD });
 
     expect(started).toMatchObject([
       {
@@ -48,11 +57,11 @@ describe("startRelease", () => {
   });
 
   it("joins run-1 when the same commit is started twice and opens run-2 for another commit", async () => {
-    const { lines } = floorJoiningOpenRuns();
+    const { runs } = floorJoiningOpenRuns();
     const repo = "re-cinq/lore-security";
-    const first = await startRelease(lines, { repo, sha: HEAD });
-    const second = await startRelease(lines, { repo, sha: HEAD });
-    const next = await startRelease(lines, { repo, sha: "f".repeat(40) });
+    const first = await startRelease(runs, { repo, sha: HEAD });
+    const second = await startRelease(runs, { repo, sha: HEAD });
+    const next = await startRelease(runs, { repo, sha: "f".repeat(40) });
 
     expect(
       [first, second, next].map(({ run, joined }) => [run.id, joined]),

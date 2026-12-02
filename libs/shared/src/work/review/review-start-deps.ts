@@ -12,6 +12,7 @@ export interface ReviewProject {
   pulls: ReviewPulls;
   issues: ReviewIssues;
   repo: CarryChecks;
+  runs: ReviewStartDeps["runs"];
 }
 
 export async function reviewStartDeps(
@@ -19,6 +20,7 @@ export async function reviewStartDeps(
 ): Promise<ReviewStartDeps> {
   return {
     floor: floorClient(),
+    runs: project.runs,
     pulls: project.pulls,
     issues: project.issues,
     checks: project.repo,

@@ -9,16 +9,13 @@ import type {
 import { z } from "zod";
 import { ticketGuardPortsOf } from "@re-cinq/lore-shared/backlog/driver-ports.js";
 import { openRunOfTicket } from "@re-cinq/lore-shared/backlog/floor-loop.js";
-import {
-  floorClient,
-  floorConfigured,
-} from "@re-cinq/lore-shared/floor/floor-client.js";
+import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
 import { bearerScope } from "../../../http/bearer-scope.js";
 import { repoLevel } from "../../../http/repo-guard.js";
 import { zodResponse } from "../../../http/zod-response.js";
 import { zodValidate } from "../../../http/zod-validate.js";
-import { projectFor } from "../../../../outbound/project-boot.js";
+import { projectFor, runsOf } from "../../../../outbound/project-boot.js";
 import { pipelineRepositories } from "../../../../outbound/pipeline-boot.js";
 import { eventReporterFor } from "../../event-reporter.js";
 import { OkTrue } from "../../../http/ok-schema.js";
@@ -98,7 +95,7 @@ function depsFor(pool: Pool): TicketStartDeps {
     }),
     openRunOf: async (repo, issueNumber) =>
       floorConfigured()
-        ? openRunOfTicket(floorClient(), repo, issueNumber)
+        ? openRunOfTicket(await runsOf(repo), issueNumber)
         : null,
     report: eventReporterFor(pool),
   };

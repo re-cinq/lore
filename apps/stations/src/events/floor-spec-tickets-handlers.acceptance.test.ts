@@ -1,3 +1,4 @@
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { recordedPlanFloor } from "@re-cinq/lore-shared/floor/recorded-plan-floor.js";
 import type { SpecTicketsDeps } from "@re-cinq/lore-shared/spec-tickets/floor-spec-tickets.js";
@@ -170,8 +171,9 @@ function captureSkip(
   });
 
   const deps = {
-    tickets: async (): Promise<SpecTicketsDeps> => ({
+    tickets: async (repo: string): Promise<SpecTicketsDeps> => ({
       floor: recorded.floor,
+      runs: new FloorRuns(repo, recorded.floor),
       loopOn: async () => true,
       defaultBranch: async () => "main",
       changedFiles: async () => [{ path: "specs/a/spec.md", patch: null }],

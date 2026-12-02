@@ -7,6 +7,7 @@ import {
   autoMergeStartItems,
   floorRepoOf,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { oneOpenRunPerSubject } from "@re-cinq/lore-shared/floor/recorded-floor.js";
 import {
   startReview,
@@ -112,11 +113,12 @@ function subjectOf(id: string): string {
 }
 
 function depsOn(
-  floor: ReviewStartDeps["floor"],
+  floor: ReturnType<typeof oneOpenRunPerSubject>["floor"],
   comments: string[],
 ): ReviewStartDeps {
   return {
     floor,
+    runs: new FloorRuns(PULL.repo, floor),
     pulls: {
       get: () => Promise.resolve(PULL),
       comment: (_number, body) => {
