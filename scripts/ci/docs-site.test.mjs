@@ -266,6 +266,67 @@ test("the upgrade pages come in the order index, upgrade guides, reference", () 
   );
 });
 
+test("the install pages hold the Flux guide after the tutorials, each at an order of its own counted from one", () => {
+  const install = PAGES.filter((page) => page.out.startsWith("install/")).sort(
+    (a, b) => a.order - b.order,
+  );
+  const flux = install.find((page) => page.source === "docs/install/flux.md");
+
+  assert.deepEqual(
+    {
+      flux: [flux?.out, flux?.route, flux?.label],
+      guideExists: existsSync("docs/install/flux.md"),
+      orders: install.map((page) => page.order),
+      afterTheTutorials: install
+        .slice(0, install.indexOf(flux))
+        .map((page) => page.out),
+    },
+    {
+      flux: ["install/flux.md", "/install/flux/", "With Flux"],
+      guideExists: true,
+      orders: install.map((_, at) => at + 1),
+      afterTheTutorials: [
+        "install/index.md",
+        "install/gke.md",
+        "install/aks.md",
+        "install/local.md",
+      ],
+    },
+  );
+});
+
+/** Whether an address under the site's base is a page: one the generator makes, or one written by hand. */
+function isPageOfTheSite(address) {
+  const route = address.replace(/^\/lore/, "").replace(/#.*$/, "");
+  const file = `${DOCS}${route.replace(/\/$/, "")}`;
+
+  return (
+    PAGES.some((page) => page.route === route) ||
+    [".md", ".mdx", "/index.md", "/index.mdx"].some((end) =>
+      existsSync(`${file}${end}`),
+    )
+  );
+}
+
+test("every link in a generated page's introduction lands on a page of the site, the install introduction's Flux link among them", () => {
+  const linksOf = (intro) =>
+    [...intro.matchAll(/\]\((\/lore\/[^)]*)\)/g)].map((match) => match[1]);
+  const introductions = PAGES.filter((page) => page.intro);
+  const install = PAGES.find((page) => page.out === "install/index.md");
+
+  assert.deepEqual(
+    {
+      dead: introductions.flatMap((page) =>
+        linksOf(page.intro)
+          .filter((address) => !isPageOfTheSite(address))
+          .map((address) => `${page.out}: ${address}`),
+      ),
+      installLinksFlux: linksOf(install.intro).includes("/lore/install/flux/"),
+    },
+    { dead: [], installLinksFlux: true },
+  );
+});
+
 /** The anchor a Markdown heading gets: lower case, punctuation dropped, spaces to hyphens. */
 function anchorOf(heading) {
   return heading

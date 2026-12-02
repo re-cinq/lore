@@ -32,7 +32,7 @@ const UPGRADE_INTRO = [
 
 const ORGANIZATIONS_NOTE = `One install can serve several GitHub organizations, from release 2.1.0: read [One install for several organizations](${BASE}/organizations/overview/).`;
 
-const INSTALL_INTRO = `These pages install Lore with Helm. If Argo CD deploys your cluster, read [Applying your own values file](${BASE}/argo-cd/your-values/) first: it says which chart to deploy and what to set for it.`;
+const INSTALL_INTRO = `These pages install Lore with Helm. If Argo CD deploys your cluster, read [Applying your own values file](${BASE}/argo-cd/your-values/) first: it says which chart to deploy and what to set for it. If Flux does, read [Install Lore with Flux](${BASE}/install/flux/) beside your cluster's page.`;
 
 /** One entry per page: the guide it is made from, the part of the guide it takes, and where it lands. */
 export const PAGES = [
@@ -75,10 +75,19 @@ export const PAGES = [
       "The smallest install, on one machine with kind: GitHub, one model key and nothing else.",
   },
   {
+    source: "docs/install/flux.md",
+    out: "install/flux.md",
+    route: "/install/flux/",
+    order: 5,
+    label: "With Flux",
+    description:
+      "Install Lore with Flux: a HelmRepository and two HelmRelease objects in place of the Helm commands, then upgrade and remove it.",
+  },
+  {
     source: "docs/github-setup.md",
     out: "install/github-app.md",
     route: "/install/github-app/",
-    order: 5,
+    order: 6,
     label: "GitHub App setup",
     intro: ORGANIZATIONS_NOTE,
     description:
@@ -88,7 +97,7 @@ export const PAGES = [
     source: "deploy/install/README.md",
     out: "install/chart-values.md",
     route: "/install/chart-values/",
-    order: 6,
+    order: 7,
     title: "The install chart: namespaces and Secrets",
     label: "Namespaces and Secrets",
     description:

@@ -16,7 +16,7 @@ You will have Lore, the floor and the agent subsystem running on an AKS cluster,
 
 Lore calls out only to GitHub and to your model endpoint. Every signed-in member of your GitHub organization is an administrator in Lore today.
 
-Install with `helm upgrade --install`, as below. The chart generates tokens and database passwords once and reads them back from the cluster on every upgrade. A tool that only renders the chart (`helm template` piped to `kubectl apply`, Argo CD, Flux with a rendered source) cannot read the cluster, so it would generate new ones on each run. With such a tool, set every token in `secrets:` yourself or create the Secrets of the [table](../../deploy/install/README.md) and set `secrets.create: false`, and bring a database of your own instead of the `lore-databases` chart.
+Install with `helm upgrade --install`, as below. The chart generates tokens and database passwords once and reads them back from the cluster on every upgrade. A tool that only renders the chart (`helm template` piped to `kubectl apply`, Argo CD, Flux with a rendered source) cannot read the cluster, so it would generate new ones on each run. A Flux `HelmRelease` does read it: see [Install Lore with Flux](flux.md). With such a tool, set every token in `secrets:` yourself or create the Secrets of the [table](../../deploy/install/README.md) and set `secrets.create: false`, and bring a database of your own instead of the `lore-databases` chart.
 
 ## 1. Install the operators
 

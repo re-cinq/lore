@@ -28,6 +28,8 @@ Pick your case:
 - [Google GKE](gke.md), with Vertex AI or Anthropic and Traefik.
 - [One machine with kind](local.md), for a trial. It is also the smallest install: GitHub, one model key and nothing else, which is what you get from either cloud page when you skip its Utopia section.
 
+To have Flux install the charts instead of running `helm` yourself, follow [Install Lore with Flux](flux.md) beside your cluster's page.
+
 The values you can set are in [`deploy/install`](../../deploy/install/README.md), including the table of Secrets you can create yourself.
 
 ## The loop never picks a ticket
