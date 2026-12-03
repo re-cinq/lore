@@ -64,6 +64,13 @@ platform:
     ingressNamespace: traefik
     monitoringNamespace: monitoring
     floorNamespace: ""
+  # lineStart.clientNamespace: the namespace of a customer's own station
+  # service, which starts an assembly line through lore-api
+  # (POST /api/floor/assembly-lines/{lineId}/start). With networkPolicies on, it
+  # is let into lore-api's port. Empty: no namespace is added. The route itself
+  # is opened by lore-api.lineStart (a token Secret and the repositories).
+  lineStart:
+    clientNamespace: ""
   # database.restore.host: another CNPG primary to be born from, as its
   # streaming_replica user with the TLS client certificate in secrets
   # legacy-db-replication (tls.crt, tls.key) and legacy-db-ca (ca.crt) in

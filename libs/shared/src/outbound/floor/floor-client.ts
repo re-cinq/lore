@@ -4,6 +4,8 @@ import {
   serviceToken,
   type FloorClient,
   type RunView,
+  type StartRun,
+  type StartedRun,
 } from "@re-cinq/floor-client";
 import { enforceTrue } from "../../lib/enforce.js";
 import {
@@ -17,7 +19,8 @@ import {
   type MirrorOwnerOf,
 } from "./mirror-refusal.js";
 
-export type { RunView };
+export type { RunView, StartRun, StartedRun };
+export { FloorProblem, isFloorProblem } from "@re-cinq/floor-client";
 
 export type FloorEnv = Partial<
   Record<"FLOOR_API_URL" | "FLOOR_SERVICE_TOKEN", string>

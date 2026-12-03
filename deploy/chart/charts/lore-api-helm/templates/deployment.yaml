@@ -123,6 +123,20 @@ spec:
                   name: {{ .Values.gatewayTokenSecret.name }}
                   key: {{ .Values.gatewayTokenSecret.key }}
             {{- end }}
+            {{- if .Values.lineStart.tokenSecret.name }}
+            {{- range .Values.lineStart.repos }}
+            {{- if not (regexMatch "^[^/,[:space:]]+/[^/,[:space:]]+$" (toString .)) }}
+            {{- fail (printf "lineStart.repos entry %q is not owner/name (no comma, whitespace or extra slash)" (toString .)) }}
+            {{- end }}
+            {{- end }}
+            - name: LORE_LINE_START_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.lineStart.tokenSecret.name }}
+                  key: {{ .Values.lineStart.tokenSecret.key }}
+            - name: LORE_LINE_START_REPOS
+              value: {{ join "," .Values.lineStart.repos | quote }}
+            {{- end }}
             - name: GITHUB_APP_ID
               valueFrom:
                 secretKeyRef:

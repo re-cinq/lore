@@ -14,6 +14,7 @@ Every page is a file under `website/src/content/docs/`. Some are written there b
 | `start/` | Written by hand. |
 | `argo-cd/` | Written by hand. |
 | `organizations/` | Written by hand. |
+| `station-services/` | Written by hand. |
 | `install/` | Generated from `docs/install/`, `docs/github-setup.md` and `deploy/install/README.md`. |
 | `upgrade/` | Generated from `docs/install/upgrades.md`, `docs/install/upgrade-1.3.0-to-2.2.0.md`, and the upgrade and rollback sections of `docs/install/README.md`. |
 

@@ -151,6 +151,7 @@ describe("buildServer route authentication", () => {
     "post /api/auth/pairings",
     "post /api/auth/pairings/claim",
     "post /api/auth/redeem",
+    "post /api/floor/assembly-lines/{lineId}/start",
     "post /api/floor/git-credential",
     "post /api/webhook/github",
     "post /api/webhook/github-app",

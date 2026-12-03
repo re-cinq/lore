@@ -77,6 +77,8 @@ const TAG_RULES: Array<[RegExp, string]> = [
   [/\/skill-definitions\b/, "Agents"],
   // The floor asks for a git credential on a pod's behalf: the GitHub App's, so it sits with the repositories.
   [/^\/api\/floor\/git-credential$/, "Repositories"],
+  // An outside station service starting a line is a run started, the same as any other.
+  [/^\/api\/floor\/assembly-lines\//, "Tasks"],
   // A review started by hand is a run started, the same as any other.
   [/^\/api\/review\/start$/, "Tasks"],
   [/\/(trace|impact)\b/, "Traceability"],

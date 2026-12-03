@@ -66,6 +66,21 @@ export function parsePullRequestUrl(
   return { repo: match[1], prNumber: Number(match[2]) };
 }
 
+/** The repository and number of an issue or pull request address on `host`, or null for anything else. The scheme and host are read in any letter case, as a URL's are; the path is read as written, and no user, port, query or fragment is taken. Never throws. */
+export function parseIssueUrl(
+  url: string,
+  host: string = githubHost(),
+): { repo: string; number: number } | null {
+  const trimmed = url.trim();
+  const origin = `https://${host}`;
+  const path = trimmed.slice(origin.length);
+  const match = /^\/([^/\s]+\/[^/\s]+)\/(?:issues|pull)\/(\d+)\/?$/.exec(path);
+  const onHost =
+    trimmed.slice(0, origin.length).toLowerCase() === origin.toLowerCase();
+
+  return onHost && match ? { repo: match[1], number: Number(match[2]) } : null;
+}
+
 /** The branch is kept as written: git reads its case. */
 export function gitItem(repo: string, branch: string): Item {
   return { kind: "git", ref: `${floorRepoOf(repo)}@${branch}`, by: STARTED_BY };
@@ -77,12 +92,15 @@ export interface GitRef {
 }
 
 /** The inverse of `gitItem`, for a service station handed a git need's ref as `host/owner/name@branch`, or as the floor's clone url `https://host/owner/name@branch` the station SDK builds from a dispatched brief. Splits on the FIRST `@`: a host, owner or repository name can never hold one, while git lets a branch (`feature@v2`), so everything after the first is the branch. */
-export function parseGitRef(ref: string): GitRef {
+export function parseGitRef(ref: string, host: string = githubHost()): GitRef {
   const at = ref.indexOf("@");
 
   enforceTrue(at > 0, Error, `not a git ref: ${ref}`);
 
-  return { repo: loreRepoOf(ref.slice(0, at)), branch: ref.slice(at + 1) };
+  return {
+    repo: loreRepoOf(ref.slice(0, at), host),
+    branch: ref.slice(at + 1),
+  };
 }
 
 export function valueItem(value: string | number): Item {

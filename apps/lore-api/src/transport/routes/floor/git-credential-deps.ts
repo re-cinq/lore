@@ -83,10 +83,7 @@ export function liveFloorGitCredentialDeps(
   getPool: () => Pool | null,
 ): FloorGitCredentialDeps {
   const pool = getPool();
-  const github = new PlatformGitHub(
-    process.env,
-    pool ? new PgGithubInstallations(pool) : undefined,
-  );
+  const github = appGithub(pool);
 
   return {
     tokens: configuredTokens(process.env.FLOOR_GIT_CREDENTIAL_TOKEN),
@@ -95,6 +92,14 @@ export function liveFloorGitCredentialDeps(
     ...poolCredentialDeps(pool),
     ...floorLivenessDeps(),
   };
+}
+
+/** GitHub as Lore's own App, its installations read from the pool when there is one. */
+export function appGithub(pool: Pool | null): PlatformGitHub {
+  return new PlatformGitHub(
+    process.env,
+    pool ? new PgGithubInstallations(pool) : undefined,
+  );
 }
 
 function githubCredentialDeps(github: PlatformGitHub) {
@@ -107,6 +112,13 @@ function githubCredentialDeps(github: PlatformGitHub) {
         podPermissions(access),
         repoId,
       ),
+    ...starterAccessReaders(github),
+  };
+}
+
+/** How a starter's access to a repository is read as the App: GitHub's permission for the user with that numeric id, and whether that id is Lore's own App's bot user. */
+export function starterAccessReaders(github: PlatformGitHub) {
+  return {
     permissionOf: (repo: string, userId: number) =>
       github.permissionOfUserId(repo, userId),
     isLoreApp: async (repo: string, userId: number) =>
@@ -167,7 +179,7 @@ const SELECT_REPO_RECORD_SQL =
   "SELECT github_id, settings FROM lore.repos WHERE LOWER(full_name) = LOWER($1)";
 
 /** The requested repository's GitHub numeric id and raw settings, from `lore.repos`. */
-async function repoRecordOf(
+export async function repoRecordOf(
   pool: Pool | null,
   repo: string,
 ): Promise<RepoRecord | null> {
@@ -233,7 +245,7 @@ const SELECT_RUN_START_SQL =
   "SELECT start_kind, actor_github_id, github_repo_id FROM lore.run_starts WHERE run_id = $1";
 
 /** The recorded start of a floor run, or null when none was recorded (FR-219). */
-async function runStartOf(
+export async function runStartOf(
   pool: Pool | null,
   runId: string,
 ): Promise<RecordedRunStart | null> {

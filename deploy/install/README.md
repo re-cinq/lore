@@ -86,6 +86,8 @@ only when that copy is absent.
 | `lore-station-token` | `lore-stations` | `token` | generated |
 | `lore-api-station-token` | `lore-api` | `token` | generated, must equal `lore-station-token` |
 | `lore-gateway-token` | `lore-api` | `token` | generated: the gateway's own token, read by `lore-mcp-gateway` (which presents it) and by `lore-api` (which accepts it on the skill catalogue read and the gateway's version report only) |
+| `lore-api-line-start-token` | `lore-api` | `token` | optional: the bearer an outside station service presents to start an assembly line, generated and written only with `lineStart.enabled`; read by `lore-api` only when `lore-platform.lore-api.lineStart.tokenSecret.name` names it, and then required by the upgrade check |
+| `lore-line-start-token` | the namespace in `lineStart.clientNamespace` (it must already exist) | `token` | optional: the first item of `lore-api-line-start-token`, for the service that presents it, written only with `lineStart.enabled` and a `clientNamespace` |
 | `lore-agent-internal-token` | `lore-api`, `lore-stations` | `token` | generated |
 | `floor-service-token` | `lore-api`, `lore-stations` | `token` | generated |
 | `floor-git-credential-token` | `lore-api` | `token` | generated |
@@ -103,6 +105,27 @@ only when that copy is absent.
 | `utopia-app-db-credentials` | `lore-floor` | `username` (`utopia_app`), `password` | generated, Utopia only |
 | `utopia-app` | `lore-floor` | `secret-key` (64 hex characters) | generated, Utopia only |
 
+An outside station service that starts assembly lines through lore-api is off by default. Six
+settings switch it on, and the render stops (with `secrets.create: false` too) unless they agree:
+in the install chart `lineStart.enabled: true`, `lineStart.repos` (`owner/name`, at least one) and
+`lineStart.clientNamespace` (optional: empty, no copy of the Secret is written there and no network
+policy rule is added); under `lore-platform` the matching `lore-api.lineStart.tokenSecret.name:
+lore-api-line-start-token`, `lore-api.lineStart.repos` (the same list) and
+`platform.lineStart.clientNamespace` (the same namespace). `lineStart.clientNamespace` must already
+exist. `secrets.lineStartToken` sets the token (at least 32 characters; lore-api ignores a shorter one, in a Secret made by hand too, and logs that once); empty, it is generated.
+While it is rotated it is `current,next`: lore-api accepts both, and the client's copy holds the
+first item only, so you move the client to the new token by putting the new one first. lore-api and
+the client read the token when they start, and a changed Secret restarts neither: restart lore-api
+(`kubectl -n lore-api rollout restart deployment/lore-api`) after its Secret changes, and the client
+after its copy does. With
+`secrets.create: false` the settings are the same: set `lineStart.enabled: true`, `lineStart.repos`
+and the matching `lore-platform` settings, and create `lore-api-line-start-token` (key `token`) in
+`lore-api` yourself before the upgrade, with your service's copy wherever it reads it.
+`lineStart.enabled` is the one switch: while it is false the render stops if any of the three
+`lore-platform` settings is set. To switch line starts off, set `lineStart.enabled: false`, clear
+the three `lore-platform` settings, upgrade and restart lore-api; then delete or rotate the token.
+lore-api's Secret is harmless once lore-api no longer reads it, but remove the client's copy.
+
 `agent-secrets` in `lore-floor` belongs to the floor chart (it holds the agents' model key).
 
 ### What an upgrade checks first
@@ -114,8 +137,9 @@ release that is running goes on serving. It never prints a value.
 
 - In `lore-api`: `lore-api-db-password`, `github-app-credentials` (`app-id`, `private-key`),
   `lore-api-station-token`, `lore-gateway-token`, `lore-agent-internal-token`,
-  `lore-webhook-secret`, `floor-service-token`, `floor-git-credential-token`, and
-  `lore-ingest-token` only when your values name it.
+  `lore-webhook-secret`, `floor-service-token`, `floor-git-credential-token`,
+  `lore-ingest-token` only when your values name it, and `lore-api-line-start-token`
+  only when `lore-platform.lore-api.lineStart.tokenSecret.name` names it.
 - In `lore-stations`: `lore-stations-db-password`, `lore-stations-github-app` (`app-id`,
   `private-key`), `lore-station-token`, `lore-agent-internal-token`, `floor-service-token`.
 - In `lore-ui`: `lore-db-password`.

@@ -92,7 +92,7 @@ import { loopsRoutes } from "./routes/loops/loops.js";
 import { changelogRoutes } from "./routes/changelog/changelog-routes.js";
 import { mirrorMoveRoute } from "./routes/mirror/mirror-move.js";
 import { openApiJsonRoute, docsRoute } from "./routes/openapi/openapi.js";
-import { floorGitCredentialRoute } from "./routes/floor/git-credential.js";
+import { inClusterRoutes } from "./routes/floor/in-cluster-routes.js";
 import { reviewStartRoute } from "./routes/floor/review-start.js";
 import { runNodeRoute } from "./routes/floor/run-node.js";
 import { upgradeRoutes } from "./routes/floor/upgrade-run.js";
@@ -144,10 +144,10 @@ export function routeList(
   ];
 }
 
-/** What the platform lends the GitHub App and the floor: the floor's git credential, the installations, and the review and the stations the run page starts. */
+/** What the platform lends the GitHub App and the floor: the floor's git credential, the line start an outside station service asks for, the installations, and the review and the stations the run page starts. */
 function integrationRoutes(getPool: PoolGetter): ServerRoute[] {
   return [
-    floorGitCredentialRoute(getPool),
+    ...inClusterRoutes(getPool),
     reviewStartRoute(),
     runNodeRoute(getPool),
     ...upgradeRoutes(),

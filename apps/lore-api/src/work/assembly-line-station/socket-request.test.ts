@@ -46,6 +46,11 @@ function lore() {
       path: "/api/floor/git-credential",
       handler: () => ({ username: "x-access-token", password: "minted" }),
     },
+    {
+      method: "POST",
+      path: "/api/floor/assembly-lines/{lineId}/start",
+      handler: () => ({ run: { id: "run-1" }, joined: false }),
+    },
   ]);
 
   return (
@@ -104,6 +109,19 @@ describe("answerRequest", () => {
     );
 
     expect(answers.map((answer) => answer.status)).toEqual([404, 404]);
+  });
+
+  it("answers 404 to the outside service's line start in any letter case, which only a station service calls inside the cluster", async () => {
+    const ask = lore();
+    const answers = await Promise.all(
+      [
+        "/api/floor/assembly-lines/request-intake/start",
+        "/api/Floor/Assembly-Lines/request-intake/start",
+        "/api/floor/assembly-lines/%72equest-intake/start",
+      ].map((path) => ask("POST", path)),
+    );
+
+    expect(answers.map((answer) => answer.status)).toEqual([404, 404, 404]);
   });
 
   it("answers 404 to /api/../metrics, which leaves the api once its dots are resolved", async () => {

@@ -151,7 +151,7 @@ async function checkStarterWrite(
   return refuse403("starter_below_write");
 }
 
-const WRITE_LEVELS = new Set(["write", "maintain", "admin"]);
+export const WRITE_LEVELS = new Set(["write", "maintain", "admin"]);
 
 async function starterMayWrite(
   deps: FloorGitCredentialDeps,

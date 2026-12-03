@@ -21,6 +21,7 @@ interface OctokitIssue {
   body?: string | null;
   assignees?: Array<{ login: string }> | null;
   closed_at?: string | null;
+  user?: { id: number } | null;
   issue_dependencies_summary?: {
     total_blocked_by: number;
     blocking: number;
@@ -83,6 +84,7 @@ function toIssueRef(repo: string, issue: OctokitIssue): IssueRef {
     state: issue.state as IssueState,
     labels: labelNames(issue.labels),
     url: issue.html_url,
+    ...(issue.user ? { authorId: issue.user.id } : {}),
     ...(issue.body ? { body: issue.body } : {}),
     ...assigneesOf(issue),
     ...(issue.closed_at ? { closedAt: issue.closed_at } : {}),
@@ -103,25 +105,22 @@ function labelNames(labels: OctokitLabel[]): string[] {
     .filter(Boolean);
 }
 
+/** The issue or pull request, or null for any failure at all: a missing issue, an outage and a refused App read alike. `getIssueStrict` tells them apart. */
 export async function getIssue(
   ok: Octokit,
   repo: string,
   number: number,
 ): Promise<IssueRef | null> {
-  const [owner, name] = split(repo);
-  const { issues } = ok.rest;
+  return readIssue(ok, repo, number).catch(() => null);
+}
 
-  try {
-    const { data: issue } = await issues.get({
-      owner,
-      repo: name,
-      issue_number: number,
-    });
-
-    return toIssueRef(repo, issue);
-  } catch {
-    return null;
-  }
+/** The issue or pull request; every failure GitHub or the network answers is thrown. */
+export async function readIssue(
+  ok: Octokit,
+  repo: string,
+  number: number,
+): Promise<IssueRef> {
+  return toIssueRef(repo, await issueData(ok, repo, number));
 }
 
 export async function getIssueLabels(
@@ -129,6 +128,10 @@ export async function getIssueLabels(
   repo: string,
   number: number,
 ): Promise<string[]> {
+  return labelNames((await issueData(ok, repo, number)).labels);
+}
+
+async function issueData(ok: Octokit, repo: string, number: number) {
   const [owner, name] = split(repo);
   const { issues } = ok.rest;
   const { data: issue } = await issues.get({
@@ -137,7 +140,7 @@ export async function getIssueLabels(
     issue_number: number,
   });
 
-  return labelNames(issue.labels);
+  return issue;
 }
 
 /** Filters by state here rather than trusting the summary's count, whose closed-blocker semantics GitHub does not document. */

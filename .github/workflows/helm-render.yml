@@ -10,6 +10,7 @@ on:
       - 'infra/**'
       - 'deploy/**'
       - 'scripts/check-lore-platform-render.sh'
+      - 'scripts/check-install-line-start.sh'
       - 'scripts/check-charts.sh'
       - 'scripts/ci/render-assertions.sh'
       - 'scripts/ci/package-install-chart.sh'
@@ -40,6 +41,8 @@ jobs:
       - uses: azure/setup-helm@v4
       - name: Lint + render umbrella chart
         run: ./scripts/check-lore-platform-render.sh
+      - name: Render the install chart's line-start settings
+        run: ./scripts/check-install-line-start.sh
 
   # The release publishes deploy/install with its three charts inside; this
   # keeps that packaging from breaking between releases. It needs the floor

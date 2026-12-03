@@ -140,6 +140,17 @@ gatewayTokenSecret:
   name: ""
   key: token
 
+# A customer's own station service starts an assembly line through
+# POST /api/floor/assembly-lines/{lineId}/start, presenting this bearer
+# (LORE_LINE_START_TOKEN; "current,next" while one is rotated) for the
+# repositories listed (LORE_LINE_START_REPOS, owner/name). Empty name: the route
+# refuses every call.
+lineStart:
+  tokenSecret:
+    name: ""
+    key: token
+  repos: []
+
 githubAppSecret:
   name: github-app-credentials
   appIdKey: app-id

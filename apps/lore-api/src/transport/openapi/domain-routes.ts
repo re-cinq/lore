@@ -5,6 +5,7 @@ import {
   AgentInputSchema,
   AgentPatchSchema,
 } from "../../work/agents/agents-schema.js";
+import { LineStartBody } from "../routes/floor/line-start-body.js";
 
 /** Concrete verbs for method:"*" routes (currently empty: split routes to per-verb + 405 fallback). */
 export const WILDCARD_METHODS: Record<string, string[]> = {};
@@ -29,6 +30,9 @@ export const DOMAIN_BODIES: Record<string, DomainBody> = {
   "PUT /api/agent-definitions/{name}": {
     schema: AgentPatchSchema,
   },
+
+  // The line start an outside station service asks for: the handler validates it, so a bad body is a problem document rather than hapi's 400.
+  "POST /api/floor/assembly-lines/{lineId}/start": { schema: LineStartBody },
 
   // tokens — a plain TS interface + residual checks; no single zod schema.
   "POST /api/tokens": { freeform: true },

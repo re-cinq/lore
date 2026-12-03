@@ -191,6 +191,27 @@ rendered_has "$neutral" "lore-api keeps its PodDisruptionBudget by default" \
 rendered_lacks "$installed" "the install renders no PodDisruptionBudget for a single replica" \
 	'.kind == "PodDisruptionBudget"'
 
+callers_of() { echo '.kind == "NetworkPolicy" and .metadata.name == "allow-'"$1"'" and [.spec.ingress[0].from[] | .namespaceSelector.matchLabels["kubernetes.io/metadata.name"]] == '"$2"; }
+# lore-api also admits its own pods, a `from` entry with no namespace
+namespaces_of_lore_api() { echo '.kind == "NetworkPolicy" and .metadata.name == "allow-lore-api" and [.spec.ingress[0].from[] | .namespaceSelector.matchLabels["kubernetes.io/metadata.name"] | select(. != null)] == '"$1"; }
+echo "an outside station service's line-start token (off by default)"
+line_start_secret='lore-api-line-start-token'
+reads_line_start='[(.pod.containers + (.pod.initContainers // []))[] | (.env // [])[] | select(.valueFrom.secretKeyRef.name == "'"$line_start_secret"'")] | length > 0'
+line_start="$(render --set "lore-api.lineStart.tokenSecret.name=$line_start_secret" --set 'lore-api.lineStart.repos={o/r,o/s}' \
+	--set platform.networkPolicies.enabled=true --set platform.lineStart.clientNamespace=acme)"
+rendered_lacks "$neutral" "no workload carries LORE_LINE_START_* unless lore-api.lineStart names a Secret" \
+	'(.kind == "Deployment" or .kind == "StatefulSet" or .kind == "Job" or .kind == "CronJob") and ([(.spec.template // .spec.jobTemplate.spec.template).spec.containers[].env[]? | select(.name | startswith("LORE_LINE_START"))] | length > 0)'
+every_workload "$line_start" "no workload other than lore-api reads the line-start Secret" \
+	'.name == "lore-api" or (('"$reads_line_start"') | not)' "$lore_namespaces"
+rendered_has "$line_start" "lore-api reads LORE_LINE_START_TOKEN from that Secret and takes the repositories joined by commas" \
+	'.kind == "Deployment" and .metadata.name == "lore-api" and (.spec.template.spec.containers[0].env | (any(.[]; .name == "LORE_LINE_START_TOKEN" and .valueFrom.secretKeyRef.name == "'"$line_start_secret"'")) and (any(.[]; .name == "LORE_LINE_START_REPOS" and .value == "o/r,o/s")))'
+rendered_has "$line_start" "platform.lineStart.clientNamespace reaches lore-api" \
+	"$(namespaces_of_lore_api '["traefik", "lore-ui", "lore-stations", "lore-floor", "acme"]')"
+rendered_has "$line_start" "the line-start client namespace is not let into the MCP gateway" \
+	"$(callers_of lore-mcp-gateway '["traefik", "lore-floor", "ai-agents"]')"
+rendered_has "$(render --set platform.networkPolicies.enabled=true)" "without it lore-api's callers are unchanged" \
+	"$(namespaces_of_lore_api '["traefik", "lore-ui", "lore-stations", "lore-floor"]')"
+
 echo "network policies and pod security (opt in)"
 rendered_lacks "$neutral" "no NetworkPolicy beyond the agent egress rule by default" \
 	'.kind == "NetworkPolicy" and (.metadata.name | endswith("agent-egress") | not)'
@@ -207,7 +228,6 @@ dgraph_only_from_api='.kind == "NetworkPolicy" and .metadata.name == "allow-lore
 rendered_has "$policies" "only the lore-api pods and Dgraph's own namespace reach Dgraph" "$dgraph_only_from_api"
 rendered_count "$policies" "no other policy opens the Dgraph namespace" \
 	'.kind == "NetworkPolicy" and .metadata.namespace == "lore-dgraph" and (.spec.ingress // [] | length > 0)' 1
-callers_of() { echo '.kind == "NetworkPolicy" and .metadata.name == "allow-'"$1"'" and [.spec.ingress[0].from[] | .namespaceSelector.matchLabels["kubernetes.io/metadata.name"]] == '"$2"; }
 rendered_has "$policies" "the ingress controller, the floor and the agent pods' namespace reach the MCP gateway" \
 	"$(callers_of lore-mcp-gateway '["traefik", "lore-floor", "ai-agents"]')"
 rendered_has "$(render --set platform.networkPolicies.enabled=true --set lore-mcp-gateway.agentPods.namespace=)" \

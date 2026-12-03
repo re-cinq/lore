@@ -50,6 +50,10 @@ export default defineConfig({
           label: "Several organizations",
           items: [{ autogenerate: { directory: "organizations" } }],
         },
+        {
+          label: "Station services",
+          items: [{ autogenerate: { directory: "station-services" } }],
+        },
       ],
     }),
   ],

@@ -2,7 +2,10 @@ import { enforceTrue } from "../../../lib/enforce.js";
 /* eslint-disable max-lines -- one class implementing two ports, one delegating method per port method: the length IS the port surface, and splitting the class would put half of GitHub in one file and half in another. */
 import { mergedPullsTouching } from "./platform-github-pulls-touching.js";
 import { searchCode } from "./platform-github-code-search.js";
-import { getFileContentStrict } from "./platform-github-read-strict.js";
+import {
+  getFileContentStrict,
+  getIssueStrict,
+} from "./platform-github-read-strict.js";
 import type { Octokit } from "octokit";
 import type {
   BranchHistoryOptions,
@@ -126,6 +129,11 @@ export class PlatformGitHub
 
   async getIssue(repo: string, number: number): Promise<IssueRef | null> {
     return issues.getIssue(await this.octo(repo), repo, number);
+  }
+
+  /** `getIssue` that throws every failure but GitHub's 404 and 410, for a caller that must not take an outage for a missing issue. */
+  async getIssueStrict(repo: string, number: number): Promise<IssueRef | null> {
+    return getIssueStrict(await this.octo(repo), repo, number);
   }
 
   async getIssueLabels(repo: string, number: number): Promise<string[]> {

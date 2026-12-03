@@ -14,7 +14,7 @@ const HTTP_BAD_REQUEST = 400;
 /** 2+4+...+256+300 seconds of bus backoff, about 13 minutes: longer than a lore-api rollout that puts the pipelines on the floor. */
 export const LINE_NOT_YET_ON_FLOOR_ATTEMPTS = 10;
 
-/** A start the floor refuses for lack of the line usually means lore-api has not put the pipelines there yet, so it is thrown with a retry budget that outlasts a rollout; every other error passes through as it came. */
+/** A start the floor refuses for lack of the line usually means lore-api has not put the pipelines there yet, so it is thrown with a retry budget that outlasts a rollout and the floor's refusal as its cause; every other error passes through as it came. */
 export async function startLine(
   lines: LineStarter,
   ...starting: Parameters<LineStarter["start"]>
@@ -40,7 +40,9 @@ function lineMissing(err: unknown): err is FloorProblem {
 
 function patient(err: Error): Error {
   return Object.assign(
-    new Error(`the floor does not have the line yet: ${err.message}`),
+    new Error(`the floor does not have the line yet: ${err.message}`, {
+      cause: err,
+    }),
     { maxAttempts: LINE_NOT_YET_ON_FLOOR_ATTEMPTS },
   );
 }

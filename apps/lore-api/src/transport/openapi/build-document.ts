@@ -16,6 +16,7 @@ import {
   type JsonSchema,
   type Coverage,
 } from "./operation-responses.js";
+import { operationSecurity, ownBearerSchemes } from "./own-bearer.js";
 import { queryParameters } from "./query-parameters.js";
 import { CATEGORY_ORDER, tagFor } from "./route-categories.js";
 import {
@@ -133,7 +134,7 @@ export function generateOpenApi(
     ),
   );
 
-  const document = openApiDocument({ opts, usedTags, paths, schemas });
+  const document = openApiDocument({ opts, usedTags, paths, schemas }, routes);
 
   return { document, coverage };
 }
@@ -223,7 +224,7 @@ function baseOperation(
     operationId: operationId(method, normPath),
     summary: `${method} ${normPath}`,
     tags: [tagFor(normPath)],
-    security: publicOp ? [] : [{ bearerAuth: [] }],
+    security: operationSecurity(route),
     "x-rate-limit-bucket": bucketFor(route.path),
     responses: responsesFor({ isPublicOp: publicOp, hasBody, success }),
   };
@@ -302,12 +303,15 @@ const DOCUMENT_DESCRIPTION =
   "scope list); the rate-limit bucket is `x-rate-limit-bucket`.";
 
 /** Everything about the API that is NOT derived from walking the routes: its title, its description, and where it is served. */
-function openApiDocument(input: {
-  opts: GenerateOptions;
-  usedTags: Set<string>;
-  paths: Record<string, Record<string, Operation>>;
-  schemas: Record<string, JsonSchema>;
-}): OpenApiDocument {
+function openApiDocument(
+  input: {
+    opts: GenerateOptions;
+    usedTags: Set<string>;
+    paths: Record<string, Record<string, Operation>>;
+    schemas: Record<string, JsonSchema>;
+  },
+  routes: ServerRoute[],
+): OpenApiDocument {
   const { opts, usedTags, paths, schemas } = input;
 
   return {
@@ -318,7 +322,7 @@ function openApiDocument(input: {
     // Only categories actually in use, in canonical sidebar order.
     tags: CATEGORY_ORDER.filter((c) => usedTags.has(c.name)),
     paths: byKey(paths),
-    components: documentComponents(schemas),
+    components: documentComponents(schemas, ownBearerSchemes(routes)),
     "x-websocket": WEBSOCKET_EXTENSION,
   };
 }
@@ -334,9 +338,13 @@ function documentInfo(opts: GenerateOptions): OpenApiDocument["info"] {
 /** The reusable half of the document: the auth scheme, the response schemas registered while walking the routes, and the shared error envelopes. */
 function documentComponents(
   schemas: Record<string, JsonSchema>,
+  ownSchemes: Record<string, JsonSchema>,
 ): OpenApiDocument["components"] {
   return {
-    securitySchemes: { bearerAuth: { type: "http", scheme: "bearer" } },
+    securitySchemes: {
+      bearerAuth: { type: "http", scheme: "bearer" },
+      ...byKey(ownSchemes),
+    },
     schemas: byKey(schemas),
     responses: errorResponses(),
   };

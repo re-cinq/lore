@@ -17,6 +17,9 @@ Takes a context with this chart's .Values.
 {{- if .Values.gatewayTokenSecret.name }}
 - {namespace: {{ $ns | quote }}, name: {{ .Values.gatewayTokenSecret.name | quote }}, key: {{ .Values.gatewayTokenSecret.key | quote }}}
 {{- end }}
+{{- if .Values.lineStart.tokenSecret.name }}
+- {namespace: {{ $ns | quote }}, name: {{ .Values.lineStart.tokenSecret.name | quote }}, key: {{ .Values.lineStart.tokenSecret.key | quote }}}
+{{- end }}
 - {namespace: {{ $ns | quote }}, name: {{ .Values.githubAppSecret.name | quote }}, key: {{ .Values.githubAppSecret.appIdKey | quote }}}
 - {namespace: {{ $ns | quote }}, name: {{ .Values.githubAppSecret.name | quote }}, key: {{ .Values.githubAppSecret.privateKeyKey | quote }}}
 {{- if .Values.webhookSecret }}

@@ -9,6 +9,7 @@ import {
 } from "../http/zod-response.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { BODYLESS_WRITES, domainBody } from "./domain-routes.js";
+import { problemResponses } from "./problem-responses.js";
 
 export type JsonSchema = Record<string, unknown>;
 
@@ -98,6 +99,7 @@ export function responsesFor({
     ...bodyResponses({ hasBody, declared }),
     ...(isPublicOp ? {} : PRIVATE_OP_RESPONSES),
     "429": { $ref: "#/components/responses/RateLimited" },
+    ...problemResponses(success?.meta.problems),
   };
 }
 
@@ -169,10 +171,11 @@ export function registerResponse(
 
     return undefined;
   }
-  const converted = toRequestSchema(meta.schema);
+  registerSchema(schemas, meta.name, meta.schema, key);
 
-  enforceUniqueShape(schemas, meta.name, converted, key);
-  schemas[meta.name] = converted;
+  if (meta.problems) {
+    registerSchema(schemas, meta.problems.name, meta.problems.schema, key);
+  }
   coverage.responses.push(key);
 
   return { meta, ref: { $ref: `#/components/schemas/${meta.name}` } };
@@ -184,11 +187,20 @@ export function registerStandalone(
   schemas: Record<string, JsonSchema>,
 ): void {
   for (const [name, schema] of Object.entries(standalone)) {
-    const converted = toRequestSchema(schema);
-
-    enforceUniqueShape(schemas, name, converted, `standalone:${name}`);
-    schemas[name] = converted;
+    registerSchema(schemas, name, schema, `standalone:${name}`);
   }
+}
+
+function registerSchema(
+  schemas: Record<string, JsonSchema>,
+  name: string,
+  schema: ZodType,
+  key: string,
+): void {
+  const converted = toRequestSchema(schema);
+
+  enforceUniqueShape(schemas, name, converted, key);
+  schemas[name] = converted;
 }
 
 /** Two shapes under one component name would silently publish whichever route registered last, so it fails the build instead. */

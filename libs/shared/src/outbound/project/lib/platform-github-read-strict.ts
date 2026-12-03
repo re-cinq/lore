@@ -1,4 +1,6 @@
 import type { Octokit } from "octokit";
+import type { IssueRef } from "./github-port.js";
+import { readIssue } from "./platform-github-issues.js";
 import { split } from "./platform-github-support.js";
 
 interface FileAt {
@@ -76,8 +78,25 @@ function utf8Of(raw: unknown): string {
     : new TextDecoder("utf-8").decode(raw as ArrayBuffer | ArrayBufferView);
 }
 
-function missingOrThrow(error: unknown): null {
-  if ((error as { status?: number }).status === 404) {
+/** The issue or pull request, or null only when GitHub answers 404 or 410 (there is none, or it was deleted); any other failure (a refused App, a rate limit, a 5xx, no answer at all) throws, so a caller can tell an outage from a missing issue. `getIssue` answers null to all of them. */
+export async function getIssueStrict(
+  ok: Octokit,
+  repo: string,
+  number: number,
+): Promise<IssueRef | null> {
+  return readIssue(ok, repo, number).catch((error: unknown) =>
+    missingOrThrow(error, ISSUE_MISSING),
+  );
+}
+
+const FILE_MISSING = new Set([404]);
+const ISSUE_MISSING = new Set([404, 410]);
+
+function missingOrThrow(
+  error: unknown,
+  missing: ReadonlySet<number> = FILE_MISSING,
+): null {
+  if (missing.has((error as { status?: number }).status ?? 0)) {
     return null;
   }
   throw error;

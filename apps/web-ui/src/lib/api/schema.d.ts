@@ -1027,6 +1027,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/floor/assembly-lines/{lineId}/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/floor/assembly-lines/{lineId}/start */
+    post: operations["post_api_floor_assembly-lines_lineId_start"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/floor/git-credential": {
     parameters: {
       query?: never;
@@ -4983,6 +5000,20 @@ export interface components {
       url: string | null;
       releasesUrl: string;
       updateAvailable: boolean;
+    };
+    LineStartProblem: {
+      type: string;
+      title: string;
+      status: number;
+      detail: string;
+    };
+    LineStartedRun: {
+      run: {
+        id: string;
+      } & {
+        [key: string]: unknown;
+      };
+      joined: boolean;
     };
     LiveClientMessage:
       | {
@@ -9566,6 +9597,127 @@ export interface operations {
       413: components["responses"]["PayloadTooLarge"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "post_api_floor_assembly-lines_lineId_start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        lineId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          repo: string;
+          startItems: {
+            [key: string]: {
+              /** @enum {string} */
+              kind: "value" | "file" | "git";
+              ref: string;
+              by: string;
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+      };
+    };
+    responses: {
+      /** @description The run the floor started, or the open run it joined, as the floor's own start call answers */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LineStartedRun"];
+        };
+      };
+      /** @description invalid_body: the body is not JSON, or not a start lore-api takes; the detail says which part */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["LineStartProblem"];
+        };
+      };
+      /** @description unauthorized: the bearer is not a line-start token this deployment accepts */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["LineStartProblem"];
+        };
+      };
+      /** @description repo_not_allowed, line_not_allowed, issue_closed or starter_below_write */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["LineStartProblem"];
+        };
+      };
+      /** @description repo_not_onboarded or issue_not_found; a request that came through a proxy is answered hapi's own 404, before its bearer is read */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["LineStartProblem"];
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description run_not_recorded: the floor joined an open run whose start Lore did not record */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["LineStartProblem"];
+        };
+      };
+      /** @description invalid_body: the body is larger than the size limit */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["LineStartProblem"];
+        };
+      };
+      429: components["responses"]["RateLimited"];
+      /** @description internal_error: lore-api could not finish the start; its log says why */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["LineStartProblem"];
+        };
+      };
+      /** @description no_floor or github_unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["LineStartProblem"];
+        };
+      };
+      /** @description A refusal of the start by the floor, passed on with the floor's own status, title and detail */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["LineStartProblem"];
+        };
+      };
     };
   };
   "post_api_floor_git-credential": {

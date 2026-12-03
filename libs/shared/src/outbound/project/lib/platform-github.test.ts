@@ -588,6 +588,27 @@ describe("PlatformGitHub paginated reads + helpers", () => {
     });
   });
 
+  it("getIssue carries the author's id, and none when GitHub names no user", async () => {
+    const issue = {
+      number: 9,
+      title: "Render the issue",
+      state: "open",
+      labels: [],
+      html_url: "https://gh/re-cinq/lore/issues/9",
+    };
+
+    state.issueData = { ...issue, user: { id: 4242 } };
+    const withUser = await gh().getIssue("re-cinq/lore", 9);
+
+    state.issueData = { ...issue, user: null };
+    const withoutUser = await gh().getIssue("re-cinq/lore", 9);
+
+    expect({
+      withUser: withUser?.authorId,
+      noUserKey: withoutUser ? "authorId" in withoutUser : "missing",
+    }).toEqual({ withUser: 4242, noUserKey: false });
+  });
+
   it("listFileChanges returns status, additions, deletions and patch per file across pages", async () => {
     state.files = [
       ...Array.from({ length: 30 }, (_, i) => ({

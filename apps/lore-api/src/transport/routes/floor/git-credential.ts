@@ -88,7 +88,7 @@ export function floorGitCredentialRoute(
 }
 
 /** Answers a proxied request as if the route did not exist, before its bearer or body is read. */
-function inClusterOnly(request: Request, h: ResponseToolkit): symbol {
+export function inClusterOnly(request: Request, h: ResponseToolkit): symbol {
   if (cameThroughProxy(request.headers)) {
     throw Boom.notFound();
   }

@@ -1,4 +1,52 @@
 {{/*
+The line-start settings that must agree (lineStart.enabled, the one switch): checked
+whether or not this chart writes Secrets, so an install with secrets.create false
+stops too. Enabled, the lore-platform settings must repeat lineStart's; off, they
+must be empty.
+Takes the root context.
+*/}}
+{{- define "lore-install.lineStartChecks" -}}
+{{- $root := . -}}
+{{- /* A set token is one or, while rotated, several ("current,next"): each is a bearer of its own, and the client is given the first. The value is never printed. */ -}}
+{{- range splitList "," ($root.Values.secrets.lineStartToken | default "") -}}
+{{- if and $root.Values.secrets.lineStartToken (lt (len (trim .)) 32) -}}
+{{- fail "secrets.lineStartToken: every comma-separated token must be at least 32 characters, and none may be empty" -}}
+{{- end -}}
+{{- end -}}
+{{- if $root.Values.lineStart.enabled -}}
+{{- $lineStartRepos := $root.Values.lineStart.repos | default list }}
+{{- if not $lineStartRepos }}
+{{- fail "lineStart.repos must name at least one owner/name when lineStart.enabled" }}
+{{- end }}
+{{- $loreApiValues := index $root.Values "lore-platform" "lore-api" }}
+{{- $lineStartValues := $loreApiValues.lineStart | default dict }}
+{{- if ne (($lineStartValues.tokenSecret | default dict).name | default "") "lore-api-line-start-token" }}
+{{- fail "lineStart.enabled also needs lore-platform.lore-api.lineStart.tokenSecret.name: lore-api-line-start-token, or lore-api never reads the token" }}
+{{- end }}
+{{- if ne (join "," ($lineStartValues.repos | default list)) (join "," $lineStartRepos) }}
+{{- fail "lineStart.enabled also needs lore-platform.lore-api.lineStart.repos equal to lineStart.repos, or lore-api accepts other repositories than the ones named" }}
+{{- end }}
+{{- $clientNamespace := $root.Values.lineStart.clientNamespace }}
+{{- if ne (((index $root.Values "lore-platform" "platform").lineStart | default dict).clientNamespace | default "") ($clientNamespace | default "") }}
+{{- fail "lineStart.clientNamespace also needs lore-platform.platform.lineStart.clientNamespace set to the same namespace, or its network policy rule is missing" }}
+{{- end }}
+{{- else -}}
+{{- /* lineStart.enabled is the one switch: lore-api reads the token and the list, and its network policy admits the client, from the lore-platform settings alone, so off must leave them empty. */ -}}
+{{- $lineStartValues := (index $root.Values "lore-platform" "lore-api").lineStart | default dict }}
+{{- $offHint := "set lineStart.enabled: true to switch line starts on, or clear it to keep them off" }}
+{{- if ($lineStartValues.tokenSecret | default dict).name }}
+{{- fail (printf "lore-platform.lore-api.lineStart.tokenSecret.name is set while lineStart.enabled is false: %s" $offHint) }}
+{{- end }}
+{{- if $lineStartValues.repos }}
+{{- fail (printf "lore-platform.lore-api.lineStart.repos is set while lineStart.enabled is false: %s" $offHint) }}
+{{- end }}
+{{- if ((index $root.Values "lore-platform" "platform").lineStart | default dict).clientNamespace }}
+{{- fail (printf "lore-platform.platform.lineStart.clientNamespace is set while lineStart.enabled is false: %s" $offHint) }}
+{{- end }}
+{{- end -}}
+{{- end -}}
+
+{{/*
 In-cluster addresses in values.yaml are derived from the release name and
 namespace, so both are fixed.
 */}}
@@ -7,6 +55,7 @@ namespace, so both are fixed.
 {{- fail "the release must be named lore and live in lore-floor: helm upgrade --install lore oci://ghcr.io/re-cinq/charts/lore-install -n lore-floor -f <values>" -}}
 {{- end -}}
 {{- include "lore-install.noPlaceholders" (dict "path" "" "values" .Values) -}}
+{{- include "lore-install.lineStartChecks" . -}}
 {{- if .Values.utopia.enabled -}}
 {{- $oidc := (.Values.global | default dict).oidc | default dict -}}
 {{- if not $oidc.issuer -}}

@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { z } from "zod";
+import { zodResponse } from "../http/zod-response.js";
 import { routeList } from "../route-list.js";
 import { generateOpenApi, buildOpenApiDocument } from "./build-document.js";
 
@@ -19,6 +21,7 @@ describe("generateOpenApi — envelope", () => {
     expect(document.servers).toEqual([{ url: "https://lore-api.test" }]);
     expect(Object.keys(document.components.securitySchemes)).toEqual([
       "bearerAuth",
+      "lineStartToken",
     ]);
     expect(document.components.securitySchemes.bearerAuth).toEqual({
       type: "http",
@@ -153,6 +156,69 @@ describe("generateOpenApi — methods, scope, security", () => {
     expect(
       document.paths["/api/webhook/slack"].post["x-required-scope"],
     ).toBeUndefined();
+  });
+});
+
+describe("generateOpenApi — a route that checks its own bearer", () => {
+  const route = (
+    path: string,
+    ownBearer?: { scheme: string; description: string },
+  ) => ({
+    method: "POST" as const,
+    path,
+    options: zodResponse(
+      { auth: false as const },
+      z.object({ ok: z.boolean() }),
+      {
+        name: `Answer${path.length}`,
+        ...(ownBearer ? { ownBearer } : {}),
+      },
+    ),
+    handler: () => ({ ok: true }),
+  });
+  const { document: own } = generateOpenApi([
+    route("/api/own-bearer", {
+      scheme: "ownToken",
+      description: "The route's own shared token",
+    }),
+    route("/api/no-bearer"),
+  ]);
+
+  it("requires the route's own bearer scheme on its operation and declares that scheme beside bearerAuth", () => {
+    expect({
+      security: own.paths["/api/own-bearer"].post.security,
+      schemes: own.components.securitySchemes,
+    }).toEqual({
+      security: [{ ownToken: [] }],
+      schemes: {
+        bearerAuth: { type: "http", scheme: "bearer" },
+        ownToken: {
+          type: "http",
+          scheme: "bearer",
+          description: "The route's own shared token",
+        },
+      },
+    });
+  });
+
+  it("leaves an auth: false route that declares no bearer of its own public, with an empty security list", () => {
+    expect(own.paths["/api/no-bearer"].post.security).toEqual([]);
+  });
+
+  it("requires the line-start token, not a Lore API token, on the outside service's line start", () => {
+    expect({
+      security:
+        document.paths["/api/floor/assembly-lines/{lineId}/start"].post
+          .security,
+      scheme: document.components.securitySchemes.lineStartToken,
+    }).toEqual({
+      security: [{ lineStartToken: [] }],
+      scheme: {
+        type: "http",
+        scheme: "bearer",
+        description: expect.stringContaining("LORE_LINE_START_TOKEN"),
+      },
+    });
   });
 });
 

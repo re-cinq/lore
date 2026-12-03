@@ -52,9 +52,13 @@ spec:
         - { protocol: TCP, port: 8089 }
 {{- end }}
 {{- end }}
+{{- /* The namespace of a customer's own station service, which starts an assembly line through lore-api (platform.lineStart.clientNamespace). */ -}}
+{{- $lineStartClient := (.Values.platform.lineStart | default dict).clientNamespace }}
+{{- $loreApiFrom := list $ingress "lore-ui" "lore-stations" $floor }}
+{{- if $lineStartClient }}{{ $loreApiFrom = append $loreApiFrom $lineStartClient | uniq }}{{ end }}
 {{- /* app, namespace, the namespaces that may call it, its port, and its metrics port */ -}}
 {{- $services := list
-  (dict "app" "lore-api" "namespace" "lore-api" "port" 3000 "metrics" true "sameNamespace" true "from" (list $ingress "lore-ui" "lore-stations" $floor))
+  (dict "app" "lore-api" "namespace" "lore-api" "port" 3000 "metrics" true "sameNamespace" true "from" $loreApiFrom)
   (dict "app" "lore-mcp-gateway" "namespace" "lore-api" "port" 8080 "metrics" true "from" (list $ingress $floor $agents | compact | uniq))
   (dict "app" "lore-ui" "namespace" "lore-ui" "port" 3000 "from" (list $ingress "lore-api"))
   (dict "app" "lore-stations" "namespace" "lore-stations" "port" 8080 "metrics" true "sameNamespace" true "from" (list "lore-api" $floor)) }}

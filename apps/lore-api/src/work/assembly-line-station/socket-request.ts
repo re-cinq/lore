@@ -14,12 +14,13 @@ export type SocketInject = (
 ) => Promise<{ statusCode: number; payload: string }>;
 
 const API_PREFIX = "/api/";
-/** The floor's git-credential route is served only inside the cluster (external-floor FR6.8); the socket runs calls in-process, without the proxy's headers that route refuses on, so it is closed here too. */
+/** The routes served only inside the cluster (`inClusterRoutes`: the floor's git credential, external-floor FR6.8, and an outside station service's line start) refuse a request that carries a proxy's headers; the socket runs calls in-process, without those headers, so they are closed here too. `in-cluster-routes.test.ts` fails for an in-cluster route missing here. */
 const UNREACHABLE_PREFIXES = [
   "/api/auth/",
   "/api/webhook",
   "/api/ws",
   "/api/floor/git-credential",
+  "/api/floor/assembly-lines/",
 ];
 
 const reply = (id: string, status: number, body: unknown): ResponseMessage => ({

@@ -1,6 +1,7 @@
 // A repository another repo names as its public mirror gets no assembly-line run: a start whose repository is one is refused before the floor sees it.
 import type { FloorClient, Item, StartRun } from "@re-cinq/floor-client";
 import { enforceTrue } from "../../lib/enforce.js";
+import { githubHost } from "../../domain/github-host.js";
 import { loreRepoOf, parseGitRef, parsePullRequestUrl } from "./floor-items.js";
 
 /** The `full_name` of the repo that publishes to `repo`, or null when nobody does. */
@@ -14,19 +15,34 @@ export class MirrorRefusal extends Error {
   readonly maxAttempts = 1;
 }
 
-/** Every repository a start names: its `repo`, each git item, each `repo` or `*_repo` value and the pull request url. */
-export function reposOfStart(starting: StartRun): string[] {
+/** Every repository a start names on `host`: its `repo`, each git item, each `repo` or `*_repo` value and the pull request url. Throws for a git item that is no ref and a `pr_url` that is no pull request address on `host`. */
+export function reposOfStart(
+  starting: StartRun,
+  host: string = githubHost(),
+): string[] {
   const named = Object.entries(starting.startItems).flatMap(
-    ([name, startItem]) => reposOfItem(name, startItem),
+    ([name, startItem]) => reposOfItem(name, startItem, host),
   );
-  const own = starting.repo ? [loreRepoOf(starting.repo)] : [];
+  const own = starting.repo ? [loreRepoOf(starting.repo, host)] : [];
 
   return [...new Set([...own, ...named])];
 }
 
-function reposOfItem(name: string, startItem: Item): string[] {
+/** `reposOfStart`, answering null where it would throw: for a caller that refuses such a start rather than fails on it. */
+export function readReposOfStart(
+  starting: StartRun,
+  host: string = githubHost(),
+): string[] | null {
+  try {
+    return reposOfStart(starting, host);
+  } catch {
+    return null;
+  }
+}
+
+function reposOfItem(name: string, startItem: Item, host: string): string[] {
   if (startItem.kind === "git") {
-    return [parseGitRef(startItem.ref).repo];
+    return [parseGitRef(startItem.ref, host).repo];
   }
 
   if (startItem.kind !== "value") {
@@ -34,7 +50,7 @@ function reposOfItem(name: string, startItem: Item): string[] {
   }
 
   if (name === PULL_REQUEST_ARGUMENT) {
-    return [parsePullRequestUrl(startItem.ref).repo];
+    return [parsePullRequestUrl(startItem.ref, host).repo];
   }
 
   return REPO_ARGUMENT.test(name) ? [startItem.ref] : [];

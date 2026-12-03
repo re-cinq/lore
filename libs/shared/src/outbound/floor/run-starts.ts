@@ -59,10 +59,49 @@ async function startWithRecordedOrigin(
   const started = await client.lines.start(lineId, starting);
 
   if (!started.joined) {
-    await store.record({ runId: started.run.id, ...startedBy, githubRepoId });
+    await recordCreated(
+      store,
+      { runId: started.run.id, ...startedBy, githubRepoId },
+      lineId,
+    );
   }
 
   return started;
+}
+
+/** Records the start of a run this call created; when that throws, the error is thrown on unchanged, and names the run for `unrecordedRunOf`. */
+async function recordCreated(
+  store: RunStartStore,
+  row: RunStartRow,
+  lineId: string,
+): Promise<void> {
+  try {
+    await store.record(row);
+  } catch (error) {
+    rememberUnrecorded(error, { runId: row.runId, lineId });
+    throw error;
+  }
+}
+
+export interface UnrecordedRun {
+  runId: string;
+  lineId: string;
+}
+
+/** The run a start created whose record then failed, by the error that record threw; the error itself is thrown on unchanged. */
+const UNRECORDED = new WeakMap<object, UnrecordedRun>();
+
+function rememberUnrecorded(error: unknown, run: UnrecordedRun): void {
+  if (typeof error === "object" && error !== null) {
+    UNRECORDED.set(error, run);
+  }
+}
+
+/** The run that was created on the floor but whose start could not be recorded, for the error `lines.start` threw for it; undefined for any other error. The outside service's line start cancels such a run; Lore's own lines leave it as before. */
+export function unrecordedRunOf(error: unknown): UnrecordedRun | undefined {
+  return typeof error === "object" && error !== null
+    ? UNRECORDED.get(error)
+    : undefined;
 }
 
 function startedByOf(starting: StartRun): StartedBy {

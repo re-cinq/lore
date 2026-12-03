@@ -49,6 +49,29 @@ global:
 # from lore-databases or is pre-created by the installer.
 namespaces: [lore-api, lore-ui, lore-stations]
 
+# ---- Outside station service ---------------------------------------------------
+# A customer's own station service starts an assembly line through lore-api
+# (POST /api/floor/assembly-lines/{lineId}/start), presenting a bearer.
+# enabled is the one switch, with secrets.create true or false. Off: lore-api
+# refuses every call, and the install stops while any of the three lore-platform
+# settings below is set. Enabled, this chart generates the bearer
+# (secrets.lineStartToken) and writes it to lore-api-line-start-token in lore-api
+# and, when clientNamespace is set, to lore-line-start-token there (the namespace
+# must exist). repos (owner/name) must name at least one. Enabling it also takes
+# the settings under lore-platform below, which the install stops without:
+#   lore-api.lineStart.tokenSecret.name: lore-api-line-start-token
+#   lore-api.lineStart.repos: the same list
+#   platform.lineStart.clientNamespace: the same namespace (network policy rule)
+# clientNamespace empty: no copy and no rule, for an install that keeps its own.
+# With secrets.create false: the same settings, and you create
+# lore-api-line-start-token (key token) in lore-api yourself before the upgrade.
+# To switch it off: enabled false, clear the lore-platform settings, restart
+# lore-api, and delete the client's copy of the token.
+lineStart:
+  enabled: false
+  repos: []
+  clientNamespace: ""
+
 # ---- Secrets ------------------------------------------------------------------
 # One rule for every group below. Set its values and this chart writes the
 # Secret. Leave them empty and the Secret is yours: create it with the name,
@@ -98,6 +121,14 @@ secrets:
   # catalogue read and its version report, and accepted by lore-api on those
   # two routes only. One Secret (lore-gateway-token) serves both.
   gatewayToken: ""
+  # The bearer a customer's own station service presents to start an assembly
+  # line (lineStart below). Generated once when empty; at least 32 characters
+  # when set, and "current,next" while one is rotated: lore-api-line-start-token
+  # (lore-api) holds it whole, so lore-api accepts both. lore-line-start-token in
+  # lineStart.clientNamespace holds the FIRST item only, so a client never
+  # presents two tokens as one bearer: move the client to the new token by
+  # putting it first. Written only with lineStart.enabled.
+  lineStartToken: ""
   webhookSecret: ""
   floor:
     serviceToken: ""
@@ -278,6 +309,7 @@ lore-platform:
   platform:
     networkPolicies:
       enabled: true
+    # With lineStart.enabled above: lineStart.clientNamespace: <that namespace>
     namespaces: [lore-dgraph]
     # Dgraph, the memory and trace graph. It has no authentication of its own;
     # its NetworkPolicy lets only lore-api in. Storage is the cluster's default
@@ -330,6 +362,8 @@ lore-platform:
     stationTokenSecret:
       name: lore-api-station-token
       key: token
+    # With lineStart.enabled above: lineStart.tokenSecret.name: lore-api-line-start-token
+    # and lineStart.repos, the same list.
     # The gateway's own token, which this chart writes; the gateway below
     # presents it from the same Secret.
     gatewayTokenSecret:

@@ -5,6 +5,7 @@ import {
   gitItem,
   loreRepoOf,
   parseGitRef,
+  parseIssueUrl,
   parsePullRequestUrl,
   pullRequestUrl,
   valueItem,
@@ -135,5 +136,54 @@ describe("floor names on host ghe.example.com", () => {
         "not a GitHub pull request url: https://github.com/re-cinq/lore/pull/7",
       ),
     );
+  });
+
+  it("reads an issue address and a pull request address on the given host, and nothing else", () => {
+    const host = "ghe.example.com";
+
+    expect([
+      parseIssueUrl("https://ghe.example.com/Acme/App/issues/3", host),
+      parseIssueUrl(" https://ghe.example.com/Acme/App/pull/7/ ", host),
+      parseIssueUrl("https://github.com/Acme/App/issues/3", host),
+      parseIssueUrl("https://ghe.example.com/Acme/App/issues/abc", host),
+      parseIssueUrl("https://ghe.example.com.evil.io/Acme/App/issues/3", host),
+    ]).toEqual([
+      { repo: "Acme/App", number: 3 },
+      { repo: "Acme/App", number: 7 },
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("reads the scheme and host of an issue address in any letter case, and still refuses a look-alike", () => {
+    const host = "ghe.example.com";
+    const lookAlikes = [
+      "http://ghe.example.com/Acme/App/issues/7",
+      "https://user@ghe.example.com/Acme/App/issues/7",
+      "https://ghe.example.com:8443/Acme/App/issues/7",
+      "https://ghe.example.com.evil.io/Acme/App/issues/7",
+      "https://evil-ghe.example.com/Acme/App/issues/7",
+      "https://ghe.example.com/Acme/App/ISSUES/7",
+      "https://ghe.example.com/Acme/App/issues/7/comments",
+      "https://ghe.example.com/Acme/App/issues/7?x=1",
+      "https://ghe.example.com/Acme/App/issues/7#top",
+      "https://ghe.example.com/Acme/issues/7",
+      "HTTPS:/GHE.Example.com/Acme/App/issues/7",
+    ];
+
+    expect({
+      read: [
+        parseIssueUrl("HTTPS://GHE.Example.com/Acme/App/issues/7", host),
+        parseIssueUrl("https://GHE.EXAMPLE.COM/Acme/App/pull/8", host),
+      ],
+      lookAlikes: lookAlikes.map((url) => parseIssueUrl(url, host)),
+    }).toEqual({
+      read: [
+        { repo: "Acme/App", number: 7 },
+        { repo: "Acme/App", number: 8 },
+      ],
+      lookAlikes: lookAlikes.map(() => null),
+    });
   });
 });

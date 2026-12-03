@@ -3970,6 +3970,180 @@
         }
       }
     },
+    "/api/floor/assembly-lines/{lineId}/start": {
+      "post": {
+        "operationId": "post_api_floor_assembly-lines_lineId_start",
+        "summary": "POST /api/floor/assembly-lines/{lineId}/start",
+        "tags": ["Tasks"],
+        "security": [
+          {
+            "lineStartToken": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The run the floor started, or the open run it joined, as the floor's own start call answers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineStartedRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_body: the body is not JSON, or not a start lore-api takes; the detail says which part",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineStartProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized: the bearer is not a line-start token this deployment accepts",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineStartProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "repo_not_allowed, line_not_allowed, issue_closed or starter_below_write",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineStartProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "repo_not_onboarded or issue_not_found; a request that came through a proxy is answered hapi's own 404, before its bearer is read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineStartProblem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "run_not_recorded: the floor joined an open run whose start Lore did not record",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineStartProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "invalid_body: the body is larger than the size limit",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineStartProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "description": "internal_error: lore-api could not finish the start; its log says why",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineStartProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "no_floor or github_unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineStartProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal of the start by the floor, passed on with the floor's own status, title and detail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineStartProblem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "lineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "startItems": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": ["value", "file", "git"]
+                        },
+                        "ref": {
+                          "type": "string"
+                        },
+                        "by": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["kind", "ref", "by"],
+                      "additionalProperties": {}
+                    }
+                  }
+                },
+                "required": ["repo", "startItems"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/floor/git-credential": {
       "post": {
         "operationId": "post_api_floor_git-credential",
@@ -15053,6 +15227,11 @@
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "lineStartToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The line-start token (LORE_LINE_START_TOKEN) of an outside station service; not a Lore API token"
       }
     },
     "schemas": {
@@ -20992,6 +21171,47 @@
           }
         },
         "required": ["latest", "url", "releasesUrl", "updateAvailable"],
+        "additionalProperties": false
+      },
+      "LineStartProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": ["type", "title", "status", "detail"],
+        "additionalProperties": false
+      },
+      "LineStartedRun": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": ["id"],
+            "additionalProperties": {}
+          },
+          "joined": {
+            "type": "boolean"
+          }
+        },
+        "required": ["run", "joined"],
         "additionalProperties": false
       },
       "LiveClientMessage": {

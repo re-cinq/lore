@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isFloorProblem } from "@re-cinq/floor-client";
 import { recordedFloor } from "./recorded-floor.js";
 import { startLine } from "./floor-line-start.js";
 
@@ -32,6 +33,16 @@ describe("startLine", () => {
     expect((thrown as Error).message).toContain(
       "the floor does not have the line yet",
     );
+  });
+
+  it("keeps the floor's refusal for lack of the line as the cause of the error it throws", async () => {
+    const thrown = await thrownBy(refusal(400, 'no line named "code-review"'));
+    const { cause } = thrown as Error;
+
+    expect(isFloorProblem(cause) && [cause.status, cause.detail]).toEqual([
+      400,
+      'no line named "code-review"',
+    ]);
   });
 
   it("throws no maxAttempts for a 500 refusal", async () => {

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { InMemorySettings } from "../project/settings/settings-memory.js";
 import { gitItem, valueItem } from "./floor-items.js";
-import { MirrorRefusal, withMirrorRefusal } from "./mirror-refusal.js";
+import {
+  MirrorRefusal,
+  readReposOfStart,
+  withMirrorRefusal,
+} from "./mirror-refusal.js";
 import { recordedFloor } from "./recorded-floor.js";
 
 const PRIVATE_REPO = "re-cinq/lore-security";
@@ -166,5 +170,43 @@ describe("withMirrorRefusal", () => {
       guarded.lines.start("code-review", reviewStart(MIRROR)),
     ).rejects.toThrow(new Error("database unavailable"));
     expect(startsOf(recorded.requests)).toEqual([]);
+  });
+});
+
+describe("readReposOfStart", () => {
+  const value = (ref: string) => ({
+    kind: "value" as const,
+    ref,
+    by: "poller",
+  });
+  const git = (ref: string) => ({ kind: "git" as const, ref, by: "poller" });
+
+  it("reads every repository a start names on the given host: its git items, pr_url, repo and *_repo values", () => {
+    expect(
+      readReposOfStart(
+        {
+          startItems: {
+            target: git("ghe.example.com/acme/app@main"),
+            pr_url: value("https://ghe.example.com/acme/app/pull/7"),
+            repo: value("acme/app"),
+            release_repo: value("acme/other"),
+            reporter: value("nobody/else"),
+          },
+        },
+        "ghe.example.com",
+      ),
+    ).toEqual(["acme/app", "acme/other"]);
+  });
+
+  it("answers null rather than throw for a pr_url that is no pull request address on that host, or a git item that is no ref", () => {
+    const read = (
+      startItems: Parameters<typeof readReposOfStart>[0]["startItems"],
+    ) => readReposOfStart({ startItems }, "ghe.example.com");
+
+    expect([
+      read({ pr_url: value("https://github.com/acme/app/pull/7") }),
+      read({ pr_url: value("not a url") }),
+      read({ target: git("main") }),
+    ]).toEqual([null, null, null]);
   });
 });
