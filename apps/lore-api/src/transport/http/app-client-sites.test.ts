@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const SRC = join(import.meta.dirname, "..", "..");
 
 const APP_CLIENT =
-  /projectFor\(\s*[^,()]*(\([^()]*\))?[^,()]*\)|getOctokit\(|onboardedProject\(|new PlatformGitHub\(\s*process\.env|buildOctokit\(\s*process\.env|getGitHubToken\(/g;
+  /projectFor\(\s*[^,()]*(\([^()]*\))?[^,()]*\)|(?<!function )projectOn\(|getOctokit\(|onboardedProject\(|new PlatformGitHub\(\s*process\.env|buildOctokit\(\s*process\.env|getGitHubToken\(/g;
 
 const REVIEWED_APP_CLIENT_SITES: Record<string, number> = {
   "app/register-planning.ts": 1,
@@ -15,6 +15,7 @@ const REVIEWED_APP_CLIENT_SITES: Record<string, number> = {
   "transport/http/acting-project.ts": 1,
   "transport/routes/agent-definitions/agent-writes.ts": 2,
   "transport/routes/agent-definitions/agents.ts": 2,
+  "transport/routes/analytics/activity.ts": 1,
   "transport/routes/assembly-lines/run-dod.ts": 1,
   "transport/routes/auto-merge/auto-merge.ts": 1,
   "transport/routes/backlog/backlog-issues.ts": 1,
@@ -22,8 +23,12 @@ const REVIEWED_APP_CLIENT_SITES: Record<string, number> = {
   "transport/routes/code-review/code-review.ts": 1,
   "transport/routes/explain/explain-code.ts": 1,
   "transport/routes/floor/git-credential-deps.ts": 1,
+  "transport/routes/ingest/event-payload.ts": 1,
   "transport/routes/ingest/ingest-delta-deps.ts": 5,
   "transport/routes/onboarding/onboarding-validate.ts": 1,
+  "transport/routes/plans/plan-run-stream-token.ts": 1,
+  "transport/routes/plans/plan-verbs-for.ts": 1,
+  "transport/routes/plans/repo-plan.ts": 1,
   "transport/routes/release/release-now.ts": 1,
   "transport/routes/repos/chunks.ts": 1,
   "transport/routes/repos/ci-failures.ts": 1,

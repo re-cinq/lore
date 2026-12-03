@@ -14,10 +14,8 @@ import {
   hasReleases,
   releasesPage,
 } from "@re-cinq/lore-shared/changelog/releases-page.js";
-import { PgChangelogReleases } from "@re-cinq/lore-shared/project/changelog-releases/changelog-releases-pg.js";
-import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
-import { PgChangelogWeeks } from "@re-cinq/lore-shared/project/changelog-weeks/changelog-weeks-pg.js";
-import { projectFor } from "../../../outbound/project-boot.js";
+import type { Project } from "@re-cinq/lore-shared";
+import { projectOn } from "../../../outbound/project-boot.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
@@ -59,25 +57,26 @@ async function serveChangelog(
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
-  const repo = `${request.params.owner}/${request.params.repo}`;
+  const project = await projectOn(
+    pool,
+    `${request.params.owner}/${request.params.repo}`,
+  );
   const query = request.query as z.infer<typeof ChangelogQuerySchema>;
-  const releases = new PgChangelogReleases(pool);
   const [settings, latest] = await Promise.all([
-    new PgSettings(pool).rawSettings(repo),
-    releases.latest(repo),
+    project.settings.rawSettings(),
+    project.changelog.latestRelease(),
   ]);
 
   return h.response(
     hasReleases(settings, latest)
-      ? await releasePage(repo, query, releases)
-      : await weekPage(repo, query, new PgChangelogWeeks(pool)),
+      ? await releasePage(project, query)
+      : await weekPage(project, query),
   );
 }
 
 function releasePage(
-  repo: string,
+  project: Project,
   query: z.infer<typeof ChangelogQuerySchema>,
-  releases: PgChangelogReleases,
 ) {
   enforceTrue(
     query.before === undefined || ReleaseCursor.safeParse(query.before).success,
@@ -87,15 +86,14 @@ function releasePage(
 
   return releasesPage(query, {
     now: () => new Date(),
-    stored: (page) => releases.page(repo, page),
-    closedWork: (since) => closedWorkSince(repo, since),
+    stored: (page) => project.changelog.releases(page),
+    closedWork: (since) => closedWorkSince(project, since),
   });
 }
 
 function weekPage(
-  repo: string,
+  project: Project,
   query: z.infer<typeof ChangelogQuerySchema>,
-  weeks: PgChangelogWeeks,
 ) {
   enforceTrue(
     query.before === undefined || WeekKey.safeParse(query.before).success,
@@ -105,13 +103,12 @@ function weekPage(
 
   return changelogPage(query, {
     now: () => new Date(),
-    stored: (page) => weeks.page(repo, page),
-    closedWork: (since) => closedWorkSince(repo, since),
+    stored: (page) => project.changelog.weeks(page),
+    closedWork: (since) => closedWorkSince(project, since),
   });
 }
 
-async function closedWorkSince(repo: string, since: string) {
-  const project = await projectFor(repo);
+async function closedWorkSince(project: Project, since: string) {
   const [merged, closed] = await Promise.all([
     project.pulls.listMergedSince(since),
     project.issues.list({ state: "closed", since }),

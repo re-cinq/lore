@@ -17,6 +17,8 @@ import { Workspace } from "../workspace/workspace.js";
 import { FloorRuns } from "../runs/runs.js";
 
 import { Audit } from "../audit/audit.js";
+import { RepoEvents } from "../events/repo-events.js";
+import { Changelog } from "../changelog/changelog.js";
 
 import { assertCanClone } from "./trust.js";
 
@@ -38,7 +40,9 @@ import type { LeaseBackend } from "../leases/lease-backends.js";
 import type { AuditPort } from "../audit/audit-port.js";
 import type { UsagePort } from "../usage/usage-port.js";
 import type { ChunksPort } from "../chunks/chunks-port.js";
-import type { PipelineRepositories } from "../pipeline/pipeline-repositories.js";
+import type { RepoEventsPort } from "../events/repo-events-port.js";
+import type { ChangelogWeeksPort } from "../changelog-weeks/changelog-weeks-port.js";
+import type { ChangelogReleasesPort } from "../changelog-releases/changelog-releases-port.js";
 import type { RunsPort } from "../runs/runs-port.js";
 import { planFloorOf } from "../plans/plan-floor.js";
 import type { PlanStories } from "../plans/plan-stories.js";
@@ -163,9 +167,20 @@ export class Project {
     return this.port<UsagePort>("usage");
   }
 
-  /** The org-wide `pipeline.*` repositories. Raw, like `leases` and `usage`: nothing here is scoped by `fullName`. */
-  get pipeline(): PipelineRepositories {
-    return this.port<PipelineRepositories>("pipeline");
+  /** The repository's bus events (pipeline.events). */
+  get events(): RepoEvents {
+    return new RepoEvents(
+      this.fullName,
+      this.port<RepoEventsPort>("repoEvents"),
+    );
+  }
+
+  /** The repository's stored changelog weeks and releases. */
+  get changelog(): Changelog {
+    return new Changelog(this.fullName, {
+      weeks: this.port<ChangelogWeeksPort>("changelogWeeks"),
+      releases: this.port<ChangelogReleasesPort>("changelogReleases"),
+    });
   }
 
   /** Clone the repo to a cache dir and return a Workspace for writes; refuses on the shared server — writes require a trusted sandbox. */

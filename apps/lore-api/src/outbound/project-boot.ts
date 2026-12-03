@@ -20,18 +20,53 @@ export function projectFor(
   });
 }
 
+/** Builds one repository's Project over a pool. */
+export type BuildProject = (pool: PgPool, repo: string) => Promise<Project>;
+
+/** How many repositories a pool keeps a Project for; a route may name any repository a service token asks for, so the oldest is forgotten past this. */
+export const PROJECTS_PER_POOL = 256;
+
 const projectsOnPool = new WeakMap<PgPool, Map<string, Promise<Project>>>();
 
-/** The repository's Project over the pool a route was handed rather than the process's, its `pipeline.*` adapters over that pool too; built once per repository and pool, since every port reads its store afresh on each call. */
-export function projectOn(pool: PgPool, repo: string): Promise<Project> {
+/** The repository's Project over the pool a route was handed rather than the process's, its `pipeline.*` adapters over that pool too; built once per repository and pool, since every port reads its store afresh on each call. A build that failed is forgotten, so the next request builds it again. */
+export function projectOn(
+  pool: PgPool,
+  repo: string,
+  build: BuildProject = graphlessProjectOn,
+): Promise<Project> {
+  const projects = projectsOf(pool);
+
+  return projects.get(repo) ?? remembered(projects, repo, build(pool, repo));
+}
+
+function graphlessProjectOn(pool: PgPool, repo: string): Promise<Project> {
+  return createGraphlessProject(repo, {
+    pool,
+    service: "lore-api",
+    providers: {},
+  });
+}
+
+function projectsOf(pool: PgPool): Map<string, Promise<Project>> {
   const projects =
     projectsOnPool.get(pool) ?? new Map<string, Promise<Project>>();
-  const project =
-    projects.get(repo) ??
-    createGraphlessProject(repo, { pool, service: "lore-api", providers: {} });
 
-  projects.set(repo, project);
   projectsOnPool.set(pool, projects);
+
+  return projects;
+}
+
+function remembered(
+  projects: Map<string, Promise<Project>>,
+  repo: string,
+  project: Promise<Project>,
+): Promise<Project> {
+  projects.set(repo, project);
+
+  for (const oldest of [...projects.keys()].slice(0, -PROJECTS_PER_POOL)) {
+    projects.delete(oldest);
+  }
+  project.catch(() => projects.delete(repo));
 
   return project;
 }

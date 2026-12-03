@@ -12,6 +12,7 @@ import type {
 import type { Pool } from "pg";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
+import { projectOn } from "../../../outbound/project-boot.js";
 
 /** Ingest station's payload-by-reference fetch (~1MB too large for argv). */
 /** The stored event params, verbatim — shape varies by event name. */
@@ -45,35 +46,16 @@ async function serveEventPayload(
     const pool = getPool();
 
     enforceTrue(pool, apiError(503), "db not configured");
+    const project = await projectOn(pool, `${owner}/${name}`);
+    const payload = await project.events.payload(id);
 
-    return h.response(await readEventPayload(pool, id, `${owner}/${name}`));
+    enforceTrue(payload !== null, apiError(404), "not found");
+
+    return h.response(payload);
   } catch (err) {
     // Guard refusals carry their status; shape only unexpected failures.
     rethrowBoom(err);
 
     return h.response({ error: errorMessage(err) }).code(500);
   }
-}
-
-/** Reads one event's stored payload, refusing when the row belongs to another repo. */
-async function readEventPayload(
-  pool: Pool,
-  id: string,
-  repo: string,
-): Promise<object> {
-  const { rows } = await pool.query(
-    `SELECT params->'payload' AS payload, repo
-       FROM pipeline.events
-      WHERE id = $1`,
-    [id],
-  );
-  const row = rows[0] as { payload: unknown; repo: string | null } | undefined;
-
-  enforceTrue(
-    row && row.payload != null && row.repo === repo,
-    apiError(404),
-    "not found",
-  );
-
-  return row.payload as object;
 }

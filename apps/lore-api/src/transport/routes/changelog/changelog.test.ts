@@ -1,9 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
-vi.mock("../../../outbound/project-boot.js", () => ({ projectFor: vi.fn() }));
+vi.mock("../../../outbound/project-boot.js", () => ({ projectOn: vi.fn() }));
 
+import { Project, type PullRef } from "@re-cinq/lore-shared";
+import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
+import { PgChangelogWeeks } from "@re-cinq/lore-shared/project/changelog-weeks/changelog-weeks-pg.js";
+import { PgChangelogReleases } from "@re-cinq/lore-shared/project/changelog-releases/changelog-releases-pg.js";
 import { buildServer } from "../../../app/build-server.js";
-import { projectFor } from "../../../outbound/project-boot.js";
+import { projectOn } from "../../../outbound/project-boot.js";
 import {
   makePool,
   useRateLimitSafeClock,
@@ -26,15 +30,35 @@ const pr3055 = {
   mergedAt: "2026-10-21T10:00:00Z",
 };
 
+function projectsMerging(merged: (since: string) => object[]) {
+  const github = {
+    listMergedSince: async (_repo: string, since: string) =>
+      merged(since) as PullRef[],
+    listIssues: async () => [],
+  };
+
+  vi.mocked(projectOn).mockImplementation(
+    async (pool, repo) =>
+      new Project(
+        repo,
+        new Map<string, unknown>([
+          ["settings", new PgSettings(pool)],
+          ["changelogWeeks", new PgChangelogWeeks(pool)],
+          ["changelogReleases", new PgChangelogReleases(pool)],
+          ["github", github],
+          ["pulls", github],
+        ]),
+        {},
+      ),
+  );
+}
+
 describe("GET /api/repos/{owner}/{repo}/changelog", () => {
   useRateLimitSafeClock();
   beforeEach(() => {
     vi.setSystemTime(THURSDAY_W43);
     process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
-    vi.mocked(projectFor).mockResolvedValue({
-      pulls: { listMergedSince: () => Promise.resolve([pr3055]) },
-      issues: { list: () => Promise.resolve([]) },
-    } as never);
+    projectsMerging(() => [pr3055]);
   });
   afterEach(() => {
     process.env = { ...originalEnv };
@@ -175,19 +199,14 @@ describe("GET /api/repos/{owner}/{repo}/changelog for a repository with releases
     githubReads.length = 0;
     vi.setSystemTime(THURSDAY_W43);
     process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
-    vi.mocked(projectFor).mockResolvedValue({
-      pulls: {
-        listMergedSince: (since: string) => {
-          githubReads.push(`merged since ${since}`);
+    projectsMerging((since) => {
+      githubReads.push(`merged since ${since}`);
 
-          return Promise.resolve([
-            pr3055,
-            { ...pr3055, number: 3000, mergedAt: "2026-10-10T10:00:00Z" },
-          ]);
-        },
-      },
-      issues: { list: () => Promise.resolve([]) },
-    } as never);
+      return [
+        pr3055,
+        { ...pr3055, number: 3000, mergedAt: "2026-10-10T10:00:00Z" },
+      ];
+    });
   });
   afterEach(() => {
     process.env = { ...originalEnv };

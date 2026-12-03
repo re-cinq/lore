@@ -6,7 +6,7 @@ import type {
   ServerRoute,
 } from "@hapi/hapi";
 import { z } from "zod";
-import { selectList, pickColumns } from "@re-cinq/lore-shared/lib/row.js";
+import { selectList, toRow } from "@re-cinq/lore-shared/lib/row.js";
 import { wireSchema } from "@re-cinq/lore-shared/lib/wire-schema.js";
 import {
   MemoryAuditEntrySchema,
@@ -26,13 +26,13 @@ import { repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { clampedLimit, offsetParam, optionalBool } from "../common-schemas.js";
 import { withPool } from "../with-pool.js";
+import { projectOn } from "../../../outbound/project-boot.js";
+import {
+  REPO_EVENT_COLUMNS,
+  type RepoEvent,
+} from "@re-cinq/lore-shared/project/events/repo-events-port.js";
 
 // Activity reads behind the audit/gaps/events/job-run views, moved out of web-ui (ADR-032); one file since all three are the same shape of paged read.
-
-const UNDEFINED_TABLE = "42P01";
-
-const missingTable = (err: unknown) =>
-  (err as { code?: string }).code === UNDEFINED_TABLE;
 
 const MemoryAuditQuery = z.object({
   agent: z.string().max(200).optional(),
@@ -54,17 +54,6 @@ const EventsQuery = z.object({
 type EventsQuery = z.infer<typeof EventsQuery>;
 
 // Each response body is DERIVED from its model + column map via wireSchema, so the contract and the table state the same fields.
-const EVENT_BROWSE_FIELDS = [
-  "id",
-  "eventName",
-  "source",
-  "params",
-  "capturedAt",
-] as const;
-
-/** What the events page calls `status` is the FLOOR's delivery of the event, not a column of the event: `pipeline.events` records only what was captured, and an event no subscriber ever received reads `undelivered`. */
-const FLOOR_DELIVERY_STATUS_SQL = `COALESCE(delivery.status, 'undelivered') AS status`;
-const EVENT_BROWSE_COLUMNS = pickColumns(EVENT_COLUMNS, EVENT_BROWSE_FIELDS);
 
 const MemoryAuditPageSchema = z.object({
   entries: z.array(
@@ -230,32 +219,15 @@ async function serveRepoEvents(
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
-  const query = request.query as unknown as EventsQuery;
+  const { repo, limit, offset } = request.query as unknown as EventsQuery;
+  const project = await projectOn(pool, repo);
+  const events = await project.events.page({ limit, offset });
 
-  try {
-    return h.response({ events: await repoEventRows(pool, query) });
-  } catch (err) {
-    if (missingTable(err)) {
-      return h.response({ events: [] });
-    }
-
-    throw err;
-  }
+  return h.response({ events: events.map(wireEvent) });
 }
 
-async function repoEventRows(pool: Pool, { repo, limit, offset }: EventsQuery) {
-  const { rows } = await pool.query(
-    `SELECT ${selectList(EVENT_BROWSE_COLUMNS, "event")}, ${FLOOR_DELIVERY_STATUS_SQL}
-       FROM pipeline.events event
-       LEFT JOIN pipeline.event_deliveries delivery
-         ON delivery.event_id = event.id AND delivery.subscriber = 'floor'
-      WHERE event.repo = $1
-      ORDER BY event.captured_at DESC
-      LIMIT $2 OFFSET $3`,
-    [repo, limit, offset],
-  );
-
-  return rows;
+function wireEvent({ status, ...event }: RepoEvent) {
+  return { ...toRow(REPO_EVENT_COLUMNS, event), status };
 }
 
 function jobRunRoute(getPool: () => Pool | null): ServerRoute {

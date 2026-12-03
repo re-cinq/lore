@@ -3,7 +3,6 @@ import type { PgPool, DgraphClientPort } from "../../memory-store.js";
 import type { ProjectProviders } from "./providers.js";
 import type { PipelineRepositories } from "../pipeline/pipeline-repositories.js";
 import type { LeasePool } from "../leases/lease-backends.js";
-import type { AssemblyRunsPort } from "../assembly-runs/assembly-runs-port.js";
 import { Project } from "./project.js";
 import {
   floorClient,
@@ -61,7 +60,7 @@ async function registerStoredPorts(
   ports: Map<string, unknown>,
   { pgPool, dgraphClient, providers }: StoredPortDeps,
 ): Promise<void> {
-  const [bridge, store, tasks, chunks, runs, trace] = await storedModules();
+  const [bridge, store, tasks, chunks, trace] = await storedModules();
   const memory = store.selectMemoryStore({ pgPool });
 
   ports.set("memory", new bridge.MemoryStoreBridge(memory));
@@ -69,9 +68,7 @@ async function registerStoredPorts(
   ports.set("chunks", new chunks.PgChunks(pgPool));
   await registerPlanPorts(ports, pgPool);
   ports.set("trace", providers.trace ?? new trace.DgraphTrace(dgraphClient));
-  registerPipelinePorts(ports, providers.pipeline, {
-    assemblyRuns: new runs.PgAssemblyRuns(pgPool),
-  });
+  await registerPipelinePorts(ports, pgPool, providers.pipeline);
 }
 
 /** Imported together rather than one before each `set`: they are loaded lazily to keep the lean MCP install free of pg/dgraph, and that laziness is about the MODULE graph, not the order the ports go into the map. */
@@ -81,7 +78,6 @@ function storedModules() {
     import("../../memory-store.js"),
     import("../tasks/task-store-pg.js"),
     import("../chunks/chunks-pg.js"),
-    import("../assembly-runs/assembly-runs-pg.js"),
     import("../trace/trace-dgraph.js"),
   ]);
 }
@@ -108,20 +104,33 @@ async function registerPlanPorts(
   );
 }
 
-/** The org-wide `pipeline.*` adapters. A caller that already built the bundle passes it in so every repo shares those adapters; the per-repo defaults keep tests and bootstrap callers working as before. */
-function registerPipelinePorts(
+/** The `pipeline.*` adapters the Project reads one repository through. A caller that already built the org-wide bundle passes it in so every repo shares those adapters; the per-repo defaults keep tests and bootstrap callers working as before. */
+async function registerPipelinePorts(
   ports: Map<string, unknown>,
+  pgPool: PgPool,
   pipeline: StoredPortDeps["providers"]["pipeline"],
-  defaults: { assemblyRuns: AssemblyRunsPort },
-): void {
-  if (pipeline) {
-    ports.set("pipeline", pipeline);
-  }
+): Promise<void> {
+  const [runs, events, weeks, releases] = await pipelineModules();
+  const defaults = {
+    assemblyRuns: new runs.PgAssemblyRuns(pgPool),
+    changelogWeeks: new weeks.PgChangelogWeeks(pgPool),
+    changelogReleases: new releases.PgChangelogReleases(pgPool),
+  };
 
-  ports.set(
-    "assemblyRuns",
-    fromPipelineOrDefault(pipeline, "assemblyRuns", defaults.assemblyRuns),
-  );
+  ports.set("repoEvents", new events.PgRepoEvents(pgPool));
+
+  for (const key of Object.keys(defaults) as Array<keyof typeof defaults>) {
+    ports.set(key, fromPipelineOrDefault(pipeline, key, defaults[key]));
+  }
+}
+
+function pipelineModules() {
+  return Promise.all([
+    import("../assembly-runs/assembly-runs-pg.js"),
+    import("../events/repo-events-pg.js"),
+    import("../changelog-weeks/changelog-weeks-pg.js"),
+    import("../changelog-releases/changelog-releases-pg.js"),
+  ]);
 }
 
 interface OutsidePortDeps {
