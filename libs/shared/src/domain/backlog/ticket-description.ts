@@ -1,4 +1,4 @@
-import { MAX_TASK_DESCRIPTION_CHARS } from "../../domain/task-description.js";
+import { MAX_TASK_DESCRIPTION_CHARS } from "../task-description.js";
 
 interface TicketText {
   title: string;

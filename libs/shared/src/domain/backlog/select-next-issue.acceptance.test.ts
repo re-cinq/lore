@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { IssueRef } from "../../outbound/project/lib/github-port.js";
+import type { IssueRef } from "../issue-ref.js";
 import { selectNextIssue } from "./select-next-issue.js";
 
 function issue(overrides: Partial<IssueRef> & { number: number }): IssueRef {

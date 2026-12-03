@@ -228,6 +228,32 @@ function upkeepReads(over: Partial<UpkeepReads> = {}) {
 }
 
 describe("Loops.sections", () => {
+  it("asks the implementation loop's tasks for 16 recent tickets when the page shows 15, and answers open run run-9", async () => {
+    const { loops } = scene();
+    const asked: unknown[] = [];
+    const sections = await loops.sections(
+      "implementation",
+      {
+        openIssues: async () => [],
+        loopTasks: async (query) => {
+          asked.push(query);
+
+          return [];
+        },
+        issues: { openBlockers: async () => [], get: async () => null },
+        openPullBranches: async () => [],
+        currentRunIds: async () => ["run-9"],
+        runIndex: async () => ({ runByTask: new Map(), nodeRows: [] }),
+      },
+      { limits: { recent: 15 } },
+    );
+
+    expect({ asked, current_run_ids: sections.current_run_ids }).toEqual({
+      asked: [{ openIssueNumbers: [], recentLimit: 16 }],
+      current_run_ids: ["run-9"],
+    });
+  });
+
   it("reads spec-upkeep's 12 newest runs, parks the failed run of 2026-10-26 and lists open #40 as awaiting merge", async () => {
     const { loops } = scene();
     const { asked, reads } = upkeepReads();

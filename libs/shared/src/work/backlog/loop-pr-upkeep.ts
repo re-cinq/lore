@@ -11,7 +11,7 @@ import {
   LORE_BLOCKED_LABEL,
 } from "../../domain/backlog/labels.js";
 import { issueNumberFromLoopBranch } from "./loop-merge-success.js";
-import { implementationTicketDescription } from "./ticket-description.js";
+import { implementationTicketDescription } from "../../domain/backlog/ticket-description.js";
 
 /** The node an upkeep run starts at: the sync before the end-of-line wait. */
 export const UPKEEP_ENTRY = "sync-pr";

@@ -8,7 +8,7 @@ import {
   type ParkedNode,
   type ParkedTarget,
 } from "../assembly-runs/parked-node.js";
-import { planSubject } from "../assembly-runs/subject-keys.js";
+import { planSubject } from "../../../domain/subject-keys.js";
 import type { RunGraph } from "../../../domain/run-graph.js";
 
 /** The definition whose line owns a plan from its first draft to its spec-tasks. */

@@ -9,7 +9,11 @@ import type {
   FloorRunReader,
   TaskRunContext,
 } from "../../../work/floor/floor-run-reader.js";
-import type { LoopRunRow, LoopTaskRow, NodeRow } from "./backlog-ticket.js";
+import type {
+  LoopRunRow,
+  LoopTaskRow,
+  NodeRow,
+} from "@re-cinq/lore-shared/loops/sections/implementation-loop-ticket.js";
 
 /** The ids of the repository's open ticket runs on the floor, under either key a ticket's run has had. */
 export async function ticketRunIdsOf(

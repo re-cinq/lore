@@ -1,15 +1,19 @@
 // Contracts for the implementation-loop repo surface (FR10); the named ImplementationLoop component is what web-ui aliases from generated schema.d.ts — keep it stable.
 
 import { z } from "zod";
-import { TICKET_HOLD_KINDS } from "@re-cinq/lore-shared/backlog/ticket-hold.js";
-import { PipelineNodeSchema } from "../../../work/assembly-line-station/mini-pipeline.js";
+import {
+  TICKET_HOLD_KINDS,
+  type TicketHold,
+} from "@re-cinq/lore-shared/backlog/ticket-hold.js";
+import type { Ticket } from "@re-cinq/lore-shared/loops/sections/implementation-loop-ticket.js";
+import { PipelineNodeSchema } from "../../../work/assembly-line-station/pipeline-node-schema.js";
 
 /** Why the loop is not working a ticket and what its reader does about it, worded once by the shared `ticketHold`. */
 const TicketHoldSchema = z.object({
   kind: z.enum(TICKET_HOLD_KINDS),
   message: z.string(),
   fix: z.string(),
-});
+}) satisfies z.ZodType<TicketHold>;
 
 export const TicketSchema = z.object({
   issue_number: z.number().int(),
@@ -29,7 +33,7 @@ export const TicketSchema = z.object({
   /** Node states in graph order; null when no run exists yet. */
   pipeline: z.array(PipelineNodeSchema).nullable(),
   unblocks_count: z.number().int().optional(),
-});
+}) satisfies z.ZodType<Ticket>;
 
 /** Why the loop may not be picking. It never picks for a repo whose onboarding PR has not merged, so the page needs whether it merged, the open onboarding PR if there is one, and the newest onboard task with why it failed. */
 export const OnboardingSchema = z.object({
@@ -66,5 +70,3 @@ export const ImplementationLoopSchema = z.object({
   /** Settled tickets whose loop branch still has an open pull request, uncapped so a human-awaited merge never silently falls off the page. */
   awaiting_merge: z.array(TicketSchema),
 });
-
-export type Ticket = z.infer<typeof TicketSchema>;

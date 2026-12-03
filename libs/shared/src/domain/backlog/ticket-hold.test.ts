@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TASK_DESCRIPTION_CHARS } from "../../domain/task-description.js";
+import { MAX_TASK_DESCRIPTION_CHARS } from "../task-description.js";
 import { ticketHold } from "./ticket-hold.js";
 
 const queued = { title: "Add a health route", labels: ["priority:high"] };

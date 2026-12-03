@@ -14,6 +14,12 @@
       "@re-cinq/lore-shared/project/assembly-runs/run-graph.js": [
         "../../libs/shared/src/domain/run-graph.ts"
       ],
+      "@re-cinq/lore-shared/project/assembly-runs/subject-keys.js": [
+        "../../libs/shared/src/domain/subject-keys.ts"
+      ],
+      "@re-cinq/lore-shared/backlog/ticket-hold.js": [
+        "../../libs/shared/src/domain/backlog/ticket-hold.ts"
+      ],
       "@re-cinq/lore-shared/http/internal-token.js": [
         "../../libs/shared/src/lib/internal-token.ts"
       ],

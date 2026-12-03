@@ -1,5 +1,5 @@
 import type { IssueRef } from "../../outbound/project/lib/github-port.js";
-import { orderBacklog } from "./select-next-issue.js";
+import { orderBacklog } from "../../domain/backlog/select-next-issue.js";
 import { candidateHoldOf, type TicketGuardDeps } from "./ticket-guards.js";
 
 /** What taking a dependency in a waiting ticket's place needs from the tick. */

@@ -10,6 +10,10 @@ import {
 import { buildServer } from "../../../app/build-server.js";
 import { projectFor } from "../../../outbound/project-boot.js";
 import {
+  backlogProject,
+  type IssueDoubles,
+} from "./backlog-project.fixtures.js";
+import {
   makePool,
   useRateLimitSafeClock,
   AUTH,
@@ -75,9 +79,11 @@ describe("/api/repos/{owner}/{repo}/implementation-loop", () => {
         ],
       })
       .mockResolvedValue({ rows: [] });
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: { list: async () => [] },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: { list: async () => [] },
+      }),
+    );
 
     const res = await get(pool);
 
@@ -110,9 +116,11 @@ describe("/api/repos/{owner}/{repo}/implementation-loop", () => {
         ],
       })
       .mockResolvedValue({ rows: [] });
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: { list: async () => [] },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: { list: async () => [] },
+      }),
+    );
 
     const res = await get(pool);
 
@@ -133,15 +141,17 @@ describe("/api/repos/{owner}/{repo}/implementation-loop", () => {
         ? [{ settings: { implementation_loop: { enabled: true } } }]
         : [],
     }));
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: {
-        list: async (filter: unknown) => {
-          asked.push(filter);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: {
+          list: async (filter: unknown) => {
+            asked.push(filter);
 
-          return [openIssue(7, ["priority:high"], "2026-10-01T00:00:00Z")];
+            return [openIssue(7, ["priority:high"], "2026-10-01T00:00:00Z")];
+          },
         },
-      },
-    } as never);
+      }),
+    );
     const server = buildServer(() => pool as never);
     const load = () =>
       server.inject({
@@ -232,16 +242,18 @@ describe("/api/repos/{owner}/{repo}/implementation-loop", () => {
           },
         ],
       });
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: {
-        list: async () => [
-          openIssue(7, ["priority:high"], "2026-08-01T00:00:00Z"),
-          openIssue(9, ["priority:low"], "2026-08-02T00:00:00Z"),
-          openIssue(8, ["priority:medium"], "2026-08-03T00:00:00Z"),
-          openIssue(6, ["bug"], "2026-08-04T00:00:00Z"),
-        ],
-      },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: {
+          list: async () => [
+            openIssue(7, ["priority:high"], "2026-08-01T00:00:00Z"),
+            openIssue(9, ["priority:low"], "2026-08-02T00:00:00Z"),
+            openIssue(8, ["priority:medium"], "2026-08-03T00:00:00Z"),
+            openIssue(6, ["bug"], "2026-08-04T00:00:00Z"),
+          ],
+        },
+      }),
+    );
 
     const res = await get(pool);
 
@@ -321,13 +333,15 @@ describe("/api/repos/{owner}/{repo}/implementation-loop", () => {
       .mockResolvedValueOnce({ rows: [{ settings: {} }] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValue({ rows: [] });
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: {
-        list: async () => [
-          openIssue(3, ["priority:low"], "2026-08-01T00:00:00Z"),
-        ],
-      },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: {
+          list: async () => [
+            openIssue(3, ["priority:low"], "2026-08-01T00:00:00Z"),
+          ],
+        },
+      }),
+    );
 
     const res = await get(pool);
 
@@ -360,13 +374,15 @@ describe("/api/repos/{owner}/{repo}/implementation-loop", () => {
         ],
       });
     pool.query.mockResolvedValue({ rows: [] } as never);
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: {
-        list: async () => [
-          openIssue(7, ["priority:high"], "2026-08-01T00:00:00Z"),
-        ],
-      },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: {
+          list: async () => [
+            openIssue(7, ["priority:high"], "2026-08-01T00:00:00Z"),
+          ],
+        },
+      }),
+    );
 
     const res = await get(pool);
 
@@ -397,18 +413,20 @@ describe("/api/repos/{owner}/{repo}/implementation-loop", () => {
         ],
       });
     pool.query.mockResolvedValue({ rows: [] } as never);
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: {
-        list: async () => [
-          openIssue(5, ["priority:high"], "2026-08-01T00:00:00Z"),
-        ],
-      },
-      pulls: {
-        list: async () => [
-          { number: 50, branch: "lore/implementation-loop/issue-5" },
-        ],
-      },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: {
+          list: async () => [
+            openIssue(5, ["priority:high"], "2026-08-01T00:00:00Z"),
+          ],
+        },
+        pulls: {
+          list: async () => [
+            { number: 50, branch: "lore/implementation-loop/issue-5" },
+          ],
+        },
+      }),
+    );
 
     const res = await get(pool);
 
@@ -460,18 +478,20 @@ describe("/api/repos/{owner}/{repo}/implementation-loop", () => {
           : [],
       };
     });
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: {
-        list: async () => [
-          openIssue(195, ["priority:high"], "2026-07-01T00:00:00Z"),
-        ],
-      },
-      pulls: {
-        list: async () => [
-          { number: 500, branch: "lore/implementation-loop/issue-195" },
-        ],
-      },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: {
+          list: async () => [
+            openIssue(195, ["priority:high"], "2026-07-01T00:00:00Z"),
+          ],
+        },
+        pulls: {
+          list: async () => [
+            { number: 500, branch: "lore/implementation-loop/issue-195" },
+          ],
+        },
+      }),
+    );
 
     const loop = JSON.parse((await get(pool)).payload);
 
@@ -514,18 +534,20 @@ describe("/api/repos/{owner}/{repo}/implementation-loop", () => {
         ],
       });
     pool.query.mockResolvedValue({ rows: [] } as never);
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: {
-        list: async () => [
-          openIssue(5, ["priority:high"], "2026-08-01T00:00:00Z"),
-        ],
-      },
-      pulls: {
-        list: async () => [
-          { number: 50, branch: "lore/implementation-loop/issue-5" },
-        ],
-      },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: {
+          list: async () => [
+            openIssue(5, ["priority:high"], "2026-08-01T00:00:00Z"),
+          ],
+        },
+        pulls: {
+          list: async () => [
+            { number: 50, branch: "lore/implementation-loop/issue-5" },
+          ],
+        },
+      }),
+    );
 
     const res = await get(pool);
     const loop = JSON.parse(res.payload);
@@ -555,9 +577,11 @@ describe("/api/repos/{owner}/{repo}/implementation-loop", () => {
         ],
       });
     pool.query.mockResolvedValue({ rows: [] } as never);
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: { list: async () => [] },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: { list: async () => [] },
+      }),
+    );
 
     const res = await get(pool);
 
@@ -565,88 +589,6 @@ describe("/api/repos/{owner}/{repo}/implementation-loop", () => {
       current: [],
       recent: [],
     });
-  });
-});
-
-describe("pipelineOf", () => {
-  const run = {
-    id: "run-1",
-    task_id: "task-1",
-    status: "running",
-    reason: null,
-    graph: {
-      nodes: [
-        { id: "implement", type: "agent" },
-        { id: "await-pr", type: "pr_review" },
-      ],
-    },
-  };
-
-  it("shows an open pr_review row as waiting and takes the latest iteration", async () => {
-    const { pipelineOf } = await import("./backlog.js");
-
-    expect(
-      pipelineOf(run, [
-        {
-          assembly_run_id: "run-1",
-          node_id: "implement",
-          iteration: 1,
-          outcome: "failed",
-        },
-        {
-          assembly_run_id: "run-1",
-          node_id: "implement",
-          iteration: 2,
-          outcome: "success",
-        },
-        {
-          assembly_run_id: "run-1",
-          node_id: "await-pr",
-          iteration: 1,
-          outcome: null,
-        },
-        {
-          assembly_run_id: "other-run",
-          node_id: "implement",
-          iteration: 9,
-          outcome: "failed",
-        },
-      ]),
-    ).toEqual([
-      { node_id: "implement", state: "success" },
-      { node_id: "await-pr", state: "waiting" },
-    ]);
-  });
-
-  it("is null when the run or its graph is missing", async () => {
-    const { pipelineOf } = await import("./backlog.js");
-
-    expect(pipelineOf(undefined, [])).toBeNull();
-    expect(pipelineOf({ ...run, graph: null }, [])).toBeNull();
-  });
-
-  it("keeps the higher iteration when a lower one arrives after it", async () => {
-    const { pipelineOf } = await import("./backlog.js");
-
-    expect(
-      pipelineOf(run, [
-        {
-          assembly_run_id: "run-1",
-          node_id: "implement",
-          iteration: 2,
-          outcome: "success",
-        },
-        {
-          assembly_run_id: "run-1",
-          node_id: "implement",
-          iteration: 1,
-          outcome: "failed",
-        },
-      ]),
-    ).toEqual([
-      { node_id: "implement", state: "success" },
-      { node_id: "await-pr", state: "pending" },
-    ]);
   });
 });
 
@@ -669,13 +611,15 @@ describe("GET on a repo with no loop tasks yet", () => {
       })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValue({ rows: [] });
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: {
-        list: async () => [
-          openIssue(3, ["priority:low"], "2026-08-01T00:00:00Z"),
-        ],
-      },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: {
+          list: async () => [
+            openIssue(3, ["priority:low"], "2026-08-01T00:00:00Z"),
+          ],
+        },
+      }),
+    );
 
     const res = await get(pool);
 
@@ -706,17 +650,19 @@ describe("GET with a queued ticket whose text is too long", () => {
         rows: [{ settings: { implementation_loop: { enabled: true } } }],
       })
       .mockResolvedValue({ rows: [] });
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: {
-        list: async () => [
-          {
-            ...openIssue(4, ["priority:high"], "2026-08-01T00:00:00Z"),
-            body: "x".repeat(32_000),
-          },
-          openIssue(6, ["priority:high"], "2026-08-02T00:00:00Z"),
-        ],
-      },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: {
+          list: async () => [
+            {
+              ...openIssue(4, ["priority:high"], "2026-08-01T00:00:00Z"),
+              body: "x".repeat(32_000),
+            },
+            openIssue(6, ["priority:high"], "2026-08-02T00:00:00Z"),
+          ],
+        },
+      }),
+    );
 
     const res = await buildServer(() => pool as never).inject({
       method: "GET",
@@ -750,7 +696,7 @@ describe("GET with tickets the loop is not working", () => {
 
   async function read(
     tasks: unknown[],
-    issues: Record<string, unknown>,
+    issues: IssueDoubles,
     runs: unknown[] = [],
   ) {
     process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
@@ -762,10 +708,12 @@ describe("GET with tickets the loop is not working", () => {
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: runs })
       .mockResolvedValue({ rows: [] });
-    vi.mocked(projectFor).mockResolvedValue({
-      issues,
-      pulls: { list: async () => [] },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues,
+        pulls: { list: async () => [] },
+      }),
+    );
 
     const res = await buildServer(() => pool as never).inject({
       method: "GET",
@@ -1052,17 +1000,19 @@ describe("GET with a parked ticket whose last attempt has a run", () => {
           },
         ],
       });
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: {
-        list: async () => [
-          openIssue(
-            2,
-            ["priority:high", "lore:blocked"],
-            "2026-08-01T00:00:00Z",
-          ),
-        ],
-      },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: {
+          list: async () => [
+            openIssue(
+              2,
+              ["priority:high", "lore:blocked"],
+              "2026-08-01T00:00:00Z",
+            ),
+          ],
+        },
+      }),
+    );
 
     const res = await buildServer(() => pool as never).inject({
       method: "GET",
@@ -1099,14 +1049,16 @@ describe("GET /api/repos/{owner}/{repo}/implementation-loop with section limits"
         ? [{ settings: { implementation_loop: { enabled: true } } }]
         : [],
     }));
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: {
-        list: async () =>
-          [1, 2, 3, 4].map((n) =>
-            openIssue(n, ["priority:high"], `2026-10-0${n}T00:00:00Z`),
-          ),
-      },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: {
+          list: async () =>
+            [1, 2, 3, 4].map((n) =>
+              openIssue(n, ["priority:high"], `2026-10-0${n}T00:00:00Z`),
+            ),
+        },
+      }),
+    );
 
     const res = await buildServer(() => pool as never).inject({
       method: "GET",
@@ -1147,9 +1099,11 @@ describe("GET /api/repos/{owner}/{repo}/implementation-loop past ten recent tick
           : [],
       };
     });
-    vi.mocked(projectFor).mockResolvedValue({
-      issues: { list: async () => [] },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: { list: async () => [] },
+      }),
+    );
     const server = buildServer(() => pool as never);
 
     for (const url of ["", "?recent=15"]) {

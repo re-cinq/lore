@@ -32,7 +32,7 @@ repository at a time:
   (`apps/lore-api/src/transport/routes/triage/triage.ts`).
 - Floor runs parked at a human station are visible only one run at a time:
   `GET /api/floor-runs` is cross-repo, but each pipeline node carries only
-  `{node_id, state}` (`apps/lore-api/src/work/assembly-line-station/mini-pipeline.ts`),
+  `{node_id, state}` (`libs/shared/src/domain/loops/mini-pipeline.ts`),
   with no station kind and no time the run reached the station. The kind and
   the visit's `openedAt` exist only on `GET /api/assembly-runs/{id}/nodes`.
 - Unmerged onboarding pull requests are known (`SettingsPort.pendingOnboardingRepos()`,

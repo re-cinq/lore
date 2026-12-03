@@ -1,4 +1,3 @@
-import { cappedBacklog, projectBacklog } from "./backlog-project.js";
 import type { Pool } from "pg";
 import type {
   Request,
@@ -6,22 +5,30 @@ import type {
   ResponseToolkit,
   ServerRoute,
 } from "@hapi/hapi";
-import { rankingCriteriaFor } from "@re-cinq/lore-shared";
+import { rankingCriteriaFor, type Project } from "@re-cinq/lore-shared";
 import { selectList } from "@re-cinq/lore-shared/lib/row.js";
 import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
-import { runsOf } from "../../../outbound/project-boot.js";
+import {
+  LOOP_TASK_COLUMNS,
+  type LoopTaskRow,
+} from "@re-cinq/lore-shared/loops/sections/implementation-loop-ticket.js";
+import type {
+  ImplementationLoop,
+  ImplementationLoopReads,
+  LoopTasksQuery,
+  RunIndex,
+} from "@re-cinq/lore-shared/loops/sections/implementation-loop-sections.js";
+import {
+  capSections,
+  type SectionLimits,
+} from "@re-cinq/lore-shared/loops/loop-sections.js";
+import { projectFor, runsOf } from "../../../outbound/project-boot.js";
 import { floorRunReader } from "../../../work/floor/floor-backed-runs.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { zodResponse } from "../../http/zod-response.js";
-import { ImplementationLoopSchema, type Onboarding } from "./backlog-schema.js";
-import {
-  LOOP_TASK_COLUMNS,
-  type LoopRunRow,
-  type LoopTaskRow,
-  type NodeRow,
-} from "./backlog-ticket.js";
+import { ImplementationLoopSchema } from "./backlog-schema.js";
 import {
   fetchRunContext,
   fillFromFloor,
@@ -31,26 +38,15 @@ import { withPool } from "../with-pool.js";
 import { onboardingOf, readRepoRow, type RepoRead } from "./backlog-repo.js";
 import { SectionLimitsQuery } from "../loops/loop-sections.js";
 import {
-  recentWindow,
-  type SectionLimits,
-} from "@re-cinq/lore-shared/loops/loop-sections.js";
-import {
   queuedIssuesReader,
-  readIssues,
-  type BacklogIssues,
   type QueuedIssues,
-} from "./backlog-issues.js";
-
-export { pipelineOf } from "./backlog-ticket.js";
+} from "./backlog-queued-issues.js";
 
 // The backlog loop's repo surface (FR10): GET returns the switch state, current, queue and recent tickets. The switch itself is flipped at PUT /api/repos/{owner}/{repo}/loops/implementation (routes/loops).
 
 const PATH = "/api/repos/{owner}/{repo}/implementation-loop";
 
 const repoOf = (p: Record<string, string>) => `${p.owner}/${p.repo}`;
-
-/** Display cap for the recently-addressed list. */
-const RECENT_LIMIT = 10;
 
 export function implementationLoopRoutes(
   getPool: () => Pool | null,
@@ -97,101 +93,64 @@ async function serveReadBacklog(
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
+  const repo = repoOf(request.params);
   const limits = request.query as SectionLimits;
-  const state = await loadBacklogState({
-    reads,
-    repo: repoOf(request.params),
-    recentLimit: recentWindow(limits, RECENT_LIMIT),
-  });
+  const read = await readRepoRow(reads.pool, repo);
+  const project = await projectFor(repo);
+  const loop = await project.loops.sections(
+    "implementation",
+    implementationReads({ reads, repo, project, read }),
+    { limits },
+  );
 
-  return h.response(backlogBody(state, limits)).code(200);
+  return h.response(backlogBody(read, loop, limits)).code(200);
 }
 
-function backlogBody(state: BacklogState, limits: SectionLimits) {
+/** The wire keeps the queue under `next`, the name the page read before every loop answered the same sections. */
+function backlogBody(
+  read: RepoRead,
+  { current_run_ids, ...sections }: ImplementationLoop,
+  limits: SectionLimits,
+) {
+  const { backlog, ...capped } = capSections(sections, limits);
+
   return {
-    enabled: state.enabled,
-    current_run_id: state.currentRunIds.at(0) ?? null,
-    current_run_ids: state.currentRunIds,
-    onboarding: state.onboarding,
-    ...cappedBacklog(projectBacklog(state), limits),
+    enabled: resolveEnabled(read.repo.settings),
+    current_run_id: current_run_ids.at(0) ?? null,
+    current_run_ids,
+    onboarding: onboardingOf(read),
+    ...capped,
+    next: backlog,
   };
 }
 
-export interface BacklogState extends BacklogIssues {
-  /** How many settled tickets Recently addressed gathers. */
-  recentLimit: number;
-  enabled: boolean;
-  onboarding: Onboarding;
-  criteria?: import("@re-cinq/lore-shared/backlog/select-next-issue.js").RankingCriterion[];
-  taskRows: LoopTaskRow[];
-  currentRunIds: string[];
-  runByTask: Map<string, LoopRunRow>;
-  nodeRows: NodeRow[];
-}
-
-/** Everything the view needs, read in one place: the toggle and onboarding state, the loop's task rows, the repo's open issues, and the run each task belongs to. */
-interface LoadBacklogStateArgs {
+interface BoundReads {
   reads: BacklogReads;
   repo: string;
-  recentLimit: number;
-}
-async function loadBacklogState(
-  args: LoadBacklogStateArgs,
-): Promise<BacklogState> {
-  const read = await readRepoRow(args.reads.pool, args.repo);
-  const issues = await readIssues(
-    args.repo,
-    args.reads.queuedIssues,
-    buildLoopTasksReader(args),
-    rankingCriteriaFor(read.repo.settings),
-  );
-
-  return assembleBacklogState(args, read, issues, {
-    currentIds: await readCurrentRunIds(args.reads.pool, args.repo),
-    index: await readRunIndex(args.reads.pool, args.repo, issues.taskRows),
-  });
+  project: Project;
+  read: RepoRead;
 }
 
-function assembleBacklogState(
-  args: LoadBacklogStateArgs,
-  read: RepoRead,
-  issues: BacklogIssues & Pick<BacklogState, "taskRows">,
-  runs: {
-    index: Pick<BacklogState, "runByTask" | "nodeRows">;
-    currentIds: string[];
-  },
-): BacklogState {
-  return Object.assign(issues, runs.index, {
-    recentLimit: args.recentLimit,
-    enabled: resolveEnabled(read.repo.settings),
-    onboarding: onboardingOf(read),
+/** The implementation loop's reads bound to one repository: its cached issues, its tasks and runs in Postgres, and the floor for the runs Postgres never held. */
+function implementationReads({
+  reads,
+  repo,
+  project,
+  read,
+}: BoundReads): ImplementationLoopReads {
+  return {
     criteria: rankingCriteriaFor(read.repo.settings),
-    currentRunIds: runs.currentIds,
-  });
+    openIssues: () => reads.queuedIssues(repo, project.issues),
+    loopTasks: (query) => readLoopTasks(reads.pool, repo, query),
+    issues: project.issues,
+    openPullBranches: async () =>
+      (await project.pulls.list()).map((pr) => pr.branch),
+    currentRunIds: () => readCurrentRunIds(reads.pool, repo),
+    runIndex: (taskRows) => readRunIndex(reads.pool, repo, taskRows),
+  };
 }
 
-function buildLoopTasksReader(args: LoadBacklogStateArgs) {
-  return (openIssueNumbers: readonly number[]) =>
-    readLoopTasks(args.reads.pool, {
-      repo: args.repo,
-      recentLimit: args.recentLimit,
-      openIssueNumbers,
-    });
-}
-
-interface LoopTasksQuery {
-  repo: string;
-  recentLimit: number;
-  openIssueNumbers: readonly number[];
-}
-
-/** The loop's own tasks, newest first: TWICE the recent cap, since the open ones are filtered out to build the "recent" list and without the headroom a repo with several in flight would show a short one, and beside them the newest task of every open issue, however old. A settled task holding its ticket through an open pull request fell out of the newest 20 on re-cinq/Otto, and the board listed its ticket as queued while the loop skipped it. */
-async function readLoopTasks(
-  pool: Pool,
-  { repo, recentLimit, openIssueNumbers }: LoopTasksQuery,
-): Promise<LoopTaskRow[]> {
-  const { rows } = await pool.query<LoopTaskRow>(
-    `WITH loop AS (
+const LOOP_TASKS_SQL = `WITH loop AS (
        SELECT ${selectList(LOOP_TASK_COLUMNS)}
          FROM pipeline.tasks
         WHERE target_repo = $1 AND task_type = 'implementation-loop'
@@ -201,9 +160,19 @@ async function readLoopTasks(
      (SELECT DISTINCT ON (issue_number) * FROM loop
        WHERE issue_number = ANY($3::int[])
        ORDER BY issue_number, created_at DESC)
-     ORDER BY created_at DESC`,
-    [repo, recentLimit * 2, openIssueNumbers],
-  );
+     ORDER BY created_at DESC`;
+
+/** The loop's own tasks, newest first: TWICE the recent cap, since the open ones are filtered out to build the "recent" list and without the headroom a repo with several in flight would show a short one, and beside them the newest task of every open issue, however old. A settled task holding its ticket through an open pull request fell out of the newest 20 on re-cinq/Otto, and the board listed its ticket as queued while the loop skipped it. */
+async function readLoopTasks(
+  pool: Pool,
+  repo: string,
+  { recentLimit, openIssueNumbers }: LoopTasksQuery,
+): Promise<LoopTaskRow[]> {
+  const { rows } = await pool.query<LoopTaskRow>(LOOP_TASKS_SQL, [
+    repo,
+    recentLimit * 2,
+    openIssueNumbers,
+  ]);
 
   return rows;
 }
@@ -236,8 +205,8 @@ async function readCurrentRunIds(pool: Pool, repo: string): Promise<string[]> {
 async function readRunIndex(
   pool: Pool,
   repo: string,
-  taskRows: LoopTaskRow[],
-): Promise<Pick<BacklogState, "runByTask" | "nodeRows">> {
+  taskRows: readonly LoopTaskRow[],
+): Promise<RunIndex> {
   const { taskRuns, nodeRows } = await fetchRunContext(
     pool,
     taskRows.map((t) => t.id),

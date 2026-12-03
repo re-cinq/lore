@@ -1,19 +1,11 @@
 // The mini pipeline: every graph node in definition order, colored by its latest station-run visit.
-import { z } from "zod";
-import type { PipelineNode } from "@re-cinq/lore-shared/loops/loop-sections.js";
+import type { PipelineNode } from "./loop-sections.js";
 
 export interface PipelineVisit {
   nodeId: string;
   iteration: number;
   outcome: string | null;
 }
-
-/** One node of a run, in graph order — the mini pipeline's dot. */
-export const PipelineNodeSchema = z.object({
-  node_id: z.string(),
-  /** success | failed | changes_requested | stalled | running | waiting | pending */
-  state: z.string(),
-}) satisfies z.ZodType<PipelineNode>;
 
 export function miniPipeline(
   nodes: readonly { id: string; type: string }[],
@@ -57,7 +49,7 @@ function standingFor(round: readonly PipelineVisit[]): PipelineVisit {
   };
 }
 
-/** Node types whose open row means "parked", not "working": a person, or a build, owns the next move. Mirrors HUMAN_STATION_TYPES, which lore-api does not depend on. */
+/** Node types whose open row means "parked", not "working": a person, or a build, owns the next move. Mirrors HUMAN_STATION_TYPES, which shared does not depend on. */
 const WAITING_NODE_TYPES = new Set(["pr_review", "ci_check"]);
 
 /** absent = pending, open = running/waiting for a human station. */

@@ -1,20 +1,31 @@
-// Ticket projection: task/run/node rows read for the backlog view, folded into the pure `Ticket` shape the route hands back.
+// The implementation loop's ticket: task, run and node rows folded into the row its sections answer.
 
-import type { IssueRef } from "@re-cinq/lore-shared";
-import type { WireOf } from "@re-cinq/lore-shared/lib/wire-schema.js";
-import { pickColumns } from "@re-cinq/lore-shared/lib/row.js";
+import type { IssueRef } from "../../issue-ref.js";
+import type { WireOf } from "../../../lib/wire-schema.js";
+import { pickColumns } from "../../../lib/row.js";
 import {
   PipelineTaskSchema,
   PIPELINE_TASK_COLUMNS,
-} from "@re-cinq/lore-shared/models/pipeline-task.js";
-import { PRIORITY_LABELS } from "@re-cinq/lore-shared";
-import { ticketHold } from "@re-cinq/lore-shared/backlog/ticket-hold.js";
-import { isSettledTask } from "@re-cinq/lore-shared/backlog/ticket-holder.js";
-import { OPEN_TASK_STATES } from "@re-cinq/lore-shared/project/tasks/task-store-port.js";
-import { implementationLoopBranch } from "@re-cinq/lore-shared/project/assembly-runs/subject-keys.js";
-import type { PipelineNode } from "@re-cinq/lore-shared/loops/loop-sections.js";
-import { miniPipeline } from "../../../work/assembly-line-station/mini-pipeline.js";
-import type { Ticket } from "./backlog-schema.js";
+} from "../../models/pipeline-task.js";
+import { PRIORITY_LABELS } from "../../backlog/labels.js";
+import { ticketHold, type TicketHold } from "../../backlog/ticket-hold.js";
+import { isSettledTask, OPEN_TASK_STATES } from "../../task-states.js";
+import { implementationLoopBranch } from "../../subject-keys.js";
+import type { LoopRowFields, PipelineNode } from "../loop-sections.js";
+import { miniPipeline } from "../mini-pipeline.js";
+
+/** One ticket of the implementation loop: an issue, the task that worked it if one did, and what holds it. */
+// eslint-disable-next-line re-lint/no-row-types-outside-models -- the board's projection of an issue, its task and its run, not a table row
+export interface Ticket extends LoopRowFields {
+  issue_number: number;
+  issue_url: string | null;
+  /** The `priority:*` label, when the issue is still open to read it from. */
+  priority: string | null;
+  pr_url: string | null;
+  /** What holds the ticket, null when nothing does. */
+  hold: TicketHold | null;
+  unblocks_count?: number;
+}
 
 // The implementation-loop task fields the backlog view reads, picked from the pipeline.tasks wire contract.
 const LOOP_TASK_FIELDS = [
@@ -65,7 +76,7 @@ export interface NodeRow {
   outcome: string | null;
 }
 
-/** What a task row's own ticket projection reads: the repo's open issues (to find the ticket's title/priority), the run it belongs to per task id, the node visits of every such run, and which loop branches still have an open pull request. `BacklogState` satisfies this structurally, so the route passes it straight through. */
+/** What a task row's own ticket projection reads: the repo's open issues (to find the ticket's title/priority), the run it belongs to per task id, the node visits of every such run, and which loop branches still have an open pull request. The sections' `BoardState` satisfies this structurally, so it is passed straight through. */
 export interface TaskTicketContext {
   openIssues: readonly IssueRef[];
   runByTask: ReadonlyMap<string, LoopRunRow>;

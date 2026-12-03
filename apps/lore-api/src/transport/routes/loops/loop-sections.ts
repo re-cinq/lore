@@ -3,7 +3,7 @@ import type {
   LoopRowFields,
   SectionLimits,
 } from "@re-cinq/lore-shared/loops/loop-sections.js";
-import { PipelineNodeSchema } from "../../../work/assembly-line-station/mini-pipeline.js";
+import { PipelineNodeSchema } from "../../../work/assembly-line-station/pipeline-node-schema.js";
 
 /** What every loop's row carries besides its own reference: its state, the open run on it with that run's stages, and when it was opened. */
 export const loopRowFields = {

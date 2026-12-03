@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { IssueRef } from "../../outbound/project/lib/github-port.js";
+import type { IssueRef } from "../issue-ref.js";
 import {
   heldBacklog,
   orderBacklog,

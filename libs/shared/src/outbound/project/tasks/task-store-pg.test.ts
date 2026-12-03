@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { PgTaskStore } from "./task-store-pg.js";
-import { OPEN_TASK_STATES } from "./task-store-port.js";
+import { OPEN_TASK_STATES } from "../../../domain/task-states.js";
 import type { PgPool } from "../../memory-store.js";
 
 function fakePool(

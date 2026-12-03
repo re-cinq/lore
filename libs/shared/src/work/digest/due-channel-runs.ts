@@ -2,7 +2,7 @@
 
 import type { DigestPostsPort } from "../../outbound/project/digest-posts/digest-posts-port.js";
 import type { OnboardedRepoSettings } from "../../outbound/project/settings/settings-port.js";
-import { digestSubject } from "../../outbound/project/assembly-runs/subject-keys.js";
+import { digestSubject } from "../../domain/subject-keys.js";
 import {
   resolveDigestSettings,
   type ResolvedDigestSettings,

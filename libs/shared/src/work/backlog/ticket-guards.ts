@@ -8,7 +8,7 @@ import {
 } from "../../domain/loops/loop-hold.js";
 import type { IssueRef } from "../../outbound/project/lib/github-port.js";
 import type { LoopTickDeps } from "./implementation-loop-tick.js";
-import { ticketTextTooLong } from "./ticket-description.js";
+import { ticketTextTooLong } from "../../domain/backlog/ticket-description.js";
 import { taskHoldingTicket } from "./ticket-holder.js";
 
 export type LoopGuard = LoopHold["guard"];

@@ -27,6 +27,14 @@
       "types": "./dist/lib/internal-token.d.ts",
       "default": "./dist/lib/internal-token.js"
     },
+    "./project/assembly-runs/subject-keys.js": {
+      "types": "./dist/domain/subject-keys.d.ts",
+      "default": "./dist/domain/subject-keys.js"
+    },
+    "./backlog/ticket-hold.js": {
+      "types": "./dist/domain/backlog/ticket-hold.d.ts",
+      "default": "./dist/domain/backlog/ticket-hold.js"
+    },
     "./project/assembly-runs/run-graph.js": {
       "types": "./dist/domain/run-graph.d.ts",
       "default": "./dist/domain/run-graph.js"

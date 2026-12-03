@@ -7,16 +7,6 @@ import type {
 
 export type { CreateTaskInput, CreatedTask, RetriedTask };
 
-/** Task states still "in flight" (duplicate suppression); single-sourced for drift-dedup/gap-dedup. "failed" deliberately excluded — whether it suppresses a refile is job-specific. */
-export const OPEN_TASK_STATES = [
-  "pending",
-  "queued",
-  "running",
-  "pr-created",
-  "review",
-  "retried",
-] as const;
-
 // Task records port; backed by pipeline.tasks (cluster) or InMemoryTaskStore (tests), same surface. Record side only; pg SQL single-sourced in shared/src/pipeline-tasks.ts.
 
 export type TaskAction = "cancel" | "retry";

@@ -1,6 +1,6 @@
 // Rules that decide what spec-drift acts on; kept pure and separate from the job so they're unit-testable.
 import type { TraceDocument } from "../../domain/spec-trace/assemble-trace-document.js";
-import { OPEN_TASK_STATES } from "../../outbound/project/tasks/task-store-port.js";
+import { OPEN_TASK_STATES } from "../../domain/task-states.js";
 
 /** Speckit prose artifacts — scanning them for missing code symbols yields permanent 100% false drift. */
 const NON_ASSERTION_BASENAMES = new Set([

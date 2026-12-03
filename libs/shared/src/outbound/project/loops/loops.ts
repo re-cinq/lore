@@ -36,6 +36,11 @@ import {
   type SpecUpkeep,
   type UpkeepReads,
 } from "../../../domain/loops/sections/spec-upkeep-sections.js";
+import {
+  readImplementationLoop,
+  type ImplementationLoop,
+  type ImplementationLoopReads,
+} from "../../../domain/loops/sections/implementation-loop-sections.js";
 import { enforceTrue } from "../../../lib/enforce.js";
 import type { IssueCollection } from "../issues/issues.js";
 import type { FloorRuns } from "../runs/runs.js";
@@ -53,6 +58,7 @@ export interface LoopsDeps {
 
 /** What each loop's sections are read from, bound to the repository by the caller. */
 export interface LoopSectionReads {
+  implementation: ImplementationLoopReads;
   review: ReviewReads;
   merge: MergeReads;
   triage: TriageReads;
@@ -63,6 +69,7 @@ export interface LoopSectionReads {
 
 /** The sections each loop answers. */
 export interface LoopSectionAnswers {
+  implementation: ImplementationLoop;
   review: CodeReview;
   merge: AutoMerge;
   triage: IssueTriage;
@@ -85,6 +92,7 @@ const SECTION_READERS: {
     window: SectionReadWindow,
   ) => Promise<LoopSectionAnswers[Key]>;
 } = {
+  implementation: (reads, { limits }) => readImplementationLoop(reads, limits),
   review: (reads, { limits }) => readCodeReview(reads, limits),
   merge: readAutoMerge,
   triage: readIssueTriage,
@@ -131,7 +139,7 @@ export class Loops {
     }
   }
 
-  /** One loop's shared sections, whole but for Recently addressed, which code review and auto merge gather only as far as the page's count reaches: the caller cuts them to the page's counts. `now` is where spec tickets measures its seven days back from and auto merge a pull request's age; the other loops' windows belong to their reads. */
+  /** One loop's shared sections, whole but for Recently addressed, which code review and auto merge gather only as far as the page's count reaches: the caller cuts them to the page's counts. `limits.recent` is how far the implementation loop gathers its Recently addressed too. `now` is where spec tickets measures its seven days back from and auto merge a pull request's age; the other loops' windows belong to their reads. */
   sections<Key extends SectionLoop>(
     key: Key,
     reads: LoopSectionReads[Key],

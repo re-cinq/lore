@@ -16,7 +16,7 @@ import type { AgentRunTurnRow } from "@re-cinq/lore-shared/project/agent-run-tur
 import type { RunGraph } from "@re-cinq/lore-shared/project/assembly-runs/run-graph.js";
 import { startValueOf } from "@re-cinq/lore-shared/floor/run-start-items.js";
 import type { PipelineNode } from "@re-cinq/lore-shared/loops/loop-sections.js";
-import { miniPipeline } from "../assembly-line-station/mini-pipeline.js";
+import { miniPipeline } from "@re-cinq/lore-shared/loops/mini-pipeline.js";
 import {
   floorRunFilters,
   floorPageFilter,

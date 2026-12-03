@@ -191,6 +191,24 @@ export {
 export * from "./work/backlog/index.js";
 export { writtenDependencies } from "./domain/backlog/ticket-dependencies.js";
 export {
+  selectNextIssue,
+  orderBacklog,
+  heldBacklog,
+  type RankingCriterion,
+} from "./domain/backlog/select-next-issue.js";
+export {
+  ticketHold,
+  TICKET_HOLD_KINDS,
+  type TicketHold,
+  type TicketHoldInput,
+} from "./domain/backlog/ticket-hold.js";
+export {
+  implementationTicketDescription,
+  ticketTextTooLong,
+} from "./domain/backlog/ticket-description.js";
+export { OPEN_TASK_STATES, isSettledTask } from "./domain/task-states.js";
+export type { IssueRef, IssueState } from "./domain/issue-ref.js";
+export {
   PRIORITY_LABELS,
   LORE_BLOCKED_LABEL,
   BACKLOG_LABEL_SEED,
@@ -203,7 +221,9 @@ export {
   detectSubject,
   reviewSubject,
   ingestSubject,
-} from "./outbound/project/assembly-runs/subject-keys.js";
+  backlogSubject,
+  implementationLoopBranch,
+} from "./domain/subject-keys.js";
 
 // Sub-barrel exports — directories covered by their own index.ts.
 export * from "./domain/models/index.js";

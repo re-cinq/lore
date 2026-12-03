@@ -8,7 +8,10 @@ import {
   type TickBudget,
 } from "./open-prs-cap.js";
 import type { OpenPr } from "./resume-branch.js";
-import { orderBacklog, type RankingCriterion } from "./select-next-issue.js";
+import {
+  orderBacklog,
+  type RankingCriterion,
+} from "../../domain/backlog/select-next-issue.js";
 
 import {
   startFirstDependency,

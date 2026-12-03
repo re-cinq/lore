@@ -7,7 +7,7 @@ import {
   toRunRow,
   type RunEnrichment,
 } from "../assembly-runs/run-row.js";
-import { PipelineNodeSchema } from "../assembly-line-station/mini-pipeline.js";
+import { PipelineNodeSchema } from "../assembly-line-station/pipeline-node-schema.js";
 import type {
   FloorRunListing,
   FloorRunPageQuery,

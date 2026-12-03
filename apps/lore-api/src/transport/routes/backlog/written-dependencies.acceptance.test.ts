@@ -5,6 +5,10 @@ vi.mock("../../../outbound/project-boot.js", () => ({ projectFor: vi.fn() }));
 import { buildServer } from "../../../app/build-server.js";
 import { projectFor } from "../../../outbound/project-boot.js";
 import {
+  backlogProject,
+  type IssueDoubles,
+} from "./backlog-project.fixtures.js";
+import {
   makePool,
   useRateLimitSafeClock,
   AUTH,
@@ -35,14 +39,13 @@ const issueRecord = (number: number, options: IssueOptions = {}) => ({
   createdAt: options.createdAt ?? "2026-08-01T00:00:00Z",
 });
 
-async function readBacklog(issues: Record<string, unknown>) {
+async function readBacklog(issues: IssueDoubles) {
   const pool = makePool();
 
   pool.query.mockResolvedValueOnce(enabledRepo).mockResolvedValue({ rows: [] });
-  vi.mocked(projectFor).mockResolvedValue({
-    issues,
-    pulls: { list: async () => [] },
-  } as never);
+  vi.mocked(projectFor).mockResolvedValue(
+    backlogProject({ issues, pulls: { list: async () => [] } }),
+  );
 
   const res = await buildServer(() => pool as never).inject({
     method: "GET",

@@ -1,9 +1,9 @@
-import { implementationLoopBranch } from "../../outbound/project/assembly-runs/subject-keys.js";
+import { implementationLoopBranch } from "../../domain/subject-keys.js";
 import type { IssueRef } from "../../outbound/project/lib/github-port.js";
 import type { LoopTickDeps } from "./implementation-loop-tick.js";
 import { UPKEEP_ENTRY } from "./loop-pr-upkeep.js";
 import { decideBranchResume } from "./resume-branch.js";
-import { implementationTicketDescription } from "./ticket-description.js";
+import { implementationTicketDescription } from "../../domain/backlog/ticket-description.js";
 
 /** Mints the ticket's task and hands it to whoever starts it, on its own branch and continuing the work the branch already has. */
 export async function startTicket(

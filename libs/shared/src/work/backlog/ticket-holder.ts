@@ -2,15 +2,9 @@
 import {
   implementationLoopBranch,
   issueOfImplementationLoopBranch,
-} from "../../outbound/project/assembly-runs/subject-keys.js";
+} from "../../domain/subject-keys.js";
 import type { Project } from "../../outbound/project/index.js";
-
-const SETTLED_TASK_STATUSES: readonly string[] = ["completed", "merged"];
-
-/** Whether the task's work ended; such a task holds its ticket only through a pull request still open on the loop branch. */
-export function isSettledTask(status: string): boolean {
-  return SETTLED_TASK_STATUSES.includes(status);
-}
+import { isSettledTask } from "../../domain/task-states.js";
 
 export interface TicketHolderDeps {
   activeTaskByIssue(

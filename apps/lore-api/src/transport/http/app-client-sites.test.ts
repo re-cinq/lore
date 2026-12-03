@@ -19,7 +19,7 @@ const REVIEWED_APP_CLIENT_SITES: Record<string, number> = {
   "transport/routes/analytics/activity.ts": 1,
   "transport/routes/assembly-lines/run-dod.ts": 1,
   "transport/routes/auto-merge/auto-merge.ts": 1,
-  "transport/routes/backlog/backlog-issues.ts": 1,
+  "transport/routes/backlog/backlog.ts": 1,
   "transport/routes/changelog/changelog.ts": 1,
   "transport/routes/code-review/code-review.ts": 1,
   "transport/routes/daily-digest/daily-digest.ts": 1,
