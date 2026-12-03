@@ -11,6 +11,33 @@
   margin-bottom: var(--space-3);
 }
 
+.graphFrame,
+.graphMaximized {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Maximized, a backdrop dims the page and the frame covers the window over it; floor-graph measures the new box and fits the line to it. */
+.graphBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-offcanvas);
+  background: var(--backdrop);
+}
+
+.graphMaximized {
+  position: fixed;
+  inset: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+.maximizeButton {
+  margin-left: auto;
+}
+
 .chip {
   border-radius: var(--radius-pill);
   padding: var(--space-1) var(--space-3);
@@ -139,7 +166,6 @@
   font-size: var(--fs-sm);
   font-style: italic;
 }
-
 
 /* ---- Lore v2: the graph and the run's cards on the surface, the side panel read as the station drawer, logs on navy. ---- */
 :global([data-theme-family="lore"]) .panel {

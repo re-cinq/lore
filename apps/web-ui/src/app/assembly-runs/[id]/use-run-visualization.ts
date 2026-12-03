@@ -13,6 +13,7 @@ import type { RunStreamEvent } from "@/lib/run-stream-types";
 import { isTerminalRunStatus } from "@/lib/run-stream-presenter";
 import { useRunStream } from "./use-run-history";
 import { useRunGraph, useSelectedNode } from "./run-visualization-hooks";
+import { useGraphMaximized } from "./use-graph-maximized";
 import type { RunVisualizationPanelProps } from "./RunVisualizationPanel";
 
 type RunVisualizationInput = Pick<
@@ -82,6 +83,7 @@ function useViewToggles() {
     setSelectedNodeId,
     showAllFiles,
     toggleShowAllFiles,
+    ...useGraphMaximized(),
   };
 }
 

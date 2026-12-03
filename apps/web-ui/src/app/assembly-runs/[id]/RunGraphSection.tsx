@@ -1,6 +1,6 @@
 "use client";
 
-// The graph half of RunVisualizationPanel: connection chip and the floor-graph drawing of the line. Prop-driven, no state or IO of its own (DDAU).
+// The graph half of RunVisualizationPanel: connection chip, the maximize toggle and the floor-graph drawing of the line. Prop-driven, no state or IO of its own (DDAU).
 import {
   RunGraphView,
   type AssemblyLineDefinition,
@@ -28,22 +28,70 @@ interface RunGraphSectionProps {
   onSelectNode: (nodeId: string) => void;
   selectedNodeId: string | null;
   hasRunData: boolean;
+  /** Whether the graph fills the window instead of its box on the page. */
+  maximized: boolean;
+  onToggleMaximized: () => void;
 }
 
 export function RunGraphSection(props: RunGraphSectionProps) {
   return (
-    <>
+    <div className={props.maximized ? styles.graphBackdrop : undefined}>
+      <div
+        data-testid="run-graph-frame"
+        data-maximized={props.maximized}
+        className={props.maximized ? styles.graphMaximized : styles.graphFrame}
+      >
+        <GraphHeader {...props} />
+        <Graph {...props} />
+        {!props.hasRunData && <EmptyRunNote reason={props.reason} />}
+      </div>
+    </div>
+  );
+}
+
+/** The chip, and the maximize toggle when there is a graph to enlarge. */
+function GraphHeader(props: RunGraphSectionProps) {
+  return (
+    <div className={styles.header}>
       <ConnectionChip state={props.chipState} outcome={props.runOutcome} />
-      <Graph {...props} />
-      {!props.hasRunData && <EmptyRunNote reason={props.reason} />}
-    </>
+      {hasGraph(props.floorDefinition) && (
+        <MaximizeButton
+          maximized={props.maximized}
+          onToggle={props.onToggleMaximized}
+        />
+      )}
+    </div>
+  );
+}
+
+function hasGraph(
+  definition: AssemblyLineDefinition | null,
+): definition is AssemblyLineDefinition {
+  return (definition?.nodes.length ?? 0) > 0;
+}
+
+interface MaximizeButtonProps {
+  maximized: boolean;
+  onToggle: () => void;
+}
+
+function MaximizeButton({ maximized, onToggle }: MaximizeButtonProps) {
+  return (
+    <button
+      type="button"
+      className={styles.maximizeButton}
+      aria-pressed={maximized}
+      onClick={onToggle}
+    >
+      {maximized ? "Restore graph" : "Maximize graph"}
+    </button>
   );
 }
 
 function Graph(props: RunGraphSectionProps) {
   const definition = props.floorDefinition;
 
-  return definition && definition.nodes.length > 0 ? (
+  return hasGraph(definition) ? (
     <RunGraphView
       definition={definition}
       run={props.floorRun}
@@ -75,14 +123,12 @@ interface ConnectionChipProps {
 /** How the page is currently receiving events, or how the run ended once nothing live is left. A live region rather than plain text: the transport can change under the reader — a dropped stream falls back to polling — and that is worth announcing rather than silently swapping. */
 function ConnectionChip({ state, outcome }: ConnectionChipProps) {
   return (
-    <div className={styles.header}>
-      <span
-        className={`${styles.chip} ${styles[state]}`}
-        role="status"
-        aria-live="polite"
-      >
-        {state === "ended" ? endedLabel(outcome) : connectionLabel(state)}
-      </span>
-    </div>
+    <span
+      className={`${styles.chip} ${styles[state]}`}
+      role="status"
+      aria-live="polite"
+    >
+      {state === "ended" ? endedLabel(outcome) : connectionLabel(state)}
+    </span>
   );
 }

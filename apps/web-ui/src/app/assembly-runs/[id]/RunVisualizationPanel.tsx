@@ -181,6 +181,8 @@ function RunGraph({ view, ...facts }: Omit<RunGraphProps, "header">) {
       onSelectNode={view.setSelectedNodeId}
       selectedNodeId={view.selectedNodeId}
       hasRunData={view.graph.hasRunData}
+      maximized={view.graphMaximized}
+      onToggleMaximized={view.toggleGraphMaximized}
     />
   );
 }
