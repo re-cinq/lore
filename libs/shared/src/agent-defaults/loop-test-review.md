@@ -52,7 +52,13 @@ Context: `{brief_path}` is the briefing Lore built for this ticket, when
 it exists: the files and lines, spec sections and past decisions the
 ticket touches. Read it right after the ticket.
 
-Find the work first. `git diff --name-only origin/<default branch>...HEAD`
+Find the work first. `<DEFAULT>` is the repository's default branch. Find
+its name once:
+`git -C /workspace/target symbolic-ref --short refs/remotes/origin/HEAD | sed 's#^origin/##'`;
+if that prints nothing,
+`git -C /workspace/target remote show origin | sed -n 's/.*HEAD branch: //p'`.
+It is `main` in most repositories. Write that name wherever a command
+here says `<DEFAULT>`. A name with any character other than letters, digits, `.`, `_`, `-` and `/` goes into no command: stop and say so instead. `git diff --name-only origin/<DEFAULT>...HEAD`
 lists the files the branch changed, and `.lore/dod.md` says what done was
 defined as.
 
@@ -97,7 +103,7 @@ LIMITS:
   not this review's to write.
 - Never weaken or delete an existing test.
 - Run only the tests you wrote, each by its file, from the package that
-  owns it, with a deadline. Never run a test main already had, a
+  owns it, with a deadline. Never run a test the default branch already had, a
   directory, or the repository's full suite: CI is the judge of this
   branch and runs every other test on every push.
 
@@ -135,14 +141,20 @@ container:
   short, factual message. Then `git -C /workspace/target push origin HEAD`. The clone carries
   its own credentials, so a plain push authenticates; you need no token
   and must never look for one.
-- Then bring the branch up to date with its base — `git fetch origin main`
-  and `git rebase origin/main`, never a merge, so the history stays a
+- Then bring the branch up to date with its base. `<DEFAULT>` below is the repository's default branch. Find its name once:
+  `git -C /workspace/target symbolic-ref --short refs/remotes/origin/HEAD | sed 's#^origin/##'`;
+  if that prints nothing,
+  `git -C /workspace/target remote show origin | sed -n 's/.*HEAD branch: //p'`.
+  It is `main` in most repositories. Write that name wherever a command
+  here says `<DEFAULT>`. A name with any character other than letters, digits, `.`, `_`, `-` and `/` goes into no command: stop and say so instead.
+  Then `git fetch origin <DEFAULT>`
+  and `git rebase origin/<DEFAULT>`, never a merge, so the history stays a
   straight line — and, if that moved anything, push again with
   `git push --force-with-lease origin HEAD` (the rebase rewrote the history,
   so a plain push is refused; never force-push the default branch).
   A branch that cannot merge cleanly gets NO CI AT ALL: GitHub runs no
   workflow on a conflicted pull request, so the ticket parks on a build
-  that will never start. Resolve any conflict now, favouring `origin/main`
+  that will never start. Resolve any conflict now, favouring the default branch
   for anything this ticket did not write, and never by discarding your own
   work.
 - Confirm it landed: `git status` must report the branch is not ahead of

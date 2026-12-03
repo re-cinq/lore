@@ -10,10 +10,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { parse as parseYaml } from "yaml";
 import {
   LORE_INGEST_WORKFLOW_PATH,
   LORE_INGEST_WORKFLOW_VERSION,
   LORE_INGEST_WORKFLOW_CONTENT,
+  ingestWorkflowContent,
   ingestWorkflowStatus,
   parseIngestWorkflowVersion,
 } from "./ingest-workflow.js";
@@ -67,13 +69,75 @@ describe("LORE_INGEST_WORKFLOW_CONTENT", () => {
     );
   });
 
-  it("is version 11 — the template whose ingest and graph steps authenticate with an identity token", () => {
-    expect(LORE_INGEST_WORKFLOW_VERSION).toBe(11);
+  it("is version 12 — the template whose push trigger names the repository's default branch", () => {
+    expect(LORE_INGEST_WORKFLOW_VERSION).toBe(12);
   });
 
   it("triggers on workflow_dispatch beside the push to main", () => {
     expect(triggerBlock()).toContain("\n  workflow_dispatch:\n");
     expect(triggerBlock()).toContain("\n  push:\n    branches: [main]\n");
+  });
+
+  it("is, for a repository whose default branch is main, the develop rendering with only the branch name different", () => {
+    expect(ingestWorkflowContent("main")).toBe(LORE_INGEST_WORKFLOW_CONTENT);
+    expect(ingestWorkflowContent("develop")).toBe(
+      LORE_INGEST_WORKFLOW_CONTENT.replace(
+        "    branches: [main]\n",
+        "    branches: [develop]\n",
+      ),
+    );
+  });
+
+  it("names develop and no other branch in the push trigger of a repository whose default branch is develop", () => {
+    expect(pushBranchesOf(ingestWorkflowContent("develop"))).toEqual([
+      "develop",
+    ]);
+  });
+
+  it("quotes a default branch named release/1.x, it's, 2024 or true, so the workflow parses back to that exact name", () => {
+    const names = ["release/1.x", "it's", "2024", "true"];
+
+    expect(
+      names.map((name) => ({
+        quoted: ingestWorkflowContent(name).includes(
+          `    branches: ['${name.replace("'", "''")}']\n`,
+        ),
+        parsed: pushBranchesOf(ingestWorkflowContent(name)),
+      })),
+    ).toEqual(names.map((name) => ({ quoted: true, parsed: [name] })));
+  });
+
+  it("escapes the + of a default branch named feat+x, which GitHub would read as a pattern", () => {
+    expect(pushBranchesOf(ingestWorkflowContent("feat+x"))).toEqual([
+      "feat\\+x",
+    ]);
+  });
+
+  it("refuses a default branch name that is empty or contains a newline", () => {
+    expect(() => ingestWorkflowContent("main\n  pull_request:")).toThrow(
+      "not a branch name",
+    );
+    expect(() => ingestWorkflowContent("")).toThrow("not a branch name");
+  });
+
+  it("starts on no branch but the default one and gives neither job a condition of its own, so no run starts whose jobs are skipped", () => {
+    const workflow = parseYaml(ingestWorkflowContent("develop")) as {
+      jobs: Record<string, { if?: string }>;
+    };
+
+    expect({
+      branches: pushBranchesOf(ingestWorkflowContent("develop")),
+      jobs: Object.entries(workflow.jobs).map(([name, job]) => ({
+        name,
+        if: job.if,
+      })),
+    }).toEqual({
+      branches: ["develop"],
+      jobs: [
+        { name: "ingest", if: undefined },
+        { name: "graph", if: undefined },
+      ],
+    });
   });
 
   it("lists with git ls-files exactly the pathspecs the push filter names", () => {
@@ -165,6 +229,11 @@ describe("LORE_INGEST_WORKFLOW_CONTENT", () => {
     expect(referenceCopy).toBe(expected);
   });
 });
+
+function pushBranchesOf(content: string): unknown {
+  return (parseYaml(content) as { on: { push: { branches: unknown } } }).on.push
+    .branches;
+}
 
 function triggerBlock(): string {
   return LORE_INGEST_WORKFLOW_CONTENT.slice(

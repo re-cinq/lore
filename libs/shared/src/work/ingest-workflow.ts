@@ -1,17 +1,21 @@
 /** Canonical source of truth for the lore-ingest.yml workflow every onboarded repo installs; bump {@link LORE_INGEST_WORKFLOW_VERSION} (and the content's first-line marker) whenever it changes, or {@link ingestWorkflowStatus} reports installs `stale`. */
 
+import { enforceTrue } from "../lib/enforce.js";
+
 export const LORE_INGEST_WORKFLOW_PATH = ".github/workflows/lore-ingest.yml";
 
-export const LORE_INGEST_WORKFLOW_VERSION = 11;
+export const LORE_INGEST_WORKFLOW_VERSION = 12;
 
-// v4 (#1545): fail loudly on misconfiguration/4xx, warn only on transient 5xx; v5: `--no-renames`, because rename detection lists only a moved file's destination, so its old path was never posted, never deleted, and (since #1880) never swept — as a delete + add it takes /api/ingest's existing 404→delete branch. The v5 URL binding also reads secrets.LORE_INGEST_URL ahead of the vars, so a repo can keep the endpoint hostname out of its public run logs (the runner masks secrets, not variables) without deviating from this template; the binding is additive (an unset secret falls through to the vars), so v5 installs need no re-projection and the marker stays 5. v6 (#2327): the graph job posts changed specs and ADRs as a delta through `lore-code-trace docs --post` instead of asking `ingest-graph` for a pod that clones the repo. v7: treats lore-code-trace exit 75 as a transient projection failure. v8: the graph job runs one at a time, because uploads stacked beside each other could never finish a large delta. v9: the fetch of lore-code-trace retries any error, 7 attempts 30 seconds apart, because one dropped connection from a runner skipped the projection while the run stayed green. v10: a `workflow_dispatch` trigger lets onboarding start a repo's first ingestion; a dispatch run posts every tracked file under the push paths (`git ls-files`) instead of the last commit's diff, and the graph job already sends everything when Lore has ingested no commit yet. v11 (FR-316, FR-450): the workflow grants `id-token: write`, passes `vars.LORE_CI_AUTH` to the steps that call Lore, and the ingest step trades GitHub's identity token (audience: the install address) for its bearer when that variable is `identity`, so it needs no `LORE_INGEST_TOKEN` then.
-export const LORE_INGEST_WORKFLOW_CONTENT = `# lore-ingest-version: 11
+// v4 (#1545): fail loudly on misconfiguration/4xx, warn only on transient 5xx; v5: `--no-renames`, because rename detection lists only a moved file's destination, so its old path was never posted, never deleted, and (since #1880) never swept — as a delete + add it takes /api/ingest's existing 404→delete branch. The v5 URL binding also reads secrets.LORE_INGEST_URL ahead of the vars, so a repo can keep the endpoint hostname out of its public run logs (the runner masks secrets, not variables) without deviating from this template; the binding is additive (an unset secret falls through to the vars), so v5 installs need no re-projection and the marker stays 5. v6 (#2327): the graph job posts changed specs and ADRs as a delta through `lore-code-trace docs --post` instead of asking `ingest-graph` for a pod that clones the repo. v7: treats lore-code-trace exit 75 as a transient projection failure. v8: the graph job runs one at a time, because uploads stacked beside each other could never finish a large delta. v9: the fetch of lore-code-trace retries any error, 7 attempts 30 seconds apart, because one dropped connection from a runner skipped the projection while the run stayed green. v10: a `workflow_dispatch` trigger lets onboarding start a repo's first ingestion; a dispatch run posts every tracked file under the push paths (`git ls-files`) instead of the last commit's diff, and the graph job already sends everything when Lore has ingested no commit yet. v11 (FR-316, FR-450): the workflow grants `id-token: write`, passes `vars.LORE_CI_AUTH` to the steps that call Lore, and the ingest step trades GitHub's identity token (audience: the install address) for its bearer when that variable is `identity`, so it needs no `LORE_INGEST_TOKEN` then. v12: the push trigger names the repository's default branch instead of always `main` (`ingestWorkflowContent(defaultBranch)`; `LORE_INGEST_WORKFLOW_CONTENT` is the `main` rendering, the v11 body but for its marker and one comment), because `branches: [main]` never ingested a push on a repository whose default branch has another name. A repository whose default branch is renamed after the install keeps the old name in its workflow until Update setup writes it again.
+const DEFAULT_BRANCH_SLOT = "<default-branch>";
+
+const TEMPLATE = `# lore-ingest-version: 12
 name: Lore Context Ingest
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [${DEFAULT_BRANCH_SLOT}]
     paths:
       - 'CLAUDE.md'
       - 'AGENTS.md'
@@ -126,8 +130,8 @@ jobs:
             5??|408|429|000|"")
               # Server-side trouble, throttling, or a network blip is
               # plausibly transient - warn and rely on the next doc push to
-              # retry. This workflow runs on push to main and never blocks a
-              # merge.
+              # retry. This workflow runs on push to the default branch and
+              # never blocks a merge.
               echo "::warning::Lore ingest endpoint returned HTTP \${HTTP_STATUS:-000} (transient - next doc push retries)"
               ;;
             *)
@@ -220,6 +224,35 @@ jobs:
           fi
           exit "\${TRACE_EXIT}"
 `;
+
+const PLAIN_BRANCH = /^[A-Za-z][A-Za-z0-9_-]*$/;
+const YAML_WORDS = /^(true|false|yes|no|on|off|null|y|n|~)$/i;
+
+/** The lore-ingest.yml a repository installs: the template with its push trigger naming the repository's default branch. */
+export function ingestWorkflowContent(defaultBranch: string): string {
+  return TEMPLATE.replace(DEFAULT_BRANCH_SLOT, () =>
+    branchEntry(defaultBranch),
+  );
+}
+
+/** The branch as one entry of the push trigger's `branches` list. `main` and other plain words stay bare, as every install has them; any other name is a single-quoted YAML scalar with `'` doubled, and the characters GitHub reads as a pattern (`+`, `?`, `*`, `[`, `]`, `!`, `\`) are escaped so the entry matches that one branch. */
+function branchEntry(defaultBranch: string): string {
+  enforceTrue(
+    defaultBranch !== "" && !/[\r\n]/.test(defaultBranch),
+    Error,
+    `not a branch name the ingest workflow can name: ${JSON.stringify(defaultBranch)}`,
+  );
+
+  if (PLAIN_BRANCH.test(defaultBranch) && !YAML_WORDS.test(defaultBranch)) {
+    return defaultBranch;
+  }
+  const literal = defaultBranch.replace(/[\\+?*[\]!]/g, "\\$&");
+
+  return `'${literal.replace(/'/g, "''")}'`;
+}
+
+/** The workflow of a repository whose default branch is `main`. */
+export const LORE_INGEST_WORKFLOW_CONTENT = ingestWorkflowContent("main");
 
 export type IngestWorkflowStatus = "missing" | "stale" | "aligned";
 

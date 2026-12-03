@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { initPool, resetPool } from "@re-cinq/lore-shared/db/pg-pool.js";
+import { LORE_INGEST_WORKFLOW_PATH } from "@re-cinq/lore-shared";
 import { startEnrolStation } from "./station.js";
 
 const FLOOR_URL = "http://floor.test";
@@ -12,6 +13,7 @@ const APP_TOKEN = "ghs_enrol_app_token";
 const STATION_TOKEN = "lore_station_service_token";
 const CARRIED_CREDENTIAL = "lore_carried_onboard_credential";
 const REPO_SECRET_PUBLIC_KEY = randomBytes(32).toString("base64");
+const ENTERPRISE_HOST = "ghe.example.test";
 const ORIGINAL_ENV = { ...process.env };
 const ORIGINAL_FETCH = globalThis.fetch;
 
@@ -20,6 +22,7 @@ interface RecordedCommit {
   repo: string;
   path: string;
   authorization: string;
+  api: string;
 }
 
 describe("onboard-enrol station credential acceptance (FR-296)", () => {
@@ -67,6 +70,29 @@ describe("onboard-enrol station credential acceptance (FR-296)", () => {
       hasCommits: true,
       repos: ["acme/other-repo"],
       actors: ["app"],
+    });
+  }, 60_000);
+
+  it("sends the commits made with the carried credential to the GitHub Enterprise API when GITHUB_HOST names an enterprise host", async () => {
+    process.env.GITHUB_HOST = ENTERPRISE_HOST;
+
+    const { commits, report } = await runEnrolOnce(
+      needsWithCarriedCredential(ENTERPRISE_HOST),
+    );
+
+    expect({
+      outcome: report.outcome,
+      actors: commitActors(commits),
+      ingestWorkflow: commits.some(
+        (commit) =>
+          decodeURIComponent(commit.path) === LORE_INGEST_WORKFLOW_PATH,
+      ),
+      apis: [...new Set(commits.map((commit) => commit.api))],
+    }).toEqual({
+      outcome: "success",
+      actors: ["carried"],
+      ingestWorkflow: true,
+      apis: [`https://${ENTERPRISE_HOST}/api/v3`],
     });
   }, 60_000);
 
@@ -138,20 +164,25 @@ function configureEnv(): void {
   process.env.LORE_DB_USER = "lore";
 }
 
-function baseEnrolNeeds(repo = "acme/new-repo"): Array<Record<string, string>> {
+function baseEnrolNeeds(
+  repo = "acme/new-repo",
+  host = "github.com",
+): Array<Record<string, string>> {
   return [
     {
       name: "target",
       kind: "git",
-      repoUrl: `https://github.com/${repo}`,
+      repoUrl: `https://${host}/${repo}`,
       ref: "lore/onboard/task-1",
     },
     { name: "task_id", kind: "value", value: "task-1" },
   ];
 }
 
-function needsWithCarriedCredential(): Array<Record<string, string>> {
-  const needs = baseEnrolNeeds();
+function needsWithCarriedCredential(
+  host = "github.com",
+): Array<Record<string, string>> {
+  const needs = baseEnrolNeeds("acme/new-repo", host);
 
   for (const extra of extraEnrolNeeds()) {
     needs.push(
@@ -259,6 +290,13 @@ function createEnrolFetch(
 
     if (url.hostname === "api.github.com") {
       return handleGithub(url, req, commits);
+    }
+
+    if (
+      url.hostname === ENTERPRISE_HOST &&
+      url.pathname.startsWith("/api/v3/")
+    ) {
+      return handleGithub(withoutApiV3Prefix(url), req, commits, "/api/v3");
     }
 
     return new Response("not found", { status: 404 });
@@ -419,6 +457,7 @@ function handleLoreApi(
       repo: match[1],
       path: parsed.path ?? "",
       authorization: req.authorization,
+      api: url.origin,
     });
 
     return jsonResponse({ ok: true }, 200);
@@ -427,11 +466,24 @@ function handleLoreApi(
   return new Response("not found", { status: 404 });
 }
 
+function withoutApiV3Prefix(url: URL): URL {
+  const stripped = new URL(url);
+
+  stripped.pathname = url.pathname.slice("/api/v3".length);
+
+  return stripped;
+}
+
 function handleGithub(
   url: URL,
   req: { method: string; authorization: string },
   commits: RecordedCommit[],
+  apiPrefix = "",
 ): Response {
+  if (/^\/repos\/[^/]+\/[^/]+$/.test(url.pathname) && req.method === "GET") {
+    return jsonResponse({ default_branch: "main" });
+  }
+
   if (/^\/repos\/[^/]+\/[^/]+\/labels$/.test(url.pathname)) {
     return labelResponse(req.method);
   }
@@ -440,7 +492,7 @@ function handleGithub(
     return actionsResponse(url.pathname, req.method);
   }
 
-  return handleGithubContents(url, req, commits);
+  return handleGithubContents(url, req, commits, apiPrefix);
 }
 
 function labelResponse(method: string): Response {
@@ -467,6 +519,7 @@ function handleGithubContents(
   url: URL,
   req: { method: string; authorization: string },
   commits: RecordedCommit[],
+  apiPrefix: string,
 ): Response {
   const match = /^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/.exec(url.pathname);
 
@@ -479,6 +532,7 @@ function handleGithubContents(
     repo: match[1],
     path: match[2],
     authorization: req.authorization,
+    api: `${url.origin}${apiPrefix}`,
   });
 
   return jsonResponse({ content: { sha: "c0ffee" } }, 201);

@@ -47,6 +47,7 @@ function scene(overrides: Partial<EnrolRepoDeps> = {}) {
   const deps: EnrolRepoDeps = {
     repo: {
       read: () => Promise.resolve(null),
+      defaultBranch: () => Promise.resolve("main"),
       commitFile: (branch, path) => {
         commits.push(`${branch} ${path}`);
 
@@ -107,6 +108,7 @@ describe("enrolRepo", () => {
     const { deps } = scene({
       repo: {
         read: () => Promise.resolve(null),
+        defaultBranch: () => Promise.resolve("main"),
         commitFile: (_branch, path) =>
           path === LORE_INGEST_WORKFLOW_PATH
             ? Promise.reject(
@@ -142,6 +144,7 @@ describe("enrolRepo", () => {
           Promise.resolve(
             path === LORE_INGEST_WORKFLOW_PATH ? "divergent content" : null,
           ),
+        defaultBranch: () => Promise.resolve("main"),
         commitFile: (branch, path) => {
           commits.push(`${branch} ${path}`);
 
@@ -163,6 +166,7 @@ describe("enrolRepo", () => {
     const { deps, audited } = scene({
       repo: {
         read: () => Promise.resolve(null),
+        defaultBranch: () => Promise.resolve("main"),
         commitFile: (_branch, path) =>
           path === LORE_INGEST_WORKFLOW_PATH
             ? Promise.reject(new Error("branch is protected"))
@@ -299,6 +303,7 @@ describe("enrolRepo", () => {
       repo: {
         read: (path) =>
           Promise.resolve(path === REPO_OWNED ? "the repo's own" : null),
+        defaultBranch: () => Promise.resolve("main"),
         commitFile: (branch, path) => {
           commits.push(`${branch} ${path}`);
 

@@ -194,6 +194,7 @@ function buildRecordingDeps(
   const deps: EnrolRepoDeps = {
     repo: {
       read: (path) => Promise.resolve(existingFiles.get(path) ?? null),
+      defaultBranch: () => Promise.resolve("main"),
       commitFile: (_branch, path, content) => {
         commits.set(path, content);
 

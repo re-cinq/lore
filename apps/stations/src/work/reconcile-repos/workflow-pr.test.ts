@@ -1,4 +1,5 @@
 import {
+  ingestWorkflowContent,
   LORE_INGEST_WORKFLOW_CONTENT,
   LORE_INGEST_WORKFLOW_PATH,
   TRACE_IMPACT_WORKFLOW_PATH,
@@ -75,6 +76,30 @@ describe("openWorkflowPr", () => {
       anyMentionsToken: false,
       ingestIsRewritten: true,
     });
+  });
+
+  it("commits the identity-only ingest workflow naming develop to a repository whose default branch is develop, reading the default branch once", async () => {
+    const { deps, committed } = scene([LORE_INGEST_WORKFLOW_PATH]);
+    let reads = 0;
+
+    await openWorkflowPr({
+      ...deps,
+      repo: {
+        ...deps.repo,
+        defaultBranch: () => {
+          reads += 1;
+
+          return Promise.resolve("develop");
+        },
+      },
+    });
+
+    expect({
+      reads,
+      ingest:
+        committed.get(LORE_INGEST_WORKFLOW_PATH) ===
+        identityWorkflow(ingestWorkflowContent("develop")),
+    }).toEqual({ reads: 1, ingest: true });
   });
 
   it("leaves lore-trace-impact.yml out when the repository has none", async () => {

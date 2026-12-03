@@ -1,4 +1,4 @@
-# lore-ingest-version: 11
+# lore-ingest-version: 12
 name: Lore Context Ingest
 
 on:
@@ -113,8 +113,8 @@ jobs:
             5??|408|429|000|"")
               # Server-side trouble, throttling, or a network blip is
               # plausibly transient - warn and rely on the next doc push to
-              # retry. This workflow runs on push to main and never blocks a
-              # merge.
+              # retry. This workflow runs on push to the default branch and
+              # never blocks a merge.
               echo "::warning::Lore ingest endpoint returned HTTP ${HTTP_STATUS:-000} (transient - next doc push retries)"
               ;;
             *)

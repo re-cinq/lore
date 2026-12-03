@@ -278,7 +278,9 @@ describe("the delivering recipes", () => {
       acceptanceBeforePush: round.includes(
         "run the acceptance tests before you push",
       ),
-      neverMainTests: round.includes("Never run a test main already had"),
+      neverMainTests: round.includes(
+        "Never run a test the default branch already had",
+      ),
       oldAcceptanceBan: round.includes(
         "Never run the acceptance tests `.lore/dod.md` lists",
       ),
@@ -648,7 +650,9 @@ describe("the feature-planning recipe", () => {
       leaves: prompt.includes(
         "the pods for the other sections bring the technical detail",
       ),
-      noInvention: prompt.includes("name nothing that is not on main"),
+      noInvention: prompt.includes(
+        "name nothing that is not on the default branch",
+      ),
     }).toEqual({ mandatory: false, leaves: true, noInvention: true });
   });
 
@@ -1180,7 +1184,7 @@ describe("the loop's branch sync", () => {
     const prompt = promptOf("loop-sync").replace(/\s+/g, " ");
 
     expect({
-      rebases: prompt.includes("git rebase origin/main"),
+      rebases: prompt.includes("git rebase origin/<DEFAULT>"),
       leases: prompt.includes("git push --force-with-lease origin HEAD"),
       neverMerges: prompt.includes("Rebase, never merge"),
       aborts: prompt.includes("git rebase --abort"),
@@ -1200,9 +1204,9 @@ describe("the loop's branch sync", () => {
     for (const name of ["loop-dod", "loop-tdd-round", "loop-fix-ci"]) {
       const prompt = promptOf(name).replace(/\s+/g, " ");
 
-      expect(prompt, name).toContain("git rebase origin/main");
+      expect(prompt, name).toContain("git rebase origin/<DEFAULT>");
       expect(prompt, name).toContain("git push --force-with-lease origin HEAD");
-      expect(prompt, name).not.toContain("merge `origin/main` in");
+      expect(prompt, name).not.toContain("merge `origin/<DEFAULT>` in");
     }
   });
 });
@@ -1237,7 +1241,9 @@ describe("the loop's branch sync keeps both sides' work", () => {
 
     expect({
       keepsBoth: prompt.includes("keep both, each once"),
-      keepsMains: prompt.includes("keep main's and drop the duplicate"),
+      keepsMains: prompt.includes(
+        "keep the default branch's and drop the duplicate",
+      ),
       ciJudges: prompt.includes(
         "is never a reason to abort: CI judges the push",
       ),

@@ -97,6 +97,7 @@ function buildRecordingDeps(ciAnswer: {
   const deps: EnrolRepoDeps = {
     repo: {
       read: () => Promise.resolve(null),
+      defaultBranch: () => Promise.resolve("main"),
       commitFile: (_branch, path, content) => {
         commits.set(path, content);
 

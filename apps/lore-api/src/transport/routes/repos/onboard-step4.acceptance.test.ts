@@ -391,6 +391,7 @@ async function enrolRepoForTokenInstall(
     {
       repo: {
         read: () => Promise.resolve(null),
+        defaultBranch: () => Promise.resolve("main"),
         commitFile: () => Promise.resolve(),
       },
       settings: {

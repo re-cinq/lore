@@ -213,6 +213,7 @@ function createEnrolHarness(input: {
   const deps: EnrolRepoDeps = {
     repo: {
       read: (path) => Promise.resolve(input.files[path] ?? null),
+      defaultBranch: () => Promise.resolve("main"),
       commitFile: (_branch, path) => {
         committedPaths.push(path);
 

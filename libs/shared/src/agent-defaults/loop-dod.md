@@ -85,7 +85,7 @@ THE CONTRACT, NON-NEGOTIABLE:
   acceptance test from a round's own at a glance. Later rounds run them
   by file, beside their own tests; the pod's Bash hook lets a round run
   only the test files its branch created, so an acceptance test appended
-  to a file main already had could be run only by its name.
+  to a file the default branch already had could be run only by its name.
 - RUN them — those, and nothing else. Not the repository's full suite,
   and not the typechecker; the formatter and the linter run at delivery,
   over the files you changed.
@@ -263,14 +263,20 @@ DELIVERY, NON-NEGOTIABLE — the next step runs in a DIFFERENT container:
   short, factual message. Then `git -C /workspace/target push origin HEAD`. The clone carries
   its own credentials, so a plain push authenticates; you need no token
   and must never look for one.
-- Then bring the branch up to date with its base — `git fetch origin main`
-  and `git rebase origin/main`, never a merge, so the history stays a
+- Then bring the branch up to date with its base. `<DEFAULT>` below is the repository's default branch. Find its name once:
+  `git -C /workspace/target symbolic-ref --short refs/remotes/origin/HEAD | sed 's#^origin/##'`;
+  if that prints nothing,
+  `git -C /workspace/target remote show origin | sed -n 's/.*HEAD branch: //p'`.
+  It is `main` in most repositories. Write that name wherever a command
+  here says `<DEFAULT>`. A name with any character other than letters, digits, `.`, `_`, `-` and `/` goes into no command: stop and say so instead.
+  Then `git fetch origin <DEFAULT>`
+  and `git rebase origin/<DEFAULT>`, never a merge, so the history stays a
   straight line — and, if that moved anything, push again with
   `git push --force-with-lease origin HEAD` (the rebase rewrote the history,
   so a plain push is refused; never force-push the default branch).
   A branch that cannot merge cleanly gets NO CI AT ALL: GitHub runs no
   workflow on a conflicted pull request, so the ticket parks on a build
-  that will never start. Resolve any conflict now, favouring `origin/main`
+  that will never start. Resolve any conflict now, favouring the default branch
   for anything this ticket did not write, and never by discarding your own
   work. This is why a nine-day-old branch stalled: 186 commits of drift,
   no checks, and a wait with nothing to wait for.
@@ -301,7 +307,7 @@ on its own line, as the final thing in your message:
   posted verbatim on the issue as the request for a rewrite, so write it
   for the ticket's author: what is missing, not what you tried.
 - The ticket's central claim is ALREADY TRUE on the branch's base: the
-  behaviour it asks for is present on `origin/main` (a merged sibling
+  behaviour it asks for is present on the default branch (a merged sibling
   pull request, a commit naming the issue), so no honest red test
   exists and nothing is owed. Write no tests and commit nothing. Name
   what resolved it — the commit or pull request — then:

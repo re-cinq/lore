@@ -14,6 +14,7 @@ import {
   type EnrolTarget,
   type Enrolment,
 } from "@re-cinq/lore-shared/onboard/enrol-repo.js";
+import { octokitOptions } from "@re-cinq/lore-shared/project/lib/platform-github-auth.js";
 import { commitFile } from "@re-cinq/lore-shared/project/lib/platform-github-repo-content.js";
 import type { ScaffoldRepo } from "@re-cinq/lore-shared/onboard/onboard-scaffold.js";
 import { Octokit } from "octokit";
@@ -48,10 +49,14 @@ function committingAs(
   credential: string,
   repoName: string,
 ): ScaffoldRepo {
-  const ok = new Octokit({ auth: credential });
+  const ok = new Octokit({
+    ...octokitOptions(process.env),
+    auth: credential,
+  });
 
   return {
     read: (path, ref) => repo.read(path, ref),
+    defaultBranch: () => repo.defaultBranch(),
     commitFile: (branch, path, content, message) =>
       commitFile(ok, repoName, branch, { path, content, message }),
   };

@@ -1981,7 +1981,7 @@ describe("the legacy code-review-recheck recipe judges the push, not the pull re
     expect({
       named: prompt.includes("names the sha the last verdict judged"),
       range: prompt.includes("..HEAD` and judge that range"),
-      whole: prompt.includes("When no sha is named, read `main...HEAD`"),
+      whole: prompt.includes("When no sha is named, read `<DEFAULT>...HEAD`"),
     }).toEqual({ named: true, range: true, whole: true });
   });
 
@@ -2179,7 +2179,7 @@ describe("what a review pod is given against the agent CLI's own limits", () => 
   it("reads every diff with --no-ext-diff, since the agent's shell sets an empty external diff", () => {
     expect({
       review: promptOnOneLine("code-review").includes(
-        "git -C /workspace/target diff --no-ext-diff main...HEAD",
+        "git -C /workspace/target diff --no-ext-diff <DEFAULT>...HEAD",
       ),
       recheck: promptOnOneLine("code-review-recheck").includes(
         "git -C /workspace/target diff --no-ext-diff <that sha>..HEAD",

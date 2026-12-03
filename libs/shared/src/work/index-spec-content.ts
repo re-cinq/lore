@@ -72,6 +72,7 @@ export {
   LORE_INGEST_WORKFLOW_PATH,
   LORE_INGEST_WORKFLOW_VERSION,
   LORE_INGEST_WORKFLOW_CONTENT,
+  ingestWorkflowContent,
   ingestWorkflowStatus,
   parseIngestWorkflowVersion,
   type IngestWorkflowStatus,

@@ -106,12 +106,19 @@ A package's test command run at the repo root is NOT that command:
 nine suites with coverage for 43 minutes and hit its deadline answering
 what one package's suite answers in minutes.
 
+`<DEFAULT>` below is the repository's default branch. Find its name once:
+`git -C /workspace/target symbolic-ref --short refs/remotes/origin/HEAD | sed 's#^origin/##'`;
+if that prints nothing,
+`git -C /workspace/target remote show origin | sed -n 's/.*HEAD branch: //p'`.
+It is `main` in most repositories. Write that name wherever a command
+here says `<DEFAULT>`. A name with any character other than letters, digits, `.`, `_`, `-` and `/` goes into no command: stop and say so instead.
+
 LINT ONLY THE FILES THIS BRANCH CHANGED, never the repository. When the
 red check is a lint or format job, take the file and line from the
 annotation, or ask CI with `lore_get_ci_failures` and then
 `lore_get_ci_job_log` with `grep: "error"`, fix it, then run the linter
 over the files this branch changed (`git diff --name-only
-origin/main...HEAD`) as the delivery steps below say, and push only when
+origin/<DEFAULT>...HEAD`) as the delivery steps below say, and push only when
 it is clean. A spec-link finding names the line in the file CI's
 `eslint --fix` produced, which can sit a line or two from yours until
 your own `--fix` has run: run it before you count lines. Typecheck
@@ -186,14 +193,14 @@ DELIVERY, NON-NEGOTIABLE — the next step runs in a DIFFERENT container:
   short, factual message. Then `git -C /workspace/target push origin HEAD`. The clone carries
   its own credentials, so a plain push authenticates; you need no token
   and must never look for one.
-- Then bring the branch up to date with its base — `git fetch origin main`
-  and `git rebase origin/main`, never a merge, so the history stays a
+- Then bring the branch up to date with its base — `git fetch origin <DEFAULT>`
+  and `git rebase origin/<DEFAULT>`, never a merge, so the history stays a
   straight line — and, if that moved anything, push again with
   `git push --force-with-lease origin HEAD` (the rebase rewrote the history,
   so a plain push is refused; never force-push the default branch).
   A branch that cannot merge cleanly gets NO CI AT ALL: GitHub runs no
   workflow on a conflicted pull request, so the ticket parks on a build
-  that will never start. Resolve any conflict now, favouring `origin/main`
+  that will never start. Resolve any conflict now, favouring the default branch
   for anything this ticket did not write, and never by discarding your own
   work. This is why a nine-day-old branch stalled: 186 commits of drift,
   no checks, and a wait with nothing to wait for.

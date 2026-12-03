@@ -450,10 +450,9 @@ describe("PromptEditor", () => {
       .map((line) => line.textContent ?? "")
       .filter((text) => text.trim() !== "");
 
-    expect(lines.slice(1, 4)).toEqual([
+    expect(lines.slice(1, 3)).toEqual([
+      expect.stringContaining("is the repository's default branch"),
       expect.stringContaining("Read the diff and changed files"),
-      expect.stringContaining("the PR title, the spec sections it touches"),
-      expect.stringContaining("Read the change as its user"),
     ]);
   });
 

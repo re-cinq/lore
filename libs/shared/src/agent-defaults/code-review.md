@@ -41,12 +41,19 @@ config:
 ---
 {description}
 
+`<DEFAULT>` below is the repository's default branch. Find its name once:
+`git -C /workspace/target symbolic-ref --short refs/remotes/origin/HEAD | sed 's#^origin/##'`;
+if that prints nothing,
+`git -C /workspace/target remote show origin | sed -n 's/.*HEAD branch: //p'`.
+It is `main` in most repositories. Write that name wherever a command
+here says `<DEFAULT>`. A name with any character other than letters, digits, `.`, `_`, `-` and `/` goes into no command: stop and say so instead.
+
 The PR branch is already checked out locally at /workspace/target. Read
 the diff and changed files from there — do NOT use `gh` and do NOT fetch
 the PR over the network (this is a private repo; the pod has neither `gh`
 nor a GitHub token in the shell). Get the diff with:
-  git -C /workspace/target diff --no-ext-diff main...HEAD
-  git -C /workspace/target log main..HEAD --oneline
+  git -C /workspace/target diff --no-ext-diff <DEFAULT>...HEAD
+  git -C /workspace/target log <DEFAULT>..HEAD --oneline
 and read any changed file directly under /workspace/target. Read the
 diff once, in place — never dump it to a file to read it back.
 

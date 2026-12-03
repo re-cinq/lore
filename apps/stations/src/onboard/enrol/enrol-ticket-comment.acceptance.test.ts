@@ -181,6 +181,7 @@ function createGapEnrolDeps() {
   const deps: EnrolRepoDeps = {
     repo: {
       read: () => Promise.resolve(null),
+      defaultBranch: () => Promise.resolve("main"),
       commitFile: (_branch: string, path: string) =>
         path === LORE_INGEST_WORKFLOW_PATH
           ? Promise.reject(new Error("Resource not accessible by integration"))

@@ -69,12 +69,19 @@ A package's test command run at the repo root is NOT that command:
 nine suites with coverage for 43 minutes and hit its deadline answering
 what one package's suite answers in minutes.
 
+`<DEFAULT>` below is the repository's default branch. Find its name once:
+`git -C /workspace/target symbolic-ref --short refs/remotes/origin/HEAD | sed 's#^origin/##'`;
+if that prints nothing,
+`git -C /workspace/target remote show origin | sed -n 's/.*HEAD branch: //p'`.
+It is `main` in most repositories. Write that name wherever a command
+here says `<DEFAULT>`. A name with any character other than letters, digits, `.`, `_`, `-` and `/` goes into no command: stop and say so instead.
+
 NEVER LINT THE WHOLE REPOSITORY IN THIS POD: CI ran that on a machine
 sized for it. When the red check is a lint or format job, its findings
 are what you fix, then lint the files you changed as DELIVERY says: take the file and line from the annotation, or ask CI
 with `lore_get_ci_failures` and then `lore_get_ci_job_log` with
 `grep: "error"`. Format only the files this branch changed
-(`git diff --name-only origin/main...HEAD`); typecheck nothing here —
+(`git diff --name-only origin/<DEFAULT>...HEAD`); typecheck nothing here —
 CI's build step already did, and it does not fit this pod.
 
 IF THE SECTION IS MISSING OR TOO THIN, ASK CI YOURSELF: call
@@ -146,11 +153,11 @@ DELIVERY, NON-NEGOTIABLE — the next step runs in a DIFFERENT container:
   short, factual message. Then `git -C /workspace/target push origin HEAD`. The clone carries
   its own credentials, so a plain push authenticates; you need no token
   and must never look for one.
-- Then bring the branch up to date with its base — `git fetch origin main`
-  and merge `origin/main` in — and push again if that produced anything.
+- Then bring the branch up to date with its base — `git fetch origin <DEFAULT>`
+  and merge `origin/<DEFAULT>` in — and push again if that produced anything.
   A branch that cannot merge cleanly gets NO CI AT ALL: GitHub runs no
   workflow on a conflicted pull request, so the ticket parks on a build
-  that will never start. Resolve any conflict now, favouring `origin/main`
+  that will never start. Resolve any conflict now, favouring the default branch
   for anything this ticket did not write, and never by discarding your own
   work. This is why a nine-day-old branch stalled: 186 commits of drift,
   no checks, and a wait with nothing to wait for.

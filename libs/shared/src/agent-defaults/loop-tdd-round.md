@@ -68,7 +68,7 @@ and the acceptance tests `.lore/dod.md` lists, which the definition of
 done wrote on this branch. Run each by its file, from the package that
 owns it, with a deadline — for example `cd <package> && timeout 300 npx
 vitest run <file>` — and run the acceptance tests before you push, so the
-round does not hand CI a red you could have seen. Never run a test main
+round does not hand CI a red you could have seen. Never run a test the default branch
 already had, a directory, or the repository's full suite:
 CI is the judge of this branch, runs every other test on every push, and
 tells you where they stand. Read that from `/workspace/round-brief.md` when it exists, or
@@ -76,7 +76,7 @@ ask `lore_get_ci_failures` — not from your memory, and not from what
 `.lore/dod.md` predicted. Not the typechecker either; the formatter and
 the linter run at delivery, over the files you changed. The pod's Bash
 hook refuses a test file this branch did not create, and a runner given
-no test file. When your test belongs in a test file main already has, add
+no test file. When your test belongs in a test file the default branch already has, add
 it there and run only it, by its name: `npx vitest run <file> -t "<test
 name>"` (`-k` for pytest, `-run` for go test).
 
@@ -150,7 +150,7 @@ BEFORE YOU EDIT A SYMBOL, ask the graph which tests already cover it:
 `lore-query-trace` with `tests_covering` set to the file you are about to
 change, and `ranges` as `start-end` when you know the span. The rows name
 test FILES, because coverage is recorded per file, and they describe the
-repository as main last projected it.
+repository as the default branch last projected it.
 
 Main is the right coordinate for this question: a REGRESSION is by
 definition a test that existed before your branch. That list is what tells
@@ -225,14 +225,20 @@ DELIVERY, NON-NEGOTIABLE — the next step runs in a DIFFERENT container:
   short, factual message. Then `git -C /workspace/target push origin HEAD`. The clone carries
   its own credentials, so a plain push authenticates; you need no token
   and must never look for one.
-- Then bring the branch up to date with its base — `git fetch origin main`
-  and `git rebase origin/main`, never a merge, so the history stays a
+- Then bring the branch up to date with its base. `<DEFAULT>` below is the repository's default branch. Find its name once:
+  `git -C /workspace/target symbolic-ref --short refs/remotes/origin/HEAD | sed 's#^origin/##'`;
+  if that prints nothing,
+  `git -C /workspace/target remote show origin | sed -n 's/.*HEAD branch: //p'`.
+  It is `main` in most repositories. Write that name wherever a command
+  here says `<DEFAULT>`. A name with any character other than letters, digits, `.`, `_`, `-` and `/` goes into no command: stop and say so instead.
+  Then `git fetch origin <DEFAULT>`
+  and `git rebase origin/<DEFAULT>`, never a merge, so the history stays a
   straight line — and, if that moved anything, push again with
   `git push --force-with-lease origin HEAD` (the rebase rewrote the history,
   so a plain push is refused; never force-push the default branch).
   A branch that cannot merge cleanly gets NO CI AT ALL: GitHub runs no
   workflow on a conflicted pull request, so the ticket parks on a build
-  that will never start. Resolve any conflict now, favouring `origin/main`
+  that will never start. Resolve any conflict now, favouring the default branch
   for anything this ticket did not write, and never by discarding your own
   work. This is why a nine-day-old branch stalled: 186 commits of drift,
   no checks, and a wait with nothing to wait for.

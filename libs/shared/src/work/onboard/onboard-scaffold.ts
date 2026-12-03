@@ -2,8 +2,8 @@
 
 import { errorMessage, type StepFailure } from "../../lib/error-classify.js";
 import {
+  ingestWorkflowContent,
   LORE_INGEST_WORKFLOW_PATH,
-  LORE_INGEST_WORKFLOW_CONTENT,
 } from "../ingest-workflow.js";
 import { identityWorkflow } from "../identity-workflow.js";
 import {
@@ -18,6 +18,8 @@ import {
 /** The slice of `project.repo` the scaffold needs — narrow so tests need no Project. */
 export interface ScaffoldRepo {
   read(path: string, ref?: string): Promise<string | null>;
+  /** Names the branch the ingest workflow's push trigger is written for. */
+  defaultBranch(): Promise<string>;
   commitFile(
     branch: string,
     path: string,
@@ -42,13 +44,22 @@ interface ScaffoldFile {
   moved?: string;
 }
 
+/** A file whose content names the repository's default branch, so it is written once that is known. */
+interface BranchScaffoldFile {
+  path: string;
+  owner: OnboardFileOwner;
+  forDefaultBranch(branch: string): Pick<ScaffoldFile, "content" | "moved">;
+}
+
 /** Every deterministic file: the two workflows are Lore's, the static templates carry their own owner. */
-const SCAFFOLD_FILES: readonly ScaffoldFile[] = [
+const SCAFFOLD_FILES: readonly (ScaffoldFile | BranchScaffoldFile)[] = [
   {
     path: LORE_INGEST_WORKFLOW_PATH,
     owner: "lore",
-    content: LORE_INGEST_WORKFLOW_CONTENT,
-    moved: identityWorkflow(LORE_INGEST_WORKFLOW_CONTENT),
+    forDefaultBranch: (branch) => ({
+      content: ingestWorkflowContent(branch),
+      moved: identityWorkflow(ingestWorkflowContent(branch)),
+    }),
   },
   {
     path: TRACE_IMPACT_WORKFLOW_PATH,
@@ -82,7 +93,7 @@ interface ScaffoldTarget {
 
 async function tryCommitScaffoldFile(
   target: ScaffoldTarget,
-  file: ScaffoldFile,
+  file: ScaffoldFile | BranchScaffoldFile,
   result: OnboardScaffoldResult,
 ): Promise<void> {
   try {
@@ -97,8 +108,9 @@ async function tryCommitScaffoldFile(
 
 async function commitScaffoldFile(
   target: ScaffoldTarget,
-  file: ScaffoldFile,
+  entry: ScaffoldFile | BranchScaffoldFile,
 ): Promise<boolean> {
+  const file = await withContent(target, entry);
   const current = await target.repo.read(file.path, target.branch);
   const content = desiredContent(file, target.workflowForm, current);
 
@@ -113,6 +125,20 @@ async function commitScaffoldFile(
   );
 
   return true;
+}
+
+/** The default branch is read here, per file that needs it, so a read that fails is that file's failure and the others are still committed. */
+async function withContent(
+  target: ScaffoldTarget,
+  file: ScaffoldFile | BranchScaffoldFile,
+): Promise<ScaffoldFile> {
+  return "forDefaultBranch" in file
+    ? {
+        path: file.path,
+        owner: file.owner,
+        ...file.forDefaultBranch(await target.repo.defaultBranch()),
+      }
+    : file;
 }
 
 const WORKFLOW_CONTENT: Record<

@@ -356,12 +356,17 @@ container:
   `git -C /workspace/target push origin HEAD`. The clone carries its
   own credentials, so a plain push authenticates; you need no token
   and must never look for one. Push nothing else, and never force.
-- Then bring the branch up to date with its base —
-  `git -C /workspace/target fetch origin main` and merge
-  `origin/main` in — and push again if that produced anything. A
+- Then bring the branch up to date with its base. `<DEFAULT>` below is the repository's default branch. Find its name once:
+  `git -C /workspace/target symbolic-ref --short refs/remotes/origin/HEAD | sed 's#^origin/##'`;
+  if that prints nothing,
+  `git -C /workspace/target remote show origin | sed -n 's/.*HEAD branch: //p'`.
+  It is `main` in most repositories. Write that name wherever a command
+  here says `<DEFAULT>`. A name with any character other than letters, digits, `.`, `_`, `-` and `/` goes into no command: stop and say so instead.
+  Then `git -C /workspace/target fetch origin <DEFAULT>` and merge
+  `origin/<DEFAULT>` in — and push again if that produced anything. A
   branch that cannot merge cleanly gets NO CI AT ALL: GitHub runs no
   workflow on a conflicted pull request. Resolve any conflict now,
-  favouring `origin/main` for anything this pass did not write, and
+  favouring the default branch for anything this pass did not write, and
   never by discarding your own work.
 - Confirm it landed: `git -C /workspace/target status` must report
   the branch is not ahead of its upstream. An unpushed commit lives

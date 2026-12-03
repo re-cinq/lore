@@ -149,6 +149,7 @@ describe("readFloorMigrations", () => {
         "floor/0028_decompose_decides_from_code",
         "floor/0029_answered_questions_are_settled",
         "floor/0030_review_reports_cost_access_and_failure",
+        "floor/0031_agents_find_the_default_branch",
       ],
       unshipped: [],
     });
@@ -510,6 +511,27 @@ describe("floor/0030_review_reports_cost_access_and_failure", () => {
 
     expect(writes.map(({ field, agent }) => `${field} ${agent}`)).toEqual([
       "prompt review-implementation",
+      "prompt code-review",
+      "prompt code-review-recheck",
+    ]);
+  });
+});
+
+describe("floor/0031_agents_find_the_default_branch", () => {
+  it("writes the shipped prompts of the ten agents on a shipped line that fetch, merge, rebase onto or diff against the default branch, whose commands now name it as <DEFAULT>, and nothing else", async () => {
+    const { writes } = await everyWrite(
+      "floor/0031_agents_find_the_default_branch",
+    );
+
+    expect(writes.map(({ field, agent }) => `${field} ${agent}`)).toEqual([
+      "prompt onboard-fix-ci",
+      "prompt loop-dod",
+      "prompt loop-tdd-round",
+      "prompt loop-test-review",
+      "prompt loop-fix-ci",
+      "prompt loop-sync",
+      "prompt spec-draft",
+      "prompt spec-rework",
       "prompt code-review",
       "prompt code-review-recheck",
     ]);

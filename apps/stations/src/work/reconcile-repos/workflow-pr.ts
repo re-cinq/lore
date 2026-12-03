@@ -7,7 +7,7 @@ import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-p
 import type { BranchRepo } from "@re-cinq/lore-shared/project/repo/ensure-branch.js";
 import {
   identityWorkflow,
-  LORE_INGEST_WORKFLOW_CONTENT,
+  ingestWorkflowContent,
   LORE_INGEST_WORKFLOW_PATH,
   TRACE_IMPACT_WORKFLOW_CONTENT,
   TRACE_IMPACT_WORKFLOW_PATH,
@@ -42,7 +42,8 @@ export async function openWorkflowPr(deps: WorkflowPrDeps): Promise<PullRef> {
   return commitAndOpen(deps, (await held(deps)).files);
 }
 
-type WorkflowChange = { path: string; content: string };
+/** `content` is given the default branch the pull request is cut from, which the ingest workflow names in its push trigger. */
+type WorkflowChange = { path: string; content: (base: string) => string };
 
 /** The branch is cut from the default branch each time: no pull request is open on it here, and one an earlier pull request left behind would carry that pull request's commits. */
 async function commitAndOpen(
@@ -55,8 +56,9 @@ async function commitAndOpen(
 
   for (const { path, content } of files) {
     const message = `chore(lore): identity-token ${path}`;
+    const text = content(base);
 
-    await deps.repo.commitFile(WORKFLOW_PR_BRANCH, path, content, message);
+    await deps.repo.commitFile(WORKFLOW_PR_BRANCH, path, text, message);
   }
 
   return ensurePull(deps.pulls, WORKFLOW_PR_BRANCH, {
@@ -103,8 +105,8 @@ async function held(deps: WorkflowPrDeps): Promise<Held> {
 /** The two workflows Lore owns whole: each is replaced by its identity-only form where the repository has it and it reads the secret. One that reads no secret is left as it is, whatever form it has. */
 async function templated(deps: WorkflowPrDeps): Promise<WorkflowChange[]> {
   const wanted = [
-    [LORE_INGEST_WORKFLOW_PATH, LORE_INGEST_WORKFLOW_CONTENT],
-    [TRACE_IMPACT_WORKFLOW_PATH, TRACE_IMPACT_WORKFLOW_CONTENT],
+    [LORE_INGEST_WORKFLOW_PATH, ingestWorkflowContent],
+    [TRACE_IMPACT_WORKFLOW_PATH, () => TRACE_IMPACT_WORKFLOW_CONTENT],
   ] as const;
   const out: WorkflowChange[] = [];
 
@@ -112,7 +114,10 @@ async function templated(deps: WorkflowPrDeps): Promise<WorkflowChange[]> {
     const text = await deps.repo.read(path);
 
     if (text !== null && readsIngestSecret(text)) {
-      out.push({ path, content: identityWorkflow(canonical) });
+      out.push({
+        path,
+        content: (base) => identityWorkflow(canonical(base)),
+      });
     }
   }
 
@@ -128,7 +133,7 @@ async function testsMove(deps: WorkflowPrDeps): Promise<TestsWorkflowMove> {
 
 function rewritten(move: TestsWorkflowMove): WorkflowChange[] {
   return move.kind === "rewrite"
-    ? [{ path: LORE_TESTS_WORKFLOW_PATH, content: move.content }]
+    ? [{ path: LORE_TESTS_WORKFLOW_PATH, content: () => move.content }]
     : [];
 }
 

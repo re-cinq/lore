@@ -42,10 +42,17 @@ diff and changed files from there — do NOT use `gh` and do NOT fetch the PR
 over the network (this is a private repo; the pod has neither `gh` nor a
 GitHub token in the shell).
 
+`<DEFAULT>` below is the repository's default branch. Find its name once:
+`git -C /workspace/target symbolic-ref --short refs/remotes/origin/HEAD | sed 's#^origin/##'`;
+if that prints nothing,
+`git -C /workspace/target remote show origin | sed -n 's/.*HEAD branch: //p'`.
+It is `main` in most repositories. Write that name wherever a command
+here says `<DEFAULT>`. A name with any character other than letters, digits, `.`, `_`, `-` and `/` goes into no command: stop and say so instead.
+
 Scope: your instruction above names the sha the last verdict judged. Read
 `git -C /workspace/target diff --no-ext-diff <that sha>..HEAD` and judge that
-range. Read the wider `main...HEAD` diff only for the context a hunk needs. When no sha
-is named, read `main...HEAD`. When it names the files whose change differs
+range. Read the wider `<DEFAULT>...HEAD` diff only for the context a hunk needs. When no sha
+is named, read `<DEFAULT>...HEAD`. When it names the files whose change differs
 after a rebase, read only those files' change against the base, with the
 command it gives. Read each diff once, in place — never dump it
 to a file to read it back.
