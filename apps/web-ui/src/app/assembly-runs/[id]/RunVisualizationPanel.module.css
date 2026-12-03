@@ -17,6 +17,11 @@
   flex-direction: column;
 }
 
+/* On the page the graph is as tall as its drawing, which floor-graph sizes with fit="width", up to most of the window; past that the viewport fits the drawing into the frame (run-viz FR4.1j). */
+.graphFrame {
+  max-height: 80vh;
+}
+
 /* Maximized, a backdrop dims the page and the frame covers the window over it; floor-graph measures the new box and fits the line to it. */
 .graphBackdrop {
   position: fixed;

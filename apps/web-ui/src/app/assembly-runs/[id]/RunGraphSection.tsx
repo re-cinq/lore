@@ -98,6 +98,7 @@ function Graph(props: RunGraphSectionProps) {
       waiting={props.floorWaiting}
       onSelectNode={props.onSelectNode}
       selectedNodeId={props.selectedNodeId}
+      fit={props.maximized ? "box" : "width"}
     />
   ) : (
     <p className={styles.emptyRun}>

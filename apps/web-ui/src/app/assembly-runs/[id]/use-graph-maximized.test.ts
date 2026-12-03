@@ -71,4 +71,17 @@ describe("useGraphMaximized", () => {
 
     expect(restored).toBe("scroll");
   });
+
+  it("gives the page back its own overflow scroll when it leaves with the graph maximized", () => {
+    document.body.style.overflow = "scroll";
+    const { result, unmount } = renderHook(() => useGraphMaximized());
+
+    act(() => result.current.toggleGraphMaximized());
+    unmount();
+    const restored = document.body.style.overflow;
+
+    document.body.style.overflow = "";
+
+    expect(restored).toBe("scroll");
+  });
 });

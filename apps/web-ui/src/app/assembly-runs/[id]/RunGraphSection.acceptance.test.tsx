@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, it, expect } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AssemblyLineDefinition } from "@re-cinq/floor-graph";
 import { RunGraphSection } from "./RunGraphSection";
+import styles from "./RunVisualizationPanel.module.css";
 
 const emptyDefinition: AssemblyLineDefinition = {
   name: "empty",
@@ -162,4 +165,95 @@ describe("RunGraphSection", () => {
       screen.getByRole("button", { name: "Maximize graph" }),
     );
   });
+
+  it("makes the graph's canvas as tall as its drawing on the page", async () => {
+    const { container } = render(<RunGraphSection {...sectionProps} />);
+
+    await waitFor(
+      () =>
+        expect(Number.parseFloat(canvasHeightOf(container) ?? "")).toBeCloseTo(
+          drawingHeightOf(container),
+          1,
+        ),
+      { timeout: 10000 },
+    );
+  }, 15000);
+
+  it("leaves the maximized graph's canvas as tall as the window lets it", async () => {
+    const { container } = render(
+      <RunGraphSection {...sectionProps} maximized />,
+    );
+
+    await waitFor(
+      () =>
+        expect({
+          drawn: container.querySelector("svg[role='img']") !== null,
+          canvasHeight: canvasHeightOf(container),
+        }).toEqual({ drawn: true, canvasHeight: "" }),
+      { timeout: 10000 },
+    );
+  }, 15000);
+
+  it("draws the graph on the page in the frame the stylesheet caps at 80vh", () => {
+    render(<RunGraphSection {...sectionProps} />);
+
+    expect(screen.getByTestId("run-graph-frame")).toHaveClass(
+      styles.graphFrame,
+    );
+  });
+
+  it("caps the page's graph frame at 80vh in the stylesheet", () => {
+    expect(declarationOfRule("graphFrame", "max-height")).toBe("80vh");
+  });
+
+  it("fixes the maximized frame over the window, inset by --space-4, in the stylesheet", () => {
+    expect({
+      position: declarationOfRule("graphMaximized", "position"),
+      inset: declarationOfRule("graphMaximized", "inset"),
+    }).toEqual({ position: "fixed", inset: "var(--space-4)" });
+  });
+
+  it("puts no height cap on the maximized frame in the stylesheet", () => {
+    expect(declarationOfRule("graphMaximized", "max-height")).toBeUndefined();
+  });
+
+  it("leaves the maximized graph out of the capped page frame", () => {
+    render(<RunGraphSection {...sectionProps} maximized />);
+
+    expect(screen.getByTestId("run-graph-frame")).not.toHaveClass(
+      styles.graphFrame,
+    );
+  });
 });
+
+function canvasHeightOf(container: HTMLElement) {
+  const canvas = container.querySelector<HTMLElement>("[data-graph-canvas]");
+
+  return canvas?.style.height;
+}
+
+function drawingHeightOf(container: HTMLElement) {
+  const drawing = container.querySelector("svg[role='img']");
+
+  return Number(drawing?.getAttribute("height"));
+}
+
+function declarationOfRule(className: string, property: string) {
+  const stylesheet = readFileSync(
+    path.join(__dirname, "RunVisualizationPanel.module.css"),
+    "utf8",
+  ).replace(/\/\*[\s\S]*?\*\//g, "");
+  const declarations = [...stylesheet.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .filter(([, selectors]) =>
+      selectors
+        .split(",")
+        .some((selector) => selector.trim() === `.${className}`),
+    )
+    .map(([, , body]) => body);
+
+  return declarations
+    .map(
+      (body) => body.match(new RegExp(`(^|\\s)${property}:\\s*([^;]+);`))?.[2],
+    )
+    .find(Boolean);
+}
