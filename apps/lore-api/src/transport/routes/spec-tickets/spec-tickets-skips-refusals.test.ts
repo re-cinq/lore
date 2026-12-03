@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../../outbound/project-boot.js", () => ({ projectFor: vi.fn() }));
 
 import { projectFor } from "../../../outbound/project-boot.js";
+import { loopProject, ONBOARDED } from "../loops/loop-project.fixtures.js";
+import type { SeedRepo } from "@re-cinq/lore-shared/project/settings/settings-memory.js";
 import type { FloorRunPageOf } from "../floor/floor-runs.js";
 import { specTicketsRoute, type ReadSkips } from "./spec-tickets.js";
 
@@ -22,10 +24,8 @@ function serve(readSkips: ReadSkips) {
   return server;
 }
 
-function onboarded(fullName: string | null) {
-  vi.mocked(projectFor).mockResolvedValue({
-    settings: { record: async () => (fullName ? { fullName } : null) },
-  } as never);
+function onboarded(repos: SeedRepo[]) {
+  vi.mocked(projectFor).mockResolvedValue(loopProject(repos));
 }
 
 describe("GET /api/repos/{owner}/{repo}/spec-tickets skipped merges refusals", () => {
@@ -37,7 +37,7 @@ describe("GET /api/repos/{owner}/{repo}/spec-tickets skipped merges refusals", (
   it("answers 404 for re-cinq/lore when it is not onboarded without reading its skipped merges", async () => {
     const asked: string[] = [];
 
-    onboarded(null);
+    onboarded([]);
 
     const res = await serve(async (repo) => {
       asked.push(repo);
@@ -58,7 +58,7 @@ describe("GET /api/repos/{owner}/{repo}/spec-tickets skipped merges refusals", (
     });
     const asked: Array<{ repo: string; since: string }> = [];
 
-    onboarded("re-cinq/lore");
+    onboarded(ONBOARDED);
 
     await serve(async (repo, since) => {
       asked.push({ repo, since });
@@ -72,7 +72,7 @@ describe("GET /api/repos/{owner}/{repo}/spec-tickets skipped merges refusals", (
   });
 
   it("answers 500, not an empty recent, when the skipped merges store fails for re-cinq/lore", async () => {
-    onboarded("re-cinq/lore");
+    onboarded(ONBOARDED);
 
     const res = await serve(async () => {
       throw new Error("connection refused");

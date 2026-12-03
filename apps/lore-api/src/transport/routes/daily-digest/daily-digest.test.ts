@@ -1,5 +1,5 @@
 import Hapi from "@hapi/hapi";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 import { dailyDigestRoute } from "./daily-digest.js";
 
@@ -57,16 +57,30 @@ describe("GET /api/repos/{owner}/{repo}/daily-digest", () => {
 
   it("answers 404 for a repo with no row, reading no posts", async () => {
     const pool = makePool();
+    const runOfVisit = vi.fn(async () => "run-9");
 
     pool.query.mockResolvedValue({ rows: [] });
 
-    const res = await serve(pool).inject(
+    const res = await serve(pool, runOfVisit).inject(
       "/api/repos/re-cinq/lore/daily-digest",
     );
 
     expect({
       status: res.statusCode,
       reads: pool.query.mock.calls.length,
-    }).toEqual({ status: 404, reads: 1 });
+      lookups: runOfVisit.mock.calls,
+    }).toEqual({ status: 404, reads: 1, lookups: [] });
+  });
+
+  it("answers 503 when no database is configured, looking up no run", async () => {
+    const runOfVisit = vi.fn(async () => "run-9");
+    const res = await serve(null, runOfVisit).inject(
+      "/api/repos/re-cinq/lore/daily-digest",
+    );
+
+    expect({
+      status: res.statusCode,
+      lookups: runOfVisit.mock.calls,
+    }).toEqual({ status: 503, lookups: [] });
   });
 });

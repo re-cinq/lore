@@ -6,12 +6,12 @@ import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { answerRepoRead } from "../repos/github-read.js";
+import { SectionLimitsQuery } from "./loop-sections.js";
 import {
   capSections,
   LIMITED_SECTIONS,
-  SectionLimitsQuery,
   type SectionLimits,
-} from "./loop-sections.js";
+} from "@re-cinq/lore-shared/loops/loop-sections.js";
 
 export const RepoParams = z.object({
   owner: z.string().min(1),
@@ -47,7 +47,8 @@ export function loopReadRoute<Read extends Sections>(
   };
 }
 
-function loopReadOptions({
+/** The options every loop read shares: read scope on the repository, the owner and repo params, the section counts, and the loop's response. */
+export function loopReadOptions({
   schema,
   name,
   description,

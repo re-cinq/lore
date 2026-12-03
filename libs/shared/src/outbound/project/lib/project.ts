@@ -73,11 +73,12 @@ export class Project {
     );
   }
 
+  /** The code host is reached only when a switch seeds labels, so reading a loop's sections needs no GitHub. */
   get loops(): Loops {
     return new Loops(this.fullName, {
       settings: this.port<SettingsPort>("settings"),
       runs: this.runs,
-      issues: this.issues,
+      issues: { createLabels: (labels) => this.issues.createLabels(labels) },
     });
   }
 

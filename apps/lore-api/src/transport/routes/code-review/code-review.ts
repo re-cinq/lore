@@ -12,7 +12,7 @@ import {
   REVIEW_LINES,
   reviewQueues,
 } from "./review-queues.js";
-import { recentWindow } from "../loops/loop-sections.js";
+import { recentWindow } from "@re-cinq/lore-shared/loops/loop-sections.js";
 
 /** How many of each line's newest runs the page reads: enough to find every open pull request's last review. */
 const RUNS_PER_LINE = 30;

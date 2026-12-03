@@ -4,6 +4,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 vi.mock("../../../outbound/project-boot.js", () => ({ projectFor: vi.fn() }));
 
 import { projectFor } from "../../../outbound/project-boot.js";
+import { loopProject, ONBOARDED } from "../loops/loop-project.fixtures.js";
 import { specTicketsRoute } from "./spec-tickets.js";
 import type { FloorRunPageOf } from "../floor/floor-runs.js";
 
@@ -15,7 +16,7 @@ function serve(pageOf: FloorRunPageOf) {
   }));
   server.auth.strategy("bearer-scope", "stub");
   server.auth.default("bearer-scope");
-  server.route(specTicketsRoute(pageOf));
+  server.route(specTicketsRoute(pageOf, async () => []));
 
   return server;
 }
@@ -26,9 +27,7 @@ describe("GET /api/repos/{owner}/{repo}/spec-tickets", () => {
   it("reads the spec-tickets line's 40 newest runs of re-cinq/lore and answers the widgets run under current", async () => {
     const asked: unknown[] = [];
 
-    vi.mocked(projectFor).mockResolvedValue({
-      settings: { record: async () => ({ fullName: "re-cinq/lore" }) },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(loopProject(ONBOARDED));
 
     const res = await serve(async (query) => {
       asked.push(query);
@@ -64,9 +63,7 @@ describe("GET /api/repos/{owner}/{repo}/spec-tickets", () => {
   it("answers 404 for a repo that is not onboarded without reading the floor", async () => {
     const asked: unknown[] = [];
 
-    vi.mocked(projectFor).mockResolvedValue({
-      settings: { record: async () => null },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(loopProject([]));
 
     const res = await serve(async (query) => {
       asked.push(query);

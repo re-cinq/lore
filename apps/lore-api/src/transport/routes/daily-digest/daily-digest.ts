@@ -2,25 +2,28 @@
 import type { Pool } from "pg";
 import type { ServerRoute } from "@hapi/hapi";
 import { z } from "zod";
-import { bearerScope } from "../../http/bearer-scope.js";
-import { repoLevel } from "../../http/repo-guard.js";
-import { zodResponse } from "../../http/zod-response.js";
-import { zodValidate } from "../../http/zod-validate.js";
+import { floorIfConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
+import type { DigestRow } from "@re-cinq/lore-shared/loops/sections/daily-digest-sections.js";
 import {
   capSections,
-  SectionLimitsQuery,
   type SectionLimits,
-} from "../loops/loop-sections.js";
+} from "@re-cinq/lore-shared/loops/loop-sections.js";
+import { projectOn } from "../../../outbound/project-boot.js";
 import { withPool } from "../with-pool.js";
 import { repoOf } from "../repos/station-helpers.js";
 import { enforceRepoRow } from "../loops/loop-switch.js";
-import { floorIfConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
-import { DailyDigestSchema, digestQueues } from "./digest-queues.js";
+import { loopReadOptions } from "../loops/loop-read-route.js";
+import { loopRowFields, loopSectionsSchema } from "../loops/loop-sections.js";
 
-const RepoParams = z.object({
-  owner: z.string().min(1),
-  repo: z.string().min(1),
-});
+const DigestRowSchema = z.object({
+  /** The day the digest was posted, `2026-10-23`. */
+  ref: z.string(),
+  /** `state`: `claimed` while it is being posted, `posted`, or `failed`. */
+  ...loopRowFields,
+}) satisfies z.ZodType<DigestRow>;
+
+/** The daily digest in the shared loop sections: Current, a post going out now; Parked, the newest post when it failed; Recently addressed, the posts that went out this week. Backlog and Awaiting merge stay empty. */
+export const DailyDigestSchema = loopSectionsSchema(DigestRowSchema);
 
 /** A week of posts, newest first: one a day at most per scheduled time. */
 const POSTS_SQL = `SELECT run_id, status, posted_at
@@ -29,27 +32,17 @@ const POSTS_SQL = `SELECT run_id, status, posted_at
       ORDER BY posted_at DESC
       LIMIT 30`;
 
-const OPTIONS = zodResponse(
-  {
-    ...bearerScope("read"),
-    ...repoLevel("read"),
-    validate: {
-      params: zodValidate(RepoParams),
-      query: zodValidate(SectionLimitsQuery),
-    },
-  },
-  DailyDigestSchema,
-  {
-    name: "DailyDigest",
-    description:
-      "The daily digest: the posts that went out for the repository this week, in the shared loop sections",
-    errors: [400, 404],
-  },
-);
-
 /** The run a digest post's visit belongs to: the posting station records its own visit id, and the Loops tab links the run. */
 export type RunOfVisit = (visitId: string) => Promise<string | null>;
 
+const OPTIONS = loopReadOptions({
+  schema: DailyDigestSchema,
+  name: "DailyDigest",
+  description:
+    "The daily digest: the posts that went out for the repository this week, in the shared loop sections",
+});
+
+/** Read on the route's own pool: the repository's row must match by its exact name, as the posts are stored under it, and a failed read is a plain 500 rather than a GitHub failure. */
 export function dailyDigestRoute(
   getPool: () => Pool | null,
   runOfVisit: RunOfVisit = floorRunOfVisit,
@@ -62,13 +55,12 @@ export function dailyDigestRoute(
       const repo = repoOf(request.params);
 
       await enforceRepoRow(pool, repo);
+      const project = await projectOn(pool, repo);
+      const sections = await project.loops.sections("digest", {
+        posts: () => postsOf(pool, repo, runOfVisit),
+      });
 
-      return h.response(
-        capSections(
-          digestQueues(await postsOf(pool, repo, runOfVisit)),
-          request.query as SectionLimits,
-        ),
-      );
+      return h.response(capSections(sections, request.query as SectionLimits));
     }),
   };
 }

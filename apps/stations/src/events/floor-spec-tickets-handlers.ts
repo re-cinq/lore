@@ -12,12 +12,12 @@ import {
   describeSkip,
   openSpecTicketRunsOf,
   type OpenSpecTicketsRun,
-  SPEC_TICKETS_LINE,
   startSpecTicketRunsWithSkip,
   type SpecMerge,
   type SpecTicketsDeps,
   type SpecTicketsSkip,
 } from "@re-cinq/lore-shared/spec-tickets/floor-spec-tickets.js";
+import { SPEC_TICKETS_LINE } from "@re-cinq/lore-shared/loops/sections/spec-tickets-sections.js";
 import { projectFor, runsOf } from "../outbound/project-boot.js";
 
 const PR_CLOSED = "github.pull_request.closed";

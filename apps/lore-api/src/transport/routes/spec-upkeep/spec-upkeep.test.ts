@@ -4,6 +4,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 vi.mock("../../../outbound/project-boot.js", () => ({ projectFor: vi.fn() }));
 
 import { projectFor } from "../../../outbound/project-boot.js";
+import { loopProject, ONBOARDED } from "../loops/loop-project.fixtures.js";
 import { specUpkeepRoute } from "./spec-upkeep.js";
 import type { FloorRunPageOf } from "../floor/floor-runs.js";
 
@@ -28,9 +29,8 @@ describe("GET /api/repos/{owner}/{repo}/spec-upkeep", () => {
   it("reads the spec-upkeep line's runs and lists #40 on lore/spec-upkeep/2026-10-19 as awaiting merge, leaving #41 on another branch out", async () => {
     const asked: unknown[] = [];
 
-    vi.mocked(projectFor).mockResolvedValue({
-      settings: { record: async () => ({ fullName: "re-cinq/lore" }) },
-      pulls: {
+    vi.mocked(projectFor).mockResolvedValue(
+      loopProject(ONBOARDED, {
         list: async () => [
           {
             number: 40,
@@ -48,8 +48,8 @@ describe("GET /api/repos/{owner}/{repo}/spec-upkeep", () => {
           },
         ],
         listMergedSince: async () => [],
-      },
-    } as never);
+      }),
+    );
 
     const res = await serve(async (query) => {
       asked.push(query);
@@ -72,10 +72,9 @@ describe("GET /api/repos/{owner}/{repo}/spec-upkeep", () => {
   it("answers 404 for a repo that is not onboarded without reading pull requests", async () => {
     const list = vi.fn();
 
-    vi.mocked(projectFor).mockResolvedValue({
-      settings: { record: async () => null },
-      pulls: { list, listMergedSince: list },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      loopProject([], { list, listMergedSince: list }),
+    );
 
     const res = await serve(async () => ({
       runs: [],

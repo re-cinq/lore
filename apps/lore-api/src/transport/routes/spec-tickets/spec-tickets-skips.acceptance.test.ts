@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../../outbound/project-boot.js", () => ({ projectFor: vi.fn() }));
 
 import { projectFor } from "../../../outbound/project-boot.js";
+import { loopProject, ONBOARDED } from "../loops/loop-project.fixtures.js";
 import type { FloorRunPageOf } from "../floor/floor-runs.js";
 import { specTicketsRoute } from "./spec-tickets.js";
 
@@ -19,9 +20,7 @@ describe("GET /api/repos/{owner}/{repo}/spec-tickets skipped merges", () => {
     "lists a skipped merge under recent with its reason",
     async () => {
       vi.useFakeTimers({ now: FIXED_NOW_MS, toFake: ["Date"] });
-      vi.mocked(projectFor).mockResolvedValue({
-        settings: { record: async () => ({ fullName: "re-cinq/lore" }) },
-      } as never);
+      vi.mocked(projectFor).mockResolvedValue(loopProject(ONBOARDED));
 
       const server = serve(
         async () => ({ runs: [], next_cursor: null }),

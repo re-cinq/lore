@@ -2,6 +2,8 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import { createProject } from "./project-factory.js";
 import { Project } from "./project.js";
 import { InMemoryFloorRuns } from "../runs/runs-memory.js";
+import { InMemorySettings } from "../settings/settings-memory.js";
+import { BACKLOG_LABEL_SEED } from "../../../domain/backlog/labels.js";
 import { useMirrorOwner } from "../../floor/floor-client.js";
 import { MirrorRefusal } from "../../floor/mirror-refusal.js";
 import type { PgPool, DgraphClientPort } from "../../memory-store.js";
@@ -224,6 +226,46 @@ describe("Project wiring", () => {
     await expect(project.loops.list()).rejects.toThrow(
       new Error("re-cinq/lore is not a repository Lore knows"),
     );
+  });
+
+  it("reads re-cinq/lore's digest sections through project.loops on a Project wired with no GitHub port", async () => {
+    const project = new Project(
+      "re-cinq/lore",
+      new Map<string, unknown>([
+        ["settings", new InMemorySettings([{ full_name: "re-cinq/lore" }])],
+        ["runs", new InMemoryFloorRuns()],
+      ]),
+    );
+    const sections = await project.loops.sections("digest", {
+      posts: async () => [
+        { runId: "run-9", status: "posted", postedAt: "2026-10-26T07:00:00Z" },
+      ],
+    });
+
+    expect(sections.recent.map((row) => row.run_id)).toEqual(["run-9"]);
+  });
+
+  it("seeds the backlog labels through re-cinq/lore's GitHub port when project.loops switches the implementation loop on", async () => {
+    const seeded: unknown[] = [];
+    const project = new Project(
+      "re-cinq/lore",
+      new Map<string, unknown>([
+        ["settings", new InMemorySettings([{ full_name: "re-cinq/lore" }])],
+        ["runs", new InMemoryFloorRuns()],
+        [
+          "github",
+          {
+            createLabels: async (repo: string, labels: unknown[]) => {
+              seeded.push(repo, ...labels);
+            },
+          },
+        ],
+      ]),
+    );
+
+    await project.loops.switch({ key: "implementation", enabled: true });
+
+    expect(seeded).toEqual(["re-cinq/lore", ...BACKLOG_LABEL_SEED]);
   });
 
   it("lists re-cinq/lore's plans from lore.plans through the wired pg records", async () => {

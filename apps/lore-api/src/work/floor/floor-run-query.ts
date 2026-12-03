@@ -1,6 +1,7 @@
 // Lore's run-list filters spelled the floor's way: which floor lists to read, and what the floor cannot filter on is checked here on what it returned.
 import type { RunFilter } from "@re-cinq/floor-client";
 import { floorRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
+import { isOpenRunStatus } from "@re-cinq/lore-shared/loops/loop-sections.js";
 import { LOOP_LINE } from "@re-cinq/lore-shared/backlog/floor-loop.js";
 import { floorTaskSubject } from "@re-cinq/lore-shared/floor/floor-task-runs.js";
 import { floorPlanSubject } from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
@@ -9,8 +10,6 @@ import type {
   AssemblyRunStatus,
   AssemblyRunSummary,
 } from "@re-cinq/lore-shared/project/assembly-runs/assembly-runs-port.js";
-
-const OPEN_STATUSES: readonly string[] = ["queued", "running"];
 
 /** One floor list per line and open/finished half the query asks for, plus the lists a task's run may be in under another key. */
 export function floorRunFilters(query: AssemblyRunQuery): RunFilter[] {
@@ -136,13 +135,9 @@ function opensOf(query: AssemblyRunQuery): boolean[] {
   if (status === undefined) {
     return [true, false];
   }
-  const statusOpenness = status.map(isOpenStatus);
+  const statusOpenness = status.map(isOpenRunStatus);
 
   return [true, false].filter((open) => statusOpenness.includes(open));
-}
-
-export function isOpenStatus(status: string): boolean {
-  return OPEN_STATUSES.includes(status);
 }
 
 /** The floor wants a filter to list under: since the epoch is every run it holds, asked only when neither a repository nor an open/settled half narrows the list. */
@@ -159,7 +154,7 @@ export function floorPageFilter(query: {
     ...(repo !== undefined ? { repo: floorRepoOf(repo) } : {}),
     ...(line !== undefined ? { line } : {}),
     ...(subject !== undefined ? { subject } : {}),
-    ...(status !== undefined ? { open: isOpenStatus(status) } : {}),
+    ...(status !== undefined ? { open: isOpenRunStatus(status) } : {}),
   };
 
   return Object.keys(narrowed).length > 0

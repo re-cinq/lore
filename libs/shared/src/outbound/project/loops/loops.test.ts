@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { BACKLOG_LABEL_SEED } from "../../../domain/backlog/labels.js";
 import type { ReportedVisit } from "../../../domain/loops/credit-failure.js";
 import type { LoopPause } from "../../../domain/loops/loop-pause.js";
+import type { LoopRun } from "../../../domain/loops/loop-sections.js";
+import type { UpkeepReads } from "../../../domain/loops/sections/spec-upkeep-sections.js";
 import type { RunNodeAsk } from "../../floor/run-node-by-hand.js";
 import {
   InMemorySettings,
@@ -186,5 +188,160 @@ describe("Loops", () => {
     expect(await settings.rawSettings(REPO)).toEqual({
       loop_pauses: { tickets: PAUSED_ON_RUN_7 },
     });
+  });
+});
+
+const NOW = new Date("2026-10-27T12:00:00.000Z");
+
+const upkeepRun: LoopRun = {
+  id: "run-1",
+  subject_key: null,
+  status: "failed",
+  outcome: "failed",
+  reason: "ci stayed red",
+  created_at: "2026-10-26T10:00:00.000Z",
+  pr_url: null,
+  pipeline: [{ node_id: "await-ci", state: "failed" }],
+};
+
+const upkeepPull = {
+  number: 40,
+  title: "Spec upkeep 2026-10-26",
+  url: "https://github.com/re-cinq/lore/pull/40",
+  branch: "lore/spec-upkeep/2026-10-26",
+};
+
+function upkeepReads(over: Partial<UpkeepReads> = {}) {
+  const asked: unknown[] = [];
+  const reads: UpkeepReads = {
+    runs: async (query) => {
+      asked.push(query);
+
+      return [upkeepRun];
+    },
+    openPulls: async () => [upkeepPull],
+    mergedThisWeek: async () => [],
+    ...over,
+  };
+
+  return { asked, reads };
+}
+
+describe("Loops.sections", () => {
+  it("reads spec-upkeep's 12 newest runs, parks the failed run of 2026-10-26 and lists open #40 as awaiting merge", async () => {
+    const { loops } = scene();
+    const { asked, reads } = upkeepReads();
+    const sections = await loops.sections("upkeep", reads, NOW);
+
+    expect({
+      asked,
+      parked: sections.parked.map((row) => [row.ref, row.blocked]),
+      awaiting: sections.awaiting_merge.map((row) => row.ref),
+    }).toEqual({
+      asked: [{ line: "spec-upkeep", limit: 12 }],
+      parked: [["2026-10-26", "ci stayed red"]],
+      awaiting: ["#40"],
+    });
+  });
+
+  it("reads spec-tickets' 40 newest runs and the skipped merges since 2026-10-20, a week before now", async () => {
+    const { loops } = scene();
+    const asked: unknown[] = [];
+    const sections = await loops.sections(
+      "tickets",
+      {
+        runs: async (query) => {
+          asked.push(query);
+
+          return [];
+        },
+        skips: async (since) => {
+          asked.push(since);
+
+          return [];
+        },
+      },
+      NOW,
+    );
+
+    expect({ asked, sections }).toEqual({
+      asked: [{ line: "spec-tickets", limit: 40 }, "2026-10-20T12:00:00.000Z"],
+      sections: {
+        current: [],
+        backlog: [],
+        parked: [],
+        awaiting_merge: [],
+        recent: [],
+      },
+    });
+  });
+
+  it("lists the digest posted on 2026-10-26 by run-9 under recent", async () => {
+    const { loops } = scene();
+    const sections = await loops.sections("digest", {
+      posts: async () => [
+        { runId: "run-9", status: "posted", postedAt: "2026-10-26T07:00:00Z" },
+      ],
+    });
+
+    expect(sections.recent.map((row) => [row.ref, row.run_id])).toEqual([
+      ["2026-10-26", "run-9"],
+    ]);
+  });
+
+  it("rejects with the code host's error when re-cinq/lore's open pull requests cannot be read, answering no sections", async () => {
+    const { loops } = scene();
+    const { reads } = upkeepReads({
+      openPulls: () => Promise.reject(new Error("GitHub unavailable")),
+    });
+
+    await expect(loops.sections("upkeep", reads, NOW)).rejects.toThrow(
+      new Error("GitHub unavailable"),
+    );
+  });
+
+  it("rejects with the store's error when re-cinq/lore's digest posts cannot be read", async () => {
+    const { loops } = scene();
+
+    await expect(
+      loops.sections("digest", {
+        posts: () => Promise.reject(new Error("connection refused")),
+      }),
+    ).rejects.toThrow(new Error("connection refused"));
+  });
+
+  it("rejects with the code host's error when re-cinq/lore's open pull requests throw before reading, leaving the floor read that failed meanwhile handled", async () => {
+    const { loops } = scene();
+    const floorFailed = Promise.reject(new Error("floor unavailable"));
+    const { reads } = upkeepReads({
+      runs: () => floorFailed,
+      openPulls: () => {
+        throw new Error("GitHub not configured");
+      },
+    });
+
+    await expect(loops.sections("upkeep", reads, NOW)).rejects.toThrow(
+      new Error("GitHub not configured"),
+    );
+  });
+
+  it("reads no skipped merges once re-cinq/lore's spec-tickets runs cannot be read, rejecting with the floor's error", async () => {
+    const { loops } = scene();
+    const skipped: string[] = [];
+    const sections = loops.sections(
+      "tickets",
+      {
+        runs: () => Promise.reject(new Error("floor unavailable")),
+        skips: async (since) => {
+          skipped.push(since);
+
+          return [];
+        },
+      },
+      NOW,
+    );
+
+    await expect(sections).rejects.toThrow(new Error("floor unavailable"));
+    expect(skipped).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { digestQueues } from "./digest-queues.js";
+import { digestQueues } from "./daily-digest-sections.js";
 
 const post = (runId: string, status: string, postedAt: string) => ({
   runId,

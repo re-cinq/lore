@@ -3,10 +3,8 @@ import { recordedPlanFloor } from "../../outbound/floor/recorded-plan-floor.js";
 import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import {
   mergedSpecPaths,
-  specNameOfRunKey,
   onlyLinksChanged,
   specFilingKey,
-  specTicketsKey,
   startSpecTicketRuns,
   type SpecMerge,
   type SpecTicketsDeps,
@@ -99,29 +97,11 @@ describe("onlyLinksChanged", () => {
   });
 });
 
-describe("specTicketsKey", () => {
-  it("joins repository, spec path and merge commit", () => {
-    expect(specTicketsKey("acme/widgets", "specs/a/spec.md", "abc123")).toBe(
-      "acme/widgets:specs/a/spec.md@abc123",
-    );
-  });
-});
-
 describe("specFilingKey", () => {
   it("is the spec directory name behind a spec- prefix, with no slash for the marker to split on", () => {
     expect(specFilingKey("specs/7-feature-planning/spec.md")).toBe(
       "spec-7-feature-planning",
     );
-  });
-});
-
-describe("specNameOfRunKey", () => {
-  it("reads widgets out of key:acme/widgets:specs/widgets/spec.md@abc123, and null out of a plan run's key", () => {
-    expect([
-      specNameOfRunKey("key:acme/widgets:specs/widgets/spec.md@abc123"),
-      specNameOfRunKey("plan_id:p1"),
-      specNameOfRunKey(null),
-    ]).toEqual(["widgets", null, null]);
   });
 });
 

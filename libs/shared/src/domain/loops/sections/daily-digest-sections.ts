@@ -1,31 +1,30 @@
-// The daily digest in the shared loop sections, from what `lore.digest_posts` recorded for the repository. Pure, what the route read is handed in.
-import { z } from "zod";
-import { loopRowFields, loopSectionsSchema } from "../loops/loop-sections.js";
+// The daily digest in the shared loop sections, from what `lore.digest_posts` recorded for the repository.
+import type { LoopRowFields, LoopSections } from "../loop-sections.js";
+import { isoDay } from "../../iso-day.js";
 
-export const DigestRowSchema = z.object({
+export interface DigestRow extends LoopRowFields {
   /** The day the digest was posted, `2026-10-23`. */
-  ref: z.string(),
-  /** `state`: `claimed` while it is being posted, `posted`, or `failed`. */
-  ...loopRowFields,
-});
+  ref: string;
+}
 
 /** The daily digest in the shared loop sections: Current, a post going out now; Parked, the newest post when it failed; Recently addressed, the posts that went out this week. Backlog and Awaiting merge stay empty. */
-export const DailyDigestSchema = loopSectionsSchema(DigestRowSchema);
+export type DailyDigest = LoopSections<DigestRow>;
 
-export type DigestRow = z.infer<typeof DigestRowSchema>;
-export type DailyDigest = z.infer<typeof DailyDigestSchema>;
-
-export interface DigestPost {
+export interface DigestLoopPost {
   /** The run that made the post, when it could be found. */
   runId: string | null;
+  /** `claimed` while it is being posted, `posted`, or `failed`. */
   status: string;
   postedAt: string;
 }
 
-const DAY_LENGTH = "2026-10-23".length;
+export interface DigestReads {
+  /** The repository's posts of this week, newest first. */
+  posts(): Promise<readonly DigestLoopPost[]>;
+}
 
 /** From the repository's posts, newest first. */
-export function digestQueues(posts: readonly DigestPost[]): DailyDigest {
+export function digestQueues(posts: readonly DigestLoopPost[]): DailyDigest {
   const settled = posts.filter((post) => post.status !== "claimed");
   const newest = settled.at(0);
 
@@ -38,9 +37,9 @@ export function digestQueues(posts: readonly DigestPost[]): DailyDigest {
   };
 }
 
-function row(post: DigestPost): DigestRow {
+function row(post: DigestLoopPost): DigestRow {
   return {
-    ref: post.postedAt.slice(0, DAY_LENGTH),
+    ref: isoDay(post.postedAt),
     title: "Daily digest",
     state: post.status,
     run_id: post.runId,

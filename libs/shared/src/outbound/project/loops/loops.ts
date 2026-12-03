@@ -5,6 +5,21 @@ import type { LoopKey, LoopSwitch } from "../../../domain/loops/loop-kinds.js";
 import { loopPause, type LoopPause } from "../../../domain/loops/loop-pause.js";
 import { repoLoops, type RepoLoop } from "../../../domain/loops/repo-loops.js";
 import { resumeLoop } from "../../../domain/loops/resume-loop.js";
+import {
+  digestQueues,
+  type DailyDigest,
+  type DigestReads,
+} from "../../../domain/loops/sections/daily-digest-sections.js";
+import {
+  readSpecTickets,
+  type SpecTickets,
+  type TicketsReads,
+} from "../../../domain/loops/sections/spec-tickets-sections.js";
+import {
+  readSpecUpkeep,
+  type SpecUpkeep,
+  type UpkeepReads,
+} from "../../../domain/loops/sections/spec-upkeep-sections.js";
 import { enforceTrue } from "../../../lib/enforce.js";
 import type { IssueCollection } from "../issues/issues.js";
 import type { FloorRuns } from "../runs/runs.js";
@@ -19,6 +34,33 @@ export interface LoopsDeps {
   };
   issues: Pick<IssueCollection, "createLabels">;
 }
+
+/** What each loop's sections are read from, bound to the repository by the caller. */
+export interface LoopSectionReads {
+  upkeep: UpkeepReads;
+  digest: DigestReads;
+  tickets: TicketsReads;
+}
+
+/** The sections each loop answers. */
+export interface LoopSectionAnswers {
+  upkeep: SpecUpkeep;
+  digest: DailyDigest;
+  tickets: SpecTickets;
+}
+
+export type SectionLoop = keyof LoopSectionReads;
+
+const SECTION_READERS: {
+  [Key in SectionLoop]: (
+    reads: LoopSectionReads[Key],
+    now: Date,
+  ) => Promise<LoopSectionAnswers[Key]>;
+} = {
+  upkeep: readSpecUpkeep,
+  digest: async (reads) => digestQueues(await reads.posts()),
+  tickets: readSpecTickets,
+};
 
 export class Loops {
   constructor(
@@ -56,6 +98,15 @@ export class Loops {
     if (key === "implementation" && enabled) {
       await this.seedBacklogLabels();
     }
+  }
+
+  /** One loop's shared sections, whole: the caller cuts them to the page's counts. `now` is where spec tickets measures its seven days back from; the other loops' windows belong to their reads. */
+  sections<Key extends SectionLoop>(
+    key: Key,
+    reads: LoopSectionReads[Key],
+    now: Date = new Date(),
+  ): Promise<LoopSectionAnswers[Key]> {
+    return SECTION_READERS[key](reads, now);
   }
 
   pause(key: LoopKey, pause: LoopPause): Promise<void> {

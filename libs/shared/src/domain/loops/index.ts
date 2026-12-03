@@ -10,3 +10,8 @@ export * from "./loop-of-line.js";
 export * from "./loop-pause.js";
 export * from "./merge-candidate.js";
 export * from "./raw-settings.js";
+export * from "./loop-sections.js";
+export * from "./sections/spec-upkeep-sections.js";
+export * from "./sections/spec-tickets-sections.js";
+export * from "./sections/spec-tickets-key.js";
+export * from "./sections/daily-digest-sections.js";

@@ -1,18 +1,17 @@
 // GET /api/repos/{owner}/{repo}/spec-upkeep — the spec upkeep loop as the Loops tab shows it: its weekly runs and the pull requests they opened, in the shared loop sections.
 import type { ServerRoute } from "@hapi/hapi";
-import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
-import {
-  SPEC_UPKEEP_LINE,
-  UPKEEP_BRANCH_PREFIX,
-} from "@re-cinq/lore-shared/spec-upkeep/floor-spec-upkeep.js";
-import type { FloorRunPageOf } from "../floor/floor-runs.js";
+import { z } from "zod";
+import type { UpkeepRow } from "@re-cinq/lore-shared/loops/sections/spec-upkeep-sections.js";
+import { loopRunsOf, type FloorRunPageOf } from "../floor/floor-runs.js";
 import { onboardedProject } from "../repos/github-read.js";
 import { loopReadRoute } from "../loops/loop-read-route.js";
 import { loopPullReads, type LoopPullReads } from "../loops/loop-pull-reads.js";
-import { SpecUpkeepSchema, upkeepQueues } from "./upkeep-queues.js";
+import { loopSectionsSchema, RefRowSchema } from "../loops/loop-sections.js";
 
-/** A weekly line: a quarter's runs cover the open one and the newest settled one. */
-const RUNS_READ = 12;
+const UpkeepRowSchema = RefRowSchema satisfies z.ZodType<UpkeepRow>;
+
+/** Spec upkeep in the shared loop sections: Current, a run is working; Backlog, always empty (the loop runs every Monday); Parked, the newest run stopped short of a pull request; Awaiting merge, its open pull request once no run works it; Recently addressed, its pull requests merged this week. */
+export const SpecUpkeepSchema = loopSectionsSchema(UpkeepRowSchema);
 
 export function specUpkeepRoute(
   pageOf: FloorRunPageOf,
@@ -24,28 +23,19 @@ export function specUpkeepRoute(
     name: "SpecUpkeep",
     description:
       "The spec upkeep loop: its weekly runs and the pull requests they opened, in the shared loop sections",
-    read: (fullName) => readQueues({ pageOf, reads }, fullName),
+    read: (fullName) => readSections({ pageOf, reads }, fullName),
   });
 }
 
-async function readQueues(
+async function readSections(
   { pageOf, reads }: { pageOf: FloorRunPageOf; reads: LoopPullReads },
   fullName: string,
 ) {
   const project = await onboardedProject(fullName);
-  const [open, merged, page] = await Promise.all([
-    reads.openPulls(fullName, project.pulls),
-    reads.mergedThisWeek(fullName, project.pulls),
-    pageOf({ repo: fullName, line: SPEC_UPKEEP_LINE, limit: RUNS_READ }),
-  ]);
 
-  return upkeepQueues({
-    runs: page.runs,
-    open: open.filter(onUpkeepBranch),
-    merged: merged.filter(onUpkeepBranch),
+  return project.loops.sections("upkeep", {
+    runs: loopRunsOf(pageOf, fullName),
+    openPulls: () => reads.openPulls(fullName, project.pulls),
+    mergedThisWeek: () => reads.mergedThisWeek(fullName, project.pulls),
   });
-}
-
-function onUpkeepBranch(pull: PullRef): boolean {
-  return pull.branch.startsWith(UPKEEP_BRANCH_PREFIX);
 }

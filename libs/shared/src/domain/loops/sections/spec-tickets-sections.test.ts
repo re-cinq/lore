@@ -1,24 +1,24 @@
 import { describe, expect, it } from "vitest";
-import type { FloorRunRow } from "../../../work/floor/floor-run-rows.js";
-import { ticketsQueues } from "./tickets-queues.js";
+import type { LoopRun } from "../loop-sections.js";
+import { ticketsQueues } from "./spec-tickets-sections.js";
 
 const SINCE = "2026-10-17T00:00:00Z";
 
 const run = (
   id: string,
   spec: string,
-  over: Partial<FloorRunRow> = {},
-): FloorRunRow =>
-  ({
-    id,
-    subject_key: `key:acme/widgets:specs/${spec}/spec.md@${id}`,
-    status: "running",
-    outcome: null,
-    reason: null,
-    created_at: "2026-10-20T10:00:00Z",
-    pipeline: [{ node_id: "decompose", state: "running" }],
-    ...over,
-  }) as FloorRunRow;
+  over: Partial<LoopRun> = {},
+): LoopRun => ({
+  id,
+  pr_url: null,
+  subject_key: `key:acme/widgets:specs/${spec}/spec.md@${id}`,
+  status: "running",
+  outcome: null,
+  reason: null,
+  created_at: "2026-10-20T10:00:00Z",
+  pipeline: [{ node_id: "decompose", state: "running" }],
+  ...over,
+});
 
 const keys = (rows: { ref: string; state: string; blocked: string | null }[]) =>
   rows.map((row) => [row.ref, row.state, row.blocked]);
@@ -28,6 +28,7 @@ describe("ticketsQueues", () => {
     const queues = ticketsQueues({
       runs: [run("r1", "widgets")],
       since: SINCE,
+      skips: [],
     });
 
     expect({
@@ -49,14 +50,15 @@ describe("ticketsQueues", () => {
           outcome: "failed",
           reason: "decompose broke",
         }),
-        run("r2", "widgets", { status: "completed", outcome: "success" }),
+        run("r2", "widgets", { status: "finished", outcome: "success" }),
         run("r1", "old", {
-          status: "completed",
+          status: "finished",
           outcome: "success",
           created_at: "2026-10-03T10:00:00Z",
         }),
       ],
       since: SINCE,
+      skips: [],
     });
 
     expect({
@@ -65,7 +67,7 @@ describe("ticketsQueues", () => {
       current: queues.current,
     }).toEqual({
       parked: [["billing", "failed", "decompose broke"]],
-      recent: [["widgets", "completed", null]],
+      recent: [["widgets", "finished", null]],
       current: [],
     });
   });
@@ -73,7 +75,7 @@ describe("ticketsQueues", () => {
   it("lets a spec's newer successful run outrank the failed one before it, so billing is recent and not parked", () => {
     const queues = ticketsQueues({
       runs: [
-        run("r5", "billing", { status: "completed", outcome: "success" }),
+        run("r5", "billing", { status: "finished", outcome: "success" }),
         run("r4", "billing", {
           status: "failed",
           outcome: "failed",
@@ -82,11 +84,12 @@ describe("ticketsQueues", () => {
         }),
       ],
       since: SINCE,
+      skips: [],
     });
 
     expect({ parked: queues.parked, recent: keys(queues.recent) }).toEqual({
       parked: [],
-      recent: [["billing", "completed", null]],
+      recent: [["billing", "finished", null]],
     });
   });
 
@@ -94,12 +97,12 @@ describe("ticketsQueues", () => {
     const queues = ticketsQueues({
       runs: [
         run("r3", "auth", {
-          status: "completed",
+          status: "finished",
           outcome: "success",
           created_at: "2026-10-22T10:00:00Z",
         }),
         run("r2", "widgets", {
-          status: "completed",
+          status: "finished",
           outcome: "success",
           created_at: "2026-10-20T10:00:00Z",
         }),
@@ -119,9 +122,28 @@ describe("ticketsQueues", () => {
     });
 
     expect(keys(queues.recent)).toEqual([
-      ["auth", "completed", null],
+      ["auth", "finished", null],
       ["#5", "skipped", "no spec changed"],
-      ["widgets", "completed", null],
+      ["widgets", "finished", null],
     ]);
+  });
+
+  it("leaves out a plan run whose key names no spec, and a run with no key, answering empty sections", () => {
+    const queues = ticketsQueues({
+      runs: [
+        run("r2", "widgets", { subject_key: "plan:acme/widgets:42" }),
+        run("r1", "widgets", { subject_key: null }),
+      ],
+      since: SINCE,
+      skips: [],
+    });
+
+    expect(queues).toEqual({
+      current: [],
+      backlog: [],
+      parked: [],
+      awaiting_merge: [],
+      recent: [],
+    });
   });
 });

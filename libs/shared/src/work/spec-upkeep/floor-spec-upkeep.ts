@@ -9,8 +9,11 @@ import {
 } from "../../outbound/floor/floor-items.js";
 import type { RunsOf } from "../../outbound/project/runs/runs.js";
 import { specUpkeepEnabled } from "../../domain/loops/loop-enabled.js";
-
-export const SPEC_UPKEEP_LINE = "spec-upkeep";
+import { isoDay } from "../../domain/iso-day.js";
+import {
+  SPEC_UPKEEP_LINE,
+  UPKEEP_BRANCH_PREFIX,
+} from "../../domain/loops/sections/spec-upkeep-sections.js";
 
 /** A pull request that rewrites more than a few specs is one nobody reviews. */
 export const MAX_DRIFTED_SPECS = 3;
@@ -19,17 +22,13 @@ export const MAX_UNLINKED_STATEMENTS = 25;
 /** On a first-run backfill across many repositories, capping starts per tick prevents a PR flood. */
 export const MAX_RUNS_PER_TICK = 10;
 
-/** Every upkeep pull request's branch starts with it, which is how the Loops tab finds them. */
-export const UPKEEP_BRANCH_PREFIX = "lore/spec-upkeep/";
-const DAY_LENGTH = "2026-10-05".length;
-
 /** One branch per run day. The branch is cut only once a detector found something, so a repository with nothing to fix is left with no empty branch. */
 export function upkeepBranch(now: Date): string {
   return `${UPKEEP_BRANCH_PREFIX}${dayOf(now)}`;
 }
 
 function dayOf(now: Date): string {
-  return now.toISOString().slice(0, DAY_LENGTH);
+  return isoDay(now.toISOString());
 }
 
 /** The onboarded repositories whose spec upkeep loop is on, sorted. */

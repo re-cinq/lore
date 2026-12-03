@@ -22,6 +22,7 @@ const REVIEWED_APP_CLIENT_SITES: Record<string, number> = {
   "transport/routes/backlog/backlog-issues.ts": 1,
   "transport/routes/changelog/changelog.ts": 1,
   "transport/routes/code-review/code-review.ts": 1,
+  "transport/routes/daily-digest/daily-digest.ts": 1,
   "transport/routes/explain/explain-code.ts": 1,
   "transport/routes/floor/git-credential-deps.ts": 1,
   "transport/routes/ingest/event-payload.ts": 1,

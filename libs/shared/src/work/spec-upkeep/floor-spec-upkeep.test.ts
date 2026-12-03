@@ -6,11 +6,11 @@ import {
 import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import {
   enabledUpkeepRepos,
-  SPEC_UPKEEP_LINE,
   specUpkeepTick,
   upkeepBranch,
   type UpkeepTickDeps,
 } from "./floor-spec-upkeep.js";
+import { SPEC_UPKEEP_LINE } from "../../domain/loops/sections/spec-upkeep-sections.js";
 
 const MONDAY = new Date("2026-10-05T10:00:00.000Z");
 

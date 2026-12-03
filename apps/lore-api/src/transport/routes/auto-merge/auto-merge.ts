@@ -16,12 +16,12 @@ import { zodValidate } from "../../http/zod-validate.js";
 import { withPool } from "../with-pool.js";
 import { answerRepoRead, onboardedProject } from "../repos/github-read.js";
 import { loopPullReads, type LoopPullReads } from "../loops/loop-pull-reads.js";
+import { SectionLimitsQuery } from "../loops/loop-sections.js";
 import {
   capSections,
   recentWindow,
-  SectionLimitsQuery,
   type SectionLimits,
-} from "../loops/loop-sections.js";
+} from "@re-cinq/lore-shared/loops/loop-sections.js";
 import {
   AutoMergeSchema,
   mergeQueues,

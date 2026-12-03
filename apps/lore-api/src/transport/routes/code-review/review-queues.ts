@@ -1,7 +1,7 @@
 // The code-review loop's queues, composed from the repository's open pull requests and the review family's floor runs (specs/auto-review-loop FR-L1). Pure: what the route reads is handed in.
 import { z } from "zod";
 import type { FloorRunRow } from "../../../work/floor/floor-run-rows.js";
-import { isOpenStatus } from "../../../work/floor/floor-run-query.js";
+import { isOpenRunStatus } from "@re-cinq/lore-shared/loops/loop-sections.js";
 import { loopRowFields, loopSectionsSchema } from "../loops/loop-sections.js";
 
 /** The review family, each line under the word the page uses for it. */
@@ -64,8 +64,8 @@ function byStatus(runs: readonly FloorRunRow[]) {
   );
 
   return {
-    open: newestFirst.filter((run) => isOpenStatus(run.status)),
-    settled: newestFirst.filter((run) => !isOpenStatus(run.status)),
+    open: newestFirst.filter((run) => isOpenRunStatus(run.status)),
+    settled: newestFirst.filter((run) => !isOpenRunStatus(run.status)),
   };
 }
 
@@ -121,7 +121,7 @@ function runRow(run: FloorRunRow, pulls: readonly ReviewPull[]): ReviewRow {
 
 /** The run's status while it is open, its outcome once settled. */
 function runState(run: FloorRunRow): string {
-  if (isOpenStatus(run.status)) {
+  if (isOpenRunStatus(run.status)) {
     return run.status;
   }
 

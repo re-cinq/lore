@@ -12,10 +12,8 @@ import { ticketHold } from "@re-cinq/lore-shared/backlog/ticket-hold.js";
 import { isSettledTask } from "@re-cinq/lore-shared/backlog/ticket-holder.js";
 import { OPEN_TASK_STATES } from "@re-cinq/lore-shared/project/tasks/task-store-port.js";
 import { implementationLoopBranch } from "@re-cinq/lore-shared/project/assembly-runs/subject-keys.js";
-import {
-  miniPipeline,
-  type PipelineNode,
-} from "../../../work/assembly-line-station/mini-pipeline.js";
+import type { PipelineNode } from "@re-cinq/lore-shared/loops/loop-sections.js";
+import { miniPipeline } from "../../../work/assembly-line-station/mini-pipeline.js";
 import type { Ticket } from "./backlog-schema.js";
 
 // The implementation-loop task fields the backlog view reads, picked from the pipeline.tasks wire contract.

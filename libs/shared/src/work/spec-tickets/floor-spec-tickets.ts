@@ -9,9 +9,9 @@ import {
 } from "../../outbound/floor/floor-items.js";
 import type { FloorRuns } from "../../outbound/project/runs/runs.js";
 import { planIdOfSpecBranch } from "../../outbound/project/plans/spec-branch.js";
-import { UPKEEP_BRANCH_PREFIX } from "../spec-upkeep/floor-spec-upkeep.js";
-
-export const SPEC_TICKETS_LINE = "spec-tickets";
+import { UPKEEP_BRANCH_PREFIX } from "../../domain/loops/sections/spec-upkeep-sections.js";
+import { SPEC_TICKETS_LINE } from "../../domain/loops/sections/spec-tickets-sections.js";
+import { specTicketsKey } from "../../domain/loops/sections/spec-tickets-key.js";
 
 const SPEC_PATH = /^specs\/([^/]+)\/spec\.md$/;
 
@@ -131,20 +131,6 @@ function isTestLink(link: string): boolean {
   return (
     COVERAGE_LABEL.test(link) || isTestFile(LINK_TARGET.exec(link)?.[1] ?? "")
   );
-}
-
-/** One run per merged revision of a spec: two merges of the same spec before the first run ends each get their own. */
-export function specTicketsKey(
-  repo: string,
-  specPath: string,
-  mergeCommitSha: string,
-): string {
-  return `${repo}:${specPath}@${mergeCommitSha}`;
-}
-
-/** The spec a run's subject key (`key:<repo>:specs/<name>/spec.md@<sha>`) names, by its directory name; null for a key of another shape. */
-export function specNameOfRunKey(subjectKey: string | null): string | null {
-  return /specs\/([^/]+)\/spec\.md@/.exec(subjectKey ?? "")?.[1] ?? null;
 }
 
 /** What the tickets of a spec are recognised by on every run. The issue markers split on the first slash, so the key holds none. */

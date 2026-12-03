@@ -247,6 +247,7 @@ export * from "./domain/digest-settings.js";
 export * from "./domain/release-settings.js";
 export * from "./domain/dod-verdict.js";
 export * from "./domain/github-installation/installation-from-github.js";
+export * from "./domain/iso-day.js";
 export * from "./domain/key-terms.js";
 export * from "./domain/knowledge-backend.js";
 export * from "./domain/lore-ontology.js";

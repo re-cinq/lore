@@ -9,7 +9,10 @@ import {
   type LoopTaskRow,
 } from "./backlog-ticket.js";
 import type { BacklogState } from "./backlog.js";
-import { capSections, type SectionLimits } from "../loops/loop-sections.js";
+import {
+  capSections,
+  type SectionLimits,
+} from "@re-cinq/lore-shared/loops/loop-sections.js";
 
 export interface BacklogBuckets {
   current: Ticket[];

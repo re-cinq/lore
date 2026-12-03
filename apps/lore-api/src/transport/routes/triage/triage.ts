@@ -8,15 +8,15 @@ import { z } from "zod";
 import type { IssueRef, Project } from "@re-cinq/lore-shared";
 import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { floorRunReader } from "../../../work/floor/floor-backed-runs.js";
-import { isOpenStatus } from "../../../work/floor/floor-run-query.js";
+import { isOpenRunStatus } from "@re-cinq/lore-shared/loops/loop-sections.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
+import { SectionLimitsQuery } from "../loops/loop-sections.js";
 import {
   capSections,
-  SectionLimitsQuery,
   type SectionLimits,
-} from "../loops/loop-sections.js";
+} from "@re-cinq/lore-shared/loops/loop-sections.js";
 import { zodResponse } from "../../http/zod-response.js";
 import {
   githubFailureResponse,
@@ -56,7 +56,7 @@ export const openTriageRuns: OpenTriageRuns = async (repo) => {
     .catch(() => ({ runs: [] }));
 
   return runs
-    .filter(({ run }) => isOpenStatus(run.status))
+    .filter(({ run }) => isOpenRunStatus(run.status))
     .map(({ run, pipeline }) => ({
       id: run.id,
       issueNumber: issueNumberOf(run.args),

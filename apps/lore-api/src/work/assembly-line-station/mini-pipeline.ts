@@ -1,5 +1,6 @@
 // The mini pipeline: every graph node in definition order, colored by its latest station-run visit.
 import { z } from "zod";
+import type { PipelineNode } from "@re-cinq/lore-shared/loops/loop-sections.js";
 
 export interface PipelineVisit {
   nodeId: string;
@@ -12,9 +13,7 @@ export const PipelineNodeSchema = z.object({
   node_id: z.string(),
   /** success | failed | changes_requested | stalled | running | waiting | pending */
   state: z.string(),
-});
-
-export type PipelineNode = z.infer<typeof PipelineNodeSchema>;
+}) satisfies z.ZodType<PipelineNode>;
 
 export function miniPipeline(
   nodes: readonly { id: string; type: string }[],

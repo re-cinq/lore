@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { labelForReason } from "@re-cinq/lore-shared/blocked-reason.js";
 import type { FloorRunRow } from "../../../work/floor/floor-run-rows.js";
-import { isOpenStatus } from "../../../work/floor/floor-run-query.js";
+import { isOpenRunStatus } from "@re-cinq/lore-shared/loops/loop-sections.js";
 import { loopRowFields, loopSectionsSchema } from "../loops/loop-sections.js";
 
 export const MergeRowSchema = z.object({
@@ -66,7 +66,7 @@ export function mergeQueues(input: MergeQueuesInput): AutoMerge {
   const rows = input.open.map((pull) => openRow(pull, input));
 
   return {
-    current: inState(rows, (state) => isOpenStatus(state)),
+    current: inState(rows, (state) => isOpenRunStatus(state)),
     backlog: inState(rows, (state) => state === "reviewed"),
     parked: inState(rows, (state) => state === "blocked"),
     awaiting_merge: inState(
@@ -97,7 +97,7 @@ function openRow(pull: MergePull, input: MergeQueuesInput): MergeRow | null {
       : null;
   }
 
-  if (isOpenStatus(run.status)) {
+  if (isOpenRunStatus(run.status)) {
     return openRunRow(pull, { run, block }, input);
   }
 

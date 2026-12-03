@@ -5,7 +5,7 @@ import {
   type StatementAssessment,
 } from "../../domain/feature-planning/decomposition-result.js";
 import type { FloorRuns } from "../../outbound/project/runs/runs.js";
-import { SPEC_TICKETS_LINE } from "./floor-spec-tickets.js";
+import { SPEC_TICKETS_LINE } from "../../domain/loops/sections/spec-tickets-sections.js";
 import type { SettleBaseline } from "./settled-statements.js";
 
 type Floor = Pick<FloorClient, "blobs">;
