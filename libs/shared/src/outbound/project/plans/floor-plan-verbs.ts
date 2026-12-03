@@ -5,6 +5,7 @@ import {
   draftBrief,
   refineBrief,
   sketchBrief,
+  type OpenFinding,
   type RefineRequest,
 } from "./plan-briefs.js";
 import {
@@ -13,7 +14,7 @@ import {
   sketchFloorPlan,
   validateFloorPlan,
 } from "./floor-plan-by-hand.js";
-import { floorPlanLineState } from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
+import { floorPlanLineState } from "./floor-plan-runs.js";
 import { reopenWhenAuthorWaits } from "./planning-line.js";
 import type {
   PlanContentVerbs,
@@ -30,9 +31,54 @@ import {
   type FloorPlanDeps,
   type FloorPlanMarkdown,
 } from "./floor-plan-line.js";
-import type { PlanSnapshot } from "./plan-file.js";
+import type { CitablePlan } from "../../../domain/feature-planning/plan-coverage.js";
+import { apiError } from "../../../lib/api-error.js";
+import { enforceTrue } from "../../../lib/enforce.js";
 
-type SnapshotOf = (plan: PlanSubject) => Promise<PlanSnapshot>;
+/** The plan as a round's run is handed it: its markdown, the findings standing on it and the blocks a spec must cite, read together. */
+export interface PlanSnapshot {
+  planMarkdown: string;
+  /** The findings standing on the plan, which the pass is asked to fix. Absent where the caller read the plan before this existed. */
+  openFindings?: readonly OpenFinding[];
+  /** Absent where the deployment names no web UI: a citation needs the plan's page to point at. */
+  citablePlan?: CitablePlan;
+}
+
+export type SnapshotOf = (plan: PlanSubject) => Promise<PlanSnapshot>;
+
+/** The verbs of one repository's planning line: a plan of another repository is refused 404, as one Lore does not have, before anything is read or started. */
+export function repoPlanVerbs(
+  repo: string,
+  deps: FloorPlanDeps,
+  snapshotOf: SnapshotOf,
+): PlanVerbs {
+  const verbs = floorPlanVerbs(deps, snapshotOf);
+  const own = ownedBy(repo);
+
+  return {
+    draft: own(verbs.draft),
+    refine: own(verbs.refine),
+    approvalDecision: own(verbs.approvalDecision),
+    handOverApproved: own(verbs.handOverApproved),
+    reopen: own(verbs.reopen),
+    openForAuthor: own(verbs.openForAuthor),
+    startSpecWork: own(verbs.startSpecWork),
+    reworkSpec: own(verbs.reworkSpec),
+    validate: own(verbs.validate),
+    sketch: own(verbs.sketch),
+  };
+}
+
+function ownedBy(repo: string) {
+  return <Rest extends unknown[], Answer>(
+      verb: (plan: PlanSubject, ...rest: Rest) => Promise<Answer>,
+    ) =>
+    async (plan: PlanSubject, ...rest: Rest): Promise<Answer> => {
+      enforceTrue(plan.repo === repo, apiError(404), "plan not found");
+
+      return verb(plan, ...rest);
+    };
+}
 
 /** The plan routes' verbs over the floor; the plan is read from where the live plan is, for the verbs that hand it to the run. */
 export function floorPlanVerbs(

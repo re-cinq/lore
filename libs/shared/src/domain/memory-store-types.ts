@@ -8,6 +8,9 @@ export type PgPool = {
   ): Promise<{ rows: T[] }>;
 };
 
+/** A pool read when a query runs: a store built before the database is reachable needs none until then. */
+export type PgPoolAccessor = () => PgPool;
+
 /** A checked-out client for a multi-statement transaction. */
 export type MemoryTxClient = {
   query: PgPool["query"];

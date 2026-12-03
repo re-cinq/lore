@@ -17,7 +17,7 @@ import {
   planSnapshot,
   type PlanFilePorts,
 } from "./plan-file.js";
-import type { PlanStoryContext } from "./plan-story.js";
+import type { PlanStoryContext } from "@re-cinq/lore-shared/project/plans/plan-story.js";
 
 const META = { ...planMeta("feature", "Faster checkout"), id: "p1" };
 const BLOCKS = planWith("feature", {

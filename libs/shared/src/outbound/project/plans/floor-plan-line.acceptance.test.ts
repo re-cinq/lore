@@ -4,12 +4,12 @@ import {
   planRun,
   planVisit,
   recordedPlanFloor,
-} from "@re-cinq/lore-shared/floor/recorded-plan-floor.js";
-import type { FloorRequest } from "@re-cinq/lore-shared/floor/recorded-floor.js";
-import { specBranchOf } from "@re-cinq/lore-shared/feature-planning/spec-branch.js";
+} from "../../floor/recorded-plan-floor.js";
+import type { FloorRequest } from "../../floor/recorded-floor.js";
 import { startFloorSpecWork, type FloorPlanDeps } from "./floor-plan-line.js";
 import { planFloorOf } from "./plan-floor.js";
 import { SPEC_WORK_RUNNING } from "./planning-line.js";
+import { specBranchOf } from "./spec-branch.js";
 
 const APPROVED = {
   id: "p1",

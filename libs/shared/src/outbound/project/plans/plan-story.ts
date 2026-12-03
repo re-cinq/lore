@@ -1,7 +1,7 @@
-import { githubIssueUrl } from "@re-cinq/lore-shared/github-host.js";
-import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
-import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
-import type { IssueRef } from "@re-cinq/lore-shared";
+import { githubIssueUrl } from "../../../domain/github-host.js";
+import { apiError } from "../../../lib/api-error.js";
+import { enforceTrue } from "../../../lib/enforce.js";
+import type { IssueRef } from "../lib/github-port.js";
 import type { PlanStories, SavedStory } from "./plan-stories.js";
 
 /** The one rule for which user story a plan has: what a person saved on the plan wins, a removal included, and a plan nobody saved a story on keeps the one its newest run carries. */

@@ -1,8 +1,8 @@
 // Validate a plan before approval (specs/7-feature-planning): while the planning line waits on the author, a person asks for the validate station to run before the plan is approved.
 
-import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
-import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
-import type { PlanLine } from "@re-cinq/lore-shared/project/plans/plan-run.js";
+import { enforceTrue } from "../../../lib/enforce.js";
+import { apiError } from "../../../lib/api-error.js";
+import type { PlanLine } from "./plan-run.js";
 
 export interface PlanValidateInput {
   plan: { id: string; status: string };

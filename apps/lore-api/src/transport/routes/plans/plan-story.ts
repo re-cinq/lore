@@ -6,7 +6,7 @@ import {
   readPlanStory,
   savePlanStory,
   type PlanStoryPorts,
-} from "../../../work/plans/plan-story.js";
+} from "@re-cinq/lore-shared/project/plans/plan-story.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 

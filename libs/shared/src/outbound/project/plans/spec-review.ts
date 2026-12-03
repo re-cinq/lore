@@ -5,7 +5,7 @@ import type {
   PullReview,
   ReviewComment,
   ReviewThread,
-} from "../../outbound/project/pulls/pull-requests-port.js";
+} from "../pulls/pull-requests-port.js";
 
 /** The arg the review rides on; the writer's prompt block is appended from it. */
 export const SPEC_REVIEW_ARG = "spec_review";

@@ -3,7 +3,7 @@
 import { enforceTrue } from "../../lib/enforce.js";
 import type { EventInsert } from "../../outbound/events.js";
 import { mapGitHubEvent } from "../../outbound/project/events/github-map.js";
-import { apiError } from "./api-error.js";
+import { apiError } from "../../lib/api-error.js";
 import { verifyGitHubSignature } from "./github-signature.js";
 import { parseJsonBody } from "./json-body.js";
 

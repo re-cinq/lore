@@ -3,8 +3,8 @@
 import {
   PLAN_STORY_COLUMNS as COLUMNS,
   PLAN_STORY_TABLE as TABLE,
-} from "@re-cinq/lore-shared/models/plan-story.js";
-import type { Db } from "../../outbound/plans/plan-store-pg.js";
+} from "../../../domain/models/plan-story.js";
+import type { PgPoolAccessor } from "../../../domain/memory-store-types.js";
 import type { PlanStories, SavedStory } from "./plan-stories.js";
 
 const SELECT_SAVED = `SELECT ${COLUMNS.issueNumber} AS "issueNumber"
@@ -18,7 +18,7 @@ const UPSERT = `INSERT INTO ${TABLE}
     ${COLUMNS.setBy} = EXCLUDED.${COLUMNS.setBy},
     ${COLUMNS.setAt} = now()`;
 
-export function pgPlanStories(db: Db): PlanStories {
+export function pgPlanStories(db: PgPoolAccessor): PlanStories {
   return {
     saved: async (planId) => {
       const { rows } = await db().query<SavedStory>(SELECT_SAVED, [planId]);

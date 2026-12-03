@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { settleRefine, type RefineSettlePorts } from "./refine-settled.js";
-import type { RefineAsk } from "./refine-asks.js";
+import type { RefineAsk } from "@re-cinq/lore-shared/project/plans/refine-asks.js";
 
 const ASK: RefineAsk = {
   planId: "p1",

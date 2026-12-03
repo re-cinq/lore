@@ -14,4 +14,5 @@ export const noFloorRuns: RunsPort = {
   runs: { list: refuse, get: refuse, cancel: refuse },
   stationRuns: { list: refuse },
   events: { post: refuse, get: refuse },
+  blobs: { put: refuse },
 };

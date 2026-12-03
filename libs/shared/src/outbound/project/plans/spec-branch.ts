@@ -1,7 +1,4 @@
-import {
-  ensureBranch,
-  type BranchRepo,
-} from "../../outbound/project/repo/ensure-branch.js";
+import { ensureBranch, type BranchRepo } from "../repo/ensure-branch.js";
 
 export type SpecBranchRepo = BranchRepo;
 

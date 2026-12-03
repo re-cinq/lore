@@ -6,20 +6,20 @@ import {
   type ParkedVisit,
   type PlanLineFloor,
   type FloorPlanLine,
-} from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
+} from "./floor-plan-runs.js";
 import {
   fileItem,
   gitItem,
   personStart,
   scheduleStart,
   valueItem,
-} from "@re-cinq/lore-shared/floor/floor-items.js";
-import { reportToVisit } from "@re-cinq/lore-shared/floor/floor-report.js";
-import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
-import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
-import { PLANNING_DEFINITION } from "@re-cinq/lore-shared/project/plans/plan-run.js";
-import type { CitablePlan } from "@re-cinq/lore-shared/feature-planning/plan-coverage.js";
-import type { RunsOf } from "@re-cinq/lore-shared/project/runs/runs.js";
+} from "../../floor/floor-items.js";
+import { reportToVisit } from "../../floor/floor-report.js";
+import { apiError } from "../../../lib/api-error.js";
+import { enforceTrue } from "../../../lib/enforce.js";
+import { PLANNING_DEFINITION } from "./plan-run.js";
+import type { CitablePlan } from "../../../domain/feature-planning/plan-coverage.js";
+import type { RunsOf } from "../runs/runs.js";
 import {
   briefFor,
   openPrBrief,

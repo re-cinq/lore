@@ -1,6 +1,9 @@
 // An analyze pass has ended: the section a person asked about is marked answered, or told why it was not, and the ask is cleared either way (specs/7-feature-planning FR-18).
 
-import type { RefineAsk, RefineAsks } from "./refine-asks.js";
+import type {
+  RefineAsk,
+  RefineAsks,
+} from "@re-cinq/lore-shared/project/plans/refine-asks.js";
 
 export interface RefineSettlePorts {
   refineAsks: Pick<RefineAsks, "pending" | "clear">;

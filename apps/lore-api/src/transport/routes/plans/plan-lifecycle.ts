@@ -15,9 +15,9 @@ import {
   approveOrRefuse,
   type PlanApprover,
 } from "../../../work/plans/plan-approval.js";
-import { NOT_APPROVED } from "../../../work/plans/planning-line.js";
+import { NOT_APPROVED } from "@re-cinq/lore-shared/project/plans/planning-line.js";
 import { planVerbsFor, type PlanVerbSeams } from "./plan-verbs-for.js";
-import { repoPlan } from "./repo-plan.js";
+import { pathRepo, repoPlan } from "./repo-plan.js";
 import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
@@ -288,7 +288,7 @@ async function planWithVerbs(
   return {
     plan,
     verbs: await planVerbsFor(
-      plan,
+      pathRepo(request),
       ports,
       principalOf(request).user?.githubId ?? undefined,
     ),

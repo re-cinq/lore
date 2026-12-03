@@ -2,7 +2,7 @@
 
 import { secretEquals } from "../../lib/secret-equals.js";
 import { enforceTrue } from "../../lib/enforce.js";
-import { apiError } from "./api-error.js";
+import { apiError } from "../../lib/api-error.js";
 
 /** Bearer credential from Authorization header or undefined; case-insensitive scheme, RFC 7235 §2.1. */
 export function extractBearer(header: unknown): string | undefined {

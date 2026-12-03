@@ -1,4 +1,3 @@
-import { planFloorOf } from "../../../work/plans/plan-floor.js";
 import { randomBytes } from "node:crypto";
 import Hapi from "@hapi/hapi";
 import type { Pool } from "pg";
@@ -224,7 +223,7 @@ function lore(
   const githubWrites: GithubWrite[] = [];
   const server = planServer(pool, {
     livePlan: async () => ({ meta: planRow(status) as never, blocks: [] }),
-    floor: planFloorOf(recorded.floor),
+    floor: recorded.floor,
     pool: () => pool,
   });
 

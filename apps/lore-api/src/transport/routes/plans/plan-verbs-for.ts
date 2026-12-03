@@ -1,27 +1,29 @@
 import type { Pool } from "pg";
-import { floorPlanVerbs } from "../../../work/plans/floor-plan-verbs.js";
+import type { PlanMeta } from "@re-cinq/planning-document";
+import type { Project } from "@re-cinq/lore-shared";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
-import { projectFor } from "../../../outbound/project-boot.js";
-import { servedActingEnv } from "../../http/acting-env.js";
+import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
+import { createGraphlessProject } from "@re-cinq/lore-shared/project/graphless-project.js";
+import type { FloorPlanDeps } from "@re-cinq/lore-shared/project/plans/floor-plan-line.js";
 import {
-  type FloorPlanDeps,
-  type PlanFloor,
-} from "../../../work/plans/floor-plan-line.js";
-import { planFloorIfConfigured } from "../../../work/plans/plan-floor.js";
+  repoPlanVerbs,
+  type SnapshotOf,
+} from "@re-cinq/lore-shared/project/plans/floor-plan-verbs.js";
+import type { PlanVerbs } from "@re-cinq/lore-shared/project/plans/plan-engine.js";
 import type {
-  PlanSubject,
-  PlanVerbs,
-} from "../../../work/plans/plan-engine.js";
+  PlanGitHub,
+  PlanVerbsHandIn,
+} from "@re-cinq/lore-shared/project/plans/plans.js";
+import type { RunsPort } from "@re-cinq/lore-shared/project/runs/runs-port.js";
+import { projectFor, projectOn } from "../../../outbound/project-boot.js";
+import { servedActingEnv } from "../../http/acting-env.js";
 import {
   planSnapshot,
   type PlanFilePorts,
 } from "../../../work/plans/plan-file.js";
-import { ensureSpecBranch } from "@re-cinq/lore-shared/feature-planning/spec-branch.js";
-import { pgRefineAsks } from "../../../work/plans/refine-asks-pg.js";
-import { pgPlanStories } from "../../../work/plans/plan-stories-pg.js";
 import type { PlanApprover } from "../../../work/plans/plan-approval.js";
-import type { PlanMeta } from "@re-cinq/planning-document";
+import type { StalePlan } from "../../../work/plans/stale-refine-asks.js";
 
 /** What a plan route needs to run a verb on the floor; a test hands in doubles for what production reads from the environment and the repo's GitHub App. */
 export interface PlanVerbSeams {
@@ -30,8 +32,8 @@ export interface PlanVerbSeams {
   /** The floor the verbs run on, with doubles for every GitHub and database port beside it; the deployment's own when absent. */
   floorDeps?: FloorPlanDeps;
   /** The floor alone, under the deployment's own GitHub and database ports; the configured one when absent. */
-  floor?: PlanFloor;
-  /** The pool a Refine ask is recorded on. lore-api builds its own in index.ts and never calls initPool(), so the shared getPool() throws here; the plans registration supplies this one. */
+  floor?: RunsPort;
+  /** The pool the repository's Project reads its plans, Refine asks and stories on, and a person's GitHub token is read from. lore-api builds its own in index.ts and never calls initPool(), so the shared getPool() throws here; the plans registration supplies this one. */
   pool?: () => Pool;
   /** The plan lifecycle service (approve, reopen, spec-work etc.); only needed at request time, not at route construction. */
   service?: PlanApprover & { reopenPlan(planId: string): Promise<PlanMeta> };
@@ -39,40 +41,65 @@ export interface PlanVerbSeams {
   clearStaleAsks?: (plan: StalePlan) => Promise<unknown>;
 }
 
-import type { StalePlan } from "../../../work/plans/stale-refine-asks.js";
-
 const NO_FLOOR = "plans need the external floor, and this deployment has none";
 const NO_LIVE_PLAN = "the plan verbs on the floor need the live plan";
 const NO_POOL =
   "recording a Refine ask needs the pool the plans registration supplies";
 
-/** The verbs of a plan's planning line. Every planning line runs on the external floor (ADR-049), so a deployment with none answers 503. */
+/** The verbs of the repository's planning lines, reached through its `project.plans`, so a verb on a plan of another repository is refused 404. Every planning line runs on the external floor (ADR-049), so a deployment with none answers 503. */
 export async function planVerbsFor(
-  plan: PlanSubject,
+  repo: string,
   seams: PlanVerbSeams = {},
   startedBy?: number,
 ): Promise<PlanVerbs> {
-  const { livePlan } = seams;
-  const floor = floorOf(seams);
+  const { livePlan, floorDeps } = seams;
 
-  enforceTrue(floor, apiError(503), NO_FLOOR);
-  enforceTrue(livePlan, Error, NO_LIVE_PLAN);
-  const deps =
-    seams.floorDeps ?? deploymentFloorDeps(plan.repo, floor, poolOf(seams));
-
-  return floorPlanVerbs(
-    startedBy === undefined ? deps : { ...deps, startedBy },
-    liveSnapshots(livePlan),
+  enforceTrue(
+    floorDeps ?? seams.floor ?? floorConfigured(),
+    apiError(503),
+    NO_FLOOR,
   );
+  enforceTrue(livePlan, Error, NO_LIVE_PLAN);
+  const snapshotOf = liveSnapshots(livePlan);
+
+  return floorDeps
+    ? repoPlanVerbs(repo, withStarter(floorDeps, startedBy), snapshotOf)
+    : projectPlanVerbs(repo, seams, { snapshotOf, startedBy });
 }
 
-function floorOf(seams: PlanVerbSeams): PlanFloor | null {
-  return seams.floorDeps?.floor ?? seams.floor ?? planFloorIfConfigured();
+async function projectPlanVerbs(
+  repo: string,
+  seams: PlanVerbSeams,
+  handIn: Omit<PlanVerbsHandIn, "github">,
+): Promise<PlanVerbs> {
+  const pool = poolOf(seams);
+  const project = await planProject(repo, pool(), seams.floor);
+
+  return project.plans.verbs({ ...handIn, github: actingGitHub(repo, pool) });
+}
+
+function withStarter(deps: FloorPlanDeps, startedBy?: number): FloorPlanDeps {
+  return startedBy === undefined ? deps : { ...deps, startedBy };
+}
+
+/** The repository's Project, its runs on the floor a test hands in or else on the deployment's own. */
+function planProject(
+  repo: string,
+  pool: Pool,
+  floor?: RunsPort,
+): Promise<Project> {
+  return floor
+    ? createGraphlessProject(repo, {
+        pool,
+        service: "lore-api",
+        providers: { runs: floor },
+      })
+    : projectOn(pool, repo);
 }
 
 /** The plan as a spec pass is handed it, its blocks cited under the deployment's web UI. */
-function liveSnapshots(livePlan: PlanFilePorts["livePlan"]) {
-  return (subject: PlanSubject) =>
+function liveSnapshots(livePlan: PlanFilePorts["livePlan"]): SnapshotOf {
+  return (subject) =>
     planSnapshot(subject, { livePlan }, process.env.LORE_UI_URL);
 }
 
@@ -85,41 +112,14 @@ function poolOf(seams: PlanVerbSeams): () => Pool {
   return pool;
 }
 
-// GitHub is reached as whoever asked (FR-290): with the person's own token while a person's request is served, as the App for any other caller. Read once per verb and only when a port is used, so a verb that asks GitHub nothing needs no stored token.
-function deploymentFloorDeps(
-  repo: string,
-  floor: PlanFloor,
-  pool: () => Pool,
-): FloorPlanDeps {
-  const project = once(async () =>
-    projectFor(repo, await servedActingEnv(pool())),
-  );
-  const pulls = async () => (await project()).pulls;
+// GitHub is reached as whoever asked (FR-290): with the person's own token while a person's request is served, as the App for any other caller. Read once per verb and only when a verb reaches GitHub, so a verb that asks GitHub nothing needs no stored token.
+function actingGitHub(repo: string, pool: () => Pool): PlanGitHub {
+  let acting: Promise<Project> | undefined;
 
-  return {
-    floor,
-    specBranch: async (plan) => ensureSpecBranch((await project()).repo, plan),
-    baseBranch: async () => (await project()).repo.defaultBranch(),
-    specPrState: async (_repo, prNumber) =>
-      (await (await pulls()).get(prNumber))?.state ?? null,
-    pulls: reviewReads(pulls),
-    recordRefineAsk: (ask) => pgRefineAsks(pool).record(ask),
-    savedStory: (planId) => pgPlanStories(pool).saved(planId),
+  return async () => {
+    acting ??= servedActingEnv(pool()).then((env) => projectFor(repo, env));
+    const { repo: files, pulls } = await acting;
+
+    return { repo: files, pulls };
   };
-}
-
-function reviewReads(
-  pulls: () => Promise<FloorPlanDeps["pulls"]>,
-): FloorPlanDeps["pulls"] {
-  return {
-    listReviewThreads: async (pr) => (await pulls()).listReviewThreads(pr),
-    listComments: async (pr) => (await pulls()).listComments(pr),
-    listReviews: async (pr) => (await pulls()).listReviews(pr),
-  };
-}
-
-function once<T>(make: () => Promise<T>): () => Promise<T> {
-  let made: Promise<T> | undefined;
-
-  return () => (made ??= make());
 }

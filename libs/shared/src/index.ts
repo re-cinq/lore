@@ -255,6 +255,7 @@ export * from "./domain/pipeline-task-status.js";
 export * from "./domain/repo-context.js";
 export * from "./domain/run-graph.js";
 export * from "./domain/spec-judge-signals.js";
+export * from "./lib/api-error.js";
 export * from "./lib/backoff.js";
 export * from "./lib/dgraph-test-gate.js";
 export * from "./lib/test-database.js";

@@ -244,4 +244,51 @@ describe("Project wiring", () => {
       },
     ]);
   });
+
+  it("drafts plan p1 through re-cinq/lore's project.plans: plan.md stored and the planning line started on the wired floor, its saved story read from Postgres", async () => {
+    const capture: Array<{ text: string; params?: unknown[] }> = [];
+    const floor = new InMemoryFloorRuns();
+    const project = await createProject(
+      "re-cinq/lore",
+      fakePool(capture),
+      noDgraph,
+      { env: {}, providers: { runs: floor } },
+    );
+
+    await project.plans
+      .verbs({
+        snapshotOf: async () => ({ planMarkdown: "# Plan p1" }),
+        github: async () => ({
+          repo: {
+            branchExists: async () => true,
+            createBranch: async () => undefined,
+            defaultBranch: async () => "main",
+          },
+          pulls: project.pulls,
+        }),
+      })
+      .draft(
+        { id: "p1", repo: "re-cinq/lore", title: "Plan p1", status: "draft" },
+        { known: "", createdBy: "gedaiu" },
+      );
+
+    const [planMd] = floor.stored.keys();
+
+    expect({
+      stored: [...floor.stored.values()].map((bytes) =>
+        new TextDecoder().decode(bytes),
+      ),
+      runs: (await floor.runs.list({ repo: "github.com/re-cinq/lore" })).items,
+      storyRead: capture.map(({ params }) => params),
+    }).toMatchObject({
+      stored: ["# Plan p1"],
+      runs: [
+        {
+          lineId: "feature-planning",
+          startItems: { plan_md: { ref: planMd }, plan_id: { ref: "p1" } },
+        },
+      ],
+      storyRead: [["p1"]],
+    });
+  });
 });

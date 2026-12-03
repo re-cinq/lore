@@ -1,14 +1,14 @@
 // Rework the specs from the spec PR's review (specs/7-feature-planning): while the planning line waits on the PR, a person asks for the writer to run again in the SAME line. This module holds the refusals that ask is checked against and the gathering of what the review left open; floor-plan-by-hand.ts starts the station on the floor.
 
-import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
-import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
-import type { PlanLine } from "@re-cinq/lore-shared/project/plans/plan-run.js";
-import type { PullRequests } from "@re-cinq/lore-shared/project/pulls/pull-requests.js";
+import { enforceTrue } from "../../../lib/enforce.js";
+import { apiError } from "../../../lib/api-error.js";
+import type { PlanLine } from "./plan-run.js";
+import type { PullRequests } from "../pulls/pull-requests.js";
 import {
   specReviewIsEmpty,
   specReviewOf,
   type SpecReview,
-} from "@re-cinq/lore-shared/review/spec-review.js";
+} from "./spec-review.js";
 import { NOT_APPROVED } from "./planning-line.js";
 
 /** The repo-bound reads the review is gathered from. */

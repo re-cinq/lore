@@ -1,4 +1,4 @@
-import { planFloorOf } from "../../../work/plans/plan-floor.js";
+import { planFloorOf } from "@re-cinq/lore-shared/project/plans/plan-floor.js";
 import Hapi from "@hapi/hapi";
 import type { Pool } from "pg";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -19,7 +19,7 @@ import {
 } from "./plan-lifecycle.js";
 import { plansRoutes } from "./plans.js";
 import { specBranchOf } from "@re-cinq/lore-shared/feature-planning/spec-branch.js";
-import type { SavedStory } from "../../../work/plans/plan-stories.js";
+import type { SavedStory } from "@re-cinq/lore-shared/project/plans/plan-stories.js";
 
 const originalEnv = { ...process.env };
 const REPO = "re-cinq/lore";
@@ -290,6 +290,44 @@ describe("the plan routes on a plan the floor holds", () => {
   });
 });
 
+describe("the plan verbs of re-cinq/lore", () => {
+  it("refuse to draft acme/other's plan with 404 and ask the floor nothing", async () => {
+    const recorded = recordedPlanFloor();
+    const verbs = await planVerbsFor(REPO, {
+      livePlan: async () => ({ meta: PLAN_ROW as never, blocks: [] }),
+      floorDeps: {
+        floor: planFloorOf(recorded.floor),
+        specBranch: async (plan) => specBranchOf(plan),
+        baseBranch: () => Promise.resolve("main"),
+        specPrState: () => Promise.resolve(null),
+        recordRefineAsk: () => Promise.resolve(),
+        savedStory: async () => undefined,
+        pulls: {
+          listReviewThreads: async () => [],
+          listComments: async () => [],
+          listReviews: async () => [],
+        },
+      },
+    });
+
+    await expect(
+      verbs.draft(
+        {
+          id: PLAN_ID,
+          repo: "acme/other",
+          title: "Elsewhere",
+          status: "draft",
+        },
+        { known: "", createdBy: "ana" },
+      ),
+    ).rejects.toMatchObject({
+      output: { statusCode: 404 },
+      message: "plan not found",
+    });
+    expect(recorded.requests).toEqual([]);
+  });
+});
+
 describe("the plan verbs on a deployment with no floor", () => {
   afterEach(() => {
     process.env = { ...originalEnv };
@@ -299,10 +337,9 @@ describe("the plan verbs on a deployment with no floor", () => {
     delete process.env.FLOOR_API_URL;
 
     await expect(
-      planVerbsFor(
-        { id: PLAN_ID, repo: REPO, title: "Faster checkout", status: "draft" },
-        { livePlan: async () => ({ meta: PLAN_ROW as never, blocks: [] }) },
-      ),
+      planVerbsFor(REPO, {
+        livePlan: async () => ({ meta: PLAN_ROW as never, blocks: [] }),
+      }),
     ).rejects.toMatchObject({
       output: { statusCode: 503 },
       message: "plans need the external floor, and this deployment has none",

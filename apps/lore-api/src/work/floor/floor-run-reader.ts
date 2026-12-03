@@ -47,7 +47,7 @@ import { keepingSettledVisits } from "./settled-run-visits.js";
 
 export type FloorRunSource = Pick<
   FloorClient,
-  "runs" | "stationRuns" | "lines" | "stations" | "costs" | "events"
+  "runs" | "stationRuns" | "lines" | "stations" | "costs" | "events" | "blobs"
 >;
 
 const EVENTS_PER_READ = 200;

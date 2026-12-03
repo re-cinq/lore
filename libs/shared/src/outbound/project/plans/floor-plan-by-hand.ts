@@ -1,12 +1,9 @@
 // The plan verbs that ask the floor for one node by hand (ADR-049): the validate station over a draft, the sketch agent over its Prototype section, and the spec writer again while its PR waits. Each posts the start event the node declares and answers with the run it asked.
 
-import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
-import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
-import {
-  floorPlanLineState,
-  type FloorPlanLine,
-} from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
-import { askNode } from "@re-cinq/lore-shared/floor/run-node-by-hand.js";
+import { apiError } from "../../../lib/api-error.js";
+import { enforceTrue } from "../../../lib/enforce.js";
+import { floorPlanLineState, type FloorPlanLine } from "./floor-plan-runs.js";
+import { askNode } from "../../floor/run-node-by-hand.js";
 import {
   keyOf,
   startPlanRun,
@@ -24,7 +21,7 @@ import {
   approvedRefineRefusal,
 } from "./refine-refusal.js";
 import { storeMarkdown } from "./plan-blobs.js";
-import { PLANNING_DEFINITION } from "@re-cinq/lore-shared/project/plans/plan-run.js";
+import { PLANNING_DEFINITION } from "./plan-run.js";
 import { assertValidatable } from "./plan-validate.js";
 import {
   SPEC_PR_NOT_WAITING,

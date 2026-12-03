@@ -22,13 +22,14 @@ import type {
 import type { LivePlan } from "../../outbound/plans/live-plan.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
-import type { OpenFinding } from "./plan-briefs.js";
-import type { RefineAsk, RefineAsks } from "./refine-asks.js";
-import type { PlanStoryContext } from "./plan-story.js";
-import {
-  citablePlan,
-  type CitablePlan,
-} from "@re-cinq/lore-shared/feature-planning/plan-coverage.js";
+import type { OpenFinding } from "@re-cinq/lore-shared/project/plans/plan-briefs.js";
+import type { PlanSnapshot } from "@re-cinq/lore-shared/project/plans/floor-plan-verbs.js";
+import type {
+  RefineAsk,
+  RefineAsks,
+} from "@re-cinq/lore-shared/project/plans/refine-asks.js";
+import type { PlanStoryContext } from "@re-cinq/lore-shared/project/plans/plan-story.js";
+import { citablePlan } from "@re-cinq/lore-shared/feature-planning/plan-coverage.js";
 import { planUrlOf } from "@re-cinq/lore-shared/feature-planning/plan-url.js";
 
 export interface PlanFilePorts {
@@ -75,14 +76,6 @@ export async function planMarkdown(
   const { meta, blocks } = await ports.livePlan(planId);
 
   return planToMarkdown(blocks, templateFor(meta.type));
-}
-
-export interface PlanSnapshot {
-  planMarkdown: string;
-  /** The findings standing on the plan, which the pass is asked to fix. Absent where the caller read the plan before this existed. */
-  openFindings?: readonly OpenFinding[];
-  /** Absent where the deployment names no web UI: a citation needs the plan's page to point at. */
-  citablePlan?: CitablePlan;
 }
 
 /** The plan a spec pass is handed, read once so plan.md and the blocks its spec must cite are the same plan. */

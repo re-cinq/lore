@@ -1,4 +1,5 @@
 // In-memory floor runs: the behavioural double for RunsPort.
+import { createHash } from "node:crypto";
 import type { RunFilter, StartedRun, VisitView } from "@re-cinq/floor-client";
 import { enforceTrue } from "../../../lib/enforce.js";
 import type { RunsPort } from "./runs-port.js";
@@ -47,6 +48,19 @@ export class InMemoryFloorRuns implements RunsPort {
   readonly events: RunsPort["events"] = {
     post: () => Promise.reject(new Error(NO_EVENTS)),
     get: () => Promise.reject(new Error(NO_EVENTS)),
+  };
+
+  /** Keeps every file a run is started with, by the hash the floor would answer. */
+  readonly stored = new Map<string, Uint8Array>();
+
+  readonly blobs: RunsPort["blobs"] = {
+    put: async (bytes) => {
+      const hash = createHash("sha256").update(bytes).digest("hex");
+
+      this.stored.set(hash, bytes);
+
+      return { hash, size: bytes.length };
+    },
   };
 
   readonly runs: RunsPort["runs"] = {

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type {
   PlanStories,
   SavedStory,
-} from "../../../work/plans/plan-stories.js";
+} from "@re-cinq/lore-shared/project/plans/plan-stories.js";
 import { planStoryRoutes } from "./plan-story.js";
 
 function serve(given: { saved?: SavedStory; runStory?: number | null } = {}) {

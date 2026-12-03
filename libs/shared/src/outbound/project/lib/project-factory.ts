@@ -56,19 +56,18 @@ interface StoredPortDeps {
   providers: ReturnType<typeof resolveProjectOptions>["providers"];
 }
 
-/** The ports this deployment's own stores answer: memory, tasks, chunks, plans, runs, knowledge. `pipeline.*` tables are org-wide, so a caller that already built that bundle passes it in and every repo shares those adapters; the fallback keeps tests and bootstrap callers working as before. */
+/** The ports this deployment's own stores answer: memory, tasks, chunks, plans with their refine asks and stories, runs, knowledge. `pipeline.*` tables are org-wide, so a caller that already built that bundle passes it in and every repo shares those adapters; the fallback keeps tests and bootstrap callers working as before. */
 async function registerStoredPorts(
   ports: Map<string, unknown>,
   { pgPool, dgraphClient, providers }: StoredPortDeps,
 ): Promise<void> {
-  const [bridge, store, tasks, chunks, runs, trace, plans] =
-    await storedModules();
+  const [bridge, store, tasks, chunks, runs, trace] = await storedModules();
   const memory = store.selectMemoryStore({ pgPool });
 
   ports.set("memory", new bridge.MemoryStoreBridge(memory));
   ports.set("tasks", new tasks.PgTaskStore(pgPool));
   ports.set("chunks", new chunks.PgChunks(pgPool));
-  ports.set("plans", new plans.PgPlanRecords(pgPool));
+  await registerPlanPorts(ports, pgPool);
   ports.set("trace", providers.trace ?? new trace.DgraphTrace(dgraphClient));
   registerPipelinePorts(ports, providers.pipeline, {
     assemblyRuns: new runs.PgAssemblyRuns(pgPool),
@@ -84,8 +83,29 @@ function storedModules() {
     import("../chunks/chunks-pg.js"),
     import("../assembly-runs/assembly-runs-pg.js"),
     import("../trace/trace-dgraph.js"),
-    import("../plans/plan-records-pg.js"),
   ]);
+}
+
+/** A plan's record, its pending Refine ask and the story saved on it, each a table of Lore's own. */
+async function registerPlanPorts(
+  ports: Map<string, unknown>,
+  pgPool: PgPool,
+): Promise<void> {
+  const [records, asks, stories] = await Promise.all([
+    import("../plans/plan-records-pg.js"),
+    import("../plans/refine-asks-pg.js"),
+    import("../plans/plan-stories-pg.js"),
+  ]);
+
+  ports.set("plans", new records.PgPlanRecords(pgPool));
+  ports.set(
+    "refineAsks",
+    asks.pgRefineAsks(() => pgPool),
+  );
+  ports.set(
+    "planStories",
+    stories.pgPlanStories(() => pgPool),
+  );
 }
 
 /** The org-wide `pipeline.*` adapters. A caller that already built the bundle passes it in so every repo shares those adapters; the per-repo defaults keep tests and bootstrap callers working as before. */

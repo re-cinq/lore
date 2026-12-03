@@ -19,8 +19,8 @@ import type { RepoAccess } from "../../../work/auth/repo-access.js";
 import {
   approveFloorPlan,
   type FloorPlanDeps,
-} from "../../../work/plans/floor-plan-line.js";
-import { planFloorOf } from "../../../work/plans/plan-floor.js";
+} from "@re-cinq/lore-shared/project/plans/floor-plan-line.js";
+import { planFloorOf } from "@re-cinq/lore-shared/project/plans/plan-floor.js";
 import {
   planLifecycleRoutes,
   type PlanLifecyclePorts,

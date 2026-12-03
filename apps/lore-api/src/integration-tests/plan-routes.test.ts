@@ -1,4 +1,4 @@
-import { planFloorOf } from "../work/plans/plan-floor.js";
+import { planFloorOf } from "@re-cinq/lore-shared/project/plans/plan-floor.js";
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { createHash } from "node:crypto";
 import type { Server } from "@hapi/hapi";

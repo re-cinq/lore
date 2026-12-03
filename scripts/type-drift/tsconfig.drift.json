@@ -17,6 +17,15 @@
       "@re-cinq/lore-shared/http/internal-token.js": [
         "../../libs/shared/src/lib/internal-token.ts"
       ],
+      "@re-cinq/lore-shared/http/api-error.js": [
+        "../../libs/shared/src/lib/api-error.ts"
+      ],
+      "@re-cinq/lore-shared/feature-planning/spec-branch.js": [
+        "../../libs/shared/src/outbound/project/plans/spec-branch.ts"
+      ],
+      "@re-cinq/lore-shared/review/spec-review.js": [
+        "../../libs/shared/src/outbound/project/plans/spec-review.ts"
+      ],
       "@re-cinq/lore-shared/utopia/commit-text.js": [
         "../../libs/shared/src/domain/utopia/git-history/commit-text.ts"
       ],

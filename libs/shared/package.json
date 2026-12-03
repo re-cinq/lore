@@ -31,6 +31,10 @@
       "types": "./dist/domain/run-graph.d.ts",
       "default": "./dist/domain/run-graph.js"
     },
+    "./http/api-error.js": {
+      "types": "./dist/lib/api-error.d.ts",
+      "default": "./dist/lib/api-error.js"
+    },
     "./http/*.js": {
       "types": "./dist/transport/http/*.d.ts",
       "default": "./dist/transport/http/*.js"
@@ -179,6 +183,10 @@
       "types": "./dist/domain/feature-planning/plan-url.d.ts",
       "default": "./dist/domain/feature-planning/plan-url.js"
     },
+    "./feature-planning/spec-branch.js": {
+      "types": "./dist/outbound/project/plans/spec-branch.d.ts",
+      "default": "./dist/outbound/project/plans/spec-branch.js"
+    },
     "./feature-planning/*.js": {
       "types": "./dist/work/feature-planning/*.d.ts",
       "default": "./dist/work/feature-planning/*.js"
@@ -190,6 +198,10 @@
     "./llm/*.js": {
       "types": "./dist/outbound/llm/*.d.ts",
       "default": "./dist/outbound/llm/*.js"
+    },
+    "./review/spec-review.js": {
+      "types": "./dist/outbound/project/plans/spec-review.d.ts",
+      "default": "./dist/outbound/project/plans/spec-review.js"
     },
     "./review/*.js": {
       "types": "./dist/work/review/*.d.ts",

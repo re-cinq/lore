@@ -9,14 +9,14 @@ import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { pgPlanStore } from "../outbound/plans/plan-store-pg.js";
 import { livePlanOf } from "../outbound/plans/live-plan.js";
-import { pgRefineAsks } from "../work/plans/refine-asks-pg.js";
+import { pgRefineAsks } from "@re-cinq/lore-shared/project/plans/refine-asks-pg.js";
 import { planFileRoutes } from "../transport/routes/plans/plan-file.js";
 import { planStoryRoutes } from "../transport/routes/plans/plan-story.js";
-import { pgPlanStories } from "../work/plans/plan-stories-pg.js";
+import { pgPlanStories } from "@re-cinq/lore-shared/project/plans/plan-stories-pg.js";
 import {
   planStoryContext,
   type PlanStoryPorts,
-} from "../work/plans/plan-story.js";
+} from "@re-cinq/lore-shared/project/plans/plan-story.js";
 import { onboardedProject } from "../transport/routes/repos/github-read.js";
 import { floorPlanLineState } from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
 import type { PlanFilePorts } from "../work/plans/plan-file.js";
@@ -32,7 +32,7 @@ import {
   type StalePlan,
 } from "../work/plans/stale-refine-asks.js";
 import { liveRefineAsks } from "../outbound/plans/refine-asks-live.js";
-import { agentHasThePlan } from "../work/plans/refine-refusal.js";
+import { agentHasThePlan } from "@re-cinq/lore-shared/project/plans/refine-refusal.js";
 import { DB_UNAVAILABLE } from "../transport/routes/common-schemas.js";
 import {
   floorClient,
@@ -166,7 +166,7 @@ export async function startSpecWork(
   meta: Parameters<NonNullable<PlanLifecycleHooks["onApproved"]>>[0],
   seams: PlanVerbSeams,
 ): Promise<void> {
-  const verbs = await planVerbsFor(meta, seams);
+  const verbs = await planVerbsFor(meta.repo, seams);
 
   await verbs.handOverApproved(
     meta,

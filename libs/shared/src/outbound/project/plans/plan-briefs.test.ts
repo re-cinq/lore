@@ -76,6 +76,12 @@ describe("plan briefs", () => {
     );
   });
 
+  it("lists no settled answer when the editor hands the ask inputs of a shape it does not know, rather than refusing the Refine", () => {
+    expect(refineBrief(PLAN, { ...REQUEST, inputs: "answered" })).toEqual(
+      refineBrief(PLAN, REQUEST),
+    );
+  });
+
   it("lists answered question q-target and resolved thread c1 by id, each on one line, to write the answer in and to act on where the thread ends", () => {
     const request = {
       actor: "ana",

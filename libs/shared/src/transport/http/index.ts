@@ -1,4 +1,3 @@
-export * from "./api-error.js";
 export * from "./bearer.js";
 export * from "./body-limits.js";
 export * from "./db-health-route.js";

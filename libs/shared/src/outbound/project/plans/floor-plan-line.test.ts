@@ -12,8 +12,8 @@ import {
   planRun,
   planVisit,
   recordedPlanFloor,
-} from "@re-cinq/lore-shared/floor/recorded-plan-floor.js";
-import type { FloorRequest } from "@re-cinq/lore-shared/floor/recorded-floor.js";
+} from "../../floor/recorded-plan-floor.js";
+import type { FloorRequest } from "../../floor/recorded-floor.js";
 import {
   approveFloorPlan,
   decideFloorApproval,
@@ -26,7 +26,7 @@ import { planFloorOf } from "./plan-floor.js";
 import type { RefineAsk } from "./refine-asks.js";
 import type { SavedStory } from "./plan-stories.js";
 import type { SpecReviewReads } from "./spec-rework.js";
-import { specBranchOf } from "@re-cinq/lore-shared/feature-planning/spec-branch.js";
+import { specBranchOf } from "./spec-branch.js";
 
 const DRAFT = {
   id: "p1",
@@ -844,6 +844,32 @@ describe("startFloorSpecWork", () => {
     });
 
     expect(startedDescription(requests)).toContain("Spec PR #9 is open");
+  });
+
+  it("keeps the approved brief when the earlier spec PR #7 was closed unmerged, there being nothing to amend", async () => {
+    const closed = [
+      planVisit("open-spec-pr", {
+        outcome: "success",
+        produced: { pr_url: "https://github.com/re-cinq/lore/pull/7" },
+      }),
+    ];
+    const { deps, requests } = scene({
+      runs: [FINISHED],
+      visits: closed,
+      specPrState: "closed",
+    });
+
+    await startFloorSpecWork(deps, {
+      plan: APPROVED,
+      planMarkdown: MARKDOWN,
+      brief: BRIEF,
+    });
+    const description = startedDescription(requests);
+
+    expect({
+      approved: description.includes(BRIEF),
+      amending: description.includes("PR #7"),
+    }).toEqual({ approved: true, amending: false });
   });
 
   it("refuses with 409 the spec work is already running while the run is on write", async () => {

@@ -1,6 +1,6 @@
 // The plan files a planning run downloads, stored as floor blobs: the hash is what a report or a start carries.
 
-import type { CitablePlan } from "@re-cinq/lore-shared/feature-planning/plan-coverage.js";
+import type { CitablePlan } from "../../../domain/feature-planning/plan-coverage.js";
 import type { PlanFloor } from "./floor-plan-line.js";
 
 type Blobs = Pick<PlanFloor, "blobs">;

@@ -143,7 +143,7 @@ describe("registerPlanning acceptance", () => {
     const livePlan = async () => ({ meta: PLAN_ROW as never, blocks: [] });
 
     await expect(
-      planVerbsFor(PLAN_ROW as never, { livePlan, pool: undefined }),
+      planVerbsFor(PLAN_ROW.repo, { livePlan, pool: undefined }),
     ).rejects.toThrow(
       "recording a Refine ask needs the pool the plans registration supplies",
     );

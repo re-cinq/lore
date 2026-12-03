@@ -1,4 +1,4 @@
-import type { PlanLine } from "@re-cinq/lore-shared/project/plans/plan-run.js";
+import type { PlanLine } from "./plan-run.js";
 
 /** Two agents must never edit one plan: a Refine refuses while the drafting pass still holds it. */
 export const AGENT_STILL_WORKING =

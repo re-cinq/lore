@@ -7,7 +7,8 @@ import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import type { StalePlan } from "../../../work/plans/stale-refine-asks.js";
 import { mintCollabToken } from "../../../work/plans/collab-tokens.js";
 import { planVerbsFor, type PlanVerbSeams } from "./plan-verbs-for.js";
-import { pathPlans, repoPlan } from "./repo-plan.js";
+import type { PlanVerbs } from "@re-cinq/lore-shared/project/plans/plan-engine.js";
+import { pathPlans, pathRepo, repoPlan } from "./repo-plan.js";
 import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
@@ -171,7 +172,7 @@ function draftingRoute(
     options: DRAFTING_OPTIONS,
     handler: withPool(getPool, async (pool, request, h) => {
       const plan = await repoPlan(pool, request);
-      const verbs = await planVerbsFor(plan, seams, callerGithubId(request));
+      const verbs = await pathVerbs(request, seams);
       const body = request.payload as z.infer<typeof DraftingBody>;
 
       return h.response({ task_id: await verbs.draft(plan, body) }).code(202);
@@ -209,7 +210,7 @@ function refineRoute(
     options: REFINE_OPTIONS,
     handler: withPool(getPool, async (pool, request, h) => {
       const plan = await repoPlan(pool, request);
-      const verbs = await planVerbsFor(plan, seams, callerGithubId(request));
+      const verbs = await pathVerbs(request, seams);
       const refine = request.payload as z.infer<typeof RefineBody>;
 
       await verbs.refine(plan, refine);
@@ -240,6 +241,11 @@ const REFINE_OPTIONS = zodResponse(
     errors: [404, 409],
   },
 );
+
+/** The verbs of the repository the path names, started in the name of the person asking. */
+function pathVerbs(request: Request, seams: PlanVerbSeams): Promise<PlanVerbs> {
+  return planVerbsFor(pathRepo(request), seams, callerGithubId(request));
+}
 
 // The GitHub numeric id of the signed-in person behind the request; a bearer token has none.
 function callerGithubId(request: Request): number | undefined {

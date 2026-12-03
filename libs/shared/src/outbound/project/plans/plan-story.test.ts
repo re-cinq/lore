@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { IssueRef } from "@re-cinq/lore-shared";
+import type { IssueRef } from "../lib/github-port.js";
 import {
   planStoryContext,
   storyOf,
@@ -61,6 +61,15 @@ describe("planStoryContext", () => {
       state: "open",
       body: "Shoppers leave at the price step.",
     });
+  });
+
+  it("hands the agents story #12 with an empty body when the issue has none", async () => {
+    const context = await planStoryContext("p1", storyPorts(12), async () => ({
+      ...STORY_ISSUE,
+      body: undefined,
+    }));
+
+    expect(context?.body).toBe("");
   });
 
   it("hands the agents no story for a plan without one", async () => {

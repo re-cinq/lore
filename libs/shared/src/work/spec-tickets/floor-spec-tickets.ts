@@ -8,7 +8,7 @@ import {
   valueItem,
 } from "../../outbound/floor/floor-items.js";
 import type { FloorRuns } from "../../outbound/project/runs/runs.js";
-import { planIdOfSpecBranch } from "../feature-planning/spec-branch.js";
+import { planIdOfSpecBranch } from "../../outbound/project/plans/spec-branch.js";
 import { UPKEEP_BRANCH_PREFIX } from "../spec-upkeep/floor-spec-upkeep.js";
 
 export const SPEC_TICKETS_LINE = "spec-tickets";

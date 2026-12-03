@@ -1,6 +1,6 @@
 // A planning line that waits on its plan's author needs that plan open for writing: an approved plan is read-only, so its people could resolve no finding and approve nothing (specs/7-feature-planning/spec.md FR-24.23).
 import type { ParkedVisit } from "@re-cinq/lore-shared/project/plans/floor-plan-runs.js";
-import { reopenWhenAuthorWaits } from "./planning-line.js";
+import { reopenWhenAuthorWaits } from "@re-cinq/lore-shared/project/plans/planning-line.js";
 
 /** A planning run waiting on its author, and the plan it waits for. */
 export interface AuthorWait {

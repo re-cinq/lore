@@ -13,4 +13,4 @@ export * from "./review-findings.js";
 export * from "./review-reply.js";
 export * from "./review-start-deps.js";
 export * from "./review-summary.js";
-export * from "./spec-review.js";
+export * from "../../outbound/project/plans/spec-review.js";

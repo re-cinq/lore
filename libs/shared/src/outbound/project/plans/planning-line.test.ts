@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { PlanLine } from "@re-cinq/lore-shared/project/plans/plan-run.js";
+import type { PlanLine } from "./plan-run.js";
 import {
   approvalDecisionOf,
   reopenActionOf,

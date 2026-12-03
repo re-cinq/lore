@@ -3,8 +3,8 @@
 import {
   PLAN_REFINE_ASK_COLUMNS as COLUMNS,
   PLAN_REFINE_ASK_TABLE as TABLE,
-} from "@re-cinq/lore-shared/models/plan-refine-ask.js";
-import type { Db } from "../../outbound/plans/plan-store-pg.js";
+} from "../../../domain/models/plan-refine-ask.js";
+import type { PgPoolAccessor } from "../../../domain/memory-store-types.js";
 import type { RefineAsk, RefineAsks } from "./refine-asks.js";
 
 const UPSERT = `INSERT INTO ${TABLE}
@@ -34,7 +34,7 @@ interface PendingRow {
   brief: string;
 }
 
-export function pgRefineAsks(db: Db): RefineAsks {
+export function pgRefineAsks(db: PgPoolAccessor): RefineAsks {
   return {
     record: (ask) => record(db, ask),
     pending: async (planId) => {
@@ -49,7 +49,7 @@ export function pgRefineAsks(db: Db): RefineAsks {
   };
 }
 
-async function record(db: Db, ask: RefineAsk): Promise<void> {
+async function record(db: PgPoolAccessor, ask: RefineAsk): Promise<void> {
   await db().query(UPSERT, [
     ask.planId,
     ask.slot,

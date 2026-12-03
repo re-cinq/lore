@@ -2,7 +2,7 @@
 
 import type { z } from "zod";
 import { enforceTrue } from "../../lib/enforce.js";
-import { apiError } from "./api-error.js";
+import { apiError } from "../../lib/api-error.js";
 
 /** Parses a raw body as JSON or refuses with 400; `what` names the thing being parsed so ingresses don't all report a bare "invalid JSON", and V8's own SyntaxError message rides along. */
 export function parseJsonBody<T = unknown>(raw: string, what: string): T {
