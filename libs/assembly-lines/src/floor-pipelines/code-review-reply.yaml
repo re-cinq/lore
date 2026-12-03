@@ -59,6 +59,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The review and its inline comments were read from the pull request.
+      failed: The review could not be read from GitHub.
     needs:
       - name: pr_url
         kind: value
@@ -67,6 +70,7 @@ stations:
     produces:
       - name: review_feedback
         kind: value
+        description: The review that asked for changes, with every inline comment, as text for the agent.
   code-review-refine:
     description: An AI agent works through each review comment, commits and pushes the changes asked for, and writes a reply that answers questions or asks what it cannot guess.
     kind: agent
@@ -76,6 +80,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: Every comment was handled and the agent wrote its reply.
+      changes_requested: The agent could not settle every comment and wrote a reply asking for what it needs.
+      failed: The agent ended without a usable result.
     result_required: true
     needs:
       - name: target
@@ -92,12 +100,16 @@ stations:
       - name: reply_output
         kind: file
         from: output
+        description: The agent's reply blocks, one per review comment it answers.
   post-reply:
     description: Posts the agent's replies on the pull request, each in the thread of the review comment it answers.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: Every reply was posted in the thread of the comment it answers.
+      failed: A reply could not be posted, usually because the agent wrote no reply block.
     needs:
       - name: reply_output
         kind: file
@@ -109,3 +121,4 @@ stations:
     produces:
       - name: reply_url
         kind: value
+        description: The URL of the posted reply, such as https://github.com/acme/app/pull/42#discussion_r1001.

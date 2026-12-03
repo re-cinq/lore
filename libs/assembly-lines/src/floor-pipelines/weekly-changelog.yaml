@@ -63,6 +63,10 @@ stations:
       - success
       - empty
       - failed
+    outcome_descriptions:
+      success: The week had merged pull requests or closed issues, now gathered.
+      empty: Nothing merged or closed in the week.
+      failed: The week's changes could not be gathered.
     needs:
       - name: changelog_repo
         kind: value
@@ -71,6 +75,7 @@ stations:
     produces:
       - name: changelog_week
         kind: file
+        description: The week's merged pull requests and closed issues, with the repository and the week, as a JSON file.
   changelog-intro:
     description: An AI agent writes a short introduction to the week, saying what the repository's users got. It can only add to the week, never block it.
     kind: agent
@@ -79,6 +84,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The agent wrote the week's introduction.
+      failed: The agent died or wrote nothing.
     needs:
       - name: changelog_week
         kind: file
@@ -87,12 +95,16 @@ stations:
       - name: changelog_intro
         kind: file
         path: intro.md
+        description: A short introduction to the week, saying what the repository's users got, as a markdown file.
   changelog-store:
     description: Stores the week and its introduction on the repository's changelog page. When the agent wrote nothing, the week is stored without one.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The week was stored on the changelog page.
+      failed: The week could not be stored.
     needs:
       # Carries the repo and the week as well as the changes.
       - name: changelog_week

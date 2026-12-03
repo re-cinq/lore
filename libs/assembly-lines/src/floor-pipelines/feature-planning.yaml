@@ -401,6 +401,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The plan is drafted or the asked section refined and is ready for its people.
+      changes_requested: The agent needs a person to decide something before the plan can go on.
+      failed: The agent could not draft or refine the plan.
     result_required: true
     needs:
       - name: target
@@ -423,26 +427,36 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The author approved the plan, so the spec gets written.
+      changes_requested: The author clicked Refine on one section and wants the agent to rework it.
+      failed: The author walked away, ending the run.
     needs: []
     produces:
       - name: plan_md
         kind: file
+        description: The plan as Markdown, as the author left it on the plan page.
       # Written only on a changes_requested report — the person clicked Refine on
       # one section, naming it and the hash they read it at. plan-pass-end reads it
       # back on the analyze pass it asks for.
       - name: refine
         kind: value
+        description: The section the author asked to refine and the hash they read it at, such as Scope@a1b2c3.
       # What the round this report asks for is for: the Refine's section, or the
       # draft's own brief. The agent is told, rather than having to guess from the
       # plan which section a person just clicked.
       - name: description
         kind: value
+        description: What this round is for, either the one section to refine or the brief for a first draft.
   plan-pass-end:
     description: Closes one planning pass before the author is asked again. If the Refine round died, it tells the person instead of leaving them waiting.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The planning pass is closed and the author may be asked again.
+      failed: The pass could not be closed or told its person.
     needs:
       - name: plan_id
         kind: value
@@ -460,6 +474,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The Prototype section already holds a sketch or a prototype link, so it goes back to the plan's people.
+      changes_requested: The Prototype section is empty, so the sketch agent should draw it.
+      failed: The plan could not be read to judge its Prototype section.
     needs:
       - name: plan_id
         kind: value
@@ -472,6 +490,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The Prototype section is drawn.
+      changes_requested: The agent needs a person to decide something before it can sketch.
+      failed: The agent could not draw the Prototype section.
     result_required: true
     needs:
       - name: target
@@ -492,6 +514,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The grounding check finished and wrote any findings onto the plan.
+      failed: The check could not read the plan or clone the default branch.
     needs:
       - name: plan_id
         kind: value
@@ -509,6 +534,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The validator read the plan against the repository and reported its findings.
+      failed: The validator could not complete its reading.
     result_required: true
     needs:
       - name: target
@@ -525,12 +553,16 @@ stations:
       - name: plan_validation
         kind: file
         path: plan-validation.json
+        description: The validator's findings on the plan, as JSON.
   plan-findings:
     description: Writes the validator's findings into the plan for its people to read. If the validator delivered nothing, it puts a blocker on the plan instead.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The validator's findings, or a blocker for missing ones, were written into the plan.
+      failed: The findings could not be written into the plan.
     needs:
       - name: plan_id
         kind: value
@@ -549,6 +581,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The checks the spec could not uphold are written into the plan as blockers.
+      failed: The blocker findings could not be written into the plan.
     needs:
       - name: plan_id
         kind: value
@@ -563,6 +598,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The agent decided which spec files to create or change and recorded the repository context.
+      changes_requested: The agent needs a person to decide something before it can plan the spec files.
+      failed: The agent could not decide the spec files.
     result_required: true
     needs:
       - name: target
@@ -581,10 +620,12 @@ stations:
       - name: spec_plan
         kind: file
         path: spec-plan.json
+        description: Which spec files the plan creates or changes, as JSON.
       # The one exploration of the repository the later agents start from.
       - name: repo_context
         kind: file
         path: repo-context.md
+        description: What the first agent learned of the repository, as Markdown for the agents after it.
   spec-write:
     description: One AI agent per plan section returns a patch that folds that section into the spec. It commits nothing, so many can run at once.
     kind: agent
@@ -592,6 +633,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The agent returned a patch folding its plan section into the spec.
+      failed: The agent could not produce a patch for its section.
     result_required: true
     needs:
       # Read-only: the pod returns a patch and commits nothing.
@@ -622,6 +666,7 @@ stations:
       - name: section_patch
         kind: file
         path: section-patch.json
+        description: A patch, as JSON, folding one plan section into the spec.
   assemble:
     description: Applies every section patch in the order the sections were listed, commits the spec once, and says whether another round of section writing is owed.
     kind: service
@@ -629,6 +674,10 @@ stations:
       - success
       - retry
       - failed
+    outcome_descriptions:
+      success: Every section patch is applied, the spec is committed and no further writing round is owed.
+      retry: Another round of section writing is owed.
+      failed: The patches could not be applied or the spec committed.
     needs:
       - name: target
         kind: git
@@ -645,6 +694,7 @@ stations:
     produces:
       - name: section_state
         kind: file
+        description: Where the section-writing rounds stand, as JSON.
   spec-rework:
     description: An AI agent rewrites the whole spec set from the approved plan when a person asks for it again while the spec pull request waits on review.
     kind: agent
@@ -653,6 +703,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The agent rewrote the spec set from the approved plan.
+      changes_requested: The agent needs a person to decide something before it can rewrite the spec.
+      failed: The agent could not rewrite the spec set.
     result_required: true
     needs:
       - name: target
@@ -679,6 +733,7 @@ stations:
       - name: spec_review
         kind: file
         path: spec-review-result.json
+        description: The result of rewriting the spec set, as JSON.
   spec-draft:
     description: An AI agent writes the first draft of the spec from the plan's intent section alone, leaving the other sections for the writers that follow.
     kind: agent
@@ -687,6 +742,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The first draft of the spec is written from the plan's intent section.
+      changes_requested: The agent needs a person to decide something before it can draft the spec.
+      failed: The agent could not draft the spec.
     result_required: true
     needs:
       - name: target
@@ -712,6 +771,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The sections for this round are listed and a writer per section starts.
+      failed: The sections could not be listed.
     needs:
       # Absent where the deployment names no web UI: then there are no sections.
       - name: plan_blocks
@@ -730,8 +792,10 @@ stations:
       # floor fans `write` out over.
       - name: sections
         kind: value
+        description: A JSON array with one entry per plan section this round writes.
       - name: section_state
         kind: file
+        description: Where the section-writing rounds stand, as JSON.
   spec-qa-generate:
     description: An AI agent writes test questions from the approved plan alone, never seeing the spec. The set is frozen and later used to check that the spec kept the plan.
     kind: agent
@@ -739,6 +803,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The test questions are written from the approved plan.
+      failed: The agent could not write the question set.
     result_required: true
     needs:
       - name: plan_md
@@ -760,6 +827,7 @@ stations:
       - name: qa_questions
         kind: file
         path: qa-questions.json
+        description: The frozen test questions written from the plan, with the answers they expect, as JSON.
   qa-questions:
     description: Checks the frozen question set against the plan's blocks, then hands the questions to the answerer without the answers they expect.
     kind: service
@@ -767,6 +835,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The question set checks out against the plan's blocks and the blind questions are ready.
+      changes_requested: The question set has errors, so the generator must write it again.
+      failed: The question set could not be checked.
     needs:
       # Optional: a generator pod that died before writing the set leaves the bag
       # without one, and the station sends the generator back rather than the
@@ -781,9 +853,11 @@ stations:
       # The questions without what they expect; what the answerer reads.
       - name: qa_blind
         kind: file
+        description: The test questions without their expected answers, as JSON.
       # Empty when the set is good, so a fixed set clears the last attempt's list.
       - name: qa_question_errors
         kind: file
+        description: What is wrong with the last question set, as Markdown; empty when the set is good.
   spec-qa-answer:
     description: An AI agent answers the frozen questions from the spec alone, never seeing the plan, so a wrong answer shows what the spec left out.
     kind: agent
@@ -791,6 +865,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The agent answered the frozen questions from the spec alone.
+      failed: The agent could not answer the questions.
     result_required: true
     needs:
       - name: target
@@ -804,6 +881,7 @@ stations:
       - name: qa_answers
         kind: file
         path: qa-answers.json
+        description: The answers to the frozen questions, written from the spec alone, as JSON.
   spec-qa-recheck:
     description: A second AI agent re-answers only the questions the first answerer failed, so one flaky answer does not cost a whole fix round.
     kind: agent
@@ -811,6 +889,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The second agent re-answered the questions the first one failed.
+      failed: The second agent could not re-answer the questions.
     result_required: true
     needs:
       - name: target
@@ -824,6 +905,7 @@ stations:
       - name: qa_recheck_answers
         kind: file
         path: qa-recheck-answers.json
+        description: The second agent's answers to the questions the first one failed, as JSON.
   qa-gate:
     description: Judges the pushed spec by scoring the blind answers and running the spec's own checks. It opens the pull request, sends sections back to the writers, asks for a recheck, or gives up.
     kind: service
@@ -834,6 +916,12 @@ stations:
       - recheck
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The spec passed the blind questions and its own checks, and the pull request is opened.
+      stalled: The gate gave up because the rounds are spent or the gaps stopped falling.
+      recheck: Some questions failed, so a second agent should re-answer them.
+      changes_requested: Sections failed and go back to the writers for another round.
+      failed: The gate could not judge the spec.
     needs:
       - name: target
         kind: git
@@ -862,29 +950,39 @@ stations:
       # Empty when nothing failed; what the writer reads next.
       - name: qa_failures
         kind: file
+        description: The failing questions and checks the writers read next, as Markdown; empty when nothing failed.
       # Failures of questions that did not hold the pull request; listed in it.
       - name: qa_advisory
         kind: file
+        description: Failures of questions that did not hold the pull request, as Markdown.
       - name: qa_history
         kind: file
+        description: The gap count of each round so far, as JSON.
       # The sections to redo this round; only when it asks for changes.
       - name: redo_sections
         kind: file
+        description: The plan sections to write again this round, as JSON.
       # The failed questions for the second pod; only when it asks for one.
       - name: qa_recheck_blind
         kind: file
+        description: The failed questions for the second agent, without their expected answers, as JSON.
       # The blocking checks left, structured, for spec-findings when the gate gave up.
       - name: qa_verdict
         kind: file
+        description: The blocking checks still failing when the gate gave up, as JSON.
       # Produced on every visit that counts, so the latest one is always true.
       - name: plan_coverage
         kind: file
+        description: How many of the plan's blocks the spec cites, as Markdown.
   open-spec-pr:
     description: Opens the spec pull request, titled after the plan, listing any plan blocks the spec does not cite and any questions it still fails.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The spec pull request is opened.
+      failed: The spec pull request could not be opened.
     needs:
       - name: target
         kind: git
@@ -916,9 +1014,11 @@ stations:
     produces:
       - name: pr_url
         kind: value
+        description: The pull request's URL, such as https://github.com/acme/app/pull/42.
       # Produced only when the spec plan names a spec.
       - name: spec_path
         kind: value
+        description: The path of the spec the plan's tasks belong to, such as specs/7-feature-planning/spec.md.
   spec-pr-merged:
     description: Waits on the spec pull request on GitHub. A merge ends the plan's run, and the spec-tickets line files the spec's tickets; a request for changes goes back to the plan's people.
     kind: human
@@ -930,5 +1030,10 @@ stations:
       # what makes the node part of the line.
       - rework
       - failed
+    outcome_descriptions:
+      success: The spec pull request was merged on GitHub, ending the plan's run.
+      changes_requested: A reviewer asked for changes, so it goes back to the plan's people.
+      rework: A person asked for the spec writer again while the pull request waits.
+      failed: The spec pull request was closed without a merge.
     needs: []
     produces: []

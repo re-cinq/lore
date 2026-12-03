@@ -361,6 +361,11 @@ stations:
       - rebased
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The branch is on current main.
+      rebased: The pull request was only behind and GitHub rebased it.
+      changes_requested: The branch conflicts with the default branch and needs the sync round.
+      failed: The check could not read the branch or the pull request.
     needs:
       - name: target
         kind: git
@@ -375,6 +380,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The branch was rebased onto the default branch and pushed.
+      failed: The conflicts could not be resolved or the push failed.
     result_required: true
     needs:
       - name: target
@@ -387,6 +395,7 @@ stations:
     produces:
       - name: sync_summary
         kind: value
+        description: "One line from the agent: the commits it replayed, or what collided."
   loop-dod:
     description: An AI agent defines done for the ticket as acceptance tests that fail today, writing no production code. It ends the run if the ticket is unclear or already resolved.
     kind: agent
@@ -396,6 +405,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: Acceptance tests that fail today were written and pushed.
+      changes_requested: The ticket cannot be expressed as acceptance tests, or is already resolved.
+      failed: The agent died or ended without a verdict.
     result_required: true
     needs:
       - name: target
@@ -420,16 +433,22 @@ stations:
     produces:
       - name: dod_strategy
         kind: value
+        description: The approach the agent took to the acceptance tests, such as direct.
       - name: dod_blocked
         kind: value
+        description: One line saying what the ticket lacks to be expressed as acceptance tests.
       - name: dod_resolved
         kind: value
+        description: One line saying what already resolved the ticket, naming the commit or pull request.
   loop-brief:
     description: Asks Lore's context builder once for the ticket's briefing and keeps it as a file every later agent of the run reads; a briefing that could not be built holds nothing.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The briefing was built and kept as a file.
+      failed: The briefing could not be built.
     needs:
       - name: target
         kind: git
@@ -442,6 +461,7 @@ stations:
       - name: brief
         kind: file
         path: brief.md
+        description: The ticket's briefing from Lore's context builder, as a markdown file.
   loop-done-check:
     description: Asks a small model whether a merged pull request that names the ticket already does it. Done ends the run with the ticket closed; anything else goes on to the definition of done.
     kind: service
@@ -449,6 +469,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: No merged pull request already does the ticket, or the check is off.
+      changes_requested: A merged pull request already does the ticket.
+      failed: The check could not run.
     needs:
       - name: target
         kind: git
@@ -463,12 +487,16 @@ stations:
     produces:
       - name: dod_resolved
         kind: value
+        description: One line saying what already resolved the ticket, naming the commit or pull request.
   loop-open-pr:
     description: Opens a draft pull request for the ticket's branch, so every later round is judged by that pull request's CI.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The draft pull request is open.
+      failed: The pull request could not be opened.
     needs:
       - name: target
         kind: git
@@ -486,6 +514,7 @@ stations:
     produces:
       - name: pr_url
         kind: value
+        description: "The pull request's URL, such as https://github.com/acme/app/pull/42."
   loop-tdd-round:
     description: An AI agent does exactly one red, green, refactor round toward the acceptance tests and pushes it. CI then judges the round.
     kind: agent
@@ -496,6 +525,11 @@ stations:
       - changes_requested
       - failed
       - test_wrong
+    outcome_descriptions:
+      success: The round pushed a red, green, refactor step.
+      changes_requested: The round pushed but acceptance tests still fail.
+      failed: The round is stuck or the pod died.
+      test_wrong: The round names an acceptance test it cannot pass and changed none.
     result_required: true
     needs:
       - name: target
@@ -524,18 +558,25 @@ stations:
     produces:
       - name: tdd_done
         kind: value
+        description: The facet of the acceptance tests the round closed.
       - name: tdd_next
         kind: value
+        description: The facet the next round takes, or acceptance green when none is left.
       - name: tdd_blocked
         kind: value
+        description: One line saying what blocks the round.
       - name: tdd_test_wrong
         kind: value
+        description: A JSON object naming the acceptance test file, the test and why it cannot pass.
   loop-test-wrong-check:
     description: Checks a round's report that an acceptance test is wrong against the branch. A test the branch holds, with no acceptance test changed by the round, goes back to the definition of done; any other report is a failed round.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The branch bears out the report and no acceptance test was changed.
+      failed: The report is not borne out by the branch.
     needs:
       - name: target
         kind: git
@@ -550,6 +591,7 @@ stations:
       - name: dod_feedback
         kind: file
         path: dod-feedback.md
+        description: A file telling the definition of done which acceptance test is wrong or cannot run, and why.
   loop-test-review:
     description: "An AI agent checks the tests the ticket's rounds wrote for the refusals the change owes: a caller with no right to ask, bad input, a failing upstream, a write. It adds tests that were only missing; a refusal the code does not make goes back to the round."
     kind: agent
@@ -559,6 +601,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The tests hold, or the missing ones were added.
+      changes_requested: A refusal the code does not make goes back to a round.
+      failed: The review could not run.
     result_required: true
     needs:
       - name: target
@@ -576,6 +622,7 @@ stations:
       - name: test_gaps
         kind: file
         path: test-gaps.md
+        description: A markdown file listing the refusals the tests still lack, for the next round.
   loop-await-ci:
     description: Waits until the pull request's CI judges the latest round. Green moves on to review, red asks for another round, a build that stays red goes to repair, and an acceptance test that could not run goes back to the definition of done.
     kind: human
@@ -584,20 +631,30 @@ stations:
       - changes_requested
       - failed
       - test_broken
+    outcome_descriptions:
+      success: CI judged the latest round green.
+      changes_requested: CI judged the latest round red.
+      failed: The build stayed red or conflicted across a round that pushed nothing.
+      test_broken: An acceptance test could not run at all, such as a syntax error.
     needs: []
     # Written only on a red report: the sha the build judged, the checks that
     # failed and what they printed, and the same as one file for the next agent.
     produces:
       - name: ci_feedback_sha
         kind: value
+        description: The commit sha the build judged, such as 9fceb02d0ae598e95dc970b74767f19372d61724.
       - name: ci_failed_checks
         kind: value
+        description: The names of the checks that failed, separated by commas, such as lint, unit-tests.
       - name: ci_failure_summary
         kind: value
+        description: What the failed checks printed, in a few lines.
       - name: round_brief
         kind: file
+        description: The failed checks and what they printed, as a markdown file for the next agent.
       - name: dod_feedback
         kind: file
+        description: A file telling the definition of done which acceptance test is wrong or cannot run, and why.
   loop-repair-build:
     description: An AI agent fixes only the checks that stayed red after a round that pushed nothing new, so the loop does not re-derive the same failure.
     kind: agent
@@ -607,6 +664,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The agent fixed the red checks and pushed.
+      changes_requested: The agent could not make the checks green.
+      failed: The agent died or ended without a verdict.
     result_required: true
     needs:
       - name: target
@@ -630,14 +691,19 @@ stations:
     produces:
       - name: ci_fixed
         kind: value
+        description: One line saying what was broken and fixed.
       - name: ci_blocked
         kind: value
+        description: One line saying what was run and what stayed red.
   loop-ready-for-review:
     description: Writes the pull request's title and description from its diff, the ticket and the definition of done with one small model call, and deletes the definition of done from the branch.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The title and description were written and the definition of done deleted.
+      failed: The description could not be written.
     needs:
       - name: target
         kind: git
@@ -653,16 +719,25 @@ stations:
     produces:
       - name: pr_body
         kind: file
+        description: The pull request's description in markdown.
       - name: pr_title
         kind: value
+        description: The pull request's title, one line.
       - name: issue_coverage
         kind: value
+        description: "Whether the branch resolves everything the ticket reports: full, or partial when only part of it."
+        enum:
+          - full
+          - partial
   loop-mark-ready:
     description: Applies the written title and description and marks the draft pull request ready for review.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The pull request is ready for review with its new title and description.
+      failed: The pull request could not be updated or marked ready.
     needs:
       - name: pr_url
         kind: value
@@ -689,18 +764,26 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The pull request is on main, CI is green, and the review asks for nothing.
+      changes_requested: CI is red, Lore's review asked for changes, or the branch is behind or conflicted.
+      failed: A person's review threads are still open.
     needs: []
     # Written only on a red report: the sha the build judged, the checks that
     # failed and what they printed, and the same as one file for the next agent.
     produces:
       - name: ci_feedback_sha
         kind: value
+        description: The commit sha the build judged, such as 9fceb02d0ae598e95dc970b74767f19372d61724.
       - name: ci_failed_checks
         kind: value
+        description: The names of the checks that failed, separated by commas, such as lint, unit-tests.
       - name: ci_failure_summary
         kind: value
+        description: What the failed checks printed, in a few lines.
       - name: round_brief
         kind: file
+        description: The failed checks and what they printed, as a markdown file for the next agent.
   loop-fix-ci:
     description: An AI agent makes the red build green, or makes the changes Lore's review asked for, on the pull request after it was marked ready, changing only what CI or the review reported.
     kind: agent
@@ -710,6 +793,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The agent fixed the red build or the review's changes and pushed.
+      changes_requested: The agent could not finish the fix.
+      failed: The agent died or ended without a verdict.
     result_required: true
     needs:
       - name: target
@@ -733,5 +820,7 @@ stations:
     produces:
       - name: ci_fixed
         kind: value
+        description: One line saying what was broken and fixed.
       - name: ci_blocked
         kind: value
+        description: One line saying what was run and what stayed red.

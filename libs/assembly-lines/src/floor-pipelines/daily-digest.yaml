@@ -64,6 +64,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The draft of today's digest is gathered.
+      failed: The draft could not be gathered.
     needs:
       - name: channel
         kind: value
@@ -79,6 +82,7 @@ stations:
     produces:
       - name: digest_draft
         kind: file
+        description: Today's Slack digest as collected, one line per person, as Markdown.
   digest-refine:
     description: An AI agent writes a one-sentence intro in the voice the channel chose and shortens each person's line. It can only improve the digest, never block it.
     kind: agent
@@ -87,6 +91,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The agent wrote the intro and shortened the lines.
+      failed: The agent wrote nothing, so the plain draft is posted.
     needs:
       - name: digest_draft
         kind: file
@@ -98,12 +105,16 @@ stations:
       - name: digest_message
         kind: file
         path: digest.md
+        description: The digest with an intro in the channel's voice and shorter lines, as Markdown.
   digest-post:
     description: Posts the digest into the week's Slack thread for the channel. When the agent wrote nothing, it posts the plain draft instead.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The digest is posted in the week's Slack thread.
+      failed: The digest could not be posted.
     needs:
       - name: channel
         kind: value

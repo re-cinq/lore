@@ -139,6 +139,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The repository was enrolled and its workflows and templates were committed on the branch.
+      failed: Enrolment or the commit failed.
     needs:
       - name: target
         kind: git
@@ -155,6 +158,7 @@ stations:
       # The "needs attention" section, empty when enrolment left no gap.
       - name: attention
         kind: value
+        description: What needs a person's attention after enrolment, as text, empty when nothing does.
   onboard-author:
     description: An AI agent reads the repository and writes its own onboarding files from the onboarding ticket, such as AGENTS.md, ADRs, a spec and the PR template.
     kind: agent
@@ -164,6 +168,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The agent wrote every onboarding file the ticket asked for.
+      changes_requested: The agent could not write something the ticket asked for.
+      failed: The agent ended without a usable result.
     result_required: true
     needs:
       # The first writer on the branch: no agent has written to it before this
@@ -183,6 +191,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The onboarding pull request was opened.
+      changes_requested: Nothing changed on the branch, so there is no pull request to open.
+      failed: The pull request could not be opened.
     needs:
       - name: target
         kind: git
@@ -196,6 +208,7 @@ stations:
     produces:
       - name: pr_url
         kind: value
+        description: The pull request's URL, such as https://github.com/acme/app/pull/42.
   onboard-await-ci:
     description: Waits on the onboarding pull request until CI has a verdict. Lore reads the build itself, nobody clicks anything, and a red build goes to the fix step.
     kind: human
@@ -203,16 +216,23 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: CI on the pull request passed.
+      changes_requested: CI on the pull request failed.
+      failed: CI failed again on a sha already reported red.
     needs: []
     # Written only on a red report: the sha the build judged, the checks that
     # failed and what they printed, which is what fix-ci is handed.
     produces:
       - name: ci_feedback_sha
         kind: value
+        description: The commit sha the build judged, such as 9fceb02d0ae598e95dc970b74767f19372d61724.
       - name: ci_failed_checks
         kind: value
+        description: The names of the checks that failed, separated by commas, such as lint, unit-tests.
       - name: ci_failure_summary
         kind: value
+        description: What the failed checks printed, in a few lines.
   onboard-fix-ci:
     description: An AI agent fixes what the red build reported on the onboarding pull request, working from CI's failed checks and logs. CI then judges it again.
     kind: agent
@@ -222,6 +242,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The agent fixed what the red build reported.
+      changes_requested: The agent could only fix part of what the red build reported.
+      failed: The agent ended without a usable result.
     result_required: true
     needs:
       # Write access after another writer: `await-ci`, a human station,
@@ -246,6 +270,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The code-review line was asked to review the pull request.
+      failed: The review request could not be sent.
     needs:
       - name: pr_url
         kind: value
@@ -256,6 +283,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The ingest and test workflows were dispatched on the default branch.
+      failed: The workflows could not be dispatched.
     needs:
       - name: target
         kind: git

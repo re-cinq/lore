@@ -65,6 +65,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The step finished.
+      failed: The step could not finish.
     needs:
       - name: task_id
         kind: value
@@ -75,6 +78,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The step finished.
+      failed: The step could not finish.
     needs:
       - name: task_id
         kind: value
@@ -85,6 +91,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The step finished.
+      failed: The step could not finish.
     needs:
       - name: task_id
         kind: value
@@ -95,6 +104,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The step finished.
+      failed: The step could not finish.
     needs:
       - name: task_id
         kind: value
@@ -105,6 +117,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The step finished.
+      failed: The step could not finish.
     needs:
       - name: task_id
         kind: value
@@ -115,6 +130,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The step finished.
+      failed: The step could not finish.
     needs:
       - name: task_id
         kind: value

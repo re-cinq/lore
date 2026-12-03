@@ -83,10 +83,16 @@ stations:
     conversation: new
     result_required: true
     outcomes: [success, failed]
+    outcome_descriptions:
+      success: The story the tests tell is written.
+      failed: The agent could not write the story.
     needs:
       - { name: test_evidence, kind: file, path: tests.json }
     produces:
-      - { name: story, kind: file, from: output }
+      - name: story
+        kind: file
+        from: output
+        description: The story the tests tell, as plain text, one behaviour per assertion.
   review-implementation:
     description: Checks the implementation against the story and reports every gap with a proposed change.
     kind: agent
@@ -94,12 +100,18 @@ stations:
     conversation: new
     result_required: true
     outcomes: [success, failed]
+    outcome_descriptions:
+      success: The implementation is checked against the story and its gaps are reported.
+      failed: The agent could not finish the implementation check.
     needs:
       - { name: story, kind: file, path: story.txt }
       - { name: code_evidence, kind: file, path: code.json }
       - { name: test_evidence, kind: file, path: tests.json }
     produces:
-      - { name: implementation_check, kind: file, from: output }
+      - name: implementation_check
+        kind: file
+        from: output
+        description: The gaps between the implementation and the story, each with a proposed change, as plain text.
   review-issue:
     description: Checks what the issue, the discussion and the specs require against the story and reports every gap with a proposed change.
     kind: agent
@@ -107,6 +119,9 @@ stations:
     conversation: new
     result_required: true
     outcomes: [success, failed]
+    outcome_descriptions:
+      success: The issue and specs are checked against the story and gaps are reported.
+      failed: The agent could not finish the issue check.
     needs:
       - { name: story, kind: file, path: story.txt }
       - { name: implementation_check, kind: file, path: implementation-check.txt }
@@ -114,7 +129,10 @@ stations:
       - { name: code_evidence, kind: file, path: code.json }
       - { name: test_evidence, kind: file, path: tests.json }
     produces:
-      - { name: issue_check, kind: file, from: output }
+      - name: issue_check
+        kind: file
+        from: output
+        description: The gaps between what the issue and specs require and the story, each with a proposed change, as plain text.
   review-docs:
     description: Checks each statement the pull request writes in its Markdown against the tests it links and against the code.
     kind: agent
@@ -122,11 +140,17 @@ stations:
     conversation: new
     result_required: true
     outcomes: [success, failed]
+    outcome_descriptions:
+      success: The documents check is written.
+      failed: The agent could not finish the documents check.
     needs:
       - { name: docs_evidence, kind: file, path: docs.json }
       - { name: target, kind: git, path: target, access: read }
     produces:
-      - { name: docs_check, kind: file, from: output }
+      - name: docs_check
+        kind: file
+        from: output
+        description: The verdict on each statement the pull request writes in its Markdown, as plain text.
   code-review-recheck:
     description: An AI agent re-checks the commits pushed since the last review from the whole diff, when the story review cannot be given.
     kind: agent
@@ -134,16 +158,26 @@ stations:
     conversation: new
     result_required: true
     outcomes: [success, changes_requested, failed]
+    outcome_descriptions:
+      success: The agent re-checked the new commits and approves the pull request.
+      changes_requested: The agent re-checked the new commits and found changes to request.
+      failed: The agent ended without a usable re-check.
     needs:
       - { name: target, kind: git, path: target, access: read }
       - { name: description, kind: value }
       - { name: issue, kind: file, path: issue.md, optional: true }
     produces:
-      - { name: review_output, kind: file, from: output }
+      - name: review_output
+        kind: file
+        from: output
+        description: The review for the pull request, its verdict and comments, as text ready to post on GitHub.
   code-review-progress:
     description: Updates the review comment for this pull request revision with the story and the gaps found so far.
     kind: service
     outcomes: [success, failed]
+    outcome_descriptions:
+      success: The review comment is updated with what is known so far.
+      failed: The review comment could not be updated.
     needs:
       - { name: revision, kind: value }
       - { name: pr_url, kind: value, optional: true }
@@ -158,6 +192,10 @@ stations:
     description: Updates the review comment with what both checks found, and sends a pull request that changes documents to the documents check.
     kind: service
     outcomes: [success, docs, failed]
+    outcome_descriptions:
+      success: The comment is updated and the pull request changes no documents, so no documents check runs.
+      docs: The pull request changes documents, so the documents check runs next.
+      failed: The review comment could not be updated.
     needs:
       - { name: revision, kind: value }
       - { name: pr_url, kind: value, optional: true }
@@ -170,21 +208,50 @@ stations:
     description: Collects the tests, the code, the issue and the changed documents of the pull request revision as four packets.
     kind: service
     outcomes: [success, docs_only, links_only, whole_diff, superseded, failed]
+    outcome_descriptions:
+      success: The tests, code, issue and documents are collected for the story review.
+      docs_only: The pull request changes Markdown alone, so its statements go to the documents check.
+      links_only: The pull request only moves links, so it is approved without an agent.
+      whole_diff: The change cannot be split into code and tests, so it is reviewed whole.
+      superseded: The commit is no longer the pull request head, so a newer run reviews it.
+      failed: The packets could not be collected.
     needs:
       - { name: pr_url, kind: value }
       - { name: head_sha, kind: value }
       - { name: previous_findings, kind: value, optional: true }
     produces:
-      - { name: test_evidence, kind: file }
-      - { name: code_evidence, kind: file }
-      - { name: issue_evidence, kind: file }
-      - { name: docs_evidence, kind: file }
-      - { name: review_mode, kind: value }
-      - { name: docs_changed, kind: value }
+      - name: test_evidence
+        kind: file
+        description: The packet of the pull request's tests, as JSON.
+      - name: code_evidence
+        kind: file
+        description: The packet of the pull request's code changes, as JSON.
+      - name: issue_evidence
+        kind: file
+        description: The packet of the issue, its discussion and the specs the pull request answers, as JSON.
+      - name: docs_evidence
+        kind: file
+        description: The packet of statements the pull request writes or removes in its Markdown, as JSON.
+      - name: review_mode
+        kind: value
+        description: How the pull request is reviewed, one of story, docs or links.
+        enum:
+          - docs
+          - story
+          - links
+      - name: docs_changed
+        kind: value
+        description: Whether the pull request writes or removes a statement in its Markdown, true or false.
+        enum:
+          - "true"
+          - "false"
   finalize-code-review:
     description: Checks that every pass of the review is complete and produces the formal review for GitHub, changes requested for any gap that blocks.
     kind: service
     outcomes: [success, failed]
+    outcome_descriptions:
+      success: Every pass is complete and the formal review is produced.
+      failed: A pass is incomplete or the review could not be produced.
     needs:
       - { name: pr_url, kind: value }
       - { name: revision, kind: value }
@@ -194,8 +261,12 @@ stations:
       - { name: issue_check, kind: file, optional: true }
       - { name: docs_check, kind: file, optional: true }
     produces:
-      - { name: review_output, kind: file }
-      - { name: review_run, kind: value }
+      - name: review_output
+        kind: file
+        description: The review for the pull request, its verdict and comments, as text ready to post on GitHub.
+      - name: review_run
+        kind: value
+        description: The id of the review run whose output is posted.
   post-review:
     description: Posts the review agent's verdict and comments on the pull request on GitHub. If the agent ended without a verdict, it fails so the agent runs again.
     kind: service
@@ -203,6 +274,10 @@ stations:
       - success
       - superseded
       - failed
+    outcome_descriptions:
+      success: The verdict and comments are posted on the pull request.
+      superseded: The commit is no longer the pull request head, so nothing is posted.
+      failed: The agent ended without a verdict, so the agent runs again.
     needs:
       - { name: review_run, kind: value, optional: true }
       - name: review_output
@@ -219,5 +294,7 @@ stations:
     produces:
       - name: review_summary
         kind: value
+        description: The summary of the review that was posted on the pull request.
       - name: review_url
         kind: value
+        description: The pull request's URL, such as https://github.com/acme/app/pull/42.

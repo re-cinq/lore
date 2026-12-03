@@ -191,6 +191,10 @@ stations:
       - success
       - closed
       - failed
+    outcome_descriptions:
+      success: The issue, its thread and the matching test outcomes were pinned and written out.
+      closed: The issue is already closed, so there is nothing to triage.
+      failed: The issue or its test outcomes could not be loaded.
     needs:
       - name: repo
         kind: value
@@ -199,12 +203,16 @@ stations:
     produces:
       - name: implementation_scope
         kind: file
+        description: The pinned issue report and main revision, as JSON that assessment and verification read.
       - name: issue_scope
         kind: file
+        description: The issue report as markdown, pinned at the revision under triage.
       - name: issue_thread
         kind: file
+        description: The issue's comment thread as markdown.
       - name: test_report
         kind: file
+        description: The recorded CI test outcomes matching the issue, one test per line as JSON.
   triage-assess-implementation:
     description: Assesses the whole issue report against source and relevant recorded test behavior without changing the repository or GitHub.
     kind: agent
@@ -213,6 +221,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The agent wrote its assessment of the issue against the code and recorded tests.
+      failed: The agent ended without a usable assessment.
     result_required: true
     needs:
       - name: target
@@ -240,6 +251,7 @@ stations:
       - name: implementation_assessment
         kind: file
         path: implementation-assessment.json
+        description: The agent's assessment of how far the code implements the issue, as JSON.
   triage-verify-implementation:
     description: Reuses the shared implementation verifier and requires matching passing CI test evidence before narrowing or completing any issue.
     kind: service
@@ -251,6 +263,14 @@ stations:
       - needs-person
       - changes_requested
       - failed
+    outcome_descriptions:
+      implemented: Passing CI tests prove the whole issue is already implemented.
+      partial: Part of the issue is implemented and the rest is still open.
+      missing: None of the issue is implemented.
+      unproven: The code may satisfy the issue but no passing CI test proves it.
+      needs-person: The evidence cannot settle the issue and a person must decide.
+      changes_requested: The assessment is not good enough to verify and goes back to the agent.
+      failed: The assessment could not be checked.
     needs:
       - name: repo
         kind: value
@@ -263,8 +283,10 @@ stations:
     produces:
       - name: implementation_report
         kind: file
+        description: The verifier's report on the assessment and the CI test evidence, as markdown.
       - name: verified_completion
         kind: file
+        description: The evidence that the issue is fully implemented, which close-issue checks before closing.
   triage-verify:
     description: An AI agent checks the issue against the repository's specs and docs and decides whether it is a genuine bug, obsolete, or not actionable, with a short verdict for the reporter.
     kind: agent
@@ -276,6 +298,12 @@ stations:
       - not-actionable
       - large-issue
       - failed
+    outcome_descriptions:
+      success: The issue is a genuine bug worth a person deciding on.
+      obsolete: The issue no longer applies to the repository.
+      not-actionable: The issue cannot be acted on as written.
+      large-issue: The issue is a genuine bug too broad for one change and needs splitting.
+      failed: The agent ended without a usable verdict.
     result_required: true
     needs:
       - name: issue_scope
@@ -294,6 +322,7 @@ stations:
       # label-not-actionable comments; the agent sends it as the result line's extras.
       - name: verdict
         kind: value
+        description: One paragraph for the issue's reporter saying what was decided and why. A person types it here.
   triage-reproduce:
     description: An AI agent tries to reproduce the reported behaviour against the repository and says whether it reproduced, needs more detail, or could not.
     kind: agent
@@ -305,6 +334,12 @@ stations:
       - needs-reproduction
       - skipped
       - failed
+    outcome_descriptions:
+      success: The agent reproduced the reported behaviour.
+      unable-to-reproduce: The agent tried and could not reproduce the reported behaviour.
+      needs-reproduction: The report lacks the detail needed to try a reproduction.
+      skipped: The issue is not the kind of report that can be reproduced.
+      failed: The agent ended without a usable result.
     result_required: true
     needs:
       - name: target
@@ -322,6 +357,7 @@ stations:
     produces:
       - name: verdict
         kind: value
+        description: One paragraph for the issue's reporter saying what was decided and why. A person types it here.
   triage-diagnose:
     description: An AI agent traces a reproduced issue to its cause in the code and writes a short diagnosis that verify reads.
     kind: agent
@@ -330,6 +366,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The agent traced the issue to its cause and wrote the diagnosis.
+      failed: The agent ended without a usable diagnosis.
     result_required: true
     needs:
       - name: target
@@ -348,6 +387,7 @@ stations:
       - name: diagnosis
         kind: file
         path: diagnosis.md
+        description: The cause of the issue traced in the code, as short markdown.
   triage-decompose:
     description: An AI agent splits a confirmed bug too broad for one change into a story and small tasks, each with acceptance criteria and a test plan.
     kind: agent
@@ -356,6 +396,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The agent wrote a story and its tasks for the issue.
+      failed: The agent ended without a usable decomposition.
     result_required: true
     needs:
       - name: target
@@ -377,6 +420,7 @@ stations:
       - name: decomposition
         kind: file
         path: decomposition.json
+        description: The story and its small tasks with acceptance criteria and test plans, as JSON.
   triage-file-issues:
     description: Files the decomposition as a story issue with one sub-issue per task, labelled for a person to prioritize rather than queued for the implementation loop.
     kind: service
@@ -384,6 +428,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The story issue and one sub-issue per task were filed.
+      changes_requested: The decomposition could not be filed as written and goes back to the agent.
+      failed: The issues could not be filed.
     needs:
       - name: target
         kind: git
@@ -402,6 +450,10 @@ stations:
       - success
       - unproven
       - failed
+    outcome_descriptions:
+      success: The issue was unchanged and was closed on verified evidence.
+      unproven: The evidence for closing is missing, so a person must review it.
+      failed: The issue could not be closed.
     needs:
       - name: repo
         kind: value
@@ -419,6 +471,8 @@ stations:
     kind: service
     outcomes:
       - success
+    outcome_descriptions:
+      success: The issue was labelled with the triage result.
     needs:
       - name: repo
         kind: value
@@ -434,5 +488,7 @@ stations:
     route: "{args.issue_url}"
     outcomes:
       - success
+    outcome_descriptions:
+      success: A person decided whether the bug is worth implementing.
     needs: []
     produces: []

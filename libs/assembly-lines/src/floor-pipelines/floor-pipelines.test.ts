@@ -36,7 +36,12 @@ interface Station {
   conversation?: string;
   outcomes: string[];
   needs: Need[];
-  produces: Array<{ name: string; kind: string; path?: string }>;
+  produces: Array<{
+    name: string;
+    kind: string;
+    path?: string;
+    enum?: string[];
+  }>;
 }
 
 interface AgentSettings {
@@ -198,7 +203,7 @@ describe("the floor pipelines shipped in this folder", () => {
       ),
       verify: needOf(stations["spec-tickets-verify"], "settled_statements"),
       named: prompt.includes("/workspace/settled-statements.json"),
-    }).toEqual({
+    }).toMatchObject({
       merge: { name: "merge_sha", kind: "value" },
       listed: [
         {
@@ -412,7 +417,7 @@ describe("the floor pipelines shipped in this folder", () => {
     expect({
       openSpecPrReads: needOf(openSpecPr, "spec_plan")?.kind,
       openSpecPrProduces: openSpecPr.produces,
-    }).toEqual({
+    }).toMatchObject({
       openSpecPrReads: "file",
       openSpecPrProduces: [
         { name: "pr_url", kind: "value" },
@@ -428,7 +433,7 @@ describe("the floor pipelines shipped in this folder", () => {
       produces: stations[name].produces,
     }));
 
-    expect(waits).toEqual([
+    expect(waits).toMatchObject([
       {
         ...LOOP_WAIT,
         produces: [
@@ -569,7 +574,7 @@ describe("the floor pipelines shipped in this folder", () => {
       ),
       namesFile: prompt.includes("/workspace/test-gaps.md"),
       closesFirst: prompt.includes("before any other facet"),
-    }).toEqual({
+    }).toMatchObject({
       roundNeed: {
         name: "test_gaps",
         kind: "file",
@@ -832,7 +837,7 @@ describe("the floor pipelines shipped in this folder", () => {
       draft: refine.needs[0],
       message: refine.produces,
       messageNeed: post.needs.find((need) => need.name === "digest_message"),
-    }).toEqual({
+    }).toMatchObject({
       subject: { kind: "value", subject: true },
       draft: { name: "digest_draft", kind: "file", path: "digest-draft.md" },
       message: [{ name: "digest_message", kind: "file", path: "digest.md" }],
@@ -883,7 +888,7 @@ describe("the floor pipelines shipped in this folder", () => {
       introNeed: stations["changelog-store"].needs.find(
         (need) => need.name === "changelog_intro",
       ),
-    }).toEqual({
+    }).toMatchObject({
       subject: { kind: "value", subject: true },
       week: {
         name: "changelog_week",
@@ -918,7 +923,7 @@ describe("the floor pipelines shipped in this folder", () => {
       produced,
       verify: needOf(stations["triage-verify"], "diagnosis"),
       decompose: needOf(stations["triage-decompose"], "diagnosis"),
-    }).toEqual({ produced: asFile, verify: asFile, decompose: asFile });
+    }).toMatchObject({ produced: asFile, verify: asFile, decompose: asFile });
   });
 
   it("walks merge from settle through close-issue, outcome-stats, curate, memory-feedback and trust to done", () => {
@@ -1065,7 +1070,7 @@ describe("the floor pipelines shipped in this folder", () => {
         agent: [docs.agent_definition, docs.conversation],
         reads: docs.needs.map((need) => [need.name, need.path]),
         answer: docs.produces,
-      }).toEqual({
+      }).toMatchObject({
         routes: [
           ["prepare", "failed", "publish-incomplete"],
           ["prepare", "superseded", "done"],
@@ -1293,6 +1298,58 @@ describe("the floor pipelines shipped in this folder", () => {
     expect(
       needOf(pipelineOf("code-review").stations["post-review"], "head_sha"),
     ).toEqual({ name: "head_sha", kind: "value", optional: true });
+  });
+
+  it("pins the enums of merge_state, review_mode, docs_changed, issue_coverage and release_bump_kind to service stations only", () => {
+    const enums = [...PIPELINES.values()].flatMap(({ line, stations }) =>
+      Object.entries(stations).flatMap(([name, station]) =>
+        station.produces
+          .filter((made) => made.enum !== undefined)
+          .map((made) => [
+            `${line.id} / ${name} / ${made.name}`,
+            station.kind,
+            made.enum,
+          ]),
+      ),
+    );
+
+    expect(enums.sort()).toEqual([
+      [
+        "auto-merge / auto-merge-approve / merge_state",
+        "service",
+        ["armed", "merged"],
+      ],
+      [
+        "code-review / prepare-code-review / docs_changed",
+        "service",
+        ["true", "false"],
+      ],
+      [
+        "code-review / prepare-code-review / review_mode",
+        "service",
+        ["docs", "story", "links"],
+      ],
+      [
+        "code-review-recheck / prepare-code-review / docs_changed",
+        "service",
+        ["true", "false"],
+      ],
+      [
+        "code-review-recheck / prepare-code-review / review_mode",
+        "service",
+        ["docs", "story", "links"],
+      ],
+      [
+        "implementation-loop / loop-ready-for-review / issue_coverage",
+        "service",
+        ["full", "partial"],
+      ],
+      [
+        "release / release-tag / release_bump_kind",
+        "service",
+        ["major", "minor", "patch"],
+      ],
+    ]);
   });
 
   it("starts lore-run-settled on internal.run.settled", () => {
@@ -1622,7 +1679,7 @@ describe("the feature-planning pipeline", () => {
       produces: stations["spec-write"].produces,
       collects: needOf(assemble, "section_patches"),
       assembleOutcomes: assemble.outcomes,
-    }).toEqual({
+    }).toMatchObject({
       target: { name: "target", kind: "git", path: "target", access: "read" },
       item: { name: "item", kind: "value" },
       produces: [
@@ -2399,7 +2456,7 @@ describe("the implementation loop is briefed once", () => {
       kind: station("loop-brief")?.kind,
       needs: station("loop-brief")?.needs.map((declared) => declared.name),
       produces: station("loop-brief")?.produces,
-    }).toEqual({
+    }).toMatchObject({
       from: ["brief", "brief"],
       on: ["dod", "dod"],
       kind: "service",
@@ -2571,7 +2628,7 @@ describe("the agent stations of every floor pipeline and their result line", () 
       next: line.edges.find(
         (edge) => edge.from === "decompose" && edge.on === "success",
       )?.to,
-    }).toEqual({
+    }).toMatchObject({
       resultRequired: false,
       produces: [
         { name: "decomposition", kind: "file", path: "decomposition.json" },

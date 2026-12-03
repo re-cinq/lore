@@ -110,20 +110,29 @@ stations:
       - success
       - empty
       - failed
+    outcome_descriptions:
+      success: The head commit and the previous release are found and the range has changes.
+      empty: The range holds no merged pull request or closed issue, so the run ends.
+      failed: The range could not be collected.
     needs:
       - name: release_repo
         kind: value
     produces:
       - name: release_sha
         kind: value
+        description: The full SHA of the commit the release is made at.
       - name: range_to
         kind: value
+        description: The end of the release's range, as an ISO 8601 timestamp.
       - name: previous_tag
         kind: value
+        description: The previous release's version tag, such as v1.4.2; absent for a first release.
       - name: range_from
         kind: value
+        description: The start of the release's range, as an ISO 8601 timestamp; absent for a first release.
       - name: release_changes
         kind: file
+        description: The pull requests merged and issues closed in the range, as JSON.
   release-write:
     description: An AI agent writes the release notes for the people who use the product and classifies the release as major, minor or patch.
     kind: agent
@@ -132,6 +141,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The release notes and the classification are written.
+      failed: The agent could not write the notes or the classification.
     needs:
       - name: release_changes
         kind: file
@@ -140,9 +152,11 @@ stations:
       - name: release_notes
         kind: file
         path: release.md
+        description: The release notes for the people who use the product, as Markdown.
       - name: release_bump
         kind: file
         path: bump.json
+        description: The agent's classification of the release as JSON, with the bump to apply.
   release-tag:
     description: Computes the next version from the previous tag and the agent's classification, and tags the pinned commit. An unreadable classification is sent back to the agent.
     kind: service
@@ -150,6 +164,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The next version is computed and the commit is tagged.
+      changes_requested: The classification is unreadable, so the agent writes it again.
+      failed: The tag could not be made.
     needs:
       - name: release_repo
         kind: value
@@ -163,14 +181,23 @@ stations:
     produces:
       - name: release_version
         kind: value
+        description: The version the release is tagged with, such as v1.5.0.
       - name: release_bump_kind
         kind: value
+        description: How the release raises the version, major, minor or patch.
+        enum:
+          - major
+          - minor
+          - patch
   release-publish:
     description: Fast-forwards the public mirror's main to the release commit and pushes the tag. A main that is not an ancestor is never overwritten, and the run fails.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The mirror's main is at the release commit and the tag is pushed.
+      failed: The mirror could not be fast-forwarded or the tag pushed.
     needs:
       - name: release_repo
         kind: value
@@ -181,12 +208,16 @@ stations:
     produces:
       - name: published_to
         kind: value
+        description: The public mirror repository the release was pushed to, such as acme/app-public.
   release-github-release:
     description: Publishes the GitHub release for the version with the release notes as its body.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The GitHub release is published with the notes as its body.
+      failed: The GitHub release could not be published.
     needs:
       - name: release_repo
         kind: value
@@ -202,12 +233,16 @@ stations:
     produces:
       - name: release_url
         kind: value
+        description: The GitHub release's URL, such as https://github.com/acme/app/releases/tag/v1.5.0.
   release-store:
     description: Stores the release, its notes and its changes on the repository's Changelog page.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The release is stored on the Changelog page.
+      failed: The release could not be stored.
     needs:
       - name: release_repo
         kind: value
@@ -241,6 +276,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The release is posted to the Slack channel.
+      failed: The announcement could not be posted.
     needs:
       - name: release_repo
         kind: value

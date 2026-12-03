@@ -55,6 +55,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The pull request is green, its threads are resolved, Lore's review approves its head and it has aged enough.
+      failed: The pull request was closed or cannot be judged, so there is nothing to merge.
     needs:
       - name: head_sha
         kind: value
@@ -65,11 +68,19 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The pull request was approved and armed for GitHub's auto-merge, or merged outright.
+      failed: The pull request is closed, waits on a person or code owner, or GitHub refused the merge.
     needs:
       - name: pr_url
         kind: value
     produces:
       - name: merge_state
         kind: value
+        description: What became of the pull request, armed when GitHub's auto-merge now waits on it, merged when it is already in.
+        enum:
+          - armed
+          - merged
       - name: merge_blocked
         kind: value
+        description: Why the pull request was not merged, in a sentence, such as the pull request is closed.

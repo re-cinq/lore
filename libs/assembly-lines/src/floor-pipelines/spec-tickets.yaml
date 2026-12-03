@@ -118,6 +118,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The earlier tickets and the settled statements are listed.
+      failed: The tickets or statements could not be listed.
     needs:
       - name: target
         kind: git
@@ -133,9 +136,11 @@ stations:
       - name: existing_tickets
         kind: file
         path: existing-tickets.json
+        description: The tickets an earlier run filed for this spec, as JSON.
       - name: settled_statements
         kind: file
         path: settled-statements.json
+        description: The statement lines whose linked tests settle them as present, as JSON.
   spec-tickets-decompose:
     description: An AI agent breaks the merged spec into stories and tasks the implementation loop can build, keeping the ids of tickets filed for it before, without changing or questioning the spec.
     kind: agent
@@ -144,6 +149,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The decomposition is written.
+      changes_requested: The agent asks for another round to correct the decomposition.
+      failed: The agent could not write a decomposition.
     # No result_required: the decomposition file is this station's result. The
     # floor fails a visit that ends with no result line and no decomposition.json,
     # and verify-implementation checks the file, so a visit that wrote it and
@@ -185,6 +194,7 @@ stations:
       - name: decomposition
         kind: file
         path: decomposition.json
+        description: The spec broken into stories and tasks, as JSON.
   spec-tickets-verify:
     description: Verifies implementation evidence at the merge commit before any issue writes and requests full-scope correction for rejected claims.
     kind: service
@@ -192,6 +202,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: Every implementation claim holds at the merge commit.
+      changes_requested: A claim is rejected, so the agent corrects the full scope.
+      failed: The claims could not be verified.
     needs:
       - name: target
         kind: git
@@ -209,14 +223,19 @@ stations:
     produces:
       - name: verified_decomposition
         kind: file
+        description: The decomposition with the claims whose implementation evidence was checked at the merge commit, as JSON.
       - name: implementation_report
         kind: file
+        description: The verdict on each implementation claim of the decomposition, as Markdown.
   spec-tickets-dedupe:
     description: Searches the repository's tickets for each task that would be filed new, and drops one an open ticket already holds or a closed one finished, adding a Related link where a ticket comes close; a failed search keeps every task.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The tasks are checked against the repository's tickets and duplicates are dropped.
+      failed: The dedupe step could not finish.
     needs:
       - name: target
         kind: git
@@ -234,8 +253,10 @@ stations:
     produces:
       - name: deduped_decomposition
         kind: file
+        description: The verified decomposition without the tasks that open or finished tickets already hold, as JSON.
       - name: dedupe_report
         kind: file
+        description: The tasks dropped as duplicates and the tickets that come close, as Markdown.
   spec-tickets-issues:
     description: Files the decomposition as GitHub issues, a story issue and one task issue per task with a priority label, or rewrites the ones an earlier run of this spec filed.
     kind: service
@@ -243,6 +264,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The story and task issues are filed or rewritten.
+      changes_requested: The issues cannot be filed as decomposed, so the agent decomposes again.
+      failed: The issues could not be filed.
     needs:
       - name: target
         kind: git
@@ -266,6 +291,7 @@ stations:
     produces:
       - name: ticketing_result
         kind: file
+        description: The GitHub issues filed or rewritten for the decomposition, as JSON.
   spec-tickets-coverage:
     description: Counts the testable statements of the spec that no task issue covers, sends only those back to the decompose agent, and sends a story issue that lists them wrongly back to the issues station.
     kind: service
@@ -274,6 +300,11 @@ stations:
       - changes_requested
       - story_stale
       - failed
+    outcome_descriptions:
+      success: Every testable statement is covered by a task issue.
+      changes_requested: Some statements are uncovered, so only those go back to the decompose agent.
+      story_stale: The story issue lists the uncovered statements wrongly, so the issues station rewrites it.
+      failed: The coverage could not be counted.
     needs:
       - name: target
         kind: git
@@ -286,3 +317,4 @@ stations:
     produces:
       - name: issue_coverage
         kind: file
+        description: The testable statements of the spec that no task issue covers, as Markdown.

@@ -128,6 +128,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The drift check finished and listed the drifted statements, possibly none.
+      failed: The traceability graph could not be read.
     needs:
       - name: target
         kind: git
@@ -136,8 +139,10 @@ stations:
     produces:
       - name: drift
         kind: file
+        description: The spec statements that no longer match the code, as a file.
       - name: drift_count
         kind: value
+        description: How many statements drifted from the code, as a number.
   spec-upkeep-detect-unlinked:
     description: Finds testable spec statements that no test is linked to yet. When neither this nor the drift check finds anything, the run ends with no pull request.
     kind: service
@@ -145,6 +150,10 @@ stations:
       - success
       - nothing
       - failed
+    outcome_descriptions:
+      success: The check found drifted or unlinked statements for the agent to work on.
+      nothing: Neither check found anything, so the specs need nothing this week.
+      failed: The traceability graph could not be read.
     needs:
       - name: target
         kind: git
@@ -155,8 +164,10 @@ stations:
     produces:
       - name: unlinked
         kind: file
+        description: The testable spec statements that no test is linked to, as a file.
       - name: unlinked_count
         kind: value
+        description: How many testable statements have no linked test, as a number.
   spec-upkeep-update-specs:
     description: An AI agent edits only the spec files, first fixing statements that drifted from the code, then adding test links to unlinked statements, as two commits.
     kind: agent
@@ -166,6 +177,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The agent fixed the drift and added the test links.
+      changes_requested: The agent acted on nothing or only part of the list.
+      failed: The agent ended without a usable result.
     result_required: true
     needs:
       - name: target
@@ -182,6 +197,7 @@ stations:
       - name: pr_body
         kind: file
         path: pr-body.md
+        description: The pull request's description in markdown.
   spec-upkeep-open-pr:
     description: Opens the spec upkeep pull request with the agent's description. If the agent committed nothing, the run ends here.
     kind: service
@@ -189,6 +205,10 @@ stations:
       - success
       - nothing
       - failed
+    outcome_descriptions:
+      success: The spec upkeep pull request was opened.
+      nothing: The agent committed nothing, so there is no pull request.
+      failed: The pull request could not be opened.
     needs:
       - name: target
         kind: git
@@ -201,6 +221,7 @@ stations:
     produces:
       - name: pr_url
         kind: value
+        description: The pull request's URL, such as https://github.com/acme/app/pull/42.
   spec-upkeep-await-ci:
     description: Waits on the spec upkeep pull request until CI has a verdict. Lore reads the build itself, nobody clicks anything, and a red build goes to the fix step.
     kind: human
@@ -208,18 +229,26 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: CI on the pull request passed.
+      changes_requested: CI on the pull request failed.
+      failed: CI failed again on a sha already reported red.
     needs: []
     # Written only on a red report: the sha the build judged, the checks that
     # failed and what they printed, and the same as one file for the repair.
     produces:
       - name: ci_feedback_sha
         kind: value
+        description: The commit sha the build judged, such as 9fceb02d0ae598e95dc970b74767f19372d61724.
       - name: ci_failed_checks
         kind: value
+        description: The names of the checks that failed, separated by commas, such as lint, unit-tests.
       - name: ci_failure_summary
         kind: value
+        description: What the failed checks printed, in a few lines.
       - name: round_brief
         kind: file
+        description: The failed checks and what they printed, as a markdown file for the next agent.
   spec-upkeep-fix-ci:
     description: An AI agent corrects the spec files this branch changed so the red build goes green, working only from what CI reported.
     kind: agent
@@ -229,6 +258,10 @@ stations:
       - success
       - changes_requested
       - failed
+    outcome_descriptions:
+      success: The agent corrected the spec files for the red build.
+      changes_requested: The agent could only correct part of what CI reported.
+      failed: The agent ended without a usable result.
     result_required: true
     needs:
       - name: target
@@ -242,14 +275,19 @@ stations:
     produces:
       - name: ci_fixed
         kind: value
+        description: One line saying what was broken and fixed.
       - name: ci_blocked
         kind: value
+        description: One line saying what was run and what stayed red.
   spec-upkeep-request-review:
     description: Asks Lore's code-review line to review the spec upkeep pull request once its build is green. The line never merges it.
     kind: service
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: The code-review line was asked to review the pull request.
+      failed: The review request could not be sent.
     needs:
       - name: pr_url
         kind: value

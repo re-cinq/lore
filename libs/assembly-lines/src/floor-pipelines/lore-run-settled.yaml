@@ -36,6 +36,9 @@ stations:
     outcomes:
       - success
       - failed
+    outcome_descriptions:
+      success: Lore settled what it tracks for the ended run.
+      failed: Lore could not settle the run's records.
     needs:
       - name: run_id
         kind: value
