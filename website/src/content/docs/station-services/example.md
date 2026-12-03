@@ -6,7 +6,7 @@ sidebar:
   label: A complete example
 ---
 
-This needs release 2.4.0 or newer.
+This needs a release newer than 2.3.0.
 
 `acme-stations` watches the repository `acme/shop` on the GitHub host `ghe.acme.example`. For every open issue labelled `intake`, its poller starts the line `request-intake` through lore-api, with the issue's author as the run's starter. The line's first station, `request-load`, is served by the same process: it writes the issue's title and body as a file. The line's second station is an agent that reads that file and the repository, which it clones with the credential lore-api gives the run.
 

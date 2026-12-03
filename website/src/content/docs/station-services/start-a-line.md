@@ -6,7 +6,7 @@ sidebar:
   label: Start a line from your service
 ---
 
-This needs release 2.4.0 or newer.
+This needs a release newer than 2.3.0.
 
 Your service starts one of your lines for a GitHub issue, and lore-api takes the issue's author as the person who started the run. lore-api serves the floor's own start call for this, `POST /api/floor/assembly-lines/{lineId}/start`. A service that starts lines with `@re-cinq/floor-client` makes its start calls on a second client of the same package, built with lore-api's address and the line-start token. Each start must carry `issue_url`, and must not carry `started_by`, `entry` or `lineHash`.
 

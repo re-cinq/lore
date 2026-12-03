@@ -40,6 +40,19 @@ function resolveModel(req: { model?: string }, defaultModel: string): string {
   return req.model || defaultModel;
 }
 
+/** The SDK client for one call: the SDK's default (key as a bearer token) without `ANTHROPIC_BASE_URL`; with one, the key as `x-api-key` and no `Authorization`, since a Foundry endpoint or a gateway may read only `x-api-key` and answer a bearer token with 401. */
+function anthropicClient(env: NodeJS.ProcessEnv = process.env): Anthropic {
+  const apiKey = env.ANTHROPIC_API_KEY?.trim();
+
+  if (!env.ANTHROPIC_BASE_URL?.trim() || !apiKey) {
+    return new Anthropic();
+  }
+
+  return new Anthropic({
+    defaultHeaders: { "X-Api-Key": apiKey, Authorization: null },
+  });
+}
+
 function firstTextBlock(response: Anthropic.Message): string {
   const block = response.content[0];
 
@@ -254,7 +267,7 @@ export class AnthropicProvider implements LlmProvider {
     start: number,
   ): Promise<LlmCompletion> {
     const prefixHash = computeCachePrefixHash(req.systemPrompt, undefined);
-    const messages = new Anthropic().messages;
+    const messages = anthropicClient().messages;
     const response = await messages.create(completionParams(req, model));
     const accounting = await this.account(req, model, response, {
       start,
@@ -287,7 +300,7 @@ export class AnthropicProvider implements LlmProvider {
     start: number,
   ): Promise<LlmToolResult<T>> {
     const tools = toolsFor(req);
-    const messages = new Anthropic().messages;
+    const messages = anthropicClient().messages;
     const params = toolCallParams(req, model, tools);
     const response = await messages.create(params);
     const accounting = await this.account(req, model, response, {

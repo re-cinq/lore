@@ -6,7 +6,7 @@ sidebar:
   label: The security model
 ---
 
-This describes release 2.4.0 and newer.
+This describes the releases after 2.3.0.
 
 ## Three credentials
 

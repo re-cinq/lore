@@ -6,7 +6,7 @@ sidebar:
   label: When a start is refused
 ---
 
-This describes release 2.4.0 and newer.
+This describes the releases after 2.3.0.
 
 A refusal the route answers is a problem document (`application/problem+json`) with `type`, `title`, `status` and `detail`. `title` is Lore's refusal code, except for a refusal of the floor that lore-api passes on, which carries the floor's own title and detail. `@re-cinq/floor-client` throws it as a `FloorProblem` with the same fields. lore-api also logs each one as `[line-start] refused <status> <code> for "<line id>"`. The `404` of a proxied request and the `429` of the rate limit are neither problem documents nor logged that way.
 
@@ -16,7 +16,7 @@ lore-api checks a start in the order of the table, `500` and `429` aside, and st
 
 | Status and code | What it means | What to change |
 | --- | --- | --- |
-| `404`, not a problem document | The request came through an ingress or a proxy: it carries `X-Forwarded-For`, `X-Real-IP` or `Forwarded`. Or lore-api runs a release before 2.4.0, which has no such route. | Call lore-api's Service, `http://lore-api.lore-api.svc.cluster.local:3000/api/floor`, with nothing between your service and it that adds those headers, such as a mesh sidecar. Upgrade Lore. |
+| `404`, not a problem document | The request came through an ingress or a proxy: it carries `X-Forwarded-For`, `X-Real-IP` or `Forwarded`. Or lore-api runs release 2.3.0 or older, which has no such route. | Call lore-api's Service, `http://lore-api.lore-api.svc.cluster.local:3000/api/floor`, with nothing between your service and it that adds those headers, such as a mesh sidecar. Upgrade Lore. |
 | `401 unauthorized` | The bearer is not the line-start token, or lore-api has none. lore-api ignores a token shorter than 32 characters, and logs `[line-start] ignoring … tokens in LORE_LINE_START_TOKEN` once when it does. | Give your service the value of `lore-api-line-start-token` as `LORE_LINE_START_TOKEN`. Set `lore-platform.lore-api.lineStart.tokenSecret.name: lore-api-line-start-token`. After a rotation, restart lore-api and your service. |
 | `400 invalid_body` or `413 invalid_body`, "The body must be a JSON object within the size limit." | The body is not JSON, or is larger than 1 MiB (`413`). | Send the start body as JSON. |
 | `400 invalid_body` | The body is not a start lore-api takes. The `detail` says which part; see [the table below](#400-invalid_body). | Fix that part of the body. |

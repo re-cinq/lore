@@ -6,7 +6,7 @@ sidebar:
   label: What a station service is
 ---
 
-Starting a line through lore-api needs release 2.4.0 or newer. Serving stations does not depend on it.
+Starting a line through lore-api needs a release newer than 2.3.0. Serving stations does not depend on it.
 
 A station service is a process you build and deploy yourself. It does the steps of your assembly lines that need your own code: reading your ticket system, calling your chat, deciding when a line starts. Lore runs none of your code. Your service runs in your own namespace, with your own image, and Lore never calls it.
 

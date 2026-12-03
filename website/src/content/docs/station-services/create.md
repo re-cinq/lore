@@ -6,7 +6,7 @@ sidebar:
   label: Create a station service
 ---
 
-Serving stations does not depend on a particular release. Starting lines from the same service needs release 2.4.0 or newer; see [Start a line from your service](/lore/station-services/start-a-line/).
+Serving stations does not depend on a particular release. Starting lines from the same service needs a release newer than 2.3.0; see [Start a line from your service](/lore/station-services/start-a-line/).
 
 A station that needs your own code is a `kind: service` station. You declare it in a line of your pack, serve it from a process you deploy, and give that process the floor's address and service token. The floor never calls your process: it claims its work from the floor's queue.
 
