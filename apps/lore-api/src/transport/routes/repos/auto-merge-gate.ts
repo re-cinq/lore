@@ -7,12 +7,10 @@ import { parsePullRequestUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
 import type { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { startValueOf } from "@re-cinq/lore-shared/floor/run-start-items.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
+import { AUTO_MERGE_LINE } from "@re-cinq/lore-shared/loops/sections/auto-merge-sections.js";
 import type { Pool } from "pg";
 import { actingProjectFor } from "../../http/acting-project.js";
 import { disarmLorePulls } from "../../../work/repo/auto-merge-approver.js";
-
-/** The floor line the auto-merge loop runs on. */
-export const AUTO_MERGE_LINE = "auto-merge";
 
 /** Page size when paginating loop runs for disarming. */
 const LOOP_RUNS_READ = 100;

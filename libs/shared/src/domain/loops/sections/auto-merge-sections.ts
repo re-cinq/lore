@@ -1,24 +1,25 @@
-// The auto-merge loop in the shared loop sections (specs/protected-branch-merge): every pull request the loop works or will work, by its run. Pure, what the route read is handed in.
-import { z } from "zod";
-import { labelForReason } from "@re-cinq/lore-shared/blocked-reason.js";
-import type { FloorRunRow } from "../../../work/floor/floor-run-rows.js";
-import { isOpenRunStatus } from "@re-cinq/lore-shared/loops/loop-sections.js";
-import { loopRowFields, loopSectionsSchema } from "../loops/loop-sections.js";
+// The auto-merge loop in the shared loop sections (specs/protected-branch-merge): every pull request the loop works or will work, by its run. Pure: what the reader read is handed in.
+import { labelForReason } from "../../blocked-reason.js";
+import {
+  isOpenRunStatus,
+  type LoopRowFields,
+  type LoopRun,
+  type LoopSections,
+} from "../loop-sections.js";
 
-export const MergeRowSchema = z.object({
-  pr_number: z.number(),
-  pr_url: z.string().nullable(),
-  /** `state`: `reviewed` (waiting for the loop), the run's status while it works, `armed` (approved, GitHub merging), `waiting` (only its minimum age is left), `blocked` (a person must act), or `merged`. */
-  ...loopRowFields,
+/** The floor line the auto-merge loop runs on. */
+export const AUTO_MERGE_LINE = "auto-merge";
+
+// eslint-disable-next-line re-lint/no-row-types-outside-models -- a pull request as the Loops tab draws it, read from no table
+export interface MergeRow extends LoopRowFields {
+  pr_number: number;
+  pr_url: string | null;
   /** What holds the pull request, in words: when it may merge, a stored blocked reason, or why the loop left it. */
-  blocked: z.string().nullable(),
-});
+  blocked: string | null;
+}
 
-/** Auto merge in the shared loop sections: Current, a run is working it; Backlog, code review passed and no run yet; Parked, the run left it for a person or a blocked reason waits on one; Awaiting merge, approved and armed, or only its minimum age is left; Recently addressed, pull requests the loop worked that merged this week. */
-export const AutoMergeSchema = loopSectionsSchema(MergeRowSchema);
-
-export type MergeRow = z.infer<typeof MergeRowSchema>;
-export type AutoMerge = z.infer<typeof AutoMergeSchema>;
+/** Auto merge in the shared loop sections: Current, a run is working it; Backlog, code review passed and no run yet; Parked, the run left it for a person or a blocked reason waits on one; Awaiting merge, approved and armed, or only its minimum age is left; Recently addressed, pull requests the loop worked that merged this week. A row's `state`: `reviewed` (waiting for the loop), the run's status while it works, `armed` (approved, GitHub merging), `waiting` (only its minimum age is left), `blocked` (a person must act), or `merged`. */
+export type AutoMerge = LoopSections<MergeRow>;
 
 export interface MergePull {
   number: number;
@@ -28,7 +29,7 @@ export interface MergePull {
   mergedAt?: string;
 }
 
-export interface StoredBlock {
+export interface MergeBlock {
   prNumber: number;
   reason: string;
   detail: string | null;
@@ -39,9 +40,9 @@ export interface MergeQueuesInput {
   /** Open pull requests whose code review passed: the loop's backlog. */
   reviewed: ReadonlySet<number>;
   /** The loop's newest runs, any status. */
-  runs: readonly FloorRunRow[];
+  runs: readonly LoopRun[];
   merged: readonly MergePull[];
-  blocks: readonly StoredBlock[];
+  blocks: readonly MergeBlock[];
   minAgeHours: number;
   now: number;
   /** Recently addressed rows to gather; ten when the page asks for no count. */
@@ -51,7 +52,7 @@ export interface MergeQueuesInput {
 const HOUR_MS = 60 * 60 * 1000;
 
 /** Recently addressed rows when the page asks for no count. */
-export const RECENT_LIMIT = 10;
+export const MERGE_RECENT_LIMIT = 10;
 
 /** The reasons a person must act on; the others are waits the loop handles. */
 const ON_A_PERSON: ReadonlySet<string> = new Set([
@@ -73,7 +74,7 @@ export function mergeQueues(input: MergeQueuesInput): AutoMerge {
       rows,
       (state) => state === "armed" || state === "waiting",
     ),
-    recent: recentRows(input).slice(0, input.recentLimit ?? RECENT_LIMIT),
+    recent: recentRows(input).slice(0, input.recentLimit ?? MERGE_RECENT_LIMIT),
   };
 }
 
@@ -107,7 +108,7 @@ function openRow(pull: MergePull, input: MergeQueuesInput): MergeRow | null {
 /** A run waiting at its gate with only the minimum age left reads as awaiting merge, with when it may merge; one still held by a stored reason (CI, review, a conflict) is still being worked, and says why. */
 function openRunRow(
   pull: MergePull,
-  { run, block }: { run: FloorRunRow; block: StoredBlock | undefined },
+  { run, block }: { run: LoopRun; block: MergeBlock | undefined },
   input: MergeQueuesInput,
 ): MergeRow {
   const mergesAt = mergeTime(pull, input);
@@ -126,20 +127,20 @@ function openRunRow(
   return row(pull, { state: run.status, blocked: blockLabel(block), run });
 }
 
-function atGate(run: FloorRunRow): boolean {
+function atGate(run: LoopRun): boolean {
   return run.pipeline.some(
     (node) => node.node_id === "await-merge" && node.state === "waiting",
   );
 }
 
-function blockLabel(block: StoredBlock | undefined): string | null {
+function blockLabel(block: MergeBlock | undefined): string | null {
   return block ? labelForReason(block.reason, block.detail) : null;
 }
 
 function settledRunRow(
   pull: MergePull,
-  run: FloorRunRow,
-  block: StoredBlock | undefined,
+  run: LoopRun,
+  block: MergeBlock | undefined,
 ): MergeRow {
   const personBlock = personBlockOf(block);
 
@@ -155,7 +156,7 @@ function settledRunRow(
 }
 
 /** The blocked label's reason when it waits on a person; a block the loop itself clears is not one. */
-function personBlockOf(block: StoredBlock | undefined): string | null {
+function personBlockOf(block: MergeBlock | undefined): string | null {
   return block && ON_A_PERSON.has(block.reason)
     ? labelForReason(block.reason, block.detail)
     : null;
@@ -176,7 +177,7 @@ function newestMergedFirst(pulls: readonly MergePull[]): MergePull[] {
   );
 }
 
-function mergedRow(pull: MergePull, runs: readonly FloorRunRow[]): MergeRow {
+function mergedRow(pull: MergePull, runs: readonly LoopRun[]): MergeRow {
   const run = newestRunFor(pull.url, runs);
 
   return {
@@ -187,8 +188,8 @@ function mergedRow(pull: MergePull, runs: readonly FloorRunRow[]): MergeRow {
 
 function newestRunFor(
   url: string,
-  runs: readonly FloorRunRow[],
-): FloorRunRow | undefined {
+  runs: readonly LoopRun[],
+): LoopRun | undefined {
   return runs
     .filter((run) => run.pr_url === url)
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
@@ -207,7 +208,7 @@ function isoMinute(time: number): string {
 
 function row(
   pull: MergePull,
-  fields: { state: string; blocked: string | null; run?: FloorRunRow },
+  fields: { state: string; blocked: string | null; run?: LoopRun },
 ): MergeRow {
   return {
     pr_number: pull.number,
@@ -220,7 +221,7 @@ function row(
 }
 
 function runFields(
-  run: FloorRunRow | undefined,
+  run: LoopRun | undefined,
   pull: MergePull,
 ): Pick<MergeRow, "run_id" | "pipeline" | "created_at"> {
   if (!run) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { FloorRunRow } from "../../../work/floor/floor-run-rows.js";
-import { mergeQueues, type MergeQueuesInput } from "./merge-queues.js";
+import type { LoopRun } from "../loop-sections.js";
+import { mergeQueues, type MergeQueuesInput } from "./auto-merge-sections.js";
 
 const NOW = Date.parse("2026-10-23T12:00:00Z");
 const url = (n: number) => `https://github.com/acme/widgets/pull/${n}`;
@@ -12,17 +12,17 @@ const pull = (n: number, createdAt = "2026-10-20T12:00:00Z") => ({
   createdAt,
 });
 
-const run = (n: number, over: Partial<FloorRunRow> = {}): FloorRunRow =>
-  ({
-    id: `run-${n}`,
-    pr_url: url(n),
-    status: "running",
-    outcome: null,
-    reason: null,
-    created_at: "2026-10-23T10:00:00Z",
-    pipeline: [{ node_id: "await-merge", state: "waiting" }],
-    ...over,
-  }) as FloorRunRow;
+const run = (n: number, over: Partial<LoopRun> = {}): LoopRun => ({
+  id: `run-${n}`,
+  subject_key: null,
+  pr_url: url(n),
+  status: "running",
+  outcome: null,
+  reason: null,
+  created_at: "2026-10-23T10:00:00Z",
+  pipeline: [{ node_id: "await-merge", state: "waiting" }],
+  ...over,
+});
 
 const input = (over: Partial<MergeQueuesInput>): MergeQueuesInput => ({
   open: [],
@@ -98,13 +98,13 @@ describe("mergeQueues", () => {
       input({
         open: [pull(5), pull(6), pull(7)],
         runs: [
-          run(5, { status: "completed", outcome: "success" }),
+          run(5, { status: "finished", outcome: "success" }),
           run(6, {
             status: "failed",
             outcome: "failed",
             reason: "needs the lore-reviewer App",
           }),
-          run(7, { status: "completed", outcome: "success" }),
+          run(7, { status: "finished", outcome: "success" }),
         ],
         blocks: [{ prNumber: 7, reason: "needs_code_owner", detail: null }],
       }),
@@ -131,8 +131,8 @@ describe("mergeQueues", () => {
           { ...pull(10), mergedAt: "2026-10-23T11:00:00Z" },
         ],
         runs: [
-          run(8, { status: "completed", outcome: "success" }),
-          run(9, { status: "completed", outcome: "success" }),
+          run(8, { status: "finished", outcome: "success" }),
+          run(9, { status: "finished", outcome: "success" }),
         ],
       }),
     );
@@ -140,6 +140,72 @@ describe("mergeQueues", () => {
     expect(queues.recent.map((r) => [r.pr_number, r.state])).toEqual([
       [9, "merged"],
       [8, "merged"],
+    ]);
+  });
+});
+
+describe("mergeQueues on pull requests missing their times", () => {
+  it("dates reviewed #1, opened at no known time, nowhere, and keeps #2's run working when its age cannot be told", () => {
+    const opened = { number: 1, title: "Change 1", url: url(1) };
+    const queues = mergeQueues(
+      input({
+        open: [opened, { ...opened, number: 2, url: url(2) }],
+        reviewed: new Set([1]),
+        runs: [run(2)],
+      }),
+    );
+
+    expect({
+      backlog: queues.backlog.map((r) => [r.pr_number, r.created_at]),
+      current: keys(queues.current),
+    }).toEqual({
+      backlog: [[1, null]],
+      current: [[2, "running", null]],
+    });
+  });
+
+  it("parks #6, whose newest run failed with no reason, as one the loop could not finish, over its older armed run", () => {
+    const queues = mergeQueues(
+      input({
+        open: [pull(6)],
+        runs: [
+          run(6, {
+            id: "old",
+            status: "finished",
+            outcome: "success",
+            created_at: "2026-10-22T10:00:00Z",
+          }),
+          run(6, { id: "new", status: "failed", outcome: "failed" }),
+        ],
+      }),
+    );
+
+    expect(queues.parked.map((r) => [r.run_id, r.blocked])).toEqual([
+      ["new", "the loop could not finish it"],
+    ]);
+  });
+
+  it("lists #12, merged at a known time, before #13 and #14, whose merge times GitHub left out", () => {
+    const queues = mergeQueues(
+      input({
+        runs: [run(12), run(13), run(14)],
+        merged: [
+          { number: 13, title: "Change 13", url: url(13) },
+          {
+            number: 12,
+            title: "Change 12",
+            url: url(12),
+            mergedAt: "2026-10-22T09:00:00Z",
+          },
+          { number: 14, title: "Change 14", url: url(14) },
+        ],
+      }),
+    );
+
+    expect(queues.recent.map((r) => [r.pr_number, r.created_at])).toEqual([
+      [12, "2026-10-22T09:00:00Z"],
+      [13, null],
+      [14, null],
     ]);
   });
 });

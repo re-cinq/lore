@@ -5,6 +5,17 @@ import type { LoopKey, LoopSwitch } from "../../../domain/loops/loop-kinds.js";
 import { loopPause, type LoopPause } from "../../../domain/loops/loop-pause.js";
 import { repoLoops, type RepoLoop } from "../../../domain/loops/repo-loops.js";
 import { resumeLoop } from "../../../domain/loops/resume-loop.js";
+import type {
+  SectionLimits,
+  SectionReadWindow,
+} from "../../../domain/loops/loop-sections.js";
+import { readAutoMerge, type MergeReads } from "./auto-merge-read.js";
+import {
+  readCodeReview,
+  type CodeReview,
+  type ReviewReads,
+} from "../../../domain/loops/sections/code-review-sections.js";
+import type { AutoMerge } from "../../../domain/loops/sections/auto-merge-sections.js";
 import {
   digestQueues,
   type DailyDigest,
@@ -37,6 +48,8 @@ export interface LoopsDeps {
 
 /** What each loop's sections are read from, bound to the repository by the caller. */
 export interface LoopSectionReads {
+  review: ReviewReads;
+  merge: MergeReads;
   upkeep: UpkeepReads;
   digest: DigestReads;
   tickets: TicketsReads;
@@ -44,6 +57,8 @@ export interface LoopSectionReads {
 
 /** The sections each loop answers. */
 export interface LoopSectionAnswers {
+  review: CodeReview;
+  merge: AutoMerge;
   upkeep: SpecUpkeep;
   digest: DailyDigest;
   tickets: SpecTickets;
@@ -51,15 +66,23 @@ export interface LoopSectionAnswers {
 
 export type SectionLoop = keyof LoopSectionReads;
 
+/** Where a loop's sections are measured from: the time its windows count back from, and the page's row counts, which bound how far Recently addressed is gathered. */
+export interface SectionWindow {
+  now?: Date;
+  limits?: SectionLimits;
+}
+
 const SECTION_READERS: {
   [Key in SectionLoop]: (
     reads: LoopSectionReads[Key],
-    now: Date,
+    window: SectionReadWindow,
   ) => Promise<LoopSectionAnswers[Key]>;
 } = {
+  review: (reads, { limits }) => readCodeReview(reads, limits),
+  merge: readAutoMerge,
   upkeep: readSpecUpkeep,
   digest: async (reads) => digestQueues(await reads.posts()),
-  tickets: readSpecTickets,
+  tickets: (reads, { now }) => readSpecTickets(reads, now),
 };
 
 export class Loops {
@@ -100,13 +123,17 @@ export class Loops {
     }
   }
 
-  /** One loop's shared sections, whole: the caller cuts them to the page's counts. `now` is where spec tickets measures its seven days back from; the other loops' windows belong to their reads. */
+  /** One loop's shared sections, whole but for Recently addressed, which code review and auto merge gather only as far as the page's count reaches: the caller cuts them to the page's counts. `now` is where spec tickets measures its seven days back from and auto merge a pull request's age; the other loops' windows belong to their reads. */
   sections<Key extends SectionLoop>(
     key: Key,
     reads: LoopSectionReads[Key],
-    now: Date = new Date(),
+    { now = new Date(), limits = {} }: SectionWindow = {},
   ): Promise<LoopSectionAnswers[Key]> {
-    return SECTION_READERS[key](reads, now);
+    return SECTION_READERS[key](reads, {
+      fullName: this.fullName,
+      now,
+      limits,
+    });
   }
 
   pause(key: LoopKey, pause: LoopPause): Promise<void> {

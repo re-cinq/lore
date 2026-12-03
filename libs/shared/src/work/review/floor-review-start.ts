@@ -40,6 +40,8 @@ import {
   RECHECK_LINE,
   REPLY_LINE,
   REVIEW_LINE,
+} from "../../domain/loops/sections/code-review-sections.js";
+import {
   cancelOlderRecheckRuns,
   cancelOpenReviewRuns,
   hasReviewedPr,

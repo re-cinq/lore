@@ -7,17 +7,11 @@ import {
 } from "../../outbound/floor/floor-items.js";
 import { isOpen } from "../../outbound/floor/floor-run-pages.js";
 import { startValueOf } from "../../outbound/floor/run-start-items.js";
-
-export const REVIEW_LINE = "code-review";
-export const RECHECK_LINE = "code-review-recheck";
-export const REPLY_LINE = "code-review-reply";
-
-/** The lines a pull request's close ends, and whose runs say which sha was last judged. */
-export const FLOOR_REVIEW_LINES: readonly string[] = [
-  REVIEW_LINE,
+import {
   RECHECK_LINE,
   REPLY_LINE,
-];
+  REVIEW_LINE,
+} from "../../domain/loops/sections/code-review-sections.js";
 
 /** A re-check or reply line's newest runs: about ten days of a busy repository. */
 const RUNS_READ_PER_LINE = 200;

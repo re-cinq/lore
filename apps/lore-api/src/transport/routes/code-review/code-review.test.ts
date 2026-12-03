@@ -4,6 +4,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 vi.mock("../../../outbound/project-boot.js", () => ({ projectFor: vi.fn() }));
 
 import { projectFor } from "../../../outbound/project-boot.js";
+import { loopProject, ONBOARDED } from "../loops/loop-project.fixtures.js";
 import { codeReviewRoute } from "./code-review.js";
 import type { FloorRunPageOf } from "../floor/floor-runs.js";
 import type { FloorRunRow } from "../../../work/floor/floor-run-rows.js";
@@ -67,9 +68,8 @@ describe("GET /api/repos/{owner}/{repo}/code-review", () => {
   it("reads the open pull requests and thirty runs of each review line, and answers the queues", async () => {
     const asked: unknown[] = [];
 
-    vi.mocked(projectFor).mockResolvedValue({
-      settings: { record: async () => ({ fullName: "re-cinq/lore" }) },
-      pulls: {
+    vi.mocked(projectFor).mockResolvedValue(
+      loopProject(ONBOARDED, {
         list: async () => [
           {
             number: 7,
@@ -84,8 +84,8 @@ describe("GET /api/repos/{owner}/{repo}/code-review", () => {
             state: "merged",
           },
         ],
-      },
-    } as never);
+      }),
+    );
 
     const res = await get(async (query) => {
       asked.push(query);
@@ -119,10 +119,11 @@ describe("GET /api/repos/{owner}/{repo}/code-review", () => {
   });
 
   it("puts #3449, reviewed before the thirty newest runs, under awaiting merge and keeps the never-reviewed #3279 in the backlog", async () => {
-    vi.mocked(projectFor).mockResolvedValue({
-      settings: { record: async () => ({ fullName: "re-cinq/lore" }) },
-      pulls: { list: async () => [openPull(3449), openPull(3279)] },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      loopProject(ONBOARDED, {
+        list: async () => [openPull(3449), openPull(3279)],
+      }),
+    );
 
     const res = await get(async (query) => ({
       runs:
@@ -141,10 +142,7 @@ describe("GET /api/repos/{owner}/{repo}/code-review", () => {
   it("answers 404 for a repo that is not onboarded without reading pull requests", async () => {
     const list = vi.fn();
 
-    vi.mocked(projectFor).mockResolvedValue({
-      settings: { record: async () => null },
-      pulls: { list },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(loopProject([], { list }));
 
     const res = await get(async () => ({ runs: [], next_cursor: null }));
 

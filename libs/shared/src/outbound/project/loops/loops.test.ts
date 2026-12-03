@@ -231,7 +231,7 @@ describe("Loops.sections", () => {
   it("reads spec-upkeep's 12 newest runs, parks the failed run of 2026-10-26 and lists open #40 as awaiting merge", async () => {
     const { loops } = scene();
     const { asked, reads } = upkeepReads();
-    const sections = await loops.sections("upkeep", reads, NOW);
+    const sections = await loops.sections("upkeep", reads, { now: NOW });
 
     expect({
       asked,
@@ -261,7 +261,7 @@ describe("Loops.sections", () => {
           return [];
         },
       },
-      NOW,
+      { now: NOW },
     );
 
     expect({ asked, sections }).toEqual({
@@ -274,6 +274,81 @@ describe("Loops.sections", () => {
         recent: [],
       },
     });
+  });
+
+  it("gathers 13 of re-cinq/lore's 20 settled reviews when the page asks for 12", async () => {
+    const { loops } = scene();
+    const settled = Array.from({ length: 20 }, (_, at) => ({
+      ...upkeepRun,
+      id: `review-${at}`,
+      blueprint_name: "code-review",
+      args_pr_number: 100 + at,
+      pr_url: `https://github.com/re-cinq/lore/pull/${100 + at}`,
+      status: "finished",
+      outcome: "success",
+    }));
+
+    const sections = await loops.sections(
+      "review",
+      {
+        runs: async (query) => (query.line === "code-review" ? settled : []),
+        openPulls: async () => [],
+      },
+      { limits: { recent: 12 } },
+    );
+
+    expect(sections.recent.map((row) => row.run_id)).toEqual(
+      Array.from({ length: 13 }, (_, at) => `review-${at}`),
+    );
+  });
+
+  it("takes #7 from Re-Cinq/Lore's own branch into the merge backlog, leaves fork #8 out", async () => {
+    const { loops } = scene();
+    const opened = {
+      repo: REPO,
+      title: "Change",
+      branch: "change",
+      state: "open" as const,
+      labels: [],
+      createdAt: "2026-10-27T11:00:00Z",
+    };
+
+    const sections = await loops.sections(
+      "merge",
+      {
+        runs: async () => [],
+        openPulls: async () => [
+          {
+            ...opened,
+            number: 7,
+            url: "u7",
+            headSha: "s7",
+            headRepo: "Re-Cinq/Lore",
+          },
+          {
+            ...opened,
+            number: 8,
+            url: "u8",
+            headSha: "s8",
+            headRepo: "someone/lore",
+          },
+        ],
+        mergedThisWeek: async () => [],
+        checksOf: async () => [
+          {
+            id: 1,
+            name: "lore/code-review",
+            status: "completed",
+            conclusion: "success",
+          },
+        ],
+        blocks: async () => [],
+        settings: async () => ({}),
+      },
+      { now: NOW },
+    );
+
+    expect(sections.backlog.map((row) => row.pr_number)).toEqual([7]);
   });
 
   it("lists the digest posted on 2026-10-26 by run-9 under recent", async () => {
@@ -295,7 +370,7 @@ describe("Loops.sections", () => {
       openPulls: () => Promise.reject(new Error("GitHub unavailable")),
     });
 
-    await expect(loops.sections("upkeep", reads, NOW)).rejects.toThrow(
+    await expect(loops.sections("upkeep", reads, { now: NOW })).rejects.toThrow(
       new Error("GitHub unavailable"),
     );
   });
@@ -320,7 +395,7 @@ describe("Loops.sections", () => {
       },
     });
 
-    await expect(loops.sections("upkeep", reads, NOW)).rejects.toThrow(
+    await expect(loops.sections("upkeep", reads, { now: NOW })).rejects.toThrow(
       new Error("GitHub not configured"),
     );
   });
@@ -338,7 +413,7 @@ describe("Loops.sections", () => {
           return [];
         },
       },
-      NOW,
+      { now: NOW },
     );
 
     await expect(sections).rejects.toThrow(new Error("floor unavailable"));

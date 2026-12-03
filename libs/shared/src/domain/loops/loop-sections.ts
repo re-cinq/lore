@@ -36,11 +36,17 @@ export interface LoopRun {
   pipeline: PipelineNode[];
 }
 
-/** The newest runs of one line on the repository, newest first. */
-export type LoopRunsRead = (query: {
+export interface LoopRunsQuery {
   line: string;
   limit: number;
-}) => Promise<readonly LoopRun[]>;
+  /** Only the runs keyed on this subject, `pr_url:<url>` for one pull request's. */
+  subject?: string;
+}
+
+/** The newest runs of one line on the repository, newest first. */
+export type LoopRunsRead<Run extends LoopRun = LoopRun> = (
+  query: LoopRunsQuery,
+) => Promise<readonly Run[]>;
 
 /** Starts every read at once and answers all of them; a read that throws before it hands back a promise rejects like one that fails later, so no read already started is left unawaited. */
 export function readTogether<Results extends unknown[]>(
@@ -91,6 +97,13 @@ export function capSections<
   }
 
   return capped;
+}
+
+/** What a loop's sections read is measured against: its repository, the time its windows count back from, and the page's row counts. */
+export interface SectionReadWindow {
+  fullName: string;
+  now: Date;
+  limits: SectionLimits;
 }
 
 /** How many Recently addressed rows a loop gathers: its own default, or the page's count and the one row past it that says there is more. */

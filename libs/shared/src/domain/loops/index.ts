@@ -15,3 +15,5 @@ export * from "./sections/spec-upkeep-sections.js";
 export * from "./sections/spec-tickets-sections.js";
 export * from "./sections/spec-tickets-key.js";
 export * from "./sections/daily-digest-sections.js";
+export * from "./sections/code-review-sections.js";
+export * from "./sections/auto-merge-sections.js";

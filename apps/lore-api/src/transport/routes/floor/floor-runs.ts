@@ -6,7 +6,10 @@ import type { LoopRunsRead } from "@re-cinq/lore-shared/loops/loop-sections.js";
 import { AssemblyRunStatusSchema } from "@re-cinq/lore-shared/models/assembly-run.js";
 import { floorRunRows } from "../../../work/floor/floor-backed-runs.js";
 import type { FloorRunPageQuery } from "../../../work/floor/floor-run-reader.js";
-import { FloorRunPageSchema } from "../../../work/floor/floor-run-rows.js";
+import {
+  FloorRunPageSchema,
+  type FloorRunRow,
+} from "../../../work/floor/floor-run-rows.js";
 import { repoFullName } from "../common-schemas.js";
 import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { readableReposOf, repoLevel } from "../../http/repo-guard.js";
@@ -40,7 +43,10 @@ export const floorRunPagesWithoutCost: FloorRunPageOf = async (query) =>
     : { runs: [], next_cursor: null };
 
 /** The newest runs of one line on the repository, as a loop's sections read them. */
-export function loopRunsOf(pageOf: FloorRunPageOf, repo: string): LoopRunsRead {
+export function loopRunsOf(
+  pageOf: FloorRunPageOf,
+  repo: string,
+): LoopRunsRead<FloorRunRow> {
   return async (query) => (await pageOf({ repo, ...query })).runs;
 }
 
