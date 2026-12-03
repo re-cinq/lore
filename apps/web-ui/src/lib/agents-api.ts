@@ -50,14 +50,18 @@ export async function fetchAgentUsage(): Promise<AgentUsage | null> {
 export type DefinitionActivity =
   components["schemas"]["AgentDefinitionActivity"]["activity"][number];
 
-/** Each definition's last 30 days on the floor, keyed by name; null when the endpoint is unreachable, so unknown never reads as "no runs". */
-export async function fetchDefinitionActivity(): Promise<Record<
-  string,
-  DefinitionActivity
-> | null> {
+/** Each definition's last 30 days on the floor, org-wide or on one repository's runs, keyed by name; null when the endpoint is unreachable, so unknown never reads as "no runs". */
+export async function fetchDefinitionActivity(
+  repo?: string,
+): Promise<Record<string, DefinitionActivity> | null> {
   const body = await getCatalogJson<
     components["schemas"]["AgentDefinitionActivity"]
-  >("/api/agent-definitions/activity");
+  >(
+    repo
+      ? `/api/agent-definitions/activity?repo=${encodeURIComponent(repo)}`
+      : "/api/agent-definitions/activity",
+    ACTIVITY_TIMEOUT_MS,
+  );
 
   return body
     ? Object.fromEntries(body.activity.map((entry) => [entry.name, entry]))
@@ -87,8 +91,14 @@ export function fetchListedModels(): Promise<ListedModels | null> {
   return getCatalogJson<ListedModels>("/api/agent-definitions/models");
 }
 
+/** How long the activity read may hold up a page: the floor's costs are a fact beside the definitions, not worth the full catalog wait. */
+const ACTIVITY_TIMEOUT_MS = 5_000;
+
 /** A catalog GET that answers null for an unreachable or unhappy endpoint rather than throwing into the render. */
-async function getCatalogJson<T>(path: string): Promise<T | null> {
+async function getCatalogJson<T>(
+  path: string,
+  timeoutMs = 15_000,
+): Promise<T | null> {
   const c = await resolveLoreApiConfig();
 
   if (!c) {
@@ -97,7 +107,7 @@ async function getCatalogJson<T>(path: string): Promise<T | null> {
 
   try {
     const res = await fetch(`${c.apiUrl}${path}`, {
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(timeoutMs),
       headers: { authorization: `Bearer ${c.token}` },
       cache: "no-store",
     });

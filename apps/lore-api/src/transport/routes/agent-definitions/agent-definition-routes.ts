@@ -21,7 +21,7 @@ export function agentDefinitionRoutes(
   return [
     agentsGetRoute(getPool),
     agentDefinitionUsageRoute(),
-    agentDefinitionActivityRoute(),
+    agentDefinitionActivityRoute(getPool),
     orgAgentDefinitionsRoute(getPool),
     agentPresenceRoute(),
     agentModelsRoute(),

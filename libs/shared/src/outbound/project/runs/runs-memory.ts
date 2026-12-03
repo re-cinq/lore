@@ -1,6 +1,11 @@
 // In-memory floor runs: the behavioural double for RunsPort.
 import { createHash } from "node:crypto";
-import type { RunFilter, StartedRun, VisitView } from "@re-cinq/floor-client";
+import type {
+  CostsRow,
+  RunFilter,
+  StartedRun,
+  VisitView,
+} from "@re-cinq/floor-client";
 import { enforceTrue } from "../../../lib/enforce.js";
 import type { RunsPort } from "./runs-port.js";
 import { FloorRuns } from "./runs.js";
@@ -17,6 +22,25 @@ export class InMemoryFloorRuns implements RunsPort {
   visit(runId: string, visits: Partial<VisitView>[]): void {
     this.visited.set(runId, visits as VisitView[]);
   }
+
+  private readonly spending: Array<{ repo: string; at: Date; row: CostsRow }> =
+    [];
+
+  /** Seeds a cost row, as the floor groups it, spent by a repository's runs at a moment (now by default). */
+  spent(repo: string, row: Partial<CostsRow>, at: Date = new Date()): void {
+    this.spending.push({
+      repo,
+      at,
+      row: { visitsMissingCost: 0, unpriced: [], ...row } as CostsRow,
+    });
+  }
+
+  readonly costs: RunsPort["costs"] = {
+    summary: async (filter) =>
+      this.spending
+        .filter((spent) => spentWithin(spent, filter))
+        .map((spent) => spent.row),
+  };
 
   readonly stationRuns: RunsPort["stationRuns"] = {
     list: async ({ run }) => this.visited.get(run) ?? [],
@@ -130,4 +154,18 @@ export function inMemoryRunsOf(
     runs: { ...memory.runs, ...parts.runs },
     stationRuns: { ...memory.stationRuns, ...parts.stationRuns },
   });
+}
+
+/** Whether a seeded cost falls inside the filter: its repository, when one is named, and its window. */
+function spentWithin(
+  spent: { repo: string; at: Date },
+  filter: Partial<Record<"repo" | "since" | "until", string>>,
+): boolean {
+  const time = spent.at.getTime();
+
+  return (
+    (filter.repo ?? spent.repo) === spent.repo &&
+    time >= Date.parse(filter.since ?? "1970-01-01T00:00:00Z") &&
+    time < Date.parse(filter.until ?? "9999-12-31T00:00:00Z")
+  );
 }

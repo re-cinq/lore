@@ -12,11 +12,14 @@ const listOrgAgents = vi.fn();
 const fetchAgentUsage = vi.fn();
 const getRepo = vi.fn();
 const getAgentActivity = vi.fn();
+const fetchDefinitionActivity = vi.fn();
 
 vi.mock("@/lib/agents-api", () => ({
   listAgents: (...args: unknown[]) => listAgents(...args),
   listOrgAgents: (...args: unknown[]) => listOrgAgents(...args),
   fetchAgentUsage: (...args: unknown[]) => fetchAgentUsage(...args),
+  fetchDefinitionActivity: (...args: unknown[]) =>
+    fetchDefinitionActivity(...args),
 }));
 vi.mock("@/lib/api/repos", () => ({
   getRepo: (...args: unknown[]) => getRepo(...args),
@@ -46,6 +49,7 @@ beforeEach(() => {
   fetchAgentUsage.mockReset();
   getRepo.mockReset();
   getAgentActivity.mockReset();
+  fetchDefinitionActivity.mockReset();
 });
 
 describe("Base Image UI Controls (Acceptance)", () => {
@@ -103,5 +107,32 @@ describe("Base Image UI Controls (Acceptance)", () => {
 
     expect(getByText(/ubuntu:latest/)).toBeInTheDocument();
     expect(getByText(/org-default/)).toBeInTheDocument();
+  });
+
+  it("asks for re-cinq/lore's own activity and shows general's 2 visits in its Last 30 days cell on the RepoAgents tab", async () => {
+    listAgents.mockResolvedValue([orgAgent]);
+    listOrgAgents.mockResolvedValue([orgAgent]);
+    fetchAgentUsage.mockResolvedValue(null);
+    getRepo.mockResolvedValue({ status: "ok", data: { settings: null } });
+    getAgentActivity.mockResolvedValue({ status: "ok", data: { agents: [] } });
+    fetchDefinitionActivity.mockResolvedValue({
+      general: {
+        name: "general",
+        visits: 2,
+        cost_usd: 0.5,
+        tokens_in: 1_000,
+        tokens_out: 200,
+      },
+    });
+
+    const page = (await RepoAgents({
+      params: Promise.resolve({ owner: "re-cinq", repo: "lore" }),
+    })) as ReactElement;
+    const { getByTestId } = render(page);
+
+    expect(fetchDefinitionActivity.mock.calls).toEqual([["re-cinq/lore"]]);
+    expect(getByTestId("activity-general").textContent).toEqual(
+      "2 visits · $0.50 · 1.2k tokens",
+    );
   });
 });

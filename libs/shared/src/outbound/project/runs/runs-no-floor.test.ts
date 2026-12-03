@@ -8,6 +8,18 @@ describe("noFloorRuns", () => {
         new TextEncoder().encode("# Plan p1"),
         "text/markdown",
       ),
-    ).rejects.toThrow(new Error(NO_FLOOR_RUNS_DETAIL));
+    ).rejects.toMatchObject({
+      message: NO_FLOOR_RUNS_DETAIL,
+      output: { statusCode: 503 },
+    });
+  });
+
+  it("refuses re-cinq/lore's costs with 503, the status of a deployment given no floor", async () => {
+    await expect(
+      noFloorRuns.costs.summary({ repo: "github.com/re-cinq/lore" }, "station"),
+    ).rejects.toMatchObject({
+      message: NO_FLOOR_RUNS_DETAIL,
+      output: { statusCode: 503 },
+    });
   });
 });

@@ -1,54 +1,78 @@
-import { describe, it, expect } from "vitest";
-import { activityByDefinition } from "./definition-activity.js";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import type { AgentActivity } from "@re-cinq/lore-shared/project/agents/agent-activity.js";
+import { orgActivity, readDefinitionActivity } from "./definition-activity.js";
 
-const row = (key: string | null, visits: number, costUsd: number) => ({
-  key,
-  costUsd,
-  tokensIn: visits * 100,
-  tokensOut: visits * 10,
-  visits,
+const originalEnv = { ...process.env };
+const originalFetch = globalThis.fetch;
+
+const REVIEW_STORY_ROW = {
+  key: "review-story",
+  visits: 9,
+  costUsd: 3.5,
+  tokensIn: 900,
+  tokensOut: 90,
   visitsMissingCost: 0,
   unpriced: [],
-});
+};
 
-describe("activityByDefinition", () => {
-  it("returns loop-fix-ci with 5 visits and $1.50 when its two stations report 2 and 3 visits", () => {
-    const definitions = new Map([
-      ["loop-fix-ci", "loop-fix-ci"],
-      ["loop-fix-ci-final", "loop-fix-ci"],
-      ["loop-dod", "loop-dod"],
-    ]);
-
-    expect(
-      activityByDefinition(
-        [
-          row("loop-fix-ci", 2, 0.5),
-          row("loop-fix-ci-final", 3, 1),
-          row("loop-dod", 1, 0.25),
-        ],
-        definitions,
-      ),
-    ).toEqual([
-      {
-        name: "loop-dod",
-        visits: 1,
-        costUsd: 0.25,
-        tokensIn: 100,
-        tokensOut: 10,
-      },
-      {
-        name: "loop-fix-ci",
-        visits: 5,
-        costUsd: 1.5,
-        tokensIn: 500,
-        tokensOut: 50,
-      },
-    ]);
+describe("orgActivity", () => {
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    globalThis.fetch = originalFetch;
   });
 
-  it("returns nothing for open-pr and an unkeyed row, which no definition runs", () => {
-    expect(
-      activityByDefinition([row("open-pr", 4, 0), row(null, 1, 0)], new Map()),
-    ).toEqual([]);
+  it("answers no organisation activity on a deployment given no floor", () => {
+    delete process.env.FLOOR_API_URL;
+    delete process.env.FLOOR_SERVICE_TOKEN;
+
+    expect(orgActivity()).toBeNull();
+  });
+
+  it("reads review-story's 9 visits from the floor's costs grouped by station since 2026-11-03", async () => {
+    process.env.FLOOR_API_URL = "https://floor.test";
+    process.env.FLOOR_SERVICE_TOKEN = "floor-token";
+    const fetched = vi.fn(
+      async (_url: unknown) =>
+        new Response(JSON.stringify({ items: [REVIEW_STORY_ROW] })),
+    );
+
+    globalThis.fetch = fetched as unknown as typeof fetch;
+
+    const read = await readDefinitionActivity(
+      orgActivity() as AgentActivity,
+      new Date("2026-12-03T12:00:00Z"),
+    );
+
+    expect(read).toEqual({
+      since: "2026-11-03T12:00:00.000Z",
+      activity: [
+        {
+          name: "review-story",
+          visits: 9,
+          costUsd: 3.5,
+          tokensIn: 900,
+          tokensOut: 90,
+        },
+      ],
+    });
+    expect(String(fetched.mock.calls[0]?.[0])).toMatch(
+      /^https:\/\/floor\.test\/costs\?since=2026-11-03T12%3A00%3A00\.000Z&group=station$/,
+    );
+  });
+
+  it("rejects with the floor's problem when the floor answers 500, never an empty activity", async () => {
+    process.env.FLOOR_API_URL = "https://floor.test";
+    process.env.FLOOR_SERVICE_TOKEN = "floor-token";
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ title: "costs unavailable" }), {
+        status: 500,
+      })) as unknown as typeof fetch;
+
+    await expect(
+      readDefinitionActivity(
+        orgActivity() as AgentActivity,
+        new Date("2026-12-03T12:00:00Z"),
+      ),
+    ).rejects.toMatchObject({ name: "FloorProblem" });
   });
 });

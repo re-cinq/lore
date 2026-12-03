@@ -172,11 +172,11 @@ describe("Project wiring", () => {
       },
     );
 
-    await expect(project.runs.page()).rejects.toThrow(
-      new Error(
+    await expect(project.runs.page()).rejects.toMatchObject({
+      message:
         "Runs live on the floor, and this deployment has none: set FLOOR_API_URL and FLOOR_SERVICE_TOKEN to start or read them.",
-      ),
-    );
+      output: { statusCode: 503 },
+    });
   });
 
   describe("on a process with a floor", () => {

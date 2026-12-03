@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { AgentDefinition } from "@/lib/agents-mirror";
-import type { AgentUsage } from "@/lib/agents-api";
+import type { AgentUsage, DefinitionActivity } from "@/lib/agents-api";
+import { activityLine } from "@/lib/agent-activity-line";
 import ActionsCell, { type RemoveOverride } from "./ActionsCell";
 import {
   resolveEffectiveImage,
@@ -20,6 +21,8 @@ interface AgentListProps {
   orgImages?: Record<string, string | null>;
   /** Blueprint refs; null when endpoint unreachable (renders unknown). */
   usage?: AgentUsage | null;
+  /** Each definition's last 30 days on this repository's runs; null when the endpoint is unreachable (renders unknown). */
+  activity?: Partial<Record<string, DefinitionActivity>> | null;
   /** With base null: link to global org editor (/agents/edit/[name]). */
   orgEditable?: boolean;
   /** Drops a repo override so the org default resolves again; omitted where there is no repo to remove one from. */
@@ -77,7 +80,13 @@ function ScopeHint({
 
 interface AgentTableProps extends Pick<
   AgentListProps,
-  "base" | "agents" | "baseImage" | "orgImages" | "usage" | "remove"
+  | "base"
+  | "agents"
+  | "baseImage"
+  | "orgImages"
+  | "usage"
+  | "activity"
+  | "remove"
 > {
   showEdit: boolean;
 }
@@ -127,6 +136,7 @@ function TableHead({ showEdit }: { showEdit: boolean }) {
         <th>Timeout</th>
         <th>Mode</th>
         <th>Used by</th>
+        <th>Last 30 days</th>
         {showEdit && <th></th>}
       </tr>
     </thead>
@@ -135,7 +145,7 @@ function TableHead({ showEdit }: { showEdit: boolean }) {
 
 /** One row per resolved definition, in the order the caller resolved them. */
 function AgentRows(props: AgentTableProps) {
-  const { base, agents, usage, showEdit } = props;
+  const { base, agents, usage, activity, showEdit } = props;
   const remove = base === null ? undefined : props.remove;
 
   return (
@@ -146,6 +156,7 @@ function AgentRows(props: AgentTableProps) {
           agent={agent}
           effectiveImage={rowEffectiveImage(agent, props)}
           usage={usage ?? null}
+          activity={activityLine(activity ?? null, agent.name, usage ?? null)}
           editHref={showEdit ? editHref(base, agent.name) : null}
           remove={remove}
         />
@@ -167,12 +178,13 @@ interface AgentRowProps {
   agent: AgentWithLayer;
   effectiveImage: EffectiveImage | null;
   usage: AgentUsage | null;
+  activity: string;
   editHref: string | null;
   remove?: RemoveOverride;
 }
 
 function AgentRow(props: AgentRowProps) {
-  const { agent, effectiveImage, usage, editHref, remove } = props;
+  const { agent, effectiveImage, usage, activity, editHref, remove } = props;
   const { use, mode } = rowCells(agent, usage);
   const isProject = agent.project_id != null && agent.project_id !== "";
 
@@ -181,6 +193,7 @@ function AgentRow(props: AgentRowProps) {
       <NameCell name={agent.name} effectiveImage={effectiveImage} />
       <AgentConfigCells agent={agent} mode={mode} isProject={isProject} />
       <UsageCell name={agent.name} cell={use} />
+      <ActivityCell name={agent.name} line={activity} />
       <ActionsCell
         href={editHref}
         name={agent.name}
@@ -248,6 +261,15 @@ function UsageCell({
   return (
     <td className={className} data-testid={`usage-${name}`}>
       {cell.text}
+    </td>
+  );
+}
+
+/** The definition's last 30 days on this repository's runs, as one line. */
+function ActivityCell({ name, line }: { name: string; line: string }) {
+  return (
+    <td className={styles.detail} data-testid={`activity-${name}`}>
+      {line}
     </td>
   );
 }

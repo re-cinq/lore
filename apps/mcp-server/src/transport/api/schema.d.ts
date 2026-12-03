@@ -7802,14 +7802,16 @@ export interface operations {
   };
   "get_api_agent-definitions_activity": {
     parameters: {
-      query?: never;
+      query?: {
+        repo?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
     };
     requestBody?: never;
     responses: {
-      /** @description Each agent definition's floor visits, cost and tokens over the last 30 days; 503 on a deployment given no floor, whose activity is unknown rather than none */
+      /** @description Each agent definition's floor visits, cost and tokens over the last 30 days, org-wide or, given ?repo=, on that repository's runs alone; 503 on a deployment given no floor, whose activity is unknown rather than none */
       200: {
         headers: {
           [name: string]: unknown;

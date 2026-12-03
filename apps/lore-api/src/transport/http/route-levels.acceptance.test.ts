@@ -92,7 +92,6 @@ const ORG_WIDE_ROUTES = new Set<string>([
   "PUT /api/agent-definitions/{name}",
   "DELETE /api/agent-definitions/{name}",
   "GET /api/agent-definitions/usage",
-  "GET /api/agent-definitions/activity",
   "GET /api/agent-definitions/presence",
   "GET /api/agent-definitions/models",
   "GET /api/skill-definitions",
@@ -718,6 +717,12 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
   "GET /api/repo-tasks": {
     defaultLevel: "read",
     buildRequest: (repo) => ({ url: `/api/repo-tasks?repo=${repo}` }),
+  },
+  "GET /api/agent-definitions/activity": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({
+      url: `/api/agent-definitions/activity?repo=${repo}`,
+    }),
   },
   "GET /api/agent-activity": {
     defaultLevel: "read",

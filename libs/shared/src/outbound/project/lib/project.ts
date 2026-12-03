@@ -15,6 +15,7 @@ import { TraceView } from "../trace/trace.js";
 import { AgentDefs, AgentDefsWriter } from "../agents/agent-defs.js";
 import { Workspace } from "../workspace/workspace.js";
 import { FloorRuns } from "../runs/runs.js";
+import { AgentActivity } from "../agents/agent-activity.js";
 
 import { Audit } from "../audit/audit.js";
 import { RepoEvents } from "../events/repo-events.js";
@@ -113,6 +114,13 @@ export class Project {
   /** The repository's runs on the external floor. */
   get runs(): FloorRuns {
     return new FloorRuns(this.fullName, this.port<RunsPort>("runs"));
+  }
+
+  /** What the agent definitions did on the floor for this repository: its runs' costs, grouped by station. */
+  get agentActivity(): AgentActivity {
+    const runs = this.runs;
+
+    return new AgentActivity((filter) => runs.costs(filter, "station"));
   }
 
   get knowledge(): KnowledgeView {

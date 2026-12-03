@@ -16,7 +16,7 @@ import {
   lineTitle,
   type LineGroup,
 } from "./group-by-line";
-import { activityLine } from "./activity-line";
+import { activityLine } from "@/lib/agent-activity-line";
 import PresenceDot from "./PresenceDot";
 import styles from "./page.module.css";
 
@@ -110,7 +110,7 @@ function AgentFacts({ agent, catalog }: AgentCardProps) {
     ["Model", agent.model ?? "(inherit)"],
     ["Timeout", `${agent.timeout_minutes ?? "–"}m`],
     ["Mode", rowCells(agent, catalog.usage).mode],
-    ["Last 30 days", activityLine(catalog.activity, agent.name)],
+    ["Last 30 days", activityLine(catalog.activity, agent.name, catalog.usage)],
   ];
 
   return (

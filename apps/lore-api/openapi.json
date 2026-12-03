@@ -207,7 +207,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "Each agent definition's floor visits, cost and tokens over the last 30 days; 503 on a deployment given no floor, whose activity is unknown rather than none",
+            "description": "Each agent definition's floor visits, cost and tokens over the last 30 days, org-wide or, given ?repo=, on that repository's runs alone; 503 on a deployment given no floor, whose activity is unknown rather than none",
             "content": {
               "application/json": {
                 "schema": {
@@ -229,7 +229,19 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-required-scope": "read"
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "repo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[^/\\s]+\\/[^/\\s]+$"
+            }
+          }
+        ]
       }
     },
     "/api/agent-definitions/models": {

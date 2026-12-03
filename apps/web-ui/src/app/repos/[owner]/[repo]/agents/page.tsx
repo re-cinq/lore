@@ -3,7 +3,12 @@ import Link from "next/link";
 import { getRepo } from "@/lib/api/repos";
 import { getAgentActivity } from "@/lib/api/tasks";
 import { classifyAgent } from "@/lib/agent-classify";
-import { fetchAgentUsage, listAgents, listOrgAgents } from "@/lib/agents-api";
+import {
+  fetchAgentUsage,
+  fetchDefinitionActivity,
+  listAgents,
+  listOrgAgents,
+} from "@/lib/agents-api";
 import AgentsTable, { type AgentRow } from "@/components/AgentsTable";
 import { SubmitButton } from "@/components/SubmitButton";
 import AgentList from "./AgentList";
@@ -22,6 +27,7 @@ interface DefinitionsSectionProps {
   baseImage: string | null;
   orgImages: Record<string, string | null>;
   usage: Awaited<ReturnType<typeof fetchAgentUsage>>;
+  activity: Awaited<ReturnType<typeof fetchDefinitionActivity>>;
 }
 
 export default async function RepoAgents({
@@ -44,22 +50,23 @@ export default async function RepoAgents({
 async function loadDefinitionsData(
   fullName: string,
 ): Promise<DefinitionsSectionProps> {
-  const [agents, orgAgents, usage, baseImage] = await Promise.all([
+  const [agents, orgAgents, usage, activity, baseImage] = await Promise.all([
     listAgents(fullName),
     listOrgAgents(),
     fetchAgentUsage(),
+    fetchDefinitionActivity(fullName),
     repoBaseImage(fullName),
   ]);
   const orgImages = Object.fromEntries(
     orgAgents.map((agent) => [agent.name, agent.image]),
   );
 
-  return { fullName, agents, baseImage, orgImages, usage };
+  return { fullName, agents, baseImage, orgImages, usage, activity };
 }
 
 /** The recipes each task type runs FROM — config, not a run — which is the distinction the Sessions section below it depends on. Org defaults are shown already overlaid with this repo's overrides, so what is listed is what a dispatch will actually resolve. */
 function DefinitionsSection(props: DefinitionsSectionProps) {
-  const { fullName, agents, baseImage, orgImages, usage } = props;
+  const { fullName, agents, baseImage, orgImages, usage, activity } = props;
 
   return (
     <section className={styles.section}>
@@ -71,6 +78,7 @@ function DefinitionsSection(props: DefinitionsSectionProps) {
         baseImage={baseImage}
         orgImages={orgImages}
         usage={usage}
+        activity={activity}
         remove={removeAgentOverrideAction.bind(null, fullName)}
       />
     </section>

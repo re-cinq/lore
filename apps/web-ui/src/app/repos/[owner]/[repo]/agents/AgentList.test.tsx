@@ -23,7 +23,7 @@ const org: AgentDefinition = {
 const project: AgentDefinition = { ...org, name: "review", project_id: "p1" };
 
 describe("AgentList", () => {
-  it("renders one table row per definition under the Name/Scope/Model/Timeout/Mode/Used by columns", () => {
+  it("renders one table row per definition under the Name/Scope/Model/Timeout/Mode/Used by/Last 30 days columns", () => {
     const { container } = render(
       <AgentList base={base} agents={[org, project]} />,
     );
@@ -38,6 +38,7 @@ describe("AgentList", () => {
       "Timeout",
       "Mode",
       "Used by",
+      "Last 30 days",
       "",
     ]);
     expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
@@ -81,7 +82,7 @@ describe("AgentList", () => {
       note: rows[0].lastElementChild?.textContent,
     }).toEqual({
       hrefs: [[], [`${base}/agents/triage/edit`]],
-      cells: [7, 7],
+      cells: [8, 8],
       note: "Managed by pack",
     });
   });
@@ -230,7 +231,19 @@ describe("AgentList", () => {
     );
 
     expect(queryByText("Edit")).toBeNull();
-    expect(container.querySelectorAll("thead th")).toHaveLength(6);
+    expect(
+      Array.from(container.querySelectorAll("thead th")).map(
+        (th) => th.textContent,
+      ),
+    ).toEqual([
+      "Name",
+      "Scope",
+      "Model",
+      "Timeout",
+      "Mode",
+      "Used by",
+      "Last 30 days",
+    ]);
     expect(getByText(/org-default catalog every repo inherits/)).toBeTruthy();
   });
 
@@ -296,5 +309,45 @@ describe("AgentList", () => {
 
     expect(getByText("ubuntu:22.04")).toBeInTheDocument();
     expect(getByText("org-default")).toBeInTheDocument();
+  });
+
+  it("shows general's 2 visits, cost and tokens on this repository in the Last 30 days cell", () => {
+    const activity = {
+      general: {
+        name: "general",
+        visits: 2,
+        cost_usd: 0.5,
+        tokens_in: 1_000,
+        tokens_out: 200,
+      },
+    };
+    const { getByTestId } = render(
+      <AgentList base={base} agents={[org]} activity={activity} />,
+    );
+
+    expect(getByTestId("activity-general").textContent).toEqual(
+      "2 visits · $0.50 · 1.2k tokens",
+    );
+  });
+
+  it("reads No visits for review, which code-review runs and the floor did not visit on this repository", () => {
+    const usage = usageOf({
+      review: [
+        { blueprint: "code-review", node_id: "review", inherited: false },
+      ],
+    });
+    const { getByTestId } = render(
+      <AgentList base={base} agents={[project]} usage={usage} activity={{}} />,
+    );
+
+    expect(getByTestId("activity-review").textContent).toEqual("No visits");
+  });
+
+  it("renders a dash in the Last 30 days cell when the activity is unknown", () => {
+    const { getByTestId } = render(
+      <AgentList base={base} agents={[org]} activity={null} />,
+    );
+
+    expect(getByTestId("activity-general").textContent).toEqual("—");
   });
 });

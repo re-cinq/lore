@@ -1,5 +1,8 @@
 // A repository's runs on the floor.
 import type {
+  CostsFilter,
+  CostsGroupBy,
+  CostsRow,
   Item,
   RunFilter,
   RunPage,
@@ -32,6 +35,14 @@ export type RepoRunFilter = Partial<
   Pick<RunFilter, "line" | "subject" | "open" | "since">
 >;
 
+/** What the costs of a repository's runs are filtered by: the floor's own costs filter, with the repository fixed. */
+export type RepoCostsFilter = Partial<
+  Pick<
+    Extract<CostsFilter, { since: string }>,
+    "since" | "until" | "line" | "station"
+  >
+>;
+
 export interface PageAt {
   cursor?: string;
   limit?: number;
@@ -53,6 +64,14 @@ export class FloorRuns {
       ...starting,
       repo: floorRepoOf(this.fullName),
     });
+  }
+
+  /** What the repository's runs cost on the floor, grouped as asked; never another repository's, whatever the filter handed in names. */
+  costs(filter: RepoCostsFilter, group: CostsGroupBy): Promise<CostsRow[]> {
+    return this.floor.costs.summary(
+      { ...filter, repo: floorRepoOf(this.fullName) },
+      group,
+    );
   }
 
   /** One page of the repository's runs matching the filter, newest first. */

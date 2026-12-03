@@ -13,6 +13,7 @@ const REVIEWED_APP_CLIENT_SITES: Record<string, number> = {
   "outbound/github-client.ts": 3,
   "outbound/project-boot.ts": 1,
   "transport/http/acting-project.ts": 1,
+  "transport/routes/agent-definitions/activity.ts": 1,
   "transport/routes/agent-definitions/agent-writes.ts": 2,
   "transport/routes/agent-definitions/agents.ts": 2,
   "transport/routes/analytics/activity.ts": 1,

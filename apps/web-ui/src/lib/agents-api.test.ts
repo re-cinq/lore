@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   fetchAgentUsage,
+  fetchDefinitionActivity,
   listAgents,
   listOrgAgents,
   createAgent,
@@ -343,5 +344,54 @@ describe("deleteAgent", () => {
       status: "error",
       message: "boom",
     });
+  });
+});
+
+const LOOP_DOD_ACTIVITY = {
+  name: "loop-dod",
+  visits: 12,
+  cost_usd: 3.4,
+  tokens_in: 1_000_000,
+  tokens_out: 300_000,
+};
+
+describe("fetchDefinitionActivity", () => {
+  it("asks for re-cinq/lore's activity alone and keys loop-dod's row by name", async () => {
+    mockFetch(200, {
+      since: "2026-11-03T00:00:00Z",
+      activity: [LOOP_DOD_ACTIVITY],
+    });
+
+    expect(await fetchDefinitionActivity("re-cinq/lore")).toEqual({
+      "loop-dod": LOOP_DOD_ACTIVITY,
+    });
+    expect(vi.mocked(global.fetch).mock.calls[0][0]).toEqual(
+      "https://lore-api.test/api/agent-definitions/activity?repo=re-cinq%2Flore",
+    );
+  });
+
+  it("asks for the org-wide activity when no repo is named", async () => {
+    mockFetch(200, { since: "2026-11-03T00:00:00Z", activity: [] });
+
+    expect(await fetchDefinitionActivity()).toEqual({});
+    expect(vi.mocked(global.fetch).mock.calls[0][0]).toEqual(
+      "https://lore-api.test/api/agent-definitions/activity",
+    );
+  });
+
+  it("returns null when the endpoint answers 503, so unknown never reads as no runs", async () => {
+    mockFetch(503, { error: "floor unavailable" });
+
+    expect(await fetchDefinitionActivity("re-cinq/lore")).toBeNull();
+  });
+
+  it("gives up on re-cinq/lore's activity after 5 seconds, so a slow floor does not hold the Agents tab for the catalog's 15", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+
+    mockFetch(200, { since: "2026-11-03T00:00:00Z", activity: [] });
+    await fetchDefinitionActivity("re-cinq/lore");
+
+    expect(timeout.mock.calls).toEqual([[5_000]]);
+    timeout.mockRestore();
   });
 });
