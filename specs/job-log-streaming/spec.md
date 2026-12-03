@@ -69,6 +69,8 @@ parseAgentLog → LogEntriesView (Formatted), or the log text as answered (Raw)
 
 12. A visit that ended with no log record answers `available: false` with `reason: "no-records"` and its `Failed` or `Succeeded` phase. ([validated by says the floor kept no records, Failed, for a failed visit with no log @f708a85c](apps/lore-api/src/work/floor/floor-records.test.ts#L78))
 
+The stored history is also found by Agent CR name, the key a reader holds when the Job name is known only to another cluster: a station run is found by its CR name, newest row first, and a CR's stored pod-log chunks are listed and reassembled by that same name. ([validated by `assembly-runs.test.ts@53696eee`](libs/shared/src/outbound/project/assembly-runs/assembly-runs.test.ts#L1779), [`assembly-runs.test.ts@be36a3c9`](libs/shared/src/outbound/project/assembly-runs/assembly-runs.test.ts#L1804), [`pod-logs.test.ts@9546a4f1`](libs/shared/src/outbound/project/pod-logs/pod-logs.test.ts#L120), [`pod-logs.test.ts@45a246f9`](libs/shared/src/outbound/project/pod-logs/pod-logs.test.ts#L134))
+
 ### The web-ui read
 
 13. The browser reads a node's log over the live socket from lore-api's route, whose path `nodeLogsUrl` builds from the encoded run id and node name. ([validated by builds the proxy path and encodes the run id and the agent CR name @9429be47](apps/web-ui/src/app/assembly-runs/[id]/node-pod-logs-presenter.test.ts#L20))

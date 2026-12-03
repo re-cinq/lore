@@ -7,18 +7,9 @@ export interface AuditLogEntry {
   payload: Record<string, unknown>;
 }
 
-/** The append-only audit surface. The runner records lease takeovers and auto-merge decisions through here instead of a bespoke DB writer, so the kernel never imports a pg pool directly. A stored row: what {@link AuditPort.listRecentByType} reads back. */
-export interface StoredAuditLogEntry extends AuditLogEntry {
-  createdAt: Date;
-}
-
+/** The append-only audit surface. The runner records lease takeovers and auto-merge decisions through here instead of a bespoke DB writer, so the kernel never imports a pg pool directly. */
 export interface AuditPort {
   write(entry: AuditLogEntry): Promise<void>;
-  /** Newest-first entries of one event type — the registered-clusters page reads `cluster_agent_offline` through this (FR7). */
-  listRecentByType(
-    eventType: string,
-    limit: number,
-  ): Promise<StoredAuditLogEntry[]>;
   /** Whether the repo holds a row of the type whose payload carries every given field: what makes a redelivered event write its row once. */
   hasEntry(
     eventType: string,

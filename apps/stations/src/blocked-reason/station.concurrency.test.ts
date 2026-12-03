@@ -16,7 +16,6 @@ import { InMemoryCommentThread } from "./comment-thread-memory.js";
 import type {
   AuditPort,
   AuditLogEntry,
-  StoredAuditLogEntry,
 } from "@re-cinq/lore-shared/project/audit/audit-port.js";
 
 const REPO = "re-cinq/lore";
@@ -54,13 +53,6 @@ class BarrierAuditPort implements AuditPort {
 
   write(entry: AuditLogEntry): Promise<void> {
     return this.real.write(entry);
-  }
-
-  listRecentByType(
-    eventType: string,
-    limit: number,
-  ): Promise<StoredAuditLogEntry[]> {
-    return this.real.listRecentByType(eventType, limit);
   }
 
   async hasEntry(
