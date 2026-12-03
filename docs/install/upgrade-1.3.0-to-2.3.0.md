@@ -1,8 +1,8 @@
-# Upgrade from 1.3.0 to 2.2.0
+# Upgrade from 1.3.0 to 2.3.0
 
-This guide upgrades a Lore install from release 1.3.0 to release 2.2.0, with Argo CD or with Helm. Plan a maintenance window: Lore's API is unavailable for a few minutes while the upgrade runs.
+This guide upgrades a Lore install from release 1.3.0 to release 2.3.0, with Argo CD or with Helm. Plan a maintenance window: Lore's API is unavailable for a few minutes while the upgrade runs.
 
-> **Important: create the new Secrets before you upgrade.** If you manage Lore's Secrets yourself (`secrets.create: false`, the usual setup with Argo CD), release 2.2.0 needs five additions that release 1.3.0 did not have. Create all of them first, as described in [New Secrets](#new-secrets). Do not change the chart version or sync before they exist.
+> **Important: create the new Secrets before you upgrade.** If you manage Lore's Secrets yourself (`secrets.create: false`, the usual setup with Argo CD), release 2.3.0 needs five additions that release 1.3.0 did not have. Create all of them first, as described in [New Secrets](#new-secrets). Do not change the chart version or sync before they exist.
 >
 > **If a Secret is missing, the upgrade cannot complete, and Lore can be unavailable until every one of them exists:**
 >
@@ -10,7 +10,7 @@ This guide upgrades a Lore install from release 1.3.0 to release 2.2.0, with Arg
 > - Under Argo CD the sync does not finish. The application stays out of sync or in progress and keeps retrying, and it does not always show a clear failure.
 > - If the two copies of the stations token differ, Lore's scheduled work is refused.
 >
-> Release 2.2.0 checks for these Secrets before it replaces anything, and names what is missing. Release 2.1.0 does not, so upgrade to 2.2.0, not to 2.1.0.
+> Release 2.3.0 checks for these Secrets before it replaces anything, and names what is missing. Release 2.1.0 does not, so upgrade to 2.3.0, not to 2.1.0.
 
 Terms used in this guide: **your values file** is the file of settings Lore was installed with. Under Argo CD it is the values of the application.
 
@@ -27,7 +27,7 @@ Terms used in this guide: **your values file** is the file of settings Lore was 
 
 This section applies when you manage Lore's Secrets yourself (`secrets.create: false`), which is the usual setup with Argo CD. With Helm the chart creates these Secrets by default, and you can skip it.
 
-Release 2.2.0 requires the following, in addition to the Secrets of 1.3.0. **Create all five before you change the chart version or sync.** An upgrade that starts without them cannot complete, and Lore can be unavailable until they exist.
+Release 2.3.0 requires the following, in addition to the Secrets of 1.3.0. **Create all five before you change the chart version or sync.** An upgrade that starts without them cannot complete, and Lore can be unavailable until they exist.
 
 | Secret | Namespace | Key | Value |
 | ------ | --------- | --- | ----- |
@@ -60,7 +60,7 @@ The upgrade verifies these Secrets before it changes anything. See [If the upgra
 
 ### Keep the shared token (required)
 
-Repositories onboarded on 1.3.0 authenticate their CI with the shared token. Release 2.2.0 accepts that token only when the values name its Secret. Add:
+Repositories onboarded on 1.3.0 authenticate their CI with the shared token. Release 2.3.0 accepts that token only when the values name its Secret. Add:
 
 ```yaml
 lore-platform:
@@ -107,14 +107,14 @@ This procedure is for an application that deploys the published `lore-install` c
 2. Upgrade the databases chart:
 
    ```bash
-   helm upgrade --install lore-databases oci://ghcr.io/re-cinq/charts/lore-databases --version 2.2.0 -n lore-db
+   helm upgrade --install lore-databases oci://ghcr.io/re-cinq/charts/lore-databases --version 2.3.0 -n lore-db
    kubectl -n lore-db wait --for=condition=Ready cluster/lore-db cluster/floor-db --timeout=300s
    ```
 
 3. In one change to the application, add the entries of [Changes to your values file](#changes-to-your-values-file) and set the chart version:
 
    ```yaml
-   targetRevision: 2.2.0
+   targetRevision: 2.3.0
    ```
 
 4. Let Argo CD sync, then go to [Verify the upgrade](#verify-the-upgrade).
@@ -130,9 +130,9 @@ This procedure is for an application that deploys the published `lore-install` c
 2. Upgrade the databases chart, then Lore, with your updated values file:
 
    ```bash
-   helm upgrade --install lore-databases oci://ghcr.io/re-cinq/charts/lore-databases --version 2.2.0 -n lore-db
+   helm upgrade --install lore-databases oci://ghcr.io/re-cinq/charts/lore-databases --version 2.3.0 -n lore-db
    kubectl -n lore-db wait --for=condition=Ready cluster/lore-db cluster/floor-db --timeout=300s
-   helm upgrade --install lore oci://ghcr.io/re-cinq/charts/lore-install --version 2.2.0 \
+   helm upgrade --install lore oci://ghcr.io/re-cinq/charts/lore-install --version 2.3.0 \
      -n lore-floor -f my-values.yaml --wait --timeout 15m
    ```
 
@@ -146,7 +146,7 @@ kubectl -n lore-api get deployment lore-api -o jsonpath='{.spec.template.spec.co
 curl -s https://<api host>/healthz
 ```
 
-Every pod is `Running` or `Completed`, the image tag is `v2.2.0`, and the last command returns `{"status":"ok"}`. Under Argo CD the application is `Synced` and `Healthy` at revision `2.2.0`. Then sign in to Lore's web UI and switch the loops back on.
+Every pod is `Running` or `Completed`, the image tag is `v2.3.0`, and the last command returns `{"status":"ok"}`. Under Argo CD the application is `Synced` and `Healthy` at revision `2.3.0`. Then sign in to Lore's web UI and switch the loops back on.
 
 ## If the upgrade stops
 
@@ -180,7 +180,7 @@ A rollback returns the install to release 1.3.0. It does not revert the database
 
 1. Make sure no agent run is in progress, as for the upgrade.
 2. Run the rollback cleanup on the release you are running. It stops Lore's API and ends all sessions.
-   - With Helm: repeat the `helm upgrade` command for version `2.2.0` with `--set lore-platform.lore-api.rollbackCleanup.enabled=true`.
+   - With Helm: repeat the `helm upgrade` command for version `2.3.0` with `--set lore-platform.lore-api.rollbackCleanup.enabled=true`.
    - With Argo CD: add `lore-platform.lore-api.rollbackCleanup.enabled: true` to the application's values and sync. Wait until Lore's API has no running pod.
 3. Install release 1.3.0 with your unchanged 1.3.0 values file. With Argo CD, set `targetRevision: 1.3.0` and restore the 1.3.0 values in the same change.
 4. Verify that Lore's API is running, and sign in.

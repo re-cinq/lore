@@ -345,7 +345,7 @@ function sectionOf(guide, heading) {
 }
 
 /** The guide a customer follows from 1.3.0. */
-const UPGRADE_GUIDE = "docs/install/upgrade-1.3.0-to-2.2.0.md";
+const UPGRADE_GUIDE = "docs/install/upgrade-1.3.0-to-2.3.0.md";
 
 /** Whether a line sits inside a fenced code block. */
 function inFence(lines, index) {
@@ -443,7 +443,7 @@ test("the upgrade guide carries its sections in order, and every relative link l
   );
 });
 
-/** What release 2.2.0 needs beyond the Secrets of 1.3.0, and the file of the charts that reads or writes each. */
+/** What release 2.3.0 needs beyond the Secrets of 1.3.0, and the file of the charts that reads or writes each. */
 const NEW_SECRETS = [
   {
     namespace: "lore-stations",
@@ -477,13 +477,13 @@ const NEW_SECRETS = [
   },
 ];
 
-test("the upgrade guide lists and creates the five new Secrets the charts name, and every version it names is 2.2.0", () => {
+test("the upgrade guide lists and creates the five new Secrets the charts name, and every version it names is 2.3.0", () => {
   const page = read(UPGRADE_GUIDE);
   const section = sectionOf(page, "## New Secrets");
   const plain = (cell) => cell.split(" (")[0].replaceAll("`", "");
   const listed = tableAfter(
     section,
-    "Release 2.2.0 requires the following",
+    "Release 2.3.0 requires the following",
   ).map(
     ([secret, namespace, key]) =>
       `${plain(namespace)}/${plain(secret)}/${plain(key)}`,
@@ -512,7 +512,7 @@ test("the upgrade guide lists and creates the five new Secrets the charts name, 
       ).map(({ secret, key }) => `${secret}/${key}`),
       someVersions: versionsIn(page).length >= 4,
       otherVersions: versionsIn(page.replace(rollback, "")).filter(
-        (version) => version !== "2.2.0",
+        (version) => version !== "2.3.0",
       ),
       rollbackVersions: [...new Set(versionsIn(rollback))].sort(),
     },
@@ -524,7 +524,7 @@ test("the upgrade guide lists and creates the five new Secrets the charts name, 
       notCreated: [],
       someVersions: true,
       otherVersions: [],
-      rollbackVersions: ["1.3.0", "2.2.0"],
+      rollbackVersions: ["1.3.0", "2.3.0"],
     },
   );
 });
@@ -578,14 +578,14 @@ test("the upgrade guide is the one upgrade guide: alone in the index, a page of 
 
   assert.deepEqual(
     {
-      rows: rows.map((row) => row.includes("](upgrade-1.3.0-to-2.2.0.md)")),
+      rows: rows.map((row) => row.includes("](upgrade-1.3.0-to-2.3.0.md)")),
       upgradePages: PAGES.filter((page) => page.out.startsWith("upgrade/"))
         .sort((a, b) => a.order - b.order)
         .map((page) => `${page.out}: ${page.label}`),
       readme: read("docs/install/README.md").includes(
-        "(upgrade-1.3.0-to-2.2.0.md",
+        "(upgrade-1.3.0-to-2.3.0.md",
       ),
-      referenceIntro: helm.intro.includes("/upgrade/from-1-3-0-to-2-2-0/"),
+      referenceIntro: helm.intro.includes("/upgrade/from-1-3-0-to-2-3-0/"),
       sidebar: read("website/astro.config.mjs").includes('label: "Upgrades"'),
       stillNamingTheOldPage: [
         "docs/install/upgrades.md",
@@ -596,20 +596,20 @@ test("the upgrade guide is the one upgrade guide: alone in the index, a page of 
       deadHeadings: ["website/scripts/pages.mjs", ...handWrittenPages()]
         .filter((path) => !path.startsWith(`${DOCS}/upgrade/`))
         .flatMap((path) =>
-          [...read(path).matchAll(/from-1-3-0-to-2-2-0\/#([a-z0-9-]+)/g)]
+          [...read(path).matchAll(/from-1-3-0-to-2-3-0\/#([a-z0-9-]+)/g)]
             .filter(([, anchor]) => !headings.has(anchor))
             .map(([link]) => `${path}: ${link}`),
         ),
       oldPageIsGone: !existsSync("docs/install/upgrade-1.3.0-to-2.1.0.md"),
       oldAddress: read("website/astro.config.mjs").includes(
-        '"/upgrade/from-1-3-0-to-2-1-0/": "/lore/upgrade/from-1-3-0-to-2-2-0/"',
+        '"/upgrade/from-1-3-0-to-2-1-0/": "/lore/upgrade/from-1-3-0-to-2-3-0/"',
       ),
     },
     {
       rows: [true],
       upgradePages: [
         "upgrade/index.md: Upgrades",
-        "upgrade/from-1-3-0-to-2-2-0.md: From 1.3.0 to 2.2.0",
+        "upgrade/from-1-3-0-to-2-3-0.md: From 1.3.0 to 2.3.0",
         "upgrade/helm.md: Reference: upgrade and rollback",
       ],
       readme: true,
