@@ -245,8 +245,12 @@ lore-api:
   replicaCount: 1
   # Room for the trace comparison under `utopia.traceBackend: both`: each
   # trace read also asks Utopia in the background, and the pod was killed for
-  # memory at the chart's 1Gi. CPU and the requests stay the chart's.
+  # memory at the chart's 1Gi. It also requests 1Gi: at the chart's 256Mi it ran
+  # near 1Gi, and a node short of memory evicted it first, twice on 2026-12-03.
+  # CPU stays the chart's.
   resources:
+    requests:
+      memory: 1Gi
     limits:
       memory: 2Gi
   # Workload Identity: the `lore-api` Google service account holds
@@ -259,6 +263,10 @@ lore-api:
     repository: ghcr.io/re-cinq/lore-security-api
     tag: "4534bc3"
   env:
+    # Node's heap sized to the 2Gi limit above, leaving ~500 MB for buffers and
+    # native memory: at the chart's 768 MB the heap ran out under the trace
+    # comparison on 2026-12-03 and lore-api restarted.
+    NODE_OPTIONS: "--max-old-space-size=1536"
     # Every model call of lore-api itself (fact and graph extraction, episode
     # curation, the context evals' question writer) runs on Gemini under the
     # pod's Google identity since 2026-11-21: the Anthropic credit ran out on

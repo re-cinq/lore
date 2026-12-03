@@ -20,6 +20,7 @@ interface LoreApiChartValues {
     limits?: Record<string, unknown>;
     requests?: unknown;
   };
+  env?: Record<string, unknown>;
 }
 
 interface ClusterValues {
@@ -55,14 +56,18 @@ describe("lore-api LORE_TRACE_BACKEND by chart values", () => {
     });
   });
 
-  it("gives lore-api 2Gi of memory on the internal cluster and leaves its CPU limit and requests to the chart", () => {
+  it("gives lore-api a 1Gi memory request, a 2Gi limit and a 1536 MB heap on the internal cluster and leaves its CPU to the chart", () => {
     const cluster = parse(
       read("deploy/clusters/internal-cluster.values.yaml"),
     ) as ClusterValues;
 
     expect(cluster["lore-api"]?.resources).toEqual({
+      requests: { memory: "1Gi" },
       limits: { memory: "2Gi" },
     });
+    expect(cluster["lore-api"]?.env?.NODE_OPTIONS).toBe(
+      "--max-old-space-size=1536",
+    );
   });
 });
 
