@@ -5,6 +5,7 @@ import {
   MAX_EMBEDDING_TEXT_CHARS,
 } from "./embedding-batches.js";
 import { recordEmbeddingOutcome } from "./embedding-health.js";
+import { openAiKeyAuth } from "../llm/openai-key-auth.js";
 import type { EmbeddingProvider } from "./embedding-provider.js";
 
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
@@ -15,6 +16,8 @@ const TIMEOUT_MS = 30_000;
 export interface OpenAiEmbeddingProviderOptions {
   model?: string;
   apiKey?: string;
+  /** The header that carries the key instead of `Authorization: Bearer` (`OPENAI_API_KEY_HEADER`). */
+  apiKeyHeader?: string;
   baseUrl?: string;
   fetchFn?: typeof fetch;
 }
@@ -79,12 +82,15 @@ export class OpenAiEmbeddingProvider implements EmbeddingProvider {
   }
 
   private requestInit(batch: string[]): RequestInit {
+    const auth = openAiKeyAuth(
+      String(this.opts.apiKey),
+      this.opts.apiKeyHeader,
+    );
+
     return {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.opts.apiKey}`,
-        "Content-Type": "application/json",
-      },
+      headers: { ...auth.headers, "Content-Type": "application/json" },
+      redirect: auth.redirect,
       body: JSON.stringify({
         model: this.model,
         input: batch.map((text) => text.substring(0, MAX_EMBEDDING_TEXT_CHARS)),

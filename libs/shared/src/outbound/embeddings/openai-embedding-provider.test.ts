@@ -182,4 +182,29 @@ describe("OpenAiEmbeddingProvider", () => {
     expect(await provider.embed(["a"])).toEqual([null]);
     expect(embeddingHealth().consecutiveFailures).toBe(1);
   });
+
+  it("sends the key in x-api-key with Content-Type and refuses redirects when apiKeyHeader is x-api-key", async () => {
+    const inits: RequestInit[] = [];
+    const provider = new OpenAiEmbeddingProvider({
+      apiKey: "k1",
+      apiKeyHeader: "x-api-key",
+      baseUrl: BASE_URL,
+      fetchFn: (async (_url: string | URL | Request, init?: RequestInit) => {
+        inits.push(init as RequestInit);
+
+        return new Response("{}", { status: 401 });
+      }) as typeof fetch,
+    });
+
+    await provider.embed(["a"]);
+
+    expect(
+      inits.map(({ headers, redirect }) => ({ headers, redirect })),
+    ).toEqual([
+      {
+        headers: { "x-api-key": "k1", "Content-Type": "application/json" },
+        redirect: "error",
+      },
+    ]);
+  });
 });

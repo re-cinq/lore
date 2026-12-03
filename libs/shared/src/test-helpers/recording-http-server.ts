@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 export interface RecordedRequest {
   url?: string;
   authorization?: string;
+  xApiKey?: string;
   body: Record<string, unknown>;
 }
 
@@ -41,6 +42,7 @@ function recordingServer(reply: unknown, requests: RecordedRequest[]): Server {
       requests.push({
         url: req.url,
         authorization: req.headers.authorization,
+        xApiKey: req.headers["x-api-key"] as string | undefined,
         body: JSON.parse(body),
       });
       res.end(JSON.stringify(reply));

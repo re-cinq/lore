@@ -1,4 +1,4 @@
-/** Resolves the active {@link EmbeddingProvider} from env: `LORE_EMBEDDING_PROVIDER`, defaulting to Vertex; `openai` reads `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `LORE_EMBEDDING_MODEL`. */
+/** Resolves the active {@link EmbeddingProvider} from env: `LORE_EMBEDDING_PROVIDER`, defaulting to Vertex; `openai` reads `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_API_KEY_HEADER` and `LORE_EMBEDDING_MODEL`. */
 
 import { enforceTrue } from "../../lib/enforce.js";
 import type { EmbeddingProvider } from "./embedding-provider.js";
@@ -16,6 +16,7 @@ const PROVIDER_FACTORIES = new Map<
       new OpenAiEmbeddingProvider({
         baseUrl: env.OPENAI_BASE_URL,
         apiKey: env.OPENAI_API_KEY,
+        apiKeyHeader: env.OPENAI_API_KEY_HEADER,
         model: env.LORE_EMBEDDING_MODEL,
       }),
   ],

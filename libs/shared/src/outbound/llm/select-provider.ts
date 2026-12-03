@@ -48,6 +48,7 @@ const PROVIDER_FACTORIES: Partial<Record<string, ProviderFactory>> = {
     new OpenAiProvider({
       model: env.LORE_FACT_MODEL,
       apiKey: env.OPENAI_API_KEY,
+      apiKeyHeader: env.OPENAI_API_KEY_HEADER,
       baseUrl: env.OPENAI_BASE_URL,
       usage: opts.usage,
     }),

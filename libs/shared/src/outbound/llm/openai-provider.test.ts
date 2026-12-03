@@ -299,4 +299,30 @@ describe("OpenAiProvider", () => {
       },
     ]);
   });
+
+  it("sends the key in x-api-key with Content-Type and refuses redirects when apiKeyHeader is x-api-key", async () => {
+    const inits: RequestInit[] = [];
+    const provider = new OpenAiProvider({
+      model: "gpt-5-mini",
+      apiKey: "k1",
+      apiKeyHeader: "x-api-key",
+      baseUrl: BASE_URL,
+      fetchFn: (async (_url: string | URL | Request, init?: RequestInit) => {
+        inits.push(init as RequestInit);
+
+        return new Response(JSON.stringify(chatReply({ content: "a" })));
+      }) as typeof fetch,
+    });
+
+    await provider.complete({ prompt: "u" });
+
+    expect(
+      inits.map(({ headers, redirect }) => ({ headers, redirect })),
+    ).toEqual([
+      {
+        headers: { "x-api-key": "k1", "Content-Type": "application/json" },
+        redirect: "error",
+      },
+    ]);
+  });
 });

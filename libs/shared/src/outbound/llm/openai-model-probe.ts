@@ -2,10 +2,12 @@
 
 import { z } from "zod";
 import { selectsOpenAi } from "./select-provider.js";
+import { openAiKeyAuth } from "./openai-key-auth.js";
 
 export interface ModelProbe {
   baseUrl: string;
   apiKey: string;
+  apiKeyHeader?: string;
   model: string;
 }
 
@@ -20,7 +22,12 @@ export function openAiModelProbe(env: NodeJS.ProcessEnv): ModelProbe | null {
     return null;
   }
 
-  return { baseUrl, apiKey: env.OPENAI_API_KEY ?? "", model };
+  return {
+    baseUrl: baseUrl.replace(/\/+$/, ""),
+    apiKey: env.OPENAI_API_KEY ?? "",
+    apiKeyHeader: env.OPENAI_API_KEY_HEADER,
+    model,
+  };
 }
 
 export async function openAiModelProblem(
@@ -49,8 +56,11 @@ export async function openAiModelProblem(
 }
 
 function requestModels(probe: ModelProbe): Promise<Response | Error> {
+  const { headers, redirect } = openAiKeyAuth(probe.apiKey, probe.apiKeyHeader);
+
   return fetch(`${probe.baseUrl}/models`, {
-    headers: { Authorization: `Bearer ${probe.apiKey}` },
+    headers,
+    redirect,
     signal: AbortSignal.timeout(10_000),
   }).catch((error: unknown) =>
     error instanceof Error ? error : new Error(String(error)),

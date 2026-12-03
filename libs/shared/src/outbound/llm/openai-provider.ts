@@ -1,6 +1,7 @@
 // OpenAI-compatible provider: raw `fetch` against `{baseUrl}/chat/completions`, so it serves OpenAI, Azure/Microsoft Foundry's `/openai/v1` and any other host that speaks the same body. Structured output is a forced function call.
 
 import { enforceTrue } from "../../lib/enforce.js";
+import { openAiKeyAuth } from "./openai-key-auth.js";
 import type { UsagePort } from "../project/usage/usage-port.js";
 import {
   recordCall,
@@ -22,6 +23,8 @@ const DEFAULT_TIMEOUT_MS = 90_000;
 export interface OpenAiProviderOptions {
   model?: string;
   apiKey?: string;
+  /** The header that carries the key instead of `Authorization: Bearer` (`OPENAI_API_KEY_HEADER`). */
+  apiKeyHeader?: string;
   baseUrl?: string;
   usage?: UsagePort;
   fetchFn?: typeof fetch;
@@ -183,15 +186,10 @@ export class OpenAiProvider implements LlmProvider {
     enforceTrue(Boolean(apiKey), Error, "OPENAI_API_KEY not set");
 
     const doFetch = this.opts.fetchFn ?? fetch;
-    const res = await doFetch(`${this.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(this.opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
-    });
+    const res = await doFetch(
+      `${this.baseUrl}/chat/completions`,
+      this.requestInit(apiKey as string, body),
+    );
 
     enforceTrue(
       res.ok,
@@ -200,6 +198,18 @@ export class OpenAiProvider implements LlmProvider {
     );
 
     return (await res.json()) as ChatResponse;
+  }
+
+  private requestInit(apiKey: string, body: ChatBody): RequestInit {
+    const auth = openAiKeyAuth(apiKey, this.opts.apiKeyHeader);
+
+    return {
+      method: "POST",
+      headers: { ...auth.headers, "Content-Type": "application/json" },
+      redirect: auth.redirect,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(this.opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+    };
   }
 
   /** One accounted call: posts the body, turns the reply into a value, and writes the usage row and log line, or the failed row. */

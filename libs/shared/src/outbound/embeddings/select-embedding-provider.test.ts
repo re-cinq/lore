@@ -50,4 +50,23 @@ describe("selectEmbeddingProvider", () => {
       { url: "/openai/v1/embeddings", authorization: "Bearer k9" },
     ]);
   });
+
+  it("sends the embedding key in x-api-key and no Authorization when OPENAI_API_KEY_HEADER is x-api-key", async () => {
+    const server = await startRecordingHttpServer({
+      data: [{ index: 0, embedding: Array(768).fill(0) }],
+    });
+    const provider = selectEmbeddingProvider({
+      LORE_EMBEDDING_PROVIDER: "openai",
+      OPENAI_BASE_URL: server.baseUrl,
+      OPENAI_API_KEY: "k9",
+      OPENAI_API_KEY_HEADER: "x-api-key",
+    });
+
+    await provider.embed(["a"]);
+    server.close();
+
+    expect(server.requests).toMatchObject([
+      { url: "/openai/v1/embeddings", authorization: undefined, xApiKey: "k9" },
+    ]);
+  });
 });

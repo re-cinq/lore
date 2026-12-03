@@ -109,6 +109,32 @@ describe("selectProviderFor openai", () => {
   });
 });
 
+describe("selectProvider key header", () => {
+  it("sends the chat key in x-api-key and no Authorization when OPENAI_API_KEY_HEADER is x-api-key", async () => {
+    const server = await startRecordingHttpServer({
+      choices: [{ message: { content: "a" } }],
+    });
+    const env = {
+      LORE_LLM_PROVIDER: "openai",
+      LORE_FACT_MODEL: "gpt-5-mini",
+      OPENAI_API_KEY: "k",
+      OPENAI_API_KEY_HEADER: "x-api-key",
+      OPENAI_BASE_URL: server.baseUrl,
+    };
+
+    await selectProvider(env).complete({ prompt: "u" });
+    server.close();
+
+    expect(server.requests).toMatchObject([
+      {
+        url: "/openai/v1/chat/completions",
+        authorization: undefined,
+        xApiKey: "k",
+      },
+    ]);
+  });
+});
+
 describe("llmConfigured", () => {
   const envs: Record<string, NodeJS.ProcessEnv> = {
     openaiWithKey: { LORE_LLM_PROVIDER: "openai", OPENAI_API_KEY: "k" },
