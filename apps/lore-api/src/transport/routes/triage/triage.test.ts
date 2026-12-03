@@ -16,6 +16,7 @@ import Hapi from "@hapi/hapi";
 import { buildServer } from "../../../app/build-server.js";
 import { triageRoute } from "./triage.js";
 import { projectFor } from "../../../outbound/project-boot.js";
+import { loopProject, ONBOARDED } from "../loops/loop-project.fixtures.js";
 import {
   makePool,
   useRateLimitSafeClock,
@@ -36,27 +37,30 @@ describe("GET /api/repos/{owner}/{repo}/triage", () => {
   });
 
   it("returns issue 42 under current with its open issue-triage run and stages, and #43 needs-triage in the backlog", async () => {
-    vi.mocked(projectFor).mockResolvedValue({
-      settings: { record: async () => ({ fullName: "re-cinq/lore" }) },
-      issues: {
-        list: async () => [
-          {
-            number: 42,
-            title: "A triage issue",
-            state: "open",
-            labels: ["triage: diagnosed"],
-            url: "https://gh/i/42",
-          },
-          {
-            number: 43,
-            title: "Another",
-            state: "open",
-            labels: ["triage: needs-triage"],
-            url: "https://gh/i/43",
-          },
-        ],
-      },
-    } as never);
+    vi.mocked(projectFor).mockResolvedValue(
+      loopProject(
+        ONBOARDED,
+        {},
+        {
+          listIssues: async () => [
+            {
+              number: 42,
+              title: "A triage issue",
+              state: "open",
+              labels: ["triage: diagnosed"],
+              url: "https://gh/i/42",
+            },
+            {
+              number: 43,
+              title: "Another",
+              state: "open",
+              labels: ["triage: needs-triage"],
+              url: "https://gh/i/43",
+            },
+          ],
+        },
+      ),
+    );
     const asked: string[] = [];
     const server = Hapi.server();
 
@@ -110,16 +114,19 @@ describe("GET /api/repos/{owner}/{repo}/triage", () => {
   it("returns 404 without reading issues for a repo that is not onboarded", async () => {
     let reads = 0;
 
-    vi.mocked(projectFor).mockResolvedValue({
-      settings: { record: async () => null },
-      issues: {
-        list: async () => {
-          reads++;
+    vi.mocked(projectFor).mockResolvedValue(
+      loopProject(
+        [],
+        {},
+        {
+          listIssues: async () => {
+            reads++;
 
-          return [];
+            return [];
+          },
         },
-      },
-    } as never);
+      ),
+    );
 
     const res = await buildServer(() => makePool() as never).inject({
       method: "GET",
@@ -147,17 +154,20 @@ describe("GET /api/repos/{owner}/{repo}/triage reading only triage's issues", ()
       url: `https://gh/i/${number}`,
     });
 
-    vi.mocked(projectFor).mockResolvedValue({
-      settings: { record: async () => ({ fullName: "re-cinq/lore" }) },
-      issues: {
-        list: async (filter: unknown) => {
-          asked.push(filter);
+    vi.mocked(projectFor).mockResolvedValue(
+      loopProject(
+        ONBOARDED,
+        {},
+        {
+          listIssues: async (_repo: string, filter: unknown) => {
+            asked.push(filter);
 
-          return [1, 2, 3].map((n) => issue(n, ["triage: needs-triage"]));
+            return [1, 2, 3].map((n) => issue(n, ["triage: needs-triage"]));
+          },
+          getIssue: async (_repo: string, number: number) => issue(number, []),
         },
-        get: async (number: number) => issue(number, []),
-      },
-    } as never);
+      ),
+    );
     const server = Hapi.server();
 
     server.auth.scheme("stub", () => ({

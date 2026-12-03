@@ -5,41 +5,27 @@ import type {
   ServerRoute,
 } from "@hapi/hapi";
 import { z } from "zod";
-import type { IssueRef, Project } from "@re-cinq/lore-shared";
 import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { floorRunReader } from "../../../work/floor/floor-backed-runs.js";
-import { isOpenRunStatus } from "@re-cinq/lore-shared/loops/loop-sections.js";
-import { bearerScope } from "../../http/bearer-scope.js";
-import { repoLevel } from "../../http/repo-guard.js";
-import { zodValidate } from "../../http/zod-validate.js";
-import { SectionLimitsQuery } from "../loops/loop-sections.js";
 import {
   capSections,
+  isOpenRunStatus,
   type SectionLimits,
 } from "@re-cinq/lore-shared/loops/loop-sections.js";
-import { zodResponse } from "../../http/zod-response.js";
+import { loopRowFields, loopSectionsSchema } from "../loops/loop-sections.js";
+import { loopReadOptions, RepoParams } from "../loops/loop-read-route.js";
 import {
   githubFailureResponse,
   onboardedProject,
 } from "../repos/github-read.js";
 import {
-  IssueTriageSchema,
-  TRIAGE_PRECEDENCE,
-  TRIAGE_PREFIX,
-  triageBuckets,
-  type TriageIssue,
+  TRIAGE_LINE,
+  type TriageRow,
   type TriageRun,
-} from "./triage-buckets.js";
-
-const RepoParams = z.object({
-  owner: z.string().min(1),
-  repo: z.string().min(1),
-});
+} from "@re-cinq/lore-shared/loops/sections/issue-triage-sections.js";
 
 /** The repo's open issue-triage runs, each with the issue it was started for and its stages. */
 export type OpenTriageRuns = (repo: string) => Promise<TriageRun[]>;
-
-const TRIAGE_LINE = "issue-triage";
 
 /** How many of the line's newest runs are read for the open ones: the sweep runs three at a time per repo. */
 const RUNS_READ = 50;
@@ -70,23 +56,21 @@ function issueNumberOf(args: Record<string, unknown>): string | undefined {
   return value === undefined ? undefined : String(value);
 }
 
-const TRIAGE_OPTIONS = zodResponse(
-  {
-    ...bearerScope("read"),
-    ...repoLevel("read"),
-    validate: {
-      params: zodValidate(RepoParams),
-      query: zodValidate(SectionLimitsQuery),
-    },
-  },
-  IssueTriageSchema,
-  {
-    name: "IssueTriage",
-    description:
-      "Issue triage in the shared loop sections: issues a run is working, waiting, parked on a person, and done",
-    errors: [400, 404],
-  },
-);
+const TriageRowSchema = z.object({
+  issue_number: z.number(),
+  issue_url: z.string().nullable(),
+  ...loopRowFields,
+}) satisfies z.ZodType<TriageRow>;
+
+/** The wire shape of the shared `IssueTriage` sections, which say what each section holds. */
+export const IssueTriageSchema = loopSectionsSchema(TriageRowSchema);
+
+const TRIAGE_OPTIONS = loopReadOptions({
+  schema: IssueTriageSchema,
+  name: "IssueTriage",
+  description:
+    "Issue triage in the shared loop sections: issues a run is working, waiting, parked on a person, and done",
+});
 
 export function triageRoute(
   runsOf: OpenTriageRuns = openTriageRuns,
@@ -99,6 +83,7 @@ export function triageRoute(
   };
 }
 
+/** Triage answers its own failures, naming the triage issues rather than pull requests when GitHub has no such repository. */
 async function serveTriage(
   runsOf: OpenTriageRuns,
   request: Request,
@@ -108,64 +93,14 @@ async function serveTriage(
   const fullName = `${owner}/${repo}`;
 
   try {
-    const { issues, runs } = await readTriage(fullName, runsOf);
+    const project = await onboardedProject(fullName);
+    const sections = await project.loops.sections("triage", {
+      openRuns: () => runsOf(fullName),
+      issues: project.issues,
+    });
 
-    return h.response(
-      capSections(
-        triageBuckets(issues as TriageIssue[], runs),
-        request.query as SectionLimits,
-      ),
-    );
+    return h.response(capSections(sections, request.query as SectionLimits));
   } catch (err) {
     return githubFailureResponse(err, h, "triage issues");
   }
-}
-
-/** Triage's issues and its open runs, read together. */
-async function readTriage(fullName: string, runsOf: OpenTriageRuns) {
-  const project = await onboardedProject(fullName);
-  const [labelled, runs] = await Promise.all([
-    triageLabelled(project.issues),
-    runsOf(fullName),
-  ]);
-
-  return { issues: await withRunIssues(project.issues, labelled, runs), runs };
-}
-
-/** Every `triage:` label the board reads a state from: a child issue triage filed carries `triage: needs-priority` alone (specs/issue-triage FR33), so no one label covers them all. */
-const TRIAGE_LABELS = TRIAGE_PRECEDENCE.map(
-  (state) => `${TRIAGE_PREFIX}${state}`,
-);
-
-/** The open issues carrying any `triage:` label, one GitHub list per label read together and joined, an issue with several once: triage's issues and not every open one (re-cinq/lore has 555). */
-async function triageLabelled(
-  issues: Pick<Project["issues"], "list">,
-): Promise<IssueRef[]> {
-  const lists = await Promise.all(
-    TRIAGE_LABELS.map((label) =>
-      issues.list({ state: "open", labels: [label] }),
-    ),
-  );
-
-  return [
-    ...new Map(lists.flat().map((issue) => [issue.number, issue])).values(),
-  ];
-}
-
-/** The issues a triage run took up before any label landed: not in the labelled list, read one by one, a handful at most. */
-async function withRunIssues(
-  issues: Pick<Project["issues"], "get">,
-  labelled: readonly IssueRef[],
-  runs: readonly { issueNumber: string | undefined }[],
-): Promise<IssueRef[]> {
-  const listed = new Set(labelled.map((issue) => String(issue.number)));
-  const unlisted = runs
-    .map((run) => run.issueNumber)
-    .filter((n): n is string => n !== undefined && !listed.has(n));
-  const read = await Promise.all(unlisted.map((n) => issues.get(Number(n))));
-
-  return [
-    ...labelled,
-    ...read.filter((issue) => issue?.state === "open"),
-  ].filter((issue): issue is IssueRef => issue !== null);
 }

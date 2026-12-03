@@ -17,6 +17,11 @@ import {
 } from "../../../domain/loops/sections/code-review-sections.js";
 import type { AutoMerge } from "../../../domain/loops/sections/auto-merge-sections.js";
 import {
+  readIssueTriage,
+  type IssueTriage,
+  type TriageReads,
+} from "../../../domain/loops/sections/issue-triage-sections.js";
+import {
   digestQueues,
   type DailyDigest,
   type DigestReads,
@@ -50,6 +55,7 @@ export interface LoopsDeps {
 export interface LoopSectionReads {
   review: ReviewReads;
   merge: MergeReads;
+  triage: TriageReads;
   upkeep: UpkeepReads;
   digest: DigestReads;
   tickets: TicketsReads;
@@ -59,6 +65,7 @@ export interface LoopSectionReads {
 export interface LoopSectionAnswers {
   review: CodeReview;
   merge: AutoMerge;
+  triage: IssueTriage;
   upkeep: SpecUpkeep;
   digest: DailyDigest;
   tickets: SpecTickets;
@@ -80,6 +87,7 @@ const SECTION_READERS: {
 } = {
   review: (reads, { limits }) => readCodeReview(reads, limits),
   merge: readAutoMerge,
+  triage: readIssueTriage,
   upkeep: readSpecUpkeep,
   digest: async (reads) => digestQueues(await reads.posts()),
   tickets: (reads, { now }) => readSpecTickets(reads, now),

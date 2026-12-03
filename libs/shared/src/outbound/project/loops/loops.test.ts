@@ -351,6 +351,25 @@ describe("Loops.sections", () => {
     expect(sections.backlog.map((row) => row.pr_number)).toEqual([7]);
   });
 
+  it("puts re-cinq/lore's #43, labelled triage: needs-triage, in the triage backlog", async () => {
+    const { loops } = scene();
+
+    const sections = await loops.sections("triage", {
+      openRuns: async () => [],
+      issues: {
+        list: async (filter) =>
+          filter.labels[0] === "triage: needs-triage"
+            ? [{ number: 43, title: "Crash", labels: filter.labels }]
+            : [],
+        get: async () => null,
+      },
+    });
+
+    expect(
+      sections.backlog.map((row) => [row.issue_number, row.state]),
+    ).toEqual([[43, "needs-triage"]]);
+  });
+
   it("lists the digest posted on 2026-10-26 by run-9 under recent", async () => {
     const { loops } = scene();
     const sections = await loops.sections("digest", {
