@@ -101,6 +101,18 @@ This repo (Lore) keeps no `CHANGELOG.md` today; whether it adopts one is undecid
 
 What this amendment does not decide: whether to use one file or one per package in a multi-package monorepo.
 
+## Amendment (2026-12-04): more than one package from the Lore monorepo
+
+Proposed; awaits acceptance.
+
+Lore publishes two packages from its one repository: `@re-cinq/lore-mcp` from `apps/mcp-server` (`specs/npx-install`) and `@re-cinq/lore-sdk` from `libs/sdk` (`specs/lore-sdk`). This amendment allows that for Lore, and keeps every other term of this ADR:
+
+- Both are published by one workflow, on the `vX.Y.Z` release tag, at the release's version. The version is stamped from the tag at release, so the version guard compares the stamped manifest with the tag.
+- The workflow runs on the public mirror only (ADR-055), because provenance needs a public source repository. Every job carries `vars.LORE_MIRROR == 'true'`.
+- Each package's `repository.directory` names its folder.
+- Each package keeps its own `CHANGELOG.md` beside its `package.json`. This answers the question the 2026-10-24 amendment left open, for Lore; the repository itself still keeps no root changelog.
+- Each package's first publish is done once with a short-lived token, after which its trusted publisher is registered, as above.
+
 ## Out of scope
 
-Publishing private npm packages (restricted registry access — distinct from the private-source-repo exception above, which still publishes publicly), prerelease versions and dist-tags, and publishing more than one package from one repo. A repo that needs any of these opens a new decision rather than stretching this one.
+Publishing private npm packages (restricted registry access — distinct from the private-source-repo exception above, which still publishes publicly), prerelease versions and dist-tags, and publishing more than one package from one repo (except Lore's, by the 2026-12-04 amendment). A repo that needs any of these opens a new decision rather than stretching this one.
