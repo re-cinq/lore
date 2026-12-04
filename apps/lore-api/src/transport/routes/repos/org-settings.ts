@@ -13,6 +13,7 @@ import { zodResponse } from "../../http/zod-response.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
+import { projectOn } from "../../../outbound/project-boot.js";
 import { DB_UNAVAILABLE } from "../common-schemas.js";
 import { withPool } from "../with-pool.js";
 import { OkSchema } from "../../http/ok-schema.js";
@@ -234,12 +235,11 @@ async function serveRepoSessions(
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
-  const repo = `${request.params.owner}/${request.params.repo}`;
-  const { rows } = await pool.query<{ devs: number; last: string | null }>(
-    `SELECT count(DISTINCT agent_id)::int AS devs, max(created_at) AS last
-       FROM memory.episodes WHERE source = 'session' AND ref = $1`,
-    [repo],
+  const project = await projectOn(
+    pool,
+    `${request.params.owner}/${request.params.repo}`,
   );
+  const { developers, lastAt } = await project.knowledge.sessionActivity();
 
-  return h.response(rows[0] ?? { devs: 0, last: null });
+  return h.response({ devs: developers, last: lastAt });
 }

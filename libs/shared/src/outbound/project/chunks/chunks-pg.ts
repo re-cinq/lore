@@ -14,7 +14,9 @@ import type {
   TestChunkRange,
   SpecChunkWithEmbedding,
   CodeChunkFull,
+  ChunkSummary,
 } from "./chunks-port.js";
+import { CONVENTION_FILES } from "./chunks-port.js";
 
 export { enforceChunkSchema as enforceSchema } from "./chunk-schema.js";
 
@@ -177,6 +179,25 @@ export class PgChunks implements ChunksPort {
     );
 
     return rows.length > 0;
+  }
+
+  async chunkSummary(repo: string): Promise<ChunkSummary> {
+    const schema = await this.resolveSchemaForRepo(repo);
+    const [{ rows: countRows }, { rows: conventionRows }] = await Promise.all([
+      this.pool.query<{ count: number }>(
+        `SELECT count(*)::int AS count FROM ${schema}.chunks WHERE repo = $1`,
+        [repo],
+      ),
+      this.pool.query<{ file_path: string }>(
+        `SELECT DISTINCT file_path FROM ${schema}.chunks WHERE repo = $1 AND file_path = ANY($2)`,
+        [repo, [...CONVENTION_FILES]],
+      ),
+    ]);
+
+    return {
+      count: countRows[0]?.count ?? 0,
+      conventionFiles: conventionRows.map((r) => r.file_path),
+    };
   }
 
   private resolveSchemaForRepo(repo: string): Promise<string> {

@@ -75,3 +75,44 @@ describe("InMemoryKnowledge graph + canned reads", () => {
     });
   });
 });
+
+describe("InMemoryKnowledge session activity", () => {
+  it("counts 2 developers on a/b and answers the newest of their 3 sessions", async () => {
+    const knowledge = new InMemoryKnowledge({
+      sessions: [
+        {
+          repo: "a/b",
+          agentId: "dev-1",
+          createdAt: "2026-12-01T10:00:00.000Z",
+        },
+        {
+          repo: "a/b",
+          agentId: "dev-1",
+          createdAt: "2026-12-03T10:00:00.000Z",
+        },
+        {
+          repo: "a/b",
+          agentId: "dev-2",
+          createdAt: "2026-12-02T10:00:00.000Z",
+        },
+        {
+          repo: "c/d",
+          agentId: "dev-3",
+          createdAt: "2026-12-04T10:00:00.000Z",
+        },
+      ],
+    });
+
+    expect(await knowledge.sessionActivity("a/b")).toEqual({
+      developers: 2,
+      lastAt: "2026-12-03T10:00:00.000Z",
+    });
+  });
+
+  it("answers 0 developers and no last session for a repo nobody ran a session on", async () => {
+    expect(await new InMemoryKnowledge().sessionActivity("a/b")).toEqual({
+      developers: 0,
+      lastAt: null,
+    });
+  });
+});

@@ -7,6 +7,7 @@ import type {
   TestChunkRange,
   SpecChunkWithEmbedding,
   CodeChunkFull,
+  ChunkSummary,
 } from "./chunks-port.js";
 import { bearerJsonHeaders } from "../lib/http-auth.js";
 
@@ -71,6 +72,10 @@ export class ChunksHttp implements ChunksPort {
   async testChunksForBackfill(_repo: string): Promise<CodeChunkFull[]> {
     return (await this.get<{ chunks: CodeChunkFull[] }>("test-backfill"))
       .chunks;
+  }
+
+  async chunkSummary(_repo: string): Promise<ChunkSummary> {
+    return (await this.get<{ summary: ChunkSummary }>("summary")).summary;
   }
 
   async hasChunk(

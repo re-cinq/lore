@@ -201,6 +201,25 @@ export class PgTaskStore implements TaskStorePort {
     return Number(rows[0]?.count ?? 0);
   }
 
+  async recentForRepo(repo: string, limit: number): Promise<PipelineTask[]> {
+    const { rows } = await this.pool.query<PipelineTask>(
+      `SELECT ${selectList(PIPELINE_TASK_COLUMNS)}
+         FROM pipeline.tasks WHERE target_repo = $1 ORDER BY created_at DESC LIMIT $2`,
+      [repo, limit],
+    );
+
+    return rows;
+  }
+
+  async countCreatedSince(repo: string, since: Date): Promise<number> {
+    const { rows } = await this.pool.query<{ count: string }>(
+      `SELECT count(*) FROM pipeline.tasks WHERE target_repo = $1 AND created_at >= $2`,
+      [repo, since.toISOString()],
+    );
+
+    return Number(rows[0]?.count ?? 0);
+  }
+
   private async byStatus(
     repo: string,
     statuses: string[],

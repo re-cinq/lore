@@ -39,6 +39,12 @@ function fakeStore(rows: PipelineTask[]): TaskStorePort {
     driftTasksForSpec: async () => [],
     findStuckRunning: async () => [],
     countRecentFailures: async () => 0,
+    recentForRepo: async (repo, limit) =>
+      rows.filter((r) => r.target_repo === repo).slice(0, limit),
+    countCreatedSince: async (repo, since) =>
+      rows.filter(
+        (r) => r.target_repo === repo && new Date(r.created_at) >= since,
+      ).length,
     create: async (input) => ({
       task_id: "new",
       task_type: input.taskType ?? "general",
@@ -155,5 +161,35 @@ describe("TaskList", () => {
       { depends_on: [7] },
       null,
     ]);
+  });
+
+  it("answers re-cinq/lore's 1 newest task of any status, leaving other/repo's out", async () => {
+    const facade = new TaskList(
+      "re-cinq/lore",
+      fakeStore([
+        row("c", "pending", "other/repo"),
+        row("a", "merged"),
+        row("b", "failed"),
+      ]),
+    );
+
+    const recent = await facade.recent(1);
+
+    expect(recent.map((t) => t.id)).toEqual(["a"]);
+  });
+
+  it("counts 2 tasks re-cinq/lore created since 2026-06-01, leaving other/repo's out", async () => {
+    const facade = new TaskList(
+      "re-cinq/lore",
+      fakeStore([
+        row("a", "merged"),
+        row("b", "failed"),
+        row("c", "pending", "other/repo"),
+      ]),
+    );
+
+    expect(
+      await facade.countCreatedSince(new Date("2026-06-01T00:00:00Z")),
+    ).toBe(2);
   });
 });

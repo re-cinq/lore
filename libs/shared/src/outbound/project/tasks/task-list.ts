@@ -30,6 +30,16 @@ export class TaskList {
     return this.wrap(this.store.executed(this.repo));
   }
 
+  /** The repository's newest tasks of any status, newest first. */
+  recent(limit: number): Promise<PipelineTask[]> {
+    return this.store.recentForRepo(this.repo, limit);
+  }
+
+  /** How many tasks the repository created at or after `since`. */
+  countCreatedSince(since: Date): Promise<number> {
+    return this.store.countCreatedSince(this.repo, since);
+  }
+
   async getById(id: string): Promise<Task | null> {
     const row = await this.store.getById(id);
 

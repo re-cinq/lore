@@ -54,6 +54,15 @@ export interface CodeChunkFull {
   embedding: unknown;
 }
 
+/** The files whose presence tells a reader the repository was onboarded with its conventions. */
+export const CONVENTION_FILES = ["AGENTS.md", "CLAUDE.md"] as const;
+
+/** How much context a repository has ingested, and which of its {@link CONVENTION_FILES} are among it. */
+export interface ChunkSummary {
+  count: number;
+  conventionFiles: string[];
+}
+
 /** The vector-store `chunks` surface: schema-per-team `{schema}.chunks` (interpolated, validated against `SCHEMA_RE`) plus the fixed `org_shared.chunks`. */
 export interface ChunksPort {
   /** `SELECT schema_name FROM information_schema.schemata WHERE schema_name = $1` */
@@ -99,6 +108,9 @@ export interface ChunksPort {
     contentType: string,
     fileSuffix?: string,
   ): Promise<boolean>;
+
+  /** How many chunks the repo has in its resolved schema, and which convention files they come from. */
+  chunkSummary(repo: string): Promise<ChunkSummary>;
 
   /** Spec chunks (with ingest stamp) for a repo, from its resolved schema, ordered by file path then chunk index. */
   specChunksWithIngest(repo: string): Promise<SpecChunkWithIngest[]>;

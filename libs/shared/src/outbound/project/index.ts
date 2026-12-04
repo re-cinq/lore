@@ -15,6 +15,7 @@ export type {
   TestChunkRange,
   SpecChunkWithEmbedding,
   CodeChunkFull,
+  ChunkSummary,
 } from "./chunks/chunks-port.js";
 export { executionRefusal, assertCanClone } from "./lib/trust.js";
 
@@ -96,6 +97,7 @@ export type { PipelineRepositories } from "./pipeline/pipeline-repositories.js";
 
 export type {
   KnowledgePort,
+  SessionActivity,
   AssembledContext,
   DocRef,
 } from "./knowledge/knowledge-port.js";

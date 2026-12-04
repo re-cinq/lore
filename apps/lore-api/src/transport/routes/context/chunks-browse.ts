@@ -23,6 +23,7 @@ import {
 } from "./chunks-browse-schemas.js";
 import { schemaReaders } from "./chunk-schema-readers.js";
 import { withPool } from "../with-pool.js";
+import { projectOn } from "../../../outbound/project-boot.js";
 
 /** Context browser chunk reads via schema union (ADR-032); queries per-team schemas + org_shared. */
 
@@ -256,21 +257,11 @@ async function readChunkSummary(
   pool: Pool,
   repo: string,
 ): Promise<{ count: number; convention_files: string[] }> {
-  const schema = await schemaReaders(pool).repoSchema(repo);
-  const { rows: countRows } = await pool.query<{ count: number }>(
-    `SELECT count(*)::int as count FROM ${schema}.chunks WHERE repo = $1`,
-    [repo],
-  );
-  const { rows: conventionRows } = await pool.query<{ file_path: string }>(
-    `SELECT DISTINCT file_path FROM ${schema}.chunks
-          WHERE repo = $1 AND file_path IN ('AGENTS.md','CLAUDE.md')`,
-    [repo],
-  );
+  const { count, conventionFiles } = await (
+    await projectOn(pool, repo)
+  ).chunks.summary();
 
-  return {
-    count: countRows[0]?.count ?? 0,
-    convention_files: conventionRows.map((r) => r.file_path),
-  };
+  return { count, convention_files: conventionFiles };
 }
 
 function chunksByPathRoute(getPool: () => Pool | null): ServerRoute {

@@ -102,4 +102,21 @@ describe("ChunksHttp", () => {
       /Floor-only/,
     );
   });
+
+  it("reads the chunk summary of o/r from its summary kind", async () => {
+    const { fetchImpl, calls } = fakeFetch({
+      "/api/repos/o/r/chunks/summary": {
+        summary: { count: 7, conventionFiles: ["AGENTS.md"] },
+      },
+    });
+    const http = new ChunksHttp("https://api", "o/r", undefined, fetchImpl);
+
+    expect({
+      summary: await http.chunkSummary("o/r"),
+      url: calls[0].url,
+    }).toEqual({
+      summary: { count: 7, conventionFiles: ["AGENTS.md"] },
+      url: "https://api/api/repos/o/r/chunks/summary",
+    });
+  });
 });

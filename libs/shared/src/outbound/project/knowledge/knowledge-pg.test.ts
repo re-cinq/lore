@@ -137,4 +137,47 @@ describe("PgKnowledge", () => {
 
     expect(result.text).toContain("CLAUDE.md conventions");
   });
+
+  it("reads 3 developers on re-cinq/lore from the session episodes, the last at 2026-12-03", async () => {
+    const capture: Array<{ text: string; params?: unknown[] }> = [];
+    const pg = new PgKnowledge(
+      fakePool(capture, [
+        [{ developers: 3, last_at: new Date("2026-12-03T10:00:00.000Z") }],
+      ]),
+    );
+
+    const activity = await pg.sessionActivity("re-cinq/lore");
+
+    expect({
+      activity,
+      sql: capture[0].text,
+      params: capture[0].params,
+    }).toEqual({
+      activity: { developers: 3, lastAt: "2026-12-03T10:00:00.000Z" },
+      sql: expect.stringContaining(
+        "FROM memory.episodes WHERE source = 'session' AND ref = $1",
+      ),
+      params: ["re-cinq/lore"],
+    });
+  });
+
+  it("answers 0 developers and no last session when the aggregate has no last_at", async () => {
+    const pg = new PgKnowledge(
+      fakePool([], [[{ developers: 0, last_at: null }]]),
+    );
+
+    expect(await pg.sessionActivity("re-cinq/lore")).toEqual({
+      developers: 0,
+      lastAt: null,
+    });
+  });
+
+  it("answers 0 developers when the aggregate returns no row", async () => {
+    const pg = new PgKnowledge(fakePool([], [[]]));
+
+    expect(await pg.sessionActivity("re-cinq/lore")).toEqual({
+      developers: 0,
+      lastAt: null,
+    });
+  });
 });

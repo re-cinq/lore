@@ -118,6 +118,14 @@ export class InMemoryTaskStore implements TaskStorePort {
     return this.queries.executed(repo);
   }
 
+  recentForRepo(repo: string, limit: number): Promise<PipelineTask[]> {
+    return this.queries.recentForRepo(repo, limit);
+  }
+
+  countCreatedSince(repo: string, since: Date): Promise<number> {
+    return this.queries.countCreatedSince(repo, since);
+  }
+
   async getById(id: string): Promise<PipelineTask | null> {
     return (this.findById(id) as PipelineTask | undefined) ?? null;
   }

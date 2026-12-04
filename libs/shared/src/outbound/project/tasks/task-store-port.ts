@@ -61,6 +61,10 @@ export interface TaskStorePort {
   pending(repo: string): Promise<PipelineTask[]>;
   running(repo: string): Promise<PipelineTask[]>;
   executed(repo: string): Promise<PipelineTask[]>;
+  /** The repo's newest tasks of any status, newest first, at most `limit`. */
+  recentForRepo(repo: string, limit: number): Promise<PipelineTask[]>;
+  /** How many tasks the repo created at or after `since`. */
+  countCreatedSince(repo: string, since: Date): Promise<number>;
   list(status?: string, limit?: number): Promise<TaskListResult>;
   /** Every task sharing `task_group_id`, across repositories and without a row cap. */
   listByGroup(groupId: string): Promise<PipelineTask[]>;

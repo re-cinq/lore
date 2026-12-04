@@ -115,6 +115,23 @@ export class TaskQueryStore {
       ) as unknown as PipelineTask[];
   }
 
+  async recentForRepo(repo: string, limit: number): Promise<PipelineTask[]> {
+    return this.newestFirst(repo).slice(0, limit);
+  }
+
+  async countCreatedSince(repo: string, since: Date): Promise<number> {
+    return this.newestFirst(repo).filter((t) => new Date(t.created_at) >= since)
+      .length;
+  }
+
+  private newestFirst(repo: string): PipelineTask[] {
+    return this.tasks
+      .filter((t) => t.target_repo === repo)
+      .sort((a, b) =>
+        (b.created_at ?? "").localeCompare(a.created_at ?? ""),
+      ) as unknown as PipelineTask[];
+  }
+
   async pending(repo: string): Promise<PipelineTask[]> {
     return this.byStatus(repo, PENDING_STATUSES);
   }

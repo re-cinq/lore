@@ -141,4 +141,41 @@ describe("PgTaskStore", () => {
     ]);
     expect(count).toBe(2);
   });
+
+  it("reads re-cinq/lore's 5 newest tasks of any status", async () => {
+    const capture: Array<{ text: string; params?: unknown[] }> = [];
+    const store = new PgTaskStore(fakePool(capture, [{ id: "t1" }]));
+
+    const tasks = await store.recentForRepo("re-cinq/lore", 5);
+
+    expect({ tasks, sql: capture[0].text, params: capture[0].params }).toEqual({
+      tasks: [{ id: "t1" }],
+      sql: expect.stringContaining(
+        "FROM pipeline.tasks WHERE target_repo = $1 ORDER BY created_at DESC LIMIT $2",
+      ),
+      params: ["re-cinq/lore", 5],
+    });
+  });
+
+  it("counts 4 tasks re-cinq/lore created since 2026-11-27", async () => {
+    const capture: Array<{ text: string; params?: unknown[] }> = [];
+    const store = new PgTaskStore(fakePool(capture, [{ count: "4" }]));
+
+    const count = await store.countCreatedSince(
+      "re-cinq/lore",
+      new Date("2026-11-27T00:00:00.000Z"),
+    );
+
+    expect({ count, sql: capture[0].text, params: capture[0].params }).toEqual({
+      count: 4,
+      sql: "SELECT count(*) FROM pipeline.tasks WHERE target_repo = $1 AND created_at >= $2",
+      params: ["re-cinq/lore", "2026-11-27T00:00:00.000Z"],
+    });
+  });
+
+  it("counts 0 when the count query answers no row", async () => {
+    const store = new PgTaskStore(fakePool([], []));
+
+    expect(await store.countCreatedSince("re-cinq/lore", new Date(0))).toBe(0);
+  });
 });

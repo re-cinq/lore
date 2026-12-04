@@ -457,3 +457,44 @@ describe("InMemoryTaskStore.transition no-match", () => {
     expect(await store.transition("missing", "cancel")).toBeUndefined();
   });
 });
+
+describe("InMemoryTaskStore repository reads", () => {
+  const seed: SeedStoreTask[] = [
+    { id: "old", target_repo: "a/b", status: "merged", created_at: at(1) },
+    { id: "mid", target_repo: "a/b", status: "failed", created_at: at(5) },
+    { id: "new", target_repo: "a/b", status: "pending", created_at: at(9) },
+    { id: "other", target_repo: "c/d", status: "pending", created_at: at(9) },
+  ];
+
+  it("answers a/b's 2 newest tasks of any status, new then mid, and none of c/d's", async () => {
+    const store = new InMemoryTaskStore(seed);
+
+    const recent = await store.recentForRepo("a/b", 2);
+
+    expect(recent.map((t) => t.id)).toEqual(["new", "mid"]);
+  });
+
+  it("counts 2 of a/b's tasks created at or after the second-5 cutoff, leaving c/d's out", async () => {
+    const store = new InMemoryTaskStore(seed);
+
+    expect(await store.countCreatedSince("a/b", new Date(at(5)))).toBe(2);
+  });
+
+  it("lists a/b's two undated tasks after its dated ones and leaves them out of the count", async () => {
+    const store = new InMemoryTaskStore([
+      { id: "undated", target_repo: "a/b", status: "pending" },
+      ...seed,
+      { id: "undated-2", target_repo: "a/b", status: "pending" },
+    ]);
+
+    const [recent, count] = await Promise.all([
+      store.recentForRepo("a/b", 5),
+      store.countCreatedSince("a/b", new Date(at(0))),
+    ]);
+
+    expect({ ids: recent.map((t) => t.id), count }).toEqual({
+      ids: ["new", "mid", "old", "undated", "undated-2"],
+      count: 3,
+    });
+  });
+});

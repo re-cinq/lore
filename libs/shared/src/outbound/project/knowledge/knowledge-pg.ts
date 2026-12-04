@@ -7,7 +7,11 @@ import {
   type KnowledgePort,
   type AssembledContext,
   type DocRef,
+  type SessionActivity,
 } from "./knowledge-port.js";
+
+const SESSION_ACTIVITY_SQL = `SELECT count(DISTINCT agent_id)::int AS developers, max(created_at) AS last_at
+  FROM memory.episodes WHERE source = 'session' AND ref = $1`;
 
 /** KnowledgePort over Postgres with team-schema chunk resolution. */
 export class PgKnowledge implements KnowledgePort {
@@ -37,6 +41,19 @@ export class PgKnowledge implements KnowledgePort {
 
   listAdrs(repo: string): Promise<DocRef[]> {
     return this.listDocs(repo, "adr");
+  }
+
+  async sessionActivity(repo: string): Promise<SessionActivity> {
+    const { rows } = await this.pool.query<{
+      developers: number;
+      last_at: Date | string | null;
+    }>(SESSION_ACTIVITY_SQL, [repo]);
+    const lastAt = rows[0]?.last_at ?? null;
+
+    return {
+      developers: rows[0]?.developers ?? 0,
+      lastAt: lastAt === null ? null : new Date(lastAt).toISOString(),
+    };
   }
 
   private async listDocs(

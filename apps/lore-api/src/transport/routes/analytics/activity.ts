@@ -84,8 +84,7 @@ const ActivityCountsSchema = z.object({
 
 const JobRunReadSchema = wireSchema(JobRunSchema, JOB_RUN_COLUMNS);
 
-const TASKS_7D_SQL = `SELECT count(*)::int as c FROM pipeline.tasks
-        WHERE target_repo = $1 AND created_at >= now() - interval '7 days'`;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function activityRoutes(getPool: () => Pool | null): ServerRoute[] {
   return [
@@ -280,21 +279,24 @@ async function serveActivityCounts(
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
-  const repo = `${request.params.owner}/${request.params.repo}`;
+  const project = await projectOn(
+    pool,
+    `${request.params.owner}/${request.params.repo}`,
+  );
 
-  return h.response({ tasks: await countOrNull(pool, TASKS_7D_SQL, [repo]) });
+  return h.response({
+    tasks: await countOrNull(() =>
+      project.tasks.countCreatedSince(new Date(Date.now() - WEEK_MS)),
+    ),
+  });
 }
 
 // A dashboard count that must never take its page down: an absent table or failed count reports null.
 async function countOrNull(
-  pool: Pool,
-  sql: string,
-  params: unknown[],
+  count: () => Promise<number>,
 ): Promise<number | null> {
   try {
-    const { rows } = await pool.query<{ c: number }>(sql, params);
-
-    return rows[0]?.c ?? null;
+    return await count();
   } catch {
     return null;
   }

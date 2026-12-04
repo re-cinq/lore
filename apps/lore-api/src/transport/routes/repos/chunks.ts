@@ -21,6 +21,7 @@ const CHUNK_KINDS = new Set([
   "spec-backfill",
   "test-backfill",
   "has",
+  "summary",
 ]);
 
 /** One route per chunk KIND; the body is whichever collection the kind names. */
@@ -58,6 +59,7 @@ const CHUNK_COLLECTION_BY_KIND: Record<
     chunks: await chunks.testChunksForBackfill(),
   }),
   has: hasChunkResult,
+  summary: async (chunks) => ({ summary: await chunks.summary() }),
 };
 
 export function chunksRoute(): ServerRoute {

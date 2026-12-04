@@ -32,6 +32,7 @@ import {
 } from "./task-views-schemas.js";
 import { TASK_EVENT_COLUMNS } from "@re-cinq/lore-shared/models/task-event.js";
 import { withPool } from "../with-pool.js";
+import { projectOn } from "../../../outbound/project-boot.js";
 
 // Task-shaped reads dashboards need (ADR-032), distinct from `/api/tasks` (the MCP's task LIST) — these answer per-screen questions.
 
@@ -39,12 +40,6 @@ const UNDEFINED_TABLE = "42P01";
 
 const missingTable = (err: unknown) =>
   (err as { code?: string }).code === UNDEFINED_TABLE;
-
-const REPO_TASKS_SQL = `SELECT ${selectList(REPO_TASK_COLUMNS)}
-     FROM pipeline.tasks
-    WHERE target_repo = $1
-    ORDER BY created_at DESC
-    LIMIT $2`;
 
 const AUDIT_LOG_SQL = `SELECT event_type, payload, created_at FROM pipeline.audit_log
   WHERE repo = $1 AND event_type = ANY($2)
@@ -91,21 +86,25 @@ async function serveRepoTasks(
 ): Promise<ResponseObject> {
   const { repo, limit } = request.query as unknown as RepoTasksQuery;
 
-  const tasks = await rowsOrEmpty(() =>
-    pool.query(REPO_TASKS_SQL, [repo, limit]),
-  );
+  const project = await projectOn(pool, repo);
+  const tasks = await emptyOnMissingTable(() => project.tasks.recent(limit));
 
-  return h.response({ tasks });
+  return h.response({ tasks: tasks.map(repoTaskWire) });
+}
+
+const REPO_TASK_WIRE_KEYS = Object.values(REPO_TASK_COLUMNS);
+
+/** The columns the repo task list sends of a task. */
+function repoTaskWire(task: object): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(task).filter(([key]) => REPO_TASK_WIRE_KEYS.includes(key)),
+  );
 }
 
 /** A table these dashboards read may not exist yet on a fresh install, so an empty page is the honest answer; any other failure is not ours to swallow. */
-async function rowsOrEmpty<T>(
-  read: () => Promise<{ rows: T[] }>,
-): Promise<T[]> {
+async function emptyOnMissingTable<T>(read: () => Promise<T[]>): Promise<T[]> {
   try {
-    const { rows } = await read();
-
-    return rows;
+    return await read();
   } catch (err) {
     if (missingTable(err)) {
       return [];
@@ -328,8 +327,8 @@ async function serveAuditLog(
     request.query as unknown as AuditLogQuery;
 
   const types = event_types.split(",").map((t) => t.trim());
-  const entries = await rowsOrEmpty(() =>
-    pool.query(AUDIT_LOG_SQL, [repo, types, limit]),
+  const entries = await emptyOnMissingTable(
+    async () => (await pool.query(AUDIT_LOG_SQL, [repo, types, limit])).rows,
   );
 
   return h.response({ entries });

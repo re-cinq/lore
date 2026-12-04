@@ -4,7 +4,15 @@ import {
   type KnowledgePort,
   type AssembledContext,
   type DocRef,
+  type SessionActivity,
 } from "./knowledge-port.js";
+
+/** A seeded local-session episode (`memory.episodes` with `source = 'session'` in Pg). */
+export interface SeedSession {
+  repo: string;
+  agentId: string;
+  createdAt: string;
+}
 
 /** A seeded chunk row the doc listings read (`{schema}.chunks` in Pg). */
 export interface SeedDoc {
@@ -18,17 +26,20 @@ export class InMemoryKnowledge implements KnowledgePort {
   private readonly docs: SeedDoc[];
   private readonly graph: LiveGraphResult[];
   private readonly contextText: string;
+  private readonly sessions: SeedSession[];
 
   constructor(
     opts: {
       docs?: SeedDoc[];
       graph?: LiveGraphResult[];
       contextText?: string;
+      sessions?: SeedSession[];
     } = {},
   ) {
     this.docs = opts.docs ?? [];
     this.graph = opts.graph ?? [];
     this.contextText = opts.contextText ?? "";
+    this.sessions = opts.sessions ?? [];
   }
 
   async assembleContext(
@@ -64,6 +75,19 @@ export class InMemoryKnowledge implements KnowledgePort {
 
   listAdrs(repo: string): Promise<DocRef[]> {
     return this.listDocs(repo, "adr");
+  }
+
+  async sessionActivity(repo: string): Promise<SessionActivity> {
+    const sessions = this.sessions.filter((s) => s.repo === repo);
+    const newestFirst = sessions
+      .map((s) => s.createdAt)
+      .sort()
+      .reverse();
+
+    return {
+      developers: new Set(sessions.map((s) => s.agentId)).size,
+      lastAt: newestFirst[0] ?? null,
+    };
   }
 
   private async listDocs(

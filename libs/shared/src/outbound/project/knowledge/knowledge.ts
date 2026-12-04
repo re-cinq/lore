@@ -2,6 +2,7 @@ import type {
   KnowledgePort,
   AssembledContext,
   DocRef,
+  SessionActivity,
 } from "./knowledge-port.js";
 import type { LiveGraphResult } from "./live-graph.js";
 
@@ -30,5 +31,9 @@ export class KnowledgeView {
 
   listAdrs(): Promise<DocRef[]> {
     return this.knowledge.listAdrs(this.repo);
+  }
+
+  sessionActivity(): Promise<SessionActivity> {
+    return this.knowledge.sessionActivity(this.repo);
   }
 }

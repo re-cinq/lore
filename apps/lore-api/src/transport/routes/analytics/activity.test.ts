@@ -149,14 +149,20 @@ describe("activity reads", () => {
   });
 
   describe("GET /api/repos/{owner}/{repo}/activity-counts", () => {
-    it("returns 12 as the repo's 7-day task count", async () => {
+    it("returns 12 as the repo's task count since 2026-11-27T12:00, 7 days before the request", async () => {
       const pool = makePool();
 
-      pool.query.mockResolvedValueOnce({ rows: [{ c: 12 }] });
+      vi.setSystemTime(new Date("2026-12-04T12:00:00.000Z"));
+      pool.query.mockResolvedValueOnce({ rows: [{ count: "12" }] });
+      const res = await get("/api/repos/re-cinq/lore/activity-counts", pool);
 
-      expect(
-        (await get("/api/repos/re-cinq/lore/activity-counts", pool)).result,
-      ).toEqual({ tasks: 12 });
+      expect({
+        result: res.result,
+        params: pool.query.mock.calls[0][1],
+      }).toEqual({
+        result: { tasks: 12 },
+        params: ["re-cinq/lore", "2026-11-27T12:00:00.000Z"],
+      });
     });
 
     it("reports the count as null rather than failing the page when the query fails", async () => {

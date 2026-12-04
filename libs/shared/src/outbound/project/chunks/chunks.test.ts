@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { PgChunks } from "./chunks-pg.js";
 import { InMemoryChunks } from "./chunks-memory.js";
+import { ChunkStore } from "./chunks.js";
 import type { ChunkInsert } from "./chunks-port.js";
 import { TEST_PATH_SQL_PATTERN } from "../../../domain/test-paths.js";
 import type { PgPool } from "../../memory-store.js";
@@ -379,6 +380,46 @@ describe("PgChunks adapter", () => {
   });
 });
 
+describe("PgChunks chunk summary", () => {
+  it("counts 412 chunks in octo/repo's team schema and names AGENTS.md among them", async () => {
+    const { pool, calls } = fakePool(
+      ...teamSchemaLookup,
+      { rows: [{ count: 412 }] },
+      { rows: [{ file_path: "AGENTS.md" }] },
+    );
+
+    const summary = await new PgChunks(pool).chunkSummary("octo/repo");
+
+    expect({
+      summary,
+      queries: calls.slice(2).map((c) => ({ text: c.text, params: c.params })),
+    }).toEqual({
+      summary: { count: 412, conventionFiles: ["AGENTS.md"] },
+      queries: [
+        {
+          text: "SELECT count(*)::int AS count FROM platform.chunks WHERE repo = $1",
+          params: ["octo/repo"],
+        },
+        {
+          text: "SELECT DISTINCT file_path FROM platform.chunks WHERE repo = $1 AND file_path = ANY($2)",
+          params: ["octo/repo", ["AGENTS.md", "CLAUDE.md"]],
+        },
+      ],
+    });
+  });
+
+  it("answers 0 chunks and no convention files from org_shared when the count returns no row", async () => {
+    const { pool, calls } = fakePool({ rows: [] }, { rows: [] }, { rows: [] });
+
+    const summary = await new PgChunks(pool).chunkSummary("solo/repo");
+
+    expect({ summary, schemaRead: calls[1]?.text }).toEqual({
+      summary: { count: 0, conventionFiles: [] },
+      schemaRead: expect.stringContaining("FROM org_shared.chunks"),
+    });
+  });
+});
+
 describe("InMemoryChunks double", () => {
   it("returns backfill chunks for src/a.test.ts only, not src/a.ts or specs/spec.md", async () => {
     const chunks = new InMemoryChunks();
@@ -744,5 +785,54 @@ describe("codeSymbols call exclusion", () => {
     expect(calls[2]?.text).toContain(
       "metadata->>'symbol_type' IS DISTINCT FROM 'call'",
     );
+  });
+});
+
+describe("InMemoryChunks chunk summary", () => {
+  it("counts octo/repo's 3 chunks and names CLAUDE.md once, leaving other/repo's AGENTS.md out", async () => {
+    const chunks = new InMemoryChunks();
+
+    await chunks.insertChunk("platform", sampleChunk);
+    await chunks.insertChunk("platform", {
+      ...sampleChunk,
+      filePath: "CLAUDE.md",
+    });
+    await chunks.insertChunk("platform", {
+      ...sampleChunk,
+      filePath: "CLAUDE.md",
+    });
+    await chunks.insertChunk("platform", {
+      ...sampleChunk,
+      repo: "other/repo",
+      filePath: "AGENTS.md",
+    });
+
+    expect(await chunks.chunkSummary("octo/repo")).toEqual({
+      count: 3,
+      conventionFiles: ["CLAUDE.md"],
+    });
+  });
+
+  it("answers 0 chunks and no convention files for a repo with nothing ingested", async () => {
+    expect(await new InMemoryChunks().chunkSummary("octo/repo")).toEqual({
+      count: 0,
+      conventionFiles: [],
+    });
+  });
+});
+
+describe("ChunkStore summary", () => {
+  it("reads octo/repo's summary, 1 chunk and AGENTS.md, bound to the repo", async () => {
+    const chunks = new InMemoryChunks();
+
+    await chunks.insertChunk("platform", {
+      ...sampleChunk,
+      filePath: "AGENTS.md",
+    });
+
+    expect(await new ChunkStore("octo/repo", chunks).summary()).toEqual({
+      count: 1,
+      conventionFiles: ["AGENTS.md"],
+    });
   });
 });

@@ -34,15 +34,43 @@ describe("task view reads", () => {
       ).toBe(503);
     });
 
-    it("returns the repo's most recent tasks", async () => {
+    it("returns re-cinq/lore's 5 most recent tasks with only the list's columns", async () => {
       const pool = makePool();
-      const tasks = [{ id: "t1", task_type: "review" }];
 
-      pool.query.mockResolvedValue({ rows: tasks });
+      pool.query.mockResolvedValue({
+        rows: [
+          {
+            id: "t1",
+            task_type: "review",
+            status: "merged",
+            target_repo: "re-cinq/lore",
+            context_bundle: { secret: "kept off the wire" },
+          },
+        ],
+      });
       const res = await get("/api/repo-tasks?repo=re-cinq/lore&limit=5", pool);
 
-      expect(res.result).toEqual({ tasks });
-      expect(pool.query.mock.calls[0][1]).toEqual(["re-cinq/lore", 5]);
+      expect({
+        result: res.result,
+        params: pool.query.mock.calls[0][1],
+      }).toEqual({
+        result: {
+          tasks: [{ id: "t1", task_type: "review", status: "merged" }],
+        },
+        params: ["re-cinq/lore", 5],
+      });
+    });
+
+    it("answers 500 when the task read fails for a reason other than a missing table", async () => {
+      const pool = makePool();
+
+      pool.query.mockRejectedValue(
+        Object.assign(new Error("connection reset"), { code: "08006" }),
+      );
+
+      expect(
+        (await get("/api/repo-tasks?repo=re-cinq/lore", pool)).statusCode,
+      ).toBe(500);
     });
 
     it("requires a repo", async () => {

@@ -6,6 +6,7 @@ import type {
   TestChunkRange,
   SpecChunkWithEmbedding,
   CodeChunkFull,
+  ChunkSummary,
 } from "./chunks-port.js";
 
 /** project.chunks: the vector-store `chunks` reads a detection run needs, repo bound. */
@@ -41,5 +42,9 @@ export class ChunkStore {
 
   testChunksForBackfill(): Promise<CodeChunkFull[]> {
     return this.chunks.testChunksForBackfill(this.repo);
+  }
+
+  summary(): Promise<ChunkSummary> {
+    return this.chunks.chunkSummary(this.repo);
   }
 }

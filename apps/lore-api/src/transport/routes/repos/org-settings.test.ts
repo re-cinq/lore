@@ -2,7 +2,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 const fakeSettings = { record: vi.fn(), rawSettings: vi.fn() };
 
-vi.mock("../../../outbound/project-boot.js", () => ({
+vi.mock("../../../outbound/project-boot.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../../outbound/project-boot.js")
+  >()),
   projectFor: vi.fn(async () => ({ settings: fakeSettings })),
 }));
 
@@ -298,15 +301,26 @@ describe("org settings + repo sessions", () => {
   });
 
   describe("GET /api/repos/{owner}/{repo}/sessions", () => {
-    it("returns the developer count and the last session stamp", async () => {
+    it("returns 3 developers and the last session stamp of re-cinq/lore", async () => {
       const pool = makePool();
 
-      pool.query.mockResolvedValue({ rows: [{ devs: 3, last: "2026-08-01" }] });
+      pool.query.mockResolvedValue({
+        rows: [{ developers: 3, last_at: new Date("2026-08-01T09:00:00Z") }],
+      });
+      const res = await call(
+        "GET",
+        "/api/repos/re-cinq/lore/sessions",
+        undefined,
+        pool,
+      );
 
-      expect(
-        (await call("GET", "/api/repos/re-cinq/lore/sessions", undefined, pool))
-          .result,
-      ).toEqual({ devs: 3, last: "2026-08-01" });
+      expect({
+        result: res.result,
+        params: pool.query.mock.calls[0][1],
+      }).toEqual({
+        result: { devs: 3, last: "2026-08-01T09:00:00.000Z" },
+        params: ["re-cinq/lore"],
+      });
     });
 
     it("answers zero developers rather than failing when nothing has run", async () => {

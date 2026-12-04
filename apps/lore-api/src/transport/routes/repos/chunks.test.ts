@@ -8,6 +8,7 @@ const fakeChunks = {
   specChunksForBackfill: vi.fn(async () => ["spec-3"]),
   testChunksForBackfill: vi.fn(async () => ["chunk-1"]),
   hasChunk: vi.fn(async () => true),
+  summary: vi.fn(async () => ({ count: 4, conventionFiles: ["CLAUDE.md"] })),
 };
 
 vi.mock("../../../outbound/project-boot.js", () => ({
@@ -50,6 +51,14 @@ describe("GET /api/repos/{owner}/{repo}/chunks/{kind}", () => {
     const res = await get("spec");
 
     expect(res.result).toEqual({ specs: ["spec-1"] });
+  });
+
+  it("returns re-cinq/lore's chunk summary, 4 chunks and CLAUDE.md, for kind=summary", async () => {
+    const res = await get("summary");
+
+    expect(res.result).toEqual({
+      summary: { count: 4, conventionFiles: ["CLAUDE.md"] },
+    });
   });
 
   it("returns code symbols for kind=code-symbols", async () => {

@@ -10,7 +10,9 @@ import type {
   TestChunkRange,
   SpecChunkWithEmbedding,
   CodeChunkFull,
+  ChunkSummary,
 } from "./chunks-port.js";
+import { CONVENTION_FILES } from "./chunks-port.js";
 
 export { enforceSchema, type ChunkRow } from "./chunk-row-memory.js";
 
@@ -184,6 +186,19 @@ export class InMemoryChunks implements ChunksPort {
         row.contentType === contentType &&
         (!fileSuffix || row.filePath.endsWith(fileSuffix)),
     );
+  }
+
+  async chunkSummary(repo: string): Promise<ChunkSummary> {
+    const rows = this.forRepo(repo);
+    const conventionFiles = new Set(
+      rows
+        .map((row) => row.filePath)
+        .filter((path) =>
+          (CONVENTION_FILES as readonly string[]).includes(path),
+        ),
+    );
+
+    return { count: rows.length, conventionFiles: [...conventionFiles] };
   }
 
   // Double stores a repo's chunks in one schema, so "resolved schema" reads are just repo-scoped reads across whatever schema the fixture used.
