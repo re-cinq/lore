@@ -3,19 +3,22 @@
 // the package does not have fails the `docs-site` check, naming its page and line.
 import { execFileSync } from "node:child_process";
 import {
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lines } from "./markdown.mjs";
 
 const website = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repository = join(website, "..");
-const TYPESCRIPT = /^ {0,3}(?:`{3,}|~{3,})\s*(?:ts|typescript)(?:\s.*)?$/;
+const TYPESCRIPT = /^ {0,3}(?:`{3,}|~{3,})\s*(?:ts|typescript)(?:\s+(.*))?$/;
+const TITLE = /\btitle="([^"]*)"/;
+const FILE_IN_FOLDER = /^(?!.*\.\.)[\w-][\w./-]*\.ts$/;
 const CLOSING_FENCE = /^ {0,3}(?:`{3,}|~{3,})\s*$/;
 const TSCONFIG = {
   compilerOptions: {
@@ -28,11 +31,12 @@ const TSCONFIG = {
     skipLibCheck: true,
     noEmit: true,
   },
-  include: ["*.ts"],
+  include: ["**/*.ts"],
 };
+const { normalize } = posix;
 const TSC_ERROR = /^(.+?)\.ts\((\d+),\d+\): error TS\d+: (.*)$/;
 
-/** Every fenced `ts` block of a page, whatever attributes follow the language: the line of its first line of code, and the code. */
+/** Every fenced `ts` block of a page: the line of its first line of code, the code, and the file its fence names with `title="…"`, if any. */
 export function examplesIn(markdown) {
   const examples = [];
   let open = null;
@@ -43,15 +47,22 @@ export function examplesIn(markdown) {
     }
 
     if (code && !inside) {
-      open = TYPESCRIPT.test(line) ? { line: n + 1, code: [] } : null;
+      open = opened(line, n);
       examples.push(...(open ? [open] : []));
     }
   }
 
-  return examples.map((example) => ({
-    line: example.line,
-    code: withoutClosingFence(example.code).join("\n"),
+  return examples.map(({ code, ...example }) => ({
+    ...example,
+    code: withoutClosingFence(code).join("\n"),
   }));
+}
+
+function opened(line, n) {
+  const [fence, meta = ""] = TYPESCRIPT.exec(line) ?? [];
+  const [, file] = TITLE.exec(meta) ?? [];
+
+  return fence ? { line: n + 1, code: [], ...(file ? { file } : {}) } : null;
 }
 
 /** A block's lines without the fence that closes it; a block left open has none. */
@@ -68,12 +79,50 @@ export function moduleOf({ line, code }) {
 export function problemsIn(output, pageOf) {
   const placed = output.split("\n").flatMap((found) => {
     const [, file, line, message] = TSC_ERROR.exec(found) ?? [];
-    const page = pageOf.get(basename(file ?? ""));
+    const page = pageOf.get(`${file}.ts`);
 
     return page ? [`${page}:${line}: ${message}`] : [];
   });
 
   return placed.length === 0 && output.trim() ? [output.trim()] : placed;
+}
+
+/** Where each example of a page is written, under the page's own folder, so the files a page names import each other; a name that leaves the folder, or is used twice, is a problem and is not written. */
+export function placed(page, folder, examples) {
+  const files = new Map();
+  const problems = [];
+
+  examples.forEach((example, index) => {
+    const file = normalize(example.file ?? `example-${index}.ts`);
+    const refusal = refusalOf(example.file ?? file, file, files);
+
+    if (refusal) {
+      problems.push(`${page}:${example.line - 1}: ${refusal}`);
+
+      return;
+    }
+    files.set(file, { path: `${folder}/${file}`, text: moduleOf(example) });
+  });
+
+  return { files: [...files.values()], problems };
+}
+
+/** Why an example cannot be written at its name: the name as the page spells it, and as one spelling of the file, so `src/./a.ts` is `src/a.ts`. */
+function refusalOf(title, file, files) {
+  if (!FILE_IN_FOLDER.test(title)) {
+    return `an example's title must be a .ts file inside the example's folder: ${title}`;
+  }
+
+  if (files.has(file)) {
+    return `two examples of this page are named ${file}`;
+  }
+  const clash = [...files.keys()].find(
+    (other) => other.startsWith(`${file}/`) || file.startsWith(`${other}/`),
+  );
+
+  return clash
+    ? `an example cannot be both a file and a folder: ${file} and ${clash}`
+    : null;
 }
 
 /** The pages a directory holds itself; a folder under it is a build product (the SDK reference) and is not read. */
@@ -88,8 +137,8 @@ function compiled(directory) {
   try {
     execFileSync(
       join(repository, "node_modules/.bin/tsc"),
-      ["--pretty", "false", "-p", directory],
-      { encoding: "utf8", stdio: "pipe" },
+      ["--pretty", "false", "-p", "."],
+      { cwd: directory, encoding: "utf8", stdio: "pipe" },
     );
 
     return "";
@@ -102,20 +151,29 @@ function compiled(directory) {
 export function checkExamples(directories) {
   const work = mkdtempSync(join(website, ".examples-"));
   const pageOf = new Map();
+  const misnamed = [];
 
   try {
-    for (const page of directories.flatMap(pagesIn)) {
-      examplesIn(readFileSync(page, "utf8")).forEach((example, index) => {
-        const name = `example-${pageOf.size}-${index}`;
+    directories.flatMap(pagesIn).forEach((page, index) => {
+      const name = relative(repository, page);
+      const examples = examplesIn(readFileSync(page, "utf8"));
+      const { files, problems } = placed(name, `page-${index}`, examples);
 
-        pageOf.set(name, relative(repository, page));
-        writeFileSync(join(work, `${name}.ts`), moduleOf(example));
-      });
-    }
+      misnamed.push(...problems);
+
+      for (const { path, text } of files) {
+        pageOf.set(path, name);
+        mkdirSync(dirname(join(work, path)), { recursive: true });
+        writeFileSync(join(work, path), text);
+      }
+    });
     writeFileSync(join(work, "tsconfig.json"), JSON.stringify(TSCONFIG));
     const output = pageOf.size > 0 ? compiled(work) : "";
 
-    return { examples: pageOf.size, problems: problemsIn(output, pageOf) };
+    return {
+      examples: pageOf.size,
+      problems: [...misnamed, ...problemsIn(output, pageOf)],
+    };
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

@@ -1,14 +1,14 @@
 ---
 title: A complete example
-description: One small station service, runnable as written. A poller that starts a line for new GitHub issues through lore-api, one service station of that line, the line and its agent in the pack, the Kubernetes Deployment with both tokens, and the install values.
+description: One small station service, runnable as written. A poller that reads new GitHub issues through Lore and starts a line for each through lore-api, one service station of that line, the line and its agent in the pack, the Kubernetes Deployment with its tokens, and the install values.
 sidebar:
-  order: 5
+  order: 6
   label: A complete example
 ---
 
 This needs a release newer than 2.3.0.
 
-`acme-stations` watches the repository `acme/shop` on the GitHub host `ghe.acme.example`. For every open issue labelled `intake`, its poller starts the line `request-intake` through lore-api, with the issue's author as the run's starter. The line's first station, `request-load`, is served by the same process: it writes the issue's title and body as a file. The line's second station is an agent that reads that file and the repository, which it clones with the credential lore-api gives the run.
+`acme-stations` watches the repository `acme/shop` on the GitHub host `ghe.acme.example`. For every open issue labelled `intake`, its poller starts the line `request-intake` through lore-api, with the issue's author as the run's starter. The line's first station, `request-load`, is served by the same process: it writes the issue's title and body as a file. The service reads issues through Lore, with `@re-cinq/lore-sdk`, and keeps one call to GitHub of its own, which labels an issue. The line's second station is an agent that reads that file and the repository, which it clones with the credential lore-api gives the run.
 
 Every name below is the example's. Replace `acme`, `acme/shop`, `ghe.acme.example`, `acme-stations`, `request-intake` and the image with your own.
 
@@ -24,6 +24,7 @@ acme-stations/
     config.ts
     poller.ts
     clients/floor.ts
+    clients/lore.ts
     clients/github.ts
     stations/request-load.ts
   k8s/acme-stations.yaml
@@ -44,8 +45,9 @@ Run `npm install` once to write `package-lock.json`, then build the image from t
     "start": "node dist/index.js"
   },
   "dependencies": {
-    "@re-cinq/floor-client": "^0.12.0",
-    "@re-cinq/floor-station": "^0.12.0"
+    "@re-cinq/floor-client": "^0.13.0",
+    "@re-cinq/floor-station": "^0.13.0",
+    "@re-cinq/lore-sdk": "^2.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -54,6 +56,8 @@ Run `npm install` once to write `package-lock.json`, then build the image from t
   "engines": { "node": ">=22" }
 }
 ```
+
+Set `@re-cinq/lore-sdk` to the version of your Lore: the package is released with Lore, under the same version.
 
 `tsconfig.json`:
 
@@ -74,8 +78,9 @@ Run `npm install` once to write `package-lock.json`, then build the image from t
 
 `src/config.ts` reads every setting from the environment:
 
-```ts
-// Every setting comes from the environment: the ConfigMap and the three Secrets of k8s/acme-stations.yaml.
+```ts title="src/config.ts"
+// Every setting comes from the environment: the ConfigMap and the four Secrets of k8s/acme-stations.yaml.
+// LORE_API_URL and LORE_TOKEN are read by the Lore client itself.
 export const config = {
   floorUrl: required("FLOOR_API_URL"),
   floorToken: required("FLOOR_SERVICE_TOKEN"),
@@ -86,6 +91,8 @@ export const config = {
   githubToken: required("GITHUB_TOKEN"),
   // owner/name of every repository the poller watches, comma-separated.
   repos: listOf(required("INTAKE_REPOS")),
+  // The branch the agent reads the repository at.
+  branch: optional("INTAKE_BRANCH", "main"),
   lineId: optional("INTAKE_LINE_ID", "request-intake"),
   pollSeconds: Number(optional("INTAKE_POLL_SECONDS", "120")),
 };
@@ -120,7 +127,7 @@ function listOf(csv: string): string[] {
 
 `src/clients/floor.ts` holds the two clients: `floor` on the floor, `starts` on lore-api. Only `starts` starts a line.
 
-```ts
+```ts title="src/clients/floor.ts"
 import {
   createFloorClient,
   serviceToken,
@@ -161,75 +168,58 @@ export function gitItem(repo: string, branch: string): Item {
 }
 ```
 
-`src/clients/github.ts` is the service's own GitHub client. It uses the service's own token, never a credential of Lore's:
+`src/clients/lore.ts` is the Lore client. The service reads issues through it, so it needs no GitHub token to read:
 
-```ts
+```ts title="src/clients/lore.ts"
+import { LoreClient } from "@re-cinq/lore-sdk";
+
+// Reads LORE_API_URL and LORE_TOKEN, and stops the start when one is missing.
+export const lore = LoreClient.fromEnv();
+```
+
+`src/clients/github.ts` is the one call the service makes to GitHub itself: Lore has no call that labels an issue. It uses the service's own token, never a credential of Lore's:
+
+```ts title="src/clients/github.ts"
 import { config } from "../config.js";
 
-export interface Issue {
-  number: number;
-  html_url: string;
-  title: string;
-  body: string | null;
-  labels: { name: string }[];
-  pull_request?: unknown;
-}
-
-async function github<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function addLabels(
+  repo: string,
+  issueNumber: number,
+  labels: string[],
+): Promise<void> {
+  const path = `/repos/${repo}/issues/${issueNumber}/labels`;
   const response = await fetch(`${config.githubApiUrl}${path}`, {
-    ...init,
+    method: "POST",
     headers: {
       accept: "application/vnd.github+json",
       authorization: `Bearer ${config.githubToken}`,
       "content-type": "application/json",
     },
+    body: JSON.stringify({ labels }),
   });
 
   if (!response.ok) {
-    throw new Error(`GitHub ${init.method ?? "GET"} ${path}: ${response.status}`);
+    throw new Error(`GitHub POST ${path}: ${response.status}`);
   }
-
-  return (await response.json()) as T;
 }
-
-export const githubApi = {
-  async openIssuesLabelled(repo: string, label: string): Promise<Issue[]> {
-    const issues = await github<Issue[]>(
-      `/repos/${repo}/issues?state=open&per_page=100&labels=${encodeURIComponent(label)}`,
-    );
-
-    // GitHub lists pull requests among issues; the poller wants issues only.
-    return issues.filter((issue) => issue.pull_request === undefined);
-  },
-
-  issue(repo: string, issueNumber: number): Promise<Issue> {
-    return github<Issue>(`/repos/${repo}/issues/${issueNumber}`);
-  },
-
-  async defaultBranch(repo: string): Promise<string> {
-    return (await github<{ default_branch: string }>(`/repos/${repo}`))
-      .default_branch;
-  },
-
-  async addLabels(repo: string, issueNumber: number, labels: string[]): Promise<void> {
-    await github(`/repos/${repo}/issues/${issueNumber}/labels`, {
-      method: "POST",
-      body: JSON.stringify({ labels }),
-    });
-  },
-};
 ```
 
 `src/poller.ts` starts the line for each new issue and labels the issue `intake: started`, or `intake: refused` on a `403`:
 
-```ts
+```ts title="src/poller.ts"
 import { isFloorProblem, type StartedRun } from "@re-cinq/floor-client";
 import { config, LABELS } from "./config.js";
 import { floorRepo, gitItem, starts, valueItem } from "./clients/floor.js";
-import { githubApi, type Issue } from "./clients/github.js";
+import { addLabels } from "./clients/github.js";
+import { lore } from "./clients/lore.js";
 
 const MS_PER_SECOND = 1000;
 const FORBIDDEN = 403;
+
+interface Issue {
+  number: number;
+  labels: string[];
+}
 
 // Starts the line once for every open issue labelled `intake` that is neither
 // started nor refused yet, every pollSeconds.
@@ -245,7 +235,9 @@ export function startPoller(): void {
 
 async function sweepAll(): Promise<void> {
   for (const repo of config.repos) {
-    const issues = await githubApi.openIssuesLabelled(repo, LABELS.trigger);
+    const { issues } = await lore
+      .project(repo)
+      .issues.list({ labels: LABELS.trigger });
 
     for (const issue of issues.filter(isNew)) {
       await takeIn(repo, issue);
@@ -254,34 +246,39 @@ async function sweepAll(): Promise<void> {
 }
 
 function isNew(issue: Issue): boolean {
-  return !issue.labels.some(
-    ({ name }) => name === LABELS.started || name === LABELS.refused,
+  return (
+    !issue.labels.includes(LABELS.started) &&
+    !issue.labels.includes(LABELS.refused)
   );
+}
+
+function addressOf(repo: string, issue: Issue): string {
+  return `https://${config.githubHost}/${repo}/issues/${issue.number}`;
 }
 
 async function takeIn(repo: string, issue: Issue): Promise<void> {
   try {
     const { run, joined } = await startFor(repo, issue);
 
-    await githubApi.addLabels(repo, issue.number, [LABELS.started]);
+    await addLabels(repo, issue.number, [LABELS.started]);
     console.log(
-      `[poller] ${joined ? "joined" : "started"} run ${run.id} for ${issue.html_url}`,
+      `[poller] ${joined ? "joined" : "started"} run ${run.id} for ${addressOf(repo, issue)}`,
     );
   } catch (error) {
     await refused(repo, issue, error);
   }
 }
 
-async function startFor(repo: string, issue: Issue): Promise<StartedRun> {
-  const branch = await githubApi.defaultBranch(repo);
-
+function startFor(repo: string, issue: Issue): Promise<StartedRun> {
   return starts.lines.start(config.lineId, {
     repo: floorRepo(repo),
     startItems: {
       // The issue whose author Lore takes as the run's starter.
-      issue_url: valueItem(issue.html_url),
+      issue_url: valueItem(addressOf(repo, issue)),
       issue_number: valueItem(String(issue.number)),
-      target: gitItem(repo, branch),
+      // The repository as Lore names it, which the station reads the issue from.
+      repo: valueItem(repo),
+      target: gitItem(repo, config.branch),
     },
   });
 }
@@ -289,44 +286,47 @@ async function startFor(repo: string, issue: Issue): Promise<StartedRun> {
 // A 403 does not change by itself (the author lacks write access, or the line
 // or repository is not allowed), so the issue is labelled and not asked for
 // again until someone removes the label. Anything else is tried at the next sweep.
-async function refused(repo: string, issue: Issue, error: unknown): Promise<void> {
+async function refused(
+  repo: string,
+  issue: Issue,
+  error: unknown,
+): Promise<void> {
   if (!isFloorProblem(error)) {
-    console.error(`[poller] ${issue.html_url}: ${String(error)}`);
+    console.error(`[poller] ${addressOf(repo, issue)}: ${String(error)}`);
 
     return;
   }
   console.error(
-    `[poller] ${issue.html_url}: ${error.status} ${error.title}: ${error.detail ?? ""}`,
+    `[poller] ${addressOf(repo, issue)}: ${error.status} ${error.title}: ${error.detail ?? ""}`,
   );
 
   if (error.status === FORBIDDEN) {
-    await githubApi.addLabels(repo, issue.number, [LABELS.refused]);
+    await addLabels(repo, issue.number, [LABELS.refused]);
   }
 }
 ```
 
 `src/stations/request-load.ts` serves the line's service station:
 
-```ts
+```ts title="src/stations/request-load.ts"
 import { defineStation, type RunningStation } from "@re-cinq/floor-station";
-import { githubApi } from "../clients/github.js";
-
-const ISSUE_URL = /^https:\/\/[^/]+\/([^/]+\/[^/]+)\/issues\/(\d+)$/;
+import { lore } from "../clients/lore.js";
 
 // Serves the station request-load of the line request-intake: writes the issue's title
 // and body as the file `request`, which the agent of the next node reads.
 export function startRequestLoad(): RunningStation {
-  return defineStation("request-load", async (brief, tools) => {
-    const match = ISSUE_URL.exec(brief.needs.issue_url ?? "");
+  return defineStation("request-load", async ({ needs }, tools) => {
+    const issue = await lore
+      .project(needs.repo)
+      .issues.get(Number(needs.issue_number))
+      .catch(() => null);
 
-    if (!match) {
+    if (issue === null) {
       return {
         outcome: "failed",
-        error: `not an issue address: ${brief.needs.issue_url}`,
+        error: `could not read issue #${needs.issue_number} of ${needs.repo}`,
       };
     }
-    const issue = await githubApi.issue(match[1], Number(match[2]));
-
     await tools.produce("request", `# ${issue.title}\n\n${issue.body ?? ""}\n`);
 
     return { outcome: "success" };
@@ -336,12 +336,12 @@ export function startRequestLoad(): RunningStation {
 
 `src/index.ts` starts both:
 
-```ts
+```ts title="src/index.ts"
 import { startPoller } from "./poller.js";
 import { startRequestLoad } from "./stations/request-load.js";
 
 // Nothing calls this process: the station claims its visits from the floor and
-// the poller asks GitHub. It needs no Service and no ingress.
+// the poller asks Lore. It needs no Service and no ingress.
 startRequestLoad();
 startPoller();
 console.log("[acme-stations] request-load and the poller are running");
@@ -390,7 +390,10 @@ line:
       subject: true
     issue_number:
       kind: value
-    # The repository at its default branch, which the agent reads.
+    # The repository as owner/name, which the station reads the issue from.
+    repo:
+      kind: value
+    # The repository at the branch the agent reads.
     target:
       kind: git
   nodes:
@@ -415,13 +418,15 @@ line:
       on: failed
 stations:
   request-load:
-    description: Reads the issue's title and body from GitHub and writes them as the request.
+    description: Reads the issue's title and body through Lore and writes them as the request.
     kind: service
     outcomes:
       - success
       - failed
     needs:
-      - name: issue_url
+      - name: repo
+        kind: value
+      - name: issue_number
         kind: value
     produces:
       - name: request
@@ -491,7 +496,7 @@ lore-platform:
 
 ## Deploy it
 
-Create the namespace and two Secrets before the upgrade. The chart writes the third, `lore-line-start-token`, into the namespace, so the namespace must exist first:
+Create the namespace and three Secrets before the upgrade. The chart writes the fourth, `lore-line-start-token`, into the namespace, so the namespace must exist first:
 
 ```bash
 kubectl create namespace acme-stations
@@ -500,10 +505,16 @@ kubectl create namespace acme-stations
 kubectl -n acme-stations create secret generic acme-stations-floor \
   --from-literal=token="$(kubectl -n lore-floor get secret floor-api -o jsonpath='{.data.serviceToken}' | base64 -d)"
 
-# Your own GitHub token: Issues read and write, Metadata read, on acme/shop.
+# A Lore API token with the read scope, which the service reads issues with.
+kubectl -n acme-stations create secret generic acme-stations-lore \
+  --from-literal=token="<your Lore token>"
+
+# Your own GitHub token, which labels the issues: Issues read and write, Metadata read, on acme/shop.
 kubectl -n acme-stations create secret generic acme-stations-github \
   --from-literal=token="<your GitHub token>"
 ```
+
+An administrator creates the Lore token at `POST /api/tokens`; see [Install and authenticate](/lore/sdk/install/#get-a-token).
 
 The floor's service token is an administrator's credential for the floor, the same one Lore's own services hold: read [If the floor's service token leaks](/lore/station-services/security/#if-the-floors-service-token-leaks) before you copy it. The copy does not follow a rotation of the floor's token; copy it again after one.
 
@@ -520,6 +531,7 @@ metadata:
 data:
   FLOOR_API_URL: http://lore-floor-api.lore-floor.svc.cluster.local:8080
   LORE_LINE_START_URL: http://lore-api.lore-api.svc.cluster.local:3000/api/floor
+  LORE_API_URL: http://lore-api.lore-api.svc.cluster.local:3000
   GITHUB_HOST: ghe.acme.example
   GITHUB_API_URL: https://ghe.acme.example/api/v3
   INTAKE_REPOS: acme/shop
@@ -568,7 +580,13 @@ spec:
                 secretKeyRef:
                   name: lore-line-start-token
                   key: token
-            # Your own GitHub token: reads issues and labels them.
+            # A Lore API token with the read scope: reads issues.
+            - name: LORE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: acme-stations-lore
+                  key: token
+            # Your own GitHub token: labels the issues.
             - name: GITHUB_TOKEN
               valueFrom:
                 secretKeyRef:

@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { createTestLore } from "@re-cinq/lore-sdk/testing";
 import { parse } from "yaml";
 import { CONTRACT } from "../../libs/sdk/dist/generated/contract.js";
@@ -182,6 +182,187 @@ test("the check's command exits 1 naming memory.md line 3 for an example that re
   } finally {
     rmSync(docs, { recursive: true, force: true });
   }
+});
+
+test("the named examples of one page import each other, and a name another page uses does not clash", () => {
+  const docs = mkdtempSync(join(tmpdir(), "sdk-docs-"));
+  const config =
+    '```ts title="src/config.ts"\nexport const limit: number = 5;\n```\n';
+  const user = [
+    '```ts title="src/poller.ts"',
+    'import { limit } from "./config.js";',
+    "",
+    "export const doubled: string = limit;",
+    "```",
+  ].join("\n");
+
+  writeFileSync(join(docs, "example.md"), `${config}\n${user}\n`);
+  writeFileSync(join(docs, "other.md"), config);
+
+  try {
+    const { examples, problems } = checkExamples([docs]);
+
+    assert.equal(examples, 3);
+    assert.equal(problems.length, 1);
+    assert.match(
+      problems[0],
+      /example\.md:8: Type 'number' is not assignable to type 'string'/,
+    );
+  } finally {
+    rmSync(docs, { recursive: true, force: true });
+  }
+});
+
+test("an example whose title leaves the page's folder fails the check and is not compiled", () => {
+  const docs = mkdtempSync(join(tmpdir(), "sdk-docs-"));
+
+  writeFileSync(
+    join(docs, "example.md"),
+    '```ts title="../../escape.ts"\nconst broken: = 1;\n```\n',
+  );
+
+  try {
+    assert.deepEqual(checkExamples([docs]), {
+      examples: 0,
+      problems: [
+        `${relative(process.cwd(), join(docs, "example.md"))}:1: an example's title must be a .ts file inside the example's folder: ../../escape.ts`,
+      ],
+    });
+  } finally {
+    rmSync(docs, { recursive: true, force: true });
+  }
+});
+
+const GUIDE = "website/src/content/docs/station-services";
+const EXAMPLE = "libs/sdk/examples/station";
+
+function blocksOf(page, language) {
+  return [
+    ...read(page).matchAll(
+      new RegExp(`\`\`\`${language}\\n([\\s\\S]*?)\`\`\``, "g"),
+    ),
+  ].map((match) => match[1]);
+}
+
+test("the quick guide's station, seed and line are the files of the SDK's example, which the sdk-studio check runs", () => {
+  const guide = `${GUIDE}/local-setup.md`;
+
+  assert.deepEqual(
+    {
+      station: blocksOf(guide, "ts"),
+      seed: blocksOf(guide, "json"),
+      line: blocksOf(guide, "yaml"),
+    },
+    {
+      station: [read(`${EXAMPLE}/my-station.ts`)],
+      seed: [read(`${EXAMPLE}/seed.json`)],
+      line: [read(`${EXAMPLE}/pack/issue-summary/assembly-line.yaml`)],
+    },
+  );
+});
+
+test("the quick guide is the first page the overview sends a reader to, and covers every part from what you need to when it does not work", () => {
+  const next = read(`${GUIDE}/overview.md`).split("## Next\n")[1];
+  const headings = read(`${GUIDE}/local-setup.md`)
+    .split("\n")
+    .filter((line) => line.startsWith("## "));
+
+  assert.match(
+    next.trimStart(),
+    /^1\. \[Build a station on your machine\]\(\/lore\/station-services\/local-setup\/\)/,
+  );
+  assert.deepEqual(headings, [
+    "## 1. What you need",
+    "## 2. A folder with a line",
+    "## 3. The station",
+    "## 4. Start floor studio",
+    "## 5. Start the fake Lore",
+    "## 6. Run the station",
+    "## 7. Run the line",
+    "## 8. Point it at another Lore",
+    "## 9. Ship it",
+    "## When it does not work",
+  ]);
+});
+
+function partOf(page, heading) {
+  return read(page).split(`${heading}\n`)[1].split("\n## ")[0];
+}
+
+test("the check's command, given no folder, compiles the examples of the station-services pages together with the SDK section's", () => {
+  const command = spawnSync("node", ["website/scripts/check-examples.mjs"], {
+    encoding: "utf8",
+  });
+  const guide = checkExamples([GUIDE]).examples;
+  const both = checkExamples([SECTION, GUIDE]).examples;
+
+  assert.ok(guide > 0);
+  assert.equal(
+    command.stdout,
+    `[lore] ${both} TypeScript examples compile against the SDK\n`,
+  );
+});
+
+test("the quick guide starts floor studio on the pack, the fake Lore from seed.json and the station, each with one command", () => {
+  const commands = blocksOf(`${GUIDE}/local-setup.md`, "bash").join("");
+
+  assert.match(commands, /^npx @re-cinq\/floor-studio \.\/pack$/m);
+  assert.match(commands, /^npx @re-cinq\/lore-sdk fake --seed seed\.json$/m);
+  assert.match(commands, /^node my-station\.ts$/m);
+});
+
+test("the quick guide points the station at a local stack or the real Lore with a read token, and warns that a token that can write files real issues", () => {
+  const part = partOf(
+    `${GUIDE}/local-setup.md`,
+    "## 8. Point it at another Lore",
+  );
+
+  assert.match(
+    part,
+    /\| a Lore stack on your machine \| `http:\/\/localhost:3001` \|/,
+  );
+  assert.match(
+    part,
+    /\| your real Lore \| its address \| a token with the `read` scope only \|/,
+  );
+  assert.match(
+    part,
+    /A test run with a token that can write files real issues in real repositories/,
+  );
+});
+
+test("the quick guide's shipping part sends a reader to the create page and to the start-a-line page", () => {
+  const part = partOf(`${GUIDE}/local-setup.md`, "## 9. Ship it");
+
+  assert.match(part, /\]\(\/lore\/station-services\/create\/\)/);
+  assert.match(part, /\]\(\/lore\/station-services\/start-a-line\/\)/);
+});
+
+test("the quick guide's troubleshooting covers a visit nobody claims, a refused token, a Gemini agent and a line that fans out", () => {
+  const part = partOf(`${GUIDE}/local-setup.md`, "## When it does not work");
+
+  assert.match(part, /\| The visit waits and the station does nothing \|/);
+  assert.match(part, /answered 401: invalid token/);
+  assert.match(part, /on a Gemini model, which floor studio cannot run yet/);
+  assert.match(part, /A node of the line fans out/);
+});
+
+test("the overview, the create page and the complete example use LoreClient.fromEnv() and parse no address by hand, and the example's one fetch labels an issue", () => {
+  const without = ["overview", "create", "example"].filter(
+    (page) => !read(`${GUIDE}/${page}.md`).includes("LoreClient.fromEnv()"),
+  );
+  const fetches = blocksOf(`${GUIDE}/example.md`, 'ts title="[^"]*"').filter(
+    (code) => code.includes("fetch("),
+  );
+
+  const parsers = ["overview", "create", "example"].filter((page) =>
+    /new RegExp|= \/\^/.test(read(`${GUIDE}/${page}.md`)),
+  );
+
+  assert.deepEqual(without, []);
+  assert.deepEqual(parsers, []);
+  assert.equal(fetches.length, 1);
+  assert.match(fetches[0], /issues\/\$\{issueNumber\}\/labels/);
 });
 
 test("two pages with a broken example each give two problems, each naming its own page, an .mdx page among them", () => {

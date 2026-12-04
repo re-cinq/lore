@@ -1,4 +1,4 @@
-// Type-checks the TypeScript examples of the SDK pages against the built
+// Type-checks the TypeScript examples of the SDK pages and the station-services guide against the built
 // package, or those of the folders it is given. Run by the `docs-site` check,
 // after the SDK is built.
 import { dirname, join } from "node:path";
@@ -11,7 +11,9 @@ const docs = join(
 );
 const named = process.argv.slice(2);
 const { examples, problems } = checkExamples(
-  named.length > 0 ? named : [join(docs, "sdk")],
+  named.length > 0
+    ? named
+    : [join(docs, "sdk"), join(docs, "station-services")],
 );
 
 if (problems.length > 0) {

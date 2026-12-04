@@ -2,7 +2,7 @@
 title: When a start is refused
 description: Every answer lore-api gives a refused line start, what it means and what to change, the run_start_unknown refusal at clone, and the messages that stop the install's render.
 sidebar:
-  order: 6
+  order: 7
   label: When a start is refused
 ---
 

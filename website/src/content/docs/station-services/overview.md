@@ -14,7 +14,7 @@ A station service is a process you build and deploy yourself. It does the steps 
 
 A station service does one or both of these:
 
-- **It serves the `kind: service` stations of your lines.** A line in your pack can have a station of `kind: service`. When a run reaches it, the floor puts a visit for that station on its queue. Your service claims the visit, does the work and reports an outcome. It is built with `@re-cinq/floor-station`, the package Lore's own stations use. See [Create a station service](/lore/station-services/create/).
+- **It serves the `kind: service` stations of your lines.** A line in your pack can have a station of `kind: service`. When a run reaches it, the floor puts a visit for that station on its queue. Your service claims the visit, does the work and reports an outcome. It is built with `@re-cinq/floor-station`, the package Lore's own stations use, and reads and writes what Lore holds (issues, tickets, context, memory) with `@re-cinq/lore-sdk`: `LoreClient.fromEnv()` gives it a typed client from two environment variables. See [Create a station service](/lore/station-services/create/) and [the SDK](/lore/sdk/install/).
 - **It starts your lines.** A poller in your service finds work, such as a new GitHub issue, and starts one of your lines for it. A station of one line can start the next line. Every start goes through lore-api, so that the run's agents get a git credential. See [Start a line from your service](/lore/station-services/start-a-line/).
 
 ## Who calls whom
@@ -22,6 +22,7 @@ A station service does one or both of these:
 ```text
 your service ── claims and reports visits ─────────────────────▶ the floor
 your service ── starts a line ──▶ lore-api ── starts the run ──▶ the floor
+your service ── reads issues, context and memory ──────────────▶ lore-api
 the floor ───── asks for each agent's git credential ──────────▶ lore-api
 nothing calls your service
 ```
@@ -30,6 +31,7 @@ nothing calls your service
 | --- | --- | --- |
 | your service | the floor, at `FLOOR_API_URL` | claiming the visits of your service stations and reporting them |
 | your service | lore-api, at `LORE_LINE_START_URL` | starting one of your lines |
+| your service | lore-api, at `LORE_API_URL` | reading and writing what Lore holds, with a scoped token |
 | lore-api | the floor | starting the run, then recording who started it |
 | the floor | lore-api | a git credential for each agent visit, decided by the recorded starter |
 | nobody | your service | your service needs no Service object and no ingress |
@@ -42,8 +44,9 @@ lore-api serves the floor's own start call for your service. It reads the GitHub
 
 ## Next
 
-1. [Create a station service](/lore/station-services/create/): declare a station, serve it, run it.
-2. [Start a line from your service](/lore/station-services/start-a-line/): the install values, the token, the second client and the start.
-3. [The security model](/lore/station-services/security/): which credential opens what.
-4. [A complete example](/lore/station-services/example/): a poller, a station and a line, with every file.
-5. [When a start is refused](/lore/station-services/troubleshooting/): each refusal, what it means and what to change.
+1. [Build a station on your machine](/lore/station-services/local-setup/): from an empty folder to a station answering a visit in floor studio, with no cluster.
+2. [Create a station service](/lore/station-services/create/): declare a station, serve it, run it.
+3. [Start a line from your service](/lore/station-services/start-a-line/): the install values, the token, the second client and the start.
+4. [The security model](/lore/station-services/security/): which credential opens what.
+5. [A complete example](/lore/station-services/example/): a poller, a station and a line, with every file.
+6. [When a start is refused](/lore/station-services/troubleshooting/): each refusal, what it means and what to change.

@@ -2,7 +2,7 @@
 title: The security model
 description: The three credentials a station service and its runs use and what each opens, the rules that decide a run's git credential, what a leaked line-start token can and cannot do, and what Lore records.
 sidebar:
-  order: 4
+  order: 5
   label: The security model
 ---
 

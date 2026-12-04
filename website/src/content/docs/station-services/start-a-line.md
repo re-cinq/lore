@@ -2,7 +2,7 @@
 title: Start a line from your service
 description: Switch on line starts in the install values, give your service the line-start token, build a second floor client on lore-api, and start a line for a GitHub issue from a poller or from a station.
 sidebar:
-  order: 3
+  order: 4
   label: Start a line from your service
 ---
 
@@ -118,7 +118,7 @@ With `secrets.create: false`, make the same changes to both Secrets yourself: lo
 
 Keep the client you have for the floor, and add one for starts. Both are `@re-cinq/floor-client` clients; the second points at lore-api's Service with the line-start token:
 
-```ts
+```ts title="src/clients/floor.ts"
 import { createFloorClient, serviceToken } from "@re-cinq/floor-client";
 
 // The floor itself: reads only, never a start.
@@ -146,7 +146,9 @@ At that address lore-api answers `starts.lines.start(…)` and nothing else. Kee
 
 ## 4. Start the line
 
-```ts
+```ts title="src/start.ts"
+import { starts } from "./clients/floor.js";
+
 const { run, joined } = await starts.lines.start("request-intake", {
   repo: "ghe.acme.example/acme/shop",
   startItems: {
@@ -155,6 +157,8 @@ const { run, joined } = await starts.lines.start("request-intake", {
     target: { kind: "git", ref: "ghe.acme.example/acme/shop@main", by: "acme-stations" },
   },
 });
+
+console.log(run.id, joined);
 ```
 
 The body is the floor's start body with two fields fewer:
@@ -171,19 +175,52 @@ What lore-api does, in order: it checks the token, the body, the repository agai
 
 The answer is the floor's: `{ run, joined }`. `joined` is `true` when the floor already had an open run on the line's subject, the same issue, and joined it. A refusal is thrown as a `FloorProblem`, as the floor's own refusals are, with `status`, `title` (the refusal code) and `detail`. [When a start is refused](/lore/station-services/troubleshooting/) lists every code.
 
+### With the SDK
+
+`@re-cinq/lore-sdk` makes the same call as `lines.start`, on a client built with lore-api's Service and the line-start token. The address is lore-api's own, without `/api/floor`:
+
+```ts title="src/clients/lore-starts.ts"
+import { LoreClient } from "@re-cinq/lore-sdk";
+
+// lore-api's Service inside the cluster, such as http://lore-api.lore-api.svc.cluster.local:3000
+const starts = new LoreClient({
+  url: process.env.LORE_API_URL!,
+  token: process.env.LORE_LINE_START_TOKEN!,
+});
+
+const { run, joined } = await starts.lines.start("request-intake", {
+  repo: "ghe.acme.example/acme/shop",
+  startItems: {
+    issue_url: { kind: "value", ref: "https://ghe.acme.example/acme/shop/issues/42", by: "acme-stations" },
+  },
+});
+
+console.log(run.id, joined);
+```
+
+A refusal rejects with a `LoreError`: its `status` is the refusal's status and its `reason` the refusal code. This client is for starts only. Lore's other routes refuse the line-start token, so the rest of your calls go through a client with a scoped token, `LoreClient.fromEnv()`.
+
 ### From a poller
 
 A poller that finds new issues and starts a line for each is the usual way in. A `403` does not change by itself (the author lacks `write`, or the line or the repository is not allowed), so label the issue when you get one, or the poller asks again at every sweep:
 
-```ts
+```ts title="src/poller.ts"
 import { isFloorProblem } from "@re-cinq/floor-client";
+import { starts } from "./clients/floor.js";
 
-try {
-  await starts.lines.start("request-intake", body);
-  await addLabel(issue, "intake: started");
-} catch (error) {
-  if (isFloorProblem(error) && error.status === 403) {
-    await addLabel(issue, "intake: refused");
+type StartBody = Parameters<typeof starts.lines.start>[1];
+
+export async function startOrLabel(
+  body: StartBody,
+  addLabel: (label: string) => Promise<void>,
+): Promise<void> {
+  try {
+    await starts.lines.start("request-intake", body);
+    await addLabel("intake: started");
+  } catch (error) {
+    if (isFloorProblem(error) && error.status === 403) {
+      await addLabel("intake: refused");
+    }
   }
 }
 ```
@@ -194,7 +231,7 @@ try {
 
 A station of one line can start the next line. Start it through `starts`, never with `tools.start`, and name the issue again: the new run's starter is that issue's author, read again, not the starter of the run the station is in.
 
-```ts
+```ts title="src/stations/request-hand-off.ts"
 import { defineStation } from "@re-cinq/floor-station";
 import { starts } from "../clients/floor.js";
 
