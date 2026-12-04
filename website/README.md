@@ -15,10 +15,13 @@ Every page is a file under `website/src/content/docs/`. Some are written there b
 | `argo-cd/` | Written by hand. |
 | `organizations/` | Written by hand. |
 | `station-services/` | Written by hand. |
+| `sdk/` | Written by hand: the pages of `@re-cinq/lore-sdk`. Its `reference/` folder is the exception: the build writes it from the types of `libs/sdk/src` (`starlight-typedoc`), and it is git-ignored. |
 | `install/` | Generated from `docs/install/`, `docs/github-setup.md` and `deploy/install/README.md`. |
 | `upgrade/` | Generated from `docs/install/upgrades.md`, `docs/install/upgrade-1.3.0-to-2.3.0.md`, and the upgrade and rollback sections of `docs/install/README.md`. |
 
 - **A generated page is never edited.** `website/scripts/generate-pages.mjs` writes it: it adds a title block, points the guide's relative links at the site, and sends a link to any other file to the public repository. The two generated folders are git-ignored. To change such a page, edit the guide.
+- **The SDK reference is never edited either.** The build writes it from the source of every entry the package's manifest exports (`website/scripts/sdk-reference.mjs`), with `website/sdk-reference.md` as its first page. To change it, change the types or their comments in `libs/sdk/src`.
+- **A TypeScript example on an SDK page is compiled.** The `docs-site` check writes each `ts` block of `website/src/content/docs/sdk/` as a module of its own and type-checks it against the built package (`website/scripts/check-examples.mjs`), so an example carries its own imports, and one that calls what the package does not have fails the pull request, naming the page and the line.
 - **`website/scripts/pages.mjs` lists which guide becomes which page.** A guide that is split over two pages is split at a heading named there. Renaming that heading in the guide fails the `docs-site` check of a pull request, which `scripts/ci/run-quick-checks.sh` runs.
 - **`website/scripts/markdown.mjs` reads the guides' Markdown** by the CommonMark rules for what the pages are made from: fenced code blocks, headings written with `#`, inline code and inline links. The build stops, naming the guide and the line, on a guide that uses what it does not read: a heading underlined with `=` or `-`, a code block made by indenting, an HTML comment, a link defined by reference, or an image with a relative address.
 - **A hand-written page states facts about the repository,** such as the jobs of a workflow or the message of a refusal. `scripts/ci/docs-site.test.mjs` holds some of those statements to the files they describe, and this page's paths to the files that exist.

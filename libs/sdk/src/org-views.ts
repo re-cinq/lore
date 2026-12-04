@@ -65,4 +65,5 @@ function runsView(http: LoreHttp) {
   };
 }
 
+/** The views of the organization, which the client carries itself. @useDeclaredType */
 export type OrgViews = ReturnType<typeof orgViews>;

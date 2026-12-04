@@ -354,6 +354,14 @@ jobs:
           - name: sdk-studio
             build: npm run build -w @re-cinq/lore-sdk
             test: npm run test:studio -w @re-cinq/lore-sdk
+          # The documentation site, built as the public mirror builds it: with
+          # website/'s own packages and no root install. The build writes the SDK
+          # reference from libs/sdk/src and checks every link of every page
+          # (specs/lore-sdk FR-035), which nothing else sees before the mirror.
+          - name: website-build
+            skip_on_draft: true
+            install: npm ci --prefix website
+            test: npm run build --prefix website
           # Acceptance test for the agent runner image: builds the Docker image
           # and verifies that gh CLI is available inside it. Runs on ubuntu-latest
           # which has Docker installed. No workspace deps — no build step needed.

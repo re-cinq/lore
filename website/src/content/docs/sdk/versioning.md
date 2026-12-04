@@ -1,0 +1,34 @@
+---
+title: Versions
+description: The SDK carries the version of the Lore release it was built from. Which SDK to install for your Lore, and what a mismatch looks like.
+sidebar:
+  order: 9
+  label: Versions
+---
+
+The SDK is released with Lore. Each Lore release publishes `@re-cinq/lore-sdk` with the same version, built from that release's API.
+
+## Which version to install
+
+Install the version of the Lore you call:
+
+```bash
+npm install @re-cinq/lore-sdk@2.4.0
+```
+
+The npm tag `latest` is the highest release. A patch release of an older line is published under a tag of its own, `release-2.3` for the 2.3 line, so it never becomes `latest`.
+
+## When the versions differ
+
+The types of the SDK are generated from the API of its own release, and every answer is checked against them.
+
+- **An older SDK against a newer Lore** works as long as the routes it calls still answer what they did. A route that answers a new field is refused with `bad_response` where its schema allows no other field.
+- **A newer SDK against an older Lore** fails where it expects what that Lore does not answer: the call rejects with `bad_response` naming the missing field, or with `not_found` for a route that Lore does not have.
+
+Keep the two on the same version and neither happens.
+
+A change to a route the SDK calls is listed in the package's [changelog](https://github.com/re-cinq/lore/blob/main/libs/sdk/CHANGELOG.md).
+
+## Station packages
+
+A station built with the SDK also uses `@re-cinq/floor-station`, and `@re-cinq/floor-studio` on your machine. The SDK names the range of both it is tested with as optional peer dependencies.

@@ -30,8 +30,9 @@ checks=(
   # The documentation site's pages made from the guides (website/): its own
   # tests (one `node --test` each, which is how check-orphaned-tests.mjs finds
   # a test's runner), then the pages themselves, which fails on a guide heading the site
-  # splits at that was renamed, and on a private name in a public page.
-  "docs-site|node --test website/scripts/markdown.test.mjs && node --test website/scripts/pages.test.mjs && node --test website/scripts/pages-links.test.mjs && node --test website/scripts/generate-pages.test.mjs && node website/scripts/generate-pages.mjs"
+  # splits at that was renamed, and on a private name in a public page. Last, the
+  # TypeScript examples of the SDK pages, type-checked against the built SDK.
+  "docs-site|node --test website/scripts/markdown.test.mjs && node --test website/scripts/pages.test.mjs && node --test website/scripts/pages-links.test.mjs && node --test website/scripts/generate-pages.test.mjs && node --test website/scripts/examples.test.mjs && node --test website/scripts/sdk-reference.test.mjs && node website/scripts/generate-pages.mjs && node website/scripts/check-examples.mjs"
   # VS Code extension; resolves @re-cinq/lore-shared from the built package.
   "lore-vscode|npm test -w lore-vscode"
   # server-core imports compiled @re-cinq/lore-shared.

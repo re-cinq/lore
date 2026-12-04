@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"],
+    "typeRoots": ["./node_modules/@types"],
+    "paths": {
+      "zod": ["./node_modules/zod/index.d.cts"]
+    }
+  },
+  "include": ["../libs/sdk/src"],
+  "exclude": [
+    "../libs/sdk/src/**/*.test.ts",
+    "../libs/sdk/src/**/*.fixtures.ts"
+  ]
+}

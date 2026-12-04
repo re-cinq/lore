@@ -142,6 +142,8 @@ All `/api/*` endpoints require bearer token auth, enforced centrally in the rout
 
 Manage per-client tokens via `/api/tokens` (admin-only). Rate limits: 30/min webhooks, 60/min task ops, 200/min other.
 
+A service or script of your own calls the API through `@re-cinq/lore-sdk`, the typed client on npm. Give it a per-client token with the scopes its calls need: [Install and authenticate](https://re-cinq.github.io/lore/sdk/install/) lists the scope of each call.
+
 ## Set up Slack
 
 1. Create a Slack app from `scripts/slack-app-manifest.yaml`

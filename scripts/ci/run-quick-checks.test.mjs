@@ -29,8 +29,15 @@ test("skipping every check exits 0 and names each as skipped on a draft", () => 
   assert.match(result.stdout, /quick checks: 0\/0 passed/);
 });
 
-test("the quick checks run each of the documentation site's test files and then its pages build", () => {
-  const tests = ["markdown", "pages", "pages-links", "generate-pages"]
+test("the quick checks run each of the documentation site's test files, then its pages build and the type check of its SDK examples", () => {
+  const tests = [
+    "markdown",
+    "pages",
+    "pages-links",
+    "generate-pages",
+    "examples",
+    "sdk-reference",
+  ]
     .map((name) => `node --test website/scripts/${name}.test.mjs`)
     .join(" && ");
 
@@ -38,7 +45,7 @@ test("the quick checks run each of the documentation site's test files and then 
     readFileSync(SCRIPT, "utf8")
       .split("\n")
       .includes(
-        `  "docs-site|${tests} && node website/scripts/generate-pages.mjs"`,
+        `  "docs-site|${tests} && node website/scripts/generate-pages.mjs && node website/scripts/check-examples.mjs"`,
       ),
   );
 });

@@ -120,6 +120,19 @@ It answers with the new task's ID. It creates no task from a description: implem
 
 The issues Lore files when a plan is approved carry the `lore-managed` label (story issues also carry `user-story`), so Lore's work shows up in your normal GitHub notifications. Filter any repo with `label:lore-managed` to see them at a glance. The runs themselves are live on the web UI's **Assembly Runs** page and on each repo's **Assembly Runs** tab; a repo's **Backlog** tab shows the tickets the loop has queued.
 
+## Call Lore from your own code
+
+A script or a service calls Lore through `@re-cinq/lore-sdk`, a typed client of the Lore API on npm. It builds context for a question, writes and searches memory, reads runs and loops, and reads and files issues, with a scoped token an administrator creates for it.
+
+```ts
+import { LoreClient } from "@re-cinq/lore-sdk";
+
+const repo = LoreClient.fromEnv().project("acme/payments"); // LORE_API_URL, LORE_TOKEN
+const context = await repo.context.build({ query: "how do we retry webhooks?" });
+```
+
+The pages start at [Install and authenticate](https://re-cinq.github.io/lore/sdk/install/), which lists the scope each call needs.
+
 ## MCP tools available to Claude Code
 
 | Tool | Category | What it does |

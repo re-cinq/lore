@@ -278,7 +278,7 @@ test("a workflow held to the mirror-only guard passes the usual check through th
   );
 });
 
-test("the docs workflow starts by hand, and on a push to main that changes the site, a guide it is built from or the workflow itself, and on nothing else", () => {
+test("the docs workflow starts by hand, and on a push to main that changes the site, a guide or the SDK source it is built from or the workflow itself, and on nothing else", () => {
   const { on } = parse(readFileSync(`${WORKFLOWS_DIR}/docs.yml`, "utf-8"));
 
   assert.deepEqual(on, {
@@ -286,6 +286,8 @@ test("the docs workflow starts by hand, and on a push to main that changes the s
       branches: ["main"],
       paths: [
         "website/**",
+        "libs/sdk/src/**",
+        "libs/sdk/package.json",
         "docs/install/**",
         "docs/github-setup.md",
         "deploy/install/README.md",

@@ -161,3 +161,5 @@ jobs:
 ## A custom stations service
 
 Lore does not run your code: a station that needs your own logic is a `kind: service` station, served by a process you build with `@re-cinq/floor-station` and deploy yourself, and that process can also start your lines through lore-api so their agents get git credentials. The guide [Station services](https://re-cinq.github.io/lore/station-services/overview/) covers declaring, serving and running such a station, starting a line from it, its security model and a complete example.
+
+A station calls Lore through `@re-cinq/lore-sdk`, the typed client of the Lore API: it reads and files issues, searches tickets, builds context and writes memory with one scoped token and no GitHub token of its own. Its pages start at [Install and authenticate](https://re-cinq.github.io/lore/sdk/install/).

@@ -176,6 +176,7 @@ function traceView(http: LoreHttp, params: RepoParams) {
   };
 }
 
+/** The views of one repository, as `LoreClient.project` gives them. @useDeclaredType */
 export type ProjectViews = ReturnType<typeof projectViews>;
 
 function ownerAndName(repo: string): [string, string] {
