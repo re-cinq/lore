@@ -32,13 +32,9 @@ import {
   utopiaAssemblyFor,
 } from "./context-assembly-backends.js";
 import type { KnowledgeBackend } from "../../../domain/knowledge-backend.js";
-import type { UtopiaReads } from "../../utopia/utopia-reads.js";
-import {
-  utopiaArmOf,
-  utopiaSectionReader,
-  type UtopiaMirror,
-} from "./context-assembly-utopia.js";
-import type { UtopiaMemoryRead } from "./context-assembly-utopia-memory.js";
+import { utopiaArmOf, utopiaSectionReader } from "./context-assembly-utopia.js";
+import type { KnowledgeLayer } from "./knowledge-port.js";
+import { searchLayerMemories } from "./memory-search-layer.js";
 import type { AssemblyTrace } from "./context-assembly-trace.js";
 import {
   annotate,
@@ -92,12 +88,8 @@ export interface AssembleOptions {
   readableRepos?: string[] | null;
   /** Which store answers (ADR-052 amendment 2026-10-16); "lore" when absent. */
   backend?: KnowledgeBackend;
-  /** Utopia's read client; null on a deployment without one. */
-  utopiaReads?: UtopiaReads | null;
-  /** The repository's mirror (`settings.utopia`); absent when it has none. */
-  utopiaMirror?: UtopiaMirror;
-  /** Utopia's memory search for the `memories` and `episodes` sections; absent, they say there is no reader. */
-  utopiaMemories?: UtopiaMemoryRead;
+  /** The knowledge layer the `utopia` store is read through; null or absent on a deployment without one, and then that store answers no sections. */
+  knowledge?: KnowledgeLayer | null;
 }
 
 /** One assembly from the chosen store. "both" is Lore's then Utopia's, each labelled and each on half the budget, so the two are compared at the same cost as one. */
@@ -179,7 +171,7 @@ async function assembleFromUtopia(
   query: string,
   options: AssembleOptions,
 ): Promise<AssembledResult> {
-  const arm = utopiaArmFrom(options);
+  const arm = await utopiaArmFrom(options);
 
   if (!arm) {
     return utopiaAssemblyFor(query, options);
@@ -218,10 +210,21 @@ function sectionContextOf(
   return { pool, query, graph, repo, agentId, passive, readableRepos };
 }
 
-function utopiaArmFrom(options: AssembleOptions) {
-  const { utopiaReads, utopiaMirror, utopiaMemories } = options;
-
-  return utopiaArmOf(utopiaReads, utopiaMirror, utopiaMemories);
+/** The arm over the repository's store, its memory sections reading the repo's memories ahead of the org's. */
+function utopiaArmFrom({ knowledge, repo }: AssembleOptions) {
+  return utopiaArmOf(
+    knowledge,
+    repo,
+    knowledge
+      ? (query, limit) =>
+          searchLayerMemories(knowledge, {
+            query,
+            repo,
+            limit,
+            repoFirst: true,
+          })
+      : undefined,
+  );
 }
 
 /** The coupling section has one implementation whatever the store: the trace port's graph context, which `LORE_TRACE_BACKEND` points at Dgraph or the Utopia mirror. */

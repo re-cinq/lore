@@ -11,7 +11,7 @@ import {
   resolveBackend,
   type KnowledgeBackend,
 } from "@re-cinq/lore-shared/knowledge-backend.js";
-import { utopiaAssemblyOptions } from "../utopia/memory/utopia-memory-search.js";
+import { knowledgeLayerFor } from "../knowledge/knowledge-layer.js";
 
 export interface AssembleOptions {
   repo?: string;
@@ -70,6 +70,6 @@ async function engineOptions(
     graph: contextTrace("lore-api", () => pool),
     backend: opts.backend,
     readableRepos: opts.readableRepos,
-    ...(await utopiaAssemblyOptions(pool, repo, opts.settings.utopiaMirror)),
+    knowledge: knowledgeLayerFor(pool),
   };
 }

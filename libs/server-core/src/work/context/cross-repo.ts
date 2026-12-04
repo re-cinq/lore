@@ -3,25 +3,21 @@ import {
   KnowledgeBackendSchema,
   type KnowledgeBackend,
 } from "@re-cinq/lore-shared/knowledge-backend.js";
-import { UtopiaMirrorSettingsSchema } from "@re-cinq/lore-shared/models/repo-settings.js";
-import type { UtopiaMirror } from "@re-cinq/lore-shared/project/knowledge/context-assembly-utopia.js";
 
 interface RepoSettingsRow {
   settings?: {
     cross_repo?: boolean;
     cross_repo_repos?: unknown;
     context_backend?: unknown;
-    utopia?: unknown;
   };
 }
 
-/** What a repo's own settings say about assembling its context: whether linked repos join in (`cross_repo`), which store answers when the request names none (`context_backend`), and where its Utopia mirror lives (`utopia`). */
+/** What a repo's own settings say about assembling its context: whether linked repos join in (`cross_repo`) and which store answers when the request names none (`context_backend`). Where the knowledge layer keeps the repo is the layer's own business. */
 export interface RepoContextSettings {
   crossRepo: boolean;
   /** The repos `settings.cross_repo_repos` links, read beside this one when cross-repo context is on. */
   linkedRepos?: string[];
   contextBackend?: KnowledgeBackend;
-  utopiaMirror?: UtopiaMirror;
 }
 
 const NO_REPO_SETTINGS: RepoContextSettings = { crossRepo: false };
@@ -51,13 +47,11 @@ function contextSettingsOf(
   settings: RepoSettingsRow["settings"] = {},
 ): RepoContextSettings {
   const backend = KnowledgeBackendSchema.safeParse(settings.context_backend);
-  const utopiaMirror = utopiaMirrorOf(settings.utopia);
 
   return {
     crossRepo: settings.cross_repo === true,
     ...linkedReposOf(settings.cross_repo_repos),
     ...(backend.success ? { contextBackend: backend.data } : {}),
-    ...(utopiaMirror ? { utopiaMirror } : {}),
   };
 }
 
@@ -72,13 +66,4 @@ function linkedReposOf(
     : [];
 
   return linkedRepos.length > 0 ? { linkedRepos } : {};
-}
-
-/** The mirror to read when the settings name the knowledge base and the docs source; none before the first document is pushed. */
-function utopiaMirrorOf(utopia: unknown): UtopiaMirror | null {
-  const mirror = UtopiaMirrorSettingsSchema.safeParse(utopia);
-
-  return mirror.success && mirror.data.docs_source_id
-    ? { kbId: mirror.data.kb_id, docsSourceId: mirror.data.docs_source_id }
-    : null;
 }

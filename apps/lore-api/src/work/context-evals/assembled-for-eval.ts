@@ -2,7 +2,7 @@
 
 import type { Pool } from "pg";
 import { contextTrace } from "@re-cinq/lore-shared/project/graphless-project.js";
-import { utopiaAssemblyOptions } from "../utopia/memory/utopia-memory-search.js";
+import { knowledgeLayerFor } from "../knowledge/knowledge-layer.js";
 import type { AssemblyTrace } from "@re-cinq/lore-shared/project/knowledge/context-assembly.js";
 import { assembleContext } from "@re-cinq/lore-server-core/features/context/context-assembly.js";
 import { repoContextSettings } from "@re-cinq/lore-server-core/features/context/cross-repo.js";
@@ -126,7 +126,7 @@ async function assembled(
     repo,
     crossRepo: settings.crossRepo,
     backend: resolveBackend(backend, settings.contextBackend),
-    ...(await utopiaAssemblyOptions(pool, repo, settings.utopiaMirror)),
+    knowledge: knowledgeLayerFor(pool),
     graph: contextTrace("lore-api", () => pool),
     debug: true,
     passive: true,

@@ -1,4 +1,4 @@
-import type { SearchHit } from "@re-cinq/lore-shared/utopia/read-shapes.js";
+import type { KnowledgeHit } from "@re-cinq/lore-shared/project/knowledge/knowledge-port.js";
 
 export interface TicketHit {
   number: number;
@@ -9,15 +9,12 @@ export interface TicketHit {
 const ISSUE_ID = /^issue:(\d+)$/;
 const EXCERPT_LENGTH = 280;
 
-/** The issues the hits of the repo's `issues` source name, one per issue at its best-scoring chunk, best first. The `test-coverage` source carries `issue:` items too, so the source decides, not the id. */
-export function ticketHitsOf(
-  hits: readonly SearchHit[],
-  issuesSourceId: string,
-): TicketHit[] {
+/** The issues the hits of the repo's `issues` kind name, one per issue at its best-scoring chunk, best first. The `coverage` kind carries `issue:` items too, so the kind decides, not the key. */
+export function ticketHitsOf(hits: readonly KnowledgeHit[]): TicketHit[] {
   const best = new Map<number, TicketHit>();
 
-  for (const hit of hits.filter((h) => h.sourceId === issuesSourceId)) {
-    const number = issueNumberOf(hit.externalId);
+  for (const hit of hits.filter((h) => h.kind === "issues")) {
+    const number = issueNumberOf(hit.key);
     const held = number === null ? undefined : best.get(number);
 
     if (number !== null && (!held || hit.score > held.score)) {
@@ -32,8 +29,8 @@ export function ticketHitsOf(
   return [...best.values()].sort((a, b) => b.score - a.score);
 }
 
-function issueNumberOf(externalId: string | null): number | null {
-  const match = externalId?.match(ISSUE_ID);
+function issueNumberOf(key: string | null): number | null {
+  const match = key?.match(ISSUE_ID);
 
   return match ? Number(match[1]) : null;
 }

@@ -6,7 +6,7 @@ const poolWith = (settings: unknown) =>
   ({ query: async () => ({ rows: [{ settings }] }) }) as unknown as Pool;
 
 describe("repoContextSettings", () => {
-  it("returns the Utopia mirror kb-1 / src-docs when settings.utopia names the knowledge base and the docs source", async () => {
+  it("returns context backend both and leaves settings.utopia kb-1 / src-docs to the knowledge layer", async () => {
     const settings = await repoContextSettings(
       poolWith({
         context_backend: "both",
@@ -22,7 +22,6 @@ describe("repoContextSettings", () => {
     expect(settings).toEqual({
       crossRepo: false,
       contextBackend: "both",
-      utopiaMirror: { kbId: "kb-1", docsSourceId: "src-docs" },
     });
   });
 
@@ -39,14 +38,5 @@ describe("repoContextSettings", () => {
       crossRepo: true,
       linkedRepos: ["re-cinq/HALEngine", "re-cinq/bowman-ui"],
     });
-  });
-
-  it("returns no Utopia mirror when settings.utopia names no docs source yet", async () => {
-    const settings = await repoContextSettings(
-      poolWith({ utopia: { kb_id: "kb-1" } }),
-      "re-cinq/lore",
-    );
-
-    expect(settings).toEqual({ crossRepo: false });
   });
 });

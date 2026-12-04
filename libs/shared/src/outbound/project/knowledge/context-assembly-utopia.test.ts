@@ -5,9 +5,15 @@ import type {
   SearchPage,
 } from "../../../domain/utopia/read-shapes.js";
 import type { SearchWindow, UtopiaReads } from "../../utopia/utopia-reads.js";
-import { utopiaSectionReader } from "./context-assembly-utopia.js";
+import { utopiaArmOf, utopiaSectionReader } from "./context-assembly-utopia.js";
+import {
+  NO_KNOWLEDGE_LAYER,
+  type KnowledgeKind,
+  type KnowledgeLayer,
+} from "./knowledge-port.js";
 import { utopiaDocuments } from "./context-assembly-utopia-documents.js";
 import type { UtopiaMemoryRead } from "./context-assembly-utopia-memory.js";
+import { asKnowledgeHits, utopiaArmOver } from "./test-helpers/utopia-arm.js";
 
 const DOCS = "9e8d7c6b-5a49-4382-b1a0-f9e8d7c6b533";
 const SPEC = "specs/utopia-graph-mirror/spec.md";
@@ -43,7 +49,6 @@ function hit(
 }
 
 const REPO_FILTER = {
-  docsSourceId: DOCS,
   types: new Set(["spec", "doc"]),
   limit: 5,
 };
@@ -69,7 +74,9 @@ describe("utopiaDocuments", () => {
       ),
     ];
 
-    expect(utopiaDocuments(hits, REPO_FILTER)).toMatchObject([
+    expect(
+      utopiaDocuments(asKnowledgeHits(hits, { [DOCS]: "docs" }), REPO_FILTER),
+    ).toMatchObject([
       {
         text: "# Utopia graph mirror\n\nA 404 reads as no document.\nA search page carries its hits in rank order.\nThe second page starts at offset 50.",
         source_path: SPEC,
@@ -90,7 +97,10 @@ describe("utopiaDocuments", () => {
     ];
 
     expect(
-      utopiaDocuments(hits, REPO_FILTER).map(({ source_path, score }) => ({
+      utopiaDocuments(
+        asKnowledgeHits(hits, { [DOCS]: "docs" }),
+        REPO_FILTER,
+      ).map(({ source_path, score }) => ({
         source_path,
         score,
       })),
@@ -109,7 +119,9 @@ describe("utopiaDocuments", () => {
       ),
     ];
 
-    expect(utopiaDocuments(hits, REPO_FILTER)).toMatchObject([
+    expect(
+      utopiaDocuments(asKnowledgeHits(hits, { [DOCS]: "docs" }), REPO_FILTER),
+    ).toMatchObject([
       {
         text: "# Lore\n\nRun install.sh once.",
         source_path: "README.md",
@@ -127,9 +139,10 @@ describe("utopiaDocuments", () => {
     ];
 
     expect(
-      utopiaDocuments(hits, REPO_FILTER).map(
-        (document) => document.source_path,
-      ),
+      utopiaDocuments(
+        asKnowledgeHits(hits, { [DOCS]: "docs" }),
+        REPO_FILTER,
+      ).map((document) => document.source_path),
     ).toEqual([EVALS_SPEC]);
   });
 });
@@ -166,11 +179,11 @@ describe("utopiaSectionReader", () => {
   it("fetches a second page at offset 50 only when hasMore and adrs is under its limit", async () => {
     const windows: SearchWindow[] = [];
     const read = utopiaSectionReader(
-      {
+      utopiaArmOver({
         reads: searchOver(SPEC_THEN_ADR, windows),
         kbId: "kb-1",
         docsSourceId: DOCS,
-      },
+      }),
       "how are ADRs mirrored",
     );
 
@@ -218,11 +231,11 @@ describe("utopiaSectionReader section limits", () => {
   const adrs = ["1", "2", "3"].map((n) => `adrs/ADR-00${n}-x.md`);
   const read = (source: "repo" | "adrs", query = "how are ADRs mirrored") =>
     utopiaSectionReader(
-      {
+      utopiaArmOver({
         reads: searchOver([...docHits(specs, "spec"), ...docHits(adrs, "adr")]),
         kbId: "kb-1",
         docsSourceId: DOCS,
-      },
+      }),
       query,
     )({ header: source, source, priority: 1 });
 
@@ -240,11 +253,11 @@ describe("utopiaSectionReader section limits", () => {
       hit(`doc:${path}`, firstChunk(path, "spec", `# ${path}`), 0.03),
     );
     const repo = await utopiaSectionReader(
-      {
+      utopiaArmOver({
         reads: searchOver([...docHits(adrs, "adr"), ...weakSpecs]),
         kbId: "kb-1",
         docsSourceId: DOCS,
-      },
+      }),
       "how are ADRs mirrored",
     )({ header: "repo", source: "repo", priority: 1 });
 
@@ -305,12 +318,12 @@ describe("utopiaSectionReader code", () => {
     hit(`doc:${SPEC}`, specFirst, 0.03),
   ];
   const read = utopiaSectionReader(
-    {
+    utopiaArmOver({
       reads: searchOver(hits),
       kbId: "kb-1",
       docsSourceId: DOCS,
       coverageSourceId: COVERAGE,
-    },
+    }),
     "prFooter",
   );
   const section = (source: string) =>
@@ -339,20 +352,31 @@ describe("utopiaSectionReader code", () => {
 
   it("asks for both pages at once for code, the second window before the first page answers", async () => {
     const windows: SearchWindow[] = [];
+    const reads = searchOver(hits, windows);
+    let windowsBeforeAnyAnswer = -1;
+    const answeringLater: UtopiaReads = {
+      ...reads,
+      search: async (kbId, q, window) => {
+        const page = await reads.search(kbId, q, window);
+
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        windowsBeforeAnyAnswer =
+          windowsBeforeAnyAnswer < 0 ? windows.length : windowsBeforeAnyAnswer;
+
+        return page;
+      },
+    };
     const eager = utopiaSectionReader(
-      {
-        reads: searchOver(hits, windows),
+      utopiaArmOver({
+        reads: answeringLater,
         kbId: "kb-1",
         docsSourceId: DOCS,
         coverageSourceId: COVERAGE,
-      },
+      }),
       "prFooter",
     );
 
-    const reading = eager(section("code"));
-    const windowsBeforeAnyAnswer = windows.length;
-
-    await reading;
+    await eager(section("code"));
 
     expect({ windowsBeforeAnyAnswer, windows }).toEqual({
       windowsBeforeAnyAnswer: 2,
@@ -366,7 +390,11 @@ describe("utopiaSectionReader code", () => {
   it("leaves code out and asks Utopia nothing when the repo has no test-coverage source", async () => {
     const windows: SearchWindow[] = [];
     const bare = utopiaSectionReader(
-      { reads: searchOver(hits, windows), kbId: "kb-1", docsSourceId: DOCS },
+      utopiaArmOver({
+        reads: searchOver(hits, windows),
+        kbId: "kb-1",
+        docsSourceId: DOCS,
+      }),
       "prFooter",
     );
 
@@ -378,12 +406,12 @@ describe("utopiaSectionReader code", () => {
 
   it("answers empty for code when the search holds no code: hit", async () => {
     const none = utopiaSectionReader(
-      {
+      utopiaArmOver({
         reads: searchOver([]),
         kbId: "kb-1",
         docsSourceId: DOCS,
         coverageSourceId: COVERAGE,
-      },
+      }),
       "prFooter",
     );
 
@@ -415,12 +443,13 @@ describe("utopiaSectionReader memories and episodes", () => {
       return null;
     },
   };
-  const armWith = (memories?: UtopiaMemoryRead) => ({
-    reads: noSearch,
-    kbId: "kb",
-    docsSourceId: DOCS,
-    memories,
-  });
+  const armWith = (memories?: UtopiaMemoryRead) =>
+    utopiaArmOver({
+      reads: noSearch,
+      kbId: "kb",
+      docsSourceId: DOCS,
+      memories,
+    });
   const section = (source: string) =>
     ({
       source,
@@ -543,12 +572,12 @@ describe("utopiaSectionReader code search by the ticket's names (FR13.9)", () =>
   it("asks a second search 'pr-body.ts pr-body prFooter' for code, both its pages at once, and fills it with pr-body.ts, while repo reads the ticket's own search", async () => {
     const asked: string[] = [];
     const read = utopiaSectionReader(
-      {
+      utopiaArmOver({
         reads: searchByQuery(asked),
         kbId: "kb-1",
         docsSourceId: DOCS,
         coverageSourceId: COVERAGE,
-      },
+      }),
       TICKET,
     );
     const [code, repo] = await Promise.all([
@@ -570,12 +599,12 @@ describe("utopiaSectionReader code search by the ticket's names (FR13.9)", () =>
   it("reads code from the ticket's own search when the ticket names no file or symbol", async () => {
     const asked: string[] = [];
     const read = utopiaSectionReader(
-      {
+      utopiaArmOver({
         reads: searchByQuery(asked),
         kbId: "kb-1",
         docsSourceId: DOCS,
         coverageSourceId: COVERAGE,
-      },
+      }),
       "Make the digest shorter.",
     );
 
@@ -612,12 +641,12 @@ describe("utopiaSectionReader memories filtered to the ticket's names (FR13.9)",
   ];
   const read = (query: string) =>
     utopiaSectionReader(
-      {
+      utopiaArmOver({
         reads: noSearch,
         kbId: "kb",
         docsSourceId: DOCS,
         memories: async () => found,
-      },
+      }),
       query,
     )({ source: "memories" } as Parameters<
       ReturnType<typeof utopiaSectionReader>
@@ -681,7 +710,11 @@ describe("utopiaSectionReader doc items widened from the stored document (FR13.1
   it("reads specs/loop-pause/spec.md from the docs source and gives the whole FR4 line under its heading instead of the cut chunk", async () => {
     const asked: string[] = [];
     const repo = await utopiaSectionReader(
-      { reads: reads(stored, asked), kbId: "kb", docsSourceId: DOCS },
+      utopiaArmOver({
+        reads: reads(stored, asked),
+        kbId: "kb",
+        docsSourceId: DOCS,
+      }),
       "pause pill",
     )(section("repo"));
 
@@ -693,15 +726,98 @@ describe("utopiaSectionReader doc items widened from the stored document (FR13.1
     });
   });
 
-  it("keeps the chunk as it came when the stored document is gone", async () => {
+  it("keeps the chunk as it came when reading the stored document fails", async () => {
+    const failing: UtopiaReads = {
+      ...reads(stored, []),
+      documentByExternalId: async () =>
+        Promise.reject(new Error("utopia answered 500")),
+    };
     const repo = await utopiaSectionReader(
-      { reads: reads(null, []), kbId: "kb", docsSourceId: DOCS },
+      utopiaArmOver({ reads: failing, kbId: "kb", docsSourceId: DOCS }),
       "pause pill",
     )(section("repo"));
 
     expect(repo.sources.map(({ text }) => text)).toEqual([
       "until when if the pause has an end.",
     ]);
+  });
+
+  it("rejects the repo section when the search of the documents fails, instead of reading it as empty", async () => {
+    const down: UtopiaReads = {
+      ...reads(stored, []),
+      search: async () => Promise.reject(new Error("utopia answered 503")),
+    };
+
+    await expect(
+      utopiaSectionReader(
+        utopiaArmOver({ reads: down, kbId: "kb", docsSourceId: DOCS }),
+        "pause pill",
+      )(section("repo")),
+    ).rejects.toThrow("utopia answered 503");
+  });
+
+  it("keeps the chunk as it came when the stored document is gone", async () => {
+    const repo = await utopiaSectionReader(
+      utopiaArmOver({ reads: reads(null, []), kbId: "kb", docsSourceId: DOCS }),
+      "pause pill",
+    )(section("repo"));
+
+    expect(repo.sources.map(({ text }) => text)).toEqual([
+      "until when if the pause has an end.",
+    ]);
+  });
+});
+
+describe("utopiaArmOf", () => {
+  const holding = (
+    held: (kinds: readonly KnowledgeKind[]) => Promise<KnowledgeKind[]>,
+  ): KnowledgeLayer => ({
+    ...NO_KNOWLEDGE_LAYER,
+    holds: async (_scope, kinds = []) => held(kinds),
+  });
+
+  it("answers no arm for re-cinq/lore when its settings cannot be read, as for a repo without a mirror", async () => {
+    const layer = holding(async () =>
+      Promise.reject(new Error("connection terminated")),
+    );
+
+    expect(await utopiaArmOf(layer, "re-cinq/lore")).toBeNull();
+  });
+
+  it("fails when re-cinq/lore holds docs but its coverage source cannot be looked up", async () => {
+    const layer = holding(async (kinds) =>
+      kinds.includes("coverage")
+        ? Promise.reject(new Error("connection terminated"))
+        : ["docs"],
+    );
+
+    await expect(utopiaArmOf(layer, "re-cinq/lore")).rejects.toThrow(
+      "connection terminated",
+    );
+  });
+
+  it("answers no arm for a repo that holds coverage and history but no docs yet", async () => {
+    const layer = holding(async (kinds) =>
+      kinds.filter((kind) => kind === "coverage" || kind === "history"),
+    );
+
+    expect(await utopiaArmOf(layer, "re-cinq/lore")).toBeNull();
+  });
+
+  it("asks re-cinq/lore's store for docs, then for docs, coverage and history only", async () => {
+    const asked: (readonly KnowledgeKind[])[] = [];
+    const layer = holding(async (kinds) => {
+      asked.push(kinds);
+
+      return [...kinds];
+    });
+
+    const arm = await utopiaArmOf(layer, "re-cinq/lore");
+
+    expect({ asked, held: [...(arm?.held ?? [])] }).toEqual({
+      asked: [["docs"], ["docs", "coverage", "history"]],
+      held: ["docs", "coverage", "history"],
+    });
   });
 });
 
@@ -748,7 +864,12 @@ describe("utopiaSectionReader history (FR13.11)", () => {
   };
   const read = (ticket: string, historySourceId?: string) =>
     utopiaSectionReader(
-      { reads, kbId: "kb-1", docsSourceId: DOCS, historySourceId },
+      utopiaArmOver({
+        reads,
+        kbId: "kb-1",
+        docsSourceId: DOCS,
+        historySourceId,
+      }),
       ticket,
     )({ header: "Recent Changes", source: "history", priority: 3 });
 
@@ -792,12 +913,12 @@ describe("utopiaSectionReader history (FR13.11)", () => {
           : null,
     };
     const history = await utopiaSectionReader(
-      {
+      utopiaArmOver({
         reads: chunkReads,
         kbId: "kb-1",
         docsSourceId: DOCS,
         historySourceId: HISTORY,
-      },
+      }),
       `Edit \`${FOOTER}\``,
     )({ header: "Recent Changes", source: "history", priority: 3 });
 

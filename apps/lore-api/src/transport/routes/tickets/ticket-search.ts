@@ -9,13 +9,11 @@ import type {
   ServerRoute,
 } from "@hapi/hapi";
 import type { IssueRef, Project } from "@re-cinq/lore-shared";
-import { UtopiaMirrorSettingsSchema } from "@re-cinq/lore-shared/models/repo-settings.js";
-import { utopiaReadsFrom } from "@re-cinq/lore-shared/utopia/utopia-reads.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
-import { kindSourceIdsFor } from "../../../outbound/utopia/kind-sources.js";
+import { knowledgeLayerFor } from "../../../work/knowledge/knowledge-layer.js";
 import {
   githubFailureResponse,
   onboardedProject,
@@ -40,7 +38,7 @@ const TicketSearchQuery = z.object({
 
 type TicketSearchQuery = z.infer<typeof TicketSearchQuery>;
 
-// A GitHub read joined to a Utopia search, so this shape is stated rather than derived.
+// A GitHub read joined to a knowledge-layer search, so this shape is stated rather than derived.
 const TicketSearchResultSchema = z.object({
   tickets: z.array(
     z.object({
@@ -119,35 +117,31 @@ async function ticketSearchAnswer(
   search: TicketSearchQuery,
 ): Promise<TicketSearchResult> {
   const project = await onboardedProject(repo);
-  const hits = await issueHitsOf(pool, project, repo, search.query);
+  const hits = await issueHitsOf(pool, repo, search.query);
 
   return hits === null
     ? { tickets: [], notes: [`search_tickets: ${repo} has no Utopia base`] }
     : { tickets: await currentTickets(project, hits, search) };
 }
 
-/** Null when the repo has no knowledge base with an `issues` source, or the deployment no Utopia to read. */
+/** Null when the knowledge layer holds no issues of the repo, or the deployment has no layer to read. */
 async function issueHitsOf(
   pool: Pool | null,
-  project: Project,
   repo: string,
   query: string,
 ): Promise<TicketHit[] | null> {
-  const mirror = UtopiaMirrorSettingsSchema.safeParse(
-    (await project.settings.rawSettings())?.utopia,
-  );
-  const issuesSource = pool && (await kindSourceIdsFor(pool, repo, "issues"));
-  const reads = utopiaReadsFrom(process.env);
+  const knowledge = knowledgeLayerFor(pool);
+  const answer = knowledge
+    ? await knowledge.search({ repo }, query, {
+        kinds: ["issues"],
+        window: SEARCH_WINDOW,
+      })
+    : null;
 
-  if (!mirror.success || !issuesSource || !reads) {
-    return null;
-  }
-  const page = await reads.search(mirror.data.kb_id, query, SEARCH_WINDOW);
-
-  return ticketHitsOf(page.hits, issuesSource.id);
+  return answer?.status === "ok" ? ticketHitsOf(answer.hits) : null;
 }
 
-/** Utopia's copy of an issue lags GitHub, so the state filter is applied to what GitHub says now. */
+/** The layer's copy of an issue lags GitHub, so the state filter is applied to what GitHub says now. */
 async function currentTickets(
   project: Project,
   hits: TicketHit[],

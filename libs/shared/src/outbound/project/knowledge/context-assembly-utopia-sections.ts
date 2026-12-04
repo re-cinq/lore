@@ -1,30 +1,28 @@
 // A doc hit widened to the whole statement it was cut from (specs/utopia-graph-mirror FR13.10): Utopia's chunk ends where the chunker cut, mid-sentence as often as not, so the item is re-read from the stored document as the block (a paragraph or a list item) around the hit, under the heading it stands beneath.
 
-import type { StoredDocument } from "../../../domain/utopia/read-shapes.js";
-import type { UtopiaReads } from "../../utopia/utopia-reads.js";
+import type { KnowledgeFetch } from "./knowledge-port.js";
 
 const HEADING_RE = /^#{1,6} /;
 
-/** Each stored document of the docs source read once per assembly however many sections widen their hits from it; a read that fails leaves the hits as they came. */
-export function storedDocuments(arm: {
-  reads: UtopiaReads;
-  kbId: string;
-  docsSourceId: string;
-}): (path: string) => Promise<StoredDocument | null> {
-  const documents = new Map<string, Promise<StoredDocument | null>>();
-  const { reads, kbId, docsSourceId } = arm;
+/** Each stored `docs` document's text read once per assembly however many sections widen their hits from it; one the layer does not hold, or a read that fails, leaves the hits as they came. */
+export function storedDocuments(
+  fetchDoc: (key: string) => Promise<KnowledgeFetch>,
+): (path: string) => Promise<string | null> {
+  const documents = new Map<string, Promise<string | null>>();
 
   return (path) => {
     const started =
-      documents.get(path) ??
-      reads
-        .documentByExternalId(kbId, docsSourceId, `doc:${path}`)
-        .catch(() => null);
+      documents.get(path) ?? fetchDoc(`doc:${path}`).then(contentOf);
 
     documents.set(path, started);
 
     return started;
   };
+}
+
+/** The item's text when the layer handed it back; null when it holds none or could not be read. */
+export function contentOf(fetched: KnowledgeFetch): string | null {
+  return fetched.status === "found" ? fetched.content : null;
 }
 
 /** The blocks of the document the chunks fall in, each once, in the order they stand in the file, a run of blocks under one heading led by that heading once; a chunk the document does not contain stays as it came. */

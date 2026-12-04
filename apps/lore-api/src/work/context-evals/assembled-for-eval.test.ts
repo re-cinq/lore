@@ -14,11 +14,10 @@ vi.mock("@re-cinq/lore-server-core/features/context/cross-repo.js", () => ({
     Promise.resolve({
       crossRepo: false,
       contextBackend: "lore",
-      utopiaMirror: false,
     }),
 }));
-vi.mock("../utopia/memory/utopia-memory-search.js", () => ({
-  utopiaAssemblyOptions: () => Promise.resolve({}),
+vi.mock("../knowledge/knowledge-layer.js", () => ({
+  knowledgeLayerFor: () => null,
 }));
 
 type Section = AssemblyTrace["sections"][number];

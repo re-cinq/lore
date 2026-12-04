@@ -3,19 +3,14 @@ import {
   COVERAGE_SECTIONS,
   coverageItems,
 } from "./context-assembly-utopia-coverage.js";
-import type { SearchHit } from "../../../domain/utopia/read-shapes.js";
+import type { KnowledgeHit } from "./knowledge-port.js";
 
-const hit = (externalId: string): SearchHit => ({
-  chunkId: "c1",
-  documentId: "d1",
-  seq: 0,
+const hit = (key: string): KnowledgeHit => ({
+  kind: "coverage",
+  key,
   text: "tail of a split item",
-  filename: externalId,
-  sourceId: "src-cov",
-  externalId,
   score: 0.5,
-  bm25Rank: 1,
-  vectorRank: null,
+  seq: 0,
 });
 
 const code = COVERAGE_SECTIONS.code;
@@ -28,7 +23,6 @@ describe("coverageItems", () => {
         hit("stmt:specs/a/spec.md#0003"),
         hit("test:src/a.test.ts#1e7912b3"),
       ],
-      "src-cov",
       code!,
     );
 

@@ -20,10 +20,9 @@ import {
   resolveBackend,
   searchBackend,
 } from "@re-cinq/lore-shared/knowledge-backend.js";
-import { repoContextSettings } from "@re-cinq/lore-server-core/features/context/cross-repo.js";
-import { utopiaReadsFrom } from "@re-cinq/lore-shared/utopia/utopia-reads.js";
-import { utopiaArmOf } from "@re-cinq/lore-shared/project/knowledge/context-assembly-utopia.js";
-import { searchDocsSource } from "./search-context-utopia.js";
+import { noUtopiaReader } from "@re-cinq/lore-shared/knowledge-backend.js";
+import { knowledgeLayerFor } from "../../../work/knowledge/knowledge-layer.js";
+import { searchDocs } from "./search-context-layer.js";
 
 // The corpus search behind `lore_search_context`. It lives here because the adapter holds no pool (ADR-032): without this route the tool's only path was a substring scan of the caller's local checkout, which answers nothing a natural-language question asks.
 const SearchContextResultSchema = z.object({
@@ -46,7 +45,7 @@ const SearchContextQuery = z.object({
   limit: clampedLimit.default(8),
   // Unset → the install's own default: Utopia where it is configured, else Lore's store. The repo's settings.context_backend is not read here.
   backend: KnowledgeBackendSchema.optional(),
-  /** `owner/name`; names the Utopia base and docs source to read. */
+  /** `owner/name`; names the repository whose documents the knowledge layer searches. */
   repo: z.string().optional(),
 });
 
@@ -81,21 +80,57 @@ async function serveSearchContext(
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
-  const { query, team, limit, repo, ...asked } =
-    request.query as SearchContextQuery;
-  const backend = resolveBackend(asked.backend);
-  const readable = readableReposOf(request);
-  const arm = await utopiaArmFor(pool, repo);
-  const loreArm = () =>
-    searchLoreArm({ query, team, limit, readable, backend });
-  const { results, notes } = await searchBackend(
-    backend,
-    "search_context",
-    loreArm,
-    arm && (() => searchDocsSource(arm, query, limit)),
+  const { results, notes } = await searchContextAnswer(
+    pool,
+    request.query as SearchContextQuery,
+    readableReposOf(request),
   );
 
   return h.response(notes.length > 0 ? { results, notes } : { results });
+}
+
+async function searchContextAnswer(
+  pool: Pool | null,
+  { query, team, limit, repo, ...asked }: SearchContextQuery,
+  readable: string[] | null,
+) {
+  const backend = resolveBackend(asked.backend);
+  const docs = docsArm(pool, repo, { query, limit });
+  const answer = await searchBackend(
+    backend,
+    "search_context",
+    () => searchLoreArm({ query, team, limit, readable, backend }),
+    docs && docs.search,
+  );
+
+  return docs?.unheld()
+    ? { ...answer, notes: [...answer.notes, noUtopiaReader("search_context")] }
+    : answer;
+}
+
+/** The repo's documents in the knowledge layer; a repo the layer holds no documents of answers none and the note that it has no reader, as one with no layer at all does. */
+function docsArm(
+  pool: Pool | null,
+  repo: string | undefined,
+  asked: { query: string; limit: number },
+) {
+  const knowledge = knowledgeLayerFor(pool);
+
+  if (!knowledge || !repo) {
+    return null;
+  }
+  let unheld = false;
+
+  return {
+    search: async () => {
+      const found = await searchDocs(knowledge, { repo, ...asked });
+
+      unheld = found === null;
+
+      return found ?? [];
+    },
+    unheld: () => unheld,
+  };
 }
 
 async function searchLoreArm(args: {
@@ -109,12 +144,6 @@ async function searchLoreArm(args: {
   const found = await searchWithOrgSharedFallback(query, team, limit, readable);
 
   return found.map(backend === "both" ? labelledLore : toWire);
-}
-
-async function utopiaArmFor(pool: Pool | null, repo: string | undefined) {
-  const { utopiaMirror } = await repoContextSettings(pool, repo);
-
-  return utopiaArmOf(utopiaReadsFrom(process.env), utopiaMirror);
 }
 
 /** A provisioned team schema that matched nothing still leaves the org-wide corpus to try; only an org_shared miss is a real miss. */

@@ -3,6 +3,10 @@ import type {
   AssembledContext,
   DocRef,
   SessionActivity,
+  KnowledgeFetch,
+  KnowledgeKind,
+  KnowledgeSearch,
+  KnowledgeSearchOptions,
 } from "./knowledge-port.js";
 import type { LiveGraphResult } from "./live-graph.js";
 
@@ -35,5 +39,17 @@ export class KnowledgeView {
 
   sessionActivity(): Promise<SessionActivity> {
     return this.knowledge.sessionActivity(this.repo);
+  }
+
+  /** A search of the repo's own store; the org's memories are another scope, read through the port itself. */
+  search(
+    query: string,
+    options: KnowledgeSearchOptions,
+  ): Promise<KnowledgeSearch> {
+    return this.knowledge.search({ repo: this.repo }, query, options);
+  }
+
+  fetch(kind: KnowledgeKind, key: string): Promise<KnowledgeFetch> {
+    return this.knowledge.fetch({ repo: this.repo }, kind, key);
   }
 }

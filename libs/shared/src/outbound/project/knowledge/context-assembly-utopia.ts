@@ -1,11 +1,5 @@
-// The Utopia arm of context assembly (specs/utopia-graph-mirror FR13): the `repo` and `adrs` sections read from a search over the whole documents pushed to the repo's `docs` source (specs, ADRs and every other markdown document), one item per document widened to the statements its hits were cut from, the `code` section from the `test-coverage` source, the `memories` and `episodes` sections from the memory search, every other section left out of the block.
+// The knowledge-layer arm of context assembly (specs/utopia-graph-mirror FR13), read through the knowledge port: the `repo` and `adrs` sections read from a search over the whole documents of the repo's `docs` kind (specs, ADRs and every other markdown document), one item per document widened to the statements its hits were cut from, the `code` section from the `coverage` kind, the `history` section from the `history` kind, the `memories` and `episodes` sections from the memory search, every other section left out of the block.
 
-import type {
-  SearchHit,
-  SearchPage,
-  StoredDocument,
-} from "../../../domain/utopia/read-shapes.js";
-import type { UtopiaReads } from "../../utopia/utopia-reads.js";
 import type { SourceItem } from "./context-assembly-format.js";
 import {
   areaCount,
@@ -17,7 +11,10 @@ import {
   bothPages,
   historySection,
 } from "./context-assembly-utopia-history.js";
-import { storedDocuments } from "./context-assembly-utopia-sections.js";
+import {
+  contentOf,
+  storedDocuments,
+} from "./context-assembly-utopia-sections.js";
 import { widenedDocuments } from "./context-assembly-utopia-documents.js";
 import {
   memorySectionReader,
@@ -28,27 +25,33 @@ import {
   coverageItems,
 } from "./context-assembly-utopia-coverage.js";
 import type { SectionReader } from "./context-assembly-types.js";
+import type {
+  KnowledgeHit,
+  KnowledgeKind,
+  KnowledgeLayer,
+  KnowledgePage,
+  KnowledgeScope,
+} from "./knowledge-port.js";
 
-/** Where a repository's mirror lives: its knowledge base and the `docs` source its documents were pushed to (`settings.utopia`). */
-export interface UtopiaMirror {
-  kbId: string;
-  docsSourceId: string;
-  /** The stored `test-coverage` source behind the `code` section; without it the section answers disabled. */
-  coverageSourceId?: string;
-  /** The `git-history` source behind the `history` section; without it the section answers disabled. */
-  historySourceId?: string;
-}
-
-/** What the Utopia arm reads with; absent when the deployment has no reader or the repository no mirror. */
-export interface UtopiaArm extends UtopiaMirror {
-  reads: UtopiaReads;
+/** What the arm reads with: the knowledge layer, the repository's store in it and the kinds that store holds. */
+export interface UtopiaArm {
+  layer: KnowledgeLayer;
+  scope: KnowledgeScope;
+  held: ReadonlySet<KnowledgeKind>;
   /** The memory search behind the `memories` and `episodes` sections; without it they say there is no reader. */
   memories?: UtopiaMemoryRead;
 }
 
 const PAGE_SIZE = 50;
 
-/** What each section Utopia answers keeps: Lore's content types (`classifyFile`), and fewer documents than Lore's limits, since an eval answer used Utopia's 4th and 5th spec 3 times in 65 and its 3rd ADR or later never (2026-11-01, 40 questions). */
+/** One search answers every section but the memory ones, so it asks for every kind they read; the `docs` kind names the store. */
+const SEARCHED_KINDS: readonly KnowledgeKind[] = [
+  "docs",
+  "coverage",
+  "history",
+];
+
+/** What each section the docs answer keeps: Lore's content types (`classifyFile`), and fewer documents than Lore's limits, since an eval answer used Utopia's 4th and 5th spec 3 times in 65 and its 3rd ADR or later never (2026-11-01, 40 questions). */
 const SECTIONS: Partial<
   Record<string, { types: ReadonlySet<string>; limit: number }>
 > = {
@@ -56,13 +59,35 @@ const SECTIONS: Partial<
   adrs: { types: new Set(["adr"]), limit: 2 },
 };
 
-/** The arm when both halves are there, else null: the caller then answers with no sections. */
-export function utopiaArmOf(
-  reads: UtopiaReads | null | undefined,
-  mirror: UtopiaMirror | undefined,
+/** The arm when the layer holds the repository's documents, else null: the caller then answers with no sections. */
+export async function utopiaArmOf(
+  layer: KnowledgeLayer | null | undefined,
+  repo: string | undefined,
   memories?: UtopiaMemoryRead,
-): UtopiaArm | null {
-  return reads && mirror ? { reads, ...mirror, memories } : null;
+): Promise<UtopiaArm | null> {
+  if (!layer || !repo) {
+    return null;
+  }
+  const scope = { repo };
+
+  if (!(await holdsDocs(layer, scope))) {
+    return null;
+  }
+  const held = new Set(await layer.holds(scope, SEARCHED_KINDS));
+
+  return { layer, scope, held, memories };
+}
+
+/** Whether the repository's documents are there; a repository whose settings cannot be read is one without, as before the knowledge port, while a failed lookup of its other kinds still fails the assembly. */
+async function holdsDocs(
+  layer: KnowledgeLayer,
+  scope: KnowledgeScope,
+): Promise<boolean> {
+  const held = await layer
+    .holds(scope, ["docs"])
+    .catch((): KnowledgeKind[] => []);
+
+  return held.includes("docs");
 }
 
 /** One assembly's reader: every section shares one search, and a second page is asked for only by a section the first left short. */
@@ -84,29 +109,12 @@ export function utopiaSectionReader(
 }
 
 function historySearch(arm: UtopiaArm) {
-  const sourceId = arm.historySourceId;
-
-  return sourceId
+  return arm.held.has("history")
     ? {
-        sourceId,
         pages: (query: string) => bothPages(searchPages(arm, query)),
-        whole: storedText(arm, sourceId),
+        whole: (key: string) => fetchedText(arm, "history", key),
       }
     : null;
-}
-
-/** A stored document's text in one source, or null when Utopia holds none or the read fails. */
-function storedText(
-  { reads, kbId }: UtopiaArm,
-  sourceId: string,
-): (externalId: string) => Promise<string | null> {
-  return async (externalId) => {
-    const stored = await reads
-      .documentByExternalId(kbId, sourceId, externalId)
-      .catch(() => null);
-
-    return stored?.content ?? null;
-  };
 }
 
 /** The `code` section searches by the files and symbols the ticket names when it names any (FR13.9): a ticket's prose ranks spec statements, and the `code:` items it needs stand nowhere near its top 100; every other section reads the ticket's own search. */
@@ -134,13 +142,22 @@ function docsSectionReader(
   };
 }
 
-/** What a section's items are finished from, each read once per assembly: the docs source's stored documents. */
+/** What a section's items are finished from, each read once per assembly: the stored `docs` documents. */
 interface Stores {
-  stored: (path: string) => Promise<StoredDocument | null>;
+  stored: (path: string) => Promise<string | null>;
 }
 
-function storesOf(arm: UtopiaArm): Stores {
-  return { stored: storedDocuments(arm) };
+function storesOf({ layer, scope }: UtopiaArm): Stores {
+  return { stored: storedDocuments((key) => layer.fetch(scope, "docs", key)) };
+}
+
+/** An item's text, or null when the layer holds none or could not hand it back. */
+async function fetchedText(
+  { layer, scope }: UtopiaArm,
+  kind: KnowledgeKind,
+  key: string,
+): Promise<string | null> {
+  return contentOf(await layer.fetch(scope, kind, key));
 }
 
 function hitsReader(
@@ -154,7 +171,7 @@ function hitsReader(
     return coverageReader(arm, source);
   }
   const limit = scopedLimit(docs.limit, areas);
-  const filter = { docsSourceId: arm.docsSourceId, types: docs.types, limit };
+  const filter = { types: docs.types, limit };
 
   return {
     itemsOf: (hits) => widenedDocuments(hits, filter, stored),
@@ -170,11 +187,10 @@ function scopedLimit(limit: number, areas: number): number {
 
 function coverageReader(arm: UtopiaArm, source: string): HitsReader | null {
   const coverage = COVERAGE_SECTIONS[source];
-  const sourceId = arm.coverageSourceId;
 
-  return coverage && sourceId
+  return coverage && arm.held.has("coverage")
     ? {
-        itemsOf: (hits) => coverageItems(hits, sourceId, coverage),
+        itemsOf: (hits) => coverageItems(hits, coverage),
         limit: coverage.limit,
         eager: true,
       }
@@ -182,29 +198,47 @@ function coverageReader(arm: UtopiaArm, source: string): HitsReader | null {
 }
 
 interface HitsReader {
-  itemsOf: (hits: SearchHit[]) => Promise<SourceItem[]>;
+  itemsOf: (hits: KnowledgeHit[]) => Promise<SourceItem[]>;
   limit: number;
   /** Whether the second page is asked for together with the first: a coverage section's hits are rare among a search's documents, so it needs both nearly every time, and waiting for the first before asking is a second search's latency for nothing. */
   eager: boolean;
 }
 
-/** The search's pages, each asked for once however many sections read it; Utopia refuses a window past 100, so there are two. */
+/** The search's pages, each asked for once however many sections read it; no window reaches past 100, so there are two. */
 function searchPages(
   arm: UtopiaArm,
   query: string,
-): (index: number) => Promise<SearchPage> {
-  const pages: Promise<SearchPage>[] = [];
+): (index: number) => Promise<KnowledgePage> {
+  const pages: Promise<KnowledgePage>[] = [];
 
-  return (index) =>
-    (pages[index] ??= arm.reads.search(arm.kbId, query, {
-      topK: PAGE_SIZE,
-      offset: index * PAGE_SIZE,
-    }));
+  return (index) => (pages[index] ??= searchPage(arm, query, index));
+}
+
+async function searchPage(
+  { layer, scope }: UtopiaArm,
+  query: string,
+  index: number,
+): Promise<KnowledgePage> {
+  const answer = await layer.search(scope, query, {
+    kinds: SEARCHED_KINDS,
+    window: { topK: PAGE_SIZE, offset: index * PAGE_SIZE },
+  });
+
+  return pageOf(answer);
+}
+
+/** A store that holds none of the kinds answers no hits. */
+function pageOf(
+  answer: Awaited<ReturnType<KnowledgeLayer["search"]>>,
+): KnowledgePage {
+  return answer.status === "ok"
+    ? { hits: answer.hits, hasMore: answer.hasMore }
+    : { hits: [], hasMore: false };
 }
 
 /** The first page's documents, or both pages' when the first left the section short and Utopia has more; an eager reader has the second page on its way before the first answers. */
 async function sectionDocuments(
-  page: (index: number) => Promise<SearchPage>,
+  page: (index: number) => Promise<KnowledgePage>,
   { itemsOf, limit, eager }: HitsReader,
 ): Promise<SourceItem[]> {
   const firstPage = page(0);

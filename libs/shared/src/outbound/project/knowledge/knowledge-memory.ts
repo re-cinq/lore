@@ -1,10 +1,17 @@
 import type { LiveGraphResult } from "./live-graph.js";
 import {
+  NO_KNOWLEDGE_LAYER,
   TRACE_NOT_DEPLOYED_MESSAGE,
   type KnowledgePort,
   type AssembledContext,
   type DocRef,
   type SessionActivity,
+  type KnowledgeFetch,
+  type KnowledgeKind,
+  type KnowledgeLayer,
+  type KnowledgeScope,
+  type KnowledgeSearch,
+  type KnowledgeSearchOptions,
 } from "./knowledge-port.js";
 
 /** A seeded local-session episode (`memory.episodes` with `source = 'session'` in Pg). */
@@ -27,20 +34,48 @@ export class InMemoryKnowledge implements KnowledgePort {
   private readonly graph: LiveGraphResult[];
   private readonly contextText: string;
   private readonly sessions: SeedSession[];
+  private readonly layer: KnowledgeLayer;
 
+  /* eslint-disable re-lint/no-duplicate-code -- the in-memory knowledge adapter hands searches and fetches to the layer it is given, as the pg one does, so the two stay interchangeable */
   constructor(
     opts: {
       docs?: SeedDoc[];
       graph?: LiveGraphResult[];
       contextText?: string;
       sessions?: SeedSession[];
+      layer?: KnowledgeLayer;
     } = {},
   ) {
     this.docs = opts.docs ?? [];
     this.graph = opts.graph ?? [];
     this.contextText = opts.contextText ?? "";
     this.sessions = opts.sessions ?? [];
+    this.layer = layerOrNone(opts.layer);
   }
+
+  holds(
+    scope: KnowledgeScope,
+    kinds?: readonly KnowledgeKind[],
+  ): Promise<KnowledgeKind[]> {
+    return this.layer.holds(scope, kinds);
+  }
+
+  search(
+    scope: KnowledgeScope,
+    query: string,
+    options: KnowledgeSearchOptions,
+  ): Promise<KnowledgeSearch> {
+    return this.layer.search(scope, query, options);
+  }
+
+  fetch(
+    scope: KnowledgeScope,
+    kind: KnowledgeKind,
+    key: string,
+  ): Promise<KnowledgeFetch> {
+    return this.layer.fetch(scope, kind, key);
+  }
+  /* eslint-enable re-lint/no-duplicate-code */
 
   async assembleContext(
     _repo: string,
@@ -106,4 +141,8 @@ export class InMemoryKnowledge implements KnowledgePort {
 
     return [...new Set(paths)].sort().map((path) => ({ path, title: path }));
   }
+}
+
+function layerOrNone(layer: KnowledgeLayer | undefined): KnowledgeLayer {
+  return layer ?? NO_KNOWLEDGE_LAYER;
 }

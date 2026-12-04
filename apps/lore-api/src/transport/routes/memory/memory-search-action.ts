@@ -12,15 +12,15 @@ import {
   searchBackend,
   type KnowledgeBackend,
 } from "@re-cinq/lore-shared/knowledge-backend.js";
-import type { UtopiaReads } from "@re-cinq/lore-shared/utopia/utopia-reads.js";
+import type { KnowledgeLayer } from "@re-cinq/lore-shared/project/knowledge/knowledge-port.js";
+import { searchLayerMemories } from "@re-cinq/lore-shared/project/knowledge/memory-search-layer.js";
 import type { MemorySearchBody } from "./memory.js";
-import { searchUtopiaMemories } from "../../../work/utopia/memory/utopia-memory-search.js";
 
-/** Lore's hits as they always were for a Lore search; for utopia or both, `{results, notes}`: Utopia's hits through the reader, or the note that it has none. A repo pinned to a backend in settings.context_backend is honoured when the search names none. */
+/** Lore's hits as they always were for a Lore search; for utopia or both, `{results, notes}`: the knowledge layer's hits, or the note that it has none. A repo pinned to a backend in settings.context_backend is honoured when the search names none. Which repos the caller may read is checked at the route; the layer searches the repo the search names (or none) and the org's own store. */
 export async function searchAction(
   pool: Pool | null,
   body: MemorySearchBody,
-  utopiaReads: UtopiaReads | null,
+  knowledgeOf: (pool: Pool | null) => KnowledgeLayer | null,
   readable: string[] | null = null,
 ): Promise<object> {
   const settings = await repoContextSettings(pool, body.repo);
@@ -34,11 +34,14 @@ export async function searchAction(
     return searchLoreMemories(pool, body, readable);
   }
 
-  return searchWithUtopia(pool, body, backend, { utopiaReads, readable });
+  return searchWithUtopia(pool, body, backend, {
+    knowledge: knowledgeOf(pool),
+    readable,
+  });
 }
 
 interface SearchSources {
-  utopiaReads: UtopiaReads | null;
+  knowledge: KnowledgeLayer | null;
   readable: string[] | null;
 }
 
@@ -48,7 +51,7 @@ async function searchWithUtopia(
   backend: KnowledgeBackend,
   sources: SearchSources,
 ): Promise<object> {
-  const arm = utopiaMemoryArm(pool, sources.utopiaReads, body);
+  const arm = layerMemoryArm(sources.knowledge, body);
   const utopiaHits = arm ? await arm() : null;
   const { results, notes } = await searchBackend<object>(
     backend,
@@ -60,18 +63,17 @@ async function searchWithUtopia(
   return { results, notes };
 }
 
-/** Utopia's arm when the deployment can read it and the memory DB holds the sources; its null answer means no base has a memory source yet. */
-function utopiaMemoryArm(
-  pool: Pool | null,
-  reads: UtopiaReads | null,
+/** The layer's arm when the deployment has one and the memory DB holds where its stores are; its null answer means no store holds a memory kind yet. */
+function layerMemoryArm(
+  knowledge: KnowledgeLayer | null,
   body: MemorySearchBody,
 ): (() => Promise<MemorySearchResult[] | null>) | null {
-  if (!pool || !reads || !isMemoryDbAvailable()) {
+  if (!knowledge || !isMemoryDbAvailable()) {
     return null;
   }
 
   return () =>
-    searchUtopiaMemories(pool, reads, {
+    searchLayerMemories(knowledge, {
       query: body.query,
       agentId: body.agent_id,
       repo: body.repo,

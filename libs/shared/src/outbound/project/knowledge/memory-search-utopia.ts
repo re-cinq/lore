@@ -1,13 +1,7 @@
-// Utopia's arm of memory search (specs/utopia-graph-mirror FR16.11): the hits of a base's `memories` and `episodes` sources, read back as the memory hits Lore's search answers.
+// The knowledge layer's arm of memory search (specs/utopia-graph-mirror FR16.11): the hits of a store's `memories` and `episodes` kinds, read back as the memory hits Lore's search answers.
 
-import type { SearchHit } from "../../../domain/utopia/read-shapes.js";
+import type { KnowledgeHit } from "./knowledge-port.js";
 import type { MemorySearchResult } from "./memory-search.js";
-
-/** The ids of one base's memory sources; null for a kind nothing was pushed to yet. */
-export interface MemorySourceIds {
-  memories: string | null;
-  episodes: string | null;
-}
 
 export interface MemoryHitFilter {
   agentId?: string;
@@ -38,16 +32,15 @@ interface DocumentHits {
   chunks: { seq: number; text: string }[];
 }
 
-/** The memories and episodes the hits name, one hit per document in the rank of its best chunk and scored by it, every chunk of a document joined in the order it stands in it. A memory's value is its content without the key line it was pushed under. Scores stay Utopia's own so hits of several bases can be ranked together before `normalizeHitScores`. */
+/** The memories and episodes the hits name, one hit per document in the rank of its best chunk and scored by it, every chunk of a document joined in the order it stands in it. A memory's value is its content without the key line it was pushed under. Scores stay the layer's own so hits of several stores can be ranked together before `normalizeHitScores`. */
 export function utopiaMemoryHits(
-  hits: SearchHit[],
-  sources: MemorySourceIds,
+  hits: KnowledgeHit[],
   filter: MemoryHitFilter,
 ): MemorySearchResult[] {
   const byId = new Map<string, DocumentHits>();
 
   for (const hit of hits) {
-    addHit(byId, hit, sources, filter);
+    addHit(byId, hit, filter);
   }
   const documents = [...byId.values()].slice(0, filter.limit).map(withValue);
 
@@ -56,13 +49,12 @@ export function utopiaMemoryHits(
 
 function addHit(
   byId: Map<string, DocumentHits>,
-  hit: SearchHit,
-  sources: MemorySourceIds,
+  hit: KnowledgeHit,
   filter: MemoryHitFilter,
 ): void {
-  const id = hit.externalId;
+  const id = hit.key;
   const parsed = id ? memoryExternalId(id) : null;
-  const kept = parsed && keptHit(hit, parsed, sources, filter);
+  const kept = parsed && keptHit(hit, parsed, filter);
 
   if (!id || !kept) {
     return;
@@ -73,27 +65,25 @@ function addHit(
   found.chunks.push({ seq: hit.seq, text: hit.text });
 }
 
-/** The hit as a memory hit when it is a chunk of this base's memories or episodes source, of an agent the filter allows; the value is filled in once every chunk is known. */
+/** The hit as a memory hit when it is a chunk of the store's memories or episodes, of an agent the filter allows; the value is filled in once every chunk is known. */
 function keptHit(
-  hit: SearchHit,
+  hit: KnowledgeHit,
   parsed: MemoryExternalId,
-  sources: MemorySourceIds,
   filter: MemoryHitFilter,
 ): MemorySearchResult | null {
   return parsed.kind === "memory"
-    ? memoryHit(hit, parsed, sources.memories, filter)
-    : episodeHit(hit, parsed, sources.episodes, filter);
+    ? memoryHit(hit, parsed, filter)
+    : episodeHit(hit, parsed, filter);
 }
 
 function memoryHit(
-  hit: SearchHit,
+  hit: KnowledgeHit,
   parsed: Extract<MemoryExternalId, { kind: "memory" }>,
-  memoriesSourceId: string | null,
   filter: MemoryHitFilter,
 ): MemorySearchResult | null {
   const ownAgent = !filter.agentId || filter.agentId === parsed.agentId;
 
-  return hit.sourceId === memoriesSourceId && ownAgent
+  return hit.kind === "memories" && ownAgent
     ? {
         key: parsed.key,
         value: "",
@@ -107,12 +97,11 @@ function memoryHit(
 
 /** An episode has no agent, so a search scoped to one agent holds none. */
 function episodeHit(
-  hit: SearchHit,
+  hit: KnowledgeHit,
   parsed: Extract<MemoryExternalId, { kind: "episode" }>,
-  episodesSourceId: string | null,
   filter: MemoryHitFilter,
 ): MemorySearchResult | null {
-  return hit.sourceId === episodesSourceId && !filter.agentId
+  return hit.kind === "episodes" && !filter.agentId
     ? {
         key: `episode-${parsed.id}`,
         id: parsed.id,

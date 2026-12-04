@@ -5,10 +5,18 @@ import {
   normalizeHitScores,
   utopiaMemoryHits,
 } from "./memory-search-utopia.js";
+import type { KnowledgeKind } from "./knowledge-port.js";
+import { asKnowledgeHits } from "./test-helpers/utopia-arm.js";
 
 const MEMORIES = "11111111-1111-1111-1111-111111111111";
 const EPISODES = "22222222-2222-2222-2222-222222222222";
-const SOURCES = { memories: MEMORIES, episodes: EPISODES };
+const SOURCES: Record<string, KnowledgeKind> = {
+  [MEMORIES]: "memories",
+  [EPISODES]: "episodes",
+};
+
+const lore = (hits: SearchHit[], sources = SOURCES) =>
+  asKnowledgeHits(hits, sources);
 
 function hit(
   externalId: string,
@@ -75,7 +83,7 @@ describe("utopiaMemoryHits", () => {
       ),
     ];
 
-    expect(utopiaMemoryHits(hits, SOURCES, filter)).toEqual([
+    expect(utopiaMemoryHits(lore(hits), filter)).toEqual([
       {
         key: "gotchas",
         agent_id: "claude-bogdan",
@@ -94,7 +102,7 @@ describe("utopiaMemoryHits", () => {
       }),
     ];
 
-    expect(utopiaMemoryHits(hits, SOURCES, filter)).toEqual([
+    expect(utopiaMemoryHits(lore(hits), filter)).toEqual([
       {
         key: "episode-e-1",
         id: "e-1",
@@ -113,7 +121,7 @@ describe("utopiaMemoryHits", () => {
       hit("doc:specs/a.md", "text", 0.8),
     ];
 
-    expect(utopiaMemoryHits(hits, SOURCES, filter)).toEqual([]);
+    expect(utopiaMemoryHits(lore(hits), filter)).toEqual([]);
   });
 
   it("drops memories of other agents and every episode when agentId claude-bogdan is asked for", () => {
@@ -124,7 +132,7 @@ describe("utopiaMemoryHits", () => {
     ];
 
     expect(
-      utopiaMemoryHits(hits, SOURCES, { agentId: "claude-bogdan", limit: 10 }),
+      utopiaMemoryHits(lore(hits), { agentId: "claude-bogdan", limit: 10 }),
     ).toMatchObject([{ key: "mine" }]);
   });
 
@@ -136,7 +144,7 @@ describe("utopiaMemoryHits", () => {
     ];
 
     expect(
-      utopiaMemoryHits(hits, SOURCES, filter).map(({ key, value, score }) => ({
+      utopiaMemoryHits(lore(hits), filter).map(({ key, value, score }) => ({
         key,
         value,
         score,
@@ -155,27 +163,24 @@ describe("utopiaMemoryHits", () => {
     ];
 
     expect(
-      utopiaMemoryHits(hits, SOURCES, { limit: 2 }).map(({ key }) => key),
+      utopiaMemoryHits(lore(hits), { limit: 2 }).map(({ key }) => key),
     ).toEqual(["one", "two"]);
   });
 
   it("answers no hits when the base has no sources yet", () => {
     const hits = [hit("memory:a/k", "k\n\nv", 0.9)];
 
-    expect(
-      utopiaMemoryHits(hits, { memories: null, episodes: null }, filter),
-    ).toEqual([]);
+    expect(utopiaMemoryHits(lore(hits, {}), filter)).toEqual([]);
   });
 });
 
 describe("normalizeHitScores", () => {
   it("scales scores 0.9 and 0.45 to 1 and 0.5", () => {
     const hits = utopiaMemoryHits(
-      [
+      lore([
         hit("memory:a/one", "one\n\nv", 0.9),
         hit("memory:a/two", "two\n\nv", 0.45),
-      ],
-      SOURCES,
+      ]),
       { limit: 10 },
     );
 

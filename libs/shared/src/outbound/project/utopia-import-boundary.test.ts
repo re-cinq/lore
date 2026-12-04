@@ -23,7 +23,7 @@ function isUtopiaAdapterFileOrTest(path: string): boolean {
   const source = path.replace(/\.test\.ts$/, ".ts");
 
   return (
-    /^(trace|knowledge)\/[^/]*utopia[^/]*$/.test(source) ||
+    /^(trace|knowledge)\/(test-helpers\/)?[^/]*utopia[^/]*$/.test(source) ||
     source === "trace/mirrored-docs-pg.ts" ||
     SHARED_ADAPTER_TESTS.includes(path)
   );

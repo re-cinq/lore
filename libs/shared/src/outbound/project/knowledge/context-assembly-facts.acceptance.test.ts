@@ -142,31 +142,20 @@ describe("memorySectionReader for facts", () => {
     const hits = utopiaMemoryHits(
       [
         {
-          chunkId: "c1",
-          documentId: "d1",
-          seq: 0,
+          kind: "memories",
+          key: memDoc.external_id,
           text: memDoc.content ?? "",
-          filename: memDoc.filename,
-          sourceId: "src-mem",
-          externalId: memDoc.external_id,
           score: 0.9,
-          bm25Rank: 1,
-          vectorRank: 1,
+          seq: 0,
         },
         {
-          chunkId: "c2",
-          documentId: "d2",
-          seq: 0,
+          kind: "episodes",
+          key: epDoc.external_id,
           text: epDoc.content ?? "",
-          filename: epDoc.filename,
-          sourceId: "src-ep",
-          externalId: epDoc.external_id,
           score: 0.8,
-          bm25Rank: 2,
-          vectorRank: 2,
+          seq: 0,
         },
       ],
-      { memories: "src-mem", episodes: "src-ep" },
       { limit: 30 },
     );
     const readSection = memorySectionReader(

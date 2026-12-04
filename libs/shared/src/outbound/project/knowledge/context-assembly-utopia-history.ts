@@ -1,9 +1,6 @@
-// The Utopia arm's `history` section (specs/utopia-graph-mirror FR13.11): the commits of the repo's `git-history` source that changed a file the ticket names, each with the pull request, issues and files its text links (FR12.3), so a file in the context brings its last changes along.
+// The knowledge-layer arm's `history` section (specs/utopia-graph-mirror FR13.11): the commits of the repo's `history` kind (Utopia's `git-history` source) that changed a file the ticket names, each with the pull request, issues and files its text links (FR12.3), so a file in the context brings its last changes along.
 
-import type {
-  SearchHit,
-  SearchPage,
-} from "../../../domain/utopia/read-shapes.js";
+import type { KnowledgeHit, KnowledgePage } from "./knowledge-port.js";
 import type { SourceItem } from "./context-assembly-format.js";
 import { mkItem, normalizeScores } from "./context-assembly-items.js";
 import type { FetchResult } from "./context-assembly-types.js";
@@ -14,14 +11,13 @@ const HISTORY_LIMIT = 3;
 const FILES_LINE_RE = /^(?:- \*\*)?Files changed:(?:\*\*)? (.*)$/m;
 
 export interface HistorySearch {
-  sourceId: string;
   /** Both pages of a search by the ticket's file names. */
-  pages(query: string): Promise<SearchHit[]>;
-  /** The stored text of a commit, or null when Utopia no longer holds it. */
-  whole(externalId: string): Promise<string | null>;
+  pages(query: string): Promise<KnowledgeHit[]>;
+  /** The stored text of a commit, or null when the layer no longer holds it or could not hand it back. */
+  whole(key: string): Promise<string | null>;
 }
 
-/** The history section for a ticket's file names: empty without a name, asking Utopia nothing; disabled without a git-history source. */
+/** The history section for a ticket's file names: empty without a name, asking the layer nothing; disabled when the repo holds no history. */
 export async function historySection(
   search: HistorySearch | null,
   files: string[],
@@ -35,28 +31,22 @@ export async function historySection(
   }
   const hits = await search.pages(files.join(" "));
   const sources = await Promise.all(
-    commitItems(hits, search.sourceId, files).map((commit) =>
-      wholeCommit(commit, search),
-    ),
+    commitItems(hits, files).map((commit) => wholeCommit(commit, search)),
   );
 
   return { sources, status: sources.length > 0 ? "ok" : "empty" };
 }
 
 /** One item per commit in the rank of its best hit, kept only when its `Files changed:` line names one of the files: a commit whose message merely mentions a name changed something else. */
-function commitItems(
-  hits: SearchHit[],
-  sourceId: string,
-  files: string[],
-): SourceItem[] {
+function commitItems(hits: KnowledgeHit[], files: string[]): SourceItem[] {
   const commits = hits.filter(
     (hit) =>
-      hit.sourceId === sourceId &&
-      hit.externalId?.startsWith("commit:") &&
+      hit.kind === "history" &&
+      hit.key?.startsWith("commit:") &&
       changesAny(hit.text, files),
   );
   const firstOfEach = [
-    ...new Map(commits.reverse().map((hit) => [hit.externalId, hit])),
+    ...new Map(commits.reverse().map((hit) => [hit.key, hit])),
   ].reverse();
 
   return normalizeScores(firstOfEach.slice(0, HISTORY_LIMIT).map(toItem));
@@ -72,7 +62,7 @@ async function wholeCommit(
   return text ? { ...commit, text } : commit;
 }
 
-function toItem([id, hit]: [string | null, SearchHit]): SourceItem {
+function toItem([id, hit]: [string | null, KnowledgeHit]): SourceItem {
   return mkItem(hit.text, {
     source_path: id ?? "",
     content_type: "history",
@@ -91,8 +81,8 @@ function changesAny(text: string, files: string[]): boolean {
 
 /** Both pages of a search, asked together. */
 export async function bothPages(
-  page: (index: number) => Promise<SearchPage>,
-): Promise<SearchHit[]> {
+  page: (index: number) => Promise<KnowledgePage>,
+): Promise<KnowledgeHit[]> {
   const [first, second] = await Promise.all([
     page(0),
     page(1).catch(() => null),

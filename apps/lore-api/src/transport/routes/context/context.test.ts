@@ -99,7 +99,7 @@ describe("GET /api/context", () => {
         debug: true,
         graph: null,
         backend: "utopia",
-        utopiaReads: null,
+        knowledge: null,
         readableRepos: null,
       },
     ]);

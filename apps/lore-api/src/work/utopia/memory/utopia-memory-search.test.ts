@@ -4,10 +4,7 @@ import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 import type { SearchHit } from "@re-cinq/lore-shared/utopia/read-shapes.js";
 import type { UtopiaReads } from "@re-cinq/lore-shared/utopia/utopia-reads.js";
 import { sealPushKey } from "../../../outbound/utopia/push-keys.js";
-import {
-  searchUtopiaMemories,
-  utopiaAssemblyOptions,
-} from "./utopia-memory-search.js";
+import { searchUtopiaMemories } from "./utopia-memory-search.js";
 
 const ENV = { GITHUB_ORG: "re-cinq" };
 
@@ -241,64 +238,5 @@ describe("searchUtopiaMemories", () => {
     );
 
     expect(searched).toEqual([{ kbId: "kb-repo", q: "gotchas" }]);
-  });
-});
-
-describe("utopiaAssemblyOptions", () => {
-  const mirror = { kbId: "kb-repo", docsSourceId: "docs-1" };
-  const optionsWith = (sources: Record<string, string>) => {
-    const pool = makePool();
-
-    pool.query.mockImplementation(async (_sql: string, params: string[]) => {
-      const id = sources[params[1] ?? ""];
-
-      return { rows: id ? [{ id }] : [] };
-    });
-
-    return utopiaAssemblyOptions(
-      pool as unknown as Pool,
-      "re-cinq/lore",
-      mirror,
-      ENV,
-    );
-  };
-
-  it("adds the test-coverage source cov-1 and the git-history source hist-1 the repo's kind-source rows hold to its mirror", async () => {
-    expect(
-      (
-        await optionsWith({
-          "test-coverage": "cov-1",
-          "git-history": "hist-1",
-        })
-      ).utopiaMirror,
-    ).toEqual({
-      ...mirror,
-      coverageSourceId: "cov-1",
-      historySourceId: "hist-1",
-    });
-  });
-
-  it("leaves the mirror as it is when the repo has no test-coverage or git-history source", async () => {
-    expect((await optionsWith({})).utopiaMirror).toEqual(mirror);
-  });
-
-  it("reads the repo's kind-source rows without selecting their push keys", async () => {
-    const pool = makePool();
-
-    await utopiaAssemblyOptions(
-      pool as unknown as Pool,
-      "re-cinq/lore",
-      mirror,
-      ENV,
-    );
-
-    expect(
-      pool.query.mock.calls
-        .map(([sql]) => String(sql))
-        .filter((sql) => sql.includes("utopia_kind_sources")),
-    ).toEqual([
-      expect.not.stringContaining("source_key"),
-      expect.not.stringContaining("source_key"),
-    ]);
   });
 });

@@ -35,16 +35,19 @@ vi.mock("../../../work/memory/fact-extraction.js", () => ({
 vi.mock("../../../work/utopia/memory/utopia-memory-push.js", () => ({
   mirrorMemory: vi.fn(),
 }));
-vi.mock("../../../work/utopia/memory/utopia-memory-search.js", () => ({
-  searchUtopiaMemories: vi.fn(),
-}));
+vi.mock(
+  "@re-cinq/lore-shared/project/knowledge/memory-search-layer.js",
+  () => ({
+    searchLayerMemories: vi.fn(),
+  }),
+);
 vi.mock("@re-cinq/lore-server-core/features/context/cross-repo.js", () => ({
   repoContextSettings: vi.fn(async () => ({ crossRepo: false })),
 }));
 
 import { getQueryEmbedding } from "@re-cinq/lore-server-core/platform/db.js";
 import { repoContextSettings } from "@re-cinq/lore-server-core/features/context/cross-repo.js";
-import { searchUtopiaMemories } from "../../../work/utopia/memory/utopia-memory-search.js";
+import { searchLayerMemories } from "@re-cinq/lore-shared/project/knowledge/memory-search-layer.js";
 import {
   isMemoryDbAvailable,
   writeMemory,
@@ -537,7 +540,7 @@ describe("POST /api/memory search backend", () => {
 
     it("answers Utopia's memory hits and no note for backend utopia when the deployment reads Utopia", async () => {
       memoryDbUp();
-      vi.mocked(searchUtopiaMemories).mockResolvedValueOnce([
+      vi.mocked(searchLayerMemories).mockResolvedValueOnce([
         utopiaHit,
       ] as never);
       const res = await post({
@@ -555,7 +558,7 @@ describe("POST /api/memory search backend", () => {
     it("answers Lore's hits labelled lore then Utopia's for backend both", async () => {
       memoryDbUp();
       vi.mocked(searchMemories).mockResolvedValue([{ m: 1 }] as never);
-      vi.mocked(searchUtopiaMemories).mockResolvedValueOnce([
+      vi.mocked(searchLayerMemories).mockResolvedValueOnce([
         utopiaHit,
       ] as never);
       const res = await post({ action: "search", query: "q", backend: "both" });
@@ -566,9 +569,9 @@ describe("POST /api/memory search backend", () => {
       });
     });
 
-    it("keeps the no-reader note when the Utopia arm finds no base with a memory source", async () => {
+    it("keeps the no-reader note when the knowledge layer holds no memory kind in any scope", async () => {
       memoryDbUp();
-      vi.mocked(searchUtopiaMemories).mockResolvedValueOnce(null);
+      vi.mocked(searchLayerMemories).mockResolvedValueOnce(null);
       const res = await post({
         action: "search",
         query: "q",
@@ -581,9 +584,9 @@ describe("POST /api/memory search backend", () => {
       });
     });
 
-    it("forwards repo, agent_id and limit to the Utopia arm", async () => {
+    it("forwards repo, agent_id and limit to the knowledge layer's memory search", async () => {
       memoryDbUp();
-      vi.mocked(searchUtopiaMemories).mockResolvedValueOnce([]);
+      vi.mocked(searchLayerMemories).mockResolvedValueOnce([]);
       await post({
         action: "search",
         query: "q",
@@ -593,7 +596,7 @@ describe("POST /api/memory search backend", () => {
         backend: "utopia",
       });
 
-      expect(vi.mocked(searchUtopiaMemories).mock.calls[0][2]).toEqual({
+      expect(vi.mocked(searchLayerMemories).mock.calls[0][1]).toEqual({
         query: "q",
         agentId: "a",
         repo: "o/r",

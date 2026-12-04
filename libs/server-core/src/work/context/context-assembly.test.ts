@@ -14,6 +14,8 @@ import {
 import { docDocument } from "@re-cinq/lore-shared/utopia/doc-text.js";
 import type { SearchHit } from "@re-cinq/lore-shared/utopia/read-shapes.js";
 import type { UtopiaReads } from "@re-cinq/lore-shared/utopia/utopia-reads.js";
+import { utopiaKnowledge } from "@re-cinq/lore-shared/project/knowledge/knowledge-utopia.js";
+import { mirrorLocator } from "@re-cinq/lore-shared/project/knowledge/test-helpers/utopia-arm.js";
 
 function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
@@ -539,8 +541,10 @@ describe("assembleContext — the Utopia arm", () => {
     templateName: "default",
     repo: "re-cinq/lore",
     backend: "utopia" as const,
-    utopiaReads: reads,
-    utopiaMirror: { kbId: "kb-1", docsSourceId: DOCS },
+    knowledge: utopiaKnowledge(
+      reads,
+      mirrorLocator({ reads, kbId: "kb-1", docsSourceId: DOCS }),
+    ),
   };
 
   it("returns the ADR under Architecture Decisions with its text when search answers its docs chunk", async () => {
@@ -622,17 +626,17 @@ describe("assembleContext — the Utopia arm", () => {
 
   it("leaves every section out when the repo has no Utopia settings", async () => {
     const searched: string[] = [];
+    const searching: UtopiaReads = {
+      ...reads,
+      search: async (kbId, q, window) => {
+        searched.push(q);
+
+        return reads.search(kbId, q, window);
+      },
+    };
     const result = await assembleContext(untouchedPool([]), "mirror", {
       ...utopiaOptions,
-      utopiaMirror: undefined,
-      utopiaReads: {
-        ...reads,
-        search: async (kbId, q, window) => {
-          searched.push(q);
-
-          return reads.search(kbId, q, window);
-        },
-      },
+      knowledge: utopiaKnowledge(searching, async () => null),
     });
 
     expect({

@@ -24,10 +24,8 @@ import {
 } from "@re-cinq/lore-server-core/features/memory/memory-file.js";
 import { readableLower } from "./readable-lower.js";
 import { searchAction } from "./memory-search-action.js";
-import {
-  utopiaReadsFrom,
-  type UtopiaReads,
-} from "@re-cinq/lore-shared/utopia/utopia-reads.js";
+import type { KnowledgeLayer } from "@re-cinq/lore-shared/project/knowledge/knowledge-port.js";
+import { knowledgeLayerFor } from "../../../work/knowledge/knowledge-layer.js";
 import { KnowledgeBackendSchema } from "@re-cinq/lore-shared/knowledge-backend.js";
 import {
   scheduleFactExtraction,
@@ -172,16 +170,19 @@ export const MemoryOperationSchema = z.union([
   }),
 ]);
 
+/** The knowledge layer a search reads beside Lore's store, found per request: the deployment's, unless a test hands its own. */
+type KnowledgeOf = (pool: Pool | null) => KnowledgeLayer | null;
+
 export function memoryRoute(
   getPool: () => Pool | null,
-  utopiaReads: UtopiaReads | null = utopiaReadsFrom(process.env),
+  knowledgeOf: KnowledgeOf = knowledgeLayerFor,
 ): ServerRoute {
   return {
     method: "POST",
     path: "/api/memory",
     options: memoryRouteOptions(),
     handler: (request, h) =>
-      serveMemoryAction(getPool, utopiaReads, request, h),
+      serveMemoryAction(getPool, knowledgeOf, request, h),
   };
 }
 
@@ -204,7 +205,7 @@ function memoryRouteOptions() {
 /** The memory verbs behind one POST: read, write, search, delete and list share a route because the MCP adapter proxies them as one action field. */
 async function serveMemoryAction(
   getPool: () => Pool | null,
-  utopiaReads: UtopiaReads | null,
+  knowledgeOf: KnowledgeOf,
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
@@ -214,7 +215,7 @@ async function serveMemoryAction(
   try {
     const result =
       body.action === "search"
-        ? await searchAction(pool, body, utopiaReads, readableLower(request))
+        ? await searchAction(pool, body, knowledgeOf, readableLower(request))
         : await memoryActionResult(pool, body);
 
     return h.response(result);

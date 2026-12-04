@@ -213,7 +213,7 @@ The tool retrieves from all available sources:
 - FR-2.18: **No linked repos, no cross-repo search.** With no repo linked in
   settings the `cross_repo` section is `disabled` and no chunk query runs; the
   org is never searched. Chunks from a linked repo are not transfer-scored, since
-  linking is an explicit opt-in. ([validated by `%s marks cross_repo disabled and never searches chunks without linked repos` @025cbd2b](libs/server-core/src/work/context/context-assembly.test.ts#L398))
+  linking is an explicit opt-in. ([validated by `%s marks cross_repo disabled and never searches chunks without linked repos` @025cbd2b](libs/server-core/src/work/context/context-assembly.test.ts#L407))
 - FR-2.19: **The vector leg survives a sparse content type.** HNSW applies the
   repo/`content_type` filter after the index returns its `hnsw.ef_search`
   candidates, so a rare type (ADRs, specs) in a large shared schema could leave
@@ -231,7 +231,7 @@ The tool retrieves from all available sources:
 - FR-3.2: A template defines:
   - `sections`: ordered list of context sections to include.
   - `section.source`: which source to pull from (repo, adrs,
-    memories, facts, graph). ([validated by dispatches repo, adrs, memories, facts, and graph section sources into assembled sections @2aacc23f](libs/server-core/src/work/context/context-assembly-facts.acceptance.test.ts#L120), [validated by includes Relevant Facts from Lore without returning status error @d2d6f21f](libs/server-core/src/work/context/context-assembly-facts.acceptance.test.ts#L22), [validated by includes Relevant Facts from Utopia memory search under backend utopia @408ee461](libs/server-core/src/work/context/context-assembly-facts.acceptance.test.ts#L58), [validated by `assembles context from repo source` @d1997aab](libs/server-core/src/work/context/context-assembly.test.ts#L101), [validated by `emits XML-tagged documents carrying provenance, with markdown contained` @00cd099c](libs/server-core/src/work/context/context-assembly.test.ts#L166))
+    memories, facts, graph). ([validated by dispatches repo, adrs, memories, facts, and graph section sources into assembled sections @2aacc23f](libs/server-core/src/work/context/context-assembly-facts.acceptance.test.ts#L147), [validated by includes Relevant Facts from Lore without returning status error @d2d6f21f](libs/server-core/src/work/context/context-assembly-facts.acceptance.test.ts#L25), [validated by reads Agent Memory from the knowledge layer's memory search under backend utopia, and leaves Relevant Facts empty, since the layer keeps no facts @dc1a4027](libs/server-core/src/work/context/context-assembly-facts.acceptance.test.ts#L61), [validated by `assembles context from repo source` @d1997aab](libs/server-core/src/work/context/context-assembly.test.ts#L103), [validated by `emits XML-tagged documents carrying provenance, with markdown contained` @00cd099c](libs/server-core/src/work/context/context-assembly.test.ts#L168))
   - `section.priority`: 1 (highest) to 5 (lowest). Determines
     truncation order when token budget is tight.
   - `section.max_tokens`: per-section token budget (optional).

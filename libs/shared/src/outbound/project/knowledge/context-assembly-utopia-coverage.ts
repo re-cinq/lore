@@ -1,6 +1,6 @@
-// The Utopia arm's `code` section (specs/utopia-graph-mirror FR13.8): the `code:` hits of the shared search, of the repo's `test-coverage` source, one item per source file. The `coupling` section reads the trace port instead, as under every store.
+// The knowledge-layer arm's `code` section (specs/utopia-graph-mirror FR13.8): the `code:` hits of the shared search, of the repo's `coverage` kind (Utopia's `test-coverage` source), one item per source file. The `coupling` section reads the trace port instead, as under every store.
 
-import type { SearchHit } from "../../../domain/utopia/read-shapes.js";
+import type { KnowledgeHit } from "./knowledge-port.js";
 import type { SourceItem } from "./context-assembly-format.js";
 import { ITEM_LIMITS } from "./context-assembly-fetchers-content.js";
 import { coverageText } from "./context-assembly-utopia-coverage-text.js";
@@ -16,13 +16,12 @@ export const COVERAGE_SECTIONS: Partial<Record<string, CoverageSection>> = {
   code: { prefixes: ["code:"], contentType: "code", limit: ITEM_LIMITS.code },
 };
 
-/** The coverage source's items for a section, one per external id in the rank of its best hit, scored so the best is 1. */
+/** The coverage kind's items for a section, one per key in the rank of its best hit, scored so the best is 1. */
 export async function coverageItems(
-  hits: SearchHit[],
-  coverageSourceId: string,
+  hits: KnowledgeHit[],
   section: CoverageSection,
 ): Promise<SourceItem[]> {
-  const byId = hitsById(hits, coverageSourceId, section.prefixes);
+  const byId = hitsById(hits, section.prefixes);
 
   return normalizeScores(
     [...byId]
@@ -31,16 +30,15 @@ export async function coverageItems(
   );
 }
 
-/** The section's hits of the coverage source by external id, in the rank of each id's first hit. */
+/** The section's hits of the coverage kind by key, in the rank of each key's first hit. */
 function hitsById(
-  hits: SearchHit[],
-  coverageSourceId: string,
+  hits: KnowledgeHit[],
   prefixes: readonly string[],
-): Map<string, SearchHit[]> {
-  const byId = new Map<string, SearchHit[]>();
+): Map<string, KnowledgeHit[]> {
+  const byId = new Map<string, KnowledgeHit[]>();
 
   for (const hit of hits) {
-    const id = hit.sourceId === coverageSourceId ? hit.externalId : null;
+    const id = hit.kind === "coverage" ? hit.key : null;
 
     if (id && prefixes.some((prefix) => id.startsWith(prefix))) {
       byId.set(id, [...(byId.get(id) ?? []), hit]);
@@ -52,7 +50,7 @@ function hitsById(
 
 function toItem(
   externalId: string,
-  chunks: SearchHit[],
+  chunks: KnowledgeHit[],
   section: CoverageSection,
 ): SourceItem {
   const texts = chunks.map((chunk) => coverageText(externalId, chunk.text));

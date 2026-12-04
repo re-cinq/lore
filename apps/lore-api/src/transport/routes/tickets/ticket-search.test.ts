@@ -1,9 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { IssueRef } from "@re-cinq/lore-shared";
-import type { SearchHit } from "@re-cinq/lore-shared/utopia/read-shapes.js";
+import type {
+  KnowledgeHit,
+  KnowledgeScope,
+  KnowledgeSearchOptions,
+} from "@re-cinq/lore-shared/project/knowledge/knowledge-port.js";
 
 const REPO = "re-cinq/lore";
-const ISSUES_SOURCE = "src-issues";
 
 const issue = (number: number, state: IssueRef["state"]): IssueRef => ({
   repo: REPO,
@@ -20,8 +23,10 @@ const ISSUES: Record<number, IssueRef> = {
 };
 
 const world = {
-  settings: { utopia: { kb_id: "kb-1" } } as Record<string, unknown> | null,
-  hits: [] as SearchHit[],
+  holdsIssues: true,
+  searchFails: false,
+  hits: [] as KnowledgeHit[],
+  searched: [] as { scope: KnowledgeScope; options: KnowledgeSearchOptions }[],
 };
 
 vi.mock("../../../outbound/project-boot.js", () => ({
@@ -29,60 +34,61 @@ vi.mock("../../../outbound/project-boot.js", () => ({
     issues: { get: async (n: number) => ISSUES[n] ?? null },
     settings: {
       record: async () => ({ fullName: REPO }),
-      rawSettings: async () => world.settings,
     },
   }),
 }));
-vi.mock("@re-cinq/lore-shared/utopia/utopia-reads.js", () => ({
-  utopiaReadsFrom: () => ({
-    search: async () => ({
-      hits: world.hits,
-      hasMore: false,
-      vectorUsed: true,
-    }),
+vi.mock("../../../work/knowledge/knowledge-layer.js", () => ({
+  knowledgeLayerFor: () => ({
+    holds: async () => (world.holdsIssues ? ["issues"] : []),
+    search: async (
+      scope: KnowledgeScope,
+      _query: string,
+      options: KnowledgeSearchOptions,
+    ) => {
+      world.searched.push({ scope, options });
+
+      if (world.searchFails) {
+        return Promise.reject(new Error("connection terminated"));
+      }
+
+      return world.holdsIssues
+        ? { status: "ok", store: "kb-1", hits: world.hits, hasMore: false }
+        : { status: "not_set_up" };
+    },
+    fetch: async () => ({ status: "not_found" }),
   }),
 }));
 
 import { buildServer } from "../../../app/build-server.js";
-import { sealPushKey } from "../../../outbound/utopia/push-keys.js";
 import {
   useRateLimitSafeClock,
   AUTH,
   LEGACY_TOKEN,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
-const issuesSourcePool = (key = "k") => ({
-  query: async () => ({
-    rows: [{ id: ISSUES_SOURCE, key, kbId: "kb-1" }],
-  }),
-});
-
-const get = (query: string, key?: string) =>
-  buildServer(() => issuesSourcePool(key) as never).inject({
+const get = (query: string) =>
+  buildServer(() => ({ query: async () => ({ rows: [] }) }) as never).inject({
     method: "GET",
     url: `/api/repos/${REPO}/tickets/search?${query}`,
     headers: AUTH,
   });
 
-const hit = (number: number, score: number): SearchHit => ({
-  chunkId: `c${number}`,
-  documentId: `d${number}`,
-  seq: 0,
+const hit = (number: number, score: number): KnowledgeHit => ({
+  kind: "issues",
+  key: `issue:${number}`,
   text: `Issue: #${number} in ${REPO}`,
-  filename: `issue-${number}.md`,
-  sourceId: ISSUES_SOURCE,
-  externalId: `issue:${number}`,
   score,
-  bm25Rank: 1,
-  vectorRank: 1,
+  seq: 0,
 });
 
 describe("GET /api/repos/{owner}/{repo}/tickets/search", () => {
   useRateLimitSafeClock();
   beforeEach(() => {
     process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
-    world.settings = { utopia: { kb_id: "kb-1" } };
+    world.holdsIssues = true;
+    world.searchFails = false;
     world.hits = [hit(30, 0.4), hit(12, 0.9)];
+    world.searched = [];
   });
 
   afterEach(() => {
@@ -125,8 +131,19 @@ describe("GET /api/repos/{owner}/{repo}/tickets/search", () => {
     });
   });
 
-  it("returns no tickets and a note when the repo has no Utopia base", async () => {
-    world.settings = {};
+  it("searches the issues of re-cinq/lore's own store, the first 50 hits", async () => {
+    await get("query=search");
+
+    expect(world.searched).toEqual([
+      {
+        scope: { repo: REPO },
+        options: { kinds: ["issues"], window: { topK: 50, offset: 0 } },
+      },
+    ]);
+  });
+
+  it("returns no tickets and a note when the knowledge layer holds no issues of the repo", async () => {
+    world.holdsIssues = false;
 
     const res = await get("query=search");
 
@@ -136,6 +153,17 @@ describe("GET /api/repos/{owner}/{repo}/tickets/search", () => {
     });
   });
 
+  it("answers 500 and no tickets when the knowledge layer's search fails, not a note that the repo has no base", async () => {
+    world.searchFails = true;
+
+    const res = await get("query=search");
+
+    expect({ status: res.statusCode, tickets: res.result }).toMatchObject({
+      status: 500,
+    });
+    expect(JSON.stringify(res.result)).not.toContain("has no Utopia base");
+  });
+
   it("drops a hit whose issue GitHub no longer has", async () => {
     world.hits = [hit(99, 0.99), hit(30, 0.4)];
 
@@ -143,19 +171,6 @@ describe("GET /api/repos/{owner}/{repo}/tickets/search", () => {
 
     expect(JSON.parse(res.payload)).toMatchObject({
       tickets: [{ number: 30 }],
-    });
-  });
-
-  it("answers 200 with #12 and #30 when the issues source's stored key is sealed and LORE_USER_TOKEN_ENCRYPTION_KEY is unset", async () => {
-    const sealed = sealPushKey("utp_issues", "0123456789abcdef".repeat(4));
-
-    vi.stubEnv("LORE_USER_TOKEN_ENCRYPTION_KEY", undefined);
-    const res = await get("query=search", sealed);
-
-    expect(sealed).toMatch(/^v1:/);
-    expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.payload)).toMatchObject({
-      tickets: [{ number: 12 }, { number: 30 }],
     });
   });
 

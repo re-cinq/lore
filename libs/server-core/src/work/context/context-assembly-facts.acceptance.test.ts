@@ -4,7 +4,10 @@ import {
   FakeEmbeddingProvider,
   resetEmbeddingHealth,
 } from "@re-cinq/lore-shared";
-import type { UtopiaReads } from "@re-cinq/lore-shared/utopia/utopia-reads.js";
+import type {
+  KnowledgeHit,
+  KnowledgeLayer,
+} from "@re-cinq/lore-shared/project/knowledge/knowledge-port.js";
 import { loadDefaultTemplates, assembleContext } from "./context-assembly.js";
 
 beforeAll(() => {
@@ -55,17 +58,26 @@ describe("assembleContext default template facts section", () => {
     });
   });
 
-  it("includes Relevant Facts from Utopia memory search under backend utopia", async () => {
+  it("reads Agent Memory from the knowledge layer's memory search under backend utopia, and leaves Relevant Facts empty, since the layer keeps no facts", async () => {
     const emptyPool = {
       query: async () => ({ rows: [] }),
     } as unknown as Parameters<typeof assembleContext>[0];
-    const emptyReads: UtopiaReads = {
-      async search() {
-        return { hits: [], hasMore: false, vectorUsed: true };
-      },
-      async documentByExternalId() {
-        return null;
-      },
+    const memoryHit: KnowledgeHit = {
+      kind: "memories",
+      key: "memory:a1/deployNote",
+      text: "deployNote\n\ndeploy with deployFact",
+      score: 1,
+      seq: 0,
+    };
+    const layer: KnowledgeLayer = {
+      holds: async () => ["docs", "memories"],
+      search: async (scope, _query, { kinds }) => ({
+        status: "ok",
+        store: "repo" in scope ? "kb-lore" : "kb-memory",
+        hits: "repo" in scope && kinds.includes("memories") ? [memoryHit] : [],
+        hasMore: false,
+      }),
+      fetch: async () => ({ status: "not_found" }),
     };
     const assembled = await assembleContext(
       emptyPool,
@@ -75,46 +87,61 @@ describe("assembleContext default template facts section", () => {
         backend: "utopia",
         repo: "o/r",
         debug: true,
-        utopiaReads: emptyReads,
-        utopiaMirror: { kbId: "kb", docsSourceId: "src-docs" },
-        utopiaMemories: async () => [
-          {
-            key: "deployNote",
-            value: "deploy with deployFact",
-            score: 1,
-            agent_id: "a1",
-            source: "memory",
-          },
-          {
-            key: "deployFactNote",
-            value: "deployFact requires token",
-            score: 0.8,
-            agent_id: "a1",
-            source: "fact",
-            confidence: "high",
-          },
-        ],
+        knowledge: layer,
       },
     );
-    const factsTrace = assembled.trace?.sections.find(
-      (section) => section.source === "facts",
+    const statusOf = (source: string) =>
+      assembled.trace?.sections.find((section) => section.source === source)
+        ?.status;
+
+    expect({
+      memories: statusOf("memories"),
+      facts: statusOf("facts"),
+      hasMemoryText: assembled.text.includes(
+        "**deployNote** (memory): deploy with deployFact",
+      ),
+    }).toEqual({ memories: "ok", facts: "empty", hasMemoryText: true });
+  });
+
+  it("puts o/r's own memory repoNote ahead of the org's orgNote under backend utopia, though the org's scored higher", async () => {
+    const emptyPool = {
+      query: async () => ({ rows: [] }),
+    } as unknown as Parameters<typeof assembleContext>[0];
+    const note = (key: string, score: number): KnowledgeHit => ({
+      kind: "memories",
+      key: `memory:a1/${key}`,
+      text: `${key}\n\ndeploy with ${key}`,
+      score,
+      seq: 0,
+    });
+    const layer: KnowledgeLayer = {
+      holds: async () => ["docs", "memories"],
+      search: async (scope, _query, { kinds }) => ({
+        status: "ok",
+        store: "repo" in scope ? "kb-lore" : "kb-memory",
+        hits: kinds.includes("memories")
+          ? ["repo" in scope ? note("repoNote", 0.2) : note("orgNote", 0.9)]
+          : [],
+        hasMore: false,
+      }),
+      fetch: async () => ({ status: "not_found" }),
+    };
+    const { text } = await assembleContext(
+      emptyPool,
+      "deploy with repoNote or orgNote",
+      {
+        templateName: "default",
+        backend: "utopia",
+        repo: "o/r",
+        knowledge: layer,
+      },
     );
 
     expect({
-      traceStatus: factsTrace?.status,
-      traceIncluded: factsTrace?.included,
-      hasFactsTag: assembled.text.includes(
-        '<section name="Relevant Facts" source="facts"',
-      ),
-      hasFactText: assembled.text.includes(
-        "**deployFactNote** (fact) [high]: deployFact requires token",
-      ),
-    }).toEqual({
-      traceStatus: "ok",
-      traceIncluded: true,
-      hasFactsTag: true,
-      hasFactText: true,
-    });
+      repoAt: text.indexOf("**repoNote**") >= 0,
+      orgAt: text.indexOf("**orgNote**") >= 0,
+      repoFirst: text.indexOf("**repoNote**") < text.indexOf("**orgNote**"),
+    }).toEqual({ repoAt: true, orgAt: true, repoFirst: true });
   });
 
   it("dispatches repo, adrs, memories, facts, and graph section sources into assembled sections", async () => {

@@ -3,19 +3,54 @@ import { resolveChunkSchemaForRepo } from "../chunks/chunk-schema.js";
 import { queryLiveGraph, type LiveGraphResult } from "./live-graph.js";
 import { assembleContext as runAssembleContext } from "./context-assembly.js";
 import {
+  NO_KNOWLEDGE_LAYER,
   TRACE_NOT_DEPLOYED_MESSAGE,
   type KnowledgePort,
   type AssembledContext,
   type DocRef,
   type SessionActivity,
+  type KnowledgeFetch,
+  type KnowledgeKind,
+  type KnowledgeLayer,
+  type KnowledgeScope,
+  type KnowledgeSearch,
+  type KnowledgeSearchOptions,
 } from "./knowledge-port.js";
 
 const SESSION_ACTIVITY_SQL = `SELECT count(DISTINCT agent_id)::int AS developers, max(created_at) AS last_at
   FROM memory.episodes WHERE source = 'session' AND ref = $1`;
 
-/** KnowledgePort over Postgres with team-schema chunk resolution. */
+/** KnowledgePort over Postgres with team-schema chunk resolution; its searches and fetches are the knowledge layer's it is given, none by default. */
 export class PgKnowledge implements KnowledgePort {
-  constructor(private readonly pool: PgPool) {}
+  /* eslint-disable re-lint/no-duplicate-code -- the SQL knowledge adapter hands searches and fetches to the layer it is given, as the in-memory double does; no-forwarding-class rules out the base class that would hold them once */
+  constructor(
+    private readonly pool: PgPool,
+    private readonly layer: KnowledgeLayer = NO_KNOWLEDGE_LAYER,
+  ) {}
+
+  holds(
+    scope: KnowledgeScope,
+    kinds?: readonly KnowledgeKind[],
+  ): Promise<KnowledgeKind[]> {
+    return this.layer.holds(scope, kinds);
+  }
+
+  search(
+    scope: KnowledgeScope,
+    query: string,
+    options: KnowledgeSearchOptions,
+  ): Promise<KnowledgeSearch> {
+    return this.layer.search(scope, query, options);
+  }
+
+  fetch(
+    scope: KnowledgeScope,
+    kind: KnowledgeKind,
+    key: string,
+  ): Promise<KnowledgeFetch> {
+    return this.layer.fetch(scope, kind, key);
+  }
+  /* eslint-enable re-lint/no-duplicate-code */
 
   async assembleContext(
     repo: string,
