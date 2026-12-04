@@ -178,6 +178,26 @@ const CASES: Case[] = [
     },
   ],
   [
+    "issues.list asks for the closed issues labelled lore-managed",
+    (lore) =>
+      repo(lore).issues.list({ state: "closed", labels: "lore-managed" }),
+    {
+      method: "GET",
+      url: `${REPO}/issues?state=closed&labels=lore-managed`,
+    },
+    {
+      issues: [
+        {
+          repo: "acme/payments",
+          number: 412,
+          title: "Retry webhooks",
+          state: "closed",
+          labels: ["lore-managed"],
+        },
+      ],
+    },
+  ],
+  [
     "issues.get reads one issue",
     (lore) => repo(lore).issues.get(412),
     { method: "GET", url: `${REPO}/issues/412` },
@@ -403,4 +423,39 @@ describe("LoreClient views", () => {
       });
     },
   );
+});
+
+describe("LoreClient options", () => {
+  let stub: StubLore;
+
+  beforeAll(async () => {
+    stub = await startStubLore();
+  });
+  afterAll(() => stub.close());
+
+  it("sends no Authorization header when the token is empty", async () => {
+    stub.answer({ status: 200, body: { runs: [], next_cursor: null } });
+
+    await new LoreClient({ url: stub.url, token: "" }).runs.list();
+
+    expect(stub.received.at(-1)?.authorization).toBeUndefined();
+  });
+
+  it("sends every call through the fetch it was given", async () => {
+    stub.answer({ status: 200, body: { runs: [], next_cursor: null } });
+    const sent: string[] = [];
+    const recording: typeof fetch = (input, init) => {
+      sent.push(`${init?.method} ${String(input)}`);
+
+      return fetch(input, { ...init, signal: AbortSignal.timeout(5000) });
+    };
+
+    await new LoreClient({
+      url: stub.url,
+      token: TOKEN,
+      fetch: recording,
+    }).runs.list({ limit: 2 });
+
+    expect(sent).toEqual([`GET ${stub.url}/api/floor-runs?limit=2`]);
+  });
 });

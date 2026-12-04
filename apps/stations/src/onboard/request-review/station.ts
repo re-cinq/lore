@@ -1,12 +1,13 @@
 // Asks the code-review line for a review of a pull request a Lore line opened. Asked for by name because that line starts on its own only for pull requests a person opened.
 
+import { parsePullRequestUrl } from "@re-cinq/lore-sdk/station";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
 import { reviewStartDeps } from "@re-cinq/lore-shared/review/review-start-deps.js";
 import {
   defineStation,
   type Handle,
   type RunningStation,
 } from "@re-cinq/floor-station";
-import { parsePullRequestUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { errorMessage } from "@re-cinq/lore-shared/lib/error-classify.js";
 import {
   startReview,
@@ -31,7 +32,7 @@ export function requestReviewHandle(deps: RequestReviewDeps): Handle {
   return async ({ needs }) => {
     try {
       await deps.startReview({
-        ...parsePullRequestUrl(needs.pr_url),
+        ...parsePullRequestUrl(needs.pr_url, githubHost()),
         autoReview: true,
         forced: true,
       });

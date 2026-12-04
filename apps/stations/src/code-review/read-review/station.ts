@@ -1,4 +1,5 @@
-import { parsePullRequestUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
+import { parsePullRequestUrl } from "@re-cinq/lore-sdk/station";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
 import { defineStation } from "@re-cinq/floor-station";
 import type { Handle, RunningStation } from "@re-cinq/floor-station";
 import type {
@@ -24,9 +25,10 @@ export interface ReadReviewDeps {
 
 export function readReviewHandle(deps: ReadReviewDeps): Handle {
   return async (brief) => {
-    const { repo, prNumber } = parsePullRequestUrl(brief.needs.pr_url);
+    const pull = parsePullRequestUrl(brief.needs.pr_url, githubHost());
+    const { prNumber } = pull;
     const reviewId = parseReviewId(brief.needs.review_id);
-    const { pulls } = await deps.project(repo);
+    const { pulls } = await deps.project(pull.repo);
     const [reviews, comments] = await Promise.all([
       pulls.listReviews(prNumber),
       pulls.listComments(prNumber),

@@ -8,10 +8,12 @@ import { projectViews, type ProjectViews } from "./project-views.js";
 export interface LoreClientOptions {
   /** Where lore-api answers, `https://lore.example.com`. */
   url: string;
-  /** A scoped API token from `/api/tokens`. */
+  /** A scoped API token from `/api/tokens`; an empty one sends no Authorization header, for a local Lore that asks for none. */
   token: string;
   /** How long a call waits for an answer before it rejects with `unreachable`; 30 seconds when not named. */
   timeoutMs?: number;
+  /** The fetch every call goes through; the global one when not named. */
+  fetch?: typeof fetch;
 }
 
 type Environment = Record<string, string | undefined>;

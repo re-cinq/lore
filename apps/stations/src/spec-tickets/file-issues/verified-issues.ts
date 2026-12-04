@@ -1,4 +1,5 @@
-import { eventLine, type NodeResult } from "@re-cinq/lore-assembly-lines";
+import { eventLine } from "@re-cinq/lore-sdk/station";
+import { type NodeResult } from "@re-cinq/lore-assembly-lines";
 import {
   parseDecomposition,
   type DecompositionResult,

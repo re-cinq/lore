@@ -1,11 +1,12 @@
 // Publishes the lore/implementation-loop GitHub check on the pull request's live head as the run enters each step, moves heads, and settles (specs/implementation-loop FR17).
+import { parsePullRequestUrl } from "@re-cinq/lore-sdk/station";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
 import { LOOP_LINE } from "@re-cinq/lore-shared/backlog/floor-loop.js";
 import type { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { floorIfConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
 import {
   floorRepoOf,
   loreRepoOf,
-  parsePullRequestUrl,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
 import type { CheckRunInput } from "@re-cinq/lore-shared/project/lib/github-port.js";
 import {
@@ -99,7 +100,7 @@ export function loopPrNumberOf(
   const url = prUrlOf(run, visits);
 
   return url && /\/pull\/\d+/.test(url)
-    ? parsePullRequestUrl(url).prNumber
+    ? parsePullRequestUrl(url, githubHost()).prNumber
     : null;
 }
 

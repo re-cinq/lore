@@ -1,7 +1,8 @@
+import { parsePullRequestUrl } from "@re-cinq/lore-sdk/station";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
 import { defineStation } from "@re-cinq/floor-station";
 import type { Handle, RunningStation } from "@re-cinq/floor-station";
 import { projectFor } from "../../outbound/project-boot.js";
-import { parsePullRequestUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { parseReviewId } from "../read-review/read-review.js";
 import { postReply, type ReplyPoster } from "./post-reply.js";
 
@@ -11,7 +12,10 @@ export interface PostReplyDeps {
 
 export function postReplyHandle(deps: PostReplyDeps): Handle {
   return async (brief, tools) => {
-    const { repo, prNumber } = parsePullRequestUrl(brief.needs.pr_url);
+    const { repo, prNumber } = parsePullRequestUrl(
+      brief.needs.pr_url,
+      githubHost(),
+    );
     const replyOutput = (await tools.read("reply_output")).toString("utf8");
 
     await postReply({

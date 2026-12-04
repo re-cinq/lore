@@ -189,4 +189,35 @@ describe("the gemini result shape (run 6cb4b352, 2026-09-02: assistant delta chu
 
     expect(resultTextFromOutput(claude)).toEqual("the final text");
   });
+
+  it("joins attributed chunks across a blank line into one message, first then second", () => {
+    const attributed = [
+      `{"source":{"agent":"review"},"event":{"type":"message","role":"assistant","content":"first "}}`,
+      ``,
+      `{"type":"message","role":"assistant","content":"second"}`,
+      `{"type":"result","status":"success"}`,
+    ].join("\n");
+
+    expect(resultTextFromOutput(attributed)).toEqual("first second");
+  });
+
+  it.each([
+    [
+      "a chunk whose content is not text",
+      `{"type":"message","role":"assistant","content":[1]}`,
+    ],
+    ["a line that is not JSON", `not json`],
+  ])(
+    "stops reassembling at %s, keeping only the chunk after it",
+    (_case, stopper) => {
+      const stream = [
+        `{"type":"message","role":"assistant","content":"lost"}`,
+        stopper,
+        `{"type":"message","role":"assistant","content":"kept"}`,
+        `{"type":"result","status":"success"}`,
+      ].join("\n");
+
+      expect(resultTextFromOutput(stream)).toEqual("kept");
+    },
+  );
 });

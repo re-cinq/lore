@@ -1,4 +1,6 @@
 // The run-settled service station: started by the floor's own `internal.run.settled` event, it is how Lore hears that a run ended.
+import { parsePullRequestUrl } from "@re-cinq/lore-sdk/station";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
 import {
   defineStation,
   type Handle,
@@ -7,10 +9,7 @@ import {
 } from "@re-cinq/floor-station";
 import type { RunView } from "@re-cinq/floor-client";
 import { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
-import {
-  loreRepoOf,
-  parsePullRequestUrl,
-} from "@re-cinq/lore-shared/floor/floor-items.js";
+import { loreRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
 import type { CheckRunInput } from "@re-cinq/lore-shared/project/lib/github-port.js";
 import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { creditFailureOf } from "@re-cinq/lore-shared/loops/credit-failure.js";
@@ -111,7 +110,7 @@ async function publishBrokenReview(
   run: RunView,
   prUrl: string,
 ): Promise<void> {
-  const { repo, prNumber } = parsePullRequestUrl(prUrl);
+  const { repo, prNumber } = parsePullRequestUrl(prUrl, githubHost());
   const project = await deps.project(repo);
   const headSha =
     startValueOf(run, "head_sha") ??

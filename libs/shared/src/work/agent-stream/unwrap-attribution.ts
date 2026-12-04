@@ -1,8 +1,6 @@
 // TRANSITIONAL (delete once no pre-cutover CRs remain): peels the {"source":{...},"event":<line>} envelope pre-cutover CRs still wrap status.output in.
-interface AttributedLine {
-  source: unknown;
-  event: unknown;
-}
+
+import { isAttributedLine } from "@re-cinq/lore-sdk/station";
 
 // Attribution envelope peeled off a subsystem line (event + source, null source when bare/non-object) — unwrap side for both the status.output read path and the NDJSON telemetry sink (POST /api/agent-events).
 export function unwrapAttribution(value: unknown): {
@@ -27,15 +25,6 @@ export function unwrapAttribution(value: unknown): {
   }
 
   return { source, event };
-}
-
-export function isAttributedLine(value: unknown): value is AttributedLine {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "source" in value &&
-    "event" in value
-  );
 }
 
 function attributionSource(value: unknown): Record<string, unknown> | null {

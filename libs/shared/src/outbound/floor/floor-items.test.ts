@@ -6,7 +6,6 @@ import {
   loreRepoOf,
   parseGitRef,
   parseIssueUrl,
-  parsePullRequestUrl,
   pullRequestUrl,
   valueItem,
 } from "./floor-items.js";
@@ -44,29 +43,6 @@ describe("floor items", () => {
       ref: "abc123",
       by: "lore",
     });
-  });
-
-  it("reads re-cinq/lore and 412 from https://github.com/re-cinq/lore/pull/412", () => {
-    expect(
-      parsePullRequestUrl("https://github.com/re-cinq/lore/pull/412"),
-    ).toEqual({ repo: "re-cinq/lore", prNumber: 412 });
-  });
-
-  it("reads number 7 from a pull request url ending with a slash", () => {
-    expect(parsePullRequestUrl("https://github.com/a/b/pull/7/")).toEqual({
-      repo: "a/b",
-      prNumber: 7,
-    });
-  });
-
-  it("refuses the issue url https://github.com/re-cinq/lore/issues/412", () => {
-    expect(() =>
-      parsePullRequestUrl("https://github.com/re-cinq/lore/issues/412"),
-    ).toThrow(
-      new Error(
-        "not a GitHub pull request url: https://github.com/re-cinq/lore/issues/412",
-      ),
-    );
   });
 
   it("reads re-cinq/lore and Fix/Login back from github.com/re-cinq/lore@Fix/Login", () => {
@@ -113,28 +89,6 @@ describe("floor names on host ghe.example.com", () => {
   it("builds the pull request url https://ghe.example.com/re-cinq/lore/pull/7", () => {
     expect(pullRequestUrl("re-cinq/lore", 7, "ghe.example.com")).toBe(
       "https://ghe.example.com/re-cinq/lore/pull/7",
-    );
-  });
-
-  it("parses https://ghe.example.com/re-cinq/lore/pull/7 to re-cinq/lore #7", () => {
-    expect(
-      parsePullRequestUrl(
-        "https://ghe.example.com/re-cinq/lore/pull/7",
-        "ghe.example.com",
-      ),
-    ).toEqual({ repo: "re-cinq/lore", prNumber: 7 });
-  });
-
-  it("refuses a github.com pull request url when the host is ghe.example.com", () => {
-    expect(() =>
-      parsePullRequestUrl(
-        "https://github.com/re-cinq/lore/pull/7",
-        "ghe.example.com",
-      ),
-    ).toThrow(
-      new Error(
-        "not a GitHub pull request url: https://github.com/re-cinq/lore/pull/7",
-      ),
     );
   });
 

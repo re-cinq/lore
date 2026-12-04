@@ -5,11 +5,17 @@ WORKDIR /app
 # (apps/ + libs/) so the npm workspace symlinks
 # node_modules/@re-cinq/lore-{shared,server-core} → ../../libs/* resolve at runtime.
 COPY package.json package-lock.json ./
+COPY libs/sdk/package.json ./libs/sdk/
 COPY libs/shared/package.json ./libs/shared/
 COPY libs/server-core/package.json ./libs/server-core/
 COPY apps/mcp-server/package.json ./apps/mcp-server/
 # --ignore-scripts: dependency lifecycle scripts are the #1062 supply-chain vector.
-RUN npm ci --ignore-scripts --workspace=@re-cinq/lore-shared --workspace=@re-cinq/lore-server-core --workspace=@re-cinq/lore-mcp
+RUN npm ci --ignore-scripts --workspace=@re-cinq/lore-sdk --workspace=@re-cinq/lore-shared --workspace=@re-cinq/lore-server-core --workspace=@re-cinq/lore-mcp
+
+# The SDK first: lore-shared imports its station helpers (@re-cinq/lore-sdk/station).
+COPY libs/sdk/tsconfig.json libs/sdk/tsconfig.build.json ./libs/sdk/
+COPY libs/sdk/src ./libs/sdk/src
+RUN npm run build --workspace=@re-cinq/lore-sdk
 
 # Build shared
 COPY libs/shared/tsconfig.json ./libs/shared/

@@ -1,5 +1,6 @@
 // After the issues station files a plan's tickets, counts which testable statements of the merged spec no task names, and sends decompose back with only those until the coverage round budget is spent; then the run settles with the gaps listed on the story issue, which issues rewrites once when it lists them wrongly.
 
+import { eventLine } from "@re-cinq/lore-sdk/station";
 import {
   defineStation,
   type Brief,
@@ -28,7 +29,6 @@ import {
   type GroundedFile,
 } from "@re-cinq/lore-shared/feature-planning/grounding.js";
 import { parseModelJson } from "@re-cinq/lore-shared/feature-planning/model-json.js";
-import { eventLine } from "@re-cinq/lore-assembly-lines";
 import { parseGitRef } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { specFilingKey } from "@re-cinq/lore-shared/spec-tickets/floor-spec-tickets.js";
 import {

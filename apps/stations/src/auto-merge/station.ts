@@ -1,8 +1,9 @@
 // The station the external floor dispatches for the auto-merge line (specs/protected-branch-merge): the approval and merge. The line fixes nothing; the loop that opened a pull request keeps it mergeable.
+import { parsePullRequestUrl } from "@re-cinq/lore-sdk/station";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
 import { defineStation } from "@re-cinq/floor-station";
 import type { Handle, Report, RunningStation } from "@re-cinq/floor-station";
 import { codeownersOf, ownersOfPath } from "@re-cinq/lore-shared/codeowners.js";
-import { parsePullRequestUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { autoMergeEnabled } from "@re-cinq/lore-shared/loops/loop-enabled.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import { reviewerGitHubFor } from "@re-cinq/lore-shared/project/github-installations/lore-reviewer.js";
@@ -31,7 +32,10 @@ export interface ApproveMergeDeps {
 
 export function approveMergeHandle(deps: ApproveMergeDeps): Handle {
   return async (brief): Promise<Report> => {
-    const { repo, prNumber } = parsePullRequestUrl(brief.needs.pr_url);
+    const { repo, prNumber } = parsePullRequestUrl(
+      brief.needs.pr_url,
+      githubHost(),
+    );
     const step = await runApproveAndMerge(deps, repo, prNumber);
 
     return reportForMergeStep(step);

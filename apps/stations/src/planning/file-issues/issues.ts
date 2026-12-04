@@ -1,5 +1,6 @@
 // The issues station: files a plan's ONE story issue and one issue per task, each a native sub-issue of the story, and the spec-task that implements each task issue — once: a rerun rewrites what it filed before rather than filing a second set. Deterministic — the judgement (which slices, which tasks, what each task needs) already happened upstream in decompose, and this only writes what the artifact says. It's also the first thing to read that artifact as DATA rather than prose, so a bad label sends the decomposition back (`changes_requested` re-runs decompose against the objection, specs/6-dark-factory FR6.18) rather than being dropped or failing the line.
 
+import { eventLine } from "@re-cinq/lore-sdk/station";
 import { createStationProject } from "@re-cinq/lore-shared/project/index.js";
 import { decideIssueWork } from "@re-cinq/lore-shared/feature-planning/issue-work.js";
 import type { StoryIssueInput } from "@re-cinq/lore-shared/feature-planning/issue-bodies.js";
@@ -8,7 +9,7 @@ import {
   type DecompositionResult,
 } from "@re-cinq/lore-shared/feature-planning/decomposition-result.js";
 import { parseModelJson } from "@re-cinq/lore-shared/feature-planning/model-json.js";
-import { eventLine, type NodeResult } from "@re-cinq/lore-assembly-lines";
+import { type NodeResult } from "@re-cinq/lore-assembly-lines";
 import type { StationInput } from "@re-cinq/lore-shared/station-input.js";
 import {
   filePlanIssues,

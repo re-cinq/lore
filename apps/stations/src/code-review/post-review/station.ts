@@ -1,13 +1,17 @@
 // The post-review service station: posts the review agent's findings to the pull request and publishes its verdict as the lore/code-review check, on the external floor engine. A re-check handed Lore's open findings settles their threads when it approves, before the check says so, so no wait reads an approval beside threads it has settled. A story re-check settles them whatever its verdict: it reviews the whole pull request again and its review states every gap still open on its own line.
 
 import {
+  parsePullRequestUrl,
+  resultTextFromOutput,
+} from "@re-cinq/lore-sdk/station";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
+import {
   defineStation,
   type Handle,
   type Brief,
   type Report,
   type RunningStation,
 } from "@re-cinq/floor-station";
-import { resultTextFromOutput } from "@re-cinq/lore-assembly-lines";
 import type { CheckRunInput } from "@re-cinq/lore-shared/project/lib/github-port.js";
 import type {
   BranchRule,
@@ -25,7 +29,6 @@ import { posterOf } from "./review-poster.js";
 import { reviewModelOf } from "./review-model.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import { reviewerGitHubFor } from "@re-cinq/lore-shared/project/github-installations/lore-reviewer.js";
-import { parsePullRequestUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
 import {
   findingCountOf,
   reviewCheck,
@@ -116,7 +119,11 @@ export function postReviewHandle(deps: PostReviewDeps): Handle {
     const verdict = reviewVerdictOf(agentOutput);
 
     enforceTrue(verdict, Error, `no review verdict in the output for ${prUrl}`);
-    const visit = await openVisit(deps, brief, parsePullRequestUrl(prUrl));
+    const visit = await openVisit(
+      deps,
+      brief,
+      parsePullRequestUrl(prUrl, githubHost()),
+    );
 
     if (!visit) {
       return { outcome: "superseded" };

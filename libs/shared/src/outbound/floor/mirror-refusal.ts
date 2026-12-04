@@ -2,7 +2,8 @@
 import type { FloorClient, Item, StartRun } from "@re-cinq/floor-client";
 import { enforceTrue } from "../../lib/enforce.js";
 import { githubHost } from "../../domain/github-host.js";
-import { loreRepoOf, parseGitRef, parsePullRequestUrl } from "./floor-items.js";
+import { parsePullRequestUrl } from "@re-cinq/lore-sdk/station";
+import { loreRepoOf, parseGitRef } from "./floor-items.js";
 
 /** The `full_name` of the repo that publishes to `repo`, or null when nobody does. */
 export type MirrorOwnerOf = (repo: string) => Promise<string | null>;

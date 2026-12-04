@@ -35,6 +35,7 @@
     "@re-cinq/floor-client": "0.13.0",
     "@re-cinq/floor-pipeline": "0.13.0",
     "@re-cinq/lore-assembly-lines": "*",
+    "@re-cinq/lore-sdk": "*",
     "@re-cinq/lore-server-core": "*",
     "@re-cinq/lore-shared": "*",
     "@re-cinq/planning-document": "github:re-cinq/planning-station#planning-document-dist-v0.13.0",
@@ -53,7 +54,6 @@
   },
   "devDependencies": {
     "@hocuspocus/common": "^4.9.0",
-    "@re-cinq/lore-sdk": "*",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
     "@types/semver": "^7.8.0",

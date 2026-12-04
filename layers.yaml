@@ -47,6 +47,7 @@ layers:
       - "@re-cinq/floor-station"
       - "@re-cinq/lore-assembly-lines"
       - "@re-cinq/lore-shared"
+      - "@re-cinq/lore-sdk"
     # The stations the external floor dispatches for the feature-planning line,
     # one folder each — the same claim-your-own-work shape as code-review. The
     # issue-filing logic lives beside its station, in `planning/file-issues`.
@@ -57,6 +58,7 @@ layers:
       - "@re-cinq/floor-station"
       - "@re-cinq/lore-assembly-lines"
       - "@re-cinq/lore-shared"
+      - "@re-cinq/lore-sdk"
     # The stations the external floor dispatches for the auto-merge line: the
     # fix's replies (through code-review's post-reply) and the approval.
     auto-merge:
@@ -64,6 +66,7 @@ layers:
       - code-review
       - "@re-cinq/floor-station"
       - "@re-cinq/lore-shared"
+      - "@re-cinq/lore-sdk"
     # The stations the external floor dispatches for the merge line: one handle
     # around the step logic beside it, registered once per step. `work` is
     # reached for what the merge-check sweep already knows about a merged task.
@@ -102,6 +105,7 @@ layers:
       - outbound
       - "@re-cinq/floor-station"
       - "@re-cinq/lore-shared"
+      - "@re-cinq/lore-sdk"
     # The stations the external floor dispatches for the implementation-loop
     # line, one folder each.
     implementation-loop:
@@ -110,6 +114,7 @@ layers:
       - outbound
       - "@re-cinq/floor-station"
       - "@re-cinq/lore-shared"
+      - "@re-cinq/lore-sdk"
     # The stations the external floor dispatches for the issue-triage line, one
     # folder each. `planning` is reached for the issue filing its file-issues
     # station shares with the feature-planning line's issues station.
@@ -120,6 +125,7 @@ layers:
       - "@re-cinq/floor-station"
       - "@re-cinq/lore-assembly-lines"
       - "@re-cinq/lore-shared"
+      - "@re-cinq/lore-sdk"
     # The blocked-reason service station: a sweep run from the bus on the
     # GitHub events that can change why a Lore PR is not merging. Its manifest
     # sits in `work/` with the other sweeps; the work lives here.
@@ -145,6 +151,7 @@ layers:
       - planning
       - "@re-cinq/floor-station"
       - "@re-cinq/lore-assembly-lines"
+      - "@re-cinq/lore-sdk"
       - "@re-cinq/lore-shared"
     transport:
       - events
@@ -174,6 +181,7 @@ layers:
     outbound:
       - "@re-cinq/lore-assembly-lines"
       - "@re-cinq/lore-shared"
+      - "@re-cinq/lore-sdk"
 
   # The light business logic both deployables import (ADR-032).
   # libs/shared has the tier FOLDERS (transport / outbound / work / domain / lib)
@@ -219,6 +227,7 @@ layers:
       - lib
       - test-helpers
       - "@re-cinq/floor-client"
+      - "@re-cinq/lore-sdk"
       - "@re-cinq/floor-pipeline"
       - "@re-cinq/planning-document"
     work:
@@ -227,6 +236,7 @@ layers:
       - lib
       - test-helpers
       - "@re-cinq/floor-client"
+      - "@re-cinq/lore-sdk"
     # The agent-file format is floor-pipeline's readAgentFile: parsing only.
     domain:
       - lib
@@ -312,13 +322,13 @@ layers:
         - work
         - outbound
         - "@re-cinq/lore-assembly-lines"
+        - "@re-cinq/lore-sdk"
         - "@re-cinq/lore-server-core"
         - "@re-cinq/lore-shared"
         - "@re-cinq/planning-document"
       tests:
         - app
         - integration-tests
-        - "@re-cinq/lore-sdk"
     # Plans are hosted by the published @re-cinq/planning-* packages
     # (planning-station); the ports and the plan contract are ordinary imports.
     work:

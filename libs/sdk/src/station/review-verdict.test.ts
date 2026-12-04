@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseReviewVerdict } from "./node-outcome.js";
+import { parseReviewVerdict } from "./review-verdict.js";
 
 describe("parseReviewVerdict", () => {
   it("maps APPROVED to success and CHANGES_REQUESTED to changes_requested", () => {

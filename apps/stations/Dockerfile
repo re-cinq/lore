@@ -3,10 +3,16 @@ WORKDIR /app
 
 # Workspace layout mirrors the repo so npm workspace symlinks resolve at runtime.
 COPY package.json package-lock.json ./
+COPY libs/sdk/package.json ./libs/sdk/
 COPY libs/shared/package.json ./libs/shared/
 COPY libs/assembly-lines/package.json ./libs/assembly-lines/
 COPY apps/stations/package.json ./apps/stations/
-RUN npm ci --ignore-scripts --workspace=@re-cinq/lore-shared --workspace=@re-cinq/lore-assembly-lines --workspace=@re-cinq/lore-stations
+RUN npm ci --ignore-scripts --workspace=@re-cinq/lore-sdk --workspace=@re-cinq/lore-shared --workspace=@re-cinq/lore-assembly-lines --workspace=@re-cinq/lore-stations
+
+# The SDK first: lore-shared imports its station helpers (@re-cinq/lore-sdk/station).
+COPY libs/sdk/tsconfig.json libs/sdk/tsconfig.build.json ./libs/sdk/
+COPY libs/sdk/src ./libs/sdk/src
+RUN npm run build --workspace=@re-cinq/lore-sdk
 
 COPY libs/shared/tsconfig.json ./libs/shared/
 COPY libs/shared/src ./libs/shared/src
@@ -31,6 +37,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 
 COPY --from=builder /app/node_modules ./node_modules
 COPY scripts/lore-review-*.mjs ./scripts/
+COPY --from=builder /app/libs/sdk/dist ./libs/sdk/dist
+COPY --from=builder /app/libs/sdk/package.json ./libs/sdk/
 COPY --from=builder /app/libs/assembly-lines/dist ./libs/assembly-lines/dist
 COPY --from=builder /app/libs/assembly-lines/package.json ./libs/assembly-lines/
 # The whole lib, not just dist + package.json: npm nests some of shared's runtime

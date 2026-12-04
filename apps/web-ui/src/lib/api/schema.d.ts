@@ -11893,7 +11893,10 @@ export interface operations {
   };
   get_api_repos_owner_repo_issues: {
     parameters: {
-      query?: never;
+      query?: {
+        state?: "open" | "closed";
+        labels?: string;
+      };
       header?: never;
       path: {
         owner: string;
@@ -11912,6 +11915,7 @@ export interface operations {
           "application/json": components["schemas"]["RepoIssueList"];
         };
       };
+      400: components["responses"]["BadRequest"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       429: components["responses"]["RateLimited"];

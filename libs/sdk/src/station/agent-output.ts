@@ -1,6 +1,6 @@
 // An agent's output as Lore's stations read it: the text of its terminal result line, and the log line a station prints.
 
-import { isAttributedLine } from "@re-cinq/lore-shared/agent-stream/unwrap-attribution.js";
+import { isAttributedLine } from "./attributed-line.js";
 
 interface ResultLine {
   type: string;

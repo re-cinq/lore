@@ -1,5 +1,6 @@
 // Deterministic review poster, ported from the Floor: renders ReviewOutput findings as ConventionalComments and posts one review, surviving an out-of-hunk inline comment 422ing the atomic review and a no-findings approval looking silent.
 
+import { parseReviewVerdict } from "@re-cinq/lore-sdk/station";
 import { ConventionalComment } from "@re-cinq/lore-shared/review/conventional-comment.js";
 import { buildReviewSummary } from "@re-cinq/lore-shared/review/review-summary.js";
 import { parseReviewFindings } from "@re-cinq/lore-shared/review/review-findings.js";
@@ -7,7 +8,6 @@ import type {
   ReviewFinding,
   ReviewOutput,
 } from "@re-cinq/lore-shared/review/review-findings.js";
-import { parseReviewVerdict } from "@re-cinq/lore-assembly-lines";
 import {
   isCommentable,
   type CommentablePositions,

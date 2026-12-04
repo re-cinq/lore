@@ -1,5 +1,6 @@
 // Files a plan's story issue and task issues once: a rerun finds the ones already filed (by the marker each body ends with) and rewrites them, files only what's new, and closes the task issues the new decomposition dropped.
 
+import { eventLine } from "@re-cinq/lore-sdk/station";
 import type { createStationProject } from "@re-cinq/lore-shared/project/index.js";
 import type {
   decideIssueWork,
@@ -17,7 +18,6 @@ import {
   withMarker,
   type PlanIssues,
 } from "@re-cinq/lore-shared/feature-planning/plan-issues.js";
-import { eventLine } from "@re-cinq/lore-assembly-lines";
 import type { StationInput } from "@re-cinq/lore-shared/station-input.js";
 import {
   coverageCommentWrites,

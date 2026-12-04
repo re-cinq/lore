@@ -24,14 +24,13 @@ is its version, so only a changed file becomes a new version.
 shape of each line. What a new line needs is in
 [`.lore/assembly-line-guide.md`](../../.lore/assembly-line-guide.md).
 
-## Parsers
+## Node types
 
-- `parseReviewVerdict` (`src/node-outcome.ts`): the one `REVIEW_RESULT:` line a
-  review agent prints, as `success`, `changes_requested` or null.
-- `resultTextFromOutput` (`src/agent-output.ts`): the agent's text from its
-  terminal result line, reassembled from delta chunks for the Gemini shape.
-- `eventLine` (`src/agent-output.ts`): the log line a station prints.
 - `NodeResult` (`src/node-types.ts`): what a station of Lore's reports.
+
+The parsers Lore's stations share (`parseReviewVerdict`, `resultTextFromOutput`,
+`eventLine`, `parsePullRequestUrl`) moved to `@re-cinq/lore-sdk/station`
+(`libs/sdk/src/station/`), where a station outside Lore can use them too.
 
 ## Develop
 

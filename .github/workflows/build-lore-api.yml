@@ -12,6 +12,7 @@ on:
       # image — a lib-only change must rebuild + redeploy, or the cluster runs
       # stale lib code while main is green (rediscovered 2026-06-11: AC-traceability
       # fix lived in shared/ only, so the server never rebuilt and prod stayed broken).
+      - 'libs/sdk/**'
       - 'libs/shared/**'
       - 'libs/server-core/**'
       # The floor pipeline files are bundled into this image and put to the
@@ -43,6 +44,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'apps/lore-api/**'
+      - 'libs/sdk/**'
       - 'libs/shared/**'
       - 'libs/server-core/**'
       - 'libs/assembly-lines/**'

@@ -1,4 +1,6 @@
 // What a settled implementation-loop run on the external floor owes its ticket. The rules are the ones a run Lore's own Floor walked is settled by (`handleLoopRunClosed`): this file only reads a floor run as the run and the visits those rules take.
+import { parsePullRequestUrl } from "@re-cinq/lore-sdk/station";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
 import type { Handle } from "@re-cinq/floor-station";
 import type { FloorClient, RunView, VisitView } from "@re-cinq/floor-client";
 import {
@@ -19,7 +21,6 @@ import { DOD_RESOLVED_PREFIX } from "@re-cinq/lore-shared/dod-verdict.js";
 import {
   loreRepoOf,
   parseGitRef,
-  parsePullRequestUrl,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { classifyError } from "@re-cinq/lore-shared/lib/error-classify.js";
 import type { RunsOf } from "@re-cinq/lore-shared/project/runs/runs.js";
@@ -179,7 +180,10 @@ function pullRequestOf(visits: VisitView[]): Record<string, unknown> {
     .at(-1);
 
   return url
-    ? { pr_url: url, pr_number: parsePullRequestUrl(url).prNumber }
+    ? {
+        pr_url: url,
+        pr_number: parsePullRequestUrl(url, githubHost()).prNumber,
+      }
     : {};
 }
 

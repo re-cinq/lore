@@ -1,4 +1,9 @@
-import { resultTextFromOutput } from "@re-cinq/lore-assembly-lines";
+import {
+  parsePullRequestUrl,
+  resultTextFromOutput,
+  type PullRequestLocation,
+} from "@re-cinq/lore-sdk/station";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
 import {
   defineStation,
   type Handle,
@@ -8,11 +13,7 @@ import {
 } from "@re-cinq/floor-station";
 import { getPool } from "@re-cinq/lore-shared/db/pg-pool.js";
 import { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
-import {
-  floorRepoOf,
-  parsePullRequestUrl,
-  type PullRequestLocation,
-} from "@re-cinq/lore-shared/floor/floor-items.js";
+import { floorRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
 import {
@@ -235,7 +236,7 @@ function hostedTarget(
   revision: string,
   visit: ProgressVisit,
 ): PullRequestLocation {
-  const target = parsePullRequestUrl(url);
+  const target = parsePullRequestUrl(url, githubHost());
 
   enforceTrue(
     /^[a-f0-9]{40}$/.test(revision),

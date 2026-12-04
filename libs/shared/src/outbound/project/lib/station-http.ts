@@ -9,6 +9,12 @@ import type { PullRef } from "../pulls/pull-requests-port.js";
 import type { CiConclusion } from "../pulls/pull-requests-port.js";
 import type { TraceDocument } from "../../../domain/spec-trace/assemble-trace-document.js";
 import { TaskStoreHttp } from "../tasks/task-store-http.js";
+import {
+  LoreClient,
+  LoreError,
+  type components,
+  type ProjectViews,
+} from "@re-cinq/lore-sdk";
 
 /** HTTP-backed Project for detection pods (proxies Lore API; ADR-031 D6/D7). */
 
@@ -31,8 +37,6 @@ function makeHttp(cfg: HttpConfig) {
       httpGet<T>(call, path, query),
     post: <T>(path: string, body: unknown): Promise<T> =>
       httpSend<T>(call, "POST", path, body),
-    patch: <T>(path: string, body: unknown): Promise<T> =>
-      httpSend<T>(call, "PATCH", path, body),
     put: <T>(path: string, body: unknown): Promise<T> =>
       httpSend<T>(call, "PUT", path, body),
   };
@@ -90,7 +94,7 @@ function sleep(ms: number): Promise<void> {
 
 function httpSend<T>(
   call: HttpCall,
-  method: "POST" | "PATCH" | "PUT",
+  method: "POST" | "PUT",
   path: string,
   body: unknown,
 ): Promise<T> {
@@ -140,20 +144,22 @@ type Http = ReturnType<typeof makeHttp>;
 /** GitHubPort subset: issue list/create + branch/commit (backfill). */
 class GitHubHttp {
   constructor(
-    private readonly repo: string,
     private readonly http: Http,
+    private readonly lore: ProjectViews,
   ) {}
   readonly name = "github-http";
   isConfigured(): boolean {
     return true;
   }
   async listIssues(_repo: string, filter?: IssueFilter): Promise<IssueRef[]> {
-    return (
-      await this.http.get<{ issues: IssueRef[] }>("/issues", {
+    const { issues } = await pastRateLimit(() =>
+      this.lore.issues.list({
         state: filter?.state ?? "open",
         ...(filter?.labels?.length ? { labels: filter.labels.join(",") } : {}),
-      })
-    ).issues;
+      }),
+    );
+
+    return issues;
   }
   /** HTTP client already repo-scoped; repo argument unused. */
   async listLabels(_repo: string): Promise<string[]> {
@@ -166,7 +172,7 @@ class GitHubHttp {
     body: string,
     labels?: string[],
   ): Promise<IssueRef> {
-    return this.http.post<IssueRef>("/issues", { title, body, labels });
+    return this.lore.issues.create({ title, body, labels });
   }
   async addSubIssue(
     _repo: string,
@@ -182,7 +188,7 @@ class GitHubHttp {
     number: number,
     edit: IssueEdit,
   ): Promise<void> {
-    await this.http.patch(`/issues/${number}`, edit);
+    await this.lore.issues.update(number, edit);
   }
   async createBranch(
     _repo: string,
@@ -225,11 +231,13 @@ class PullsHttp {
   }
 }
 
-/** TracePort subset: document. */
+/** TracePort subset: document. lore-api checks the document against the traceability graph's own shape; the SDK only knows the union of every kind it serves. */
 class TraceHttp {
-  constructor(private readonly http: Http) {}
+  constructor(private readonly lore: ProjectViews) {}
   async document(_repo: string, filePath: string): Promise<TraceDocument> {
-    return this.http.get<TraceDocument>("/trace/document", { path: filePath });
+    return (await pastRateLimit(() =>
+      this.lore.trace.read("document", { path: filePath }),
+    )) as TraceDocument;
   }
 }
 
@@ -259,12 +267,13 @@ export function createStationProject(
   enforceTrue(baseUrl, Error, "createStationProject requires LORE_API_URL");
   const token = env.LORE_STATION_TOKEN ?? env.LORE_INGEST_TOKEN;
   const http = makeHttp({ baseUrl, repo, token, fetchImpl });
+  const lore = loreViews(repo, { baseUrl, token, fetchImpl });
 
   const ports = new Map<string, unknown>([
     ["chunks", new ChunksHttp(baseUrl, repo, token, fetchImpl)],
-    ["github", new GitHubHttp(repo, http)],
+    ["github", new GitHubHttp(http, lore)],
     ["pulls", new PullsHttp(http)],
-    ["trace", new TraceHttp(http)],
+    ["trace", new TraceHttp(lore)],
     ["tasks", new TaskStoreHttp(http)],
     ["settings", new SettingsHttp(http)],
   ]);
@@ -279,18 +288,8 @@ export interface TicketSearchRequest {
   limit: number;
 }
 
-export interface TicketSearchAnswer {
-  tickets: Array<{
-    number: number;
-    title: string;
-    state: "open" | "closed";
-    labels: string[];
-    url: string | null;
-    score: number;
-    excerpt: string;
-  }>;
-  notes?: string[];
-}
+/** What lore-api's ticket search answers, as its contract types it. */
+export type TicketSearchAnswer = components["schemas"]["TicketSearchResults"];
 
 /** Searches the repository's tickets through lore-api, which holds the Utopia client the stations do not (specs/ticket-search). */
 export async function searchTicketsOverHttp(
@@ -302,11 +301,57 @@ export async function searchTicketsOverHttp(
 
   enforceTrue(baseUrl, Error, "searchTicketsOverHttp requires LORE_API_URL");
   const token = env.LORE_STATION_TOKEN ?? env.LORE_INGEST_TOKEN;
-  const http = makeHttp({ baseUrl, repo, token, fetchImpl });
 
-  return http.get<TicketSearchAnswer>("/tickets/search", {
-    query,
-    state,
-    limit: String(limit),
-  });
+  return pastRateLimit(() =>
+    loreViews(repo, { baseUrl, token, fetchImpl }).tickets.search({
+      query,
+      state,
+      limit,
+    }),
+  );
+}
+
+/** A station waited on lore-api with no limit before its calls went through the SDK; filing an issue must not be abandoned at the SDK's 30-second default while lore-api still files it, or the next attempt files it twice. */
+const STATION_CALL_TIMEOUT_MS = 5 * 60_000;
+
+interface LoreAt {
+  baseUrl: string;
+  token?: string;
+  fetchImpl: typeof fetch;
+}
+
+/** The SDK's views of `repo`; with no token configured, a pod talks to an unauthenticated local API and sends none. */
+function loreViews(
+  repo: string,
+  { baseUrl, token, fetchImpl }: LoreAt,
+): ProjectViews {
+  return new LoreClient({
+    url: baseUrl,
+    token: token ?? "",
+    fetch: fetchImpl,
+    timeoutMs: STATION_CALL_TIMEOUT_MS,
+  }).project(repo);
+}
+
+/** Every station of a Monday tick reads through one stations token, whose per-minute budget a few repos' spec reads spend in seconds (spec-upkeep run fd10373c, 2026-11-16): a read waits out lore-api's Retry-After instead of failing the visit. The SDK never retries by itself (specs/lore-sdk FR-019), so the wait is the adapter's. */
+async function pastRateLimit<T>(read: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await read();
+    } catch (error) {
+      const wait = rateLimitWaitMs(error);
+
+      if (wait === null || attempt === RATE_LIMITED_GET_ATTEMPTS) {
+        throw error;
+      }
+      await sleep(wait);
+    }
+  }
+}
+
+/** How long lore-api asked to be left alone, a minute when it did not say; null for any other failure, which is not waited out. */
+function rateLimitWaitMs(error: unknown): number | null {
+  return error instanceof LoreError && error.code === "rate_limited"
+    ? (error.retryAfterSeconds ?? 60) * 1000
+    : null;
 }

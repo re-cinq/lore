@@ -9045,6 +9045,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -9072,6 +9075,23 @@
             "name": "repo",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["open", "closed"]
+            }
+          },
+          {
+            "name": "labels",
+            "in": "query",
+            "required": false,
             "schema": {
               "type": "string"
             }

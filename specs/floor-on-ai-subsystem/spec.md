@@ -184,7 +184,7 @@ http sink ─► Floor /api/agent-events ─► pipeline.llm_calls + OTEL + agen
     double-wrapped `{source, event: {source, event}}` lines observed on this sink — one further
     level, merging the two `source` objects with outer precedence so the terminal result at
     `.event.event` still yields its cost row. That peel MUST be bounded at two levels rather than
-    looping, so a third envelope layer is left intact as the event and yields no row. (`agent-events.test.ts:187`; implemented by [`agent-output.ts`](libs/assembly-lines/src/agent-output.ts))
+    looping, so a third envelope layer is left intact as the event and yields no row. (`agent-events.test.ts:187`; implemented by [`agent-output.ts`](libs/sdk/src/station/agent-output.ts))
 
 11. *(restated late 2026-07)* A node CR's terminal status maps to a node outcome
     (`success`/`failed`/`changes_requested`) via `stationNodeOutcome` in the Floor's node-event
@@ -220,13 +220,13 @@ http sink ─► Floor /api/agent-events ─► pipeline.llm_calls + OTEL + agen
 18. A station pod ends with the claude-style result line carrying `LORE_NODE_RESULT: {outcome,
     extras}`; the Floor's `parseNodeResult` maps it (precedence: LORE_NODE_RESULT → REVIEW_RESULT →
     success); CR Failed → `station-failed`; await expiry → `station-timeout`. The wrap side and the
-    unwrap side live in ONE module (`libs/assembly-lines/src/agent-output.ts`): `resultLine` emits
+    unwrap side live in ONE module (`libs/sdk/src/station/agent-output.ts`): `resultLine` emits
     the claude-style terminal event (`is_error:false`, `result` prefixed `LORE_NODE_RESULT: `) that
     round-trips through `parseNodeResult` and `resultTextFromOutput`, marks an infrastructure error
     `is_error:true` so the CR fails, and MUST refuse (enforce-throw) to wrap a payload that is
     already a wrapped agent output line — the envelope is applied exactly once, never nested.
     `eventLine` emits the non-terminal log events the result scan skips over.
-    ([`agent-output.test.ts@7c83e93b`](libs/assembly-lines/src/agent-output.test.ts#L136); implemented by [`agent-output.ts`](libs/assembly-lines/src/agent-output.ts), [validated by reassembles the final assistant message when the result line carries no text @fb90ec1c](libs/assembly-lines/src/agent-output.test.ts#L159), [validated by stops at the first non-assistant event, so a marker mentioned in an earlier turn cannot shadow the block actually written @12f05551](libs/assembly-lines/src/agent-output.test.ts#L167), [validated by falls back to the raw output when a text-less result has no assistant chunks before it @59eab97a](libs/assembly-lines/src/agent-output.test.ts#L178), [validated by still prefers the claude-style result text when both shapes appear @8865c7e4](libs/assembly-lines/src/agent-output.test.ts#L184))
+    ([`agent-output.test.ts@7c83e93b`](libs/sdk/src/station/agent-output.test.ts#L136); implemented by [`agent-output.ts`](libs/sdk/src/station/agent-output.ts), [validated by reassembles the final assistant message when the result line carries no text @fb90ec1c](libs/sdk/src/station/agent-output.test.ts#L159), [validated by stops at the first non-assistant event, so a marker mentioned in an earlier turn cannot shadow the block actually written @12f05551](libs/sdk/src/station/agent-output.test.ts#L167), [validated by falls back to the raw output when a text-less result has no assistant chunks before it @59eab97a](libs/sdk/src/station/agent-output.test.ts#L178), [validated by still prefers the claude-style result text when both shapes appear @8865c7e4](libs/sdk/src/station/agent-output.test.ts#L184), [validated by joins attributed chunks across a blank line into one message, first then second @41251c8a](libs/sdk/src/station/agent-output.test.ts#L193), [validated by stops reassembling at %s, keeping only the chunk after it @930d5bed](libs/sdk/src/station/agent-output.test.ts#L211))
 
 19. Cutover complete: every non-agent node on the Floor-assembly-line path dispatches a station
     (no `LORE_STATION_NODES` flag, no in-process node handlers on that path); the in-process
@@ -268,7 +268,7 @@ http sink ─► Floor /api/agent-events ─► pipeline.llm_calls + OTEL + agen
     `model`), and the sink maps that line to a `pipeline.llm_calls` row correlated to the
     assembly-line attempt via the CR name — which is how the run list's Cost column covers
     station-only lines. The usage rides the envelope only, never the `LORE_NODE_RESULT` payload; a
-    usage-less terminal line stays byte-identical to the pre-usage envelope. (`agent-events.test.ts:263`; implemented by [`agent-output.ts`](libs/assembly-lines/src/agent-output.ts))
+    usage-less terminal line stays byte-identical to the pre-usage envelope. (`agent-events.test.ts:263`; implemented by [`agent-output.ts`](libs/sdk/src/station/agent-output.ts))
 
 24. *(added 2026-07-31)* Station LLM usage is captured **generically**: `runStation` wraps the
     process-wide `Llm` in a usage-tracking decorator around every runner, so a station whose model

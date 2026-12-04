@@ -1,7 +1,7 @@
 // How Lore's names are spelled on the floor: a repository as `<github host>/owner/name`, lowered as the floor keeps it, and a run's start items by kind.
 import type { Item } from "@re-cinq/floor-client";
 import { enforceTrue } from "../../lib/enforce.js";
-import { githubHost, githubHostPattern } from "../../domain/github-host.js";
+import { githubHost } from "../../domain/github-host.js";
 
 const STARTED_BY = "lore";
 
@@ -45,25 +45,6 @@ export function autoMergeStartItems(
     head_sha: valueItem(pull.headSha ?? ""),
     ...scheduleStart(),
   };
-}
-
-export interface PullRequestLocation {
-  repo: string;
-  prNumber: number;
-}
-
-/** The inverse of `pullRequestUrl`, for a station handed the address as a need. */
-export function parsePullRequestUrl(
-  url: string,
-  host: string = githubHost(),
-): PullRequestLocation {
-  const match = new RegExp(
-    `^https://${githubHostPattern(host)}/([^/\\s]+/[^/\\s]+)/pull/(\\d+)/?$`,
-  ).exec(url.trim());
-
-  enforceTrue(match, Error, `not a GitHub pull request url: ${url}`);
-
-  return { repo: match[1], prNumber: Number(match[2]) };
 }
 
 /** The repository and number of an issue or pull request address on `host`, or null for anything else. The scheme and host are read in any letter case, as a URL's are; the path is read as written, and no user, port, query or fragment is taken. Never throws. */

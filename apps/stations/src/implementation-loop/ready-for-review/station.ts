@@ -1,4 +1,6 @@
 // The loop's ready-for-review step (specs/external-floor FR12.21): the pull request's title, description and coverage are written from its diff, the ticket and the definition of done by one small model call, and the definition of done is deleted from the branch through the API. No pod: the agent this replaced checked out the repository and read 786k input tokens a visit.
+import { parsePullRequestUrl } from "@re-cinq/lore-sdk/station";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
 import {
   defineStation,
   type Handle,
@@ -13,10 +15,7 @@ import {
   templateHeadings,
   type PullDescription,
 } from "@re-cinq/lore-shared/backlog/pr-description.js";
-import {
-  parseGitRef,
-  parsePullRequestUrl,
-} from "@re-cinq/lore-shared/floor/floor-items.js";
+import { parseGitRef } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { errorMessage } from "@re-cinq/lore-shared/lib/error-classify.js";
 import { Llm } from "@re-cinq/lore-shared/llm/llm.js";
 import type {
@@ -85,7 +84,7 @@ interface Branch {
 export function readyForReviewHandle(deps: ReadyForReviewDeps): Handle {
   return async ({ needs, iteration }, tools) => {
     const { repo, branch } = parseGitRef(needs.target);
-    const { prNumber } = parsePullRequestUrl(needs.pr_url);
+    const { prNumber } = parsePullRequestUrl(needs.pr_url, githubHost());
     const at = { repo, branch, prNumber };
 
     try {

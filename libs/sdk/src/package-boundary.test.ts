@@ -52,7 +52,7 @@ describe("the published package", () => {
     ]);
   });
 
-  it("reads no LORE variable, fetches nothing and starts no timer when its index or routes entry is imported", async () => {
+  it("reads no LORE variable, fetches nothing and starts no timer when its index, routes or station entry is imported", async () => {
     const read: string[] = [];
     const environment = process.env;
     const fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -69,7 +69,11 @@ describe("the published package", () => {
     });
 
     try {
-      await Promise.all([import("./index.js"), import("./routes.js")]);
+      await Promise.all([
+        import("./index.js"),
+        import("./routes.js"),
+        import("./station/index.js"),
+      ]);
     } finally {
       process.env = environment;
     }

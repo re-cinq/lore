@@ -10,16 +10,5 @@ export default defineConfig({
     environment: "node",
     setupFiles: ["../../tools/vitest/test-database-guard.ts"],
     exclude: ["dist/**", "node_modules/**"],
-    coverage: {
-      provider: "v8",
-      // Scope the gate to new pure/port-injected logic, file by file, as added (ADR-031 Wave 2) — legacy kernel files are not retroactively boiled to 100%.
-      include: ["src/node-outcome.ts"],
-      thresholds: {
-        lines: 100,
-        branches: 100,
-        functions: 100,
-        statements: 100,
-      },
-    },
   },
 });

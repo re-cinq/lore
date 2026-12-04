@@ -1,3 +1,5 @@
+import { parsePullRequestUrl } from "@re-cinq/lore-sdk/station";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -8,10 +10,7 @@ import {
   type RunningStation,
 } from "@re-cinq/floor-station";
 import { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
-import {
-  floorRepoOf,
-  parsePullRequestUrl,
-} from "@re-cinq/lore-shared/floor/floor-items.js";
+import { floorRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { pagedPacket } from "@re-cinq/lore-shared/review/paged-packet.js";
 import { preparedEvidence } from "./prepared-evidence.js";
@@ -26,7 +25,7 @@ export function startPrepareReviewStation(): RunningStation {
 }
 
 const prepareReview: Handle = async ({ needs, visitId }, tools) => {
-  const target = parsePullRequestUrl(needs.pr_url);
+  const target = parsePullRequestUrl(needs.pr_url, githubHost());
 
   await requireReviewRepository(visitId, target.repo);
   const stdout = await collect(collectorArgs(needs, target), tools.signal);

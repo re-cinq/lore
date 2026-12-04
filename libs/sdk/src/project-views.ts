@@ -18,6 +18,9 @@ type LoopKind = RequestOf<
 type IssueDraft = RequestOf<
   OperationOf<`${typeof REPO}/issues`, "post">
 >["body"];
+type IssueListQuery = RequestOf<
+  OperationOf<`${typeof REPO}/issues`, "get">
+>["query"];
 type IssueEdit = RequestOf<
   OperationOf<`${typeof REPO}/issues/{number}`, "patch">
 >["body"];
@@ -128,8 +131,8 @@ function plansView(http: LoreHttp, params: RepoParams) {
 
 function issueReads(http: LoreHttp, params: RepoParams) {
   return {
-    list: () =>
-      http.call({ method: "get", path: `${REPO}/issues` }, { params }),
+    list: (query: IssueListQuery = {}) =>
+      http.call({ method: "get", path: `${REPO}/issues` }, { params, query }),
     get: (number: number) =>
       http.call(
         { method: "get", path: `${REPO}/issues/{number}` },

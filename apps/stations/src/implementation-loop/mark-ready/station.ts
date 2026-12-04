@@ -1,5 +1,7 @@
 // Hands a finished ticket's pull request to its reviewers: the title and description the ready-for-review agent wrote replace the ones the draft opened under, completed with any section of the repository's template the agent left out, and the pull request leaves draft, which is what starts the code review.
 
+import { parsePullRequestUrl } from "@re-cinq/lore-sdk/station";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
 import {
   type Brief,
   defineStation,
@@ -8,7 +10,6 @@ import {
   type Tools,
 } from "@re-cinq/floor-station";
 import { clampPrTitle, mapWithLimit, prFooter } from "@re-cinq/lore-shared";
-import { parsePullRequestUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { errorMessage } from "@re-cinq/lore-shared/lib/error-classify.js";
 import { optionalNeedText } from "../../domain/need-text.js";
 import { projectFor } from "../../outbound/project-boot.js";
@@ -65,7 +66,7 @@ type ReadyNeeds = Partial<
 export function markReadyHandle(deps: MarkReadyDeps): Handle {
   return async (brief, tools) => {
     const ready = brief.needs as ReadyNeeds;
-    const { repo, prNumber } = parsePullRequestUrl(ready.pr_url);
+    const { repo, prNumber } = parsePullRequestUrl(ready.pr_url, githubHost());
 
     try {
       const pulls = await deps.pulls(repo);

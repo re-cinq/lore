@@ -109,7 +109,7 @@ terminal detection keys on it, and its `result` text lands in
 
 ### Envelope ownership (one wrap, one unwrap)
 
-`libs/assembly-lines/src/agent-output.ts` is the single source of truth for
+`libs/sdk/src/station/agent-output.ts` is the single source of truth for
 this envelope: stations emit through its `resultLine`/`eventLine` (which
 enforce-throw when asked to wrap a payload that is already a wrapped output
 line — the envelope is applied exactly once), and every Floor reader unwraps

@@ -1,4 +1,5 @@
 // Drops the new tasks an existing ticket already holds before the issues station files them (specs/spec-tickets FR30). The search picks candidates, a model judges them, ticket-dedupe applies the verdicts. A failed search or judge keeps the task: dedupe never fails a run.
+import { eventLine } from "@re-cinq/lore-sdk/station";
 import {
   defineStation,
   type Brief,
@@ -6,7 +7,6 @@ import {
   type RunningStation,
   type Tools,
 } from "@re-cinq/floor-station";
-import { eventLine } from "@re-cinq/lore-assembly-lines";
 import { parseGitRef } from "@re-cinq/lore-shared/floor/floor-items.js";
 import {
   parseDecomposition,

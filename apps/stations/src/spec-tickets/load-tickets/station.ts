@@ -1,4 +1,5 @@
 // Lists the tickets an earlier run filed for the spec, as a file the decompose agent reads, so a rerun rewrites those issues instead of filing a second set; and the statement lines their linked tests settle, so the agent assesses only the rest.
+import { eventLine } from "@re-cinq/lore-sdk/station";
 import {
   defineStation,
   type Brief,
@@ -6,7 +7,6 @@ import {
   type RunningStation,
   type Tools,
 } from "@re-cinq/floor-station";
-import { eventLine } from "@re-cinq/lore-assembly-lines";
 import { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { parseGitRef } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { specFilingKey } from "@re-cinq/lore-shared/spec-tickets/floor-spec-tickets.js";

@@ -1,7 +1,7 @@
 // The verdict of a review and the completed lore/code-review check that publishes it.
 
+import { parseReviewVerdict } from "@re-cinq/lore-sdk/station";
 import { parseReviewFindings } from "@re-cinq/lore-shared/review/review-findings.js";
-import { parseReviewVerdict } from "@re-cinq/lore-assembly-lines";
 import type { CheckRunInput } from "@re-cinq/lore-shared/project/lib/github-port.js";
 import {
   checkDisplayName,

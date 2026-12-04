@@ -1,4 +1,5 @@
 // Files a merged spec's decomposition as a story and task issues, through the planning line's filing (../../planning/file-issues/issues.ts). The spec's filing key stands where a plan id does, so a later merge of the same spec rewrites the issues this one filed.
+import { eventLine } from "@re-cinq/lore-sdk/station";
 import {
   defineStation,
   type Brief,
@@ -7,7 +8,7 @@ import {
   type RunningStation,
   type Tools,
 } from "@re-cinq/floor-station";
-import { eventLine, type NodeResult } from "@re-cinq/lore-assembly-lines";
+import { type NodeResult } from "@re-cinq/lore-assembly-lines";
 import type { StationInput } from "@re-cinq/lore-shared/station-input.js";
 import { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";

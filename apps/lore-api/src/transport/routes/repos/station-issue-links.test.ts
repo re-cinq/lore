@@ -90,6 +90,45 @@ describe("station issue links", () => {
     });
   });
 
+  it("lists re-cinq/lore's open issues carrying both lore-managed and priority:high", async () => {
+    const res = await buildServer(() => makePool() as never).inject({
+      method: "GET",
+      url: "/api/repos/re-cinq/lore/issues?labels=lore-managed,priority:high",
+      headers: AUTH,
+    });
+
+    expect({ status: res.statusCode, calls }).toEqual({
+      status: 200,
+      calls: ["list:re-cinq/lore:open:lore-managed+priority:high"],
+    });
+  });
+
+  it("lists re-cinq/lore's open issues when no state is named", async () => {
+    const res = await buildServer(() => makePool() as never).inject({
+      method: "GET",
+      url: "/api/repos/re-cinq/lore/issues",
+      headers: AUTH,
+    });
+
+    expect({ status: res.statusCode, calls }).toEqual({
+      status: 200,
+      calls: ["list:re-cinq/lore:open:undefined"],
+    });
+  });
+
+  it("answers 400 for an issue list whose state is all, and reads no issue", async () => {
+    const res = await buildServer(() => makePool() as never).inject({
+      method: "GET",
+      url: "/api/repos/re-cinq/lore/issues?state=all",
+      headers: AUTH,
+    });
+
+    expect({ status: res.statusCode, calls }).toEqual({
+      status: 400,
+      calls: [],
+    });
+  });
+
   it("answers 400 for a sub-issue link with no child", async () => {
     const res = await send(
       "POST",

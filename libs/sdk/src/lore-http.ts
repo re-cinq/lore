@@ -18,17 +18,25 @@ export interface LoreHttpOptions {
   url: string;
   token: string;
   timeoutMs?: number;
+  fetch?: typeof fetch;
 }
 
 export class LoreHttp {
   readonly #url: string;
   readonly #token: string;
   readonly #timeoutMs: number;
+  readonly #fetch: typeof fetch;
 
-  constructor({ url, token, timeoutMs = DEFAULT_TIMEOUT_MS }: LoreHttpOptions) {
+  constructor({
+    url,
+    token,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    fetch: fetchImpl = fetch,
+  }: LoreHttpOptions) {
     this.#url = url.replace(/\/+$/, "");
     this.#token = token;
     this.#timeoutMs = timeoutMs;
+    this.#fetch = fetchImpl;
   }
 
   async call<P extends Path, M extends Method>(
@@ -56,7 +64,7 @@ export class LoreHttp {
     request: WireRequest,
   ): Promise<{ answer: Response; body: unknown }> {
     try {
-      const answer = await fetch(this.#urlOf(operation.path, request), {
+      const answer = await this.#fetch(this.#urlOf(operation.path, request), {
         ...this.#init(operation.method, request.body),
         signal: AbortSignal.timeout(this.#timeoutMs),
       });
@@ -78,7 +86,9 @@ export class LoreHttp {
     return {
       method: method.toUpperCase(),
       headers: {
-        authorization: `Bearer ${this.#token}`,
+        ...(this.#token === ""
+          ? {}
+          : { authorization: `Bearer ${this.#token}` }),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

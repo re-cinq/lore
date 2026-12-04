@@ -1157,7 +1157,10 @@ export interface operations {
   };
   get_api_repos_owner_repo_issues: {
     parameters: {
-      query?: never;
+      query?: {
+        state?: "open" | "closed";
+        labels?: string;
+      };
       header?: never;
       path: {
         owner: string;

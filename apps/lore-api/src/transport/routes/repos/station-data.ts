@@ -10,6 +10,7 @@ import { rethrowBoom, apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { z } from "zod";
 import { projectFor } from "../../../outbound/project-boot.js";
 import { zodResponse } from "../../http/zod-response.js";
+import { zodValidate } from "../../http/zod-validate.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import {
@@ -37,7 +38,6 @@ export { repoOf, fail } from "./station-helpers.js";
 // Data endpoints a station pod (its own image, no Postgres/GitHub App creds — ADR-031 D6/D7) reaches over HTTP via the shared Project facade; declared since an undeclared body is uncheckable across that image boundary.
 
 const OnboardedSchema = z.object({ onboarded: z.boolean() });
-const IssueListSchema = z.object({ issues: z.array(IssueRefSchema) });
 const LabelListSchema = z.object({ labels: z.array(z.string()) });
 const CiConclusionSchema = z.object({
   conclusion: z.enum(["success", "failure", "pending", "none"]),
@@ -83,14 +83,24 @@ function repoOnboardedRoute(): ServerRoute {
   };
 }
 
+const IssueListSchema = z.object({ issues: z.array(IssueRefSchema) });
+
+// `labels` is GitHub's comma-separated all-of filter, passed through as a list.
+const IssueListQuery = z.object({
+  state: z.enum(["open", "closed"]).optional(),
+  labels: z.string().optional(),
+});
+const LIST_ISSUES_OPTIONS = zodResponse(
+  { ...READ_OPTIONS, validate: { query: zodValidate(IssueListQuery) } },
+  IssueListSchema,
+  { name: "RepoIssueList", description: "The repo's issues", errors: [400] },
+);
+
 function listIssuesRoute(): ServerRoute {
   return {
     method: "GET",
     path: "/api/repos/{owner}/{repo}/issues",
-    options: zodResponse(READ_OPTIONS, IssueListSchema, {
-      name: "RepoIssueList",
-      description: "The repo's issues",
-    }),
+    options: LIST_ISSUES_OPTIONS,
     handler: async (request, h) => {
       try {
         const p = await projectFor(repoOf(request.params));
@@ -105,12 +115,11 @@ function listIssuesRoute(): ServerRoute {
   };
 }
 
-// `labels` is GitHub's comma-separated all-of filter, passed through as a list.
 function issueFilterOf(request: Request): IssueFilter {
-  const { state, labels } = request.query as Record<string, string | undefined>;
+  const { state, labels } = request.query as z.infer<typeof IssueListQuery>;
 
   return {
-    state: state === "closed" ? "closed" : "open",
+    state: state ?? "open",
     ...(labels ? { labels: labels.split(",").filter(Boolean) } : {}),
   };
 }

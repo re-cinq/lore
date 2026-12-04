@@ -13,7 +13,7 @@ COPY apps/stations/package.json ./apps/stations/
 COPY apps/lore-api/package.json ./apps/lore-api/
 RUN npm ci --ignore-scripts --workspace=@re-cinq/lore-sdk --workspace=@re-cinq/lore-shared --workspace=@re-cinq/lore-server-core --workspace=@re-cinq/lore-assembly-lines --workspace=@re-cinq/lore-stations --workspace=@re-cinq/lore-api
 
-# Build the SDK: lore-api's own checks read the routes it calls (libs/sdk/src/routes.ts).
+# Build the SDK first: lore-shared imports its station helpers, and lore-api's own checks read the routes it calls.
 COPY libs/sdk/tsconfig.json libs/sdk/tsconfig.build.json ./libs/sdk/
 COPY libs/sdk/src ./libs/sdk/src
 RUN npm run build --workspace=@re-cinq/lore-sdk

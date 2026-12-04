@@ -1,5 +1,6 @@
 // Files a large triaged issue's decomposition as a story and task issues, through the planning line's filing (../../planning/file-issues/issues.ts), but unqueued: the task issues get `triage: needs-priority` instead of a priority, so nothing reaches the implementation loop until a person picks one (specs/issue-triage FR33).
 
+import { eventLine } from "@re-cinq/lore-sdk/station";
 import {
   defineStation,
   type Brief,
@@ -8,7 +9,7 @@ import {
   type RunningStation,
   type Tools,
 } from "@re-cinq/floor-station";
-import { eventLine, type NodeResult } from "@re-cinq/lore-assembly-lines";
+import { type NodeResult } from "@re-cinq/lore-assembly-lines";
 import type { StationInput } from "@re-cinq/lore-shared/station-input.js";
 import { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";

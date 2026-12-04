@@ -11,6 +11,7 @@ on:
       # The compiled `shared` package is bundled into the image — a shared-only
       # change must rebuild + redeploy, or the cluster runs stale shared code
       # while main is green.
+      - 'libs/sdk/**'
       - 'libs/shared/**'
       # Compiled into this image: the review stations read its verdict parser.
       - 'libs/assembly-lines/**'

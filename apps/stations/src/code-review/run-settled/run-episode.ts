@@ -1,7 +1,7 @@
 // What a settled run leaves in agent memory: one episode naming the run and what each of its agents concluded, so fact extraction learns from the run rather than from its whole transcript.
+import { resultTextFromOutput } from "@re-cinq/lore-sdk/station";
 import type { Handle, Report } from "@re-cinq/floor-station";
 import type { RunView, VisitView } from "@re-cinq/floor-client";
-import { resultTextFromOutput } from "@re-cinq/lore-assembly-lines";
 import { errorMessage } from "@re-cinq/lore-shared";
 import { loreRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { startValueOf } from "./run-settled.js";

@@ -1,9 +1,10 @@
 // Switching the auto-merge loop off (specs/protected-branch-merge): the auto-merge Lore armed is taken back.
+import { parsePullRequestUrl } from "@re-cinq/lore-sdk/station";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
 import {
   floorConfigured,
   type RunView,
 } from "@re-cinq/lore-shared/floor/floor-client.js";
-import { parsePullRequestUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
 import type { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { startValueOf } from "@re-cinq/lore-shared/floor/run-start-items.js";
 import { loreAppLogin } from "@re-cinq/lore-shared/project/github-installations/lore-app-login.js";
@@ -63,6 +64,6 @@ function prNumbersFromRuns(loopRuns: RunView[]): number[] {
   return loopRuns.flatMap((run) => {
     const url = startValueOf(run, "pr_url");
 
-    return url ? [parsePullRequestUrl(url).prNumber] : [];
+    return url ? [parsePullRequestUrl(url, githubHost()).prNumber] : [];
   });
 }

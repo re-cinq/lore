@@ -62,6 +62,9 @@ describe("the public types", () => {
     expectTypeOf<
       ProjectViews["issues"]["list"]
     >().returns.resolves.toEqualTypeOf<Schemas["RepoIssueList"]>();
+    expectTypeOf<ProjectViews["issues"]["list"]>().parameters.toEqualTypeOf<
+      [query?: { state?: "open" | "closed"; labels?: string }]
+    >();
     expectTypeOf<ProjectViews["issues"]["get"]>().parameters.toEqualTypeOf<
       [number: number]
     >();
@@ -124,7 +127,14 @@ describe("the public types", () => {
 
   it("builds a LoreClient from a url and token, timeoutMs optional, or from the environment", () => {
     expectTypeOf(LoreClient).constructorParameters.toEqualTypeOf<
-      [{ url: string; token: string; timeoutMs?: number }]
+      [
+        {
+          url: string;
+          token: string;
+          timeoutMs?: number;
+          fetch?: typeof fetch;
+        },
+      ]
     >();
     expectTypeOf(LoreClient.fromEnv).returns.toEqualTypeOf<LoreClient>();
   });
