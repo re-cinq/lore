@@ -11,6 +11,7 @@ const WORKSPACE_PACKAGES = [
   "libs/shared",
   "libs/assembly-lines",
   "libs/server-core",
+  "libs/sdk",
   "apps/stations",
 ] as const;
 

@@ -318,6 +318,7 @@ layers:
       tests:
         - app
         - integration-tests
+        - "@re-cinq/lore-sdk"
     # Plans are hosted by the published @re-cinq/planning-* packages
     # (planning-station); the ports and the plan contract are ordinary imports.
     work:

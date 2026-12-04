@@ -1,0 +1,209 @@
+// A repository's views (specs/lore-sdk FR-012): each method is one lore-api route, its arguments and answer typed by that route's contract.
+
+import {
+  enforceTrue,
+  LoreError,
+  loreError,
+  type LoreErrorCode,
+} from "./lore-error.js";
+import type { LoreHttp } from "./lore-http.js";
+import type { OperationOf, RequestOf } from "./operations.js";
+
+const REPO = "/api/repos/{owner}/{repo}";
+
+type ContextBody = RequestOf<OperationOf<"/api/context", "post">>["body"];
+type LoopKind = RequestOf<
+  OperationOf<`${typeof REPO}/loops/{key}`, "put">
+>["params"]["key"];
+type IssueDraft = RequestOf<
+  OperationOf<`${typeof REPO}/issues`, "post">
+>["body"];
+type IssueEdit = RequestOf<
+  OperationOf<`${typeof REPO}/issues/{number}`, "patch">
+>["body"];
+type PlanApproval = RequestOf<
+  OperationOf<`${typeof REPO}/plans/{id}/approve`, "post">
+>["body"];
+type TicketQuery = RequestOf<
+  OperationOf<`${typeof REPO}/tickets/search`, "get">
+>["query"];
+type TraceQuery = RequestOf<
+  OperationOf<`${typeof REPO}/trace/{kind}`, "get">
+>["query"];
+
+/** What `context.build` takes: the question, and optionally the token budget. The backend is always the context builder (FR-014). */
+export interface ContextRequest {
+  query: NonNullable<ContextBody["query"]>;
+  max_tokens?: ContextBody["max_tokens"];
+}
+
+const SWITCH_ON = { enabled: true } as const;
+const SWITCH_OFF = { enabled: false } as const;
+
+interface RepoParams {
+  owner: string;
+  repo: string;
+}
+
+export function projectViews(http: LoreHttp, repo: string) {
+  const [owner, name] = ownerAndName(repo);
+  const params = { owner, repo: name };
+
+  return {
+    context: contextView(http, repo),
+    tasks: tasksView(http, repo),
+    loops: { ...loopSwitches(http, params), ...loopActions(http, params) },
+    plans: plansView(http, params),
+    issues: { ...issueReads(http, params), ...issueWrites(http, params) },
+    tickets: ticketsView(http, params),
+    trace: traceView(http, params),
+  };
+}
+
+function contextView(http: LoreHttp, repo: string) {
+  return {
+    build: async (request: ContextRequest) => {
+      const answer = await http.call(
+        { method: "post", path: "/api/context" },
+        { body: { ...request, repo, backend: "lore-v2" } },
+      );
+
+      enforceBuilderAnswered(answer.builder);
+
+      return answer;
+    },
+  };
+}
+
+function tasksView(http: LoreHttp, repo: string) {
+  return {
+    recent: (limit?: number) =>
+      http.call(
+        { method: "get", path: "/api/repo-tasks" },
+        { query: { repo, limit } },
+      ),
+  };
+}
+
+function loopSwitches(http: LoreHttp, params: RepoParams) {
+  const loop = { method: "put", path: `${REPO}/loops/{key}` } as const;
+
+  return {
+    list: () => http.call({ method: "get", path: `${REPO}/loops` }, { params }),
+    enable: (key: LoopKind) =>
+      http.call(loop, { params: { ...params, key }, body: SWITCH_ON }),
+    disable: (key: LoopKind) =>
+      http.call(loop, { params: { ...params, key }, body: SWITCH_OFF }),
+  };
+}
+
+function loopActions(http: LoreHttp, params: RepoParams) {
+  return {
+    resume: (key: LoopKind) =>
+      http.call(
+        { method: "delete", path: `${REPO}/loops/{key}/pause` },
+        { params: { ...params, key } },
+      ),
+    startTicket: (issue: number) =>
+      http.call(
+        {
+          method: "post",
+          path: `${REPO}/loops/implementation/tickets/{issue}/start`,
+        },
+        { params: { ...params, issue } },
+      ),
+  };
+}
+
+function plansView(http: LoreHttp, params: RepoParams) {
+  return {
+    list: () => http.call({ method: "get", path: `${REPO}/plans` }, { params }),
+    approve: (id: string, approval: PlanApproval) =>
+      http.call(
+        { method: "post", path: `${REPO}/plans/{id}/approve` },
+        { params: { ...params, id }, body: approval },
+      ),
+  };
+}
+
+function issueReads(http: LoreHttp, params: RepoParams) {
+  return {
+    list: () =>
+      http.call({ method: "get", path: `${REPO}/issues` }, { params }),
+    get: (number: number) =>
+      http.call(
+        { method: "get", path: `${REPO}/issues/{number}` },
+        { params: { ...params, number } },
+      ),
+  };
+}
+
+function issueWrites(http: LoreHttp, params: RepoParams) {
+  return {
+    create: (draft: IssueDraft) =>
+      http.call(
+        { method: "post", path: `${REPO}/issues` },
+        { params, body: draft },
+      ),
+    update: (number: number, edit: IssueEdit) =>
+      http.call(
+        { method: "patch", path: `${REPO}/issues/{number}` },
+        { params: { ...params, number }, body: edit },
+      ),
+  };
+}
+
+function ticketsView(http: LoreHttp, params: RepoParams) {
+  return {
+    search: (query: TicketQuery) =>
+      http.call(
+        { method: "get", path: `${REPO}/tickets/search` },
+        { params, query },
+      ),
+  };
+}
+
+function traceView(http: LoreHttp, params: RepoParams) {
+  return {
+    read: (kind: string, query: TraceQuery = {}) =>
+      http.call(
+        { method: "get", path: `${REPO}/trace/{kind}` },
+        { params: { ...params, kind }, query },
+      ),
+  };
+}
+
+export type ProjectViews = ReturnType<typeof projectViews>;
+
+function ownerAndName(repo: string): [string, string] {
+  const parts = repo.split("/");
+
+  enforceTrue(
+    parts.length === 2 && parts.every((part) => part !== ""),
+    loreError("bad_request"),
+    `project: "${repo}" is not a repository; name it as owner/name`,
+  );
+
+  return [parts[0], parts[1]];
+}
+
+const BUILDER_REFUSALS: Record<"off" | "failed", [LoreErrorCode, string]> = {
+  off: [
+    "context_builder_off",
+    "the context builder is switched off for this organization",
+  ],
+  failed: [
+    "context_builder_failed",
+    "the context builder failed for this question",
+  ],
+};
+
+/** The template assembly answering for a builder that is switched off or failed is not what `context.build` promises. */
+function enforceBuilderAnswered(builder: "on" | "off" | "failed"): void {
+  if (builder === "on") {
+    return;
+  }
+  const [code, reason] = BUILDER_REFUSALS[builder];
+
+  throw new LoreError({ code, message: `POST /api/context: ${reason}` });
+}

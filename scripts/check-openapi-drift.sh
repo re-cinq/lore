@@ -17,7 +17,7 @@ npm run build -w @re-cinq/lore-api >/dev/null
 npm run gen:openapi -w @re-cinq/lore-api >/dev/null
 npm run gen:api-types -w @re-cinq/lore-api >/dev/null
 
-artifacts=("apps/lore-api/openapi.json" "apps/web-ui/src/lib/api/schema.d.ts" "apps/mcp-server/src/transport/api/schema.d.ts")
+artifacts=("apps/lore-api/openapi.json" "apps/web-ui/src/lib/api/schema.d.ts" "apps/mcp-server/src/transport/api/schema.d.ts" "libs/sdk/src/generated/contract.ts" "libs/sdk/src/generated/schema.d.ts")
 
 # `git diff` says nothing about an UNTRACKED file, so a guard that only diffs would
 # pass forever if an artifact were never committed — exactly the state this replaces.

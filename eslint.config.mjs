@@ -60,6 +60,8 @@ export default tseslint.config(
       // output does not follow the repo's stylistic rules and must not be edited.
       "apps/web-ui/src/lib/api/schema.d.ts",
       "apps/mcp-server/src/transport/api/schema.d.ts",
+      // The SDK's contract, cut from the same document by libs/sdk/scripts/gen-contract.ts.
+      "libs/sdk/src/generated/**",
     ],
   },
 

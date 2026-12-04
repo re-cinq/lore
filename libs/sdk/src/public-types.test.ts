@@ -1,0 +1,155 @@
+import { describe, expectTypeOf, it } from "vitest";
+import {
+  LoreClient,
+  type components,
+  type MemoryHits,
+  type ProjectViews,
+} from "./index.js";
+
+type Schemas = components["schemas"];
+type LoopKind = Schemas["LoopSwitch"]["key"];
+type RunArg = Awaited<
+  ReturnType<LoreClient["runs"]["get"]>
+>["line"]["args"][string];
+
+describe("the public types", () => {
+  it("pins every repository view to its route's request and answer", () => {
+    expectTypeOf<ProjectViews["context"]["build"]>()
+      .parameter(0)
+      .toEqualTypeOf<{ query: string; max_tokens?: number }>();
+    expectTypeOf<
+      ProjectViews["context"]["build"]
+    >().returns.resolves.toEqualTypeOf<Schemas["AssembledContext"]>();
+    expectTypeOf<ProjectViews["tasks"]["recent"]>().parameters.toEqualTypeOf<
+      [limit?: number]
+    >();
+    expectTypeOf<
+      ProjectViews["tasks"]["recent"]
+    >().returns.resolves.toEqualTypeOf<Schemas["RepoTaskList"]>();
+    expectTypeOf<
+      ProjectViews["loops"]["list"]
+    >().returns.resolves.toEqualTypeOf<Schemas["RepoLoops"]>();
+    expectTypeOf<ProjectViews["loops"]["enable"]>().parameters.toEqualTypeOf<
+      [key: LoopKind]
+    >();
+    expectTypeOf<
+      ProjectViews["loops"]["enable"]
+    >().returns.resolves.toEqualTypeOf<Schemas["LoopSwitch"]>();
+    expectTypeOf<
+      ProjectViews["loops"]["disable"]
+    >().returns.resolves.toEqualTypeOf<Schemas["LoopSwitch"]>();
+    expectTypeOf<ProjectViews["loops"]["resume"]>().parameters.toEqualTypeOf<
+      [key: LoopKind]
+    >();
+    expectTypeOf<
+      ProjectViews["loops"]["resume"]
+    >().returns.resolves.toEqualTypeOf<Schemas["LoopResume"]>();
+    expectTypeOf<
+      ProjectViews["loops"]["startTicket"]
+    >().parameters.toEqualTypeOf<[issue: number]>();
+    expectTypeOf<
+      ProjectViews["loops"]["startTicket"]
+    >().returns.resolves.toEqualTypeOf<Schemas["LoopTicketStart"]>();
+    expectTypeOf<
+      ProjectViews["plans"]["list"]
+    >().returns.resolves.toEqualTypeOf<Schemas["PlanList"]>();
+    expectTypeOf<ProjectViews["plans"]["approve"]>().parameters.toEqualTypeOf<
+      [id: string, approval: { approvedBy: string }]
+    >();
+    expectTypeOf<
+      ProjectViews["plans"]["approve"]
+    >().returns.resolves.toEqualTypeOf<Schemas["PlanApproved"]>();
+    expectTypeOf<
+      ProjectViews["issues"]["list"]
+    >().returns.resolves.toEqualTypeOf<Schemas["RepoIssueList"]>();
+    expectTypeOf<ProjectViews["issues"]["get"]>().parameters.toEqualTypeOf<
+      [number: number]
+    >();
+    expectTypeOf<
+      ProjectViews["issues"]["get"]
+    >().returns.resolves.toEqualTypeOf<Schemas["Issue"]>();
+    expectTypeOf<ProjectViews["issues"]["create"]>()
+      .parameter(0)
+      .toEqualTypeOf<{ title: string; body: string; labels?: string[] }>();
+    expectTypeOf<
+      ProjectViews["issues"]["create"]
+    >().returns.resolves.toEqualTypeOf<Schemas["RepoIssueCreated"]>();
+    expectTypeOf<ProjectViews["issues"]["update"]>().parameters.toEqualTypeOf<
+      [number: number, edit: { title?: string; body?: string }]
+    >();
+    expectTypeOf<
+      ProjectViews["issues"]["update"]
+    >().returns.resolves.toEqualTypeOf<Schemas["IssueUpdated"]>();
+    expectTypeOf<
+      ProjectViews["tickets"]["search"]
+    >().returns.resolves.toEqualTypeOf<Schemas["TicketSearchResults"]>();
+    expectTypeOf<ProjectViews["trace"]["read"]>()
+      .parameter(0)
+      .toEqualTypeOf<string>();
+    expectTypeOf<
+      ProjectViews["trace"]["read"]
+    >().returns.resolves.toEqualTypeOf<Schemas["TraceRead"]>();
+  });
+
+  it("pins every organization view to its route's request and answer", () => {
+    expectTypeOf<
+      LoreClient["memory"]["write"]
+    >().returns.resolves.toEqualTypeOf<Schemas["MemoryOperationResult"]>();
+    expectTypeOf<
+      LoreClient["memory"]["search"]
+    >().returns.resolves.toEqualTypeOf<MemoryHits>();
+    expectTypeOf<MemoryHits[number]["score"]>().toEqualTypeOf<number>();
+    expectTypeOf<
+      LoreClient["episodes"]["write"]
+    >().returns.resolves.toEqualTypeOf<Schemas["EpisodeWritten"]>();
+    expectTypeOf<LoreClient["runs"]["list"]>().returns.resolves.toEqualTypeOf<
+      Schemas["FloorRunPage"]
+    >();
+    expectTypeOf<LoreClient["runs"]["get"]>().parameters.toEqualTypeOf<
+      [id: string]
+    >();
+    expectTypeOf<LoreClient["runs"]["get"]>().returns.resolves.toEqualTypeOf<
+      Schemas["AssemblyRunRead"]
+    >();
+    expectTypeOf<LoreClient["runs"]["nodeLogs"]>().parameters.toEqualTypeOf<
+      [id: string, node: string]
+    >();
+    expectTypeOf<
+      LoreClient["runs"]["nodeLogs"]
+    >().returns.resolves.toEqualTypeOf<Schemas["NodeLogs"]>();
+    expectTypeOf<LoreClient["lines"]["start"]>().returns.resolves.toEqualTypeOf<
+      Schemas["LineStartedRun"]
+    >();
+  });
+
+  it("builds a LoreClient from a url and token, timeoutMs optional, or from the environment", () => {
+    expectTypeOf(LoreClient).constructorParameters.toEqualTypeOf<
+      [{ url: string; token: string; timeoutMs?: number }]
+    >();
+    expectTypeOf(LoreClient.fromEnv).returns.toEqualTypeOf<LoreClient>();
+  });
+
+  it("names the seven loop kinds a loop switch takes, so a misspelt kind does not compile", () => {
+    expectTypeOf<LoopKind>().toEqualTypeOf<
+      | "implementation"
+      | "review"
+      | "merge"
+      | "triage"
+      | "upkeep"
+      | "digest"
+      | "tickets"
+    >();
+    expectTypeOf<"reveiw">().not.toExtend<LoopKind>();
+  });
+
+  it("answers a run's args as JSON values, which undefined is not, rather than any or unknown", () => {
+    expectTypeOf<
+      Awaited<
+        ReturnType<ProjectViews["loops"]["list"]>
+      >["loops"][number]["paused"]
+    >().not.toBeAny();
+    expectTypeOf<RunArg>().toExtend<Schemas["JsonValue"]>();
+    expectTypeOf<Schemas["JsonValue"]>().toExtend<RunArg>();
+    expectTypeOf<undefined>().not.toExtend<RunArg>();
+  });
+});

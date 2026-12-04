@@ -5,12 +5,18 @@ WORKDIR /app
 # (apps/ + libs/) so the npm workspace symlinks
 # node_modules/@re-cinq/lore-{shared,server-core} → ../../libs/* resolve at runtime.
 COPY package.json package-lock.json ./
+COPY libs/sdk/package.json ./libs/sdk/
 COPY libs/shared/package.json ./libs/shared/
 COPY libs/server-core/package.json ./libs/server-core/
 COPY libs/assembly-lines/package.json ./libs/assembly-lines/
 COPY apps/stations/package.json ./apps/stations/
 COPY apps/lore-api/package.json ./apps/lore-api/
-RUN npm ci --ignore-scripts --workspace=@re-cinq/lore-shared --workspace=@re-cinq/lore-server-core --workspace=@re-cinq/lore-assembly-lines --workspace=@re-cinq/lore-stations --workspace=@re-cinq/lore-api
+RUN npm ci --ignore-scripts --workspace=@re-cinq/lore-sdk --workspace=@re-cinq/lore-shared --workspace=@re-cinq/lore-server-core --workspace=@re-cinq/lore-assembly-lines --workspace=@re-cinq/lore-stations --workspace=@re-cinq/lore-api
+
+# Build the SDK: lore-api's own checks read the routes it calls (libs/sdk/src/routes.ts).
+COPY libs/sdk/tsconfig.json libs/sdk/tsconfig.build.json ./libs/sdk/
+COPY libs/sdk/src ./libs/sdk/src
+RUN npm run build --workspace=@re-cinq/lore-sdk
 
 # Build shared
 COPY libs/shared/tsconfig.json ./libs/shared/

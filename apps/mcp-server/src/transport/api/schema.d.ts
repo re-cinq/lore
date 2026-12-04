@@ -11330,7 +11330,7 @@ export interface operations {
       path: {
         owner: string;
         repo: string;
-        job_id: string;
+        job_id: number;
       };
       cookie?: never;
     };
@@ -11625,7 +11625,7 @@ export interface operations {
       path: {
         owner: string;
         repo: string;
-        number: string;
+        number: number;
       };
       cookie?: never;
     };
@@ -11962,7 +11962,7 @@ export interface operations {
       path: {
         owner: string;
         repo: string;
-        number: string;
+        number: number;
       };
       cookie?: never;
     };
@@ -11992,7 +11992,7 @@ export interface operations {
       path: {
         owner: string;
         repo: string;
-        number: string;
+        number: number;
       };
       cookie?: never;
     };
@@ -12029,7 +12029,7 @@ export interface operations {
       path: {
         owner: string;
         repo: string;
-        number: string;
+        number: number;
       };
       cookie?: never;
     };
@@ -12120,7 +12120,7 @@ export interface operations {
       path: {
         owner: string;
         repo: string;
-        issue: string;
+        issue: number;
       };
       cookie?: never;
     };
@@ -12151,7 +12151,14 @@ export interface operations {
       path: {
         owner: string;
         repo: string;
-        key: string;
+        key:
+          | "implementation"
+          | "review"
+          | "merge"
+          | "triage"
+          | "upkeep"
+          | "digest"
+          | "tickets";
       };
       cookie?: never;
     };
@@ -12188,7 +12195,14 @@ export interface operations {
       path: {
         owner: string;
         repo: string;
-        key: string;
+        key:
+          | "implementation"
+          | "review"
+          | "merge"
+          | "triage"
+          | "upkeep"
+          | "digest"
+          | "tickets";
       };
       cookie?: never;
     };
@@ -12875,7 +12889,7 @@ export interface operations {
       path: {
         owner: string;
         repo: string;
-        number: string;
+        number: number;
       };
       cookie?: never;
     };
@@ -12903,7 +12917,7 @@ export interface operations {
       path: {
         owner: string;
         repo: string;
-        number: string;
+        number: number;
       };
       cookie?: never;
     };

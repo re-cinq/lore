@@ -18,7 +18,7 @@ import {
 } from "./operation-responses.js";
 import { operationSecurity, ownBearerSchemes } from "./own-bearer.js";
 import { hoistDefinitions } from "./hoist-definitions.js";
-import { queryParameters } from "./query-parameters.js";
+import { pathParameters, queryParameters } from "./query-parameters.js";
 import { CATEGORY_ORDER, tagFor } from "./route-categories.js";
 import {
   STANDALONE_SCHEMAS,
@@ -245,7 +245,7 @@ function operationId(method: string, normPath: string): string {
 
 /** The fields an operation carries only sometimes. They are set rather than always-present-and-empty because the generated client reads the DOCUMENT: an empty `parameters` array and an absent one produce different types. */
 function applyOptionalFields(op: Operation, route: ServerRoute): void {
-  const { params: pathParams, hasOptional } = pathParameters(route.path);
+  const { params: pathParams, hasOptional } = pathParameters(route);
   const params = [...pathParams, ...queryParameters(route)];
   const scope = scopeOf(route);
 
@@ -261,30 +261,6 @@ function applyOptionalFields(op: Operation, route: ServerRoute): void {
     op.description =
       "A trailing path parameter is optional; omit it for the collection form.";
   }
-}
-
-function pathParameters(hapiPath: string): {
-  params: JsonSchema[];
-  hasOptional: boolean;
-} {
-  const params: JsonSchema[] = [];
-  let hasOptional = false;
-
-  for (const match of hapiPath.matchAll(/\{(\w+)([?*]?)\}/g)) {
-    const [, name, marker] = match;
-
-    if (marker) {
-      hasOptional = true;
-    }
-    params.push({
-      name,
-      in: "path",
-      required: true,
-      schema: { type: "string" },
-    });
-  }
-
-  return { params, hasOptional };
 }
 
 function scopeOf(route: ServerRoute): string | undefined {

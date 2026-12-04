@@ -1,10 +1,15 @@
-// The lore-api routes @re-cinq/lore-sdk calls (specs/lore-sdk FR-012, FR-013): each must be typed end to end in the generated document, since the SDK's types are generated from it.
+// The lore-api routes this SDK calls (specs/lore-sdk FR-012, FR-013). The SDK's contract is cut from openapi.json by this list, and lore-api's guard checks each is typed end to end.
 
-import type { OperationRef } from "./untyped-nodes.js";
+export type Method = "get" | "post" | "put" | "patch" | "delete";
+
+export interface OperationRef {
+  method: Method;
+  path: string;
+}
 
 const REPO = "/api/repos/{owner}/{repo}";
 
-export const SDK_ROUTES: readonly OperationRef[] = [
+export const SDK_ROUTES = [
   { method: "post", path: "/api/context" },
   { method: "get", path: "/api/repo-tasks" },
   { method: "get", path: `${REPO}/loops` },
@@ -28,4 +33,4 @@ export const SDK_ROUTES: readonly OperationRef[] = [
   { method: "get", path: "/api/assembly-runs/{id}" },
   { method: "get", path: "/api/assembly-runs/{id}/nodes/{name}/logs" },
   { method: "post", path: "/api/floor/assembly-lines/{lineId}/start" },
-];
+] as const satisfies readonly OperationRef[];

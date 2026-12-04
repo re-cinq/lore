@@ -140,6 +140,48 @@ describe("generateOpenApi — methods, scope, security", () => {
     );
   });
 
+  it("publishes the loop switch's key as the enum of loop kinds its params schema names", () => {
+    const key = document.paths[
+      "/api/repos/{owner}/{repo}/loops/{key}"
+    ].put.parameters?.find((parameter) => parameter.name === "key");
+
+    expect(key).toEqual({
+      name: "key",
+      in: "path",
+      required: true,
+      schema: {
+        type: "string",
+        enum: [
+          "implementation",
+          "review",
+          "merge",
+          "triage",
+          "upkeep",
+          "digest",
+          "tickets",
+        ],
+      },
+    });
+  });
+
+  it("publishes a path parameter as a string where the route declares no params schema", () => {
+    const { document: probed } = generateOpenApi([
+      {
+        method: "GET",
+        path: "/api/probe/{slug}",
+        options: zodResponse({}, z.object({ ok: z.boolean() }), {
+          name: "ProbeSlugAnswer",
+          description: "probe",
+        }),
+        handler: () => null,
+      },
+    ]);
+
+    expect(probed.paths["/api/probe/{slug}"].get.parameters).toEqual([
+      { name: "slug", in: "path", required: true, schema: { type: "string" } },
+    ]);
+  });
+
   it("carries per-route scope and rate-limit bucket as extensions", () => {
     expect(document.paths["/api/memory"].post).toMatchObject({
       "x-required-scope": "write",

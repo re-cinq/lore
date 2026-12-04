@@ -7,7 +7,7 @@ import { zodResponse } from "../http/zod-response.js";
 import { zodValidate } from "../http/zod-validate.js";
 import { generateOpenApi } from "./build-document.js";
 import { JsonValueSchema } from "@re-cinq/lore-shared/json-value.js";
-import { SDK_ROUTES } from "./sdk-routes.js";
+import { SDK_ROUTES } from "@re-cinq/lore-sdk/routes.js";
 import { untypedNodes } from "./untyped-nodes.js";
 
 function documentOf(

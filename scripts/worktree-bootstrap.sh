@@ -57,7 +57,7 @@ fi
 # Dependency order: assembly-lines and server-core both import shared, so a
 # stale lib forces a rebuild of everything after it in this list too.
 libs=(libs/shared libs/assembly-lines libs/server-core)
-workspaces=(@re-cinq/lore-shared @re-cinq/lore-assembly-lines @re-cinq/lore-server-core)
+workspaces=(@re-cinq/lore-sdk @re-cinq/lore-shared @re-cinq/lore-assembly-lines @re-cinq/lore-server-core)
 stale=()
 first_stale=-1
 

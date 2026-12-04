@@ -48,7 +48,7 @@ jobs:
       # kept so the report can name the checks that failed.
       - uses: ./.github/actions/ci-row
         with:
-          build: npm run build -w @re-cinq/lore-shared
+          build: npm run build -w @re-cinq/lore-sdk && npm run build -w @re-cinq/lore-shared
           test: bash scripts/ci/run-quick-checks.sh 2>&1 | tee quick-checks.log
       - name: Name the failed checks
         id: failed
