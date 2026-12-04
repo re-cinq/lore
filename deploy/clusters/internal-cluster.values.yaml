@@ -261,7 +261,7 @@ lore-api:
       iam.gke.io/gcp-service-account: lore-api@re-cinq-internal.iam.gserviceaccount.com
   image:
     repository: ghcr.io/re-cinq/lore-security-api
-    tag: "7eae395"
+    tag: "329cfc0"
   env:
     # Node's heap sized to the 2Gi limit above, leaving ~500 MB for buffers and
     # native memory: at the chart's 768 MB the heap ran out under the trace
