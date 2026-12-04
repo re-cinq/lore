@@ -17,7 +17,15 @@ import {
   assemblyScope,
   templateAssembly,
 } from "../../../work/context/template-assembly.js";
-import { builtOrAssembled } from "../../../work/context/built-or-assembled.js";
+import {
+  builtOrAssembled,
+  WIRE_BUILDER_STATES,
+  wireBuilderState,
+} from "../../../work/context/built-or-assembled.js";
+import {
+  AssembledSectionSchema,
+  AssemblyTraceSchema,
+} from "@re-cinq/lore-shared/project/knowledge/context-assembly-wire.js";
 import { contextBuilderFor } from "../../../work/context/context-builder-deps.js";
 import { reportBuilt, reportingAssembly } from "./assembly-report.js";
 import { z } from "zod";
@@ -58,11 +66,12 @@ const SEPARATOR = "\n\n---\n\n";
 // The same chars-per-token heuristic the assembly engine's truncateText uses.
 const CHARS_PER_TOKEN = 4;
 
-/** Assembled context: text for agents, sections/trace for debug output only. */
+/** Assembled context: text for agents, its sections, the trace on `debug` only, and whether the context builder wrote it (`off` and `failed` mean the template assembly did). */
 const AssembledContextSchema = z.object({
   text: z.string().nullable(),
-  sections: z.unknown().optional(),
-  trace: z.unknown().optional(),
+  sections: z.array(AssembledSectionSchema).optional(),
+  trace: AssemblyTraceSchema.optional(),
+  builder: z.enum(WIRE_BUILDER_STATES),
 });
 
 /** `GET /api/context` with the query in the URL, and `POST /api/context` with the same fields as a JSON body, for a query too long for a URL: a station briefing a loop run sends the whole ticket. */
@@ -119,6 +128,7 @@ async function serveContext(
     if (!(q.query && pool)) {
       return h.response({
         text: await joinedTextOrNull(pool, q.repo, q.max_tokens),
+        builder: "off",
       });
     }
 
@@ -218,6 +228,7 @@ async function assembledResponse(pool: Pool, q: ScopedQuery) {
     text: result.text || null,
     sections: result.sections,
     trace: q.debug ? result.trace : undefined,
+    builder: wireBuilderState(result.builder),
   };
 }
 

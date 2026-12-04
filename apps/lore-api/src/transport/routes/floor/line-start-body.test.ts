@@ -172,3 +172,33 @@ describe("readStart, the issue_url", () => {
     );
   });
 });
+
+describe("readStart, the kind of a start item", () => {
+  it("refuses a start item of kind blob, one with no by and one with a numeric sha, naming the kinds it takes", () => {
+    const refusal =
+      "400 The body must name a repo and start items of kind value, file or git.";
+
+    expect([
+      verdictOf(startWith({ notes: { kind: "blob", ref: "x", by: "poller" } })),
+      verdictOf(startWith({ notes: { kind: "value", ref: "x" } })),
+      verdictOf(
+        startWith({ notes: { kind: "value", ref: "x", by: "poller", sha: 7 } }),
+      ),
+    ]).toEqual([refusal, refusal, refusal]);
+  });
+
+  it("passes the floor only the kind, ref, by and sha of an item, dropping a field it does not know", () => {
+    const read = readStart(
+      startWith({
+        notes: { kind: "value", ref: "x", by: "poller", note: "y" },
+      }),
+      HOST,
+    );
+
+    expect("starting" in read && read.starting.startItems.notes).toEqual({
+      kind: "value",
+      ref: "x",
+      by: "poller",
+    });
+  });
+});

@@ -3724,8 +3724,67 @@ export interface components {
     };
     AssembledContext: {
       text: string | null;
-      sections?: unknown;
-      trace?: unknown;
+      sections?: {
+        header: string;
+        tokens: number;
+        truncated: boolean;
+      }[];
+      trace?: {
+        query: string;
+        template: string;
+        effectiveBudget: number;
+        crossRepo: boolean;
+        templateSections: {
+          header: string;
+          source: string;
+          priority: number;
+          max_tokens?: number;
+        }[];
+        sections: {
+          header: string;
+          source: string;
+          priority: number;
+          /** @enum {string} */
+          status:
+            "ok" | "empty" | "error" | "no-match" | "disabled" | "timeout";
+          allocatedBudget: number;
+          rawTokens: number;
+          finalTokens: number;
+          truncated: boolean;
+          included: boolean;
+          omitReason?: string;
+          vectorLegRows?: number;
+          items: {
+            text: string;
+            tokens: number;
+            source_path?: string;
+            content_type?: string;
+            repo?: string;
+            score?: number;
+            similarity?: number;
+            ingested_at?: string;
+            content_hash?: string;
+          }[];
+        }[];
+        budget: {
+          total: number;
+          used: number;
+          leftover: number;
+        };
+        freshness: {
+          state: string;
+          message: string;
+        };
+        embedderDegraded: boolean;
+        timingsMs: {
+          total: number;
+          perSource: {
+            [key: string]: number;
+          };
+        };
+      };
+      /** @enum {string} */
+      builder: "on" | "off" | "failed";
     };
     AssemblyRunCancelled: {
       cancelled: boolean;
@@ -3853,7 +3912,21 @@ export interface components {
     };
     AssemblyRunRead: {
       line: {
-        graph?: {
+        id: string;
+        blueprintName: string;
+        taskId: string | null;
+        repo: string;
+        branch: string | null;
+        subjectKey: string | null;
+        args: {
+          [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** @enum {string} */
+        status: "queued" | "running" | "finished" | "failed";
+        outcome: string | null;
+        reason: string | null;
+        blueprintHash: string | null;
+        graph: {
           name: string;
           entry: string;
           exit: string;
@@ -3883,12 +3956,29 @@ export interface components {
             iteration_max?: number;
           }[];
         } | null;
-      } & {
-        [key: string]: unknown;
+        resumedFromRunId: string | null;
+        resumedFromNodeId: string | null;
+        inheritedNodeCount: number;
+        /** Format: date-time */
+        createdAt: string;
+        startedAt: string | null;
+        finishedAt: string | null;
       };
       definitionKnown: boolean;
       nodes: {
-        [key: string]: unknown;
+        nodeId: string;
+        iteration: number;
+        outcome: string | null;
+        agentCrName: string | null;
+        commitSha: string | null;
+        /** Format: date-time */
+        startedAt: string;
+        finishedAt: string | null;
+        type: string | null;
+        promptRef: string | null;
+        route: string | null;
+        station: string | null;
+        stationInherited: boolean;
       }[];
     };
     AssemblyRunTokenUsage: {
@@ -4995,6 +5085,15 @@ export interface components {
       logs: string;
       complete: boolean;
     };
+    JsonValue:
+      | string
+      | number
+      | boolean
+      | null
+      | components["schemas"]["JsonValue"][]
+      | {
+          [key: string]: components["schemas"]["JsonValue"];
+        };
     LatestRelease: {
       latest: string | null;
       url: string | null;
@@ -5010,8 +5109,23 @@ export interface components {
     LineStartedRun: {
       run: {
         id: string;
-      } & {
-        [key: string]: unknown;
+        lineId: string;
+        lineHash: string;
+        repo: string | null;
+        subjectKey: string | null;
+        startItems: {
+          [key: string]: {
+            /** @enum {string} */
+            kind: "value" | "file" | "git";
+            ref: string;
+            by: string;
+            sha?: string;
+          };
+        };
+        outcome: string | null;
+        reason: string | null;
+        createdAt: string;
+        finishedAt: string | null;
       };
       joined: boolean;
     };
@@ -9618,8 +9732,7 @@ export interface operations {
               kind: "value" | "file" | "git";
               ref: string;
               by: string;
-            } & {
-              [key: string]: unknown;
+              sha?: string;
             };
           };
         };

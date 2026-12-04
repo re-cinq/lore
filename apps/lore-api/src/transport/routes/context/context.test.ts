@@ -23,6 +23,7 @@ vi.mock(
 import { assembleContext } from "@re-cinq/lore-server-core/features/context/context-assembly.js";
 
 const originalEnv = { ...process.env };
+const CONVENTIONS = { header: "Conventions", tokens: 400, truncated: false };
 const get = (pool: unknown, url: string) =>
   buildServer(() => pool as any).inject({ method: "GET", url, headers: AUTH });
 const post = (pool: unknown, payload: Record<string, unknown>) =>
@@ -56,7 +57,7 @@ describe("GET /api/context", () => {
       template: "implementation",
     });
 
-    expect(res.result).toEqual({ text: "ctx", sections: [] });
+    expect(res.result).toEqual({ text: "ctx", sections: [], builder: "off" });
     expect(vi.mocked(assembleContext).mock.calls[0]?.slice(0, 2)).toEqual([
       pool,
       query,
@@ -66,11 +67,15 @@ describe("GET /api/context", () => {
   it("returns assembled context when query + pool present", async () => {
     vi.mocked(assembleContext).mockResolvedValue({
       text: "ctx",
-      sections: [{ a: 1 }],
-    } as any);
+      sections: [CONVENTIONS],
+    });
     const res = await get(makePool(), "/api/context?query=hi&repo=o/r");
 
-    expect(res.result).toEqual({ text: "ctx", sections: [{ a: 1 }] });
+    expect(res.result).toEqual({
+      text: "ctx",
+      sections: [CONVENTIONS],
+      builder: "off",
+    });
   });
 
   it("passes debug=1 through and returns the trace in the envelope", async () => {
@@ -102,6 +107,7 @@ describe("GET /api/context", () => {
       text: "ctx",
       sections: [],
       trace: [{ section: "repo", included: true }],
+      builder: "off",
     });
   });
 
@@ -162,7 +168,7 @@ describe("GET /api/context", () => {
     } as any);
     const res = await get(makePool(), "/api/context?query=hi");
 
-    expect(res.result).toEqual({ text: null, sections: [] });
+    expect(res.result).toEqual({ text: null, sections: [], builder: "off" });
   });
 
   it("joins repo chunks when no query but repo + pool present", async () => {
@@ -173,7 +179,7 @@ describe("GET /api/context", () => {
     });
     const res = await get(pool, "/api/context?repo=o/r");
 
-    expect(res.result).toEqual({ text: "A\n\n---\n\nB" });
+    expect(res.result).toEqual({ text: "A\n\n---\n\nB", builder: "off" });
   });
 
   it("joins the no-query chunks from the repo's provisioned team schema", async () => {
@@ -189,7 +195,7 @@ describe("GET /api/context", () => {
       "SELECT team FROM lore.repos",
     );
     expect(pool.query.mock.calls[2][0]).toContain("FROM platform.chunks");
-    expect(res.result).toEqual({ text: "A" });
+    expect(res.result).toEqual({ text: "A", builder: "off" });
   });
 
   it("caps the no-query chunk join at max_tokens*4 chars — whole chunks kept until the budget is hit", async () => {
@@ -227,13 +233,13 @@ describe("GET /api/context", () => {
     pool.query.mockResolvedValue({ rows: [] });
     const res = await get(pool, "/api/context?repo=o/r");
 
-    expect(res.result).toEqual({ text: null });
+    expect(res.result).toEqual({ text: null, builder: "off" });
   });
 
   it("nulls text when neither query nor repo provided", async () => {
     const res = await get(makePool(), "/api/context");
 
-    expect(res.result).toEqual({ text: null });
+    expect(res.result).toEqual({ text: null, builder: "off" });
   });
 
   it("returns 500 when assembleContext throws", async () => {
@@ -312,7 +318,17 @@ describe("GET /api/context", () => {
     expect({
       status: res.statusCode,
       backend: vi.mocked(assembleContext).mock.calls[0]?.[2]?.backend,
-    }).toEqual({ status: 200, backend: "lore" });
+      builder: (res.result as { builder?: string }).builder,
+    }).toEqual({ status: 200, backend: "lore", builder: "off" });
+  });
+
+  it("answers builder off with the repo's stored context when the request carries no query", async () => {
+    const pool = makePool();
+
+    pool.query.mockResolvedValue({ rows: [{ content: "stored" }] });
+    const res = await get(pool, "/api/context?repo=o/r");
+
+    expect(res.result).toEqual({ text: "stored", builder: "off" });
   });
 
   it("logs no builder line for backend=lore even when a model is named for context", async () => {
@@ -432,6 +448,6 @@ describe("GET /api/context assembly report", () => {
     } as any);
     const res = await get(makePool(), "/api/context?query=hi");
 
-    expect(res.result).toEqual({ text: "ctx", sections: [] });
+    expect(res.result).toEqual({ text: "ctx", sections: [], builder: "off" });
   });
 });

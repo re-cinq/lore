@@ -1,3 +1,4 @@
+import type { JsonValue } from "@re-cinq/lore-shared/json-value.js";
 import { describe, expect, it } from "vitest";
 import type { AssemblyRunRecord } from "@re-cinq/lore-shared/project/assembly-runs/assembly-runs-port.js";
 import { InMemoryAssemblyRuns } from "@re-cinq/lore-shared/project/assembly-runs/assembly-runs-memory.js";
@@ -50,7 +51,7 @@ async function setup(over: Partial<PlanRunChannelDeps> = {}) {
     refreshMs: 0,
     ...over,
   };
-  const start = async (args: Record<string, unknown> = {}) => {
+  const start = async (args: Record<string, JsonValue> = {}) => {
     const id = await runs.start({
       blueprintName: "feature-planning",
       repo: "o/r",

@@ -1,3 +1,4 @@
+import type { JsonValue } from "../../domain/json-value.js";
 import { describe, it, expect } from "vitest";
 import { InMemoryAssemblyRuns } from "../../outbound/project/assembly-runs/assembly-runs-memory.js";
 import { InMemoryDigestPosts } from "../../outbound/project/digest-posts/digest-posts-memory.js";
@@ -56,7 +57,7 @@ function deps(
 
   return {
     runById: (id: string) => assemblyRuns.getById(id),
-    mergeArgs: (id: string, patch: Record<string, unknown>) =>
+    mergeArgs: (id: string, patch: Record<string, JsonValue>) =>
       assemblyRuns.mergeArgs(id, patch),
     recentTexts: (channel: string, limit: number) =>
       posts.recentTexts(channel, limit),

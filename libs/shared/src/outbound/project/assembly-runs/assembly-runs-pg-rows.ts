@@ -1,3 +1,4 @@
+import type { JsonValue } from "../../../domain/json-value.js";
 import {
   StationRunInputSchema,
   StationRunStatusSchema,
@@ -119,7 +120,7 @@ export function toRecord(row: {
   repo: string;
   branch: string | null;
   subject_key: string | null;
-  args: Record<string, unknown> | null;
+  args: Record<string, JsonValue> | null;
   status: AssemblyRunRecord["status"];
   outcome: string | null;
   reason: string | null;

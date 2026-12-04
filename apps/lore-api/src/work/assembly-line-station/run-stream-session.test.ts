@@ -1,3 +1,4 @@
+import type { JsonValue } from "@re-cinq/lore-shared/json-value.js";
 import { describe, it, expect, vi } from "vitest";
 import { InMemoryAssemblyRuns } from "@re-cinq/lore-shared/project/assembly-runs/assembly-runs-memory.js";
 import { InMemoryAgentRunEvents } from "@re-cinq/lore-shared/project/agent-run-events/agent-run-events-memory.js";
@@ -16,7 +17,8 @@ import {
 
 export async function seedRun(over: { prNumber?: number | null } = {}) {
   const runs = new InMemoryAssemblyRuns();
-  const args = over.prNumber === null ? {} : { pr_number: over.prNumber ?? 12 };
+  const args: Record<string, JsonValue> =
+    over.prNumber === null ? {} : { pr_number: over.prNumber ?? 12 };
   const runId = await runs.start({
     blueprintName: "implementation",
     repo: "o/r",

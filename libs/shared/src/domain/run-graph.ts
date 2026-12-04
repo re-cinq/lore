@@ -109,6 +109,24 @@ export interface NodeGraphFields {
   stationInherited: boolean;
 }
 
+/** The one wire shape for a station run, so the Floor and lore-api cannot describe the same node two ways (FR6.38): the visit's own facts, then what the run's graph adds. */
+export const DescribedStationRunSchema = z.object({
+  nodeId: z.string(),
+  iteration: z.number(),
+  outcome: z.string().nullable(),
+  agentCrName: z.string().nullable(),
+  commitSha: z.string().nullable(),
+  startedAt: z.date(),
+  finishedAt: z.date().nullable(),
+  type: z.string().nullable(),
+  promptRef: z.string().nullable(),
+  route: z.string().nullable(),
+  station: z.string().nullable(),
+  stationInherited: z.boolean(),
+});
+
+export type DescribedStationRun = z.infer<typeof DescribedStationRunSchema>;
+
 /** All a visit can say once its blueprint is gone, bar the route, which still resolves from the run's own args. */
 const UNKNOWN_NODE = {
   type: null,
@@ -117,12 +135,12 @@ const UNKNOWN_NODE = {
   stationInherited: false,
 } as const;
 
-/** The one wire shape for a station run, so the Floor and lore-api cannot describe the same node two ways (FR6.38). */
+/** Describes one visit in the shape of {@link DescribedStationRunSchema}. */
 export function describeStationRun(
   row: StationRunFacts,
   node: RunGraphNode | undefined,
   args: Record<string, unknown> = {},
-) {
+): DescribedStationRun {
   return {
     nodeId: row.nodeId,
     iteration: row.iteration,

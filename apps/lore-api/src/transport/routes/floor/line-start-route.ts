@@ -8,6 +8,7 @@ import type {
 } from "@hapi/hapi";
 import type { Pool } from "pg";
 import { z } from "zod";
+import { FloorRunViewSchema } from "@re-cinq/lore-shared/floor/floor-run-view.js";
 import { extractBearer } from "@re-cinq/lore-shared/http/bearer.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { inClusterOnly } from "./git-credential.js";
@@ -23,7 +24,7 @@ import { liveLineStartDeps, liveLineStartTokens } from "./line-start-deps.js";
 const PROBLEM_TYPE = "application/problem+json";
 
 const LineStartedRun = z.object({
-  run: z.looseObject({ id: z.string() }),
+  run: FloorRunViewSchema,
   joined: z.boolean(),
 });
 

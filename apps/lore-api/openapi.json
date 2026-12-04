@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lore API",
-    "version": "0.1.0",
+    "version": "0.0.0",
     "description": "Generated from the lore-api hapi route zod schemas (ADR-035). This document describes request contracts, success bodies and the uniform `{ error }` error envelope. A route declares its body with `zodResponse`; where that body shares fields with a table, the schema is derived from that table's model and column map, so a renamed column cannot leave the contract behind. The two routes that declare none are `/api/openapi.json` (this document) and `/api/docs` (HTML). Per-route required scope is the `x-required-scope` extension (HTTP bearer has no scope list); the rate-limit bucket is `x-rate-limit-bucket`."
   },
   "servers": [
@@ -4129,10 +4129,13 @@
                         },
                         "by": {
                           "type": "string"
+                        },
+                        "sha": {
+                          "type": "string"
                         }
                       },
                       "required": ["kind", "ref", "by"],
-                      "additionalProperties": {}
+                      "additionalProperties": false
                     }
                   }
                 },
@@ -16203,10 +16206,233 @@
           "text": {
             "type": ["string", "null"]
           },
-          "sections": {},
-          "trace": {}
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "header": {
+                  "type": "string"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "truncated": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["header", "tokens", "truncated"],
+              "additionalProperties": false
+            }
+          },
+          "trace": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              },
+              "effectiveBudget": {
+                "type": "number"
+              },
+              "crossRepo": {
+                "type": "boolean"
+              },
+              "templateSections": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "header": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "priority": {
+                      "type": "number"
+                    },
+                    "max_tokens": {
+                      "type": "number"
+                    }
+                  },
+                  "required": ["header", "source", "priority"],
+                  "additionalProperties": false
+                }
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "header": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "priority": {
+                      "type": "number"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "empty",
+                        "error",
+                        "no-match",
+                        "disabled",
+                        "timeout"
+                      ]
+                    },
+                    "allocatedBudget": {
+                      "type": "number"
+                    },
+                    "rawTokens": {
+                      "type": "number"
+                    },
+                    "finalTokens": {
+                      "type": "number"
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "included": {
+                      "type": "boolean"
+                    },
+                    "omitReason": {
+                      "type": "string"
+                    },
+                    "vectorLegRows": {
+                      "type": "number"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "text": {
+                            "type": "string"
+                          },
+                          "tokens": {
+                            "type": "number"
+                          },
+                          "source_path": {
+                            "type": "string"
+                          },
+                          "content_type": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "score": {
+                            "type": "number"
+                          },
+                          "similarity": {
+                            "type": "number"
+                          },
+                          "ingested_at": {
+                            "type": "string"
+                          },
+                          "content_hash": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["text", "tokens"],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "header",
+                    "source",
+                    "priority",
+                    "status",
+                    "allocatedBudget",
+                    "rawTokens",
+                    "finalTokens",
+                    "truncated",
+                    "included",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "budget": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "number"
+                  },
+                  "used": {
+                    "type": "number"
+                  },
+                  "leftover": {
+                    "type": "number"
+                  }
+                },
+                "required": ["total", "used", "leftover"],
+                "additionalProperties": false
+              },
+              "freshness": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": ["state", "message"],
+                "additionalProperties": false
+              },
+              "embedderDegraded": {
+                "type": "boolean"
+              },
+              "timingsMs": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "number"
+                  },
+                  "perSource": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "required": ["total", "perSource"],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "query",
+              "template",
+              "effectiveBudget",
+              "crossRepo",
+              "templateSections",
+              "sections",
+              "budget",
+              "freshness",
+              "embedderDegraded",
+              "timingsMs"
+            ],
+            "additionalProperties": false
+          },
+          "builder": {
+            "type": "string",
+            "enum": ["on", "off", "failed"]
+          }
         },
-        "required": ["text"],
+        "required": ["text", "builder"],
         "additionalProperties": false
       },
       "AssemblyRunCancelled": {
@@ -16701,6 +16927,46 @@
           "line": {
             "type": "object",
             "properties": {
+              "id": {
+                "type": "string"
+              },
+              "blueprintName": {
+                "type": "string"
+              },
+              "taskId": {
+                "type": ["string", "null"]
+              },
+              "repo": {
+                "type": "string"
+              },
+              "branch": {
+                "type": ["string", "null"]
+              },
+              "subjectKey": {
+                "type": ["string", "null"]
+              },
+              "args": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                }
+              },
+              "status": {
+                "type": "string",
+                "enum": ["queued", "running", "finished", "failed"]
+              },
+              "outcome": {
+                "type": ["string", "null"]
+              },
+              "reason": {
+                "type": ["string", "null"]
+              },
+              "blueprintHash": {
+                "type": ["string", "null"]
+              },
               "graph": {
                 "anyOf": [
                   {
@@ -16815,9 +17081,64 @@
                     "type": "null"
                   }
                 ]
+              },
+              "resumedFromRunId": {
+                "type": ["string", "null"]
+              },
+              "resumedFromNodeId": {
+                "type": ["string", "null"]
+              },
+              "inheritedNodeCount": {
+                "type": "number"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "startedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "finishedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
-            "additionalProperties": {}
+            "required": [
+              "id",
+              "blueprintName",
+              "taskId",
+              "repo",
+              "branch",
+              "subjectKey",
+              "args",
+              "status",
+              "outcome",
+              "reason",
+              "blueprintHash",
+              "graph",
+              "resumedFromRunId",
+              "resumedFromNodeId",
+              "inheritedNodeCount",
+              "createdAt",
+              "startedAt",
+              "finishedAt"
+            ],
+            "additionalProperties": false
           },
           "definitionKnown": {
             "type": "boolean"
@@ -16826,10 +17147,68 @@
             "type": "array",
             "items": {
               "type": "object",
-              "propertyNames": {
-                "type": "string"
+              "properties": {
+                "nodeId": {
+                  "type": "string"
+                },
+                "iteration": {
+                  "type": "number"
+                },
+                "outcome": {
+                  "type": ["string", "null"]
+                },
+                "agentCrName": {
+                  "type": ["string", "null"]
+                },
+                "commitSha": {
+                  "type": ["string", "null"]
+                },
+                "startedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "finishedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": {
+                  "type": ["string", "null"]
+                },
+                "promptRef": {
+                  "type": ["string", "null"]
+                },
+                "route": {
+                  "type": ["string", "null"]
+                },
+                "station": {
+                  "type": ["string", "null"]
+                },
+                "stationInherited": {
+                  "type": "boolean"
+                }
               },
-              "additionalProperties": {}
+              "required": [
+                "nodeId",
+                "iteration",
+                "outcome",
+                "agentCrName",
+                "commitSha",
+                "startedAt",
+                "finishedAt",
+                "type",
+                "promptRef",
+                "route",
+                "station",
+                "stationInherited"
+              ],
+              "additionalProperties": false
             }
           }
         },
@@ -21154,6 +21533,37 @@
         "required": ["logs", "complete"],
         "additionalProperties": false
       },
+      "JsonValue": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JsonValue"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            }
+          }
+        ]
+      },
       "LatestRelease": {
         "type": "object",
         "properties": {
@@ -21202,10 +21612,71 @@
             "properties": {
               "id": {
                 "type": "string"
+              },
+              "lineId": {
+                "type": "string"
+              },
+              "lineHash": {
+                "type": "string"
+              },
+              "repo": {
+                "type": ["string", "null"]
+              },
+              "subjectKey": {
+                "type": ["string", "null"]
+              },
+              "startItems": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": ["value", "file", "git"]
+                    },
+                    "ref": {
+                      "type": "string"
+                    },
+                    "by": {
+                      "type": "string"
+                    },
+                    "sha": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["kind", "ref", "by"],
+                  "additionalProperties": false
+                }
+              },
+              "outcome": {
+                "type": ["string", "null"]
+              },
+              "reason": {
+                "type": ["string", "null"]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "finishedAt": {
+                "type": ["string", "null"]
               }
             },
-            "required": ["id"],
-            "additionalProperties": {}
+            "required": [
+              "id",
+              "lineId",
+              "lineHash",
+              "repo",
+              "subjectKey",
+              "startItems",
+              "outcome",
+              "reason",
+              "createdAt",
+              "finishedAt"
+            ],
+            "additionalProperties": false
           },
           "joined": {
             "type": "boolean"

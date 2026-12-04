@@ -17,6 +17,7 @@ import {
   type Coverage,
 } from "./operation-responses.js";
 import { operationSecurity, ownBearerSchemes } from "./own-bearer.js";
+import { hoistDefinitions } from "./hoist-definitions.js";
 import { queryParameters } from "./query-parameters.js";
 import { CATEGORY_ORDER, tagFor } from "./route-categories.js";
 import {
@@ -67,7 +68,8 @@ interface DocumentBuild {
 }
 
 const API_TITLE = "Lore API";
-const DEFAULT_VERSION = "0.1.0";
+/** The version of a document built off a release: the committed file, and an install deployed by commit. */
+const DEFAULT_VERSION = "0.0.0";
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH"]);
 
 const ERROR_SCHEMA: JsonSchema = {
@@ -127,6 +129,7 @@ export function generateOpenApi(
 
   collectPaths(routes, { coverage, schemas, paths });
   registerStandalone(STANDALONE_SCHEMAS, schemas);
+  hoistDefinitions(schemas, paths);
 
   const usedTags = new Set<string>(
     Object.values(paths).flatMap((pathItem) =>

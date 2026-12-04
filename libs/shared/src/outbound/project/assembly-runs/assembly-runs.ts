@@ -1,3 +1,4 @@
+import type { JsonValue } from "../../../domain/json-value.js";
 import type {
   AssemblyRunsPort,
   AssemblyRunStartInput,
@@ -27,7 +28,7 @@ export class AssemblyRuns {
   }
 
   /** Merge a produced artifact (or a node's objection) into the line's args. */
-  mergeArgs(id: string, patch: Record<string, unknown>): Promise<void> {
+  mergeArgs(id: string, patch: Record<string, JsonValue>): Promise<void> {
     return this.port.mergeArgs(id, patch);
   }
 

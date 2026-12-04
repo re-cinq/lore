@@ -1,20 +1,15 @@
 // The body of a line start an outside service asks for, and the reading that turns it into the repository and issue it names.
 import { z } from "zod";
+import { FloorItemSchema } from "@re-cinq/lore-shared/floor/floor-run-view.js";
 import type { StartRun } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { parseIssueUrl } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { itemsRefusal, ownerNameOf } from "./line-start-items.js";
 import { refuse, type Refusal } from "./line-start-problem.js";
 
-const StartItem = z.looseObject({
-  kind: z.enum(["value", "file", "git"]),
-  ref: z.string(),
-  by: z.string(),
-});
-
 /** The floor's `StartRun`, with the repository required: a start names the repository its issue is on. It names no `entry` or `lineHash`: an outside start begins at the line's entry on its latest version. */
 export const LineStartBody = z.object({
   repo: z.string().min(1),
-  startItems: z.record(z.string(), StartItem),
+  startItems: z.record(z.string(), FloorItemSchema),
 });
 
 /** The floor's own fields a caller would use to choose where and on which version the run begins. */

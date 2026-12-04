@@ -1,6 +1,10 @@
+import type { ServerRoute } from "@hapi/hapi";
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
 import { zodResponse } from "../http/zod-response.js";
+import { zodValidate } from "../http/zod-validate.js";
+import { bearerScope } from "../http/bearer-scope.js";
+import { JsonValueSchema } from "@re-cinq/lore-shared/json-value.js";
 import { routeList } from "../route-list.js";
 import { generateOpenApi, buildOpenApiDocument } from "./build-document.js";
 
@@ -284,5 +288,156 @@ describe("generateOpenApi — responses", () => {
     expect(document.components.schemas.Error).toMatchObject({
       required: ["error"],
     });
+  });
+});
+
+describe("generateOpenApi — named recursive schemas", () => {
+  const Tree: z.ZodType<{ name: string; children: unknown[] }> = z
+    .lazy(() => z.object({ name: z.string(), children: z.array(Tree) }))
+    .meta({ id: "ProbeTree" });
+
+  const routeAnswering = (path: string, answer: z.ZodType): ServerRoute => ({
+    method: "GET",
+    path,
+    options: zodResponse({}, answer, {
+      name: `${path.slice(5)}Answer`,
+      description: "probe",
+    }),
+    handler: () => null,
+  });
+
+  it("publishes ProbeTree once under components.schemas and points both routes' references at it", () => {
+    const { document: probed } = generateOpenApi([
+      routeAnswering("/api/one", z.object({ root: Tree })),
+      routeAnswering("/api/two", z.object({ trees: z.array(Tree) })),
+    ]);
+    const json = JSON.stringify(probed);
+
+    expect(probed.components.schemas.ProbeTree).toEqual({
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        children: {
+          type: "array",
+          items: { $ref: "#/components/schemas/ProbeTree" },
+        },
+      },
+      required: ["name", "children"],
+      additionalProperties: false,
+    });
+    expect([
+      json.includes("#/definitions/"),
+      json.includes('"definitions"'),
+    ]).toEqual([false, false]);
+  });
+
+  it("keeps an answer's own field named definitions where it is", () => {
+    const { document: probed } = generateOpenApi([
+      routeAnswering("/api/glossary", z.object({ definitions: z.string() })),
+    ]);
+
+    expect(probed.components.schemas.glossaryAnswer).toMatchObject({
+      properties: { definitions: { type: "string" } },
+      required: ["definitions"],
+    });
+  });
+
+  it("publishes JsonValue once under components.schemas for a record of JSON values", () => {
+    const { document: probed } = generateOpenApi([
+      routeAnswering(
+        "/api/args",
+        z.object({ args: z.record(z.string(), JsonValueSchema) }),
+      ),
+    ]);
+
+    expect([
+      probed.components.schemas.argsAnswer,
+      Object.keys(probed.components.schemas).filter((name) =>
+        name.startsWith("__schema"),
+      ),
+    ]).toEqual([
+      {
+        type: "object",
+        properties: {
+          args: {
+            type: "object",
+            propertyNames: { type: "string" },
+            additionalProperties: { $ref: "#/components/schemas/JsonValue" },
+          },
+        },
+        required: ["args"],
+        additionalProperties: false,
+      },
+      [],
+    ]);
+  });
+
+  it("refuses ProbeTwin published under one id with two different shapes", () => {
+    const TwinA: z.ZodType<{ a: unknown[] }> = z
+      .lazy(() => z.object({ a: z.array(TwinA) }))
+      .meta({ id: "ProbeTwin" });
+    const TwinB: z.ZodType<{ b: unknown[] }> = z
+      .lazy(() => z.object({ b: z.array(TwinB) }))
+      .meta({ id: "ProbeTwin" });
+
+    expect(() =>
+      generateOpenApi([
+        routeAnswering("/api/twina", z.object({ tree: TwinA })),
+        routeAnswering("/api/twinb", z.object({ tree: TwinB })),
+      ]),
+    ).toThrow(
+      new Error(
+        'openapi: schema "ProbeTwin" is defined with two different shapes (at twinbAnswer)',
+      ),
+    );
+  });
+
+  it("refuses an unnamed recursive request body, naming POST /api/four", () => {
+    const Unnamed: z.ZodType<{ next: unknown }> = z.lazy(() =>
+      z.object({ next: Unnamed.nullable() }),
+    );
+    const route: ServerRoute = {
+      method: "POST",
+      path: "/api/four",
+      options: zodResponse(
+        {
+          ...bearerScope("write"),
+          validate: { payload: zodValidate(z.object({ chain: Unnamed })) },
+        },
+        z.object({ ok: z.boolean() }),
+        { name: "fourAnswer", description: "probe" },
+      ),
+      handler: () => null,
+    };
+
+    expect(() => generateOpenApi([route])).toThrow(
+      new Error(
+        'openapi: a recursive schema in "POST /api/four" has no name; give it .meta({ id: "<Name>" }) so the document can publish it as a component',
+      ),
+    );
+  });
+
+  it("refuses an unnamed recursive schema, naming the route that carries it", () => {
+    const Unnamed: z.ZodType<{ next: unknown }> = z.lazy(() =>
+      z.object({ next: Unnamed.nullable() }),
+    );
+
+    expect(() =>
+      generateOpenApi([
+        routeAnswering("/api/three", z.object({ chain: Unnamed })),
+      ]),
+    ).toThrow(
+      new Error(
+        'openapi: a recursive schema in "threeAnswer" has no name; give it .meta({ id: "<Name>" }) so the document can publish it as a component',
+      ),
+    );
+  });
+});
+
+describe("generateOpenApi — version", () => {
+  it("names version 0.0.0 when generated with no version, as the committed openapi.json is", () => {
+    const { document: unversioned } = generateOpenApi([]);
+
+    expect(unversioned.info.version).toBe("0.0.0");
   });
 });

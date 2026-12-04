@@ -39,6 +39,26 @@ describe("OpenAPI serving routes", () => {
       );
     });
 
+    it("names version 2.4.0 on an install whose LORE_RELEASE is v2.4.0", async () => {
+      process.env.LORE_RELEASE = "v2.4.0";
+      const res = await inject("/api/openapi.json");
+
+      expect(JSON.parse(res.payload).info.version).toBe("2.4.0");
+    });
+
+    it("names version 0.0.0 on an install deployed by commit, with LORE_RELEASE unset or a commit tag", async () => {
+      delete process.env.LORE_RELEASE;
+      const unset = JSON.parse((await inject("/api/openapi.json")).payload);
+
+      process.env.LORE_RELEASE = "eff9dd1";
+      const commit = JSON.parse((await inject("/api/openapi.json")).payload);
+
+      expect([unset.info.version, commit.info.version]).toEqual([
+        "0.0.0",
+        "0.0.0",
+      ]);
+    });
+
     it("returns 401 without a bearer token", async () => {
       const res = await inject("/api/openapi.json", {});
 

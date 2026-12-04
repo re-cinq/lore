@@ -315,6 +315,10 @@
       "types": "./dist/domain/github-reachable-url.d.ts",
       "default": "./dist/domain/github-reachable-url.js"
     },
+    "./json-value.js": {
+      "types": "./dist/domain/json-value.d.ts",
+      "default": "./dist/domain/json-value.js"
+    },
     "./webhook-status.js": {
       "types": "./dist/domain/webhook-status.d.ts",
       "default": "./dist/domain/webhook-status.js"

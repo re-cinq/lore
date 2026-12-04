@@ -1,3 +1,4 @@
+import type { JsonValue } from "../../../domain/json-value.js";
 import { enforceTrue } from "../../../lib/enforce.js";
 import { randomUUID } from "node:crypto";
 import {
@@ -273,7 +274,7 @@ export class InMemoryAssemblyRuns implements AssemblyRunsPort {
     return Promise.resolve(this.queries.countBySubject(repo, subjectKey));
   }
 
-  async mergeArgs(id: string, patch: Record<string, unknown>): Promise<void> {
+  async mergeArgs(id: string, patch: Record<string, JsonValue>): Promise<void> {
     const row = this.rows.find((r) => r.id === id);
 
     if (row) {

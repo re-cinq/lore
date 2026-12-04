@@ -1,3 +1,4 @@
+import type { JsonValue } from "@re-cinq/lore-shared/json-value.js";
 import { startValueOf } from "@re-cinq/lore-shared/floor/run-start-items.js";
 import type {
   Item,
@@ -219,8 +220,10 @@ function branchOf(startItems: Record<string, Item>): string | null {
   return gitRef?.split("@")[1] ?? null;
 }
 
-function runArgsOf(startItems: Record<string, Item>): Record<string, unknown> {
-  const args: Record<string, unknown> = { engine: "floor" };
+function runArgsOf(
+  startItems: Record<string, Item>,
+): Record<string, JsonValue> {
+  const args: Record<string, JsonValue> = { engine: "floor" };
 
   for (const [name, startItem] of Object.entries(startItems)) {
     if (startItem.kind === "value") {

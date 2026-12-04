@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { builtOrAssembled } from "./built-or-assembled.js";
+import { builtOrAssembled, wireBuilderState } from "./built-or-assembled.js";
 
 const TEMPLATE_ANSWER = {
   text: "<context>template sections</context>",
@@ -42,5 +42,13 @@ describe("builtOrAssembled", () => {
       ...TEMPLATE_ANSWER,
       builder: "failed: empty block",
     });
+  });
+});
+
+describe("wireBuilderState", () => {
+  it("answers on, off and failed for on, off and a failure with its reason", () => {
+    expect(
+      (["on", "off", "failed: model timed out"] as const).map(wireBuilderState),
+    ).toEqual(["on", "off", "failed"]);
   });
 });

@@ -1,0 +1,31 @@
+// The lore-api routes @re-cinq/lore-sdk calls (specs/lore-sdk FR-012, FR-013): each must be typed end to end in the generated document, since the SDK's types are generated from it.
+
+import type { OperationRef } from "./untyped-nodes.js";
+
+const REPO = "/api/repos/{owner}/{repo}";
+
+export const SDK_ROUTES: readonly OperationRef[] = [
+  { method: "post", path: "/api/context" },
+  { method: "get", path: "/api/repo-tasks" },
+  { method: "get", path: `${REPO}/loops` },
+  { method: "put", path: `${REPO}/loops/{key}` },
+  { method: "delete", path: `${REPO}/loops/{key}/pause` },
+  {
+    method: "post",
+    path: `${REPO}/loops/implementation/tickets/{issue}/start`,
+  },
+  { method: "get", path: `${REPO}/plans` },
+  { method: "post", path: `${REPO}/plans/{id}/approve` },
+  { method: "get", path: `${REPO}/issues` },
+  { method: "post", path: `${REPO}/issues` },
+  { method: "get", path: `${REPO}/issues/{number}` },
+  { method: "patch", path: `${REPO}/issues/{number}` },
+  { method: "get", path: `${REPO}/tickets/search` },
+  { method: "get", path: `${REPO}/trace/{kind}` },
+  { method: "post", path: "/api/memory" },
+  { method: "post", path: "/api/episode" },
+  { method: "get", path: "/api/floor-runs" },
+  { method: "get", path: "/api/assembly-runs/{id}" },
+  { method: "get", path: "/api/assembly-runs/{id}/nodes/{name}/logs" },
+  { method: "post", path: "/api/floor/assembly-lines/{lineId}/start" },
+];

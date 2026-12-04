@@ -1,3 +1,4 @@
+import type { JsonValue } from "../../../domain/json-value.js";
 import type { RunGraph } from "../../../domain/run-graph.js";
 import type { AssemblyRunQuery } from "./assembly-runs-port.js";
 import type { PgPool } from "../../memory-store.js";
@@ -100,7 +101,7 @@ export class PgAssemblyRuns implements AssemblyRunsPort {
     return queries.countBySubject(this.pool, repo, subjectKey);
   }
 
-  async mergeArgs(id: string, patch: Record<string, unknown>): Promise<void> {
+  async mergeArgs(id: string, patch: Record<string, JsonValue>): Promise<void> {
     return queries.mergeArgs(this.pool, id, patch);
   }
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ColumnMap } from "../../lib/row.js";
 import { RunGraphSchema } from "../run-graph.js";
+import { JsonValueSchema } from "../json-value.js";
 
 /** One execution of an AssemblyLine; repo is owner/repo string; graph is the blueprint clone this run executes (see ADR-024). */
 
@@ -18,7 +19,7 @@ export const AssemblyRunSchema = z.object({
   repo: z.string(),
   branch: z.string().nullable(),
   subjectKey: z.string().nullable(),
-  args: z.record(z.string(), z.unknown()),
+  args: z.record(z.string(), JsonValueSchema),
   status: AssemblyRunStatusSchema,
   outcome: z.string().nullable(),
   reason: z.string().nullable(),

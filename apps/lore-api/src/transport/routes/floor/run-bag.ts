@@ -7,20 +7,14 @@ import {
   floorClient,
   floorConfigured,
 } from "@re-cinq/lore-shared/floor/floor-client.js";
+import { FloorItemSchema } from "@re-cinq/lore-shared/floor/floor-run-view.js";
 import { runBag, type RunBag } from "../../../work/floor/floor-run-bag.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { RUN_RECORD } from "../../http/run-repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 
-const BagItemSchema = z.object({
-  kind: z.enum(["value", "file", "git"]),
-  ref: z.string(),
-  by: z.string(),
-  sha: z.string().optional(),
-});
-
-const RunBagSchema = z.object({ bag: z.record(z.string(), BagItemSchema) });
+const RunBagSchema = z.object({ bag: z.record(z.string(), FloorItemSchema) });
 
 export type RunBagOf = (runId: string) => Promise<RunBag | null>;
 

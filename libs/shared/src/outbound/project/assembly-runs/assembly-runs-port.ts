@@ -1,3 +1,4 @@
+import type { JsonValue } from "../../../domain/json-value.js";
 import type { RunGraph } from "../../../domain/run-graph.js";
 import type {
   AssemblyRun,
@@ -43,7 +44,7 @@ export interface AssemblyRunStartInput {
   repo: string;
   branch?: string;
   taskId?: string;
-  args?: Record<string, unknown>;
+  args?: Record<string, JsonValue>;
   /** Subject this run works on (e.g. feature:<uuid>); start() is start-or-JOIN — at most one OPEN run per (repo, subjectKey). Optional; omit to allow intentional overlap (comment-triage, code-review-reply). */
   subjectKey?: string;
   /** Content hash of the loaded definition; required with {@link resumeFrom} (drift-guard check). */
@@ -116,7 +117,7 @@ export interface AssemblyRunsPort {
   reopen(id: string): Promise<boolean>;
   getById(id: string): Promise<AssemblyRunRecord | null>;
   /** Additive merge into the line's args (unmentioned keys untouched, mentioned keys replaced); unknown line id is a no-op, not an error. */
-  mergeArgs(id: string, patch: Record<string, unknown>): Promise<void>;
+  mergeArgs(id: string, patch: Record<string, JsonValue>): Promise<void>;
   /** The one filtered read; every finder below wraps it so the SQL exists once. Newest first, id tiebreak. */
   list(query: AssemblyRunQuery): Promise<AssemblyRunRecord[]>;
   /** {@link list} without the blueprint clone, for readers that list rather than draw runs. */

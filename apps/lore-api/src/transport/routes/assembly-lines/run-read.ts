@@ -6,9 +6,10 @@ import type { Pool } from "pg";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import {
   describeStationRun,
-  RunGraphSchema,
+  DescribedStationRunSchema,
   type RunGraph,
 } from "@re-cinq/lore-shared/project/assembly-runs/run-graph.js";
+import { AssemblyRunSchema } from "@re-cinq/lore-shared/models/assembly-run.js";
 import type {
   AssemblyRunsPort,
   StationRunRecord,
@@ -22,11 +23,9 @@ import { RUN_RECORD } from "../../http/run-repo-guard.js";
 
 // The ENRICHED run read (FR6.40a): each node joined to what the run's OWN graph says (FR6.38, cloned when the run started); graph facts are null for a run that predates clones, since the definition it was loaded from by name is deleted.
 const RunReadSchema = z.object({
-  line: z
-    .object({ graph: RunGraphSchema.nullable().optional() })
-    .catchall(z.unknown()),
+  line: AssemblyRunSchema,
   definitionKnown: z.boolean(),
-  nodes: z.array(z.record(z.string(), z.unknown())),
+  nodes: z.array(DescribedStationRunSchema),
 });
 
 export function runReadRoute(

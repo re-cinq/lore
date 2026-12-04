@@ -2,6 +2,7 @@ import { errorMessage } from "@re-cinq/lore-shared";
 // Serves the generated OpenAPI 3.1 doc (ADR-035); /api/docs inlines it since a browser can't attach a bearer to a second cross-origin fetch.
 
 import type { Pool } from "pg";
+import { valid } from "semver";
 import type { ServerRoute } from "@hapi/hapi";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { buildOpenApiDocument } from "../../openapi/build-document.js";
@@ -12,9 +13,11 @@ const REDOC_CDN =
 /** The full route table, incl. these two docs routes themselves — supplied by the caller (route-list.ts owns `routeList`) rather than imported, so generating the doc never needs the module that assembles it. */
 type RouteListFn = (getPool: () => Pool | null) => ServerRoute[];
 
+/** The document as this install answers it: its version is the Lore release the install runs (`LORE_RELEASE`, `v2.4.0` → `2.4.0`), and the default when it runs a commit (specs/lore-sdk FR-004). */
 const generate = (getPool: () => Pool | null, routeList: RouteListFn) =>
   buildOpenApiDocument(routeList(getPool), {
     serverUrl: process.env.LORE_API_URL,
+    version: valid(process.env.LORE_RELEASE ?? null) ?? undefined,
   });
 
 export function openApiJsonRoute(
