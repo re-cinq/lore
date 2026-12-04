@@ -15,6 +15,14 @@ await lore.memory.write({ key: "gotchas/webhooks", value: "Dedupe on event id." 
 
 A method resolves to the route's answer or rejects with one `LoreError`, whose `code` says what went wrong (`unauthorized`, `insufficient_scope`, `not_found`, `rate_limited` with `retryAfterSeconds`, `no_floor`, `unreachable`, `bad_response`, `context_builder_off`, ...). The client never retries by itself.
 
+## A station, run in floor studio
+
+`examples/station/` is an example station: `my-station.ts` (a `defineStation` worker that reads an issue through `LoreClient.fromEnv()` and files its summary), `seed.json` for the fake Lore, and a pack with the one line `issue-summary`.
+
+`npm run test:studio -w @re-cinq/lore-sdk` runs it end to end with no browser: it starts `floor-studio <pack> --no-open`, the fake Lore and the station as its own process, starts the line over the studio's socket, and fails unless the visit reported and the line finished. Build the SDK first, since the station imports the built package.
+
+The package is tested with `@re-cinq/floor-station` and `@re-cinq/floor-studio` 0.13, the range its optional peer dependencies name.
+
 ## A fake Lore for local work
 
 `npx @re-cinq/lore-sdk fake [--seed <file>] [--port <n>] [--scope <scope>]...` starts a fake Lore on `127.0.0.1` and prints the two variables a station needs:

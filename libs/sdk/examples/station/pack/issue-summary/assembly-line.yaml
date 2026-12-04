@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://re-cinq.github.io/floor/schemas/pipeline.schema.json
+line:
+  id: issue-summary
+  entry: summarise
+  exit: done
+  fail: stopped
+  args:
+    repo:
+      kind: value
+    issue_number:
+      kind: value
+      subject: true
+  nodes:
+    - id: summarise
+      station: summarise-issue
+    - id: done
+    - id: stopped
+  edges:
+    - from: summarise
+      to: done
+      on: success
+    - from: summarise
+      to: stopped
+      on: failed
+stations:
+  summarise-issue:
+    description: Reads the issue from Lore and files a second issue that sums it up.
+    kind: service
+    outcomes:
+      - success
+      - failed
+    outcome_descriptions:
+      success: The summary issue is filed.
+      failed: The issue could not be read, so no summary is filed.
+    needs:
+      - name: repo
+        kind: value
+      - name: issue_number
+        kind: value
+    produces:
+      - name: summary_issue
+        kind: value

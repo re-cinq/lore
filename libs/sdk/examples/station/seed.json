@@ -1,0 +1,14 @@
+{
+  "repos": {
+    "acme/payments": {
+      "issues": [
+        { "number": 411, "title": "Rotate the signing keys" },
+        {
+          "number": 412,
+          "title": "Retry webhooks",
+          "body": "Stripe retries a webhook for 3 days. Dedupe on the event id."
+        }
+      ]
+    }
+  }
+}

@@ -347,6 +347,13 @@ jobs:
             skip_on_draft: true
             build: npm run build -w @re-cinq/lore-sdk && npm run build -w @re-cinq/lore-shared && npm run build -w @re-cinq/lore-server-core && npm run build -w @re-cinq/lore-assembly-lines && npm run build -w @re-cinq/lore-stations
             test: bash scripts/check-openapi-drift.sh
+          # The SDK's example station end to end, with no browser: the floor-studio
+          # command and its test floor, the fake Lore, and the station file the
+          # quick guide shows as its own process (specs/lore-sdk FR-028). The
+          # station imports the built package, as an author's would.
+          - name: sdk-studio
+            build: npm run build -w @re-cinq/lore-sdk
+            test: npm run test:studio -w @re-cinq/lore-sdk
           # Acceptance test for the agent runner image: builds the Docker image
           # and verifies that gh CLI is available inside it. Runs on ubuntu-latest
           # which has Docker installed. No workspace deps — no build step needed.

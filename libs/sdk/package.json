@@ -39,12 +39,27 @@
     "gen:contract": "node scripts/gen-contract.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "test:studio": "tsc --noEmit -p examples && vitest run --config vitest.studio.config.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
   },
+  "peerDependencies": {
+    "@re-cinq/floor-station": "^0.13.0",
+    "@re-cinq/floor-studio": "^0.13.0"
+  },
+  "peerDependenciesMeta": {
+    "@re-cinq/floor-station": {
+      "optional": true
+    },
+    "@re-cinq/floor-studio": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@re-cinq/floor-station": "0.13.0",
+    "@re-cinq/floor-studio": "0.13.0",
     "@types/node": "^22.20.7",
     "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.0.2",
