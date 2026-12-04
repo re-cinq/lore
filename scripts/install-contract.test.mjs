@@ -96,8 +96,8 @@ test("registers the MCP server with the claude CLI pointing at the built adapter
   );
   assert.match(
     script,
-    /claude mcp add -s user \\\n(\s*-e "[A-Z_]+=\$[A-Za-z_]+" \\\n)+\s*lore-context -- node "\$LORE_DIR\/apps\/mcp-server\/dist\/index\.js"/,
-    "options precede the name and -- precedes the command running the built dist/index.js",
+    /claude mcp add -s user lore-context \\\n(\s*-e "[A-Z_]+=\$[A-Za-z_]+" \\\n)+\s*-- node "\$LORE_DIR\/apps\/mcp-server\/dist\/index\.js"/,
+    "the name precedes every -e, which would take it as a variable, and -- precedes the command running the built dist/index.js",
   );
 });
 

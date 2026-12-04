@@ -137,10 +137,10 @@ merge_settings() {
   claude mcp remove -s local lore-context >/dev/null 2>&1 || true
   claude mcp remove -s user lore-context >/dev/null 2>&1 || true
 
-  if claude mcp add -s user \
+  if claude mcp add -s user lore-context \
     -e "CONTEXT_PATH=$LORE_DIR" \
     -e "LORE_API_URL=$LORE_API_URL" \
-    lore-context -- node "$LORE_DIR/apps/mcp-server/dist/index.js" >/dev/null 2>&1; then
+    -- node "$LORE_DIR/apps/mcp-server/dist/index.js" >/dev/null 2>&1; then
     echo "[lore] MCP server registered for every repo (user scope)"
   else
     echo "[lore] Error: 'claude mcp add -s user lore-context' failed, so Lore is not registered anywhere."
