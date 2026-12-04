@@ -395,6 +395,11 @@ the whole file. ([validated by returns nothing for a range no test covers @79314
 Asking about a file without narrowing to a range returns every test file that
 covers it. ([validated by returns every covering test when no range narrows the question @659f1402](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L99))
 
+*(added 2026-12-04)* The query starts from the asked-about file and reads only
+the coverage records of the repo that cover it, never every coverage record of
+the repo, so an answer stays the size of one file's tests however much
+coverage the repo holds. ([validated by reads only the coverage records of the asked-about file, not every record of the repo @d89532fd](libs/shared/src/outbound/spec-trace/tests-covering.test.ts#L110))
+
 _(Retired 2026-11-25, re-cinq/lore#5080: branch overlays are dropped, ADR-052; the code it describes was deleted.)_ Inside a branch's overlay the same question is answered from the branch's own
 coverage, tagged as coming from the overlay.
 

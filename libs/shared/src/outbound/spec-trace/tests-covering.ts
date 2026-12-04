@@ -6,6 +6,7 @@ import {
   parseRanges,
   intervalsOverlap,
 } from "../../domain/spec-trace/line-range.js";
+import { mainScope, scopedXid } from "../../domain/spec-trace/trace-scope.js";
 
 /** One test file whose run on the default branch exercises the asked-about span. Coverage is aggregated per test FILE at ingest, so this names a file rather than one `it()`. */
 export interface CoveringTest {
@@ -32,9 +33,13 @@ interface GraphCoverage {
   tc?: GraphTestChunk[];
 }
 
-const COVERING_QUERY = `query q($repo: string, $fp: string) {
-  covs(func: eq(Coverage.repo, $repo)) {
-    file: Coverage.covers @facets(ranges) @filter(eq(File.path, $fp)) { File.path }
+// Starts from the asked-about file's node, keyed by repo and path as the coverage ingest writes it, and walks back to the coverage records of the repo that cover it. Rooted at every coverage record of the repo instead, each answer carried all of the repo's test files and their statements, gigabytes once a whole run's coverage is in.
+const COVERING_QUERY = `query q($repo: string, $fx: string) {
+  var(func: eq(File.xid, $fx)) {
+    covering as ~Coverage.covers @filter(eq(Coverage.repo, $repo))
+  }
+  covs(func: uid(covering)) {
+    file: Coverage.covers @facets(ranges) @filter(eq(File.xid, $fx)) { File.path }
     tc: ~TestChunk.coverage {
       TestChunk.file_path
       stmts: ~Statement.validated_by { Statement.text }
@@ -51,7 +56,7 @@ export async function testsCovering(
   const covs = await withTxn(dgraph, async (txn) => {
     const res = await txn.queryWithVars(COVERING_QUERY, {
       $repo: repo,
-      $fp: target.file,
+      $fx: scopedXid(mainScope(repo), target.file),
     });
 
     return (res.data.covs ?? []) as GraphCoverage[];

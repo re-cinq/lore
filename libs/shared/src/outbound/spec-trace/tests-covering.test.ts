@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import * as dgraph from "dgraph-js-http";
+import type { DgraphClientPort } from "./deps.js";
 import { findRepoRoot } from "../../lib/repo-root.js";
 import { dgraphReachable } from "../../lib/dgraph-test-gate.js";
 import { upsertByXid, replaceEdgeWithFacets } from "./dgraph-upsert.js";
@@ -38,8 +39,8 @@ describe.skipIf(!reachable)("testsCovering (live Dgraph)", () => {
   async function seedCoverage(
     scope: TraceScope,
     covered: { file: string; ranges: string },
+    testFile = "src/widget.test.ts",
   ): Promise<void> {
-    const testFile = "src/widget.test.ts";
     const fileUid = await upsertByXid(
       client,
       "File",
@@ -104,5 +105,45 @@ describe.skipIf(!reachable)("testsCovering (live Dgraph)", () => {
     expect(
       await testsCovering(client, scope.repo, { file: "src/widget.ts" }),
     ).toHaveLength(1);
+  });
+
+  it("reads only the coverage records of the asked-about file, not every record of the repo", async () => {
+    const scope = mainScope(`spec-trace/${randomUUID()}`);
+
+    await seedCoverage(scope, { file: "src/widget.ts", ranges: "10-20" });
+    await seedCoverage(
+      scope,
+      { file: "src/gadget.ts", ranges: "1-5" },
+      "src/gadget.test.ts",
+    );
+    await seedCoverage(
+      scope,
+      { file: "src/gizmo.ts", ranges: "1-5" },
+      "src/gizmo.test.ts",
+    );
+    const recordsRead: number[] = [];
+    const live: DgraphClientPort = client;
+    const counting: DgraphClientPort = {
+      newTxn() {
+        const txn = live.newTxn();
+
+        return {
+          queryWithVars: async (query, vars) => {
+            const res = await txn.queryWithVars(query, vars);
+
+            recordsRead.push(res.data.covs?.length ?? 0);
+
+            return res;
+          },
+          mutate: (req) => txn.mutate(req),
+          discard: () => txn.discard(),
+        };
+      },
+    };
+
+    expect(
+      await testsCovering(counting, scope.repo, { file: "src/widget.ts" }),
+    ).toEqual([{ testFile: "src/widget.test.ts", ranges: [[10, 20]] }]);
+    expect(recordsRead).toEqual([1]);
   });
 });

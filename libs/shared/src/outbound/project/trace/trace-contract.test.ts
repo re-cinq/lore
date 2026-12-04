@@ -297,7 +297,9 @@ DGRAPH_ANSWERS.push(
   ],
   [
     /covs\(func:/,
-    (vars) => ({ covs: vars.$fp === "src/count.ts" ? DGRAPH_COVERING : [] }),
+    (vars) => ({
+      covs: vars.$fx === `${REPO}|src/count.ts` ? DGRAPH_COVERING : [],
+    }),
   ],
   [
     /callers: ~CodeChunk\.references/,
