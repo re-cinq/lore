@@ -32,6 +32,18 @@ import {
 } from "@re-cinq/lore-server-core/platform/session-tracker.js";
 import { buildMcpServer, type ServerMode } from "./build-mcp-server.js";
 
+vi.mock("../work/auth/session-store.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../work/auth/session-store.js")>();
+
+  return {
+    ...actual,
+    createSessionStore: (
+      options?: Parameters<typeof actual.createSessionStore>[0],
+    ) => actual.createSessionStore({ ...options, platform: "linux" }),
+  };
+});
+
 const API_URL = "https://lore-api.example.com";
 const OTHER_API_URL = "https://other.example.com";
 const LEGACY_TOKEN = "legacy-token";
