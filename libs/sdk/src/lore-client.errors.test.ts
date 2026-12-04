@@ -37,7 +37,7 @@ const REFUSALS: [string, StubAnswer, Partial<LoreError>][] = [
   ],
   [
     "insufficient_scope for a 403 of scope",
-    { status: 403, body: { error: "insufficient_scope" } },
+    { status: 403, body: { error: "insufficient scope" } },
     { code: "insufficient_scope", status: 403 },
   ],
   [
@@ -167,7 +167,7 @@ describe("LoreClient refusals", () => {
   );
 
   it("keeps the token out of every message and out of the inspected client", async () => {
-    stub.answer({ status: 403, body: { error: "insufficient_scope" } });
+    stub.answer({ status: 403, body: { error: "insufficient scope" } });
     const error = await rejectionOf(
       lore.project("acme/payments").loops.enable("merge"),
     );

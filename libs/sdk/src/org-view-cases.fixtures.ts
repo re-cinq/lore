@@ -1,0 +1,155 @@
+// Every call of the organization's views, with the request it sends and an answer lore-api gives it.
+
+import type { ViewCase } from "./repo-view-cases.fixtures.js";
+
+const RUN = {
+  id: "run-1",
+  blueprintName: "implementation-loop",
+  taskId: null,
+  repo: "acme/payments",
+  branch: "lore/412",
+  subjectKey: null,
+  args: { issue: 412, labels: ["priority:high"] },
+  status: "running",
+  outcome: null,
+  reason: null,
+  blueprintHash: null,
+  graph: null,
+  resumedFromRunId: null,
+  resumedFromNodeId: null,
+  inheritedNodeCount: 0,
+  createdAt: "2026-12-04T10:00:00.000Z",
+  startedAt: null,
+  finishedAt: null,
+};
+
+export const ORG_VIEW_CASES: ViewCase[] = [
+  [
+    "memory.write writes a memory",
+    (lore) =>
+      lore.memory.write({
+        key: "gotchas/webhooks",
+        value: "Dedupe on event id.",
+      }),
+    {
+      method: "POST",
+      url: "/api/memory",
+      body: {
+        action: "write",
+        key: "gotchas/webhooks",
+        value: "Dedupe on event id.",
+      },
+    },
+    {
+      key: "gotchas/webhooks",
+      version: 1,
+      agent_id: "acme-bot",
+      created_at: "2026-12-04T10:00:00.000Z",
+    },
+  ],
+  [
+    "memory.search searches memories and facts",
+    (lore) => lore.memory.search({ query: "webhook retries", limit: 5 }),
+    {
+      method: "POST",
+      url: "/api/memory",
+      body: { action: "search", query: "webhook retries", limit: 5 },
+    },
+    [
+      {
+        key: "gotchas/webhooks",
+        value: "Dedupe on event id.",
+        score: 0.83,
+        agent_id: "acme-bot",
+        source: "memory",
+      },
+    ],
+  ],
+  [
+    "episodes.write writes an episode",
+    (lore) =>
+      lore.episodes.write({
+        content: "Deploy rolled back.",
+        source: "acme-bot",
+      }),
+    {
+      method: "POST",
+      url: "/api/episode",
+      body: { content: "Deploy rolled back.", source: "acme-bot" },
+    },
+    { status: "ok", episode_id: "ep-1" },
+  ],
+  [
+    "runs.list reads a page of runs for one repository",
+    (lore) => lore.runs.list({ repo: "acme/payments", limit: 20 }),
+    { method: "GET", url: "/api/floor-runs?repo=acme%2Fpayments&limit=20" },
+    { runs: [], next_cursor: null },
+  ],
+  [
+    "runs.get reads one run",
+    (lore) => lore.runs.get("run-1"),
+    { method: "GET", url: "/api/assembly-runs/run-1" },
+    { line: RUN, definitionKnown: false, nodes: [] },
+  ],
+  [
+    "runs.get percent-encodes an id holding a space and a slash",
+    (lore) => lore.runs.get("run 1/x"),
+    { method: "GET", url: "/api/assembly-runs/run%201%2Fx" },
+    { line: RUN, definitionKnown: false, nodes: [] },
+  ],
+  [
+    "runs.nodeLogs reads one station's logs",
+    (lore) => lore.runs.nodeLogs("run-1", "tdd-round"),
+    { method: "GET", url: "/api/assembly-runs/run-1/nodes/tdd-round/logs" },
+    {
+      available: false,
+      logs: null,
+      phase: "Succeeded",
+      podName: null,
+      archived: true,
+    },
+  ],
+  [
+    "lines.start starts a line on an issue",
+    (lore) =>
+      lore.lines.start("triage", {
+        repo: "github.com/acme/payments",
+        startItems: {
+          issue_url: {
+            kind: "value",
+            ref: "https://github.com/acme/payments/issues/412",
+            by: "acme-bot",
+          },
+        },
+      }),
+    {
+      method: "POST",
+      url: "/api/floor/assembly-lines/triage/start",
+      body: {
+        repo: "github.com/acme/payments",
+        startItems: {
+          issue_url: {
+            kind: "value",
+            ref: "https://github.com/acme/payments/issues/412",
+            by: "acme-bot",
+          },
+        },
+      },
+    },
+    {
+      run: {
+        id: "run-2",
+        lineId: "triage",
+        lineHash: "h1",
+        repo: "github.com/acme/payments",
+        subjectKey: null,
+        startItems: {},
+        outcome: null,
+        reason: null,
+        createdAt: "2026-12-04T10:00:00.000Z",
+        finishedAt: null,
+      },
+      joined: false,
+    },
+  ],
+];

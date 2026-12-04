@@ -1,0 +1,126 @@
+// What a fake Lore starts with (specs/lore-sdk FR-025): the repositories it knows and what each holds, the organization's memories and its runs. Loop keys, plan types and task rows are read from the contract, so a seed cannot name what lore-api would not.
+
+import { z } from "zod";
+import { pathOf, validatorOf } from "../answer-check.js";
+import type { JsonSchema } from "../contract-types.js";
+import { CONTRACT } from "../generated/contract.js";
+import type { components } from "../generated/schema.js";
+
+type Schemas = components["schemas"];
+
+export type LoopKey = Schemas["LoopSwitch"]["key"];
+export type PlanType = Schemas["PlanApproved"]["type"];
+export type PlanStatus = Schemas["PlanApproved"]["status"];
+export type RepoTask = Schemas["RepoTaskList"]["tasks"][number];
+export type SpecDocument = Extract<
+  Schemas["TraceRead"],
+  { filePath: string; statements: unknown }
+>;
+
+function part(schema: JsonSchema, ...keys: string[]): JsonSchema {
+  return keys.reduce((node, key) => node[key] as JsonSchema, schema);
+}
+
+function enumOf<Value extends string>(component: string, property: string) {
+  return z.enum(
+    part(CONTRACT.components[component], "properties", property)
+      .enum as Value[],
+  );
+}
+
+export const LOOP_KEYS = enumOf<LoopKey>("LoopSwitch", "key").options;
+
+const TRACE_ANSWERS =
+  CONTRACT.answers["GET /api/repos/{owner}/{repo}/trace/{kind}"];
+const TRACE_ANSWER = validatorOf(TRACE_ANSWERS["200"]);
+
+const SeedIssue = z.strictObject({
+  number: z.int().positive(),
+  title: z.string(),
+  body: z.string().default(""),
+  state: z.enum(["open", "closed"]).default("open"),
+  labels: z.array(z.string()).default([]),
+});
+
+const SeedLoop = z.strictObject({
+  /** Off when not named. */
+  enabled: z.boolean().optional(),
+  /** Why the loop is paused; a loop with none is not paused. */
+  paused: z.string().optional(),
+});
+
+const SeedPlan = z.strictObject({
+  id: z.string().min(1),
+  title: z.string(),
+  type: enumOf<PlanType>("PlanApproved", "type").default("feature"),
+  status: enumOf<PlanStatus>("PlanApproved", "status").default("in-review"),
+  createdBy: z.string().default("seed"),
+});
+
+const SeedSpec = z
+  .looseObject({ filePath: z.string() })
+  .refine((spec) => TRACE_ANSWER.safeParse(spec).success, {
+    message: "is not a trace document as lore-api answers one",
+  }) as unknown as z.ZodType<SpecDocument>;
+
+const SeedRepo = z.strictObject({
+  /** The block the context builder answers for any question; none answers no text. */
+  context: z.string().optional(),
+  tasks: z
+    .array(
+      validatorOf(
+        part(CONTRACT.components.RepoTaskList, "properties", "tasks", "items"),
+      ) as z.ZodType<RepoTask>,
+    )
+    .default([]),
+  loops: z.partialRecord(z.enum(LOOP_KEYS), SeedLoop).default({}),
+  plans: z.array(SeedPlan).default([]),
+  issues: z.array(SeedIssue).default([]),
+  specs: z.array(SeedSpec).default([]),
+});
+
+const SeedNode = z.strictObject({
+  name: z.string().min(1),
+  outcome: z.string().nullable().default(null),
+  logs: z.string().default(""),
+});
+
+const SeedRun = z.strictObject({
+  id: z.string().min(1),
+  line: z.string().min(1),
+  repo: z.string(),
+  status: z
+    .enum(["queued", "running", "finished", "failed"])
+    .default("finished"),
+  outcome: z.string().nullable().default(null),
+  nodes: z.array(SeedNode).default([]),
+});
+
+const SeedMemory = z.strictObject({
+  key: z.string().min(1),
+  value: z.string(),
+  agent_id: z.string().default("seed"),
+});
+
+export const SeedSchema = z.strictObject({
+  repos: z.record(z.string().regex(/^[^/\s]+\/[^/\s]+$/), SeedRepo).default({}),
+  memories: z.array(SeedMemory).default([]),
+  runs: z.array(SeedRun).default([]),
+});
+
+/** A seed as its author writes it: every part optional. */
+export type Seed = z.input<typeof SeedSchema>;
+/** A seed with every default filled in. */
+export type FilledSeed = z.output<typeof SeedSchema>;
+
+/** The seed with its defaults, or an Error naming the first path that does not fit. */
+export function parseSeed(seed: unknown): FilledSeed {
+  const parsed = SeedSchema.safeParse(seed);
+
+  if (parsed.success) {
+    return parsed.data;
+  }
+  const [issue] = parsed.error.issues;
+
+  throw new Error(`invalid seed at ${pathOf(issue.path)}: ${issue.message}`);
+}

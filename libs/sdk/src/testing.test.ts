@@ -1,0 +1,562 @@
+import { describe, expect, it } from "vitest";
+import { ACME, NOW, SPEC, TASK } from "./fake/seed.fixtures.js";
+import { createTestLore, SeedSchema, startFakeLore } from "./testing.js";
+import { VIEW_CASES } from "./view-cases.fixtures.js";
+
+const now = () => NOW;
+const admin = () => createTestLore(ACME, { scopes: ["admin"], now });
+const payments = (lore = admin()) => lore.project("acme/payments");
+const refusalOf = (call: Promise<unknown>) =>
+  call.then(
+    () => "answered",
+    ({ code, status, reason }: Record<string, unknown>) => ({
+      code,
+      status,
+      reason,
+    }),
+  );
+
+const SEEDED_CASES = VIEW_CASES.filter(
+  ([name]) => !name.includes("percent-encodes"),
+);
+
+describe("createTestLore", () => {
+  it.each(SEEDED_CASES)(
+    "answers every view call with a body its route's contract accepts: %s",
+    async (_name, call) => {
+      expect(await refusalOf(call(admin()))).toBe("answered");
+    },
+  );
+
+  it("answers the seeded context of acme/payments from the builder", async () => {
+    expect(await payments().context.build({ query: "retries?" })).toEqual({
+      text: "Stripe retries a webhook for 3 days.",
+      builder: "on",
+    });
+  });
+
+  it("answers the first of two seeded tasks for a limit of 1", async () => {
+    expect(await payments().tasks.recent(1)).toEqual({ tasks: [TASK] });
+  });
+
+  it("answers the seeded spec by its path, and its path in the list of specs", async () => {
+    const trace = payments().trace;
+
+    expect({
+      document: await trace.read("document", { path: SPEC.filePath }),
+      specs: await trace.read("specs"),
+    }).toEqual({ document: SPEC, specs: { specs: [SPEC.filePath] } });
+  });
+
+  it("starts empty with no seed and no options: no runs", async () => {
+    expect((await createTestLore().runs.list()).runs).toEqual([]);
+  });
+
+  it("answers no tasks, with no limit named, for a repository seeded with none", async () => {
+    const lore = createTestLore({ repos: { "acme/empty": {} } });
+
+    expect(await lore.project("acme/empty").tasks.recent()).toEqual({
+      tasks: [],
+    });
+  });
+
+  it("keeps two clients apart: an issue filed through one is not in the other", async () => {
+    const first = payments();
+
+    await first.issues.create({ title: "Only here", body: "" });
+
+    expect(
+      (await payments().issues.list()).issues.map(({ number }) => number),
+    ).toEqual([412]);
+  });
+});
+
+describe("the fake Lore's loops", () => {
+  it("lists review on, implementation on and paused for out of model credit, merge off", async () => {
+    const { loops } = await payments().loops.list();
+
+    expect(
+      loops
+        .filter(({ key }) =>
+          ["review", "implementation", "merge"].includes(key),
+        )
+        .map(({ key, enabled, paused }) => ({ key, enabled, paused })),
+    ).toEqual([
+      {
+        key: "implementation",
+        enabled: true,
+        paused: {
+          reason: "out of model credit",
+          run_id: null,
+          at: NOW,
+          until: null,
+        },
+      },
+      { key: "review", enabled: true, paused: null },
+      { key: "merge", enabled: false, paused: null },
+    ]);
+  });
+
+  it("switches merge on and review off, and the next list says so", async () => {
+    const repo = payments();
+
+    await repo.loops.enable("merge");
+    await repo.loops.disable("review");
+    const { loops } = await repo.loops.list();
+
+    expect(
+      Object.fromEntries(loops.map(({ key, enabled }) => [key, enabled])),
+    ).toMatchObject({ merge: true, review: false });
+  });
+
+  it("lifts the pause of implementation when it is switched on", async () => {
+    const repo = payments();
+
+    await repo.loops.enable("implementation");
+    const { loops } = await repo.loops.list();
+
+    expect(loops.find(({ key }) => key === "implementation")).toMatchObject({
+      enabled: true,
+      paused: null,
+    });
+  });
+
+  it("lifts the pause of implementation when it is switched off", async () => {
+    const repo = payments();
+
+    await repo.loops.disable("implementation");
+    const { loops } = await repo.loops.list();
+
+    expect(loops.find(({ key }) => key === "implementation")).toMatchObject({
+      enabled: false,
+      paused: null,
+    });
+  });
+
+  it("resumes the paused implementation loop", async () => {
+    const repo = payments();
+    const resumed = await repo.loops.resume("implementation");
+    const { loops } = await repo.loops.list();
+
+    expect({
+      resumed,
+      paused: loops.find(({ key }) => key === "implementation")?.paused,
+    }).toEqual({
+      resumed: { ok: true, key: "implementation", rerun_run_id: null },
+      paused: null,
+    });
+  });
+
+  it("starts the loop on open #412, refuses closed #413 with issue_closed and unknown #9 with bad_request", async () => {
+    const { loops } = payments();
+
+    expect({
+      open: await loops.startTicket(412),
+      closed: await refusalOf(loops.startTicket(413)),
+      unknown: await refusalOf(loops.startTicket(9)),
+    }).toEqual({
+      open: { ok: true, issue_number: 412 },
+      closed: { code: "conflict", status: 409, reason: "issue_closed" },
+      unknown: {
+        code: "bad_request",
+        status: 400,
+        reason: "issue #9 not found",
+      },
+    });
+  });
+});
+
+describe("the fake Lore's plans", () => {
+  it("lists plan-1 in review and plan-2 superseded", async () => {
+    expect((await payments().plans.list()).plans).toEqual([
+      {
+        id: "plan-1",
+        title: "Webhook retries",
+        type: "feature",
+        status: "in-review",
+        version: 1,
+        createdBy: "seed",
+        updatedAt: NOW,
+      },
+      {
+        id: "plan-2",
+        title: "Old plan",
+        type: "feature",
+        status: "superseded",
+        version: 1,
+        createdBy: "seed",
+        updatedAt: NOW,
+      },
+    ]);
+  });
+
+  it("approves a plan seeded in draft", async () => {
+    const lore = createTestLore({
+      repos: {
+        "acme/payments": {
+          plans: [{ id: "plan-3", title: "Draft", status: "draft" }],
+        },
+      },
+    });
+    const approved = await lore
+      .project("acme/payments")
+      .plans.approve("plan-3", { approvedBy: "ana" });
+
+    expect(approved.status).toBe("approved");
+  });
+
+  it("approves plan-1 as ana, then refuses to approve it twice, a superseded plan-2 and an unknown plan-9", async () => {
+    const { plans } = payments();
+    const approved = await plans.approve("plan-1", { approvedBy: "ana" });
+
+    expect({
+      approved: { status: approved.status, approval: approved.approval },
+      twice: await refusalOf(plans.approve("plan-1", { approvedBy: "ana" })),
+      superseded: await refusalOf(
+        plans.approve("plan-2", { approvedBy: "ana" }),
+      ),
+      unknown: await refusalOf(plans.approve("plan-9", { approvedBy: "ana" })),
+    }).toEqual({
+      approved: {
+        status: "approved",
+        approval: {
+          mode: "manual",
+          approvedBy: "ana",
+          approvedAt: NOW,
+          version: 1,
+        },
+      },
+      twice: {
+        code: "conflict",
+        status: 409,
+        reason: "plan plan-1 is approved",
+      },
+      superseded: {
+        code: "conflict",
+        status: 409,
+        reason: "plan plan-2 is superseded",
+      },
+      unknown: {
+        code: "not_found",
+        status: 404,
+        reason: "plan plan-9 not found",
+      },
+    });
+  });
+});
+
+describe("the testing entry", () => {
+  it("exports the server the command starts and the seed's schema", async () => {
+    const lore = await startFakeLore();
+
+    await lore.close();
+
+    expect({
+      url: /^http:\/\/127\.0\.0\.1:\d+$/.test(lore.url),
+      emptySeed: SeedSchema.safeParse({}).success,
+      listSeed: SeedSchema.safeParse([]).success,
+    }).toEqual({ url: true, emptySeed: true, listSeed: false });
+  });
+});
+
+describe("the fake Lore's issues and tickets", () => {
+  it("lists open #412 by default and closed #413 for both of its labels, none for a label it lacks", async () => {
+    const { issues } = payments();
+    const numbers = async (query?: Parameters<typeof issues.list>[0]) =>
+      (await issues.list(query)).issues.map(({ number }) => number);
+
+    expect({
+      open: await numbers(),
+      closed: await numbers({
+        state: "closed",
+        labels: "lore-managed,priority:high",
+      }),
+      missing: await numbers({ state: "closed", labels: "lore-managed,bug" }),
+    }).toEqual({ open: [412], closed: [413], missing: [] });
+  });
+
+  it("files #414 after #413, lists it with open #412, edits its title and keeps its body", async () => {
+    const { issues } = payments();
+    const filed = await issues.create({
+      title: "Retry webhooks",
+      body: "Dedupe on event id.",
+      labels: ["lore-managed"],
+    });
+
+    await issues.update(414, { title: "Retry Stripe webhooks" });
+    const listed = (await issues.list()).issues.map(({ number }) => number);
+
+    expect({ filed, listed, read: await issues.get(414) }).toEqual({
+      listed: [412, 414],
+      filed: {
+        repo: "acme/payments",
+        number: 414,
+        title: "Retry webhooks",
+        state: "open",
+        labels: ["lore-managed"],
+      },
+      read: {
+        number: 414,
+        title: "Retry Stripe webhooks",
+        state: "open",
+        url: null,
+        body: "Dedupe on event id.",
+      },
+    });
+  });
+
+  it("edits the body of #412 and keeps its title", async () => {
+    const { issues } = payments();
+
+    await issues.update(412, { body: "Dedupe on the event id." });
+
+    expect(await issues.get(412)).toMatchObject({
+      title: "Retry webhooks",
+      body: "Dedupe on the event id.",
+    });
+  });
+
+  it("answers five of six matching tickets when the search names no limit", async () => {
+    const lore = createTestLore({
+      repos: {
+        "acme/payments": {
+          issues: [1, 2, 3, 4, 5, 6].map((number) => ({
+            number,
+            title: "Retry webhooks",
+          })),
+        },
+      },
+    });
+    const found = await lore
+      .project("acme/payments")
+      .tickets.search({ query: "webhooks" });
+
+    expect(found.tickets.map(({ number }) => number)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("files #1 in a repository seeded with no issues", async () => {
+    const lore = createTestLore({ repos: { "acme/empty": {} } });
+    const filed = await lore
+      .project("acme/empty")
+      .issues.create({ title: "First", body: "" });
+
+    expect(filed.number).toBe(1);
+  });
+
+  it("answers not_found for issue #9 on a read and on an edit", async () => {
+    const { issues } = payments();
+    const missing = {
+      code: "not_found",
+      status: 404,
+      reason: "issue #9 not found",
+    };
+
+    expect({
+      read: await refusalOf(issues.get(9)),
+      edit: await refusalOf(issues.update(9, { body: "x" })),
+    }).toEqual({ read: missing, edit: missing });
+  });
+
+  it("ranks #413 at 1 and #412 at 0.5 for dedupe webhooks, keeps only open #412 when asked, and one ticket for a limit of 1", async () => {
+    const { tickets } = payments();
+    const scores = async (query: Parameters<typeof tickets.search>[0]) =>
+      (await tickets.search(query)).tickets.map(({ number, score }) => [
+        number,
+        score,
+      ]);
+
+    expect({
+      all: await scores({ query: "dedupe webhooks" }),
+      open: await scores({ query: "dedupe webhooks", state: "open" }),
+      one: await scores({ query: "dedupe webhooks", limit: 1 }),
+      none: await scores({ query: "kubernetes" }),
+    }).toEqual({
+      all: [
+        [413, 1],
+        [412, 0.5],
+      ],
+      open: [[412, 0.5]],
+      one: [[413, 1]],
+      none: [],
+    });
+  });
+});
+
+describe("the fake Lore's memory and episodes", () => {
+  it("writes version 2 of gotchas/webhooks and finds its new value first for retries", async () => {
+    const lore = admin();
+    const written = await lore.memory.write({
+      key: "gotchas/webhooks",
+      value: "Stripe retries for 3 days.",
+      agent_id: "ana",
+    });
+
+    expect({
+      written,
+      hits: await lore.memory.search({ query: "stripe retries" }),
+    }).toEqual({
+      written: {
+        key: "gotchas/webhooks",
+        version: 2,
+        agent_id: "ana",
+        created_at: NOW,
+      },
+      hits: [
+        {
+          key: "gotchas/webhooks",
+          value: "Stripe retries for 3 days.",
+          score: 1,
+          agent_id: "ana",
+          source: "memory",
+        },
+      ],
+    });
+  });
+
+  it("writes version 1 of a new key as the agent fake, and answers one hit for a limit of 1", async () => {
+    const lore = admin();
+    const written = await lore.memory.write({ key: "on-call", value: "Ana" });
+    const hits = await lore.memory.search({ query: "a e", limit: 1 });
+
+    expect({ written, hits: hits.length }).toEqual({
+      written: {
+        key: "on-call",
+        version: 1,
+        agent_id: "fake",
+        created_at: NOW,
+      },
+      hits: 1,
+    });
+  });
+
+  it("numbers the episodes it is given episode-1 then episode-2", async () => {
+    const { episodes } = admin();
+
+    expect([
+      await episodes.write({ content: "Deploy rolled back." }),
+      await episodes.write({ content: "Deploy went out." }),
+    ]).toEqual([
+      { status: "ok", episode_id: "episode-1" },
+      { status: "ok", episode_id: "episode-2" },
+    ]);
+  });
+});
+
+describe("the fake Lore's runs and line starts", () => {
+  it("lists run-1 for acme/payments with its two stations, and run-2 for the line code-review", async () => {
+    const { runs } = admin();
+    const page = await runs.list({ repo: "acme/payments" });
+
+    expect({
+      rows: page.runs.map(({ id, status, pipeline }) => ({
+        id,
+        status,
+        pipeline,
+      })),
+      cursor: page.next_cursor,
+      reviews: (await runs.list({ line: "code-review" })).runs.map(
+        ({ id }) => id,
+      ),
+      finished: (await runs.list({ status: "finished", limit: 1 })).runs.map(
+        ({ id }) => id,
+      ),
+    }).toEqual({
+      rows: [
+        {
+          id: "run-1",
+          status: "running",
+          pipeline: [
+            { node_id: "tdd-round", state: "success" },
+            { node_id: "await-ci", state: "running" },
+          ],
+        },
+      ],
+      cursor: null,
+      reviews: ["run-2"],
+      finished: ["run-2"],
+    });
+  });
+
+  it("reads run-1 with its stations, the log of tdd-round, and refuses run-9 and the station deploy", async () => {
+    const { runs } = admin();
+    const run = await runs.get("run-1");
+
+    expect({
+      line: run.line.blueprintName,
+      stations: run.nodes.map(({ station, outcome }) => [station, outcome]),
+      log: await runs.nodeLogs("run-1", "tdd-round"),
+      waiting: (await runs.nodeLogs("run-1", "await-ci")).phase,
+      noRun: await refusalOf(runs.get("run-9")),
+      noStation: await refusalOf(runs.nodeLogs("run-1", "deploy")),
+    }).toEqual({
+      line: "implementation-loop",
+      stations: [
+        ["tdd-round", "success"],
+        ["await-ci", null],
+      ],
+      log: {
+        available: true,
+        logs: "3 tests pass",
+        phase: "success",
+        podName: null,
+        archived: false,
+      },
+      waiting: "running",
+      noRun: { code: "not_found", status: 404, reason: "run run-9 not found" },
+      noStation: {
+        code: "not_found",
+        status: 404,
+        reason: "node deploy not found",
+      },
+    });
+  });
+
+  it("reads a run whose id holds a space and a slash", async () => {
+    const lore = createTestLore({
+      runs: [{ id: "run 1/x", line: "triage", repo: "acme/payments" }],
+    });
+
+    expect((await lore.runs.get("run 1/x")).line.id).toBe("run 1/x");
+  });
+
+  it("starts triage on github.com/acme/payments as run-3, queued in the run list with its start items", async () => {
+    const lore = admin();
+    const startItems = {
+      issue_url: {
+        kind: "value" as const,
+        ref: "https://github.com/acme/payments/issues/412",
+        by: "acme-bot",
+      },
+    };
+    const started = await lore.lines.start("triage", {
+      repo: "github.com/acme/payments",
+      startItems,
+    });
+
+    expect({
+      started,
+      listed: (await lore.runs.list({ line: "triage" })).runs.map(
+        ({ id, repo, status }) => ({ id, repo, status }),
+      ),
+      args: (await lore.runs.get("run-3")).line.args,
+    }).toEqual({
+      started: {
+        run: {
+          id: "run-3",
+          lineId: "triage",
+          lineHash: "fake",
+          repo: "acme/payments",
+          subjectKey: null,
+          startItems,
+          outcome: null,
+          reason: null,
+          createdAt: NOW,
+          finishedAt: null,
+        },
+        joined: false,
+      },
+      listed: [{ id: "run-3", repo: "acme/payments", status: "queued" }],
+      args: startItems,
+    });
+  });
+});

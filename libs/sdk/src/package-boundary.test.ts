@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const SOURCE = dirname(fileURLToPath(import.meta.url));
 const ALLOWED = new Set(["zod"]);
+const NODE_ONLY = new Set(["cli.ts", "bin.ts", "fake/fake-server.ts"]);
 
 function shippedFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -27,11 +28,17 @@ function importsIn(text: string): string[] {
 }
 
 describe("the published package", () => {
-  it("imports nothing but zod and its own files", () => {
+  it("imports nothing but zod and its own files, and Node built-ins only in the fake Lore's server and command", () => {
     const foreign = shippedFiles(SOURCE).flatMap((file) =>
       importsIn(readFileSync(file, "utf8"))
         .filter(
-          (specifier) => !specifier.startsWith(".") && !ALLOWED.has(specifier),
+          (specifier) =>
+            !specifier.startsWith(".") &&
+            !ALLOWED.has(specifier) &&
+            !(
+              specifier.startsWith("node:") &&
+              NODE_ONLY.has(relative(SOURCE, file))
+            ),
         )
         .map((specifier) => `${relative(SOURCE, file)}: ${specifier}`),
     );
@@ -52,7 +59,7 @@ describe("the published package", () => {
     ]);
   });
 
-  it("reads no LORE variable, fetches nothing and starts no timer when its index, routes or station entry is imported", async () => {
+  it("reads no LORE variable, fetches nothing and starts no timer when its index, routes, station or testing entry is imported", async () => {
     const read: string[] = [];
     const environment = process.env;
     const fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -73,6 +80,7 @@ describe("the published package", () => {
         import("./index.js"),
         import("./routes.js"),
         import("./station/index.js"),
+        import("./testing.js"),
       ]);
     } finally {
       process.env = environment;

@@ -19,7 +19,14 @@
     "./station": {
       "types": "./dist/station/index.d.ts",
       "default": "./dist/station/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
     }
+  },
+  "bin": {
+    "lore-sdk": "dist/bin.js"
   },
   "files": [
     "dist"

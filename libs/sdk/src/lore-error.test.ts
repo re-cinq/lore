@@ -22,13 +22,19 @@ function refusal(
 }
 
 describe("refusalOf", () => {
-  it("answers insufficient_scope for a 403 whose error is insufficient_scope, naming the method and route", () => {
-    expect(refusal(403, { error: "insufficient_scope" })).toEqual({
+  it("answers forbidden for a 403 whose error is insufficient_scope, which are not lore-api's words", () => {
+    expect(refusal(403, { error: "insufficient_scope" }).code).toBe(
+      "forbidden",
+    );
+  });
+
+  it("answers insufficient_scope for a 403 whose error is insufficient scope, naming the method and route", () => {
+    expect(refusal(403, { error: "insufficient scope" })).toEqual({
       code: "insufficient_scope",
       status: 403,
-      reason: "insufficient_scope",
+      reason: "insufficient scope",
       message:
-        "PUT /api/repos/{owner}/{repo}/loops/{key} answered 403: insufficient_scope",
+        "PUT /api/repos/{owner}/{repo}/loops/{key} answered 403: insufficient scope",
     });
   });
 

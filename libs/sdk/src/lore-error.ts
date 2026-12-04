@@ -31,7 +31,7 @@ export class LoreError extends Error {
   readonly code: LoreErrorCode;
   /** The HTTP status Lore answered with; absent when it did not answer. */
   readonly status?: number;
-  /** Lore's own word for the refusal (`insufficient_scope`, `issue_closed`), when it gave one. */
+  /** Lore's own word for the refusal (`insufficient scope`, `issue_closed`), when it gave one. */
   readonly reason?: string;
   readonly retryAfterSeconds?: number;
 
@@ -71,6 +71,9 @@ export interface RefusedAnswer {
   retryAfter: string | null;
 }
 
+/** What lore-api's bearer check says when a token lacks the route's scope (`apps/lore-api/src/transport/http/bearer-scope.ts`). */
+const INSUFFICIENT_SCOPE = "insufficient scope";
+
 const CODE_OF_STATUS: Record<number, LoreErrorCode> = {
   400: "bad_request",
   401: "unauthorized",
@@ -102,7 +105,7 @@ export function describe({ method, path }: OperationRef): string {
 }
 
 function codeOf(status: number, reason: string | undefined): LoreErrorCode {
-  if (status === 403 && reason === "insufficient_scope") {
+  if (status === 403 && reason === INSUFFICIENT_SCOPE) {
     return "insufficient_scope";
   }
 

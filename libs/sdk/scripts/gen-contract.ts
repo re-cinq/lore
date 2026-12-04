@@ -83,22 +83,43 @@ function successes(responses: unknown): Schema {
   );
 }
 
-/** Each operation's 2xx answer schemas, keyed `METHOD /path` then status, and the components: all the client checks an answer against. */
+/** What the client and the fake Lore read at run time: each operation's 2xx answer schemas, keyed `METHOD /path` then status, the scope its token needs, the schema of the body it takes, and the components. */
 function runtimeContract(cutDocument: Document) {
-  const answers = Object.fromEntries(
-    Object.entries(cutDocument.paths).flatMap(([path, operations]) =>
-      Object.entries(operations).map(([method, operation]) => [
-        `${method.toUpperCase()} ${path}`,
-        Object.fromEntries(
-          Object.entries(operation.responses as Record<string, Schema>).map(
-            ([status, response]) => [status, jsonSchemaOf(response)],
-          ),
-        ),
-      ]),
+  const operations = Object.entries(cutDocument.paths).flatMap(
+    ([path, byMethod]) =>
+      Object.entries(byMethod).map(
+        ([method, operation]) =>
+          [`${method.toUpperCase()} ${path}`, operation] as const,
+      ),
+  );
+  const each = (read: (operation: Schema) => unknown) =>
+    Object.fromEntries(
+      operations.map(([key, operation]) => [key, read(operation)]),
+    );
+
+  return {
+    answers: each(answersOf),
+    scopes: each((operation) => operation["x-required-scope"] ?? null),
+    requests: each((operation) => requestSchemaOf(operation.requestBody)),
+    components: cutDocument.components.schemas,
+  };
+}
+
+function answersOf(operation: Schema): Record<string, Schema> {
+  return Object.fromEntries(
+    Object.entries(operation.responses as Record<string, Schema>).map(
+      ([status, response]) => [status, jsonSchemaOf(response)],
     ),
   );
+}
 
-  return { answers, components: cutDocument.components.schemas };
+/** The JSON body a route takes, null for a route that takes none. */
+function requestSchemaOf(requestBody: unknown): Schema | null {
+  const content = (
+    requestBody as { content?: Record<string, { schema: Schema }> } | undefined
+  )?.content;
+
+  return content?.["application/json"]?.schema ?? null;
 }
 
 /** The answer's JSON body schema; an answer with no JSON body accepts nothing but no body. */

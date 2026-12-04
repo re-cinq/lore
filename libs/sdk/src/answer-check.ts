@@ -36,14 +36,19 @@ function validatorFor(operation: OperationRef, status: number): z.ZodType {
   if (known) {
     return known;
   }
-  const validator = z.fromJSONSchema({
-    ...toDefinitions(answerSchema(operation, status)),
-    $defs: componentDefinitions(),
-  });
+  const validator = validatorOf(answerSchema(operation, status));
 
   validators.set(key, validator);
 
   return validator;
+}
+
+/** A validator for one JSON Schema of the contract, its component references resolved. */
+export function validatorOf(schema: JsonSchema): z.ZodType {
+  return z.fromJSONSchema({
+    ...toDefinitions(schema),
+    $defs: componentDefinitions(),
+  });
 }
 
 /** A status the contract does not name for this route is an answer the SDK cannot vouch for. */
@@ -74,6 +79,7 @@ function toDefinitions<T>(schema: T): T {
   ) as T;
 }
 
-function pathOf(path: readonly PropertyKey[]): string {
+/** Where in a body a check failed, `issues.0.title`. */
+export function pathOf(path: readonly PropertyKey[]): string {
   return path.length === 0 ? "the root" : path.map(String).join(".");
 }

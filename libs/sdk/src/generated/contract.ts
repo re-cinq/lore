@@ -106,6 +106,331 @@ export const CONTRACT: Contract = {
       },
     },
   },
+  scopes: {
+    "POST /api/context": "read",
+    "GET /api/repo-tasks": "read",
+    "GET /api/repos/{owner}/{repo}/loops": "read",
+    "PUT /api/repos/{owner}/{repo}/loops/{key}": "admin",
+    "DELETE /api/repos/{owner}/{repo}/loops/{key}/pause": "admin",
+    "POST /api/repos/{owner}/{repo}/loops/implementation/tickets/{issue}/start":
+      "admin",
+    "GET /api/repos/{owner}/{repo}/plans": "read",
+    "POST /api/repos/{owner}/{repo}/plans/{id}/approve": "write",
+    "GET /api/repos/{owner}/{repo}/issues": "read",
+    "POST /api/repos/{owner}/{repo}/issues": "write",
+    "GET /api/repos/{owner}/{repo}/issues/{number}": "read",
+    "PATCH /api/repos/{owner}/{repo}/issues/{number}": "write",
+    "GET /api/repos/{owner}/{repo}/tickets/search": "read",
+    "GET /api/repos/{owner}/{repo}/trace/{kind}": "read",
+    "POST /api/memory": "write",
+    "POST /api/episode": "write",
+    "GET /api/floor-runs": "read",
+    "GET /api/assembly-runs/{id}": "read",
+    "GET /api/assembly-runs/{id}/nodes/{name}/logs": "read",
+    "POST /api/floor/assembly-lines/{lineId}/start": null,
+  },
+  requests: {
+    "POST /api/context": {
+      type: "object",
+      properties: {
+        repo: {
+          type: "string",
+          pattern: "^[^/\\s]+\\/[^/\\s]+$",
+        },
+        query: {
+          type: "string",
+        },
+        template: {
+          default: "default",
+          type: "string",
+          enum: ["default", "review", "implementation", "research"],
+        },
+        debug: {
+          type: ["string", "boolean"],
+        },
+        max_tokens: {
+          default: 8000,
+          type: "integer",
+          exclusiveMinimum: 0,
+          maximum: 128000,
+        },
+        agent_id: {
+          type: "string",
+        },
+        cross_repo: {
+          type: ["string", "boolean"],
+        },
+        backend: {
+          type: "string",
+          enum: ["lore", "utopia", "both", "lore-v2"],
+        },
+      },
+      additionalProperties: false,
+    },
+    "GET /api/repo-tasks": null,
+    "GET /api/repos/{owner}/{repo}/loops": null,
+    "PUT /api/repos/{owner}/{repo}/loops/{key}": {
+      type: "object",
+      properties: {
+        enabled: {
+          type: "boolean",
+        },
+      },
+      required: ["enabled"],
+      additionalProperties: false,
+    },
+    "DELETE /api/repos/{owner}/{repo}/loops/{key}/pause": null,
+    "POST /api/repos/{owner}/{repo}/loops/implementation/tickets/{issue}/start":
+      null,
+    "GET /api/repos/{owner}/{repo}/plans": null,
+    "POST /api/repos/{owner}/{repo}/plans/{id}/approve": {
+      type: "object",
+      properties: {
+        approvedBy: {
+          type: "string",
+          minLength: 1,
+        },
+      },
+      required: ["approvedBy"],
+      additionalProperties: false,
+    },
+    "GET /api/repos/{owner}/{repo}/issues": null,
+    "POST /api/repos/{owner}/{repo}/issues": {
+      type: "object",
+      properties: {
+        title: {
+          type: "string",
+        },
+        body: {
+          type: "string",
+        },
+        labels: {
+          type: "array",
+          items: {
+            type: "string",
+          },
+        },
+      },
+      required: ["title", "body"],
+      additionalProperties: false,
+    },
+    "GET /api/repos/{owner}/{repo}/issues/{number}": null,
+    "PATCH /api/repos/{owner}/{repo}/issues/{number}": {
+      type: "object",
+      properties: {
+        title: {
+          type: "string",
+          minLength: 1,
+        },
+        body: {
+          type: "string",
+        },
+      },
+      additionalProperties: false,
+    },
+    "GET /api/repos/{owner}/{repo}/tickets/search": null,
+    "GET /api/repos/{owner}/{repo}/trace/{kind}": null,
+    "POST /api/memory": {
+      oneOf: [
+        {
+          type: "object",
+          properties: {
+            action: {
+              type: "string",
+              const: "write",
+            },
+            key: {
+              type: "string",
+            },
+            value: {
+              type: "string",
+            },
+            agent_id: {
+              type: "string",
+            },
+            ttl: {
+              type: "number",
+            },
+            repo: {
+              type: "string",
+            },
+            extract_facts: {
+              default: false,
+              type: "boolean",
+            },
+          },
+          required: ["action", "key", "value"],
+          additionalProperties: false,
+        },
+        {
+          type: "object",
+          properties: {
+            action: {
+              type: "string",
+              const: "read",
+            },
+            key: {
+              type: "string",
+            },
+            agent_id: {
+              type: "string",
+            },
+            version: {
+              type: ["string", "number"],
+            },
+          },
+          required: ["action", "key"],
+          additionalProperties: false,
+        },
+        {
+          type: "object",
+          properties: {
+            action: {
+              type: "string",
+              const: "search",
+            },
+            query: {
+              type: "string",
+            },
+            agent_id: {
+              type: "string",
+            },
+            repo: {
+              type: "string",
+            },
+            actor_id: {
+              type: "string",
+            },
+            pool_name: {
+              type: "string",
+            },
+            limit: {
+              type: "number",
+            },
+            include_invalidated: {
+              default: false,
+              type: "boolean",
+            },
+            graph_augment: {
+              default: false,
+              type: "boolean",
+            },
+            backend: {
+              type: "string",
+              enum: ["lore", "utopia", "both"],
+            },
+          },
+          required: ["action", "query"],
+          additionalProperties: false,
+        },
+        {
+          type: "object",
+          properties: {
+            action: {
+              type: "string",
+              const: "delete",
+            },
+            key: {
+              type: "string",
+            },
+            agent_id: {
+              type: "string",
+            },
+          },
+          required: ["action", "key"],
+          additionalProperties: false,
+        },
+        {
+          type: "object",
+          properties: {
+            action: {
+              type: "string",
+              const: "list",
+            },
+            agent_id: {
+              type: "string",
+            },
+            repo: {
+              type: "string",
+            },
+            limit: {
+              type: "integer",
+              exclusiveMinimum: 0,
+              maximum: 9007199254740991,
+            },
+            offset: {
+              default: 0,
+              type: "integer",
+              minimum: 0,
+              maximum: 9007199254740991,
+            },
+          },
+          required: ["action"],
+          additionalProperties: false,
+        },
+      ],
+    },
+    "POST /api/episode": {
+      type: "object",
+      properties: {
+        content: {
+          type: "string",
+          minLength: 1,
+        },
+        source: {
+          type: "string",
+        },
+        ref: {
+          type: "string",
+        },
+        agent_id: {
+          type: "string",
+        },
+      },
+      required: ["content"],
+      additionalProperties: false,
+    },
+    "GET /api/floor-runs": null,
+    "GET /api/assembly-runs/{id}": null,
+    "GET /api/assembly-runs/{id}/nodes/{name}/logs": null,
+    "POST /api/floor/assembly-lines/{lineId}/start": {
+      type: "object",
+      properties: {
+        repo: {
+          type: "string",
+          minLength: 1,
+        },
+        startItems: {
+          type: "object",
+          propertyNames: {
+            type: "string",
+          },
+          additionalProperties: {
+            type: "object",
+            properties: {
+              kind: {
+                type: "string",
+                enum: ["value", "file", "git"],
+              },
+              ref: {
+                type: "string",
+              },
+              by: {
+                type: "string",
+              },
+              sha: {
+                type: "string",
+              },
+            },
+            required: ["kind", "ref", "by"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["repo", "startItems"],
+      additionalProperties: false,
+    },
+  },
   components: {
     AssembledContext: {
       type: "object",

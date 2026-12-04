@@ -28,7 +28,8 @@ function productionFiles(dir: string): string[] {
       return SKIPPED_DIRECTORIES.has(entry.name) ? [] : productionFiles(full);
     }
 
-    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)
+    return /\.tsx?$/.test(entry.name) &&
+      !/\.(test|fixtures)\.tsx?$/.test(entry.name)
       ? [full]
       : [];
   });
