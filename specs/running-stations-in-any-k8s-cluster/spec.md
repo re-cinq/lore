@@ -20,6 +20,7 @@ Lore lost its Clusters page on 2026-10-02, when its own cluster agent was delete
 - A person cannot see which clusters run Lore's agents. The floor's `GET /version` lists only the clusters seen in the last five minutes, without their tags, and no Lore page shows even that.
 - Connecting a cluster means installing the floor chart by hand with the floor's one service token, which opens every floor route: whoever runs the cluster can start and cancel runs, rewrite agents, and register as any other cluster.
 - A cluster cannot be paused or removed. A dead cluster keeps receiving agent-definition events and stays in the floor's tables forever.
+- A cluster's credential cannot be replaced. A cluster that registers with the service token has no way to a token of its own, and a leaked credential means rotating the service token for every cluster at once.
 - Lore's install keeps the floor API inside the cluster, so no other cluster can reach it.
 
 Lore will drive more than one floor later, each running its own version, so a cluster must record which floor it joined from the start.
@@ -29,6 +30,7 @@ Lore will drive more than one floor later, each running its own version, so a cl
 - The floor owns every cluster: its token, tags, liveness and pause. Lore keeps only which floor each cluster joined and who connected it.
 - A cluster connects to a floor; the floor never calls a cluster. Lore has no path into a cluster either, so there is no restart: restarting a cluster agent is done with `kubectl` in that cluster.
 - A floor is named by its public URL, the address a cluster agent dials.
+- One action, issuing a token for a cluster that exists, both rotates a cluster's token and moves a cluster off the service token. The token it replaces works until the new one is used, so neither needs a moment without a credential.
 - The floors lookup, the clusters store and the list, connect, pause and remove work live in `libs/shared`, in folders this change adds (a floors lookup beside the floor client, a clusters store under the project adapters, the cluster work, and the pure install-command rules). lore-api's routes only relay them, so the stations service or the MCP adapter can reuse the same work.
 
 ## Requirements
@@ -81,7 +83,18 @@ Lore will drive more than one floor later, each running its own version, so a cl
 
 - **FR27**: The install guide MUST say how to connect another cluster: open the network path to the floor, connect it from the Clusters page, run the command against the other cluster, and see it go live.
 
+### Replacing a cluster's token
+
+- **FR28**: The floor MUST mint a new token for a cluster that exists, return it once, and store only its SHA-256. An unknown cluster id MUST be refused.
+- **FR29**: A cluster's previous token MUST keep working until a request first authenticates with the new one, and MUST stop working then, so a running cluster never loses its credential while its Secret is being replaced. The request that issues the token MUST be able to ask that the previous token stop working at once.
+- **FR30**: A cluster that registers with the service token MUST get its first token the same way, limited to the tags it holds when the token is issued (FR3), and MUST keep working on the service token until its cluster agent is upgraded to read the new one. The floor's list (FR4) MUST say whether each cluster has a token of its own.
+- **FR31**: `POST /api/clusters/:id/token` (scope `admin`) MUST issue the token on the floor the cluster's row names and answer the command that replaces the cluster's token Secret and upgrades its cluster agent to read it (FR18), taking an optional `revoke_previous`. The token MUST appear only in that one answer and MUST never be logged or stored by Lore.
+- **FR32**: The page MUST mark a cluster that has no token of its own, and an admin MUST be able to issue or rotate a cluster's token from its row, choosing whether the previous token stops working at once, with the command shown as it is after a connect (FR22).
+- **FR33**: The install guide MUST say how to rotate a cluster's token and how to move a cluster from the service token to its own.
+
 ## Out of Scope
+
+- Refusing the service token to cluster agents: a cluster with no token of its own, the floor's own cluster among them, keeps registering with it.
 
 - Restarting a cluster agent from Lore: no path from Lore or the floor into a cluster exists, by design.
 - Configuring a second floor: Lore records each cluster's floor and looks floors up by URL, but this feature configures only Lore's own.
