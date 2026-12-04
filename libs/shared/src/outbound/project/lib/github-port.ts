@@ -1,9 +1,6 @@
 import type { IssueComment, PullRef } from "../pulls/pull-requests-port.js";
-import type { TrackedEntry } from "../../../domain/utopia/github/tracker-text.js";
-import type {
-  ReleaseEntry,
-  TagEntry,
-} from "../../../domain/utopia/github/release-text.js";
+import type { TrackedEntry } from "../../../domain/github-entries.js";
+import type { ReleaseEntry, TagEntry } from "../../../domain/github-entries.js";
 import type { IssueRef, IssueState } from "../../../domain/issue-ref.js";
 /** GitHub port: structural subset of agent's CodePlatform. */
 

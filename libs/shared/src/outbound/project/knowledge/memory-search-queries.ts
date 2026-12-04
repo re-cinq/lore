@@ -1,7 +1,7 @@
 /** The four raw vector/keyword SQL search queries behind {@link searchMemories} — memories and facts, each by vector distance and by full-text (`tsquery`) match. */
 
 import type { PgPool } from "../../memory-store.js";
-import { REF_REPO_PATTERN } from "../../../domain/utopia/memory/memory-documents.js";
+import { REF_REPO_PATTERN } from "../../../domain/ref-repo.js";
 
 export interface RankedRow {
   key: string;

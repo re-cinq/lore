@@ -1,4 +1,4 @@
-import { isFullCommitSha } from "../../../domain/utopia/test-coverage/test-report-statements.js";
+import { isFullCommitSha } from "../../../domain/commit-sha.js";
 import type { ReportedTest, TestReportRow } from "./test-reports-port.js";
 
 interface CarriedTest {

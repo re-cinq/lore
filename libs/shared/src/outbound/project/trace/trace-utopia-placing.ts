@@ -8,7 +8,7 @@ import {
   type SpecsAt,
 } from "../../../domain/utopia/docs/mirrored-links.js";
 import type { MirroredDocument } from "../../../domain/utopia/docs/mirrored-trace-document.js";
-import { isFullCommitSha } from "../../../domain/utopia/test-coverage/test-report-statements.js";
+import { isFullCommitSha } from "../../../domain/commit-sha.js";
 import { createGate } from "../../../lib/concurrency/gate.js";
 import type { UtopiaCodeGraph } from "./utopia-code-graph.js";
 

@@ -38,9 +38,7 @@ import {
   testLinesItems,
   type LineRange,
 } from "./test-lines.js";
-import type { CodeSpan } from "./code-statements.js";
-
-export type { CodeSpan };
+import type { CodeSpan } from "../../code-span.js";
 
 export interface TestReportInput {
   repo: string;
@@ -50,13 +48,6 @@ export interface TestReportInput {
   definitions?: ReadonlyMap<string, readonly CodeSpan[]>;
   /** The markdown of each spec the descriptors anchor, by path, as it stood at the report's commit: a `path#ordinal` anchor names its statement by that statement's words there. An anchor into a spec not given, or past its last statement, links nothing rather than a statement it may not mean. */
   specs?: ReadonlyMap<string, string>;
-}
-
-/** A full 40-character commit id, the only ref a report's `path#ordinal` anchors are read at: GitHub's contents read also takes a branch or tag name, and a short hex such as `deadbeef` can be one, so a spec read there could come from a ref that moves. */
-const FULL_COMMIT_SHA = /^[0-9a-f]{40}$/;
-
-export function isFullCommitSha(ref: string): boolean {
-  return FULL_COMMIT_SHA.test(ref);
 }
 
 /** A report with the statement each of its anchors names, each spec named once. */

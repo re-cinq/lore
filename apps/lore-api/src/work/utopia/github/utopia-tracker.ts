@@ -1,7 +1,7 @@
 // Mirrors a repo's issues and pull requests into its Utopia knowledge base: what GitHub updated since the cursor its settings hold, oldest update first, each pushed and the cursor moved to its update time, so a walk that stops leaves the next one where it was.
 
 import type { TrackerActivityOptions } from "@re-cinq/lore-shared/project/lib/github-port.js";
-import type { TrackedEntry } from "@re-cinq/lore-shared/utopia/tracker-text.js";
+import type { TrackedEntry } from "@re-cinq/lore-shared/github-entries.js";
 import type { MirrorOutcome } from "@re-cinq/lore-shared/utopia/push-items.js";
 import type { UtopiaTrackerSummary } from "@re-cinq/lore-shared/utopia/tracker-summary.js";
 import { mirrorTrackedEntry } from "@re-cinq/lore-shared/utopia/mirror-tracker.js";

@@ -15,7 +15,7 @@ import {
   relation,
   type StatementItem,
 } from "../statements.js";
-import type { TrackedEntry } from "./tracker-text.js";
+import type { TrackedEntry } from "../../github-entries.js";
 
 export function trackedStatementItems(
   repo: string,

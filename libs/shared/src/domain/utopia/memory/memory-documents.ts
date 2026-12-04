@@ -1,5 +1,7 @@
 // Lore's memories and episodes as the documents an `api` source of a Utopia knowledge base takes (specs/utopia-graph-mirror FR16): Utopia extracts its own facts and graph from them, so nothing but the text and its identity travels.
 
+import { REF_REPO_PATTERN } from "../../ref-repo.js";
+
 /** Utopia's `IngestBody`: with `external_id` the identity is declared, so the same id with new content updates the document in place and `deleted` tombstones it. */
 export interface IngestDocument {
   external_id: string;
@@ -48,9 +50,6 @@ export function episodeDocument(episode: MirroredEpisode): IngestDocument {
     doc_time: episode.createdAt,
   };
 }
-
-/** The `owner/repo` a ref starts with: a bare repo, a task path under it, `#<n>` after it, or a `session:` ref. The walk's SQL matches with the same pattern, so a live push and the walk send an episode to the same base. */
-export const REF_REPO_PATTERN = "^(?:session:)?([^/#\\s:]+/[^/#\\s]+)";
 
 const refRepo = new RegExp(REF_REPO_PATTERN);
 

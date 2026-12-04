@@ -5,7 +5,7 @@ import type {
   ResponseToolkit,
   ServerRoute,
 } from "@hapi/hapi";
-import { REF_REPO_PATTERN } from "@re-cinq/lore-shared/utopia/memory-documents.js";
+import { REF_REPO_PATTERN } from "@re-cinq/lore-shared/ref-repo.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel, SPANS_REPOS } from "../../http/repo-guard.js";

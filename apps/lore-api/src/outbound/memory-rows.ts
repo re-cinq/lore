@@ -4,10 +4,10 @@ import type { Pool } from "pg";
 import {
   episodeDocument,
   memoryDocument,
-  REF_REPO_PATTERN,
   type IngestDocument,
   type MirroredMemory,
 } from "@re-cinq/lore-shared/utopia/memory-documents.js";
+import { REF_REPO_PATTERN } from "@re-cinq/lore-shared/ref-repo.js";
 import type { MemoryBase } from "./utopia/memory-sources.js";
 
 /** The onboarded repo's name as Lore holds it, or null when Lore holds no such repo. */

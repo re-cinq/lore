@@ -1,5 +1,6 @@
 // One pull request or issue as GitHub records it, as the text an `api` Utopia source takes: its number, title, state, author, labels and times, its page, then its description whole.
 
+import type { TrackedEntry } from "../../github-entries.js";
 import type { IngestDocument } from "../memory/memory-documents.js";
 import { markdownDocument, type Field } from "../markdown.js";
 import {
@@ -8,24 +9,6 @@ import {
   markdownFilename,
   pullRequestName,
 } from "../names.js";
-
-export type TrackedKind = "pull" | "issue";
-
-export interface TrackedEntry {
-  kind: TrackedKind;
-  number: number;
-  title: string;
-  body: string;
-  /** The GitHub login that opened it. */
-  author: string;
-  labels: string[];
-  /** RFC 3339, as are the other times. */
-  openedAt: string;
-  closedAt: string | null;
-  mergedAt: string | null;
-  /** The document's doc_time, and the walk's cursor. */
-  updatedAt: string;
-}
 
 export function trackerDocument(
   repo: string,

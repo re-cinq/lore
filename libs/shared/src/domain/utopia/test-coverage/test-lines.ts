@@ -1,7 +1,7 @@
 // The lines of one test, apart from its item: where the test stands in its file and the ranges it ran in each covered file. They move with every edit above them, so they travel in a small `.lines` item of their own and the test's item, its relations, stays byte for byte as it was. A covered range counts from the definition that holds it, so a shift outside that definition leaves the item as it was; only a line in no definition stays absolute.
 
 import type { CoveredChunk, TestDescriptor } from "../../test-report.js";
-import type { CodeSpan } from "./code-statements.js";
+import type { CodeSpan } from "../../code-span.js";
 import { joinFragments, splitByKey, type Fragment } from "../fragments.js";
 import { attribute, type StatementItem } from "../statements.js";
 

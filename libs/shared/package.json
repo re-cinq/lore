@@ -287,6 +287,22 @@
       "types": "./dist/domain/session-length.d.ts",
       "default": "./dist/domain/session-length.js"
     },
+    "./github-entries.js": {
+      "types": "./dist/domain/github-entries.d.ts",
+      "default": "./dist/domain/github-entries.js"
+    },
+    "./commit-sha.js": {
+      "types": "./dist/domain/commit-sha.d.ts",
+      "default": "./dist/domain/commit-sha.js"
+    },
+    "./ref-repo.js": {
+      "types": "./dist/domain/ref-repo.d.ts",
+      "default": "./dist/domain/ref-repo.js"
+    },
+    "./code-span.js": {
+      "types": "./dist/domain/code-span.d.ts",
+      "default": "./dist/domain/code-span.js"
+    },
     "./github-host.js": {
       "types": "./dist/domain/github-host.d.ts",
       "default": "./dist/domain/github-host.js"

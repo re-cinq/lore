@@ -1,7 +1,7 @@
 // A `code:` or `test:` item of the `test-coverage` source read back as Utopia keeps its newest version: the item's JSON body, the entities and statements of domain/utopia/statements.ts. The trace reads take their lines from here rather than from the entities' facts, since the lines of an earlier version stay on an entity unconfirmed (FR9.10).
 
 import type { Entity, Statement } from "../statements.js";
-import type { CodeSpan } from "./code-statements.js";
+import type { CodeSpan } from "../../code-span.js";
 
 /** The entities and statements one stored item lists. */
 export interface StoredTuple {

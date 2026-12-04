@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { trackerDocument, type TrackedEntry } from "./tracker-text.js";
+import { trackerDocument } from "./tracker-text.js";
+import type { TrackedEntry } from "../../github-entries.js";
 
 const REPO = "re-cinq/lore";
 const mergedPull: TrackedEntry = {

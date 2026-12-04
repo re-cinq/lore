@@ -1,5 +1,5 @@
 import type { ChangelogChange } from "@re-cinq/lore-shared/models/changelog-week.js";
-import type { TagEntry } from "@re-cinq/lore-shared/utopia/release-text.js";
+import type { TagEntry } from "@re-cinq/lore-shared/github-entries.js";
 import { latestVersionTag } from "@re-cinq/lore-shared/release/next-version.js";
 
 export interface ReleaseRange {

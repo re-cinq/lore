@@ -1,9 +1,7 @@
 // The ingest-side door for test runs and source files: a default-branch test report and a code delta are pushed to the repo's `test-coverage` Utopia source when its knowledge base can be had, a failed item failing the ingest so it is logged and counted.
 
-import type {
-  CodeSpan,
-  TestReportInput,
-} from "@re-cinq/lore-shared/utopia/test-report-statements.js";
+import type { TestReportInput } from "@re-cinq/lore-shared/utopia/test-report-statements.js";
+import type { CodeSpan } from "@re-cinq/lore-shared/code-span.js";
 import {
   anchoredSpecsIn,
   mirrorTestReport,

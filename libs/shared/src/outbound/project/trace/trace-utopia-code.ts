@@ -6,7 +6,7 @@ import {
   absoluteRanges,
   type LineRange,
 } from "../../../domain/utopia/test-coverage/test-lines.js";
-import type { CodeSpan } from "../../../domain/utopia/test-coverage/code-statements.js";
+import type { CodeSpan } from "../../../domain/code-span.js";
 import type {
   LinkedStatement,
   LineSpan,

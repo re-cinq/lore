@@ -2,11 +2,11 @@
 
 import {
   anchoredSpecPaths,
-  isFullCommitSha,
   testReportFiles,
   type TestFileItems,
   type TestReportInput,
 } from "../../../domain/utopia/test-coverage/test-report-statements.js";
+import { isFullCommitSha } from "../../../domain/commit-sha.js";
 import type { TestDescriptor } from "../../../domain/test-report.js";
 import type { OwedSweep } from "../docs/mirror-document.js";
 import { mapWithLimit } from "../../../lib/concurrency/map-with-limit.js";

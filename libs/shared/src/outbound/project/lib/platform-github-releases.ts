@@ -1,8 +1,5 @@
 import type { Octokit } from "octokit";
-import type {
-  ReleaseEntry,
-  TagEntry,
-} from "../../../domain/utopia/github/release-text.js";
+import type { ReleaseEntry, TagEntry } from "../../../domain/github-entries.js";
 import type {
   ReleaseEdit,
   ReleaseInput,

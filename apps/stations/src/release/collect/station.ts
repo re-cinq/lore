@@ -8,7 +8,7 @@ import { errorMessage } from "@re-cinq/lore-shared";
 import type { ChangelogChange } from "@re-cinq/lore-shared/models/changelog-week.js";
 import type { ClosedWork } from "@re-cinq/lore-shared/changelog/changelog-week.js";
 import { releaseChanges } from "@re-cinq/lore-shared/release/release-changes.js";
-import type { TagEntry } from "@re-cinq/lore-shared/utopia/release-text.js";
+import type { TagEntry } from "@re-cinq/lore-shared/github-entries.js";
 import { collectDeps } from "../deps.js";
 import {
   previousRelease,

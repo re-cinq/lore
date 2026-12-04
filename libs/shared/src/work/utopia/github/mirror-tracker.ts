@@ -1,10 +1,8 @@
 // Mirrors one issue or pull request into the repo's Utopia knowledge base twice: as its text, pushed to the issues or pull-requests source, and as the statements that name it, pushed to the identity source.
 
 import { trackedStatementItems } from "../../../domain/utopia/github/tracker-statements.js";
-import {
-  trackerDocument,
-  type TrackedEntry,
-} from "../../../domain/utopia/github/tracker-text.js";
+import { trackerDocument } from "../../../domain/utopia/github/tracker-text.js";
+import type { TrackedEntry } from "../../../domain/github-entries.js";
 import {
   combineOutcomes,
   pushDocuments,

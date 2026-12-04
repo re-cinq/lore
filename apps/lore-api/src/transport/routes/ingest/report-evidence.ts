@@ -1,7 +1,7 @@
 import { parseTestDescriptors } from "@re-cinq/lore-shared";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
-import { isFullCommitSha } from "@re-cinq/lore-shared/utopia/test-report-statements.js";
+import { isFullCommitSha } from "@re-cinq/lore-shared/commit-sha.js";
 import type { Pool } from "pg";
 import { saveTestReportRow } from "./test-report-row.js";
 

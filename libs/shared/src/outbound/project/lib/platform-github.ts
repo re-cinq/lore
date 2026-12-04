@@ -20,11 +20,8 @@ import {
   octokitOptions,
 } from "./platform-github-auth.js";
 import type { GithubInstallationsRepository } from "../github-installations/github-installations-port.js";
-import type { TrackedEntry } from "../../../domain/utopia/github/tracker-text.js";
-import type {
-  ReleaseEntry,
-  TagEntry,
-} from "../../../domain/utopia/github/release-text.js";
+import type { TrackedEntry } from "../../../domain/github-entries.js";
+import type { ReleaseEntry, TagEntry } from "../../../domain/github-entries.js";
 import type {
   GitHubPort,
   GitHubReleasePort,

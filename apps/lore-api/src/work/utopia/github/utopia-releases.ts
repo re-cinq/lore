@@ -4,7 +4,7 @@ import { errorMessage } from "@re-cinq/lore-shared";
 import type {
   ReleaseEntry,
   TagEntry,
-} from "@re-cinq/lore-shared/utopia/release-text.js";
+} from "@re-cinq/lore-shared/github-entries.js";
 import type { MirrorOutcome } from "@re-cinq/lore-shared/utopia/push-items.js";
 import type { UtopiaReleasesSummary } from "@re-cinq/lore-shared/utopia/releases-summary.js";
 import { mirrorTagsAndReleases } from "@re-cinq/lore-shared/utopia/mirror-releases.js";

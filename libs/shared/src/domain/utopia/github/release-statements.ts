@@ -9,7 +9,7 @@ import {
   type Statement,
   type StatementItem,
 } from "../statements.js";
-import type { ReleaseEntry, TagEntry } from "./release-text.js";
+import type { ReleaseEntry, TagEntry } from "../../github-entries.js";
 
 export function tagStatementItems(
   repo: string,

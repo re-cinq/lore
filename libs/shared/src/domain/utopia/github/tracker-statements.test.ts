@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { trackedStatementItems } from "./tracker-statements.js";
-import type { TrackedEntry } from "./tracker-text.js";
+import type { TrackedEntry } from "../../github-entries.js";
 
 const mergedPull: TrackedEntry = {
   kind: "pull",

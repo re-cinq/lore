@@ -1,9 +1,6 @@
 import { describe, it, expect } from "vitest";
-import {
-  releaseDocument,
-  tagDocument,
-  type ReleaseEntry,
-} from "./release-text.js";
+import { releaseDocument, tagDocument } from "./release-text.js";
+import type { ReleaseEntry } from "../../github-entries.js";
 
 const REPO = "re-cinq/lore";
 const SHA = "7b89df02405fcc32f6621ec030f417fea0265694";

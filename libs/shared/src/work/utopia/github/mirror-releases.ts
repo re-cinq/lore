@@ -7,9 +7,11 @@ import {
 import {
   releaseDocument,
   tagDocument,
+} from "../../../domain/utopia/github/release-text.js";
+import {
   type ReleaseEntry,
   type TagEntry,
-} from "../../../domain/utopia/github/release-text.js";
+} from "../../../domain/github-entries.js";
 import {
   combineOutcomes,
   pushDocuments,

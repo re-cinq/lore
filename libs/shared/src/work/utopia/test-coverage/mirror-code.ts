@@ -9,7 +9,7 @@ import {
   tombstone,
   type StatementItem,
 } from "../../../domain/utopia/statements.js";
-import type { CodeSpan } from "../../../domain/utopia/test-coverage/test-report-statements.js";
+import type { CodeSpan } from "../../../domain/code-span.js";
 import { MAX_CODE_FILE_CHARS } from "../../spec-trace/project-code-file.js";
 import { extractCodeSymbols } from "../../spec-trace/reference-extractor.js";
 import {

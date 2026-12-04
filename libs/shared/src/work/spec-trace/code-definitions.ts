@@ -1,7 +1,7 @@
 // The definitions the code graph holds for a set of files, by path: what a test report's covered lines are named by in Utopia (utopia-graph-mirror FR9.4).
 
 import { mapWithLimit } from "../../lib/concurrency/map-with-limit.js";
-import type { CodeSpan } from "../../domain/utopia/test-coverage/test-report-statements.js";
+import type { CodeSpan } from "../../domain/code-span.js";
 import type { DgraphClientPort } from "../../outbound/spec-trace/deps.js";
 import { withTxn } from "../../outbound/spec-trace/dgraph-upsert.js";
 import { codeChunkXid, modulePathOf } from "./project-code-file.js";

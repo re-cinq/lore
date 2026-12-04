@@ -1,25 +1,9 @@
 // A git tag and a published GitHub release as the text an `api` Utopia source takes: the tag with the commit it points to, the release with its title, tag, author, time and page and its notes whole.
 
+import type { ReleaseEntry, TagEntry } from "../../github-entries.js";
 import type { IngestDocument } from "../memory/memory-documents.js";
 import { markdownDocument, type Field } from "../markdown.js";
 import { githubPage, releaseName, tagName } from "../names.js";
-
-export interface TagEntry {
-  name: string;
-  /** The commit the tag points to. */
-  sha: string;
-}
-
-export interface ReleaseEntry {
-  tag: string;
-  /** Empty when the release was given none; its tag titles it then. */
-  name: string;
-  body: string;
-  /** The GitHub login that published it. */
-  author: string;
-  /** RFC 3339, the document's doc_time. */
-  publishedAt: string;
-}
 
 export function tagDocument(repo: string, tag: TagEntry): IngestDocument {
   return {
