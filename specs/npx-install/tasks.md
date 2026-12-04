@@ -41,6 +41,7 @@ Implementing this checklist replaces the clone-and-build laptop install with one
 - [ ] T011 [US1] Add `setup --local <checkout>` registering `node <checkout>/apps/mcp-server/dist/index.js`, in `apps/mcp-server/src/setup/setup.ts` and its test (FR-014) (depends on T009)
 - [ ] T012 [US1] Replace `scripts/install.sh` with a shim that runs `npx -y @re-cinq/lore-mcp@latest setup`, and rewrite `scripts/install-contract.test.mjs` to pin the shim; the clone, build, team, settings and skills cases it pins today move to the new `apps/mcp-server/src/setup/setup.test.ts` (FR-015) (depends on T011)
 - [ ] T013 [US1] Add the checks to `scripts/lore-doctor.sh`: Node 22, the registered `node` and `npx` paths, `npm config get @re-cinq:registry`, installed version against the adapter's, and the hint that `~/.re-cinq/lore` can be deleted; adds `scripts/lore-doctor.test.mjs`, which runs the doctor under a temporary `HOME` with a fake `npm` and `claude` on the PATH and checks each failure line (FR-026) (depends on T012)
+- [ ] T023 [US1] Make `setup` in `apps/mcp-server/src/setup/setup.ts` put the server name before the `-e` flags and, when `claude mcp add` fails, register the entry it found again and exit 1 with one `[lore]` line; test in `apps/mcp-server/src/setup/setup.test.ts` with a fake `claude` whose add fails, for a laptop with a registration and for one with none (FR-032) (depends on T007)
 
 ## Phase 4: User Story 2 — A release publishes the package (P2)
 
@@ -59,6 +60,7 @@ Implementing this checklist replaces the clone-and-build laptop install with one
 - [ ] T019 [US3] Remove `apps/mcp-server/src/transport/tools/update/`, `apps/mcp-server/src/work/update/`, `scripts/lore-update.sh`, the `~/.lore/mcp-build-head` writes and reads, and the `lore_update` exclusion in `apps/mcp-server/src/transport/build-mcp-server.ts` with its test (FR-023) (depends on T018)
 - [ ] T020 [US3] Point `scripts/lore-statusline.sh`, `scripts/lore-vscode-install.sh`, `.claude/skills/lore-help/SKILL.md` and `scripts/lore-doctor.sh` at `~/.lore/installed.json` and `~/.lore/bin/`; adds `apps/mcp-server/src/no-checkout-paths.test.ts` failing on any packed file naming `~/.re-cinq/lore` outside `apps/mcp-server/src/setup/` and the doctor hint (FR-024) (depends on T013, T019)
 - [ ] T021 [P] [US3] Stop `scripts/lore-gen-constitution.py` defaulting `CONTEXT_PATH` to the checkout, and stop `libs/server-core/src/work/memory/static-graph.ts` reading `graphrag/` from the working directory when `CONTEXT_PATH` is unset; adds `libs/server-core/src/work/memory/static-graph.test.ts` (FR-025)
+- [ ] T024 [US3] Name the oldest served adapter release: adds `libs/shared/src/domain/oldest-served-adapter.ts` (the constant and the comparison, `0.0.0-dev` never below) with its test, sets `X-Lore-Oldest-Adapter` on every `/api/*` answer in `apps/lore-api/src/app/build-server.ts`, a 401 included, makes `libs/server-core/src/outbound/proxy.ts` answer every tool with the one line once the header is above the baked version, and adds the same check to `scripts/lore-doctor.sh` with a case in `scripts/lore-doctor.test.mjs` (FR-033, FR-034) (depends on T004, T013)
 
 ## Phase 6: Polish
 

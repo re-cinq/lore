@@ -31,6 +31,7 @@ A developer with Node 22 and Claude Code runs `npx -y @re-cinq/lore-mcp@latest s
 1. **Given** a laptop with no Lore, **When** the developer runs `setup` and gives the API URL, **Then** `lore-context` is registered at user scope, the hooks, statusline and skills are in place, and Claude Code starts the server.
 2. **Given** a laptop installed from the clone, **When** the developer runs `setup`, **Then** every hook that pointed into `~/.re-cinq/lore` points at the new location, no hook is listed twice, and `~/.re-cinq/lore` is untouched.
 3. **Given** a laptop where Claude Code is started from the desktop app without nvm on its PATH, **When** Claude Code starts the server, **Then** it finds the Node that `setup` ran under.
+4. **Given** a laptop with `lore-context` registered, **When** `claude mcp add` fails during `setup`, **Then** `lore-context` is registered as it was before and `setup` exits 1 naming the cause.
 
 ### User Story 2 - A release publishes the package (Priority: P2)
 
@@ -58,6 +59,7 @@ Each Claude Code session starts the newest published release; the skills, hooks 
 
 1. **Given** a laptop set up with release 2.3.0, **When** 2.4.0 is published and a session starts, **Then** the server is 2.4.0 and the skills and hooks are those of 2.4.0.
 2. **Given** a laptop with no network, **When** a session starts, **Then** the last cached release starts.
+3. **Given** a server that no longer serves release 2.3.0, **When** a session on 2.3.0 calls a tool, **Then** the tool answers with one line naming 2.3.0, the oldest release the server serves, and how to get a newer adapter.
 
 ### Edge Cases
 
@@ -70,6 +72,9 @@ Each Claude Code session starts the newest published release; the skills, hooks 
 - A patch release on an older line: it does not become `latest`.
 - npx writes install progress while the server starts: nothing but JSON-RPC reaches stdout.
 - A person works on Lore itself: `setup --local` runs the server from their checkout.
+- `claude mcp add` fails after `setup` removed the old registration: `setup` puts the old registration back.
+- The server runs a commit of `main` that no longer serves the newest release: every tool says so, and `setup --local` is the way out until the next release.
+- A checkout build, which bakes `0.0.0-dev`, meets a server that names an oldest served release: it is never refused as too old.
 
 ## Requirements *(mandatory)*
 
@@ -95,6 +100,7 @@ Each Claude Code session starts the newest published release; the skills, hooks 
 - **FR-013**: A second run of `setup` MUST leave the same files and one copy of each hook, and no run MUST delete `~/.re-cinq/lore`.
 - **FR-014**: `setup --local <checkout>` MUST register `node <checkout>/apps/mcp-server/dist/index.js` in place of the launcher.
 - **FR-015**: `scripts/install.sh` MUST run `npx -y @re-cinq/lore-mcp@latest setup` and nothing else of the old install, and `scripts/install-contract.test.mjs` pins that in place of the clone and build it pins today.
+- **FR-032**: `setup` MUST put the server name before the `-e` flags of `claude mcp add`, which reads every argument after `-e` as a variable, and when the add fails MUST register `lore-context` again as it found it and exit 1 with one `[lore]` line naming the cause, so that no run of `setup` leaves Lore registered nowhere.
 
 #### Starting the server
 
@@ -111,10 +117,12 @@ Each Claude Code session starts the newest published release; the skills, hooks 
 - **FR-023**: `lore_update` (`apps/mcp-server/src/transport/tools/update/`), `apps/mcp-server/src/work/update/`, `scripts/lore-update.sh` and the `~/.lore/mcp-build-head` marker MUST be removed, with the gateway-mode exclusion of `lore_update` in `apps/mcp-server/src/transport/build-mcp-server.ts`.
 - **FR-024**: `scripts/lore-statusline.sh`, `scripts/lore-vscode-install.sh`, `.claude/skills/lore-help/SKILL.md` and `scripts/lore-doctor.sh` MUST read `~/.lore/installed.json` and `~/.lore/bin/` in place of the checkout, and no file in the package MUST name `~/.re-cinq/lore` except `setup`'s migration and the doctor's hint that it can be deleted.
 - **FR-025**: `scripts/lore-gen-constitution.py` MUST stop defaulting `CONTEXT_PATH` to the checkout, and `libs/server-core/src/work/memory/static-graph.ts` MUST NOT read `graphrag/` from the working directory when `CONTEXT_PATH` is unset.
+- **FR-033**: lore-api MUST name the oldest adapter release it still serves in an `X-Lore-Oldest-Adapter` header on every `/api/*` answer, a 401 included, from one constant in `libs/shared` that the pull request ending support for a release raises; an adapter whose baked version is below it MUST answer every tool call with one line naming its own version, that release, and the way to a newer adapter (`setup --local <checkout>` or the next release) in place of the API's error, and an adapter that bakes `0.0.0-dev` MUST never be judged too old.
 
 #### lore-doctor
 
 - **FR-026**: `scripts/lore-doctor.sh` MUST check Node 22 or newer, that the registered `node` and `npx` paths exist, that `npm config get @re-cinq:registry` is unset or npmjs.org, and that the installed version matches the adapter's, and MUST say an old `~/.re-cinq/lore` can be deleted.
+- **FR-034**: `scripts/lore-doctor.sh` MUST read `X-Lore-Oldest-Adapter` from lore-api and fail with the line of FR-033 when the installed version is below it.
 
 #### Publishing
 
@@ -139,7 +147,7 @@ Each Claude Code session starts the newest published release; the skills, hooks 
 - A person accepts the ADR-045 and ADR-055 amendments.
 - After the first publish a person checks once, on a laptop where Claude Code starts from the desktop app, that `/mcp` shows `lore-context` connected and `/lore-help` lists the skills.
 - Windows stays unsupported, as today: the hooks are bash.
-- Until a `next` channel exists, an adapter one release behind must keep working against the API of `main`, which the internal cluster runs.
+- Until a `next` channel exists, an adapter one release behind must keep working against the API of `main`, which the internal cluster runs; a pull request that ends that for a release raises the constant of FR-033, so the adapter names the cause.
 - The VS Code extension ships in the tarball, not on a marketplace.
 
 ## Open Questions

@@ -40,6 +40,8 @@ The adapter in `apps/mcp-server` is bundled with esbuild into one file that carr
 ### Trigger wiring
 
 - **Install**: the developer runs `npx -y @re-cinq/lore-mcp@latest setup`. `apps/mcp-server/src/index.ts` dispatches on its first argument: `setup` goes to the new `apps/mcp-server/src/setup/` module, anything else starts the server as today (stdio, or HTTP when `LORE_MCP_HTTP=1`).
+- **Registration**: `setup` reads the `lore-context` entry Claude Code holds, removes it, and adds the new one with the server name before the `-e` flags; when the add fails it adds the entry it read again and exits 1 (FR-032).
+- **Oldest served release**: lore-api sets `X-Lore-Oldest-Adapter` on every `/api/*` answer from one constant in `libs/shared`; the adapter's API proxy reads it from any answer, a 401 included, and once it is above the baked version every tool answers with the line of FR-033. `0.0.0-dev` is never below it.
 - **Session start**: Claude Code runs the registered command, `~/.lore/bin/lore-mcp`. The launcher runs `npx -y --loglevel=error @re-cinq/lore-mcp@latest` under a 5-second registry timeout (`npm_config_fetch_timeout`, `npm_config_fetch_retries=0`), falls back to `npx --offline`, retries once on `ENOTEMPTY`. Before connecting the transport the adapter runs the refresh (new `apps/mcp-server/src/work/install/refresh.ts`), which never blocks the start for longer than its file writes and logs to stderr only.
 - **Hooks**: SessionStart runs `node ~/.lore/bin/lore-merge-settings.js` and `node ~/.lore/bin/lore-version-check.mjs`; the statusline runs `~/.lore/bin/lore-statusline.sh`; the Stop hook is unchanged apart from its path.
 - **Release**: a `v*` tag pushed to the public repository by the ADR-055 sync starts `.github/workflows/npm-publish.yml`; on the private repository its one job is skipped because the `vars.LORE_MIRROR == 'true'` guard does not hold there.
@@ -85,6 +87,8 @@ npm dist-tags: `latest` for the highest released version, `release-X.Y` for a pa
 - **Registry unreachable**: the launcher starts the cached release; with none it exits 1 naming the cause and Claude Code shows the server as failed.
 - **Publish fails part-way**: the re-run skips a version npm already holds.
 - **Refresh fails** (disk full, permissions): it logs to stderr and the server starts anyway with the files it had.
+- **`claude mcp add` fails**: `setup` registers the entry it found again and exits 1 naming the cause, so the laptop keeps the Lore it had.
+- **The server stops serving the newest release**: the adapter says so on every tool call and names `setup --local <checkout>`; the next release ends it.
 - **Turning it off**: `setup --local <checkout>` registers a checkout build; the old `install.sh` flow is gone, so a full revert means reverting this feature's pull requests.
 
 ## Project Structure
@@ -103,6 +107,7 @@ Touched or added:
 - `apps/mcp-server/src/work/versions/versions-api.ts`, `apps/mcp-server/src/transport/build-mcp-server.ts`
 - removed: `apps/mcp-server/src/transport/tools/update/`, `apps/mcp-server/src/work/update/`, `scripts/lore-update.sh`
 - `libs/server-core/src/work/context/context-assembly.ts`, `libs/server-core/src/work/memory/static-graph.ts`
+- `libs/shared/src/domain/oldest-served-adapter.ts` (added), `libs/server-core/src/outbound/proxy.ts`, `apps/lore-api/src/app/build-server.ts`
 - `scripts/install.sh`, `scripts/install-contract.test.mjs`, `scripts/lore-mcp-launcher.sh` (added), `scripts/lore-merge-settings.js`, `scripts/lore-version-check.mjs`, `scripts/lore-statusline.sh`, `scripts/lore-vscode-install.sh`, `scripts/lore-doctor.sh`, `scripts/lore-gen-constitution.py`
 - `.claude/skills/lore-help/SKILL.md`
 - `.github/workflows/build-mcp-server.yml`, `.github/workflows/npm-publish.yml` (added), `scripts/ci/stamp-npm-version.mjs` (added), `scripts/ci/mirror-guards.test.mjs`
