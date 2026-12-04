@@ -165,6 +165,21 @@ kubectl -n lore-floor get mc default -o yaml
 
 Under `status.vendors`, the entries with `provider: foundry` list each model that has a deployment. The catalog sends one tiny request per agent model to find out, so the first list can take up to an hour after the key is set; a model answered with an error is named in that entry's `error`. An agent whose model is missing has a red dot on `/agents` that names the model, and its runs fail at once, before any pod starts, with `agent <name> names model <model>, which no cluster can run`. The agent form marks such a model "not listed on any cluster". A catalog that could not tell, for example right after the install or with a key it could not read, blocks nothing.
 
+## Models behind an API gateway
+
+An API gateway in front of Foundry, such as Azure API Management, often refuses `Authorization: Bearer` and takes the key only in a header of its own, usually `x-api-key` or `Ocp-Apim-Subscription-Key`. It then answers `401` with `Access denied due to missing subscription key`. This is what each part that calls a model sends, and what makes it pass:
+
+| Part | Sends the key as | Behind such a gateway | Gateway on a private address |
+| ---- | ---------------- | --------------------- | ---------------------------- |
+| Lore's own calls on an OpenAI deployment (chat, embeddings, model check) | `Authorization: Bearer` | `OPENAI_API_KEY_HEADER` names the header, see step 5 | reachable: lore-api and the stations have no egress limit |
+| Lore's own calls on a Claude deployment (`ANTHROPIC_BASE_URL` set) | `x-api-key`, no `Authorization` | passes a gateway that wants `x-api-key`; Lore has no setting for another header, though the Anthropic client also sends the headers in `ANTHROPIC_CUSTOM_HEADERS` | reachable |
+| Utopia, chat and embeddings | `Authorization: Bearer` | `UTOPIA_CHAT_API_KEY_HEADER` and `UTOPIA_EMBED_API_KEY_HEADER` under `utopia.env`, see the Utopia section | in the cluster: `utopia.network.allowTo`; outside it: blocked unless a cluster admin allows it, see the Utopia section |
+| Claude Code in agent pods (`ANTHROPIC_FOUNDRY_*`) | `x-api-key` | passes a gateway that wants `x-api-key`, with `ANTHROPIC_FOUNDRY_BASE_URL` set to the gateway's Claude route; another header has no setting | a rule under `floor.agentNetworkPolicy.extraEgress`, see step 5 |
+| Codex in agent pods (`AZURE_OPENAI_*`) | `Authorization: Bearer` (the provider profile the run pod writes) | no Lore setting: with that profile, a gateway that refuses Bearer refuses Codex | a rule under `floor.agentNetworkPolicy.extraEgress` |
+| The agent model catalog's check of each Foundry deployment (the agent controller) | `api-key` | no setting: a gateway that refuses `api-key` answers `401`, and the catalog cannot confirm the deployment; it shows that error instead | – |
+
+The agent rows come from the agent subsystem's code. For Codex, the run pod's init container writes a Foundry provider block into `~/.codex/config.toml` with `env_key = "AZURE_OPENAI_API_KEY"`, which Codex sends as Bearer, and no header lines. For Claude Code, the run pod sets `CLAUDE_CODE_USE_FOUNDRY=1`. Claude Code's Foundry mode reports the errors of Anthropic's public Foundry client, and that client sends a key in `x-api-key`; the CLI's own code is not public, so check this row once against your gateway, for example with one agent run. A run pod receives only named entries of `agent-secrets`: `AGENT_PROVIDER`, its CLI's provider entries and key, and the credentials its run names, such as MCP server headers and git tokens. Another entry, such as `ANTHROPIC_CUSTOM_HEADERS`, does not reach the CLI. The agent controller checks each deployment with a request of its own to the same `AZURE_OPENAI_BASE_URL` and `ANTHROPIC_FOUNDRY_BASE_URL`, with the key in `api-key`. Until the agent subsystem gains a header setting, give the agents a route that takes `x-api-key` for Claude Code and Bearer for Codex, and `api-key` too if the catalog should confirm the deployments, or the Foundry resource itself. A rule under `floor.agentNetworkPolicy.extraEgress` replaces that list as a whole, so keep the `lore-mcp-gateway` rule from `values.yaml` in it beside your own.
+
 ## Verify the install
 
 ```bash
@@ -242,6 +257,17 @@ Give Lore a Utopia workspace of its own. Everyone who signs in to Utopia becomes
 
 Then switch to Lore's workspace and, under Administration, tab Models, enter the chat and embedding deployments of your Foundry resource. Utopia keeps the model settings per workspace, and a new workspace does not take them over from another one, so enter them in Lore's workspace (and in any other workspace whose bases should be extracted). Without them Utopia stores Lore's documents and extracts nothing.
 
+Utopia sends the model key as `Authorization: Bearer`. From Utopia `0.1.0-re.73` (the `utopia.image.tag` in the chart's `values.yaml`; an earlier one ignores the variables below, so upgrade to a Lore release that pins it), behind a gateway that takes the key only in a header of its own, such as `x-api-key` or `Ocp-Apim-Subscription-Key`, enter the gateway's routes as the Base URLs in the Models tab, with the key the gateway expects (for API Management, the subscription key of that route, not the Foundry key) as API key, and name the header under `utopia.env` in `my-values.yaml`: `UTOPIA_CHAT_API_KEY_HEADER` for the chat endpoint, `UTOPIA_EMBED_API_KEY_HEADER` for the embedding endpoint. Utopia then sends the raw key from the Models tab in that header and no `Authorization` header, and it follows a redirect only while it stays on the endpoint's own origin. `UTOPIA_LLM_API_KEY_HEADER` names one header for both and is read where the specific variable is unset or blank. An endpoint whose variable is unset, and with no `UTOPIA_LLM_API_KEY_HEADER`, keeps Bearer: to put only the chat model behind the gateway and keep the embedding model on Bearer elsewhere, set only `UTOPIA_CHAT_API_KEY_HEADER` and remove `UTOPIA_LLM_API_KEY_HEADER`. The header applies to the whole Utopia process, in every workspace. Utopia reads the variables when it starts, so run the upgrade below after you change them. They cover the chat and embedding calls only; the OCR and transcription endpoints in Utopia's settings keep Bearer.
+
+```yaml
+utopia:
+  env:
+    UTOPIA_CHAT_API_KEY_HEADER: x-api-key
+    UTOPIA_EMBED_API_KEY_HEADER: x-api-key
+```
+
+Utopia's pod reaches public addresses on ports 443 and 80, and in-cluster services that `utopia.network.allowTo` names by namespace, pod labels and port. Its chart has no setting for a private address outside the cluster, so a gateway or Foundry resource behind a private endpoint is blocked by default. Egress rules add up, so a cluster admin can allow just that address on port 443 with a NetworkPolicy of their own for the pods labelled `app: utopia`.
+
 Lore's write token for Utopia is made once by hand. Sign in to Utopia as the person you keep for Lore. That person must be an admin of Lore's workspace and should not be a Utopia system admin: the first person ever to sign in becomes one, so do not use that account. Under Account, Agents & tokens, issue a personal access token with scope `write`, no knowledge-base limit (a limited token cannot create a base) and an expiry you will rotate within, never `0`. Store it and tell lore-api where it is:
 
 ```bash
@@ -316,5 +342,5 @@ Compare the new chart's `values.aks.example.yaml` with your file first. An upgra
 | `LORE_FACT_MODEL=<name> is not a model this endpoint serves` | The endpoint lists its models and that name is not among them. Use the exact deployment name. `... is not verified` means the endpoint does not list models (some gateways), so Lore could not check the name; it is not an error by itself. |
 | `lore-api: env.LORE_FACT_MODEL is required when env.LORE_LLM_PROVIDER is openai` (or `lore-stations:`) | That service's `env` sets the openai provider without a model. Add `LORE_FACT_MODEL` under it. |
 | The migration Job fails on a managed server (`kubectl -n lore-ui logs job/lore-ui-migrate`) | Its log prints the statement `CREATE EXTENSION IF NOT EXISTS vector;`. Allow-list `vector`, have an admin run it, and run step 4 again. |
-| `401` with `Access denied due to missing subscription key` | A gateway in front of Foundry refuses the header Lore sends. See the key headers in step 5. |
+| `401` with `Access denied due to missing subscription key` | A gateway in front of Foundry refuses the header the caller sends. See [Models behind an API gateway](#models-behind-an-api-gateway) for which part sends what and the setting that changes it. |
 | `tool_choice: type "tool" and "any" are not supported for this model` | Lore's own calls are on a Claude 5 model (`claude-sonnet-5-5`, `claude-opus-5-5`) on a release that forces the tool. Upgrade Lore, or set `ANTHROPIC_MODEL` to an older Claude deployment until you do. |

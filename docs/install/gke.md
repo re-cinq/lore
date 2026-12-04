@@ -220,6 +220,8 @@ Give Lore a Utopia workspace of its own. Everyone who signs in to Utopia becomes
 
 Then switch to Lore's workspace and, under Administration, tab Models, enter the chat and embedding endpoints (Base URL, Model, API key). Utopia keeps the model settings per workspace, and a new workspace does not take them over from another one, so enter them in Lore's workspace (and in any other workspace whose bases should be extracted). Without them Utopia stores Lore's documents and extracts nothing.
 
+Utopia sends the model key as `Authorization: Bearer`. For an endpoint behind a gateway that takes the key only in a header of its own, name that header under `utopia.env`: `UTOPIA_CHAT_API_KEY_HEADER` for the chat endpoint, `UTOPIA_EMBED_API_KEY_HEADER` for the embedding endpoint. They need Utopia `0.1.0-re.73` or later. [Install on AKS](aks.md#optional-utopia-with-microsoft-entra-sign-in) describes them.
+
 Lore's write token for Utopia is made once by hand. Sign in to Utopia as the person you keep for Lore. That person must be an admin of Lore's workspace and should not be a Utopia system admin: the first person ever to sign in becomes one, so do not use that account. Under Account, Agents & tokens, issue a personal access token with scope `write`, no knowledge-base limit (a limited token cannot create a base) and an expiry you will rotate within, never `0`. Store it and tell lore-api where it is:
 
 ```bash

@@ -65,6 +65,10 @@ utopia:
     clusterIssuer: letsencrypt-prod
   # Storage uses the cluster's default class unless you name one:
   # data: { storageClass: managed-csi }
+  # Only behind a gateway that refuses Bearer: the header Utopia sends the model key in.
+  # env:
+  #   UTOPIA_CHAT_API_KEY_HEADER: x-api-key
+  #   UTOPIA_EMBED_API_KEY_HEADER: x-api-key
 
 lore-platform:
   platform:
