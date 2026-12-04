@@ -4,7 +4,10 @@ vi.mock("../../outbound/github-client.js", () => ({ getOctokit: vi.fn() }));
 
 import { getOctokit } from "../../outbound/github-client.js";
 import { ensureRepoWebhook } from "./webhook-manage.js";
-import { REQUIRED_EVENTS, type RepoHook } from "./webhook-status.js";
+import {
+  REQUIRED_EVENTS,
+  type RepoHook,
+} from "@re-cinq/lore-shared/webhook-status.js";
 
 const URL = "https://lore-events.gcp.re-cinq.com/api/events";
 const LEGACY_URL = "https://lore-webhook.gcp.re-cinq.com/api/webhook/github";

@@ -534,6 +534,7 @@ function fakeProjectGitHub(calls: string[]): GitHubPort {
     listBranchHistory: async () => [],
     listTrackerActivity: async () => [],
     listReleases: async () => [],
+    listHooks: async () => [],
     listTags: async () => [],
     getIssueLabels: async () => [],
     listOpenBlockers: async () => [],

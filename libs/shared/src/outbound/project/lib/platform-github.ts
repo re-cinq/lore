@@ -2,6 +2,7 @@ import { enforceTrue } from "../../../lib/enforce.js";
 /* eslint-disable max-lines -- one class implementing two ports, one delegating method per port method: the length IS the port surface, and splitting the class would put half of GitHub in one file and half in another. */
 import { mergedPullsTouching } from "./platform-github-pulls-touching.js";
 import { searchCode } from "./platform-github-code-search.js";
+import { listHooks } from "./platform-github-hooks.js";
 import {
   getFileContentStrict,
   getIssueStrict,
@@ -22,6 +23,7 @@ import {
 import type { GithubInstallationsRepository } from "../github-installations/github-installations-port.js";
 import type { TrackedEntry } from "../../../domain/github-entries.js";
 import type { ReleaseEntry, TagEntry } from "../../../domain/github-entries.js";
+import type { RepoHook } from "../../../domain/webhook-status.js";
 import type {
   GitHubPort,
   GitHubReleasePort,
@@ -311,6 +313,10 @@ export class PlatformGitHub
 
   async listReleases(repo: string): Promise<ReleaseEntry[]> {
     return releases.listReleases(await this.octo(repo), repo);
+  }
+
+  async listHooks(repo: string): Promise<RepoHook[]> {
+    return listHooks(await this.octo(repo), repo);
   }
 
   async listTags(repo: string): Promise<TagEntry[]> {

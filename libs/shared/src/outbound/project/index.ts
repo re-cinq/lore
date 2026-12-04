@@ -32,6 +32,7 @@ export type {
 } from "./lib/github-port.js";
 export { IssueCollection } from "./issues/issues.js";
 export { RepoFiles } from "./repo/repo-files.js";
+export { RepoWebhook } from "./webhook/repo-webhook.js";
 
 export type {
   PullRequestsPort,

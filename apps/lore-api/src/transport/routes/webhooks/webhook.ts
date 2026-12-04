@@ -17,10 +17,8 @@ import {
 } from "../../../work/webhook/webhook-ensure.js";
 import { hasStoredSecret } from "../../../work/webhook/repo-webhook-secret.js";
 import { repositoryMovesOn } from "../../../work/repo/repository-moves.js";
-import {
-  classifyWebhook,
-  hookUrlProblem,
-} from "../../../work/webhook/webhook-status.js";
+import { classifyWebhook } from "@re-cinq/lore-shared/webhook-status.js";
+import { projectFor } from "../../../outbound/project-boot.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { actingEnv } from "../../http/acting-env.js";
@@ -137,26 +135,14 @@ export async function poolForEnsure(
   return (await hasStoredSecret(pool, repo)) ? pool : null;
 }
 
-/** Whether this deployment's webhook plumbing is configured, without revealing the secret it would verify against. */
+/** Whether the repository's hook points at this deployment; a hook that cannot be judged is `unknown` with its reason, never an error. */
 async function serveWebhookStatus(
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
-  const url = canonicalUrl();
+  const project = await projectFor(repoOf(request));
 
-  const reason = hookUrlProblem(url);
-
-  if (reason) {
-    return h.response({ state: "unknown", canonicalUrl: url, reason });
-  }
-
-  try {
-    return h.response(
-      classifyWebhook(await listRepoWebhooks(repoOf(request)), url),
-    );
-  } catch (err) {
-    return h.response(webhookReadFailure(err, url));
-  }
+  return h.response(await project.webhook.status(canonicalUrl()));
 }
 
 // A named skip reason maps to its status; any other (e.g. `ensure_failed`) falls back to 500 + detail.
@@ -187,16 +173,6 @@ async function freshWebhookStatus(
   } catch (err) {
     return h.response({ error: errorMessage(err) || String(err) }).code(500);
   }
-}
-
-// 403 = App lacks Webhooks permission; surface as unknown for graceful UI fallback.
-function webhookReadFailure(err: unknown, url: string) {
-  const reason =
-    (err as { status?: number }).status === 403
-      ? "app_no_webhook_permission"
-      : "read_failed";
-
-  return { state: "unknown", canonicalUrl: url, reason };
 }
 
 function canonicalUrl(): string {

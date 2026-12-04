@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { buildServer } from "../../../app/build-server.js";
 import { openSecret, sealSecret } from "../../../outbound/secret-cipher.js";
-import { REQUIRED_EVENTS } from "../../../work/webhook/webhook-status.js";
+import { REQUIRED_EVENTS } from "@re-cinq/lore-shared/webhook-status.js";
 import { stationMayReach } from "../../http/station-token.js";
 
 const WEBHOOK_URL = "https://lore-events.example.com/api/events";

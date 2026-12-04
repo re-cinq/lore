@@ -333,4 +333,29 @@ describe("Project wiring", () => {
       storyRead: [["p1"]],
     });
   });
+
+  it("reads re-cinq/lore's webhook status through its GitHub port, missing when the port lists no hooks", async () => {
+    const asked: string[] = [];
+    const project = new Project(
+      "re-cinq/lore",
+      new Map<string, unknown>([
+        [
+          "github",
+          {
+            listHooks: async (repo: string) => {
+              asked.push(repo);
+
+              return [];
+            },
+          },
+        ],
+      ]),
+    );
+    const url = "https://lore-events.gcp.re-cinq.com/api/events";
+
+    expect({ status: await project.webhook.status(url), asked }).toEqual({
+      status: { state: "missing", canonicalUrl: url },
+      asked: ["re-cinq/lore"],
+    });
+  });
 });

@@ -182,9 +182,9 @@ Each behaviour below is pinned to its test.
 
 ### `libs/shared/src/outbound/project/issues/issues.test.ts`
 
-- returns the GitHubPort issues for the project's repo. ([validated by @b52879bd](libs/shared/src/outbound/project/issues/issues.test.ts#L68))
-- creates an issue bound to the repo. ([validated by @c1c72db5](libs/shared/src/outbound/project/issues/issues.test.ts#L112))
-- comments, closes, and labels by number bound to the repo. ([validated by @ab836276](libs/shared/src/outbound/project/issues/issues.test.ts#L125))
+- returns the GitHubPort issues for the project's repo. ([validated by @b52879bd](libs/shared/src/outbound/project/issues/issues.test.ts#L80))
+- creates an issue bound to the repo. ([validated by @c1c72db5](libs/shared/src/outbound/project/issues/issues.test.ts#L124))
+- comments, closes, and labels by number bound to the repo. ([validated by @ab836276](libs/shared/src/outbound/project/issues/issues.test.ts#L137))
 
 ### `libs/shared/src/outbound/project/lib/platform-github.test.ts`
 
@@ -212,9 +212,9 @@ Each behaviour below is pinned to its test.
 
 ### `libs/shared/src/outbound/project/repo/repo-files.test.ts`
 
-- reads a file from the repo at the given ref. ([validated by @e08d7a2c](libs/shared/src/outbound/project/repo/repo-files.test.ts#L60))
-- returns null for a file the repo does not have. ([validated by @19fcda3d](libs/shared/src/outbound/project/repo/repo-files.test.ts#L72))
-- creates a branch and commits a file via the API, repo bound. ([validated by @56bebb65](libs/shared/src/outbound/project/repo/repo-files.test.ts#L78))
+- reads a file from the repo at the given ref. ([validated by @e08d7a2c](libs/shared/src/outbound/project/repo/repo-files.test.ts#L62))
+- returns null for a file the repo does not have. ([validated by @19fcda3d](libs/shared/src/outbound/project/repo/repo-files.test.ts#L89))
+- creates a branch and commits a file via the API, repo bound. ([validated by @56bebb65](libs/shared/src/outbound/project/repo/repo-files.test.ts#L95))
 
 ### `libs/shared/src/work/review/conventional-comment.test.ts`
 

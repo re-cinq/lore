@@ -11,7 +11,7 @@ import {
   openSecret,
   sealSecret,
 } from "../../../outbound/secret-cipher.js";
-import { REQUIRED_EVENTS } from "../../../work/webhook/webhook-status.js";
+import { REQUIRED_EVENTS } from "@re-cinq/lore-shared/webhook-status.js";
 
 const WEBHOOK_URL = "https://lore-events.example.com/api/events";
 const SHARED_SECRET = "shared-transition-secret";

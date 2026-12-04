@@ -6,7 +6,10 @@ import { errorMessage } from "@re-cinq/lore-shared";
 /** Ensures the repo's GitHub webhook points at the public `/api/events` URL (ADR-044) with the HMAC secret (best-effort, never throws). */
 
 import { ensureRepoWebhook, ensureRepoWebhookWith } from "./webhook-manage.js";
-import { REQUIRED_EVENTS, hookUrlProblem } from "./webhook-status.js";
+import {
+  REQUIRED_EVENTS,
+  hookUrlProblem,
+} from "@re-cinq/lore-shared/webhook-status.js";
 
 export type WebhookSkipReason =
   | "webhook_host_not_configured"

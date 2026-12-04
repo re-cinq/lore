@@ -315,6 +315,10 @@
       "types": "./dist/domain/github-reachable-url.d.ts",
       "default": "./dist/domain/github-reachable-url.js"
     },
+    "./webhook-status.js": {
+      "types": "./dist/domain/webhook-status.d.ts",
+      "default": "./dist/domain/webhook-status.js"
+    },
     "./context-template.js": {
       "types": "./dist/domain/context-template.d.ts",
       "default": "./dist/domain/context-template.js"

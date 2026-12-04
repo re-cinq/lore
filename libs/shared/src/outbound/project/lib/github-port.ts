@@ -2,6 +2,7 @@ import type { IssueComment, PullRef } from "../pulls/pull-requests-port.js";
 import type { TrackedEntry } from "../../../domain/github-entries.js";
 import type { ReleaseEntry, TagEntry } from "../../../domain/github-entries.js";
 import type { IssueRef, IssueState } from "../../../domain/issue-ref.js";
+import type { RepoHook } from "../../../domain/webhook-status.js";
 /** GitHub port: structural subset of agent's CodePlatform. */
 
 export type { IssueRef, IssueState };
@@ -126,6 +127,8 @@ export interface GitHubPort {
   ): Promise<TrackedEntry[]>;
   /** The repo's published releases, drafts left out. */
   listReleases(repo: string): Promise<ReleaseEntry[]>;
+  /** The repository's webhooks; a client without the App's Webhooks permission is refused with GitHub's 403. */
+  listHooks(repo: string): Promise<RepoHook[]>;
   /** Every tag of the repo with the commit it points to. */
   listTags(repo: string): Promise<TagEntry[]>;
   getIssueLabels(repo: string, number: number): Promise<string[]>;

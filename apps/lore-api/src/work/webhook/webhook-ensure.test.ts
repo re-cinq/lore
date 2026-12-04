@@ -196,7 +196,8 @@ describe("ensureLoreWebhook", () => {
       unkeyedPool,
     );
 
-    const { REQUIRED_EVENTS } = await import("./webhook-status.js");
+    const { REQUIRED_EVENTS } =
+      await import("@re-cinq/lore-shared/webhook-status.js");
 
     expect([unlistedOutcome, unkeyedOutcome]).toEqual([
       { ok: true, hookId: 7, created: false },

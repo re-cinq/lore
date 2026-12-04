@@ -1,4 +1,4 @@
-import { githubCanReach } from "@re-cinq/lore-shared/github-reachable-url.js";
+import { githubCanReach } from "./github-reachable-url.js";
 
 /** Classifies repo's GitHub webhooks against the canonical hook URL (`LORE_WEBHOOK_URL`, the public `/api/events` URL the ingress rewrites onto lore-api's `POST /api/webhook/github`); no IO (route lists hooks + calls this). */
 

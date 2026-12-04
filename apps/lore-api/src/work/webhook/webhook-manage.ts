@@ -2,7 +2,10 @@
 
 import type { Octokit } from "octokit";
 import { getOctokit } from "../../outbound/github-client.js";
-import { isLoreHook, type RepoHook } from "./webhook-status.js";
+import {
+  isLoreHook,
+  type RepoHook,
+} from "@re-cinq/lore-shared/webhook-status.js";
 
 type ReposApi = Awaited<ReturnType<typeof getOctokit>>["rest"]["repos"];
 

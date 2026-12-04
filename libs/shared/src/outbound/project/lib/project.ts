@@ -2,6 +2,7 @@ import { enforceTrue } from "../../../lib/enforce.js";
 import { ChunkStore } from "../chunks/chunks.js";
 import { IssueCollection } from "../issues/issues.js";
 import { RepoFiles } from "../repo/repo-files.js";
+import { RepoWebhook } from "../webhook/repo-webhook.js";
 import { PullRequests } from "../pulls/pull-requests.js";
 import { Loops } from "../loops/loops.js";
 import { Plans } from "../plans/plans.js";
@@ -64,6 +65,10 @@ export class Project {
 
   get repo(): RepoFiles {
     return new RepoFiles(this.fullName, this.port<GitHubPort>("github"));
+  }
+
+  get webhook(): RepoWebhook {
+    return new RepoWebhook(this.fullName, this.port<GitHubPort>("github"));
   }
 
   get pulls(): PullRequests {

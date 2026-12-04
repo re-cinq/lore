@@ -54,6 +54,7 @@ const REVIEWED_APP_CLIENT_SITES: Record<string, number> = {
   "transport/routes/trace/trace.ts": 1,
   "transport/routes/triage/triage.ts": 1,
   "transport/routes/two-key.ts": 1,
+  "transport/routes/webhooks/webhook.ts": 1,
   "work/auth/maker-membership.ts": 1,
   "work/chunks/reconcile-orphans.ts": 1,
   "work/context/context-builder-deps.ts": 2,

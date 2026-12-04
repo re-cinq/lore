@@ -17,6 +17,7 @@ function fakeGitHub(issues: IssueRef[], calls: string[] = []): GitHubPort {
     listBranchHistory: async () => [],
     listTrackerActivity: async () => [],
     listReleases: async () => [],
+    listHooks: async () => [],
     listTags: async () => [],
     getIssueLabels: async (_repo, number) =>
       issues.find((i) => i.number === number)?.labels ?? [],

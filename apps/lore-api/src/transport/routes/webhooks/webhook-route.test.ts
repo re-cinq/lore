@@ -7,6 +7,20 @@ import {
   LEGACY_TOKEN,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
+const github = vi.hoisted(() => ({
+  listHooks: vi.fn<(repo: string) => Promise<unknown[]>>(),
+}));
+
+vi.mock("../../../outbound/project-boot.js", async () => {
+  const { RepoWebhook } =
+    await import("@re-cinq/lore-shared/project/webhook/repo-webhook.js");
+
+  return {
+    projectFor: vi.fn(async (repo: string) => ({
+      webhook: new RepoWebhook(repo, github as never),
+    })),
+  };
+});
 vi.mock("../../../work/webhook/webhook-manage.js", () => ({
   listRepoWebhooks: vi.fn(),
 }));
@@ -80,25 +94,28 @@ describe("GET /api/repos/:o/:r/webhook", () => {
       canonicalUrl: "http://localhost:3001/api/webhook/github",
       reason: "webhook_host_not_public",
     });
-    expect(listRepoWebhooks).not.toHaveBeenCalled();
+    expect(github.listHooks).not.toHaveBeenCalled();
   });
 
-  it("classifies the repo's hooks against the canonical URL", async () => {
+  it("answers configured with hook 7, reading o/r's hooks through its Project", async () => {
     process.env.LORE_WEBHOOK_URL = URL;
-    vi.mocked(listRepoWebhooks).mockResolvedValue([goodHook] as any);
+    github.listHooks.mockResolvedValue([goodHook]);
     const res = await inject("GET", "/api/repos/o/r/webhook");
 
-    expect(res.statusCode).toBe(200);
-    expect(res.result).toMatchObject({
-      state: "configured",
-      hookId: 7,
-      canonicalUrl: URL,
+    expect({
+      statusCode: res.statusCode,
+      result: res.result,
+      asked: github.listHooks.mock.calls,
+    }).toMatchObject({
+      statusCode: 200,
+      result: { state: "configured", hookId: 7, canonicalUrl: URL },
+      asked: [["o/r"]],
     });
   });
 
   it("degrades to unknown when the App lacks the webhook permission (403)", async () => {
     process.env.LORE_WEBHOOK_URL = URL;
-    vi.mocked(listRepoWebhooks).mockRejectedValue(
+    github.listHooks.mockRejectedValue(
       Object.assign(new Error("Forbidden"), { status: 403 }),
     );
     const res = await inject("GET", "/api/repos/o/r/webhook");
@@ -106,6 +123,20 @@ describe("GET /api/repos/:o/:r/webhook", () => {
     expect(res.result).toMatchObject({
       state: "unknown",
       reason: "app_no_webhook_permission",
+    });
+  });
+
+  it("degrades to unknown with read_failed when GitHub answers the hook list with 502", async () => {
+    process.env.LORE_WEBHOOK_URL = URL;
+    github.listHooks.mockRejectedValue(
+      Object.assign(new Error("Bad Gateway"), { status: 502 }),
+    );
+    const res = await inject("GET", "/api/repos/o/r/webhook");
+
+    expect(res.result).toEqual({
+      state: "unknown",
+      canonicalUrl: URL,
+      reason: "read_failed",
     });
   });
 });
