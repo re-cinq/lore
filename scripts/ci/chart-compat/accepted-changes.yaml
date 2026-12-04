@@ -1784,3 +1784,98 @@
     lore_review_response_seconds. The migrations ConfigMap gains one key; the
     migrate hook applies it once and records it in lore.schema_migrations, and
     no existing object or key changes.
+- object: apps/v1 Deployment /utopia
+  path: /spec/template/spec/containers/name=utopia/livenessProbe/failureThreshold
+  change: added
+  after: 6
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-monitoring-and-network-policies
+  reason: >-
+    Utopia's health probes give a busy server 5 s to answer, and liveness
+    waits six failures before a restart, so a pod under heavy job load is not
+    taken out of the Service or restarted. A probe setting changes the pod
+    template only: an upgrade rolls Utopia's pod once, as any image change does.
+- object: apps/v1 Deployment /utopia
+  path: /spec/template/spec/containers/name=utopia/livenessProbe/timeoutSeconds
+  change: added
+  after: 5
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-monitoring-and-network-policies
+  reason: >-
+    Utopia's health probes give a busy server 5 s to answer, and liveness
+    waits six failures before a restart, so a pod under heavy job load is not
+    taken out of the Service or restarted. A probe setting changes the pod
+    template only: an upgrade rolls Utopia's pod once, as any image change does.
+- object: apps/v1 Deployment /utopia
+  path: /spec/template/spec/containers/name=utopia/readinessProbe/timeoutSeconds
+  change: added
+  after: 5
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-monitoring-and-network-policies
+  reason: >-
+    Utopia's health probes give a busy server 5 s to answer, and liveness
+    waits six failures before a restart, so a pod under heavy job load is not
+    taken out of the Service or restarted. A probe setting changes the pod
+    template only: an upgrade rolls Utopia's pod once, as any image change does.
+- object: postgresql.cnpg.io/v1 Cluster /utopia-db
+  path: /spec/postgresql/parameters/checkpoint_timeout
+  change: added
+  after: "15min"
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-monitoring-and-network-policies
+  reason: >-
+    Utopia's database checkpoints less often, compresses full-page images in
+    its WAL and caps temporary files, so a bulk write no longer fills the
+    volume the database shares with its WAL. All four are reloadable
+    PostgreSQL parameters: the operator applies them without restarting the
+    database.
+- object: postgresql.cnpg.io/v1 Cluster /utopia-db
+  path: /spec/postgresql/parameters/max_wal_size
+  change: added
+  after: "8GB"
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-monitoring-and-network-policies
+  reason: >-
+    Utopia's database checkpoints less often, compresses full-page images in
+    its WAL and caps temporary files, so a bulk write no longer fills the
+    volume the database shares with its WAL. All four are reloadable
+    PostgreSQL parameters: the operator applies them without restarting the
+    database.
+- object: postgresql.cnpg.io/v1 Cluster /utopia-db
+  path: /spec/postgresql/parameters/temp_file_limit
+  change: added
+  after: "4GB"
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-monitoring-and-network-policies
+  reason: >-
+    Utopia's database checkpoints less often, compresses full-page images in
+    its WAL and caps temporary files, so a bulk write no longer fills the
+    volume the database shares with its WAL. All four are reloadable
+    PostgreSQL parameters: the operator applies them without restarting the
+    database.
+- object: postgresql.cnpg.io/v1 Cluster /utopia-db
+  path: /spec/postgresql/parameters/wal_compression
+  change: added
+  after: "lz4"
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-monitoring-and-network-policies
+  reason: >-
+    Utopia's database checkpoints less often, compresses full-page images in
+    its WAL and caps temporary files, so a bulk write no longer fills the
+    volume the database shares with its WAL. All four are reloadable
+    PostgreSQL parameters: the operator applies them without restarting the
+    database.
