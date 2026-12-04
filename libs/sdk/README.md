@@ -59,3 +59,7 @@ await lore.project("acme/payments").issues.create({ title: "Retry webhooks", bod
 ```
 
 The package's only runtime dependency is `zod`. Its contract is generated from `apps/lore-api/openapi.json` by `npm run gen:contract`; see `specs/lore-sdk/spec.md`.
+
+## Releases
+
+The package is published to npm at each Lore release, with the release's version, by `.github/workflows/npm-publish.yml`. Changes are listed in [CHANGELOG.md](CHANGELOG.md); a pull request that changes what the package ships adds an entry under `[Unreleased]`.

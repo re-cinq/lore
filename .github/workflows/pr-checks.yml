@@ -494,6 +494,28 @@ jobs:
 
       - run: bash scripts/check-charts.sh
 
+  # A change to what @re-cinq/lore-sdk ships owes an entry under [Unreleased]
+  # in libs/sdk/CHANGELOG.md (specs/lore-sdk FR-032). Tests, fixtures and the
+  # examples owe none.
+  sdk-changelog:
+    name: sdk-changelog
+    needs: format
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.head_ref }}
+          persist-credentials: false
+          # The check reads the diff against where this change left its base branch.
+          fetch-depth: 0
+      - name: Check the SDK changelog
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node scripts/ci/check-sdk-changelog.mjs "origin/${BASE_REF}"
+
   # Every test link a spec or ADR carries must point at a file this checkout
   # holds and a line inside it (specs/spec-test-coverage, criteria 29 to 35).
   # Judged for what this change could have broken: the docs it touched, and

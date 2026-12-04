@@ -2,6 +2,14 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 interface Manifest {
+  name: string;
+  private?: boolean;
+  license: string;
+  type: string;
+  files: string[];
+  exports: Record<string, Record<string, string>>;
+  publishConfig: { access: string };
+  repository: { type: string; url: string; directory: string };
   dependencies: Record<string, string>;
   peerDependencies: Record<string, string>;
   peerDependenciesMeta: Record<string, { optional: boolean }>;
@@ -30,6 +38,36 @@ describe("the package's manifest", () => {
       },
       optional: [true, true],
       tested: ["0.13.0", "0.13.0"],
+    });
+  });
+
+  it("has the shape ADR-045 asks of a published package: scope, licence, ESM, dist alone, types first, public access and its folder in the repository", () => {
+    const { name, license, type, files, publishConfig, repository } = MANIFEST;
+
+    expect({
+      name,
+      private: MANIFEST.private,
+      license,
+      type,
+      files,
+      publishConfig,
+      repository,
+      typesFirst: Object.values(MANIFEST.exports).map(
+        (entry) => Object.keys(entry)[0],
+      ),
+    }).toEqual({
+      name: "@re-cinq/lore-sdk",
+      private: undefined,
+      license: "Apache-2.0",
+      type: "module",
+      files: ["dist"],
+      publishConfig: { access: "public" },
+      repository: {
+        type: "git",
+        url: "git+https://github.com/re-cinq/lore.git",
+        directory: "libs/sdk",
+      },
+      typesFirst: ["types", "types", "types", "types"],
     });
   });
 });

@@ -1,0 +1,16 @@
+# Changelog
+
+All notable changes to `@re-cinq/lore-sdk` are written here. The format follows
+[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the package's
+version is the Lore release it ships with.
+
+## [Unreleased]
+
+### Added
+
+- `LoreClient`, a typed client for the Lore API: context from the context builder, memory and episodes, tasks, runs, loops, plans, issues, ticket search, the trace of a spec, and starting a line. Every request and answer type is generated from Lore's OpenAPI contract, and every answer is checked against it.
+- `LoreClient.fromEnv()`, which reads `LORE_API_URL` and `LORE_TOKEN`.
+- `LoreError`, the one error every call rejects with, with a `code` such as `unauthorized`, `insufficient_scope`, `not_found` or `rate_limited`.
+- `@re-cinq/lore-sdk/station`: the helpers Lore's own stations use (`resultTextFromOutput`, `parseReviewVerdict`, `eventLine`, `parsePullRequestUrl`).
+- `npx @re-cinq/lore-sdk fake`, a fake Lore on `127.0.0.1` that answers from a seed file and prints `LORE_API_URL` and `LORE_TOKEN`.
+- `@re-cinq/lore-sdk/testing`: `createTestLore` for unit tests, `startFakeLore` and `SeedSchema`.

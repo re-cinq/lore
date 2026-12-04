@@ -1,0 +1,88 @@
+name: npm publish
+
+# Publishes @re-cinq/lore-sdk to npm at each release (ADR-045 and its amendment
+# of 2026-12-04; specs/lore-sdk FR-030; specs/npx-install FR-027 to FR-029).
+#
+# It runs on the PUBLIC repository only (ADR-055), because npm provenance needs
+# a public source repository. Every job carries `vars.LORE_MIRROR == 'true'`,
+# the opposite of the guard the other workflows carry: on the public repository
+# the jobs run, here they are skipped. scripts/ci/mirror-guards.test.mjs exempts
+# this file from the usual guard and checks this one in its place.
+#
+# Auth is npm trusted publishing over OIDC: no NPM_TOKEN. A package's FIRST
+# publish is done once by a person with a short-lived token, after which its
+# trusted publisher (this repository, this workflow file) is registered on
+# npmjs.com and the token revoked.
+#
+# The version is the release tag's, stamped into the manifest before the build;
+# the job fails before publishing when the two disagree, and publishes nothing
+# for a version npm already holds.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release tag to publish, such as v2.3.1"
+        required: true
+
+permissions:
+  contents: read
+
+# One publish of a tag at a time; a publish in progress is never cancelled.
+concurrency:
+  group: npm-publish-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  sdk:
+    if: vars.LORE_MIRROR == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      PACKAGE_DIR: libs/sdk
+      PACKAGE_NAME: "@re-cinq/lore-sdk"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      # OIDC trusted publishing needs npm 11.5.1 or newer; Node 22 ships an older one.
+      - name: Update npm
+        run: npm install -g npm@^11.5.1
+
+      - name: Install deps
+        run: npm ci --ignore-scripts
+
+      # npm prints its 404 for a package it has never held, which the script
+      # reads as a first release; any other failure stops the job there, since
+      # a guessed empty list would publish an old line as `latest`.
+      - name: Stamp the version from the tag
+        id: stamp
+        run: |
+          RELEASED="$(npm view "${PACKAGE_NAME}" versions --json 2>/dev/null || true)"
+          export RELEASED
+          node scripts/ci/stamp-npm-version.mjs stamp "${PACKAGE_DIR}" "${TAG}" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Build
+        if: steps.stamp.outputs.skip != 'true'
+        run: npm run build --workspace "${PACKAGE_NAME}"
+
+      - name: Check the manifest against the tag
+        if: steps.stamp.outputs.skip != 'true'
+        run: node scripts/ci/stamp-npm-version.mjs check "${PACKAGE_DIR}" "${TAG}"
+
+      - name: Publish
+        if: steps.stamp.outputs.skip != 'true'
+        env:
+          DIST_TAG: ${{ steps.stamp.outputs.dist_tag }}
+        run: npm publish --workspace "${PACKAGE_NAME}" --provenance --access public --tag "${DIST_TAG}"

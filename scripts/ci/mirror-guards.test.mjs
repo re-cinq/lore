@@ -12,12 +12,14 @@ const EXEMPT_WORKFLOWS = {
     "its content is the template Lore installs in every onboarded repo (ingest-workflow.ts); on a mirror it is disabled in the repository's Actions settings",
   "docs.yml":
     "it publishes the documentation site from the public repository, so its jobs run there and nowhere else; the last test checks that",
+  "npm-publish.yml":
+    "it publishes the npm packages from the public repository, which provenance needs, so its jobs run there and nowhere else; the last test checks that",
 };
 
 const GUARD = "vars.LORE_MIRROR != 'true'";
 // The opposite guard, for a workflow that is meant to run on the mirror only.
 const MIRROR_ONLY = "vars.LORE_MIRROR == 'true'";
-const MIRROR_ONLY_WORKFLOWS = ["docs.yml"];
+const MIRROR_ONLY_WORKFLOWS = ["docs.yml", "npm-publish.yml"];
 const MIRROR_TRIGGERS = ["push", "schedule", "workflow_run", "release"];
 const WORKFLOWS_DIR = ".github/workflows";
 
