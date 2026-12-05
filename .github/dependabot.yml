@@ -14,6 +14,9 @@
 # web-tree-sitter is held at 0.24: from 0.25 on it cannot load the grammars of
 # tree-sitter-wasms 0.1.x, the newest there is, and the chunker and spec-trace
 # would quietly fall back. It moves once the grammars come from elsewhere.
+# @types/vscode is held at the editor version the extension's engines.vscode
+# names: vsce refuses to package the extension with newer types, and then
+# no install gets the extension.
 # GitHub Actions are left out: several workflows are managed by Lore.
 version: 2
 updates:
@@ -43,6 +46,7 @@ updates:
         versions: [">=1.10.0"]
       - dependency-name: "@opentelemetry/*"
         versions: [">=0.300.0 <1.0.0", ">=3.0.0"]
+      - dependency-name: "@types/vscode"
     groups:
       opentelemetry:
         patterns: ["@opentelemetry/*"]

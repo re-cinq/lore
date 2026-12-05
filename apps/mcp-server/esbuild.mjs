@@ -38,7 +38,7 @@ function bundleOptions(outfile) {
     target: "node22",
     metafile: true,
     logLevel: "silent",
-    banner: { js: REQUIRE_FOR_COMMONJS },
+    banner: { js: `#!/usr/bin/env node\n${REQUIRE_FOR_COMMONJS}` },
     define: definesOf(
       bakedBuild({
         manifestVersion: manifestOf("apps/mcp-server").version,

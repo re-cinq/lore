@@ -50,7 +50,7 @@ test("the root workspaces hold web-tree-sitter, whose newer releases cannot load
 });
 
 test("the root workspaces hold OpenTelemetry on api 1.9 and the SDK 2 line, the one Google's Cloud Trace exporter peers on", () => {
-  assert.deepEqual(updateFor("/").ignore.slice(2), [
+  assert.deepEqual(updateFor("/").ignore.slice(2, 4), [
     { "dependency-name": "@opentelemetry/api", versions: [">=1.10.0"] },
     {
       "dependency-name": "@opentelemetry/*",
@@ -60,6 +60,20 @@ test("the root workspaces hold OpenTelemetry on api 1.9 and the SDK 2 line, the 
   assert.match(
     readFileSync("apps/lore-api/package.json", "utf-8"),
     /"@google-cloud\/opentelemetry-cloud-trace-exporter": "\^3\./,
+  );
+});
+
+test("the root workspaces hold @types/vscode at the editor version the extension's engines.vscode names, above which vsce packages no .vsix", () => {
+  const extension = JSON.parse(
+    readFileSync("apps/vscode-extension/package.json", "utf-8"),
+  );
+
+  assert.deepEqual(updateFor("/").ignore.slice(4), [
+    { "dependency-name": "@types/vscode" },
+  ]);
+  assert.equal(
+    extension.devDependencies["@types/vscode"],
+    extension.engines.vscode.replace(/^\^/, "~"),
   );
 });
 

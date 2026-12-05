@@ -3,11 +3,39 @@
   "version": "0.0.0",
   "description": "Lore MCP server — serves org context, ADRs, and search to Claude Code",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/re-cinq/lore.git",
+    "directory": "apps/mcp-server"
+  },
+  "homepage": "https://github.com/re-cinq/lore/tree/main/apps/mcp-server#readme",
+  "bugs": {
+    "url": "https://github.com/re-cinq/lore/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "lore-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist/index.js",
+    "dist/templates",
+    "assets"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "tsc",
     "bundle": "node esbuild.mjs dist/index.js",
+    "prepack": "npm run bundle && node scripts/stage-assets.mjs",
     "start": "node dist/index.js",
     "start:watch": "node --watch-path=./dist --watch-path=../../libs/shared/dist dist/index.js",
     "dev": "tsc --watch",
