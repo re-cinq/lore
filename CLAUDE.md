@@ -69,7 +69,7 @@ clear error messages.
 idempotent — safe to re-run. Prefix output with `[lore]`. Exit 0 on
 success, 1 on failure.
 
-**Changelogs**: Repos with a shipped surface must keep a `CHANGELOG.md` following Keep a Changelog 1.1.0, with an `[Unreleased]` section requiring an entry for user-visible changes (checked at PR time). This repo (Lore) keeps no root changelog; each npm package it publishes keeps its own beside its `package.json` (`libs/sdk/CHANGELOG.md`, checked by the `sdk-changelog` PR check, `scripts/ci/check-sdk-changelog.mjs`).
+**Changelogs**: Repos with a shipped surface must keep a `CHANGELOG.md` following Keep a Changelog 1.1.0, with an `[Unreleased]` section requiring an entry for user-visible changes (checked at PR time). This repo (Lore) keeps no root changelog; each npm package it publishes keeps its own beside its `package.json` (`libs/sdk/CHANGELOG.md`, checked by the `sdk-changelog` PR check, `scripts/ci/check-sdk-changelog.mjs`; `apps/mcp-server/CHANGELOG.md`, which no check reads yet).
 
 **Helm charts** for K8s deployments. All five service workloads ship as
 ONE umbrella chart, `lore-platform` (vendoring
