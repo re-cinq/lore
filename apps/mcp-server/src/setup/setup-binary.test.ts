@@ -75,6 +75,10 @@ describe("the bundled binary run with setup", () => {
       commit: BUILT_FROM,
       skills: ["lore-help", "lore-pr"],
       bin: ["lore-mcp", "lore-merge-settings.js", "lore-statusline.sh"],
+      digests: {
+        "lore-help": expect.stringMatching(/^[0-9a-f]{64}$/),
+        "lore-pr": expect.stringMatching(/^[0-9a-f]{64}$/),
+      },
     });
     expect(laptop.callsOf("claude").at(-1)).toEqual(
       expect.arrayContaining([

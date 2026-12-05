@@ -3,7 +3,10 @@ import { startHttpGatewayFromEnv } from "./transport/http-transport.js";
 import { startSkillsSync } from "./transport/skills-sync.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { dumpSessionLog } from "@re-cinq/lore-server-core/platform/session-tracker.js";
+import { homedir } from "node:os";
 import { runSetup } from "./setup/setup.js";
+import { assetsBeside, refreshInstalledFiles } from "./work/install/refresh.js";
+import { bakedBuild } from "./work/versions/baked-build.js";
 import { processSetupContext } from "./setup/process-context.js";
 import { loadDefaultTemplates } from "@re-cinq/lore-server-core/features/context/context-assembly.js";
 
@@ -32,6 +35,11 @@ function httpGatewayRequested(): boolean {
 }
 
 async function startStdioAdapter(): Promise<void> {
+  refreshInstalledFiles(
+    { home: homedir(), assets: assetsBeside(import.meta.dirname) },
+    bakedBuild(),
+    (line) => console.error(line),
+  );
   const server = buildMcpServer();
   const transport = new StdioServerTransport();
 

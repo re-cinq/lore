@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { bakedBuild } from "../work/versions/baked-build.js";
+import { assetsBeside } from "../work/install/refresh.js";
 import type { SetupContext } from "./setup.js";
 
 /** The laptop `setup` was started on; `entryFolder` is the folder of the running entry file, one below the package root in the bundle and in a checkout alike. */
@@ -13,7 +13,7 @@ export function processSetupContext(entryFolder: string): SetupContext {
     env: process.env,
     nodePath: process.execPath,
     nodeVersion: process.versions.node,
-    assets: join(entryFolder, "../assets"),
+    assets: assetsBeside(entryFolder),
     build: bakedBuild() ?? { version: "0.0.0-dev", commit: "unknown" },
     patienceMs: 120_000,
     ask: askOnTerminal,

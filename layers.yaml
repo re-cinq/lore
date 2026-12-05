@@ -280,6 +280,7 @@ layers:
     ".":
       - transport
       - setup
+      - work
       - "@re-cinq/lore-server-core"
     # `lore-mcp setup`: the one-command install of the laptop, a way in beside
     # the MCP surface.

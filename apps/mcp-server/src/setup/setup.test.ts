@@ -105,6 +105,10 @@ describe("setup", () => {
       commit: "feed123",
       skills: ["lore-help", "lore-pr"],
       bin: ["lore-mcp", "lore-statusline.sh"],
+      digests: {
+        "lore-help": expect.stringMatching(/^[0-9a-f]{64}$/),
+        "lore-pr": expect.stringMatching(/^[0-9a-f]{64}$/),
+      },
     });
   });
 

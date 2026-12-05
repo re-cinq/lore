@@ -10,7 +10,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { writeFiles } from "../work/install/test-files.js";
 import type { SetupContext } from "./setup.js";
 
 const END_OF_CALL = "--end--";
@@ -116,10 +117,7 @@ function writeAssets(assets: string): void {
     "lore-vscode.vsix": "PK the extension",
   };
 
-  for (const [file, content] of Object.entries(files)) {
-    mkdirSync(dirname(join(assets, file)), { recursive: true });
-    writeFileSync(join(assets, file), content);
-  }
+  writeFiles(assets, files);
 }
 
 function realGit(): string {
