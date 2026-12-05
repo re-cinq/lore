@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import type { BakedBuild } from "../work/versions/baked-build.js";
 
 /** Everything `setup` reads from the machine, so a test can hand it a laptop of its own. */
@@ -26,22 +26,33 @@ export interface Ran {
   cause: string;
 }
 
-/** Runs one command with the laptop's home, stopped after the patience. */
+/** Runs one command in the folder setup was started in, with the laptop's home, stopped after the patience; `input` is its stdin. */
 export function run(
   context: SetupContext,
   command: string,
   args: string[],
+  input = "",
 ): Ran {
   const ran = spawnSync(command, args, {
+    cwd: context.cwd,
     env: { ...context.env, HOME: context.home },
     encoding: "utf8",
     timeout: context.patienceMs,
+    input,
   });
 
   return {
     ok: ran.status === 0,
     stdout: ran.stdout,
-    cause:
-      ran.error?.message ?? (ran.stderr.trim() || `exit ${String(ran.status)}`),
+    cause: causeOf(ran),
   };
+}
+
+/** A command that exited answered for itself; an error beside its exit status (a pipe it closed without reading its input) says less than it did. */
+function causeOf(ran: SpawnSyncReturns<string>): string {
+  if (ran.status === null) {
+    return ran.error?.message ?? `stopped by ${String(ran.signal)}`;
+  }
+
+  return ran.stderr.trim() || `exit ${String(ran.status)}`;
 }

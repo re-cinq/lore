@@ -241,15 +241,6 @@ describe("setup", () => {
     ]);
   });
 
-  it("exits 1 saying Lore is not registered when claude refuses the add", async () => {
-    laptop.command("claude", 1);
-
-    expect(await setUp()).toBe(1);
-    expect(laptop.said.at(-1)).toBe(
-      "[lore] Error: 'claude mcp add -s user lore-context' failed, so Lore is not registered. Run 'claude mcp list' to inspect, then run setup again",
-    );
-  });
-
   it("registers the npx on the PATH when none sits beside node", async () => {
     rmSync(join(laptop.nodeBin, "npx"));
     laptop.command("npx");

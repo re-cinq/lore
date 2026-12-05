@@ -25,8 +25,14 @@ export interface TestLaptop {
   nodeBin: string;
   /** Puts a command on the PATH that records its arguments and exits with `status`. */
   command: (name: string, status?: number) => void;
+  /** Puts a command on the PATH that fails only when its second argument is `subcommand`. */
+  commandFailingOn: (name: string, subcommand: string) => void;
+  /** Puts a command on the PATH whose `sh` body is `lines`; the PATH holds no other command, so it has builtins only. */
+  script: (name: string, lines: string[]) => void;
   /** The argument lists `name` was called with, in order. */
   callsOf: (name: string) => string[][];
+  /** What `name` read from stdin, one entry per call whose last argument was `-`. */
+  stdinOf: (name: string) => string[];
   gitConfig: (key: string) => string;
   setGitConfig: (key: string, value: string) => void;
   remove: () => void;
@@ -36,10 +42,9 @@ export function testLaptop(): TestLaptop {
   const folders = laptopFolders();
   const said: string[] = [];
   const asked: string[] = [];
-  const command = (name: string, status = 0) =>
-    writeRecorder(join(folders.bin, name), join(folders.calls, name), status);
+  const commands = commandsOf(folders);
 
-  command("claude");
+  commands.command("claude");
 
   return {
     context: contextOf(folders, said, asked),
@@ -47,11 +52,35 @@ export function testLaptop(): TestLaptop {
     asked,
     bin: folders.bin,
     nodeBin: folders.nodeBin,
-    command,
-    callsOf: (name) => callsIn(join(folders.calls, name)),
+    ...commands,
     gitConfig: (key) => gitConfigOf(folders.home, key),
     setGitConfig: (key, value) => setGitConfigOf(folders.home, key, value),
     remove: () => rmSync(folders.root, { recursive: true, force: true }),
+  };
+}
+
+type Commands = Pick<
+  TestLaptop,
+  "command" | "commandFailingOn" | "script" | "callsOf" | "stdinOf"
+>;
+
+function commandsOf(folders: LaptopFolders): Commands {
+  const command = (name: string, status: number | string = 0) =>
+    writeRecorder(join(folders.bin, name), join(folders.calls, name), status);
+
+  return {
+    command,
+    commandFailingOn: (name, subcommand) =>
+      command(name, `$([ "$2" = "${subcommand}" ] && echo 1 || echo 0)`),
+    script: (name, lines) => {
+      writeFileSync(
+        join(folders.bin, name),
+        ["#!/bin/sh", ...lines, ""].join("\n"),
+      );
+      chmodSync(join(folders.bin, name), 0o755);
+    },
+    callsOf: (name) => callsIn(join(folders.calls, name)),
+    stdinOf: (name) => callsIn(join(folders.calls, `${name}.stdin`)).flat(),
   };
 }
 
@@ -124,10 +153,21 @@ function realGit(): string {
   return execFileSync("which", ["git"], { encoding: "utf8" }).trim();
 }
 
-function writeRecorder(path: string, calls: string, status: number): void {
+function writeRecorder(
+  path: string,
+  calls: string,
+  status: number | string,
+): void {
   writeFileSync(
     path,
-    `#!/bin/sh\nprintf '%s\\n' "$@" '${END_OF_CALL}' >> '${calls}'\nexit ${status}\n`,
+    [
+      "#!/bin/sh",
+      `printf '%s\\n' "$@" '${END_OF_CALL}' >> '${calls}'`,
+      "for last; do :; done",
+      `[ "$last" = "-" ] && { while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done; printf '%s\\n' '${END_OF_CALL}'; } >> '${calls}.stdin'`,
+      `exit ${status}`,
+      "",
+    ].join("\n"),
   );
   chmodSync(path, 0o755);
 }
