@@ -95,6 +95,11 @@ export const CONTRACT: Contract = {
         $ref: "#/components/schemas/EpisodeWritten",
       },
     },
+    "GET /api/repos/onboarded": {
+      "200": {
+        $ref: "#/components/schemas/OnboardedRepos",
+      },
+    },
     "GET /api/floor-runs": {
       "200": {
         $ref: "#/components/schemas/FloorRunPage",
@@ -136,6 +141,7 @@ export const CONTRACT: Contract = {
     "GET /api/repos/{owner}/{repo}/trace/{kind}": "read",
     "POST /api/memory": "write",
     "POST /api/episode": "write",
+    "GET /api/repos/onboarded": "read",
     "GET /api/floor-runs": "read",
     "GET /api/assembly-runs/{id}": "read",
     "GET /api/assembly-runs/{id}/nodes/{name}/logs": "read",
@@ -404,6 +410,7 @@ export const CONTRACT: Contract = {
       required: ["content"],
       additionalProperties: false,
     },
+    "GET /api/repos/onboarded": null,
     "GET /api/floor-runs": null,
     "GET /api/assembly-runs/{id}": null,
     "GET /api/assembly-runs/{id}/nodes/{name}/logs": null,
@@ -1769,6 +1776,70 @@ export const CONTRACT: Contract = {
         },
       },
       required: ["available", "logs", "phase", "podName", "archived"],
+      additionalProperties: false,
+    },
+    OnboardedRepos: {
+      type: "object",
+      properties: {
+        repos: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              full_name: {
+                type: "string",
+              },
+              owner: {
+                type: "string",
+              },
+              name: {
+                type: "string",
+              },
+              team: {
+                type: ["string", "null"],
+              },
+              onboarded_at: {
+                type: "string",
+                format: "date-time",
+              },
+              last_ingested_at: {
+                anyOf: [
+                  {
+                    type: "string",
+                    format: "date-time",
+                  },
+                  {
+                    type: "null",
+                  },
+                ],
+              },
+              onboarding_pr_merged: {
+                type: "boolean",
+              },
+            },
+            required: [
+              "full_name",
+              "owner",
+              "name",
+              "team",
+              "onboarded_at",
+              "last_ingested_at",
+              "onboarding_pr_merged",
+            ],
+            additionalProperties: false,
+          },
+        },
+        total: {
+          type: "number",
+        },
+        limit: {
+          type: "number",
+        },
+        offset: {
+          type: "number",
+        },
+      },
+      required: ["repos", "total", "limit", "offset"],
       additionalProperties: false,
     },
     PlanApproved: {

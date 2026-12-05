@@ -1521,6 +1521,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/onboarded": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/onboarded */
+    get: operations["get_api_repos_onboarded"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/repos/{owner}/{repo}": {
     parameters: {
       query?: never;
@@ -5714,6 +5731,21 @@ export interface components {
           error: string;
           task_id: string | null;
         };
+    OnboardedRepos: {
+      repos: {
+        full_name: string;
+        owner: string;
+        name: string;
+        team: string | null;
+        /** Format: date-time */
+        onboarded_at: string;
+        last_ingested_at: string | null;
+        onboarding_pr_merged: boolean;
+      }[];
+      total: number;
+      limit: number;
+      offset: number;
+    };
     OpenLikeTaskList: {
       tasks: {
         id?: string;
@@ -10796,6 +10828,34 @@ export interface operations {
           "application/json": components["schemas"]["AvailableRepos"];
         };
       };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  get_api_repos_onboarded: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of the onboarded repositories the caller may read, by name, with the total */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OnboardedRepos"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       429: components["responses"]["RateLimited"];

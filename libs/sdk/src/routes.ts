@@ -31,6 +31,7 @@ export const SDK_ROUTES = [
   { method: "get", path: `${REPO}/trace/{kind}` },
   { method: "post", path: "/api/memory" },
   { method: "post", path: "/api/episode" },
+  { method: "get", path: "/api/repos/onboarded" },
   { method: "get", path: "/api/floor-runs" },
   { method: "get", path: "/api/assembly-runs/{id}" },
   { method: "get", path: "/api/assembly-runs/{id}/nodes/{name}/logs" },

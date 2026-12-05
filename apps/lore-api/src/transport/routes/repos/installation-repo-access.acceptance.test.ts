@@ -159,6 +159,34 @@ describe("Installation-scoped repository access and refresh (FR-030 to FR-140)",
     });
   });
 
+  it("shows a person on GET /api/repos/onboarded only acme/app of three onboarded repositories, with a total of 1, and a service token all three", async () => {
+    const harness = createHarness({
+      installationUserPages: [{ status: 200, repos: ["acme/app"] }],
+    });
+
+    seedCatalog(harness, [
+      repoRow("acme/app", {}),
+      repoRow("other/outside-installation", {}),
+      repoRow("other/secret", {}),
+    ]);
+
+    const token = await signIn(harness.server);
+    const person = await callApi(harness.server, "/api/repos/onboarded", token);
+    const service = await callApi(
+      harness.server,
+      "/api/repos/onboarded",
+      LEGACY_TOKEN,
+    );
+
+    expect({
+      person: [repoFullNamesOf(person), totalOf(person)],
+      service: [repoFullNamesOf(service), totalOf(service)],
+    }).toEqual({
+      person: [["acme/app"], 1],
+      service: [["acme/app", "other/outside-installation", "other/secret"], 3],
+    });
+  });
+
   it("shows a person on GET /api/search-context only results belonging to a repository returned by GET /user/installations/{installation_id}/repositories", async () => {
     const harness = createHarness({
       installationUserPages: [{ status: 200, repos: ["acme/app"] }],
@@ -694,6 +722,10 @@ function repoFullNamesOf(res: { result: unknown }): string[] {
   return (res.result as { repos: Array<{ full_name: string }> }).repos.map(
     (repo) => repo.full_name,
   );
+}
+
+function totalOf(res: { result: unknown }): number {
+  return (res.result as { total: number }).total;
 }
 
 function availableNamesOf(res: { result: unknown }): string[] {

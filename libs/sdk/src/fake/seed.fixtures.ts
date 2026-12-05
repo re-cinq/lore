@@ -24,6 +24,7 @@ export const TASK = {
 export const ACME: Seed = {
   repos: {
     "acme/payments": {
+      team: "billing",
       context: "Stripe retries a webhook for 3 days.",
       tasks: [TASK, { ...TASK, id: "task-2" }],
       loops: {

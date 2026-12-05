@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ACME, NOW, SPEC, TASK } from "./fake/seed.fixtures.js";
 import { createTestLore, SeedSchema, startFakeLore } from "./testing.js";
 import { VIEW_CASES } from "./view-cases.fixtures.js";
-import type { ProjectViews } from "./index.js";
+import type { LoreClient, ProjectViews } from "./index.js";
 
 type ProjectKnowledge = ProjectViews["knowledge"];
 
@@ -381,6 +381,96 @@ describe("the fake Lore's issues and tickets", () => {
       open: [[412, 0.5]],
       one: [[413, 1]],
       none: [],
+    });
+  });
+});
+
+describe("the fake Lore's repositories", () => {
+  const THREE = {
+    repos: {
+      "acme/payments": { team: "billing" },
+      "acme/billing": {},
+      "zeta/docs": {},
+    },
+  };
+  const names = async (
+    query?: Parameters<LoreClient["projects"]["list"]>[0],
+  ) => {
+    const { repos, ...page } = await createTestLore(THREE, {
+      now,
+    }).projects.list(query);
+
+    return { ...page, names: repos.map(({ full_name }) => full_name) };
+  };
+
+  it("lists acme/payments of the team billing, onboarded when the fake started, never ingested and its onboarding merged", async () => {
+    expect(await admin().projects.list()).toEqual({
+      repos: [
+        {
+          full_name: "acme/payments",
+          owner: "acme",
+          name: "payments",
+          team: "billing",
+          onboarded_at: NOW,
+          last_ingested_at: null,
+          onboarding_pr_merged: true,
+        },
+      ],
+      total: 1,
+      limit: 100,
+      offset: 0,
+    });
+  });
+
+  it("lists three repositories in the seed's order, the second and third for limit=2&offset=1, none past the end, and 100 at most", async () => {
+    expect({
+      all: await names(),
+      window: await names({ limit: 2, offset: 1 }),
+      past: await names({ offset: 3 }),
+      clamped: (await names({ limit: 500 })).limit,
+    }).toEqual({
+      all: {
+        names: ["acme/payments", "acme/billing", "zeta/docs"],
+        total: 3,
+        limit: 100,
+        offset: 0,
+      },
+      window: {
+        names: ["acme/billing", "zeta/docs"],
+        total: 3,
+        limit: 2,
+        offset: 1,
+      },
+      past: { names: [], total: 3, limit: 100, offset: 3 },
+      clamped: 100,
+    });
+  });
+
+  it("lists a repository with no team as team null, and none for an empty seed", async () => {
+    expect({
+      billing: (await createTestLore(THREE).projects.list()).repos[1].team,
+      empty: (await createTestLore().projects.list()).repos,
+    }).toEqual({ billing: null, empty: [] });
+  });
+
+  it.each([
+    ["limit 0", { limit: 0 }],
+    ["limit 1.5", { limit: 1.5 }],
+    ["offset -1", { offset: -1 }],
+    ["offset 0.5", { offset: 0.5 }],
+  ])("refuses a list with %s as bad_request", async (_name, query) => {
+    expect(await refusalOf(admin().projects.list(query))).toMatchObject({
+      code: "bad_request",
+      status: 400,
+    });
+  });
+
+  it("refuses the list with insufficient_scope for a token that holds write but not read", async () => {
+    const lore = createTestLore(ACME, { scopes: ["write"], now });
+
+    expect(await refusalOf(lore.projects.list())).toMatchObject({
+      code: "insufficient_scope",
+      status: 403,
     });
   });
 });

@@ -114,6 +114,12 @@ describe("the public types", () => {
   });
 
   it("pins every organization view to its route's request and answer", () => {
+    expectTypeOf<LoreClient["projects"]["list"]>().parameters.toEqualTypeOf<
+      [query?: { limit?: number; offset?: number }]
+    >();
+    expectTypeOf<
+      LoreClient["projects"]["list"]
+    >().returns.resolves.toEqualTypeOf<Schemas["OnboardedRepos"]>();
     expectTypeOf<
       LoreClient["memory"]["write"]
     >().returns.resolves.toEqualTypeOf<Schemas["MemoryOperationResult"]>();

@@ -19,6 +19,7 @@ export interface LoreClientOptions {
 type Environment = Record<string, string | undefined>;
 
 export class LoreClient {
+  readonly projects: OrgViews["projects"];
   readonly memory: OrgViews["memory"];
   readonly episodes: OrgViews["episodes"];
   readonly runs: OrgViews["runs"];
@@ -29,6 +30,7 @@ export class LoreClient {
     this.#http = new LoreHttp(options);
     const org = orgViews(this.#http);
 
+    this.projects = org.projects;
     this.memory = org.memory;
     this.episodes = org.episodes;
     this.runs = org.runs;

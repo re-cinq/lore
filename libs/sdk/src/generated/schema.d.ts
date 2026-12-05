@@ -278,6 +278,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/onboarded": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/onboarded */
+    get: operations["get_api_repos_onboarded"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/floor-runs": {
     parameters: {
       query?: never;
@@ -721,6 +738,21 @@ export interface components {
       archived: boolean;
       /** @constant */
       reason?: "no-records";
+    };
+    OnboardedRepos: {
+      repos: {
+        full_name: string;
+        owner: string;
+        name: string;
+        team: string | null;
+        /** Format: date-time */
+        onboarded_at: string;
+        last_ingested_at: string | null;
+        onboarding_pr_merged: boolean;
+      }[];
+      total: number;
+      limit: number;
+      offset: number;
     };
     PlanApproved: {
       /** @constant */
@@ -1537,6 +1569,29 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["EpisodeWritten"];
+        };
+      };
+    };
+  };
+  get_api_repos_onboarded: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of the onboarded repositories the caller may read, by name, with the total */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OnboardedRepos"];
         };
       };
     };

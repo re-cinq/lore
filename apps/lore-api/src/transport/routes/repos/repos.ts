@@ -22,6 +22,7 @@ import { zodValidate } from "../../http/zod-validate.js";
 import { clampedLimit, offsetParam } from "../common-schemas.js";
 import { withPool } from "../with-pool.js";
 import { availableReposRoute } from "./available.js";
+import { onboardedReposRoute } from "./onboarded.js";
 
 // Defaults to the max page so orgs with <=100 repos still get them all in one call (pre-pagination behavior).
 const ReposQuery = z.object({
@@ -46,7 +47,11 @@ const RepoListResponse = z.object({
 
 /** The onboarded repos and, beside them, the repos still to onboard. */
 export function reposRoutes(getPool: () => Pool | null): ServerRoute[] {
-  return [reposRoute(getPool), availableReposRoute(getPool)];
+  return [
+    reposRoute(getPool),
+    availableReposRoute(getPool),
+    onboardedReposRoute(getPool),
+  ];
 }
 
 function reposRoute(getPool: () => Pool | null): ServerRoute {

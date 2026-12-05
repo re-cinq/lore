@@ -80,6 +80,27 @@ export const ORG_VIEW_CASES: ViewCase[] = [
     { status: "ok", episode_id: "ep-1" },
   ],
   [
+    "projects.list reads a page of the onboarded repositories",
+    (lore) => lore.projects.list({ limit: 2, offset: 1 }),
+    { method: "GET", url: "/api/repos/onboarded?limit=2&offset=1" },
+    {
+      repos: [
+        {
+          full_name: "acme/payments",
+          owner: "acme",
+          name: "payments",
+          team: "billing",
+          onboarded_at: "2026-08-01T00:00:00.000Z",
+          last_ingested_at: null,
+          onboarding_pr_merged: true,
+        },
+      ],
+      total: 2,
+      limit: 2,
+      offset: 1,
+    },
+  ],
+  [
     "runs.list reads a page of runs for one repository",
     (lore) => lore.runs.list({ repo: "acme/payments", limit: 20 }),
     { method: "GET", url: "/api/floor-runs?repo=acme%2Fpayments&limit=20" },

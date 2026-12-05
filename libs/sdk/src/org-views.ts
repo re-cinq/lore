@@ -1,4 +1,4 @@
-// The organization's views (specs/lore-sdk FR-013): memory, episodes, runs and line starts.
+// The organization's views (specs/lore-sdk FR-013): its onboarded repositories, memory, episodes, runs and line starts.
 
 import type { LoreHttp } from "./lore-http.js";
 import type { AnswerOf, OperationOf, RequestOf } from "./operations.js";
@@ -11,6 +11,9 @@ type Without<Action extends MemoryAction["action"]> = Omit<
 >;
 type MemoryAnswer = AnswerOf<MemoryOperation>;
 type Episode = RequestOf<OperationOf<"/api/episode", "post">>["body"];
+type ProjectsQuery = RequestOf<
+  OperationOf<"/api/repos/onboarded", "get">
+>["query"];
 type RunsQuery = RequestOf<OperationOf<"/api/floor-runs", "get">>["query"];
 type LineStart = RequestOf<
   OperationOf<"/api/floor/assembly-lines/{lineId}/start", "post">
@@ -21,6 +24,7 @@ export type MemoryHits = Extract<MemoryAnswer, Array<{ score: number }>>;
 
 export function orgViews(http: LoreHttp) {
   return {
+    projects: projectsView(http),
     memory: memoryView(http),
     episodes: {
       write: (episode: Episode) =>
@@ -34,6 +38,13 @@ export function orgViews(http: LoreHttp) {
           { params: { lineId }, body: start },
         ),
     },
+  };
+}
+
+function projectsView(http: LoreHttp) {
+  return {
+    list: (query: ProjectsQuery = {}) =>
+      http.call({ method: "get", path: "/api/repos/onboarded" }, { query }),
   };
 }
 

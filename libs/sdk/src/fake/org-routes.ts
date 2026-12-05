@@ -1,10 +1,15 @@
-// The fake Lore's organization routes: memory, episodes, runs and line starts.
+// The fake Lore's organization routes: the repositories it holds, memory, episodes, runs and line starts.
 
 import { enforceTrue } from "../lore-error.js";
 import type { AnswerOf, OperationOf, RequestOf } from "../operations.js";
 import { refuse } from "./refusal.js";
 import { limitOf, route, scoreOf, type Call } from "./route.js";
-import { repoIn, type FakeState, type StoredRun } from "./state.js";
+import {
+  repoIn,
+  type FakeState,
+  type RepoState,
+  type StoredRun,
+} from "./state.js";
 
 type RunArgs = AnswerOf<
   OperationOf<"/api/assembly-runs/{id}", "get">
@@ -15,6 +20,7 @@ type Search = Extract<MemoryBody, { action: "search" }>;
 
 const DEFAULT_HITS = 10;
 const MAX_RUNS = 100;
+const MAX_PROJECTS = 100;
 
 function written(state: FakeState, { key, value, agent_id = "fake" }: Write) {
   const known = state.memories.find((memory) => memory.key === key);
@@ -238,4 +244,39 @@ function startedOf(run: StoredRun) {
   };
 }
 
-export const orgRoutes = [...memoryRoutes, ...runRoutes];
+function named({ name: fullName, team, onboardedAt }: RepoState) {
+  const [owner, name] = fullName.split("/");
+
+  return {
+    full_name: fullName,
+    owner,
+    name,
+    team,
+    onboarded_at: onboardedAt,
+    last_ingested_at: null,
+    onboarding_pr_merged: true,
+  };
+}
+
+const projectRoutes = [
+  route("get", "/api/repos/onboarded", ({ state, query }) => {
+    const limit = Math.min(limitOf(query, MAX_PROJECTS), MAX_PROJECTS);
+    const offset = Number(query.get("offset") ?? 0);
+
+    enforceTrue(
+      Number.isInteger(offset) && offset >= 0,
+      refuse(400),
+      "offset must be a whole number, 0 or more",
+    );
+    const held = [...state.repos.values()];
+
+    return {
+      repos: held.slice(offset, offset + limit).map(named),
+      total: held.length,
+      limit,
+      offset,
+    };
+  }),
+];
+
+export const orgRoutes = [...projectRoutes, ...memoryRoutes, ...runRoutes];

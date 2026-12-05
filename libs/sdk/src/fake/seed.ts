@@ -86,6 +86,8 @@ const SeedKnowledgeItem = z.strictObject({
 });
 
 const SeedRepo = z.strictObject({
+  /** The team that owns the repository; none when not named. */
+  team: z.string().optional(),
   /** The block the context builder answers for any question; none answers no text. */
   context: z.string().optional(),
   tasks: z

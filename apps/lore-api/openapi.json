@@ -5960,6 +5960,70 @@
         "x-required-scope": "read"
       }
     },
+    "/api/repos/onboarded": {
+      "get": {
+        "operationId": "get_api_repos_onboarded",
+        "summary": "GET /api/repos/onboarded",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "A page of the onboarded repositories the caller may read, by name, with the total",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardedRepos"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ]
+      }
+    },
     "/api/repos/{owner}/{repo}": {
       "get": {
         "operationId": "get_api_repos_owner_repo",
@@ -23845,6 +23909,70 @@
             "additionalProperties": false
           }
         ]
+      },
+      "OnboardedRepos": {
+        "type": "object",
+        "properties": {
+          "repos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "full_name": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "team": {
+                  "type": ["string", "null"]
+                },
+                "onboarded_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "last_ingested_at": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "onboarding_pr_merged": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "full_name",
+                "owner",
+                "name",
+                "team",
+                "onboarded_at",
+                "last_ingested_at",
+                "onboarding_pr_merged"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
+          }
+        },
+        "required": ["repos", "total", "limit", "offset"],
+        "additionalProperties": false
       },
       "OpenLikeTaskList": {
         "type": "object",

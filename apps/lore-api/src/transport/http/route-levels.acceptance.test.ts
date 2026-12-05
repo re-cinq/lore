@@ -123,6 +123,7 @@ const ORG_WIDE_ROUTES = new Set<string>([
 const MULTI_REPO_ROUTES = new Set<string>([
   "GET /api/repos",
   "GET /api/repos/available",
+  "GET /api/repos/onboarded",
   "GET /api/inbox",
   "GET /api/tasks",
   "GET /api/task-stats",

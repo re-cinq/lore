@@ -32,7 +32,7 @@ const repo = lore.project("acme/payments");
 const { loops } = await repo.loops.list();
 ```
 
-`lore.project("owner/name")` gives the views of one repository. The views that belong to the whole organization (`memory`, `episodes`, `runs`, `lines`) are on the client itself.
+`lore.project("owner/name")` gives the views of one repository. The views that belong to the whole organization (`projects`, `memory`, `episodes`, `runs`, `lines`) are on the client itself.
 
 In a service, read both values from the environment. `LoreClient.fromEnv()` reads `LORE_API_URL` and `LORE_TOKEN`, and rejects with the code `not_configured` when one is missing:
 
@@ -43,6 +43,30 @@ const lore = LoreClient.fromEnv();
 ```
 
 Two more options are there when you need them: `timeoutMs` (30 seconds when not named) and `fetch`, the function every call goes through.
+
+## List the repositories
+
+`projects.list` reads the repositories Lore has onboarded, so a script does not have to know each name beforehand:
+
+```ts
+import { LoreClient } from "@re-cinq/lore-sdk";
+
+const lore = LoreClient.fromEnv();
+
+const { repos, total } = await lore.projects.list();
+
+for (const repo of repos) {
+  const { loops } = await lore.project(repo.full_name).loops.list();
+
+  console.log(repo.full_name, repo.team, loops.length);
+}
+
+console.log(total);
+```
+
+Each repository carries its `full_name`, `owner`, `name`, `team`, when it was onboarded (`onboarded_at`) and last ingested (`last_ingested_at`, `null` before the first ingest), and whether its onboarding pull request merged. A page holds 100 repositories at most; `limit` and `offset` page through the rest, and `total` says how many there are.
+
+A person's token lists only the repositories GitHub lets that person read. A service token lists every onboarded repository.
 
 ## Get a token
 
@@ -77,6 +101,7 @@ Give a token the smallest set of scopes its work needs. A token with `admin` pas
 | `repo.knowledge.search` | `GET /api/repos/{owner}/{repo}/knowledge/search` | `read` |
 | `repo.knowledge.fetch` | `GET /api/repos/{owner}/{repo}/knowledge/items` | `read` |
 | `repo.trace.read` | `GET /api/repos/{owner}/{repo}/trace/{kind}` | `read` |
+| `lore.projects.list` | `GET /api/repos/onboarded` | `read` |
 | `lore.memory.write`, `lore.memory.search` | `POST /api/memory` | `write` |
 | `lore.episodes.write` | `POST /api/episode` | `write` |
 | `lore.runs.list` | `GET /api/floor-runs` | `read` |

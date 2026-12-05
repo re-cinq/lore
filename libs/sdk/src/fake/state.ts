@@ -15,9 +15,12 @@ export interface LoopState {
 
 export interface RepoState extends Omit<
   SeedRepo,
-  "loops" | "context" | "knowledge"
+  "loops" | "context" | "knowledge" | "team"
 > {
   name: string;
+  team: string | null;
+  /** When the fake started holding the repository. */
+  onboardedAt: string;
   context: string | null;
   /** Null for a repository the knowledge layer holds nothing of. */
   knowledge: NonNullable<SeedRepo["knowledge"]> | null;
@@ -91,6 +94,8 @@ function repoState(name: string, repo: SeedRepo, at: string): RepoState {
   return {
     ...structuredClone(repo),
     name,
+    team: repo.team ?? null,
+    onboardedAt: at,
     context: repo.context ?? null,
     knowledge: repo.knowledge ? structuredClone(repo.knowledge) : null,
     loops,
