@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { bakedBuild, type BakedBuild } from "./baked-build.js";
 import {
   proxyGetApi,
   type ProxyResult,
 } from "@re-cinq/lore-server-core/proxy.js";
 
-/** SHA the running laptop adapter was built from — written by lore-update.sh / install.sh; absent on the gateway. */
+/** SHA a checkout install was built from, written by lore-update.sh / install.sh; a bundle carries its own and never reads it. */
 export const BUILD_MARKER = join(homedir(), ".lore", "mcp-build-head");
 
 export function fetchVersions(): Promise<ProxyResult> {
@@ -23,8 +24,13 @@ export async function latestBuild(): Promise<string | null> {
     : null;
 }
 
-export async function adapterBuild(): Promise<string | null> {
-  const marker = await readFile(BUILD_MARKER, "utf8").catch(() => "");
-
-  return marker.trim() || null;
+/** The commit this laptop adapter was built from: the one baked into a bundle, else the marker of a checkout install; null on the gateway. */
+export async function adapterBuild(
+  baked: BakedBuild | null = bakedBuild(),
+  marker: string = BUILD_MARKER,
+): Promise<string | null> {
+  return (
+    baked?.commit ??
+    ((await readFile(marker, "utf8").catch(() => "")).trim() || null)
+  );
 }

@@ -1,7 +1,9 @@
 import { build } from "esbuild";
+import { execFileSync } from "node:child_process";
 import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { bakedBuild, definesOf } from "../../scripts/ci/baked-build.mjs";
 
 const PACKAGE_ROOT = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(PACKAGE_ROOT, "../..");
@@ -37,9 +39,29 @@ function bundleOptions(outfile) {
     metafile: true,
     logLevel: "silent",
     banner: { js: REQUIRE_FOR_COMMONJS },
+    define: definesOf(
+      bakedBuild({
+        manifestVersion: manifestOf("apps/mcp-server").version,
+        githubSha: process.env.GITHUB_SHA,
+        head: () => headOf(REPO_ROOT),
+      }),
+    ),
     external: RUNTIME_DEPENDENCIES.flatMap((name) => [name, `${name}/*`]),
     plugins: [workspaceSource()],
   };
+}
+
+function manifestOf(directory) {
+  return JSON.parse(
+    readFileSync(resolve(REPO_ROOT, directory, "package.json"), "utf8"),
+  );
+}
+
+function headOf(checkout) {
+  return execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: checkout,
+    encoding: "utf8",
+  }).trim();
 }
 
 function workspaceSource() {
@@ -64,9 +86,7 @@ function workspaceSource() {
 }
 
 function sourcesOf(directory) {
-  const manifest = JSON.parse(
-    readFileSync(resolve(REPO_ROOT, directory, "package.json"), "utf8"),
-  );
+  const manifest = manifestOf(directory);
 
   return Object.entries(manifest.exports).map(([subpath, target]) => {
     const specifier =

@@ -20,6 +20,7 @@ const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 const manifest = JSON.parse(
   readFileSync(join(PACKAGE_ROOT, "package.json"), "utf8"),
 ) as {
+  version: string;
   scripts: Record<string, string>;
   dependencies: Record<string, string>;
   devDependencies: Record<string, string>;
@@ -29,6 +30,8 @@ interface Metafile {
   inputs: Record<string, unknown>;
   outputs: Record<string, { imports: { path: string; external?: boolean }[] }>;
 }
+
+const RELEASE_COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
 const INITIALIZE = {
   jsonrpc: "2.0",
@@ -80,6 +83,7 @@ describe("the adapter's bundle build", () => {
       ["esbuild.mjs", join(folder, "index.js"), metafilePath],
       {
         cwd: PACKAGE_ROOT,
+        env: { ...process.env, GITHUB_SHA: RELEASE_COMMIT },
       },
     );
     const metafile = JSON.parse(readFileSync(metafilePath, "utf8")) as Metafile;
@@ -117,6 +121,38 @@ describe("the adapter's bundle build", () => {
       ),
     );
   });
+
+  it("answers the initialize as version 0.0.0-dev, the unstamped manifest's", async () => {
+    const { stdout } = await startOf(join(folder, "index.js"));
+
+    expect(JSON.parse(stdout.split("\n")[0])).toMatchObject({
+      result: { serverInfo: { version: "0.0.0-dev" } },
+    });
+  }, 30_000);
+
+  it("carries the commit Actions names in GITHUB_SHA", () => {
+    expect(readFileSync(join(folder, "index.js"), "utf8")).toContain(
+      `"${RELEASE_COMMIT}"`,
+    );
+  });
+
+  it("carries the checkout's HEAD, and not an empty commit, when GITHUB_SHA is empty", () => {
+    const outfile = join(folder, "local", "index.js");
+    const head = spawnSync("git", ["rev-parse", "HEAD"], {
+      cwd: PACKAGE_ROOT,
+      encoding: "utf8",
+    }).stdout.trim();
+
+    spawnSync(process.execPath, ["esbuild.mjs", outfile], {
+      cwd: PACKAGE_ROOT,
+      env: { ...process.env, GITHUB_SHA: "" },
+    });
+    const bundled = readFileSync(outfile, "utf8");
+
+    rmSync(join(folder, "local"), { recursive: true });
+    expect(bundled).toContain(`"${head}"`);
+    expect(bundled).not.toContain(`"${RELEASE_COMMIT}"`);
+  }, 60_000);
 
   it("removes a template a previous build left behind", () => {
     const outfile = join(folder, "rebuilt", "index.js");
@@ -234,6 +270,10 @@ describe("the adapter's manifest", () => {
       "@re-cinq/lore-shared": "*",
       "@re-cinq/lore-server-core": "*",
     });
+  });
+
+  it("is at version 0.0.0, which a release stamps and a checkout build reads as 0.0.0-dev", () => {
+    expect(manifest.version).toBe("0.0.0");
   });
 
   it("bundles to dist/index.js with esbuild.mjs and keeps tsc as build", () => {

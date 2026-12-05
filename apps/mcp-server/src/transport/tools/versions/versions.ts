@@ -6,6 +6,7 @@ import {
   adapterBuild,
   fetchVersions,
 } from "../../../work/versions/versions-api.js";
+import { bakedBuild } from "../../../work/versions/baked-build.js";
 import { getUpdateStatus } from "../../../work/update/mcp-update.js";
 
 /** lore-api's GET /api/versions answer: which build of every Lore part runs. */
@@ -43,13 +44,19 @@ async function versionsHandler() {
 export interface AdapterState {
   build: string;
   behind: boolean;
+  /** The release a bundled adapter is; absent for a checkout install. */
+  version?: string;
 }
 
 async function adapterState(): Promise<AdapterState | null> {
   const build = await adapterBuild();
 
   return build
-    ? { build, behind: (await getUpdateStatus()).updateAvailable }
+    ? {
+        build,
+        behind: (await getUpdateStatus()).updateAvailable,
+        version: bakedBuild()?.version,
+      }
     : null;
 }
 
@@ -151,7 +158,8 @@ function adapterLines(adapter: AdapterState | null, latest: string): string[] {
   if (!adapter) {
     return [];
   }
-  const build = adapter.build.slice(0, SHORT_SHA);
+  const commit = adapter.build.slice(0, SHORT_SHA);
+  const build = adapter.version ? `${adapter.version} (${commit})` : commit;
 
   return adapter.behind
     ? [`- this adapter: ${build}, behind ${latest}: run lore_update`]

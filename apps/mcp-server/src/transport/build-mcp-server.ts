@@ -11,6 +11,7 @@ import { registerUpdateTools } from "./tools/update/index.js";
 import { registerCiTools } from "./tools/ci/index.js";
 import { registerTicketTools } from "./tools/tickets/index.js";
 import { registerVersionsTools } from "./tools/versions/index.js";
+import { bakedBuild } from "../work/versions/baked-build.js";
 import { registerRunTools } from "./tools/runs/index.js";
 import { registerAuthTools } from "./tools/auth/index.js";
 import { setApiTokenSource } from "@re-cinq/lore-server-core/outbound/proxy.js";
@@ -65,7 +66,10 @@ function createMcpInstance(serverMode: ServerMode): McpServer {
       : `${SERVER_INSTRUCTIONS}\n\n${SIGN_IN_INSTRUCTION}`;
 
   return new McpServer(
-    { name: "@re-cinq/lore-mcp", version: process.env.LORE_BUILD_SHA || "dev" },
+    {
+      name: "@re-cinq/lore-mcp",
+      version: bakedBuild()?.version || process.env.LORE_BUILD_SHA || "dev",
+    },
     { instructions },
   );
 }
