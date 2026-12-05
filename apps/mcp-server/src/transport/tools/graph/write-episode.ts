@@ -1,4 +1,4 @@
-import { resolveAgentId } from "@re-cinq/lore-shared";
+import { resolveAgentId } from "@re-cinq/lore-shared/agent-id.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { invalidate as invalidateCache } from "@re-cinq/lore-server-core/platform/proxy-cache.js";
 import { proxyToApi, textResult } from "../shared/deps.js";

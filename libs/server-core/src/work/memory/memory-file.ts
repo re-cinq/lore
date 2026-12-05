@@ -1,7 +1,7 @@
 // File-backed fallback for memory operations (T007): same signatures as memory.ts but JSON files under ~/.lore/memory/ (<agent-id>/{memories,versions}.json, shared/<pool>/memories.json, audit.jsonl append-only).
 
 import { join } from "node:path";
-import { resolveAgentId } from "@re-cinq/lore-shared";
+import { resolveAgentId } from "@re-cinq/lore-shared/agent-id.js";
 import {
   nextVersionFor,
   agentDir,

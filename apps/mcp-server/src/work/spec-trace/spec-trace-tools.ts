@@ -5,12 +5,14 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import {
   resolveTestCommandManifest,
-  executionRefusal,
+  type TestCommandManifest,
+} from "@re-cinq/lore-shared/test-command-manifest.js";
+import { executionRefusal } from "@re-cinq/lore-shared/project/lib/trust.js";
+import {
   type TestDescriptor,
   type RunResult,
   type CoveredChunk,
-  type TestCommandManifest,
-} from "@re-cinq/lore-shared";
+} from "@re-cinq/lore-shared/test-report.js";
 import { proxyGetApi } from "@re-cinq/lore-server-core/proxy.js";
 import { detectCurrentRepo } from "@re-cinq/lore-server-core/features/repo/repo-detect.js";
 

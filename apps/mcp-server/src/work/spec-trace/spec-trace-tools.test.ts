@@ -11,7 +11,7 @@ import {
   loadTestCommandManifest,
   stripPathPrefix,
 } from "./spec-trace-tools.js";
-import type { TestCommandManifest } from "@re-cinq/lore-shared";
+import type { TestCommandManifest } from "@re-cinq/lore-shared/test-command-manifest.js";
 
 describe("executionRefusal", () => {
   it("returns a non-empty string when LORE_DB_HOST is set", () => {

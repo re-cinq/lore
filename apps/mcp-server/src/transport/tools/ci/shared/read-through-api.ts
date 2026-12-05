@@ -1,4 +1,4 @@
-import { errorMessage } from "@re-cinq/lore-shared";
+import { errorMessage } from "@re-cinq/lore-shared/error-classify.js";
 import { textResult, proxyGetApi } from "../../shared/deps.js";
 import { renderProxied } from "../../shared/render-proxied.js";
 

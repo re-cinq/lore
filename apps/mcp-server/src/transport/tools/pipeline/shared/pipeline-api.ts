@@ -1,5 +1,5 @@
 import { resolveApiToken } from "@re-cinq/lore-server-core/proxy.js";
-import { errorMessage } from "@re-cinq/lore-shared";
+import { errorMessage } from "@re-cinq/lore-shared/error-classify.js";
 import {
   unreachableError,
   deniedError,

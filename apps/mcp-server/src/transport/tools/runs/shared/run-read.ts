@@ -1,5 +1,5 @@
 import { apiSegment } from "../../shared/api-segment.js";
-import { errorMessage } from "@re-cinq/lore-shared";
+import { errorMessage } from "@re-cinq/lore-shared/error-classify.js";
 import {
   textResult,
   withReadCache,

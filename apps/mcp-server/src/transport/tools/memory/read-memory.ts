@@ -1,4 +1,5 @@
-import { errorMessage, resolveAgentId } from "@re-cinq/lore-shared";
+import { errorMessage } from "@re-cinq/lore-shared/error-classify.js";
+import { resolveAgentId } from "@re-cinq/lore-shared/agent-id.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { readMemoryFile } from "@re-cinq/lore-server-core/features/memory/memory-file.js";
 import { textResult } from "../shared/deps.js";

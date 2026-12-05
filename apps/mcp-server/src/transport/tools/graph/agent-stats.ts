@@ -1,4 +1,5 @@
-import { errorMessage, resolveAgentId } from "@re-cinq/lore-shared";
+import { errorMessage } from "@re-cinq/lore-shared/error-classify.js";
+import { resolveAgentId } from "@re-cinq/lore-shared/agent-id.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { proxyGetApi, textResult } from "../shared/deps.js";
 import { renderProxied } from "../shared/render-proxied.js";

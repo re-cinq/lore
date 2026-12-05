@@ -1,5 +1,5 @@
 import { apiSegment, idParam } from "../shared/api-segment.js";
-import { errorMessage } from "@re-cinq/lore-shared";
+import { errorMessage } from "@re-cinq/lore-shared/error-classify.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   unreachableError,

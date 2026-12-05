@@ -1,4 +1,4 @@
-import { errorMessage } from "@re-cinq/lore-shared";
+import { errorMessage } from "@re-cinq/lore-shared/error-classify.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { textResult } from "../shared/deps.js";
 import { localManifest } from "./shared/local-manifest.js";

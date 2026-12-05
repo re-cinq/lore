@@ -131,6 +131,18 @@
       "types": "./dist/domain/commit-trailers.d.ts",
       "default": "./dist/domain/commit-trailers.js"
     },
+    "./agent-id.js": {
+      "types": "./dist/outbound/agent-id.d.ts",
+      "default": "./dist/outbound/agent-id.js"
+    },
+    "./test-command-manifest.js": {
+      "types": "./dist/domain/test-command-manifest.d.ts",
+      "default": "./dist/domain/test-command-manifest.js"
+    },
+    "./test-report.js": {
+      "types": "./dist/domain/test-report.d.ts",
+      "default": "./dist/domain/test-report.js"
+    },
     "./error-classify.js": {
       "types": "./dist/lib/error-classify.d.ts",
       "default": "./dist/lib/error-classify.js"
