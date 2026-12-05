@@ -120,3 +120,10 @@ test("hands the stamp step what npm view printed, keeps what it prints as step o
     },
   );
 });
+
+test("checks out the tag it publishes, the pushed one or the one given by hand", () => {
+  assert.equal(
+    STEPS[position("actions/checkout")].with.ref,
+    "${{ inputs.tag || github.ref }}",
+  );
+});
