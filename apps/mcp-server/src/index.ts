@@ -3,10 +3,17 @@ import { startHttpGatewayFromEnv } from "./transport/http-transport.js";
 import { startSkillsSync } from "./transport/skills-sync.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { dumpSessionLog } from "@re-cinq/lore-server-core/platform/session-tracker.js";
+import { runSetup } from "./setup/setup.js";
+import { processSetupContext } from "./setup/process-context.js";
 import { loadDefaultTemplates } from "@re-cinq/lore-server-core/features/context/context-assembly.js";
 
-// Speaks MCP over stdio and proxies every data operation to LORE_API_URL (no DB pool; the OTel meter is registered only as the gateway); LORE_MCP_HTTP=1 serves it over Streamable HTTP instead, as a shared gateway for agent pods.
+// `setup` installs Lore on the laptop and exits (specs/npx-install FR-008). Otherwise it speaks MCP over stdio and proxies every data operation to LORE_API_URL (no DB pool; the OTel meter is registered only as the gateway); LORE_MCP_HTTP=1 serves it over Streamable HTTP instead, as a shared gateway for agent pods.
 async function main() {
+  if (process.argv[2] === "setup") {
+    process.exitCode = await runSetup(processSetupContext(import.meta.dirname));
+
+    return;
+  }
   loadDefaultTemplates();
 
   if (httpGatewayRequested()) {

@@ -1,0 +1,101 @@
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
+import { testLaptop, type TestLaptop } from "./test-laptop.js";
+
+const PACKAGE_ROOT = resolve(import.meta.dirname, "../..");
+const BUILT_FROM = "feed1234feed1234feed1234feed1234feed1234";
+
+describe("the bundled binary run with setup", () => {
+  let packageFolder: string;
+  let laptop: TestLaptop;
+
+  function setUp(env: NodeJS.ProcessEnv) {
+    return spawnSync(
+      process.execPath,
+      [join(packageFolder, "dist/index.js"), "setup"],
+      {
+        env: { PATH: laptop.bin, HOME: laptop.context.home, ...env },
+        input: "",
+        encoding: "utf8",
+      },
+    );
+  }
+
+  beforeAll(() => {
+    mkdirSync(join(PACKAGE_ROOT, "dist"), { recursive: true });
+    packageFolder = mkdtempSync(join(PACKAGE_ROOT, "dist", "setup-test-"));
+    spawnSync(
+      process.execPath,
+      ["esbuild.mjs", join(packageFolder, "dist/index.js")],
+      { cwd: PACKAGE_ROOT, env: { ...process.env, GITHUB_SHA: BUILT_FROM } },
+    );
+  }, 60_000);
+
+  afterAll(() => rmSync(packageFolder, { recursive: true, force: true }));
+
+  beforeEach(() => {
+    laptop = testLaptop();
+    laptop.command("specify");
+    laptop.command("agentdb");
+    cpSync(laptop.context.assets, join(packageFolder, "assets"), {
+      recursive: true,
+    });
+  });
+
+  afterEach(() => laptop.remove());
+
+  it("installs from the assets beside dist, registers the Node it runs under, and exits 0", () => {
+    const run = setUp({ LORE_API_URL: "https://lore-api.example.com" });
+
+    expect({ status: run.status, stderr: run.stderr }).toEqual({
+      status: 0,
+      stderr: "",
+    });
+    expect(
+      JSON.parse(
+        readFileSync(join(laptop.context.home, ".lore/installed.json"), "utf8"),
+      ),
+    ).toEqual({
+      version: "0.0.0-dev",
+      commit: BUILT_FROM,
+      skills: ["lore-help", "lore-pr"],
+      bin: ["lore-mcp", "lore-statusline.sh"],
+    });
+    expect(laptop.callsOf("claude").at(-1)).toEqual(
+      expect.arrayContaining([
+        `LORE_NODE=${process.execPath}`,
+        `LORE_NPX=${join(dirname(process.execPath), "npx")}`,
+      ]),
+    );
+  });
+
+  it("prints three lines, each with the lore prefix, and starts no MCP server", () => {
+    const run = setUp({ LORE_API_URL: "https://lore-api.example.com" });
+    const lines = run.stdout.split("\n").filter(Boolean);
+
+    expect(lines.length).toBe(3);
+    expect(lines.filter((line) => !line.startsWith("[lore] "))).toEqual([]);
+    expect(run.stderr).not.toMatch(/MCP adapter ready|Loaded \d+ templates/);
+  });
+
+  it("exits 1 naming LORE_API_URL when none is set and stdin is no terminal", () => {
+    const run = setUp({});
+
+    expect({ status: run.status, stdout: run.stdout }).toEqual({
+      status: 1,
+      stdout:
+        "[lore] Error: no Lore API URL. Run setup again with LORE_API_URL=<url> set.\n",
+    });
+    expect(laptop.callsOf("claude")).toEqual([]);
+  });
+});
