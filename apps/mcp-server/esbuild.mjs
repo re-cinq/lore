@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -101,6 +101,14 @@ function specificity(specifier) {
 // `node esbuild.mjs <outfile> [metafile]`: the second path receives esbuild's metafile, which the tests read.
 const [outfile, metafilePath] = process.argv.slice(2);
 const { metafile } = await build(bundleOptions(resolve(outfile)));
+
+// The bundle has no libs/server-core beside it, so the context templates travel with it (loadDefaultTemplates). The folder is emptied first: the loader reads every file in it, a template removed since the last build included.
+const templates = resolve(outfile, "../templates");
+
+rmSync(templates, { recursive: true, force: true });
+cpSync(resolve(REPO_ROOT, "libs/server-core/templates"), templates, {
+  recursive: true,
+});
 
 if (metafilePath) {
   writeFileSync(metafilePath, JSON.stringify(metafile));

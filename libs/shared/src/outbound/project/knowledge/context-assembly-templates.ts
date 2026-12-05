@@ -48,7 +48,8 @@ export function loadTemplates(templateDir: string): void {
   for (const file of files) {
     loadTemplateFile(templateDir, file);
   }
-  console.log(
+  // stderr: the local adapter's stdout is its MCP channel.
+  console.error(
     `[context-assembly] Loaded ${templates.size} templates: ${[...templates.keys()].join(", ")}`,
   );
 }

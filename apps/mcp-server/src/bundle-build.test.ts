@@ -2,9 +2,10 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
+  readdirSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -40,23 +41,25 @@ const INITIALIZE = {
   },
 };
 
-function firstAnswerOf(file: string): Promise<{ id: number; result: unknown }> {
-  return new Promise((resolveAnswer, reject) => {
+function startOf(file: string): Promise<{ stdout: string; stderr: string }> {
+  return new Promise((resolveStart, reject) => {
     const server = spawn(process.execPath, [file], {
       env: {
         PATH: process.env.PATH,
         HOME: join(file, ".."),
         LORE_API_URL: "http://127.0.0.1:9",
       },
-      stdio: ["pipe", "pipe", "ignore"],
+      stdio: ["pipe", "pipe", "pipe"],
     });
+    let stderr = "";
 
+    server.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
     server.on("error", reject);
     server.on("exit", (code) => reject(new Error(`the bundle exited ${code}`)));
     server.stdout.once("data", (chunk: Buffer) => {
       server.removeAllListeners("exit");
       server.kill();
-      resolveAnswer(JSON.parse(chunk.toString().split("\n")[0]));
+      resolveStart({ stdout: chunk.toString(), stderr });
     });
     server.stdin.write(`${JSON.stringify(INITIALIZE)}\n`);
   });
@@ -91,14 +94,63 @@ describe("the adapter's bundle build", () => {
 
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-  it("writes index.js and no other file", () => {
-    expect(readdirSync(folder)).toEqual(["index.js"]);
+  it("writes index.js and a templates folder, and no other file", () => {
+    expect(readdirSync(folder).sort()).toEqual(["index.js", "templates"]);
   });
 
-  it("answers an MCP initialize as @re-cinq/lore-mcp when node runs the one file as an ES module", async () => {
-    const answer = await firstAnswerOf(join(folder, "index.js"));
+  it("copies default, implementation, research and review to templates, byte for byte", () => {
+    const shipped = resolve(PACKAGE_ROOT, "../../libs/server-core/templates");
 
-    expect(answer).toMatchObject({
+    expect(readdirSync(join(folder, "templates")).sort()).toEqual([
+      "default.yaml",
+      "implementation.yaml",
+      "research.yaml",
+      "review.yaml",
+    ]);
+    expect(
+      readdirSync(shipped).map((file) =>
+        readFileSync(join(folder, "templates", file), "utf8"),
+      ),
+    ).toEqual(
+      readdirSync(shipped).map((file) =>
+        readFileSync(join(shipped, file), "utf8"),
+      ),
+    );
+  });
+
+  it("removes a template a previous build left behind", () => {
+    const outfile = join(folder, "rebuilt", "index.js");
+    const stale = join(folder, "rebuilt", "templates", "retired.yaml");
+
+    mkdirSync(join(folder, "rebuilt", "templates"), { recursive: true });
+    writeFileSync(stale, "name: retired\n");
+    spawnSync(process.execPath, ["esbuild.mjs", outfile], {
+      cwd: PACKAGE_ROOT,
+    });
+
+    expect(readdirSync(join(folder, "rebuilt", "templates")).sort()).toEqual([
+      "default.yaml",
+      "implementation.yaml",
+      "research.yaml",
+      "review.yaml",
+    ]);
+    rmSync(join(folder, "rebuilt"), { recursive: true });
+  }, 60_000);
+
+  it("loads the 4 templates beside it at start and says so on stderr, never on stdout", async () => {
+    const started = await startOf(join(folder, "index.js"));
+
+    expect(started.stderr).toContain(
+      "[context-assembly] Loaded 4 templates: default, implementation, research, review",
+    );
+    expect(started.stderr).not.toContain("Templates directory not found");
+    expect(started.stdout.startsWith('{"')).toBe(true);
+  }, 30_000);
+
+  it("answers an MCP initialize as @re-cinq/lore-mcp when node runs the one file as an ES module", async () => {
+    const { stdout } = await startOf(join(folder, "index.js"));
+
+    expect(JSON.parse(stdout.split("\n")[0])).toMatchObject({
       id: 1,
       result: { serverInfo: { name: "@re-cinq/lore-mcp" } },
     });
@@ -140,14 +192,17 @@ describe("the adapter's bundle build", () => {
     ).toEqual(["@re-cinq/lore-shared/otel/prometheus-metrics.js"]);
   });
 
-  it("writes index.js alone when it is given no metafile path", () => {
+  it("writes index.js and templates alone when it is given no metafile path", () => {
     const outfile = join(folder, "no-metafile", "index.js");
     const run = spawnSync(process.execPath, ["esbuild.mjs", outfile], {
       cwd: PACKAGE_ROOT,
     });
 
     expect(run.status).toBe(0);
-    expect(readdirSync(join(folder, "no-metafile"))).toEqual(["index.js"]);
+    expect(readdirSync(join(folder, "no-metafile")).sort()).toEqual([
+      "index.js",
+      "templates",
+    ]);
     rmSync(join(folder, "no-metafile"), { recursive: true });
   }, 60_000);
 
@@ -157,7 +212,7 @@ describe("the adapter's bundle build", () => {
     });
 
     expect(run.status).toBe(1);
-    expect(readdirSync(folder)).toEqual(["index.js"]);
+    expect(readdirSync(folder).sort()).toEqual(["index.js", "templates"]);
   });
 
   it("keeps the gateway's import of the Prometheus module as an import", () => {
