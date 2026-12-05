@@ -16,6 +16,10 @@ import {
 } from "./loop-progress-handlers.js";
 import { packConfig } from "@re-cinq/lore-shared/pack-config.js";
 import { packPushHandlers, type PackPushDeps } from "./pack-push-handlers.js";
+import {
+  repoPackCheckHandlers,
+  repoPackCheckLine,
+} from "./repo-pack-check-handlers.js";
 import { packSyncAnswerLine } from "../work/pack-sync-tick/pack-sync-answer.js";
 import { addHandlers } from "./compose-handlers.js";
 import { reviewResponseHandlers } from "./review-response-handlers.js";
@@ -27,6 +31,7 @@ import { repoEventHandlers, type RepoEventDeps } from "./repo-handlers.js";
 import {
   loreApiTarget,
   postPackSync,
+  postRepoPackCheck,
   postUtopiaCommits,
   postUtopiaReleases,
   postUtopiaTracker,
@@ -165,7 +170,7 @@ export function buildStationHandlers(
   }
 
   addHandlers(handlers, repoEventHandlers(repoEventDeps));
-  addHandlers(handlers, packPushHandlers(packPushDeps()));
+  addPackHandlers(handlers);
 
   if (floorConfigured()) {
     addFloorHandlers(handlers);
@@ -177,6 +182,20 @@ export function buildStationHandlers(
   addHandlers(handlers, humanInterventionHandlers());
 
   return withProductionMirrorDrop(handlers, mirrorOwnerOf);
+}
+
+/** The organisation pack's push, and the check of a repository's own pack on a pull request. */
+export function addPackHandlers(handlers: Map<string, EventHandler>): void {
+  addHandlers(handlers, packPushHandlers(packPushDeps()));
+  addHandlers(handlers, repoPackCheckHandlers({ check: checkRepoPack }));
+}
+
+async function checkRepoPack(repo: string, pullNumber: number) {
+  const target = loreApiTarget();
+
+  return target
+    ? repoPackCheckLine(await postRepoPackCheck(target, repo, pullNumber))
+    : "no LORE_API_URL configured: the pack check runs in lore-api";
 }
 
 /** The pack repo this service watches; the sync itself is lore-api's, under its lease. */

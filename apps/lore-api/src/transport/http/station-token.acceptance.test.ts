@@ -48,6 +48,7 @@ const STATION_EXACT_ALLOWLIST = new Set<string>([
   "POST /api/repos/{owner}/{repo}/utopia/backfill",
   "POST /api/repos/{owner}/{repo}/ci-token",
   "POST /api/repos/{owner}/{repo}/reconcile",
+  "POST /api/repos/{owner}/{repo}/pack/check",
   "GET /api/repos/{owner}/{repo}/tickets/search",
   "GET /api/repos/{owner}/{repo}/trace/{kind}",
 ]);
@@ -55,6 +56,10 @@ const STATION_EXACT_ALLOWLIST = new Set<string>([
 const PLAN_ID = "0f3c2a2e-6b1a-4c5e-9d2f-1a2b3c4d5e6f";
 
 const ROUTE_PROBE_OVERRIDES: Record<string, RouteProbe> = {
+  "POST /api/repos/{owner}/{repo}/pack/check": {
+    url: "/api/repos/acme/app/pack/check",
+    payload: { pull_number: 7 },
+  },
   "POST /api/repos/{owner}/{repo}/onboarding/validate": {
     url: "/api/repos/acme/app/onboarding/validate",
     payload: { ingest: { started: [], gaps: [] } },
@@ -480,6 +485,7 @@ function collectLiteralApiCalls(source: string, routes: Set<string>): void {
     [/\/utopia\/backfill/, "POST /api/repos/{owner}/{repo}/utopia/backfill"],
     [/\/ci-token/, "POST /api/repos/{owner}/{repo}/ci-token"],
     [/\/reconcile/, "POST /api/repos/{owner}/{repo}/reconcile"],
+    [/\/pack\/check/, "POST /api/repos/{owner}/{repo}/pack/check"],
   ];
 
   for (const [pattern, route] of patterns) {

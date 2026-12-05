@@ -10,6 +10,7 @@ import {
   loreApiTarget,
   postBackfill,
   postPackSync,
+  postRepoPackCheck,
   postUtopiaCommits,
   postUtopiaReleases,
   postUtopiaTracker,
@@ -154,6 +155,26 @@ describe("postBackfill", () => {
       url: "/api/pack/sync",
       authorization: "Bearer tok-1",
       body: "",
+    });
+  });
+
+  it("posts pull request 7 of acme/widgets to its pack check with the station token", async () => {
+    const { baseUrl, seen } = await loreApi((res) => {
+      res.writeHead(200).end('{"status":"passed","refused":[]}');
+    });
+
+    expect(
+      await postRepoPackCheck(
+        { baseUrl, token: "tok-1", timeoutMs: 5_000 },
+        "acme/widgets",
+        7,
+      ),
+    ).toEqual({ status: 200, body: '{"status":"passed","refused":[]}' });
+    expect(seen).toEqual({
+      method: "POST",
+      url: "/api/repos/acme/widgets/pack/check",
+      authorization: "Bearer tok-1",
+      body: '{"pull_number":7}',
     });
   });
 

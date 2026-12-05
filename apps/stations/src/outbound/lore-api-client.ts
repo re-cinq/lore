@@ -101,6 +101,17 @@ export function postPackSync(target: LoreApiTarget): Promise<LoreApiAnswer> {
   return postLoreApi(target, "/api/pack/sync");
 }
 
+/** The `lore/pack` check of one pull request: lore-api lints the repository's `.lore/` at the pull request's head and writes the check run. */
+export function postRepoPackCheck(
+  target: LoreApiTarget,
+  repo: string,
+  pullNumber: number,
+): Promise<LoreApiAnswer> {
+  return postLoreApi(target, `/api/repos/${repo}/pack/check`, {
+    pull_number: pullNumber,
+  });
+}
+
 /** The memory walk of the org base, `<org>/memory`, which holds the memories and episodes no onboarded repo owns. */
 export function postOrgMemory(target: LoreApiTarget): Promise<LoreApiAnswer> {
   return postLoreApi(target, "/api/utopia/memory");

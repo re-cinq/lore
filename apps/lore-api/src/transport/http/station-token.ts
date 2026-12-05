@@ -14,7 +14,7 @@ export const STATION_SCOPES: TokenScope[] = [
 
 const PLANS_PREFIX = "/api/plans";
 
-/** The exact routes of FR-345, plus the four the stations service calls directly or through shared helpers; `/api/plans` and everything under it is allowed by prefix. */
+/** The exact routes of FR-345, plus those the stations service calls directly or through shared helpers; `/api/plans` and everything under it is allowed by prefix. */
 export const STATION_ROUTES: ReadonlySet<string> = new Set([
   "POST /api/pack/sync",
   "POST /api/session-summary",
@@ -30,6 +30,7 @@ export const STATION_ROUTES: ReadonlySet<string> = new Set([
   "POST /api/repos/{owner}/{repo}/utopia/backfill",
   "POST /api/repos/{owner}/{repo}/ci-token",
   "POST /api/repos/{owner}/{repo}/reconcile",
+  "POST /api/repos/{owner}/{repo}/pack/check",
   "GET /api/repos/{owner}/{repo}/tickets/search",
   "GET /api/repos/{owner}/{repo}/trace/{kind}",
 ]);

@@ -43,12 +43,24 @@ export interface FetchedRepoPack extends FetchedPack {
   refused: Refusal[];
 }
 
-/** A repository's own pack: read at the head of its default branch and at no other ref, so a pull request cannot change what reviews or merges it. One file that cannot be read is skipped with its reason; the rest of the folder is returned. */
+/** A repository's own pack, to apply: read at the head of its default branch and at no other ref, so a pull request cannot change what reviews or merges it. */
 export async function fetchRepoPack(
   reader: PackReader,
   repo: string,
 ): Promise<FetchedRepoPack> {
-  const commit = await reader.headCommit(repo, undefined);
+  return fetchRepoPackToLint(
+    reader,
+    repo,
+    await reader.headCommit(repo, undefined),
+  );
+}
+
+/** A repository's pack at any commit, for the linter alone: what it answers is checked and reported, never applied. One file that cannot be read is skipped with its reason; the rest of the folder is returned. */
+export async function fetchRepoPackToLint(
+  reader: PackReader,
+  repo: string,
+  commit: string,
+): Promise<FetchedRepoPack> {
   const paths = await reader.tree(repo, commit);
   const read = await Promise.all(
     paths

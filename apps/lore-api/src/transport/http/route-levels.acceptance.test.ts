@@ -50,6 +50,7 @@ const SPEC_ADMIN_ROUTES: readonly string[] = [
   "DELETE /api/repos/{owner}/{repo}/agent-definitions/{name}",
   "POST /api/repos/{owner}/{repo}/mirror/move",
   "PUT /api/repos/{owner}/{repo}/onboarded",
+  "POST /api/repos/{owner}/{repo}/pack/check",
 ];
 
 const ORG_WIDE_ROUTES = new Set<string>([
@@ -406,6 +407,13 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
     buildRequest: (repo) => ({
       url: `/api/repos/${repo}/onboarded`,
       payload: {},
+    }),
+  },
+  "POST /api/repos/{owner}/{repo}/pack/check": {
+    defaultLevel: "admin",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/pack/check`,
+      payload: { pull_number: 7 },
     }),
   },
 

@@ -10143,6 +10143,90 @@
         }
       }
     },
+    "/api/repos/{owner}/{repo}/pack/check": {
+      "post": {
+        "operationId": "post_api_repos_owner_repo_pack_check",
+        "summary": "POST /api/repos/{owner}/{repo}/pack/check",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "What the pack linter said about the repository's .lore folder at the pull request's head: untouched when the pull request changes no pack file, unknown when the repository has no such pull request, else passed or failed with each refused file and its reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoPackCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "admin",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "pull_number": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["pull_number"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/repos/{owner}/{repo}/plans": {
       "get": {
         "operationId": "get_api_repos_owner_repo_plans",
@@ -25906,6 +25990,33 @@
           }
         },
         "required": ["at", "webhook", "roundTrip", "ingestion"],
+        "additionalProperties": false
+      },
+      "RepoPackCheck": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["untouched", "unknown", "passed", "failed"]
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": ["path", "reason"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["status", "refused"],
         "additionalProperties": false
       },
       "RepoReconcile": {

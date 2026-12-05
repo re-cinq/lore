@@ -22,6 +22,8 @@ import type { PackDeps } from "./apply-pack.js";
 import { fetchPack, type PackReader } from "./fetch-pack.js";
 import { agentBodyOf, packSettingsOf } from "./floor-agent-settings.js";
 import { packConfig } from "@re-cinq/lore-shared/pack-config.js";
+import { packOverlay } from "./pack-loader.js";
+import { layersBelow, type RepoPackCheckDeps } from "./repo-pack-check.js";
 import { syncPack, type PackSyncResult } from "./sync-pack.js";
 
 type Env = Record<string, string | undefined>;
@@ -122,6 +124,36 @@ function agentPorts(
       await definitions.put(name, agentBodyOf(held?.body, settings));
     },
   };
+}
+
+/** The ports of the `lore/pack` check: GitHub to read the pull request and write the check run, and nothing of the floor. */
+export function repoPackCheckDeps(
+  pool: Pool,
+  env: Env = process.env,
+): RepoPackCheckDeps {
+  const github = new PlatformGitHub(env, new PgGithubInstallations(pool));
+
+  return {
+    headOf: async (repo, pullNumber) =>
+      (await github.get(repo, pullNumber))?.headSha ?? null,
+    changedPaths: (repo, pullNumber) => github.listFiles(repo, pullNumber),
+    reader: githubPackReader(pool, env),
+    below: () => layersBelowRepositories(pool, env),
+    upsertCheckRun: (repo, input) => github.upsertCheckRun(repo, input),
+  };
+}
+
+/** What Lore ships with the organisation pack's head over it, when the install reads one. */
+async function layersBelowRepositories(pool: Pool, env: Env) {
+  const shipped = await shippedCatalog();
+  const config = packConfig(env);
+
+  if (!config) {
+    return shipped;
+  }
+  const pack = await fetchPack(githubPackReader(pool, env), config);
+
+  return layersBelow(shipped, packOverlay({ files: pack.files, shipped, env }));
 }
 
 function githubPackReader(pool: Pool, env: Env): PackReader {
