@@ -272,11 +272,3 @@ async function retireContradictoryEdges(
 // ── Live graph query ────────────────────────────────────────────────
 
 export { queryLiveGraph, type LiveGraphResult } from "@re-cinq/lore-shared";
-
-// Static graph (legacy file-based, fallback when DB is unavailable) — see static-graph.ts
-export {
-  graphSearchInputSchema,
-  getDomainSummaryInputSchema,
-  graphSearchHandler,
-  getDomainSummaryHandler,
-} from "./static-graph.js";

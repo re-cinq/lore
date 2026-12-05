@@ -121,16 +121,6 @@ A single MCP text content block. One of: pretty-printed JSON array of
 8. The `GET /api/graph` endpoint passes the params to `queryLiveGraph` and
    returns its rows, 503 without a pool, 500 on error. ([validated by `graph.test.ts@5802f531`](apps/lore-api/src/transport/routes/graph/graph.test.ts#L31))
 
-9. The legacy file-based static graph search (`graphSearchHandler`) reports an
-   unbuilt-graph message, a parse error, or a missing-fields error before
-   falling back to entity matching and BFS traversal chains; a thrown error
-   during that pass is reported as `Error reading graph: {message}` rather
-   than propagating. ([validated by `graph-handlers.test.ts@c04a655c`](libs/server-core/src/work/memory/graph-handlers.test.ts#L27), [`graph-handlers.test.ts@c76055c4`](libs/server-core/src/work/memory/graph-handlers.test.ts#L34), [`graph-handlers.test.ts@8f47231c`](libs/server-core/src/work/memory/graph-handlers.test.ts#L42), [`graph-handlers.test.ts@ac8762d1`](libs/server-core/src/work/memory/graph-handlers.test.ts#L55), [`graph-handlers.test.ts@a47b01a0`](libs/server-core/src/work/memory/graph-handlers.test.ts#L71), [`graph-handlers.test.ts@ef464e08`](libs/server-core/src/work/memory/graph-handlers.test.ts#L93), [`graph-handlers.test.ts@27d45820`](libs/server-core/src/work/memory/graph-handlers.test.ts#L107), [`graph-handlers.test.ts@4757ed7e`](libs/server-core/src/work/memory/graph-handlers.test.ts#L212))
-
-10. The legacy `getDomainSummaryHandler` mirrors the same not-built/parse/shape
-    error precedence, then looks up a domain case-insensitively and lists
-    available domains when no match is found. ([validated by `graph-handlers.test.ts@2d9ecdf4`](libs/server-core/src/work/memory/graph-handlers.test.ts#L141), [`graph-handlers.test.ts@ee51eaed`](libs/server-core/src/work/memory/graph-handlers.test.ts#L148), [`graph-handlers.test.ts@208862b9`](libs/server-core/src/work/memory/graph-handlers.test.ts#L158), [`graph-handlers.test.ts@22d7260a`](libs/server-core/src/work/memory/graph-handlers.test.ts#L171), [`graph-handlers.test.ts@133c9d9e`](libs/server-core/src/work/memory/graph-handlers.test.ts#L184))
-
 ## Out of Scope
 
 - LLM entity extraction prompt accuracy.

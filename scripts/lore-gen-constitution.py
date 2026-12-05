@@ -20,10 +20,20 @@ AVAILABLE_TEAMS = ["payments", "platform", "mobile", "data"]
 
 def call_mcp_tool(tool_name: str, arguments: dict) -> str:
     """Call an MCP tool via the local server and return the text result."""
-    context_path = os.environ.get(
-        "CONTEXT_PATH", os.path.expanduser("~/.re-cinq/lore")
+    context_path = os.environ.get("CONTEXT_PATH")
+
+    if not context_path:
+        print(
+            "Error: CONTEXT_PATH is not set\n"
+            "Fix: set it to a Lore checkout whose adapter is built "
+            "(apps/mcp-server/dist/index.js)",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    server_path = os.path.join(
+        context_path, "apps", "mcp-server", "dist", "index.js"
     )
-    server_path = os.path.join(context_path, "mcp-server", "dist", "index.js")
 
     if not os.path.exists(server_path):
         print(
