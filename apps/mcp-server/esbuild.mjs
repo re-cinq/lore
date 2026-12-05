@@ -4,6 +4,7 @@ import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bakedBuild, definesOf } from "../../scripts/ci/baked-build.mjs";
+import { workspaceSource } from "../../scripts/ci/workspace-source.mjs";
 
 const PACKAGE_ROOT = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(PACKAGE_ROOT, "../..");
@@ -47,7 +48,12 @@ function bundleOptions(outfile) {
       }),
     ),
     external: RUNTIME_DEPENDENCIES.flatMap((name) => [name, `${name}/*`]),
-    plugins: [workspaceSource()],
+    plugins: [
+      workspaceSource({
+        libraries: WORKSPACE_LIBRARIES,
+        external: GATEWAY_ONLY_IMPORTS,
+      }),
+    ],
   };
 }
 
@@ -62,60 +68,6 @@ function headOf(checkout) {
     cwd: checkout,
     encoding: "utf8",
   }).trim();
-}
-
-function workspaceSource() {
-  const sources = WORKSPACE_LIBRARIES.flatMap(sourcesOf).sort(
-    (a, b) => specificity(b.specifier) - specificity(a.specifier),
-  );
-
-  return {
-    name: "workspace-source",
-    setup(esbuild) {
-      esbuild.onResolve({ filter: /^@re-cinq\/lore-/ }, ({ path }) => {
-        if (GATEWAY_ONLY_IMPORTS.includes(path)) {
-          return { path, external: true };
-        }
-
-        return {
-          path: sources.map((candidate) => candidate.match(path)).find(Boolean),
-        };
-      });
-    },
-  };
-}
-
-function sourcesOf(directory) {
-  const manifest = manifestOf(directory);
-
-  return Object.entries(manifest.exports).map(([subpath, target]) => {
-    const specifier =
-      subpath === "." ? manifest.name : `${manifest.name}/${subpath.slice(2)}`;
-    const source = resolve(REPO_ROOT, directory, sourceOf(target.default));
-
-    return { specifier, match: matcherOf(specifier, source) };
-  });
-}
-
-function sourceOf(distPath) {
-  return distPath.replace(/^\.\/dist\//, "./src/").replace(/\.js$/, ".ts");
-}
-
-function matcherOf(specifier, source) {
-  if (!specifier.includes("*")) {
-    return (path) => (path === specifier ? source : undefined);
-  }
-  const [head, tail] = specifier.split("*");
-  const [sourceHead, sourceTail] = source.split("*");
-
-  return (path) =>
-    path.startsWith(head) && path.endsWith(tail)
-      ? `${sourceHead}${path.slice(head.length, path.length - tail.length)}${sourceTail}`
-      : undefined;
-}
-
-function specificity(specifier) {
-  return specifier.length - (specifier.includes("*") ? 1000 : 0);
 }
 
 // `node esbuild.mjs <outfile> [metafile]`: the second path receives esbuild's metafile, which the tests read.

@@ -65,6 +65,29 @@ jobs:
       build_args: GIT_SHA=${{ needs.sha.outputs.short_sha }}
     secrets: inherit
 
+  npx-smoke:
+    # The laptop adapter as npm will hold it (specs/npx-install FR-006): packed,
+    # started through npx against a fake lore-api, and driven over stdio.
+    if: vars.LORE_MIRROR != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Start the packed adapter with npx
+        working-directory: apps/mcp-server
+        run: npx vitest run src/npx-smoke.test.ts
+
   deploy:
     # A newer build of main supersedes an older one still waiting to deploy,
     # so a burst of merges ends in one tag bump per service.

@@ -131,7 +131,7 @@ The jobs of each workflow, in the order its file lists them:
 | Workflow | Jobs |
 | --- | --- |
 | `build-lore-api.yml` | `sha`, `build`, `deploy`, `verify`, `smoke`, `report-failure` |
-| `build-mcp-server.yml` | `sha`, `build`, `deploy`, `verify`, `report-failure` |
+| `build-mcp-server.yml` | `sha`, `build`, `npx-smoke`, `deploy`, `verify`, `report-failure` |
 | `build-ui.yml` | `changes`, `build`, `deploy`, `verify`, `smoke`, `report-failure` |
 | `build-stations.yml` | `sha`, `build`, `deploy`, `verify`, `report-failure` |
 | `build-agent-image.yml` | `build`, `build-node`, `build-python`, `build-go`, `deploy`, `report-failure` |

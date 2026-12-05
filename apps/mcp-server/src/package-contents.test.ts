@@ -8,8 +8,8 @@ import {
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PACKAGE_ROOT, whilePacking } from "./test-pack.js";
 
-const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 const REPO_ROOT = resolve(PACKAGE_ROOT, "../..");
 const RETIRED_SKILL = join(PACKAGE_ROOT, "assets/skills/retired-skill");
 const TSC_LEFTOVER = join(PACKAGE_ROOT, "dist/tsc-leftover.js");
@@ -23,6 +23,12 @@ const SOURCE_OF_BIN_SCRIPT: Record<string, string> = {
 };
 const BIN_SCRIPTS = Object.keys(SOURCE_OF_BIN_SCRIPT);
 
+interface StagedFiles {
+  scripts: string[][];
+  vsix: Buffer;
+  bundle: string;
+}
+
 interface PackedFile {
   path: string;
   mode: number;
@@ -34,9 +40,25 @@ function filesUnder(folder: string): string[] {
     .map((entry) => relative(folder, join(entry.parentPath, entry.name)));
 }
 
+function stagedFiles(): StagedFiles {
+  return {
+    scripts: BIN_SCRIPTS.map((script) => [
+      script,
+      readFileSync(join(PACKAGE_ROOT, script), "utf8"),
+    ]),
+    vsix: readFileSync(join(PACKAGE_ROOT, "assets/lore-vscode.vsix")),
+    bundle: readFileSync(join(PACKAGE_ROOT, "dist/index.js"), "utf8"),
+  };
+}
+
 describe("the package npm publishes", () => {
   let packed: PackedFile[] = [];
   let paths: string[] = [];
+  let staged: StagedFiles = {
+    scripts: [],
+    vsix: Buffer.alloc(0),
+    bundle: "",
+  };
 
   beforeAll(() => {
     mkdirSync(RETIRED_SKILL, { recursive: true });
@@ -44,9 +66,15 @@ describe("the package npm publishes", () => {
     mkdirSync(join(PACKAGE_ROOT, "dist"), { recursive: true });
     writeFileSync(TSC_LEFTOVER, "export {};\n");
 
-    const pack = spawnSync("npm", ["pack", "--dry-run", "--json"], {
-      cwd: PACKAGE_ROOT,
-      encoding: "utf8",
+    const pack = whilePacking(() => {
+      const run = spawnSync("npm", ["pack", "--dry-run", "--json"], {
+        cwd: PACKAGE_ROOT,
+        encoding: "utf8",
+      });
+
+      staged = run.status === 0 ? stagedFiles() : staged;
+
+      return run;
     });
 
     expect(pack.status, pack.stderr).toBe(0);
@@ -59,6 +87,7 @@ describe("the package npm publishes", () => {
 
   afterAll(() => {
     rmSync(TSC_LEFTOVER, { force: true });
+    rmSync(join(PACKAGE_ROOT, "dist/extension-meta.json"), { force: true });
   });
 
   it("names @re-cinq/lore-mcp with the lore-mcp bin, Node 22 and public access from apps/mcp-server", () => {
@@ -122,12 +151,7 @@ describe("the package npm publishes", () => {
   });
 
   it("packs each script with the bytes of its source in scripts/, lore-mcp from lore-mcp-launcher.sh", () => {
-    const staged = BIN_SCRIPTS.map((script) => [
-      script,
-      readFileSync(join(PACKAGE_ROOT, script), "utf8"),
-    ]);
-
-    expect(staged).toEqual(
+    expect(staged.scripts).toEqual(
       BIN_SCRIPTS.map((script) => [
         script,
         readFileSync(
@@ -139,17 +163,36 @@ describe("the package npm publishes", () => {
   });
 
   it("starts dist/index.js with #!/usr/bin/env node, so npx can run the bin", () => {
-    const [firstLine] = readFileSync(
-      join(PACKAGE_ROOT, "dist/index.js"),
-      "utf8",
-    ).split("\n");
+    const [firstLine] = staged.bundle.split("\n");
 
     expect(firstLine).toBe("#!/usr/bin/env node");
   });
 
-  it("packs a lore-vscode.vsix that is a zip archive", () => {
-    const vsix = readFileSync(join(PACKAGE_ROOT, "assets/lore-vscode.vsix"));
+  it("bundles the extension from libs/shared/src, with no file of libs/shared/dist", () => {
+    const metafilePath = join(PACKAGE_ROOT, "dist/extension-meta.json");
+    const bundle = whilePacking(() =>
+      spawnSync(
+        process.execPath,
+        ["esbuild.mjs", `--metafile=${metafilePath}`],
+        {
+          cwd: join(REPO_ROOT, "apps/vscode-extension"),
+          encoding: "utf8",
+        },
+      ),
+    );
+    const { inputs } = JSON.parse(readFileSync(metafilePath, "utf8")) as {
+      inputs: Record<string, unknown>;
+    };
+    const fromShared = Object.keys(inputs).filter((input) =>
+      input.includes("libs/shared/"),
+    );
 
-    expect(vsix.subarray(0, 2).toString()).toBe("PK");
+    expect(bundle.status, bundle.stderr).toBe(0);
+    expect(fromShared).toContain("../../libs/shared/src/lib/enforce.ts");
+    expect(fromShared.filter((input) => input.includes("/dist/"))).toEqual([]);
+  });
+
+  it("packs a lore-vscode.vsix that is a zip archive", () => {
+    expect(staged.vsix.subarray(0, 2).toString()).toBe("PK");
   });
 });
