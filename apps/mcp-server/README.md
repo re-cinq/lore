@@ -92,6 +92,7 @@ src/
 ```bash
 npm install                        # from the repo root (workspace member)
 npm run build -w @re-cinq/lore-mcp
+npm run bundle -w @re-cinq/lore-mcp  # one ESM file, dist/index.js, with the workspace libraries inside
 npm test  -w @re-cinq/lore-mcp     # unit tests (vitest)
 ```
 

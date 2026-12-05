@@ -7,6 +7,7 @@
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
+    "bundle": "node esbuild.mjs dist/index.js",
     "start": "node dist/index.js",
     "start:watch": "node --watch-path=./dist --watch-path=../../libs/shared/dist dist/index.js",
     "dev": "tsc --watch",
@@ -15,17 +16,18 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@re-cinq/lore-shared": "*",
-    "@re-cinq/lore-server-core": "*",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "glob": "^14.0.6",
     "yaml": "^2.9.1",
     "zod": "^4.5.4"
   },
   "devDependencies": {
+    "@re-cinq/lore-server-core": "*",
+    "@re-cinq/lore-shared": "*",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.2",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
