@@ -396,6 +396,7 @@ describe("setup", () => {
     expect(laptop.said).toEqual([
       "[lore] Installed Lore 2.4.0: 2 scripts in ~/.lore/bin, 2 skills in ~/.claude/skills",
       "[lore] MCP server registered for every repository (user scope)",
+      '[lore] Hooks and status line merged into ~/.claude/settings.json for team "platform"',
       "[lore] Setup complete. Restart Claude Code, then sign in with the lore_sign_in tool.",
     ]);
   });
@@ -419,6 +420,28 @@ describe("setup", () => {
   it("exits 1 for http://localhost.example.com, which only starts like localhost", async () => {
     expect(await setUp({ LORE_API_URL: "http://localhost.example.com" })).toBe(
       1,
+    );
+  });
+
+  it("runs ~/.lore/bin/lore-merge-settings.js with the Node that ran setup, for payments, the team in lore.team", async () => {
+    laptop.setGitConfig("lore.team", "payments");
+
+    await setUp();
+
+    expect(laptop.callsOf("node")).toEqual([
+      [inHome(".lore/bin/lore-merge-settings.js"), "payments"],
+    ]);
+  });
+
+  it("warns, merges for platform and still exits 0 when git cannot store the team", async () => {
+    mkdirSync(inHome(".gitconfig"));
+
+    expect(await setUp()).toBe(0);
+    expect(laptop.callsOf("node")).toEqual([
+      [inHome(".lore/bin/lore-merge-settings.js"), "platform"],
+    ]);
+    expect(laptop.said).toContain(
+      '[lore] Warning: could not store the team in git config; setup merges for "platform"',
     );
   });
 

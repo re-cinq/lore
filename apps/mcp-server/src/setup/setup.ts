@@ -28,6 +28,7 @@ export interface SetupContext {
 
 const OLDEST_NODE = 22;
 const SERVER_NAME = "lore-context";
+const DEFAULT_TEAM = "platform";
 // Sign-in and every answer travel to this address: plain http is for a stack on the laptop only.
 const API_URL =
   /^(https:\/\/[^\s/]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$))/;
@@ -62,6 +63,7 @@ async function setUp(context: SetupContext): Promise<void> {
     `[lore] Installed Lore ${installed.version}: ${installed.bin.length} scripts in ~/.lore/bin, ${installed.skills.length} skills in ~/.claude/skills`,
   );
   register(context, tools, apiUrl);
+  mergeSettings(context, tools.git);
   writeAgentId(context);
   installExtension(context);
   installSpecify(context);
@@ -203,6 +205,41 @@ function register(context: SetupContext, tools: Tools, apiUrl: string): void {
   context.say("[lore] MCP server registered for every repository (user scope)");
 }
 
+function mergeSettings(context: SetupContext, git: string): void {
+  const team = teamOf(context, git);
+  const merged = run(context, context.nodePath, [
+    join(context.home, ".lore/bin/lore-merge-settings.js"),
+    team,
+  ]);
+
+  enforceTrue(
+    merged.ok,
+    Error,
+    `~/.lore/bin/lore-merge-settings.js failed (${merged.cause}), so ~/.claude/settings.json was not updated. Fix that, then run setup again`,
+  );
+  context.say(
+    `[lore] Hooks and status line merged into ~/.claude/settings.json for team "${team}"`,
+  );
+}
+
+function teamOf(context: SetupContext, git: string): string {
+  const stored = run(context, git, ["config", "--global", "lore.team"]);
+
+  if (stored.ok && stored.stdout.trim()) {
+    return stored.stdout.trim();
+  }
+
+  if (
+    !run(context, git, ["config", "--global", "lore.team", DEFAULT_TEAM]).ok
+  ) {
+    context.say(
+      `[lore] Warning: could not store the team in git config; setup merges for "${DEFAULT_TEAM}"`,
+    );
+  }
+
+  return DEFAULT_TEAM;
+}
+
 /** They follow the server name: `claude mcp add` reads every argument after `-e` as a variable. The launcher gets the Node that ran setup because Claude Code may start it with a PATH that holds none. */
 function launcherArguments(
   context: SetupContext,
@@ -291,6 +328,8 @@ function installAgentDb(context: SetupContext, npm: string | null): void {
 interface Ran {
   ok: boolean;
   stdout: string;
+  /** Why it failed: what stopped it, else what it wrote to stderr, else its exit status. */
+  cause: string;
 }
 
 function run(context: SetupContext, command: string, args: string[]): Ran {
@@ -300,5 +339,10 @@ function run(context: SetupContext, command: string, args: string[]): Ran {
     timeout: context.patienceMs,
   });
 
-  return { ok: ran.status === 0, stdout: ran.stdout };
+  return {
+    ok: ran.status === 0,
+    stdout: ran.stdout,
+    cause:
+      ran.error?.message ?? (ran.stderr.trim() || `exit ${String(ran.status)}`),
+  };
 }

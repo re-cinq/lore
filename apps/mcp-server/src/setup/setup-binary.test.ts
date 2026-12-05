@@ -50,6 +50,10 @@ describe("the bundled binary run with setup", () => {
     cpSync(laptop.context.assets, join(packageFolder, "assets"), {
       recursive: true,
     });
+    cpSync(
+      join(PACKAGE_ROOT, "../../scripts/lore-merge-settings.js"),
+      join(packageFolder, "assets/bin/lore-merge-settings.js"),
+    );
   });
 
   afterEach(() => laptop.remove());
@@ -69,7 +73,7 @@ describe("the bundled binary run with setup", () => {
       version: "0.0.0-dev",
       commit: BUILT_FROM,
       skills: ["lore-help", "lore-pr"],
-      bin: ["lore-mcp", "lore-statusline.sh"],
+      bin: ["lore-mcp", "lore-merge-settings.js", "lore-statusline.sh"],
     });
     expect(laptop.callsOf("claude").at(-1)).toEqual(
       expect.arrayContaining([
@@ -79,11 +83,11 @@ describe("the bundled binary run with setup", () => {
     );
   });
 
-  it("prints three lines, each with the lore prefix, and starts no MCP server", () => {
+  it("prints four lines, each with the lore prefix, and starts no MCP server", () => {
     const run = setUp({ LORE_API_URL: "https://lore-api.example.com" });
     const lines = run.stdout.split("\n").filter(Boolean);
 
-    expect(lines.length).toBe(3);
+    expect(lines.length).toBe(4);
     expect(lines.filter((line) => !line.startsWith("[lore] "))).toEqual([]);
     expect(run.stderr).not.toMatch(/MCP adapter ready|Loaded \d+ templates/);
   });

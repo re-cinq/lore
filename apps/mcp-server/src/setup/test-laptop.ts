@@ -27,6 +27,7 @@ export interface TestLaptop {
   /** The argument lists `name` was called with, in order. */
   callsOf: (name: string) => string[][];
   gitConfig: (key: string) => string;
+  setGitConfig: (key: string, value: string) => void;
   remove: () => void;
 }
 
@@ -48,6 +49,7 @@ export function testLaptop(): TestLaptop {
     command,
     callsOf: (name) => callsIn(join(folders.calls, name)),
     gitConfig: (key) => gitConfigOf(folders.home, key),
+    setGitConfig: (key, value) => setGitConfigOf(folders.home, key, value),
     remove: () => rmSync(folders.root, { recursive: true, force: true }),
   };
 }
@@ -154,4 +156,10 @@ function gitConfigOf(home: string, key: string): string {
   } catch {
     return "";
   }
+}
+
+function setGitConfigOf(home: string, key: string, value: string): void {
+  execFileSync("git", ["config", "--global", key, value], {
+    env: { PATH: process.env.PATH, HOME: home },
+  });
 }
