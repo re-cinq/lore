@@ -33,7 +33,7 @@ lore-sdk: fake Lore at http://127.0.0.1:41873
   export LORE_TOKEN=lore_fake_…
 ```
 
-It serves every route the client calls from a JSON seed held in memory, checks the token and its scopes as lore-api does (`read` and `write` unless `--scope` names others; switching a loop needs `admin`), and answers 501 for a route it does not serve. Each start mints a new token. Its answers are checked against the same contract the client validates, so it cannot answer what lore-api would not. What it does with a write is its own, simpler than Lore's: a ticket or memory search matches words, and a started line is a queued run nothing works on.
+It serves every route the client calls from a JSON seed held in memory, checks the token and its scopes as lore-api does (`read` and `write` unless `--scope` names others; switching a loop needs `admin`), and answers 501 for a route it does not serve. Each start mints a new token. Its answers are checked against the same contract the client validates, so it cannot answer what lore-api would not. What it does with a write is its own, simpler than Lore's: a ticket, memory or knowledge search matches words, and a started line is a queued run nothing works on.
 
 ```json
 {

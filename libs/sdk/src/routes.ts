@@ -26,6 +26,8 @@ export const SDK_ROUTES = [
   { method: "get", path: `${REPO}/issues/{number}` },
   { method: "patch", path: `${REPO}/issues/{number}` },
   { method: "get", path: `${REPO}/tickets/search` },
+  { method: "get", path: `${REPO}/knowledge/search` },
+  { method: "get", path: `${REPO}/knowledge/items` },
   { method: "get", path: `${REPO}/trace/{kind}` },
   { method: "post", path: "/api/memory" },
   { method: "post", path: "/api/episode" },

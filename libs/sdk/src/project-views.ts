@@ -30,6 +30,12 @@ type PlanApproval = RequestOf<
 type TicketQuery = RequestOf<
   OperationOf<`${typeof REPO}/tickets/search`, "get">
 >["query"];
+type KnowledgeSearch = RequestOf<
+  OperationOf<`${typeof REPO}/knowledge/search`, "get">
+>["query"];
+type KnowledgeKind = RequestOf<
+  OperationOf<`${typeof REPO}/knowledge/items`, "get">
+>["query"]["kind"];
 type TraceQuery = RequestOf<
   OperationOf<`${typeof REPO}/trace/{kind}`, "get">
 >["query"];
@@ -59,6 +65,7 @@ export function projectViews(http: LoreHttp, repo: string) {
     plans: plansView(http, params),
     issues: { ...issueReads(http, params), ...issueWrites(http, params) },
     tickets: ticketsView(http, params),
+    knowledge: knowledgeView(http, params),
     trace: traceView(http, params),
   };
 }
@@ -162,6 +169,22 @@ function ticketsView(http: LoreHttp, params: RepoParams) {
       http.call(
         { method: "get", path: `${REPO}/tickets/search` },
         { params, query },
+      ),
+  };
+}
+
+/** What Lore keeps of the repository in its knowledge layer: documents, coverage, history, issues, memories and episodes. */
+function knowledgeView(http: LoreHttp, params: RepoParams) {
+  return {
+    search: (query: KnowledgeSearch) =>
+      http.call(
+        { method: "get", path: `${REPO}/knowledge/search` },
+        { params, query },
+      ),
+    fetch: (kind: KnowledgeKind, key: string) =>
+      http.call(
+        { method: "get", path: `${REPO}/knowledge/items` },
+        { params, query: { kind, key } },
       ),
   };
 }

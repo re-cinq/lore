@@ -64,4 +64,4 @@ Its token carries `read` and `write` unless `--scope` names others, and each sta
 
 ## What the fake does not do
 
-What the fake does with a write is its own and simpler than Lore's. A ticket or memory search matches words. A started line is a queued run that nothing works on. The context builder answers the block the seed holds for the repository.
+What the fake does with a write is its own and simpler than Lore's. A ticket, memory or knowledge search matches words, and a knowledge search answers the items the seed lists under the repository's `knowledge` (a `kind`, a `key` and a `content` each); a repository seeded with none answers `not_set_up`. A started line is a queued run that nothing works on. The context builder answers the block the seed holds for the repository.

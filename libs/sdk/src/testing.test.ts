@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { ACME, NOW, SPEC, TASK } from "./fake/seed.fixtures.js";
 import { createTestLore, SeedSchema, startFakeLore } from "./testing.js";
 import { VIEW_CASES } from "./view-cases.fixtures.js";
+import type { ProjectViews } from "./index.js";
+
+type ProjectKnowledge = ProjectViews["knowledge"];
 
 const now = () => NOW;
 const admin = () => createTestLore(ACME, { scopes: ["admin"], now });
@@ -379,6 +382,174 @@ describe("the fake Lore's issues and tickets", () => {
       one: [[413, 1]],
       none: [],
     });
+  });
+});
+
+describe("the fake Lore's knowledge", () => {
+  const found = async (search: Parameters<ProjectKnowledge["search"]>[0]) => {
+    const { status, hits, has_more } =
+      await payments().knowledge.search(search);
+
+    return {
+      status,
+      has_more,
+      hits: hits.map(({ key, score }) => [key, score]),
+    };
+  };
+
+  it("ranks the issue and the commit at 1 and the spec at 0.5 for dedupe webhooks, each hit with its kind, whole content and seq 0", async () => {
+    const { hits } = await payments().knowledge.search({
+      query: "dedupe webhooks",
+    });
+
+    expect(hits).toEqual([
+      {
+        kind: "issues",
+        key: "issue:413",
+        text: "Dedupe webhooks on event id.",
+        score: 1,
+        seq: 0,
+      },
+      {
+        kind: "history",
+        key: "commit:1e7912b",
+        text: "fix: dedupe webhooks before the retry",
+        score: 1,
+        seq: 0,
+      },
+      {
+        kind: "docs",
+        key: "doc:specs/webhooks/spec.md",
+        text: "# Webhooks\n\nStripe retries a webhook for 3 days.",
+        score: 0.5,
+        seq: 0,
+      },
+    ]);
+  });
+
+  it("keeps only the commit for kind=history, the second and third hit for limit=2&offset=1, and nothing for kubernetes", async () => {
+    expect({
+      history: await found({ query: "dedupe webhooks", kind: "history" }),
+      window: await found({ query: "dedupe webhooks", limit: 2, offset: 1 }),
+      none: await found({ query: "kubernetes" }),
+    }).toEqual({
+      history: {
+        status: "ok",
+        has_more: false,
+        hits: [["commit:1e7912b", 1]],
+      },
+      window: {
+        status: "ok",
+        has_more: false,
+        hits: [
+          ["commit:1e7912b", 1],
+          ["doc:specs/webhooks/spec.md", 0.5],
+        ],
+      },
+      none: { status: "ok", has_more: false, hits: [] },
+    });
+  });
+
+  it("says has_more for the first of three hits and not for the last", async () => {
+    expect({
+      first: (await found({ query: "webhooks", limit: 1 })).has_more,
+      last: (await found({ query: "webhooks", limit: 1, offset: 2 })).has_more,
+    }).toEqual({ first: true, last: false });
+  });
+
+  it("fetches the spec's content, not_found for issue:9 and for the spec's key asked as an issue", async () => {
+    const { knowledge } = payments();
+
+    expect({
+      spec: await knowledge.fetch("docs", "doc:specs/webhooks/spec.md"),
+      missing: await knowledge.fetch("issues", "issue:9"),
+      otherKind: await knowledge.fetch("issues", "doc:specs/webhooks/spec.md"),
+    }).toEqual({
+      spec: {
+        status: "found",
+        content: "# Webhooks\n\nStripe retries a webhook for 3 days.",
+      },
+      missing: { status: "not_found", content: null },
+      otherKind: { status: "not_found", content: null },
+    });
+  });
+
+  it("answers not_set_up to a search and a fetch for a repository seeded with no knowledge", async () => {
+    const { knowledge } = createTestLore({
+      repos: { "acme/billing": {} },
+    }).project("acme/billing");
+
+    expect({
+      search: await knowledge.search({ query: "webhooks" }),
+      fetch: await knowledge.fetch("docs", "doc:a"),
+    }).toEqual({
+      search: { status: "not_set_up", hits: [], has_more: false },
+      fetch: { status: "not_set_up", content: null },
+    });
+  });
+
+  it("answers ok and no hits for a repository seeded with an empty knowledge list", async () => {
+    const { knowledge } = createTestLore({
+      repos: { "acme/billing": { knowledge: [] } },
+    }).project("acme/billing");
+
+    expect(await knowledge.search({ query: "webhooks" })).toEqual({
+      status: "ok",
+      hits: [],
+      has_more: false,
+    });
+  });
+
+  it.each([
+    ["no query", { query: "" }],
+    ["the kind code", { query: "a", kind: "code" as never }],
+    ["limit 51", { query: "a", limit: 51 }],
+    ["limit 0", { query: "a", limit: 0 }],
+    ["offset -1", { query: "a", offset: -1 }],
+    ["offset 60 with limit 50", { query: "a", limit: 50, offset: 60 }],
+    ["limit 1.5", { query: "a", limit: 1.5 }],
+    ["offset 0.5", { query: "a", offset: 0.5 }],
+  ])("refuses a search with %s as bad_request", async (_name, search) => {
+    expect(await refusalOf(payments().knowledge.search(search))).toMatchObject({
+      code: "bad_request",
+      status: 400,
+    });
+  });
+
+  it("refuses a fetch of the kind code and one with an empty key as bad_request", async () => {
+    const { knowledge } = payments();
+
+    expect({
+      kind: await refusalOf(knowledge.fetch("code" as never, "a")),
+      key: await refusalOf(knowledge.fetch("docs", "")),
+    }).toMatchObject({
+      kind: { code: "bad_request" },
+      key: { code: "bad_request" },
+    });
+  });
+
+  it("refuses a search and a fetch with insufficient_scope for a token that holds write but not read", async () => {
+    const { knowledge } = payments(
+      createTestLore(ACME, { scopes: ["write"], now }),
+    );
+
+    expect({
+      search: await refusalOf(knowledge.search({ query: "webhooks" })),
+      fetch: await refusalOf(
+        knowledge.fetch("docs", "doc:specs/webhooks/spec.md"),
+      ),
+    }).toMatchObject({
+      search: { code: "insufficient_scope", status: 403 },
+      fetch: { code: "insufficient_scope", status: 403 },
+    });
+  });
+
+  it("answers not_found for a repository the seed does not hold", async () => {
+    expect(
+      await refusalOf(
+        admin().project("acme/billing").knowledge.search({ query: "a" }),
+      ),
+    ).toMatchObject({ code: "not_found" });
   });
 });
 

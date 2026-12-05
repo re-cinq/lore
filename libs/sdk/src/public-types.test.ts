@@ -8,6 +8,8 @@ import {
 
 type Schemas = components["schemas"];
 type LoopKind = Schemas["LoopSwitch"]["key"];
+type KnowledgeKind =
+  "docs" | "coverage" | "history" | "issues" | "memories" | "episodes";
 type RunArg = Awaited<
   ReturnType<LoreClient["runs"]["get"]>
 >["line"]["args"][string];
@@ -86,6 +88,23 @@ describe("the public types", () => {
     expectTypeOf<
       ProjectViews["tickets"]["search"]
     >().returns.resolves.toEqualTypeOf<Schemas["TicketSearchResults"]>();
+    expectTypeOf<ProjectViews["knowledge"]["search"]>()
+      .parameter(0)
+      .toEqualTypeOf<{
+        query: string;
+        kind?: KnowledgeKind;
+        limit?: number;
+        offset?: number;
+      }>();
+    expectTypeOf<
+      ProjectViews["knowledge"]["search"]
+    >().returns.resolves.toEqualTypeOf<Schemas["KnowledgeSearchResults"]>();
+    expectTypeOf<ProjectViews["knowledge"]["fetch"]>().parameters.toEqualTypeOf<
+      [kind: KnowledgeKind, key: string]
+    >();
+    expectTypeOf<
+      ProjectViews["knowledge"]["fetch"]
+    >().returns.resolves.toEqualTypeOf<Schemas["KnowledgeItem"]>();
     expectTypeOf<ProjectViews["trace"]["read"]>()
       .parameter(0)
       .toEqualTypeOf<string>();

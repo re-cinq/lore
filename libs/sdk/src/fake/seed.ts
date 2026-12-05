@@ -30,6 +30,21 @@ function enumOf<Value extends string>(component: string, property: string) {
 
 export const LOOP_KEYS = enumOf<LoopKey>("LoopSwitch", "key").options;
 
+export type KnowledgeKind = NonNullable<
+  Schemas["KnowledgeSearchResults"]["hits"][number]["kind"]
+>;
+
+const HELD_KINDS: Record<KnowledgeKind, true> = {
+  docs: true,
+  coverage: true,
+  history: true,
+  issues: true,
+  memories: true,
+  episodes: true,
+};
+
+export const KNOWLEDGE_KINDS = Object.keys(HELD_KINDS) as KnowledgeKind[];
+
 const TRACE_ANSWERS =
   CONTRACT.answers["GET /api/repos/{owner}/{repo}/trace/{kind}"];
 const TRACE_ANSWER = validatorOf(TRACE_ANSWERS["200"]);
@@ -63,6 +78,13 @@ const SeedSpec = z
     message: "is not a trace document as lore-api answers one",
   }) as unknown as z.ZodType<SpecDocument>;
 
+const SeedKnowledgeItem = z.strictObject({
+  kind: z.enum(KNOWLEDGE_KINDS),
+  /** The key Lore stores the item under, `doc:specs/a/spec.md` or `issue:12`. */
+  key: z.string().min(1),
+  content: z.string(),
+});
+
 const SeedRepo = z.strictObject({
   /** The block the context builder answers for any question; none answers no text. */
   context: z.string().optional(),
@@ -77,6 +99,8 @@ const SeedRepo = z.strictObject({
   plans: z.array(SeedPlan).default([]),
   issues: z.array(SeedIssue).default([]),
   specs: z.array(SeedSpec).default([]),
+  /** What the knowledge layer holds of the repository; a repository with none is not set up there. */
+  knowledge: z.array(SeedKnowledgeItem).optional(),
 });
 
 const SeedNode = z.strictObject({

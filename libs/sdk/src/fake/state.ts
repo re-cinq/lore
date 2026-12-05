@@ -13,9 +13,14 @@ export interface LoopState {
   paused: { reason: string; at: string } | null;
 }
 
-export interface RepoState extends Omit<SeedRepo, "loops" | "context"> {
+export interface RepoState extends Omit<
+  SeedRepo,
+  "loops" | "context" | "knowledge"
+> {
   name: string;
   context: string | null;
+  /** Null for a repository the knowledge layer holds nothing of. */
+  knowledge: NonNullable<SeedRepo["knowledge"]> | null;
   loops: Record<LoopKey, LoopState>;
 }
 
@@ -87,6 +92,7 @@ function repoState(name: string, repo: SeedRepo, at: string): RepoState {
     ...structuredClone(repo),
     name,
     context: repo.context ?? null,
+    knowledge: repo.knowledge ? structuredClone(repo.knowledge) : null,
     loops,
   };
 }

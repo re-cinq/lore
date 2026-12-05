@@ -20,7 +20,7 @@ import { githubReadRoutes } from "./routes/repos/github-file.js";
 import { ciFailuresRoute } from "./routes/repos/ci-failures.js";
 import { ciJobLogRoute } from "./routes/repos/ci-job-log.js";
 import { issueRoute } from "./routes/repos/issue.js";
-import { ticketSearchRoute } from "./routes/tickets/ticket-search.js";
+import { knowledgeRoutes } from "./routes/knowledge/knowledge-routes.js";
 import { autoMergeKpisRoute } from "./routes/repos/auto-merge-kpis.js";
 import { triageRoute } from "./routes/triage/triage.js";
 import { contextRoutes } from "./routes/context/context.js";
@@ -208,7 +208,7 @@ const githubRoutes = (): ServerRoute[] => [
 function contextAndGraphRoutes(getPool: PoolGetter): ServerRoute[] {
   return [
     ...contextRoutes(getPool),
-    ticketSearchRoute(getPool),
+    ...knowledgeRoutes(getPool),
     contextEvalRoute(getPool),
     contextEvalTicketRoute(getPool),
     contextEvalDocumentsRoute(getPool),

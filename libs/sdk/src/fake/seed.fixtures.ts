@@ -49,6 +49,23 @@ export const ACME: Seed = {
         },
       ],
       specs: [SPEC],
+      knowledge: [
+        {
+          kind: "docs",
+          key: "doc:specs/webhooks/spec.md",
+          content: "# Webhooks\n\nStripe retries a webhook for 3 days.",
+        },
+        {
+          kind: "issues",
+          key: "issue:413",
+          content: "Dedupe webhooks on event id.",
+        },
+        {
+          kind: "history",
+          key: "commit:1e7912b",
+          content: "fix: dedupe webhooks before the retry",
+        },
+      ],
     },
   },
   memories: [

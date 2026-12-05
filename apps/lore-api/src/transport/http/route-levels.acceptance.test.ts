@@ -301,6 +301,18 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
       url: `/api/repos/${repo}/tickets/search?query=auth`,
     }),
   },
+  "GET /api/repos/{owner}/{repo}/knowledge/search": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/knowledge/search?query=auth`,
+    }),
+  },
+  "GET /api/repos/{owner}/{repo}/knowledge/items": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/knowledge/items?kind=docs&key=doc%3Aa`,
+    }),
+  },
   "GET /api/repos/{owner}/{repo}/pr-status": {
     defaultLevel: "read",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/pr-status?pr=1` }),

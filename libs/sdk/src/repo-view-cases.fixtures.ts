@@ -241,6 +241,41 @@ export const REPO_VIEW_CASES: ViewCase[] = [
     },
   ],
   [
+    "knowledge.search searches the knowledge layer for one kind",
+    (lore) =>
+      repo(lore).knowledge.search({
+        query: "retry webhooks",
+        kind: "docs",
+        limit: 5,
+      }),
+    {
+      method: "GET",
+      url: `${REPO}/knowledge/search?query=retry+webhooks&kind=docs&limit=5`,
+    },
+    {
+      status: "ok",
+      hits: [
+        {
+          kind: "docs",
+          key: "doc:specs/webhooks/spec.md",
+          text: "Stripe retries a webhook for 3 days.",
+          score: 0.83,
+          seq: 0,
+        },
+      ],
+      has_more: false,
+    },
+  ],
+  [
+    "knowledge.fetch reads one item by its kind and key",
+    (lore) => repo(lore).knowledge.fetch("docs", "doc:specs/webhooks/spec.md"),
+    {
+      method: "GET",
+      url: `${REPO}/knowledge/items?kind=docs&key=doc%3Aspecs%2Fwebhooks%2Fspec.md`,
+    },
+    { status: "found", content: "# Webhooks" },
+  ],
+  [
     "trace.read reads one kind of the traceability graph",
     (lore) => repo(lore).trace.read("specs"),
     { method: "GET", url: `${REPO}/trace/specs` },

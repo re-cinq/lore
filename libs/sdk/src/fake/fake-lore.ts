@@ -5,6 +5,7 @@ import { checkedAnswer, pathOf, validatorOf } from "../answer-check.js";
 import { CONTRACT } from "../generated/contract.js";
 import { describe, enforceTrue } from "../lore-error.js";
 import { issueRoutes } from "./issue-routes.js";
+import { knowledgeRoutes } from "./knowledge-routes.js";
 import { orgRoutes } from "./org-routes.js";
 import { Refusal, refuse } from "./refusal.js";
 import { repoRoutes } from "./repo-routes.js";
@@ -46,6 +47,7 @@ export interface FakeLore {
 export const FAKE_ROUTES: readonly FakeRoute[] = [
   ...repoRoutes,
   ...issueRoutes,
+  ...knowledgeRoutes,
   ...orgRoutes,
 ];
 

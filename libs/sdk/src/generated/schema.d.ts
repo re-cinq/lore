@@ -193,6 +193,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/{owner}/{repo}/knowledge/search": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/knowledge/search */
+    get: operations["get_api_repos_owner_repo_knowledge_search"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/knowledge/items": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/knowledge/items */
+    get: operations["get_api_repos_owner_repo_knowledge_items"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/repos/{owner}/{repo}/trace/{kind}": {
     parameters: {
       query?: never;
@@ -534,6 +568,32 @@ export interface components {
       ok: true;
     };
     JsonValue: JsonValue;
+    KnowledgeItem: {
+      /** @enum {string} */
+      status: "found" | "not_found" | "not_set_up";
+      content: string | null;
+    };
+    KnowledgeSearchResults: {
+      /** @enum {string} */
+      status: "ok" | "not_set_up";
+      hits: {
+        kind:
+          | (
+              | "docs"
+              | "coverage"
+              | "history"
+              | "issues"
+              | "memories"
+              | "episodes"
+            )
+          | null;
+        key: string | null;
+        text: string;
+        score: number;
+        seq: number;
+      }[];
+      has_more: boolean;
+    };
     LineStartedRun: {
       run: {
         id: string;
@@ -1290,6 +1350,62 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TicketSearchResults"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_knowledge_search: {
+    parameters: {
+      query: {
+        query: string;
+        kind?:
+          "docs" | "coverage" | "history" | "issues" | "memories" | "episodes";
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The passages of the repository's knowledge layer that best match a query, of one kind or of every kind; not_set_up when the layer holds nothing of the repository */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["KnowledgeSearchResults"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_knowledge_items: {
+    parameters: {
+      query: {
+        kind:
+          "docs" | "coverage" | "history" | "issues" | "memories" | "episodes";
+        key: string;
+      };
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One item of the repository's knowledge layer by its kind and the key Lore stored it under: its content, or that it is not there, or that the layer holds nothing of that kind */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["KnowledgeItem"];
         };
       };
     };

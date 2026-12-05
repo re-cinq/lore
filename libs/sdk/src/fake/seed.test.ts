@@ -62,6 +62,28 @@ const INVALID: Array<[string, unknown, string]> = [
     "invalid seed at the root: Invalid input: expected object, received array",
   ],
   [
+    "a knowledge item of the kind code",
+    {
+      repos: {
+        "acme/payments": {
+          knowledge: [{ kind: "code", key: "a", content: "" }],
+        },
+      },
+    },
+    'invalid seed at repos.acme/payments.knowledge.0.kind: Invalid option: expected one of "docs"|"coverage"|"history"|"issues"|"memories"|"episodes"',
+  ],
+  [
+    "a knowledge item with an empty key",
+    {
+      repos: {
+        "acme/payments": {
+          knowledge: [{ kind: "docs", key: "", content: "" }],
+        },
+      },
+    },
+    "invalid seed at repos.acme/payments.knowledge.0.key: Too small: expected string to have >=1 characters",
+  ],
+  [
     "a key the seed does not have",
     { repositories: {} },
     'invalid seed at the root: Unrecognized key: "repositories"',
@@ -116,6 +138,20 @@ describe("the fake Lore's seed", () => {
           nodes: [],
         },
       ],
+    });
+  });
+
+  it("keeps the three knowledge items of acme/payments, and no knowledge key for a repository seeded with none", () => {
+    const { repos } = parseSeed({
+      repos: { ...ACME.repos, "acme/billing": {} },
+    });
+
+    expect({
+      payments: repos["acme/payments"].knowledge?.map(({ key }) => key),
+      billing: "knowledge" in repos["acme/billing"],
+    }).toEqual({
+      payments: ["doc:specs/webhooks/spec.md", "issue:413", "commit:1e7912b"],
+      billing: false,
     });
   });
 

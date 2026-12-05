@@ -70,6 +70,16 @@ export const CONTRACT: Contract = {
         $ref: "#/components/schemas/TicketSearchResults",
       },
     },
+    "GET /api/repos/{owner}/{repo}/knowledge/search": {
+      "200": {
+        $ref: "#/components/schemas/KnowledgeSearchResults",
+      },
+    },
+    "GET /api/repos/{owner}/{repo}/knowledge/items": {
+      "200": {
+        $ref: "#/components/schemas/KnowledgeItem",
+      },
+    },
     "GET /api/repos/{owner}/{repo}/trace/{kind}": {
       "200": {
         $ref: "#/components/schemas/TraceRead",
@@ -121,6 +131,8 @@ export const CONTRACT: Contract = {
     "GET /api/repos/{owner}/{repo}/issues/{number}": "read",
     "PATCH /api/repos/{owner}/{repo}/issues/{number}": "write",
     "GET /api/repos/{owner}/{repo}/tickets/search": "read",
+    "GET /api/repos/{owner}/{repo}/knowledge/search": "read",
+    "GET /api/repos/{owner}/{repo}/knowledge/items": "read",
     "GET /api/repos/{owner}/{repo}/trace/{kind}": "read",
     "POST /api/memory": "write",
     "POST /api/episode": "write",
@@ -229,6 +241,8 @@ export const CONTRACT: Contract = {
       additionalProperties: false,
     },
     "GET /api/repos/{owner}/{repo}/tickets/search": null,
+    "GET /api/repos/{owner}/{repo}/knowledge/search": null,
+    "GET /api/repos/{owner}/{repo}/knowledge/items": null,
     "GET /api/repos/{owner}/{repo}/trace/{kind}": null,
     "POST /api/memory": {
       oneOf: [
@@ -1294,6 +1308,74 @@ export const CONTRACT: Contract = {
           },
         },
       ],
+    },
+    KnowledgeItem: {
+      type: "object",
+      properties: {
+        status: {
+          type: "string",
+          enum: ["found", "not_found", "not_set_up"],
+        },
+        content: {
+          type: ["string", "null"],
+        },
+      },
+      required: ["status", "content"],
+      additionalProperties: false,
+    },
+    KnowledgeSearchResults: {
+      type: "object",
+      properties: {
+        status: {
+          type: "string",
+          enum: ["ok", "not_set_up"],
+        },
+        hits: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              kind: {
+                anyOf: [
+                  {
+                    type: "string",
+                    enum: [
+                      "docs",
+                      "coverage",
+                      "history",
+                      "issues",
+                      "memories",
+                      "episodes",
+                    ],
+                  },
+                  {
+                    type: "null",
+                  },
+                ],
+              },
+              key: {
+                type: ["string", "null"],
+              },
+              text: {
+                type: "string",
+              },
+              score: {
+                type: "number",
+              },
+              seq: {
+                type: "number",
+              },
+            },
+            required: ["kind", "key", "text", "score", "seq"],
+            additionalProperties: false,
+          },
+        },
+        has_more: {
+          type: "boolean",
+        },
+      },
+      required: ["status", "hits", "has_more"],
+      additionalProperties: false,
     },
     LineStartedRun: {
       type: "object",

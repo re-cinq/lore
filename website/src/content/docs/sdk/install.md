@@ -74,6 +74,8 @@ Give a token the smallest set of scopes its work needs. A token with `admin` pas
 | `repo.issues.create` | `POST /api/repos/{owner}/{repo}/issues` | `write` |
 | `repo.issues.update` | `PATCH /api/repos/{owner}/{repo}/issues/{number}` | `write` |
 | `repo.tickets.search` | `GET /api/repos/{owner}/{repo}/tickets/search` | `read` |
+| `repo.knowledge.search` | `GET /api/repos/{owner}/{repo}/knowledge/search` | `read` |
+| `repo.knowledge.fetch` | `GET /api/repos/{owner}/{repo}/knowledge/items` | `read` |
 | `repo.trace.read` | `GET /api/repos/{owner}/{repo}/trace/{kind}` | `read` |
 | `lore.memory.write`, `lore.memory.search` | `POST /api/memory` | `write` |
 | `lore.episodes.write` | `POST /api/episode` | `write` |

@@ -9444,6 +9444,200 @@
         }
       }
     },
+    "/api/repos/{owner}/{repo}/knowledge/items": {
+      "get": {
+        "operationId": "get_api_repos_owner_repo_knowledge_items",
+        "summary": "GET /api/repos/{owner}/{repo}/knowledge/items",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "One item of the repository's knowledge layer by its kind and the key Lore stored it under: its content, or that it is not there, or that the layer holds nothing of that kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "docs",
+                "coverage",
+                "history",
+                "issues",
+                "memories",
+                "episodes"
+              ]
+            }
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ]
+      }
+    },
+    "/api/repos/{owner}/{repo}/knowledge/search": {
+      "get": {
+        "operationId": "get_api_repos_owner_repo_knowledge_search",
+        "summary": "GET /api/repos/{owner}/{repo}/knowledge/search",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The passages of the repository's knowledge layer that best match a query, of one kind or of every kind; not_set_up when the layer holds nothing of the repository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSearchResults"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "docs",
+                "coverage",
+                "history",
+                "issues",
+                "memories",
+                "episodes"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        ]
+      }
+    },
     "/api/repos/{owner}/{repo}/labels": {
       "get": {
         "operationId": "get_api_repos_owner_repo_labels",
@@ -21744,6 +21938,74 @@
             }
           }
         ]
+      },
+      "KnowledgeItem": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["found", "not_found", "not_set_up"]
+          },
+          "content": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["status", "content"],
+        "additionalProperties": false
+      },
+      "KnowledgeSearchResults": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["ok", "not_set_up"]
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "docs",
+                        "coverage",
+                        "history",
+                        "issues",
+                        "memories",
+                        "episodes"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "key": {
+                  "type": ["string", "null"]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "score": {
+                  "type": "number"
+                },
+                "seq": {
+                  "type": "number"
+                }
+              },
+              "required": ["kind", "key", "text", "score", "seq"],
+              "additionalProperties": false
+            }
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        },
+        "required": ["status", "hits", "has_more"],
+        "additionalProperties": false
       },
       "LatestRelease": {
         "type": "object",
