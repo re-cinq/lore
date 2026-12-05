@@ -93,17 +93,15 @@ function contextOf(
 ): SetupContext {
   return {
     home: folders.home,
+    args: [],
+    cwd: folders.root,
     env: { PATH: folders.bin },
     nodePath: join(folders.nodeBin, "node"),
     nodeVersion: "22.23.2",
     assets: folders.assets,
     build: { version: "2.4.0", commit: "feed123" },
     patienceMs: 10_000,
-    ask: async (question) => {
-      asked.push(question);
-
-      return "";
-    },
+    ask: (question) => Promise.resolve(asked.push(question)).then(() => ""),
     say: (line) => said.push(line),
   };
 }

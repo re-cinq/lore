@@ -19,11 +19,12 @@ describe("the bundled binary run with setup", () => {
   let packageFolder: string;
   let laptop: TestLaptop;
 
-  function setUp(env: NodeJS.ProcessEnv) {
+  function setUp(env: NodeJS.ProcessEnv, ...options: string[]) {
     return spawnSync(
       process.execPath,
-      [join(packageFolder, "dist/index.js"), "setup"],
+      [join(packageFolder, "dist/index.js"), "setup", ...options],
       {
+        cwd: packageFolder,
         env: { PATH: laptop.bin, HOME: laptop.context.home, ...env },
         input: "",
         encoding: "utf8",
@@ -101,5 +102,24 @@ describe("the bundled binary run with setup", () => {
         "[lore] Error: no Lore API URL. Run setup again with LORE_API_URL=<url> set.\n",
     });
     expect(laptop.callsOf("claude")).toEqual([]);
+  });
+
+  it("run as setup --local . in the package folder, registers the Node it runs under with that folder's apps/mcp-server/dist/index.js", () => {
+    const server = join(packageFolder, "apps/mcp-server/dist/index.js");
+
+    mkdirSync(join(server, ".."), { recursive: true });
+    cpSync(join(packageFolder, "dist/index.js"), server);
+
+    const run = setUp(
+      { LORE_API_URL: "https://lore-api.example.com" },
+      "--local",
+      ".",
+    );
+
+    expect(run.status, run.stdout).toBe(0);
+    expect(laptop.callsOf("claude").at(-1)?.slice(-2)).toEqual([
+      process.execPath,
+      server,
+    ]);
   });
 });

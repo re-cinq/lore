@@ -8,6 +8,8 @@ import type { SetupContext } from "./setup.js";
 export function processSetupContext(entryFolder: string): SetupContext {
   return {
     home: homedir(),
+    args: process.argv.slice(3),
+    cwd: process.cwd(),
     env: process.env,
     nodePath: process.execPath,
     nodeVersion: process.versions.node,

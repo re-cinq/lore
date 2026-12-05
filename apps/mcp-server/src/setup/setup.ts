@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   accessSync,
@@ -10,24 +9,12 @@ import {
 import { delimiter, dirname, join } from "node:path";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { installPackageFiles } from "../work/install/install-files.js";
-import type { BakedBuild } from "../work/versions/baked-build.js";
+import { localCheckoutOf, registerServer } from "./registration.js";
+import { run, type SetupContext } from "./setup-context.js";
 
-/** Everything `setup` reads from the machine, so a test can hand it a laptop of its own. */
-export interface SetupContext {
-  home: string;
-  env: NodeJS.ProcessEnv;
-  nodePath: string;
-  nodeVersion: string;
-  assets: string;
-  build: BakedBuild;
-  /** How long one command setup starts may take before it is stopped. */
-  patienceMs: number;
-  ask: (question: string) => Promise<string>;
-  say: (line: string) => void;
-}
+export type { SetupContext } from "./setup-context.js";
 
 const OLDEST_NODE = 22;
-const SERVER_NAME = "lore-context";
 const DEFAULT_TEAM = "platform";
 // Sign-in and every answer travel to this address: plain http is for a stack on the laptop only.
 const API_URL =
@@ -55,6 +42,7 @@ export async function runSetup(context: SetupContext): Promise<number> {
 }
 
 async function setUp(context: SetupContext): Promise<void> {
+  const localCheckout = localCheckoutOf(context);
   const tools = requiredTools(context);
   const apiUrl = await apiUrlOf(context, tools.git);
   const installed = installPackageFiles(context, context.build);
@@ -62,7 +50,7 @@ async function setUp(context: SetupContext): Promise<void> {
   context.say(
     `[lore] Installed Lore ${installed.version}: ${installed.bin.length} scripts in ~/.lore/bin, ${installed.skills.length} skills in ~/.claude/skills`,
   );
-  register(context, tools, apiUrl);
+  registerServer(context, { ...tools, apiUrl, localCheckout });
   mergeSettings(context, tools.git);
   writeAgentId(context);
   installExtension(context);
@@ -184,27 +172,6 @@ function enforceApiUrl(apiUrl: string): void {
   );
 }
 
-function register(context: SetupContext, tools: Tools, apiUrl: string): void {
-  run(context, tools.claude, ["mcp", "remove", "-s", "local", SERVER_NAME]);
-  run(context, tools.claude, ["mcp", "remove", "-s", "user", SERVER_NAME]);
-
-  const added = run(context, tools.claude, [
-    "mcp",
-    "add",
-    "-s",
-    "user",
-    SERVER_NAME,
-    ...launcherArguments(context, tools, apiUrl),
-  ]);
-
-  enforceTrue(
-    added.ok,
-    Error,
-    `'claude mcp add -s user ${SERVER_NAME}' failed, so Lore is not registered. Run 'claude mcp list' to inspect, then run setup again`,
-  );
-  context.say("[lore] MCP server registered for every repository (user scope)");
-}
-
 function mergeSettings(context: SetupContext, git: string): void {
   const team = teamOf(context, git);
   const merged = run(context, context.nodePath, [
@@ -238,24 +205,6 @@ function teamOf(context: SetupContext, git: string): string {
   }
 
   return DEFAULT_TEAM;
-}
-
-/** They follow the server name: `claude mcp add` reads every argument after `-e` as a variable. The launcher gets the Node that ran setup because Claude Code may start it with a PATH that holds none. */
-function launcherArguments(
-  context: SetupContext,
-  tools: Tools,
-  apiUrl: string,
-): string[] {
-  return [
-    "-e",
-    `LORE_API_URL=${apiUrl}`,
-    "-e",
-    `LORE_NODE=${context.nodePath}`,
-    "-e",
-    `LORE_NPX=${tools.npx}`,
-    "--",
-    join(context.home, ".lore/bin/lore-mcp"),
-  ];
 }
 
 function writeAgentId(context: SetupContext): void {
@@ -323,26 +272,4 @@ function installAgentDb(context: SetupContext, npm: string | null): void {
       "[lore] Warning: could not install agentdb (try: npm install -g agentdb)",
     );
   }
-}
-
-interface Ran {
-  ok: boolean;
-  stdout: string;
-  /** Why it failed: what stopped it, else what it wrote to stderr, else its exit status. */
-  cause: string;
-}
-
-function run(context: SetupContext, command: string, args: string[]): Ran {
-  const ran = spawnSync(command, args, {
-    env: { ...context.env, HOME: context.home },
-    encoding: "utf8",
-    timeout: context.patienceMs,
-  });
-
-  return {
-    ok: ran.status === 0,
-    stdout: ran.stdout,
-    cause:
-      ran.error?.message ?? (ran.stderr.trim() || `exit ${String(ran.status)}`),
-  };
 }
