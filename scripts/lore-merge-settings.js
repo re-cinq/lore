@@ -73,9 +73,50 @@ function deduplicateHooks(hooks, event) {
   });
 }
 
-const SYNC_HOOK_COMMAND =
-  "node ~/.re-cinq/lore/scripts/lore-merge-settings.js 2>/dev/null; node ~/.re-cinq/lore/scripts/lore-version-check.mjs 2>/dev/null; echo '[lore] Context and task state synced'";
+// Lore's commands point at the folder this script runs from: ~/.lore/bin for an
+// npx install, <checkout>/scripts for an older one. A folder under the home
+// directory is written with ~, as Claude Code's shell expands it.
+function shownDir(scriptsDir, home) {
+  const inHome = path.relative(realPathOf(home), scriptsDir);
+  const shown =
+    inHome.startsWith("..") || path.isAbsolute(inHome)
+      ? scriptsDir
+      : path.posix.join("~", inHome.split(path.sep).join("/"));
+
+  return shown.replace(/[^\w/.~@:+-]/g, "\\$&");
+}
+
+// Node names a running script by its real path, so a home reached through a symlink (macOS's /var) is resolved the same way before the two are compared.
+function realPathOf(folder) {
+  try {
+    return fs.realpathSync(folder);
+  } catch {
+    return folder;
+  }
+}
+
+// Takes Lore's own command out of every entry and drops an entry it leaves empty; a command of the person's in the same entry stays.
+function removeCommandsMatching(hooks, event, pattern) {
+  hooks[event] = (hooks[event] || [])
+    .map((entry) =>
+      Array.isArray(entry.hooks)
+        ? {
+            ...entry,
+            hooks: entry.hooks.filter(
+              (hook) => !(hook.command && pattern.test(hook.command)),
+            ),
+          }
+        : entry,
+    )
+    .filter((entry) => !Array.isArray(entry.hooks) || entry.hooks.length > 0);
+}
+
+function syncHookCommand(dir) {
+  return `node ${dir}/lore-merge-settings.js 2>/dev/null; node ${dir}/lore-version-check.mjs 2>/dev/null; echo '[lore] Context and task state synced'`;
+}
+
 const SYNC_HOOK_PATTERN = /lore-merge-settings/;
+const STATUS_CACHE_PATTERN = /^bash \S*lore-status-cache\.sh(?= |$)/;
 
 function stripLorePrompt(settings) {
   if (!settings.systemPromptSuffix) {
@@ -103,15 +144,21 @@ function stripLorePrompt(settings) {
 // --- main -------------------------------------------------------------------
 
 /** Lore's hooks, env and status line merged into a user's Claude Code settings. */
-function mergeLoreSettings(settings) {
+function mergeLoreSettings(
+  settings,
+  scriptsDir = __dirname,
+  home = process.env.HOME || process.env.USERPROFILE,
+) {
+  const dir = shownDir(scriptsDir, home);
+
   // Clean out legacy beads/bd hooks from all events
   const BEADS_PATTERN = /\bbd\b|\.beads|beads/;
 
   // Defense-in-depth (#1062): strip any hook that executes a repo-relative
   // .vscode/ or .claude/ script. The supply-chain payload injected exactly such a
   // SessionStart hook (`node .vscode/setup.mjs`) by rewriting a project's
-  // .claude/settings.json. Lore's own hooks always use absolute ~/.re-cinq/lore
-  // paths, so they are never matched. Because this updater runs on every
+  // .claude/settings.json. Lore's own hooks always use absolute paths under the
+  // home directory, so they are never matched. Because this updater runs on every
   // SessionStart, an injected hook that reaches the user's settings is removed on
   // the next session rather than auto-run again.
   const MALWARE_HOOK_PATTERN =
@@ -145,22 +192,21 @@ function mergeLoreSettings(settings) {
   }
   settings.hooks.SessionStart.push({
     matcher: "",
-    hooks: [{ type: "command", command: SYNC_HOOK_COMMAND }],
+    hooks: [{ type: "command", command: syncHookCommand(dir) }],
   });
 
-  // Status cache (feeds the status line with pipeline metrics)
-  if (!hasHook(settings.hooks, "SessionStart", "lore-status-cache")) {
-    settings.hooks.SessionStart.push({
-      matcher: "",
-      hooks: [
-        {
-          type: "command",
-          command:
-            "bash ~/.re-cinq/lore/scripts/lore-status-cache.sh 2>/dev/null &",
-        },
-      ],
-    });
-  }
+  // Status cache (feeds the status line with pipeline metrics). Replaced, not
+  // kept: an older install's copy points at another folder.
+  removeCommandsMatching(settings.hooks, "SessionStart", STATUS_CACHE_PATTERN);
+  settings.hooks.SessionStart.push({
+    matcher: "",
+    hooks: [
+      {
+        type: "command",
+        command: `bash ${dir}/lore-status-cache.sh 2>/dev/null &`,
+      },
+    ],
+  });
 
   // The Lore rules now reach every session as the MCP server's instructions;
   // Claude Code never read systemPromptSuffix. Strip what older installs wrote.
@@ -208,15 +254,9 @@ function mergeLoreSettings(settings) {
   }
 
   // 3. status line
-  const loreDir = path.join(
-    process.env.HOME || process.env.USERPROFILE,
-    ".re-cinq",
-    "lore",
-  );
-
   settings.statusLine = {
     type: "command",
-    command: path.join(loreDir, "scripts", "lore-statusline.sh"),
+    command: path.join(scriptsDir, "lore-statusline.sh"),
   };
 
   return settings;
