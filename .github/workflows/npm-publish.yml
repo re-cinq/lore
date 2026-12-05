@@ -1,7 +1,8 @@
 name: npm publish
 
-# Publishes @re-cinq/lore-sdk to npm at each release (ADR-045 and its amendment
-# of 2026-12-04; specs/lore-sdk FR-030; specs/npx-install FR-027 to FR-029).
+# Publishes @re-cinq/lore-sdk and @re-cinq/lore-mcp to npm at each release, one
+# job per package (ADR-045 and its amendment of 2026-12-04; specs/lore-sdk
+# FR-030; specs/npx-install FR-027 to FR-029).
 #
 # It runs on the PUBLIC repository only (ADR-055), because npm provenance needs
 # a public source repository. Every job carries `vars.LORE_MIRROR == 'true'`,
@@ -35,16 +36,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  sdk:
+  publish:
     if: vars.LORE_MIRROR == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    strategy:
+      # One package failing must not stop the other's publish.
+      fail-fast: false
+      matrix:
+        include:
+          - package: "@re-cinq/lore-sdk"
+            dir: libs/sdk
+            script: build
+          # prepack bundles the adapter and stages the skills, the scripts and
+          # the VS Code extension's .vsix (specs/npx-install FR-005, FR-029).
+          - package: "@re-cinq/lore-mcp"
+            dir: apps/mcp-server
+            script: prepack
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
-      PACKAGE_DIR: libs/sdk
-      PACKAGE_NAME: "@re-cinq/lore-sdk"
+      PACKAGE_DIR: ${{ matrix.dir }}
+      PACKAGE_NAME: ${{ matrix.package }}
+      BUILD_SCRIPT: ${{ matrix.script }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -75,7 +90,7 @@ jobs:
 
       - name: Build
         if: steps.stamp.outputs.skip != 'true'
-        run: npm run build --workspace "${PACKAGE_NAME}"
+        run: npm run "${BUILD_SCRIPT}" --workspace "${PACKAGE_NAME}"
 
       - name: Check the manifest against the tag
         if: steps.stamp.outputs.skip != 'true'

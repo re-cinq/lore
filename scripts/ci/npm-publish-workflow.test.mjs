@@ -5,7 +5,8 @@ import { parse } from "yaml";
 
 const TEXT = readFileSync(".github/workflows/npm-publish.yml", "utf8");
 const WORKFLOW = parse(TEXT);
-const STEPS = WORKFLOW.jobs.sdk.steps;
+const JOB = WORKFLOW.jobs.publish;
+const STEPS = JOB.steps;
 const commands = STEPS.map((step) => step.run ?? step.uses);
 
 function position(fragment) {
@@ -18,7 +19,7 @@ test("runs on v* tags and by hand, with read-only contents and an identity token
       tags: WORKFLOW.on.push.tags,
       byHand: Object.keys(WORKFLOW.on.workflow_dispatch.inputs),
       workflow: WORKFLOW.permissions,
-      job: WORKFLOW.jobs.sdk.permissions,
+      job: JOB.permissions,
     },
     {
       tags: ["v*"],
@@ -34,7 +35,7 @@ test("stamps the version, builds, checks the manifest against the tag and only t
     position("npm install -g npm@^11.5.1"),
     position("npm ci --ignore-scripts"),
     position("stamp-npm-version.mjs stamp"),
-    position("npm run build"),
+    position('npm run "${BUILD_SCRIPT}"'),
     position("stamp-npm-version.mjs check"),
     position("npm publish"),
   ];
@@ -47,7 +48,7 @@ test("stamps the version, builds, checks the manifest against the tag and only t
 
 test("publishes with provenance, public access and the stamped dist-tag, and nothing for a version npm holds", () => {
   const skippable = [
-    "npm run build",
+    'npm run "${BUILD_SCRIPT}"',
     "stamp-npm-version.mjs check",
     "npm publish",
   ];
@@ -125,5 +126,78 @@ test("checks out the tag it publishes, the pushed one or the one given by hand",
   assert.equal(
     STEPS[position("actions/checkout")].with.ref,
     "${{ inputs.tag || github.ref }}",
+  );
+});
+
+test("is one job that publishes @re-cinq/lore-sdk from libs/sdk and @re-cinq/lore-mcp from apps/mcp-server, neither stopping the other", () => {
+  assert.deepEqual(
+    {
+      jobs: Object.keys(WORKFLOW.jobs),
+      failFast: JOB.strategy["fail-fast"],
+      packages: JOB.strategy.matrix.include,
+      env: JOB.env,
+    },
+    {
+      jobs: ["publish"],
+      failFast: false,
+      packages: [
+        {
+          package: "@re-cinq/lore-sdk",
+          dir: "libs/sdk",
+          script: "build",
+        },
+        {
+          package: "@re-cinq/lore-mcp",
+          dir: "apps/mcp-server",
+          script: "prepack",
+        },
+      ],
+      env: {
+        TAG: "${{ inputs.tag || github.ref_name }}",
+        PACKAGE_DIR: "${{ matrix.dir }}",
+        PACKAGE_NAME: "${{ matrix.package }}",
+        BUILD_SCRIPT: "${{ matrix.script }}",
+      },
+    },
+  );
+});
+
+test("names each package by the name in its manifest, and builds lore-mcp with the prepack that bundles it and stages the .vsix", () => {
+  const manifests = JOB.strategy.matrix.include.map(({ dir }) =>
+    JSON.parse(readFileSync(`${dir}/package.json`, "utf8")),
+  );
+
+  assert.deepEqual(
+    {
+      names: manifests.map((manifest) => manifest.name),
+      private: manifests.map((manifest) => manifest.private ?? false),
+      build: STEPS[position('npm run "${BUILD_SCRIPT}"')].run,
+      prepack: manifests[1].scripts.prepack,
+    },
+    {
+      names: JOB.strategy.matrix.include.map((entry) => entry.package),
+      private: [false, false],
+      build: 'npm run "${BUILD_SCRIPT}" --workspace "${PACKAGE_NAME}"',
+      prepack: "npm run bundle && node scripts/stage-assets.mjs",
+    },
+  );
+});
+
+test("stamps and checks the manifest of the package the matrix entry names, against the tag", () => {
+  const stamp = STEPS[position("stamp-npm-version.mjs stamp")];
+  const check = STEPS[position("stamp-npm-version.mjs check")];
+
+  assert.deepEqual(
+    {
+      stamp: stamp.run.includes(
+        'node scripts/ci/stamp-npm-version.mjs stamp "${PACKAGE_DIR}" "${TAG}"',
+      ),
+      check: check.run,
+    },
+    {
+      stamp: true,
+      check:
+        'node scripts/ci/stamp-npm-version.mjs check "${PACKAGE_DIR}" "${TAG}"',
+    },
   );
 });
