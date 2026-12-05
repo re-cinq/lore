@@ -1,5 +1,7 @@
 import { isPackFile } from "./pack-loader.js";
+import { isRepoPackFile } from "./repo-pack-loader.js";
 import type { PackConfig } from "@re-cinq/lore-shared/pack-config.js";
+import type { Refusal } from "@re-cinq/floor-pipeline";
 
 /** What the pack repository answers, whichever git host holds it. */
 export interface PackReader {
@@ -34,4 +36,39 @@ export async function fetchPack(
   );
 
   return { commit, files };
+}
+
+export interface FetchedRepoPack extends FetchedPack {
+  /** The pack files that could not be read, each with the reason. */
+  refused: Refusal[];
+}
+
+/** A repository's own pack: read at the head of its default branch and at no other ref, so a pull request cannot change what reviews or merges it. One file that cannot be read is skipped with its reason; the rest of the folder is returned. */
+export async function fetchRepoPack(
+  reader: PackReader,
+  repo: string,
+): Promise<FetchedRepoPack> {
+  const commit = await reader.headCommit(repo, undefined);
+  const paths = await reader.tree(repo, commit);
+  const read = await Promise.all(
+    paths
+      .filter(isRepoPackFile)
+      .map((path) => readOrRefusal(reader.fileText(repo, path, commit), path)),
+  );
+
+  return {
+    commit,
+    files: read.filter((file) => "text" in file),
+    refused: read.filter((file) => "reason" in file),
+  };
+}
+
+function readOrRefusal(
+  text: Promise<string>,
+  path: string,
+): Promise<PackFile | Refusal> {
+  return text.then(
+    (read) => ({ path, text: read }),
+    (error: Error) => ({ path, reason: `could not be read: ${error.message}` }),
+  );
 }
