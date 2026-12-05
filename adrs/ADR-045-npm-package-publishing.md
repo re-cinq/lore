@@ -103,7 +103,7 @@ What this amendment does not decide: whether to use one file or one per package 
 
 ## Amendment (2026-12-04): more than one package from the Lore monorepo
 
-Proposed; awaits acceptance.
+Accepted by Bogdan Szabo on 2026-12-05.
 
 Lore publishes two packages from its one repository: `@re-cinq/lore-mcp` from `apps/mcp-server` (`specs/npx-install`) and `@re-cinq/lore-sdk` from `libs/sdk` (`specs/lore-sdk`). This amendment allows that for Lore, and keeps every other term of this ADR:
 
