@@ -1,7 +1,7 @@
 ---
 adr_number: 45
 title: "npm publishing convention for re:cinq product packages"
-status: draft
+status: in progress
 date: 2026-08-24
 deciders: ["Loredana Moanga"]
 domains: [build, ci, packaging, security]
@@ -52,7 +52,7 @@ Releases run from a GitHub Actions workflow with:
 
 ### Consequences for auth
 
-Auth is npm Trusted Publishing over OIDC: a trusted publisher registered on npmjs.com for the package, pointing at the repo and the release workflow. No `NPM_TOKEN` secret is used in the release workflow.
+Auth is npm Trusted Publishing over OIDC: a trusted publisher registered on npmjs.com for the package, pointing at the repo and the release workflow. No `NPM_TOKEN` secret is used in the release workflow, except for a package's first publish where an amendment below lets the workflow do it.
 
 ### Consequences: the version guard
 
@@ -111,7 +111,7 @@ Lore publishes two packages from its one repository: `@re-cinq/lore-mcp` from `a
 - The workflow runs on the public mirror only (ADR-055), because provenance needs a public source repository. Every job carries `vars.LORE_MIRROR == 'true'`.
 - Each package's `repository.directory` names its folder.
 - Each package keeps its own `CHANGELOG.md` beside its `package.json`. This answers the question the 2026-10-24 amendment left open, for Lore; the repository itself still keeps no root changelog.
-- Each package's first publish is done once with a short-lived token, after which its trusted publisher is registered, as above.
+- Each package's first publish is done once with a short-lived token, after which its trusted publisher is registered, as above. The workflow does that publish too, so the first version carries provenance like every later one: a person saves the token as the secret `NPM_TOKEN` on the public mirror and starts the workflow by hand for the tag. The publish step is handed the secret only for a package npm has never held, so a token left behind publishes no later release; the person deletes the secret and revokes the token once the trusted publisher is registered. ([validated by hands the publish step the NPM_TOKEN secret for a first publish alone, and publishes with it @b8ff9d8b](../scripts/ci/npm-publish-workflow.test.mjs#L165), [validated by publishes without a token when it is handed none, keeping the NODE_AUTH_TOKEN the job already has @b909efa3](../scripts/ci/npm-publish-workflow.test.mjs#L184), [validated by tells a first publish from npm's 404 for the package, in a step of the workflow file itself @d1833b7c](../scripts/ci/npm-publish-workflow.test.mjs#L125), [validated by tells no first publish for versions npm holds, an empty list, another error, or no answer @a8e2675c](../scripts/ci/npm-publish-workflow.test.mjs#L150))
 
 ## Out of scope
 

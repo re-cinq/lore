@@ -10,10 +10,14 @@ name: npm publish
 # the jobs run, here they are skipped. scripts/ci/mirror-guards.test.mjs exempts
 # this file from the usual guard and checks this one in its place.
 #
-# Auth is npm trusted publishing over OIDC: no NPM_TOKEN. A package's FIRST
-# publish is done once by a person with a short-lived token, after which its
-# trusted publisher (this repository, this workflow file) is registered on
-# npmjs.com and the token revoked.
+# Auth is npm trusted publishing over OIDC. A package's FIRST publish cannot use
+# it, because a trusted publisher is registered on a package npm already holds:
+# a person saves a short-lived npm token as the secret NPM_TOKEN and starts this
+# workflow by hand for the tag. The publish step is handed that token only for
+# a package npm answers 404 for, which a step of this file finds out, so a tag
+# cut before this file changed is published the same way. Afterwards the trusted publisher (this
+# repository, this workflow file) is registered on npmjs.com, and the secret
+# and the token are deleted.
 #
 # The version is the release tag's, stamped into the manifest before the build;
 # the job fails before publishing when the two disagree, and publishes nothing
@@ -88,6 +92,18 @@ jobs:
           export RELEASED
           node scripts/ci/stamp-npm-version.mjs stamp "${PACKAGE_DIR}" "${TAG}" | tee -a "$GITHUB_OUTPUT"
 
+      # npm's 404 alone is a package never published; an answer that is an error
+      # of another kind, or nothing, is not a first publish and gets no token.
+      - name: Tell a first publish
+        id: first
+        run: |
+          ANSWER="$(npm view "${PACKAGE_NAME}" versions --json 2>/dev/null || true)"
+          if grep -Eq '"code": *"E404"' <<<"${ANSWER}"; then
+            echo "first_publish=true"
+          else
+            echo "first_publish=false"
+          fi | tee -a "$GITHUB_OUTPUT"
+
       - name: Build
         if: steps.stamp.outputs.skip != 'true'
         run: npm run "${BUILD_SCRIPT}" --workspace "${PACKAGE_NAME}"
@@ -100,4 +116,9 @@ jobs:
         if: steps.stamp.outputs.skip != 'true'
         env:
           DIST_TAG: ${{ steps.stamp.outputs.dist_tag }}
-        run: npm publish --workspace "${PACKAGE_NAME}" --provenance --access public --tag "${DIST_TAG}"
+          FIRST_PUBLISH_TOKEN: ${{ steps.first.outputs.first_publish == 'true' && secrets.NPM_TOKEN || '' }}
+        run: |
+          if [ -n "${FIRST_PUBLISH_TOKEN:-}" ]; then
+            export NODE_AUTH_TOKEN="${FIRST_PUBLISH_TOKEN}"
+          fi
+          npm publish --workspace "${PACKAGE_NAME}" --provenance --access public --tag "${DIST_TAG}"

@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parse } from "yaml";
 
 const TEXT = readFileSync(".github/workflows/npm-publish.yml", "utf8");
@@ -12,6 +21,54 @@ const commands = STEPS.map((step) => step.run ?? step.uses);
 function position(fragment) {
   return commands.findIndex((command) => command.includes(fragment));
 }
+
+function ranWithNpm(script, npm, env) {
+  const bin = mkdtempSync(join(tmpdir(), "npm-publish-"));
+
+  writeFileSync(join(bin, "npm"), `#!/bin/sh\n${npm}\n`);
+  chmodSync(join(bin, "npm"), 0o755);
+  const { stdout } = spawnSync(
+    "bash",
+    ["--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+    {
+      env: {
+        PATH: `${bin}:${process.env.PATH}`,
+        PACKAGE_NAME: "@re-cinq/lore-sdk",
+        ...env,
+      },
+      encoding: "utf8",
+    },
+  );
+
+  rmSync(bin, { recursive: true });
+
+  return stdout.trim();
+}
+
+function published(env) {
+  return ranWithNpm(
+    STEPS[position("npm publish")].run,
+    'echo "token=${NODE_AUTH_TOKEN-unset} args=$*"',
+    { DIST_TAG: "latest", ...env },
+  );
+}
+
+function firstPublish(answer, exitCode) {
+  const output = mkdtempSync(join(tmpdir(), "npm-publish-output-"));
+  const printed = ranWithNpm(
+    STEPS[position('echo "first_publish=true"')].run,
+    `echo "asked=$*" >&2\ncat <<'ANSWER'\n${answer}\nANSWER\nexit ${exitCode}`,
+    { GITHUB_OUTPUT: join(output, "out") },
+  );
+  const kept = readFileSync(join(output, "out"), "utf8").trim();
+
+  rmSync(output, { recursive: true });
+
+  return { printed, kept };
+}
+
+const PUBLISH_ARGS =
+  "args=publish --workspace @re-cinq/lore-sdk --provenance --access public --tag latest";
 
 test("runs on v* tags and by hand, with read-only contents and an identity token for the publishing job alone", () => {
   assert.deepEqual(
@@ -55,26 +112,102 @@ test("publishes with provenance, public access and the stamped dist-tag, and not
 
   assert.deepEqual(
     {
-      publish: STEPS[position("npm publish")].run,
+      publish: published({}),
       skipped: skippable.map((fragment) => STEPS[position(fragment)].if),
     },
     {
-      publish:
-        'npm publish --workspace "${PACKAGE_NAME}" --provenance --access public --tag "${DIST_TAG}"',
+      publish: `token=unset ${PUBLISH_ARGS}`,
       skipped: skippable.map(() => "steps.stamp.outputs.skip != 'true'"),
     },
   );
 });
 
-test("holds no npm token, keeps no git credentials and runs no install scripts", () => {
+test("tells a first publish from npm's 404 for the package, in a step of the workflow file itself", () => {
+  const step = STEPS[position('echo "first_publish=true"')];
+
+  assert.deepEqual(
+    {
+      id: step.id,
+      asks: step.run.includes('npm view "${PACKAGE_NAME}" versions --json'),
+      beforePublish:
+        position('echo "first_publish=true"') < position("npm publish"),
+      never: firstPublish(
+        '{\n  "error": {\n    "code": "E404",\n    "summary": "Not Found"\n  }\n}',
+        1,
+      ),
+      compact: firstPublish('{"error":{"code":"E404"}}', 1),
+    },
+    {
+      id: "first",
+      asks: true,
+      beforePublish: true,
+      never: { printed: "first_publish=true", kept: "first_publish=true" },
+      compact: { printed: "first_publish=true", kept: "first_publish=true" },
+    },
+  );
+});
+
+test("tells no first publish for versions npm holds, an empty list, another error, or no answer", () => {
+  const not = { printed: "first_publish=false", kept: "first_publish=false" };
+
+  assert.deepEqual(
+    [
+      firstPublish('["2.4.0", "2.5.0"]', 0),
+      firstPublish('"2.5.0"', 0),
+      firstPublish("[]", 0),
+      firstPublish('{"error":{"code":"E500"}}', 1),
+      firstPublish("", 1),
+    ],
+    [not, not, not, not, not],
+  );
+});
+
+test("hands the publish step the NPM_TOKEN secret for a first publish alone, and publishes with it", () => {
+  assert.deepEqual(
+    {
+      handed: STEPS[position("npm publish")].env.FIRST_PUBLISH_TOKEN,
+      published: published({ FIRST_PUBLISH_TOKEN: "short-lived" }),
+      overPlaceholder: published({
+        NODE_AUTH_TOKEN: "placeholder",
+        FIRST_PUBLISH_TOKEN: "short-lived",
+      }),
+    },
+    {
+      handed:
+        "${{ steps.first.outputs.first_publish == 'true' && secrets.NPM_TOKEN || '' }}",
+      published: `token=short-lived ${PUBLISH_ARGS}`,
+      overPlaceholder: `token=short-lived ${PUBLISH_ARGS}`,
+    },
+  );
+});
+
+test("publishes without a token when it is handed none, keeping the NODE_AUTH_TOKEN the job already has", () => {
+  assert.deepEqual(
+    [
+      published({ FIRST_PUBLISH_TOKEN: "" }),
+      published({}),
+      published({ NODE_AUTH_TOKEN: "placeholder", FIRST_PUBLISH_TOKEN: "" }),
+    ],
+    [
+      `token=unset ${PUBLISH_ARGS}`,
+      `token=unset ${PUBLISH_ARGS}`,
+      `token=placeholder ${PUBLISH_ARGS}`,
+    ],
+  );
+});
+
+test("names the npm token in the publish step alone, keeps no git credentials and runs no install scripts", () => {
   const checkout = STEPS.find((step) =>
     step.uses?.startsWith("actions/checkout@"),
   );
 
   assert.deepEqual(
     {
-      tokens: /NPM_TOKEN|NODE_AUTH_TOKEN|secrets\./.test(
-        JSON.stringify(WORKFLOW),
+      tokens: STEPS.filter((step) =>
+        /NPM_TOKEN|NODE_AUTH_TOKEN|secrets\./.test(JSON.stringify(step)),
+      ).map((step) => step.name),
+      jobEnv: /NPM_TOKEN|NODE_AUTH_TOKEN|secrets\./.test(
+        JSON.stringify(JOB.env),
       ),
       credentials: checkout.with["persist-credentials"],
       installs: commands.filter((command) =>
@@ -82,7 +215,8 @@ test("holds no npm token, keeps no git credentials and runs no install scripts",
       ),
     },
     {
-      tokens: false,
+      tokens: ["Publish"],
+      jobEnv: false,
       credentials: false,
       installs: ["npm install -g npm@^11.5.1", "npm ci --ignore-scripts"],
     },
