@@ -329,3 +329,155 @@ describe("PgTestReports", () => {
     expect(calls[1].text).toContain("ORDER BY received_at DESC, id DESC");
   });
 });
+
+function poolOfOneReport(
+  receivedAt: () => string,
+  reportsOnBranch: () => number = () => 1,
+): {
+  pool: PgPool;
+  reportReads: () => number;
+} {
+  let reportReads = 0;
+  const stored = {
+    id: 7,
+    repo: "o/r",
+    commit: "abc123",
+    branch: "main",
+    tests: [{ id: "a.test.ts::adds", name: "adds", file: "a.test.ts" }],
+    outcomes: { "a.test.ts::adds": true },
+    received_at: new Date(5),
+  };
+  const pool: PgPool = {
+    async query<T>(text: string): Promise<{ rows: T[] }> {
+      if (text.includes("AS stamp")) {
+        return {
+          rows: [{ stamp: `7 ${receivedAt()} ${reportsOnBranch()}` }] as T[],
+        };
+      }
+      reportReads += 1;
+
+      return { rows: (text.includes("LIMIT 1") ? [stored] : []) as T[] };
+    },
+  };
+
+  return { pool, reportReads: () => reportReads };
+}
+
+describe("PgTestReports newestEvidence, asked again", () => {
+  it("fetches main's reports once for three reads while report 7 stays the newest", async () => {
+    const { pool, reportReads } = poolOfOneReport(() => "2026-12-07 09:00:00");
+    const reports = new PgTestReports(pool);
+
+    const first = await reports.newestEvidence("o/r", "main", ["a.test.ts"]);
+    const readsOfFirst = reportReads();
+
+    await reports.newestEvidence("O/R", "main", ["a.test.ts"]);
+    const third = await reports.newestEvidence("o/r", "main", ["a.test.ts"]);
+
+    expect(third).toEqual(first);
+    expect(third?.outcomes).toEqual({ "a.test.ts::adds": true });
+    expect(reportReads()).toBe(readsOfFirst);
+  });
+
+  it("fetches main's reports again after commit abc123 was re-posted at 09:05", async () => {
+    let receivedAt = "2026-12-07 09:00:00";
+    const { pool, reportReads } = poolOfOneReport(() => receivedAt);
+    const reports = new PgTestReports(pool);
+
+    await reports.newestEvidence("o/r", "main", ["a.test.ts"]);
+    const readsOfFirst = reportReads();
+
+    receivedAt = "2026-12-07 09:05:00";
+    await reports.newestEvidence("o/r", "main", ["a.test.ts"]);
+
+    expect(reportReads()).toBe(readsOfFirst * 2);
+  });
+
+  it("fetches main's reports once for two adapters built over the same pool, as two requests build them", async () => {
+    const { pool, reportReads } = poolOfOneReport(() => "2026-12-07 09:00:00");
+
+    await new PgTestReports(pool).newestEvidence("o/r", "main", ["a.test.ts"]);
+    const readsOfFirst = reportReads();
+
+    await new PgTestReports(pool).newestEvidence("o/r", "main", ["a.test.ts"]);
+
+    expect(reportReads()).toBe(readsOfFirst);
+  });
+
+  it("fetches main's reports again once main holds 1 report, not 2, an earlier commit re-posted under another branch", async () => {
+    let onMain = 2;
+    const { pool, reportReads } = poolOfOneReport(
+      () => "2026-12-07 09:00:00",
+      () => onMain,
+    );
+    const reports = new PgTestReports(pool);
+
+    await reports.newestEvidence("o/r", "main", ["a.test.ts"]);
+    const readsOfFirst = reportReads();
+
+    onMain = 1;
+    await reports.newestEvidence("o/r", "main", ["a.test.ts"]);
+
+    expect(reportReads()).toBe(readsOfFirst * 2);
+  });
+
+  it("fetches main's reports again for one file whose name holds a line break between a.test.ts and b.test.ts, after the two files a.test.ts and b.test.ts", async () => {
+    const { pool, reportReads } = poolOfOneReport(() => "2026-12-07 09:00:00");
+    const reports = new PgTestReports(pool);
+
+    await reports.newestEvidence("o/r", "main", ["a.test.ts", "b.test.ts"]);
+    const readsOfFirst = reportReads();
+
+    await reports.newestEvidence("o/r", "main", ["a.test.ts\nb.test.ts"]);
+
+    expect(reportReads()).toBeGreaterThan(readsOfFirst);
+  });
+
+  it("fetches main's reports again when b.test.ts is asked for besides a.test.ts", async () => {
+    const { pool, reportReads } = poolOfOneReport(() => "2026-12-07 09:00:00");
+    const reports = new PgTestReports(pool);
+
+    await reports.newestEvidence("o/r", "main", ["a.test.ts"]);
+    const readsOfFirst = reportReads();
+
+    await reports.newestEvidence("o/r", "main", ["a.test.ts", "b.test.ts"]);
+
+    expect(reportReads()).toBeGreaterThan(readsOfFirst);
+  });
+
+  it("answers null and fetches no report for trunk, a branch CI never reported", async () => {
+    const texts: string[] = [];
+    const pool: PgPool = {
+      async query<T>(text: string): Promise<{ rows: T[] }> {
+        texts.push(text);
+
+        return { rows: [] as T[] };
+      },
+    };
+
+    const answer = await new PgTestReports(pool).newestEvidence(
+      "o/r",
+      "trunk",
+      ["a.test.ts"],
+    );
+
+    expect(answer).toBeNull();
+    expect(texts.map((text) => text.includes("AS stamp"))).toEqual([true]);
+  });
+
+  it("fetches main's reports once for a.test.ts and b.test.ts, asked again as b.test.ts, a.test.ts and b.test.ts", async () => {
+    const { pool, reportReads } = poolOfOneReport(() => "2026-12-07 09:00:00");
+    const reports = new PgTestReports(pool);
+
+    await reports.newestEvidence("o/r", "main", ["a.test.ts", "b.test.ts"]);
+    const readsOfFirst = reportReads();
+
+    await reports.newestEvidence("o/r", "main", [
+      "b.test.ts",
+      "a.test.ts",
+      "b.test.ts",
+    ]);
+
+    expect(reportReads()).toBe(readsOfFirst);
+  });
+});

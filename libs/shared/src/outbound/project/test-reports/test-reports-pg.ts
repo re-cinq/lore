@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import type { PgPool } from "../../memory-store.js";
+import { EvidenceMemo } from "./evidence-memo.js";
 import { firstOf, fromRow, selectList } from "../../../lib/row.js";
 import {
   TEST_REPORT_COLUMNS,
@@ -27,6 +29,12 @@ const BRANCH_REPORTS = `SELECT ${SELECT_COLUMNS} FROM ${TEST_REPORT_TABLE}
   WHERE lower(repo) = lower($1) AND branch = $2`;
 
 const NEWEST_ON_BRANCH = `${BRANCH_REPORTS}
+  ORDER BY received_at DESC, id DESC LIMIT 1`;
+
+/** What the branch's reports are: the newest one's id, the instant it was received, to the microsecond, and how many the branch holds. A re-posted commit keeps its id and moves the instant; a commit re-posted under another branch leaves this one with a report fewer. Read from the index and the rows' fixed columns, without the reports themselves. */
+const BRANCH_STAMP = `SELECT id::text || ' ' || received_at::text || ' ' || count(*) OVER () AS stamp
+  FROM ${TEST_REPORT_TABLE}
+  WHERE lower(repo) = lower($1) AND branch = $2
   ORDER BY received_at DESC, id DESC LIMIT 1`;
 
 /** Received no later than report $3, compared in the database: a JavaScript Date drops the microseconds Postgres keeps. */
@@ -75,9 +83,27 @@ function toRow(row: Record<string, unknown>): TestReportRow {
   return { ...report, id: String(report.id) };
 }
 
+const evidenceOnPool = new WeakMap<
+  PgPool,
+  EvidenceMemo<EvidenceReport | null>
+>();
+
+/** The completed reports kept for a pool: a request builds its own adapter, so the adapters over one pool share what they keep. */
+function evidenceOn(pool: PgPool): EvidenceMemo<EvidenceReport | null> {
+  const kept = evidenceOnPool.get(pool) ?? new EvidenceMemo();
+
+  evidenceOnPool.set(pool, kept);
+
+  return kept;
+}
+
 /** Postgres-backed {@link TestReportsRepository}; the upsert keys on the UNIQUE (repo, commit) from migration 0069. */
 export class PgTestReports implements TestReportsRepository {
-  constructor(private readonly pool: PgPool) {}
+  private readonly evidence: EvidenceMemo<EvidenceReport | null>;
+
+  constructor(private readonly pool: PgPool) {
+    this.evidence = evidenceOn(pool);
+  }
 
   async upsertLatest(report: NewTestReport): Promise<TestReportRow> {
     const { rows } = await this.pool.query<Record<string, unknown>>(
@@ -147,7 +173,30 @@ export class PgTestReports implements TestReportsRepository {
     return reportWithHistory(head, rows.map(toRow));
   }
 
+  /** Loads the branch's reports once per pool for one state of the branch and set of files: the answer is kept until the branch's newest report, the number of its reports or the files asked for change, and is shared by its callers, who must not change it. */
   async newestEvidence(
+    repo: string,
+    branch: string,
+    files: readonly string[],
+  ): Promise<EvidenceReport | null> {
+    const { rows } = await this.pool.query<{ stamp: string }>(BRANCH_STAMP, [
+      repo,
+      branch,
+    ]);
+    const newest = firstOf(rows);
+
+    if (!newest) {
+      return null;
+    }
+
+    return this.evidence.read(
+      `${repo.toLowerCase()}\n${branch}`,
+      `${newest.stamp}\n${filesKeyOf(files)}`,
+      () => this.loadedEvidence(repo, branch, files),
+    );
+  }
+
+  private async loadedEvidence(
     repo: string,
     branch: string,
     files: readonly string[],
@@ -188,4 +237,11 @@ export class PgTestReports implements TestReportsRepository {
 
     return rows.map(toRow);
   }
+}
+
+/** One short key for a set of files, whatever their order; the paths are encoded as JSON, so no path can pass for two. */
+function filesKeyOf(files: readonly string[]): string {
+  const sorted = [...new Set(files)].sort();
+
+  return createHash("sha256").update(JSON.stringify(sorted)).digest("hex");
 }
