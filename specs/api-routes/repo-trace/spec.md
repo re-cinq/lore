@@ -65,7 +65,7 @@ graph stays the single source of truth and the UI never couples to storage.
    the service. `LORE_TRACE_BACKEND` (`lore` by default, `utopia` or `both`)
    chooses who answers every kind, *(amended 2026-11-25)* `tests-covering` and
    `callers` among them
-   ([utopia-graph-mirror](../../utopia-graph-mirror/spec.md) FR21.6). ([validated by returns no callers and an empty graph context when no graph is configured @b12c9868](libs/shared/src/outbound/project/trace/trace-none.test.ts#L7), [throws naming lore-api for a document read when no graph is configured @3f16e379](libs/shared/src/outbound/project/trace/trace-none.test.ts#L22), [validated by lists the specs and reads testsCovering from Utopia under utopia, asking Dgraph nothing @d518cea8](libs/shared/src/outbound/project/trace/trace-select.test.ts#L75))
+   ([utopia-graph-mirror](../../utopia-graph-mirror/spec.md) FR21.6). ([validated by returns no callers and an empty graph context when no graph is configured @b12c9868](libs/shared/src/outbound/project/trace/trace-none.test.ts#L7), [throws naming lore-api for a document read when no graph is configured @3f16e379](libs/shared/src/outbound/project/trace/trace-none.test.ts#L22), [validated by lists the specs and reads testsCovering from Utopia under utopia, asking Dgraph nothing @d518cea8](libs/shared/src/outbound/project/trace/trace-select.test.ts#L157))
 5. Dispatch by kind:
    1. `specs` → `{ specs: await trace.specs() }`.
    2. `spec-summaries` → `{ summaries: await trace.specSummaries() }`.

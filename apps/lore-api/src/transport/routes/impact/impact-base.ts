@@ -45,7 +45,7 @@ async function serveImpactBase(
   const repo = `${request.params.owner}/${request.params.repo}`;
 
   try {
-    const trace = impactTrace(getPool);
+    const { trace } = await impactTrace(getPool, repo);
 
     return h.response(trace ? await stampedBase(trace, repo) : UNSTAMPED);
   } catch (err) {

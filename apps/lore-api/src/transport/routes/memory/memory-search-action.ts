@@ -8,6 +8,7 @@ import {
   type MemorySearchResult,
 } from "@re-cinq/lore-shared/project/knowledge/memory-search.js";
 import {
+  projectBackend,
   resolveBackend,
   searchBackend,
   type KnowledgeBackend,
@@ -16,7 +17,7 @@ import type { KnowledgeLayer } from "@re-cinq/lore-shared/project/knowledge/know
 import { searchLayerMemories } from "@re-cinq/lore-shared/project/knowledge/memory-search-layer.js";
 import type { MemorySearchBody } from "./memory.js";
 
-/** Lore's hits as they always were for a Lore search; for utopia or both, `{results, notes}`: the knowledge layer's hits, or the note that it has none. A repo pinned to a backend in settings.context_backend is honoured when the search names none. Which repos the caller may read is checked at the route; the layer searches the repo the search names (or none) and the org's own store. */
+/** Lore's hits as they always were for a Lore search; for utopia or both, `{results, notes}`: the knowledge layer's hits, or the note that it has none. A repo pinned to a store in settings.knowledge_layer (else settings.context_backend) is honoured when the search names none. Which repos the caller may read is checked at the route; the layer searches the repo the search names (or none) and the org's own store. */
 export async function searchAction(
   pool: Pool | null,
   body: MemorySearchBody,
@@ -24,7 +25,7 @@ export async function searchAction(
   readable: string[] | null = null,
 ): Promise<object> {
   const settings = await repoContextSettings(pool, body.repo);
-  const backend = resolveBackend(body.backend, settings.contextBackend);
+  const backend = resolveBackend(body.backend, projectBackend(settings));
 
   if (backend !== "utopia") {
     await getQueryEmbedding(body.query);

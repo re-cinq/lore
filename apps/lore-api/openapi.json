@@ -25563,6 +25563,17 @@
                     "type": "string",
                     "enum": ["lore", "utopia", "both"]
                   },
+                  "knowledge_layer": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["lore", "utopia"]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "public_mirror": {
                     "anyOf": [
                       {
@@ -26095,6 +26106,17 @@
                         "context_backend": {
                           "type": "string",
                           "enum": ["lore", "utopia", "both"]
+                        },
+                        "knowledge_layer": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": ["lore", "utopia"]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "public_mirror": {
                           "anyOf": [

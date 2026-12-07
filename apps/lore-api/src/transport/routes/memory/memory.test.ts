@@ -615,5 +615,18 @@ describe("POST /api/memory search backend", () => {
 
       expect(res.result).toEqual([{ m: 1 }]);
     });
+
+    it("answers Lore's bare hit list when the repo o/r names knowledge_layer lore over context_backend utopia and the search names no backend", async () => {
+      memoryDbUp();
+      vi.mocked(searchMemories).mockResolvedValue([{ m: 1 }] as never);
+      vi.mocked(repoContextSettings).mockResolvedValueOnce({
+        crossRepo: false,
+        knowledgeLayer: "lore",
+        contextBackend: "utopia",
+      });
+      const res = await post({ action: "search", query: "q", repo: "o/r" });
+
+      expect(res.result).toEqual([{ m: 1 }]);
+    });
   });
 });

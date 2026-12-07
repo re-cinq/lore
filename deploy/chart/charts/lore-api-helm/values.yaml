@@ -241,12 +241,32 @@ utopia:
   apiUrl: http://utopia.utopia.svc.cluster.local
   workspaceId: ""
   tokenSecret: ""
-  # Which store answers lore-api's trace reads (LORE_TRACE_BACKEND). Empty
-  # leaves the variable unset, which is lore-api's default `lore`: Dgraph
-  # answers and Utopia is not read. `both`: Dgraph still answers, Utopia is
-  # asked the same in the background and every difference is logged. `utopia`:
-  # Utopia answers. Read only while enabled is true.
+  # Which store answers lore-api's trace reads (LORE_TRACE_BACKEND) where no
+  # knowledge layer is named (knowledgeLayer below, or a repo's
+  # settings.knowledge_layer). Empty leaves the variable unset, which is
+  # lore-api's default `lore`: Dgraph answers and Utopia is not read. `both`:
+  # Dgraph still answers, Utopia is asked the same in the background and every
+  # difference is logged; it keeps doing so for a project whose layer is `lore`,
+  # and goes away with Dgraph. `utopia`: Utopia answers. Read only while enabled
+  # is true.
   traceBackend: ""
+
+# The install's knowledge layer (LORE_KNOWLEDGE_LAYER): `lore` or `utopia`, the
+# one store a project's trace, context, memory and search reads answer from
+# when its settings.knowledge_layer names none. Empty leaves the variable unset,
+# and the install behaves as before the setting (#4100):
+#   - context, memory and search read Utopia where lore-api has a Utopia reader,
+#     else Lore's own store, after a repo's older settings.context_backend;
+#   - trace reads follow utopia.traceBackend.
+# Migration of the older values:
+#   - settings.context_backend still answers for a repo where neither the repo
+#     nor this value names a layer; its both still merges context and search.
+#   - A repo's settings.knowledge_layer set to null goes back to this value.
+#   - utopia.traceBackend both stays the comparison switch; utopia or lore is
+#     replaced by setting knowledgeLayer to the same value.
+#   - A request's backend (API, MCP) may still name lore, utopia or both for one
+#     read; lore-v2 names the context builder, not a store.
+knowledgeLayer: ""
 
 # Optional key for Lore's own model calls and embeddings against any
 # OpenAI-compatible API (OpenAI, Microsoft Foundry). Selected with the env

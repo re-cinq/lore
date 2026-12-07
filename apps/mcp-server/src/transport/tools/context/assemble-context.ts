@@ -65,9 +65,9 @@ export const ASSEMBLE_CONTEXT_INPUT = {
     .describe(
       "When true, also pulls context from linked repos in the org. Falls back to the repo's settings.cross_repo when false.",
     ),
-  // Optional, not defaulted: an unset backend lets the API apply the repo's settings.context_backend before the install's default: Utopia where it is configured, else Lore's own store.
+  // Optional, not defaulted: an unset backend lets the API apply the repo's knowledge layer (settings.knowledge_layer, else settings.context_backend) before the install's default.
   backend: ContextBackendSchema.optional().describe(
-    "lore, utopia, or both: the template assembly over that store; unset, the install's default (Utopia where it is configured, else Lore's own store). lore-v2: a block built from the task's own questions over Lore's stores.",
+    "lore, utopia, or both: the template assembly over that store; unset, the repo's knowledge layer, else the install's default. lore-v2: a block built from the task's own questions over Lore's stores.",
   ),
 };
 

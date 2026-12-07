@@ -86,4 +86,15 @@ describe("answerScope", () => {
 
     expect(scope.backend).toBe("lore");
   });
+
+  it("answers a repository's questions over utopia when its settings name knowledge_layer utopia over context_backend lore, on an install without Utopia", async () => {
+    delete process.env.UTOPIA_API_URL;
+    delete process.env.UTOPIA_TOKEN;
+    const scope = await answerScope(
+      poolWith({ knowledge_layer: "utopia", context_backend: "lore" }),
+      "re-cinq/lore",
+    );
+
+    expect(scope.backend).toBe("utopia");
+  });
 });

@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   installBackend,
+  installLayer,
+  projectBackend,
   resolveBackend,
   searchBackend,
 } from "./knowledge-backend.js";
@@ -45,6 +47,56 @@ describe("installBackend", () => {
       installBackend({ UTOPIA_API_URL: "", UTOPIA_TOKEN: "" }),
       installBackend({}),
     ]).toEqual(["utopia", "lore", "lore", "lore", "lore"]);
+  });
+});
+
+describe("installLayer", () => {
+  it("answers no layer when LORE_KNOWLEDGE_LAYER is unset or empty, and lore or utopia as named", () => {
+    expect([
+      installLayer({}),
+      installLayer({ LORE_KNOWLEDGE_LAYER: "" }),
+      installLayer({ LORE_KNOWLEDGE_LAYER: "lore" }),
+      installLayer({ LORE_KNOWLEDGE_LAYER: "utopia" }),
+    ]).toEqual([undefined, undefined, "lore", "utopia"]);
+  });
+
+  it("throws naming LORE_KNOWLEDGE_LAYER for both, which is no layer", () => {
+    expect(() => installLayer({ LORE_KNOWLEDGE_LAYER: "both" })).toThrow(
+      "LORE_KNOWLEDGE_LAYER must be lore or utopia, not both",
+    );
+  });
+
+  it("makes lore the install's default over a Utopia reader when LORE_KNOWLEDGE_LAYER names lore, and utopia without one when it names utopia", () => {
+    expect([
+      installBackend({ ...WITH_UTOPIA, LORE_KNOWLEDGE_LAYER: "lore" }),
+      installBackend({ LORE_KNOWLEDGE_LAYER: "utopia" }),
+    ]).toEqual(["lore", "utopia"]);
+  });
+});
+
+describe("projectBackend", () => {
+  it("answers the project's knowledge_layer over its context_backend, the context_backend where it names no layer, and nothing where it names neither", () => {
+    expect([
+      projectBackend({ knowledgeLayer: "lore", contextBackend: "utopia" }, {}),
+      projectBackend({ contextBackend: "both" }, {}),
+      projectBackend({}, {}),
+    ]).toEqual(["lore", "both", undefined]);
+  });
+
+  it("answers the install's LORE_KNOWLEDGE_LAYER over the project's older context_backend, and the project's knowledge_layer over both", () => {
+    const env = { LORE_KNOWLEDGE_LAYER: "utopia" };
+
+    expect([
+      projectBackend({ contextBackend: "lore" }, env),
+      projectBackend({ contextBackend: "both" }, env),
+      projectBackend({ knowledgeLayer: "lore", contextBackend: "both" }, env),
+    ]).toEqual(["utopia", "utopia", "lore"]);
+  });
+
+  it("lets the request's backend win over the project's knowledge_layer", () => {
+    expect(
+      resolveBackend("both", projectBackend({ knowledgeLayer: "utopia" }), {}),
+    ).toBe("both");
   });
 });
 

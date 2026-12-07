@@ -12,14 +12,14 @@ describe("backendParam", () => {
 });
 
 describe("backendParam's default", () => {
-  it("is left unset, and described as the install's default, not as utopia", () => {
+  it("is left unset, and described as the repo's knowledge layer, else the install's default, not as utopia", () => {
     expect({
       unset: backendParam.parse(undefined),
       description: backendParam.description,
     }).toEqual({
       unset: undefined,
       description:
-        "lore, utopia, or both — compare Lore's stores with Utopia; unset, the install's default: Utopia where it is configured, else Lore's own store.",
+        "lore, utopia, or both — compare Lore's stores with Utopia; unset, the repo's knowledge layer, else the install's default.",
     });
   });
 });

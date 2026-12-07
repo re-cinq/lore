@@ -55,6 +55,25 @@ describe("templateAssembly", () => {
     );
   });
 
+  it("hands the assembly a coupling port that reads the Utopia mirror for o/r, whose knowledge layer is utopia, with LORE_TRACE_BACKEND unset and no Dgraph", async () => {
+    const sqls: string[] = [];
+
+    delete process.env.LORE_DGRAPH_HTTP;
+    delete process.env.LORE_TRACE_BACKEND;
+    process.env.UTOPIA_API_URL = "http://127.0.0.1:9/";
+    process.env.UTOPIA_TOKEN = "utp_pat_1";
+    await templateAssembly(poolLogging(sqls), "squash merge", {
+      repo: "o/r",
+      crossRepoRequested: false,
+      settings: { crossRepo: false, knowledgeLayer: "utopia" },
+      backend: "utopia",
+    });
+    await couplingPort()?.graphContext("o/r");
+    expect(sqls.some((sql) => /lore\.utopia_pushed_items/.test(sql))).toBe(
+      true,
+    );
+  });
+
   it("hands the assembly no coupling port under lore with no Dgraph, so the section answers disabled", async () => {
     delete process.env.LORE_DGRAPH_HTTP;
     delete process.env.LORE_TRACE_BACKEND;
@@ -89,6 +108,30 @@ describe("assemblyScope", () => {
     expect(
       (await assemblyScope(poolWithSettings({}), "o/r", undefined)).backend,
     ).toBe("utopia");
+  });
+
+  it("reads the repository's knowledge_layer before the install's LORE_KNOWLEDGE_LAYER, and that before the repository's context_backend", async () => {
+    installWithUtopia();
+    process.env.LORE_KNOWLEDGE_LAYER = "lore";
+    const scopes = [
+      await assemblyScope(
+        poolWithSettings({
+          knowledge_layer: "utopia",
+          context_backend: "lore",
+        }),
+        "o/r",
+        undefined,
+      ),
+      await assemblyScope(
+        poolWithSettings({ context_backend: "utopia" }),
+        "o/r",
+        undefined,
+      ),
+    ];
+
+    delete process.env.LORE_KNOWLEDGE_LAYER;
+
+    expect(scopes.map((scope) => scope.backend)).toEqual(["utopia", "lore"]);
   });
 
   it("reads the store the repository's context_backend names, and the request's before it, whatever the install has", async () => {

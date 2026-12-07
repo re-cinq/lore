@@ -6207,6 +6207,7 @@ export interface components {
             };
             /** @enum {string} */
             context_backend?: "lore" | "utopia" | "both";
+            knowledge_layer?: ("lore" | "utopia") | null;
             public_mirror?: string | null;
             release?: {
               enabled?: boolean;
@@ -6368,6 +6369,7 @@ export interface components {
               };
               /** @enum {string} */
               context_backend?: "lore" | "utopia" | "both";
+              knowledge_layer?: ("lore" | "utopia") | null;
               public_mirror?: string | null;
               release?: {
                 enabled?: boolean;

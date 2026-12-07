@@ -1,3 +1,4 @@
+import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import {
   describe,
   it,
@@ -81,6 +82,47 @@ describe("GET /api/repos/:owner/:repo/impact/base", () => {
       graphCommit: "b".repeat(40),
       graphCommitAt: "2026-11-20T10:00:00.000Z",
       source: "utopia-mirror",
+    });
+  });
+
+  it("answers the Utopia coverage mirror's commit for o/r, whose settings name knowledge_layer utopia, though LORE_TRACE_BACKEND is unset", async () => {
+    useMirror(POINTER);
+    delete process.env.LORE_TRACE_BACKEND;
+    const records = pool.query.getMockImplementation();
+
+    pool.query.mockImplementation(async (sql: string, params?: unknown[]) =>
+      sql.includes("knowledge_layer")
+        ? { rows: [{ layer: "utopia" }] }
+        : records!(sql, params),
+    );
+
+    const res = await base(AUTH);
+
+    expect(res.result).toEqual({
+      graphCommit: "b".repeat(40),
+      graphCommitAt: "2026-11-20T10:00:00.000Z",
+      source: "utopia-mirror",
+    });
+  });
+
+  it("answers an unstamped baseline, not the Utopia mirror's commit, when o/r's settings cannot be read, though LORE_TRACE_BACKEND=utopia could answer", async () => {
+    useMirror(POINTER);
+    process.env.LORE_TRACE_BACKEND = "utopia";
+    const records = pool.query.getMockImplementation();
+
+    pool.query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      enforceTrue(!sql.includes("knowledge_layer"), Error, "connection reset");
+
+      return records!(sql, params);
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await base(AUTH);
+
+    expect(res.result).toEqual({
+      graphCommit: null,
+      graphCommitAt: null,
+      source: "none",
     });
   });
 

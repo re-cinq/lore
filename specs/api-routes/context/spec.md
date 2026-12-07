@@ -36,7 +36,7 @@ docs/ADRs/specs when no query is supplied. This is the read counterpart to the
 | `repo` | string | no | — | `owner/name`. Drives the no-query chunk-join path; passed to the engine when a query is present. |
 | `template` | string | no | `"default"` | Template name forwarded to `assembleContext`. |
 | `debug` | string | no | — | `"1"` or `"true"` enables the engine debug trace. Any other value → false. |
-| `backend` | string | no | repo's `settings.context_backend`, then `"utopia"` where lore-api has a Utopia reader, else `"lore"` | `lore`, `utopia` or `both` (ADR-052 amendment 2026-10-16) for the template assembly, or `lore-v2` for the context builder over Lore's stores (#4090); anything else → 400. |
+| `backend` | string | no | repo's `settings.knowledge_layer`, then the install's `LORE_KNOWLEDGE_LAYER`, then repo's `settings.context_backend`, then `"utopia"` where lore-api has a Utopia reader, else `"lore"` | `lore`, `utopia` or `both` (ADR-052 amendment 2026-10-16) for the template assembly, or `lore-v2` for the context builder over Lore's stores (#4090); anything else → 400. |
 
 ### Response
 
@@ -105,7 +105,7 @@ An unknown `template` name is rejected with 400. ([validated by `context.test.ts
 
 *(added 2026-11-04, #4090)* `backend=lore-v2` runs the context builder instead, over Lore's stores, and falls back to the template assembly over `lore` when the builder cannot run; `lore`, `utopia` and `both` never run the builder. ([validated by assembles from lore when the request names backend=lore-v2 and the settings page says off @db9ebd7b](apps/lore-api/src/transport/routes/context/context.test.ts#L281), [validated by logs no builder line for backend=lore even when a model is named for context @b98d17f8](apps/lore-api/src/transport/routes/context/context.test.ts#L299))
 
-With no `backend` param the repo's `settings.context_backend` decides, read in the same settings lookup as `cross_repo`, and `utopia` when the repo names none. ([validated by assembles from both when the request names no backend and the repo's context_backend is both @5d2e760b](apps/lore-api/src/transport/routes/context/context.test.ts#L269))
+With no `backend` param the repo's `settings.context_backend` decides, read in the same settings lookup as `cross_repo`, and the install's default when the repo names none: `utopia` where lore-api has a Utopia reader, else `lore`. *(amended 2026-12-04, #4100)* The repo's `settings.knowledge_layer`, then the install's `LORE_KNOWLEDGE_LAYER`, decide before the repo's `settings.context_backend`. ([validated by assembles from both when the request names no backend and the repo's context_backend is both @5d2e760b](apps/lore-api/src/transport/routes/context/context.test.ts#L276), [validated by reads the repository's knowledge_layer before the install's LORE_KNOWLEDGE_LAYER, and that before the repository's context_backend @de290109](apps/lore-api/src/work/context/template-assembly.test.ts#L113), [validated by reads Lore's own store for a request and a repository that name none, on an install without Utopia @c435eb0f](apps/lore-api/src/work/context/template-assembly.test.ts#L97))
 
 `debug=1` is forwarded as the engine's debug flag and the trace is returned in the envelope. ([validated by `context.test.ts@64661652`](apps/lore-api/src/transport/routes/context/context.test.ts#L76))
 

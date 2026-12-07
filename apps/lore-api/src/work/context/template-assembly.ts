@@ -8,6 +8,7 @@ import {
   type RepoContextSettings,
 } from "@re-cinq/lore-server-core/features/context/cross-repo.js";
 import {
+  projectBackend,
   resolveBackend,
   type KnowledgeBackend,
 } from "@re-cinq/lore-shared/knowledge-backend.js";
@@ -40,7 +41,7 @@ export async function assemblyScope(
 
   return {
     settings,
-    backend: resolveBackend(requested, settings.contextBackend),
+    backend: resolveBackend(requested, projectBackend(settings)),
   };
 }
 
@@ -67,7 +68,7 @@ async function engineOptions(
     crossRepo:
       !opts.confined && (opts.crossRepoRequested || opts.settings.crossRepo),
     debug: true,
-    graph: contextTrace("lore-api", () => pool),
+    graph: contextTrace("lore-api", () => pool, opts.settings.knowledgeLayer),
     backend: opts.backend,
     readableRepos: opts.readableRepos,
     knowledge: knowledgeLayerFor(pool),

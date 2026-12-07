@@ -1,3 +1,4 @@
+import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import {
   describe,
   it,
@@ -162,6 +163,55 @@ describe("POST /api/repos/:owner/:repo/impact", () => {
         /^\[impact\] o\/r under utopia: 1 file\(s\), 0 doc\(s\), 1 statement\(s\) in \d+ms$/,
       ),
     ]);
+  });
+
+  it("reads Utopia and logs the line under utopia for o/r, whose settings name knowledge_layer utopia, though LORE_TRACE_BACKEND is unset", async () => {
+    useMirror();
+    const records = pool.query.getMockImplementation();
+
+    pool.query.mockImplementation(async (sql: string, params?: unknown[]) =>
+      sql.includes("knowledge_layer")
+        ? { rows: [{ layer: "utopia" }] }
+        : records!(sql, params),
+    );
+    const debug = vi.spyOn(console, "debug").mockImplementation(() => {});
+
+    const res = await impact(
+      { protocol: 2, files: [{ path: "src/a.ts", ranges: [[1, 5]] }] },
+      AUTH,
+    );
+
+    expect({
+      status: (res.result as { status: string }).status,
+      lines: debug.mock.calls.map(([line]) => line),
+    }).toEqual({
+      status: "ok",
+      lines: [
+        expect.stringMatching(
+          /^\[impact\] o\/r under utopia: 1 file\(s\), 0 doc\(s\), 1 statement\(s\) in \d+ms$/,
+        ),
+      ],
+    });
+  });
+
+  it("answers unavailable, not Utopia's answer, when o/r's settings cannot be read, though LORE_TRACE_BACKEND=utopia could answer", async () => {
+    process.env.LORE_TRACE_BACKEND = "utopia";
+    useMirror();
+    const records = pool.query.getMockImplementation();
+
+    pool.query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      enforceTrue(!sql.includes("knowledge_layer"), Error, "connection reset");
+
+      return records!(sql, params);
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await impact(
+      { protocol: 2, files: [{ path: "src/a.ts", ranges: [[1, 5]] }] },
+      AUTH,
+    );
+
+    expect(res.result).toMatchObject({ status: "unavailable", statements: [] });
   });
 
   it("answers unavailable under LORE_TRACE_BACKEND=utopia when no Utopia reader is configured", async () => {

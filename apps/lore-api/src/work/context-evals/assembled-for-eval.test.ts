@@ -9,12 +9,15 @@ vi.mock(
   "@re-cinq/lore-server-core/features/context/context-assembly.js",
   () => ({ assembleContext: vi.fn() }),
 );
+const repoSettings = vi.hoisted(() => ({
+  current: { crossRepo: false, contextBackend: "lore" } as Record<
+    string,
+    unknown
+  >,
+}));
+
 vi.mock("@re-cinq/lore-server-core/features/context/cross-repo.js", () => ({
-  repoContextSettings: () =>
-    Promise.resolve({
-      crossRepo: false,
-      contextBackend: "lore",
-    }),
+  repoContextSettings: () => Promise.resolve(repoSettings.current),
 }));
 vi.mock("../knowledge/knowledge-layer.js", () => ({
   knowledgeLayerFor: () => null,
@@ -112,6 +115,27 @@ describe("assembleForEval", () => {
       expect.anything(),
       "q",
       expect.objectContaining({ templateName: "review", backend: "lore" }),
+    );
+  });
+
+  it("grades o/r's context from utopia, the store its knowledge_layer names over its older context_backend lore, as /api/context serves it", async () => {
+    vi.mocked(assembleContext).mockResolvedValue({
+      text: "",
+      trace: undefined,
+    } as Awaited<ReturnType<typeof assembleContext>>);
+    repoSettings.current = {
+      crossRepo: false,
+      contextBackend: "lore",
+      knowledgeLayer: "utopia",
+    };
+
+    await assembleForEval({} as Pool, "o/r", "q", { backend: undefined });
+    repoSettings.current = { crossRepo: false, contextBackend: "lore" };
+
+    expect(assembleContext).toHaveBeenLastCalledWith(
+      expect.anything(),
+      "q",
+      expect.objectContaining({ backend: "utopia" }),
     );
   });
 });

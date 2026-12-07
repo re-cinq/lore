@@ -1,9 +1,16 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   selectTrace,
+  traceBackendFor,
   traceBackendOf,
   utopiaTraceFrom,
 } from "./trace-select.js";
+import {
+  installBackend,
+  projectBackend,
+  resolveBackend,
+  type KnowledgeLayerName,
+} from "../../../domain/knowledge-backend.js";
 import type { PgPool } from "../../memory-store.js";
 import type { TracePort } from "./trace-port.js";
 
@@ -54,6 +61,81 @@ describe("traceBackendOf", () => {
     expect(() => traceBackendOf({ LORE_TRACE_BACKEND: "dgraph" })).toThrow(
       "LORE_TRACE_BACKEND must be lore, utopia or both, not dgraph",
     );
+  });
+});
+
+describe("traceBackendFor", () => {
+  it("follows LORE_TRACE_BACKEND alone where neither the project nor the install names a layer, so the internal cluster's both keeps comparing", () => {
+    expect([
+      traceBackendFor({}),
+      traceBackendFor({ LORE_TRACE_BACKEND: "both" }),
+      traceBackendFor({ LORE_TRACE_BACKEND: "utopia" }),
+      traceBackendFor({ UTOPIA_API_URL: "u", UTOPIA_TOKEN: "t" }),
+    ]).toEqual(["lore", "both", "utopia", "lore"]);
+  });
+
+  it("answers utopia for a project whose layer is utopia, over LORE_TRACE_BACKEND both or lore", () => {
+    expect([
+      traceBackendFor({ LORE_TRACE_BACKEND: "both" }, "utopia"),
+      traceBackendFor({ LORE_TRACE_BACKEND: "lore" }, "utopia"),
+    ]).toEqual(["utopia", "utopia"]);
+  });
+
+  it("keeps the comparison LORE_TRACE_BACKEND both asks for under a project whose layer is lore, and answers lore otherwise", () => {
+    expect([
+      traceBackendFor({ LORE_TRACE_BACKEND: "both" }, "lore"),
+      traceBackendFor({ LORE_TRACE_BACKEND: "utopia" }, "lore"),
+      traceBackendFor({}, "lore"),
+    ]).toEqual(["both", "lore", "lore"]);
+  });
+
+  it("reads the install's LORE_KNOWLEDGE_LAYER where the project names none, and the project's layer over it", () => {
+    expect([
+      traceBackendFor({ LORE_KNOWLEDGE_LAYER: "utopia" }),
+      traceBackendFor({ LORE_KNOWLEDGE_LAYER: "utopia" }, "lore"),
+      traceBackendFor({
+        LORE_KNOWLEDGE_LAYER: "lore",
+        LORE_TRACE_BACKEND: "both",
+      }),
+    ]).toEqual(["utopia", "lore", "both"]);
+  });
+
+  it("reads trace and context of a project that names its layer, or of an install that names one, from the same store", () => {
+    const cases: Array<[NodeJS.ProcessEnv, KnowledgeLayerName | undefined]> = [
+      [
+        { LORE_TRACE_BACKEND: "both", UTOPIA_API_URL: "u", UTOPIA_TOKEN: "t" },
+        "lore",
+      ],
+      [{ LORE_TRACE_BACKEND: "lore" }, "utopia"],
+      [{ LORE_KNOWLEDGE_LAYER: "utopia" }, undefined],
+      [
+        {
+          LORE_KNOWLEDGE_LAYER: "lore",
+          UTOPIA_API_URL: "u",
+          UTOPIA_TOKEN: "t",
+        },
+        undefined,
+      ],
+    ];
+    const answering = (backend: string) =>
+      backend === "both" ? "lore" : backend;
+
+    expect(
+      cases.map(([env, layer]) => [
+        answering(traceBackendFor(env, layer)),
+        resolveBackend(
+          undefined,
+          projectBackend({ knowledgeLayer: layer }),
+          env,
+        ),
+      ]),
+    ).toEqual([
+      ["lore", "lore"],
+      ["utopia", "utopia"],
+      ["utopia", "utopia"],
+      ["lore", "lore"],
+    ]);
+    expect(installBackend({ LORE_KNOWLEDGE_LAYER: "utopia" })).toBe("utopia");
   });
 });
 

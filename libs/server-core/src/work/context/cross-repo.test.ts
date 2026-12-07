@@ -25,6 +25,26 @@ describe("repoContextSettings", () => {
     });
   });
 
+  it("returns knowledge layer utopia beside context backend lore, and no layer for a knowledge_layer of both", async () => {
+    const named = await repoContextSettings(
+      poolWith({ knowledge_layer: "utopia", context_backend: "lore" }),
+      "re-cinq/lore",
+    );
+    const both = await repoContextSettings(
+      poolWith({ knowledge_layer: "both" }),
+      "re-cinq/lore",
+    );
+
+    expect({ named, both }).toEqual({
+      named: {
+        crossRepo: false,
+        contextBackend: "lore",
+        knowledgeLayer: "utopia",
+      },
+      both: { crossRepo: false },
+    });
+  });
+
   it("returns the linked repos re-cinq/HALEngine and re-cinq/bowman-ui that settings.cross_repo_repos names", async () => {
     const settings = await repoContextSettings(
       poolWith({

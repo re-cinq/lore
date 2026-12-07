@@ -298,6 +298,10 @@ spec:
               value: {{ . | quote }}
             {{- end }}
             {{- end }}
+            {{- with .Values.knowledgeLayer }}
+            - name: LORE_KNOWLEDGE_LAYER
+              value: {{ . | quote }}
+            {{- end }}
           livenessProbe:
             tcpSocket:
               port: http

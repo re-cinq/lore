@@ -229,6 +229,64 @@ describe("GET /api/search-context", () => {
     });
   });
 
+  it("reads Lore's passages alone for o/r, whose settings name knowledge_layer lore, when the search names no backend on an install with Utopia", async () => {
+    installWithUtopia();
+    mirrorWithHits([docHit("docs/deploy.md", 0.4, "deploy on Thursday")]);
+    vi.mocked(hybridSearch).mockResolvedValue([hit("deploy on Friday", 0.03)]);
+    const pool = makePool();
+
+    pool.query.mockImplementation(async (sql: string) => ({
+      rows: sql.includes("FROM lore.repos")
+        ? [{ settings: { knowledge_layer: "lore" } }]
+        : [],
+    }));
+
+    const res = await buildServer(() => pool as never).inject({
+      method: "GET",
+      url: "/api/search-context?query=deploys&repo=o/r",
+      headers: AUTH,
+    });
+
+    expect(res.result).toEqual({
+      results: [
+        { content: "deploy on Friday", score: 0.03, source_path: null },
+      ],
+    });
+  });
+
+  it("reads Lore's passages alone for o/r, whose settings name only context_backend lore, and for any repo when the install names LORE_KNOWLEDGE_LAYER lore", async () => {
+    installWithUtopia();
+    mirrorWithHits([docHit("docs/deploy.md", 0.4, "deploy on Thursday")]);
+    vi.mocked(hybridSearch).mockResolvedValue([hit("deploy on Friday", 0.03)]);
+    const pinned = makePool();
+
+    pinned.query.mockImplementation(async (sql: string) => ({
+      rows: sql.includes("FROM lore.repos")
+        ? [{ settings: { context_backend: "lore" } }]
+        : [],
+    }));
+    const search = (pool: unknown) =>
+      buildServer(() => pool as never).inject({
+        method: "GET",
+        url: "/api/search-context?query=deploys&repo=o/r",
+        headers: AUTH,
+      });
+    const byRepo = await search(pinned);
+
+    process.env.LORE_KNOWLEDGE_LAYER = "lore";
+    const byInstall = await search(makePool());
+
+    delete process.env.LORE_KNOWLEDGE_LAYER;
+
+    const lore = {
+      results: [
+        { content: "deploy on Friday", score: 0.03, source_path: null },
+      ],
+    };
+
+    expect([byRepo.result, byInstall.result]).toEqual([lore, lore]);
+  });
+
   it("answers Lore's passages first, then Utopia's, each labelled, for backend=both with repo=o/r", async () => {
     mirrorWithHits([docHit("docs/deploy.md", 0.4, "deploy on Thursday")]);
     vi.mocked(hybridSearch).mockResolvedValue([hit("deploy on Friday", 0.03)]);

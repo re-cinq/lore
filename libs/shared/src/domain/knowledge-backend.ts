@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { enforceTrue } from "../lib/enforce.js";
 
 /** Which store a read answers from while Lore and Utopia run side by side (ADR-052 amendment 2026-10-16): every ingest writes to both, and a read chooses. */
 export const KnowledgeBackendSchema = z.enum(["lore", "utopia", "both"]);
@@ -20,19 +21,63 @@ export function storeOf(
   return backend === "lore-v2" ? "lore" : backend;
 }
 
-/** What says an install can read Utopia: the reader is built from its URL and its token (`utopiaReadsFrom`). */
+/** The knowledge layer a project names (#4100): one store for its trace, context, memory and search reads. `both` is no layer: it is the trace comparison `LORE_TRACE_BACKEND=both` asks for while Dgraph runs. */
+export const KnowledgeLayerNameSchema = z.enum(["lore", "utopia"]);
+
+export type KnowledgeLayerName = z.infer<typeof KnowledgeLayerNameSchema>;
+
+/** What says an install can read Utopia: the reader is built from its URL and its token (`utopiaReadsFrom`); `LORE_KNOWLEDGE_LAYER` names the install's layer. */
 export type UtopiaReaderEnv = Partial<
-  Record<"UTOPIA_API_URL" | "UTOPIA_TOKEN", string | undefined>
+  Record<
+    "UTOPIA_API_URL" | "UTOPIA_TOKEN" | "LORE_KNOWLEDGE_LAYER",
+    string | undefined
+  >
 >;
 
-/** The store an install reads when nothing names one: Utopia where the install has a Utopia reader, else Lore's own. An install without Utopia then answers from what it ingested; read from Utopia by default, it answered an empty block (seen on a 1.3.0 install on 2026-12-01). */
+/** The layer the install names in `LORE_KNOWLEDGE_LAYER`, or none when it is unset or empty; any other value fails naming the variable. */
+export function installLayer(
+  env: UtopiaReaderEnv = process.env,
+): KnowledgeLayerName | undefined {
+  const named = env.LORE_KNOWLEDGE_LAYER;
+
+  if (!named) {
+    return undefined;
+  }
+  const layer = KnowledgeLayerNameSchema.safeParse(named);
+
+  enforceTrue(
+    layer.success,
+    Error,
+    `LORE_KNOWLEDGE_LAYER must be lore or utopia, not ${named}`,
+  );
+
+  return layer.data;
+}
+
+/** The store an install reads when nothing names one: the layer `LORE_KNOWLEDGE_LAYER` names, else Utopia where the install has a Utopia reader, else Lore's own. An install without Utopia then answers from what it ingested; read from Utopia by default, it answered an empty block (seen on a 1.3.0 install on 2026-12-01). */
 export function installBackend(
   env: UtopiaReaderEnv = process.env,
 ): KnowledgeBackend {
-  return env.UTOPIA_API_URL && env.UTOPIA_TOKEN ? "utopia" : "lore";
+  return (
+    installLayer(env) ??
+    (env.UTOPIA_API_URL && env.UTOPIA_TOKEN ? "utopia" : "lore")
+  );
 }
 
-/** The request's choice wins, then the repo's `settings.context_backend`, then the install's own default (`installBackend`). */
+/** What a project's store is when the request names none: its `knowledge_layer`, else the install's `LORE_KNOWLEDGE_LAYER`, so the project's trace reads the same store; the older `context_backend` answers only where neither names a layer. */
+export function projectBackend(
+  settings: {
+    knowledgeLayer?: KnowledgeLayerName;
+    contextBackend?: KnowledgeBackend;
+  },
+  env: UtopiaReaderEnv = process.env,
+): KnowledgeBackend | undefined {
+  return (
+    settings.knowledgeLayer ?? installLayer(env) ?? settings.contextBackend
+  );
+}
+
+/** The request's choice wins, then the project's own (`projectBackend`), then the install's default (`installBackend`). */
 export function resolveBackend(
   requested?: KnowledgeBackend,
   repoSetting?: KnowledgeBackend,

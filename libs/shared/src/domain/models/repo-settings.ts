@@ -9,7 +9,10 @@ import {
 } from "./digest-settings.js";
 import type { ReleaseSettings } from "../release-settings.js";
 import type { Assert, Equals } from "./schema-equals.js";
-import { KnowledgeBackendSchema } from "../knowledge-backend.js";
+import {
+  KnowledgeBackendSchema,
+  KnowledgeLayerNameSchema,
+} from "../knowledge-backend.js";
 import { BaseImageSchema } from "./approved-images.js";
 
 /** The lore.repos.settings JSONB column; SNAKE_CASE keys; unknown keys pass through; every key is optional. */
@@ -116,8 +119,10 @@ export const RepoSettingsSchema = z
     test_commands: z.unknown().optional(),
     incidents: z.array(z.unknown()).optional(),
     utopia: UtopiaMirrorSettingsSchema.optional(),
-    // Which store context reads answer from when the request names none (ADR-052 amendment 2026-10-16).
+    // Which store context reads answer from when the request names none (ADR-052 amendment 2026-10-16); knowledge_layer wins where both are set.
     context_backend: KnowledgeBackendSchema.optional(),
+    // The project's knowledge layer (#4100): the one store its trace, context, memory and search reads answer from.
+    knowledge_layer: KnowledgeLayerNameSchema.nullable().optional(),
     public_mirror: PublicMirrorSchema.nullable().optional(),
     release: ReleaseSettingsSchema.nullable().optional(),
     base_image: BaseImageSchema.nullable().optional(),

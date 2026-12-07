@@ -26,7 +26,7 @@ import {
 import { enforcedBaseImageChange, saveAudited } from "./repo-base-image.js";
 import { enforceNotAMirror } from "../../../work/repo/enforce-not-a-mirror.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
-import { KnowledgeBackendSchema } from "@re-cinq/lore-shared/knowledge-backend.js";
+import { enforceStoreSettingsValid } from "./store-settings.js";
 import { isMaxOpenPrs } from "@re-cinq/lore-shared/loops/implementation-loop-max-open-prs.js";
 
 const RepoSettingsBody = z.object({
@@ -113,13 +113,7 @@ function enforceBodyInvariants(body: RepoSettingsBody): void {
   );
   enforceReleaseValid(body.settings?.release);
   enforceLoopSettingsValid(body);
-  const contextBackend = KnowledgeBackendSchema.optional();
-
-  enforceTrue(
-    contextBackend.safeParse(body.settings?.context_backend).success,
-    apiError(400),
-    "context_backend must be lore, utopia or both",
-  );
+  enforceStoreSettingsValid(body.settings);
 }
 
 function enforceLoopSettingsValid(body: RepoSettingsBody): void {

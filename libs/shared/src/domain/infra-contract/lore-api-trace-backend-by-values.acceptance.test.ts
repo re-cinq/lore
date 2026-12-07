@@ -16,6 +16,7 @@ interface UtopiaValues {
 
 interface LoreApiChartValues {
   utopia?: UtopiaValues;
+  knowledgeLayer?: string;
   resources?: {
     limits?: Record<string, unknown>;
     requests?: unknown;
@@ -28,7 +29,10 @@ interface ClusterValues {
 }
 
 const ENV_ONLY_WHEN_SET_INSIDE_UTOPIA_ENABLED =
-  /\{\{- if \.Values\.utopia\.enabled \}\}\n[\s\S]*?\{\{- with \.Values\.utopia\.traceBackend \}\}\n\s+- name: LORE_TRACE_BACKEND\n\s+value: \{\{ \. \| quote \}\}\n\s+\{\{- end \}\}\n\s+\{\{- end \}\}\n\s+livenessProbe:/;
+  /\{\{- if \.Values\.utopia\.enabled \}\}\n[\s\S]*?\{\{- with \.Values\.utopia\.traceBackend \}\}\n\s+- name: LORE_TRACE_BACKEND\n\s+value: \{\{ \. \| quote \}\}\n\s+\{\{- end \}\}\n\s+\{\{- end \}\}\n/;
+
+const KNOWLEDGE_LAYER_ONLY_WHEN_SET =
+  /\{\{- with \.Values\.knowledgeLayer \}\}\n\s+- name: LORE_KNOWLEDGE_LAYER\n\s+value: \{\{ \. \| quote \}\}\n\s+\{\{- end \}\}\n\s+livenessProbe:/;
 
 describe("lore-api LORE_TRACE_BACKEND by chart values", () => {
   it("renders LORE_TRACE_BACKEND from utopia.traceBackend only when it is set, leaves it empty by default and names both on the internal cluster", () => {
@@ -53,6 +57,32 @@ describe("lore-api LORE_TRACE_BACKEND by chart values", () => {
       rendersOnlyWhenSet: true,
       renderedOnce: 1,
       internalCluster: { enabled: true, traceBackend: "both" },
+    });
+  });
+
+  it("renders LORE_KNOWLEDGE_LAYER once from knowledgeLayer only when it is set, outside the Utopia block, empty by default and on the internal cluster, so its comparison under traceBackend both keeps running", () => {
+    const values = parse(
+      read("deploy/chart/charts/lore-api-helm/values.yaml"),
+    ) as LoreApiChartValues;
+    const cluster = parse(
+      read("deploy/clusters/internal-cluster.values.yaml"),
+    ) as ClusterValues;
+    const deployment = read(
+      "deploy/chart/charts/lore-api-helm/templates/deployment.yaml",
+    );
+
+    expect({
+      chartDefault: values.knowledgeLayer,
+      rendersOnlyWhenSet: KNOWLEDGE_LAYER_ONLY_WHEN_SET.test(deployment),
+      renderedOnce: deployment.split("LORE_KNOWLEDGE_LAYER").length - 1,
+      internalCluster: cluster["lore-api"]?.knowledgeLayer,
+      internalTrace: cluster["lore-api"]?.utopia?.traceBackend,
+    }).toEqual({
+      chartDefault: "",
+      rendersOnlyWhenSet: true,
+      renderedOnce: 1,
+      internalCluster: undefined,
+      internalTrace: "both",
     });
   });
 

@@ -1,9 +1,11 @@
-// Which store answers the trace port's reads: `LORE_TRACE_BACKEND` is `lore` (Dgraph, the default), `utopia`, or `both`, where Dgraph answers and every difference from Utopia is logged.
+// Which store answers the trace port's reads: the knowledge layer a project or the install names (#4100), else `LORE_TRACE_BACKEND`: `lore` (Dgraph, the default), `utopia`, or `both`, where Dgraph answers and every difference from Utopia is logged.
 
 import { enforceTrue } from "../../../lib/enforce.js";
 import {
+  installLayer,
   KnowledgeBackendSchema,
   type KnowledgeBackend,
+  type KnowledgeLayerName,
 } from "../../../domain/knowledge-backend.js";
 import type { PgPool } from "../../memory-store.js";
 import { utopiaReadsFrom } from "../../utopia/utopia-reads.js";
@@ -32,6 +34,25 @@ export function traceBackendOf(env: NodeJS.ProcessEnv): KnowledgeBackend {
   );
 
   return backend.data;
+}
+
+/** The trace backend of a project: the layer it names, else the install's `LORE_KNOWLEDGE_LAYER`, decides, so its trace and its context read one store; under `lore` the comparison `LORE_TRACE_BACKEND=both` asks for keeps running. With no layer named anywhere, `LORE_TRACE_BACKEND` alone decides, as before. */
+export function traceBackendFor(
+  env: NodeJS.ProcessEnv,
+  projectLayer?: KnowledgeLayerName,
+): KnowledgeBackend {
+  const legacy = traceBackendOf(env);
+  const layer = projectLayer ?? installLayer(env);
+
+  if (!layer) {
+    return legacy;
+  }
+
+  if (layer === "utopia") {
+    return "utopia";
+  }
+
+  return legacy === "both" ? "both" : "lore";
 }
 
 /** The port for a backend over Dgraph's (or the null) port; the Utopia port is built only when the backend asks for it. */
@@ -109,14 +130,16 @@ export interface TraceSelection {
   /** Read only when the backend asks for Utopia. */
   pool: () => PgPool;
   service: string;
+  /** The layer the project names in its settings, if any (`traceBackendFor`). */
+  layer?: KnowledgeLayerName;
 }
 
-/** The trace port `LORE_TRACE_BACKEND` selects over Dgraph's (or the null) port. */
+/** The trace port the project's layer, else the install's, selects over Dgraph's (or the null) port. */
 export function selectedTrace(
   lore: TracePort,
-  { env, pool, service }: TraceSelection,
+  { env, pool, service, layer }: TraceSelection,
 ): TracePort {
-  return selectTrace(traceBackendOf(env), lore, () =>
+  return selectTrace(traceBackendFor(env, layer), lore, () =>
     utopiaTraceFrom(env, pool(), service),
   );
 }

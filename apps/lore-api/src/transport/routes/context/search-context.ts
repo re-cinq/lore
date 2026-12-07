@@ -17,9 +17,11 @@ import { readableReposOf, repoLevel } from "../../http/repo-guard.js";
 import { clampedLimit } from "../common-schemas.js";
 import {
   KnowledgeBackendSchema,
+  projectBackend,
   resolveBackend,
   searchBackend,
 } from "@re-cinq/lore-shared/knowledge-backend.js";
+import { repoContextSettings } from "@re-cinq/lore-server-core/features/context/cross-repo.js";
 import { noUtopiaReader } from "@re-cinq/lore-shared/knowledge-backend.js";
 import { knowledgeLayerFor } from "../../../work/knowledge/knowledge-layer.js";
 import { searchDocs } from "./search-context-layer.js";
@@ -43,7 +45,7 @@ const SearchContextQuery = z.object({
   query: z.string().min(1),
   team: z.string().optional(),
   limit: clampedLimit.default(8),
-  // Unset → the install's own default: Utopia where it is configured, else Lore's store. The repo's settings.context_backend is not read here.
+  // Unset → the repo's settings.knowledge_layer (else settings.context_backend), then the install's default (resolveBackend), as context assembly and memory search choose.
   backend: KnowledgeBackendSchema.optional(),
   /** `owner/name`; names the repository whose documents the knowledge layer searches. */
   repo: z.string().optional(),
@@ -94,7 +96,8 @@ async function searchContextAnswer(
   { query, team, limit, repo, ...asked }: SearchContextQuery,
   readable: string[] | null,
 ) {
-  const backend = resolveBackend(asked.backend);
+  const settings = await repoContextSettings(pool, repo);
+  const backend = resolveBackend(asked.backend, projectBackend(settings));
   const docs = docsArm(pool, repo, { query, limit });
   const answer = await searchBackend(
     backend,

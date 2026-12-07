@@ -23,7 +23,7 @@ import { repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { failureReason } from "./impact-failure.js";
 import { impactTrace, type PoolGetter } from "./impact-trace.js";
-import { traceBackendOf } from "@re-cinq/lore-shared/project/trace/trace-select.js";
+import type { KnowledgeBackend } from "@re-cinq/lore-shared/knowledge-backend.js";
 import { MAX_DOCUMENT_BODY_BYTES } from "@re-cinq/lore-shared/http/body-limits.js";
 
 // Fail-soft: unknown files degrade to []; missing body coerces to {}.
@@ -121,9 +121,9 @@ async function safeComputeImpact(
   query: ImpactQuery,
 ): Promise<ImpactReport> {
   try {
-    const trace = impactTrace(getPool);
+    const { trace, backend } = await impactTrace(getPool, query.repo);
 
-    return trace ? await impactFrom(trace, query) : UNAVAILABLE;
+    return trace ? await impactFrom(trace, query, backend) : UNAVAILABLE;
   } catch (err) {
     console.error(
       `[impact] query failed for ${query.repo} (trace store reachable but errored): ${failureReason(err)}`,
@@ -136,6 +136,7 @@ async function safeComputeImpact(
 async function impactFrom(
   trace: TracePort,
   query: ImpactQuery,
+  backend: KnowledgeBackend,
 ): Promise<ImpactReport> {
   const { repo, files, docs, protocol, clientBaseline } = query;
   const started = performance.now();
@@ -146,15 +147,18 @@ async function impactFrom(
     clientBaseline,
   });
 
-  logTiming(query, report, performance.now() - started);
+  logTiming(query, report, backend, performance.now() - started);
 
   return report;
 }
 
 /** Under a backend that reads Utopia, one debug line saying how long the report took and how much it read, so the time can be compared with Dgraph's on the comparison day. */
-function logTiming(query: ImpactQuery, report: ImpactReport, ms: number) {
-  const backend = traceBackendOf(process.env);
-
+function logTiming(
+  query: ImpactQuery,
+  report: ImpactReport,
+  backend: KnowledgeBackend,
+  ms: number,
+) {
   if (backend === "lore") {
     return;
   }

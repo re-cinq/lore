@@ -371,6 +371,39 @@ describe("PUT /api/repos/{owner}/{repo}/settings", () => {
     });
   });
 
+  it("returns 400 for a knowledge_layer of both, which is no layer", async () => {
+    const pool = makePool();
+
+    pool.query.mockResolvedValue({
+      rows: [{ full_name: "re-cinq/lore", team: null }],
+    });
+    const res = await put({ settings: { knowledge_layer: "both" } }, pool);
+
+    expect({ status: res.statusCode, result: res.result }).toMatchObject({
+      status: 400,
+      result: { error: "knowledge_layer must be lore, utopia or null" },
+    });
+  });
+
+  it("stores a knowledge_layer of null, which takes re-cinq/lore back to the install's layer", async () => {
+    const pool = makePool();
+
+    pool.query
+      .mockResolvedValueOnce({
+        rows: [{ full_name: "re-cinq/lore", team: null }],
+      })
+      .mockResolvedValue({ rows: [] });
+    const res = await put({ settings: { knowledge_layer: null } }, pool);
+    const stored = pool.query.mock.calls
+      .flatMap(([, values]) => (values as string[] | undefined) ?? [])
+      .find((value) => String(value).includes("knowledge_layer"));
+
+    expect({ status: res.statusCode, stored }).toEqual({
+      status: 200,
+      stored: JSON.stringify({ knowledge_layer: null }),
+    });
+  });
+
   it("merges the implementation_loop block key by key, so saving done_check keeps the Loops tab's enabled switch", async () => {
     const pool = makePool();
 

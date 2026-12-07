@@ -8,6 +8,7 @@ import { assembleContext } from "@re-cinq/lore-server-core/features/context/cont
 import { repoContextSettings } from "@re-cinq/lore-server-core/features/context/cross-repo.js";
 import {
   noUtopiaReader,
+  projectBackend,
   resolveBackend,
   type KnowledgeBackend,
 } from "@re-cinq/lore-shared/knowledge-backend.js";
@@ -125,9 +126,9 @@ async function assembled(
     templateName,
     repo,
     crossRepo: settings.crossRepo,
-    backend: resolveBackend(backend, settings.contextBackend),
+    backend: resolveBackend(backend, projectBackend(settings)),
     knowledge: knowledgeLayerFor(pool),
-    graph: contextTrace("lore-api", () => pool),
+    graph: contextTrace("lore-api", () => pool, settings.knowledgeLayer),
     debug: true,
     passive: true,
   });

@@ -63,6 +63,12 @@ describe("the lore_assemble_context schema", () => {
     }).toEqual({ both: "both", dgraph: false });
   });
 
+  it("describes an unset backend as the repo's knowledge layer, else the install's default", () => {
+    expect(ASSEMBLE_CONTEXT_INPUT.backend.description).toBe(
+      "lore, utopia, or both: the template assembly over that store; unset, the repo's knowledge layer, else the install's default. lore-v2: a block built from the task's own questions over Lore's stores.",
+    );
+  });
+
   it("accepts backend lore-v2", () => {
     expect(
       schema.safeParse({ query: "q", backend: "lore-v2" }).data?.backend,
