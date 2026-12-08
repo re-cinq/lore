@@ -152,6 +152,7 @@ function searchOver(
   windows: SearchWindow[] = [],
 ): UtopiaReads {
   return {
+    documentsByExternalIds: async () => null,
     search: async (_kbId, _q, window): Promise<SearchPage> => {
       windows.push(window);
 
@@ -436,6 +437,7 @@ describe("utopiaSectionReader memories and episodes", () => {
     backend: "utopia" as const,
   });
   const noSearch: UtopiaReads = {
+    documentsByExternalIds: async () => null,
     async search() {
       return { hits: [], hasMore: false, vectorUsed: true };
     },
@@ -554,6 +556,7 @@ describe("utopiaSectionReader code search by the ticket's names (FR13.9)", () =>
   const section = (source: string) =>
     ({ source }) as Parameters<ReturnType<typeof utopiaSectionReader>>[0];
   const searchByQuery = (asked: string[]): UtopiaReads => ({
+    documentsByExternalIds: async () => null,
     search: async (_kbId, q): Promise<SearchPage> => {
       asked.push(q);
 
@@ -624,6 +627,7 @@ describe("utopiaSectionReader memories filtered to the ticket's names (FR13.9)",
     backend: "utopia" as const,
   });
   const noSearch: UtopiaReads = {
+    documentsByExternalIds: async () => null,
     async search() {
       return { hits: [], hasMore: false, vectorUsed: true };
     },
@@ -681,6 +685,7 @@ describe("utopiaSectionReader doc items widened from the stored document (FR13.1
   const section = (source: string) =>
     ({ source }) as Parameters<ReturnType<typeof utopiaSectionReader>>[0];
   const reads = (document: string | null, asked: string[]): UtopiaReads => ({
+    documentsByExternalIds: async () => null,
     search: async (): Promise<SearchPage> => ({
       hits: [
         hit(`doc:${PAUSE_SPEC}`, "until when if the pause has an end.", 0.03, {
@@ -846,6 +851,7 @@ describe("utopiaSectionReader history (FR13.11)", () => {
   ].join("\n");
   const asked: string[] = [];
   const reads: UtopiaReads = {
+    documentsByExternalIds: async () => null,
     search: async (_kbId, q): Promise<SearchPage> => {
       asked.push(q);
 
@@ -890,6 +896,7 @@ describe("utopiaSectionReader history (FR13.11)", () => {
       `- **Files changed:** ${FOOTER}`,
     ].join("\n");
     const chunkReads: UtopiaReads = {
+      documentsByExternalIds: async () => null,
       search: async () => ({
         hits: [
           hit("commit:c9", `- **Files changed:** ${FOOTER}`, 0.03, {

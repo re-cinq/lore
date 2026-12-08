@@ -4,6 +4,7 @@ vi.mock("../../../outbound/project-boot.js", () => ({ projectFor: vi.fn() }));
 
 import { buildServer } from "../../../app/build-server.js";
 import { projectFor } from "../../../outbound/project-boot.js";
+import { sharedInTraceCall } from "@re-cinq/lore-shared/project/trace/trace-call.js";
 import {
   useRateLimitSafeClock,
   makePool,
@@ -82,6 +83,31 @@ describe("POST /api/repos/:owner/:repo/trace/tests-covering", () => {
       [{ file: "src/a.ts", ranges: [[1, 3]] }],
       [{ file: "src/b.ts" }],
     ]);
+  });
+
+  it("asks testsCovering for src/a.ts and src/b.ts within one trace call, so they share one gate of Utopia reads", async () => {
+    const gates: object[] = [];
+
+    vi.mocked(projectFor).mockResolvedValue({
+      trace: {
+        testsCovering: async () => {
+          gates.push(sharedInTraceCall("utopia read gate", () => ({})));
+
+          return [];
+        },
+      },
+    } as never);
+    await post({
+      changes: [
+        { path: "src/a.ts", ranges: [] },
+        { path: "src/b.ts", ranges: [] },
+      ],
+    });
+
+    expect({ calls: gates.length, shared: gates[0] === gates[1] }).toEqual({
+      calls: 2,
+      shared: true,
+    });
   });
 
   it("answers 400 when changes is empty or holds more than 500 entries", async () => {

@@ -201,7 +201,7 @@ async function ownersOf(
   return distinct(owners.flat());
 }
 
-/** The tests that cover the file or a definition of it, kept when their `.lines` item names lines of the file, those lines counted from the definitions the file's `code:` items list. */
+/** The tests that cover the file or a definition of it, kept when their `.lines` item names lines of the file, those lines counted from the definitions the file's `code:` items list. The `.lines` items of every candidate test file are read together, and only the candidate tests' ranges of the file are decoded and kept. */
 async function coveringRuns(
   graph: UtopiaCodeGraph,
   file: Neighbour,
@@ -214,11 +214,11 @@ async function coveringRuns(
   );
   const [definitions, lines] = await Promise.all([
     graph.definitions(target.file),
-    Promise.all([...testFiles].map((testFile) => graph.testLines(testFile))),
+    graph.testRangesOf([...testFiles], target.file, new Set(byName.keys())),
   ]);
   const runOf = runReader(graph, target, definitions);
 
-  return lines.flat().flatMap(({ test, ranges }) => {
+  return lines.flatMap(({ test, ranges }) => {
     const known = byName.get(test.toLowerCase());
 
     return known ? runOf(known, ranges) : [];

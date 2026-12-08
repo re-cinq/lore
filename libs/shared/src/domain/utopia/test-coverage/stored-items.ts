@@ -2,6 +2,7 @@
 
 import type { Entity, Statement } from "../statements.js";
 import type { CodeSpan } from "../../code-span.js";
+import { parseRangesValue } from "./test-lines.js";
 
 /** The entities and statements one stored item lists. */
 export interface StoredTuple {
@@ -65,6 +66,38 @@ export function storedTestLines(tuple: StoredTuple): StoredTestLines[] {
     end: numberOf(tuple, test, "line_end"),
     ranges: valuesOf(tuple, test, "ranges"),
   }));
+}
+
+/** One test's `ranges` values that name one file. */
+export interface StoredTestRanges {
+  test: string;
+  ranges: string[];
+}
+
+/** The `ranges` values naming `path` of each Test of a `.lines` item that `wanted` keeps; the other tests' values are never read. */
+export function storedTestRanges(
+  tuple: StoredTuple,
+  wanted: (test: string) => boolean,
+  path: string,
+): StoredTestRanges[] {
+  return namesOfKind(tuple, "Test")
+    .filter(wanted)
+    .map((test) => ({
+      test,
+      ranges: rangesNaming(valuesOf(tuple, test, "ranges"), path),
+    }));
+}
+
+/** The `ranges` values that name `path`: a value is decoded only when its text starts with the path. */
+export function rangesNaming(
+  values: readonly string[],
+  path: string,
+): string[] {
+  return values.filter(
+    (value) =>
+      (value.startsWith(`${path}:`) || value.startsWith(`${path}#`)) &&
+      parseRangesValue(value)?.path === path,
+  );
 }
 
 /** The statements each Test of a `test:` item is `validated_by` or `violated_by`, as `[test, statement]` pairs in the item's order. */

@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { UtopiaTrace, type SpecAtCommit } from "./trace-utopia.js";
+import { inOneTraceCall } from "./trace-call.js";
 import type { ReportedRun } from "../../../domain/utopia/docs/mirrored-links.js";
 import type { MirroredDocRecords } from "./mirrored-docs-pg.js";
 import { docDocument } from "../../../domain/utopia/docs/doc-text.js";
+import { parseEntityDetail } from "../../../domain/utopia/read-shapes.js";
 
 const SHIPPED = { status: "shipped" as const, label: "Shipped" };
 
@@ -52,6 +54,18 @@ const noGraph = (asked: string[]) => ({
 });
 
 const noSpecs = async () => null;
+
+const coverFact = {
+  id: "fact-1",
+  direction: "in",
+  predicate_key: "covers",
+  other_id: "t1",
+  other_name: "o/r:src/a.test.ts::test 0",
+  other_type: "test",
+  object_value: null,
+  recorded_at: "2026-12-08T09:00:00Z",
+  document_ids: [],
+};
 
 describe("UtopiaTrace", () => {
   it("lists every repo's specs with the status Lore recorded, none for a spec file other than spec.md", async () => {
@@ -175,6 +189,74 @@ describe("UtopiaTrace", () => {
       most: 8,
       asked: 20,
     });
+  });
+
+  it("has at most 8 Utopia reads in flight across 20 testsCovering calls started at once as one trace call", async () => {
+    const flight = { now: 0, most: 0 };
+    const withCoverage: MirroredDocRecords = {
+      ...records,
+      coverageSource: async () => ({ kbId: "kb-1", sourceId: "src-cov" }),
+    };
+    const graph = {
+      ...noGraph([]),
+      entitiesByName: async () => {
+        flight.now += 1;
+        flight.most = Math.max(flight.most, flight.now);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        flight.now -= 1;
+
+        return [];
+      },
+    };
+    const trace = new UtopiaTrace(withCoverage, noReads([]), graph, noSpecs);
+
+    await inOneTraceCall(() =>
+      Promise.all(
+        Array.from({ length: 20 }, (_, n) =>
+          trace.testsCovering("o/r", { file: `src/f${n}.ts` }),
+        ),
+      ),
+    );
+    expect(flight.most).toBe(8);
+  });
+
+  it("reads the .lines item of src/a.test.ts once for each of two testsCovering calls of one trace call, as they share only the gate", async () => {
+    const asked: string[] = [];
+    const covered: MirroredDocRecords = {
+      ...records,
+      coverageSource: async () => ({ kbId: "kb-1", sourceId: "src-cov" }),
+      itemIds: async (_repo, key) =>
+        key === "test:src/a.test.ts" ? ["test:src/a.test.ts#0.lines"] : [],
+    };
+    const graph = {
+      ...noGraph([]),
+      entitiesByName: async (_kb: string, name: string) => [
+        { id: name, name, typeKey: "source_file", typeLabel: null, degree: 1 },
+      ],
+      entityDetail: async (_kb: string, id: string) =>
+        parseEntityDetail({
+          entity: {
+            id,
+            name: id,
+            type_key: "source_file",
+            type_label: null,
+            degree: 1,
+          },
+          facts: [coverFact],
+        }),
+    };
+    const trace = new UtopiaTrace(covered, noReads(asked), graph, noSpecs);
+
+    await inOneTraceCall(() =>
+      Promise.all([
+        trace.testsCovering("o/r", { file: "src/x.ts" }),
+        trace.testsCovering("o/r", { file: "src/y.ts" }),
+      ]),
+    );
+    expect(asked.filter((id) => id.endsWith(".lines"))).toEqual([
+      "test:src/a.test.ts#0.lines",
+      "test:src/a.test.ts#0.lines",
+    ]);
   });
 
   it("answers the commit the coverage mirror recorded for o/r as its coverage baseline, asking Utopia nothing", async () => {

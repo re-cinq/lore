@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server } from "node:http";
 import { enforceTrue } from "../../../lib/enforce.js";
 import { segmentBlocks } from "../../../domain/spec-blocks.js";
 import { docStatusPill } from "../../../domain/spec-status.js";
@@ -733,11 +733,52 @@ const fakeDgraph: DgraphClientPort = {
 
 let server: Server;
 let utopia: UtopiaTrace;
+let batched: UtopiaTrace;
 const dgraph = new DgraphTrace(fakeDgraph);
 
+const batchedAsked: string[] = [];
+
+const BATCHED = "/batched";
+
+const BATCH_ROUTE =
+  /^(\/api\/v1\/kbs\/[^/]+\/sources\/[^/]+\/documents)\/by-external-ids$/;
+
+const batchOf = (url: string, body: string) => {
+  const documents = `${BATCH_ROUTE.exec(url)?.[1]}/by-external-id?external_id=`;
+  const ids: string[] = JSON.parse(body).external_ids;
+  const stored = ids.map((id) =>
+    routeOf(`${documents}${encodeURIComponent(id)}`),
+  );
+
+  return {
+    documents: stored.filter((document) => document !== undefined),
+    missing: ids.filter((_id, at) => stored[at] === undefined),
+  };
+};
+
+const bodyOf = (req: IncomingMessage) =>
+  new Promise<string>((resolve) => {
+    let body = "";
+
+    req.on("data", (chunk) => (body += String(chunk)));
+    req.on("end", () => resolve(body));
+  });
+
+const batchedAnswer = (method: string, url: string, body: string) => {
+  batchedAsked.push(`${method} ${url.split("?")[0]}`);
+
+  return method === "POST" && BATCH_ROUTE.test(url)
+    ? batchOf(url, body)
+    : routeOf(url);
+};
+
 beforeAll(async () => {
-  server = createServer((req, res) => {
-    const stored = routeOf(req.url ?? "");
+  server = createServer(async (req, res) => {
+    const body = await bodyOf(req);
+    const asked = req.url ?? "";
+    const stored = asked.startsWith(`${BATCHED}/`)
+      ? batchedAnswer(req.method ?? "", asked.slice(BATCHED.length), body)
+      : routeOf(asked);
 
     res.setHeader("content-type", "application/json");
     res.statusCode = stored ? 200 : 404;
@@ -751,18 +792,21 @@ beforeAll(async () => {
     Error,
     "no server address",
   );
-  const env = {
-    UTOPIA_API_URL: `http://127.0.0.1:${address.port}/`,
-    UTOPIA_TOKEN: "utp_pat_1",
-  };
+  utopia = utopiaTraceAt(`http://127.0.0.1:${address.port}/`);
+  batched = utopiaTraceAt(`http://127.0.0.1:${address.port}${BATCHED}/`);
+});
+
+function utopiaTraceAt(url: string): UtopiaTrace {
+  const env = { UTOPIA_API_URL: url, UTOPIA_TOKEN: "utp_pat_1" };
   const reads = utopiaReadsFrom(env, { retryDelayMs: 1 });
   const graph = utopiaGraphReadsFrom(env, { retryDelayMs: 1 });
 
   enforceTrue(reads && graph, Error, "reads not configured");
-  utopia = new UtopiaTrace(records, reads, graph, async (_repo, path) =>
+
+  return new UtopiaTrace(records, reads, graph, async (_repo, path) =>
     path in SOURCES ? SOURCES[path] : null,
   );
-});
+}
 
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -773,6 +817,28 @@ describe("TracePort contract: DgraphTrace and UtopiaTrace", () => {
       expect(await ask(utopia)).toEqual(await ask(dgraph));
     },
   );
+
+  it.each(CASES)(
+    "agree on %s for the counting spec of o/r when Utopia answers the coverage items in batches",
+    async (_read, ask) => {
+      expect(await ask(batched)).toEqual(await ask(dgraph));
+    },
+  );
+
+  it("reads the coverage items of testsCovering src/count.ts in three batch requests, its code, lines and test items, and none one by one, when Utopia has the batch route", async () => {
+    batchedAsked.length = 0;
+    await batched.testsCovering(REPO, { file: "src/count.ts" });
+    const coverage = batchedAsked.filter((asked) =>
+      asked.includes("/sources/src-cov/"),
+    );
+
+    expect({
+      batches: coverage.filter((asked) => asked.endsWith("/by-external-ids"))
+        .length,
+      single: coverage.filter((asked) => asked.endsWith("/by-external-id"))
+        .length,
+    }).toEqual({ batches: 3, single: 0 });
+  });
 
   it("read the counting spec's four statements, FR2 violated, and its graph's three linked statements from both stores", async () => {
     const answers = await Promise.all(

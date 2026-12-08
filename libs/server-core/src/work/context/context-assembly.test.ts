@@ -528,6 +528,7 @@ describe("assembleContext — the Utopia arm", () => {
   const reads: UtopiaReads = {
     search: async () => ({ hits, hasMore: false, vectorUsed: true }),
     documentByExternalId: async () => null,
+    documentsByExternalIds: async () => null,
   };
   const untouchedPool = (queries: string[]) =>
     ({

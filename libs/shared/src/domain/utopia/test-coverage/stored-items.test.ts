@@ -4,7 +4,9 @@ import { testReportItems } from "./test-report-statements.js";
 import {
   parseStoredTuple,
   storedDefinitions,
+  rangesNaming,
   storedTestLines,
+  storedTestRanges,
   storedTestStatements,
 } from "./stored-items.js";
 
@@ -65,6 +67,40 @@ describe("stored items read back", () => {
     expect(storedDefinitions(parseStoredTuple(stored(runFile))!)).toEqual([
       { symbol: "run", start: 3, end: 8, anchorHash: "1a2b3c4d" },
     ]);
+  });
+
+  it("reads the src/run.ts ranges of counts rounds when it is wanted, and nothing of it when it is not", () => {
+    const lines = itemOf(/\.lines$/);
+
+    expect([
+      storedTestRanges(lines, () => true, "src/run.ts"),
+      storedTestRanges(lines, () => false, "src/run.ts"),
+      storedTestRanges(lines, () => true, "src/other.ts"),
+    ]).toEqual([
+      [
+        {
+          test: "o/r:src/a.test.ts::counts rounds",
+          ranges: ["src/run.ts#run:1-2"],
+        },
+      ],
+      [],
+      [{ test: "o/r:src/a.test.ts::counts rounds", ranges: [] }],
+    ]);
+  });
+
+  it("keeps the values naming src/run.ts, not those of src/run.tsx, src/run or text that is no range", () => {
+    expect(
+      rangesNaming(
+        [
+          "src/run.ts:1-2",
+          "src/run.ts#run:3-4",
+          "src/run.tsx:1-2",
+          "src/run:1-2",
+          "src/run.ts:",
+        ],
+        "src/run.ts",
+      ),
+    ).toEqual(["src/run.ts:1-2", "src/run.ts#run:3-4"]);
   });
 
   it("reads counts rounds at lines 2-6 with its ranges src/run.ts#run:1-2 from its .lines item", () => {

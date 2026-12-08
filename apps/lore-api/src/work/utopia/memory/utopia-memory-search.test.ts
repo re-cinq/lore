@@ -83,6 +83,9 @@ function readsAnswering(pages: Record<string, SearchHit[]>) {
     async documentByExternalId() {
       return null;
     },
+    async documentsByExternalIds() {
+      return null;
+    },
   };
 
   return { reads, searched };

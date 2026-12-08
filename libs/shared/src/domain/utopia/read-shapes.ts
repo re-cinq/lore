@@ -101,6 +101,30 @@ export function parseStoredDocument(json: unknown): StoredDocument {
   };
 }
 
+// The answer of `POST /kbs/{id}/sources/{source}/documents/by-external-ids`: the live documents of the ids asked, and the ids the base holds no live document under. Only the id and the content are read.
+
+const storedBatchSchema = z.object({
+  documents: z.array(
+    z.object({ external_id: z.string(), content: z.string() }),
+  ),
+  missing: z.array(z.string()),
+});
+
+/** One live document of a batch read: the id Lore pushed it under and its newest content. */
+export interface StoredContent {
+  externalId: string;
+  content: string;
+}
+
+export function parseStoredBatch(json: unknown): StoredContent[] {
+  const { documents } = storedBatchSchema.parse(json);
+
+  return documents.map(({ external_id, content }) => ({
+    externalId: external_id,
+    content,
+  }));
+}
+
 const DOC_ID = /^doc:(.+)$/;
 
 /** The file a `doc:<path>` external id Lore pushed names; null for any other id. */

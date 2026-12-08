@@ -1,6 +1,7 @@
 import type { Request, ServerRoute } from "@hapi/hapi";
 import { z } from "zod";
 import type { CoveringTest } from "@re-cinq/lore-shared";
+import { inOneTraceCall } from "@re-cinq/lore-shared/project/trace/trace-call.js";
 import { projectFor } from "../../../outbound/project-boot.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
@@ -58,12 +59,14 @@ async function serveTestsCoveringBatch(
   const { trace } = await projectFor(
     `${request.params.owner}/${request.params.repo}`,
   );
-  const results = await Promise.all(
-    changes.map((change) =>
-      trace.testsCovering({
-        file: change.path,
-        ...(change.ranges.length ? { ranges: change.ranges } : {}),
-      }),
+  const results = await inOneTraceCall(() =>
+    Promise.all(
+      changes.map((change) =>
+        trace.testsCovering({
+          file: change.path,
+          ...(change.ranges.length ? { ranges: change.ranges } : {}),
+        }),
+      ),
     ),
   );
 

@@ -1,11 +1,14 @@
-// The Utopia reads of one call of the trace port, all passed through one gate, so a call never has more than {@link UTOPIA_READ_LIMIT} of them in flight however it nests them.
+// The Utopia reads of one call of the trace port, all passed through one gate, so a call never has more than {@link UTOPIA_READ_LIMIT} of them in flight however it nests them; a batch read of many items holds one slot for all of its requests, which it sends one after the other.
 
 import { createGate, type Gate } from "../../../lib/concurrency/gate.js";
 import type { UtopiaReads } from "../../utopia/utopia-reads.js";
 import type { UtopiaGraphReads } from "../../utopia/utopia-graph-reads.js";
 import { UTOPIA_READ_LIMIT } from "./utopia-code-graph.js";
+import { sharedInTraceCall } from "./trace-call.js";
 
-export type DocumentReads = Pick<UtopiaReads, "documentByExternalId">;
+/** The item reads; a reader without the batch read reads item by item, as one does against a Utopia without the batch route. */
+export type DocumentReads = Pick<UtopiaReads, "documentByExternalId"> &
+  Partial<Pick<UtopiaReads, "documentsByExternalIds">>;
 export type GraphReads = Pick<
   UtopiaGraphReads,
   "entitiesByName" | "entitiesContaining" | "entityDetail"
@@ -16,9 +19,12 @@ export interface Scope {
   graph: GraphReads;
 }
 
-/** The reads behind a fresh gate, for one call of the port. */
+/** The reads behind the gate of one call of the port: a fresh gate, or the one gate of the trace call it runs in (`inOneTraceCall`), so a request that asks the port many times at once still has at most {@link UTOPIA_READ_LIMIT} reads in flight. */
 export function scopeOf(reads: Scope): Scope {
-  return gatedScope(reads, createGate(UTOPIA_READ_LIMIT));
+  return gatedScope(
+    reads,
+    sharedInTraceCall("utopia read gate", () => createGate(UTOPIA_READ_LIMIT)),
+  );
 }
 
 /** The reads passed through one gate. */
@@ -27,6 +33,7 @@ function gatedScope({ reads, graph }: Scope, gate: Gate): Scope {
     reads: {
       documentByExternalId: (...args) =>
         gate(() => reads.documentByExternalId(...args)),
+      ...gatedBatch(reads, gate),
     },
     graph: {
       entitiesByName: (...args) => gate(() => graph.entitiesByName(...args)),
@@ -35,4 +42,15 @@ function gatedScope({ reads, graph }: Scope, gate: Gate): Scope {
       entityDetail: (...args) => gate(() => graph.entityDetail(...args)),
     },
   };
+}
+
+function gatedBatch(reads: DocumentReads, gate: Gate): Partial<DocumentReads> {
+  const batch = reads.documentsByExternalIds?.bind(reads);
+
+  return batch
+    ? {
+        documentsByExternalIds: (kbId, sourceId, externalIds, read) =>
+          gate(() => batch(kbId, sourceId, externalIds, read)),
+      }
+    : {};
 }
