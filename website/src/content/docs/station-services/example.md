@@ -310,7 +310,16 @@ async function refused(
 
 ```ts title="src/stations/request-load.ts"
 import { defineStation, type RunningStation } from "@re-cinq/floor-station";
+import { LoreError } from "@re-cinq/lore-sdk";
 import { lore } from "../clients/lore.js";
+
+// Only a missing issue is an outcome; any other refusal is thrown, so the visit fails with its words.
+function nullWhenNotFound(error: unknown): null {
+  if (error instanceof LoreError && error.code === "not_found") {
+    return null;
+  }
+  throw error;
+}
 
 // Serves the station request-load of the line request-intake: writes the issue's title
 // and body as the file `request`, which the agent of the next node reads.
@@ -319,12 +328,12 @@ export function startRequestLoad(): RunningStation {
     const issue = await lore
       .project(needs.repo)
       .issues.get(Number(needs.issue_number))
-      .catch(() => null);
+      .catch(nullWhenNotFound);
 
     if (issue === null) {
       return {
         outcome: "failed",
-        error: `could not read issue #${needs.issue_number} of ${needs.repo}`,
+        error: `no issue #${needs.issue_number} in ${needs.repo}`,
       };
     }
     await tools.produce("request", `# ${issue.title}\n\n${issue.body ?? ""}\n`);

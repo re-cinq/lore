@@ -14,12 +14,14 @@ interface Manifest {
   peerDependencies: Record<string, string>;
   peerDependenciesMeta: Record<string, { optional: boolean }>;
   devDependencies: Record<string, string>;
+  scripts: Record<string, string>;
 }
 
 const MANIFEST = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ) as Manifest;
 const FLOOR = ["@re-cinq/floor-station", "@re-cinq/floor-studio"];
+const README = readFileSync(new URL("../README.md", import.meta.url), "utf8");
 
 describe("the package's manifest", () => {
   it("names ^0.14.0 of floor-station and floor-studio as optional peers, is tested with 0.14.0 of both, and installs zod alone", () => {
@@ -69,5 +71,23 @@ describe("the package's manifest", () => {
       },
       typesFirst: ["types", "types", "types", "types"],
     });
+  });
+
+  it("builds dist before it is packed, so a pack of a clean checkout is not empty", () => {
+    expect(MANIFEST.scripts.prepack).toBe("npm run build");
+  });
+
+  it("names in its README the floor minor its peers name, and links no file by a path the tarball does not hold", () => {
+    const peerMinor = /\^(\d+\.\d+)\./.exec(
+      MANIFEST.peerDependencies["@re-cinq/floor-studio"],
+    )?.[1];
+    const relativeLinks = [
+      ...README.matchAll(/\]\((?!https:\/\/|#)([^)]+)\)/g),
+    ].map(([, target]) => target);
+
+    expect({
+      floor: /floor-studio` (\d+\.\d+), the range/.exec(README)?.[1],
+      relativeLinks,
+    }).toEqual({ floor: peerMinor, relativeLinks: [] });
   });
 });

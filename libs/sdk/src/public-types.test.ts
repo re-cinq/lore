@@ -5,6 +5,7 @@ import {
   type MemoryHits,
   type ProjectViews,
 } from "./index.js";
+import { createTestLore, startFakeLore, type Seed } from "./testing.js";
 
 type Schemas = components["schemas"];
 type LoopKind = Schemas["LoopSwitch"]["key"];
@@ -186,5 +187,13 @@ describe("the public types", () => {
     expectTypeOf<RunArg>().toExtend<Schemas["JsonValue"]>();
     expectTypeOf<Schemas["JsonValue"]>().toExtend<RunArg>();
     expectTypeOf<undefined>().not.toExtend<RunArg>();
+  });
+
+  it("takes the same typed seed in startFakeLore as in createTestLore, so a misspelt part does not compile", () => {
+    type ServerSeed = NonNullable<Parameters<typeof startFakeLore>[0]>["seed"];
+
+    expectTypeOf<ServerSeed>().toEqualTypeOf<Seed | undefined>();
+    expectTypeOf(createTestLore).parameter(0).toEqualTypeOf<Seed | undefined>();
+    expectTypeOf<{ repo: object }>().not.toExtend<Seed>();
   });
 });

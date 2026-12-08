@@ -29,7 +29,14 @@ npm install @re-cinq/lore-sdk @re-cinq/floor-station
 mkdir -p pack/issue-summary
 ```
 
-A pack is a folder with one folder per line. To start from the lines Lore ships, clone the template in its place: `git clone https://github.com/re-cinq/lore-assembly-lines pack`.
+Every command of this guide runs in `my-stations`, and so does each terminal it opens.
+
+A pack is a folder with one folder per line. To start from the lines Lore ships instead, clone the template as the pack in place of the last command, then add the folder of your line to it:
+
+```bash
+git clone https://github.com/re-cinq/lore-assembly-lines pack
+mkdir pack/issue-summary
+```
 
 Save the line as `pack/issue-summary/assembly-line.yaml`. It has one station of `kind: service`, which is the kind your own code serves:
 
@@ -84,18 +91,26 @@ Save this as `my-station.ts`:
 
 ```ts
 import { defineStation } from "@re-cinq/floor-station";
-import { LoreClient } from "@re-cinq/lore-sdk";
+import { LoreClient, LoreError } from "@re-cinq/lore-sdk";
 
 const lore = LoreClient.fromEnv();
 
+function nullWhenNotFound(error: unknown): null {
+  if (error instanceof LoreError && error.code === "not_found") {
+    return null;
+  }
+  throw error;
+}
+
 defineStation("summarise-issue", async ({ needs }) => {
   const { issues } = lore.project(needs.repo);
-  const issue = await issues.get(Number(needs.issue_number)).catch(() => null);
+  const number = Number(needs.issue_number);
+  const issue = await issues.get(number).catch(nullWhenNotFound);
 
   if (issue === null) {
     return {
       outcome: "failed",
-      error: `could not read issue #${needs.issue_number}`,
+      error: `no issue #${needs.issue_number} in ${needs.repo}`,
     };
   }
   const summary = await issues.create({
@@ -114,13 +129,14 @@ defineStation("summarise-issue", async ({ needs }) => {
 - `defineStation` claims the visits of the station named `summarise-issue`. The name must equal the station's key in the line file.
 - `needs` holds what the line handed the visit: here the repository and the issue number.
 - `LoreClient.fromEnv()` reads `LORE_API_URL` and `LORE_TOKEN`. The station does not know which Lore it talks to.
+- A call Lore refuses rejects with a `LoreError`. `nullWhenNotFound` turns only `not_found` into the outcome `failed`; any other refusal, such as a token Lore does not know, is thrown, and `defineStation` reports the visit failed with the error's words.
 - The result is one of the outcomes the station declares, and what it produces.
 
 [The SDK pages](/lore/sdk/install/) list every call of the client. `@re-cinq/lore-sdk/station` holds helpers for reading what an agent wrote, such as `resultTextFromOutput` and `parsePullRequestUrl`.
 
 ## 4. Start floor studio
 
-In a first terminal:
+In a first terminal, in `my-stations`:
 
 ```bash
 npx @re-cinq/floor-studio ./pack
@@ -155,7 +171,7 @@ Save this as `seed.json`. It is what the fake Lore holds: one repository with tw
 }
 ```
 
-In a second terminal:
+In a second terminal, in `my-stations`, where `seed.json` is:
 
 ```bash
 npx @re-cinq/lore-sdk fake --seed seed.json
@@ -169,7 +185,7 @@ lore-sdk: fake Lore at http://127.0.0.1:41873
 
 ## 6. Run the station
 
-In a third terminal, paste the four `export` lines the two commands printed, then start the station:
+In a third terminal, in `my-stations`, paste the four `export` lines the two commands printed, then start the station:
 
 ```bash
 node my-station.ts
@@ -181,7 +197,7 @@ It prints nothing and keeps running: it is waiting for a visit.
 
 On the studio's page:
 
-1. Open the line `issue-summary` and press **Test locally**.
+1. Open the line `issue-summary`.
 2. Pick a workspace folder, where the studio records the run.
 3. Fill in the inputs: `repo` is `acme/payments` and `issue_number` is `412`.
 4. Press **Start**.
@@ -224,7 +240,7 @@ The file you tested is the file you ship. In the cluster it needs the same four 
 | --- | --- | --- |
 | The visit waits and the station does nothing | The station runs with the `FLOOR_*` values of an earlier studio, or its name is not the station's key in the line file. | Paste the `export` lines of the studio that is running. Compare the name in `defineStation` with the key under `stations:`. |
 | The station stops at once with `LoreClient.fromEnv: LORE_API_URL is not set` | The two `LORE_*` lines were not pasted in this terminal. | Paste the `export` lines the fake Lore printed. |
-| The visit fails with `answered 401: invalid token` | The fake Lore was started again. Each start makes a new token. | Paste its new `export` lines and start the station again. |
-| `answered 403: insufficient scope` | The token lacks the scope the call needs. | Against the fake, start it without `--scope`, so its token can read and write. Against a real Lore with a read token, this is the refusal you asked for. |
+| The visit fails for an issue the fake Lore holds | The station's token was refused: the report's error says `answered 401: invalid token` when the fake Lore was started again, since each start makes a new token. The studio's page shows the outcome alone for now ([floor#284](https://github.com/re-cinq/floor/issues/284)); a cluster's run page shows the error. | Paste the fake Lore's new `export` lines and start the station again. |
+| The report's error says `answered 403: insufficient scope` | The token lacks the scope the call needs. | Against the fake, start it without `--scope`, so its token can read and write. Against a real Lore with a read token, this is the refusal you asked for. |
 | `the studio runs claude and codex agents` | An agent station of the line is on a Gemini model, which floor studio cannot run yet. | Set that agent to a Claude model for the local run. |
-| Test locally refuses the line | A node of the line fans out, or pins a station to a version. The studio runs neither. | Test such a line on a cluster. |
+| The studio refuses to start the line | A node of the line fans out, or pins a station to a version. The studio runs neither. | Test such a line on a cluster. |

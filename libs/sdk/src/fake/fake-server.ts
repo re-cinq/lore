@@ -14,9 +14,10 @@ import {
   type FakeLore,
   type Scope,
 } from "./fake-lore.js";
+import type { Seed } from "./seed.js";
 
 export interface FakeServerOptions {
-  seed?: unknown;
+  seed?: Seed;
   /** The port to listen on; any free one when not named. */
   port?: number;
   scopes?: readonly Scope[];

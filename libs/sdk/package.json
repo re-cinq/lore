@@ -48,6 +48,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && cp src/generated/schema.d.ts dist/generated/schema.d.ts",
     "gen:contract": "node scripts/gen-contract.ts",
+    "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",

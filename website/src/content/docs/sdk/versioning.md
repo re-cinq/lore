@@ -10,11 +10,13 @@ The SDK is released with Lore. Each Lore release publishes `@re-cinq/lore-sdk` w
 
 ## Which version to install
 
-Install the version of the Lore you call:
+Install the version of the Lore you call. For a Lore at release 2.5.1:
 
 ```bash
-npm install @re-cinq/lore-sdk@2.4.0
+npm install @re-cinq/lore-sdk@2.5.1
 ```
+
+The SDK is on npm from release 2.5.1; an older Lore has no SDK of its own version.
 
 The npm tag `latest` is the highest release. A patch release of an older line is published under a tag of its own, `release-2.3` for the 2.3 line, so it never becomes `latest`.
 

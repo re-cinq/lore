@@ -1,16 +1,24 @@
 import { defineStation } from "@re-cinq/floor-station";
-import { LoreClient } from "@re-cinq/lore-sdk";
+import { LoreClient, LoreError } from "@re-cinq/lore-sdk";
 
 const lore = LoreClient.fromEnv();
 
+function nullWhenNotFound(error: unknown): null {
+  if (error instanceof LoreError && error.code === "not_found") {
+    return null;
+  }
+  throw error;
+}
+
 defineStation("summarise-issue", async ({ needs }) => {
   const { issues } = lore.project(needs.repo);
-  const issue = await issues.get(Number(needs.issue_number)).catch(() => null);
+  const number = Number(needs.issue_number);
+  const issue = await issues.get(number).catch(nullWhenNotFound);
 
   if (issue === null) {
     return {
       outcome: "failed",
-      error: `could not read issue #${needs.issue_number}`,
+      error: `no issue #${needs.issue_number} in ${needs.repo}`,
     };
   }
   const summary = await issues.create({

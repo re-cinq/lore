@@ -10,11 +10,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { LoreClient } from "../../src/lore-client.js";
-import { startFakeLore } from "../../src/testing.js";
-import { settledRun, startStation, startStudio } from "./studio.js";
+import { SeedSchema, startFakeLore } from "../../src/testing.js";
+import { reportsTo, settledRun, startStation, startStudio } from "./studio.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
-const SEED: unknown = JSON.parse(readFileSync(join(HERE, "seed.json"), "utf8"));
+const SEED = SeedSchema.parse(
+  JSON.parse(readFileSync(join(HERE, "seed.json"), "utf8")),
+);
 const LINE = "issue-summary/assembly-line.yaml";
 const ENTERED = { repo: "acme/payments", issue_number: "412" };
 const stops: Array<() => Promise<unknown>> = [];
@@ -42,6 +44,7 @@ interface Example {
   line?: string;
   issue?: string;
   timeoutMs?: number;
+  token?: (lore: { token: string }) => string;
 }
 
 async function runExample({
@@ -49,16 +52,19 @@ async function runExample({
   line = "issue-summary",
   issue = "412",
   timeoutMs = 3000,
+  token = (lore) => lore.token,
 }: Example) {
   const lore = await startFakeLore({ seed: SEED });
   const studio = await startStudio(pack);
+  const floor = await reportsTo(studio.env.FLOOR_API_URL);
   const station = startStation({
     ...studio.env,
+    FLOOR_API_URL: floor.url,
     LORE_API_URL: lore.url,
-    LORE_TOKEN: lore.token,
+    LORE_TOKEN: token(lore),
   });
 
-  stops.push(lore.close, studio.stop, station.stop);
+  stops.push(lore.close, studio.stop, station.stop, floor.stop);
   const run = await settledRun(
     studio,
     {
@@ -69,7 +75,11 @@ async function runExample({
     timeoutMs,
   );
 
-  return { run, issues: new LoreClient(lore).project("acme/payments").issues };
+  return {
+    run,
+    reports: floor.reports,
+    issues: new LoreClient(lore).project("acme/payments").issues,
+  };
 }
 
 describe("the quick guide's station in floor studio, against the fake Lore", () => {
@@ -131,6 +141,41 @@ describe("the quick guide's station in floor studio, against the fake Lore", () 
       },
       report: { outcome: "failed" },
     });
+  });
+
+  it("reports failed with the fake Lore's words, answered 401: invalid token, and files no summary for #412 when its token is one the fake Lore did not mint", async () => {
+    const { run, reports, issues } = await runExample({
+      pack: packWith((line) => line),
+      token: () => "lore_fake_not_minted",
+      timeoutMs: 30_000,
+    });
+
+    expect({
+      ending: run.ending?.outcome,
+      reports,
+      summary: await issues.get(413).catch((error: unknown) => error),
+    }).toMatchObject({
+      ending: "failed",
+      reports: [
+        {
+          outcome: "failed",
+          error: expect.stringMatching(/answered 401: invalid token$/),
+        },
+      ],
+      summary: { code: "not_found" },
+    });
+  });
+
+  it("reports failed naming the issue for #9, which the fake Lore does not hold", async () => {
+    const { reports } = await runExample({
+      pack: packWith((line) => line),
+      issue: "9",
+      timeoutMs: 30_000,
+    });
+
+    expect(reports).toEqual([
+      { outcome: "failed", error: "no issue #9 in acme/payments" },
+    ]);
   });
 
   it("files a summary with an empty body for #411, which has none", async () => {

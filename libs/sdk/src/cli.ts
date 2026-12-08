@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { DEFAULT_SCOPES, SCOPES, type Scope } from "./fake/fake-lore.js";
 import { startFakeLore, type RunningFakeLore } from "./fake/fake-server.js";
+import { parseSeed } from "./fake/seed.js";
 import { enforceTrue } from "./lore-error.js";
 
 export interface Shell {
@@ -55,14 +56,14 @@ function optionsOf(argv: string[]) {
 
   enforceTrue(positionals.join(" ") === "fake", fail, USAGE);
 
-  return {
-    seed: values.seed === undefined ? {} : seedIn(values.seed),
-    port: portOf(values.port),
-    scopes: scopesOf(values.scope),
-  };
+  const json = values.seed === undefined ? {} : jsonIn(values.seed);
+  const port = portOf(values.port);
+  const scopes = scopesOf(values.scope);
+
+  return { seed: parseSeed(json), port, scopes };
 }
 
-function seedIn(file: string): unknown {
+function jsonIn(file: string): unknown {
   try {
     return JSON.parse(readFileSync(file, "utf8")) as unknown;
   } catch (error) {

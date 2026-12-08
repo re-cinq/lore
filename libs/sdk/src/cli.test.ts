@@ -49,6 +49,17 @@ const UNUSABLE: Array<[string, string[], RegExp]> = [
     /^lore-sdk: invalid seed at repos\.acme\/payments\.issues\.0\.title: /,
   ],
   [
+    "a seed whose issue has no title, with the port http, by the port first",
+    [
+      "fake",
+      "--seed",
+      seedFile('{"repos":{"acme/payments":{"issues":[{"number":1}]}}}'),
+      "--port",
+      "http",
+    ],
+    /^lore-sdk: --port http is not a port$/,
+  ],
+  [
     "a seed file that is not JSON",
     ["fake", "--seed", seedFile("{not json")],
     /^lore-sdk: cannot read the seed .*seed\.json: /,

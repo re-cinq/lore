@@ -1,5 +1,11 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 
 const STUDIO_BIN = fileURLToPath(
@@ -158,4 +164,83 @@ function whyNotSettled(run: TestRun | undefined): string {
   return waiting
     ? `the line did not settle: no worker reported the visit tagged ${waiting.dispatch?.tag}`
     : "the line did not settle: the test run did not start";
+}
+
+/** A report a station posted to the floor, as it left the station. */
+export interface PostedReport {
+  outcome: string;
+  error?: string;
+}
+
+/** Stands between a station and the studio's test floor and keeps every report the station posts, `error` included, which the studio does not show. */
+export async function reportsTo(floorUrl: string): Promise<{
+  url: string;
+  reports: PostedReport[];
+  stop(): Promise<void>;
+}> {
+  const reports: PostedReport[] = [];
+  const server = createServer((request, response) => {
+    void forwarded(floorUrl, request, response, reports);
+  });
+
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    reports,
+    stop: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+async function forwarded(
+  floorUrl: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+  reports: PostedReport[],
+): Promise<void> {
+  const body = await bodyOf(request);
+  const report = reportedIn(request, body);
+
+  if (report) {
+    reports.push(report);
+  }
+  const answer = await fetch(new URL(request.url ?? "/", floorUrl), {
+    method: request.method,
+    headers: request.headers as Record<string, string>,
+    body: body.length > 0 ? body : undefined,
+    signal: AbortSignal.timeout(FORWARD_TIMEOUT_MS),
+  });
+
+  response.writeHead(answer.status, Object.fromEntries(answer.headers));
+  response.end(Buffer.from(await answer.arrayBuffer()));
+}
+
+const FORWARD_TIMEOUT_MS = 30_000;
+
+async function bodyOf(request: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+
+  for await (const chunk of request) {
+    chunks.push(chunk as Buffer);
+  }
+
+  return Buffer.concat(chunks);
+}
+
+function reportedIn(
+  request: IncomingMessage,
+  body: Buffer,
+): PostedReport | undefined {
+  if (request.method !== "POST" || request.url !== "/events") {
+    return undefined;
+  }
+  const event = JSON.parse(body.toString()) as {
+    name: string;
+    payload: { report: PostedReport };
+  };
+
+  return event.name === "station_run.reported"
+    ? event.payload.report
+    : undefined;
 }

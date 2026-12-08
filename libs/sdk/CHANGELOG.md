@@ -18,3 +18,9 @@ version is the Lore release it ships with.
 - `@re-cinq/lore-sdk/testing`: `createTestLore` for unit tests, `startFakeLore` and `SeedSchema`.
 - Documentation on the Lore site: a page per group of calls, the scope each call needs, the error codes, and a reference written from the package's types. `ProjectViews` and `OrgViews` are spelled out there, call by call.
 - Works with floor 0.14.0: `@re-cinq/floor-station` and `@re-cinq/floor-studio` are optional peers at `^0.14.0`, needed only by a station and by a local run in floor studio.
+
+### Fixed
+
+- `startFakeLore` takes a seed of the type `Seed`, as `createTestLore` does, rather than `unknown`.
+- `npm pack` of a clean checkout builds `dist` first, rather than packing a package with no code.
+- The README names floor 0.14, the range the package is tested with, and links files outside the package by their address on GitHub.
