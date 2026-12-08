@@ -25,6 +25,11 @@ import {
   pendingTestTombstonePaths,
   type HeldKind,
 } from "../../../outbound/utopia/pushed-items.js";
+import {
+  oweReportPart,
+  type OwedDelta,
+} from "../../../outbound/utopia/coverage-mirror-parts.js";
+import { utopiaConfigured } from "@re-cinq/lore-shared/utopia/utopia-client.js";
 import { projectSpecMetered } from "./spec-projection-meter.js";
 import {
   mirrorDocFor,
@@ -83,6 +88,8 @@ export interface IngestDeltaDeps {
   /** The Utopia mirror of one projected spec or ADR (specs/utopia-graph-mirror); a no-op on a repo not set up there. */
   mirrorDoc(repo: string, doc: MirroredDoc): Promise<void>;
   unmirrorDoc(repo: string, path: string): Promise<void>;
+  /** Keeps one part of a default-branch test report as owed to the Utopia mirror, which its worker sends behind CI's answer; nothing on a deployment with no Utopia. */
+  oweReportPart(repo: string, delta: OwedDelta): Promise<void>;
   /** The Utopia mirror of one default-branch test report: one item per test file. */
   mirrorReport(repo: string, mirrored: MirroredReport): Promise<void>;
   unmirrorTests(repo: string, paths: string[]): Promise<void>;
@@ -167,6 +174,7 @@ const UTOPIA_MIRROR: Pick<
   IngestDeltaDeps,
   | "mirrorDoc"
   | "unmirrorDoc"
+  | "oweReportPart"
   | "mirrorReport"
   | "unmirrorTests"
   | "mirrorCode"
@@ -174,6 +182,11 @@ const UTOPIA_MIRROR: Pick<
 > = {
   mirrorDoc: mirrorDocFor,
   unmirrorDoc: unmirrorDocFor,
+  oweReportPart: async (repo, delta) => {
+    if (utopiaConfigured()) {
+      await oweReportPart(getPool(), repo, delta);
+    }
+  },
   mirrorReport: mirrorReportFor,
   unmirrorTests: unmirrorTestFilesFor,
   mirrorCode: mirrorCodeFor,

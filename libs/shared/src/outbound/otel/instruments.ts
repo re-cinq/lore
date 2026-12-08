@@ -31,6 +31,7 @@ export function instrumentsOf(meter: Meter) {
     ...authInstruments(meter),
     ...llmInstruments(meter),
     ...billingInstruments(meter),
+    ...coverageMirrorInstruments(meter),
   };
 }
 
@@ -136,5 +137,35 @@ function billingInstruments(meter: Meter) {
         "Billed spend from the synced Anthropic and GCP invoices, today and month to date",
       unit: "usd",
     }),
+  };
+}
+
+function coverageMirrorInstruments(meter: Meter) {
+  return {
+    coverageMirrorRetries: meter.createCounter(
+      "lore.utopia.coverage_mirror_retries",
+      {
+        description:
+          "Parts of test reports the Utopia mirror owes again after a failed send, by repo and reason",
+      },
+    ),
+    ...coverageOwedInstruments(meter),
+  };
+}
+
+function coverageOwedInstruments(meter: Meter) {
+  return {
+    coverageOwedParts: meter.createObservableGauge(
+      "lore.utopia.coverage_owed_parts",
+      { description: "Parts of test reports the Utopia mirror owes, by repo" },
+    ),
+    coverageOldestOwed: meter.createObservableGauge(
+      "lore.utopia.coverage_oldest_owed_seconds",
+      {
+        description:
+          "Age of the oldest part of a test report the Utopia mirror owes, by repo",
+        unit: "s",
+      },
+    ),
   };
 }

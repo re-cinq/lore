@@ -67,13 +67,16 @@ const OWED_SWEEP = "sweep:docs";
 
 /** Records that the repo's sources owe a sweep, under a new generation, so a retry that started before it never forgets it; a failed write is logged, the failed sweep it follows being what fails the mirror. */
 export async function oweSweep(pool: Pool, repo: string): Promise<void> {
-  await savePushedItems(pool, repo, OWED_SWEEP, [`owed:${randomUUID()}`]).catch(
-    (failure: unknown) => {
-      console.warn(
-        `[utopia] the owed sweep of ${repo} was not recorded: ${failure instanceof Error ? failure.message : String(failure)}`,
-      );
-    },
-  );
+  await recordOwedSweep(pool, repo).catch((failure: unknown) => {
+    console.warn(
+      `[utopia] the owed sweep of ${repo} was not recorded: ${failure instanceof Error ? failure.message : String(failure)}`,
+    );
+  });
+}
+
+/** Records that the repo's sources owe a sweep, under a new generation; a failed write throws. */
+export async function recordOwedSweep(pool: Pool, repo: string): Promise<void> {
+  await savePushedItems(pool, repo, OWED_SWEEP, [`owed:${randomUUID()}`]);
 }
 
 /** The generation of the sweep the repo owes, null when it owes none. */
@@ -82,6 +85,18 @@ export async function owedSweepGeneration(
   repo: string,
 ): Promise<string | null> {
   return (await pushedItemsFor(pool, repo, OWED_SWEEP)).at(0) ?? null;
+}
+
+const OWING_SWEEP_SQL = `SELECT repo FROM lore.utopia_pushed_items
+  WHERE path = $1 AND cardinality(external_ids) > 0 ORDER BY updated_at`;
+
+/** Every repo whose sources owe a sweep. */
+export async function reposOwingSweep(pool: Pool): Promise<string[]> {
+  const { rows } = await pool.query<{ repo: string }>(OWING_SWEEP_SQL, [
+    OWED_SWEEP,
+  ]);
+
+  return rows.map((row) => row.repo);
 }
 
 const FORGET_OWED_SWEEP_SQL = `UPDATE lore.utopia_pushed_items

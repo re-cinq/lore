@@ -18,6 +18,8 @@ import {
   recordTicketLeadTime,
   recordToolCall,
   recordUtopiaMirrorFailure,
+  recordCoverageMirrorRetry,
+  observeCoverageOwed,
   recordContextAssembly,
   recordRefusedRequest,
   recordReviewChangesRequested,
@@ -189,6 +191,36 @@ describe("lore metrics", () => {
     expect(failure).toMatchObject({
       attributes: { repo: "re-cinq/lore" },
       value: 1,
+    });
+  });
+
+  it("counts a part of re-cinq/lore's test report the Utopia mirror owes again after no answer", async () => {
+    recordCoverageMirrorRetry("re-cinq/lore", "no_answer");
+
+    const [retry] = points(
+      "lore.utopia.coverage_mirror_retries",
+      await collected(),
+    );
+
+    expect(retry).toMatchObject({
+      attributes: { repo: "re-cinq/lore", reason: "no_answer" },
+      value: 1,
+    });
+  });
+
+  it("observes the 3 parts re-cinq/lore owes the Utopia mirror and the 90 s age of the oldest", async () => {
+    observeCoverageOwed(async () => [
+      { repo: "re-cinq/lore", parts: 3, oldestSeconds: 90 },
+    ]);
+
+    const all = await collected();
+
+    expect({
+      owed: points("lore.utopia.coverage_owed_parts", all),
+      oldest: points("lore.utopia.coverage_oldest_owed_seconds", all),
+    }).toMatchObject({
+      owed: [{ attributes: { repo: "re-cinq/lore" }, value: 3 }],
+      oldest: [{ attributes: { repo: "re-cinq/lore" }, value: 90 }],
     });
   });
 

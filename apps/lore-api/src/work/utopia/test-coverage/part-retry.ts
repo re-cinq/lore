@@ -1,23 +1,12 @@
-// When the Utopia coverage mirror sends a failed part of a test report again: after a failure that passes, such as Utopia restarting for a deploy, on a fixed schedule inside a window that fits the runner's wait for the part's answer.
+// When a part of a test report the Utopia mirror owes is sent again: after a failure that passes, such as Utopia restarting for a deploy or down for an hour, with a growing wait, for as long as a day after CI sent it.
 
 import { errorMessage } from "@re-cinq/lore-shared";
 
-/** The time a failed part is sent again by, swapped for one whose waits pass at once in tests. */
-export interface PartRetryClock {
-  now(): number;
-  wait(ms: number): Promise<void>;
-}
+/** The waits before each new send of a part that failed for a reason that passes; the last one repeats. A send pushes the same items again, which Utopia takes as the same items. */
+const PART_RETRY_WAITS_S = [30, 60, 120, 240, 480, 600];
 
-export const REAL_CLOCK: PartRetryClock = {
-  now: () => Date.now(),
-  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-};
-
-/** The waits before each new send of a part that failed for a reason that passes, such as Utopia restarting for a deploy: 7.5 minutes in all. A send pushes the same items again, which Utopia takes as the same items. */
-const PART_RETRY_WAITS_MS = [30_000, 60_000, 120_000, 240_000];
-
-/** No new attempt, the owed sweep and then the send, starts later than this after the part arrived. The runner waits 30 minutes for a part's answer and does not send the part again once that ran out (`deltaRequestTimeout` in apps/lore-code-trace/ingest.go), and one send can take minutes. */
-const PART_RETRY_WINDOW_MS = 12 * 60_000;
+/** A part still failing a day after CI sent it is given up: the next report sends its tests anew. */
+export const PART_OWED_FOR_MS = 24 * 60 * 60_000;
 
 /** Utopia's answer to the item that failed first, in the message a failed push throws (`mirrorFailure`): its status comes before its body. */
 const ANSWERED = /utopia answered (\d{3})/;
@@ -29,63 +18,57 @@ const DUPLICATE = /duplicate, another document/;
 const NO_ANSWER =
   /fetch failed|terminated|aborted|timed out|timeout|ECONNRESET|ECONNREFUSED|socket hang up|other side closed/i;
 
-/** Whether to send the part again after `waitMs`, which it has waited once this answers true. */
-export type SendAgain = (failure: unknown, waitMs: number) => Promise<boolean>;
+/** Postgres lost the connection, was shut down or restarted, ran out of connections, or rolled back a serialization conflict or deadlock (SQLSTATE class 08, 57P01-57P03, 53300, 40001, 40P01): the ledger write that failed lands on a later send. */
+const DATABASE_GONE = /^(08...|57P0[123]|53300|40001|40P01)$/;
 
-export async function pushedWithRetries(
-  push: () => Promise<void>,
-  pushAgain: () => Promise<void>,
-  again: SendAgain,
-  waits: readonly number[] = PART_RETRY_WAITS_MS,
-): Promise<void> {
-  try {
-    await push();
-  } catch (failure) {
-    const [waitMs, ...rest] = waits;
+/** Why a send failed, as the retry counter names it. */
+export type FailureClass =
+  "no_answer" | "busy" | "database" | "refused" | "duplicate" | "other";
 
-    if (waits.length === 0 || !(await again(failure, waitMs))) {
-      throw failure;
-    }
-    await pushedWithRetries(pushAgain, pushAgain, again, rest);
+export function failureClass(failure: unknown): FailureClass {
+  if (DATABASE_GONE.test(sqlState(failure))) {
+    return "database";
   }
-}
-
-/** A failure that passes is sent again while the window lasts and no newer report began meanwhile, whose state the old part's next send would only race with. */
-export function sendAgain(
-  label: string,
-  clock: PartRetryClock,
-  overtaken: () => Promise<boolean>,
-  arrived = clock.now(),
-): SendAgain {
-  const inWindow = (waitMs = 0) =>
-    clock.now() - arrived + waitMs <= PART_RETRY_WINDOW_MS;
-
-  return async (failure, waitMs) => {
-    const message = errorMessage(failure);
-
-    if (!passes(message) || !inWindow(waitMs)) {
-      return false;
-    }
-    console.warn(
-      `[utopia-mirror] ${label}: sending the part again in ${waitMs / 1000} s: ${message}`,
-    );
-    await clock.wait(waitMs);
-
-    return !(await overtaken()) && inWindow();
-  };
-}
-
-/** Whether a later send can get past the failure: Utopia busy (429, 5xx) or no answer. A refusal of what the part holds, or a `duplicate`, cannot; an answer's status decides before its body, which may name anything. */
-function passes(message: string): boolean {
+  const message = errorMessage(failure);
   const answered = ANSWERED.exec(message);
 
   if (answered) {
-    return busy(Number(answered[1]));
+    return busy(Number(answered[1])) ? "busy" : "refused";
   }
 
-  return !DUPLICATE.test(message) && NO_ANSWER.test(message);
+  if (DUPLICATE.test(message)) {
+    return "duplicate";
+  }
+
+  return NO_ANSWER.test(message) ? "no_answer" : "other";
+}
+
+/** Whether a later send can get past the failure, Utopia busy (429, 5xx), no answer or Postgres gone for a moment, while the part is not yet a day old. A refusal of what the part holds, or a `duplicate`, cannot; an answer's status decides before its body, which may name anything. */
+export function owedAgain(
+  failure: unknown,
+  arrivedAt: number,
+  now: number,
+): boolean {
+  const passes = ["no_answer", "busy", "database"].includes(
+    failureClass(failure),
+  );
+
+  return passes && now - arrivedAt < PART_OWED_FOR_MS;
+}
+
+/** The wait before the next send of a part taken `attempts` times. */
+export function retryWaitSeconds(attempts: number): number {
+  const at = Math.min(Math.max(attempts, 1), PART_RETRY_WAITS_S.length) - 1;
+
+  return PART_RETRY_WAITS_S[at];
 }
 
 function busy(status: number): boolean {
   return status === 429 || status >= 500;
+}
+
+function sqlState(failure: unknown): string {
+  const code = (failure as { code?: unknown } | null | undefined)?.code;
+
+  return typeof code === "string" ? code : "";
 }

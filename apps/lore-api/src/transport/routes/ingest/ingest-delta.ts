@@ -253,11 +253,11 @@ async function applyTestReportDelta(
   const reportOutcome = await ingestReportIfPresent(deps, repo, body.report);
   const gone = await goneTestFiles(deps, repo, body);
 
+  await mirrorReportDelta(deps, repo, { ...body, ...gone });
+
   if (gone.deleted.length > 0) {
     await deps.pruneTests(repo, gone.deleted);
   }
-
-  await mirrorReportDelta(deps, repo, { ...body, ...gone });
 
   return {
     test_chunks: reportOutcome?.testChunks ?? 0,

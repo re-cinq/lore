@@ -1918,3 +1918,40 @@
     volume the database shares with its WAL. All four are reloadable
     PostgreSQL parameters: the operator applies them without restarting the
     database.
+- object: v1 ConfigMap lore-ui/lore-ui-migrations
+  path: /data/0158_coverage_mirror_parts.sql
+  change: added
+  afterFile: accepted/0158_coverage_mirror_parts.yaml
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - platform-defaults
+    - platform-ci-shape
+    - platform-ingress-variants
+    - platform-plain-http
+    - platform-database
+    - platform-database-restore
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: The migration that adds pipeline.coverage_mirror_parts, where lore-api
+    keeps the parts of default-branch test reports it still owes the Utopia
+    mirror until its worker sent them. The migrations ConfigMap gains one key;
+    the migrate hook applies it once and records it in lore.schema_migrations,
+    and no existing object or key changes.
+- object: v1 ConfigMap acme-ui/lore-ui-migrations
+  path: /data/0158_coverage_mirror_parts.sql
+  change: added
+  afterFile: accepted/0158_coverage_mirror_parts.yaml
+  fixtures:
+    - install-custom-service-namespaces
+  reason: The migration that adds pipeline.coverage_mirror_parts, where lore-api
+    keeps the parts of default-branch test reports it still owes the Utopia
+    mirror until its worker sent them. The migrations ConfigMap gains one key;
+    the migrate hook applies it once and records it in lore.schema_migrations,
+    and no existing object or key changes.

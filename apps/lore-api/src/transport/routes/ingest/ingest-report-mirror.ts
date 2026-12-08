@@ -1,43 +1,61 @@
 import type { IngestDeltaDeps } from "./ingest-delta-deps.js";
 import { errorMessage } from "@re-cinq/lore-shared";
 import { mirrorQuietly } from "../../../work/utopia/mirror-quietly.js";
-import {
-  queueMirror,
-  queuedMirrorsDone,
-} from "../../../work/utopia/mirror-queue.js";
 import { tombstonesAtHead } from "../../../work/utopia/head-guard.js";
 import { reportRunCommitOf } from "../../../work/utopia/test-coverage/mirror-coverage.js";
+import type { Pool } from "pg";
+import type {
+  OwedDelta,
+  OwedPart,
+} from "../../../outbound/utopia/coverage-mirror-parts.js";
+import { coverageLedger } from "../../../outbound/utopia/coverage-baseline.js";
 
 /** The part of a default-branch test-report delta the Utopia mirror reads. */
-export interface ReportDelta {
-  commit: string;
-  report?: unknown;
-  deleted?: string[];
-  /** The deleted paths the ledger prune found, each tombstoned on its own once the default branch's head lacks it; one the head holds again right after is left to the next default-branch test report that runs it, which pushes its tests again. */
-  guarded?: string[];
-  /** The part of a report too large for one request; absent = 1 of 1. */
-  seq?: number;
-  total?: number;
-}
+export type ReportDelta = OwedDelta;
 
-/** After the graph has a default-branch test report (or straight away, with no graph), Utopia gets its tests at the commit they ran at and loses its deleted test files (see {@link mirrorQuietly}), behind the request: CI is answered once the report is projected and saved and the repo's queue has room, and the repo's parts mirror one at a time in the order they came (see {@link queueMirror}). */
-export function mirrorReportDelta(
+/** After the graph has a default-branch test report (or straight away, with no graph), the part is kept as owed to Utopia and CI is answered: the coverage mirror worker sends it, its tests at the commit they ran at and its deleted test files' tombstones, one part at a time per repo in the order they came, whatever Utopia or lore-api do meanwhile. */
+export async function mirrorReportDelta(
   deps: IngestDeltaDeps,
   repo: string,
-  delta: ReportDelta,
+  { commit, report, deleted, guarded, seq, total }: ReportDelta,
 ): Promise<void> {
-  const arrivedAt = Date.now();
-  const room = queueMirror(repo, () => mirrorNow(deps, repo, delta, arrivedAt));
-
-  return deletesTests(delta) ? queuedMirrorsDone(repo) : room;
+  await deps.oweReportPart(repo, {
+    commit,
+    report,
+    deleted,
+    guarded,
+    seq,
+    total,
+  });
 }
 
-/** A chunk that takes test files away is answered only once it is mirrored, as before the queue: CI's pointer moves past the deletion with the answer, so a lore-api that stopped before the tombstones would leave the files in Utopia for good. */
-function deletesTests({ deleted = [], guarded = [] }: ReportDelta): boolean {
-  return deleted.length + guarded.length > 0;
+/** Mirrors one owed part: its report, then its deleted test files, whose tombstones run whatever the report's push did, since one that fails stays pending in the ledger for the next deletion of the path. A report's push that failed throws, so the part stays owed. */
+export async function mirrorOwedPart(
+  deps: IngestDeltaDeps,
+  { repo, delta, arrivedAt }: Pick<OwedPart, "repo" | "delta" | "arrivedAt">,
+): Promise<void> {
+  try {
+    await mirrorReportOf(deps, repo, delta, arrivedAt);
+  } finally {
+    await tombstoneTestFiles(deps, repo, delta);
+  }
 }
 
-async function mirrorNow(
+/** A part given up before it was sent again withdraws its report: nothing is published until a report is mirrored whole. A part with no report has none to withdraw. */
+export async function withdrawOwedPart(
+  pool: Pool,
+  { repo, delta }: Pick<OwedPart, "repo" | "delta">,
+): Promise<void> {
+  if (delta.report !== undefined) {
+    await coverageLedger(
+      pool,
+      repo,
+      ranAt(delta.report, delta.commit),
+    ).forget();
+  }
+}
+
+async function mirrorReportOf(
   deps: IngestDeltaDeps,
   repo: string,
   delta: ReportDelta,
@@ -46,7 +64,6 @@ async function mirrorNow(
   const { report } = delta;
   const commit = ranAt(report, delta.commit);
   const part = partOf(delta);
-
   const mirrored = { report, commit, arrivedAt, ...(part ? { part } : {}) };
 
   if (report !== undefined || part) {
@@ -54,11 +71,9 @@ async function mirrorNow(
       deps.mirrorReport(repo, mirrored),
     );
   }
-
-  await tombstoneTestFiles(deps, repo, delta);
 }
 
-/** A chunk of a test report logs one line, mirrored or not: a mirror that succeeded was otherwise silent, so a slow or failing upload could not say which chunk it was at. */
+/** A chunk of a test report logs one line per send, mirrored or not, so a slow or failing upload says which chunk it is at. */
 async function timedMirror(
   repo: string,
   commit: string,
@@ -66,26 +81,26 @@ async function timedMirror(
   mirror: () => Promise<void>,
 ): Promise<void> {
   const started = Date.now();
-  const spent: Spent = { ms: 0, failed: false, failure: undefined };
 
-  await mirrorQuietly(repo, `test report at ${commit}`, () =>
-    Promise.resolve()
-      .then(mirror)
-      .catch((error: unknown) => {
-        spent.failed = true;
-        spent.failure = error;
-        throw error;
-      }),
-  );
-  spent.ms = Date.now() - started;
-  console.log(chunkLine(repo, commit, delta, spent));
+  try {
+    await Promise.resolve().then(mirror);
+    console.log(chunkLine(repo, commit, delta, sentFor(started)));
+  } catch (failure) {
+    console.log(chunkLine(repo, commit, delta, sentFor(started, failure)));
+    throw failure;
+  }
 }
 
-/** How long the mirror took, and whether it threw and with what: a mirror may throw nothing at all. */
+/** How long the send took, and with what it failed, if it did: a send may throw nothing at all. */
 interface Spent {
   ms: number;
-  failed: boolean;
-  failure: unknown;
+  failure?: { reason: unknown };
+}
+
+function sentFor(started: number, ...failure: unknown[]): Spent {
+  const ms = Date.now() - started;
+
+  return failure.length > 0 ? { ms, failure: { reason: failure[0] } } : { ms };
 }
 
 function chunkLine(
@@ -95,9 +110,9 @@ function chunkLine(
   spent: Spent,
 ): string {
   const seconds = Math.round(spent.ms / 1000);
-  const outcome = !spent.failed
-    ? `mirrored in ${seconds}s`
-    : `mirror failed after ${seconds}s: ${errorMessage(spent.failure)}`;
+  const outcome = spent.failure
+    ? `mirror failed after ${seconds}s: ${errorMessage(spent.failure.reason)}`
+    : `mirrored in ${seconds}s`;
 
   return `[ingest-delta] test-report ${repo}@${commit.slice(0, 9)} chunk ${seq}/${total}: ${testsIn(report)} tests, ${outcome}`;
 }

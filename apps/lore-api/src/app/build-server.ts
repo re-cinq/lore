@@ -5,6 +5,7 @@ import {
 } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { startMarkRunTokensWorker } from "../work/floor/mark-run-tokens.js";
 import { startRevokeRunTokensWorker } from "../work/floor/revoke-run-tokens.js";
+import { registerCoverageMirror } from "./coverage-mirror-at-boot.js";
 import "@re-cinq/lore-shared/http/hapi-params.js";
 /** Lore-api HTTP server construction (hapi, ADR-033); shared by production and tests via buildServer. */
 
@@ -206,6 +207,7 @@ function registerRoutes(
 
   registerHandoffCleanup(server, getPool);
   registerMarkRunTokens(server, getPool);
+  registerCoverageMirror(server, getPool);
   server.route(routes);
   registerLiveSocket(server, getPool, collab);
 

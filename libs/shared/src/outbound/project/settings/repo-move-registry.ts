@@ -41,6 +41,11 @@ export const REPO_KEYED_TABLES: readonly RepoKeyedTable[] = [
   movedWith("lore.utopia_kind_sources", "repo", ["kind"]),
   movedWith("lore.utopia_pushed_items", "repo", ["path"]),
   movedWith("pipeline.ingest_state", "repo", ["kind"]),
+  movedWith("pipeline.coverage_mirror_parts", "repo", [
+    "commit_sha",
+    "total",
+    "seq",
+  ]),
   movedWith("pipeline.test_reports", "repo", ["commit"]),
   keptFor("pipeline.tasks", "target_repo"),
   keptFor("pipeline.pr_blocked_reasons", "repo"),

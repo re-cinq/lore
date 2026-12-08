@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import type { IngestDeltaDeps } from "./ingest-delta-deps.js";
 import { recordUtopiaMirrorFailure } from "@re-cinq/lore-shared/otel/metrics.js";
-import { mirrorReportDelta, type ReportDelta } from "./ingest-report-mirror.js";
-import { queuedMirrorsDone } from "../../../work/utopia/mirror-queue.js";
+import {
+  mirrorOwedPart,
+  mirrorReportDelta,
+  type ReportDelta,
+} from "./ingest-report-mirror.js";
 
 vi.mock("@re-cinq/lore-shared/otel/metrics.js", () => ({
   recordUtopiaMirrorFailure: vi.fn(),
@@ -39,12 +41,14 @@ describe("the line a test-report chunk logs", () => {
     const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
 
     vi.spyOn(Date, "now").mockReturnValue(0);
-    mirrorReportDelta(
-      { mirrorReport: async () => undefined } as unknown as IngestDeltaDeps,
-      "re-cinq/lore",
-      { commit: COMMIT, seq: 4, total: 4 },
+    await mirrorOwedPart(
+      deltaDeps(async () => undefined),
+      {
+        repo: "re-cinq/lore",
+        delta: { commit: COMMIT, seq: 4, total: 4 },
+        arrivedAt: 0,
+      },
     );
-    await queuedMirrorsDone("re-cinq/lore");
 
     expect(logged.mock.calls.map(([line]) => String(line))).toEqual([
       "[ingest-delta] test-report re-cinq/lore@5acefde73 chunk 4/4: 0 tests, mirrored in 0s",
@@ -52,15 +56,12 @@ describe("the line a test-report chunk logs", () => {
   });
 
   it("says the mirror of chunk 1/1 failed when it rejected with null", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-
     expect(await logOf(() => Promise.reject(null), {}, [0, 0])).toEqual([
       "[ingest-delta] test-report re-cinq/lore@5acefde73 chunk 1/1: 2 tests, mirror failed after 0s: null",
     ]);
   });
 
   it("says the mirror of chunk 1/1 failed when it threw undefined before returning a promise", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
     const throwsAtOnce = (() => {
       throw undefined;
     }) as unknown as IngestDeltaDeps["mirrorReport"];
@@ -71,8 +72,6 @@ describe("the line a test-report chunk logs", () => {
   });
 
   it("says the mirror of chunk 3/3 failed after 12s with Utopia's reason", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-
     expect(
       await logOf(
         async () => {
@@ -95,148 +94,113 @@ async function logOf(
   const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
   const clock = vi.spyOn(Date, "now");
 
-  [0, ...times].forEach((time) => clock.mockReturnValueOnce(time));
-  mirrorReportDelta(
-    { mirrorReport } as unknown as IngestDeltaDeps,
-    "re-cinq/lore",
-    { commit: COMMIT, report: { tests: TESTS, results: [] }, ...part },
-  );
-  await queuedMirrorsDone("re-cinq/lore");
+  times.forEach((time) => clock.mockReturnValueOnce(time));
+  await mirrorOwedPart(deltaDeps(mirrorReport), {
+    repo: "re-cinq/lore",
+    delta: { commit: COMMIT, report: { tests: TESTS, results: [] }, ...part },
+    arrivedAt: 0,
+  }).catch(() => undefined);
 
   return logged.mock.calls.map(([line]) => String(line));
 }
 
-describe("the mirror of a test-report chunk, behind the request", () => {
-  it("returns before the mirror of chunk 1/2 has finished, which runs once let go", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const mirror = heldMirror();
+describe("a test-report chunk CI sends", () => {
+  it("is kept as owed to Utopia with its commit, report and part 1/2, and nothing is mirrored while CI waits", async () => {
+    const mirrored: unknown[] = [];
+    const owed: unknown[] = [];
+    const deps = {
+      mirrorReport: async (...args: unknown[]) => mirrored.push(args),
+      oweReportPart: async (...args: unknown[]) => owed.push(args),
+    } as unknown as IngestDeltaDeps;
 
-    mirrorReportDelta(deltaDeps(mirror.run), "re-cinq/lore", chunk(1));
-    const beforeLetGo = mirror.finished;
+    await mirrorReportDelta(deps, "re-cinq/lore", chunk(1));
 
-    mirror.letGo();
-    await queuedMirrorsDone("re-cinq/lore");
-
-    expect({ beforeLetGo, after: mirror.finished }).toEqual({
-      beforeLetGo: false,
-      after: true,
+    expect({ owed, mirrored }).toEqual({
+      owed: [["re-cinq/lore", { ...chunk(1) }]],
+      mirrored: [],
     });
   });
 
-  it("starts the mirror of chunk 2/2 only after chunk 1/2's finished", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const order: string[] = [];
-    const first = heldMirror();
-    const deps = deltaDeps(async (_repo, { part }) => {
-      order.push(`start ${part?.seq}`);
-      await (part?.seq === 1 ? first.run() : Promise.resolve());
-      order.push(`end ${part?.seq}`);
+  it("keeps the deleted src/gone.test.ts and the guarded src/old.test.ts with the part, so their tombstones are owed too", async () => {
+    const owed: ReportDelta[] = [];
+    const deps = {
+      oweReportPart: async (_repo: string, delta: ReportDelta) => {
+        owed.push(delta);
+      },
+    } as unknown as IngestDeltaDeps;
+
+    await mirrorReportDelta(deps, "re-cinq/lore", {
+      ...chunk(2),
+      deleted: ["src/gone.test.ts", "src/old.test.ts"],
+      guarded: ["src/old.test.ts"],
     });
 
-    mirrorReportDelta(deps, "re-cinq/lore", chunk(1));
-    mirrorReportDelta(deps, "re-cinq/lore", chunk(2));
-    await Promise.resolve();
-    first.letGo();
-    await queuedMirrorsDone("re-cinq/lore");
-
-    expect(order).toEqual(["start 1", "end 1", "start 2", "end 2"]);
-  });
-
-  it("counts a mirror of chunk 1/2 that failed as a mirror failure of re-cinq/lore and still mirrors chunk 2/2", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => undefined);
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const mirrored: number[] = [];
-    const deps = deltaDeps(async (_repo, { part }) => {
-      enforceTrue(part?.seq !== 1, Error, "fetch failed");
-      mirrored.push(part?.seq ?? 0);
-    });
-
-    mirrorReportDelta(deps, "re-cinq/lore", chunk(1));
-    mirrorReportDelta(deps, "re-cinq/lore", chunk(2));
-    await queuedMirrorsDone("re-cinq/lore");
-
-    expect({
-      counted: vi.mocked(recordUtopiaMirrorFailure).mock.calls,
-      mirrored,
-    }).toEqual({ counted: [["re-cinq/lore"]], mirrored: [2] });
+    expect(owed.map(({ deleted, guarded }) => ({ deleted, guarded }))).toEqual([
+      {
+        deleted: ["src/gone.test.ts", "src/old.test.ts"],
+        guarded: ["src/old.test.ts"],
+      },
+    ]);
   });
 });
 
-describe("a test-report chunk that deletes test files", () => {
-  it("is answered only once its mirror and the tombstone of src/gone.test.ts ran", async () => {
-    const unmirrored: string[][] = [];
+describe("an owed test-report chunk the worker mirrors", () => {
+  it("rejects with fetch failed when the push of chunk 1/2 failed, so the part stays owed, and counts no mirror failure yet", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const deps = deltaDeps(async () => {
+      throw new Error("fetch failed");
+    });
 
-    const answeredBeforeMirror = await answeredBeforeItsMirror(
-      { deleted: ["src/gone.test.ts"] },
-      async (_repo: string, paths: string[]) => {
+    await expect(
+      mirrorOwedPart(deps, {
+        repo: "re-cinq/lore",
+        delta: chunk(1),
+        arrivedAt: 0,
+      }),
+    ).rejects.toThrow("fetch failed");
+    expect(vi.mocked(recordUtopiaMirrorFailure)).not.toHaveBeenCalled();
+  });
+
+  it("tombstones src/gone.test.ts even when the push of its chunk failed", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const unmirrored: string[][] = [];
+    const deps = {
+      mirrorReport: async () => {
+        throw new Error("utopia answered 503: busy");
+      },
+      unmirrorTests: async (_repo: string, paths: string[]) => {
         unmirrored.push(paths);
       },
-    );
+    } as unknown as IngestDeltaDeps;
 
-    expect({ answeredBeforeMirror, unmirrored }).toEqual({
-      answeredBeforeMirror: false,
-      unmirrored: [["src/gone.test.ts"]],
-    });
+    await mirrorOwedPart(deps, {
+      repo: "re-cinq/lore",
+      delta: { ...chunk(2), deleted: ["src/gone.test.ts"] },
+      arrivedAt: 0,
+    }).catch(() => undefined);
+
+    expect(unmirrored).toEqual([["src/gone.test.ts"]]);
   });
 
-  it("is answered only once its mirror ran when src/gone.test.ts is only a guarded deletion", async () => {
-    const answeredBeforeMirror = await answeredBeforeItsMirror(
-      { guarded: ["src/gone.test.ts"] },
-      async () => undefined,
-    );
-
-    expect(answeredBeforeMirror).toBe(false);
-  });
-});
-
-describe("the time a test-report chunk arrived", () => {
-  it("is handed to the mirror of chunk 2 as the time its request came, not the time its queued mirror started", async () => {
+  it("hands the mirror of chunk 2/2 the time CI sent it, not the time the worker took it", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const first = heldMirror();
+    vi.spyOn(Date, "now").mockReturnValue(900_000);
     const arrivals: (number | undefined)[] = [];
-    const deps = deltaDeps(async (_repo, { part, arrivedAt }) => {
+    const deps = deltaDeps(async (_repo, { arrivedAt }) => {
       arrivals.push(arrivedAt);
-      await (part?.seq === 1 ? first.run() : Promise.resolve());
     });
-    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000);
 
-    mirrorReportDelta(deps, "re-cinq/lore", chunk(1));
-    mirrorReportDelta(deps, "re-cinq/lore", chunk(2));
-    clock.mockReturnValue(900_000);
-    first.letGo();
-    await queuedMirrorsDone("re-cinq/lore");
+    await mirrorOwedPart(deps, {
+      repo: "re-cinq/lore",
+      delta: chunk(2),
+      arrivedAt: 1_000,
+    });
 
-    expect(arrivals).toEqual([1_000, 1_000]);
+    expect(arrivals).toEqual([1_000]);
   });
 });
 
-async function answeredBeforeItsMirror(
-  gone: Pick<ReportDelta, "deleted" | "guarded">,
-  unmirrorTests: (repo: string, paths: string[]) => Promise<void>,
-): Promise<boolean> {
-  vi.spyOn(console, "log").mockImplementation(() => undefined);
-  const mirror = heldMirror();
-  const deps = {
-    mirrorReport: mirror.run,
-    unmirrorTests,
-  } as unknown as IngestDeltaDeps;
-  let answered = false;
-
-  const request = mirrorReportDelta(deps, "re-cinq/lore", {
-    ...chunk(1),
-    ...gone,
-  }).then(() => (answered = true));
-
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  const answeredBeforeMirror = answered;
-
-  mirror.letGo();
-  await request;
-
-  return answeredBeforeMirror;
-}
-
-function chunk(seq: number) {
+function chunk(seq: number): ReportDelta {
   return {
     commit: COMMIT,
     report: { tests: TESTS, results: [] },
@@ -247,19 +211,4 @@ function chunk(seq: number) {
 
 function deltaDeps(mirrorReport: IngestDeltaDeps["mirrorReport"]) {
   return { mirrorReport } as unknown as IngestDeltaDeps;
-}
-
-function heldMirror() {
-  let letGo: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => (letGo = resolve));
-  const state = {
-    finished: false,
-    letGo: () => letGo(),
-    run: async () => {
-      await held;
-      state.finished = true;
-    },
-  };
-
-  return state;
 }

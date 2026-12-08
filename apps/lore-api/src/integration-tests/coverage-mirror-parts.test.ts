@@ -1,0 +1,199 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import pg from "pg";
+import {
+  claimOwedPart,
+  oweReportPart,
+  owedByRepo,
+  owesParts,
+  partDone,
+  partOwedAgain,
+} from "../outbound/utopia/coverage-mirror-parts.js";
+
+const migration = (name: string) =>
+  readFileSync(
+    new URL(
+      `../../../../deploy/chart/charts/ui-helm/migrations/${name}`,
+      import.meta.url,
+    ),
+    "utf-8",
+  );
+
+const C = "c".repeat(40);
+const D = "d".repeat(40);
+const part = (seq: number, total = 2, commit = C) => ({
+  commit,
+  seq,
+  total,
+  report: { tests: [], results: [] },
+});
+
+describe("pipeline.coverage_mirror_parts", () => {
+  let pool: pg.Pool;
+
+  beforeAll(async () => {
+    pool = new pg.Pool({
+      host: process.env.LORE_DB_HOST || "localhost",
+      port: parseInt(process.env.LORE_DB_PORT || "5432"),
+      database: process.env.LORE_DB_NAME || "lore",
+      user: process.env.LORE_DB_USER || "lore",
+      password: process.env.LORE_DB_PASSWORD || "test",
+    });
+    await pool.query(migration("0158_coverage_mirror_parts.sql"));
+    await pool.query(migration("0158_coverage_mirror_parts.sql"));
+  });
+
+  beforeEach(async () => {
+    await pool.query(
+      "DELETE FROM pipeline.coverage_mirror_parts WHERE repo LIKE 'it-owed/%'",
+    );
+  });
+
+  afterAll(async () => {
+    await pool?.query(
+      "DELETE FROM pipeline.coverage_mirror_parts WHERE repo LIKE 'it-owed/%'",
+    );
+    await pool?.end();
+  });
+
+  it("hands out it-owed/lore's part 1 before its part 2, and part 2 only once part 1 is done", async () => {
+    await oweReportPart(pool, "it-owed/lore", part(1));
+    await oweReportPart(pool, "it-owed/lore", part(2));
+
+    const first = await claimOwedPart(pool, "pod-a", 180);
+    const whileFirstLeased = await claimOwedPart(pool, "pod-b", 180);
+
+    await partDone(pool, first!);
+    const second = await claimOwedPart(pool, "pod-b", 180);
+
+    expect({
+      first: first?.delta.seq,
+      whileFirstLeased,
+      second: second?.delta.seq,
+    }).toEqual({ first: 1, whileFirstLeased: null, second: 2 });
+  });
+
+  it("keeps part 2 of it-owed/lore once when CI sends it twice while it is owed", async () => {
+    await oweReportPart(pool, "it-owed/lore", part(2));
+    await oweReportPart(pool, "it-owed/Lore", part(2));
+
+    expect(await owedByRepo(pool)).toEqual([
+      { repo: "it-owed/lore", parts: 1, oldestSeconds: expect.any(Number) },
+    ]);
+  });
+
+  it("keeps the report, its deleted files and its arrival time of a part through the table", async () => {
+    await oweReportPart(pool, "it-owed/lore", {
+      ...part(1, 1),
+      deleted: ["src/gone.test.ts"],
+    });
+
+    const claimed = await claimOwedPart(pool, "pod-a", 180);
+
+    expect({
+      delta: claimed?.delta,
+      attempts: claimed?.attempts,
+      arrived: typeof claimed?.arrivedAt,
+    }).toEqual({
+      delta: { ...part(1, 1), deleted: ["src/gone.test.ts"] },
+      attempts: 1,
+      arrived: "number",
+    });
+  });
+
+  it("hands out it-owed/docs's part, and nothing of it-owed/lore, while it-owed/lore's part 1 waits to be sent again", async () => {
+    await oweReportPart(pool, "it-owed/lore", part(1));
+    await oweReportPart(pool, "it-owed/lore", part(2));
+    await oweReportPart(pool, "it-owed/docs", part(1, 1, D));
+    const first = await claimOwedPart(pool, "pod-a", 180);
+
+    await partOwedAgain(pool, first!, { waitSeconds: 30, error: "x" });
+    const next = await claimOwedPart(pool, "pod-a", 180);
+    const after = await claimOwedPart(pool, "pod-a", 180);
+
+    expect({ first: first?.repo, next: next?.repo, after }).toEqual({
+      first: "it-owed/lore",
+      next: "it-owed/docs",
+      after: null,
+    });
+  });
+
+  it("hands it-owed/lore's part 1 to pod b once pod a's lease ran out, counting a second attempt, and lets pod a delete nothing after", async () => {
+    await oweReportPart(pool, "it-owed/lore", part(1, 1));
+    const byA = await claimOwedPart(pool, "pod-a", 0);
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const byB = await claimOwedPart(pool, "pod-b", 180);
+
+    await partDone(pool, byA!);
+
+    expect({
+      attempts: byB?.attempts,
+      stillOwed: await owesParts(pool, "it-owed/lore"),
+    }).toEqual({ attempts: 2, stillOwed: true });
+  });
+
+  it("hands out it-owed/lore's parts 1, 2 and 3 in order when CI sends the report again after part 1 was mirrored and parts 2 and 3 were still owed", async () => {
+    for (const seq of [1, 2, 3]) {
+      await oweReportPart(pool, "it-owed/lore", part(seq, 3));
+    }
+    await partDone(pool, (await claimOwedPart(pool, "pod-a", 180))!);
+
+    for (const seq of [1, 2, 3]) {
+      await oweReportPart(pool, "it-owed/lore", part(seq, 3));
+    }
+    const order: (number | undefined)[] = [];
+
+    for (let claimed = await claimOwedPart(pool, "pod-a", 180); claimed;) {
+      order.push(claimed.delta.seq);
+      await partDone(pool, claimed);
+      claimed = await claimOwedPart(pool, "pod-a", 180);
+    }
+
+    expect(order).toEqual([1, 2, 3]);
+  });
+
+  it("hands out it-owed/lore's part 1, waiting to be sent again, before its part 2 when CI sends part 1 again", async () => {
+    await oweReportPart(pool, "it-owed/lore", part(1));
+    await oweReportPart(pool, "it-owed/lore", part(2));
+    const first = await claimOwedPart(pool, "pod-a", 180);
+
+    await partOwedAgain(pool, first!, { waitSeconds: 0, error: "x" });
+    await oweReportPart(pool, "it-owed/lore", part(1));
+    const next = await claimOwedPart(pool, "pod-a", 180);
+
+    expect(next?.delta.seq).toBe(1);
+  });
+
+  it("hands out nothing of it-owed/lore while pod a sends its part 2, though CI sent part 1 again", async () => {
+    await oweReportPart(pool, "it-owed/lore", part(1));
+    await oweReportPart(pool, "it-owed/lore", part(2));
+    await partDone(pool, (await claimOwedPart(pool, "pod-a", 180))!);
+    await claimOwedPart(pool, "pod-a", 180);
+
+    await oweReportPart(pool, "it-owed/lore", part(1));
+
+    expect(await claimOwedPart(pool, "pod-b", 180)).toBeNull();
+  });
+
+  it("lets pod a delete it-owed/lore's part 1, which CI sent again while pod a held it, and keeps it once", async () => {
+    await oweReportPart(pool, "it-owed/lore", part(1));
+    const held = await claimOwedPart(pool, "pod-a", 180);
+
+    await oweReportPart(pool, "it-owed/lore", part(1));
+    await partDone(pool, held!);
+
+    expect(await owesParts(pool, "it-owed/lore")).toBe(false);
+  });
+
+  it("tells it-owed/lore's oldest owed part as 90 seconds old when CI sent it 90 seconds ago", async () => {
+    await oweReportPart(pool, "it-owed/lore", part(1));
+    await pool.query(
+      "UPDATE pipeline.coverage_mirror_parts SET arrived_at = now() - interval '90 seconds' WHERE repo = 'it-owed/lore'",
+    );
+
+    const [owed] = await owedByRepo(pool);
+
+    expect(Math.floor(owed.oldestSeconds)).toBe(90);
+  });
+});

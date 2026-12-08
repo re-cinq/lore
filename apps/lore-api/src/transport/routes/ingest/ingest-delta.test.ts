@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import Hapi from "@hapi/hapi";
 import { ingestDeltaRoute, type IngestDeltaDeps } from "./ingest-delta.js";
 import type { HeldKind } from "../../../outbound/utopia/pushed-items.js";
-import { queuedMirrorsDone } from "../../../work/utopia/mirror-queue.js";
+import { mirrorOwedPart } from "./ingest-report-mirror.js";
 
 const SHA_A = "a".repeat(40); // eslint-disable-line re-lint/declare-near-use -- paired fixture shas belong together at the head of the file
 const SHA_B = "b".repeat(40);
@@ -17,6 +17,7 @@ interface FakeDeps extends IngestDeltaDeps {
   mirrored: Array<[string, ...unknown[]]>;
   ingested: string[];
   audited: Parameters<IngestDeltaDeps["audit"]>[0][];
+  owed: Array<[string, unknown]>;
 }
 
 function fakeDeps(
@@ -48,9 +49,12 @@ function fakeDeps(
       return { projected: true };
     };
 
+  const owed: FakeDeps["owed"] = [];
+
   return {
     calls,
     mirrored,
+    owed,
     ingested,
     audited,
     audit: async (entry) => {
@@ -127,6 +131,12 @@ function fakeDeps(
     pendingTestTombstones: async () => [],
     defaultBranchHead: async () => SHA_B,
     readAt: async () => null,
+    async oweReportPart(repo, delta) {
+      owed.push([repo, delta]);
+      await mirrorOwedPart(this, { repo, delta, arrivedAt: 0 }).catch(
+        () => undefined,
+      );
+    },
   };
 }
 
@@ -762,6 +772,40 @@ describe("POST /api/repos/{owner}/{repo}/ingest with a full test-report delta", 
     });
   });
 
+  it("keeps src/gone.test.ts in the graph and fails CI's request when its part cannot be owed to Utopia, so CI's next send still owes its tombstone", async () => {
+    const deps = fakeDeps({
+      tests: ["src/a.test.ts", "src/gone.test.ts"],
+    });
+    const owed: unknown[] = [];
+
+    deps.oweReportPart = async () => {
+      throw new Error("Connection terminated");
+    };
+    const failed = await post(
+      await serverWith(deps, casFirstIngest),
+      fullReport({ present: ["src/a.test.ts"] }),
+    );
+    const prunedWhileFailing = pruned(deps).length;
+
+    deps.oweReportPart = async (_repo, delta) => {
+      owed.push(delta.deleted);
+    };
+    await post(
+      await serverWith(deps, casFirstIngest),
+      fullReport({ present: ["src/a.test.ts"] }),
+    );
+
+    expect({
+      status: failed.statusCode,
+      prunedWhileFailing,
+      owed,
+    }).toEqual({
+      status: 500,
+      prunedWhileFailing: 0,
+      owed: [["src/gone.test.ts"]],
+    });
+  });
+
   it("tombstones src/gone.test.ts in the mirror when present leaves it out", async () => {
     const deps = fakeDeps({ tests: ["src/a.test.ts", "src/gone.test.ts"] });
     const server = await serverWith(deps, casFirstIngest);
@@ -1192,14 +1236,13 @@ describe("POST /api/repos/{owner}/{repo}/ingest with no graph store configured",
     ]);
   });
 
-  it("answers 200 to part 1 of 2 of a main test report while its Utopia mirror is still running", async () => {
-    let letGo: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => (letGo = resolve));
-    let mirrorFinished = false;
-    const deps = fakeDeps({}, undefined, async () => {
-      await held;
-      mirrorFinished = true;
-    });
+  it("answers 200 to part 1 of 2 of a main test report once it is owed to Utopia, before any mirror of it ran", async () => {
+    const deps = fakeDeps();
+    const owed: unknown[] = [];
+
+    deps.oweReportPart = async (repo, delta) => {
+      owed.push([repo, delta.seq, delta.total]);
+    };
     const res = await post(await serverWith(deps, casAdvances), {
       kind: "test-report",
       commit: SHA_B,
@@ -1208,19 +1251,11 @@ describe("POST /api/repos/{owner}/{repo}/ingest with no graph store configured",
       total: 2,
       report: mainReport,
     });
-    const answeredBeforeMirror = !mirrorFinished;
 
-    letGo();
-    await queuedMirrorsDone("re-cinq/lore");
-
-    expect({
-      status: res.statusCode,
-      answeredBeforeMirror,
-      mirrorFinished,
-    }).toEqual({
+    expect({ status: res.statusCode, owed, mirrored: deps.mirrored }).toEqual({
       status: 200,
-      answeredBeforeMirror: true,
-      mirrorFinished: true,
+      owed: [["re-cinq/lore", 1, 2]],
+      mirrored: [],
     });
   });
 
@@ -2068,7 +2103,7 @@ describe("POST /api/repos/{owner}/{repo}/ingest spec_trace_ingest audit on refus
 
     expect(res.statusCode).toBe(500);
     expect(deps.audited).toEqual([]);
-    expect(logged.mock.calls).toEqual([]);
+    expect(specTraceLines(logged.mock.calls)).toEqual([]);
   });
 
   it("logs the failure and still answers 200 when the spec_trace_ingest audit write fails", async () => {

@@ -247,6 +247,37 @@ export function recordUtopiaMirrorFailure(repo: string): void {
   instruments().utopiaMirrorFailures.add(1, { repo });
 }
 
+/** A part of a test report the Utopia mirror owes again, after a send that failed for `reason`. */
+export function recordCoverageMirrorRetry(repo: string, reason: string): void {
+  instruments().coverageMirrorRetries.add(1, { repo, reason });
+}
+
+/** What one repo owes the Utopia mirror. */
+export interface CoverageOwedObservation {
+  repo: string;
+  parts: number;
+  oldestSeconds: number;
+}
+
+/** Observes the parts each repo owes the Utopia mirror, and the oldest one's age, on every scrape; a read that throws reports nothing for that scrape. */
+export function observeCoverageOwed(
+  read: () => Promise<CoverageOwedObservation[]>,
+): void {
+  const { coverageOwedParts, coverageOldestOwed } = instruments();
+  const owed = () => read().catch(() => []);
+
+  coverageOwedParts.addCallback(async (result) => {
+    (await owed()).forEach(({ repo, parts }) =>
+      result.observe(parts, { repo }),
+    );
+  });
+  coverageOldestOwed.addCallback(async (result) => {
+    (await owed()).forEach(({ repo, oldestSeconds }) =>
+      result.observe(oldestSeconds, { repo }),
+    );
+  });
+}
+
 export function recordReworkAfterMerge(repo: string): void {
   instruments().reworkAfterMerge.add(1, { repo });
 }

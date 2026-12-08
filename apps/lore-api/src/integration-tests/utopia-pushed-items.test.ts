@@ -12,10 +12,16 @@ import {
   oweSweep,
   owedSweepGeneration,
   pushedItemsFor,
+  recordOwedSweep,
+  reposOwingSweep,
   saveDocListing,
   savePushedItems,
 } from "../outbound/utopia/pushed-items.js";
-import { coverageLedger } from "../outbound/utopia/coverage-baseline.js";
+import {
+  coverageLedger,
+  sealedReports,
+} from "../outbound/utopia/coverage-baseline.js";
+import { withdrawOwedPart } from "../transport/routes/ingest/ingest-report-mirror.js";
 
 const migration = (name: string) =>
   readFileSync(
@@ -327,5 +333,224 @@ describe("lore.utopia_pushed_items", () => {
         "it-pushed/unproven",
       ),
     ).toMatchObject({ movedFiles: ["src/old.ts"] });
+  });
+  it("seals it-pushed/sealed's report ccc… while it owes a sweep, listed as sealed, and publishes it once the sweep is forgotten", async () => {
+    const ledger = coverageLedger(pool, "it-pushed/sealed", "c".repeat(40));
+
+    await ledger.begin();
+    await ledger.covered();
+    await recordOwedSweep(pool, "it-pushed/sealed");
+    await ledger.finish();
+    const sealed = (await sealedReports(pool)).filter(
+      ({ repo }) => repo === "it-pushed/sealed",
+    );
+
+    await forgetOwedSweep(
+      pool,
+      "it-pushed/sealed",
+      (await owedSweepGeneration(pool, "it-pushed/sealed"))!,
+    );
+    await ledger.finish();
+
+    expect({
+      sealed,
+      published: (
+        await new PgMirroredDocRecords(pool).coverageBaseline(
+          "it-pushed/sealed",
+        )
+      )?.commit,
+    }).toEqual({
+      sealed: [{ repo: "it-pushed/sealed", commit: "c".repeat(40) }],
+      published: "c".repeat(40),
+    });
+  });
+  it("keeps the time it-pushed/again's report ccc… began when its part 1 is sent again while the report is pending", async () => {
+    const ledger = coverageLedger(pool, "it-pushed/again", "c".repeat(40));
+    const beganAt = async () =>
+      (
+        await pool.query(
+          "SELECT updated_at FROM pipeline.ingest_state WHERE repo = 'it-pushed/again' AND kind = 'utopia-coverage-began'",
+        )
+      ).rows[0]?.updated_at?.getTime();
+
+    await ledger.begin();
+    const first = await beganAt();
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await ledger.begin();
+
+    expect(await beganAt()).toBe(first);
+  });
+
+  it("publishes nothing for it-pushed/race's report ccc… when report ddd… begins just before the publish, and keeps ddd… pending", async () => {
+    const newer = coverageLedger(pool, "it-pushed/race", "d".repeat(40));
+    let raced = false;
+    const racing = {
+      query: async (sql: string, params?: unknown[]) => {
+        const publishing =
+          /^WITH held/.test(sql) || params?.[1] === "utopia-coverage";
+
+        if (publishing && !raced) {
+          raced = true;
+          await newer.begin();
+        }
+
+        return pool.query(sql, params);
+      },
+    };
+    const older = coverageLedger(pool, "it-pushed/race", "c".repeat(40));
+
+    await older.begin();
+    await older.covered();
+    await coverageLedger(
+      racing as never,
+      "it-pushed/race",
+      "c".repeat(40),
+    ).finish();
+    const { rows } = await pool.query(
+      "SELECT kind, commit_sha FROM pipeline.ingest_state WHERE repo = 'it-pushed/race' AND kind IN ('utopia-coverage', 'utopia-coverage-pending')",
+    );
+
+    expect(rows).toEqual([
+      { kind: "utopia-coverage-pending", commit_sha: "d".repeat(40) },
+    ]);
+  });
+
+  it("lists it-pushed/owing among the repos owing a sweep until the sweep is forgotten", async () => {
+    await recordOwedSweep(pool, "it-pushed/owing");
+    const owing = (await reposOwingSweep(pool)).includes("it-pushed/owing");
+
+    await forgetOwedSweep(
+      pool,
+      "it-pushed/owing",
+      (await owedSweepGeneration(pool, "it-pushed/owing"))!,
+    );
+
+    expect({
+      owing,
+      after: (await reposOwingSweep(pool)).includes("it-pushed/owing"),
+    }).toEqual({ owing: true, after: false });
+  });
+  it("withdraws it-pushed/given-up's report ccc…, the commit its report ran at, when its part is given up unsent", async () => {
+    await coverageLedger(pool, "it-pushed/given-up", "c".repeat(40)).begin();
+
+    await withdrawOwedPart(pool, {
+      repo: "it-pushed/given-up",
+      delta: { commit: "e".repeat(40), report: { commit: "c".repeat(40) } },
+    });
+    const { rows } = await pool.query(
+      "SELECT kind FROM pipeline.ingest_state WHERE repo = 'it-pushed/given-up' AND kind = 'utopia-coverage-pending'",
+    );
+
+    expect(rows).toEqual([]);
+  });
+  it("withdraws it-pushed/overlap's commit ccc…, published while report ddd… began on another connection and waited for its pending row", async () => {
+    const older = coverageLedger(pool, "it-pushed/overlap", "c".repeat(40));
+    const held = await pool.connect();
+
+    await older.begin();
+    await older.covered();
+    await held.query("BEGIN");
+    await coverageLedger(
+      held as never,
+      "it-pushed/overlap",
+      "c".repeat(40),
+    ).finish();
+    const newer = coverageLedger(
+      pool,
+      "it-pushed/overlap",
+      "d".repeat(40),
+    ).begin();
+
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await held.query("COMMIT");
+    held.release();
+    await newer;
+
+    const { rows } = await pool.query(
+      "SELECT kind, commit_sha FROM pipeline.ingest_state WHERE repo = 'it-pushed/overlap' AND kind IN ('utopia-coverage', 'utopia-coverage-pending')",
+    );
+
+    expect(rows).toEqual([
+      { kind: "utopia-coverage-pending", commit_sha: "d".repeat(40) },
+    ]);
+  });
+  it("names src/late.ts, mirrored after CI sent it-pushed/late's report aaa… and before the worker began it, among the moved files", async () => {
+    const ledger = coverageLedger(pool, "it-pushed/late", "a".repeat(40));
+    const { rows } = await pool.query<{ at: number }>(
+      "SELECT (extract(epoch FROM now()) * 1000)::float8 - 60000 AS at",
+    );
+    const sentAt = rows[0].at;
+
+    await savePushedItems(pool, "it-pushed/late", "code:src/late.ts", [
+      "code:src/late.ts",
+    ]);
+    await ledger.begin(sentAt);
+    await ledger.covered();
+    await ledger.finish();
+
+    expect(
+      await new PgMirroredDocRecords(pool).coverageBaseline("it-pushed/late"),
+    ).toMatchObject({ commit: "a".repeat(40), movedFiles: ["src/late.ts"] });
+  });
+
+  it("still refuses it-pushed/gap's part 3 of report ccc… sent again after its part 2 never came, when the pod stopped before the report was withdrawn", async () => {
+    const ledger = coverageLedger(pool, "it-pushed/gap", "c".repeat(40));
+
+    await ledger.begin();
+    await ledger.partInOrder(1);
+
+    expect(await ledger.partInOrder(3)).toBe(false);
+    expect(await ledger.partInOrder(3)).toBe(false);
+  });
+
+  it("withdraws it-pushed/stale's commit aaa…, published while report ccc… began, when ccc…'s part 1 is sent again after its begin failed before its last clear", async () => {
+    const ledger = coverageLedger(pool, "it-pushed/stale", "c".repeat(40));
+
+    await ledger.begin();
+    await pool.query(
+      "INSERT INTO pipeline.ingest_state (repo, kind, commit_sha) VALUES ('it-pushed/stale', 'utopia-coverage', $1)",
+      ["a".repeat(40)],
+    );
+    await ledger.begin();
+
+    const { rows } = await pool.query(
+      "SELECT kind, commit_sha FROM pipeline.ingest_state WHERE repo = 'it-pushed/stale' AND kind IN ('utopia-coverage', 'utopia-coverage-pending')",
+    );
+
+    expect(rows).toEqual([
+      { kind: "utopia-coverage-pending", commit_sha: "c".repeat(40) },
+    ]);
+  });
+
+  it("keeps it-pushed/own's commit ccc…, which a worker published while ccc…'s part 1 was sent again", async () => {
+    const ledger = coverageLedger(pool, "it-pushed/own", "c".repeat(40));
+
+    await ledger.begin();
+    await pool.query(
+      "INSERT INTO pipeline.ingest_state (repo, kind, commit_sha) VALUES ('it-pushed/own', 'utopia-coverage', $1)",
+      ["c".repeat(40)],
+    );
+    await ledger.begin();
+
+    const { rows } = await pool.query(
+      "SELECT commit_sha FROM pipeline.ingest_state WHERE repo = 'it-pushed/own' AND kind = 'utopia-coverage'",
+    );
+
+    expect(rows).toEqual([{ commit_sha: "c".repeat(40) }]);
+  });
+
+  it("keeps it-pushed/no-report's pending report ccc… when a part with no report is given up unsent", async () => {
+    await coverageLedger(pool, "it-pushed/no-report", "c".repeat(40)).begin();
+
+    await withdrawOwedPart(pool, {
+      repo: "it-pushed/no-report",
+      delta: { commit: "c".repeat(40), deleted: ["src/gone.test.ts"] },
+    });
+    const { rows } = await pool.query(
+      "SELECT commit_sha FROM pipeline.ingest_state WHERE repo = 'it-pushed/no-report' AND kind = 'utopia-coverage-pending'",
+    );
+
+    expect(rows).toEqual([{ commit_sha: "c".repeat(40) }]);
   });
 });

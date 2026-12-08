@@ -22,16 +22,11 @@ import { kindMirrorDeps, sweepKindSource } from "../kind-source.js";
 import {
   oweSweep,
   pushedItemsFor,
+  recordOwedSweep,
   savePushedItems,
 } from "../../../outbound/utopia/pushed-items.js";
 import { settled } from "../repo-mirror.js";
-import {
-  pushedWithRetries,
-  REAL_CLOCK,
-  sendAgain,
-  type PartRetryClock,
-  type SendAgain,
-} from "./part-retry.js";
+import { owedAgain } from "./part-retry.js";
 import {
   coverageLedger,
   type CoverageLedger,
@@ -42,7 +37,7 @@ export interface MirroredReport {
   report: unknown;
   commit: string;
   part?: ReportPart;
-  /** When the part's request came, on the mirror clock: a part queued behind others counts its send-again window from then, not from when its mirror started. */
+  /** When CI sent the part, on the mirror clock: a part still failing a day later is given up. */
   arrivedAt?: number;
 }
 
@@ -54,14 +49,21 @@ export interface ReportPart {
 
 const WHOLE: ReportPart = { seq: 1, total: 1 };
 
+/** The time the mirror reads, swapped for a fixed one in tests. */
+export interface MirrorClock {
+  now(): number;
+}
+
+const REAL_CLOCK: MirrorClock = { now: () => Date.now() };
+
 /** A code delta's files as the delta route received them. */
 export type MirroredCode = Omit<CodeDeltaInput, "repo">;
 
-/** Pushes one part of a report, and keeps the mirror's coverage commit honest across its parts (see {@link coverageLedger}). A part that failed for a reason that passes is sent again before the report is given up. */
+/** Pushes one part of a report, and keeps the mirror's coverage commit honest across its parts (see {@link coverageLedger}). A part that failed for a reason that passes leaves the report's state in place and throws: it stays owed and is sent again (see {@link owedAgain}); any other failure withdraws the report. */
 export async function mirrorReportFor(
   repo: string,
   mirrored: MirroredReport,
-  clock: PartRetryClock = REAL_CLOCK,
+  clock: MirrorClock = REAL_CLOCK,
 ): Promise<void> {
   if (utopiaConfigured()) {
     await mirrorPart(repo, mirrored, clock);
@@ -71,19 +73,17 @@ export async function mirrorReportFor(
 async function mirrorPart(
   repo: string,
   { report, commit, part = WHOLE, arrivedAt }: MirroredReport,
-  clock: PartRetryClock,
+  clock: MirrorClock,
 ): Promise<void> {
   const ledger = coverageLedger(getPool(), repo, commit);
   const run = { repo, ...reportRuns(report) };
-  const sweep = owedSweep(repo);
-  const overtaken = () => ledger.overtaken();
+  const arrived = arrivedAt ?? clock.now();
 
-  await (part.seq === 1 ? ledger.begin() : Promise.resolve());
+  await (part.seq === 1 ? ledger.begin(arrivedAt) : Promise.resolve());
   await pushedOrForgotten(
     ledger,
-    () => pushRun(repo, commit, run, { report, sweep }),
-    sendAgain(`${repo} test report at ${commit}`, clock, overtaken, arrivedAt),
-    () => sweep.payIfOwed(),
+    () => pushRun(repo, commit, run, report),
+    (failure) => owedAgain(failure, arrived, clock.now()),
   );
   await partPushed(ledger, run.results, part);
 }
@@ -108,22 +108,18 @@ async function partPushed(
   }
 }
 
-/** A send after the first runs the sweep a failed one of this part left owed first: the ledger already holds the part's new ids then, so the send itself finds nothing to sweep, and the commit is published only once what was tombstoned is gone. */
+/** A failed push may have landed some items; it withdraws the report unless the part is still owed, whose next send lands them all. */
 async function pushedOrForgotten(
   ledger: CoverageLedger,
   push: () => Promise<void>,
-  again: SendAgain,
-  sweepOwed: () => Promise<void>,
+  stillOwed: (failure: unknown) => boolean,
 ): Promise<void> {
-  const pushAgain = async () => {
-    await sweepOwed();
-    await push();
-  };
-
   try {
-    await pushedWithRetries(push, pushAgain, again);
+    await push();
   } catch (failure) {
-    await ledger.forget();
+    if (!stillOwed(failure)) {
+      await ledger.forget();
+    }
     throw failure;
   }
 }
@@ -133,7 +129,7 @@ async function pushRun(
   repo: string,
   commit: string,
   run: Pick<TestReportInput, "repo" | "tests" | "results">,
-  { report, sweep }: { report: unknown; sweep: OwedSweep },
+  report: unknown,
 ): Promise<void> {
   const deps = run.tests.length > 0 ? await coverageDepsFor(repo) : null;
 
@@ -142,7 +138,7 @@ async function pushRun(
     const specs = await specsOf(repo, report, run.tests);
 
     settled(
-      await mirrorTestReport(reportUpkeep(repo, deps, sweep), {
+      await mirrorTestReport(reportUpkeep(repo, deps), {
         ...run,
         definitions,
         specs,
@@ -151,16 +147,38 @@ async function pushRun(
   }
 }
 
-/** A report's sweep that fails is owed (see {@link owedSweep}). */
+/** A report's sweep is not run per part: it is recorded as owed, before the ledger drops the ids it tombstoned, and the worker runs it once the repo owes no part, before the report is published (see {@link coverageLedger}'s `finish`). A sweep under a busy Utopia can take minutes, and a report has hundreds of parts. */
 function reportUpkeep(
   repo: string,
   deps: NonNullable<Awaited<ReturnType<typeof coverageDepsFor>>>,
-  sweep: OwedSweep,
+  pool: Pool = getPool(),
 ) {
   return {
     ...deps,
-    ...ledgerUpkeep(repo),
-    sweepMissing: () => sweep.sweep(),
+    ...ledgerUpkeep(repo, pool),
+    ledger: sweepFirstLedger(repo, pool),
+    sweepMissing: () => recordOwedSweep(pool, repo),
+  };
+}
+
+/** The ledger of a report's pushes, which records the sweep as owed before it drops a file's ids that the push tombstoned: a lore-api that stops between the two still knows the sweep is owed. */
+function sweepFirstLedger(repo: string, pool: Pool) {
+  const before = new Map<string, string[]>();
+
+  return {
+    pushedFor: async (key: string) => {
+      const ids = await pushedItemsFor(pool, repo, key);
+
+      before.set(key, ids);
+
+      return ids;
+    },
+    record: async (key: string, externalIds: string[]) => {
+      if ((before.get(key) ?? []).some((id) => !externalIds.includes(id))) {
+        await recordOwedSweep(pool, repo);
+      }
+      await savePushedItems(pool, repo, key, externalIds);
+    },
   };
 }
 
@@ -230,28 +248,6 @@ function ledgerUpkeep(repo: string, pool: Pool = getPool()) {
     sweepMissing: () => sweepKindSource(pool, repo, "test-coverage"),
     owedSweep: { owe: () => oweSweep(pool, repo) },
   };
-}
-
-/** The test-coverage sweep of one part. One that fails is owed: kept here for the part's next send, which runs it before pushing again, since the ledger already holds the part's new ids and that send finds nothing to sweep itself; and recorded for a backfill, as a tombstone's is (`sweepOrOwe`), which a lost record leaves to this part alone. Only this source is swept again: a sweep of the docs source owed by another push stays the backfill's. */
-interface OwedSweep {
-  sweep(): Promise<void>;
-  payIfOwed(): Promise<void>;
-}
-
-function owedSweep(repo: string, pool: Pool = getPool()): OwedSweep {
-  let owed = false;
-  const sweep = async () => {
-    try {
-      await sweepKindSource(pool, repo, "test-coverage");
-      owed = false;
-    } catch (failure) {
-      owed = true;
-      await oweSweep(pool, repo).catch(() => undefined);
-      throw failure;
-    }
-  };
-
-  return { sweep, payIfOwed: () => (owed ? sweep() : Promise.resolve()) };
 }
 
 /** The test and source files' tombstones and pushes take the process's pool unless a caller that holds its own, such as the backfill route, passes it. */
