@@ -131,6 +131,20 @@ export function pushDocuments(
   });
 }
 
+/** What one of Lore's keys (`code:<path>`, `test:<path>`) pushed. */
+export interface KeyedOutcome {
+  key: string;
+  outcome: MirrorOutcome;
+}
+
+/** Every key's outcome as one. */
+export function combineKeyed(keyed: readonly KeyedOutcome[]): MirrorOutcome {
+  return keyed.reduce(
+    (sum, { outcome }) => combineOutcomes(sum, outcome),
+    emptyOutcome(0),
+  );
+}
+
 /** Two outcomes as one, for a document pushed to two sources. */
 export function combineOutcomes(
   first: MirrorOutcome,

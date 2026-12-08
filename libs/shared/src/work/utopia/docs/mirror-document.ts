@@ -61,7 +61,8 @@ export interface DocTargets {
   text: DocumentMirrorDeps;
   statements: DocMirrorDeps;
   ledger: PushedItemLedger;
-  listing: DocListingLedger;
+  /** Lore's own list of mirrored documents; a knowledge layer's write leaves it to its caller. */
+  listing?: DocListingLedger;
   /** Utopia only marks a tombstoned item missing; its facts stand until the sources are swept. */
   sweepMissing(): Promise<void>;
   /** Where a sweep that failed is recorded as owed, apart from the documents' listing, so a backfill sweeps once more without listing a deleted document again. */
@@ -85,7 +86,7 @@ export async function mirrorDocument(
   const text = await pushDocuments(targets.text, [docDocument(input)]);
 
   if (text.failed.length === 0) {
-    await targets.listing.list(input.path, docListingOf(input));
+    await targets.listing?.list(input.path, docListingOf(input));
   }
   const previous = await targets.ledger.pushedFor(input.path);
 
@@ -154,7 +155,7 @@ export async function unmirrorDocument(
   const text = await pushDocuments(targets.text, [docTombstone(path)]);
 
   if (text.failed.length === 0) {
-    await targets.listing.list(path, null);
+    await targets.listing?.list(path, null);
   }
   const outcome = combineOutcomes(
     text,

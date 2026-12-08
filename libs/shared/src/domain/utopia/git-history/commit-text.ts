@@ -1,6 +1,7 @@
 // One commit of the default branch as the standard text an `api` Utopia source takes: who made it, when, on top of which commits, where it lives on GitHub, the pull request, issues and files it names as links and paths, then the message whole. The links are text, not statements: a changed path as an entity is resolved against the whole base, which Utopia's queue could not take (2026-10-17).
 
 import type { IngestDocument } from "../memory/memory-documents.js";
+import type { KnowledgeCommit } from "../../knowledge-items.js";
 import { markdownDocument, type Field } from "../markdown.js";
 import {
   commitName,
@@ -10,17 +11,8 @@ import {
   pullRequestName,
 } from "../names.js";
 
-export interface MirroredCommit {
-  sha: string;
-  parents: string[];
-  subject: string;
-  body: string;
-  author: string;
-  /** RFC 3339, the document's doc_time. */
-  authoredAt: string;
-  /** The paths the commit added, modified, renamed or deleted. */
-  files: string[];
-}
+/** A commit as Lore writes it to a knowledge layer; its `authoredAt` is the document's doc_time. */
+export type MirroredCommit = KnowledgeCommit;
 
 /** A commit touching more files than this names the first ones and how many more: a mass rename says nothing per file. */
 export const MAX_FILES_NAMED = 50;

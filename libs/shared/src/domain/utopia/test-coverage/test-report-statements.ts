@@ -39,15 +39,10 @@ import {
   type LineRange,
 } from "./test-lines.js";
 import type { CodeSpan } from "../../code-span.js";
+import type { KnowledgeTestReport } from "../../knowledge-items.js";
 
-export interface TestReportInput {
+export interface TestReportInput extends KnowledgeTestReport {
   repo: string;
-  tests: TestDescriptor[];
-  results: TaggedRunResult[];
-  /** The definitions of each covered file by path, as the code graph holds them: a covered range is named by the definition it ran, never by its lines. */
-  definitions?: ReadonlyMap<string, readonly CodeSpan[]>;
-  /** The markdown of each spec the descriptors anchor, by path, as it stood at the report's commit: a `path#ordinal` anchor names its statement by that statement's words there. An anchor into a spec not given, or past its last statement, links nothing rather than a statement it may not mean. */
-  specs?: ReadonlyMap<string, string>;
 }
 
 /** A report with the statement each of its anchors names, each spec named once. */

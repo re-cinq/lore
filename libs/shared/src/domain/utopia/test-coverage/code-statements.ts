@@ -14,38 +14,19 @@ import {
   type StatementItem,
   type Tombstone,
 } from "../statements.js";
+import type {
+  CodeDefinition,
+  CodeImport,
+  KnowledgeCodeFile,
+} from "../../knowledge-items.js";
 
-export type CodeDefinitionKind =
-  "class" | "method" | "function" | "interface" | "type" | "enum";
+export type {
+  CodeDefinition,
+  CodeDefinitionKind,
+  CodeImport,
+} from "../../knowledge-items.js";
 
-/** A definition as the code ingest's parser reads it: bare-named at the top level, `Class.method` for a method of `container`. */
-export interface CodeDefinition {
-  name: string;
-  kind: CodeDefinitionKind;
-  exported: boolean;
-  /** The content hash of the declaration line, null when the line is too short to anchor. */
-  anchorHash: string | null;
-  container?: string;
-  extends: string[];
-  implements: string[];
-  startLine: number;
-  endLine: number;
-  calls: string[];
-}
-
-/** One named import: the name the file uses, the name the module exports, and the module path as written. */
-export interface CodeImport {
-  local: string;
-  imported: string;
-  fromPath: string;
-}
-
-export interface CodeFileInput {
-  repo: string;
-  path: string;
-  symbols: CodeDefinition[];
-  imports: CodeImport[];
-}
+export type CodeFileInput = KnowledgeCodeFile & { repo: string };
 
 export function codeFileItems(input: CodeFileInput): StatementItem[] {
   const parts = [

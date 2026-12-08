@@ -82,6 +82,7 @@ export * from "./domain/references.js";
 export * from "./domain/code-span.js";
 export * from "./domain/commit-sha.js";
 export * from "./domain/github-entries.js";
+export * from "./domain/knowledge-items.js";
 export * from "./domain/github-host.js";
 export * from "./domain/ref-repo.js";
 export * from "./domain/github-orgs.js";

@@ -12,10 +12,12 @@ import {
 import type { CodeSpan } from "../../../domain/code-span.js";
 import { MAX_CODE_FILE_CHARS } from "../../spec-trace/project-code-file.js";
 import { extractCodeSymbols } from "../../spec-trace/reference-extractor.js";
+import type { KnowledgeCodeFile } from "../../../domain/knowledge-items.js";
 import {
-  combineOutcomes,
+  combineKeyed,
   mirrorKeyedItems,
   pushItems,
+  type KeyedOutcome,
   type LedgeredMirrorDeps,
   type MirrorOutcome,
 } from "../push-items.js";
@@ -26,14 +28,6 @@ export interface CodeDeltaInput {
   files: Array<{ path: string; content: string }>;
 }
 
-const NOTHING: MirrorOutcome = {
-  items: 0,
-  created: 0,
-  updated: 0,
-  unchanged: 0,
-  failed: [],
-};
-
 /** A file past MAX_CODE_FILE_CHARS is skipped, as the graph projection skips it. Parsing runs one file at a time: each tree lives in the parser's wasm heap. */
 export async function mirrorCodeFiles(
   deps: LedgeredMirrorDeps,
@@ -43,24 +37,41 @@ export async function mirrorCodeFiles(
     (file) => file.content.length <= MAX_CODE_FILE_CHARS,
   );
 
-  return mirrorEach(deps, parseable, async (file) =>
-    mirrorKeyedItems(deps, codeKey(file.path), await fileItems(input, file)),
+  return combineKeyed(
+    await mirrorEach(deps, parseable, async (file) =>
+      mirrorKeyedItems(deps, codeKey(file.path), await fileItems(input, file)),
+    ),
   );
 }
 
-/** One mirror per file in turn, their outcomes as one; the source is swept once when any part was dropped. */
-async function mirrorEach<File>(
+/** {@link mirrorCodeFiles} for files already parsed, one outcome per `code:<path>`: what a knowledge layer's write takes. */
+export function mirrorParsedCodeFiles(
   deps: LedgeredMirrorDeps,
-  files: File[],
+  repo: string,
+  files: readonly KnowledgeCodeFile[],
+): Promise<KeyedOutcome[]> {
+  return mirrorEach(deps, files, (file) =>
+    mirrorKeyedItems(
+      deps,
+      codeKey(file.path),
+      codeFileItems({ repo, ...file }),
+    ),
+  );
+}
+
+/** One mirror per file in turn, each file's outcome under its `code:<path>`; the source is swept once when any part was dropped. */
+async function mirrorEach<File extends string | { path: string }>(
+  deps: LedgeredMirrorDeps,
+  files: readonly File[],
   mirror: (file: File) => Promise<{ outcome: MirrorOutcome; dropped: boolean }>,
-): Promise<MirrorOutcome> {
-  let outcome = NOTHING;
+): Promise<KeyedOutcome[]> {
+  const keyed: KeyedOutcome[] = [];
   let dropped = false;
 
   for (const file of files) {
     const pushed = await mirror(file);
 
-    outcome = combineOutcomes(outcome, pushed.outcome);
+    keyed.push({ key: codeKey(pathOf(file)), outcome: pushed.outcome });
     dropped ||= pushed.dropped;
   }
 
@@ -68,7 +79,11 @@ async function mirrorEach<File>(
     await deps.sweepMissing();
   }
 
-  return outcome;
+  return keyed;
+}
+
+function pathOf(file: string | { path: string }): string {
+  return typeof file === "string" ? file : file.path;
 }
 
 async function fileItems(
@@ -89,10 +104,18 @@ function codeKey(path: string): string {
 }
 
 /** Every part the ledger holds for a deleted file and its bare `code:<path>` are tombstoned, the ledger emptied for the files whose tombstones landed, and the source swept once; a sweep that fails is recorded as owed, as a test file's is, since the emptied rows no longer list the file for a retry. */
-export function tombstoneCodeFiles(
+export async function tombstoneCodeFiles(
   deps: TestTombstoneDeps,
   paths: string[],
 ): Promise<MirrorOutcome> {
+  return combineKeyed(await tombstoneCodeFilesByKey(deps, paths));
+}
+
+/** {@link tombstoneCodeFiles}, one outcome per `code:<path>`. */
+export function tombstoneCodeFilesByKey(
+  deps: TestTombstoneDeps,
+  paths: readonly string[],
+): Promise<KeyedOutcome[]> {
   const owing = { ...deps, sweepMissing: () => sweepOrOwe(deps) };
 
   return mirrorEach(owing, paths, (path) => tombstoneCodeFile(deps, path));

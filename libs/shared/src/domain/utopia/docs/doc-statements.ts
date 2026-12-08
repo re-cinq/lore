@@ -36,15 +36,14 @@ import {
   type Statement,
   type StatementItem,
 } from "../statements.js";
+import type {
+  KnowledgeDocKind,
+  KnowledgeDocument,
+} from "../../knowledge-items.js";
 
-export interface DocStatementsInput {
+/** A document of `repo`; its `commitTime` is the `doc:` item's doc_time, never a statement's. */
+export interface DocStatementsInput extends KnowledgeDocument {
   repo: string;
-  path: string;
-  content: string;
-  commit: string;
-  /** ISO 8601 commit time, when the caller knows it: the `doc:` item's doc_time, never a statement's. */
-  commitTime?: string;
-  kind: MirroredDocKind;
   /** Linked test files' source at the commit, by repo path: a hashed link is read at the line its hash now sits on, and a link whose label is no title is named by the test declared there. */
   testSources?: ReadonlyMap<string, string>;
 }
@@ -61,9 +60,13 @@ interface DocNames {
   statements: ReadonlyMap<number, { name: string; itemId: string }>;
 }
 
-const DOC_KIND_WORD = { spec: "Spec", adr: "Adr", doc: "Doc" } as const;
+const DOC_KIND_WORD = {
+  spec: "Spec",
+  adr: "Adr",
+  doc: "Doc",
+} as const satisfies Record<KnowledgeDocKind, string>;
 
-export type MirroredDocKind = keyof typeof DOC_KIND_WORD;
+export type MirroredDocKind = KnowledgeDocKind;
 
 /** The items of the document's statements alone: each statement's text, its tests, source files and ADRs. They carry no doc_time: a commit that edits one statement would date every other one anew, and Utopia re-extracts an item whose bytes changed. */
 export function statementItems(input: DocStatementsInput): StatementItem[] {

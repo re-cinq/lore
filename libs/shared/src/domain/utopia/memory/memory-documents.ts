@@ -1,6 +1,10 @@
 // Lore's memories and episodes as the documents an `api` source of a Utopia knowledge base takes (specs/utopia-graph-mirror FR16): Utopia extracts its own facts and graph from them, so nothing but the text and its identity travels.
 
 import { REF_REPO_PATTERN } from "../../ref-repo.js";
+import type {
+  KnowledgeEpisode,
+  KnowledgeMemory,
+} from "../../knowledge-items.js";
 
 /** Utopia's `IngestBody`: with `external_id` the identity is declared, so the same id with new content updates the document in place and `deleted` tombstones it. */
 export interface IngestDocument {
@@ -11,20 +15,9 @@ export interface IngestDocument {
   deleted?: boolean;
 }
 
-export interface MirroredMemory {
-  agentId: string;
-  key: string;
-  value: string;
-  createdAt: string;
-  /** False once the memory is deleted, evicted or past its expiry. */
-  live: boolean;
-}
+export type MirroredMemory = KnowledgeMemory;
 
-export interface MirroredEpisode {
-  id: string;
-  content: string;
-  createdAt: string;
-}
+export type MirroredEpisode = KnowledgeEpisode;
 
 /** The key leads the content, so two memories holding the same value never read as one document's content. */
 export function memoryDocument(memory: MirroredMemory): IngestDocument {

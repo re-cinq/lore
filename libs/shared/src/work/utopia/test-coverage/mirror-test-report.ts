@@ -16,9 +16,10 @@ import {
 } from "../../../domain/utopia/statements.js";
 import {
   CONCURRENCY,
-  combineOutcomes,
+  combineKeyed,
   mirrorKeyedItems,
   pushItemsNamingFailed,
+  type KeyedOutcome,
   type LedgeredMirrorDeps,
   type MirrorOutcome,
 } from "../push-items.js";
@@ -30,25 +31,33 @@ export interface TestTombstoneDeps extends TestReportMirrorDeps {
   owedSweep?: OwedSweep;
 }
 
-const NOTHING: MirrorOutcome = {
-  items: 0,
-  created: 0,
-  updated: 0,
-  unchanged: 0,
-  failed: [],
-};
-
 export async function mirrorTestReport(
   deps: TestReportMirrorDeps,
   input: TestReportInput,
 ): Promise<MirrorOutcome> {
-  let outcome = NOTHING;
+  return combineKeyed(await mirrorTestReportByKey(deps, input));
+}
+
+/** {@link mirrorTestReport}, one outcome per `test:<path>`. */
+export function mirrorTestReportByKey(
+  deps: TestReportMirrorDeps,
+  input: TestReportInput,
+): Promise<KeyedOutcome[]> {
+  return mirrorTestFilesByKey(deps, testReportFiles(input));
+}
+
+/** The given test files of a report, one after the other, one outcome per `test:<path>`: what a knowledge layer's write takes. The source is swept once when any test was dropped. */
+export async function mirrorTestFilesByKey(
+  deps: TestReportMirrorDeps,
+  files: readonly TestFileItems[],
+): Promise<KeyedOutcome[]> {
+  const keyed: KeyedOutcome[] = [];
   let dropped = false;
 
-  for (const file of testReportFiles(input)) {
+  for (const file of files) {
     const pushed = await mirrorTestFile(deps, file);
 
-    outcome = combineOutcomes(outcome, pushed.outcome);
+    keyed.push({ key: file.key, outcome: pushed.outcome });
     dropped ||= pushed.dropped;
   }
 
@@ -56,7 +65,7 @@ export async function mirrorTestReport(
     await deps.sweepMissing();
   }
 
-  return outcome;
+  return keyed;
 }
 
 /** A spec at the commit a report's anchors were counted at: null only when the commit holds no such file; a failed read (a rate limit, a 5xx) throws. */
@@ -140,19 +149,27 @@ export async function tombstoneTestFiles(
   deps: TestTombstoneDeps,
   paths: string[],
 ): Promise<MirrorOutcome> {
-  const tally = { outcome: NOTHING };
+  return combineKeyed(await tombstoneTestFilesByKey(deps, paths));
+}
+
+/** {@link tombstoneTestFiles}, one outcome per `test:<path>`. */
+export async function tombstoneTestFilesByKey(
+  deps: TestTombstoneDeps,
+  paths: readonly string[],
+): Promise<KeyedOutcome[]> {
+  const tally: KeyedOutcome[] = [];
 
   try {
     for (const path of paths) {
       await tombstoneTestFile(deps, path, tally);
     }
   } finally {
-    if (tally.outcome.items > 0) {
+    if (combineKeyed(tally).items > 0) {
       await sweepOrOwe(deps);
     }
   }
 
-  return tally.outcome;
+  return tally;
 }
 
 /** A failed sweep leaves the tombstoned facts standing, so it is recorded as owed before it fails the mirror; the code mirror's tombstones sweep through it too. */
@@ -171,7 +188,7 @@ export async function sweepOrOwe(
 async function tombstoneTestFile(
   deps: TestTombstoneDeps,
   path: string,
-  tally: { outcome: MirrorOutcome },
+  tally: KeyedOutcome[],
 ): Promise<void> {
   const key = `test:${path}`;
   const pending = await deps.ledger.pushedFor(pendingKeyOf(key));
@@ -183,7 +200,7 @@ async function tombstoneTestFile(
     ids.map(tombstone),
   );
 
-  tally.outcome = combineOutcomes(tally.outcome, outcome);
+  tally.push({ key, outcome });
   await settleTombstones(deps, key, failedIds, pending);
 }
 
