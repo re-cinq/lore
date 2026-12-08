@@ -5,6 +5,7 @@ import type {
   OwedDelta,
   OwedPart,
 } from "../../../outbound/utopia/coverage-mirror-parts.js";
+import { LandedParts, LeaseUnconfirmed, type Fence } from "./part-lease.js";
 
 const outbox = vi.hoisted(() => ({
   clock: { now: 0 },
@@ -49,8 +50,17 @@ vi.mock("../../../outbound/utopia/coverage-mirror-parts.js", () => ({
 
     return { ...row, arrivedAt: 0, lease };
   },
-  renewLease: async () => {
+  renewLease: async (_pool: unknown, part: OwedPart, seconds: number) => {
     outbox.renewed += 1;
+    const row = outbox.rows.find(
+      (each) => each.id === part.id && each.lease === part.lease,
+    );
+
+    Object.assign(row ?? {}, {
+      leasedUntil: outbox.clock.now + seconds * 1000,
+    });
+
+    return row !== undefined;
   },
   partDone: async (_pool: unknown, part: OwedPart) => {
     if (outbox.failDone) {
@@ -135,7 +145,7 @@ function owe(repo: string, seq: number, total = 2): void {
 const withdrawn: string[] = [];
 
 function seams(
-  mirror: (part: OwedPart) => Promise<void>,
+  mirror: (part: OwedPart, fence: Fence) => Promise<void>,
   paySweep: (repo: string) => Promise<void> = async () => undefined,
 ): CoverageMirrorSeams {
   return {
@@ -352,6 +362,123 @@ describe("the coverage mirror worker", () => {
     await vi.advanceTimersByTimeAsync(120_000);
 
     expect(outbox.renewed).toBe(2);
+  });
+
+  it("deletes re-cinq/lore's part 1 that landed but could not be deleted when it is taken again a day later, without sending it again or withdrawing its report", async () => {
+    owe("re-cinq/lore", 1, 1);
+    const landed = new LandedParts();
+
+    outbox.failDone = true;
+    await drainOwedParts(pool, seams(recordSend), "pod-a", landed);
+    outbox.failDone = false;
+    outbox.clock.now = 24 * 60 * 60_000;
+    await drainOwedParts(pool, seams(recordSend), "pod-a", landed);
+
+    expect({ sentParts, withdrawn, owed: outbox.rows.length }).toEqual({
+      sentParts: ["re-cinq/lore 1"],
+      withdrawn: [],
+      owed: 0,
+    });
+  });
+
+  it("sends re-cinq/lore's part 1 again when pod b took it between pod a's send that landed and pod a taking it again", async () => {
+    owe("re-cinq/lore", 1, 1);
+    const landed = new LandedParts();
+
+    outbox.failDone = true;
+    await drainOwedParts(pool, seams(recordSend), "pod-a", landed);
+    outbox.failDone = false;
+    outbox.rows[0].attempts += 1;
+    outbox.clock.now = 200_000;
+    await drainOwedParts(pool, seams(recordSend), "pod-a", landed);
+
+    expect({ sentParts, owed: outbox.rows.length }).toEqual({
+      sentParts: ["re-cinq/lore 1", "re-cinq/lore 1"],
+      owed: 0,
+    });
+  });
+
+  it("keeps re-cinq/lore's part 1 owed and counts a database retry when its lease could not be renewed while Postgres was gone", async () => {
+    owe("re-cinq/lore", 1, 1);
+
+    await drainOwedParts(
+      pool,
+      seams(async () => {
+        throw new LeaseUnconfirmed(
+          Object.assign(new Error("terminating connection"), {
+            code: "57P03",
+          }),
+        );
+      }),
+      "pod-a",
+    );
+
+    expect({
+      owed: outbox.rows.map((row) => row.dueAt),
+      retries: vi.mocked(recordCoverageMirrorRetry).mock.calls,
+    }).toEqual({ owed: [30_000], retries: [["re-cinq/lore", "database"]] });
+  });
+
+  it("writes nothing more for re-cinq/lore's part 1 once pod a, paused past its lease mid-send, finds that pod b took and mirrored it", async () => {
+    owe("re-cinq/lore", 1, 1);
+    const writes: string[] = [];
+    let resume = () => undefined as void;
+    const podA = drainOwedParts(
+      pool,
+      seams(async (_part, fence) => {
+        await new Promise<void>((resolve) => (resume = resolve));
+        await fence();
+        writes.push("pod-a");
+      }),
+      "pod-a",
+    );
+
+    await Promise.resolve();
+    outbox.clock.now = 181_000;
+    await drainOwedParts(
+      pool,
+      seams(async (_part, fence) => {
+        await fence();
+        writes.push("pod-b");
+      }),
+      "pod-b",
+    );
+    resume();
+    await podA;
+
+    expect({
+      writes,
+      owed: outbox.rows.length,
+      retries: vi.mocked(recordCoverageMirrorRetry).mock.calls.length,
+      failures: vi.mocked(recordUtopiaMirrorFailure).mock.calls.length,
+    }).toEqual({ writes: ["pod-b"], owed: 0, retries: 0, failures: 0 });
+  });
+
+  it("stops pod a at its next write once a renewal found pod b holding re-cinq/lore's part 1, and leaves the part to pod b", async () => {
+    vi.useFakeTimers();
+    owe("re-cinq/lore", 1, 1);
+    const writes: string[] = [];
+    let resume = () => undefined as void;
+    const podA = drainOwedParts(
+      pool,
+      seams(async (_part, fence) => {
+        await new Promise<void>((resolve) => (resume = resolve));
+        await fence();
+        writes.push("pod-a");
+      }),
+      "pod-a",
+    );
+
+    await vi.advanceTimersByTimeAsync(0);
+    outbox.rows[0].lease = "pod-b";
+    await vi.advanceTimersByTimeAsync(60_000);
+    resume();
+    await podA;
+
+    expect({ writes, held: outbox.rows.map((row) => row.lease) }).toEqual({
+      writes: [],
+      held: ["pod-b"],
+    });
   });
 
   it("lets pod b take part 1 only once the lease of pod a, which stopped mid-send, ran out", async () => {

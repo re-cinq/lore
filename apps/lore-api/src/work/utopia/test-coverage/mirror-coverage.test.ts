@@ -120,6 +120,7 @@ vi.mock("../../../outbound/project-boot.js", () => ({
 }));
 
 import { coverageLedger } from "../../../outbound/utopia/coverage-baseline.js";
+import { LeaseLost } from "./part-lease.js";
 import {
   mirrorCodeFor,
   mirrorReportFor,
@@ -821,6 +822,157 @@ describe("mirrorReportFor a part that fails", () => {
   });
 });
 
+describe("mirrorReportFor a part whose lease another worker took", () => {
+  const LEASE_LOST = new LeaseLost({ id: "1", repo: "re-cinq/lore" });
+
+  beforeEach(() => {
+    vi.stubEnv("LORE_DGRAPH_HTTP", "");
+  });
+
+  it("pushes nothing to Utopia and begins no report ccc… when the part was taken before its first write", async () => {
+    const failure = await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 1, total: 2 },
+      arrivedAt: 0,
+      fence: () => Promise.reject(LEASE_LOST),
+    }).catch((error: unknown) => error);
+
+    expect({
+      failure,
+      pushes: bodies.length,
+      began: ingestState.get("utopia-coverage-began"),
+    }).toEqual({ failure: LEASE_LOST, pushes: 0, began: undefined });
+  });
+
+  it("keeps report ccc… pending and records neither part 1 nor its pushed ids when the part was taken during its push", async () => {
+    const saved = () =>
+      pool.query.mock.calls.filter(([sql]) =>
+        /INSERT INTO lore\.utopia_pushed_items/.test(String(sql)),
+      ).length;
+    const savedBefore = saved();
+
+    const failure = await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 1, total: 2 },
+      arrivedAt: 0,
+      fence: () =>
+        bodies.length > 0 ? Promise.reject(LEASE_LOST) : Promise.resolve(),
+    }).catch((error: unknown) => error);
+
+    expect({
+      failure,
+      pending: ingestState.get("utopia-coverage-pending"),
+      part: ingestState.get("utopia-coverage-part"),
+      savedIds: saved() - savedBefore,
+    }).toEqual({
+      failure: LEASE_LOST,
+      pending: C,
+      part: undefined,
+      savedIds: 0,
+    });
+  });
+
+  it("records no part 1 and keeps report ccc… pending when the part was taken after its push, before the ledger was settled", async () => {
+    let checks = 0;
+
+    const failure = await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      report: { tests: [], results: [] },
+      part: { seq: 1, total: 2 },
+      arrivedAt: 0,
+      fence: () =>
+        checks++ >= 1 ? Promise.reject(LEASE_LOST) : Promise.resolve(),
+    }).catch((error: unknown) => error);
+
+    expect({
+      failure,
+      pushes: bodies.length,
+      pending: ingestState.get("utopia-coverage-pending"),
+      part: ingestState.get("utopia-coverage-part"),
+    }).toEqual({ failure: LEASE_LOST, pushes: 0, pending: C, part: undefined });
+  });
+
+  it("pushes no item of src/b.test.ts once the part was taken while Utopia refused src/a.test.ts's items", async () => {
+    refusedTestItemStatus = 400;
+    const second = { ...REPORT.report.tests[0], file: "src/b.test.ts" };
+
+    await mirrorReportFor("re-cinq/lore", {
+      ...REPORT,
+      report: {
+        tests: [
+          REPORT.report.tests[0],
+          { ...second, id: "src/b.test.ts::counts rounds" },
+        ],
+        results: [],
+      },
+      fence: () =>
+        bodies.length > 0 ? Promise.reject(LEASE_LOST) : Promise.resolve(),
+    }).catch(() => undefined);
+
+    expect(
+      bodies
+        .map((body) => String(body.external_id ?? ""))
+        .filter((id) => id.includes("src/b.test.ts")),
+    ).toEqual([]);
+  });
+
+  it("does not push src/a.test.ts's test item once more after Utopia answered 503 twice, once the part was taken", async () => {
+    busyTestItemPushesLeft = 2;
+    busyStatus = 503;
+
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      fence: () =>
+        bodies.length > 0 ? Promise.reject(LEASE_LOST) : Promise.resolve(),
+    }).catch(() => undefined);
+
+    expect(
+      bodies
+        .map((body) => body.external_id)
+        .filter((id) => id === "test:src/a.test.ts#483b3bb1"),
+    ).toEqual(["test:src/a.test.ts#483b3bb1", "test:src/a.test.ts#483b3bb1"]);
+  });
+
+  it("rejects part 1 with SQLSTATE 57P03 and keeps report ccc… pending when the lease could not be renewed during its push, though Postgres answered again after", async () => {
+    const gone = Object.assign(new Error("terminating connection"), {
+      code: "57P03",
+    });
+    let failsLeft = 3;
+
+    const failure = await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 1, total: 2 },
+      arrivedAt: 0,
+      fence: () => {
+        const fails = failsLeft > 0 && ingestState.has("utopia-coverage-began");
+
+        failsLeft -= fails ? 1 : 0;
+
+        return fails ? Promise.reject(gone) : Promise.resolve();
+      },
+    }).catch((error: unknown) => error);
+
+    expect({
+      code: (failure as { code?: string }).code,
+      pending: ingestState.get("utopia-coverage-pending"),
+    }).toEqual({ code: "57P03", pending: C });
+  });
+
+  it("does not withdraw report ccc… when Utopia refused part 1 after the part was taken", async () => {
+    refusedTestItemStatus = 400;
+
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 1, total: 2 },
+      arrivedAt: 0,
+      fence: () =>
+        bodies.length > 0 ? Promise.reject(LEASE_LOST) : Promise.resolve(),
+    }).catch(() => undefined);
+
+    expect(ingestState.get("utopia-coverage-pending")).toBe(C);
+  });
+});
+
 describe("mirrorReportFor a part whose tombstones need a sweep", () => {
   beforeEach(() => {
     vi.stubEnv("LORE_DGRAPH_HTTP", "");
@@ -834,6 +986,21 @@ describe("mirrorReportFor a part whose tombstones need a sweep", () => {
       cleanups: seen.filter((call) => call.includes("/missing/cleanup")).length,
       owed: (pushedItems.get("sweep:docs") ?? []).length,
     }).toEqual({ cleanups: 0, owed: 1 });
+  });
+
+  it("records no owed sweep under sweep:docs when the part was taken after src/a.test.ts's items were pushed", async () => {
+    const failure = await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      fence: () =>
+        bodies.some((body) => body.deleted === true)
+          ? Promise.reject(new LeaseLost({ id: "1", repo: "re-cinq/lore" }))
+          : Promise.resolve(),
+    }).catch((error: unknown) => error);
+
+    expect({
+      lost: failure instanceof LeaseLost,
+      owed: pushedItems.get("sweep:docs") ?? [],
+    }).toEqual({ lost: true, owed: [] });
   });
 
   it("seals report ccc… instead of publishing it while the sweep is owed", async () => {

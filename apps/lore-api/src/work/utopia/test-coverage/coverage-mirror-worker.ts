@@ -14,7 +14,6 @@ import {
   owesParts,
   partDone,
   partOwedAgain,
-  renewLease,
   type OwedPart,
 } from "../../../outbound/utopia/coverage-mirror-parts.js";
 import {
@@ -28,17 +27,20 @@ import {
   PART_OWED_FOR_MS,
   retryWaitSeconds,
 } from "./part-retry.js";
+import {
+  isLeaseLost,
+  heldLease,
+  LandedParts,
+  PART_LEASE_SECONDS,
+  type Fence,
+} from "./part-lease.js";
 
 export const COVERAGE_MIRROR_INTERVAL_MS = 10_000;
 
-/** A lease outlives a pod that stopped mid-part by at most this, and is renewed while the part is mirrored. */
-export const PART_LEASE_SECONDS = 180;
-const LEASE_RENEW_MS = 60_000;
-
 /** What the worker does with a part and a repo, as seams its tests replace. */
 export interface CoverageMirrorSeams {
-  /** Mirrors one part: its report, then its deleted test files; throws when the report's push failed. */
-  mirror(part: OwedPart): Promise<void>;
+  /** Mirrors one part: its report, then its deleted test files, passing the fence before each write; throws when the report's push failed, or the fence once another worker holds the part. */
+  mirror(part: OwedPart, fence: Fence): Promise<void>;
   /** Runs the sweep the repo owes, and forgets it once it landed. */
   paySweep(repo: string): Promise<void>;
   /** Withdraws the report of a part given up before it was sent again. */
@@ -51,8 +53,9 @@ export async function coverageMirrorPass(
   pool: Pool,
   seams: CoverageMirrorSeams,
   sweeps: SweepBackoff = new SweepBackoff(),
+  landed: LandedParts = new LandedParts(),
 ): Promise<void> {
-  await drainOwedParts(pool, seams);
+  await drainOwedParts(pool, seams, randomUUID(), landed);
   await settleOwedSweeps(pool, seams, sweeps);
 }
 
@@ -61,27 +64,35 @@ export async function drainOwedParts(
   pool: Pool,
   seams: CoverageMirrorSeams,
   lease: string = randomUUID(),
+  landed: LandedParts = new LandedParts(),
 ): Promise<void> {
   let part = await claimOwedPart(pool, lease, PART_LEASE_SECONDS);
 
   while (part) {
-    await attemptPart(pool, seams, part);
+    await attemptPart(pool, seams, part, landed);
     part = await claimOwedPart(pool, lease, PART_LEASE_SECONDS);
   }
 }
 
-/** A part taken again a day after CI sent it is given up before it is sent: its report is withdrawn. A withdrawal that fails leaves the part leased, taken again once the lease ran out, and the pass goes on with the other repos. */
+/** A part this process mirrored before is only deleted. A part taken again a day after CI sent it is given up before it is sent: its report is withdrawn. A withdrawal that fails leaves the part leased, taken again once the lease ran out, and the pass goes on with the other repos. */
 async function attemptPart(
   pool: Pool,
   seams: CoverageMirrorSeams,
   part: OwedPart,
+  landed: LandedParts,
 ): Promise<void> {
+  if (landed.has(part)) {
+    await mirroredPartDone(pool, part, landed);
+
+    return;
+  }
+
   if (part.attempts > 1 && seams.now() - part.arrivedAt >= PART_OWED_FOR_MS) {
     await giveUpOld(pool, seams, part);
 
     return;
   }
-  await sendPart(pool, seams, part);
+  await sendPart(pool, seams, part, landed);
 }
 
 async function giveUpOld(
@@ -101,36 +112,57 @@ async function giveUpOld(
   await givenUp(pool, part, new Error("still owed a day after CI sent it"));
 }
 
+/** A worker that lost the part's lease while sending it stops at the next write and leaves the part to the worker that holds it. */
 async function sendPart(
   pool: Pool,
   seams: CoverageMirrorSeams,
   part: OwedPart,
+  landed: LandedParts,
 ): Promise<void> {
-  const renewal = setInterval(() => {
-    renewLease(pool, part, PART_LEASE_SECONDS).catch(warnLease(part));
-  }, LEASE_RENEW_MS);
-
-  renewal.unref();
+  const lease = heldLease(pool, part, seams, warnLease(part));
 
   try {
-    await seams.mirror(part);
+    await seams.mirror(part, lease.fence);
   } catch (failure) {
-    await partFailed(pool, seams, part, failure);
+    await sendFailed(pool, seams, part, failure);
 
     return;
   } finally {
-    clearInterval(renewal);
+    lease.stop();
   }
-  await mirroredPartDone(pool, part);
+  await mirroredPartDone(pool, part, landed);
 }
 
-/** A part that landed but could not be deleted stays leased and is sent again once the lease ran out, which Utopia takes as the same items; it is not counted as a failed send. */
-async function mirroredPartDone(pool: Pool, part: OwedPart): Promise<void> {
+/** A part another worker took is that worker's: this one neither retries nor gives it up. */
+async function sendFailed(
+  pool: Pool,
+  seams: CoverageMirrorSeams,
+  part: OwedPart,
+  failure: unknown,
+): Promise<void> {
+  if (!isLeaseLost(failure)) {
+    await partFailed(pool, seams, part, failure);
+
+    return;
+  }
+  console.warn(
+    `[utopia-mirror] ${partLabel(part)}: another worker took the part, stopped sending it`,
+  );
+}
+
+/** A part that landed but could not be deleted stays leased and is remembered, so this process only deletes it once the lease ran out; another process sends it again, which Utopia takes as the same items. It is not counted as a failed send. */
+async function mirroredPartDone(
+  pool: Pool,
+  part: OwedPart,
+  landed: LandedParts,
+): Promise<void> {
   try {
     await partDone(pool, part);
+    landed.delete(part);
   } catch (failure) {
+    landed.add(part);
     console.warn(
-      `[utopia-mirror] ${partLabel(part)}: mirrored, but not deleted; sending it again once the lease ran out: ${errorMessage(failure)}`,
+      `[utopia-mirror] ${partLabel(part)}: mirrored, but not deleted; deleting it once the lease ran out: ${errorMessage(failure)}`,
     );
   }
 }
@@ -176,7 +208,7 @@ function partLabel({ repo, delta }: OwedPart): string {
 function warnLease(part: OwedPart): (failure: unknown) => void {
   return (failure) =>
     console.warn(
-      `[utopia-mirror] ${partLabel(part)}: lease not renewed: ${errorMessage(failure)}`,
+      `[utopia-mirror] ${partLabel(part)}: ${isLeaseLost(failure) ? "lease lost to another worker, its next write stops" : "lease not renewed"}: ${errorMessage(failure)}`,
     );
 }
 
@@ -295,6 +327,7 @@ function singleFlightPass(
   seams: CoverageMirrorSeams,
 ): () => void {
   const sweeps = new SweepBackoff();
+  const landed = new LandedParts();
   let running = false;
 
   return () => {
@@ -304,7 +337,7 @@ function singleFlightPass(
       return;
     }
     running = true;
-    coverageMirrorPass(pool, seams, sweeps)
+    coverageMirrorPass(pool, seams, sweeps, landed)
       .catch(warnPassFailed)
       .finally(() => {
         running = false;

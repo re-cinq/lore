@@ -20,7 +20,7 @@ export function registerCoverageMirror(
   const stop = startCoverageMirrorWorker(
     () => (utopiaConfigured() ? getPool() : null),
     {
-      mirror: (part) => mirrorOwedPart(deps, part),
+      mirror: (part, fence) => mirrorOwedPart(deps, part, fence),
       paySweep: (repo) => paySweepOf(getPool(), repo),
       withdraw: (part) => withdrawOf(getPool(), part),
       now: () => Date.now(),

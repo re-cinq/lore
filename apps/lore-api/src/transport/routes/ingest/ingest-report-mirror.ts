@@ -9,6 +9,11 @@ import type {
   OwedPart,
 } from "../../../outbound/utopia/coverage-mirror-parts.js";
 import { coverageLedger } from "../../../outbound/utopia/coverage-baseline.js";
+import {
+  NO_FENCE,
+  watchedFence,
+  type Fence,
+} from "../../../work/utopia/test-coverage/part-lease.js";
 
 /** The part of a default-branch test-report delta the Utopia mirror reads. */
 export type ReportDelta = OwedDelta;
@@ -29,15 +34,21 @@ export async function mirrorReportDelta(
   });
 }
 
-/** Mirrors one owed part: its report, then its deleted test files, whose tombstones run whatever the report's push did, since one that fails stays pending in the ledger for the next deletion of the path. A report's push that failed throws, so the part stays owed. */
+/** Mirrors one owed part: its report, then its deleted test files, whose tombstones run whatever the report's push did, since one that fails stays pending in the ledger for the next deletion of the path. A report's push that failed throws, so the part stays owed. The fence is passed before the report's writes and before the tombstones, and its first failure stops both: once another worker holds the part, or its lease could not be confirmed, neither runs. */
 export async function mirrorOwedPart(
   deps: IngestDeltaDeps,
   { repo, delta, arrivedAt }: Pick<OwedPart, "repo" | "delta" | "arrivedAt">,
+  fence?: Fence,
 ): Promise<void> {
+  const sendFence = watchedFence(fence ?? NO_FENCE);
+
   try {
-    await mirrorReportOf(deps, repo, delta, arrivedAt);
+    await mirrorReportOf(deps, repo, delta, {
+      arrivedAt,
+      ...given({ fence: fence && sendFence }),
+    });
   } finally {
-    await tombstoneTestFiles(deps, repo, delta);
+    await tombstoneTestFiles(fenced(deps, sendFence), repo, delta);
   }
 }
 
@@ -59,12 +70,12 @@ async function mirrorReportOf(
   deps: IngestDeltaDeps,
   repo: string,
   delta: ReportDelta,
-  arrivedAt: number,
+  { arrivedAt, fence }: { arrivedAt: number; fence?: Fence },
 ): Promise<void> {
   const { report } = delta;
   const commit = ranAt(report, delta.commit);
   const part = partOf(delta);
-  const mirrored = { report, commit, arrivedAt, ...(part ? { part } : {}) };
+  const mirrored = { report, commit, arrivedAt, ...given({ part, fence }) };
 
   if (report !== undefined || part) {
     await timedMirror(repo, commit, delta, () =>
@@ -144,6 +155,24 @@ function guardedTest(deps: IngestDeltaDeps, repo: string) {
     path,
     tombstone: () => deps.unmirrorTests(repo, [path]),
   });
+}
+
+/** Each tombstone passes the fence before it is posted, so a worker that lost the part posts no further one. */
+function fenced(deps: IngestDeltaDeps, fence: Fence): IngestDeltaDeps {
+  return {
+    ...deps,
+    unmirrorTests: async (repo, paths) => {
+      await fence();
+      await deps.unmirrorTests(repo, paths);
+    },
+  };
+}
+
+/** The entries that are set, so the mirror is handed no key it was not given. */
+function given<T extends object>(entries: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(entries).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
 }
 
 /** A part of a report sent in several, so the mirror publishes its coverage commit only after the last one; none for a report sent whole. */

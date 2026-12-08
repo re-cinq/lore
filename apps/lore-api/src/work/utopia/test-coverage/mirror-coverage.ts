@@ -27,6 +27,7 @@ import {
 } from "../../../outbound/utopia/pushed-items.js";
 import { settled } from "../repo-mirror.js";
 import { owedAgain } from "./part-retry.js";
+import { NO_FENCE, watchedFence, type Fence } from "./part-lease.js";
 import {
   coverageLedger,
   type CoverageLedger,
@@ -39,6 +40,8 @@ export interface MirroredReport {
   part?: ReportPart;
   /** When CI sent the part, on the mirror clock: a part still failing a day later is given up. */
   arrivedAt?: number;
+  /** Passed before each write to Utopia and to the coverage ledger; throws once another worker holds the part (see {@link Fence}). */
+  fence?: Fence;
 }
 
 /** Which part of a report this is, 1-based. */
@@ -72,19 +75,23 @@ export async function mirrorReportFor(
 
 async function mirrorPart(
   repo: string,
-  { report, commit, part = WHOLE, arrivedAt }: MirroredReport,
+  { report, commit, part = WHOLE, arrivedAt, fence: given }: MirroredReport,
   clock: MirrorClock,
 ): Promise<void> {
   const ledger = coverageLedger(getPool(), repo, commit);
   const run = { repo, ...reportRuns(report) };
   const arrived = arrivedAt ?? clock.now();
+  const fence = watchedFence(given ?? NO_FENCE);
 
+  await fence();
   await (part.seq === 1 ? ledger.begin(arrivedAt) : Promise.resolve());
   await pushedOrForgotten(
     ledger,
-    () => pushRun(repo, commit, run, report),
+    () => pushRun(repo, commit, run, { report, fence }),
     (failure) => owedAgain(failure, arrived, clock.now()),
+    fence,
   );
+  await fence();
   await partPushed(ledger, run.results, part);
 }
 
@@ -108,15 +115,18 @@ async function partPushed(
   }
 }
 
-/** A failed push may have landed some items; it withdraws the report unless the part is still owed, whose next send lands them all. */
+/** A failed push may have landed some items; it withdraws the report unless the part is still owed, whose next send lands them all, or another worker holds it now, whose send decides: the fence throws before anything is withdrawn, and a fence that failed during the push throws its own failure again, which a push only names as text. */
 async function pushedOrForgotten(
   ledger: CoverageLedger,
   push: () => Promise<void>,
   stillOwed: (failure: unknown) => boolean,
+  fence: Fence,
 ): Promise<void> {
   try {
     await push();
   } catch (failure) {
+    await fence();
+
     if (!stillOwed(failure)) {
       await ledger.forget();
     }
@@ -129,7 +139,7 @@ async function pushRun(
   repo: string,
   commit: string,
   run: Pick<TestReportInput, "repo" | "tests" | "results">,
-  report: unknown,
+  { report, fence }: { report: unknown; fence: Fence },
 ): Promise<void> {
   const deps = run.tests.length > 0 ? await coverageDepsFor(repo) : null;
 
@@ -138,7 +148,7 @@ async function pushRun(
     const specs = await specsOf(repo, report, run.tests);
 
     settled(
-      await mirrorTestReport(reportUpkeep(repo, deps), {
+      await mirrorTestReport(reportUpkeep(repo, deps, fence), {
         ...run,
         definitions,
         specs,
@@ -147,22 +157,31 @@ async function pushRun(
   }
 }
 
-/** A report's sweep is not run per part: it is recorded as owed, before the ledger drops the ids it tombstoned, and the worker runs it once the repo owes no part, before the report is published (see {@link coverageLedger}'s `finish`). A sweep under a busy Utopia can take minutes, and a report has hundreds of parts. */
+/** A report's sweep is not run per part: it is recorded as owed, before the ledger drops the ids it tombstoned, and the worker runs it once the repo owes no part, before the report is published (see {@link coverageLedger}'s `finish`). A sweep under a busy Utopia can take minutes, and a report has hundreds of parts. Each item's push, its second push included, passes the fence first. */
 function reportUpkeep(
   repo: string,
   deps: NonNullable<Awaited<ReturnType<typeof coverageDepsFor>>>,
+  fence: Fence,
   pool: Pool = getPool(),
 ) {
   return {
     ...deps,
     ...ledgerUpkeep(repo, pool),
-    ledger: sweepFirstLedger(repo, pool),
-    sweepMissing: () => recordOwedSweep(pool, repo),
+    push: async (pushed: Parameters<typeof deps.push>[0]) => {
+      await fence();
+
+      return deps.push(pushed);
+    },
+    ledger: sweepFirstLedger(repo, fence, pool),
+    sweepMissing: async () => {
+      await fence();
+      await recordOwedSweep(pool, repo);
+    },
   };
 }
 
-/** The ledger of a report's pushes, which records the sweep as owed before it drops a file's ids that the push tombstoned: a lore-api that stops between the two still knows the sweep is owed. */
-function sweepFirstLedger(repo: string, pool: Pool) {
+/** The ledger of a report's pushes, which records the sweep as owed before it drops a file's ids that the push tombstoned: a lore-api that stops between the two still knows the sweep is owed. The owed sweep and the ids a file's push recorded pass the fence first, so a worker that lost the part records neither. */
+function sweepFirstLedger(repo: string, fence: Fence, pool: Pool) {
   const before = new Map<string, string[]>();
 
   return {
@@ -174,6 +193,8 @@ function sweepFirstLedger(repo: string, pool: Pool) {
       return ids;
     },
     record: async (key: string, externalIds: string[]) => {
+      await fence();
+
       if ((before.get(key) ?? []).some((id) => !externalIds.includes(id))) {
         await recordOwedSweep(pool, repo);
       }

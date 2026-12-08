@@ -8,6 +8,7 @@ import {
   owesParts,
   partDone,
   partOwedAgain,
+  renewLease,
 } from "../outbound/utopia/coverage-mirror-parts.js";
 
 const migration = (name: string) =>
@@ -131,6 +132,23 @@ describe("pipeline.coverage_mirror_parts", () => {
       attempts: byB?.attempts,
       stillOwed: await owesParts(pool, "it-owed/lore"),
     }).toEqual({ attempts: 2, stillOwed: true });
+  });
+
+  it("renews pod a's lease of it-owed/lore's part 1 while it holds it, and renews nothing once the lease ran out, nor after pod b took the part", async () => {
+    await oweReportPart(pool, "it-owed/lore", part(1, 1));
+    const byA = await claimOwedPart(pool, "pod-a", 180);
+    const heldByA = await renewLease(pool, byA!, 0);
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const ranOut = await renewLease(pool, byA!, 180);
+
+    await claimOwedPart(pool, "pod-b", 180);
+
+    expect({
+      heldByA,
+      ranOut,
+      afterTakeover: await renewLease(pool, byA!, 180),
+    }).toEqual({ heldByA: true, ranOut: false, afterTakeover: false });
   });
 
   it("hands out it-owed/lore's parts 1, 2 and 3 in order when CI sends the report again after part 1 was mirrored and parts 2 and 3 were still owed", async () => {

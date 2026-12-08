@@ -120,15 +120,21 @@ function owedPartOf(row: ClaimedRow, lease: string): OwedPart {
 
 const RENEW_SQL = `UPDATE pipeline.coverage_mirror_parts
   SET leased_until = now() + make_interval(secs => $3)
-  WHERE id = $1::bigint AND lease_owner = $2`;
+  WHERE id = $1::bigint AND lease_owner = $2 AND leased_until >= now()`;
 
-/** Keeps the lease of a part still being mirrored. */
+/** Keeps the lease of a part still being mirrored; false when no row was renewed, as the lease ran out, another worker holds the part or it is owed no more. A lease that ran out is not taken back: another worker may already be sending another part of the repo. */
 export async function renewLease(
   pool: Pool,
   part: OwedPart,
   leaseSeconds: number,
-): Promise<void> {
-  await pool.query(RENEW_SQL, [part.id, part.lease, leaseSeconds]);
+): Promise<boolean> {
+  const { rowCount } = await pool.query(RENEW_SQL, [
+    part.id,
+    part.lease,
+    leaseSeconds,
+  ]);
+
+  return rowCount === 1;
 }
 
 const DONE_SQL = `DELETE FROM pipeline.coverage_mirror_parts

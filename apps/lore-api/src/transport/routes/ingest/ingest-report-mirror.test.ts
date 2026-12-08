@@ -6,6 +6,10 @@ import {
   mirrorReportDelta,
   type ReportDelta,
 } from "./ingest-report-mirror.js";
+import {
+  LeaseLost,
+  LeaseUnconfirmed,
+} from "../../../work/utopia/test-coverage/part-lease.js";
 
 vi.mock("@re-cinq/lore-shared/otel/metrics.js", () => ({
   recordUtopiaMirrorFailure: vi.fn(),
@@ -180,6 +184,141 @@ describe("an owed test-report chunk the worker mirrors", () => {
     }).catch(() => undefined);
 
     expect(unmirrored).toEqual([["src/gone.test.ts"]]);
+  });
+
+  it("tombstones no deleted test file and rejects with the lost lease once another worker took chunk 2/2 during its push", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const lost = new LeaseLost({ id: "7", repo: "re-cinq/lore" });
+    const unmirrored: string[][] = [];
+    let pushed = false;
+    const deps = {
+      mirrorReport: async () => {
+        pushed = true;
+      },
+      unmirrorTests: async (_repo: string, paths: string[]) => {
+        unmirrored.push(paths);
+      },
+    } as unknown as IngestDeltaDeps;
+
+    const failure = await mirrorOwedPart(
+      deps,
+      {
+        repo: "re-cinq/lore",
+        delta: { ...chunk(2), deleted: ["src/gone.test.ts"] },
+        arrivedAt: 0,
+      },
+      () => (pushed ? Promise.reject(lost) : Promise.resolve()),
+    ).catch((error: unknown) => error);
+
+    expect({ failure, unmirrored }).toEqual({ failure: lost, unmirrored: [] });
+  });
+
+  it("posts no tombstone for the guarded src/y.test.ts once another worker took chunk 2/2 after src/x.test.ts's tombstone", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const lost = new LeaseLost({ id: "7", repo: "re-cinq/lore" });
+    const unmirrored: string[][] = [];
+    const deps = {
+      mirrorReport: async () => undefined,
+      unmirrorTests: async (_repo: string, paths: string[]) => {
+        unmirrored.push(paths);
+      },
+      defaultBranchHead: async () => "h".repeat(40),
+      readAt: async () => null,
+    } as unknown as IngestDeltaDeps;
+    const guarded = ["src/x.test.ts", "src/y.test.ts"];
+
+    const failure = await mirrorOwedPart(
+      deps,
+      {
+        repo: "re-cinq/lore",
+        delta: { ...chunk(2), deleted: guarded, guarded },
+        arrivedAt: 0,
+      },
+      () => (unmirrored.length > 0 ? Promise.reject(lost) : Promise.resolve()),
+    ).catch((error: unknown) => error);
+
+    expect({ failure, unmirrored }).toEqual({
+      failure: lost,
+      unmirrored: [["src/x.test.ts"]],
+    });
+  });
+
+  it("rejects chunk 2/2 with SQLSTATE 57P03 and posts no tombstone when the lease could not be renewed before src/gone.test.ts's tombstone", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const unconfirmed = new LeaseUnconfirmed(
+      Object.assign(new Error("terminating connection"), { code: "57P03" }),
+    );
+    const unmirrored: string[][] = [];
+    const deps = {
+      unmirrorTests: async (_repo: string, paths: string[]) => {
+        unmirrored.push(paths);
+      },
+    } as unknown as IngestDeltaDeps;
+
+    const failure = await mirrorOwedPart(
+      deps,
+      {
+        repo: "re-cinq/lore",
+        delta: { commit: COMMIT, deleted: ["src/gone.test.ts"] },
+        arrivedAt: 0,
+      },
+      () => Promise.reject(unconfirmed),
+    ).catch((error: unknown) => error);
+
+    expect({
+      code: (failure as LeaseUnconfirmed).code,
+      unmirrored,
+      counted: vi.mocked(recordUtopiaMirrorFailure).mock.calls.length,
+    }).toEqual({ code: "57P03", unmirrored: [], counted: 0 });
+  });
+
+  it("hands the mirror of chunk 2/2 a fence that checks the one the worker passed", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const checks: string[] = [];
+
+    await mirrorOwedPart(
+      deltaDeps(async (_repo, mirrored) => {
+        await mirrored.fence?.();
+      }),
+      { repo: "re-cinq/lore", delta: chunk(2), arrivedAt: 0 },
+      async () => {
+        checks.push("worker");
+      },
+    );
+
+    expect(checks).toEqual(["worker"]);
+  });
+
+  it("posts no tombstone for src/gone.test.ts once the lease of chunk 2/2 could not be renewed during its push, though Postgres answered again after", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const unconfirmed = new LeaseUnconfirmed(
+      Object.assign(new Error("terminating connection"), { code: "57P03" }),
+    );
+    const unmirrored: string[][] = [];
+    let failsLeft = 1;
+    const deps = {
+      ...deltaDeps(async (_repo, mirrored) => {
+        await mirrored.fence?.();
+      }),
+      unmirrorTests: async (_repo: string, paths: string[]) => {
+        unmirrored.push(paths);
+      },
+    } as unknown as IngestDeltaDeps;
+
+    const failure = await mirrorOwedPart(
+      deps,
+      {
+        repo: "re-cinq/lore",
+        delta: { ...chunk(2), deleted: ["src/gone.test.ts"] },
+        arrivedAt: 0,
+      },
+      () => (failsLeft-- > 0 ? Promise.reject(unconfirmed) : Promise.resolve()),
+    ).catch((error: unknown) => error);
+
+    expect({ failure, unmirrored }).toEqual({
+      failure: unconfirmed,
+      unmirrored: [],
+    });
   });
 
   it("hands the mirror of chunk 2/2 the time CI sent it, not the time the worker took it", async () => {
