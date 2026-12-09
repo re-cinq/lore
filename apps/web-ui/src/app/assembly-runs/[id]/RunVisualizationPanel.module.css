@@ -110,6 +110,16 @@
   grid-row: 2;
   min-width: 0;
 }
+/* The attempt's cards sit one level down, in .attempts, so both stack on the same gap; their own margin would add to it. */
+.centerCell,
+.attempts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.centerCell :global(.spec-card) {
+  margin-bottom: 0;
+}
 .resizeHandle {
   grid-column: 2;
   grid-row: 1 / span 2;
@@ -194,11 +204,6 @@
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
 }
-:global([data-theme-family="lore"]) .centerCell {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
 :global([data-theme-family="lore"]) .sideRegion {
   padding: var(--space-5) var(--space-5) var(--space-6);
   border: 1px solid var(--border);
@@ -266,7 +271,6 @@
 }
 /* The run's cards under the graph: rounder, roomier, titled in the heading colour. */
 :global([data-theme-family="lore"]) .centerCell :global(.spec-card) {
-  margin-bottom: 0;
   padding: var(--space-4);
   border-radius: var(--radius-lg);
 }
