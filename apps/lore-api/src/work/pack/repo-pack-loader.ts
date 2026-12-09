@@ -109,6 +109,20 @@ function filesUnder(
   });
 }
 
+const AGENT_OF_FOLDER: Partial<
+  Record<string, (inside: string) => string | undefined>
+> = {
+  agents: (inside) => AGENT_FILE.exec(inside)?.[1],
+  lines: (inside) => agentFileOf(inside)?.agent,
+};
+
+/** The agent a file of `.lore/agents/` (`<name>.md`, `<name>.extra.md`) or of a line folder (`.lore/lines/<line>/agents/<name>.md`) is for. */
+export function agentOfRepoFile(path: string): string | undefined {
+  const [, folder, inside] = PACK_FILE.exec(path) ?? [];
+
+  return AGENT_OF_FOLDER[folder]?.(inside);
+}
+
 /** The same two groups `AGENT_FILE` gives, for an agent file in a line folder. */
 function agentFileMatch(path: string): RegExpExecArray | null {
   return AGENT_FILE.exec(path.replace(/^[^/]+\/agents\//, ""));

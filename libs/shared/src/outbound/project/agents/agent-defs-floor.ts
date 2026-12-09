@@ -91,9 +91,25 @@ export class FloorAgentDefs implements AgentDefsWritePort {
   }
 
   async delete(repo: string, name: string): Promise<void> {
+    await this.replaceVariant(repo, name, {});
+  }
+
+  /** The repository's variant of the agent as the floor holds it, or null when it has none, or the floor holds no such agent. */
+  async variantOf(repo: string, name: string): Promise<Variant | null> {
+    const row = await this.definitions.get(name);
+
+    return row ? (variantEntry(row.body, repo)?.variant ?? null) : null;
+  }
+
+  /** Replaces the repository's whole variant, where `update` patches it; an empty variant removes it. The org default and every other repository's variant stay. */
+  async replaceVariant(
+    repo: string,
+    name: string,
+    variant: Variant,
+  ): Promise<void> {
     const body = await this.bodyOf(name);
 
-    await this.putChecked(name, withVariant(body, repo, {}, this.host));
+    await this.putChecked(name, withVariant(body, repo, variant, this.host));
   }
 
   /** The org default: a new version with the patched settings, every repo's variant kept. */

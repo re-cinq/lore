@@ -2345,6 +2345,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/{owner}/{repo}/pack/sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/repos/{owner}/{repo}/pack/sync */
+    post: operations["post_api_repos_owner_repo_pack_sync"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/repos/{owner}/{repo}/plans": {
     parameters: {
       query?: never;
@@ -6508,6 +6525,31 @@ export interface components {
         reason: string;
       }[];
     };
+    RepoPackSync:
+      | {
+          /** @constant */
+          status: "unchanged";
+          commit: string;
+        }
+      | {
+          /** @constant */
+          status: "applied";
+          commit: string;
+          changed: string[];
+          refused: {
+            path: string;
+            reason: string;
+          }[];
+        }
+      | {
+          /** @constant */
+          status: "failed";
+          error: string;
+        }
+      | {
+          /** @constant */
+          skipped: "lease held";
+        };
     RepoReconcile: {
       /** @enum {string} */
       webhook: "moved" | "pending" | "failed";
@@ -12708,6 +12750,36 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["RepoPackCheck"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  post_api_repos_owner_repo_pack_sync: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What applying the repository's .lore folder at its default branch head did: unchanged when that commit was already applied, applied with the changed entries and each refused file and its reason, failed with the error, or skipped when another replica holds the repository's lease */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RepoPackSync"];
         };
       };
       400: components["responses"]["BadRequest"];

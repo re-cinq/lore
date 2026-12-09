@@ -4,33 +4,19 @@ import {
   type PackApplyResult,
   type PackDeps,
 } from "./apply-pack.js";
+import { underLease, type Leased } from "./under-lease.js";
 
 export const PACK_SYNC_LEASE = "pack-sync";
 
-const LEASE_TTL_SECONDS = 300;
-
-export type PackSyncResult = PackApplyResult | { skipped: "lease held" };
+export type PackSyncResult = Leased<PackApplyResult>;
 
 /** One replica at a time applies the pack: every replica gets the same push, boots at the same time and ticks on its own schedule. */
-export async function syncPack(
+export function syncPack(
   deps: PackDeps,
   leases: LeaseBackend,
   holder: string,
 ): Promise<PackSyncResult> {
-  const lease = await leases.acquire(
-    PACK_SYNC_LEASE,
-    null,
-    holder,
-    LEASE_TTL_SECONDS,
+  return underLease({ leases, holder, key: PACK_SYNC_LEASE }, () =>
+    applyPack(deps),
   );
-
-  if (!lease.acquired) {
-    return { skipped: "lease held" };
-  }
-
-  try {
-    return await applyPack(deps);
-  } finally {
-    await leases.release(PACK_SYNC_LEASE, holder);
-  }
 }

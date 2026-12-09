@@ -4,7 +4,12 @@ import type { FloorClient } from "@re-cinq/floor-client";
 import { importPipeline, readPipelineFile } from "@re-cinq/floor-pipeline";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { floorClientFrom } from "@re-cinq/lore-shared/floor/floor-client.js";
-import { DbLeaseBackend } from "@re-cinq/lore-shared/project/leases/lease-backends.js";
+import { FloorAgentDefs } from "@re-cinq/lore-shared/project/agents/agent-defs-floor.js";
+import { PgRepoPackSyncs } from "@re-cinq/lore-shared/project/repo-pack-syncs/repo-pack-syncs-pg.js";
+import {
+  DbLeaseBackend,
+  type LeaseBackend,
+} from "@re-cinq/lore-shared/project/leases/lease-backends.js";
 import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
 import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
 import { loadSkillDefaults } from "@re-cinq/lore-shared/agent-defaults/skill-defaults-files.js";
@@ -24,6 +29,12 @@ import { agentBodyOf, packSettingsOf } from "./floor-agent-settings.js";
 import { packConfig } from "@re-cinq/lore-shared/pack-config.js";
 import { packOverlay } from "./pack-loader.js";
 import { layersBelow, type RepoPackCheckDeps } from "./repo-pack-check.js";
+import { belowVersionOf } from "./below-version.js";
+import {
+  syncRepoPackUnderLease,
+  type LeasedRepoPackSync,
+  type RepoPackSyncDeps,
+} from "./sync-repo-pack.js";
 import { syncPack, type PackSyncResult } from "./sync-pack.js";
 
 type Env = Record<string, string | undefined>;
@@ -51,11 +62,50 @@ export function syncProductionPack(
   pool: Pool,
   env: Env = process.env,
 ): Promise<PackSyncResult> {
-  return syncPack(
-    productionPackDeps(pool, env),
-    new DbLeaseBackend(pool),
-    `${hostname()}:${process.pid}`,
+  return syncPack(productionPackDeps(pool, env), ...replicaLease(pool));
+}
+
+/** The sync a push or a tick runs for one repository, under its lease. */
+export function syncProductionRepoPack(
+  pool: Pool,
+  repo: string,
+  env: Env = process.env,
+): Promise<LeasedRepoPackSync> {
+  const [leases, holder] = replicaLease(pool);
+
+  return syncRepoPackUnderLease(
+    repoPackSyncDeps(pool, env),
+    { leases, holder },
+    repo,
   );
+}
+
+/** The ports of a repository's pack sync: GitHub to read `.lore/`, the floor for its variants, Postgres for its last sync. */
+export function repoPackSyncDeps(
+  pool: Pool,
+  env: Env = process.env,
+): RepoPackSyncDeps {
+  const reader = githubPackReader(pool, env);
+
+  return {
+    now: () => new Date(),
+    reader,
+    belowVersion: async () =>
+      belowVersionOf(env.LORE_BUILD_SHA, await packHeadCommit(reader, env)),
+    below: () => layersBelowRepositories(pool, env),
+    floor: new FloorAgentDefs(floorClientFrom(env).agentDefinitions),
+    syncs: new PgRepoPackSyncs(pool),
+  };
+}
+
+async function packHeadCommit(reader: PackReader, env: Env) {
+  const config = packConfig(env);
+
+  return config ? reader.headCommit(config.repo, config.ref) : null;
+}
+
+function replicaLease(pool: Pool): [LeaseBackend, string] {
+  return [new DbLeaseBackend(pool), `${hostname()}:${process.pid}`];
 }
 
 function packConfigOf(env: Env) {

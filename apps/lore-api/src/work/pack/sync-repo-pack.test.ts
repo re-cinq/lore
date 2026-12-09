@@ -1,0 +1,658 @@
+import { describe, expect, it } from "vitest";
+import { extendedPrompt } from "@re-cinq/floor-pipeline";
+import type { FloorAgents } from "@re-cinq/lore-shared/project/agents/pipeline-agents.js";
+import { FloorAgentDefs } from "@re-cinq/lore-shared/project/agents/agent-defs-floor.js";
+import { InMemoryAgentDefinitions } from "@re-cinq/lore-shared/project/agents/agent-defs-floor.fixture.js";
+import { InMemoryRepoPackSyncs } from "@re-cinq/lore-shared/project/repo-pack-syncs/repo-pack-syncs-memory.js";
+import type { ShippedCatalog } from "./pack-loader.js";
+import { floorSettingsOf } from "./floor-agent-settings.js";
+import {
+  fakeLeases,
+  SHIPPED_REVIEWER,
+  TRIAGE_PIPELINE_TEXT,
+} from "./pack-fakes.fixtures.js";
+import {
+  syncRepoPack,
+  syncRepoPackUnderLease,
+  type RepoPackSyncDeps,
+} from "./sync-repo-pack.js";
+
+const SHIPPED: ShippedCatalog = {
+  pipelines: [],
+  agents: new Map([["reviewer", SHIPPED_REVIEWER]]) as FloorAgents,
+  skills: new Map(),
+};
+const MODEL_ONLY = "---\nmodel: claude-opus-5-5\n---\n";
+const HELPER_TEXT =
+  "---\nimage: acme/agent:2\ntimeout_minutes: 10\n---\nHelp out.\n";
+
+interface SyncState {
+  head: string;
+  files: Record<string, string>;
+  headFailure: Error | null;
+  belowVersion: string;
+  below: ShippedCatalog;
+  now: Date;
+}
+
+const FIRST_SYNC_AT = new Date("2026-12-09T10:00:00Z");
+const REVIEWER_FILE = ".lore/agents/reviewer.md";
+
+async function fakeSync(files: Record<string, string>) {
+  const definitions = new InMemoryAgentDefinitions();
+
+  await definitions.put("reviewer", {
+    settings: floorSettingsOf(SHIPPED_REVIEWER),
+  });
+
+  const state: SyncState = {
+    head: "9a7b72d",
+    files,
+    headFailure: null,
+    belowVersion: "35c9e97:none",
+    below: SHIPPED,
+    now: FIRST_SYNC_AT,
+  };
+  const syncs = new InMemoryRepoPackSyncs();
+  const floor = new FloorAgentDefs(definitions, "github.com");
+  const deps: RepoPackSyncDeps = {
+    now: () => state.now,
+    reader: {
+      headCommit: async () => {
+        if (state.headFailure) {
+          throw state.headFailure;
+        }
+
+        return state.head;
+      },
+      tree: async () => Object.keys(state.files),
+      fileText: async (_repo, path) => state.files[path],
+    },
+    belowVersion: async () => state.belowVersion,
+    below: async () => state.below,
+    floor,
+    syncs,
+  };
+
+  return { deps, definitions, syncs, state };
+}
+
+async function reviewerVersions(definitions: InMemoryAgentDefinitions) {
+  return (await definitions.versions("reviewer")).length;
+}
+
+async function reviewerBody(definitions: InMemoryAgentDefinitions) {
+  return (await definitions.get("reviewer"))?.body;
+}
+
+describe("syncRepoPack", () => {
+  it("writes model claude-opus-5-5 alone as acme/widgets' variant of reviewer when .lore/agents/reviewer.md sets only the model, and records the sync at 9a7b72d", async () => {
+    const { deps, definitions, syncs } = await fakeSync({
+      ".lore/agents/reviewer.md": MODEL_ONLY,
+    });
+
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      body: (await definitions.get("reviewer"))?.body,
+      row: await syncs.read("acme/widgets"),
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "9a7b72d",
+        changed: ["variant/reviewer"],
+        refused: [],
+      },
+      body: {
+        settings: floorSettingsOf(SHIPPED_REVIEWER),
+        variants: { "github.com/acme/widgets": { model: "claude-opus-5-5" } },
+      },
+      row: {
+        repo: "acme/widgets",
+        commit: "9a7b72d",
+        belowVersion: "35c9e97:none",
+        appliedAt: new Date("2026-12-09T10:00:00Z"),
+        agents: [{ name: "reviewer", source: "override" }],
+        skills: [],
+        lines: [],
+        refusedFiles: [],
+        error: null,
+        errorAt: null,
+      },
+    });
+  });
+
+  it("writes the reviewer prompt extended with the text of .lore/agents/reviewer.extra.md as the variant, recording an extension", async () => {
+    const { deps, definitions, syncs } = await fakeSync({
+      ".lore/agents/reviewer.extra.md": "Check our naming rules.",
+    });
+
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      variants: (await reviewerBody(definitions))?.variants,
+      agents: (await syncs.read("acme/widgets"))?.agents,
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "9a7b72d",
+        changed: ["variant/reviewer"],
+        refused: [],
+      },
+      variants: {
+        "github.com/acme/widgets": {
+          prompt: extendedPrompt(
+            SHIPPED_REVIEWER.prompt as string,
+            "Check our naming rules.",
+          ),
+        },
+      },
+      agents: [{ name: "reviewer", source: "extension" }],
+    });
+  });
+
+  it("answers unchanged at 9a7b72d, putting nothing and keeping appliedAt, when the head and the layers below are those of the last sync", async () => {
+    const { deps, definitions, syncs, state } = await fakeSync({
+      [REVIEWER_FILE]: MODEL_ONLY,
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    const versions = await reviewerVersions(definitions);
+
+    state.now = new Date("2026-12-09T11:00:00Z");
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      versions: await reviewerVersions(definitions),
+      appliedAt: (await syncs.read("acme/widgets"))?.appliedAt,
+    }).toEqual({
+      result: { status: "unchanged", commit: "9a7b72d" },
+      versions,
+      appliedAt: FIRST_SYNC_AT,
+    });
+  });
+
+  it("applies beef123 with nothing changed and no floor version when .lore/agents/reviewer.md is identical at the new head", async () => {
+    const { deps, definitions, syncs, state } = await fakeSync({
+      [REVIEWER_FILE]: MODEL_ONLY,
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    const versions = await reviewerVersions(definitions);
+
+    state.head = "beef123";
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      versions: await reviewerVersions(definitions),
+      commit: (await syncs.read("acme/widgets"))?.commit,
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "beef123",
+        changed: [],
+        refused: [],
+      },
+      versions,
+      commit: "beef123",
+    });
+  });
+
+  it("removes the reviewer variant and lists no agents when .lore/agents/reviewer.md is gone at the new head", async () => {
+    const { deps, definitions, syncs, state } = await fakeSync({
+      [REVIEWER_FILE]: MODEL_ONLY,
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = {};
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      body: await reviewerBody(definitions),
+      agents: (await syncs.read("acme/widgets"))?.agents,
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "beef123",
+        changed: ["removed-variant/reviewer"],
+        refused: [],
+      },
+      body: { settings: floorSettingsOf(SHIPPED_REVIEWER) },
+      agents: [],
+    });
+  });
+
+  it("keeps a gemini-4-carbon variant of reviewer written outside the sync when the repository has no .lore files and no sync row", async () => {
+    const { deps, definitions } = await fakeSync({});
+
+    await definitions.put("reviewer", {
+      settings: floorSettingsOf(SHIPPED_REVIEWER),
+      variants: { "github.com/acme/widgets": { model: "gemini-4-carbon" } },
+    });
+
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      variants: (await reviewerBody(definitions))?.variants,
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "9a7b72d",
+        changed: [],
+        refused: [],
+      },
+      variants: { "github.com/acme/widgets": { model: "gemini-4-carbon" } },
+    });
+  });
+
+  it("replaces a gemini-4-carbon variant with timeoutMinutes 90 by model claude-opus-5-5 alone when .lore/agents/reviewer.md sets only the model", async () => {
+    const { deps, definitions } = await fakeSync({
+      [REVIEWER_FILE]: MODEL_ONLY,
+    });
+
+    await definitions.put("reviewer", {
+      settings: floorSettingsOf(SHIPPED_REVIEWER),
+      variants: {
+        "github.com/acme/widgets": {
+          model: "gemini-4-carbon",
+          timeoutMinutes: 90,
+        },
+      },
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+
+    expect((await reviewerBody(definitions))?.variants).toEqual({
+      "github.com/acme/widgets": { model: "claude-opus-5-5" },
+    });
+  });
+
+  it("keeps the claude-opus-5-5 variant when .lore/agents/reviewer.md is refused for its unknown key modle at the new head", async () => {
+    const { deps, definitions, syncs, state } = await fakeSync({
+      [REVIEWER_FILE]: MODEL_ONLY,
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = { [REVIEWER_FILE]: "---\nmodle: claude-opus-5-5\n---\n" };
+    const result = await syncRepoPack(deps, "acme/widgets");
+    const row = await syncs.read("acme/widgets");
+
+    expect({
+      result,
+      variants: (await reviewerBody(definitions))?.variants,
+      refusedFiles: row?.refusedFiles,
+      agents: row?.agents,
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "beef123",
+        changed: [],
+        refused: [
+          {
+            path: REVIEWER_FILE,
+            reason: 'reviewer.md: ✖ Unrecognized key: "modle"',
+          },
+        ],
+      },
+      variants: { "github.com/acme/widgets": { model: "claude-opus-5-5" } },
+      refusedFiles: [
+        {
+          path: REVIEWER_FILE,
+          reason: 'reviewer.md: ✖ Unrecognized key: "modle"',
+        },
+      ],
+      agents: [{ name: "reviewer", source: "override" }],
+    });
+  });
+
+  it("records helper as a new agent and puts nothing when .lore/agents/helper.md is a full definition nothing below supplies", async () => {
+    const { deps, definitions, syncs } = await fakeSync({
+      ".lore/agents/helper.md": HELPER_TEXT,
+    });
+
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      helper: await definitions.get("helper"),
+      agents: (await syncs.read("acme/widgets"))?.agents,
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "9a7b72d",
+        changed: [],
+        refused: [],
+      },
+      helper: null,
+      agents: [{ name: "helper", source: "new" }],
+    });
+  });
+
+  it("leaves the org default and acme/gadgets' variant as they were when acme/widgets syncs a model-only reviewer file", async () => {
+    const { deps, definitions } = await fakeSync({
+      [REVIEWER_FILE]: MODEL_ONLY,
+    });
+
+    await definitions.put("reviewer", {
+      settings: floorSettingsOf(SHIPPED_REVIEWER),
+      variants: { "github.com/acme/gadgets": { model: "gemini-4-carbon" } },
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+
+    expect(await reviewerBody(definitions)).toEqual({
+      settings: floorSettingsOf(SHIPPED_REVIEWER),
+      variants: {
+        "github.com/acme/gadgets": { model: "gemini-4-carbon" },
+        "github.com/acme/widgets": { model: "claude-opus-5-5" },
+      },
+    });
+  });
+
+  it("answers failed with HTTP 502 and keeps the first sync's row and variant when the repository cannot be reached", async () => {
+    const { deps, definitions, syncs, state } = await fakeSync({
+      [REVIEWER_FILE]: MODEL_ONLY,
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    const firstRow = await syncs.read("acme/widgets");
+    const body = await reviewerBody(definitions);
+
+    state.now = new Date("2026-12-09T11:00:00Z");
+    state.headFailure = new Error("HTTP 502");
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      row: await syncs.read("acme/widgets"),
+      body: await reviewerBody(definitions),
+    }).toEqual({
+      result: { status: "failed", error: "HTTP 502" },
+      row: { ...firstRow, error: "HTTP 502", errorAt: state.now },
+      body,
+    });
+  });
+
+  it("stores an empty row with error HTTP 502 when acme/widgets cannot be reached and never synced", async () => {
+    const { deps, syncs, state } = await fakeSync({});
+
+    state.headFailure = new Error("HTTP 502");
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({ result, row: await syncs.read("acme/widgets") }).toEqual({
+      result: { status: "failed", error: "HTTP 502" },
+      row: {
+        repo: "acme/widgets",
+        commit: null,
+        belowVersion: null,
+        appliedAt: null,
+        agents: [],
+        skills: [],
+        lines: [],
+        refusedFiles: [],
+        error: "HTTP 502",
+        errorAt: FIRST_SYNC_AT,
+      },
+    });
+  });
+
+  it("applies again and clears error and errorAt when the repository answers at the commit a failed sync followed", async () => {
+    const { deps, syncs, state } = await fakeSync({
+      [REVIEWER_FILE]: MODEL_ONLY,
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.headFailure = new Error("HTTP 502");
+    await syncRepoPack(deps, "acme/widgets");
+    state.headFailure = null;
+    const result = await syncRepoPack(deps, "acme/widgets");
+    const row = await syncs.read("acme/widgets");
+
+    expect({
+      status: result.status,
+      error: row?.error,
+      errorAt: row?.errorAt,
+    }).toEqual({
+      status: "applied",
+      error: null,
+      errorAt: null,
+    });
+  });
+
+  it("applies the new prompt extended when the layers below change to 70aa1e9:none at the same commit", async () => {
+    const { deps, definitions, syncs, state } = await fakeSync({
+      ".lore/agents/reviewer.extra.md": "Check our naming rules.",
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.belowVersion = "70aa1e9:none";
+    state.below = {
+      ...SHIPPED,
+      agents: new Map([
+        ["reviewer", { ...SHIPPED_REVIEWER, prompt: "Review it again." }],
+      ]) as FloorAgents,
+    };
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      variants: (await reviewerBody(definitions))?.variants,
+      belowVersion: (await syncs.read("acme/widgets"))?.belowVersion,
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "9a7b72d",
+        changed: ["variant/reviewer"],
+        refused: [],
+      },
+      variants: {
+        "github.com/acme/widgets": {
+          prompt: extendedPrompt("Review it again.", "Check our naming rules."),
+        },
+      },
+      belowVersion: "70aa1e9:none",
+    });
+  });
+
+  it("fails with no floor definition ghost and records it when .lore/agents/ghost.md overrides an agent the floor never held", async () => {
+    const { deps, syncs, state } = await fakeSync({
+      ".lore/agents/ghost.md": MODEL_ONLY,
+    });
+
+    state.below = {
+      ...SHIPPED,
+      agents: new Map([
+        ["reviewer", SHIPPED_REVIEWER],
+        ["ghost", SHIPPED_REVIEWER],
+      ]) as FloorAgents,
+    };
+
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      error: (await syncs.read("acme/widgets"))?.error,
+    }).toEqual({
+      result: {
+        status: "failed",
+        error: "the floor holds no agent definition ghost",
+      },
+      error: "the floor holds no agent definition ghost",
+    });
+  });
+
+  it("removes the reviewer variant a failed sync wrote when both agent files are gone at the new head", async () => {
+    const { deps, definitions, state } = await fakeSync({
+      [REVIEWER_FILE]: MODEL_ONLY,
+      ".lore/agents/ghost.md": MODEL_ONLY,
+    });
+
+    state.below = {
+      ...SHIPPED,
+      agents: new Map([
+        ["reviewer", SHIPPED_REVIEWER],
+        ["ghost", SHIPPED_REVIEWER],
+      ]) as FloorAgents,
+    };
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = {};
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      body: await reviewerBody(definitions),
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "beef123",
+        changed: ["removed-variant/reviewer"],
+        refused: [],
+      },
+      body: { settings: floorSettingsOf(SHIPPED_REVIEWER) },
+    });
+  });
+
+  it("keeps the claude-opus-5-5 variant and its override row when .lore/lines/triage/agents/reviewer.md is refused for its unknown key modle at the new head", async () => {
+    const lineFile = ".lore/lines/triage/agents/reviewer.md";
+    const { deps, definitions, syncs, state } = await fakeSync({
+      ".lore/lines/triage/assembly-line.yaml": TRIAGE_PIPELINE_TEXT,
+      [lineFile]: MODEL_ONLY,
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = {
+      ...state.files,
+      [lineFile]: "---\nmodle: claude-opus-5-5\n---\n",
+    };
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      changed: result.status === "applied" ? result.changed : result,
+      variants: (await reviewerBody(definitions))?.variants,
+      agents: (await syncs.read("acme/widgets"))?.agents,
+    }).toEqual({
+      changed: [],
+      variants: { "github.com/acme/widgets": { model: "claude-opus-5-5" } },
+      agents: [{ name: "reviewer", source: "override" }],
+    });
+  });
+});
+
+describe("syncRepoPackUnderLease", () => {
+  const WIDGETS_LEASE = "repo-pack-sync:acme/widgets";
+
+  it("applies acme/widgets under the lease repo-pack-sync:acme/widgets and frees it afterwards", async () => {
+    const { deps } = await fakeSync({ [REVIEWER_FILE]: MODEL_ONLY });
+    const leases = fakeLeases();
+
+    const result = await syncRepoPackUnderLease(
+      deps,
+      { leases, holder: "replica-a" },
+      "acme/widgets",
+    );
+
+    expect({ result, held: [...leases.held] }).toEqual({
+      result: {
+        status: "applied",
+        commit: "9a7b72d",
+        changed: ["variant/reviewer"],
+        refused: [],
+      },
+      held: [],
+    });
+  });
+
+  it("answers lease held and writes no variant and no row when replica-b holds repo-pack-sync:acme/widgets", async () => {
+    const { deps, definitions, syncs } = await fakeSync({
+      [REVIEWER_FILE]: MODEL_ONLY,
+    });
+    const leases = fakeLeases();
+
+    await leases.acquire(WIDGETS_LEASE, null, "replica-b", 300);
+
+    const result = await syncRepoPackUnderLease(
+      deps,
+      { leases, holder: "replica-a" },
+      "acme/widgets",
+    );
+
+    expect({
+      result,
+      variants: (await reviewerBody(definitions))?.variants,
+      row: await syncs.read("acme/widgets"),
+      held: [...leases.held],
+    }).toEqual({
+      result: { skipped: "lease held" },
+      variants: undefined,
+      row: null,
+      held: [[WIDGETS_LEASE, "replica-b"]],
+    });
+  });
+
+  it("answers lease held for Acme/Widgets while repo-pack-sync:acme/widgets is held", async () => {
+    const { deps } = await fakeSync({ [REVIEWER_FILE]: MODEL_ONLY });
+    const leases = fakeLeases();
+
+    await leases.acquire(WIDGETS_LEASE, null, "replica-b", 300);
+
+    const result = await syncRepoPackUnderLease(
+      deps,
+      { leases, holder: "replica-a" },
+      "Acme/Widgets",
+    );
+
+    expect(result).toEqual({ skipped: "lease held" });
+  });
+
+  it("syncs acme/gadgets while replica-b holds the lease of acme/widgets", async () => {
+    const { deps } = await fakeSync({ [REVIEWER_FILE]: MODEL_ONLY });
+    const leases = fakeLeases();
+
+    await leases.acquire(WIDGETS_LEASE, null, "replica-b", 300);
+
+    const result = await syncRepoPackUnderLease(
+      deps,
+      { leases, holder: "replica-a" },
+      "acme/gadgets",
+    );
+
+    expect({ result, held: [...leases.held] }).toEqual({
+      result: {
+        status: "applied",
+        commit: "9a7b72d",
+        changed: ["variant/reviewer"],
+        refused: [],
+      },
+      held: [[WIDGETS_LEASE, "replica-b"]],
+    });
+  });
+
+  it("frees the lease when the sync fails with HTTP 502", async () => {
+    const { deps, state } = await fakeSync({ [REVIEWER_FILE]: MODEL_ONLY });
+    const leases = fakeLeases();
+
+    state.headFailure = new Error("HTTP 502");
+
+    const result = await syncRepoPackUnderLease(
+      deps,
+      { leases, holder: "replica-a" },
+      "acme/widgets",
+    );
+
+    expect({ result, held: [...leases.held] }).toEqual({
+      result: { status: "failed", error: "HTTP 502" },
+      held: [],
+    });
+  });
+});

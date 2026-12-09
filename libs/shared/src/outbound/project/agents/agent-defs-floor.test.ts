@@ -467,6 +467,82 @@ describe("FloorAgentDefs.renameRepo", () => {
   });
 });
 
+describe("variantOf", () => {
+  it("answers null for re-cinq/lore when only re-cinq/otto has a variant", async () => {
+    const { defs } = await floorWith({ "loop-tdd": ottoVariant });
+
+    expect(await defs.variantOf("re-cinq/lore", "loop-tdd")).toBeNull();
+  });
+
+  it("answers the github.com/re-cinq/otto variant for Re-Cinq/Otto", async () => {
+    const { defs } = await floorWith({ "loop-tdd": ottoVariant });
+
+    expect(await defs.variantOf("Re-Cinq/Otto", "loop-tdd")).toEqual({
+      model: "gemini-3.1-pro",
+      config: { test_policy: "none" },
+    });
+  });
+
+  it("answers null for the agent ghost the floor does not hold", async () => {
+    const { defs } = await floorWith({ "loop-tdd": ottoVariant });
+
+    expect(await defs.variantOf("re-cinq/otto", "ghost")).toBeNull();
+  });
+});
+
+describe("replaceVariant", () => {
+  it("leaves re-cinq/lore with model claude-sonnet-5-5 alone, dropping its timeoutMinutes 90, and keeps re-cinq/other's variant", async () => {
+    const reviewed: AgentDefinitionBody = {
+      ...LOOP_TDD,
+      variants: {
+        "github.com/re-cinq/lore": {
+          model: "claude-opus-5-5",
+          timeoutMinutes: 90,
+        },
+        "github.com/re-cinq/other": { model: "gemini-4-carbon" },
+      },
+    };
+    const { floor, defs } = await floorWith({ "code-review": reviewed });
+
+    await defs.replaceVariant("re-cinq/lore", "code-review", {
+      model: "claude-sonnet-5-5",
+    });
+
+    expect({
+      body: (await floor.get("code-review"))?.body,
+      variant: await defs.variantOf("re-cinq/lore", "code-review"),
+    }).toEqual({
+      body: {
+        ...reviewed,
+        variants: {
+          "github.com/re-cinq/lore": { model: "claude-sonnet-5-5" },
+          "github.com/re-cinq/other": { model: "gemini-4-carbon" },
+        },
+      },
+      variant: { model: "claude-sonnet-5-5" },
+    });
+  });
+
+  it("stores the body as the settings alone when the empty variant replaces re-cinq/otto's only variant", async () => {
+    const { floor, defs } = await floorWith({ "loop-tdd": ottoVariant });
+
+    await defs.replaceVariant("re-cinq/otto", "loop-tdd", {});
+
+    expect((await floor.get("loop-tdd"))?.body).toEqual({
+      settings: LOOP_TDD.settings,
+    });
+  });
+
+  it("rejects for the agent ghost the floor does not hold, putting no version", async () => {
+    const { floor, defs } = await floorWith({});
+
+    await expect(
+      defs.replaceVariant("re-cinq/otto", "ghost", { model: "gemini-3.1-pro" }),
+    ).rejects.toThrow(new Error("the floor holds no agent definition ghost"));
+    expect(await floor.versions("ghost")).toEqual([]);
+  });
+});
+
 describe("FloorAgentDefs on host ghe.example.com", () => {
   it("keys a new variant ghe.example.com/re-cinq/otto", async () => {
     const floor = new InMemoryAgentDefinitions();

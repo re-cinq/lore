@@ -83,6 +83,8 @@ export const BODYLESS_WRITES = new Set<string>([
   "POST /api/repos/{owner}/{repo}/ci-token",
   // The repo is the path param; the route takes no body and moves what its row says is not yet moved.
   "POST /api/repos/{owner}/{repo}/reconcile",
+  // The repo is the path param; the commit to apply is its default branch head.
+  "POST /api/repos/{owner}/{repo}/pack/sync",
 ]);
 
 /** Look up the documented body for a write route with no `zodValidate` schema. */

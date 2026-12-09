@@ -13,6 +13,7 @@ import {
   postOnboardingWebhook,
   postPackSync,
   postRepoPackCheck,
+  postRepoPackSync,
   postUtopiaCommits,
   postUtopiaReleases,
   postUtopiaTracker,
@@ -232,6 +233,28 @@ describe("postBackfill", () => {
       url: "/api/repos/acme/widgets/pack/check",
       authorization: "Bearer tok-1",
       body: '{"pull_number":7}',
+    });
+  });
+
+  it("posts the pack sync of acme/widgets with the station token and no body", async () => {
+    const { baseUrl, seen } = await loreApi((res) => {
+      res.writeHead(200).end('{"status":"unchanged","commit":"9a7b72d"}');
+    });
+
+    expect(
+      await postRepoPackSync(
+        { baseUrl, token: "tok-1", timeoutMs: 5_000 },
+        "acme/widgets",
+      ),
+    ).toEqual({
+      status: 200,
+      body: '{"status":"unchanged","commit":"9a7b72d"}',
+    });
+    expect(seen).toEqual({
+      method: "POST",
+      url: "/api/repos/acme/widgets/pack/sync",
+      authorization: "Bearer tok-1",
+      body: "",
     });
   });
 

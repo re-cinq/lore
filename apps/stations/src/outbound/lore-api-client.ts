@@ -140,6 +140,14 @@ export function postRepoPackCheck(
   });
 }
 
+/** The sync of one repository's own `.lore/` folder at its default branch's head, under the lease lore-api holds. */
+export function postRepoPackSync(
+  target: LoreApiTarget,
+  repo: string,
+): Promise<LoreApiAnswer> {
+  return postLoreApi(target, `/api/repos/${repo}/pack/sync`);
+}
+
 /** The memory walk of the org base, `<org>/memory`, which holds the memories and episodes no onboarded repo owns. */
 export function postOrgMemory(target: LoreApiTarget): Promise<LoreApiAnswer> {
   return postLoreApi(target, "/api/utopia/memory");

@@ -27,4 +27,24 @@ describe("packSyncTick", () => {
       }),
     ).toBe("socket hang up");
   });
+
+  it("answers the organisation pack's line then the repositories' line, and sweeps the repositories though the organisation sync dropped its socket", async () => {
+    let swept = 0;
+
+    const summary = await packSyncTick(
+      async () => {
+        throw new Error("socket hang up");
+      },
+      async () => {
+        swept += 1;
+
+        return "2 repositories: 2 unchanged (acme/a, acme/b)";
+      },
+    );
+
+    expect({ swept, summary }).toEqual({
+      swept: 1,
+      summary: "socket hang up; 2 repositories: 2 unchanged (acme/a, acme/b)",
+    });
+  });
 });

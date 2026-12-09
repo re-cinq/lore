@@ -20,6 +20,10 @@ import {
   repoPackCheckHandlers,
   repoPackCheckLine,
 } from "./repo-pack-check-handlers.js";
+import {
+  repoPackSyncHandlers,
+  repoPackSyncLine,
+} from "./repo-pack-sync-handlers.js";
 import { packSyncAnswerLine } from "../work/pack-sync-tick/pack-sync-answer.js";
 import { addHandlers } from "./compose-handlers.js";
 import { reviewResponseHandlers } from "./review-response-handlers.js";
@@ -33,6 +37,7 @@ import {
   loreApiTarget,
   postPackSync,
   postRepoPackCheck,
+  postRepoPackSync,
   postUtopiaCommits,
   postUtopiaReleases,
   postUtopiaTracker,
@@ -191,10 +196,32 @@ function addRepoHandlers(handlers: Map<string, EventHandler>): void {
   addHandlers(handlers, workflowUpdateHandlers());
 }
 
-/** The organisation pack's push, and the check of a repository's own pack on a pull request. */
+/** The organisation pack's push, the check of a repository's own pack on a pull request, and the sync of it on a push to the repository's default branch. */
 export function addPackHandlers(handlers: Map<string, EventHandler>): void {
   addHandlers(handlers, packPushHandlers(packPushDeps()));
   addHandlers(handlers, repoPackCheckHandlers({ check: checkRepoPack }));
+  addHandlers(
+    handlers,
+    repoPackSyncHandlers({
+      defaultBranch: onboardedDefaultBranch,
+      sync: syncRepoPack,
+    }),
+  );
+}
+
+/** A repository Lore has not onboarded answers null without asking GitHub, which would refuse it. */
+async function onboardedDefaultBranch(repo: string): Promise<string | null> {
+  return (await settings().isOnboarded(repo))
+    ? (await projectFor(repo)).repo.defaultBranch()
+    : null;
+}
+
+async function syncRepoPack(repo: string) {
+  const target = loreApiTarget();
+
+  return target
+    ? repoPackSyncLine(await postRepoPackSync(target, repo))
+    : "no LORE_API_URL configured: the pack sync runs in lore-api";
 }
 
 async function checkRepoPack(repo: string, pullNumber: number) {

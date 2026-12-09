@@ -37,6 +37,7 @@ export const REPO_KEYED_TABLES: readonly RepoKeyedTable[] = [
   movedWith("lore.plan_collab_tokens", "repo", ["token_hash"]),
   movedWith("lore.changelog_weeks", "repo", ["week_key"]),
   movedWith("lore.digest_posts", "repo", ["run_id"]),
+  movedWith("lore.repo_pack_syncs", "repo", []),
   movedWith("lore.utopia_bases", "name", []),
   movedWith("lore.utopia_kind_sources", "repo", ["kind"]),
   movedWith("lore.utopia_pushed_items", "repo", ["path"]),

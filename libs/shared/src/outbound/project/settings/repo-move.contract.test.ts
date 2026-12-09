@@ -297,6 +297,7 @@ describe.skipIf(!pg)("moveRepoKnowledge", () => {
         ["lore.plan_collab_tokens", 1],
         ["lore.changelog_weeks", 1],
         ["lore.digest_posts", 1],
+        ["lore.repo_pack_syncs", 1],
         ["lore.utopia_bases", 1],
         ["lore.utopia_kind_sources", 1],
         ["lore.utopia_pushed_items", 1],
@@ -387,6 +388,7 @@ async function seedOneRowOfEveryMovedTable(
       "INSERT INTO lore.digest_posts (run_id, repo, channel_id, week_key) VALUES ($2, $1, 'C1', '2026-W40')",
       [repo, randomUUID()],
     ],
+    ["INSERT INTO lore.repo_pack_syncs (repo) VALUES ($1)", [repo]],
     ["INSERT INTO lore.utopia_bases (name, kb_id) VALUES ($1, 'kb-1')", [repo]],
     [
       "INSERT INTO lore.utopia_kind_sources (repo, kind, kb_id, source_id, source_key) VALUES ($1, 'docs', 'kb', 's', 'k')",
