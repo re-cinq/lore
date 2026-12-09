@@ -25,6 +25,16 @@ vi.mock("../../outbound/lore-api-client.js", () => ({
     body: JSON.stringify({ webhook: "moved", ci_auth: "kept", errors: [] }),
   }),
 }));
+vi.mock("./workflow-lock.js", () => ({
+  withWorkflowLock: async (
+    _pool: unknown,
+    _repo: string,
+    step: (session: unknown) => Promise<unknown>,
+  ) => ({
+    held: true,
+    value: await step({ holdOnboarding: async () => true }),
+  }),
+}));
 vi.mock("./workflow-pr.js", () => ({
   settleWorkflowPr: (deps: unknown) => settleWorkflowPr(deps),
 }));

@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { upgradedStations } from "../../../work/repo/stations-ready.fixtures.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LEGACY_TOKEN,
@@ -93,15 +94,19 @@ describe("Onboarding enrol credential handoff (FR-296)", () => {
     }).toEqual({
       status: 200,
       githubWrites: [
-        { write: "POST /repos/acme/other-repo/hooks", actor: "app" },
-        { write: "POST /repos/acme/other-repo/hooks/77/pings", actor: "app" },
         { write: "POST /repos/acme/other-repo/git/refs", actor: "app" },
       ],
       floorRuns: [
         {
           repo: "github.com/acme/other-repo",
           target: "github.com/acme/other-repo@lore/onboard/task-1",
-          items: ["repo", "started_by", "task_id", "ticket"],
+          items: [
+            "first_onboarding",
+            "repo",
+            "started_by",
+            "task_id",
+            "ticket",
+          ],
         },
       ],
     });
@@ -125,7 +130,9 @@ describe("Onboarding enrol credential handoff (FR-296)", () => {
       leaksAppCredential: floorContainsSecret(harness),
     }).toEqual({
       status: 200,
-      startItems: [["repo", "started_by", "task_id", "ticket"]],
+      startItems: [
+        ["first_onboarding", "repo", "started_by", "task_id", "ticket"],
+      ],
       leaksAppCredential: false,
     });
   });
@@ -154,15 +161,19 @@ describe("Onboarding enrol credential handoff (FR-296)", () => {
     }).toEqual({
       status: 200,
       githubWrites: [
-        { write: "POST /repos/acme/other-repo/hooks", actor: "app" },
-        { write: "POST /repos/acme/other-repo/hooks/77/pings", actor: "app" },
         { write: "POST /repos/acme/other-repo/git/refs", actor: "app" },
       ],
       floorRuns: [
         {
           repo: "github.com/acme/other-repo",
           target: "github.com/acme/other-repo@lore/onboard/task-1",
-          items: ["repo", "started_by", "task_id", "ticket"],
+          items: [
+            "first_onboarding",
+            "repo",
+            "started_by",
+            "task_id",
+            "ticket",
+          ],
         },
       ],
       leaksCredential: false,
@@ -249,7 +260,13 @@ function hasCredentialOrActorHandoff(
     return false;
   }
 
-  const baseKeys = new Set(["repo", "started_by", "task_id", "ticket"]);
+  const baseKeys = new Set([
+    "first_onboarding",
+    "repo",
+    "started_by",
+    "task_id",
+    "ticket",
+  ]);
   const hasExtraStartItem = Object.keys(start.startItems).some(
     (key) => !baseKeys.has(key),
   );
@@ -569,7 +586,11 @@ function handleRepoOnboardGithub(url: URL, method: string): Response {
   const key = `${method} ${decodeURIComponent(url.pathname)}`;
 
   if (/^GET \/repos\/[^/]+\/[^/]+$/.test(key)) {
-    return jsonResponse({ default_branch: "main" });
+    return jsonResponse({
+      id: 9001,
+      owner: { id: 77 },
+      default_branch: "main",
+    });
   }
 
   if (/^GET \/repos\/[^/]+\/[^/]+\/git\/ref\/heads\/main$/.test(key)) {
@@ -714,6 +735,11 @@ function runTxQuery(
   rawSql: string,
   params: unknown[],
 ) {
+  const stations = upgradedStations(rawSql);
+
+  if (stations) {
+    return stations;
+  }
   const trimmed = rawSql.trim();
 
   if (trimmed === "BEGIN") {

@@ -1,6 +1,9 @@
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
+import { upgradedStations } from "../../../work/repo/stations-ready.fixtures.js";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type { Pool } from "pg";
+import { openApiArtifactPath } from "../../openapi/gen-openapi.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setPool } from "@re-cinq/lore-server-core/platform/db.js";
 import { useMirrorOwner } from "@re-cinq/lore-shared/floor/floor-client.js";
@@ -185,6 +188,419 @@ describe("Idempotent per-repository webhook rotation and ping verification (FR-3
       movedAfterPing: true,
     });
   }, 15_000);
+
+  it("creates no webhook inside POST /api/onboard for a first onboarding, and creates it with the repository's own stored secret when the stations ask POST /api/repos/{owner}/{repo}/onboarding/webhook, also while repository moves are off", async () => {
+    delete process.env.LORE_REPOSITORY_MOVES;
+    const store = createStore([]);
+    const github = installGithubStub(store.repos, {
+      pingStatus: 204,
+      repoExistsOnGithub: { id: 808, ownerId: 42, fullName: "acme/first" },
+      initialHooks: [],
+    });
+    const server = buildServer(() => store.pool);
+
+    const queued = await server.inject({
+      method: "POST",
+      url: "/api/onboard",
+      headers: { authorization: `Bearer ${LEGACY_TOKEN}` },
+      payload: { repo: "acme/first" },
+    });
+    const hookWritesInRequest = github.writes.length;
+    const asked = await postOnboardingWebhook(
+      server,
+      "acme/first",
+      STATION_TOKEN,
+    );
+    const repo = requireRepo(store.repos, "acme/first");
+    const ownPlaintext = decryptStoredSecret(repo.webhook_secret);
+    const createWrite = findHookWrite(
+      github.writes,
+      "POST",
+      "/repos/acme/first/hooks",
+    );
+
+    expect({
+      queuedStatus: queued.statusCode,
+      webhookInAnswer: "webhook" in (queued.result as object),
+      hookWritesInRequest,
+      asked: [asked.statusCode, asked.result],
+      storedBeforeGithubCreate: storedMatchesBeforeWrite(
+        repo.webhook_secret,
+        createWrite,
+      ),
+      sentPlaintextToCreate: sentMatchesPlaintext(ownPlaintext, createWrite),
+      distinctFromShared: isDistinctSecret(ownPlaintext),
+    }).toEqual({
+      queuedStatus: 200,
+      webhookInAnswer: false,
+      hookWritesInRequest: 0,
+      asked: [200, { ok: true, hookId: expect.any(Number), created: true }],
+      storedBeforeGithubCreate: true,
+      sentPlaintextToCreate: true,
+      distinctFromShared: true,
+    });
+  }, 15_000);
+
+  it("sets an onboarding's webhook on acme/after-rename, the name GitHub answers for the repository's id, with the secret of the row that still holds acme/before-rename, and writes nothing on the old name", async () => {
+    const store = createStore([
+      pendingRepo("r-renamed", "acme/before-rename", "909"),
+    ]);
+    const github = installGithubStub(store.repos, {
+      pingStatus: 204,
+      repoExistsOnGithub: {
+        id: 909,
+        ownerId: 42,
+        fullName: "acme/after-rename",
+      },
+      initialHooks: [],
+    });
+    const server = buildServer(() => store.pool);
+
+    const asked = await postOnboardingWebhook(
+      server,
+      "acme/before-rename",
+      STATION_TOKEN,
+      { github_repo: "acme/after-rename" },
+    );
+    const row = requireRepo(store.repos, "acme/before-rename");
+    const createWrite = findHookWrite(
+      github.writes,
+      "POST",
+      "/repos/acme/after-rename/hooks",
+    );
+
+    expect({
+      asked: [asked.statusCode, asked.result],
+      rows: store.repos.map((repo) => repo.full_name),
+      writtenOn: [...new Set(github.writes.map((write) => write.path))],
+      signedWithTheRowsSecret: sentMatchesPlaintext(
+        decryptStoredSecret(row.webhook_secret),
+        createWrite,
+      ),
+    }).toEqual({
+      asked: [200, { ok: true, hookId: expect.any(Number), created: true }],
+      rows: ["acme/before-rename"],
+      writtenOn: ["/repos/acme/after-rename/hooks"],
+      signedWithTheRowsSecret: true,
+    });
+  }, 15_000);
+
+  it("refuses with 409 to set an onboarding's webhook on acme/other, a name GitHub answers with another id than the row of acme/app holds, and writes nothing to GitHub", async () => {
+    const store = createStore([pendingRepo("r-app", "acme/app", "909")]);
+    const github = installGithubStub(store.repos, {
+      repoExistsOnGithub: { id: 910, ownerId: 42, fullName: "acme/other" },
+      initialHooks: [],
+    });
+    const server = buildServer(() => store.pool);
+
+    const asked = await postOnboardingWebhook(
+      server,
+      "acme/app",
+      STATION_TOKEN,
+      {
+        github_repo: "acme/other",
+      },
+    );
+
+    expect({
+      status: asked.statusCode,
+      answer: asked.result,
+      githubWrites: github.writes.length,
+      secretStored: requireRepo(store.repos, "acme/app").webhook_secret,
+    }).toEqual({
+      status: 409,
+      answer: {
+        error:
+          "acme/other is GitHub repository 910, and the row of acme/app holds repository 909",
+      },
+      githubWrites: 0,
+      secretStored: null,
+    });
+  }, 15_000);
+
+  it("refuses with 409 to set an onboarding's webhook when no github_repo is sent and GitHub answers the stored name acme/app with another id than its row holds, and writes nothing to GitHub", async () => {
+    const store = createStore([pendingRepo("r-app", "acme/app", "909")]);
+    const github = installGithubStub(store.repos, {
+      repoExistsOnGithub: { id: 910, ownerId: 42, fullName: "acme/app" },
+      initialHooks: [],
+    });
+    const server = buildServer(() => store.pool);
+    const asked = await postOnboardingWebhook(
+      server,
+      "acme/app",
+      STATION_TOKEN,
+    );
+
+    expect({
+      status: asked.statusCode,
+      answer: asked.result,
+      githubWrites: github.writes.length,
+      secretStored: requireRepo(store.repos, "acme/app").webhook_secret,
+    }).toEqual({
+      status: 409,
+      answer: {
+        error:
+          "acme/app is GitHub repository 910, and the row of acme/app holds repository 909",
+      },
+      githubWrites: 0,
+      secretStored: null,
+    });
+  }, 15_000);
+
+  it("refuses with 409, writing nothing to GitHub and nothing to the row, the onboarding webhook and onboarding validate routes asked for Acme/App when GitHub answers acme/app, the name the row holds, with another id than the row's", async () => {
+    const store = createStore([pendingRepo("r-app", "acme/app", "909")]);
+    const github = installGithubStub(store.repos, {
+      repoExistsOnGithub: { id: 910, ownerId: 42, fullName: "acme/app" },
+      initialHooks: [],
+    });
+    const server = buildServer(() => store.pool);
+    const answers = [];
+
+    for (const [route, payload] of [
+      ["webhook", undefined],
+      ["validate", { ingest: { started: [], gaps: [] } }],
+    ] as const) {
+      const answer = await server.inject({
+        method: "POST",
+        url: `/api/repos/Acme/App/onboarding/${route}`,
+        headers: { authorization: `Bearer ${STATION_TOKEN}` },
+        ...(payload ? { payload } : {}),
+      });
+
+      answers.push([answer.statusCode, answer.result]);
+    }
+    const row = requireRepo(store.repos, "acme/app");
+    const refusal = {
+      error:
+        "acme/app is GitHub repository 910, and the row of acme/app holds repository 909",
+    };
+
+    expect({
+      answers,
+      githubWrites: github.writes.length,
+      row: [row.webhook_secret, row.settings],
+    }).toEqual({
+      answers: [
+        [409, refusal],
+        [409, refusal],
+      ],
+      githubWrites: 0,
+      row: [null, {}],
+    });
+  }, 15_000);
+
+  it("sets the webhook of the onboarding webhook route asked for Acme/App on acme/app, the name the row holds, once GitHub answers that name with the row's id", async () => {
+    const store = createStore([pendingRepo("r-app", "acme/app", "909")]);
+    const github = installGithubStub(store.repos, {
+      pingStatus: 204,
+      repoExistsOnGithub: { id: 909, ownerId: 42, fullName: "acme/app" },
+      initialHooks: [],
+    });
+    const server = buildServer(() => store.pool);
+    const asked = await postOnboardingWebhook(
+      server,
+      "Acme/App",
+      STATION_TOKEN,
+    );
+
+    expect({
+      status: asked.statusCode,
+      writtenOn: [...new Set(github.writes.map((write) => write.path))],
+      secretKept: requireRepo(store.repos, "acme/app").webhook_secret !== null,
+    }).toEqual({
+      status: 200,
+      writtenOn: ["/repos/acme/app/hooks"],
+      secretKept: true,
+    });
+  }, 15_000);
+
+  it("answers 200 with the reason when the webhook of an onboarding could not be set, so the station can report it", async () => {
+    const store = createStore([]);
+
+    installGithubStub(store.repos, {
+      createStatus: 502,
+      repoExistsOnGithub: { id: 809, ownerId: 42, fullName: "acme/refused" },
+      initialHooks: [],
+    });
+    const server = buildServer(() => store.pool);
+
+    await server.inject({
+      method: "POST",
+      url: "/api/onboard",
+      headers: { authorization: `Bearer ${LEGACY_TOKEN}` },
+      payload: { repo: "acme/refused" },
+    });
+    const asked = await postOnboardingWebhook(
+      server,
+      "acme/refused",
+      STATION_TOKEN,
+    );
+
+    expect([asked.statusCode, asked.result]).toEqual([
+      200,
+      { ok: false, reason: "ensure_failed", detail: expect.any(String) },
+    ]);
+  }, 15_000);
+
+  it("sets no webhook with the shared secret and calls GitHub for nothing when the onboarding webhook is asked for on a deployment with no encryption key", async () => {
+    delete process.env.LORE_USER_TOKEN_ENCRYPTION_KEY;
+    const store = createStore([pendingRepo("r-acme", "acme/app", "101")]);
+    const github = installGithubStub(store.repos, {
+      repoExistsOnGithub: { id: 101, ownerId: 42, fullName: "acme/app" },
+      initialHooks: [],
+    });
+    const server = buildServer(() => store.pool);
+
+    const asked = await postOnboardingWebhook(
+      server,
+      "acme/app",
+      STATION_TOKEN,
+    );
+
+    expect({
+      asked: [asked.statusCode, asked.result],
+      githubCalls: github.writes.length + github.pings.length,
+      stored: store.repos[0].webhook_secret,
+    }).toEqual({
+      asked: [
+        200,
+        {
+          ok: false,
+          reason: "secret_not_configured",
+          detail:
+            "acme/app got no webhook: this deployment has no LORE_USER_TOKEN_ENCRYPTION_KEY to seal the repository's own secret with",
+        },
+      ],
+      githubCalls: 0,
+      stored: null,
+    });
+  });
+
+  it("sets no webhook with the shared secret and calls GitHub for nothing when the onboarding webhook is asked for a repository with no row", async () => {
+    const store = createStore([]);
+    const github = installGithubStub(store.repos, { initialHooks: [] });
+    const server = buildServer(() => store.pool);
+
+    const asked = await postOnboardingWebhook(
+      server,
+      "acme/unknown",
+      STATION_TOKEN,
+    );
+
+    expect({
+      asked: [asked.statusCode, asked.result],
+      githubCalls: github.writes.length + github.pings.length,
+    }).toEqual({
+      asked: [
+        200,
+        {
+          ok: false,
+          reason: "secret_not_configured",
+          detail:
+            "acme/unknown got no webhook: it has no row to keep a secret of its own in",
+        },
+      ],
+      githubCalls: 0,
+    });
+  });
+
+  it("sets no webhook with the shared secret and calls GitHub for nothing when the repository's stored secret cannot be opened", async () => {
+    const unopenable = sealSecret(
+      "sealed-under-another-key",
+      randomBytes(32).toString("hex"),
+    );
+    const store = createStore([
+      {
+        ...pendingRepo("r-acme", "acme/app", "101"),
+        webhook_secret: unopenable,
+      },
+    ]);
+    const github = installGithubStub(store.repos, {
+      repoExistsOnGithub: { id: 101, ownerId: 42, fullName: "acme/app" },
+      initialHooks: [],
+    });
+    const server = buildServer(() => store.pool);
+
+    const asked = await postOnboardingWebhook(
+      server,
+      "acme/app",
+      STATION_TOKEN,
+    );
+
+    expect({
+      status: asked.statusCode,
+      answer: asked.result,
+      githubCalls: github.writes.length + github.pings.length,
+      stored: store.repos[0].webhook_secret,
+    }).toEqual({
+      status: 200,
+      answer: {
+        ok: false,
+        reason: "ensure_failed",
+        detail: expect.any(String),
+      },
+      githubCalls: 0,
+      stored: unopenable,
+    });
+  });
+
+  it("publishes the request body of POST /api/repos/{owner}/{repo}/onboarding/webhook as not required and carrying github_repo, and still serves a request with no body", async () => {
+    const store = createStore([pendingRepo("r-bare", "acme/bare", "811")]);
+
+    installGithubStub(store.repos, {
+      pingStatus: 204,
+      repoExistsOnGithub: { id: 811, ownerId: 42, fullName: "acme/bare" },
+      initialHooks: [],
+    });
+    const server = buildServer(() => store.pool);
+    const contract = JSON.parse(readFileSync(openApiArtifactPath(), "utf8"));
+    const body =
+      contract.paths["/api/repos/{owner}/{repo}/onboarding/webhook"].post
+        .requestBody;
+    const bare = await postOnboardingWebhook(
+      server,
+      "acme/bare",
+      STATION_TOKEN,
+    );
+
+    expect({
+      required: body.required,
+      properties: Object.keys(
+        body.content["application/json"].schema.properties,
+      ),
+      bare: bare.statusCode,
+    }).toEqual({ required: false, properties: ["github_repo"], bare: 200 });
+  }, 15_000);
+
+  it("publishes the 409 the onboarding webhook and onboarding validate routes answer when GitHub gives the name another repository id than the row holds", () => {
+    const contract = JSON.parse(readFileSync(openApiArtifactPath(), "utf8"));
+    const declared = ["webhook", "validate"].map((route) =>
+      Object.keys(
+        contract.paths[`/api/repos/{owner}/{repo}/onboarding/${route}`].post
+          .responses,
+      ).includes("409"),
+    );
+
+    expect(declared).toEqual([true, true]);
+  });
+
+  it("refuses POST /api/repos/{owner}/{repo}/onboarding/webhook with 401 for a caller with no credential or a made-up one, writing nothing to GitHub", async () => {
+    const store = createStore([pendingRepo("r-anon", "acme/anon", "810")]);
+    const github = installGithubStub(store.repos, { initialHooks: [] });
+    const server = buildServer(() => store.pool);
+
+    const anonymous = await server.inject({
+      method: "POST",
+      url: "/api/repos/acme/anon/onboarding/webhook",
+    });
+    const madeUp = await postOnboardingWebhook(server, "acme/anon", "made-up");
+
+    expect({
+      statuses: [anonymous.statusCode, madeUp.statusCode],
+      githubWrites: github.writes.length,
+      secretStored: store.repos[0].webhook_secret,
+    }).toEqual({ statuses: [401, 401], githubWrites: 0, secretStored: null });
+  });
 
   it("finishes an onboarding webhook move interrupted before hook listing, on hook creation failure, or on ping failure on the next ensure run without refusing shared or own-secret deliveries in between", async () => {
     const preListSummary = await runInterruptedOnboardCase({
@@ -633,12 +1049,35 @@ async function deliverBothSecrets(
   };
 }
 
-function postOnboard(server: ReturnType<typeof buildServer>, repo: string) {
-  return server.inject({
+async function postOnboard(
+  server: ReturnType<typeof buildServer>,
+  repo: string,
+) {
+  const queued = await server.inject({
     method: "POST",
     url: "/api/onboard",
     headers: { authorization: `Bearer ${LEGACY_TOKEN}` },
     payload: { repo },
+  });
+  const webhook = await postOnboardingWebhook(server, repo, STATION_TOKEN);
+
+  return {
+    statusCode: queued.statusCode,
+    result: { ...(queued.result as object), webhook: webhook.result },
+  };
+}
+
+function postOnboardingWebhook(
+  server: ReturnType<typeof buildServer>,
+  repo: string,
+  token: string,
+  payload?: { github_repo: string },
+) {
+  return server.inject({
+    method: "POST",
+    url: `/api/repos/${repo}/onboarding/webhook`,
+    headers: { authorization: `Bearer ${token}` },
+    ...(payload ? { payload } : {}),
   });
 }
 
@@ -858,6 +1297,12 @@ function runSql(
   sql: string,
   params: unknown[],
 ): { rows: Array<Record<string, unknown>>; rowCount: number } {
+  const stations = upgradedStations(sql);
+
+  if (stations) {
+    return stations;
+  }
+
   if (isTransactionControl(sql)) {
     return { rows: [], rowCount: 0 };
   }

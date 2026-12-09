@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { upgradedStations } from "./stations-ready.fixtures.js";
 import type { Pool } from "pg";
 import { onboardRepo } from "./repo-onboard.js";
 
@@ -242,12 +243,18 @@ function runOnboardSql(
   sql: string,
   repoRows: Array<Record<string, unknown>>,
 ): { rows: Array<Record<string, unknown>> } {
-  if (sql.includes("FROM lore.repos") && sql.includes("github_id")) {
+  const stations = upgradedStations(sql);
+
+  if (stations) {
+    return stations;
+  }
+
+  if (sql.includes("FROM lore.repos WHERE github_id")) {
     return { rows: [] };
   }
 
   if (sql.includes("FROM lore.repos")) {
-    return { rows: repoRows };
+    return { rows: repoRows.map((row) => ({ full_name: "o/r", ...row })) };
   }
 
   if (sql.includes("INSERT INTO lore.repos")) {

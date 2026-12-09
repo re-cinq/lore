@@ -29,9 +29,9 @@ const APP_PRIVATE_KEY = generateKeyPairSync("rsa", {
 }).privateKey;
 
 const SPEC_ADMIN_ROUTES: readonly string[] = [
-  "POST /api/onboard",
   "PUT /api/repos/{owner}/{repo}/settings",
   "POST /api/repos/{owner}/{repo}/webhook/ensure",
+  "POST /api/repos/{owner}/{repo}/onboarding/webhook",
   "POST /api/repos/{owner}/{repo}/onboarding/validate",
   "POST /api/repos/{owner}/{repo}/utopia/setup",
   "POST /api/repos/{owner}/{repo}/utopia/backfill",
@@ -163,7 +163,7 @@ const PLAN_FOR_REPO: Record<string, string> = {
 
 const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
   "POST /api/onboard": {
-    defaultLevel: "admin",
+    defaultLevel: "write",
     buildRequest: (repo) => ({
       url: "/api/onboard",
       payload: { repo, branch: "main" },
@@ -333,6 +333,12 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
     defaultLevel: "admin",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/webhook/ensure` }),
   },
+  "POST /api/repos/{owner}/{repo}/onboarding/webhook": {
+    defaultLevel: "admin",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/onboarding/webhook`,
+    }),
+  },
   "POST /api/repos/{owner}/{repo}/onboarding/validate": {
     defaultLevel: "admin",
     buildRequest: (repo) => ({
@@ -481,6 +487,18 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
     defaultLevel: "write",
     buildRequest: (repo) => ({
       url: `/api/repos/${repo}/loops/implementation/tickets/1/start`,
+    }),
+  },
+  "POST /api/repos/{owner}/{repo}/workflow-update": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/workflow-update`,
+    }),
+  },
+  "GET /api/repos/{owner}/{repo}/workflow-update": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/workflow-update`,
     }),
   },
   "GET /api/repos/{owner}/{repo}/code-review": {
@@ -1272,24 +1290,131 @@ describe("route level declarations, admin route list, and GitHub permission enfo
     },
   );
 
-  it("refuses POST /api/onboard with 403 when the caller has write but not admin on the repository, and creates no onboarding task", async () => {
+  it("lets a person with write past the level of POST /api/onboard for a first onboarding, and refuses a person with read with 403, creating no onboarding task", async () => {
     const { call, sqlCalls, githubCalls } = createLoreServer({
+      "acme/app:ben": { status: 200, permission: "read" },
       "acme/app:dana": { status: 200, permission: "write" },
     });
 
-    const response = await call("POST", "/api/onboard", DANA_TOKEN, {
+    const withRead = await call("POST", "/api/onboard", BEN_TOKEN, {
       repo: "acme/app",
-      branch: "main",
+    });
+    const writesAfterRead = sqlCalls.filter(isTaskOrRepoWrite);
+    const withWrite = await call("POST", "/api/onboard", DANA_TOKEN, {
+      repo: "acme/app",
     });
 
     expect({
-      statusCode: response.statusCode,
-      writes: sqlCalls.filter(isTaskOrRepoWrite),
+      withRead: [withRead.statusCode, withRead.result],
+      writesAfterRead,
+      withWritePassedTheLevel: withWrite.statusCode !== 403,
       githubWrites: githubCalls.filter(isGithubRepoWrite),
     }).toEqual({
-      statusCode: 403,
+      withRead: [403, { error: "repository not allowed" }],
+      writesAfterRead: [],
+      withWritePassedTheLevel: true,
+      githubWrites: [],
+    });
+  });
+
+  it("refuses POST /api/onboard with 403 when the caller has write but not admin on a repository whose onboarding pull request has merged, with and without reonboard, and creates no onboarding task", async () => {
+    process.env.FLOOR_API_URL = "https://floor.example.com";
+    process.env.FLOOR_SERVICE_TOKEN = "floor-service-token";
+    process.env.GITHUB_APP_CLIENT_ID = "Iv1.testclient";
+    process.env.GITHUB_APP_CLIENT_SECRET = "app-client-secret";
+    process.env.LORE_USER_TOKEN_ENCRYPTION_KEY = TOKEN_KEY;
+    const { call, sqlCalls, githubCalls } = createLoreServer(
+      { "acme/app:dana": { status: 200, permission: "write" } },
+      { onboardingPrMerged: true },
+    );
+
+    const withReonboard = await call("POST", "/api/onboard", DANA_TOKEN, {
+      repo: "acme/app",
+      reonboard: true,
+    });
+    const withoutReonboard = await call("POST", "/api/onboard", DANA_TOKEN, {
+      repo: "acme/app",
+    });
+
+    expect({
+      statuses: [withReonboard.statusCode, withoutReonboard.statusCode],
+      answers: [withReonboard.result, withoutReonboard.result],
+      writes: sqlCalls.filter(createsOnboarding),
+      githubWrites: githubCalls.filter(isGithubRepoWrite),
+    }).toEqual({
+      statuses: [403, 403],
+      answers: [
+        { error: "repository not allowed" },
+        { error: "repository not allowed" },
+      ],
       writes: [],
       githubWrites: [],
+    });
+  });
+});
+
+const WORKFLOW_UPDATE_URL = "/api/repos/acme/app/workflow-update";
+
+describe("POST /api/repos/{owner}/{repo}/workflow-update refusals at write", () => {
+  useRateLimitSafeClock();
+
+  beforeEach(() => {
+    process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
+    process.env.GITHUB_APP_ID = "999";
+    process.env.GITHUB_APP_PRIVATE_KEY = APP_PRIVATE_KEY;
+    process.env.GITHUB_APP_INSTALLATION_ID = "12345";
+    delete process.env.GITHUB_TOKEN;
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    globalThis.fetch = originalFetch;
+  });
+
+  it("refuses a person with only read on the repository with 403, writing nothing to Lore or GitHub, while admitting a person with write past the guard with no GitHub write", async () => {
+    const { call, sqlCalls, githubCalls } = createLoreServer({
+      "acme/app:ben": { status: 200, permission: "read" },
+      "acme/app:dana": { status: 200, permission: "write" },
+    });
+
+    const refused = await call("POST", WORKFLOW_UPDATE_URL, BEN_TOKEN);
+    const writesOnRefusal = sqlCalls.filter(isDataWrite);
+    const admitted = await call("POST", WORKFLOW_UPDATE_URL, DANA_TOKEN);
+
+    expect({
+      refused: refused.statusCode,
+      writesOnRefusal,
+      admittedPastGuard: ![401, 403].includes(admitted.statusCode),
+      githubWrites: githubCalls.filter(isGithubRepoWrite),
+    }).toEqual({
+      refused: 403,
+      writesOnRefusal: [],
+      admittedPastGuard: true,
+      githubWrites: [],
+    });
+  });
+
+  it("refuses a person with only read the workflow update's status with 403, reading neither the repository's recorded error nor its pull requests, while answering a person with write", async () => {
+    const { call, sqlCalls, githubCalls } = createLoreServer({
+      "acme/app:ben": { status: 200, permission: "read" },
+      "acme/app:dana": { status: 200, permission: "write" },
+    });
+
+    const refused = await call("GET", WORKFLOW_UPDATE_URL, BEN_TOKEN);
+    const readOnRefusal = {
+      error: sqlCalls.filter((sql) => sql.includes("last_error")),
+      pulls: githubCalls.filter(({ path }) => path.endsWith("/pulls")),
+    };
+    const answered = await call("GET", WORKFLOW_UPDATE_URL, DANA_TOKEN);
+
+    expect({
+      refused: refused.statusCode,
+      readOnRefusal,
+      answered: { status: answered.statusCode, body: answered.result },
+    }).toEqual({
+      refused: 403,
+      readOnRefusal: { error: [], pulls: [] },
+      answered: { status: 200, body: { pull_request: null, error: null } },
     });
   });
 });
@@ -1769,7 +1894,10 @@ interface RecordedGithubCall {
   authorization: string;
 }
 
-function createLoreServer(permissions: Record<string, PermissionReply>) {
+function createLoreServer(
+  permissions: Record<string, PermissionReply>,
+  stored: { onboardingPrMerged?: boolean } = {},
+) {
   const pool = makePool();
   const sqlCalls: string[] = [];
   const githubCalls: RecordedGithubCall[] = [];
@@ -1781,7 +1909,11 @@ function createLoreServer(permissions: Record<string, PermissionReply>) {
     sqlCalls.push(sql);
 
     return Promise.resolve({
-      rows: queryRowsFor(sql, params),
+      rows: queryRowsFor(sql, params).map((row) =>
+        stored.onboardingPrMerged && sql.includes("FROM lore.repos")
+          ? { ...(row as object), onboarding_pr_merged: true }
+          : row,
+      ),
     });
   });
   Object.assign(pool, {
@@ -1876,6 +2008,10 @@ function isTaskOrRepoWrite(sql: string): boolean {
   return (
     mutates && (sql.includes("pipeline.tasks") || sql.includes("lore.repos"))
   );
+}
+
+function createsOnboarding(sql: string): boolean {
+  return /INSERT INTO (pipeline\.tasks|lore\.repos)/.test(sql);
 }
 
 function isGithubRepoWrite(entry: RecordedGithubCall): boolean {

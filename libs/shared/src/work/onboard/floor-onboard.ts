@@ -26,6 +26,8 @@ export interface OnboardStart {
   credential?: string;
   /** How the onboarding began: `person:<GitHub id>` or `schedule` (FR-215). */
   startedBy: string;
+  /** Whether the request, under its lock, decided this is a first onboarding: the run acts on that decision and never reads it again from the row, which can change meanwhile (#4341). */
+  first?: boolean;
 }
 
 export function onboardBranchOf(taskId: string): string {
@@ -47,7 +49,7 @@ export async function startOnboardRun(
 
 async function startItemsOf(
   floor: OnboardFloor,
-  { repo, branch, taskId, ticket, credential, startedBy }: OnboardStart,
+  { repo, branch, taskId, ticket, credential, startedBy, first }: OnboardStart,
 ) {
   const stored = await floor.blobs.put(
     new TextEncoder().encode(ticket),
@@ -59,10 +61,22 @@ async function startItemsOf(
     task_id: valueItem(taskId),
     ticket: fileItem(stored.hash),
     started_by: valueItem(startedBy),
+    ...decisionItem(first),
     ...(credential
       ? { credential: await credentialItem(floor, credential) }
       : {}),
   };
+}
+
+/** The request's decision as the item `first_onboarding`; none when the caller made no decision. */
+function decisionItem(
+  first: OnboardStart["first"],
+): Record<string, ReturnType<typeof valueItem>> {
+  if (first === undefined) {
+    return {};
+  }
+
+  return { first_onboarding: valueItem(first ? "true" : "false") };
 }
 
 async function credentialItem(floor: OnboardFloor, credential: string) {

@@ -97,7 +97,7 @@ export interface SettingsPort {
   recordOnboardingMerged(id: string, url: string): Promise<void>;
   /** Forgets a repo's onboarding PR url (by row id) when that PR closed without merging — a stale non-null url would block the onboard guard forever. */
   clearOnboardingPrUrl(id: string): Promise<void>;
-  /** Set the onboarding PR url for a repo. */
+  /** Set the onboarding PR url for a repo. Throws, naming a rename, when no row holds the name: an onboarding run keeps the name it was started on, and a rename moves the row from under it (#4341). */
   setOnboardingPrUrl(repo: string, url: string): Promise<void>;
   /** Follows a GitHub rename (#2040): the row under `from` takes the name `to`, or, when onboarding already created a `to` row, hands it the agent definitions it lacks and is deleted. */
   renameRepo(from: string, to: string): Promise<RepoRenameOutcome>;

@@ -9,6 +9,8 @@ import type { AddressInfo } from "node:net";
 import {
   loreApiTarget,
   postBackfill,
+  postOnboardingValidate,
+  postOnboardingWebhook,
   postPackSync,
   postRepoPackCheck,
   postUtopiaCommits,
@@ -140,6 +142,61 @@ describe("postBackfill", () => {
       authorization: "Bearer tok-1",
       body: "",
     });
+  });
+
+  it("asks for the onboarding webhook of the row acme/app with no body, and names acme/renamed-app as github_repo when GitHub gives the repository that name now", async () => {
+    const same = await loreApi((res) => res.writeHead(200).end("{}"));
+    const renamed = await loreApi((res) => res.writeHead(200).end("{}"));
+
+    await postOnboardingWebhook(
+      { baseUrl: same.baseUrl, token: "tok-1", timeoutMs: 5_000 },
+      "acme/app",
+    );
+    await postOnboardingWebhook(
+      { baseUrl: renamed.baseUrl, token: "tok-1", timeoutMs: 5_000 },
+      "acme/app",
+      "acme/renamed-app",
+    );
+
+    expect(
+      [same.seen, renamed.seen].map(({ url, body }) => [url, body]),
+    ).toEqual([
+      ["/api/repos/acme/app/onboarding/webhook", ""],
+      [
+        "/api/repos/acme/app/onboarding/webhook",
+        '{"github_repo":"acme/renamed-app"}',
+      ],
+    ]);
+  });
+
+  it("asks for the onboarding check of the row acme/app, naming acme/renamed-app as github_repo only when GitHub gives the repository that name now", async () => {
+    const same = await loreApi((res) => res.writeHead(200).end("{}"));
+    const renamed = await loreApi((res) => res.writeHead(200).end("{}"));
+    const ingest = { started: ["lore-ingest.yml"], gaps: [] };
+
+    await postOnboardingValidate(
+      { baseUrl: same.baseUrl, token: "tok-1", timeoutMs: 5_000 },
+      "acme/app",
+      { ingest },
+    );
+    await postOnboardingValidate(
+      { baseUrl: renamed.baseUrl, token: "tok-1", timeoutMs: 5_000 },
+      "acme/app",
+      { ingest, githubRepo: "acme/renamed-app" },
+    );
+
+    expect(
+      [same.seen, renamed.seen].map(({ url, body }) => [url, body]),
+    ).toEqual([
+      [
+        "/api/repos/acme/app/onboarding/validate",
+        '{"ingest":{"started":["lore-ingest.yml"],"gaps":[]}}',
+      ],
+      [
+        "/api/repos/acme/app/onboarding/validate",
+        '{"ingest":{"started":["lore-ingest.yml"],"gaps":[]},"github_repo":"acme/renamed-app"}',
+      ],
+    ]);
   });
 
   it("posts the pack sync with the station token and no body", async () => {

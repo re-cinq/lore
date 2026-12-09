@@ -2,6 +2,7 @@
 
 import { createOnboardTask } from "@/lib/onboard";
 import { ensureWebhook } from "@/lib/webhook-api";
+import { requestWorkflowUpdate } from "@/lib/api/repos";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
@@ -29,4 +30,22 @@ export async function setupWebhook(
   }
 
   revalidatePath(`/repos/${fullName}`);
+}
+
+/** Asks for the repository's Lore workflow pull request now (#4340). Nothing to land on: the stations open the pull request, and the page says the request was taken. */
+export async function updateWorkflows(
+  fullName: string,
+): Promise<{ error?: string } | void> {
+  const result = await requestWorkflowUpdate(fullName);
+
+  if (result.status === "ok") {
+    return;
+  }
+
+  return {
+    error:
+      result.status === "error"
+        ? result.message
+        : "The workflow update is unavailable: the web UI has no lore-api configured.",
+  };
 }

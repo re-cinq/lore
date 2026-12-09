@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { upgradedStations } from "../../../work/repo/stations-ready.fixtures.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LEGACY_TOKEN,
@@ -362,6 +363,11 @@ function runTxQuery(
   rawSql: string,
   params: unknown[],
 ) {
+  const stations = upgradedStations(rawSql);
+
+  if (stations) {
+    return stations;
+  }
   const trimmed = rawSql.trim();
 
   if (trimmed === "BEGIN") {

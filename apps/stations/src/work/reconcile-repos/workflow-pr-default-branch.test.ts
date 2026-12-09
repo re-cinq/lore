@@ -19,10 +19,12 @@ describe("workflow-pr default branch targeting and refusal", () => {
     const pulls = new InMemoryPulls();
     const deps: WorkflowPrDeps = {
       repo: {
+        deleteBranch: async () => undefined,
+        headSha: async () => "sha-main",
         defaultBranch: async () => "develop",
         branchExists: async () => true,
         createBranch: async () => {},
-        read: async (path) =>
+        readStrict: async (path) =>
           path === LORE_INGEST_WORKFLOW_PATH ? "on: push" : null,
         commitFile: async () => {},
       },
@@ -44,8 +46,10 @@ describe("workflow-pr default branch targeting and refusal", () => {
       repo: {
         branchExists: async () => true,
         createBranch: async () => {},
+        deleteBranch: async () => undefined,
+        headSha: async () => "sha-main",
         defaultBranch: () => Promise.reject(new Error(UPSTREAM_DOWN)),
-        read: async () => null,
+        readStrict: async () => null,
         commitFile: async () => {},
       },
       pulls,

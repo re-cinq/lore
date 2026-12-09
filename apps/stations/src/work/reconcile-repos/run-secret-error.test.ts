@@ -17,7 +17,12 @@ vi.mock("@re-cinq/lore-shared/db/pg-pool.js", () => ({
 }));
 vi.mock("../../outbound/project-boot.js", () => ({
   projectFor: async () => ({
-    repo: { read: async () => null },
+    repo: {
+      defaultBranch: async () => "main",
+      deleteBranch: async () => undefined,
+      headSha: async () => "sha-main",
+      readStrict: async () => null,
+    },
     settings: { deleteRepoSecret },
   }),
 }));
@@ -35,6 +40,19 @@ vi.mock("../../outbound/lore-api-client.js", () => ({
       shared_token_withdrawn: true,
     }),
   }),
+}));
+vi.mock("./workflow-lock.js", () => ({
+  withWorkflowLock: async (
+    _pool: unknown,
+    _repo: string,
+    step: (session: unknown) => Promise<unknown>,
+  ) => ({
+    held: true,
+    value: await step({ holdOnboarding: async () => true }),
+  }),
+}));
+vi.mock("./workflow-pr.js", () => ({
+  settleWorkflowPr: async () => true,
 }));
 
 const { runReconcileRepos } = await import("./run.js");
@@ -66,7 +84,10 @@ describe("runReconcileRepos after the shared token's withdrawal", () => {
       refused:
         "repository moves: 1 moved (o/a), 0 pending, 0 failed; LORE_INGEST_TOKEN not deleted: o/a",
       recorded: [["o/a", "secret: Error: refused"]],
-      cleared: [["o/a", "secret: %"]],
+      cleared: [
+        ["o/a", "workflow: %"],
+        ["o/a", "secret: %"],
+      ],
       ok: "repository moves: 1 moved (o/a), 0 pending, 0 failed",
       deletedSecrets: ["LORE_INGEST_TOKEN", "LORE_INGEST_TOKEN"],
       deletionRecorded: true,

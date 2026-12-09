@@ -1,5 +1,5 @@
 import type { RequestRoute } from "@hapi/hapi";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setPool } from "@re-cinq/lore-server-core/platform/db.js";
 import {
   makePool,
@@ -115,7 +115,8 @@ describe("the gateway's own token: authentication and route allowlist", () => {
       );
     const answers: Array<{ route: string; statusCode: number }> = [];
 
-    for (const route of outside) {
+    for (const [probe, route] of outside.entries()) {
+      vi.setSystemTime(Date.now() + (probe % 100 === 99 ? 120_000 : 0));
       const { statusCode } = await call(
         methodFor(route),
         concretePath(route.path),

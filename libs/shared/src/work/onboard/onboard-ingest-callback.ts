@@ -20,39 +20,60 @@ export interface IngestCallbackSettings {
   setRepoSecret(name: string, value: string): Promise<void>;
 }
 
+/** One write of the callback: whether it was attempted, and whether GitHub confirmed it. */
+export interface StepResult {
+  tried: boolean;
+  succeeded: boolean;
+}
+
+/** What the callback did, write by write, with the install's CI auth mode when lore-api answered it. */
+export interface CallbackSteps {
+  ingestUrl: StepResult;
+  ciAuth: StepResult;
+  secret: StepResult;
+  ciAuthMode: string | null;
+}
+
+const NOT_TRIED: StepResult = { tried: false, succeeded: false };
+
 /** Point the repo's workflows back at Lore, BEFORE the PR opens so a failure here is still reportable in the PR body. An unset value is never written as an empty variable — that would leave lore-ingest.yml failing on a blank URL while looking configured. */
 export async function configureIngestCallback(
   settings: IngestCallbackSettings,
   ciKey: CiKeySource,
 ): Promise<string[]> {
+  return (await configureIngestCallbackSteps(settings, ciKey)).failures;
+}
+
+/** The same configuration, also answering which writes were tried and which GitHub confirmed (#4341). */
+export async function configureIngestCallbackSteps(
+  settings: IngestCallbackSettings,
+  ciKey: CiKeySource,
+): Promise<{ failures: string[]; steps: CallbackSteps }> {
   const failures: string[] = [];
+  const ingestUrl = await setIngestVariable(settings, failures);
+  const key = await setIngestSecret(settings, ciKey, failures);
 
-  await setIngestVariable(settings, failures);
-  await setIngestSecret(settings, ciKey, failures);
-
-  return failures;
+  return { failures, steps: { ingestUrl, ...key } };
 }
 
 async function setIngestVariable(
   settings: IngestCallbackSettings,
   failures: string[],
-): Promise<void> {
+): Promise<StepResult> {
   const url = process.env.LORE_INGEST_URL || "";
   const gap = ingestUrlGap(url);
 
   if (gap) {
     failures.push(gap);
 
-    return;
+    return NOT_TRIED;
   }
 
-  await settings
-    .setRepoVariable("LORE_INGEST_URL", url)
-    .catch((err: unknown) =>
-      failures.push(
-        `the \`LORE_INGEST_URL\` repo variable could not be set: ${errorMessage(err)}`,
-      ),
-    );
+  return setRepoValue(
+    { name: "LORE_INGEST_URL", kind: "variable", value: url },
+    (n, v) => settings.setRepoVariable(n, v),
+    failures,
+  );
 }
 
 function ingestUrlGap(url: string): string | null {
@@ -71,34 +92,58 @@ async function setIngestSecret(
   settings: IngestCallbackSettings,
   ciKey: CiKeySource,
   failures: string[],
-): Promise<void> {
+): Promise<Omit<CallbackSteps, "ingestUrl">> {
   const key = await mintedKey(ciKey, failures);
 
   if (!key) {
-    return;
+    return { ciAuth: NOT_TRIED, secret: NOT_TRIED, ciAuthMode: null };
   }
-  await setRepoValue(
+  const ciAuth = await setRepoValue(
     { name: "LORE_CI_AUTH", kind: "variable", value: key.ciAuth },
     (n, v) => settings.setRepoVariable(n, v),
     failures,
   );
+  const secret =
+    key.ciAuth === "identity"
+      ? NOT_TRIED
+      : await triedSecret(settings, key.token, failures);
 
-  if (key.ciAuth !== "identity") {
-    await setIngestTokenSecret(settings, key.token, failures);
-  }
+  return { ciAuth, secret, ciAuthMode: key.ciAuth };
 }
 
+async function triedSecret(
+  settings: IngestCallbackSettings,
+  token: string,
+  failures: string[],
+): Promise<StepResult> {
+  return {
+    tried: true,
+    succeeded: await setIngestTokenSecret(settings, token, failures),
+  };
+}
+
+/** Writes the repository's key; true when GitHub confirmed the write. A write that failed is reported with what is known about the two keys. */
 async function setIngestTokenSecret(
   settings: IngestCallbackSettings,
   token: string,
   failures: string[],
-): Promise<void> {
-  await setRepoValue(
+): Promise<boolean> {
+  const { succeeded } = await setRepoValue(
     { name: "LORE_INGEST_TOKEN", kind: "secret", value: token },
     (n, v) => settings.setRepoSecret(n, v),
     failures,
   );
+
+  if (!succeeded) {
+    failures.push(SECRET_WRITE_UNCONFIRMED);
+  }
+
+  return succeeded;
 }
+
+/** A failed write does not say what the secret holds: GitHub cannot be asked, and an answer that was lost may follow a write that landed. lore-api revokes no earlier key when it mints one for the stations' own token (#4342), so either key the secret holds still works, and the one the repository's CI sends next is the one it holds. */
+const SECRET_WRITE_UNCONFIRMED =
+  "Lore revoked no earlier CI key when it minted the new one (as long as the stations use their own `LORE_STATION_TOKEN`), GitHub may or may not have stored the new key, and the repository's next CI run shows which key it sends";
 
 type RepoValue = {
   name: string;
@@ -106,16 +151,22 @@ type RepoValue = {
   value: string;
 };
 
-function setRepoValue(
+async function setRepoValue(
   { name, kind, value }: RepoValue,
   set: (name: string, value: string) => Promise<void>,
   failures: string[],
-): Promise<void> {
-  return set(name, value).catch((err: unknown) => {
+): Promise<StepResult> {
+  try {
+    await set(name, value);
+
+    return { tried: true, succeeded: true };
+  } catch (err) {
     failures.push(
       `the \`${name}\` repo ${kind} could not be set: ${errorMessage(err)}`,
     );
-  });
+
+    return { tried: true, succeeded: false };
+  }
 }
 
 /** The repository's fresh CI key, or null with the reason recorded as a gap, so the secret it already holds stays. */
@@ -158,21 +209,10 @@ export async function repairIngest(
   if (!key?.token) {
     return { failures, ciAuth: key?.ciAuth ?? null, keyWritten: false };
   }
-  const before = failures.length;
-
-  await setIngestTokenSecret(settings, key.token, failures);
-  const keyWritten = failures.length === before;
-
-  if (!keyWritten) {
-    failures.push(STALE_SECRET);
-  }
+  const keyWritten = await setIngestTokenSecret(settings, key.token, failures);
 
   return { failures, ciAuth: key.ciAuth, keyWritten };
 }
-
-/** lore-api revoked the repository's earlier key when it minted the new one, so a secret that could not be written holds a key that no longer works. The reader is told, because "could not be set" alone reads as nothing changed. */
-const STALE_SECRET =
-  "the repository's earlier CI key is already revoked and the new key was not stored, so its `LORE_INGEST_TOKEN` repo secret is stale until the repair runs again";
 
 /** lore-api's answer, or null with the reason recorded as a gap, so the secret the repository already holds stays. */
 function askedKey(

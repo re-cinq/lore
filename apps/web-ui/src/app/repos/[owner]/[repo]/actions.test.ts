@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const createOnboardTask = vi.fn();
 const ensureWebhook = vi.fn();
 const redirect = vi.fn();
+const requestWorkflowUpdate = vi.fn();
 const revalidatePath = vi.fn();
 
 vi.mock("@/lib/onboard", () => ({
@@ -12,6 +13,9 @@ vi.mock("@/lib/onboard", () => ({
 vi.mock("@/lib/webhook-api", () => ({
   ensureWebhook: (...a: unknown[]) => ensureWebhook(...a),
 }));
+vi.mock("@/lib/api/repos", () => ({
+  requestWorkflowUpdate: (...a: unknown[]) => requestWorkflowUpdate(...a),
+}));
 vi.mock("next/navigation", () => ({
   redirect: (...a: unknown[]) => redirect(...a),
 }));
@@ -19,11 +23,12 @@ vi.mock("next/cache", () => ({
   revalidatePath: (...a: unknown[]) => revalidatePath(...a),
 }));
 
-import { reonboard, setupWebhook } from "./actions";
+import { reonboard, setupWebhook, updateWorkflows } from "./actions";
 
 beforeEach(() => {
   createOnboardTask.mockReset();
   ensureWebhook.mockReset();
+  requestWorkflowUpdate.mockReset();
   redirect.mockReset();
   revalidatePath.mockReset();
 });
@@ -85,5 +90,42 @@ describe("setupWebhook", () => {
 
     expect(result).toEqual({ error: "webhook setup failed (500)" });
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateWorkflows", () => {
+  it("asks lore-api for the repository's workflow pull request and answers nothing when the request was taken", async () => {
+    requestWorkflowUpdate.mockResolvedValue({
+      status: "ok",
+      data: { ok: true, repo: "re-cinq/x" },
+    });
+
+    const result = await updateWorkflows("re-cinq/x");
+
+    expect({ result, asked: requestWorkflowUpdate.mock.calls }).toEqual({
+      result: undefined,
+      asked: [["re-cinq/x"]],
+    });
+  });
+
+  it("returns lore-api's reason when the request is refused", async () => {
+    requestWorkflowUpdate.mockResolvedValue({
+      status: "error",
+      code: 403,
+      message: "repository not allowed",
+    });
+
+    expect(await updateWorkflows("re-cinq/x")).toEqual({
+      error: "repository not allowed",
+    });
+  });
+
+  it("says the update is unavailable when the web UI has no lore-api configured", async () => {
+    requestWorkflowUpdate.mockResolvedValue({ status: "unconfigured" });
+
+    expect(await updateWorkflows("re-cinq/x")).toEqual({
+      error:
+        "The workflow update is unavailable: the web UI has no lore-api configured.",
+    });
   });
 });

@@ -4,6 +4,9 @@ import {
   repairIngest,
 } from "./onboard-ingest-callback.js";
 
+const WHAT_IS_KNOWN =
+  "Lore revoked no earlier CI key when it minted the new one (as long as the stations use their own `LORE_STATION_TOKEN`), GitHub may or may not have stored the new key, and the repository's next CI run shows which key it sends";
+
 const ORIGINAL_INGEST_URL = process.env.LORE_INGEST_URL;
 
 function recordingSettings() {
@@ -92,7 +95,7 @@ describe("repairIngest", () => {
       {
         failures: [
           "the `LORE_INGEST_TOKEN` repo secret could not be set: 403",
-          "the repository's earlier CI key is already revoked and the new key was not stored, so its `LORE_INGEST_TOKEN` repo secret is stale until the repair runs again",
+          WHAT_IS_KNOWN,
         ],
         ciAuth: "token",
         keyWritten: false,
@@ -131,5 +134,42 @@ describe("configureIngestCallback, which onboarding uses", () => {
         ["LORE_INGEST_TOKEN=ci-key"],
       ],
     });
+  });
+
+  it("reports a secret that could not be written with what is known: nothing was revoked, GitHub may hold either key, and the next CI run shows which", async () => {
+    const { settings } = recordingSettings();
+    const refusing = {
+      ...settings,
+      setRepoSecret: () => Promise.reject(new Error("socket hang up")),
+    };
+
+    expect(
+      await configureIngestCallback(refusing, () =>
+        Promise.resolve({ token: "ci-key", ciAuth: "token" }),
+      ),
+    ).toEqual([
+      "the `LORE_INGEST_TOKEN` repo secret could not be set: socket hang up",
+      WHAT_IS_KNOWN,
+    ]);
+  });
+
+  it("says nothing about revoked keys or a stale secret when the write fails", async () => {
+    const { settings } = recordingSettings();
+    const refusing = {
+      ...settings,
+      setRepoSecret: () => Promise.reject(new Error("403")),
+    };
+    const reported = [
+      ...(await configureIngestCallback(refusing, () =>
+        Promise.resolve({ token: "ci-key", ciAuth: "token" }),
+      )),
+      ...(
+        await repairIngest(refusing, () =>
+          Promise.resolve({ ciAuth: "token", token: "ci-key" }),
+        )
+      ).failures,
+    ].join(" ");
+
+    expect(reported).not.toMatch(/already revoked|stale/);
   });
 });

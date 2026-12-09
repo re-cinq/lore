@@ -1,6 +1,10 @@
 import { enforceTrue } from "../../../lib/enforce.js";
 /* eslint-disable max-lines -- one class implementing two ports, one delegating method per port method: the length IS the port surface, and splitting the class would put half of GitHub in one file and half in another. */
 import { mergedPullsTouching } from "./platform-github-pulls-touching.js";
+import {
+  installationOfRepo,
+  repoNamedOnGithub,
+} from "./platform-github-repo-installation.js";
 import { searchCode } from "./platform-github-code-search.js";
 import { listHooks } from "./platform-github-hooks.js";
 import {
@@ -12,6 +16,7 @@ import type {
   BranchHistoryOptions,
   TrackerActivityOptions,
   CommitDetail,
+  CreateBranchOptions,
   FileChange,
 } from "./github-port.js";
 import type { PullDraft } from "../pulls/pull-requests-port.js";
@@ -372,8 +377,26 @@ export class PlatformGitHub
     repo: string,
     branch: string,
     base = "main",
+    options?: CreateBranchOptions,
   ): Promise<void> {
-    return branchCreate.createBranch(await this.octo(repo), repo, branch, base);
+    const ok = await this.octo(repo);
+    const { keepExisting, onlyIfHead: head, baseSha: sha } = options ?? {};
+    const from = sha ? { sha } : base;
+
+    if (head) {
+      const cut = { branch, base: from, head };
+
+      return branchCreate.recreateBranchAt(ok, repo, cut);
+    }
+    const create = keepExisting
+      ? branchCreate.createNewBranch
+      : branchCreate.createBranch;
+
+    return create(ok, repo, branch, from);
+  }
+
+  async deleteBranch(repo: string, branch: string): Promise<void> {
+    return branchCreate.deleteBranch(await this.octo(repo), repo, branch);
   }
 
   async commitFile(
@@ -747,6 +770,20 @@ export class PlatformGitHub
       }
       throw error;
     }
+  }
+
+  /** The numeric id and full name GitHub gives, as the App, for the repository's name. */
+  async repoNamedOnGithub(
+    repo: string,
+  ): Promise<{ id: number; fullName: string }> {
+    return repoNamedOnGithub(await this.octo(repo), repo);
+  }
+
+  /** The installation of the App that holds the repository, null when none does. */
+  async installationOfRepo(
+    repo: string,
+  ): Promise<{ id: string; suspended: boolean } | null> {
+    return installationOfRepo(await this.octo(repo), repo);
   }
 
   /** Whether the login is an active member of the org team, one read with the installation of the repo's owner; a 404 (no member, or no such team) is false. */

@@ -38,11 +38,19 @@ export const DOMAIN_BODIES: Record<string, DomainBody> = {
   "POST /api/tokens": { freeform: true },
 };
 
+/** Write routes whose JSON body may be left out: the document publishes it as not required. */
+export const OPTIONAL_BODIES = new Set<string>([
+  // The repo is the path param; `github_repo` is sent only for a repository GitHub renamed, and a station of an earlier build sends no body.
+  "POST /api/repos/{owner}/{repo}/onboarding/webhook",
+]);
+
 /** Write routes with no request body: action driven by path params + server state. */
 export const BODYLESS_WRITES = new Set<string>([
   // The repo and the ticket are the path params; the guards read the ticket from GitHub.
   "POST /api/repos/{owner}/{repo}/loops/implementation/tickets/{issue}/start",
   "POST /api/repos/{owner}/{repo}/webhook/ensure",
+  // The repo is the path param; which workflows are missing or stale is read from its default branch by the stations.
+  "POST /api/repos/{owner}/{repo}/workflow-update",
   // The job to run is the path param; a courier posts it with no body at all.
   "POST /api/maintenance/{job}",
   // The repo and the week are the path params; the week's changes are read from GitHub by the run.

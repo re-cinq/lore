@@ -137,3 +137,27 @@ describe("PgSettings.allRepos", () => {
     expect(capture[0].text).not.toContain("onboarding_pr_merged");
   });
 });
+
+describe("PgSettings.setOnboardingPrUrl", () => {
+  it("fails, naming a rename, when no lore.repos row holds the name acme/app the onboarding run was started on", async () => {
+    const outcome = await new PgSettings(fakePool([], []))
+      .setOnboardingPrUrl("acme/app", "https://github.test/acme/app/pull/7")
+      .catch((err: unknown) => (err as Error).message);
+
+    expect(outcome).toBe(
+      "no lore.repos row is named acme/app any more: the repository was renamed or removed while its onboarding ran, so its pull request https://github.test/acme/app/pull/7 was not recorded; start the onboarding again under the repository's current name",
+    );
+  });
+
+  it("records the pull request on the row that holds the name", async () => {
+    const capture: Array<{ text: string; params?: unknown[] }> = [];
+
+    await new PgSettings(
+      fakePool(capture, [{ id: "repo-1" }]),
+    ).setOnboardingPrUrl("acme/app", "https://github.test/acme/app/pull/7");
+
+    expect(capture.map((call) => call.params)).toEqual([
+      ["https://github.test/acme/app/pull/7", "acme/app"],
+    ]);
+  });
+});

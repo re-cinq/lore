@@ -12,7 +12,8 @@ import {
 import { storedTokenHolder } from "../../work/auth/stored-token-holder.js";
 import { makerStillMember } from "../../work/auth/maker-membership.js";
 import { resolveCiIdentity } from "./ci-identity-principal.js";
-import { storedCiPrincipal } from "./stored-ci-principal.js";
+import { storedCiTokenPrincipal } from "./stored-ci-principal.js";
+import type { StoredCiTokenRow } from "./stored-ci-principal.js";
 import { withSharedTokenUseRecorded } from "./shared-token-use.js";
 import {
   gatewayPrincipal,
@@ -153,13 +154,11 @@ export interface CiIdentity {
   stored?: boolean;
 }
 
-interface TokenRow {
-  id: string;
+interface TokenRow extends StoredCiTokenRow {
   reposRefreshedAt?: Date | null;
   encryptedTokens?: string | null;
   scopes: TokenScope[];
   kind?: string;
-  githubRepoId?: string | null;
   login?: string | null;
   displayName?: string | null;
   avatarUrl?: string | null;
@@ -241,7 +240,7 @@ const LOOKUP_PRINCIPAL_SQL = `UPDATE pipeline.api_tokens SET last_used = now()
        WHERE token_hash = $1 AND revoked_at IS NULL
          AND (expires_at IS NULL OR expires_at > now())
        RETURNING id, scopes, kind, login, display_name AS "displayName",
-                 avatar_url AS "avatarUrl", repos, github_repo_ids, github_id, github_repo_id AS "githubRepoId", membership_checked_at,
+                 avatar_url AS "avatarUrl", repos, github_repo_ids, github_id, github_repo_id AS "githubRepoId", handed_to_person AS "handedToPerson", membership_checked_at,
                  repos_refreshed_at AS "reposRefreshedAt",
                  (SELECT encrypted_tokens FROM pipeline.user_session_tokens
                    WHERE token_id = pipeline.api_tokens.id) AS "encryptedTokens",
@@ -278,7 +277,7 @@ async function principalFromRow(
   }
 
   if (row.kind === "ci") {
-    return storedCiPrincipal(pool, row.githubRepoId, tokenHash);
+    return storedCiTokenPrincipal(pool, row, tokenHash);
   }
   const user = await userWithFreshRepos(pool, row, session);
 

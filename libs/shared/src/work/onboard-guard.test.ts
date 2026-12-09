@@ -143,4 +143,11 @@ describe("onboardLockKey", () => {
     expect(onboardLockKey("o/r")).toBe("lore.onboard:o/r");
     expect(onboardLockKey("o/other")).not.toBe(onboardLockKey("o/r"));
   });
+
+  it("gives every letter case of a repository's name the one key", () => {
+    expect([onboardLockKey("O/R"), onboardLockKey("o/R")]).toEqual([
+      "lore.onboard:o/r",
+      "lore.onboard:o/r",
+    ]);
+  });
 });

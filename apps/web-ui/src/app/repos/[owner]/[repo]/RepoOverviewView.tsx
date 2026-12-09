@@ -6,6 +6,7 @@ import EnrollmentSection from "@/components/EnrollmentSection";
 import EventRow, { EventsTableHead } from "./events/EventRow";
 import { type RepoEvent } from "./events/pagination";
 import { type Check } from "@/lib/enrollment";
+import type { WorkflowUpdateStatus } from "@/lib/workflow-update-status";
 import { TimeAgo } from "@/components/TimeAgo";
 import { formatEnumLabel } from "@/lib/enum-label";
 import styles from "./RepoOverviewView.module.css";
@@ -45,19 +46,19 @@ export interface RepoOverviewViewProps {
   reonboardAction: () => Promise<{ error?: string } | void>;
   /** Server action wired to the enrollment webhook "set up" button. */
   setupWebhookAction: () => Promise<{ error?: string } | void>;
+  /** Server action behind **Update workflows**; absent when the page does not offer it (#4340). */
+  updateWorkflowsAction?: () => Promise<{ error?: string } | void>;
+  /** Where the workflow update stands; null when the page does not offer the update or could not read it (#4340). */
+  workflowUpdateStatus?: WorkflowUpdateStatus | null;
 }
 
 /** Repo overview: pure render with reonboardAction callback (no data access). */
 export default function RepoOverviewView(props: RepoOverviewViewProps) {
-  const { owner, repo, readme, enrollmentChecks } = props;
+  const { owner, repo, readme } = props;
 
   return (
     <div className={styles.page}>
-      <EnrollmentSection
-        checks={enrollmentChecks}
-        reonboardAction={props.reonboardAction}
-        setupWebhookAction={props.setupWebhookAction}
-      />
+      <Enrollment {...props} />
       <StatTiles {...props} />
       <WorkColumns {...props} />
       {readme && <ReadmeBox {...readme} />}
@@ -67,6 +68,19 @@ export default function RepoOverviewView(props: RepoOverviewViewProps) {
         latestEvents={props.latestEvents}
       />
     </div>
+  );
+}
+
+/** The enrolment checks with the actions the page can take on them. */
+function Enrollment(props: RepoOverviewViewProps) {
+  return (
+    <EnrollmentSection
+      checks={props.enrollmentChecks}
+      reonboardAction={props.reonboardAction}
+      setupWebhookAction={props.setupWebhookAction}
+      updateWorkflowsAction={props.updateWorkflowsAction}
+      workflowUpdateStatus={props.workflowUpdateStatus}
+    />
   );
 }
 

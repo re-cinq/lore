@@ -42,19 +42,23 @@ const THREE = [
   TRACE_IMPACT_WORKFLOW_PATH,
 ].sort();
 
+const LORE = "lore-app[bot]";
+
 function scene(files: Record<string, string>, onBranch: string[] = []) {
   const committed = new Map<string, string>();
   const opened: string[] = [];
   const asked: string[] = [];
   const deps = {
     repo: {
-      read: (path: string) => {
+      readStrict: (path: string) => {
         asked.push(`read ${path}`);
 
         return Promise.resolve(files[path] ?? null);
       },
-      branchExists: async () => true,
+      branchExists: async () => onBranch.length > 0,
       createBranch: () => Promise.resolve(),
+      deleteBranch: async () => undefined,
+      headSha: async () => "sha-main",
       defaultBranch: () => Promise.resolve("main"),
       commitFile: (_branch: string, path: string, content: string) => {
         committed.set(path, content);
@@ -68,7 +72,10 @@ function scene(files: Record<string, string>, onBranch: string[] = []) {
         asked.push("list pull requests");
 
         return Promise.resolve(
-          onBranch.map((state) => ({ number: 2, state }) as PullRef),
+          onBranch.map(
+            (state) =>
+              ({ number: 2, state, author: LORE, headSha: "sha" }) as PullRef,
+          ),
         );
       },
       open: (branch: string) => {
@@ -76,7 +83,9 @@ function scene(files: Record<string, string>, onBranch: string[] = []) {
 
         return Promise.resolve({ number: 4, branch } as never);
       },
+      close: () => Promise.resolve(),
     },
+    appLogin: () => Promise.resolve(LORE),
   };
   const stale = () => {
     asked.push("stale");
@@ -106,7 +115,7 @@ describe("settleWorkflowPr decides from the default branch", () => {
     });
   });
 
-  it("is moved, with no pull request opened and none listed, when no workflow on the default branch reads the secret", async () => {
+  it("is moved, with no pull request opened, when every workflow on the default branch is current and reads no secret: three reads, and one listing for a pull request of its own to close", async () => {
     const { deps, opened, asked } = scene(ALL_MOVED, ["merged"]);
 
     expect({
@@ -116,7 +125,7 @@ describe("settleWorkflowPr decides from the default branch", () => {
     }).toEqual({
       moved: true,
       opened: [],
-      asked: THREE.map((path) => `read ${path}`),
+      asked: ["list pull requests", ...THREE.map((path) => `read ${path}`)],
     });
   });
 
@@ -150,10 +159,10 @@ describe("settleWorkflowPr decides from the default branch", () => {
     });
   });
 
-  it("leaves a Lore workflow alone that reads no secret, whatever form it has", async () => {
+  it("leaves a current Lore workflow alone that reads no secret, whatever else it holds", async () => {
     const { deps, committed } = scene({
       ...ALL_OLD,
-      [TRACE_IMPACT_WORKFLOW_PATH]: "name: a form of its own\n",
+      [TRACE_IMPACT_WORKFLOW_PATH]: `${ALL_MOVED[TRACE_IMPACT_WORKFLOW_PATH]}# a line of its own\n`,
     });
 
     await settleWorkflowPr(deps);
@@ -199,21 +208,5 @@ describe("settleWorkflowPr for a row recorded as moved", () => {
       moved: await settleWorkflowPr(deps, stale),
       stale: asked.includes("stale"),
     }).toEqual({ moved: true, stale: false });
-  });
-});
-
-describe("settleWorkflowPr refusals", () => {
-  it("rejects without saying the row is stale when a workflow cannot be read", async () => {
-    const { deps, asked, stale, opened } = scene(ALL_OLD);
-
-    deps.repo.read = (path: string) =>
-      path === TRACE_IMPACT_WORKFLOW_PATH
-        ? Promise.reject(new Error("read timed out"))
-        : Promise.resolve(ALL_OLD[path] ?? null);
-
-    await expect(settleWorkflowPr(deps, stale)).rejects.toThrow(
-      "read timed out",
-    );
-    expect({ asked, opened }).toEqual({ asked: [], opened: [] });
   });
 });

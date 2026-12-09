@@ -38,6 +38,52 @@ describe("revalidateOnUpdate", () => {
     });
   });
 
+  it("reads and saves the row under its stored name acme/old, and starts the ingest and validates on acme/new, the name GitHub answers for the repository", async () => {
+    const ingest: IngestStart = { started: ["lore-ingest.yml"], gaps: [] };
+    const used: string[] = [];
+    const validation = {
+      at: "2026-12-08T10:00:00.000Z",
+      webhook: { status: "passed" as const, detail: "Webhook is set" },
+      roundTrip: { status: "passed" as const, detail: "delivered" },
+      ingest,
+    };
+
+    await revalidateOnUpdate(
+      {
+        onboarded: async (repo) => {
+          used.push(`row read ${repo}`);
+
+          return true;
+        },
+        startIngest: (repo) => {
+          used.push(`ingest started on ${repo}`);
+
+          return Promise.resolve(ingest);
+        },
+        validate: (repo, _started, storedAs) => {
+          used.push(`validated on ${repo} with the row ${storedAs}`);
+
+          return Promise.resolve(validation);
+        },
+        save: (repo) => {
+          used.push(`saved to ${repo}`);
+
+          return Promise.resolve();
+        },
+        log: () => undefined,
+      },
+      "acme/old",
+      "acme/new",
+    );
+
+    expect(used).toEqual([
+      "row read acme/old",
+      "ingest started on acme/new",
+      "validated on acme/new with the row acme/old",
+      "saved to acme/old",
+    ]);
+  });
+
   it("returns null and calls nothing else when acme/app is not onboarded", async () => {
     const calls: string[] = [];
 

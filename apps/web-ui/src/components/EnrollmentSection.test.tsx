@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import EnrollmentSection from "./EnrollmentSection";
 import type { Check } from "@/lib/enrollment";
 
@@ -152,5 +152,98 @@ describe("EnrollmentSection", () => {
     expect(
       screen.queryByRole("button", { name: "set up" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("offers Update workflows, with the line saying a pull request will be opened, only when the page hands it the action", () => {
+    const offered = render(
+      <EnrollmentSection
+        checks={checks}
+        updateWorkflowsAction={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    const whenOffered = {
+      button:
+        screen.queryByRole("button", { name: "Update workflows" }) !== null,
+      line:
+        screen.queryByText(
+          "Opens a pull request with the current Lore workflows.",
+        ) !== null,
+    };
+
+    offered.unmount();
+    render(<EnrollmentSection checks={checks} />);
+
+    expect({
+      whenOffered,
+      whenNot: screen.queryByRole("button", { name: "Update workflows" }),
+    }).toEqual({ whenOffered: { button: true, line: true }, whenNot: null });
+  });
+  it("shows the open workflow pull request as a link under Update workflows, and keeps it once the update was requested", async () => {
+    render(
+      <EnrollmentSection
+        checks={checks}
+        updateWorkflowsAction={vi.fn().mockResolvedValue(undefined)}
+        workflowUpdateStatus={{
+          pull_request: {
+            number: 87,
+            url: "https://github.com/acme/app/pull/87",
+          },
+          error: null,
+        }}
+      />,
+    );
+    const line = () => ({
+      text: screen.getByText(/Workflow update pull request open:/).textContent,
+      href: screen.getByRole("link", { name: "#87" }).getAttribute("href"),
+    });
+    const beforePress = line();
+
+    fireEvent.click(screen.getByRole("button", { name: "Update workflows" }));
+    await screen.findByRole("status");
+
+    expect({ beforePress, afterPress: line() }).toEqual({
+      beforePress: {
+        text: "Workflow update pull request open: #87",
+        href: "https://github.com/acme/app/pull/87",
+      },
+      afterPress: {
+        text: "Workflow update pull request open: #87",
+        href: "https://github.com/acme/app/pull/87",
+      },
+    });
+  });
+
+  it("shows the error the last workflow update recorded when no pull request is open", () => {
+    render(
+      <EnrollmentSection
+        checks={checks}
+        updateWorkflowsAction={vi.fn().mockResolvedValue(undefined)}
+        workflowUpdateStatus={{
+          pull_request: null,
+          error: "GitHub refused the commit (403)",
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        "The last workflow update failed: GitHub refused the commit (403)",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no workflow status line when no pull request is open and no error is recorded", () => {
+    render(
+      <EnrollmentSection
+        checks={checks}
+        updateWorkflowsAction={vi.fn().mockResolvedValue(undefined)}
+        workflowUpdateStatus={{ pull_request: null, error: null }}
+      />,
+    );
+
+    expect({
+      pullRequest: screen.queryByText(/Workflow update pull request open/),
+      error: screen.queryByText(/The last workflow update failed/),
+    }).toEqual({ pullRequest: null, error: null });
   });
 });

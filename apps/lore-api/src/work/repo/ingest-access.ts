@@ -23,14 +23,15 @@ export async function actingOctokit(
   return octokit;
 }
 
-/** Points the repo's GitHub webhook at the Lore ingress WITH the HMAC secret, best-effort. */
+/** Points the repo's GitHub webhook at the Lore ingress WITH the HMAC secret, best-effort. GitHub is called on `fullName`; `storedAs` names the row whose own secret signs the hook, when it holds another name. */
 export async function ensuredWebhook(
   fullName: string,
   env?: NodeJS.ProcessEnv,
   pool?: Pool | null,
+  storedAs: string = fullName,
 ): Promise<EnsureLoreWebhookResult> {
   const octokit = await actingOctokit(fullName, env);
-  const webhook = await ensureLoreWebhook(fullName, octokit, pool);
+  const webhook = await ensureLoreWebhook(fullName, octokit, pool, storedAs);
 
   logWebhookOutcome(webhook, fullName);
 

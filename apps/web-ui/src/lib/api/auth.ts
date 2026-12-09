@@ -20,11 +20,19 @@ export async function getMe(
   );
 }
 
-export async function repoAccess(repo: string): Promise<ApiResult<RepoAccess>> {
+/** The repository level asked about (ADR-054); left out, the question is whether the person can open the repository at all. */
+export type RepoAccessLevel = "read" | "write" | "admin";
+
+export async function repoAccess(
+  repo: string,
+  level?: RepoAccessLevel,
+): Promise<ApiResult<RepoAccess>> {
+  const asked = level ? `&level=${level}` : "";
+
   return understood(
     await apiFetch<RepoAccess>(
       "lore-api",
-      `/api/auth/access?repo=${encodeURIComponent(repo)}`,
+      `/api/auth/access?repo=${encodeURIComponent(repo)}${asked}`,
       { timeoutMs: ACCESS_DEADLINE_MS },
     ),
     (answer) => typeof answer.allowed === "boolean",

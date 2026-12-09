@@ -2311,6 +2311,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/{owner}/{repo}/onboarding/webhook": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/repos/{owner}/{repo}/onboarding/webhook */
+    post: operations["post_api_repos_owner_repo_onboarding_webhook"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/repos/{owner}/{repo}/pack/check": {
     parameters: {
       query?: never;
@@ -2985,6 +3002,24 @@ export interface paths {
     put?: never;
     /** POST /api/repos/{owner}/{repo}/webhook/ensure */
     post: operations["post_api_repos_owner_repo_webhook_ensure"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/workflow-update": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/workflow-update */
+    get: operations["get_api_repos_owner_repo_workflow-update"];
+    put?: never;
+    /** POST /api/repos/{owner}/{repo}/workflow-update */
+    post: operations["post_api_repos_owner_repo_workflow-update"];
     delete?: never;
     options?: never;
     head?: never;
@@ -5712,7 +5747,7 @@ export interface components {
           repo_id: string;
           task_id: string;
           status: string;
-          webhook:
+          webhook?:
             | {
                 /** @constant */
                 ok: true;
@@ -5746,6 +5781,19 @@ export interface components {
       limit: number;
       offset: number;
     };
+    OnboardingWebhook:
+      | {
+          /** @constant */
+          ok: true;
+          hookId: number;
+          created: boolean;
+        }
+      | {
+          /** @constant */
+          ok: false;
+          reason: string;
+          detail?: string;
+        };
     OpenLikeTaskList: {
       tasks: {
         id?: string;
@@ -6537,6 +6585,18 @@ export interface components {
       active?: boolean;
       lastCode?: number | null;
       reason?: string;
+    };
+    RepoWorkflowUpdate: {
+      /** @constant */
+      ok: true;
+      repo: string;
+    };
+    RepoWorkflowUpdateStatus: {
+      pull_request: {
+        number: number;
+        url: string;
+      } | null;
+      error: string | null;
     };
     RepositoryMoves: {
       repositories: {
@@ -9063,6 +9123,7 @@ export interface operations {
     parameters: {
       query: {
         repo: string;
+        level?: "read" | "write" | "admin";
       };
       header?: never;
       path?: never;
@@ -9070,7 +9131,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Whether the token's person can open a repository */
+      /** @description Whether the token's person can open a repository, or with `level` whether GitHub gives them that level on it today */
       200: {
         headers: {
           [name: string]: unknown;
@@ -11514,7 +11575,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description A fresh CI key for the repository, bound to its GitHub numeric id; every earlier key of the repository is revoked. With `purpose=repair` on an install in identity mode the answer is 200 with an empty token: no key is minted or revoked and nothing is recorded */
+      /** @description A fresh CI key for the repository, bound to its GitHub numeric id. On an install in token mode, a key the stations ask for with their own token revokes none: the repository's older keys are revoked once a newer one has authenticated a request, when they are a day old and a day idle. A key a person asks for revokes the earlier keys people were handed, and no other: a key the stations or the shared install token asked for, or one an earlier release minted, is not revoked by it and is revoked by hand on the tokens route when it must stop working at once. A request with the shared install token, and every request on an install in identity mode, revokes every earlier key of the repository. With `purpose=repair` on an install in identity mode the answer is 200 with an empty token: no key is minted or revoked and nothing is recorded */
       201: {
         headers: {
           [name: string]: unknown;
@@ -12561,6 +12622,7 @@ export interface operations {
               error: string;
             }[];
           };
+          github_repo?: string;
         };
       };
     };
@@ -12577,6 +12639,44 @@ export interface operations {
       400: components["responses"]["BadRequest"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  post_api_repos_owner_repo_onboarding_webhook: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": {
+          github_repo?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description The repository's webhook after an onboarding set it, or why it could not be set; a webhook that could not be set is an answer, not an error, so the onboarding run reports it */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OnboardingWebhook"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      409: components["responses"]["Conflict"];
       413: components["responses"]["PayloadTooLarge"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
@@ -13935,6 +14035,63 @@ export interface operations {
       400: components["responses"]["BadRequest"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "get_api_repos_owner_repo_workflow-update": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Where the repository's Lore workflow update stands: the pull request open on the branch `lore/identity-token-workflow`, read on GitHub as the caller, and the error the workflow step last recorded for the repository, without its `workflow: ` prefix. Each is null when there is none; another step's error is never answered, and a GitHub read that fails answers no pull request. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RepoWorkflowUpdateStatus"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "post_api_repos_owner_repo_workflow-update": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Ask for the repository's Lore workflow pull request now instead of waiting for the hourly sweep. The request writes nothing to GitHub: it puts one event on the bus, and the stations open or keep the pull request as Lore's App, usually within a minute. A repository whose workflows are current, or whose pull request is already open, is left as it is. Refused with the reason for a mirror (400), a repository whose GitHub App installation is suspended or uninstalled (403) and one whose onboarding pull request has not merged (409). */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RepoWorkflowUpdate"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      409: components["responses"]["Conflict"];
       413: components["responses"]["PayloadTooLarge"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];

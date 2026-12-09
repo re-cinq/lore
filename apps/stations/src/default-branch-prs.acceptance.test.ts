@@ -19,14 +19,29 @@ interface StationRunConfig {
   onReport: (report: Record<string, unknown>) => void;
 }
 
+const SCHEDULE_START = {
+  start_kind: "schedule",
+  actor_github_id: null,
+  github_repo_id: "101",
+};
+
+function rowsFor(sql: string): unknown[] {
+  if (sql.includes("FROM lore.run_starts")) {
+    return [SCHEDULE_START];
+  }
+
+  return sql.includes("SET onboarding_pr_url") ? [{ id: "repo-1" }] : [];
+}
+
 describe("pull requests opened on a repository whose default branch is develop", () => {
   beforeEach(() => {
     configureEnv();
     initPool();
-    vi.spyOn(pg.Pool.prototype, "query").mockResolvedValue({
-      rows: [],
-      rowCount: 1,
-    } as never);
+    vi.spyOn(pg.Pool.prototype, "query").mockImplementation(((sql: string) =>
+      Promise.resolve({
+        rows: rowsFor(sql),
+        rowCount: 1,
+      })) as never);
   });
 
   afterEach(() => {

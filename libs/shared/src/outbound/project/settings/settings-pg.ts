@@ -296,9 +296,15 @@ export class PgSettings implements SettingsPort {
   }
 
   async setOnboardingPrUrl(repo: string, url: string): Promise<void> {
-    await this.pool.query(
-      "UPDATE lore.repos SET onboarding_pr_url = $1 WHERE full_name = $2",
+    const { rows } = await this.pool.query(
+      "UPDATE lore.repos SET onboarding_pr_url = $1 WHERE full_name = $2 RETURNING id",
       [url, repo],
+    );
+
+    enforceTrue(
+      rows.length !== 0,
+      Error,
+      `no lore.repos row is named ${repo} any more: the repository was renamed or removed while its onboarding ran, so its pull request ${url} was not recorded; start the onboarding again under the repository's current name`,
     );
   }
 

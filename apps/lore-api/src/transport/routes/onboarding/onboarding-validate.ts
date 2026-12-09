@@ -17,6 +17,11 @@ import {
   type StoredValidation,
 } from "@re-cinq/lore-shared";
 import { getOctokit } from "../../../outbound/github-client.js";
+import {
+  confirmedGithubName,
+  GithubRepoName,
+  type ConfirmedRepo,
+} from "../../../work/repo/confirmed-github-name.js";
 import { ensureLoreWebhook } from "../../../work/webhook/webhook-ensure.js";
 import {
   PING_WINDOW,
@@ -29,6 +34,7 @@ import {
 } from "../../../work/repo/onboarding-validation.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
+import { enforceNamedOpen } from "../../http/named-repo-level.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { DB_UNAVAILABLE } from "../common-schemas.js";
@@ -36,9 +42,16 @@ import { poolForEnsure } from "../webhooks/webhook.js";
 
 export interface OnboardingValidateDeps {
   now(): Date;
-  validate(repo: string, ingest: IngestStart): Promise<StoredValidation>;
+  /** GitHub is called on `repo`; `storedAs` is the name the repository's row holds. */
+  validate(
+    repo: string,
+    ingest: IngestStart,
+    storedAs: string,
+  ): Promise<StoredValidation>;
   save(repo: string, validation: StoredValidation): Promise<void>;
   lastIngestedAt(repo: string): Promise<Date | null>;
+  /** The row of `stored`, found in any letter case, and the name to call GitHub on, once GitHub answers it with the id the row holds; refuses otherwise (#4341). */
+  githubName(stored: string, named: string | undefined): Promise<ConfirmedRepo>;
 }
 
 const IngestStartSchema = z.object({
@@ -46,7 +59,9 @@ const IngestStartSchema = z.object({
   gaps: z.array(z.object({ step: z.string(), error: z.string() })),
 });
 
-const ValidateBody = z.object({ ingest: IngestStartSchema }).strict();
+const ValidateBody = z
+  .object({ ingest: IngestStartSchema, github_repo: GithubRepoName })
+  .strict();
 
 const CheckSchema = z.object({
   status: z.enum(["passed", "failed", "waiting"]),
@@ -71,7 +86,7 @@ const OPTIONS = zodResponse(
     name: "RepoOnboardingValidate",
     description:
       "After the onboarding pull request merges: set the repository's webhook, wait up to a minute for GitHub's ping to be delivered, and keep the result with the first ingest's workflows",
-    errors: [403],
+    errors: [403, 404, 409],
   },
 );
 
@@ -86,20 +101,27 @@ export function onboardingValidateRoute(
   };
 }
 
+const NO_ROW =
+  "has no repository row, so there is nothing to validate and nowhere to keep the result";
+
 async function serveValidate(
   deps: OnboardingValidateDeps | null,
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
   enforceTrue(deps, apiError(503), DB_UNAVAILABLE);
-  const repo = `${request.params.owner}/${request.params.repo}`;
-  const { ingest } = request.payload as z.infer<typeof ValidateBody>;
-  const stored = await deps.validate(repo, ingest);
+  const asked = `${request.params.owner}/${request.params.repo}`;
+  const body = request.payload as z.infer<typeof ValidateBody>;
+  const repo = await deps.githubName(asked, body.github_repo);
 
-  await deps.save(repo, stored);
+  enforceTrue(repo.found, apiError(404), `${asked} ${NO_ROW}`);
+  await enforceNamedOpen(request, { stored: repo.stored, repo: repo.github });
+  const stored = await deps.validate(repo.github, body.ingest, repo.stored);
+
+  await deps.save(repo.stored, stored);
 
   return h.response(
-    validationOf(stored, await deps.lastIngestedAt(repo), deps.now()),
+    validationOf(stored, await deps.lastIngestedAt(repo.stored), deps.now()),
   );
 }
 
@@ -117,32 +139,43 @@ export function productionOnboardingValidate(
 function deployedDeps(pool: Pool): OnboardingValidateDeps {
   return {
     now: () => new Date(),
-    validate: (repo, ingest) => validateThroughGithub(pool, repo, ingest),
+    validate: (repo, ingest, storedAs) =>
+      validateThroughGithub(pool, repo, ingest, storedAs),
     save: (repo, validation) => saveValidation(pool, repo, validation),
     lastIngestedAt: (repo) => lastIngestedAt(pool, repo),
+    githubName: async (stored, named) =>
+      confirmedGithubName(
+        pool,
+        await actingOctokit(pool, () => getOctokit({ repo: named ?? stored })),
+        { stored, named },
+      ),
   };
 }
 
+/** GitHub is called on `repo`; `storedAs` names the repository's row, whose own secret signs the hook, when it holds another name (#4341). */
 export async function validateThroughGithub(
   pool: Pool,
   repo: string,
   ingest: IngestStart,
+  storedAs: string = repo,
 ): Promise<StoredValidation> {
   const octokit = await actingOctokit(pool, () => getOctokit({ repo }));
 
-  return validateOnboarding(githubChecks(pool, repo, octokit), ingest);
+  return validateOnboarding(
+    githubChecks(pool, { repo, storedAs }, octokit),
+    ingest,
+  );
 }
 
 function githubChecks(
   pool: Pool,
-  repo: string,
+  { repo, storedAs }: { repo: string; storedAs: string },
   octokit: Octokit,
 ): OnboardingValidationDeps {
   return {
     host: webhookHost(),
     now: () => new Date(),
-    ensureWebhook: async () =>
-      ensureLoreWebhook(repo, octokit, await poolForEnsure(pool, repo)),
+    ensureWebhook: () => ensuredOn(pool, { repo, storedAs }, octokit),
     pingDelivery: (hookId, since) =>
       pingDeliveryOf(
         deliveriesOf(octokit.rest.repos, repo, hookId),
@@ -150,6 +183,20 @@ function githubChecks(
         PING_WINDOW,
       ),
   };
+}
+
+/** The hook is written on `repo` and signed with the secret of the row `storedAs`. */
+async function ensuredOn(
+  pool: Pool,
+  { repo, storedAs }: { repo: string; storedAs: string },
+  octokit: Octokit,
+) {
+  return ensureLoreWebhook(
+    repo,
+    octokit,
+    await poolForEnsure(pool, storedAs),
+    storedAs,
+  );
 }
 
 function deliveriesOf(

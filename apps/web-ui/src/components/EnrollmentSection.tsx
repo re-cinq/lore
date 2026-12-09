@@ -9,8 +9,11 @@ import LocalSetupSteps from "./LocalSetupSteps";
 import CopyButton from "./CopyButton";
 import ReonboardButton from "./ReonboardButton";
 import SetupWebhookButton from "./SetupWebhookButton";
+import UpdateWorkflowsButton from "./UpdateWorkflowsButton";
+import WorkflowUpdateStatusLine from "./WorkflowUpdateStatusLine";
 import Icon from "./Icon";
 import type { IconName } from "@/lib/icon-map";
+import type { WorkflowUpdateStatus } from "@/lib/workflow-update-status";
 import styles from "./EnrollmentSection.module.css";
 
 const STATUS: Record<CheckStatus, { icon: IconName; color: string }> = {
@@ -24,6 +27,10 @@ interface EnrollmentSectionProps {
   checks: Check[];
   reonboardAction?: () => Promise<{ error?: string } | void>;
   setupWebhookAction?: () => Promise<{ error?: string } | void>;
+  /** Present only when the page offers the workflow update: a person with write, an ingest workflow that is missing or stale (#4340). */
+  updateWorkflowsAction?: () => Promise<{ error?: string } | void>;
+  /** Where the workflow update stands, read where the page offers it; drawn as one line under the button, and kept once the button was pressed. */
+  workflowUpdateStatus?: WorkflowUpdateStatus | null;
 }
 
 export default function EnrollmentSection(props: EnrollmentSectionProps) {
@@ -33,6 +40,10 @@ export default function EnrollmentSection(props: EnrollmentSectionProps) {
         checks={props.checks}
         reonboardAction={props.reonboardAction}
       />
+      {props.updateWorkflowsAction && (
+        <UpdateWorkflowsButton action={props.updateWorkflowsAction} />
+      )}
+      <WorkflowUpdateStatusLine status={props.workflowUpdateStatus} />
 
       <div className={`meta ${styles.groupLabel}`}>Repo integration</div>
       <div className={styles.checks}>

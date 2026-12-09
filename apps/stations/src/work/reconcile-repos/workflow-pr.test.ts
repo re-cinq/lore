@@ -2,6 +2,7 @@ import {
   ingestWorkflowContent,
   LORE_INGEST_WORKFLOW_CONTENT,
   LORE_INGEST_WORKFLOW_PATH,
+  TRACE_IMPACT_WORKFLOW_CONTENT,
   TRACE_IMPACT_WORKFLOW_PATH,
 } from "@re-cinq/lore-shared";
 import { describe, expect, it } from "vitest";
@@ -16,20 +17,40 @@ import {
 const READS_SECRET =
   "env:\n  LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}\n";
 
-function scene(installed: string[], held = READS_SECRET) {
+const BOTH = [LORE_INGEST_WORKFLOW_PATH, TRACE_IMPACT_WORKFLOW_PATH];
+const CURRENT_TRACE = identityWorkflow(TRACE_IMPACT_WORKFLOW_CONTENT);
+const CURRENT: Record<string, string> = {
+  [LORE_INGEST_WORKFLOW_PATH]: identityWorkflow(LORE_INGEST_WORKFLOW_CONTENT),
+  [TRACE_IMPACT_WORKFLOW_PATH]: CURRENT_TRACE,
+};
+const INGEST_READS_SECRET: Record<string, string> = {
+  [LORE_INGEST_WORKFLOW_PATH]: READS_SECRET,
+  [TRACE_IMPACT_WORKFLOW_PATH]: CURRENT_TRACE,
+};
+
+const LORE = "lore-app[bot]";
+
+function scene(
+  installed: string[],
+  held: string | Record<string, string> = READS_SECRET,
+) {
+  const textOf = (path: string) =>
+    typeof held === "string" ? held : held[path];
   const committed = new Map<string, string>();
   const opened: { branch: string; title: string }[] = [];
   const branches: string[] = [];
   const deps = {
     repo: {
-      read: (path: string) =>
-        Promise.resolve(installed.includes(path) ? held : null),
+      readStrict: (path: string) =>
+        Promise.resolve(installed.includes(path) ? textOf(path) : null),
       branchExists: async () => false,
       createBranch: (branch: string) => {
         branches.push(branch);
 
         return Promise.resolve();
       },
+      deleteBranch: async () => undefined,
+      headSha: async () => "sha-main",
       defaultBranch: () => Promise.resolve("main"),
       commitFile: (_branch: string, path: string, content: string) => {
         committed.set(path, content);
@@ -44,7 +65,9 @@ function scene(installed: string[], held = READS_SECRET) {
 
         return Promise.resolve({ number: 7, branch } as never);
       },
+      close: () => Promise.resolve(),
     },
+    appLogin: () => Promise.resolve(LORE),
   };
 
   return { deps, committed, opened, branches };
@@ -86,6 +109,8 @@ describe("openWorkflowPr", () => {
       ...deps,
       repo: {
         ...deps.repo,
+        deleteBranch: async () => undefined,
+        headSha: async () => "sha-main",
         defaultBranch: () => {
           reads += 1;
 
@@ -102,21 +127,21 @@ describe("openWorkflowPr", () => {
     }).toEqual({ reads: 1, ingest: true });
   });
 
-  it("leaves lore-trace-impact.yml out when the repository has none", async () => {
+  it("adds lore-trace-impact.yml where an identity repository has none", async () => {
     const { deps, committed } = scene([LORE_INGEST_WORKFLOW_PATH]);
 
     await openWorkflowPr(deps);
 
-    expect([...committed.keys()]).toEqual([LORE_INGEST_WORKFLOW_PATH]);
+    expect({
+      files: [...committed.keys()],
+      trace: committed.get(TRACE_IMPACT_WORKFLOW_PATH) === CURRENT_TRACE,
+    }).toEqual({ files: BOTH, trace: true });
   });
 });
 
 describe("settleWorkflowPr", () => {
-  it("answers true without opening anything while the workflow on the default branch reads no secret", async () => {
-    const { deps, opened } = scene(
-      [LORE_INGEST_WORKFLOW_PATH],
-      "name: Lore Context Ingest\n",
-    );
+  it("answers true without opening anything while the workflows on the default branch are current and read no secret", async () => {
+    const { deps, opened } = scene(BOTH, CURRENT);
 
     const done = await settleWorkflowPr({
       ...deps,
@@ -128,7 +153,13 @@ describe("settleWorkflowPr", () => {
 
   it("opens the pull request again, and answers false, when one merged before and the workflow reads the secret again", async () => {
     const { deps, opened } = scene([LORE_INGEST_WORKFLOW_PATH]);
-    const merged = { number: 7, branch: "b", state: "merged" } as never;
+    const merged = {
+      number: 7,
+      branch: "b",
+      state: "merged",
+      author: LORE,
+      headSha: "sha",
+    } as never;
 
     const done = await settleWorkflowPr({
       ...deps,
@@ -142,8 +173,14 @@ describe("settleWorkflowPr", () => {
   });
 
   it("opens a fresh workflow pull request when the only one on the branch was closed unmerged", async () => {
-    const { deps, committed, opened } = scene([LORE_INGEST_WORKFLOW_PATH]);
-    const closed = { number: 7, branch: "b", state: "closed" } as never;
+    const { deps, committed, opened } = scene(BOTH, INGEST_READS_SECRET);
+    const closed = {
+      number: 7,
+      branch: "b",
+      state: "closed",
+      author: LORE,
+      headSha: "sha",
+    } as never;
 
     const done = await settleWorkflowPr({
       ...deps,
@@ -165,7 +202,13 @@ describe("settleWorkflowPr", () => {
     const { deps, committed, opened, branches } = scene([
       LORE_INGEST_WORKFLOW_PATH,
     ]);
-    const open = { number: 7, branch: "b", state: "open" } as never;
+    const open = {
+      number: 7,
+      branch: "b",
+      state: "open",
+      author: LORE,
+      headSha: "sha",
+    } as never;
 
     const done = await settleWorkflowPr({
       ...deps,
@@ -180,7 +223,7 @@ describe("settleWorkflowPr", () => {
     }).toEqual({ done: false, opened: [], branches: [], committed: [] });
   });
 
-  it("answers true and opens no branch and no pull request for a repository with neither workflow file", async () => {
+  it("adds both workflows in one pull request to an identity repository with neither file, and answers true because none reads the secret", async () => {
     const { deps, committed, opened, branches } = scene([]);
 
     const done = await settleWorkflowPr({
@@ -193,7 +236,12 @@ describe("settleWorkflowPr", () => {
       opened,
       branches,
       committed: [...committed.keys()],
-    }).toEqual({ done: true, opened: [], branches: [], committed: [] });
+    }).toEqual({
+      done: true,
+      opened: [{ branch: WORKFLOW_PR_BRANCH, title: "Update Lore workflows" }],
+      branches: [WORKFLOW_PR_BRANCH],
+      committed: BOTH,
+    });
   });
 });
 
@@ -218,7 +266,13 @@ describe("settleWorkflowPr refusals", () => {
 
   it("does not take a closed, unmerged workflow pull request for a merged one", async () => {
     const { deps } = scene([LORE_INGEST_WORKFLOW_PATH]);
-    const closed = { number: 7, branch: "b", state: "closed" } as never;
+    const closed = {
+      number: 7,
+      branch: "b",
+      state: "closed",
+      author: LORE,
+      headSha: "sha",
+    } as never;
 
     const done = await settleWorkflowPr({
       ...deps,
@@ -284,13 +338,13 @@ describe("reconcileRepos workflow step refusals", () => {
     expect(asked).toEqual([]);
   });
 
-  it("opens no workflow pull request once lore-api answers that repository moves are off", async () => {
+  it("still runs the workflow step for a repository once lore-api answers that repository moves are off (#4340)", async () => {
     const { deps, asked } = sweep(
       { "o/a": { status: 503, body: "repository_moves_off" } },
       async () => true,
     );
 
     expect(await reconcileRepos(deps)).toBe(MOVES_OFF);
-    expect(asked).toEqual([]);
+    expect(asked).toEqual(["o/a"]);
   });
 });

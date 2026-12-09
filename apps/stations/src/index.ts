@@ -12,6 +12,7 @@ import { enforceBootEnv } from "./outbound/boot-env.js";
 import { startServer } from "./transport/server.js";
 import { createRequire } from "node:module";
 import { reportServiceStart } from "@re-cinq/lore-shared/project/service-versions/package-versions.js";
+import { WRITE_LEVEL_ONBOARDING } from "@re-cinq/lore-shared/models/service-version.js";
 import { PgServiceVersions } from "@re-cinq/lore-shared/project/service-versions/service-versions-pg.js";
 import { startStationDrain } from "./events/loop-boot.js";
 import {
@@ -65,6 +66,7 @@ const STATIONS_REPORT = {
   service: "stations",
   required: createRequire(import.meta.url),
   bundled: ["@re-cinq/floor-client", "@re-cinq/floor-station"],
+  capabilities: [WRITE_LEVEL_ONBOARDING],
 };
 
 // How long shutdown waits for the event queue to drain — long enough for a backlog, short enough not to hold a rollout past its grace period.

@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { upgradedStations } from "../../../work/repo/stations-ready.fixtures.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Server } from "@hapi/hapi";
 import { setPool } from "@re-cinq/lore-server-core/platform/db.js";
@@ -461,12 +462,22 @@ async function postOnboard(
   token: string,
   payload: Record<string, unknown>,
 ) {
-  return server.inject({
+  const queued = await server.inject({
     method: "POST",
     url: "/api/onboard",
     headers: { authorization: `Bearer ${token}` },
     payload,
   });
+
+  if (queued.statusCode === 200 && !("webhook" in (queued.result as object))) {
+    await server.inject({
+      method: "POST",
+      url: `/api/repos/${String(payload.repo)}/onboarding/webhook`,
+      headers: { authorization: `Bearer ${STATION_SERVICE_TOKEN}` },
+    });
+  }
+
+  return queued;
 }
 
 async function deliverWebhookPing(
@@ -646,6 +657,11 @@ function runTxQuery(
   rawSql: string,
   params: unknown[],
 ) {
+  const stations = upgradedStations(rawSql);
+
+  if (stations) {
+    return stations;
+  }
   const trimmed = rawSql.trim();
 
   if (trimmed === "BEGIN") {

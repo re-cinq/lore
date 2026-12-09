@@ -127,6 +127,7 @@ function credentialsOf(principal: Principal) {
       ciIdentity: principal.ciIdentity ?? null,
       gateway: principal.gateway ?? null,
       sharedTokenUseId: principal.sharedTokenUseId ?? null,
+      stations: principal.stations === true,
     },
   };
 }
@@ -164,6 +165,7 @@ interface HeldApp {
   ciIdentity?: CiIdentity | null;
   gateway?: GatewayVisit | null;
   sharedTokenUseId?: number | null;
+  stations?: boolean;
 }
 
 /** The principal an authenticated request carries; read it only in a route guarded by `bearerScope`. */
@@ -191,6 +193,7 @@ function heldAppOf(app: unknown): Required<HeldApp> {
       ciIdentity: null,
       gateway: null,
       sharedTokenUseId: null,
+      stations: false,
     };
   }
   const held = app as HeldApp;
@@ -200,6 +203,7 @@ function heldAppOf(app: unknown): Required<HeldApp> {
     ciIdentity: held.ciIdentity ?? null,
     gateway: held.gateway ?? null,
     sharedTokenUseId: held.sharedTokenUseId ?? null,
+    stations: held.stations === true,
   };
 }
 

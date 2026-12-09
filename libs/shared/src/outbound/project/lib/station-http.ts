@@ -1,6 +1,6 @@
 import { enforceTrue } from "../../../lib/enforce.js";
 import { bearerJsonHeaders } from "./http-auth.js";
-import type { FileChange } from "./github-port.js";
+import type { CreateBranchOptions, FileChange } from "./github-port.js";
 import type { PullDraft } from "../pulls/pull-requests-port.js";
 import { Project } from "./project.js";
 import { ChunksHttp } from "../chunks/chunks-http.js";
@@ -142,6 +142,9 @@ async function refusalReason(res: Response): Promise<string | null> {
 type Http = ReturnType<typeof makeHttp>;
 
 /** GitHubPort subset: issue list/create + branch/commit (backfill). */
+const REPLACES_BRANCH =
+  "a branch cannot be created over lore-api without replacing an existing one: its route deletes a branch that exists";
+
 class GitHubHttp {
   constructor(
     private readonly http: Http,
@@ -194,7 +197,9 @@ class GitHubHttp {
     _repo: string,
     branch: string,
     base?: string,
+    options?: CreateBranchOptions,
   ): Promise<void> {
+    enforceTrue(!Object.keys(options ?? {}).length, Error, REPLACES_BRANCH);
     await this.http.post("/branches", { branch, base });
   }
   async commitFile(

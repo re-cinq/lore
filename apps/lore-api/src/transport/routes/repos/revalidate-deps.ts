@@ -19,7 +19,8 @@ export function productionRevalidateDeps(pool: Pool): RevalidateDeps {
       return rows[0]?.onboarding_pr_merged === true;
     },
     startIngest: (repo) => startIngestFor(pool, repo),
-    validate: (repo, ingest) => validateThroughGithub(pool, repo, ingest),
+    validate: (repo, ingest, storedAs) =>
+      validateThroughGithub(pool, repo, ingest, storedAs),
     save: (repo, stored) => saveValidation(pool, repo, stored),
     log: (line) => console.log(line),
   };

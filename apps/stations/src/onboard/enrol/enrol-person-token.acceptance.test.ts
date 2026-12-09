@@ -1,3 +1,4 @@
+import { answerPoolQueries } from "../../test-helpers/station-pool.fixtures.js";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -28,7 +29,7 @@ interface RecordedCommit {
 describe("onboard-enrol station credential acceptance (FR-296)", () => {
   beforeEach(() => {
     configureEnv();
-    initPool();
+    answerPoolQueries(initPool());
   });
 
   afterEach(() => {
@@ -176,6 +177,7 @@ function baseEnrolNeeds(
       ref: "lore/onboard/task-1",
     },
     { name: "task_id", kind: "value", value: "task-1" },
+    { name: "first_onboarding", kind: "value", value: "false" },
   ];
 }
 
@@ -204,7 +206,8 @@ function extraEnrolNeeds(): Array<{ name: string; kind: string }> {
   const block = readEnrolNeedsBlock(readFileSync(yamlPath, "utf-8"));
 
   return parseNeedEntries(block).filter(
-    (needEntry) => needEntry.name !== "target" && needEntry.name !== "task_id",
+    (needEntry) =>
+      !["target", "task_id", "first_onboarding"].includes(needEntry.name),
   );
 }
 
@@ -481,7 +484,11 @@ function handleGithub(
   apiPrefix = "",
 ): Response {
   if (/^\/repos\/[^/]+\/[^/]+$/.test(url.pathname) && req.method === "GET") {
-    return jsonResponse({ default_branch: "main" });
+    return jsonResponse({
+      id: 9001,
+      full_name: url.pathname.slice("/repos/".length),
+      default_branch: "main",
+    });
   }
 
   if (/^\/repos\/[^/]+\/[^/]+\/labels$/.test(url.pathname)) {

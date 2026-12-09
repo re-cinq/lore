@@ -2370,7 +2370,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "Whether the token's person can open a repository",
+            "description": "Whether the token's person can open a repository, or with `level` whether GitHub gives them that level on it today",
             "content": {
               "application/json": {
                 "schema": {
@@ -2404,6 +2404,15 @@
             "schema": {
               "type": "string",
               "minLength": 1
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["read", "write", "admin"]
             }
           }
         ]
@@ -7760,7 +7769,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "201": {
-            "description": "A fresh CI key for the repository, bound to its GitHub numeric id; every earlier key of the repository is revoked. With `purpose=repair` on an install in identity mode the answer is 200 with an empty token: no key is minted or revoked and nothing is recorded",
+            "description": "A fresh CI key for the repository, bound to its GitHub numeric id. On an install in token mode, a key the stations ask for with their own token revokes none: the repository's older keys are revoked once a newer one has authenticated a request, when they are a day old and a day idle. A key a person asks for revokes the earlier keys people were handed, and no other: a key the stations or the shared install token asked for, or one an earlier release minted, is not revoked by it and is revoked by hand on the tokens route when it must stop working at once. A request with the shared install token, and every request on an install in identity mode, revokes every earlier key of the repository. With `purpose=repair` on an install in identity mode the answer is 200 with an empty token: no key is minted or revoked and nothing is recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -10327,6 +10336,12 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -10391,9 +10406,95 @@
                     },
                     "required": ["started", "gaps"],
                     "additionalProperties": false
+                  },
+                  "github_repo": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$"
                   }
                 },
                 "required": ["ingest"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/repos/{owner}/{repo}/onboarding/webhook": {
+      "post": {
+        "operationId": "post_api_repos_owner_repo_onboarding_webhook",
+        "summary": "POST /api/repos/{owner}/{repo}/onboarding/webhook",
+        "tags": ["Webhooks"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The repository's webhook after an onboarding set it, or why it could not be set; a webhook that could not be set is an answer, not an error, so the onboarding run reports it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingWebhook"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "admin",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "github_repo": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$"
+                  }
+                },
                 "additionalProperties": false
               }
             }
@@ -13694,6 +13795,125 @@
           }
         },
         "x-required-scope": "write",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/repos/{owner}/{repo}/workflow-update": {
+      "post": {
+        "operationId": "post_api_repos_owner_repo_workflow-update",
+        "summary": "POST /api/repos/{owner}/{repo}/workflow-update",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "202": {
+            "description": "Ask for the repository's Lore workflow pull request now instead of waiting for the hourly sweep. The request writes nothing to GitHub: it puts one event on the bus, and the stations open or keep the pull request as Lore's App, usually within a minute. A repository whose workflows are current, or whose pull request is already open, is left as it is. Refused with the reason for a mirror (400), a repository whose GitHub App installation is suspended or uninstalled (403) and one whose onboarding pull request has not merged (409).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoWorkflowUpdate"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "write",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "get": {
+        "operationId": "get_api_repos_owner_repo_workflow-update",
+        "summary": "GET /api/repos/{owner}/{repo}/workflow-update",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "Where the repository's Lore workflow update stands: the pull request open on the branch `lore/identity-token-workflow`, read on GitHub as the caller, and the error the workflow step last recorded for the repository, without its `workflow: ` prefix. Each is null when there is none; another step's error is never answered, and a GitHub read that fails answers no pull request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoWorkflowUpdateStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read",
         "parameters": [
           {
             "name": "owner",
@@ -23889,7 +24109,7 @@
                 ]
               }
             },
-            "required": ["repo_id", "task_id", "status", "webhook"],
+            "required": ["repo_id", "task_id", "status"],
             "additionalProperties": false
           },
           {
@@ -23973,6 +24193,44 @@
         },
         "required": ["repos", "total", "limit", "offset"],
         "additionalProperties": false
+      },
+      "OnboardingWebhook": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": true
+              },
+              "hookId": {
+                "type": "number"
+              },
+              "created": {
+                "type": "boolean"
+              }
+            },
+            "required": ["ok", "hookId", "created"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": false
+              },
+              "reason": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": ["ok", "reason"],
+            "additionalProperties": false
+          }
+        ]
       },
       "OpenLikeTaskList": {
         "type": "object",
@@ -26688,6 +26946,52 @@
           }
         },
         "required": ["state", "canonicalUrl"],
+        "additionalProperties": false
+      },
+      "RepoWorkflowUpdate": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": ["ok", "repo"],
+        "additionalProperties": false
+      },
+      "RepoWorkflowUpdateStatus": {
+        "type": "object",
+        "properties": {
+          "pull_request": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": ["number", "url"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["pull_request", "error"],
         "additionalProperties": false
       },
       "RepositoryMoves": {

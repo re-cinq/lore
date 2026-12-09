@@ -77,15 +77,43 @@ export function postWebhookEnsure(
   return postLoreApi(target, `/api/repos/${repo}/webhook/ensure`);
 }
 
+/** The webhook of a repo's first onboarding: lore-api stores the repo's own signing secret, sets the webhook as the App, and answers whether it is set. */
+export function postOnboardingWebhook(
+  target: LoreApiTarget,
+  repo: string,
+  githubRepo: string = repo,
+): Promise<LoreApiAnswer> {
+  return postLoreApi(
+    target,
+    `/api/repos/${repo}/onboarding/webhook`,
+    githubRepo === repo ? undefined : { github_repo: githubRepo },
+  );
+}
+
 /** The check after a repo's onboarding: lore-api sets its webhook, waits for GitHub's ping, and keeps the result with the first ingest's workflows. */
 export function postOnboardingValidate(
   target: LoreApiTarget,
   repo: string,
-  ingest: { started: string[]; gaps: { step: string; error: string }[] },
+  {
+    ingest,
+    githubRepo = repo,
+  }: {
+    ingest: { started: string[]; gaps: { step: string; error: string }[] };
+    githubRepo?: string;
+  },
 ): Promise<LoreApiAnswer> {
   return postLoreApi(target, `/api/repos/${repo}/onboarding/validate`, {
     ingest,
+    ...githubRepoOf(repo, githubRepo),
   });
+}
+
+/** The body field that tells lore-api the name GitHub gives the repository now; left out when the row holds that name. */
+function githubRepoOf(
+  repo: string,
+  githubRepo: string,
+): { github_repo?: string } {
+  return githubRepo === repo ? {} : { github_repo: githubRepo };
 }
 
 /** The move of one repo's webhook secret and CI auth variable: lore-api reconciles it and answers the two steps' state. */

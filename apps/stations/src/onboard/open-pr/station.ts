@@ -16,6 +16,12 @@ import {
 } from "@re-cinq/lore-shared/project/pulls/ensure-pull.js";
 import { projectFor } from "../../outbound/project-boot.js";
 import { settings } from "../../outbound/queues.js";
+import {
+  afterStarterCheck,
+  starterCheck,
+  targetRepoOf,
+  type StarterCheck,
+} from "../starter-check.js";
 
 export interface OpenOnboardPrDeps {
   pulls(repo: string): Promise<PullOpener>;
@@ -58,15 +64,23 @@ const NOTHING_TO_OPEN = /no commits between/i;
 const ALREADY_CURRENT: Report = { outcome: "changes_requested" };
 
 interface Onboarding {
+  /** The name the run was started on, which the repository's row holds. */
   repo: string;
+  /** The name GitHub gives the repository now, on which the pull request is opened. */
+  githubRepo: string;
   branch: string;
   taskId: string;
   attention: string;
 }
 
-export function openOnboardPrHandle(deps: OpenOnboardPrDeps): Handle {
+/** `githubRepo` is left out by a caller that knows the repository under one name only. */
+export function openOnboardPrHandle(
+  deps: OpenOnboardPrDeps,
+  githubRepo?: string,
+): Handle {
   return async ({ needs }) => {
-    const onboarding = onboardingOf(needs);
+    const named = onboardingOf(needs);
+    const onboarding = { ...named, githubRepo: githubRepo ?? named.repo };
 
     try {
       return await opened(deps, onboarding);
@@ -81,7 +95,9 @@ export function openOnboardPrHandle(deps: OpenOnboardPrDeps): Handle {
   };
 }
 
-function onboardingOf(needs: Record<string, string>): Onboarding {
+function onboardingOf(
+  needs: Record<string, string>,
+): Omit<Onboarding, "githubRepo"> {
   return {
     ...parseGitRef(needs.target),
     taskId: needs.task_id,
@@ -98,11 +114,11 @@ async function opened(
   deps: OpenOnboardPrDeps,
   onboarding: Onboarding,
 ): Promise<Report> {
-  const { repo, branch } = onboarding;
-  const pr = await ensurePull(await deps.pulls(repo), branch, {
-    title: `lore: onboard ${repo}`,
+  const { repo, githubRepo, branch } = onboarding;
+  const pr = await ensurePull(await deps.pulls(githubRepo), branch, {
+    title: `lore: onboard ${githubRepo}`,
     body: prBody(onboarding),
-    base: await deps.defaultBranch(repo),
+    base: await deps.defaultBranch(githubRepo),
   });
 
   await deps.recordOnboardingPr(repo, pr.url);
@@ -123,6 +139,19 @@ function prBody({ attention, taskId }: Onboarding): string {
   return sections.join("\n\n") + prFooter({ taskId });
 }
 
+/** The station as it runs: the run's starter is checked before a pull request is opened or the repository marked onboarded, and the pull request is opened on the name the check read from GitHub (#4341). */
+export function checkedOpenOnboardPrHandle(
+  deps: OpenOnboardPrDeps,
+  check: StarterCheck,
+): Handle {
+  return afterStarterCheck(check, targetRepoOf, (githubRepo) =>
+    openOnboardPrHandle(deps, githubRepo),
+  );
+}
+
 export function startOpenOnboardPrStation(): RunningStation {
-  return defineStation("onboard-open-pr", openOnboardPrHandle(productionDeps));
+  return defineStation(
+    "onboard-open-pr",
+    checkedOpenOnboardPrHandle(productionDeps, starterCheck),
+  );
 }

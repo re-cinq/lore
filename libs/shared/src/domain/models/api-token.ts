@@ -22,6 +22,8 @@ export const ApiTokenSchema = z.object({
   githubRepoId: z.string().nullable(),
   generation: z.number().int().nullable().optional(),
   releaseKind: z.string().nullable().optional(),
+  /** True for a CI token minted at a person's direct request. False, the column's default, for one a repository's secret may hold: a person's mint does not revoke it, and its use revokes the repository's older CI tokens (#4342). */
+  handedToPerson: z.boolean().optional(),
 });
 
 export type ApiToken = z.infer<typeof ApiTokenSchema>;
@@ -45,6 +47,7 @@ export const API_TOKEN_COLUMNS = {
   githubRepoId: "github_repo_id",
   generation: "generation",
   releaseKind: "release_kind",
+  handedToPerson: "handed_to_person",
 } as const satisfies ColumnMap<ApiToken>;
 
 export const API_TOKEN_TABLE = "pipeline.api_tokens";

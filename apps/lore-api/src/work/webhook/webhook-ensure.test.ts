@@ -14,6 +14,31 @@ afterEach(() => {
 });
 
 describe("ensureLoreWebhook", () => {
+  it("sets the hook on o/new-name, the name GitHub was asked about, signed with the secret of the row stored as o/r", async () => {
+    process.env.LORE_WEBHOOK_URL = URL;
+    process.env.LORE_WEBHOOK_SECRET = "s3cr3t";
+    process.env.LORE_USER_TOKEN_ENCRYPTION_KEY = "a".repeat(64);
+    vi.mocked(ensureRepoWebhook).mockResolvedValue({
+      hookId: 5,
+      created: true,
+    });
+    const secretReads: unknown[] = [];
+    const pool = {
+      query: (_sql: string, params: unknown[]) => {
+        secretReads.push(params[0]);
+
+        return Promise.resolve({ rows: [] });
+      },
+    };
+
+    await ensureLoreWebhook("o/new-name", undefined, pool as never, "o/r");
+
+    expect({
+      secretReads: [...new Set(secretReads)],
+      hookOn: vi.mocked(ensureRepoWebhook).mock.calls.map((call) => call[0]),
+    }).toEqual({ secretReads: ["o/r"], hookOn: ["o/new-name"] });
+  });
+
   it("skips when LORE_WEBHOOK_URL is unset, without touching GitHub", async () => {
     delete process.env.LORE_WEBHOOK_URL;
     process.env.LORE_WEBHOOK_SECRET = "s3cr3t";

@@ -44,6 +44,16 @@ vi.mock("./token-mode.js", () => ({
   moveToken: async () => {},
   dropSharedSecret: async () => {},
 }));
+vi.mock("./workflow-lock.js", () => ({
+  withWorkflowLock: async (
+    _pool: unknown,
+    _repo: string,
+    step: (session: unknown) => Promise<unknown>,
+  ) => ({
+    held: true,
+    value: await step({ holdOnboarding: async () => true }),
+  }),
+}));
 vi.mock("./workflow-pr.js", () => ({
   settleWorkflowPr: (_deps: unknown, onStale?: Stale) =>
     settleWorkflowPr(onStale),
@@ -176,11 +186,20 @@ describe("runReconcileRepos and a row recorded as moved", () => {
     ]);
   });
 
-  it("reads no file of a repository on an install set to token mode", async () => {
+  it("asks what the default branch of a token-mode repository holds without taking its record back or writing one (#4340)", async () => {
     start("token");
 
     await runReconcileRepos();
 
-    expect(asked()).toEqual({ asRecorded: 0, asUnrecorded: 0 });
+    expect({
+      asked: asked(),
+      moved: row.workflow_moved,
+      writes: query.mock.calls.filter(([sql]) => /workflow_moved =/.test(sql))
+        .length,
+    }).toEqual({
+      asked: { asRecorded: 0, asUnrecorded: 1 },
+      moved: true,
+      writes: 0,
+    });
   });
 });

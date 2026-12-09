@@ -11,9 +11,34 @@ import { buildStationHandlers } from "../events/handlers.js";
 import { resetServiceStations } from "../events/runner/service-stations.js";
 import { buildServer } from "./server.js";
 
-vi.mock("../outbound/project-boot.js", async (original) => ({
-  ...(await original<typeof import("../outbound/project-boot.js")>()),
-  projectFor: async () => ({ repo: { read: async () => null }, pulls: {} }),
+vi.mock("../outbound/project-boot.js", async (original) => {
+  const { LORE_INGEST_WORKFLOW_CONTENT, LORE_INGEST_WORKFLOW_PATH } =
+    await import("@re-cinq/lore-shared");
+
+  return {
+    ...(await original<typeof import("../outbound/project-boot.js")>()),
+    projectFor: async () => ({
+      repo: {
+        defaultBranch: async () => "main",
+        headSha: async () => "sha-main",
+        readStrict: async (path: string) =>
+          path === LORE_INGEST_WORKFLOW_PATH
+            ? LORE_INGEST_WORKFLOW_CONTENT
+            : null,
+      },
+      pulls: { listByHead: async () => [] },
+    }),
+  };
+});
+vi.mock("../work/reconcile-repos/workflow-lock.js", () => ({
+  withWorkflowLock: async (
+    _pool: unknown,
+    _repo: string,
+    step: (session: unknown) => Promise<unknown>,
+  ) => ({
+    held: true,
+    value: await step({ holdOnboarding: async () => true }),
+  }),
 }));
 
 const STATION_TOKEN = "stations-reconcile-token";

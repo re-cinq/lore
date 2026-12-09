@@ -1,6 +1,10 @@
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { describe, expect, it } from "vitest";
-import { MOVES_OFF, reconcileRepos } from "./reconcile-repos.js";
+import {
+  MOVES_OFF,
+  reconcileRepos,
+  type WorkflowPass,
+} from "./reconcile-repos.js";
 import type { RepoAnswer } from "../lib/repo-sweep.js";
 
 const doc = (webhook: string, ci_auth: string, errors: string[] = []) => ({
@@ -65,7 +69,7 @@ describe("reconcileRepos", () => {
     });
   });
 
-  it("stops at the first 503 and returns MOVES_OFF", async () => {
+  it("asks lore-api for no other repository after the first 503 and returns MOVES_OFF", async () => {
     const { deps, asked } = scene({
       "o/a": { status: 503, body: '{"error":"repository_moves_off"}' },
       "o/b": doc("moved", "kept"),
@@ -73,6 +77,18 @@ describe("reconcileRepos", () => {
 
     expect(await reconcileRepos(deps)).toBe(MOVES_OFF);
     expect(asked).toEqual(["o/a"]);
+  });
+
+  it("counts a 503 that does not say the moves are off as that repository's failure and goes on asking lore-api", async () => {
+    const { deps, asked } = scene({
+      "o/a": { status: 503, body: "upstream connect error" },
+      "o/b": doc("moved", "kept"),
+    });
+
+    expect(await reconcileRepos(deps)).toBe(
+      "repository moves: 1 moved (o/b), 0 pending, 1 failed (o/a)",
+    );
+    expect(asked).toEqual(["o/a", "o/b"]);
   });
 
   it("counts a 200 whose fields hold values the reconcile route never answers as failed, logs it, and still asks the next repository", async () => {
@@ -157,3 +173,116 @@ function docWith(webhook: string, extra: Record<string, unknown>): RepoAnswer {
 }
 
 const WITHDRAWN_MOVED = docWith("moved", { shared_token_withdrawn: true });
+
+describe("reconcileRepos and the workflow update case (#4340)", () => {
+  const OFF = { status: 503, body: '{"error":"repository_moves_off"}' };
+
+  function passes(answers: Record<string, RepoAnswer>) {
+    const { deps, asked, logged } = scene(answers);
+    const stepped: string[] = [];
+    const dropped: string[] = [];
+
+    return {
+      asked,
+      logged,
+      stepped,
+      dropped,
+      deps: {
+        ...deps,
+        dropSecret: async (repo: string) => void dropped.push(repo),
+        workflow: async (repo: string, pass: WorkflowPass) => {
+          stepped.push(`${repo} moves ${pass.movesOn ? "on" : "off"}`);
+
+          return true;
+        },
+      },
+    };
+  }
+
+  it("asks lore-api once when the moves are off, skips the credential steps, and still runs the workflow step for every repository", async () => {
+    const { deps, asked, stepped, dropped } = passes({
+      "o/a": OFF,
+      "o/b": WITHDRAWN_MOVED,
+      "o/c": WITHDRAWN_MOVED,
+    });
+
+    expect({
+      summary: await reconcileRepos(deps),
+      asked,
+      stepped,
+      dropped,
+    }).toEqual({
+      summary: MOVES_OFF,
+      asked: ["o/a"],
+      stepped: ["o/a moves off", "o/b moves off", "o/c moves off"],
+      dropped: [],
+    });
+  });
+
+  it("tells the workflow step that the moves are on for a repository lore-api reconciled", async () => {
+    const { deps, stepped } = passes({ "o/a": doc("moved", "kept") });
+
+    await reconcileRepos(deps);
+
+    expect(stepped).toEqual(["o/a moves on"]);
+  });
+
+  it("names a repository whose update failed with the moves off, logs why, and still updates the next one", async () => {
+    const { deps, logged } = passes({ "o/a": OFF, "o/b": OFF, "o/c": OFF });
+    const written: string[] = [];
+    const summary = await reconcileRepos({
+      ...deps,
+      workflow: async (repo, pass) => {
+        enforceTrue(repo !== "o/b", Error, "refusing to allow a GitHub App");
+        written.push(repo);
+
+        return pass.claimWrite();
+      },
+    });
+
+    expect({ summary, written, logged }).toEqual({
+      summary: `${MOVES_OFF}; workflow updates: 2 written (o/a, o/c), 1 failed (o/b)`,
+      written: ["o/a", "o/c"],
+      logged: [
+        "o/b: workflow pull request failed: Error: refusing to allow a GitHub App",
+      ],
+    });
+  });
+
+  it("writes for at most 25 repositories a pass, counting a write that fails, passes over the repositories that need none, and names the ones left for the next pass", async () => {
+    const repos = Array.from({ length: 40 }, (_, i) => `o/r${i + 10}`);
+    const current = new Set(["o/r10", "o/r11", "o/r12"]);
+    const { deps } = passes(
+      Object.fromEntries(repos.map((repo) => [repo, doc("moved", "kept")])),
+    );
+    const allowed: string[] = [];
+
+    const summary = await reconcileRepos({
+      ...deps,
+      workflow: async (repo, pass) => {
+        if (current.has(repo)) {
+          return true;
+        }
+
+        if (pass.claimWrite()) {
+          allowed.push(repo);
+          enforceTrue(repo !== "o/r13", Error, "write refused");
+        }
+
+        return true;
+      },
+    });
+
+    expect({
+      allowed: allowed.length,
+      first: allowed[0],
+      last: allowed.at(-1),
+      note: summary.slice(summary.indexOf("; workflow updates")),
+    }).toEqual({
+      allowed: 25,
+      first: "o/r13",
+      last: "o/r37",
+      note: `; workflow updates: 12 left for the next pass (${repos.slice(28).join(", ")})`,
+    });
+  });
+});

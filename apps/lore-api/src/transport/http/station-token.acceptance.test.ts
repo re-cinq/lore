@@ -41,6 +41,7 @@ const STATION_EXACT_ALLOWLIST = new Set<string>([
   "GET /api/github/installations",
   "POST /api/utopia/memory",
   "POST /api/repos/{owner}/{repo}/webhook/ensure",
+  "POST /api/repos/{owner}/{repo}/onboarding/webhook",
   "POST /api/repos/{owner}/{repo}/onboarding/validate",
   "POST /api/repos/{owner}/{repo}/utopia/tracker",
   "POST /api/repos/{owner}/{repo}/utopia/releases",
@@ -479,6 +480,10 @@ function collectLiteralApiCalls(source: string, routes: Set<string>): void {
     [/\/api\/versions/, "GET /api/versions"],
     [/\/api\/utopia\/memory/, "POST /api/utopia/memory"],
     [/\/webhook\/ensure/, "POST /api/repos/{owner}/{repo}/webhook/ensure"],
+    [
+      /\/onboarding\/webhook/,
+      "POST /api/repos/{owner}/{repo}/onboarding/webhook",
+    ],
     [/\/utopia\/tracker/, "POST /api/repos/{owner}/{repo}/utopia/tracker"],
     [/\/utopia\/releases/, "POST /api/repos/{owner}/{repo}/utopia/releases"],
     [/\/utopia\/commits/, "POST /api/repos/{owner}/{repo}/utopia/commits"],

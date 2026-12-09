@@ -122,6 +122,8 @@ export interface TickEvent {
   eventName: string;
   source: "cron";
   dedupeKey: string;
+  /** The minute slot of the tick: a delivery of the event, however late, knows which tick it belongs to. */
+  params: { tick_at: string };
 }
 
 /** Registers each emitter as a job that only inserts its tick event: the work is done by whoever subscribes to it. Heavy batch jobs stay Kubernetes CronJobs (the ADR-019 carve-out) and are not emitted here. */
@@ -132,13 +134,21 @@ export function registerCronEmitters(
 ): void {
   for (const { name, schedule } of emitters) {
     scheduler.register(name, schedule, async () => {
+      const at = new Date();
+
       await insert({
         eventName: `cron.${name}.tick`,
         source: "cron",
-        dedupeKey: cronDedupeKey(name, new Date()),
+        dedupeKey: cronDedupeKey(name, at),
+        params: { tick_at: tickSlot(at) },
       });
 
       return `emitted cron.${name}.tick`;
     });
   }
+}
+
+/** The minute a tick was emitted in, as `2026-06-29T10:15Z`. */
+function tickSlot(at: Date): string {
+  return `${at.toISOString().slice(0, 16)}Z`;
 }

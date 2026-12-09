@@ -18,6 +18,7 @@ import { HUMAN_INTERVENTION_EVENTS } from "./human-intervention-handlers.js";
 import { REPO_EVENTS } from "./repo-handlers.js";
 import { REVIEW_RESPONSE_EVENTS } from "./review-response-handlers.js";
 import { SPEC_REVIEW_RESULT_EVENTS } from "./spec-review-result-handlers.js";
+import { WORKFLOW_UPDATE_EVENTS } from "./workflow-update-handlers.js";
 
 // One subscriber per ROLE not per replica — two stations pods share one backlog, same as two Floors.
 export const STATIONS_SUBSCRIBER = "stations";
@@ -32,6 +33,7 @@ export function stationSubscriptions(
     ...SPEC_REVIEW_RESULT_EVENTS,
     ...REVIEW_RESPONSE_EVENTS,
     ...HUMAN_INTERVENTION_EVENTS,
+    ...WORKFLOW_UPDATE_EVENTS,
     ...floorEvents(env),
   ].map((eventName) => ({ eventName }));
   const sweeps = Object.values(STATIONS).flatMap((mod) =>

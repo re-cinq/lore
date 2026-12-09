@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   LEGACY_TOKEN,
@@ -6,6 +6,7 @@ import {
   useRateLimitSafeClock,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 import { buildServer } from "../../app/build-server.js";
+import { encryptTokenPair } from "../../work/auth/token-cipher.js";
 
 const originalEnv = { ...process.env };
 const originalFetch = globalThis.fetch;
@@ -118,40 +119,84 @@ describe("repository guard route level declarations (FR-002..FR-004, FR-166..FR-
     });
   });
 
-  it("refuses a person below admin on POST /api/onboard for both first onboarding and re-onboarding, and admits admin", async () => {
+  it("lets a person with write past the level of POST /api/onboard for a first onboarding with and without reonboard, refuses a person with read, and admits admin", async () => {
     const { call, sqlCalls } = createLoreServer({
+      "acme/app:ben": { status: 200, permission: "read" },
       "acme/app:dana": { status: 200, permission: "write" },
       "acme/app:alice": { status: 200, permission: "admin" },
     });
-    const firstDenied = await call("POST", "/api/onboard", DANA_TOKEN, {
+    const readDenied = await call("POST", "/api/onboard", BEN_TOKEN, {
       repo: "acme/app",
     });
+    const repoWritesOnDenial = sqlCalls.filter(isDataWrite);
+    const outcomes: Record<string, boolean> = {};
+
+    for (const [name, token, reonboard] of [
+      ["write", DANA_TOKEN, undefined],
+      ["write with reonboard", DANA_TOKEN, true],
+      ["admin", ALICE_TOKEN, undefined],
+      ["admin with reonboard", ALICE_TOKEN, true],
+    ] as const) {
+      const res = await call("POST", "/api/onboard", token, {
+        repo: "acme/app",
+        reonboard,
+      });
+
+      outcomes[name] = res.statusCode !== 403;
+    }
+
+    expect({
+      readDenied: [readDenied.statusCode, readDenied.result],
+      repoWritesOnDenial,
+      passedTheLevel: outcomes,
+    }).toEqual({
+      readDenied: [403, { error: "repository not allowed" }],
+      repoWritesOnDenial: [],
+      passedTheLevel: {
+        write: true,
+        "write with reonboard": true,
+        admin: true,
+        "admin with reonboard": true,
+      },
+    });
+  });
+
+  it("refuses a person with write on POST /api/onboard for a repository whose onboarding pull request has merged, with and without reonboard, and admits admin past the level", async () => {
+    process.env.FLOOR_API_URL = "https://floor.example.com";
+    process.env.FLOOR_SERVICE_TOKEN = "floor-service-token";
+    process.env.GITHUB_APP_CLIENT_ID = "Iv1.testclient";
+    process.env.GITHUB_APP_CLIENT_SECRET = "app-client-secret";
+    process.env.LORE_USER_TOKEN_ENCRYPTION_KEY = TOKEN_KEY;
+    const { call, sqlCalls } = createLoreServer(
+      {
+        "acme/app:dana": { status: 200, permission: "write" },
+        "acme/app:alice": { status: 200, permission: "admin" },
+      },
+      MERGED_REPO_HANDLERS,
+    );
     const reonboardDenied = await call("POST", "/api/onboard", DANA_TOKEN, {
       repo: "acme/app",
       reonboard: true,
     });
-    const repoReadsOnDenial = sqlCalls.filter(touchesRepoTables);
-
-    const firstAllowed = await call("POST", "/api/onboard", ALICE_TOKEN, {
+    const plainDenied = await call("POST", "/api/onboard", DANA_TOKEN, {
       repo: "acme/app",
     });
-    const reonboardAllowed = await call("POST", "/api/onboard", ALICE_TOKEN, {
+    const writesOnDenial = sqlCalls.filter(createsOnboarding);
+    const adminReonboard = await call("POST", "/api/onboard", ALICE_TOKEN, {
       repo: "acme/app",
       reonboard: true,
     });
 
     expect({
-      firstDenied: [firstDenied.statusCode, firstDenied.result],
       reonboardDenied: [reonboardDenied.statusCode, reonboardDenied.result],
-      repoReadsOnDenial,
-      firstPassedGuard: firstAllowed.statusCode !== 403,
-      reonboardPassedGuard: reonboardAllowed.statusCode !== 403,
+      plainDenied: [plainDenied.statusCode, plainDenied.result],
+      writesOnDenial,
+      adminPassedTheLevel: adminReonboard.statusCode !== 403,
     }).toEqual({
-      firstDenied: [403, { error: "repository not allowed" }],
       reonboardDenied: [403, { error: "repository not allowed" }],
-      repoReadsOnDenial: [],
-      firstPassedGuard: true,
-      reonboardPassedGuard: true,
+      plainDenied: [403, { error: "repository not allowed" }],
+      writesOnDenial: [],
+      adminPassedTheLevel: true,
     });
   });
 
@@ -170,6 +215,12 @@ describe("repository guard route level declarations (FR-002..FR-004, FR-166..FR-
   it("refuses a person below admin on agent definition delete, and admits admin", async () => {
     expect(await adminLevelOutcomes(ADMIN_ROUTES_PART_5)).toEqual(
       adminLevelExpected(ADMIN_ROUTES_PART_5),
+    );
+  });
+
+  it("refuses a person below admin on the onboarding webhook route, storing no secret and writing nothing on GitHub, and admits admin", async () => {
+    expect(await adminLevelOutcomes(ONBOARDING_WEBHOOK_ROUTE)).toEqual(
+      adminLevelExpected(ONBOARDING_WEBHOOK_ROUTE),
     );
   });
 
@@ -660,6 +711,14 @@ const ADMIN_ROUTES_PART_4: RouteProbe[] = [
   },
 ];
 
+const ONBOARDING_WEBHOOK_ROUTE: RouteProbe[] = [
+  {
+    name: "onboarding-webhook",
+    method: "POST",
+    url: "/api/repos/acme/app/onboarding/webhook",
+  },
+];
+
 const ADMIN_ROUTES_PART_5: RouteProbe[] = [
   {
     name: "agent-definition-delete",
@@ -813,6 +872,10 @@ function isDataWrite(sql: string): boolean {
   );
 }
 
+function createsOnboarding(sql: string): boolean {
+  return /INSERT INTO (pipeline\.tasks|lore\.repos)/.test(sql);
+}
+
 function isGithubRepoWrite(entry: RecordedGithubCall): boolean {
   return (
     entry.path.startsWith("/repos/") &&
@@ -856,6 +919,40 @@ const QUERY_HANDLERS: Array<{
   {
     match: (sql) => sql.includes("SELECT count(*)::int as count"),
     rows: () => [{ count: 0 }],
+  },
+];
+
+const TOKEN_KEY = randomBytes(32).toString("base64");
+
+const MERGED_REPO_HANDLERS: typeof QUERY_HANDLERS = [
+  {
+    match: (sql) => sql.includes("UPDATE pipeline.api_tokens"),
+    rows: (_sql, params) => tokenRows(params),
+  },
+  {
+    match: (sql) => sql.includes("pipeline.user_session_tokens"),
+    rows: () => [
+      {
+        tokenId: "session",
+        encryptedTokens: encryptTokenPair(
+          { accessToken: "ghu_person_access" },
+          TOKEN_KEY,
+        ),
+        accessTokenExpiresAt: new Date("2100-01-01T00:00:00Z"),
+        refreshTokenExpiresAt: null,
+        refreshingUntil: null,
+      },
+    ],
+  },
+  {
+    match: (sql) => sql.includes("FROM pipeline.api_tokens WHERE token_hash"),
+    rows: () => [{ id: "session", github_id: 1004 }],
+  },
+  {
+    match: (sql) =>
+      sql.includes("FROM lore.repos") && !sql.includes("public_mirror"),
+    rows: (_sql, params) =>
+      repoRows(params).map((row) => ({ ...row, onboarding_pr_merged: true })),
   },
 ];
 

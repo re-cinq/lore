@@ -16,6 +16,7 @@ line:
   id: onboard
   entry: enrol
   exit: done
+  # A start also carries `first_onboarding` (#4341): what the request decided under its lock, which the enrol station acts on instead of reading the row again. It is no arg for the same reason as `credential`.
   # A start carries `credential`, the person's token, only when a person started the onboarding (FR-296). It is no arg: floor refuses a start that lacks a declared arg, and the enrol station takes it as an optional need.
   args:
     # How the run began: person:<id>, event:<id>, event: or schedule (specs/machine-callers-own-credentials FR-215).
@@ -52,6 +53,8 @@ line:
         target: repo
     - id: request-review
       station: onboard-request-review
+      bind:
+        target: repo
     - id: start-ingest
       station: onboard-start-ingest
       bind:
@@ -153,6 +156,13 @@ stations:
       # the onboarding was not started by a person, and the App commits.
       - name: credential
         kind: file
+        optional: true
+      # Whether the request that queued the onboarding decided it is a first
+      # onboarding ("true") or an Update setup ("false"). Optional like
+      # `credential`: a run a pod of the previous build started carries none,
+      # and the station then takes it as a first onboarding.
+      - name: first_onboarding
+        kind: value
         optional: true
     produces:
       # The "needs attention" section, empty when enrolment left no gap.
@@ -276,6 +286,13 @@ stations:
     needs:
       - name: pr_url
         kind: value
+      # The repository as the run was started on it, which is the name its row
+      # holds; the pull request's URL holds the name GitHub gave it when the
+      # pull request was opened.
+      - name: target
+        kind: git
+        path: target
+        access: read
     produces: []
   onboard-start-ingest:
     description: Starts the repository's first full ingestion by dispatching its ingest and test workflows on the default branch, for a setup that was already current and so has no pull request to merge.

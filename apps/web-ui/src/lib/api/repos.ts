@@ -157,3 +157,19 @@ export function markRepoOnboarded(
     body: {},
   });
 }
+
+/** Asks lore-api for the repository's Lore workflow pull request now (#4340): the answer is that the request was taken, and the stations open the pull request as the App. */
+export function requestWorkflowUpdate(
+  repo: string,
+): Promise<ApiResult<components["schemas"]["RepoWorkflowUpdate"]>> {
+  return apiFetch("lore-api", `/api/repos/${repo}/workflow-update`, {
+    method: "POST",
+  });
+}
+
+/** Where the repository's workflow update stands (#4340): the open pull request and the error the workflow step last recorded. lore-api answers it to a person with write on the repository. */
+export function getWorkflowUpdateStatus(
+  repo: string,
+): Promise<ApiResult<components["schemas"]["RepoWorkflowUpdateStatus"]>> {
+  return apiFetch("lore-api", `/api/repos/${repo}/workflow-update`);
+}

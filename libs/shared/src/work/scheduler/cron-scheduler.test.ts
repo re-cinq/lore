@@ -167,6 +167,7 @@ describe("registerCronEmitters", () => {
         eventName: "cron.merge_check.tick",
         source: "cron",
         dedupeKey: "cron:merge_check:2026-10-02T08:15Z",
+        params: { tick_at: "2026-10-02T08:15Z" },
       },
     ]);
   });

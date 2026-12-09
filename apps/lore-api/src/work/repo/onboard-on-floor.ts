@@ -25,9 +25,14 @@ export interface OnboardOnFloorDeps {
 }
 
 export interface FloorOnboarding {
+  /** The name the repository's row holds: the run is started on it. */
   repo: string;
+  /** The name GitHub was asked about, on which the branch is cut; left out, `repo`. They differ for a renamed repository whose row still holds its old name (#4341). */
+  githubRepo?: string;
   taskId: string;
   ticket: string;
+  /** Whether the request decided, under its lock, that this is a first onboarding; the run carries it and acts on it (#4341). */
+  first?: boolean;
   credential?: string;
   startedBy: string;
 }
@@ -39,7 +44,7 @@ export async function startOnboardingOnFloor(
   const branch = onboardBranchOf(onboarding.taskId);
 
   try {
-    await deps.ensureBranch(onboarding.repo, branch);
+    await deps.ensureBranch(onboarding.githubRepo ?? onboarding.repo, branch);
     await startOnboardRun(deps.floor, { ...onboarding, branch });
   } catch (err) {
     await deps.failTask(

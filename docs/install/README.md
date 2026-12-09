@@ -81,7 +81,7 @@ Do not change the key in `lore-user-token-key` while push keys are encrypted wit
 The `ingest-secret-repair` sweep is not the way to move those repositories. Use the section below. What the sweep does depends on the mode:
 
 - **Identity tokens.** It sets the repository variable `LORE_INGEST_URL` and nothing else. It writes no key, revokes none, and leaves the repository's CI authentication and the `LORE_CI_AUTH` variable as they are. It answers `ingest secret repair: N repositories had LORE_INGEST_URL set, their CI authentication left as it is: this install uses GitHub identity tokens, so no key is written; workflows move through the reconciliation job; M failed`.
-- **A key per repository.** It revokes the repository's earlier key and writes a new one into `LORE_INGEST_TOKEN`, and answers `ingest secret repair: N repaired, M failed`. When writing the secret fails, the earlier key is already revoked: the failure says so, and that repository's CI is refused until the sweep runs again and succeeds. It also records this mode on every repository it goes through, after which `lore-api` does not start with the other mode, so choose the mode before you run it.
+- **A key per repository.** It writes a new key into `LORE_INGEST_TOKEN` and answers `ingest secret repair: N repaired, M failed`. It revokes no key: the repository's earlier keys stay accepted until its CI has used the new one, as "A replaced key stays accepted until the new one is used" below describes. When writing the secret fails, nothing was revoked, so the repository's CI goes on with the key its secret holds; the failure says that GitHub may or may not have stored the new key and that the repository's next CI run shows which key it sends. It also records this mode on every repository it goes through, after which `lore-api` does not start with the other mode, so choose the mode before you run it.
 
 In both modes it writes `lore-platform.lore-stations.ingestUrl` into each repository's `LORE_INGEST_URL` variable, so check that value first. It answers only once it has gone through every repository, and its log names each repository that failed. The command below waits for that answer however long it takes. The workflow files stay as they are.
 
@@ -91,6 +91,13 @@ kubectl exec -n lore-stations deploy/lore-stations -- node -e \
 ```
 
 The stations ask `lore-api` for each key, so they need `LORE_API_URL` (`lore-api`'s in-cluster address) under `lore-platform.lore-stations.env` and a station token that `lore-api` accepts. The stations chart defaults `LORE_API_URL` to `http://lore-api.lore-api.svc.cluster.local:3000`, and the stations refuse to start without it when a floor is configured. Keep that line if you replace `lore-platform.lore-stations.env`.
+
+**A replaced key stays accepted until the new one is used.** Onboarding, **Update setup**, the reconciliation job and the `ingest-secret-repair` sweep each write a new key into a repository's `LORE_INGEST_TOKEN` secret. `lore-api` revokes nothing when it mints that key, because the write to GitHub can fail after the mint and GitHub cannot be asked what a secret holds. The first request the repository's CI makes with a newer key revokes the older ones, each once it was minted more than 24 hours ago and has gone 24 hours without a request. So after a replacement the old key works until the new one is used, and for up to a day longer when it was minted or used within the last day. A key whose write failed, and every key of a repository whose CI never runs, stays accepted until a later key of that repository is used; nothing but the repository's secret ever held its text.
+
+- **This needs the stations' own token.** `lore-api` tells the stations from other callers by `LORE_STATION_TOKEN`, which the install chart sets up (`lore-station-token` for the stations, `lore-api-station-token` for `lore-api`). Where the stations present the shared token instead, because `stationTokenSecret` names `lore-ingest-token` or no station token is set, each new key revokes every earlier key of the repository at once, as before this release, and `lore-api` logs `[ci-token] <repository>: a CI token was minted on the shared install token`.
+- **A key you ask for yourself** on `POST /api/repos/{owner}/{repo}/ci-token`, with your session or a token of your own, revokes at once the earlier keys people asked for, and none that a repository's secret may hold: no key the stations asked for, no key minted with the shared token, and no key from before this release. Using it revokes nothing.
+- **A key that leaked must be revoked by hand.** Find it in `GET /api/tokens` by its name, `ci:<owner>/<repository>`, and its `created_at`, and revoke it with `POST /api/tokens` and the body `{"action": "revoke", "token_id": "<id>"}`. Both need an admin token. Then run **Update setup** for the repository if the secret held that key.
+- With identity tokens none of this applies: no secret is written, and every key minted there revokes the earlier ones at once.
 
 A repository's own key may call only `POST /api/ingest`, `POST /api/repos/{owner}/{repo}/ingest`, `GET /api/repos/{owner}/{repo}/ingest-state`, `POST /api/repos/{owner}/{repo}/impact`, `GET /api/repos/{owner}/{repo}/impact/base`, `POST /api/spec-links/parse` and `POST /api/repos/{owner}/{repo}/trace/tests-covering`. A workflow of your own that calls another route with `LORE_INGEST_TOKEN`, such as `/api/onboard`, gets `403` afterwards; give it a token of its own first.
 
@@ -104,6 +111,8 @@ A repository's own key may call only `POST /api/ingest`, `POST /api/repos/{owner
 
 A repository onboarded by a release before 2.0.0 holds the shared token in its `LORE_INGEST_TOKEN` secret, and its webhook is signed with the install's one webhook secret. Lore moves each repository to credentials of its own, but only after you switch that on.
 
+The job that moves them also keeps each repository's `lore-ingest.yml` current, and that part needs no switch: from the release after 2.3.0 it opens a pull request, "Update Lore workflows", in every onboarded repository whose file is missing or older than the release's, while the moves are off too. It moves nothing with it. Read [Repositories whose default branch is not `main`](upgrades.md#repositories-whose-default-branch-is-not-main).
+
 1. **Keep the shared token through the upgrade.** Add the two names described under "Withdrawing the shared token" below. CI in every repository keeps working as before.
 2. **Choose the CI mode, once.** Set it under `lore-platform.lore-api.env`.
    - `LORE_CI_IDENTITY_TOKENS: "true"`, identity tokens: a workflow asks GitHub for a token on every run, and no secret is stored in the repository. Left empty, this is the mode on github.com.
@@ -115,7 +124,7 @@ A repository onboarded by a release before 2.0.0 holds the shared token in its `
    - gives the webhook a signing secret of its own. `webhook_moved` turns true once a delivery signed with it has arrived, so GitHub must reach the API host;
    - sets the repository variable `LORE_CI_AUTH` to the mode;
    - with identity tokens, opens one pull request, "Move Lore workflows onto GitHub identity tokens", from the branch `lore/identity-token-workflow`. It holds every Lore workflow that still reads the `LORE_INGEST_TOKEN` secret on the default branch: `lore-ingest.yml` and `lore-trace-impact.yml` are replaced by Lore's current form of them, and in `lore-tests.yml` only the lines that authenticate change;
-   - with a key per repository, writes the key into `LORE_INGEST_TOKEN`. No pull request is opened and the workflow files stay as they are.
+   - with a key per repository, writes the key into `LORE_INGEST_TOKEN`. No identity-token pull request is opened. A `lore-ingest.yml` that is missing or older than this release's gets the pull request "Update Lore workflows" from the same branch, which leaves the workflow reading the repository's secret.
 
    To run it at once, without waiting for the hour:
 
@@ -124,12 +133,12 @@ A repository onboarded by a release before 2.0.0 holds the shared token in its `
      'const q = require("node:http").request("http://localhost:8080/api/stations/reconcile-repos", {method: "POST", headers: {authorization: "Bearer " + process.env.LORE_STATION_TOKEN}}, (r) => { let b = ""; r.on("data", (c) => (b += c)); r.on("end", () => console.log(r.statusCode, b)); }); q.end();'
    ```
 
-   It answers `repository moves: N moved, N pending, N failed`, with the repositories named. While the moves are off it answers `repository moves are off`. A step that failed is tried again on the next run.
+   It answers `repository moves: N moved, N pending, N failed`, with the repositories named. While the moves are off it moves nothing and answers `repository moves are off`, and it still opens the workflow update pull requests, which the answer then names after `workflow updates:`. A step that failed is tried again on the next run.
 
 5. **With identity tokens, merge the pull request in each repository.** Nothing merges it for you. The run after the merge records the repository as moved.
 6. **Read the move report**, `GET /api/admin/repository-moves`, with an admin token. A repository has moved when:
    - with identity tokens, `webhook_moved` and `workflow_moved` are true. `token_moved` stays false in this mode;
-   - with a key per repository, `webhook_moved` and `token_moved` are true. `workflow_moved` stays false in this mode;
+   - with a key per repository, `webhook_moved` and `token_moved` are true. `workflow_moved` stays false in this mode. `token_moved` turns true when `lore-api` mints the repository's key, before GitHub has stored it, so it can be true for a repository whose secret write failed; the job's answer names the repositories that failed, and such a repository's CI goes on with the key its secret holds;
    - `last_error` is empty, and `last_shared_token_use_at` is older than the move.
 7. **Withdraw the shared token**, as "To withdraw the token" below describes.
 8. **With identity tokens, the job then deletes the leftover secret.** Its next run removes `LORE_INGEST_TOKEN` from each repository, where it opens nothing any more.

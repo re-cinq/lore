@@ -277,6 +277,33 @@ it:
 Read each answer's `failed` count. A `duplicate` there means step 1 was not
 finished.
 
+## A repository's CI token (`LORE_INGEST_TOKEN` in the repository)
+
+On an install that gives each repository a key of its own
+(`LORE_CI_IDENTITY_TOKENS: "false"`), the repository's Actions secret
+`LORE_INGEST_TOKEN` holds a `ci` token from `pipeline.api_tokens`. It is not a
+Secret Manager secret: lore-api mints it and the stations write it to GitHub
+on every onboarding, Update setup, move and `ingest-secret-repair` run, and
+keep no copy. No person sets it.
+
+A replaced token is not revoked at the replacement. lore-api revokes a
+repository's older CI tokens when a newer one that was not handed to a person
+has authenticated a request: each older token goes once it was minted more than 24
+hours ago and has gone 24 hours without a request. So the old token stays
+accepted until the new one is used, and up to a day longer. A token whose
+write to GitHub failed stays accepted until a later one is used. This holds
+while the stations ask with their own `LORE_STATION_TOKEN`; a mint that arrives
+with the shared token revokes every earlier token at once and lore-api logs a
+`[ci-token]` warning.
+
+A token that leaked is revoked by hand, since a replacement alone leaves it
+accepted: list the active tokens with `GET /api/tokens` (admin), find the one
+named `ci:<owner>/<repo>` by its `created_at`, and revoke it with
+`POST /api/tokens` and `{"action": "revoke", "token_id": "<id>"}`. Run Update
+setup for the repository afterwards if its secret held that token.
+
+On an install on identity tokens no such secret is written.
+
 ## Dashboards and Utopia
 
 The Headlamp and Grafana sign-in credentials belong to the cluster baseline in

@@ -54,6 +54,27 @@ describe("startOnboardingOnFloor", () => {
     });
   });
 
+  it("makes the branch on re-cinq/new-name, the name GitHub was asked about, and starts the run on re-cinq/app, the name the row holds", async () => {
+    const { deps, steps, started } = scene();
+
+    await startOnboardingOnFloor(deps, {
+      ...ONBOARDING,
+      githubRepo: "re-cinq/new-name",
+    });
+
+    expect({
+      steps,
+      runRepo: JSON.stringify(started()[0].body).includes("re-cinq/app"),
+      runNamesAsked: JSON.stringify(started()[0].body).includes(
+        "re-cinq/new-name",
+      ),
+    }).toEqual({
+      steps: ["branch re-cinq/new-name lore/onboard/1234abcd"],
+      runRepo: true,
+      runNamesAsked: false,
+    });
+  });
+
   it("fails the task with the reason and rethrows when the branch cannot be made", async () => {
     const { deps, steps, started } = scene({
       ensureBranch: () => Promise.reject(new Error("GitHub App not installed")),

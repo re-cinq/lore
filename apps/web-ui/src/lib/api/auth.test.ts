@@ -161,3 +161,13 @@ describe("an answer that decides who gets in", () => {
     expect(await getMe()).toMatchObject({ status: "error", code: 401 });
   });
 });
+
+describe("the access question about a level", () => {
+  it("asks whether the person has a level on a repo when one is named", async () => {
+    await repoAccess("re-cinq/lore", "write");
+
+    expect(lastCall()[0]).toBe(
+      "http://api:3000/api/auth/access?repo=re-cinq%2Flore&level=write",
+    );
+  });
+});

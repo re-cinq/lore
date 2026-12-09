@@ -16,12 +16,14 @@ Work runs as a run of an assembly line on the external floor ([re-cinq/floor](ht
 
 Onboarding opens one PR on the target repo. Lore commits its own workflows and templates on the branch, then an agent reads the repo and writes the files that are missing. A file the repo already has is left alone, except Lore's own files, which are brought up to date. It is safe to run against a repo that already has some of these files.
 
+Who can do it: a person with write access to the repository can onboard it for the first time, as long as the Lore GitHub App is installed on it. Onboarding it again ("Update setup"), once its onboarding PR has merged, needs an administrator of the repository.
+
 **Via the UI:**
 
 1. Go to `LORE_UI_DOMAIN/onboard`
 2. Enter `owner/repo` (e.g. `re-cinq/my-service`)
 3. Click **Onboard Repository**
-4. Lore creates the dispatch labels and sets the repo's ingest variable and secret (`LORE_INGEST_URL`, `LORE_INGEST_TOKEN`), before the PR opens. Nobody sets them by hand; re-onboarding ("Update setup") rewrites them
+4. Lore creates the dispatch labels and the webhook and sets the repo's ingest variables and secret (`LORE_INGEST_URL`, `LORE_CI_AUTH`, `LORE_INGEST_TOKEN`), before the PR opens. Nobody sets them by hand; re-onboarding ("Update setup") rewrites them. On a first onboarding, no PR is opened when the variables, or the secret on an install with a key per repository, could not be set: the run fails and says what is missing. A repository renamed on GitHub while its onboarding is running makes that run fail, possibly with its PR already open: close that PR and onboard the repository again under its new name
 5. Lore commits its own files on the onboarding branch, and the agent writes the rest (tables below)
 6. A PR appears on the target repo. Anything Lore could not set is listed in it. Review and merge it
 
@@ -64,6 +66,8 @@ claude "ingest CLAUDE.md and the ADRs into Lore"
 Onboarding never writes `CLAUDE.md`: the repo's owners author it.
 
 The ingest variable and secret are set before the PR opens, so the last onboarding station dispatches the ingest workflows to start the first ingestion at once (merge-check does it again when the PR merges), and every later push to `main` ingests incrementally. This needs the GitHub App's Actions permission set to Read and write; without it the station reports a gap.
+
+After a release that changes `lore-ingest.yml`, Lore opens a pull request, "Update Lore workflows", in every onboarded repo whose copy is missing or out of date, within a few hours and 25 repos an hour. Someone with write access merges it. To skip the wait for one repo, press **Update workflows** on its overview page; that needs write access to the repo, not admin.
 
 ## Monitor the pipeline
 
@@ -121,7 +125,8 @@ Platform configuration lives at `LORE_UI_DOMAIN/settings`:
 
 - **API URL** — the external Lore API endpoint (`LORE_API_URL`); the local MCP adapter proxies every operation to it
 - **Ingest Token** — shared auth token for API calls (legacy single-token mode). Onboarding writes each repo's `LORE_INGEST_TOKEN` secret and `LORE_INGEST_URL` variable
-- **Update setup** — on the home page, for onboarded repos whose ingest or spec-impact workflow is missing or stale: re-onboards each one, which rewrites the variable and secret, opens a PR only for Lore files that differ, and starts the ingest workflows
+- **Update setup** — on the home page, for onboarded repos whose ingest or spec-impact workflow is missing or stale: re-onboards each one, which rewrites the variable and secret, opens a PR only for Lore files that differ, and starts the ingest workflows. It needs admin on the repo
+- **Update workflows** — on a repo's overview page, for a person with write access, while its ingest workflow is missing or stale: asks Lore to open the PR with the current `lore-ingest.yml` now. It sets no variable, secret or webhook
 - **Dev Install Command** — copy-paste for new developer onboarding
 - **Approval Gates** — require human approval before agents process tasks (per-repo or global)
 

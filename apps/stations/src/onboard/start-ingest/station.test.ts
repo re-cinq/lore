@@ -33,7 +33,9 @@ describe("the onboard-start-ingest station", () => {
     });
 
     expect(await handle(BRIEF, TOOLS)).toEqual({ outcome: "success" });
-    expect(started).toEqual([{ repo: "re-cinq/app", taskId: "task-1" }]);
+    expect(started).toEqual([
+      { repo: "re-cinq/app", githubRepo: "re-cinq/app", taskId: "task-1" },
+    ]);
   });
 
   it("reports success when lore-tests.yml could not be started, because the gap is audited, not retried", async () => {

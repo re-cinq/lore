@@ -1,3 +1,4 @@
+import { LORE_INGEST_WORKFLOW_CONTENT } from "@re-cinq/lore-shared";
 import { initPool, resetPool } from "@re-cinq/lore-shared/db/pg-pool.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { createHash } from "node:crypto";
@@ -7,6 +8,17 @@ import pg from "pg";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetServiceStations } from "../events/runner/service-stations.js";
 import { buildServer } from "./server.js";
+
+vi.mock("../work/reconcile-repos/workflow-lock.js", () => ({
+  withWorkflowLock: async (
+    _pool: unknown,
+    _repo: string,
+    step: (session: unknown) => Promise<unknown>,
+  ) => ({
+    held: true,
+    value: await step({ holdOnboarding: async () => true }),
+  }),
+}));
 
 const STATION_TOKEN = "stations-token-mode-token";
 const GITHUB_TOKEN = "ghp_reconcile_token_mode_test";
@@ -141,7 +153,7 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
       const github = await installGithubStub({
         initial: {
           "acme/tok-app": initialGithubState(repos[0], {
-            [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+            [INGEST_WORKFLOW_PATH]: LORE_INGEST_WORKFLOW_CONTENT,
           }),
         },
       });
@@ -208,10 +220,10 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
       const github = await installGithubStub({
         initial: {
           "acme/fail-first": initialGithubState(repos[0], {
-            [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+            [INGEST_WORKFLOW_PATH]: LORE_INGEST_WORKFLOW_CONTENT,
           }),
           "acme/second": initialGithubState(repos[1], {
-            [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+            [INGEST_WORKFLOW_PATH]: LORE_INGEST_WORKFLOW_CONTENT,
           }),
         },
         failSecretRepos: new Set(["acme/fail-first"]),
@@ -268,7 +280,7 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
     const github = await installGithubStub({
       initial: {
         "acme/id-app": initialGithubState(repos[0], {
-          [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+          [INGEST_WORKFLOW_PATH]: LORE_INGEST_WORKFLOW_CONTENT,
         }),
       },
     });
@@ -343,10 +355,10 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
       const github = await installGithubStub({
         initial: {
           "acme/mint-broken": initialGithubState(repos[0], {
-            [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+            [INGEST_WORKFLOW_PATH]: LORE_INGEST_WORKFLOW_CONTENT,
           }),
           "acme/mint-ok": initialGithubState(repos[1], {
-            [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+            [INGEST_WORKFLOW_PATH]: LORE_INGEST_WORKFLOW_CONTENT,
           }),
         },
       });
@@ -393,7 +405,7 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
     const github = await installGithubStub({
       initial: {
         "acme/reconcile-broken": initialGithubState(repos[0], {
-          [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+          [INGEST_WORKFLOW_PATH]: LORE_INGEST_WORKFLOW_CONTENT,
         }),
       },
     });
@@ -441,7 +453,7 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
     const github = await installGithubStub({
       initial: {
         "acme/workflow-already-moved": initialGithubState(repos[0], {
-          [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+          [INGEST_WORKFLOW_PATH]: LORE_INGEST_WORKFLOW_CONTENT,
         }),
       },
     });
@@ -1483,7 +1495,7 @@ function readFileContent(
   rawRef: string | null,
 ): Response {
   const ref = (rawRef ?? state.row.default_branch).replace(/^heads\//, "");
-  const content = state.branches.get(ref)?.files.get(path);
+  const content = branchAt(state, ref)?.files.get(path);
 
   if (content === undefined) {
     return jsonResponse({ message: "Not Found" }, 404);
@@ -1650,6 +1662,7 @@ function pullPayload(row: RepoRow, pull: PullRecord): Record<string, unknown> {
     merged: pull.mergedAt !== null,
     merged_at: pull.mergedAt,
     mergeable_state: "clean",
+    user: { login: "lore[bot]" },
     head: { ref: pull.headBranch, sha: pull.headSha },
     base: { ref: pull.baseBranch },
     html_url: `https://github.com/${row.full_name}/pull/${pull.number}`,
@@ -1711,4 +1724,11 @@ function closeServer(server: Server): Promise<void> {
   return new Promise((resolve) => {
     server.close(() => resolve());
   });
+}
+
+function branchAt(state: RepoGithubState, ref: string) {
+  return (
+    state.branches.get(ref) ??
+    [...state.branches.values()].find((branch) => branch.sha === ref)
+  );
 }

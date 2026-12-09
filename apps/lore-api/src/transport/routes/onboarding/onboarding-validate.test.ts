@@ -42,6 +42,8 @@ function recording(): OnboardingValidateDeps & {
       return Promise.resolve();
     },
     lastIngestedAt: () => Promise.resolve(null),
+    githubName: (stored, named) =>
+      Promise.resolve({ stored, github: named ?? stored, found: true }),
   };
 }
 
@@ -94,6 +96,148 @@ describe("POST /api/repos/{owner}/{repo}/onboarding/validate", () => {
         },
       },
       saved: ["acme/app"],
+    });
+  });
+
+  it("validates on acme/renamed-app, the name the stations say GitHub gives the repository now, with the row of acme/app, and saves to that row", async () => {
+    const deps = recording();
+    const used: string[] = [];
+    const ingest = { started: ["lore-ingest.yml"], gaps: [] };
+
+    const res = await validate(
+      {
+        ...deps,
+        githubName: (stored, named) => {
+          used.push(`confirmed ${named} for the row ${stored}`);
+
+          return Promise.resolve({
+            stored,
+            github: named ?? stored,
+            found: true,
+          });
+        },
+        validate: (repo, started, storedAs) => {
+          used.push(`validated on ${repo} with the row ${storedAs}`);
+
+          return deps.validate(repo, started, storedAs);
+        },
+      },
+      { ingest, github_repo: "acme/renamed-app" },
+    );
+
+    expect({
+      status: res.status,
+      used,
+      savedTo: deps.saved.map(([repo]) => repo),
+    }).toEqual({
+      status: 200,
+      used: [
+        "confirmed acme/renamed-app for the row acme/app",
+        "validated on acme/renamed-app with the row acme/app",
+      ],
+      savedTo: ["acme/app"],
+    });
+  });
+
+  it("validates and saves nothing when the name the stations sent is not the repository the row of acme/app holds", async () => {
+    const deps = recording();
+    let validated = 0;
+
+    const res = await validate(
+      {
+        ...deps,
+        githubName: () =>
+          Promise.reject(
+            Object.assign(new Error("acme/other is GitHub repository 910"), {
+              statusCode: 409,
+            }),
+          ),
+        validate: (repo, started, storedAs) => {
+          validated += 1;
+
+          return deps.validate(repo, started, storedAs);
+        },
+      },
+      {
+        ingest: { started: [], gaps: [] },
+        github_repo: "acme/other",
+      },
+    );
+
+    expect({ ok: res.status === 200, validated, saved: deps.saved }).toEqual({
+      ok: false,
+      validated: 0,
+      saved: [],
+    });
+  });
+
+  it("validates with, saves to and reads the last ingest of acme/stored-app, the name the row holds, when the path names it in another letter case", async () => {
+    const deps = recording();
+    const used: string[] = [];
+    const res = await validate(
+      {
+        ...deps,
+        githubName: () =>
+          Promise.resolve({
+            stored: "acme/stored-app",
+            github: "acme/stored-app",
+            found: true,
+          }),
+        validate: (repo, started, storedAs) => {
+          used.push(`validated on ${repo} with the row ${storedAs}`);
+
+          return deps.validate(repo, started, storedAs);
+        },
+        lastIngestedAt: (repo) => {
+          used.push(`last ingest of ${repo}`);
+
+          return Promise.resolve(null);
+        },
+      },
+      { ingest: { started: [], gaps: [] } },
+    );
+
+    expect({
+      status: res.status,
+      used,
+      savedTo: deps.saved.map(([repo]) => repo),
+    }).toEqual({
+      status: 200,
+      used: [
+        "validated on acme/stored-app with the row acme/stored-app",
+        "last ingest of acme/stored-app",
+      ],
+      savedTo: ["acme/stored-app"],
+    });
+  });
+
+  it("answers 404, validating and saving nothing, when no row holds the repository's name", async () => {
+    const deps = recording();
+    let validated = 0;
+    const res = await validate(
+      {
+        ...deps,
+        githubName: (stored) =>
+          Promise.resolve({ stored, github: stored, found: false }),
+        validate: (repo, started, storedAs) => {
+          validated += 1;
+
+          return deps.validate(repo, started, storedAs);
+        },
+      },
+      { ingest: { started: [], gaps: [] } },
+    );
+
+    expect({ res, validated, saved: deps.saved }).toEqual({
+      res: {
+        status: 404,
+        body: expect.objectContaining({
+          error:
+            "acme/app has no repository row, so there is nothing to validate and nowhere to keep the result",
+        }),
+      },
+      validated: 0,
+      saved: [],
     });
   });
 });

@@ -53,17 +53,20 @@ export function accessRoute(): ServerRoute {
       AccessSchema,
       {
         name: "AuthAccess",
-        description: "Whether the token's person can open a repository",
+        description:
+          "Whether the token's person can open a repository, or with `level` whether GitHub gives them that level on it today",
         errors: [400],
       },
     ),
-    handler: async (request) => {
-      const { repo } = request.query as z.infer<typeof AccessQuery>;
-      const access = repoAccessOf(request);
-
-      return { allowed: await access.canOpen(principalOf(request), repo) };
-    },
+    handler: canOpen,
   };
+}
+
+async function canOpen(request: Request) {
+  const { repo, level } = request.query as z.infer<typeof AccessQuery>;
+  const access = repoAccessOf(request);
+
+  return { allowed: await access.canOpen(principalOf(request), repo, level) };
 }
 
 export function logoutRoute(getPool: () => Pool | null): ServerRoute {

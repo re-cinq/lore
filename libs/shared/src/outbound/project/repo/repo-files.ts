@@ -4,6 +4,7 @@ import type {
   CheckRunInput,
   CodeMatch,
   CommitDetail,
+  CreateBranchOptions,
   GitHubPort,
   TrackerActivityOptions,
 } from "../lib/github-port.js";
@@ -97,8 +98,20 @@ export class RepoFiles {
     );
   }
 
-  createBranch(branch: string, base?: string): Promise<void> {
-    return this.github.createBranch(this.repo, branch, base);
+  createBranch(
+    branch: string,
+    base?: string,
+    options?: CreateBranchOptions,
+  ): Promise<void> {
+    return this.github.createBranch(this.repo, branch, base, options);
+  }
+
+  /** Deletes the branch; rejects on an adapter that cannot, so a caller never takes a branch it could not delete for gone. */
+  deleteBranch(branch: string): Promise<void> {
+    return (
+      this.github.deleteBranch?.(this.repo, branch) ??
+      Promise.reject(new Error(`${this.github.name} cannot delete a branch`))
+    );
   }
 
   commitFile(

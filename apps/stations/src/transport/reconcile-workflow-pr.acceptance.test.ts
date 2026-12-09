@@ -9,11 +9,25 @@ import { parse } from "yaml";
 import { resetServiceStations } from "../events/runner/service-stations.js";
 import { buildServer } from "./server.js";
 
+vi.mock("../work/reconcile-repos/workflow-lock.js", () => ({
+  withWorkflowLock: async (
+    _pool: unknown,
+    _repo: string,
+    step: (session: unknown) => Promise<unknown>,
+  ) => ({
+    held: true,
+    value: await step({ holdOnboarding: async () => true }),
+  }),
+}));
+
 const STATION_TOKEN = "stations-workflow-pr-token";
 const GITHUB_TOKEN = "ghp_reconcile_workflow_pr_test";
+const NAMED_TOKEN = "ghp_reconcile_workflow_pr_named";
+const TOKEN_LOGIN = "lore-svc";
 const FIXED_TIMESTAMP = "2026-11-26T04:00:00.000Z";
 const INGEST_WORKFLOW_PATH = ".github/workflows/lore-ingest.yml";
 const TRACE_IMPACT_WORKFLOW_PATH = ".github/workflows/lore-trace-impact.yml";
+const TESTS_WORKFLOW_PATH = ".github/workflows/lore-tests.yml";
 
 const LEGACY_INGEST_WORKFLOW = `name: Lore Context Ingest
 on:
@@ -40,6 +54,11 @@ jobs:
         run: ./lore-code-trace docs --post
 `;
 
+const IDENTITY_INGEST_WORKFLOW = LEGACY_INGEST_WORKFLOW.replaceAll(
+  "LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}",
+  "LORE_CI_AUTH: identity",
+);
+
 const LEGACY_TRACE_IMPACT_WORKFLOW = `name: Lore Spec Impact
 on:
   pull_request:
@@ -59,6 +78,7 @@ jobs:
 `;
 
 interface RepoRow {
+  last_error?: string;
   id: string;
   owner: string;
   name: string;
@@ -81,6 +101,7 @@ interface BranchState {
 }
 
 interface PullRecord {
+  author?: string;
   number: number;
   title: string;
   body: string;
@@ -134,7 +155,7 @@ describe("reconcile-repos workflow pull requests (FR-245, FR-246, FR-248, FR-249
   it.extend({
     spec: "specs/machine-callers-own-credentials/spec.md#FR-245",
   })(
-    "opens one identity-token pull request updating lore-ingest.yml without LORE_INGEST_TOKEN, granting ingest and graph only id-token write and contents read, and updates lore-trace-impact.yml in the same pull request only where present",
+    "opens one identity-token pull request updating lore-ingest.yml without LORE_INGEST_TOKEN, granting ingest and graph only id-token write and contents read, and brings lore-trace-impact.yml in the same pull request, updated where present and added where missing",
     async () => {
       const repos = [
         repoRow("r-with-impact", "acme/with-impact", "101", {
@@ -188,7 +209,10 @@ describe("reconcile-repos workflow pull requests (FR-245, FR-246, FR-248, FR-249
           INGEST_WORKFLOW_PATH,
           TRACE_IMPACT_WORKFLOW_PATH,
         ],
-        ingestOnlyChangedFiles: [INGEST_WORKFLOW_PATH],
+        ingestOnlyChangedFiles: [
+          INGEST_WORKFLOW_PATH,
+          TRACE_IMPACT_WORKFLOW_PATH,
+        ],
         withImpactIngest: {
           mentionsIngestToken: false,
           ingestPermissions: {
@@ -220,7 +244,7 @@ describe("reconcile-repos workflow pull requests (FR-245, FR-246, FR-248, FR-249
           ingestAsksIdentityToken: true,
           graphRunsCodeTraceWithoutToken: true,
         },
-        ingestOnlyHasTraceFile: false,
+        ingestOnlyHasTraceFile: true,
       });
     },
     60_000,
@@ -300,6 +324,106 @@ describe("reconcile-repos workflow pull requests (FR-245, FR-246, FR-248, FR-249
     },
     60_000,
   );
+
+  it("on a plain token, cuts the branch again and opens a new pull request after its own was closed with the branch left behind, and leaves alone a branch that carries somebody else's pull request", async () => {
+    const repos = [
+      repoRow("r-app", "acme/app", "301", { webhook_moved: true }),
+      repoRow("r-taken", "acme/taken", "302", { webhook_moved: true }),
+    ];
+    const github = installGithubStub(
+      {
+        "acme/app": initialGithubState(repos[0], {
+          [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+        }),
+        "acme/taken": initialGithubState(repos[1], {
+          [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+        }),
+      },
+      TOKEN_LOGIN,
+    );
+    const api = await startMockLoreApi(servers, repos);
+
+    configureTestEnv(api.baseUrl);
+    vi.stubEnv("GITHUB_TOKEN", NAMED_TOKEN);
+    installRepoPoolStub(repos);
+    await invokeReconcileStation();
+    const app = github.repos.get("acme/app")!;
+    const taken = github.repos.get("acme/taken")!;
+
+    app.pulls[0].state = "closed";
+    taken.pulls[0].author = "mallory";
+    taken.pulls[0].state = "closed";
+    const takenHead = taken.branches.get(taken.pulls[0].headBranch)?.sha;
+
+    const second = await invokeReconcileStation();
+
+    expect({
+      summary: summaryOf(second),
+      app: app.pulls.map((pull) => pull.state),
+      taken: taken.pulls.map((pull) => pull.state),
+      takenHeadKept:
+        taken.branches.get(taken.pulls[0].headBranch)?.sha === takenHead,
+    }).toEqual({
+      summary:
+        "repository moves: 0 moved, 1 pending (acme/app), 1 failed (acme/taken)",
+      app: ["closed", "open"],
+      taken: ["closed"],
+      takenHeadKept: true,
+    });
+  }, 60_000);
+
+  it("fails the repository and opens no pull request, cuts no branch and records nothing as moved when GitHub refuses the read of a workflow: a token-mode repository's lore-ingest.yml in the identity form is not taken for missing, and neither is an identity repository's lore-tests.yml", async () => {
+    const repos = [
+      repoRow("r-ingest", "acme/ingest-unread", "401", {
+        ci_auth_mode: "token",
+      }),
+      repoRow("r-tests", "acme/tests-unread", "402", {
+        webhook_moved: true,
+        workflow_moved: true,
+      }),
+    ];
+    const github = installGithubStub(
+      {
+        "acme/ingest-unread": initialGithubState(repos[0], {
+          [INGEST_WORKFLOW_PATH]: IDENTITY_INGEST_WORKFLOW,
+        }),
+        "acme/tests-unread": initialGithubState(repos[1], {
+          [INGEST_WORKFLOW_PATH]: LEGACY_INGEST_WORKFLOW,
+          [TESTS_WORKFLOW_PATH]: "name: Lore Tests\n",
+        }),
+      },
+      TOKEN_LOGIN,
+      {
+        [`/repos/acme/ingest-unread/contents/${INGEST_WORKFLOW_PATH}`]: 403,
+        [`/repos/acme/tests-unread/contents/${TESTS_WORKFLOW_PATH}`]: 500,
+      },
+    );
+    const api = await startMockLoreApi(servers, repos);
+
+    configureTestEnv(api.baseUrl);
+    installRepoPoolStub(repos);
+
+    const run = await invokeReconcileStation();
+
+    expect({
+      summary: summaryOf(run),
+      written: [...github.repos.values()].map((state) => ({
+        pulls: state.pulls.length,
+        branches: [...state.branches.keys()],
+      })),
+      moved: repos.map((row) => row.workflow_moved),
+      errors: repos.map((row) => row.last_error),
+    }).toEqual({
+      summary:
+        "repository moves: 0 moved, 0 pending, 2 failed (acme/ingest-unread, acme/tests-unread)",
+      written: [
+        { pulls: 0, branches: ["main"] },
+        { pulls: 0, branches: ["main"] },
+      ],
+      moved: [false, true],
+      errors: ["workflow: HttpError: GitHub could not answer", undefined],
+    });
+  }, 60_000);
 });
 
 function inspectWorkflowPrRepo(state: RepoGithubState | undefined) {
@@ -612,6 +736,10 @@ function applyRepoUpdate(row: RepoRow, sql: string, params: unknown[]): void {
     row.workflow_moved = Boolean(params[Number(workflowParam[1]) - 1]);
   }
 
+  if (/last_error\s*=\s*\$2/i.test(sql)) {
+    row.last_error = String(params[1]);
+  }
+
   if (/webhook_moved\s*=\s*true/i.test(sql)) {
     row.webhook_moved = true;
   }
@@ -699,7 +827,11 @@ function writeReconcileAnswer(repo: RepoRow, res: MockHttpResponse): void {
   );
 }
 
-function installGithubStub(initial: Record<string, RepoGithubState>) {
+function installGithubStub(
+  initial: Record<string, RepoGithubState>,
+  tokenLogin?: string,
+  unreadable: Record<string, number> = {},
+) {
   const repos = new Map(Object.entries(initial));
 
   globalThis.fetch = async (input, init) => {
@@ -708,6 +840,18 @@ function installGithubStub(initial: Record<string, RepoGithubState>) {
 
     if (url.hostname !== "api.github.com") {
       return ORIGINAL_FETCH(input, init);
+    }
+
+    if (url.pathname === "/user") {
+      return tokenLogin
+        ? jsonResponse({ login: tokenLogin, id: 77 })
+        : jsonResponse({ message: "Bad credentials" }, 401);
+    }
+
+    const refused = unreadable[decodeURIComponent(url.pathname)];
+
+    if (refused && req.method === "GET") {
+      return jsonResponse({ message: "GitHub could not answer" }, refused);
     }
 
     return routeGithubRequest(repos, {
@@ -809,7 +953,7 @@ function readFileAtRef(
   rawRef: string | null,
 ): Response {
   const ref = (rawRef ?? state.row.default_branch).replace(/^heads\//, "");
-  const branch = state.branches.get(ref);
+  const branch = branchAt(state, ref);
   const content = branch?.files.get(filePath);
 
   if (content === undefined) {
@@ -1053,7 +1197,7 @@ function octokitPull(fullName: string, pull: PullRecord) {
     created_at: FIXED_TIMESTAMP,
     html_url: `https://github.com/${fullName}/pull/${pull.number}`,
     draft: false,
-    user: { login: "lore[bot]" },
+    user: { login: pull.author ?? TOKEN_LOGIN },
     labels: pull.labels.map((name) => ({ name })),
     head: {
       ref: pull.headBranch,
@@ -1116,4 +1260,11 @@ function closeServer(server: Server): Promise<void> {
   return new Promise((resolve) => {
     server.close(() => resolve());
   });
+}
+
+function branchAt(state: RepoGithubState, ref: string) {
+  return (
+    state.branches.get(ref) ??
+    [...state.branches.values()].find((branch) => branch.sha === ref)
+  );
 }

@@ -274,6 +274,7 @@ describe("onboard enrolment gaps acceptance (FR-2.7)", () => {
               "the `LORE_INGEST_URL` repo variable could not be set: variable write denied",
               "the `LORE_CI_AUTH` repo variable could not be set: variable write denied",
               "the `LORE_INGEST_TOKEN` repo secret could not be set: secret write denied",
+              expect.stringContaining("Lore revoked no earlier CI key"),
             ],
             workflows_permission_denied: false,
           },

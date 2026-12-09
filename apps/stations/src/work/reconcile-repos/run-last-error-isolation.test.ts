@@ -34,6 +34,16 @@ vi.mock("../../outbound/lore-api-client.js", () => ({
     body: JSON.stringify({ webhook: "moved", ci_auth: "kept", errors: [] }),
   }),
 }));
+vi.mock("./workflow-lock.js", () => ({
+  withWorkflowLock: async (
+    _pool: unknown,
+    _repo: string,
+    step: (session: unknown) => Promise<unknown>,
+  ) => ({
+    held: true,
+    value: await step({ holdOnboarding: async () => true }),
+  }),
+}));
 vi.mock("./workflow-pr.js", () => ({
   settleWorkflowPr: async () => true,
 }));
@@ -50,7 +60,7 @@ describe("runReconcileRepos last_error ownership (FR-368)", () => {
     for (const [mode, other] of [
       ["identity", "token: Error: secret write forbidden"],
       ["identity", "webhook: app_no_webhook_permission"],
-      ["token", "workflow: HttpError: Not Found"],
+      ["token", "webhook: app_no_webhook_permission"],
       ["token", "LORE_CI_AUTH: mint failed"],
     ] as const) {
       Object.assign(row, {
@@ -68,10 +78,23 @@ describe("runReconcileRepos last_error ownership (FR-368)", () => {
         "token: Error: secret write forbidden",
       "identity keeps webhook: app_no_webhook_permission":
         "webhook: app_no_webhook_permission",
-      "token keeps workflow: HttpError: Not Found":
-        "workflow: HttpError: Not Found",
+      "token keeps webhook: app_no_webhook_permission":
+        "webhook: app_no_webhook_permission",
       "token keeps LORE_CI_AUTH: mint failed": "LORE_CI_AUTH: mint failed",
     });
+  });
+
+  it("clears a token-mode repository's own workflow error once its workflow update succeeds (#4340)", async () => {
+    Object.assign(row, {
+      workflow_moved: false,
+      ci_auth_mode: "token",
+      token_moved: false,
+      last_error: "workflow: HttpError: Not Found",
+    });
+
+    await runReconcileRepos();
+
+    expect(row.last_error).toBeNull();
   });
 });
 

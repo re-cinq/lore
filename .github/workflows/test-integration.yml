@@ -218,6 +218,22 @@ jobs:
           LORE_TEST_DATABASE: "1"
         run: npx vitest run src/transport/routes/repos/delete-ingest-token-migration.acceptance.test.ts
 
+      # A repository's CI token is revoked only after a newer one has been used
+      # (#4342). The suite runs every scenario on a double and on Postgres; only
+      # the Postgres half proves the revocation statement and its index, and
+      # LORE_REQUIRE_PG_CONTRACT fails the step if that half skips.
+      - name: CI token revocation on use against real Postgres
+        working-directory: apps/lore-api
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: lore
+          PGPASSWORD: test
+          PGDATABASE: lore
+          LORE_REQUIRE_PG_CONTRACT: "1"
+          LORE_TEST_DATABASE: "1"
+        run: npx vitest run src/transport/routes/repos/ci-token-revoked-on-use.test.ts
+
       - name: Mirror absent from repo lists against real Postgres
         env:
           PGHOST: localhost

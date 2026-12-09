@@ -211,6 +211,21 @@ describe("createStationProject", () => {
       createdBy: "spec-drift",
     });
   });
+
+  it("refuses to create a branch that must keep an existing one, and posts nothing: lore-api's route replaces a branch that exists", async () => {
+    const { fetchImpl, calls } = fakeFetch({
+      "POST /api/repos/o/r/branches": {},
+    });
+    const project = createStationProject("o/r", env, fetchImpl);
+
+    await expect(
+      project.repo.createBranch("lore/work", "main", { keepExisting: true }),
+    ).rejects.toThrow("without replacing an existing one");
+    await expect(
+      project.repo.createBranch("lore/work", "main", { onlyIfHead: "sha" }),
+    ).rejects.toThrow("its route deletes a branch that exists");
+    expect(calls).toEqual([]);
+  });
 });
 
 describe("findOpenLike accepts either wire spelling", () => {

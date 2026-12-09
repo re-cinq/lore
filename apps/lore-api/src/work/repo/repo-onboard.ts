@@ -1,22 +1,14 @@
 import type { Pool, PoolClient } from "pg";
+import { enforceStationsEnrolFirst } from "./onboard-stations-ready.js";
 import {
-  createPipelineTask,
   decideOnboard,
-  onboardLockKey,
-  onboardTicketBody,
-  onboardUpdateTicketBody,
-  toOnboardState,
-  IN_FLIGHT_TASK_STATUSES,
-  ONBOARD_IN_FLIGHT_TASK_SQL,
-  ONBOARD_REPO_STATE_SQL,
   type OnboardBlock,
   type OnboardDecision,
-  type OnboardRepoRow,
-  type OnboardTicketOptions,
   type OnboardState,
-  type OnboardTaskRow,
 } from "@re-cinq/lore-shared";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
+import { lockedOnboardState } from "./onboard-locked-state.js";
+import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { selectList, fromRow } from "@re-cinq/lore-shared/lib/row.js";
 import { REPO_COLUMNS, type Repo } from "@re-cinq/lore-shared/models/repo.js";
 import {
@@ -30,12 +22,12 @@ import {
 } from "./installation-repos.js";
 import {
   floorStartFor,
-  markRunningOnFloor,
   type FloorOnboarding,
   type FloorStart,
 } from "./onboard-on-floor.js";
 import { resolvedGithubIdentity } from "./github-repo-identity.js";
-import { upsertRepo, type RepoRow } from "./repo-row-upsert.js";
+import type { RepoRow } from "./repo-row-upsert.js";
+import { queueLocked, type QueuedOnboarding } from "./onboard-queued-write.js";
 import type { RepoIdentityOf } from "../tokens/repo-ci-token.js";
 import { ensuredWebhook } from "./ingest-access.js";
 import type { EnsureLoreWebhookResult } from "../webhook/webhook-ensure.js";
@@ -145,8 +137,8 @@ export interface OnboardResult {
   repo_id: string;
   task_id: string;
   status: string;
-  /** Outcome of pointing the repo's GitHub webhook at the Floor ingress (with HMAC secret). */
-  webhook: EnsureLoreWebhookResult;
+  /** Outcome of pointing the repo's GitHub webhook at the Floor ingress (with HMAC secret), for an Update setup. A first onboarding's answer has none: its `enrol` station sets the webhook (#4341). */
+  webhook?: EnsureLoreWebhookResult;
 }
 
 /** Returned instead of `OnboardResult` when the guard refuses the submission. */
@@ -157,9 +149,8 @@ export interface OnboardBlockedResult {
   task_id: string | null;
 }
 
-/** What the guarded transaction produced: the two ids and the ticket the task carries, or the refusal. */
-type OnboardWrite =
-  { repoId: string; taskId: string; ticket: string } | OnboardBlockedResult;
+/** What the guarded transaction produced: the two ids, the ticket the task carries and whether the repository's onboarding pull request had not merged, or the refusal. */
+type OnboardWrite = QueuedOnboarding | OnboardBlockedResult;
 
 export interface OnboardOptions {
   reonboard?: boolean;
@@ -171,6 +162,10 @@ export interface OnboardOptions {
   identityOf?: RepoIdentityOf;
   /** `person:<GitHub id>` for a signed-in person, `schedule` for a machine caller (FR-215). */
   startedBy?: string;
+  /** Asked inside the transaction, after the repository's row is locked, when that row says the onboarding pull request has merged: throws for a caller GitHub gives less than `admin` (#4341). Left out, nobody is asked. */
+  requireAdmin?: () => Promise<void>;
+  /** Called inside the transaction with the name the repository's row holds, before anything is written: the request's refusals (a public mirror, a paused installation) are made on that name too, and a throw rolls back. */
+  checkStored?: (storedFullName: string) => Promise<void>;
 }
 
 type RepoIdentity = RepoRow;
@@ -186,28 +181,44 @@ export async function onboardRepo(
   const written = await writeOnboardTx(
     pool,
     { ...repoIdentity(fullName), github },
-    { reonboard: options.reonboard },
+    options,
   );
 
   if ("blocked" in written) {
     return written;
   }
-  const webhook = await ensuredWebhook(fullName, options.env, pool);
+  const queued = { ...written, asked: fullName };
+  const webhook = await webhookOfRequest(pool, queued, options);
 
-  await floorStart(floorOnboardingOf(fullName, written, options));
+  await floorStart(floorOnboardingOf(queued, options));
 
   return onboarded(written, webhook);
 }
 
+/** What was queued on the stored row, with the name the caller asked for: GitHub resolved that name to the repository's id and the caller's level was decided on it, so every GitHub call of the request is made on it and none on the stored name, which may have been given to another repository since a rename (#4341). */
+type Queued = QueuedOnboarding & { asked: string };
+
+/** An Update setup sets the webhook and LORE_INGEST_URL inside the administrator's request, with their token. A first onboarding sets neither here: its `enrol` station does, as the App. */
+async function webhookOfRequest(
+  pool: Pool,
+  queued: Queued,
+  options: OnboardOptions,
+): Promise<EnsureLoreWebhookResult | undefined> {
+  return queued.first
+    ? undefined
+    : ensuredWebhook(queued.asked, options.env, pool, queued.fullName);
+}
+
 function floorOnboardingOf(
-  repo: string,
-  written: { taskId: string; ticket: string },
+  queued: Queued,
   options: OnboardOptions,
 ): FloorOnboarding {
   return {
-    repo,
-    taskId: written.taskId,
-    ticket: written.ticket,
+    repo: queued.fullName,
+    githubRepo: queued.asked,
+    taskId: queued.taskId,
+    ticket: queued.ticket,
+    first: queued.first,
     credential: options.env?.GITHUB_TOKEN,
     startedBy: options.startedBy ?? "schedule",
   };
@@ -215,13 +226,13 @@ function floorOnboardingOf(
 
 function onboarded(
   written: { repoId: string; taskId: string },
-  webhook: EnsureLoreWebhookResult,
+  webhook: EnsureLoreWebhookResult | undefined,
 ): OnboardResult {
   return {
     repo_id: written.repoId,
     task_id: written.taskId,
     status: "onboarding-agent-spawned",
-    webhook,
+    ...(webhook ? { webhook } : {}),
   };
 }
 
@@ -256,65 +267,90 @@ async function writeOnboardTx(
   }
 }
 
-interface OnboardWriteOptions {
-  reonboard?: boolean;
-}
+type OnboardWriteOptions = Pick<
+  OnboardOptions,
+  "reonboard" | "requireAdmin" | "checkStored"
+>;
 
 /** Runs both writes (repos upsert + task) on ONE connection + transaction, holding per-repo advisory lock to avoid deadlocks and ensure atomicity. */
 async function writeOnboard(
   client: PoolClient,
-  { fullName, owner, name, github }: RepoIdentity,
+  asked: RepoIdentity,
   options: OnboardWriteOptions,
 ): Promise<OnboardWrite> {
-  const { decision, state } = await beginAndDecide(client, fullName, options);
+  const { decision, state, fullName } = await beginAndDecide(
+    client,
+    asked,
+    options,
+  );
 
   if (!decision.allowed) {
     return refuseOnboard(client, fullName, decision);
   }
-  const ticket = ticketFor(fullName, state, {
-    testCommandsDeclared: await testCommandsDeclared(client, fullName),
-  });
-  const written = await insertRepoAndTask(
-    client,
-    { fullName, owner, name, github },
-    ticket,
-  );
+  await enforceFirstCanRun(client, { fullName, state, github: asked.github });
+  const stored = { ...repoIdentity(fullName), github: asked.github };
+  const queued = await queueLocked(client, stored, state);
 
   await client.query("COMMIT");
 
-  return { ...written, ticket };
+  return queued;
 }
 
-/** The advisory lock is taken INSIDE the transaction so it releases with it — two concurrent submissions for one repo must not both read a clear state. */
+/** What a first onboarding needs before anything is written: the repository's GitHub id, and a stations service whose build checks the run's starter. An Update setup needs neither. */
+async function enforceFirstCanRun(
+  client: PoolClient,
+  first: {
+    fullName: string;
+    state: Pick<OnboardState, "onboardingPrMerged">;
+    github: RepoIdentity["github"];
+  },
+): Promise<void> {
+  enforceGithubIdForFirst(first.fullName, first.state, first.github);
+
+  if (!first.state.onboardingPrMerged) {
+    await enforceStationsEnrolFirst(client, first.fullName);
+  }
+}
+
+/** A first onboarding is queued only for a repository GitHub gave an id for: the run's checks compare against it. An Update setup keeps the id its row already holds. */
+function enforceGithubIdForFirst(
+  fullName: string,
+  state: Pick<OnboardState, "onboardingPrMerged">,
+  github: RepoIdentity["github"],
+): void {
+  enforceTrue(
+    state.onboardingPrMerged || github !== undefined,
+    apiError(503),
+    `GitHub did not answer ${fullName}'s repository id, so its onboarding was not queued; try again`,
+  );
+}
+
+/** The advisory lock is taken INSIDE the transaction so it releases with it — two concurrent submissions for one repo must not both read a clear state. The level is decided on the locked rows of the repository, found by its name in any letter case and by its GitHub id: one whose onboarding pull request has merged needs `admin`, whatever the request's `reonboard` says. */
 async function beginAndDecide(
   client: PoolClient,
-  fullName: string,
-  options: Pick<OnboardWriteOptions, "reonboard">,
-): Promise<{ decision: OnboardDecision; state: OnboardState }> {
+  asked: RepoIdentity,
+  options: OnboardWriteOptions,
+): Promise<Decided> {
   await client.query("BEGIN");
-  await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
-    onboardLockKey(fullName),
-  ]);
-  const state = await readOnboardState(client, fullName);
+  const { fullName, state } = await lockedOnboardState(
+    client,
+    asked.fullName,
+    asked.github?.id,
+  );
 
-  return { decision: decideOnboard(fullName, state, options), state };
+  if (state.onboardingPrMerged) {
+    await options.requireAdmin?.();
+  }
+  await options.checkStored?.(fullName);
+
+  return { decision: decideOnboard(fullName, state, options), state, fullName };
 }
 
-/** Reads the repo's onboarding state on `client`, which must already hold the per-repo advisory lock. */
-async function readOnboardState(
-  client: PoolClient,
-  fullName: string,
-): Promise<OnboardState> {
-  const { rows: repoRows } = await client.query<OnboardRepoRow>(
-    ONBOARD_REPO_STATE_SQL,
-    [fullName],
-  );
-  const { rows: taskRows } = await client.query<OnboardTaskRow>(
-    ONBOARD_IN_FLIGHT_TASK_SQL,
-    [fullName, [...IN_FLIGHT_TASK_STATUSES]],
-  );
-
-  return toOnboardState(repoRows[0], taskRows[0]);
+interface Decided {
+  decision: OnboardDecision;
+  state: OnboardState;
+  /** The spelling the repository's row holds, which every write below uses. */
+  fullName: string;
 }
 
 /** The transaction is already open when a refusal lands, so the rollback belongs with the message that explains it. */
@@ -329,50 +365,4 @@ async function refuseOnboard(
   console.log(`[onboard] Refused ${fullName} (${block}): ${message}`);
 
   return { blocked: block, error: message, task_id: taskId };
-}
-
-/** The ticket the onboard line implements, chosen by the repo's STATE rather than by the `reonboard` flag: the repo page's button always sends that flag, so a first enrolment raised from it must still get the onboarding ticket, and only a repo whose onboarding PR has merged gets the update one. */
-function ticketFor(
-  fullName: string,
-  state: Pick<OnboardState, "onboardingPrMerged">,
-  options: OnboardTicketOptions,
-): string {
-  return state.onboardingPrMerged
-    ? onboardUpdateTicketBody(fullName, options)
-    : onboardTicketBody(fullName, options);
-}
-
-/** Whether `lore.repos.settings.test_commands` already declares the test-command manifest. */
-async function testCommandsDeclared(
-  client: PoolClient,
-  fullName: string,
-): Promise<boolean> {
-  const { rows } = await client.query<{ settings?: unknown }>(
-    "SELECT settings FROM lore.repos WHERE full_name = $1",
-    [fullName],
-  );
-  const settings = rows[0]?.settings as { test_commands?: unknown } | null;
-
-  return (settings?.test_commands ?? null) !== null;
-}
-
-/** The repo row FIRST, then its task. The order is load-bearing: the task's trust gate reads that row, so a task created before it would be judged against a repo that does not exist yet. Re-onboarding refreshes the timestamp rather than inserting a second row. */
-async function insertRepoAndTask(
-  client: PoolClient,
-  identity: RepoIdentity,
-  ticket: string,
-): Promise<{ repoId: string; taskId: string }> {
-  const repoId = await upsertRepo(client, identity);
-  const task = await createPipelineTask(client, {
-    description: ticket,
-    taskType: "onboard",
-    targetRepo: identity.fullName,
-    createdBy: "onboard-system",
-    contextBundle: { repo: identity.fullName },
-  });
-
-  // Created already running: the floor runs it, and nothing may claim it as pending.
-  await markRunningOnFloor(client, task.task_id);
-
-  return { repoId, taskId: task.task_id };
 }

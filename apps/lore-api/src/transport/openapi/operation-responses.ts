@@ -8,7 +8,11 @@ import {
   type OpenApiResponseMeta,
 } from "../http/zod-response.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
-import { BODYLESS_WRITES, domainBody } from "./domain-routes.js";
+import {
+  BODYLESS_WRITES,
+  domainBody,
+  OPTIONAL_BODIES,
+} from "./domain-routes.js";
 import { problemResponses } from "./problem-responses.js";
 
 export type JsonSchema = Record<string, unknown>;
@@ -275,7 +279,9 @@ function resolveBody(
   if (declared) {
     coverage.covered.push(key);
 
-    return jsonBody(toRequestSchema(declared));
+    return OPTIONAL_BODIES.has(key)
+      ? optionalBody(declared)
+      : jsonBody(toRequestSchema(declared));
   }
   const sidecar = sidecarBody(route, method, key, coverage);
 
@@ -286,6 +292,16 @@ function resolveBody(
   coverage.uncovered.push(key);
 
   return jsonBody(FREEFORM_BODY);
+}
+
+/** A body the caller may leave out: the route's payload schema is nullable, and the document publishes the schema inside it as a body that is not required. */
+function optionalBody(declared: ZodType): JsonSchema {
+  const inner =
+    declared instanceof z.ZodNullable
+      ? (declared.unwrap() as ZodType)
+      : declared;
+
+  return { ...jsonBody(toRequestSchema(inner)), required: false };
 }
 
 /** The zod payload schema stamped by `zodValidate`, if this route declares one. */

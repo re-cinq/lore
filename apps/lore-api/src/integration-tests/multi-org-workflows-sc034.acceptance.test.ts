@@ -10,6 +10,7 @@ import {
 import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-installations/github-installations-pg.js";
 import { reviewerGitHubFor } from "@re-cinq/lore-shared/project/github-installations/lore-reviewer.js";
 import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
+import { WRITE_LEVEL_ONBOARDING } from "@re-cinq/lore-shared/models/service-version.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
 import {
   syncMirrorMain,
@@ -316,11 +317,15 @@ async function runOnboardingWorkflow(server: Server) {
     headers: { authorization: `Bearer ${INGEST_TOKEN}` },
     payload: { repo: ONBOARD_REPO },
   });
-  const body = response.result as { webhook?: { ok: boolean } };
+  const webhook = await server.inject({
+    method: "POST",
+    url: `/api/repos/${ONBOARD_REPO}/onboarding/webhook`,
+    headers: { authorization: `Bearer ${INGEST_TOKEN}` },
+  });
 
   return {
     statusCode: response.statusCode,
-    webhookOk: body.webhook?.ok === true,
+    webhookOk: (webhook.result as { ok?: boolean }).ok === true,
   };
 }
 
@@ -663,6 +668,13 @@ async function seedReposAndRunStart(pool: pg.Pool): Promise<void> {
      VALUES ($1, 'schedule', NULL, $2)
      ON CONFLICT (run_id) DO NOTHING`,
     [RUN_ID, SVC_GITHUB_ID],
+  );
+  await pool.query(
+    `INSERT INTO lore.service_versions (service, build, packages, started_at)
+     VALUES ('stations', 'sc034', $1::jsonb, now())
+     ON CONFLICT (service) DO UPDATE SET
+       packages = lore.service_versions.packages || EXCLUDED.packages`,
+    [JSON.stringify({ [WRITE_LEVEL_ONBOARDING]: "yes" })],
   );
 }
 

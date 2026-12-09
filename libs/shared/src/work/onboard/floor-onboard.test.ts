@@ -52,6 +52,35 @@ describe("startOnboardRun", () => {
     });
   });
 
+  it("carries whether the request decided this is a first onboarding, as the item first_onboarding, true for a first onboarding and false for an Update setup", async () => {
+    const carried: unknown[] = [];
+
+    for (const first of [true, false]) {
+      const { floor, requests } = recordedPlanFloor();
+
+      await startOnboardRun(onboardFloorOf(floor), {
+        repo: "re-cinq/app",
+        branch: "lore/onboard/1234abcd",
+        taskId: TASK_ID,
+        ticket: "# Onboard re-cinq/app",
+        startedBy: "schedule",
+        first,
+      });
+      carried.push(
+        (
+          requests.at(-1)?.body as {
+            startItems: Record<string, unknown>;
+          }
+        ).startItems.first_onboarding,
+      );
+    }
+
+    expect(carried).toEqual([
+      { kind: "value", ref: "true", by: "lore" },
+      { kind: "value", ref: "false", by: "lore" },
+    ]);
+  });
+
   it("answers the id of the run it started", async () => {
     const { floor } = recordedPlanFloor();
 

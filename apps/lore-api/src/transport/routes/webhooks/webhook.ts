@@ -25,6 +25,7 @@ import { actingEnv } from "../../http/acting-env.js";
 import { buildOctokit } from "@re-cinq/lore-shared/project/lib/platform-github-auth.js";
 import type { Octokit } from "octokit";
 import { repoLevel } from "../../http/repo-guard.js";
+import { onboardingWebhookRoute } from "./onboarding-webhook.js";
 
 const repoOf = (request: { params: Record<string, string> }) =>
   `${request.params.owner}/${request.params.repo}`;
@@ -41,11 +42,15 @@ const WebhookStatusSchema = z.object({
   reason: z.string().optional(),
 });
 
-/** A repository's own hook on GitHub: its state and its repair. */
+/** A repository's own hook on GitHub: its state, its repair, and its creation by an onboarding run. */
 export function repoWebhookRoutes(
   getPool: () => Pool | null = () => null,
 ): ServerRoute[] {
-  return [webhookStatusRoute(), webhookEnsureRoute(getPool)];
+  return [
+    webhookStatusRoute(),
+    webhookEnsureRoute(getPool),
+    onboardingWebhookRoute(getPool),
+  ];
 }
 
 export function webhookStatusRoute(): ServerRoute {

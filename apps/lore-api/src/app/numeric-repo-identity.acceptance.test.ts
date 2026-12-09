@@ -4,6 +4,7 @@ import {
   randomBytes,
   randomUUID,
 } from "node:crypto";
+import { upgradedStations } from "../work/repo/stations-ready.fixtures.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setPool } from "@re-cinq/lore-server-core/platform/db.js";
 import {
@@ -857,6 +858,10 @@ const SQL_ROUTES: Array<{
     params: unknown[],
   ) => { rows: Array<Record<string, unknown>> };
 }> = [
+  {
+    matches: (sql) => upgradedStations(sql) !== null,
+    run: (_state, sql) => upgradedStations(sql) ?? { rows: [] },
+  },
   {
     matches: (_sql, trimmed) =>
       trimmed === "BEGIN" || trimmed === "COMMIT" || trimmed === "ROLLBACK",

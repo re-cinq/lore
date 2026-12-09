@@ -1,3 +1,4 @@
+import { STARTER_PASSES } from "../starter-check.fixtures.js";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +36,7 @@ describe("onboard-enrol station ticket forwarding acceptance (FR-2.7)", () => {
   it("forwards issue_number from needs as issueNumber when present", async () => {
     const enrolled: EnrolTarget[] = [];
     const handle = enrolHandle({
+      ...STARTER_PASSES,
       enrol: (target) => {
         enrolled.push(target);
 
@@ -59,9 +61,12 @@ describe("onboard-enrol station ticket forwarding acceptance (FR-2.7)", () => {
     expect(enrolled).toEqual([
       {
         repo: "re-cinq/app",
+        githubRepo: "re-cinq/app",
         branch: "lore/onboard/app-1234abcd",
         taskId: "task-1",
         issueNumber: 42,
+        first: true,
+        run: { runId: "run-1", startedBy: "person:1004", githubRepoId: 9001 },
       },
     ]);
   });
@@ -71,6 +76,7 @@ describe("onboard-enrol station ticket forwarding acceptance (FR-2.7)", () => {
     async (issueNumber) => {
       const enrolled: EnrolTarget[] = [];
       const handle = enrolHandle({
+        ...STARTER_PASSES,
         enrol: (target) => {
           enrolled.push(target);
 
@@ -99,6 +105,7 @@ describe("onboard-enrol station ticket forwarding acceptance (FR-2.7)", () => {
   it("comments gaps on issue_number, audits onboard_files_failed, and reports success so onboard dispatches author", async () => {
     const { deps, comments, audited } = createGapEnrolDeps();
     const handle = enrolHandle({
+      ...STARTER_PASSES,
       enrol: (target) => enrolRepo(deps, target),
     });
 
@@ -119,7 +126,9 @@ describe("onboard-enrol station ticket forwarding acceptance (FR-2.7)", () => {
     expect(comments).toEqual([
       { number: 42, body: report.produced?.attention ?? "" },
     ]);
-    expect(audited).toMatchObject([
+    expect(
+      audited.filter((row) => row.event_type === "onboard_files_failed"),
+    ).toMatchObject([
       {
         event_type: "onboard_files_failed",
         task_id: "task-1",
@@ -135,6 +144,7 @@ describe("onboard-enrol station ticket forwarding acceptance (FR-2.7)", () => {
   it("audits onboard_files_failed without commenting and reports success so onboard dispatches author when there is no issue_number", async () => {
     const { deps, comments, audited } = createGapEnrolDeps();
     const handle = enrolHandle({
+      ...STARTER_PASSES,
       enrol: (target) => enrolRepo(deps, target),
     });
 
@@ -152,7 +162,9 @@ describe("onboard-enrol station ticket forwarding acceptance (FR-2.7)", () => {
     );
 
     expect(comments).toEqual([]);
-    expect(audited).toMatchObject([
+    expect(
+      audited.filter((row) => row.event_type === "onboard_files_failed"),
+    ).toMatchObject([
       {
         event_type: "onboard_files_failed",
         task_id: "task-1",

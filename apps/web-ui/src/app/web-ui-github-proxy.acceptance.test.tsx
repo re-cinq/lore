@@ -42,6 +42,7 @@ afterAll(() => {
 
 beforeEach(() => {
   requests.length = 0;
+  answeredFirst.clear();
   clearIngestStatusCache();
   process.env = { ...ORIGINAL_ENV, LORE_API_URL: apiUrl };
   delete process.env.GITHUB_APP_ID;
@@ -92,6 +93,7 @@ describe("Web UI GitHub reads go through lore-api with the person's session toke
         ".github/workflows/lore-ingest.yml",
         ".github/workflows/lore-trace-impact.yml",
         "AGENTS.md",
+        ".github/workflows/lore-ingest.yml",
         ".github/workflows/lore-ingest.yml",
       ],
       allUsedSessionToken: true,
@@ -169,6 +171,69 @@ describe("Web UI GitHub reads go through lore-api with the person's session toke
   });
 });
 
+const WRITE_ACCESS_URL = "/api/auth/access?repo=acme%2Fapp&level=write";
+const WORKFLOW_STATUS_URL = "/api/repos/acme/app/workflow-update";
+const OPEN_WORKFLOW_PULL = {
+  pull_request: { number: 87, url: "https://github.com/acme/app/pull/87" },
+  error: null,
+};
+
+interface OverviewWorkflowProps {
+  updateWorkflowsAction?: unknown;
+  workflowUpdateStatus: unknown;
+}
+
+async function overviewWorkflowUpdate() {
+  requests.length = 0;
+  const overview = (await RepoOverview({
+    params: Promise.resolve({ owner: "acme", repo: "app" }),
+  })) as ReactElement<OverviewWorkflowProps>;
+
+  return {
+    offered: overview.props.updateWorkflowsAction !== undefined,
+    status: overview.props.workflowUpdateStatus,
+    statusReads: requests
+      .filter((req) => req.url === WORKFLOW_STATUS_URL)
+      .map((req) => `${req.method} ${req.authorization}`),
+  };
+}
+
+describe("The overview reads the workflow update's status through lore-api (#4340)", () => {
+  it("asks for it with the person's session token only where the update is offered, and renders without it when the read fails", async () => {
+    const withoutWrite = await overviewWorkflowUpdate();
+
+    answeredFirst.set(WRITE_ACCESS_URL, {
+      status: 200,
+      body: { allowed: true },
+    });
+    answeredFirst.set(WORKFLOW_STATUS_URL, {
+      status: 200,
+      body: OPEN_WORKFLOW_PULL,
+    });
+    const withWrite = await overviewWorkflowUpdate();
+
+    answeredFirst.set(WORKFLOW_STATUS_URL, {
+      status: 500,
+      body: { error: "boom" },
+    });
+    const readFailed = await overviewWorkflowUpdate();
+
+    expect({ withoutWrite, withWrite, readFailed }).toEqual({
+      withoutWrite: { offered: false, status: null, statusReads: [] },
+      withWrite: {
+        offered: true,
+        status: OPEN_WORKFLOW_PULL,
+        statusReads: ["GET Bearer session-token"],
+      },
+      readFailed: {
+        offered: true,
+        status: null,
+        statusReads: ["GET Bearer session-token"],
+      },
+    });
+  });
+});
+
 function authOf(url: string): string | undefined {
   return requests.find((req) => req.url === url)?.authorization;
 }
@@ -182,6 +247,14 @@ function handleLoreApiRequest(req: IncomingMessage, res: ServerResponse): void {
     authorization: req.headers.authorization,
   });
 
+  const first = answeredFirst.get(url);
+
+  if (first) {
+    sendJson(res, first.status, first.body);
+
+    return;
+  }
+
   if (handleGithubProxyStub(url, res) || handleRepoDataStub(url, res)) {
     return;
   }
@@ -189,6 +262,8 @@ function handleLoreApiRequest(req: IncomingMessage, res: ServerResponse): void {
   res.writeHead(404, { "content-type": "application/json" });
   res.end(JSON.stringify({ error: "not found" }));
 }
+
+const answeredFirst = new Map<string, { status: number; body: unknown }>();
 
 const STATIC_PROXY_RESPONSES: Record<
   string,

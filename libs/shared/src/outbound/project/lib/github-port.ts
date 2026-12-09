@@ -112,6 +112,8 @@ export interface GitHubPort {
   listTree(repo: string, ref?: string): Promise<string[]>;
   getDefaultBranch(repo: string): Promise<string>;
   branchHeadSha(repo: string, branch: string): Promise<string>;
+  /** Deletes the branch; one that is already gone is no failure. Absent on an adapter that cannot. */
+  deleteBranch?(repo: string, branch: string): Promise<void>;
   /** The author email of the login's newest commit in the repo, or null when it has none or hides its email behind GitHub's noreply address (the daily digest's Slack match). */
   commitEmailOf?(repo: string, login: string): Promise<string | null>;
   /** The newest `limit` commits of the branch above `until` (the whole branch without it), oldest-first. */
@@ -175,7 +177,12 @@ export interface GitHubPort {
   branchMerged?(repo: string, branch: string): Promise<boolean | undefined>;
   /** How many commits of the default branch the branch lacks. `undefined` when the adapter cannot say. */
   branchBehindBy?(repo: string, branch: string): Promise<number | undefined>;
-  createBranch(repo: string, branch: string, base?: string): Promise<void>;
+  createBranch(
+    repo: string,
+    branch: string,
+    base?: string,
+    options?: CreateBranchOptions,
+  ): Promise<void>;
   commitFile(repo: string, branch: string, change: FileChange): Promise<void>;
   /** Deletes one file from the branch in its own commit; false when the branch has no such file (octokit only). */
   deleteFile?(
@@ -222,4 +229,28 @@ export interface GitHubReleasePort {
     edit: ReleaseEdit,
   ): Promise<ReleaseRecord>;
   repoVariable(repo: string, name: string): Promise<string | null>;
+}
+
+/** What `createBranch` does with a branch of that name that already exists. Absent, it is deleted and cut again from base (FR-551). With `keepExisting` nothing is deleted and the create is refused with a `BranchExistsError`, for a caller that has not proven the branch its own. With `onlyIfHead` it is deleted and cut again only while it still ends at that commit, read immediately before the delete; otherwise nothing is deleted and the create is refused with a `BranchMovedError`. */
+export interface CreateBranchOptions {
+  keepExisting?: boolean;
+  onlyIfHead?: string;
+  /** The commit to cut the branch at, in place of the head `base` has when the create runs: for a caller that read `base` at that commit and decided from it. */
+  baseSha?: string;
+}
+
+/** The branch was to be cut again only while it ended at a named commit, and it ends at another. */
+export class BranchMovedError extends Error {
+  constructor(readonly branch: string) {
+    super(`the branch ${branch} no longer ends at the expected commit`);
+    this.name = "BranchMovedError";
+  }
+}
+
+/** The branch was to be created without deleting an existing one, and one exists. */
+export class BranchExistsError extends Error {
+  constructor(readonly branch: string) {
+    super(`the branch ${branch} already exists`);
+    this.name = "BranchExistsError";
+  }
 }

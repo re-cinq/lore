@@ -8,6 +8,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetServiceStations } from "../events/runner/service-stations.js";
 import { buildServer } from "./server.js";
 
+vi.mock("../work/reconcile-repos/workflow-lock.js", () => ({
+  withWorkflowLock: async (
+    _pool: unknown,
+    _repo: string,
+    step: (session: unknown) => Promise<unknown>,
+  ) => ({
+    held: true,
+    value: await step({ holdOnboarding: async () => true }),
+  }),
+}));
+
 const STATION_TOKEN = "stations-last-error-token";
 const GITHUB_TOKEN = "ghp_reconcile_last_error_test";
 const FIXED_TIMESTAMP = "2026-11-26T04:00:00.000Z";
@@ -475,7 +486,7 @@ function applyLastErrorUpdate(
   params: unknown[],
 ): void {
   if (/\blast_error\s*=\s*null\b/i.test(sql)) {
-    row.last_error = null;
+    row.last_error = keptByPrefix(row.last_error, sql, params);
 
     return;
   }
@@ -489,6 +500,19 @@ function applyLastErrorUpdate(
   const value = params[Number(paramMatch[1]) - 1];
 
   row.last_error = value === null ? null : String(value);
+}
+
+function keptByPrefix(
+  current: string | null,
+  sql: string,
+  params: unknown[],
+): string | null {
+  const like = /\blast_error\s+LIKE\s+\$(\d+)/i.exec(sql);
+  const prefix = like
+    ? String(params[Number(like[1]) - 1]).replace(/%$/, "")
+    : "";
+
+  return current !== null && !current.startsWith(prefix) ? current : null;
 }
 
 async function startMockLoreApi(
@@ -827,7 +851,7 @@ function readBranchFile(
   rawRef: string | null,
 ): Response {
   const ref = (rawRef ?? state.row.default_branch).replace(/^heads\//, "");
-  const content = state.branches.get(ref)?.files.get(filePath);
+  const content = branchAt(state, ref)?.files.get(filePath);
 
   if (content === undefined) {
     return jsonResponse({ message: "Not Found" }, 404);
@@ -995,4 +1019,11 @@ function closeServer(server: Server): Promise<void> {
   return new Promise((resolve) => {
     server.close(() => resolve());
   });
+}
+
+function branchAt(state: RepoGithubState, ref: string) {
+  return (
+    state.branches.get(ref) ??
+    [...state.branches.values()].find((branch) => branch.sha === ref)
+  );
 }

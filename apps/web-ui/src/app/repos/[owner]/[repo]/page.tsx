@@ -5,17 +5,21 @@ import {
   isoTimestamp,
   overviewSettings,
 } from "@/lib/repo-overview";
-import { getRepo } from "@/lib/api/repos";
+import { getRepo, getWorkflowUpdateStatus } from "@/lib/api/repos";
 import {
   getRepoActivityCounts,
   getRepoEvents,
   getRepoSessions,
 } from "@/lib/api/activity";
 import { getRepoTasks } from "@/lib/api/tasks";
-import { getReadme, checkRepoFiles } from "@/lib/github";
+import { getReadme, checkRepoFiles, getRepoFileContent } from "@/lib/github";
+import { repoAccess } from "@/lib/api/auth";
+import { LORE_INGEST_WORKFLOW_PATH } from "@/lib/ingest-workflow";
+import { workflowUpdateOffered } from "@/lib/workflow-update-offer";
+import { readWorkflowUpdateStatus } from "@/lib/workflow-update-status";
 import { getWebhookStatus } from "@/lib/webhook-api";
 import { computeEnrollmentChecks } from "@/lib/enrollment";
-import { reonboard, setupWebhook } from "./actions";
+import { reonboard, setupWebhook, updateWorkflows } from "./actions";
 import RepoOverviewView, { type RecentTask } from "./RepoOverviewView";
 import { type RepoEvent } from "./events/pagination";
 
@@ -26,7 +30,8 @@ interface RepoOverviewProps {
 export default async function RepoOverview(props: RepoOverviewProps) {
   const { owner, repo: repoName } = await props.params;
   const fullName = `${owner}/${repoName}`;
-  const page = await loadRepoOverview(fullName);
+
+  const { offered, ...page } = await loadRepoOverview(fullName);
 
   return (
     <RepoOverviewView
@@ -35,6 +40,9 @@ export default async function RepoOverview(props: RepoOverviewProps) {
       {...page}
       reonboardAction={reonboard.bind(null, fullName)}
       setupWebhookAction={setupWebhook.bind(null, fullName)}
+      updateWorkflowsAction={
+        offered ? updateWorkflows.bind(null, fullName) : undefined
+      }
     />
   );
 }
@@ -50,6 +58,7 @@ async function loadRepoOverview(fullName: string) {
   const settings = overviewSettings(panels.repoInfo?.settings);
 
   return {
+    ...(await workflowUpdateFor(fullName, panels.repoInfo)),
     readme: panels.readme,
     enrollmentChecks: buildEnrollmentChecks(panels, chunkSummary),
     trustLevel: settings.trustLevel,
@@ -59,6 +68,43 @@ async function loadRepoOverview(fullName: string) {
     recentTasks: panels.recentTasks as unknown as RecentTask[],
     latestEvents: panels.latestEvents,
   };
+}
+
+/** Whether the workflow update is offered here, and where it stands (#4340): the status is lore-api's to answer a person with write, so it is asked only where the update is offered. */
+async function workflowUpdateFor(
+  fullName: string,
+  repoInfo: OverviewPanels["repoInfo"],
+) {
+  const offered = await workflowUpdateOfferedFor(fullName, repoInfo);
+
+  return {
+    offered,
+    workflowUpdateStatus: offered
+      ? await readWorkflowUpdateStatus(() => getWorkflowUpdateStatus(fullName))
+      : null,
+  };
+}
+
+/** Whether this person is offered **Update workflows** here (#4340); the workflow is read, and GitHub asked about the person, only once the onboarding pull request has merged. */
+function workflowUpdateOfferedFor(
+  fullName: string,
+  repoInfo: OverviewPanels["repoInfo"],
+): Promise<boolean> {
+  return workflowUpdateOffered(
+    repoInfo && {
+      full_name: fullName,
+      onboarding_pr_merged: repoInfo.onboarding_pr_merged === true,
+    },
+    {
+      ingestWorkflow: () =>
+        getRepoFileContent(fullName, LORE_INGEST_WORKFLOW_PATH),
+      hasWrite: async () => {
+        const access = await repoAccess(fullName, "write");
+
+        return access.status === "ok" && access.data.allowed;
+      },
+    },
+  );
 }
 
 function buildEnrollmentChecks(

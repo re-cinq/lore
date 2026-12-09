@@ -25,14 +25,33 @@ const RECORD_CI_AUTH = `UPDATE lore.repos SET ci_auth_mode = $2, token_moved = t
 const RECORD_TOKEN_MOVED = `UPDATE lore.repos SET token_moved = true WHERE full_name = $1`;
 const REVOKE_PREVIOUS = `UPDATE pipeline.api_tokens SET revoked_at = now()
   WHERE kind = 'ci' AND github_repo_id = $1 AND revoked_at IS NULL`;
+const REVOKE_HANDED = `${REVOKE_PREVIOUS} AND handed_to_person`;
+const MARK_HANDED = `UPDATE pipeline.api_tokens SET handed_to_person = true WHERE id = $1`;
 
-/** Who asks for the key and the install's CI auth mode recorded on the row. */
+/** Who asks for the key: the stations on their own token (LORE_STATION_TOKEN), which write it into the repository's secret and keep no copy; a caller on the install's shared token, which may be a station without its own token or a person; or a person, who is handed the key's text. */
+export type CiTokenAsker = "stations" | "shared-token" | "person";
+
+/** Who asks for the key (a person when left out) and the install's CI auth mode recorded on the row. */
 export interface CiTokenRequest {
   createdBy: string;
   ciAuth: string;
+  askedBy?: CiTokenAsker;
 }
 
-/** Mints the repository's CI key, recording the install's CI auth mode on its row (FR-484), and revokes every earlier one, so a repository holds one working key; a row without its GitHub ids gets them first (FR-051). */
+/** What one mint revokes at once, and whether its key is stored as handed to a person. */
+interface MintPolicy {
+  revoke: string | null;
+  handed: boolean;
+}
+
+/** On a token install the secret's write to GitHub can fail after the mint, so a mint the stations ask for revokes nothing: an older key goes only once a newer one has authenticated (`revokeSupersededCiTokens`). A person's mint revokes the keys people were handed and none that a secret may hold. The shared token revokes them all, as every mint on an identity install does (#4342). */
+const TOKEN_INSTALL_REVOKES: Record<CiTokenAsker, string | null> = {
+  stations: null,
+  person: REVOKE_HANDED,
+  "shared-token": REVOKE_PREVIOUS,
+};
+
+/** Mints the repository's CI key, recording the install's CI auth mode on its row (FR-484); which earlier keys it revokes is the mint's policy (FR-492). A row without its GitHub ids gets them first (FR-051). */
 export async function rotateRepoCiToken(
   pool: Pool,
   repo: string,
@@ -40,33 +59,86 @@ export async function rotateRepoCiToken(
   request: CiTokenRequest,
 ): Promise<string> {
   const githubRepoId = await repoIdOf(pool, repo, identityOf);
+  const policy = mintPolicy(request);
+
+  warnOnSharedToken(repo, request);
 
   return runInTransaction(pool, async (tx) => {
-    await tx.query(RECORD_CI_AUTH, [repo, request.ciAuth]);
-    await tx.query(REVOKE_PREVIOUS, [githubRepoId]);
+    await recordAtMint(tx, repo, request.ciAuth);
+    await revokeAtMint(tx, policy, githubRepoId);
 
-    if (request.ciAuth === "token") {
-      await tx.query(RECORD_TOKEN_MOVED, [repo]);
-    }
-
-    return mintCiKey(tx, repo, request.createdBy, githubRepoId);
+    return mintCiKey(
+      tx,
+      { repo, createdBy: request.createdBy, githubRepoId },
+      policy,
+    );
   });
 }
 
-async function mintCiKey(
-  tx: Parameters<typeof mintApiToken>[0],
+/** `token_moved` is recorded here, before GitHub holds the key (#4342 leaves that as it is). */
+async function recordAtMint(
+  tx: MintTx,
   repo: string,
-  createdBy: string,
+  ciAuth: string,
+): Promise<void> {
+  await tx.query(RECORD_CI_AUTH, [repo, ciAuth]);
+
+  if (ciAuth === "token") {
+    await tx.query(RECORD_TOKEN_MOVED, [repo]);
+  }
+}
+
+/** Only a key a person asked for is stored as handed to a person, on an install in either mode. Every other key keeps the column's default, as a key written by a lore-api of an earlier release does: a mint on the shared token may be a station's, and its key ends in a secret. */
+function mintPolicy(request: CiTokenRequest): MintPolicy {
+  const asker = request.askedBy ?? "person";
+
+  return {
+    revoke:
+      request.ciAuth === "token"
+        ? TOKEN_INSTALL_REVOKES[asker]
+        : REVOKE_PREVIOUS,
+    handed: asker === "person",
+  };
+}
+
+async function revokeAtMint(
+  tx: MintTx,
+  policy: MintPolicy,
   githubRepoId: string,
+): Promise<void> {
+  if (policy.revoke) {
+    await tx.query(policy.revoke, [githubRepoId]);
+  }
+}
+
+/** A station that has no LORE_STATION_TOKEN asks with the shared token and cannot be told from a person, so its mint revokes the key the repository's secret holds before GitHub has the new one. */
+function warnOnSharedToken(repo: string, request: CiTokenRequest): void {
+  if (request.ciAuth === "token" && request.askedBy === "shared-token") {
+    console.warn(
+      `[ci-token] ${repo}: a CI token was minted on the shared install token, so every earlier token of the repository was revoked at once; set LORE_STATION_TOKEN on lore-api and the stations so that a token is revoked only after a newer one has been used`,
+    );
+  }
+}
+
+type MintTx = Parameters<typeof mintApiToken>[0];
+
+async function mintCiKey(
+  tx: MintTx,
+  key: { repo: string; createdBy: string; githubRepoId: string },
+  policy: MintPolicy,
 ): Promise<string> {
-  const { token } = await mintApiToken(tx, {
-    name: `ci:${repo}`,
+  const { token, row } = await mintApiToken(tx, {
+    name: `ci:${key.repo}`,
     scopes: ["write"],
-    createdBy,
+    createdBy: key.createdBy,
     expiresAt: null,
     kind: "ci",
-    githubRepoId,
+    githubRepoId: key.githubRepoId,
   });
+
+  if (policy.handed) {
+    await tx.query(MARK_HANDED, [row.id]);
+  }
 
   return token;
 }

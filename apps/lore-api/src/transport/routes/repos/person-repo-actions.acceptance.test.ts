@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { upgradedStations } from "../../../work/repo/stations-ready.fixtures.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LEGACY_TOKEN,
@@ -36,6 +37,7 @@ interface RepoRecord {
   onboardingPrMerged: boolean;
   onboardedAt: Date;
   settings: Record<string, unknown>;
+  githubId?: string;
 }
 
 interface RecordedGithubWrite {
@@ -204,18 +206,19 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
     }).toEqual({ refused: true, secretQueries: 0 });
   }, 15_000);
 
-  it("sets LORE_INGEST_URL without writing LORE_INGEST_TOKEN (FR-277), and creates the webhook on GitHub with the person's token on POST /api/onboard", async () => {
+  it("sets LORE_INGEST_URL without writing LORE_INGEST_TOKEN (FR-277), and creates the webhook on GitHub with the person's token on POST /api/onboard for a repository whose onboarding pull request has merged", async () => {
     const harness = createHarness({
       installationRepos: ["acme/new-repo"],
       permissions: { "acme/new-repo": "admin" },
     });
     const token = await signIn(harness.server);
 
+    harness.repos.push(mergedRepoRow("acme/new-repo"));
     const response = await harness.server.inject({
       method: "POST",
       url: "/api/onboard",
       headers: { authorization: `Bearer ${token}` },
-      payload: { repo: "acme/new-repo" },
+      payload: { repo: "acme/new-repo", reonboard: true },
     });
 
     expect(onboardOutcome(response.statusCode, harness.githubWrites)).toEqual({
@@ -233,6 +236,446 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
     });
   }, 15_000);
 
+  it("queues a first onboarding for a person with write on POST /api/onboard, cutting the branch with their token and setting no webhook, variable or secret on GitHub in the request", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/first"],
+      permissions: { "acme/first": "write" },
+    });
+    const token = await signIn(harness.server);
+
+    const response = await postOnboard(harness, token, {
+      repo: "acme/first",
+    });
+
+    expect({
+      status: response.statusCode,
+      answer: response.result,
+      githubWrites: writesTo(harness, "acme/first").map((write) => ({
+        write: `${write.method} ${write.path}`,
+        actor: actorOf(write.authorization),
+      })),
+    }).toEqual({
+      status: 200,
+      answer: {
+        repo_id: harness.repos[0]?.id,
+        task_id: "task-1",
+        status: "onboarding-agent-spawned",
+      },
+      githubWrites: [
+        { write: "POST /repos/acme/first/git/refs", actor: "person" },
+      ],
+    });
+  }, 15_000);
+
+  it("refuses a person with write with 403 on POST /api/onboard for a repository whose onboarding pull request has merged, with and without reonboard, creating no task and writing nothing on GitHub", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/settled"],
+      permissions: { "acme/settled": "write" },
+    });
+    const token = await signIn(harness.server);
+
+    harness.repos.push(mergedRepoRow("acme/settled"));
+    const withReonboard = await postOnboard(harness, token, {
+      repo: "acme/settled",
+      reonboard: true,
+    });
+    const withoutReonboard = await postOnboard(harness, token, {
+      repo: "acme/settled",
+    });
+
+    expect({
+      statuses: [withReonboard.statusCode, withoutReonboard.statusCode],
+      answers: [withReonboard.result, withoutReonboard.result],
+      taskWrites: taskWritesOf(harness.sqlCalls),
+      githubWrites: writesTo(harness, "acme/settled").length,
+    }).toEqual({
+      statuses: [403, 403],
+      answers: [
+        { error: "repository not allowed" },
+        { error: "repository not allowed" },
+      ],
+      taskWrites: [],
+      githubWrites: 0,
+    });
+  }, 15_000);
+
+  it("refuses a person with write with 403 on POST /api/onboard who names in another letter case a repository whose onboarding pull request has merged, with and without reonboard, creating no task and no second row", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/cased"],
+      permissions: { "acme/cased": "write", "Acme/Cased": "write" },
+    });
+    const token = await signIn(harness.server);
+
+    harness.repos.push({ ...mergedRepoRow("acme/cased"), githubId: "9001" });
+    const withReonboard = await postOnboard(harness, token, {
+      repo: "Acme/Cased",
+      reonboard: true,
+    });
+    const withoutReonboard = await postOnboard(harness, token, {
+      repo: "Acme/Cased",
+    });
+
+    expect({
+      statuses: [withReonboard.statusCode, withoutReonboard.statusCode],
+      answers: [withReonboard.result, withoutReonboard.result],
+      taskWrites: taskWritesOf(harness.sqlCalls),
+      rows: harness.repos.map((repo) => repo.fullName),
+      githubWrites: harness.githubWrites.length,
+    }).toEqual({
+      statuses: [403, 403],
+      answers: [
+        { error: "repository not allowed" },
+        { error: "repository not allowed" },
+      ],
+      taskWrites: [],
+      rows: ["acme/cased"],
+      githubWrites: 0,
+    });
+  }, 15_000);
+
+  it("refuses a person with write with 403 on POST /api/onboard who names by its new name a renamed repository whose onboarding pull request has merged, creating no task and no second row", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/after-rename"],
+      permissions: { "acme/after-rename": "write" },
+    });
+    const token = await signIn(harness.server);
+
+    harness.repos.push({
+      ...mergedRepoRow("acme/before-rename"),
+      githubId: "9001",
+    });
+    const refused = await postOnboard(harness, token, {
+      repo: "acme/after-rename",
+    });
+
+    expect({
+      status: refused.statusCode,
+      answer: refused.result,
+      taskWrites: taskWritesOf(harness.sqlCalls),
+      rows: harness.repos.map((repo) => repo.fullName),
+      githubWrites: harness.githubWrites.length,
+    }).toEqual({
+      status: 403,
+      answer: { error: "repository not allowed" },
+      taskWrites: [],
+      rows: ["acme/before-rename"],
+      githubWrites: 0,
+    });
+  }, 15_000);
+
+  it("refuses with 403 a person on the onboarding webhook and validate routes who is admin of the repository now living under the stored name acme/before-rename and not of acme/after-rename, the name they send as github_repo, writing nothing to GitHub", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/before-rename", "acme/after-rename"],
+      permissions: {
+        "acme/before-rename": "admin",
+        "acme/after-rename": "write",
+      },
+    });
+    const token = await signIn(harness.server);
+
+    harness.repos.push({
+      ...mergedRepoRow("acme/before-rename"),
+      githubId: "9001",
+    });
+    const answers = [];
+
+    for (const [route, more] of [
+      ["webhook", {}],
+      ["validate", { ingest: { started: [], gaps: [] } }],
+    ] as const) {
+      const response = await harness.server.inject({
+        method: "POST",
+        url: `/api/repos/acme/before-rename/onboarding/${route}`,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { ...more, github_repo: "acme/after-rename" },
+      });
+
+      answers.push(response.statusCode);
+    }
+
+    expect({ answers, githubWrites: harness.githubWrites.length }).toEqual({
+      answers: [403, 403],
+      githubWrites: 0,
+    });
+  }, 30_000);
+
+  it("serves a person on the onboarding webhook route who is admin of both the stored name acme/before-rename and acme/after-rename, the name they send as github_repo", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/before-rename", "acme/after-rename"],
+      permissions: {
+        "acme/before-rename": "admin",
+        "acme/after-rename": "admin",
+      },
+    });
+    const token = await signIn(harness.server);
+
+    harness.repos.push({
+      ...mergedRepoRow("acme/before-rename"),
+      githubId: "9001",
+    });
+    const response = await harness.server.inject({
+      method: "POST",
+      url: "/api/repos/acme/before-rename/onboarding/webhook",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { github_repo: "acme/after-rename" },
+    });
+
+    expect(response.statusCode).toBe(200);
+  }, 30_000);
+
+  it("queues an admin's Update setup sent under the new name of a renamed repository on its stored row, creating no second row, re-validating it, and calls GitHub on the new name only, never on the stored old name", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/after-rename"],
+      permissions: { "acme/after-rename": "admin" },
+    });
+    const token = await signIn(harness.server);
+
+    harness.repos.push({
+      ...mergedRepoRow("acme/before-rename"),
+      githubId: "9001",
+    });
+    const response = await postOnboard(harness, token, {
+      repo: "acme/after-rename",
+      reonboard: true,
+    });
+
+    await vi.waitFor(
+      () =>
+        expect(
+          writesTo(harness, "acme/after-rename").filter((write) =>
+            write.path.endsWith("/hooks"),
+          ),
+        ).toHaveLength(2),
+      { timeout: 10_000 },
+    );
+
+    expect({
+      status: response.statusCode,
+      rows: harness.repos.map((repo) => repo.fullName),
+      githubCallsOnStoredName: [
+        ...writesTo(harness, "acme/before-rename"),
+        ...harness.githubReads.filter((path) =>
+          path.startsWith("/repos/acme/before-rename"),
+        ),
+      ],
+      writesOnAskedName: writesTo(harness, "acme/after-rename").length > 0,
+      startNames: harness.floorStarts.map((start) => ({
+        stored: JSON.stringify(start).includes("acme/before-rename"),
+        asked: JSON.stringify(start).includes("acme/after-rename"),
+      })),
+      revalidationRowRead: harness.sqlCalls
+        .filter(({ sql }) =>
+          sql.startsWith("SELECT onboarding_pr_merged FROM lore.repos"),
+        )
+        .map(({ params }) => params[0]),
+      workflowsReadOn: [
+        ...new Set(
+          harness.githubReads
+            .filter((path) => path.includes("/actions/workflows"))
+            .map((path) => path.split("/").slice(2, 4).join("/")),
+        ),
+      ],
+    }).toEqual({
+      status: 200,
+      rows: ["acme/before-rename"],
+      githubCallsOnStoredName: [],
+      writesOnAskedName: true,
+      startNames: [{ stored: true, asked: false }],
+      revalidationRowRead: ["acme/before-rename"],
+      workflowsReadOn: ["acme/after-rename"],
+    });
+  }, 15_000);
+
+  it("refuses with 400 an Update setup sent under the new name of a renamed repository whose stored name is another repository's public mirror, creating no task", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/after-rename"],
+      permissions: { "acme/after-rename": "admin" },
+    });
+    const token = await signIn(harness.server);
+
+    harness.repos.push(
+      { ...mergedRepoRow("acme/before-rename"), githubId: "9001" },
+      {
+        ...mergedRepoRow("acme/source"),
+        settings: { public_mirror: "acme/before-rename" },
+      },
+    );
+    const response = await postOnboard(harness, token, {
+      repo: "acme/after-rename",
+      reonboard: true,
+    });
+
+    expect({
+      status: response.statusCode,
+      answer: response.result,
+      taskWrites: taskWritesOf(harness.sqlCalls),
+      githubWrites: harness.githubWrites.length,
+    }).toEqual({
+      status: 400,
+      answer: {
+        error: "acme/before-rename is already the public mirror of acme/source",
+      },
+      taskWrites: [],
+      githubWrites: 0,
+    });
+  }, 15_000);
+
+  it("queues an Update setup for a person with admin on a repository whose onboarding pull request has merged", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/app"],
+      permissions: { "acme/app": "admin" },
+    });
+    const token = await signIn(harness.server);
+
+    harness.repos.push(mergedRepoRow("acme/app"));
+    const response = await postOnboard(harness, token, {
+      repo: "acme/app",
+      reonboard: true,
+    });
+
+    expect({
+      status: response.statusCode,
+      webhook: (response.result as { webhook?: { ok: boolean } }).webhook?.ok,
+    }).toEqual({ status: 200, webhook: true });
+  }, 15_000);
+
+  it("refuses a person with read with 403 on POST /api/onboard for a first onboarding, creating no task and writing nothing on GitHub", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/read-only"],
+      permissions: { "acme/read-only": "read" },
+    });
+    const token = await signIn(harness.server);
+
+    const response = await postOnboard(harness, token, {
+      repo: "acme/read-only",
+    });
+
+    expect({
+      status: response.statusCode,
+      taskWrites: taskWritesOf(harness.sqlCalls),
+      githubWrites: writesTo(harness, "acme/read-only").length,
+    }).toEqual({ status: 403, taskWrites: [], githubWrites: 0 });
+  }, 15_000);
+
+  it("refuses a person with write with 400 on POST /api/onboard for a repository that is another repository's public mirror, creating no task", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/app", "acme/app-public"],
+      permissions: { "acme/app-public": "write" },
+    });
+    const token = await signIn(harness.server);
+
+    harness.repos.push({
+      ...mergedRepoRow("acme/app"),
+      settings: { public_mirror: "acme/app-public" },
+    });
+    const response = await postOnboard(harness, token, {
+      repo: "acme/app-public",
+    });
+
+    expect({
+      status: response.statusCode,
+      answer: response.result,
+      taskWrites: taskWritesOf(harness.sqlCalls),
+      githubWrites: harness.githubWrites.length,
+    }).toEqual({
+      status: 400,
+      answer: {
+        error: "acme/app-public is already the public mirror of acme/app",
+      },
+      taskWrites: [],
+      githubWrites: 0,
+    });
+  }, 15_000);
+
+  it("refuses with 403 a request let in at write whose repository is marked merged before the task is created, creating no task", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/racing"],
+      permissions: { "acme/racing": "write" },
+    });
+    const token = await signIn(harness.server);
+
+    harness.repos.push(repoRow("acme/racing"));
+    harness.onSql((sql) => {
+      if (sql === "BEGIN") {
+        harness.repos[0].onboardingPrMerged = true;
+      }
+    });
+    const response = await postOnboard(harness, token, { repo: "acme/racing" });
+
+    expect({
+      status: response.statusCode,
+      taskWrites: taskWritesOf(harness.sqlCalls),
+      githubWrites: writesTo(harness, "acme/racing").length,
+    }).toEqual({ status: 403, taskWrites: [], githubWrites: 0 });
+  }, 15_000);
+
+  it("refuses a first onboarding with 503 when GitHub does not answer the repository's id, creating no row and no task", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/unanswered"],
+      permissions: { "acme/unanswered": "write" },
+    });
+    const token = await signIn(harness.server);
+
+    answerRepositoryReadWith(
+      () => jsonResponse({ message: "Not Found" }, 404),
+      "acme/unanswered",
+    );
+    const response = await postOnboard(harness, token, {
+      repo: "acme/unanswered",
+    });
+
+    expect({
+      status: response.statusCode,
+      repoRows: harness.repos.length,
+      taskWrites: taskWritesOf(harness.sqlCalls),
+    }).toEqual({ status: 503, repoRows: 0, taskWrites: [] });
+  }, 15_000);
+
+  it("queues a first onboarding with no person check for the wide service token and for a token a person minted, starting each run as schedule with no credential", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/by-service", "acme/by-minted"],
+      permissions: { "acme/by-service": "none", "acme/by-minted": "none" },
+    });
+    const sessionToken = await signIn(harness.server);
+    const mintRes = await harness.server.inject({
+      method: "POST",
+      url: "/api/tokens",
+      headers: { authorization: `Bearer ${sessionToken}` },
+      payload: { name: "person-ci", scopes: ["admin"] },
+    });
+    const mintedToken = (mintRes.result as { token: string }).token;
+
+    const service = await postOnboard(harness, LEGACY_TOKEN, {
+      repo: "acme/by-service",
+    });
+    const minted = await postOnboard(harness, mintedToken, {
+      repo: "acme/by-minted",
+    });
+
+    expect({
+      statuses: [service.statusCode, minted.statusCode],
+      permissionReads: harness.githubReads.filter((path) =>
+        path.endsWith("/permission"),
+      ),
+      starts: harness.floorStarts.map((start) => ({
+        startedBy: start.startItems.started_by?.ref,
+        carriesCredential: "credential" in start.startItems,
+      })),
+      webhookOrSettingsWrites: [
+        ...writesTo(harness, "acme/by-service"),
+        ...writesTo(harness, "acme/by-minted"),
+      ].filter((write) => !write.path.endsWith("/git/refs")).length,
+    }).toEqual({
+      statuses: [200, 200],
+      permissionReads: [],
+      starts: [
+        { startedBy: "schedule", carriesCredential: false },
+        { startedBy: "schedule", carriesCredential: false },
+      ],
+      webhookOrSettingsWrites: 0,
+    });
+  }, 15_000);
+
   it("writes no LORE_INGEST_URL variable when LORE_INGEST_URL is http://localhost:3001", async () => {
     const harness = createHarness({
       installationRepos: ["acme/new-repo"],
@@ -240,12 +683,13 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
     });
     const token = await signIn(harness.server);
 
+    harness.repos.push(mergedRepoRow("acme/new-repo"));
     process.env.LORE_INGEST_URL = "http://localhost:3001";
     const response = await harness.server.inject({
       method: "POST",
       url: "/api/onboard",
       headers: { authorization: `Bearer ${token}` },
-      payload: { repo: "acme/new-repo" },
+      payload: { repo: "acme/new-repo", reonboard: true },
     });
 
     expect({
@@ -261,13 +705,14 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
     });
     const token = await signIn(harness.server);
 
+    harness.repos.push(mergedRepoRow("acme/new-repo"));
     delete process.env.LORE_INGEST_URL;
     process.env.LORE_API_URL = "http://localhost:3001";
     const response = await harness.server.inject({
       method: "POST",
       url: "/api/onboard",
       headers: { authorization: `Bearer ${token}` },
-      payload: { repo: "acme/new-repo" },
+      payload: { repo: "acme/new-repo", reonboard: true },
     });
 
     expect({
@@ -587,6 +1032,31 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       pullWrites: pullWritesOf(harness.githubWrites),
     }).toEqual({ refused: true, pullWrites: 0 });
   }, 15_000);
+
+  it("answers GET /api/auth/access with a level from what GitHub gives the person on the repository today: write is allowed with write and not with read", async () => {
+    const harness = createHarness({
+      installationRepos: ["acme/app", "acme/docs"],
+      permissions: { "acme/app": "write", "acme/docs": "read" },
+    });
+    const token = await signIn(harness.server);
+
+    const answers = await Promise.all(
+      ["acme/app", "acme/docs"].map(async (repo) => {
+        const res = await harness.server.inject({
+          method: "GET",
+          url: `/api/auth/access?repo=${encodeURIComponent(repo)}&level=write`,
+          headers: { authorization: `Bearer ${token}` },
+        });
+
+        return { status: res.statusCode, body: res.result };
+      }),
+    );
+
+    expect(answers).toEqual([
+      { status: 200, body: { allowed: true } },
+      { status: 200, body: { allowed: false } },
+    ]);
+  }, 15_000);
 });
 
 const CHANGE_ROUTES = [
@@ -663,7 +1133,10 @@ function actorOf(authorization: string): "person" | "app" | "other" {
   return authorization.includes(APP_TOKEN) ? "app" : "other";
 }
 
-function answerRepositoryReadWith(reply: () => Response): void {
+function answerRepositoryReadWith(
+  reply: () => Response,
+  repo = "acme/app",
+): void {
   const harnessFetch = globalThis.fetch;
 
   globalThis.fetch = async (input, init) => {
@@ -673,7 +1146,7 @@ function answerRepositoryReadWith(reply: () => Response): void {
     if (
       url.hostname === "api.github.com" &&
       request.method === "GET" &&
-      url.pathname === "/repos/acme/app"
+      url.pathname === `/repos/${repo}`
     ) {
       return reply();
     }
@@ -749,9 +1222,11 @@ function createHarness(config: HarnessConfig) {
     handoffs: new Map<string, Record<string, unknown>>(),
   };
   const sqlCalls: Array<{ sql: string; params: unknown[] }> = [];
-  const githubWrites: RecordedGithubWrite[] = [];
   const pool = createFakePool(state, sqlCalls);
   let installationRepos = [...config.installationRepos];
+  const githubWrites: RecordedGithubWrite[] = [];
+  const githubReads: string[] = [];
+  const floorStarts: FloorStartBody[] = [];
 
   setPool(pool as never);
   const server = buildServer(() => pool as never);
@@ -760,6 +1235,8 @@ function createHarness(config: HarnessConfig) {
     getInstallationRepos: () => installationRepos,
     permissions: config.permissions ?? {},
     githubWrites,
+    githubReads,
+    floorStarts,
   });
 
   return {
@@ -767,6 +1244,17 @@ function createHarness(config: HarnessConfig) {
     repos: state.repos,
     sqlCalls,
     githubWrites,
+    githubReads,
+    floorStarts,
+    onSql: (seen: (sql: string) => void) => {
+      const record = sqlCalls.push.bind(sqlCalls);
+
+      sqlCalls.push = (...calls) => {
+        calls.forEach((call) => seen(call.sql));
+
+        return record(...calls);
+      };
+    },
     setInstallationRepos: (repos: string[]) => {
       installationRepos = [...repos];
     },
@@ -819,6 +1307,42 @@ async function readStoredRepoEndpoints(
   );
 
   return responses.map((res) => res.statusCode);
+}
+
+function postOnboard(
+  harness: ReturnType<typeof createHarness>,
+  token: string,
+  payload: { repo: string; reonboard?: boolean },
+) {
+  return harness.server.inject({
+    method: "POST",
+    url: "/api/onboard",
+    headers: { authorization: `Bearer ${token}` },
+    payload,
+  });
+}
+
+function writesTo(
+  harness: ReturnType<typeof createHarness>,
+  repo: string,
+): RecordedGithubWrite[] {
+  return harness.githubWrites.filter((write) =>
+    write.path.startsWith(`/repos/${repo}/`),
+  );
+}
+
+function mergedRepoRow(fullName: string): RepoRecord {
+  return { ...repoRow(fullName), onboardingPrMerged: true };
+}
+
+function taskWritesOf(
+  sqlCalls: Array<{ sql: string; params: unknown[] }>,
+): string[] {
+  return sqlCalls
+    .map((call) => call.sql)
+    .filter((sql) =>
+      /INSERT INTO pipeline\.tasks|INSERT INTO lore\.repos/.test(sql),
+    );
 }
 
 function onboardOutcome(status: number, githubWrites: RecordedGithubWrite[]) {
@@ -925,10 +1449,52 @@ function repoRow(fullName: string): RepoRecord {
   };
 }
 
+interface FloorStartBody {
+  startItems: Record<string, { ref?: string } | undefined>;
+}
+
+function answerRecorded(
+  url: URL,
+  request: { method: string; authorization: string; bodyText: string },
+  options: Parameters<typeof createFetchStub>[0],
+): Response {
+  if (url.hostname === "api.github.com") {
+    recordGithubRead(url, request.method, options.githubReads);
+
+    return handleGithubApiFetch(url, request, options);
+  }
+
+  if (url.hostname === "floor.example.com") {
+    recordFloorStart(url, request.bodyText, options.floorStarts);
+
+    return handleFloorFetch(url);
+  }
+
+  return new Response("not found", { status: 404 });
+}
+
+function recordGithubRead(url: URL, method: string, reads: string[]): void {
+  if (method === "GET") {
+    reads.push(url.pathname);
+  }
+}
+
+function recordFloorStart(
+  url: URL,
+  bodyText: string,
+  starts: FloorStartBody[],
+): void {
+  if (url.pathname === "/assembly-lines/onboard/start") {
+    starts.push(JSON.parse(bodyText) as FloorStartBody);
+  }
+}
+
 function createFetchStub(options: {
   getInstallationRepos: () => string[];
   permissions: Record<string, "admin" | "write" | "read" | "none">;
   githubWrites: RecordedGithubWrite[];
+  githubReads: string[];
+  floorStarts: FloorStartBody[];
 }): typeof fetch {
   return async (input, init) => {
     const request = await resolveFetchRequest(input, init);
@@ -947,15 +1513,7 @@ function createFetchStub(options: {
       });
     }
 
-    if (url.hostname === "api.github.com") {
-      return handleGithubApiFetch(url, request, options);
-    }
-
-    if (url.hostname === "floor.example.com") {
-      return handleFloorFetch(url);
-    }
-
-    return new Response("not found", { status: 404 });
+    return answerRecorded(url, request, options);
   };
 }
 
@@ -1200,7 +1758,11 @@ function handleBranchFetch(
   const key = `${request.method} ${decodeURIComponent(url.pathname)}`;
 
   if (/^GET \/repos\/[^/]+\/[^/]+$/.test(key)) {
-    return jsonResponse({ default_branch: "main" });
+    return jsonResponse({
+      id: 9001,
+      owner: { id: 77 },
+      default_branch: "main",
+    });
   }
 
   if (/^GET \/repos\/[^/]+\/[^/]+\/git\/ref\/heads\/main$/.test(key)) {
@@ -1405,6 +1967,11 @@ function runTxQuery(
   rawSql: string,
   params: unknown[],
 ) {
+  const stations = upgradedStations(rawSql);
+
+  if (stations) {
+    return stations;
+  }
   const trimmed = rawSql.trim();
 
   if (trimmed === "BEGIN") {
@@ -1490,6 +2057,13 @@ const POOL_SQL_HANDLERS: Array<{
   {
     matches: (sql) => sql.includes("pipeline.tasks"),
     run: (_state, sql) => handleTasksSql(sql),
+  },
+  {
+    matches: (sql) =>
+      sql.includes("SELECT full_name, github_id FROM lore.repos"),
+    run: (_state, _sql, params) => ({
+      rows: [{ full_name: params[0], github_id: "9001" }],
+    }),
   },
   {
     matches: (sql) => sql.includes("SELECT github_id FROM lore.repos"),
@@ -1752,8 +2326,17 @@ const REPO_SQL_HANDLERS: Array<{
   run: (
     repos: RepoRecord[],
     params: unknown[],
+    sql: string,
   ) => { rows: Array<Record<string, unknown>> };
 }> = [
+  {
+    matches: (sql) => sql.includes("settings->>'public_mirror') = lower($1)"),
+    run: (repos, params) => ({
+      rows: repos
+        .filter((repo) => repo.settings.public_mirror === params[0])
+        .map((repo) => ({ full_name: repo.fullName })),
+    }),
+  },
   {
     matches: (sql) => sql.includes("INSERT INTO lore.repos"),
     run: (repos, params) => upsertRepoRow(repos, String(params[2])),
@@ -1785,22 +2368,29 @@ const REPO_SQL_HANDLERS: Array<{
   },
   {
     matches: (sql) => sql.includes("onboarding_pr_merged"),
-    run: (repos, params) => {
-      const found = repos.find((repo) => repo.fullName === params[0]);
-
-      return {
-        rows: found
-          ? [
-              {
-                onboarding_pr_merged: found.onboardingPrMerged,
-                onboarding_pr_url: found.onboardingPrUrl,
-              },
-            ]
-          : [],
-      };
-    },
+    run: (repos, params, sql) => ({
+      rows: repos
+        .filter((repo) =>
+          sql.includes("lower(full_name) = lower($1)")
+            ? answersStateRead(repo, params)
+            : repo.fullName === params[0],
+        )
+        .map((found) => ({
+          full_name: found.fullName,
+          github_id: found.githubId ?? null,
+          onboarding_pr_merged: found.onboardingPrMerged,
+          onboarding_pr_url: found.onboardingPrUrl,
+        })),
+    }),
   },
 ];
+
+function answersStateRead(repo: RepoRecord, params: unknown[]): boolean {
+  return (
+    repo.fullName.toLowerCase() === String(params[0]).toLowerCase() ||
+    (repo.githubId !== undefined && repo.githubId === params[1])
+  );
+}
 
 function handleReposSql(
   repos: RepoRecord[],
@@ -1810,7 +2400,7 @@ function handleReposSql(
   const handler = REPO_SQL_HANDLERS.find((entry) => entry.matches(sql));
 
   if (handler) {
-    return handler.run(repos, params);
+    return handler.run(repos, params, sql);
   }
   const found = repos.find((repo) => repo.fullName === params[0]);
 

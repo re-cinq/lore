@@ -78,6 +78,22 @@
   margin: 0;
 }
 
+/* The workflow update a person with write can ask for: its button and the line
+   saying what it does, on a row of their own under the header. */
+.workflowUpdate {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  font-size: var(--fs-xs);
+}
+
+/* What became of the workflow update, drawn close under its button. */
+.workflowStatus {
+  margin: calc(var(--space-2) - var(--space-4)) 0 var(--space-4);
+  font-size: var(--fs-xs);
+}
+
 .summary {
   margin-left: auto;
   font-size: var(--fs-xs);

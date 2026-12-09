@@ -22,6 +22,8 @@ import { enforceRepoOpen, repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { withPool } from "../with-pool.js";
 import { OkFalse, OkTrue } from "../../http/ok-schema.js";
+import { workflowUpdateRoute } from "./workflow-update.js";
+import { workflowUpdateStatusRoute } from "./workflow-update-status.js";
 
 const OnboardBody = z.object({
   repo: z
@@ -39,18 +41,21 @@ const OnboardResultSchema = z.union([
     repo_id: z.string(),
     task_id: z.string(),
     status: z.string(),
-    webhook: z.union([
-      z.object({
-        ok: OkTrue,
-        hookId: z.number(),
-        created: z.boolean(),
-      }),
-      z.object({
-        ok: OkFalse,
-        reason: z.string(),
-        detail: z.string().optional(),
-      }),
-    ]),
+    /** Present for an Update setup, whose request sets the webhook; a first onboarding's `enrol` station sets it, so its answer has none. */
+    webhook: z
+      .union([
+        z.object({
+          ok: OkTrue,
+          hookId: z.number(),
+          created: z.boolean(),
+        }),
+        z.object({
+          ok: OkFalse,
+          reason: z.string(),
+          detail: z.string().optional(),
+        }),
+      ])
+      .optional(),
   }),
   z.object({
     blocked: z.string(),
@@ -59,6 +64,15 @@ const OnboardResultSchema = z.union([
   }),
 ]);
 
+/** What sets a repository up: its onboarding or re-onboarding, and the workflow pull request a person with write asks for between them, with where it stands (#4340). */
+export function setupRoutes(getPool: () => Pool | null): ServerRoute[] {
+  return [
+    onboardRoute(getPool),
+    workflowUpdateRoute(getPool),
+    workflowUpdateStatusRoute(getPool),
+  ];
+}
+
 export function onboardRoute(getPool: () => Pool | null): ServerRoute {
   return {
     method: "POST",
@@ -66,7 +80,8 @@ export function onboardRoute(getPool: () => Pool | null): ServerRoute {
     options: zodResponse(
       {
         ...bearerScope("admin"),
-        ...repoLevel("admin", { from: "payload", name: "repo" }),
+        // The least any caller needs: a first onboarding. A repository whose onboarding pull request has merged needs `admin`, asked inside the transaction that creates the task (#4341).
+        ...repoLevel("write", { from: "payload", name: "repo" }),
         validate: { payload: zodValidate(OnboardBody) },
       },
       OnboardResultSchema,
@@ -105,23 +120,39 @@ async function serveOnboard(
 async function queueOnboard(pool: Pool, request: Request) {
   const { repo, reonboard } = request.payload as OnboardBody;
 
-  await enforceRepoOpen(request, repo, "admin");
   await enforceNotAMirror(new PgSettings(pool), repo);
   await enforceInstallationActive(new PgGithubInstallations(pool), repo);
-  const env = await actingEnv(request, pool);
-
+  let stored = repo;
   const result = await onboardRepo(pool, repo, {
     reonboard,
-    env,
+    env: await actingEnv(request, pool),
     startedBy: startedByOf(request),
+    requireAdmin: () => enforceRepoOpen(request, repo, "admin"),
+    checkStored: async (storedFullName) => {
+      stored = storedFullName;
+      await enforceStoredAllowed(pool, repo, storedFullName);
+    },
   });
 
   // Not awaited: the check waits up to a minute for GitHub's ping.
   if (reonboard && !("blocked" in result)) {
-    void revalidateOnUpdate(productionRevalidateDeps(pool), repo);
+    void revalidateOnUpdate(productionRevalidateDeps(pool), stored, repo);
   }
 
   return result;
+}
+
+/** The two refusals above were made on the name the caller typed. A renamed repository's row holds another name, and the refusals hold for that name too (#4341). */
+async function enforceStoredAllowed(
+  pool: Pool,
+  asked: string,
+  stored: string,
+): Promise<void> {
+  if (stored === asked) {
+    return;
+  }
+  await enforceNotAMirror(new PgSettings(pool), stored);
+  await enforceInstallationActive(new PgGithubInstallations(pool), stored);
 }
 
 /** A signed-in person starts the run as themselves; a machine caller has no person to name (FR-215). */

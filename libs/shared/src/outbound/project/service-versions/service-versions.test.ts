@@ -10,7 +10,10 @@ import {
   withSharedFloorClient,
 } from "./package-versions.js";
 import type { PgPool } from "../../memory-store.js";
-import type { ServiceVersion } from "../../../domain/models/service-version.js";
+import {
+  WRITE_LEVEL_ONBOARDING,
+  type ServiceVersion,
+} from "../../../domain/models/service-version.js";
 
 const apiStart: ServiceVersion = {
   service: "lore-api",
@@ -135,6 +138,21 @@ describe("reportServiceStart", () => {
     required: createRequire(import.meta.url),
     bundled: [FLOOR_CLIENT],
   };
+
+  it("records beside the packages each capability the service says its build has, which another service reads to know what that build does", async () => {
+    const versions = new InMemoryServiceVersions();
+
+    await reportServiceStart(
+      versions,
+      { ...report, capabilities: [WRITE_LEVEL_ONBOARDING] },
+      { LORE_BUILD_SHA: "abc1234" },
+    );
+
+    expect((await versions.list())[0].packages).toEqual({
+      [FLOOR_CLIENT]: expect.any(String),
+      "capability:write-level-onboarding": "yes",
+    });
+  });
 
   it("records the service's build with the bundled packages it resolves", async () => {
     const versions = new InMemoryServiceVersions();

@@ -26,6 +26,7 @@ import { reviewResponseHandlers } from "./review-response-handlers.js";
 import { addFloorHandlers } from "./floor-handlers.js";
 import { humanInterventionHandlers } from "./human-intervention-handlers.js";
 import { specReviewResultHandlers } from "./spec-review-result-handlers.js";
+import { workflowUpdateHandlers } from "./workflow-update-handlers.js";
 import { renameAgentVariants } from "../outbound/agent-variants.js";
 import { repoEventHandlers, type RepoEventDeps } from "./repo-handlers.js";
 import {
@@ -169,7 +170,7 @@ export function buildStationHandlers(
     addHandlers(handlers, new Map([[eventName, runSweepFor(mod, eventName)]]));
   }
 
-  addHandlers(handlers, repoEventHandlers(repoEventDeps));
+  addRepoHandlers(handlers);
   addPackHandlers(handlers);
 
   if (floorConfigured()) {
@@ -182,6 +183,12 @@ export function buildStationHandlers(
   addHandlers(handlers, humanInterventionHandlers());
 
   return withProductionMirrorDrop(handlers, mirrorOwnerOf);
+}
+
+/** What a repository's own events ask for, and a person's request for its Lore workflow pull request (#4340). */
+function addRepoHandlers(handlers: Map<string, EventHandler>): void {
+  addHandlers(handlers, repoEventHandlers(repoEventDeps));
+  addHandlers(handlers, workflowUpdateHandlers());
 }
 
 /** The organisation pack's push, and the check of a repository's own pack on a pull request. */

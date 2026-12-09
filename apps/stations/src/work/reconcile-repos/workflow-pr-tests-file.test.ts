@@ -3,6 +3,8 @@ import {
   LORE_INGEST_WORKFLOW_CONTENT,
   LORE_INGEST_WORKFLOW_PATH,
   sectionIsEmpty,
+  TRACE_IMPACT_WORKFLOW_CONTENT,
+  TRACE_IMPACT_WORKFLOW_PATH,
 } from "@re-cinq/lore-shared";
 import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { describe, expect, it } from "vitest";
@@ -32,24 +34,35 @@ const NOT_RECOGNISED = READS_SECRET.replace(
   "permissions: read-all\n",
 );
 
-function scene(files: Record<string, string>, onBranch: string[] = []) {
+const CURRENT_INGEST = identityWorkflow(LORE_INGEST_WORKFLOW_CONTENT);
+const CURRENT: Record<string, string> = {
+  [LORE_INGEST_WORKFLOW_PATH]: CURRENT_INGEST,
+  [TRACE_IMPACT_WORKFLOW_PATH]: identityWorkflow(TRACE_IMPACT_WORKFLOW_CONTENT),
+};
+
+const LORE = "lore-app[bot]";
+
+function scene(given: Record<string, string>, onBranch: string[] = []) {
+  const files = { ...CURRENT, ...given };
   const committed = new Map<string, string>();
   const opened: { branch: string; body: string }[] = [];
   const cut: string[] = [];
   const asked: string[] = [];
   const deps = {
     repo: {
-      read: (path: string) => {
+      readStrict: (path: string) => {
         asked.push(`read ${path}`);
 
         return Promise.resolve(files[path] ?? null);
       },
-      branchExists: async () => true,
+      branchExists: async () => onBranch.length > 0,
       createBranch: (branch: string, base?: string) => {
         cut.push(`${branch} from ${base}`);
 
         return Promise.resolve();
       },
+      deleteBranch: async () => undefined,
+      headSha: async () => "sha-main",
       defaultBranch: () => Promise.resolve("main"),
       commitFile: (_branch: string, path: string, content: string) => {
         committed.set(path, content);
@@ -63,7 +76,10 @@ function scene(files: Record<string, string>, onBranch: string[] = []) {
         asked.push("list pull requests");
 
         return Promise.resolve(
-          onBranch.map((state) => ({ number: 7, state }) as PullRef),
+          onBranch.map(
+            (state) =>
+              ({ number: 7, state, author: LORE, headSha: "sha" }) as PullRef,
+          ),
         );
       },
       open: (branch: string, draft: { body: string }) => {
@@ -71,7 +87,9 @@ function scene(files: Record<string, string>, onBranch: string[] = []) {
 
         return Promise.resolve({ number: 8, branch } as never);
       },
+      close: () => Promise.resolve(),
     },
+    appLogin: () => Promise.resolve(LORE),
   };
 
   const stale = () => {
@@ -105,7 +123,7 @@ describe("settleWorkflowPr and lore-tests.yml", () => {
     });
   });
 
-  it("opens a pull request for lore-tests.yml alone when the repository has no other Lore workflow", async () => {
+  it("opens a pull request for lore-tests.yml alone when the repository's other Lore workflows are current", async () => {
     const { deps, committed, opened } = scene({
       [LORE_TESTS_WORKFLOW_PATH]: READS_SECRET,
     });
@@ -120,7 +138,7 @@ describe("settleWorkflowPr and lore-tests.yml", () => {
   it("is not settled by a merged pull request while lore-tests.yml on the default branch still reads the secret, and opens one for that file", async () => {
     const { deps, committed, opened } = scene(
       {
-        [LORE_INGEST_WORKFLOW_PATH]: "moved before",
+        [LORE_INGEST_WORKFLOW_PATH]: CURRENT_INGEST,
         [LORE_TESTS_WORKFLOW_PATH]: READS_SECRET,
       },
       ["merged"],
@@ -136,12 +154,14 @@ describe("settleWorkflowPr and lore-tests.yml", () => {
   it("is settled by the merged pull request once lore-tests.yml reads no secret, and for a repository without that file", async () => {
     const withFile = scene(
       {
-        [LORE_INGEST_WORKFLOW_PATH]: "moved",
+        [LORE_INGEST_WORKFLOW_PATH]: CURRENT_INGEST,
         [LORE_TESTS_WORKFLOW_PATH]: MOVED,
       },
       ["merged"],
     );
-    const without = scene({ [LORE_INGEST_WORKFLOW_PATH]: "moved" }, ["merged"]);
+    const without = scene({ [LORE_INGEST_WORKFLOW_PATH]: CURRENT_INGEST }, [
+      "merged",
+    ]);
 
     expect({
       withFile: await settleWorkflowPr(withFile.deps),
@@ -153,7 +173,7 @@ describe("settleWorkflowPr and lore-tests.yml", () => {
   it("cuts the branch from the default branch again where an earlier pull request left it behind", async () => {
     const { deps, cut } = scene(
       {
-        [LORE_INGEST_WORKFLOW_PATH]: "moved before",
+        [LORE_INGEST_WORKFLOW_PATH]: CURRENT_INGEST,
         [LORE_TESTS_WORKFLOW_PATH]: READS_SECRET,
       },
       ["merged"],
@@ -179,7 +199,7 @@ describe("settleWorkflowPr and lore-tests.yml", () => {
       readsFiles: [LORE_TESTS_WORKFLOW_PATH],
       order: ["stale", "list pull requests"],
       moved: true,
-      movedAsked: [],
+      movedAsked: ["list pull requests"],
     });
   });
 
@@ -200,9 +220,7 @@ describe("settleWorkflowPr and lore-tests.yml", () => {
 
   it("leaves a Lore workflow that is already in the identity form out of the pull request", async () => {
     const { deps, committed } = scene({
-      [LORE_INGEST_WORKFLOW_PATH]: identityWorkflow(
-        LORE_INGEST_WORKFLOW_CONTENT,
-      ),
+      [LORE_INGEST_WORKFLOW_PATH]: CURRENT_INGEST,
       [LORE_TESTS_WORKFLOW_PATH]: READS_SECRET,
     });
 
@@ -260,7 +278,7 @@ describe("settleWorkflowPr refusals for lore-tests.yml", () => {
   it("keeps failing after the other workflows merged, and commits nothing, until a person has edited the file", async () => {
     const stuck = scene(
       {
-        [LORE_INGEST_WORKFLOW_PATH]: "moved",
+        [LORE_INGEST_WORKFLOW_PATH]: CURRENT_INGEST,
         [LORE_TESTS_WORKFLOW_PATH]: NOT_RECOGNISED,
       },
       ["merged"],

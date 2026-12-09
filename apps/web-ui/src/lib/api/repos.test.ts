@@ -13,6 +13,8 @@ const {
   putOrgSettings,
   putRepoSettings,
   moveMirror,
+  requestWorkflowUpdate,
+  getWorkflowUpdateStatus,
 } = await import("./repos");
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -233,6 +235,40 @@ describe("moveMirror", () => {
       url: "http://api:3000/api/repos/acme/private/mirror/move",
       method: "POST",
       body: { dry_run: true },
+    });
+  });
+});
+
+describe("requestWorkflowUpdate", () => {
+  it("posts to /api/repos/acme/app/workflow-update with no body", async () => {
+    await requestWorkflowUpdate("acme/app");
+
+    const [requestUrl, init] = fetchMock.mock.calls[0];
+
+    expect({
+      url: String(requestUrl),
+      method: init.method,
+      body: init.body,
+    }).toEqual({
+      url: "http://api:3000/api/repos/acme/app/workflow-update",
+      method: "POST",
+      body: undefined,
+    });
+  });
+});
+
+describe("getWorkflowUpdateStatus", () => {
+  it("reads /api/repos/acme/app/workflow-update with a GET", async () => {
+    await getWorkflowUpdateStatus("acme/app");
+
+    const [requestUrl, init] = fetchMock.mock.calls[0];
+
+    expect({
+      url: String(requestUrl),
+      method: init.method ?? "GET",
+    }).toEqual({
+      url: "http://api:3000/api/repos/acme/app/workflow-update",
+      method: "GET",
     });
   });
 });

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { upgradedStations } from "../../../work/repo/stations-ready.fixtures.js";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import type { GithubInstallation } from "@re-cinq/lore-shared/models/github-installation.js";
 import {
@@ -397,6 +398,12 @@ function createApiPool(state: HarnessState) {
   const pool = makePool();
   const runQuery = (sql: string, params: unknown[] = []) => {
     const query = String(sql);
+
+    const stations = upgradedStations(query);
+
+    if (stations) {
+      return Promise.resolve(stations);
+    }
 
     if (query.includes("lore.github_installations")) {
       return Promise.resolve(queryInstallations(state, query, params));

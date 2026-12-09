@@ -39,7 +39,7 @@ export function useServedPersonEnv(): void {
   });
 }
 
-/** The routes on a server that knows ada's session; `post` answers the status of a request made as the caller named. */
+/** The routes on a server that knows ada's session; `post` answers the status of a request made as the caller named, `get` the status and the body. */
 export function servedPersonServer(routes: ServerRoute[]) {
   const pool = sessionPool();
   const server = Hapi.server();
@@ -51,16 +51,36 @@ export function servedPersonServer(routes: ServerRoute[]) {
 
   return {
     pool,
-    post: async (caller: Caller, url: string, payload: object = {}) =>
-      (
-        await server.inject({
-          method: "POST",
-          url,
-          payload,
-          headers: { authorization: `Bearer ${CALLERS[caller]}` },
-        })
-      ).statusCode,
+    post: (caller: Caller, url: string, payload: object = {}) =>
+      postAs(server, caller, url, payload),
+    get: (caller: Caller, url: string) => getAs(server, caller, url),
   };
+}
+
+async function postAs(
+  server: Hapi.Server,
+  caller: Caller,
+  url: string,
+  payload: object,
+): Promise<number> {
+  const answer = await server.inject({
+    method: "POST",
+    url,
+    payload,
+    headers: { authorization: `Bearer ${CALLERS[caller]}` },
+  });
+
+  return answer.statusCode;
+}
+
+async function getAs(server: Hapi.Server, caller: Caller, url: string) {
+  const answer = await server.inject({
+    method: "GET",
+    url,
+    headers: { authorization: `Bearer ${CALLERS[caller]}` },
+  });
+
+  return { status: answer.statusCode, body: answer.result };
 }
 
 /** Runs `work` inside a handler serving the caller named, and answers the status the handler ended with. */

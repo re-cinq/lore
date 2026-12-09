@@ -70,6 +70,8 @@ To change a permission later, edit it on the App and save. GitHub then asks the 
 
 Re-onboarding (`POST /api/onboard` with `reonboard: true`, or "Update setup" in the web UI) rewrites the secret and the variable and starts the ingestion again.
 
+Who can onboard: a person with write access to a repository can onboard it for the first time. The App, not the person, then sets the webhook, the variables and the secret, which is why the App needs the permissions above. Once the repository's onboarding pull request has merged, onboarding it again ("Update setup") needs an administrator of the repository.
+
 Then:
 
 1. **Create the App.** Its settings page shows the **App ID**.
@@ -152,7 +154,7 @@ Enterprise Cloud on github.com is github.com, so nothing changes. Enterprise Clo
 
 ## After the install
 
-Webhooks need no setup. When a repository is onboarded, Lore creates its webhook, pointed at `https://<api host>/api/webhook/github` and signed with the Secret `lore-webhook-secret`. GitHub must be able to reach the API host. If the App may not manage webhooks, create the hook by hand:
+Webhooks need no setup. When a repository is onboarded, Lore creates its webhook as the App, in the first step of the onboarding run, pointed at `https://<api host>/api/webhook/github` and signed with the Secret `lore-webhook-secret`. GitHub must be able to reach the API host. If the App may not manage webhooks, create the hook by hand:
 
 ```bash
 gh api repos/<org>/<repo>/hooks --method POST --input - <<'JSON'

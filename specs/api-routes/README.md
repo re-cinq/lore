@@ -19,7 +19,9 @@ that's plumbing, not duplication.
 | Route | Spec | Auth | Purpose |
 |-------|------|------|---------|
 | `POST /api/ingest` | [spec](ingest/spec.md) | write | Embed changed files into pgvector; fan out graph re-projection. |
-| `POST /api/onboard` | [spec](onboard/spec.md) | admin | Onboard a repo (opens a PR). |
+| `POST /api/onboard` | [spec](onboard/spec.md) | admin, and `write` on the repository for a first onboarding, `admin` on it once its onboarding pull request has merged | Onboard a repo (opens a PR). |
+| `POST /api/repos/:o/:r/workflow-update` | [spec](repo-workflow-update/spec.md) | write, and `write` on the repository | Ask for one repository's Lore workflow pull request now; the stations open it. |
+| `GET /api/repos/:o/:r/workflow-update` | [spec](repo-workflow-update-status/spec.md) | read, and `write` on the repository | Where the repository's workflow update stands: its open pull request and its last recorded error. |
 | `GET /api/context` | [spec](context/spec.md) | read | Assemble context (the engine behind `lore_assemble_context`). |
 | `GET /api/repo-status` | [spec](repo-status/spec.md) | read | Repo freshness / last-ingest / stale flag. |
 

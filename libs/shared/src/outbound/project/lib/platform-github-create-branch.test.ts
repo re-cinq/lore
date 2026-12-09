@@ -1,6 +1,12 @@
 import type { Octokit } from "octokit";
 import { describe, expect, it } from "vitest";
-import { createBranch } from "./platform-github-branch-create.js";
+import { BranchExistsError, BranchMovedError } from "./github-port.js";
+import {
+  createBranch,
+  createNewBranch,
+  deleteBranch,
+  recreateBranchAt,
+} from "./platform-github-branch-create.js";
 
 interface Answer {
   status: number;
@@ -10,11 +16,13 @@ interface Answer {
 const EXISTS: Answer = { status: 422, message: "Reference already exists" };
 const MISSING: Answer = { status: 422, message: "Reference does not exist" };
 
-function scene(creates: Answer[], deleteAnswer?: Answer) {
+function scene(creates: Answer[], deleteAnswer?: Answer, branchHead = "") {
   const calls: string[] = [];
   const pending = [...creates];
   const git = {
-    getRef: async () => ({ data: { object: { sha: "base-sha" } } }),
+    getRef: async ({ ref }: { ref: string }) => ({
+      data: { object: { sha: ref === "heads/main" ? "base-sha" : branchHead } },
+    }),
     createRef: async ({ ref, sha }: { ref: string; sha: string }) => {
       calls.push(`create:${ref}@${sha}`);
       const answer = pending.shift();
@@ -59,6 +67,79 @@ describe("createBranch", () => {
     await createBranch(ok, "acme/app", "lore/work", "main");
 
     expect(calls).toEqual([CREATE, DELETE, CREATE]);
+  });
+
+  it("refuses, deleting nothing, a branch GitHub says already exists when the caller asked to keep an existing one", async () => {
+    const { ok, calls } = scene([EXISTS]);
+
+    await expect(
+      createNewBranch(ok, "acme/app", "lore/work", "main"),
+    ).rejects.toEqual(new BranchExistsError("lore/work"));
+    expect(calls).toEqual([CREATE]);
+  });
+
+  it("deletes and cuts again a branch that exists only while it still ends at the commit the caller names", async () => {
+    const { ok, calls } = scene([EXISTS], undefined, "sha-lore");
+
+    await recreateBranchAt(ok, "acme/app", {
+      branch: "lore/work",
+      base: "main",
+      head: "sha-lore",
+    });
+
+    expect(calls).toEqual([CREATE, DELETE, CREATE]);
+  });
+
+  it("refuses, deleting nothing, a branch that exists and ends at another commit than the caller names", async () => {
+    const { ok, calls } = scene([EXISTS], undefined, "sha-somebody-pushed");
+
+    await expect(
+      recreateBranchAt(ok, "acme/app", {
+        branch: "lore/work",
+        base: "main",
+        head: "sha-lore",
+      }),
+    ).rejects.toEqual(new BranchMovedError("lore/work"));
+    expect(calls).toEqual([CREATE]);
+  });
+
+  it("cuts the branch at the commit the caller names instead of the base branch's head of the moment, on each of the three ways to cut", async () => {
+    const fresh = scene([]);
+    const kept = scene([]);
+    const recut = scene([EXISTS], undefined, "sha-lore");
+    const at = { sha: "sha-read" };
+
+    await createBranch(fresh.ok, "acme/app", "lore/work", at);
+    await createNewBranch(kept.ok, "acme/app", "lore/work", at);
+    await recreateBranchAt(recut.ok, "acme/app", {
+      branch: "lore/work",
+      base: at,
+      head: "sha-lore",
+    });
+
+    expect([fresh.calls, kept.calls, recut.calls]).toEqual([
+      ["create:refs/heads/lore/work@sha-read"],
+      ["create:refs/heads/lore/work@sha-read"],
+      [
+        "create:refs/heads/lore/work@sha-read",
+        DELETE,
+        "create:refs/heads/lore/work@sha-read",
+      ],
+    ]);
+  });
+
+  it("deletes a branch for a caller that gives it up, takes one already gone for deleted, and rethrows any other refusal", async () => {
+    const there = scene([]);
+    const gone = scene([], MISSING);
+    const refusedDelete = scene([], { status: 403, message: "Forbidden" });
+
+    await deleteBranch(there.ok, "acme/app", "lore/work");
+    await deleteBranch(gone.ok, "acme/app", "lore/work");
+
+    await expect(
+      deleteBranch(refusedDelete.ok, "acme/app", "lore/work"),
+    ).rejects.toMatchObject({ status: 403 });
+    expect([there.calls, gone.calls]).toEqual([[DELETE], [DELETE]]);
   });
 
   it("rethrows a 422 that does not say the reference exists, and deletes nothing", async () => {

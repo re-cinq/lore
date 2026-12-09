@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   deriveComputedStatus,
   githubApiUrl,
@@ -61,6 +62,41 @@ export async function readPullDetails(
   const pr = await githubGet(env, `/repos/${repo}/pulls/${number}`);
 
   return toPullDetails(pr, await pullSignals(env, repo, number, pr));
+}
+
+export interface OpenPull {
+  number: number;
+  url: string;
+}
+
+const ListedPull = z.object({
+  number: z.number().int().positive(),
+  html_url: z.url({ protocol: /^https?$/ }),
+});
+
+/** The open pull request whose head is `branch` of the repository itself; null when there is none. What GitHub lists that is not a pull request with a whole number and an http(s) URL throws, as a failed read does. */
+export async function readOpenPullOnHead(
+  env: NodeJS.ProcessEnv,
+  repo: string,
+  branch: string,
+): Promise<OpenPull | null> {
+  const head = encodeURIComponent(`${repo.split("/")[0]}:${branch}`);
+  // Parsed whole: an answer that is no list is a failed read, where an empty list is no pull request.
+  const pulls = z
+    .array(z.unknown())
+    .parse(
+      await githubGet(
+        env,
+        `/repos/${repo}/pulls?state=open&head=${head}&per_page=1`,
+      ),
+    );
+
+  if (pulls.length === 0) {
+    return null;
+  }
+  const pull = ListedPull.parse(pulls[0]);
+
+  return { number: pull.number, url: pull.html_url };
 }
 
 type CheckRun = { name: string; status: string; conclusion: string | null };

@@ -10,7 +10,7 @@ type Env = Record<string, string | undefined>;
 
 const TIMEOUT_MS = 15_000;
 
-/** A fresh key for the repository; lore-api revokes the repository's earlier ones. Inside stations LORE_INGEST_TOKEN is the Floor's token, so LORE_STATION_TOKEN, lore-api's, goes first. */
+/** A fresh key for the repository. Asked for with LORE_STATION_TOKEN on a token install, lore-api revokes no earlier key at the mint: the older ones go once the repository's CI has used a newer one (#4342). Inside stations LORE_INGEST_TOKEN is the Floor's token, so LORE_STATION_TOKEN, lore-api's, goes first. */
 export async function mintRepoCiKey(
   repo: string,
   env: Env = process.env,

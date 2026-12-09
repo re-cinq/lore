@@ -67,17 +67,20 @@ export interface ServiceReport {
   /** `createRequire(import.meta.url)` of the service's own module, so each package is the copy the service runs. */
   required: NodeJS.Require;
   bundled: string[];
+  /** What this build does that another service has to know before it relies on it; each is recorded as a key of `packages`. */
+  capabilities?: string[];
 }
 
 /** Writes the service's row when it starts; a failed write is logged and the service boots on, shown as unreported by GET /api/versions. */
 export async function reportServiceStart(
   versions: ServiceVersionsPort,
-  { service, required, bundled }: ServiceReport,
+  { service, required, bundled, capabilities = [] }: ServiceReport,
   env: Partial<Record<"LORE_BUILD_SHA", string>> = process.env,
 ): Promise<void> {
-  const packages = withSharedFloorClient(
-    readPackageVersions(required, bundled),
-  );
+  const packages = {
+    ...withSharedFloorClient(readPackageVersions(required, bundled)),
+    ...Object.fromEntries(capabilities.map((name) => [name, "yes"])),
+  };
 
   try {
     await versions.record(serviceStart(service, packages, env));

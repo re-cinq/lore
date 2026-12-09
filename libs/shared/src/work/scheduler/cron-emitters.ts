@@ -85,7 +85,7 @@ export const CRON_EMITTERS: CronEmitter[] = [
     name: "reconcile_repos",
     schedule: "17 * * * *",
     reason:
-      "hourly reconciliation of every onboarded repo's webhook secret and LORE_CI_AUTH variable; lore-api refuses 503 until LORE_REPOSITORY_MOVES is true (specs/machine-callers-own-credentials FR-241)",
+      "hourly reconciliation of every onboarded repo: its webhook secret and LORE_CI_AUTH variable, which lore-api refuses 503 until LORE_REPOSITORY_MOVES is true, and the pull request that updates a missing or stale Lore workflow, which is opened whatever that switch says (specs/machine-callers-own-credentials FR-241, FR-242, FR-673)",
   },
   {
     name: "pack_sync",

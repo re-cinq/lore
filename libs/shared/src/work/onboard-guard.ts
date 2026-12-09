@@ -74,9 +74,9 @@ function openOnboardingPrUrl(
     : (repoRow?.onboarding_pr_url ?? null);
 }
 
-// Advisory-lock key serializing onboard submissions for one repo — both apps take pg_advisory_xact_lock(hashtext(<this>)) before reading state and writing the task.
+// Advisory-lock key serializing onboard submissions for one repo: lore-api takes pg_advisory_xact_lock(hashtext(<this>)) before reading state and writing the task, and the stations' workflow step try-takes the same key. One key for every letter case of the name, because GitHub answers them all for one repository (#4341).
 export function onboardLockKey(repo: string): string {
-  return `lore.onboard:${repo}`;
+  return `lore.onboard:${repo.toLowerCase()}`;
 }
 
 // `reonboard` (the repo-page button) may target an already-onboarded repo but still respects the in-flight/open-PR blocks — either bypass would put a second agent on scaffolding one is already writing.

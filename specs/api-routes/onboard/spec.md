@@ -33,6 +33,13 @@ own PR (issue #968), because no entry point consulted
 - **Auth**: bearer token with `admin` scope. `getRequiredScope` maps the
   `/api/onboard` prefix → `admin` in `ROUTE_SCOPES`. Missing bearer → 401;
   non-admin token → 403 (dispatcher).
+- **Repository level** *(changed 2026-12-07, #4341)*: a signed-in person needs
+  `write` on the repository for its first onboarding, and `admin` for a
+  repository whose onboarding pull request has merged, whatever `reonboard`
+  says. The route declares `write`; the `admin` question is asked inside the
+  transaction that creates the task. The statements and their tests are
+  FR-004 and FR-697 to FR-700 of
+  [`specs/github-decides-repo-access/spec.md`](../../github-decides-repo-access/spec.md).
 
 ### Request
 
@@ -87,11 +94,19 @@ through their own mirror of the guard, which decides identically.
 
 ## Output
 
-- **Success**: 200, body = the `onboardRepo` result.
+- **Success**: 200, body = the `onboardRepo` result. Its `webhook` is present
+  for an Update setup, whose request sets the webhook, and absent for a first
+  onboarding, whose `enrol` station sets it (FR-703 of the access spec).
 - **Validation failure**: 400, `{ error: "required: repo (owner/name format)" }`.
 - **Duplicate submission**: 409, `{ blocked, error, task_id }`. ([validated by returns 409 with the reason when the guard blocks the submission @2fe0ca9a](apps/lore-api/src/transport/routes/repos/onboard.test.ts#L62))
 - **Engine / parse error**: 500, `{ error: "<message>" }`.
 - **No DB**: 503, `{ error: "database not available" }`.
+- **Refused level**: 403, `{ error: "repository not allowed" }`: a person
+  below `write`, or below `admin` on a repository whose onboarding pull request
+  has merged. Nothing is created.
+- **No repository id from GitHub** *(added 2026-12-07, #4341)*: 503 for a
+  first onboarding, which creates no row and no task (FR-700 of the access
+  spec).
 - **No external floor**: 503, `{ error: "onboarding needs the external floor, and this deployment has none" }`. ([validated by returns 503 with the reason when onboarding is refused for lack of a floor @58c70732](apps/lore-api/src/transport/routes/repos/onboard.test.ts#L83))
 
 ## Dependencies & side effects
