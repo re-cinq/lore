@@ -246,7 +246,7 @@ Repeat the block under `floor:` with another path. The databases chart sets the 
 
 ## Optional: Utopia with Microsoft Entra sign-in
 
-Utopia mirrors each repository's specs and ADRs into a knowledge graph.
+Utopia mirrors each repository's specs and ADRs into a knowledge graph. How large its database should be is in [Size Utopia's database](README.md#size-utopias-database).
 
 1. Your cloud admin registers an app in your tenant, single tenant, with the redirect URI `https://<utopia host>/api/v1/auth/oidc/callback`, and creates a client secret.
 2. On that app, the admin adds the optional ID-token claims `email` and `xms_edov` (under Token configuration, or in the app manifest). `xms_edov` is Microsoft's statement that the owner of the email's domain is verified. Utopia opens an account only when it is true, because Entra does not verify the `email` claim by itself.

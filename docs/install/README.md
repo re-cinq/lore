@@ -32,6 +32,28 @@ To have Flux install the charts instead of running `helm` yourself, follow [Inst
 
 The values you can set are in [`deploy/install`](../../deploy/install/README.md), including the table of Secrets you can create yourself.
 
+## Size Utopia's database
+
+Utopia keeps its knowledge graph in a PostgreSQL database of its own. The chart's defaults are an 80Gi volume, 2 CPU requested with a limit of 4, and 8Gi of memory. They fit a small install: a few repositories, and test reports that cover small repositories.
+
+Coverage uploads of large repositories are what makes the database work hard. Every upload turns into many jobs, and Utopia's workers wait on the database's CPU. On a cluster with many repositories that send coverage on every merge, the database sat at 4 of its 4 CPU and the job queue grew. With 7 CPU requested, a limit of 8 and 16Gi of memory, the same database finished 13,779 jobs per 10 minutes instead of 4,887, almost three times as many, on a 250Gi volume.
+
+A rule of thumb:
+
+- A small install keeps the chart's defaults.
+- An install that uploads coverage of large repositories gives the database 8 CPU, 16Gi of memory and a larger volume. A request of 7 CPU needs a node of about 8 CPU that holds the database almost alone. Set them in your values file:
+
+```yaml
+utopia:
+  database:
+    size: 250Gi
+    resources:
+      requests: { cpu: "7", memory: 16Gi }
+      limits: { cpu: "8", memory: 16Gi }
+```
+
+You need more when the database's CPU stays at its limit (`kubectl top pod -n <utopia namespace>`), or when Utopia's job queue keeps growing and does not empty between uploads. Watch the volume too: when it passes 80%, grow it. A volume grows in place on most storage classes, but it never shrinks. Changing the CPU or memory restarts the database, which is away for about a minute.
+
 ## The loop never picks a ticket
 
 Open the repository's Loops tab. A loop that is on but starts nothing says why under its name. "The repository's onboarding pull request has not merged" means Lore has not seen onboarding finish:
