@@ -16,6 +16,26 @@ For two releases that are not in this table, set the new chart version in your A
 - **A check that stops an upgrade stops it before any workload is replaced.** The release you had keeps serving. Fix what the message names and upgrade again.
 - **Going back is its own procedure.** Read [Roll back from the GitHub-decides-access release](README.md#roll-back-from-the-github-decides-access-release) before you install an older release over a newer one.
 
+## Utopia's evidence index on a large knowledge base
+
+From the release after 2.3.0, Utopia reads the witnesses of a recompute from an index on its `fact_evidence` table, `fact_evidence_witness_idx`. Utopia builds it when it starts, unless the table holds more than 5 million rows or more than 1 GB on disk. In that case the build is skipped: it could keep Utopia down for a long time, or fail on Utopia's limit for temporary files. Utopia logs the warning `fact_evidence_witness_idx is not built on a base this large` and works as before, with reattest as slow as before. To get the speed-up on such a base, build the index by hand, before or after the upgrade, in a superuser session on the Utopia database:
+
+1. Check free disk. The build needs about twice the size of `pg_relation_size('fact_evidence_pkey')`, and it writes about as much WAL.
+2. Run:
+
+   ```sql
+   SET maintenance_work_mem = '1GB';
+   SET temp_file_limit = -1;
+   CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_evidence_witness_idx
+     ON fact_evidence (fact_id, chunk_id) INCLUDE (document_id, doc_version, attested_at);
+   ```
+
+3. Check that `SELECT indisvalid FROM pg_index WHERE indexrelid = 'fact_evidence_witness_idx'::regclass` returns true. A failed build leaves an index that is not valid: drop it with `DROP INDEX CONCURRENTLY fact_evidence_witness_idx` and build it again.
+
+Utopia keeps running while the index is built. A base of about 20 GB of evidence took about half an hour.
+
+After the upgrade, the first typed recompute of each knowledge base also walks all of its typed rows once, to copy statement evidence onto them. A base of about 430,000 typed rows took about 7 minutes. A base of several million typed rows can take hours. While the walk runs, other typed recomputes of that base wait.
+
 ## A service of your own that starts lines
 
 Coming from a release before 2.0.0, a run that a service of your own starts directly on the floor, with the floor's service token, gets no git credential any more: every agent of such a run is refused at clone with `403 run_start_unknown`, because Lore has no record of who started the run. From the release after 2.3.0 your service starts its lines through lore-api instead, which takes the author of the run's GitHub issue as its starter. Read [Start a line from your service](https://re-cinq.github.io/lore/station-services/start-a-line/), and switch the service over as soon as the upgrade is done: until then the runs it starts fail at clone.
