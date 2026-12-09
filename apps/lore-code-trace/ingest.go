@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -46,6 +48,12 @@ type ingestDelta struct {
 	// state only with the final one (seq == total).
 	Seq   *int `json:"seq,omitempty"`
 	Total *int `json:"total,omitempty"`
+	// Upload names one send of a delta: every chunk of it carries the same
+	// value, and a transport retry re-sends the same body, so it stays; a new
+	// CI run, or the re-diff after a 409, sends under a new one. lore-api keeps
+	// a test report's chunk once per upload, so a second run for the same
+	// commit is not mistaken for a retry of the first.
+	Upload string `json:"upload,omitempty"`
 }
 
 // deltaChunkBytes keeps each posted body under lore-api's 1 MiB payload cap
@@ -267,6 +275,8 @@ type deltaDeps struct {
 	maxBodyBytes int
 	// The most tracked paths lore-api accepts; zero means maxTrackedPaths.
 	maxTrackedPaths int
+	// Names one send of a delta; nil means a random one (newUploadID).
+	uploadID func() string
 	// The report holds only what the change affects (or, under --full, all of
 	// it), so the diff names the deleted paths and filters nothing.
 	reportIsScoped bool
@@ -362,6 +372,16 @@ func postDeltaChunked(ctx context.Context, deps deltaDeps, delta ingestDelta) er
 	if jsonLen(delta) > budget {
 		chunks = reportChunks(delta, budget)
 	}
+	id, err := newUploadID()
+	if deps.uploadID != nil {
+		id, err = deps.uploadID(), nil
+	}
+	if err != nil {
+		return fmt.Errorf("making an upload id: %w", err)
+	}
+	for i := range chunks {
+		chunks[i].Upload = id
+	}
 	last := &chunks[len(chunks)-1]
 	caps := trackedCaps{bytes: deps.maxBodyBytes, paths: deps.maxTrackedPaths}
 	last.Tracked = trackedWithin(last.Tracked, func() int { return jsonLen(*last) }, caps, delta.Kind)
@@ -374,6 +394,20 @@ func postDeltaChunked(ctx context.Context, deps deltaDeps, delta ingestDelta) er
 		}
 	}
 	return nil
+}
+
+// randomBytes fills b from the system's random source; a test swaps it.
+var randomBytes = rand.Read
+
+// newUploadID is 128 random bits in hex: no two sends of a delta share one.
+// With no random source it fails, so no send goes out under an id another
+// could share.
+func newUploadID() (string, error) {
+	b := make([]byte, 16)
+	if _, err := randomBytes(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }
 
 func reportChunks(delta ingestDelta, budget int) []ingestDelta {

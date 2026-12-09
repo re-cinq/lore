@@ -385,6 +385,55 @@ func TestDeltaFlowSendsTheTreeOnlyWithTheLastChunk(t *testing.T) {
 	}
 }
 
+func TestDeltaFlowSendsEveryChunkOfOneIngestUnderOneUploadAndTheReDiffAfterA409UnderANewOne(t *testing.T) {
+	moved := "c0ffee0"
+	deps, posts := flowDeps([]*string{nil, &moved}, true, nil, nil,
+		[]error{nil, &staleStateError{Current: moved}, nil})
+	deps.maxChunkBytes = 200
+	ids := []string{"upload-1", "upload-2"}
+	deps.uploadID = func() string {
+		id := ids[0]
+		ids = ids[1:]
+		return id
+	}
+
+	if err := runDeltaFlow(context.Background(), deps, report()); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	sent := []string{}
+	for _, p := range *posts {
+		sent = append(sent, p.delta.Upload)
+	}
+	want := []string{"upload-1", "upload-1"}
+	for range (*posts)[2:] {
+		want = append(want, "upload-2")
+	}
+	if !reflect.DeepEqual(sent, want) {
+		t.Fatalf("upload per post = %v, want %v", sent, want)
+	}
+}
+
+func TestNewUploadIDDiffersBetweenTwoSends(t *testing.T) {
+	first, _ := newUploadID()
+	second, _ := newUploadID()
+	if len(first) != 32 || first == second {
+		t.Fatalf("upload ids %q and %q, want two different 32-hex ids", first, second)
+	}
+}
+
+func TestDeltaFlowSendsNothingWhenNoRandomUploadIDCanBeMade(t *testing.T) {
+	deps, posts := flowDeps([]*string{nil}, false, nil, nil, []error{nil})
+	saved := randomBytes
+	randomBytes = func([]byte) (int, error) { return 0, errors.New("no entropy") }
+	defer func() { randomBytes = saved }()
+
+	err := runDeltaFlow(context.Background(), deps, report())
+
+	if err == nil || len(*posts) != 0 {
+		t.Fatalf("err = %v, posts = %d; want an error and nothing sent", err, len(*posts))
+	}
+}
+
 func TestDeltaFlowSendsAnEmptyTrackedListOnlyWithTheLastChunk(t *testing.T) {
 	deps, posts := flowDeps([]*string{nil}, false, nil, nil, []error{nil})
 	deps.tracked = func() ([]string, error) { return []string{"README.md", "src/a.test.ts"}, nil }
@@ -567,6 +616,31 @@ func TestPostIngestDeltaRetriesA5xxAndThenSucceeds(t *testing.T) {
 	}
 	if calls != 2 {
 		t.Fatalf("calls = %d, want 2", calls)
+	}
+}
+
+func TestPostIngestDeltaSendsTheSameUploadAgainWhenItRetriesA502(t *testing.T) {
+	noRetrySleep(t)
+	uploads := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var sent struct {
+			Upload string `json:"upload"`
+		}
+		json.NewDecoder(r.Body).Decode(&sent)
+		uploads = append(uploads, sent.Upload)
+		if len(uploads) == 1 {
+			http.Error(w, "bad gateway", http.StatusBadGateway)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"state": "advanced"})
+	}))
+	defer srv.Close()
+
+	err := postIngestDelta(context.Background(), srv.URL, "tok", "re-cinq/lore",
+		ingestDelta{Kind: "test-report", Commit: "abc123", Report: report(), Upload: "run-7f3a"}, srv.Client())
+
+	if err != nil || !reflect.DeepEqual(uploads, []string{"run-7f3a", "run-7f3a"}) {
+		t.Fatalf("err = %v, uploads = %v; want run-7f3a sent twice", err, uploads)
 	}
 }
 

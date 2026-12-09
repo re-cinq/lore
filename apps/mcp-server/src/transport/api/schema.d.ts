@@ -12000,6 +12000,7 @@ export interface operations {
           base_commit: string | null;
           seq?: number;
           total?: number;
+          upload?: string;
           files?: {
             path: string;
             content: string;

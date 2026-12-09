@@ -60,6 +60,11 @@ const IngestDeltaBody = z.object({
   /** Chunk envelope for a payload too large for one body; absent = 1 of 1. */
   seq: z.number().int().min(1).optional(),
   total: z.number().int().min(1).optional(),
+  /** The upload the chunk belongs to, the same for every chunk and retry of one send: a test report's chunk is kept once per upload. Absent from a runner that predates it. */
+  upload: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/, "upload must be a short id")
+    .optional(),
   /** Changed doc files, content inline — the runner has the tree. */
   files: z
     .array(z.object({ path: z.string(), content: z.string() }))

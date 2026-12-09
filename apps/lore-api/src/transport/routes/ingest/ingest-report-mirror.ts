@@ -22,7 +22,7 @@ export type ReportDelta = OwedDelta;
 export async function mirrorReportDelta(
   deps: IngestDeltaDeps,
   repo: string,
-  { commit, report, deleted, guarded, seq, total }: ReportDelta,
+  { commit, report, deleted, guarded, seq, total, upload }: ReportDelta,
 ): Promise<void> {
   await deps.oweReportPart(repo, {
     commit,
@@ -31,6 +31,7 @@ export async function mirrorReportDelta(
     guarded,
     seq,
     total,
+    upload,
   });
 }
 

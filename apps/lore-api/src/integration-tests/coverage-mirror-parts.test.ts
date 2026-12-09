@@ -42,6 +42,8 @@ describe("pipeline.coverage_mirror_parts", () => {
     });
     await pool.query(migration("0158_coverage_mirror_parts.sql"));
     await pool.query(migration("0158_coverage_mirror_parts.sql"));
+    await pool.query(migration("0160_coverage_mirror_parts_upload.sql"));
+    await pool.query(migration("0160_coverage_mirror_parts_upload.sql"));
   });
 
   beforeEach(async () => {
@@ -80,6 +82,39 @@ describe("pipeline.coverage_mirror_parts", () => {
 
     expect(await owedByRepo(pool)).toEqual([
       { repo: "it-owed/lore", parts: 1, oldestSeconds: expect.any(Number) },
+    ]);
+  });
+
+  it("keeps run-b's part 2 of it-owed/lore once beside run-a's while the index per commit stands", async () => {
+    await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-a" });
+    await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-b" });
+
+    expect(await owedByRepo(pool)).toEqual([
+      { repo: "it-owed/lore", parts: 1, oldestSeconds: expect.any(Number) },
+    ]);
+  });
+
+  it("keeps part 2 of it-owed/lore once when upload run-a sends it twice while it is owed", async () => {
+    await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-a" });
+    await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-a" });
+
+    expect(await owedByRepo(pool)).toEqual([
+      { repo: "it-owed/lore", parts: 1, oldestSeconds: expect.any(Number) },
+    ]);
+  });
+
+  it("keeps upload run-a with it-owed/lore's part 2, and '' for a part whose runner sent no upload", async () => {
+    await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-a" });
+    await oweReportPart(pool, "it-owed/docs", part(2));
+
+    const { rows } = await pool.query(
+      `SELECT repo, upload_id FROM pipeline.coverage_mirror_parts
+        WHERE repo LIKE 'it-owed/%' ORDER BY repo`,
+    );
+
+    expect(rows).toEqual([
+      { repo: "it-owed/docs", upload_id: "" },
+      { repo: "it-owed/lore", upload_id: "run-a" },
     ]);
   });
 

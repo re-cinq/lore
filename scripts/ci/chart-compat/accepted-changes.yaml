@@ -2035,6 +2035,43 @@
     mirror until its worker sent them. The migrations ConfigMap gains one key;
     the migrate hook applies it once and records it in lore.schema_migrations,
     and no existing object or key changes.
+- object: v1 ConfigMap lore-ui/lore-ui-migrations
+  path: /data/0160_coverage_mirror_parts_upload.sql
+  change: added
+  afterFile: accepted/0160_coverage_mirror_parts_upload.yaml
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - platform-defaults
+    - platform-ci-shape
+    - platform-ingress-variants
+    - platform-plain-http
+    - platform-database
+    - platform-database-restore
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: The migration that adds pipeline.coverage_mirror_parts.upload_id and
+    a unique index per upload beside the one per commit, so lore-api can keep
+    the parts of two CI runs for the same commit apart. The migrations
+    ConfigMap gains one key; the migrate hook applies it once and records it in
+    lore.schema_migrations, and no existing object or key changes.
+- object: v1 ConfigMap acme-ui/lore-ui-migrations
+  path: /data/0160_coverage_mirror_parts_upload.sql
+  change: added
+  afterFile: accepted/0160_coverage_mirror_parts_upload.yaml
+  fixtures:
+    - install-custom-service-namespaces
+  reason: The migration that adds pipeline.coverage_mirror_parts.upload_id and
+    a unique index per upload beside the one per commit, so lore-api can keep
+    the parts of two CI runs for the same commit apart. The migrations
+    ConfigMap gains one key; the migrate hook applies it once and records it in
+    lore.schema_migrations, and no existing object or key changes.
 - object: postgresql.cnpg.io/v1 Cluster /utopia-db
   path: /spec/postgresql/parameters/client_connection_check_interval
   change: added

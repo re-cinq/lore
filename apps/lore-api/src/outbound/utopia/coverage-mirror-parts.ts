@@ -12,6 +12,8 @@ export interface OwedDelta {
   /** The part of a report too large for one request; absent = 1 of 1. */
   seq?: number;
   total?: number;
+  /** The upload CI sent the part in, the same for every chunk and retry of it; absent from a runner that predates it. */
+  upload?: string;
 }
 
 /** A part a worker holds the lease of. */
@@ -34,11 +36,11 @@ export interface OwedByRepo {
 }
 
 const OWE_SQL = `INSERT INTO pipeline.coverage_mirror_parts
-    (repo, commit_sha, seq, total, delta)
-  VALUES ($1, $2, $3, $4, $5::jsonb)
-  ON CONFLICT ((lower(repo)), commit_sha, total, seq) DO NOTHING`;
+    (repo, commit_sha, upload_id, seq, total, delta)
+  VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+  ON CONFLICT DO NOTHING`;
 
-/** Keeps one part, unless CI sent it before and it is still owed. */
+/** Keeps one part, unless CI sent it before and it is still owed, with the upload CI sent it in. The insert names no conflict target, so it holds under each unique index the table has: per upload, and per commit, which still decides until a later migration drops it. */
 export async function oweReportPart(
   pool: Pool,
   repo: string,
@@ -47,6 +49,7 @@ export async function oweReportPart(
   await pool.query(OWE_SQL, [
     repo,
     delta.commit,
+    delta.upload ?? "",
     delta.seq ?? 1,
     delta.total ?? 1,
     JSON.stringify(delta),

@@ -1259,6 +1259,68 @@ describe("POST /api/repos/{owner}/{repo}/ingest with no graph store configured",
     });
   });
 
+  it("keeps part 1 of 2 of a main test report under the upload run-7f3a CI sent it in", async () => {
+    const deps = fakeDeps();
+    const owed: unknown[] = [];
+
+    deps.oweReportPart = async (_repo, delta) => {
+      owed.push([delta.upload, delta.seq]);
+    };
+    await post(await serverWith(deps, casAdvances), {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      seq: 1,
+      total: 2,
+      upload: "run-7f3a",
+      report: mainReport,
+    });
+
+    expect(owed).toEqual([["run-7f3a", 1]]);
+  });
+
+  it("refuses with a 400 a test report whose upload is no short id, and keeps no part of it", async () => {
+    const deps = fakeDeps();
+    const owed: unknown[] = [];
+
+    deps.oweReportPart = async (_repo, delta) => {
+      owed.push(delta);
+    };
+    const res = await post(await serverWith(deps, casAdvances), {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      upload: "run 7f3a; drop",
+      report: mainReport,
+    });
+
+    expect({ status: res.statusCode, owed }).toEqual({ status: 400, owed: [] });
+  });
+
+  it("keeps an upload id of 64 characters and refuses one of 65 with a 400", async () => {
+    const deps = fakeDeps();
+    const owed: unknown[] = [];
+
+    deps.oweReportPart = async (_repo, delta) => {
+      owed.push(delta.upload?.length);
+    };
+    const server = await serverWith(deps, casAdvances);
+    const send = (upload: string) =>
+      post(server, {
+        kind: "test-report",
+        commit: SHA_B,
+        base_commit: SHA_A,
+        upload,
+        report: mainReport,
+      });
+    const statuses = [
+      (await send("a".repeat(64))).statusCode,
+      (await send("a".repeat(65))).statusCode,
+    ];
+
+    expect({ statuses, owed }).toEqual({ statuses: [200, 400], owed: [64] });
+  });
+
   it("hands the mirror part 2 of 2 of a main test report sent in two parts, with no graph store", async () => {
     const deps = graphless();
 
