@@ -1,4 +1,4 @@
-// Reading a repository's knowledge base as a graph: its ontology, entities by name, one entity's facts, the instances of a type with or without a relation, and an entity's neighbourhood, as the Lore person (`UTOPIA_TOKEN`), with the retry and timeout every Utopia call has.
+// Reading a repository's knowledge base as a graph: its ontology, entities by name, one entity's facts, many entities' neighbours over one predicate, the instances of a type with or without a relation, and an entity's neighbourhood, as the Lore person (`UTOPIA_TOKEN`), with the retry and timeout every Utopia call has.
 
 import {
   parseEntityDetail,
@@ -14,6 +14,7 @@ import {
   type Ontology,
 } from "../../domain/utopia/read-shapes.js";
 import { nullWhenNotFound } from "./utopia-reads.js";
+import { neighboursReader, type NeighboursRead } from "./utopia-neighbours.js";
 import {
   utopiaRequester,
   type Requester,
@@ -43,6 +44,8 @@ export interface UtopiaGraphReads {
   entitiesContaining(kbId: string, text: string): Promise<EntityNode[]>;
   /** Null when the base holds no such entity. */
   entityDetail(kbId: string, entityId: string): Promise<EntityDetail | null>;
+  /** Many entities' neighbours over one predicate; the ids go out 200 a request, one request after the other. Null from a Utopia without the route: after a 405 these reads ask it for no base, after a 404 no more for that base. */
+  neighbours: NeighboursRead;
   /** Every instance of the type, by name, paged to the end. */
   instancesOf(
     kbId: string,
@@ -85,11 +88,8 @@ function graphReadsOver(request: Requester, token: string): UtopiaGraphReads {
       get(`/kbs/${kbId}/ontology`).then(parseOntology),
     ),
     ...entitySearches(get),
-    entityDetail: (kbId, entityId) =>
-      get(`/kbs/${kbId}/entities/${entityId}`).then(
-        parseEntityDetail,
-        nullWhenNotFound,
-      ),
+    entityDetail: (kbId, entityId) => entityDetail(get, kbId, entityId),
+    neighbours: neighboursReader(request, token),
     instancesOf: (kbId, typeId, missing) =>
       instancesOf(get, `/kbs/${kbId}/ontology/entity-types/${typeId}`, missing),
     neighbourhood: (kbId, entityId, hops = 2) =>
@@ -97,6 +97,17 @@ function graphReadsOver(request: Requester, token: string): UtopiaGraphReads {
         `/kbs/${kbId}/graph/neighborhood?entity=${entityId}&hops=${hops}`,
       ).then(parseNeighbourhood),
   };
+}
+
+function entityDetail(
+  get: Get,
+  kbId: string,
+  entityId: string,
+): Promise<EntityDetail | null> {
+  return get(`/kbs/${kbId}/entities/${entityId}`).then(
+    parseEntityDetail,
+    nullWhenNotFound,
+  );
 }
 
 function cachedPerBase(

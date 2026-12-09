@@ -5,6 +5,7 @@ import {
   ontologyTypeOf,
   parseEntityDetail,
   parseInstancePage,
+  parseNeighbourRows,
   parseNeighbourhood,
   parseOntology,
   parseSearchPage,
@@ -192,5 +193,29 @@ describe("parseNeighbourhood", () => {
         ["validated_by", 1],
       ],
     });
+  });
+});
+
+describe("parseNeighbourRows", () => {
+  it("reads a row per asked entity and neighbour, a name Utopia does not hold as empty", () => {
+    expect(
+      parseNeighbourRows({
+        neighbours: [
+          {
+            entity_id: "file-1",
+            id: "test-1",
+            name: "o/r:src/a.test.ts::adds",
+          },
+          { entity_id: "file-1", id: "test-2", name: null },
+        ],
+      }),
+    ).toEqual([
+      { entityId: "file-1", id: "test-1", name: "o/r:src/a.test.ts::adds" },
+      { entityId: "file-1", id: "test-2", name: "" },
+    ]);
+  });
+
+  it("throws on an answer without a neighbours list", () => {
+    expect(() => parseNeighbourRows({ entities: [] })).toThrow(/neighbours/);
   });
 });

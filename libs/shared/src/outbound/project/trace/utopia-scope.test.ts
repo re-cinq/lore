@@ -72,4 +72,36 @@ describe("scopeOf", () => {
     );
     expect(flight.most).toBe(8);
   });
+
+  it("has at most 8 of 20 neighbours reads in flight, each holding one slot, and keeps a graph without the neighbours read without one", async () => {
+    const flight = { now: 0, most: 0 };
+    const lean = scopeOf({
+      reads: { documentByExternalId: async () => null },
+      graph: {
+        ...noGraph,
+        neighbours: async () => {
+          flight.now += 1;
+          flight.most = Math.max(flight.most, flight.now);
+          await new Promise((resolve) => setImmediate(resolve));
+          flight.now -= 1;
+
+          return new Map();
+        },
+      },
+    });
+    const plain = scopeOf({
+      reads: { documentByExternalId: async () => null },
+      graph: noGraph,
+    });
+
+    await Promise.all(
+      Array.from({ length: 20 }, (_, n) =>
+        lean.graph.neighbours?.("kb-1", [`file-${n}`], "covers", "in"),
+      ),
+    );
+    expect({ most: flight.most, plain: plain.graph.neighbours }).toEqual({
+      most: 8,
+      plain: undefined,
+    });
+  });
 });

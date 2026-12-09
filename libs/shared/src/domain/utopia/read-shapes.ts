@@ -340,3 +340,28 @@ export type Neighbourhood = z.output<typeof neighbourhoodSchema>;
 export function parseNeighbourhood(json: unknown): Neighbourhood {
   return neighbourhoodSchema.parse(json);
 }
+
+const neighbourRowsSchema = z
+  .object({
+    neighbours: z.array(
+      z.object({
+        entity_id: z.string(),
+        id: z.string(),
+        name: z.string().nullable(),
+      }),
+    ),
+  })
+  .transform(({ neighbours }) =>
+    neighbours.map((row) => ({
+      entityId: row.entity_id,
+      id: row.id,
+      name: row.name ?? "",
+    })),
+  );
+
+export type NeighbourRow = z.output<typeof neighbourRowsSchema>[number];
+
+/** The entities on the other side of the asked entities' facts with one predicate in one direction, a row per asked entity and other entity; an asked entity with no such fact has no row. */
+export function parseNeighbourRows(json: unknown): NeighbourRow[] {
+  return neighbourRowsSchema.parse(json);
+}

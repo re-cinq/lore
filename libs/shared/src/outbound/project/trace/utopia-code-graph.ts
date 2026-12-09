@@ -1,4 +1,4 @@
-// One repo's code as the Utopia mirror holds it, read for the trace reads that start from code: who points at a file or a definition from its entity's facts in both directions (`defines`, `contains`, `covers`, `implemented_by`, `validated_by`, `references`), and the lines from the `code:` and `.lines` items Lore last pushed, read by their ids, since the lines of an earlier version stay on an entity unconfirmed (FR9.10). Every read is asked once per graph. The items of a read are fetched together, in as few batch requests as Utopia takes, each item's content reduced to what the read needs as soon as it arrives; against a Utopia without the batch route they are read one by one.
+// One repo's code as the Utopia mirror holds it, read for the trace reads that start from code: who points at a file or a definition from the entities on the other side of one predicate (`defines`, `contains`, `covers`, `implemented_by`, `validated_by`, `references`), asked for many entities in one neighbours read, or read from each entity's facts in both directions against a Utopia without that read, and the lines from the `code:` and `.lines` items Lore last pushed, read by their ids, since the lines of an earlier version stay on an entity unconfirmed (FR9.10). Every read is asked once per graph. The items of a read are fetched together, in as few batch requests as Utopia takes, each item's content reduced to what the read needs as soon as it arrives; against a Utopia without the batch route they are read one by one.
 
 import {
   parseStoredTuple,
@@ -19,22 +19,23 @@ import type {
   EntityNode,
 } from "../../../domain/utopia/read-shapes.js";
 import type { UtopiaGraphReads } from "../../utopia/utopia-graph-reads.js";
+import {
+  CodeGraphNeighbours,
+  leanReadOf,
+  type Neighbour,
+} from "./utopia-code-neighbours.js";
 import type { DocsSource, MirroredDocRecords } from "./mirrored-docs-pg.js";
 import type { DocumentReads } from "./utopia-scope.js";
-
-/** An entity on the far side of a fact. */
-export interface Neighbour {
-  id: string;
-  name: string;
-}
 
 export interface CodeGraphReads {
   records: Pick<MirroredDocRecords, "itemIds">;
   reads: DocumentReads;
+  /** A graph without the neighbours read answers every neighbour from the entities' details, as one does against a Utopia without the route. */
   graph: Pick<
     UtopiaGraphReads,
     "entitiesByName" | "entitiesContaining" | "entityDetail"
-  >;
+  > &
+    Partial<Pick<UtopiaGraphReads, "neighbours">>;
 }
 
 /** How many Utopia reads one call of the trace port has in flight at most. */
@@ -45,11 +46,19 @@ const LINES_ID = /\.lines(\.\d+)?$/;
 export class UtopiaCodeGraph {
   private readonly memo = new Map<string, Promise<unknown>>();
 
+  private readonly nearby: CodeGraphNeighbours;
+
   constructor(
     readonly repo: string,
     private readonly source: DocsSource,
     private readonly using: CodeGraphReads,
-  ) {}
+  ) {
+    this.nearby = new CodeGraphNeighbours({
+      ...leanReadOf(source.kbId, using.graph),
+      facts: (id) => this.facts(id),
+      holdsFacts: (id) => this.memo.has(factsKey(id)),
+    });
+  }
 
   /** The definitions the file's `code:` items list with their lines; none for a file the mirror never pushed. */
   definitions(path: string): Promise<StoredDefinition[]> {
@@ -151,26 +160,29 @@ export class UtopiaCodeGraph {
       .map(({ id, name }) => ({ id, name }));
   }
 
-  /** The entities on the other side of the entity's facts with this predicate, in the direction given. */
+  /** The entities on the other side of the entity's facts with this predicate, in the direction given, each once. */
   async neighbours(
     id: string,
     predicate: string,
     direction: EntityFact["direction"],
   ): Promise<Neighbour[]> {
-    const facts = await this.facts(id);
+    const found = await this.neighboursOf([id], predicate, direction);
 
-    return facts.flatMap((fact) =>
-      fact.predicate === predicate &&
-      fact.direction === direction &&
-      fact.otherId !== null
-        ? [{ id: fact.otherId, name: fact.otherName ?? "" }]
-        : [],
-    );
+    return found.get(id) ?? [];
+  }
+
+  /** The same for many entities, by their ids: the ids not asked yet for this predicate and direction go out in one neighbours read, each asked once per graph. Against a Utopia without that read, each entity's neighbours come from its facts. */
+  neighboursOf(
+    ids: readonly string[],
+    predicate: string,
+    direction: EntityFact["direction"],
+  ): Promise<Map<string, Neighbour[]>> {
+    return this.nearby.of(ids, { predicate, direction });
   }
 
   /** The entity's live facts in both directions, none for an entity the base does not hold. */
   facts(id: string): Promise<EntityFact[]> {
-    return this.once(`facts ${id}`, async () => {
+    return this.once(factsKey(id), async () => {
       const detail = await this.using.graph.entityDetail(this.source.kbId, id);
 
       return detail?.facts ?? [];
@@ -297,6 +309,11 @@ export class UtopiaCodeGraph {
   }
 }
 
+/** The memo key of one entity's facts. */
+function factsKey(id: string): string {
+  return `facts ${id}`;
+}
+
 /** The memo key of one item's reading for one view, apart from the keys of whole reads. */
 function itemKey(view: string, id: string): string {
   return `item ${view} ${id}`;
@@ -308,11 +325,6 @@ function digestOf(names: string[]): string {
     .update(names.join("\n"))
     .digest("hex")
     .slice(0, 16);
-}
-
-/** The entities once each, by id. */
-export function distinct(entities: Neighbour[]): Neighbour[] {
-  return [...new Map(entities.map((entity) => [entity.id, entity])).values()];
 }
 
 /** One call edge by its two entity names, whatever case Utopia gives them back in. */

@@ -65,6 +65,7 @@ const READS: SpecTraceReads = {
       : null,
   }),
   neighbourhood: async () => ({ nodes: [], edges: [] }),
+  neighbours: async () => null,
 };
 
 const GIVEN: StatementsSource = { sourceId: "src-tc", sourceRecorded: false };

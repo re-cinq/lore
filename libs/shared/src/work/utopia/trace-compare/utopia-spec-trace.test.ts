@@ -108,6 +108,7 @@ function fakeReads(
         : null,
     }),
     neighbourhood: async () => ({ nodes: [], edges: [] }),
+    neighbours: async () => null,
   };
 }
 
@@ -198,6 +199,7 @@ function tombstonedSpecReads(
         missing ? TOMBSTONED.missing_validated_by : TOMBSTONED.instances,
       ),
     neighbourhood: async () => ({ nodes: [], edges: [] }),
+    neighbours: async () => null,
     documentByExternalId: async (_kb, _source, externalId) => {
       const id = liveItems[externalId];
 

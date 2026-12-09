@@ -1,12 +1,8 @@
 // The call graph read answered from the Utopia mirror: the definitions on the far side of a definition's `references` facts, each call confirmed against the caller's `code:` items as Lore last pushed them, since an entity's detail also keeps the facts of earlier versions.
 
 import type { CallDirection, CodeCaller } from "./trace-port.js";
-import {
-  distinct,
-  edgeKey,
-  type Neighbour,
-  type UtopiaCodeGraph,
-} from "./utopia-code-graph.js";
+import { distinct, type Neighbour } from "./utopia-code-neighbours.js";
+import { edgeKey, type UtopiaCodeGraph } from "./utopia-code-graph.js";
 
 /** One hop of the call graph from every definition of the repo whose symbol is exactly `symbol`. A call counts only while the caller's `code:` items still state it, and a definition its file's `code:` items do not list, such as a callee in a file never pushed, is no answer. */
 export async function utopiaCallers(
@@ -15,11 +11,9 @@ export async function utopiaCallers(
   direction: CallDirection,
 ): Promise<CodeCaller[]> {
   const targets = await definitionsNamed(graph, symbol);
-  const edges = await Promise.all(
-    targets.map((target) => callEdgesOf(graph, target, direction)),
-  );
+  const edges = await callEdgesOf(graph, targets, direction);
   const callers = await Promise.all(
-    edges.flat().map((edge) => standingCall(graph, edge)),
+    edges.map((edge) => standingCall(graph, edge)),
   );
 
   return callers.flatMap((caller) => (caller ? [caller] : []));
@@ -32,19 +26,23 @@ interface CallEdge {
   other: string;
 }
 
-/** The calls the target's facts list, in or out. */
+/** The calls the targets' facts list, in or out, asked for all the targets together. */
 async function callEdgesOf(
   graph: UtopiaCodeGraph,
-  target: Neighbour,
+  targets: Neighbour[],
   direction: CallDirection,
 ): Promise<CallEdge[]> {
-  const others = await graph.neighbours(
-    target.id,
+  const others = await graph.neighboursOf(
+    targets.map((target) => target.id),
     "references",
     direction === "callers" ? "in" : "out",
   );
 
-  return others.map((other) => callEdge(target, other, direction));
+  return targets.flatMap((target) =>
+    (others.get(target.id) ?? []).map((other) =>
+      callEdge(target, other, direction),
+    ),
+  );
 }
 
 function callEdge(

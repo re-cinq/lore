@@ -1,4 +1,4 @@
-// The Utopia reads of one call of the trace port, all passed through one gate, so a call never has more than {@link UTOPIA_READ_LIMIT} of them in flight however it nests them; a batch read of many items holds one slot for all of its requests, which it sends one after the other.
+// The Utopia reads of one call of the trace port, all passed through one gate, so a call never has more than {@link UTOPIA_READ_LIMIT} of them in flight however it nests them; a batch read of many items, and a neighbours read of many entities, holds one slot for all of its requests, which it sends one after the other.
 
 import { createGate, type Gate } from "../../../lib/concurrency/gate.js";
 import type { UtopiaReads } from "../../utopia/utopia-reads.js";
@@ -9,10 +9,12 @@ import { sharedInTraceCall } from "./trace-call.js";
 /** The item reads; a reader without the batch read reads item by item, as one does against a Utopia without the batch route. */
 export type DocumentReads = Pick<UtopiaReads, "documentByExternalId"> &
   Partial<Pick<UtopiaReads, "documentsByExternalIds">>;
+/** The graph reads; a reader without the neighbours read answers neighbours from the entities' details, as one does against a Utopia without the route. */
 export type GraphReads = Pick<
   UtopiaGraphReads,
   "entitiesByName" | "entitiesContaining" | "entityDetail"
->;
+> &
+  Partial<Pick<UtopiaGraphReads, "neighbours">>;
 
 export interface Scope {
   reads: DocumentReads;
@@ -40,8 +42,17 @@ function gatedScope({ reads, graph }: Scope, gate: Gate): Scope {
       entitiesContaining: (...args) =>
         gate(() => graph.entitiesContaining(...args)),
       entityDetail: (...args) => gate(() => graph.entityDetail(...args)),
+      ...gatedNeighbours(graph, gate),
     },
   };
+}
+
+function gatedNeighbours(graph: GraphReads, gate: Gate): Partial<GraphReads> {
+  const neighbours = graph.neighbours?.bind(graph);
+
+  return neighbours
+    ? { neighbours: (...args) => gate(() => neighbours(...args)) }
+    : {};
 }
 
 function gatedBatch(reads: DocumentReads, gate: Gate): Partial<DocumentReads> {

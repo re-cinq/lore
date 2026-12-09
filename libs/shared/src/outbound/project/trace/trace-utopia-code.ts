@@ -13,11 +13,8 @@ import type {
   StatementReach,
 } from "../../spec-trace/statements-at.js";
 import type { CoverageTarget, CoveringTest } from "./trace-port.js";
-import {
-  distinct,
-  type Neighbour,
-  type UtopiaCodeGraph,
-} from "./utopia-code-graph.js";
+import { distinct, type Neighbour } from "./utopia-code-neighbours.js";
+import type { UtopiaCodeGraph } from "./utopia-code-graph.js";
 
 /** A spec statement by the name its `stmt:` item gives it, as its document derives it; null for an acceptance criterion or a statement the document no longer has. */
 export type StatementLookup = (name: string) => Promise<TraceStatement | null>;
@@ -151,22 +148,39 @@ async function statementsValidating(
   tests: Neighbour[],
   via: StatementReach,
 ): Promise<LinkedStatement[]> {
+  const asked = distinct(tests);
+  const ownersOfTest = await testOwners(reads.graph, asked);
   const linked = await Promise.all(
-    distinct(tests).map((test) => statementsOfTest(reads, test)),
+    asked.map((test) => statementsOfTest(reads, test, ownersOfTest(test))),
   );
 
   return linked.flat().map((statement) => ({ text: statement.text, via }));
 }
 
+/** The entities each test's facts name as validated or violated by it, validated first, asked for all the tests together, one read per predicate. */
+async function testOwners(
+  graph: UtopiaCodeGraph,
+  tests: Neighbour[],
+): Promise<(test: Neighbour) => Neighbour[]> {
+  const ids = tests.map((test) => test.id);
+  const [validated, violated] = await Promise.all([
+    graph.neighboursOf(ids, "validated_by", "in"),
+    graph.neighboursOf(ids, "violated_by", "in"),
+  ]);
+
+  return (test) => [
+    ...(validated.get(test.id) ?? []),
+    ...(violated.get(test.id) ?? []),
+  ];
+}
+
+/** The statements among `owners`, those the test's facts name as validated or violated by it, whose document still links the test's file. */
 async function statementsOfTest(
   reads: CodeReads,
   test: Neighbour,
+  owners: Neighbour[],
 ): Promise<TraceStatement[]> {
   const testFile = testFileOf(reads.graph, test.name);
-  const owners = [
-    ...(await reads.graph.neighbours(test.id, "validated_by", "in")),
-    ...(await reads.graph.neighbours(test.id, "violated_by", "in")),
-  ];
   const statements = await Promise.all(
     distinct(owners).map((owner) => reads.statement(owner.name)),
   );
@@ -185,20 +199,17 @@ function linksTestFile(
   );
 }
 
-/** The entities on the far side of a predicate pointing at the file or at one of the definitions it defines. */
+/** The entities on the far side of a predicate pointing at the file or at one of the definitions it defines, asked for the file and its definitions together. */
 async function ownersOf(
   graph: UtopiaCodeGraph,
   file: Neighbour,
   predicate: string,
 ): Promise<Neighbour[]> {
   const definitions = await graph.neighbours(file.id, "defines", "out");
-  const owners = await Promise.all(
-    [file, ...definitions].map((entity) =>
-      graph.neighbours(entity.id, predicate, "in"),
-    ),
-  );
+  const ids = [file, ...definitions].map((entity) => entity.id);
+  const owners = await graph.neighboursOf(ids, predicate, "in");
 
-  return distinct(owners.flat());
+  return distinct(ids.flatMap((id) => owners.get(id) ?? []));
 }
 
 /** The tests that cover the file or a definition of it, kept when their `.lines` item names lines of the file, those lines counted from the definitions the file's `code:` items list. The `.lines` items of every candidate test file are read together, and only the candidate tests' ranges of the file are decoded and kept. */

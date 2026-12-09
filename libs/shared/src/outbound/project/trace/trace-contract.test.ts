@@ -449,6 +449,26 @@ const COVERAGE_ITEMS = [
     ],
     imports: [],
   }),
+  ...codeFileItems({
+    repo: REPO,
+    path: "src/many.ts",
+    symbols: [
+      ["first", 1],
+      ["second", 6],
+      ["third", 11],
+    ].map(([name, startLine]) => ({
+      name: String(name),
+      kind: "function" as const,
+      exported: true,
+      anchorHash: null,
+      extends: [],
+      implements: [],
+      startLine: Number(startLine),
+      endLine: Number(startLine) + 3,
+      calls: [],
+    })),
+    imports: [],
+  }),
   ...testReportItems({
     repo: REPO,
     specs: new Map([[SPEC_PATH, SPEC]]),
@@ -469,18 +489,31 @@ const COVERAGE_ITEMS = [
       },
     ],
     results: [
-      { id: "t1", passed: true, covered: [] },
+      {
+        id: "t1",
+        passed: true,
+        covered: [{ file: "src/many.ts", startLine: 2, endLine: 3 }],
+      },
       {
         id: "t9",
         passed: false,
         covered: [
           { file: "src/count.ts", startLine: 14, endLine: 18 },
           { file: "src/count.ts", startLine: 30, endLine: 32 },
+          { file: "src/many.ts", startLine: 7, endLine: 8 },
         ],
       },
     ],
     definitions: new Map([
       ["src/count.ts", [{ symbol: "count", start: 12, end: 20 }]],
+      [
+        "src/many.ts",
+        [
+          { symbol: "first", start: 1, end: 4 },
+          { symbol: "second", start: 6, end: 9 },
+          { symbol: "third", start: 11, end: 14 },
+        ],
+      ],
     ]),
   }),
 ];
@@ -511,6 +544,22 @@ const STATEMENT_NAME = (ordinal: number) => STATEMENT_NAMES.get(ordinal) ?? "";
 const NODES: Record<string, [string, string, string]> = {
   "file-count": [`${REPO}:src/count.ts`, "source_file", "SourceFile"],
   "file-a": [`${REPO}:src/a.test.ts`, "source_file", "SourceFile"],
+  "file-many": [`${REPO}:src/many.ts`, "source_file", "SourceFile"],
+  "def-first": [
+    `${REPO}:src/many.ts#first`,
+    "code_definition",
+    "CodeDefinition",
+  ],
+  "def-second": [
+    `${REPO}:src/many.ts#second`,
+    "code_definition",
+    "CodeDefinition",
+  ],
+  "def-third": [
+    `${REPO}:src/many.ts#third`,
+    "code_definition",
+    "CodeDefinition",
+  ],
   "def-count": [
     `${REPO}:src/count.ts#count`,
     "code_definition",
@@ -553,6 +602,13 @@ const FACTS: Record<string, ReturnType<typeof fact>[]> = {
     fact("in", "covers", "test-c"),
   ],
   "file-a": [fact("out", "contains", "test-a")],
+  "file-many": [
+    fact("out", "defines", "def-first"),
+    fact("out", "defines", "def-second"),
+    fact("out", "defines", "def-third"),
+  ],
+  "def-first": [fact("in", "covers", "test-a")],
+  "def-second": [fact("in", "covers", "test-c")],
   "def-count": [
     fact("in", "covers", "test-c"),
     fact("in", "references", "def-run"),
@@ -575,6 +631,7 @@ const FACTS: Record<string, ReturnType<typeof fact>[]> = {
 const NAMED: Record<string, string[]> = {
   [`${REPO}:src/count.ts`]: ["file-count"],
   [`${REPO}:src/a.test.ts`]: ["file-a"],
+  [`${REPO}:src/many.ts`]: ["file-many"],
 };
 
 const CONTAINED = ["#count", "#run"];
@@ -623,6 +680,41 @@ const routeOf = (url: string) =>
   (url.startsWith(`${ENTITIES}?`) ? NO_ENTITIES : undefined);
 
 const COUNT_SPAN = { file: "src/count.ts", startLine: 12, endLine: 15 };
+
+const A_TEST_SPAN = { file: "src/a.test.ts", startLine: 3, endLine: 4 };
+
+const MANY_COVERING = [
+  {
+    testFile: "src/a.test.ts",
+    statement: SPEC.split("\n")[12].slice(2),
+    ranges: [[2, 3]],
+  },
+  {
+    testFile: "src/c.test.ts",
+    statement: "FR2 — The counter stops at ten.",
+    ranges: [[7, 8]],
+  },
+];
+
+const LEAN_ASKS = [
+  "contains out file-a",
+  "contains out file-count",
+  "covers in file-a",
+  "covers in file-count,def-count",
+  "defines out file-a",
+  "defines out file-count",
+  "implemented_by in file-a",
+  "implemented_by in file-count,def-count",
+  "references in def-count",
+  "validated_by in test-a",
+  "validated_by in test-c",
+  "violated_by in test-a",
+  "violated_by in test-c",
+];
+
+const MANY_DETAILS = ["file-many", "def-first", "def-second", "def-third"].map(
+  (id) => `GET /api/v1/kbs/kb-1/entities/${id}`,
+);
 
 const CASES: Array<[string, (port: TracePort) => Promise<unknown>]> = [
   ["listSpecs", async (port) => comparablePaths(await port.listSpecs(REPO))],
@@ -734,14 +826,36 @@ const fakeDgraph: DgraphClientPort = {
 let server: Server;
 let utopia: UtopiaTrace;
 let batched: UtopiaTrace;
+let lean: UtopiaTrace;
+let origin = "";
 const dgraph = new DgraphTrace(fakeDgraph);
 
-const batchedAsked: string[] = [];
+const asked: string[] = [];
+
+const neighboursAsked: NeighboursAsk[] = [];
 
 const BATCHED = "/batched";
+const LEAN = "/lean";
+const REFUSING = "/refusing";
+const MODES = [BATCHED, LEAN, REFUSING];
+
+const ROUTELESS: [number, string][] = [
+  [404, ""],
+  [405, REFUSING],
+];
 
 const BATCH_ROUTE =
   /^(\/api\/v1\/kbs\/[^/]+\/sources\/[^/]+\/documents)\/by-external-ids$/;
+
+const NEIGHBOURS_ROUTE = `${ENTITIES}/neighbours`;
+
+const DETAIL = new RegExp(`^GET ${ENTITIES}/[^/]+$`);
+
+interface NeighboursAsk {
+  entity_ids: string[];
+  predicate: string;
+  direction: string;
+}
 
 const batchOf = (url: string, body: string) => {
   const documents = `${BATCH_ROUTE.exec(url)?.[1]}/by-external-id?external_id=`;
@@ -756,6 +870,38 @@ const batchOf = (url: string, body: string) => {
   };
 };
 
+const neighboursOf = ({ entity_ids, predicate, direction }: NeighboursAsk) => {
+  const rowsOf = (entity: string) =>
+    (FACTS[entity] ?? [])
+      .filter((f) => f.predicate_key === predicate && f.direction === direction)
+      .map((f) => [
+        f.other_id,
+        { entity_id: entity, id: f.other_id, name: f.other_name },
+      ]);
+
+  return {
+    neighbours: entity_ids.flatMap((entity) => [
+      ...[...new Map(rowsOf(entity) as [string, unknown][]).values()].reverse(),
+    ]),
+  };
+};
+
+const neighboursAnswer = (mode: string, body: string): [number, unknown] => {
+  const ask = JSON.parse(body) as NeighboursAsk;
+
+  neighboursAsked.push(ask);
+
+  if (mode !== LEAN) {
+    return mode === REFUSING
+      ? [405, { error: "Method not allowed" }]
+      : [404, { error: "Not found" }];
+  }
+
+  return ask.entity_ids.length > 200
+    ? [400, { error: "too_many_entity_ids" }]
+    : [200, neighboursOf(ask)];
+};
+
 const bodyOf = (req: IncomingMessage) =>
   new Promise<string>((resolve) => {
     let body = "";
@@ -764,25 +910,37 @@ const bodyOf = (req: IncomingMessage) =>
     req.on("end", () => resolve(body));
   });
 
-const batchedAnswer = (method: string, url: string, body: string) => {
-  batchedAsked.push(`${method} ${url.split("?")[0]}`);
+const storedAnswer = (stored: unknown): [number, unknown] =>
+  stored ? [200, stored] : [404, { error: "Not found" }];
 
-  return method === "POST" && BATCH_ROUTE.test(url)
-    ? batchOf(url, body)
-    : routeOf(url);
+const postAnswer = (
+  mode: string,
+  url: string,
+  body: string,
+): [number, unknown] => {
+  if (url === NEIGHBOURS_ROUTE) {
+    return neighboursAnswer(mode, body);
+  }
+
+  return storedAnswer(
+    mode !== "" && BATCH_ROUTE.test(url) ? batchOf(url, body) : routeOf(url),
+  );
 };
 
 beforeAll(async () => {
   server = createServer(async (req, res) => {
     const body = await bodyOf(req);
-    const asked = req.url ?? "";
-    const stored = asked.startsWith(`${BATCHED}/`)
-      ? batchedAnswer(req.method ?? "", asked.slice(BATCHED.length), body)
-      : routeOf(asked);
+    const mode = MODES.find((m) => req.url?.startsWith(`${m}/`)) ?? "";
+    const url = (req.url ?? "").slice(mode.length);
+    const [status, answer] =
+      req.method === "POST"
+        ? postAnswer(mode, url, body)
+        : storedAnswer(routeOf(url));
 
+    asked.push(`${req.method} ${url.split("?")[0]}`);
     res.setHeader("content-type", "application/json");
-    res.statusCode = stored ? 200 : 404;
-    res.end(JSON.stringify(stored ?? { error: "Not found" }));
+    res.statusCode = status;
+    res.end(JSON.stringify(answer));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -792,8 +950,10 @@ beforeAll(async () => {
     Error,
     "no server address",
   );
-  utopia = utopiaTraceAt(`http://127.0.0.1:${address.port}/`);
-  batched = utopiaTraceAt(`http://127.0.0.1:${address.port}${BATCHED}/`);
+  origin = `http://127.0.0.1:${address.port}`;
+  utopia = utopiaTraceAt(`${origin}/`);
+  batched = utopiaTraceAt(`${origin}${BATCHED}/`);
+  lean = utopiaTraceAt(`${origin}${LEAN}/`);
 });
 
 function utopiaTraceAt(url: string): UtopiaTrace {
@@ -826,18 +986,120 @@ describe("TracePort contract: DgraphTrace and UtopiaTrace", () => {
   );
 
   it("reads the coverage items of testsCovering src/count.ts in three batch requests, its code, lines and test items, and none one by one, when Utopia has the batch route", async () => {
-    batchedAsked.length = 0;
+    asked.length = 0;
     await batched.testsCovering(REPO, { file: "src/count.ts" });
-    const coverage = batchedAsked.filter((asked) =>
-      asked.includes("/sources/src-cov/"),
+    const coverage = asked.filter((request) =>
+      request.includes("/sources/src-cov/"),
     );
 
     expect({
-      batches: coverage.filter((asked) => asked.endsWith("/by-external-ids"))
-        .length,
-      single: coverage.filter((asked) => asked.endsWith("/by-external-id"))
+      batches: coverage.filter((request) =>
+        request.endsWith("/by-external-ids"),
+      ).length,
+      single: coverage.filter((request) => request.endsWith("/by-external-id"))
         .length,
     }).toEqual({ batches: 3, single: 0 });
+  });
+
+  it.each(CASES)(
+    "agree on %s for the counting spec of o/r when Utopia answers the neighbours over one predicate",
+    async (_read, ask) => {
+      expect(await ask(lean)).toEqual(await ask(dgraph));
+    },
+  );
+
+  it("asks testsCovering src/many.ts, a file of three definitions, in two neighbours requests, what the file defines and who covers the file and its definitions, and reads no entity's detail", async () => {
+    asked.length = 0;
+    neighboursAsked.length = 0;
+    const covering = await lean.testsCovering(REPO, { file: "src/many.ts" });
+
+    expect({
+      covering,
+      neighbours: neighboursAsked,
+      details: asked.filter((request) => DETAIL.test(request)),
+    }).toEqual({
+      covering: MANY_COVERING,
+      neighbours: [
+        { entity_ids: ["file-many"], predicate: "defines", direction: "out" },
+        {
+          entity_ids: ["file-many", "def-first", "def-second", "def-third"],
+          predicate: "covers",
+          direction: "in",
+        },
+      ],
+      details: [],
+    });
+  });
+
+  it.each(ROUTELESS)(
+    "answers testsCovering src/many.ts the same from the entities' details when the neighbours route answers %i, and asks the route once for two calls",
+    async (_status, mode) => {
+      const old = utopiaTraceAt(`${origin}${mode}/`);
+
+      asked.length = 0;
+      neighboursAsked.length = 0;
+      const answers = [
+        await old.testsCovering(REPO, { file: "src/many.ts" }),
+        await old.testsCovering(REPO, { file: "src/many.ts" }),
+      ];
+
+      expect({
+        answers,
+        neighbours: neighboursAsked.length,
+        details: asked.filter((request) => DETAIL.test(request)),
+      }).toEqual({
+        answers: [MANY_COVERING, MANY_COVERING],
+        neighbours: 1,
+        details: Array.from({ length: 2 }, () => MANY_DETAILS).flat(),
+      });
+    },
+  );
+
+  it("asks which statements the two tests covering src/many.ts:1-14 validate or violate in one neighbours request per predicate for both tests, and reaches FR1 and FR2 as from the entities' details", async () => {
+    const span = { file: "src/many.ts", startLine: 1, endLine: 14 };
+    const fromDetails = await utopia.statementsAt(REPO, span);
+
+    neighboursAsked.length = 0;
+    const reached = await lean.statementsAt(REPO, span);
+
+    expect({
+      reached: reached.map(({ text, via }) => `${via} ${text.slice(0, 3)}`),
+      same: reached,
+      ofTests: neighboursAsked
+        .filter(
+          (n) =>
+            n.predicate.endsWith("ed_by") && n.entity_ids[0] !== "file-many",
+        )
+        .map((n) => `${n.predicate} ${n.entity_ids.join(",")}`)
+        .sort(),
+    }).toEqual({
+      reached: ["covered FR1", "covered FR2"],
+      same: fromDetails,
+      ofTests: ["validated_by test-a,test-c", "violated_by test-a,test-c"],
+    });
+  });
+
+  it("answers statementsAt src/count.ts:12-15, statementsAt src/a.test.ts:3-4 and the callers of count from neighbours requests alone, as from the entities' details", async () => {
+    const ask = async (port: TracePort) => ({
+      reached: await port.statementsAt(REPO, COUNT_SPAN),
+      validated: await port.statementsAt(REPO, A_TEST_SPAN),
+      callers: await port.callers(REPO, "count", "callers"),
+    });
+    const fromDetails = await ask(utopia);
+
+    asked.length = 0;
+    neighboursAsked.length = 0;
+    expect({
+      answers: await ask(lean),
+      asked: neighboursAsked
+        .map((n) => `${n.predicate} ${n.direction} ${n.entity_ids.join(",")}`)
+        .sort(),
+      details: asked.filter((request) => DETAIL.test(request)),
+    }).toEqual({
+      answers: fromDetails,
+      asked: LEAN_ASKS,
+      details: [],
+    });
   });
 
   it("read the counting spec's four statements, FR2 violated, and its graph's three linked statements from both stores", async () => {
