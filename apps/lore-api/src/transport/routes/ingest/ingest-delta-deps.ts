@@ -40,7 +40,7 @@ import {
   mirrorCodeFor,
   mirrorReportFor,
   unmirrorCodeFor,
-  unmirrorTestFilesFor,
+  tombstoneOwedTestFiles,
   type MirroredCode,
   type MirroredReport,
 } from "../../../work/utopia/test-coverage/mirror-coverage.js";
@@ -188,7 +188,7 @@ const UTOPIA_MIRROR: Pick<
     }
   },
   mirrorReport: mirrorReportFor,
-  unmirrorTests: unmirrorTestFilesFor,
+  unmirrorTests: tombstoneOwedTestFiles,
   mirrorCode: mirrorCodeFor,
   unmirrorCode: unmirrorCodeFor,
 };

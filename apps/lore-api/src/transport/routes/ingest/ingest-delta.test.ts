@@ -1549,7 +1549,7 @@ describe("POST /api/repos/{owner}/{repo}/ingest with a full delta and no graph s
     ]);
   });
 
-  it("tombstones gone.test.ts and retries the owed tombstone of owed.test.ts, but not of restored.test.ts, which the tree tracks again", async () => {
+  it("tombstones gone.test.ts and retries the owed tombstone of owed.test.ts, but not of restored.test.ts, which the tree tracks again, counting neither as pruned by the route", async () => {
     const deps = onLedger(LEDGER, ["owed.test.ts", "restored.test.ts"]);
     const res = await post(
       await serverWith(deps, casFirstIngest),
@@ -1564,12 +1564,70 @@ describe("POST /api/repos/{owner}/{repo}/ingest with a full delta and no graph s
       pruned: JSON.parse(res.payload).pruned_test_files,
       mirrored: deps.mirrored.filter(([name]) => name === "unmirrorTests"),
     }).toEqual({
-      pruned: 2,
+      pruned: 0,
       mirrored: [
         ["unmirrorTests", "re-cinq/lore", ["gone.test.ts"]],
         ["unmirrorTests", "re-cinq/lore", ["owed.test.ts"]],
       ],
     });
+  });
+
+  it("counts gone.test.ts, which the delta deletes, as pruned, and owed.test.ts, whose tombstone the ledger owes, not", async () => {
+    const deps = onLedger(LEDGER, ["owed.test.ts"]);
+    const res = await post(
+      await serverWith(deps, casFirstIngest),
+      full("test-report", {
+        report: { tests: [], results: [] },
+        deleted: ["gone.test.ts"],
+        present: ["kept.test.ts"],
+        tracked: [],
+      }),
+    );
+
+    expect(JSON.parse(res.payload).pruned_test_files).toBe(1);
+  });
+
+  it("keeps the tree of kept.test.ts with the owed last part of a full test report at the head, and reads no ledger while CI waits", async () => {
+    const deps = onLedger(LEDGER, ["owed.test.ts"]);
+    const owed: unknown[] = [];
+
+    deps.oweReportPart = async (_repo, delta) => {
+      owed.push(delta.tree);
+    };
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("test-report", {
+        report: { tests: [], results: [] },
+        present: ["kept.test.ts"],
+        tracked: ["README.md"],
+      }),
+    );
+
+    expect({ owed, reads: deps.reads }).toEqual({
+      owed: [["kept.test.ts", "README.md"]],
+      reads: [],
+    });
+  });
+
+  it("keeps no tree with the owed last part of a full test report whose commit is not the default branch's head", async () => {
+    const deps = onLedger(LEDGER, ["owed.test.ts"]);
+    const owed: unknown[] = [];
+
+    warned();
+    deps.oweReportPart = async (_repo, delta) => {
+      owed.push(delta.tree);
+    };
+    await post(
+      await serverWith(deps, casFirstIngest),
+      full("test-report", {
+        commit: SHA_A,
+        report: { tests: [], results: [] },
+        present: ["kept.test.ts"],
+        tracked: ["README.md"],
+      }),
+    );
+
+    expect(owed).toEqual([undefined]);
   });
 
   it("prunes nothing and logs why when the delta's commit is not the default branch's head, as when an older job is re-run", async () => {

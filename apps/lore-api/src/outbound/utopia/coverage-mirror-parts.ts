@@ -9,6 +9,8 @@ export interface OwedDelta {
   deleted?: string[];
   /** The deleted paths the ledger prune found, each tombstoned on its own once the default branch's head lacks it. */
   guarded?: string[];
+  /** Every path the repository holds at the commit, kept with the last part of a full report at the default branch's head: the worker tombstones, each guarded by the head, the test files Lore's ledger holds when it mirrors the part that this tree leaves out. */
+  tree?: string[];
   /** The part of a report too large for one request; absent = 1 of 1. */
   seq?: number;
   total?: number;

@@ -1,7 +1,8 @@
 import type { IngestDeltaDeps } from "./ingest-delta-deps.js";
 import { errorMessage } from "@re-cinq/lore-shared";
-import { mirrorQuietly } from "../../../work/utopia/mirror-quietly.js";
-import { tombstonesAtHead } from "../../../work/utopia/head-guard.js";
+import { tombstoneAtHead } from "../../../work/utopia/head-guard.js";
+import { ledgerVanishedFrom } from "./ingest-ledger-prune.js";
+import { passesLater } from "../../../work/utopia/test-coverage/part-retry.js";
 import { reportRunCommitOf } from "../../../work/utopia/test-coverage/mirror-coverage.js";
 import type { Pool } from "pg";
 import type {
@@ -11,6 +12,7 @@ import type {
 import { coverageLedger } from "../../../outbound/utopia/coverage-baseline.js";
 import {
   NO_FENCE,
+  isFenceFailure,
   watchedFence,
   type Fence,
 } from "../../../work/utopia/test-coverage/part-lease.js";
@@ -22,34 +24,81 @@ export type ReportDelta = OwedDelta;
 export async function mirrorReportDelta(
   deps: IngestDeltaDeps,
   repo: string,
-  { commit, report, deleted, guarded, seq, total, upload }: ReportDelta,
+  { commit, report, deleted, guarded, tree, seq, total, upload }: ReportDelta,
 ): Promise<void> {
   await deps.oweReportPart(repo, {
     commit,
     report,
     deleted,
     guarded,
+    tree,
     seq,
     total,
     upload,
   });
 }
 
-/** Mirrors one owed part: its report, then its deleted test files, whose tombstones run whatever the report's push did, since one that fails stays pending in the ledger for the next deletion of the path. A report's push that failed throws, so the part stays owed. The fence is passed before the report's writes and before the tombstones, and its first failure stops both: once another worker holds the part, or its lease could not be confirmed, neither runs. */
+/** Mirrors one owed part: its report, then its deleted test files, whose tombstones run whatever the report's push did. A report's push that failed throws, and so does a tombstone that neither landed nor was recorded as pending in the ledger, so the part stays owed until both landed; the report's failure is the one thrown when both failed. The fence is passed before the report's writes and before the tombstones, and its first failure stops both: once another worker holds the part, or its lease could not be confirmed, neither runs, and that failure is the one thrown. */
 export async function mirrorOwedPart(
   deps: IngestDeltaDeps,
   { repo, delta, arrivedAt }: Pick<OwedPart, "repo" | "delta" | "arrivedAt">,
   fence?: Fence,
 ): Promise<void> {
   const sendFence = watchedFence(fence ?? NO_FENCE);
+  const sent = given({ fence: fence && sendFence });
+  const report = await failureOf(() =>
+    mirrorReportOf(deps, repo, delta, { arrivedAt, ...sent }),
+  );
+  const tombstones = await failureOf(() =>
+    tombstoneTestFiles(fenced(deps, sendFence), repo, delta),
+  );
 
+  throwFirst(
+    [tombstones, report].find(fenceFailed) ?? sentAgainFor(report, tombstones),
+  );
+}
+
+/** The report's failure, unless no later send gets past it while one gets past the tombstones': then theirs, so the part is sent again rather than given up with its tombstones still owed. The report's failure is logged with its chunk either way. */
+function sentAgainFor(
+  report: { thrown: unknown } | null,
+  tombstones: { thrown: unknown } | null,
+): { thrown: unknown } | null {
+  return onlyTombstonesPass(report, tombstones)
+    ? tombstones
+    : (report ?? tombstones);
+}
+
+function onlyTombstonesPass(
+  report: { thrown: unknown } | null,
+  tombstones: { thrown: unknown } | null,
+): boolean {
+  return (
+    Boolean(report && tombstones) &&
+    !passesLater(report!.thrown) &&
+    passesLater(tombstones!.thrown)
+  );
+}
+
+/** What the step threw, null when it did not. */
+async function failureOf(
+  step: () => Promise<void>,
+): Promise<{ thrown: unknown } | null> {
   try {
-    await mirrorReportOf(deps, repo, delta, {
-      arrivedAt,
-      ...given({ fence: fence && sendFence }),
-    });
-  } finally {
-    await tombstoneTestFiles(fenced(deps, sendFence), repo, delta);
+    await step();
+
+    return null;
+  } catch (thrown) {
+    return { thrown };
+  }
+}
+
+function fenceFailed(failure: { thrown: unknown } | null): boolean {
+  return failure !== null && isFenceFailure(failure.thrown);
+}
+
+function throwFirst(failure: { thrown: unknown } | null | undefined): void {
+  if (failure) {
+    throw failure.thrown;
   }
 }
 
@@ -135,20 +184,73 @@ function testsIn(report: unknown): number {
   return Array.isArray(tests) ? tests.length : 0;
 }
 
-/** The named test files go together, and each one the ledger prune found on its own, guarded by the head. */
+/** The named test files go together, then each one the ledger prune found on its own, guarded by the head: the ones the route found (`guarded`, from a part kept before the tree was), then those the ledger holds now that the part's tree leaves out. Every tombstone is tried; after them the first failure a later send can get past is thrown, else the first, so one that can pass is never given up behind one that cannot; a failed fence is thrown at once. */
 async function tombstoneTestFiles(
   deps: IngestDeltaDeps,
   repo: string,
-  { deleted = [], guarded = [] }: ReportDelta,
+  delta: ReportDelta,
 ): Promise<void> {
+  const { deleted = [], guarded = [] } = delta;
   const named = deleted.filter((path) => !guarded.includes(path));
+  const failures: { thrown: unknown }[] = [];
+  const attempt = (tombstone: () => Promise<void>) =>
+    triedOn(failures, tombstone);
 
   if (named.length > 0) {
-    await mirrorQuietly(repo, named.join(", "), () =>
-      deps.unmirrorTests(repo, named),
+    await attempt(() => deps.unmirrorTests(repo, named));
+  }
+
+  for (const path of await headGuarded(deps, repo, delta, failures)) {
+    await attempt(() =>
+      tombstoneAtHead(deps, repo, guardedTest(deps, repo)(path)),
     );
   }
-  await tombstonesAtHead(deps, repo, guarded.map(guardedTest(deps, repo)));
+
+  throwFirst(passingOrFirst(failures));
+}
+
+/** The first failure a later send can get past, else the first. */
+function passingOrFirst(
+  failures: { thrown: unknown }[],
+): { thrown: unknown } | undefined {
+  return failures.find((failure) => passesLater(failure.thrown)) ?? failures[0];
+}
+
+/** The route's guarded paths, then the test files the ledger holds now that the part's tree leaves out, each once. A ledger read that fails is kept among the failures, so the guarded paths are still tombstoned and the part stays owed. */
+async function headGuarded(
+  deps: IngestDeltaDeps,
+  repo: string,
+  { deleted, guarded = [], tree }: ReportDelta,
+  failures: { thrown: unknown }[],
+): Promise<string[]> {
+  const vanished: string[] = [];
+  const read = tree
+    ? await failureOf(async () => {
+        vanished.push(
+          ...(await ledgerVanishedFrom(deps, repo, { tree, deleted })),
+        );
+      })
+    : undefined;
+
+  failures.push(...(read ? [read] : []));
+
+  return [...new Set([...guarded, ...vanished])];
+}
+
+/** Runs the tombstone and keeps its failure; a failed fence is thrown at once. */
+async function triedOn(
+  failures: { thrown: unknown }[],
+  tombstone: () => Promise<void>,
+): Promise<void> {
+  const failure = await failureOf(tombstone);
+
+  if (fenceFailed(failure)) {
+    throwFirst(failure);
+  }
+
+  if (failure) {
+    failures.push(failure);
+  }
 }
 
 function guardedTest(deps: IngestDeltaDeps, repo: string) {

@@ -124,6 +124,7 @@ import { LeaseLost } from "./part-lease.js";
 import {
   mirrorCodeFor,
   mirrorReportFor,
+  tombstoneOwedTestFiles,
   unmirrorCodeFor,
   unmirrorTestFilesFor,
 } from "./mirror-coverage.js";
@@ -1112,6 +1113,69 @@ describe("unmirrorTestFilesFor when the sweep fails", () => {
         .map(([, params]) => (params as unknown[] | undefined)?.[1])
         .filter((key) => key === "sweep:docs"),
     ).toEqual(["sweep:docs"]);
+  });
+});
+
+describe("tombstoneOwedTestFiles", () => {
+  const ledgerHolds = (ids: string[]) =>
+    pool.query.mockImplementation(async (sql: string) => {
+      if (/FROM lore\.utopia_kind_sources/.test(sql)) {
+        return { rows: [{ id: "src-cov", key: "utp_cov", kbId: "kb-1" }] };
+      }
+
+      if (/FROM lore\.utopia_pushed_items/.test(sql)) {
+        return { rows: [{ external_ids: ids }] };
+      }
+
+      return { rows: [] };
+    });
+  const writes = () =>
+    pool.query.mock.calls
+      .filter(([sql]) => !/^\s*SELECT/i.test(String(sql)))
+      .map(([, params]) => (params as unknown[] | undefined) ?? []);
+  const keysWritten = () =>
+    writes()
+      .map((params) => params[1])
+      .filter((key) => key === "sweep:docs" || key === "test:src/a.test.ts");
+
+  it("posts and writes nothing for src/a.test.ts on a deployment with no UTOPIA_API_URL", async () => {
+    vi.stubEnv("UTOPIA_API_URL", "");
+    ledgerHolds(["test:src/a.test.ts#483b3bb1"]);
+
+    await tombstoneOwedTestFiles("re-cinq/lore", ["src/a.test.ts"]);
+
+    expect({
+      writes: writes(),
+      cleanups: seen.filter((line) => line.includes("/missing/cleanup")),
+    }).toEqual({ writes: [], cleanups: [] });
+  });
+
+  it("records the sweep of src/a.test.ts's tombstones as owed before its ledger row is cleared, and sweeps nothing itself", async () => {
+    ledgerHolds(["test:src/a.test.ts#483b3bb1"]);
+
+    await tombstoneOwedTestFiles("re-cinq/lore", ["src/a.test.ts"]);
+    const keys = keysWritten();
+
+    expect({
+      owedBeforeCleared: keys
+        .slice(0, keys.indexOf("test:src/a.test.ts"))
+        .includes("sweep:docs"),
+      cleanups: seen.filter((line) => line.includes("/missing/cleanup")),
+    }).toEqual({ owedBeforeCleared: true, cleanups: [] });
+  });
+
+  it("resolves and keeps test:src/a.test.ts#483b3bb1 pending when Utopia answers 503 to its tombstone", async () => {
+    ledgerHolds(["test:src/a.test.ts#483b3bb1"]);
+    busyTestItemPushesLeft = 1_000;
+    busyStatus = 503;
+
+    await tombstoneOwedTestFiles("re-cinq/lore", ["src/a.test.ts"]);
+
+    expect(
+      writes()
+        .filter((params) => params[1] === "/tombstone:test:src/a.test.ts")
+        .map((params) => params[2]),
+    ).toEqual([["test:src/a.test.ts#483b3bb1", "test:src/a.test.ts"]]);
   });
 });
 

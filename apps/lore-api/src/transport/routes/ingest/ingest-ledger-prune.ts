@@ -35,24 +35,52 @@ export async function ledgerVanished(
   repo: string,
   delta: LedgerPruneDelta,
 ): Promise<string[]> {
-  const candidates = await candidatesOf(deps, repo, delta);
+  const tree = treeOf(repo, delta);
+  const held = tree && (await ledgerRead(deps, repo, delta.kind));
+  const candidates = held ? candidatesIn(repo, delta, held, tree) : [];
 
   return candidates.length > 0 && (await atHead(deps, repo, delta))
     ? candidates
     : [];
 }
 
-async function candidatesOf(
-  deps: LedgerReads,
+/** The tree a full test report names, kept with its last part only when the report's commit is the default branch's head; null whenever {@link ledgerVanished} would prune nothing before reading the ledger. The ledger is read when the part is mirrored ({@link ledgerVanishedFrom}), so a file an earlier part still owed is tombstoned after that part pushed it. */
+export async function testTreeAtHead(
+  deps: Pick<LedgerReads, "defaultBranchHead">,
+  repo: string,
+  delta: Omit<LedgerPruneDelta, "kind">,
+): Promise<string[] | null> {
+  const report = { ...delta, kind: "test-report" };
+  const tree = treeOf(repo, report);
+
+  return tree && (await atHead(deps, repo, report)) ? [...tree] : null;
+}
+
+/** The test files the ledger holds now, or owes a tombstone, that `tree` leaves out, none `deleted` names already; a ledger that cannot be read throws, so the part stays owed. */
+export async function ledgerVanishedFrom(
+  deps: Pick<LedgerReads, "heldPaths" | "pendingTestTombstones">,
+  repo: string,
+  { tree, deleted }: { tree: string[]; deleted?: string[] },
+): Promise<string[]> {
+  const held = {
+    paths: await deps.heldPaths(repo, "test"),
+    pending: await deps.pendingTestTombstones(repo),
+  };
+
+  return candidatesIn(
+    repo,
+    { kind: "test-report", commit: "", deleted },
+    held,
+    new Set(tree),
+  );
+}
+
+function candidatesIn(
   repo: string,
   delta: LedgerPruneDelta,
-): Promise<string[]> {
-  const tree = treeOf(repo, delta);
-  const held = tree && (await ledgerRead(deps, repo, delta.kind));
-
-  if (!tree || !held) {
-    return [];
-  }
+  held: { paths: string[]; pending: string[] },
+  tree: Set<string>,
+): string[] {
   const vanished = vanishedOf(repo, delta, held.paths, tree);
   const owed = held.pending.filter((path) => !tree.has(path));
 
@@ -159,7 +187,7 @@ function modeOf({ kind, force }: LedgerPruneDelta): "forced" | "guarded" {
 
 /** Whether the delta describes the default branch's head: a re-run of an older job uploads an older tree, which lacks what later commits added. A head that cannot be read counts as not. */
 async function atHead(
-  deps: LedgerReads,
+  deps: Pick<LedgerReads, "defaultBranchHead">,
   repo: string,
   delta: LedgerPruneDelta,
 ): Promise<boolean> {

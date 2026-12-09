@@ -49,11 +49,12 @@ export function owedAgain(
   arrivedAt: number,
   now: number,
 ): boolean {
-  const passes = ["no_answer", "busy", "database"].includes(
-    failureClass(failure),
-  );
+  return passesLater(failure) && now - arrivedAt < PART_OWED_FOR_MS;
+}
 
-  return passes && now - arrivedAt < PART_OWED_FOR_MS;
+/** Whether a later send can get past the failure, however old the part: Utopia busy, no answer or Postgres gone for a moment. */
+export function passesLater(failure: unknown): boolean {
+  return ["no_answer", "busy", "database"].includes(failureClass(failure));
 }
 
 /** The wait before the next send of a part taken `attempts` times. */

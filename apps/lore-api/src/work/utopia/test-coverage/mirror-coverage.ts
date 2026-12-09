@@ -286,6 +286,27 @@ export async function unmirrorTestFilesFor(
   }
 }
 
+/** A test-report part's tombstones of its test files, as the coverage mirror worker sends them: the sweep is recorded as owed before a file's ids leave the ledger and paid by the worker, as a report's is, so a worker that stops between the two still sweeps; an item Utopia did not take is recorded as pending in the ledger, which a later prune or deletion of the path sends again, and fails nothing. A ledger read or write that fails throws, so the part stays owed. */
+export async function tombstoneOwedTestFiles(
+  repo: string,
+  paths: string[],
+  pool: Pool = getPool(),
+): Promise<void> {
+  const deps = await coverageDepsFor(repo, pool);
+
+  if (deps) {
+    await tombstoneTestFiles(
+      {
+        ...deps,
+        ...ledgerUpkeep(repo, pool),
+        ledger: sweepFirstLedger(repo, NO_FENCE, pool),
+        sweepMissing: () => recordOwedSweep(pool, repo),
+      },
+      paths,
+    );
+  }
+}
+
 export async function mirrorCodeFor(
   repo: string,
   code: MirroredCode,

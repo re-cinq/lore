@@ -339,6 +339,264 @@ describe("an owed test-report chunk the worker mirrors", () => {
   });
 });
 
+describe("the tombstones of an owed test-report chunk", () => {
+  it("keeps chunk 2/2 owed with Utopia's 503 when src/gone.test.ts's tombstone failed after its report landed", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const deps = tombstoneDeps({ fails: { "src/gone.test.ts": "503" } });
+
+    const failure = await mirrorOwedPart(deps, {
+      repo: "re-cinq/lore",
+      delta: { ...chunk(2), deleted: ["src/gone.test.ts"] },
+      arrivedAt: 0,
+    }).catch((error: unknown) => error);
+
+    expect(failure).toEqual(new Error("utopia answered 503: busy"));
+  });
+
+  it("still tombstones the guarded src/y.test.ts after src/x.test.ts's failed, and rejects with x's failure", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const deps = tombstoneDeps({ fails: { "src/x.test.ts": "503" } });
+    const guarded = ["src/x.test.ts", "src/y.test.ts"];
+
+    const failure = await mirrorOwedPart(deps, {
+      repo: "re-cinq/lore",
+      delta: { ...chunk(2), deleted: guarded, guarded },
+      arrivedAt: 0,
+    }).catch((error: unknown) => error);
+
+    expect({ failure, unmirrored: deps.unmirrored }).toEqual({
+      failure: new Error("utopia answered 503: busy"),
+      unmirrored: [["src/x.test.ts"], ["src/y.test.ts"]],
+    });
+  });
+
+  it("rejects with the report's fetch failed, not src/gone.test.ts's 503, when both failed", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const deps = tombstoneDeps({
+      fails: { "src/gone.test.ts": "503" },
+      report: new Error("fetch failed"),
+    });
+
+    const failure = await mirrorOwedPart(deps, {
+      repo: "re-cinq/lore",
+      delta: { ...chunk(2), deleted: ["src/gone.test.ts"] },
+      arrivedAt: 0,
+    }).catch((error: unknown) => error);
+
+    expect(failure).toEqual(new Error("fetch failed"));
+  });
+
+  it("rejects with src/gone.test.ts's fetch failed when Utopia refused the report with a 422, so the part is sent again rather than given up", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const deps = tombstoneDeps({
+      report: new Error("utopia answered 422: invalid"),
+    });
+
+    deps.unmirrorTests = async () => {
+      throw new Error("fetch failed");
+    };
+    const failure = await mirrorOwedPart(deps, {
+      repo: "re-cinq/lore",
+      delta: { ...chunk(2), deleted: ["src/gone.test.ts"] },
+      arrivedAt: 0,
+    }).catch((error: unknown) => error);
+
+    expect(failure).toEqual(new Error("fetch failed"));
+  });
+
+  it("rejects with src/y.test.ts's fetch failed, not src/x.test.ts's 422, so the part is sent again rather than given up", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const deps = tombstoneDeps({});
+    const guarded = ["src/x.test.ts", "src/y.test.ts"];
+
+    deps.unmirrorTests = async (_repo, [path]) => {
+      throw new Error(
+        path === "src/x.test.ts"
+          ? "utopia answered 422: invalid"
+          : "fetch failed",
+      );
+    };
+    const failure = await mirrorOwedPart(deps, {
+      repo: "re-cinq/lore",
+      delta: { ...chunk(2), deleted: guarded, guarded },
+      arrivedAt: 0,
+    }).catch((error: unknown) => error);
+
+    expect(failure).toEqual(new Error("fetch failed"));
+  });
+
+  it("tombstones src/old.test.ts, which the ledger holds when the worker mirrors chunk 2/2 and its tree leaves out, and keeps src/kept.test.ts", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const deps = tombstoneDeps({
+      held: ["src/kept.test.ts", "src/old.test.ts"],
+    });
+
+    await mirrorOwedPart(deps, {
+      repo: "re-cinq/lore",
+      delta: { ...chunk(2), tree: ["src/kept.test.ts"] },
+      arrivedAt: 0,
+    });
+
+    expect(deps.unmirrored).toEqual([["src/old.test.ts"]]);
+  });
+
+  it("tombstones src/old.test.ts that an earlier report's part pushed after CI sent the last part, and keeps src/back.test.ts, which the default branch's head holds", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const held: string[] = [
+      "src/kept.test.ts",
+      "src/also.test.ts",
+      "src/back.test.ts",
+    ];
+    const deps = tombstoneDeps({ held });
+
+    deps.mirrorReport = async () => {
+      held.push(
+        ...(held.includes("src/old.test.ts") ? [] : ["src/old.test.ts"]),
+      );
+    };
+    deps.readAt = async (_repo, path) =>
+      path === "src/back.test.ts" ? "it('is back')" : null;
+    await mirrorOwedPart(deps, {
+      repo: "re-cinq/lore",
+      delta: { ...chunk(1), commit: "0ld0ld0ld" },
+      arrivedAt: 0,
+    });
+    await mirrorOwedPart(deps, {
+      repo: "re-cinq/lore",
+      delta: {
+        ...chunk(2),
+        report: undefined,
+        tree: ["src/kept.test.ts", "src/also.test.ts"],
+      },
+      arrivedAt: 0,
+    });
+
+    expect(deps.unmirrored).toEqual([["src/old.test.ts"]]);
+  });
+
+  it("rejects with the lost lease, not the report's 503, when another worker took chunk 2/2 before src/gone.test.ts's tombstone", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const lost = new LeaseLost({ id: "7", repo: "re-cinq/lore" });
+    const deps = tombstoneDeps({
+      report: new Error("utopia answered 503: busy"),
+    });
+    let pushed = false;
+
+    deps.mirrorReport = async () => {
+      pushed = true;
+      throw new Error("utopia answered 503: busy");
+    };
+    const failure = await mirrorOwedPart(
+      deps,
+      {
+        repo: "re-cinq/lore",
+        delta: { ...chunk(2), deleted: ["src/gone.test.ts"] },
+        arrivedAt: 0,
+      },
+      () => (pushed ? Promise.reject(lost) : Promise.resolve()),
+    ).catch((error: unknown) => error);
+
+    expect({ failure, unmirrored: deps.unmirrored }).toEqual({
+      failure: lost,
+      unmirrored: [],
+    });
+  });
+
+  it("still tombstones the guarded src/old.test.ts and keeps chunk 2/2 owed when the ledger cannot be read as the worker mirrors it", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const deps = tombstoneDeps({ held: new Error("Connection terminated") });
+
+    const failure = await mirrorOwedPart(deps, {
+      repo: "re-cinq/lore",
+      delta: {
+        ...chunk(2),
+        deleted: ["src/old.test.ts"],
+        guarded: ["src/old.test.ts"],
+        tree: ["src/kept.test.ts"],
+      },
+      arrivedAt: 0,
+    }).catch((error: unknown) => error);
+
+    expect({ failure, unmirrored: deps.unmirrored }).toEqual({
+      failure: new Error("Connection terminated"),
+      unmirrored: [["src/old.test.ts"]],
+    });
+  });
+
+  it("tombstones src/owed.test.ts, whose tombstone the ledger still owes, when the tree of chunk 2/2 leaves it out", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const deps = tombstoneDeps({ held: ["src/kept.test.ts"] });
+
+    deps.pendingTestTombstones = async () => ["src/owed.test.ts"];
+    await mirrorOwedPart(deps, {
+      repo: "re-cinq/lore",
+      delta: { ...chunk(2), tree: ["src/kept.test.ts"] },
+      arrivedAt: 0,
+    });
+
+    expect(deps.unmirrored).toEqual([["src/owed.test.ts"]]);
+  });
+
+  it("keeps chunk 2/2 owed and tombstones nothing beyond deleted when the ledger cannot be read as the worker mirrors it", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const deps = tombstoneDeps({ held: new Error("Connection terminated") });
+
+    const failure = await mirrorOwedPart(deps, {
+      repo: "re-cinq/lore",
+      delta: {
+        ...chunk(2),
+        deleted: ["src/gone.test.ts"],
+        tree: ["src/kept.test.ts"],
+      },
+      arrivedAt: 0,
+    }).catch((error: unknown) => error);
+
+    expect({ failure, unmirrored: deps.unmirrored }).toEqual({
+      failure: new Error("Connection terminated"),
+      unmirrored: [["src/gone.test.ts"]],
+    });
+  });
+});
+
+function tombstoneDeps({
+  fails = {},
+  held = [],
+  report,
+}: {
+  fails?: Record<string, string>;
+  held?: string[] | Error;
+  report?: Error;
+}) {
+  const unmirrored: string[][] = [];
+  const deps = {
+    unmirrored,
+    mirrorReport: async () => {
+      if (report) {
+        throw report;
+      }
+    },
+    unmirrorTests: async (_repo: string, paths: string[]) => {
+      unmirrored.push(paths);
+      const status = paths.map((path) => fails[path]).find(Boolean);
+
+      if (status) {
+        throw new Error(`utopia answered ${status}: busy`);
+      }
+    },
+    heldPaths: async () =>
+      held instanceof Error ? Promise.reject(held) : held,
+    pendingTestTombstones: async (_repo: string): Promise<string[]> => [],
+    defaultBranchHead: async () => "h".repeat(40),
+    readAt: async (
+      _repo: string,
+      _path: string,
+      _commit?: string,
+    ): Promise<string | null> => null,
+  };
+
+  return deps as typeof deps & IngestDeltaDeps;
+}
+
 function chunk(seq: number): ReportDelta {
   return {
     commit: COMMIT,
