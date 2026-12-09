@@ -156,7 +156,20 @@ data:
        ],
        "fieldConfig": {
         "defaults": {
-         "unit": "s"
+         "unit": "s",
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "red",
+            "value": 900
+           }
+          ]
+         }
         },
         "overrides": []
        },
