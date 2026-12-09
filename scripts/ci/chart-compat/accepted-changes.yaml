@@ -2035,3 +2035,59 @@
     mirror until its worker sent them. The migrations ConfigMap gains one key;
     the migrate hook applies it once and records it in lore.schema_migrations,
     and no existing object or key changes.
+- object: postgresql.cnpg.io/v1 Cluster /utopia-db
+  path: /spec/postgresql/parameters/client_connection_check_interval
+  change: added
+  after: "10s"
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-monitoring-and-network-policies
+  reason: >-
+    Utopia's database checks every 10 s whether the client of a running
+    statement is still connected, and sends TCP keepalives after 30 s idle, so
+    a statement whose pod is gone ends instead of holding locks and disk for
+    minutes. All four are PostgreSQL parameters a session may set: the
+    operator applies them without restarting the database.
+- object: postgresql.cnpg.io/v1 Cluster /utopia-db
+  path: /spec/postgresql/parameters/tcp_keepalives_count
+  change: added
+  after: "3"
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-monitoring-and-network-policies
+  reason: >-
+    Utopia's database checks every 10 s whether the client of a running
+    statement is still connected, and sends TCP keepalives after 30 s idle, so
+    a statement whose pod is gone ends instead of holding locks and disk for
+    minutes. All four are PostgreSQL parameters a session may set: the
+    operator applies them without restarting the database.
+- object: postgresql.cnpg.io/v1 Cluster /utopia-db
+  path: /spec/postgresql/parameters/tcp_keepalives_idle
+  change: added
+  after: "30"
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-monitoring-and-network-policies
+  reason: >-
+    Utopia's database checks every 10 s whether the client of a running
+    statement is still connected, and sends TCP keepalives after 30 s idle, so
+    a statement whose pod is gone ends instead of holding locks and disk for
+    minutes. All four are PostgreSQL parameters a session may set: the
+    operator applies them without restarting the database.
+- object: postgresql.cnpg.io/v1 Cluster /utopia-db
+  path: /spec/postgresql/parameters/tcp_keepalives_interval
+  change: added
+  after: "10"
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-monitoring-and-network-policies
+  reason: >-
+    Utopia's database checks every 10 s whether the client of a running
+    statement is still connected, and sends TCP keepalives after 30 s idle, so
+    a statement whose pod is gone ends instead of holding locks and disk for
+    minutes. All four are PostgreSQL parameters a session may set: the
+    operator applies them without restarting the database.
