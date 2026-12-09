@@ -149,7 +149,7 @@ data:
           "type": "prometheus",
           "uid": "prometheus"
          },
-         "expr": "max(utopia_jobs_queue_oldest_wait_seconds{kb_name=~\"$base\"})",
+         "expr": "max(utopia_jobs_queue_oldest_wait_seconds{kb_name=~\"$base\", status=\"queued\"})",
          "legendFormat": "",
          "refId": "A"
         }
@@ -402,7 +402,7 @@ data:
           "type": "prometheus",
           "uid": "prometheus"
          },
-         "expr": "max by (kb_name, lane) (utopia_jobs_queue_oldest_wait_seconds{kb_name=~\"$base\"})",
+         "expr": "max by (kb_name, lane) (utopia_jobs_queue_oldest_wait_seconds{kb_name=~\"$base\", status=\"queued\"})",
          "legendFormat": "{{kb_name}} lane {{lane}}",
          "refId": "A"
         }
