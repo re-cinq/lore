@@ -1,6 +1,7 @@
 // The parts of default-branch test reports the Utopia mirror still owes, kept in `pipeline.coverage_mirror_parts` from the moment CI sends them until a worker mirrored or gave them up, so neither a restart of lore-api nor an outage of Utopia loses one.
 
 import type { Pool } from "pg";
+import { BEGIN_UNDER_UPLOAD, PENDING_KIND } from "./coverage-baseline.js";
 
 /** The part of a default-branch test-report delta the Utopia mirror reads. */
 export interface OwedDelta {
@@ -42,7 +43,7 @@ const OWE_SQL = `INSERT INTO pipeline.coverage_mirror_parts
   VALUES ($1, $2, $3, $4, $5, $6::jsonb)
   ON CONFLICT DO NOTHING`;
 
-/** Keeps one part, unless CI sent it before and it is still owed, with the upload CI sent it in. The insert names no conflict target, so it holds under each unique index the table has: per upload, and per commit, which still decides until a later migration drops it. */
+/** Keeps one part, unless CI sent it in the same upload before and it is still owed: a second CI run for the same commit keeps its parts beside the first run's. A runner from before the upload id sends none, kept as '', so its parts are kept once per commit. The insert names no conflict target, so a lore-api from before the per-commit index was dropped still holds. */
 export async function oweReportPart(
   pool: Pool,
   repo: string,
@@ -58,15 +59,27 @@ export async function oweReportPart(
   ]);
 }
 
-/** Only the head part of each repo can be taken: the first part in its report's order, of the report CI began sending first. A report CI sends again joins the parts of it still owed, so its part 1 comes before them whenever it arrives. The head is taken only once it is due, no live lease holds it, and no other part of the repo is being sent, so a repo's parts are mirrored one at a time, whichever pod takes them. Due and lease are read on the locked row itself, so a pod that took the part a moment earlier is seen. */
+/** Only the head part of each repo can be taken: the first part in its report's order, of the upload the coverage ledger records as being mirrored, else of the report CI began sending first. A report is one upload of one commit once reports begin under their upload, else the commit's; a runner from before the upload id sends none, so its report is the commit's. Reading the upload in progress from the ledger keeps its later parts first, and a report the ledger names by its commit alone (a runner that sent no upload, or a report a lore-api before the upload began) keeps the parts of that commit first, even when another upload of the same commit, or that upload's part 1 sent again, is owed with an older id. A report CI sends again joins the parts of it still owed, so its part 1 comes before them whenever it arrives. The head is taken only once it is due, no live lease holds it, and no other part of the repo is being sent, so a repo's parts are mirrored one at a time, whichever pod takes them. Due and lease are read on the locked row itself, so a pod that took the part a moment earlier is seen. */
 const CLAIM_SQL = `WITH placed AS (
-    SELECT id, lower(repo) AS repo_key, seq,
-      min(id) OVER (PARTITION BY lower(repo), commit_sha, total) AS report_at
+    SELECT id, lower(repo) AS repo_key, commit_sha, seq, upload_id,
+      min(id) OVER (PARTITION BY lower(repo), commit_sha,
+        CASE WHEN $4::boolean THEN upload_id ELSE '' END, total) AS report_at
     FROM pipeline.coverage_mirror_parts
+  ), progress AS (
+    SELECT DISTINCT lower(repo) AS repo_key, commit_sha AS report
+    FROM pipeline.ingest_state
+    WHERE kind = $3
   ), head AS (
-    SELECT DISTINCT ON (repo_key) id, repo_key
+    SELECT DISTINCT ON (placed.repo_key) placed.id, placed.repo_key
     FROM placed
-    ORDER BY repo_key, report_at, seq, id
+    LEFT JOIN progress ON progress.repo_key = placed.repo_key
+      AND CASE WHEN position('~' IN progress.report) > 0
+        THEN placed.upload_id <> ''
+          AND split_part(progress.report, '~', 2) = placed.upload_id
+        ELSE progress.report = placed.commit_sha
+      END
+    ORDER BY placed.repo_key, progress.report IS NULL, placed.report_at,
+      placed.seq, placed.id
   ), due AS (
     SELECT part.id FROM pipeline.coverage_mirror_parts part
     JOIN head ON head.id = part.id
@@ -97,15 +110,18 @@ interface ClaimedRow {
   arrived_ms: number;
 }
 
-/** Takes the next due part under `lease` for `leaseSeconds`; null when none is due. */
+/** Takes the next due part under `lease` for `leaseSeconds`; null when none is due. A report is one upload of one commit only when `byUpload` (reports begin under their upload, see {@link BEGIN_UNDER_UPLOAD}); until then the parts of one commit are one report, as the index per commit keeps one of each part. */
 export async function claimOwedPart(
   pool: Pool,
   lease: string,
   leaseSeconds: number,
+  { byUpload = BEGIN_UNDER_UPLOAD }: { byUpload?: boolean } = {},
 ): Promise<OwedPart | null> {
   const { rows } = await pool.query<ClaimedRow>(CLAIM_SQL, [
     lease,
     leaseSeconds,
+    PENDING_KIND,
+    byUpload,
   ]);
   const row = rows.at(0);
 

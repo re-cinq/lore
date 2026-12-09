@@ -59,6 +59,24 @@ describe("the line a test-report chunk logs", () => {
     ]);
   });
 
+  it("hands the upload run-a CI sent to the mirror push, and none for a runner that sent ''", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const pushed: unknown[] = [];
+    const deps = deltaDeps(async (_repo, mirrored) => {
+      pushed.push((mirrored as { upload?: string }).upload);
+    });
+    const owed = (upload: string) => ({
+      repo: "re-cinq/lore",
+      delta: { commit: COMMIT, report: { tests: TESTS, results: [] }, upload },
+      arrivedAt: 0,
+    });
+
+    await mirrorOwedPart(deps, owed("run-a"));
+    await mirrorOwedPart(deps, owed(""));
+
+    expect(pushed).toEqual(["run-a", undefined]);
+  });
+
   it("says the mirror of chunk 1/1 failed when it rejected with null", async () => {
     expect(await logOf(() => Promise.reject(null), {}, [0, 0])).toEqual([
       "[ingest-delta] test-report re-cinq/lore@5acefde73 chunk 1/1: 2 tests, mirror failed after 0s: null",

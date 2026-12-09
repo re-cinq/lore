@@ -553,4 +553,255 @@ describe("lore.utopia_pushed_items", () => {
 
     expect(rows).toEqual([{ commit_sha: "c".repeat(40) }]);
   });
+
+  it("keeps it-pushed/given-up-upload's report ccc… of upload run-b pending and as the report that began when a part of the overtaken upload run-a is given up unsent", async () => {
+    const C3 = "c".repeat(40);
+
+    await pool.query(
+      `INSERT INTO pipeline.ingest_state (repo, kind, commit_sha) VALUES
+        ('it-pushed/given-up-upload', 'utopia-coverage-began', $1),
+        ('it-pushed/given-up-upload', 'utopia-coverage-began-report', $1 || '~run-b'),
+        ('it-pushed/given-up-upload', 'utopia-coverage-pending', $1 || '~run-b'),
+        ('it-pushed/given-up-upload', 'utopia-coverage-part', $1 || '~run-b@1')`,
+      [C3],
+    );
+
+    await withdrawOwedPart(pool, {
+      repo: "it-pushed/given-up-upload",
+      delta: { commit: C3, report: { commit: C3 }, upload: "run-a" },
+    });
+    const { rows } = await pool.query(
+      "SELECT kind, commit_sha FROM pipeline.ingest_state WHERE repo = 'it-pushed/given-up-upload' ORDER BY kind",
+    );
+
+    expect(rows).toEqual([
+      { kind: "utopia-coverage-began", commit_sha: C3 },
+      { kind: "utopia-coverage-began-report", commit_sha: `${C3}~run-b` },
+      { kind: "utopia-coverage-part", commit_sha: `${C3}~run-b@1` },
+      { kind: "utopia-coverage-pending", commit_sha: `${C3}~run-b` },
+    ]);
+  });
+
+  it("keeps it-pushed/uploads' report ccc… of upload run-b pending, and publishes nothing, when the sealed report ccc… of upload run-a is finished after run-b began under its upload", async () => {
+    const C3 = "c".repeat(40);
+
+    await pool.query(
+      `INSERT INTO pipeline.ingest_state (repo, kind, commit_sha) VALUES
+        ('it-pushed/uploads', 'utopia-coverage-sealed', $1 || '~run-a'),
+        ('it-pushed/uploads', 'utopia-coverage-began', $1),
+        ('it-pushed/uploads', 'utopia-coverage-began-report', $1 || '~run-b'),
+        ('it-pushed/uploads', 'utopia-coverage-pending', $1 || '~run-b'),
+        ('it-pushed/uploads', 'utopia-coverage-covered', $1 || '~run-b')`,
+      [C3],
+    );
+    const sealed = (await sealedReports(pool)).filter(
+      ({ repo }) => repo === "it-pushed/uploads",
+    );
+
+    await coverageLedger(pool, "it-pushed/uploads", sealed[0]!.commit, {
+      upload: sealed[0]!.upload,
+    }).finish();
+    const { rows } = await pool.query(
+      "SELECT kind, commit_sha FROM pipeline.ingest_state WHERE repo = 'it-pushed/uploads' AND kind IN ('utopia-coverage', 'utopia-coverage-pending') ORDER BY kind",
+    );
+
+    expect({ sealed, rows }).toEqual({
+      sealed: [{ repo: "it-pushed/uploads", commit: C3, upload: "run-a" }],
+      rows: [{ kind: "utopia-coverage-pending", commit_sha: `${C3}~run-b` }],
+    });
+  });
+
+  it("lets it-pushed/order's part 2 of upload run-a, pending under its upload, be pushed after its part 1, and refuses it before its push once upload run-b of the same commit ccc… began under its upload", async () => {
+    const C3 = "c".repeat(40);
+
+    await pool.query(
+      `INSERT INTO pipeline.ingest_state (repo, kind, commit_sha) VALUES
+        ('it-pushed/order', 'utopia-coverage-began', $1),
+        ('it-pushed/order', 'utopia-coverage-began-report', $1 || '~run-a'),
+        ('it-pushed/order', 'utopia-coverage-pending', $1 || '~run-a'),
+        ('it-pushed/order', 'utopia-coverage-part', $1 || '~run-a@1')`,
+      [C3],
+    );
+    const runA = coverageLedger(pool, "it-pushed/order", C3, {
+      upload: "run-a",
+    });
+    const before = await runA.mayPush(2);
+
+    await pool.query(
+      "UPDATE pipeline.ingest_state SET commit_sha = $1 WHERE repo = 'it-pushed/order' AND kind IN ('utopia-coverage-began-report', 'utopia-coverage-pending')",
+      [`${C3}~run-b`],
+    );
+
+    expect({
+      before,
+      after: await runA.mayPush(2),
+      overtaken: await runA.overtaken(),
+    }).toEqual({ before: true, after: false, overtaken: true });
+  });
+
+  it("begins it-pushed/plain's report ccc… of upload run-a under its commit alone, records its parts so, and publishes ccc… after its last part", async () => {
+    const C3 = "c".repeat(40);
+    const ledger = coverageLedger(pool, "it-pushed/plain", C3, {
+      upload: "run-a",
+    });
+
+    await ledger.begin();
+    await ledger.partInOrder(1);
+    await ledger.covered();
+    const { rows } = await pool.query(
+      "SELECT kind, commit_sha FROM pipeline.ingest_state WHERE repo = 'it-pushed/plain' AND kind IN ('utopia-coverage-pending', 'utopia-coverage-part') ORDER BY kind",
+    );
+    const mayPush = await ledger.mayPush(2);
+
+    await ledger.partInOrder(2);
+    await ledger.finish();
+
+    expect({
+      rows,
+      mayPush,
+      published: (
+        await new PgMirroredDocRecords(pool).coverageBaseline("it-pushed/plain")
+      )?.commit,
+    }).toEqual({
+      rows: [
+        { kind: "utopia-coverage-part", commit_sha: `${C3}@1` },
+        { kind: "utopia-coverage-pending", commit_sha: C3 },
+      ],
+      mayPush: true,
+      published: C3,
+    });
+  });
+
+  it("refuses it-pushed/skip's part 3 of report ccc… before its push when its part 2 was never pushed, and lets any part 1 be pushed", async () => {
+    const ledger = coverageLedger(pool, "it-pushed/skip", "c".repeat(40), {
+      upload: "run-a",
+    });
+
+    await ledger.begin();
+    await ledger.partInOrder(1);
+
+    expect({
+      part3: await ledger.mayPush(3),
+      part1: await ledger.mayPush(1),
+    }).toEqual({ part3: false, part1: true });
+  });
+
+  it("takes it-pushed/legacy's report ccc… as not overtaken when a lore-api that records no report began it, and as overtaken by report ddd…", async () => {
+    const C3 = "c".repeat(40);
+    const ledger = coverageLedger(pool, "it-pushed/legacy", C3, {
+      upload: "run-a",
+    });
+
+    await ledger.begin();
+    await pool.query(
+      "UPDATE pipeline.ingest_state SET commit_sha = $1 WHERE repo = 'it-pushed/legacy' AND kind = 'utopia-coverage-began-report'",
+      [`${"e".repeat(40)}~old`],
+    );
+    const stale = await ledger.overtaken();
+
+    await pool.query(
+      "UPDATE pipeline.ingest_state SET commit_sha = $1 WHERE repo = 'it-pushed/legacy' AND kind = 'utopia-coverage-began'",
+      ["d".repeat(40)],
+    );
+
+    expect({ stale, newer: await ledger.overtaken() }).toEqual({
+      stale: false,
+      newer: true,
+    });
+  });
+
+  it("goes on with it-pushed/adopt's report ccc… of upload run-a that a lore-api before the upload began and recorded by its commit alone, and publishes ccc… after its last part", async () => {
+    const C3 = "c".repeat(40);
+
+    await pool.query(
+      `INSERT INTO pipeline.ingest_state (repo, kind, commit_sha) VALUES
+        ('it-pushed/adopt', 'utopia-coverage-began', $1),
+        ('it-pushed/adopt', 'utopia-coverage-pending', $1),
+        ('it-pushed/adopt', 'utopia-coverage-covered', $1),
+        ('it-pushed/adopt', 'utopia-coverage-part', $1 || '@1')`,
+      [C3],
+    );
+    const ledger = coverageLedger(pool, "it-pushed/adopt", C3, {
+      upload: "run-a",
+    });
+    const mayPush = await ledger.mayPush(2);
+
+    await ledger.partInOrder(2);
+    await ledger.finish();
+
+    expect({
+      mayPush,
+      published: (
+        await new PgMirroredDocRecords(pool).coverageBaseline("it-pushed/adopt")
+      )?.commit,
+    }).toEqual({ mayPush: true, published: C3 });
+  });
+
+  it("finishes it-pushed/exact's sealed report ccc… of upload run-a only under that name, and leaves report ccc… a runner without upload began pending", async () => {
+    const C3 = "c".repeat(40);
+
+    await pool.query(
+      `INSERT INTO pipeline.ingest_state (repo, kind, commit_sha) VALUES
+        ('it-pushed/exact', 'utopia-coverage-sealed', $1 || '~run-a'),
+        ('it-pushed/exact', 'utopia-coverage-began', $1),
+        ('it-pushed/exact', 'utopia-coverage-began-report', $1),
+        ('it-pushed/exact', 'utopia-coverage-pending', $1),
+        ('it-pushed/exact', 'utopia-coverage-covered', $1)`,
+      [C3],
+    );
+
+    await coverageLedger(pool, "it-pushed/exact", C3, {
+      upload: "run-a",
+      exact: true,
+    }).finish();
+    const { rows } = await pool.query(
+      "SELECT kind, commit_sha FROM pipeline.ingest_state WHERE repo = 'it-pushed/exact' AND kind IN ('utopia-coverage', 'utopia-coverage-pending') ORDER BY kind",
+    );
+
+    expect(rows).toEqual([{ kind: "utopia-coverage-pending", commit_sha: C3 }]);
+  });
+
+  it("begins it-pushed/by-upload's report ccc… of upload run-a under its commit and upload once reports begin under their upload, and records its parts so", async () => {
+    const C3 = "c".repeat(40);
+    const ledger = coverageLedger(pool, "it-pushed/by-upload", C3, {
+      upload: "run-a",
+      beginUnderUpload: true,
+    });
+
+    await ledger.begin();
+    await ledger.partInOrder(1);
+    const { rows } = await pool.query(
+      "SELECT kind, commit_sha FROM pipeline.ingest_state WHERE repo = 'it-pushed/by-upload' ORDER BY kind",
+    );
+
+    expect(rows).toEqual([
+      { kind: "utopia-coverage-began", commit_sha: C3 },
+      { kind: "utopia-coverage-began-report", commit_sha: `${C3}~run-a` },
+      { kind: "utopia-coverage-part", commit_sha: `${C3}~run-a@1` },
+      { kind: "utopia-coverage-pending", commit_sha: `${C3}~run-a` },
+    ]);
+  });
+
+  it("withdraws only commit ddd…, which the newer report ddd… of it-pushed/newer published, when a part of the older report ccc… fails, and keeps ddd… as the report that began and pending", async () => {
+    const C3 = "c".repeat(40);
+    const D3 = "d".repeat(40);
+    const older = coverageLedger(pool, "it-pushed/newer", C3);
+
+    await older.begin();
+    await coverageLedger(pool, "it-pushed/newer", D3).begin();
+    await pool.query(
+      "INSERT INTO pipeline.ingest_state (repo, kind, commit_sha) VALUES ('it-pushed/newer', 'utopia-coverage', $1)",
+      [D3],
+    );
+    await older.forget();
+    const { rows } = await pool.query(
+      "SELECT kind, commit_sha FROM pipeline.ingest_state WHERE repo = 'it-pushed/newer' ORDER BY kind",
+    );
+
+    expect(rows).toEqual([
+      { kind: "utopia-coverage-began", commit_sha: D3 },
+      { kind: "utopia-coverage-began-report", commit_sha: D3 },
+      { kind: "utopia-coverage-pending", commit_sha: D3 },
+    ]);
+  });
 });

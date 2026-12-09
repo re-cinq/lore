@@ -38,6 +38,8 @@ export interface MirroredReport {
   report: unknown;
   commit: string;
   part?: ReportPart;
+  /** The upload CI sent the report in; absent from a runner that predates it. The ledger names the report by commit and upload. */
+  upload?: string;
   /** When CI sent the part, on the mirror clock: a part still failing a day later is given up. */
   arrivedAt?: number;
   /** Passed before each write to Utopia and to the coverage ledger; throws once another worker holds the part (see {@link Fence}). */
@@ -62,7 +64,7 @@ const REAL_CLOCK: MirrorClock = { now: () => Date.now() };
 /** A code delta's files as the delta route received them. */
 export type MirroredCode = Omit<CodeDeltaInput, "repo">;
 
-/** Pushes one part of a report, and keeps the mirror's coverage commit honest across its parts (see {@link coverageLedger}). A part that failed for a reason that passes leaves the report's state in place and throws: it stays owed and is sent again (see {@link owedAgain}); any other failure withdraws the report. */
+/** Pushes one part of a report, and keeps the mirror's coverage commit honest across its parts (see {@link coverageLedger}). A part that no longer belongs to the report the ledger records, as another report began or a part before it was lost, is not pushed and withdraws its report. A part that failed for a reason that passes leaves the report's state in place and throws: it stays owed and is sent again (see {@link owedAgain}); any other failure withdraws the report. */
 export async function mirrorReportFor(
   repo: string,
   mirrored: MirroredReport,
@@ -75,15 +77,42 @@ export async function mirrorReportFor(
 
 async function mirrorPart(
   repo: string,
-  { report, commit, part = WHOLE, arrivedAt, fence: given }: MirroredReport,
+  mirrored: MirroredReport,
   clock: MirrorClock,
 ): Promise<void> {
-  const ledger = coverageLedger(getPool(), repo, commit);
-  const run = { repo, ...reportRuns(report) };
-  const arrived = arrivedAt ?? clock.now();
+  const { commit, part = WHOLE, upload, fence: given } = mirrored;
+  const ledger = coverageLedger(getPool(), repo, commit, { upload });
   const fence = watchedFence(given ?? NO_FENCE);
 
   await fence();
+
+  if (await ledger.mayPush(part.seq)) {
+    await pushPart(repo, mirrored, { ledger, fence, clock });
+
+    return;
+  }
+  await heldBack(ledger, fence);
+  console.warn(
+    `[utopia-mirror] ${repo} test report at ${commit} part ${part.seq}/${part.total}: held back, it does not follow its report's last part or another report began`,
+  );
+}
+
+/** What a part's push writes through: its report's ledger, the fence of its lease and the mirror's clock. */
+interface PartSend {
+  ledger: CoverageLedger;
+  fence: Fence;
+  clock: MirrorClock;
+}
+
+/** Begins the report on its part 1, pushes the part and records it in the ledger. */
+async function pushPart(
+  repo: string,
+  { report, commit, part = WHOLE, arrivedAt }: MirroredReport,
+  { ledger, fence, clock }: PartSend,
+): Promise<void> {
+  const run = { repo, ...reportRuns(report) };
+  const arrived = arrivedAt ?? clock.now();
+
   await (part.seq === 1 ? ledger.begin(arrivedAt) : Promise.resolve());
   await pushedOrForgotten(
     ledger,
@@ -93,6 +122,15 @@ async function mirrorPart(
   );
   await fence();
   await partPushed(ledger, run.results, part);
+}
+
+/** A part held back before its push: one whose report was overtaken leaves the newer report's state alone, as nothing of it was pushed; one that follows no part pushed whole withdraws its own report, as a part before it was lost. */
+async function heldBack(ledger: CoverageLedger, fence: Fence): Promise<void> {
+  await fence();
+
+  if (!(await ledger.overtaken())) {
+    await ledger.forget();
+  }
 }
 
 async function partPushed(

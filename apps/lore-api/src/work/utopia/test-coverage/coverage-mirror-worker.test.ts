@@ -18,7 +18,7 @@ const outbox = vi.hoisted(() => ({
     lease: string | null;
     leasedUntil: number;
   }[],
-  sealed: [] as { repo: string; commit: string }[],
+  sealed: [] as { repo: string; commit: string; upload?: string }[],
   owingSweep: [] as string[],
   finished: [] as string[],
   failDone: false,
@@ -91,14 +91,19 @@ vi.mock("../../../outbound/utopia/coverage-mirror-parts.js", () => ({
 
 vi.mock("../../../outbound/utopia/coverage-baseline.js", () => ({
   sealedReports: async () => outbox.sealed,
-  coverageLedger: (_pool: unknown, repo: string, commit: string) => ({
+  coverageLedger: (
+    _pool: unknown,
+    repo: string,
+    commit: string,
+    { upload }: { upload?: string } = {},
+  ) => ({
     finish: async () => {
       enforceTrue(
         !outbox.failFinish.includes(commit),
         Error,
         "deadlock detected",
       );
-      outbox.finished.push(`${repo}@${commit}`);
+      outbox.finished.push(`${repo}@${commit}${upload ? `~${upload}` : ""}`);
     },
   }),
 }));
@@ -537,6 +542,20 @@ describe("a report the coverage mirror sealed while a sweep was owed", () => {
       order: ["sweep re-cinq/lore"],
       finished: [`re-cinq/lore@${C}`],
     });
+  });
+
+  it("finishes re-cinq/lore's sealed reports of uploads run-a and run-b at the same commit each by its own upload", async () => {
+    outbox.sealed = [
+      { repo: "re-cinq/lore", commit: C, upload: "run-a" },
+      { repo: "re-cinq/lore", commit: C, upload: "run-b" },
+    ];
+
+    await coverageMirrorPass(pool, seams(recordSend));
+
+    expect(outbox.finished).toEqual([
+      `re-cinq/lore@${C}~run-a`,
+      `re-cinq/lore@${C}~run-b`,
+    ]);
   });
 
   it("stays sealed while re-cinq/lore still owes a part that waits to be sent again", async () => {

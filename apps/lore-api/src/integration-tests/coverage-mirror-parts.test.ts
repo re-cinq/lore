@@ -44,19 +44,127 @@ describe("pipeline.coverage_mirror_parts", () => {
     await pool.query(migration("0158_coverage_mirror_parts.sql"));
     await pool.query(migration("0160_coverage_mirror_parts_upload.sql"));
     await pool.query(migration("0160_coverage_mirror_parts_upload.sql"));
+    await pool.query(migration("0059_ingest_state.sql"));
   });
 
   beforeEach(async () => {
-    await pool.query(
-      "DELETE FROM pipeline.coverage_mirror_parts WHERE repo LIKE 'it-owed/%'",
-    );
+    await forgetOwed(pool);
   });
 
   afterAll(async () => {
-    await pool?.query(
-      "DELETE FROM pipeline.coverage_mirror_parts WHERE repo LIKE 'it-owed/%'",
-    );
+    if (pool) {
+      await forgetOwed(pool);
+    }
     await pool?.end();
+  });
+
+  const inProgress = (upload: string, commit = C) =>
+    pool.query(
+      `INSERT INTO pipeline.ingest_state (repo, kind, commit_sha)
+        VALUES ('it-owed/lore', 'utopia-coverage-pending', $1)`,
+      [`${commit}~${upload}`],
+    );
+
+  it("hands out run-a's part 2 of it-owed/lore before run-b's part 1 of the same commit, which CI sent first, while the ledger records run-a in progress", async () => {
+    await oweReportPart(pool, "it-owed/lore", { ...part(1), upload: "run-b" });
+    await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-a" });
+    await inProgress("run-a");
+
+    const head = await claimOwedPart(pool, "pod-a", 180);
+
+    expect({ upload: head?.delta.upload, seq: head?.delta.seq }).toEqual({
+      upload: "run-a",
+      seq: 2,
+    });
+  });
+
+  it("hands out run-b's part 1 of it-owed/lore first, as CI sent it first, while the ledger records no upload in progress", async () => {
+    await oweReportPart(pool, "it-owed/lore", { ...part(1), upload: "run-b" });
+    await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-a" });
+
+    const head = await claimOwedPart(pool, "pod-a", 180);
+
+    expect({ upload: head?.delta.upload, seq: head?.delta.seq }).toEqual({
+      upload: "run-b",
+      seq: 1,
+    });
+  });
+
+  it("hands out run-a's part 1, sent again, before its part 3 while the ledger records run-a in progress and run-b's part 1 is owed", async () => {
+    await oweReportPart(pool, "it-owed/lore", {
+      ...part(1, 2),
+      upload: "run-b",
+    });
+    await oweReportPart(pool, "it-owed/lore", {
+      ...part(3, 3),
+      upload: "run-a",
+    });
+    await oweReportPart(pool, "it-owed/lore", {
+      ...part(1, 3),
+      upload: "run-a",
+    });
+    await inProgress("run-a");
+
+    const head = await claimOwedPart(pool, "pod-a", 180);
+
+    expect({ upload: head?.delta.upload, seq: head?.delta.seq }).toEqual({
+      upload: "run-a",
+      seq: 1,
+    });
+  });
+
+  it("hands out it-owed/lore's part 2 of commit ccc… before part 1 of ddd…, which CI sent first, while the ledger records ccc…'s report by its commit alone", async () => {
+    await oweReportPart(pool, "it-owed/lore", {
+      ...part(1, 2, D),
+      upload: "run-b",
+    });
+    await oweReportPart(pool, "it-owed/lore", part(2));
+    await pool.query(
+      `INSERT INTO pipeline.ingest_state (repo, kind, commit_sha)
+        VALUES ('it-owed/lore', 'utopia-coverage-pending', $1)`,
+      [C],
+    );
+
+    const head = await claimOwedPart(pool, "pod-a", 180);
+
+    expect({ commit: head?.delta.commit, seq: head?.delta.seq }).toEqual({
+      commit: C,
+      seq: 2,
+    });
+  });
+
+  it("hands out run-b's part 1 of commit ccc… before run-a's part 2, which CI sent first, while the index per commit stands and ccc…'s report is in progress by its commit alone", async () => {
+    await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-a" });
+    await oweReportPart(pool, "it-owed/lore", { ...part(1), upload: "run-b" });
+    await pool.query(
+      `INSERT INTO pipeline.ingest_state (repo, kind, commit_sha)
+        VALUES ('it-owed/lore', 'utopia-coverage-pending', $1)`,
+      [C],
+    );
+
+    const head = await claimOwedPart(pool, "pod-a", 180);
+
+    expect({ upload: head?.delta.upload, seq: head?.delta.seq }).toEqual({
+      upload: "run-b",
+      seq: 1,
+    });
+  });
+
+  it("hands out run-a's part 2 of commit ccc…, which CI sent first, before run-b's part 1 once reports are told apart by upload, while ccc…'s report is in progress by its commit alone", async () => {
+    await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-a" });
+    await oweReportPart(pool, "it-owed/lore", { ...part(1), upload: "run-b" });
+    await pool.query(
+      `INSERT INTO pipeline.ingest_state (repo, kind, commit_sha)
+        VALUES ('it-owed/lore', 'utopia-coverage-pending', $1)`,
+      [C],
+    );
+
+    const head = await claimOwedPart(pool, "pod-a", 180, { byUpload: true });
+
+    expect({ upload: head?.delta.upload, seq: head?.delta.seq }).toEqual({
+      upload: "run-a",
+      seq: 2,
+    });
   });
 
   it("hands out it-owed/lore's part 1 before its part 2, and part 2 only once part 1 is done", async () => {
@@ -250,3 +358,12 @@ describe("pipeline.coverage_mirror_parts", () => {
     expect(Math.floor(owed.oldestSeconds)).toBe(90);
   });
 });
+
+async function forgetOwed(pool: pg.Pool): Promise<void> {
+  await pool.query(
+    "DELETE FROM pipeline.coverage_mirror_parts WHERE repo LIKE 'it-owed/%'",
+  );
+  await pool.query(
+    "DELETE FROM pipeline.ingest_state WHERE repo LIKE 'it-owed/%'",
+  );
+}

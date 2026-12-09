@@ -19,6 +19,7 @@ import {
 import {
   coverageLedger,
   sealedReports,
+  type SealedReport,
 } from "../../../outbound/utopia/coverage-baseline.js";
 import { reposOwingSweep } from "../../../outbound/utopia/pushed-items.js";
 import {
@@ -250,9 +251,7 @@ export async function settleOwedSweeps(
     if (ready) {
       await settleRepo(pool, seams, sweeps, {
         repo,
-        commits: sealed
-          .filter((r) => sameRepo(r.repo, repo))
-          .map((r) => r.commit),
+        reports: sealed.filter((r) => sameRepo(r.repo, repo)),
       });
     }
   }
@@ -272,7 +271,7 @@ async function settleRepo(
   pool: Pool,
   seams: CoverageMirrorSeams,
   sweeps: SweepBackoff,
-  { repo, commits }: { repo: string; commits: string[] },
+  { repo, reports }: { repo: string; reports: SealedReport[] },
 ): Promise<void> {
   try {
     await seams.paySweep(repo);
@@ -286,19 +285,19 @@ async function settleRepo(
   }
   sweeps.landed(repo);
 
-  for (const commit of commits) {
-    await finishSealed(pool, repo, commit);
+  for (const report of reports) {
+    await finishSealed(pool, repo, report);
   }
 }
 
-/** One sealed report that cannot be finished stays sealed for the next pass; the repo's other sealed reports are finished all the same. */
+/** One sealed report that cannot be finished stays sealed for the next pass; the repo's other sealed reports are finished all the same. The report is finished by its commit and upload, so it never finishes or clears another upload's pending report of the same commit. */
 async function finishSealed(
   pool: Pool,
   repo: string,
-  commit: string,
+  { commit, upload }: SealedReport,
 ): Promise<void> {
   try {
-    await coverageLedger(pool, repo, commit).finish();
+    await coverageLedger(pool, repo, commit, { upload, exact: true }).finish();
   } catch (failure) {
     console.warn(
       `[utopia-mirror] ${repo}: sealed report at ${commit} not published, trying it on the next pass: ${errorMessage(failure)}`,

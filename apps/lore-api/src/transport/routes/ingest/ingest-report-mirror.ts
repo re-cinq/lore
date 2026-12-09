@@ -108,11 +108,9 @@ export async function withdrawOwedPart(
   { repo, delta }: Pick<OwedPart, "repo" | "delta">,
 ): Promise<void> {
   if (delta.report !== undefined) {
-    await coverageLedger(
-      pool,
-      repo,
-      ranAt(delta.report, delta.commit),
-    ).forget();
+    await coverageLedger(pool, repo, ranAt(delta.report, delta.commit), {
+      upload: delta.upload || undefined,
+    }).forget();
   }
 }
 
@@ -124,10 +122,14 @@ async function mirrorReportOf(
 ): Promise<void> {
   const { report } = delta;
   const commit = ranAt(report, delta.commit);
-  const part = partOf(delta);
-  const mirrored = { report, commit, arrivedAt, ...given({ part, fence }) };
+  const mirrored = {
+    report,
+    commit,
+    arrivedAt,
+    ...given(extrasOf(delta, fence)),
+  };
 
-  if (report !== undefined || part) {
+  if (report !== undefined || partOf(delta)) {
     await timedMirror(repo, commit, delta, () =>
       deps.mirrorReport(repo, mirrored),
     );
@@ -276,6 +278,11 @@ function given<T extends object>(entries: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(entries).filter(([, value]) => value !== undefined),
   ) as Partial<T>;
+}
+
+/** The part, fence and upload of a send, each only when it is set; an upload of '' is a runner's that sent none. */
+function extrasOf(delta: ReportDelta, fence: Fence | undefined) {
+  return { part: partOf(delta), fence, upload: delta.upload || undefined };
 }
 
 /** A part of a report sent in several, so the mirror publishes its coverage commit only after the last one; none for a report sent whole. */

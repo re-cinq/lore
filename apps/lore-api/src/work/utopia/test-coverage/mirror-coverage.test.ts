@@ -22,18 +22,19 @@ const sourceReads: string[] = [];
 const ingestState = new Map<string, string>();
 
 const publishAnswer = (params: unknown[]) => {
-  const [, pending, mirrored, commit, cleared] = params as [
+  const [, pending, mirrored, report, cleared, commit] = params as [
     string,
     string,
     string,
     string,
     string[],
+    string,
   ];
 
-  if (ingestState.get(pending) === commit) {
+  if (ingestState.get(pending) === report) {
     ingestState.set(mirrored, commit);
     cleared
-      .filter((kind) => ingestState.get(kind) === commit)
+      .filter((kind) => ingestState.get(kind) === report)
       .forEach((kind) => ingestState.delete(kind));
   }
 
@@ -762,8 +763,65 @@ describe("mirrorReportFor a part that fails", () => {
     expect(ingestState.get("utopia-coverage-pending")).toBe(C);
   });
 
-  it("withdraws the commit ddd… published while part 1 of the older report ccc… failed, and keeps ddd… as the report that began", async () => {
-    refusedTestItemStatus = 400;
+  it("pushes nothing of part 2 of report ccc… sent in upload run-a once upload run-b of ccc… began under its upload, and keeps run-b pending", async () => {
+    ingestState.set("utopia-coverage-began", C);
+    ingestState.set("utopia-coverage-began-report", `${C}~run-b`);
+    ingestState.set("utopia-coverage-pending", `${C}~run-b`);
+    ingestState.set("utopia-coverage-part", `${C}~run-a@1`);
+
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 2, total: 2 },
+      upload: "run-a",
+    });
+
+    expect({
+      pushes: bodies.filter(testItemPush).length,
+      pending: ingestState.get("utopia-coverage-pending"),
+    }).toEqual({ pushes: 0, pending: `${C}~run-b` });
+  });
+
+  it("pushes nothing of part 3 of report ccc… sent in upload run-a when its part 2 was lost, logs it as held back, and withdraws its own pending report", async () => {
+    const warned = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+
+    ingestState.set("utopia-coverage-began", C);
+    ingestState.set("utopia-coverage-began-report", C);
+    ingestState.set("utopia-coverage-pending", C);
+    ingestState.set("utopia-coverage-part", `${C}@1`);
+
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 3, total: 3 },
+      upload: "run-a",
+    });
+
+    expect({
+      pushes: bodies.filter(testItemPush).length,
+      pending: ingestState.get("utopia-coverage-pending"),
+      heldBack: warned.mock.calls.some(([line]) =>
+        String(line).includes("part 3/3: held back"),
+      ),
+    }).toEqual({ pushes: 0, pending: undefined, heldBack: true });
+  });
+
+  it("publishes ccc… once both parts of report ccc… sent in upload run-a were pushed", async () => {
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 1, total: 2 },
+      upload: "run-a",
+    });
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 2, total: 2 },
+      upload: "run-a",
+    });
+
+    expect(publishedCoverage()).toBe(C);
+  });
+
+  it("pushes nothing of part 2 of the older report ccc… once report ddd… began, and keeps ddd… published and as the report that began", async () => {
     ingestState.set("utopia-coverage-began", D);
     ingestState.set("utopia-coverage", D);
 
@@ -771,12 +829,13 @@ describe("mirrorReportFor a part that fails", () => {
       "re-cinq/lore",
       { ...COVERING_REPORT, part: { seq: 2, total: 2 }, arrivedAt: 0 },
       atMs(0),
-    ).catch(() => undefined);
+    );
 
     expect({
+      pushes: bodies.filter(testItemPush).length,
       published: publishedCoverage(),
       began: ingestState.get("utopia-coverage-began"),
-    }).toEqual({ published: null, began: D });
+    }).toEqual({ pushes: 0, published: D, began: D });
   });
 
   it("leaves report ddd…'s pending state in place when the last part of report ccc… lands after ddd… began", async () => {
