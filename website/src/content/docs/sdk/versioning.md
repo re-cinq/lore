@@ -20,6 +20,16 @@ The SDK is on npm from release 2.5.1; an older Lore has no SDK of its own versio
 
 The npm tag `latest` is the highest release. A patch release of an older line is published under a tag of its own, `release-2.3` for the 2.3 line, so it never becomes `latest`.
 
+## What needs Lore 2.7.0
+
+These methods call routes that Lore has from release 2.7.0. Against an older Lore each is answered `not_found`:
+
+- `runs.bag`, `runs.visits`, `runs.answerVisit`, `runs.list` with `open`, and `blobs.get`
+- `issues.addLabels`, `issues.removeLabel`, `issues.comments`, `issues.comment`, `issues.canWrite`, and `issues.update` with `labels` or `state`
+- every method of `project(repo).git`, and `projects.organisation`
+
+The package's [changelog](https://github.com/re-cinq/lore/blob/main/libs/sdk/CHANGELOG.md) names the release each other method needs. [Move to the SDK](/lore/station-services/migrate-to-the-sdk/) maps the floor client's and GitHub's calls to these methods.
+
 ## When the versions differ
 
 The types of the SDK are generated from the API of its own release, and every answer is checked against them.

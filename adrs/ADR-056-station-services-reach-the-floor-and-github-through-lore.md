@@ -1,7 +1,7 @@
 ---
 adr_number: 56
 title: "A station service reaches the floor and GitHub through lore-api, with a scoped token"
-status: in progress
+status: accepted
 date: 2026-12-10
 deciders: ["Platform Engineering"]
 domains: [authentication, authorization, lore-api, sdk, github, floor, security]
@@ -9,7 +9,7 @@ domains: [authentication, authorization, lore-api, sdk, github, floor, security]
 
 # ADR-056: A station service reaches the floor and GitHub through lore-api, with a scoped token
 
-**Status**: Draft. Decided on 2026-12-10; it is accepted once the routes exist and each decision links its tests.
+**Status**: Accepted on 2026-12-10.
 **Date**: 2026-12-10
 **Deciders**: Platform Engineering
 
@@ -31,11 +31,11 @@ ADR-054 gives every caller that is not a person a credential for its one job. It
 
 ## Decision
 
-- **One credential.** A station service holds `LORE_API_URL` and a token minted at `POST /api/tokens` with the scopes it needs: `read` for reads, `write` for changes. It needs no floor token and no GitHub token. `@re-cinq/lore-sdk` calls lore-api only; it never calls the floor or GitHub.
+- **One credential.** A station service holds `LORE_API_URL` and a token minted at `POST /api/tokens` with the scopes it needs: `read` for reads, `write` for changes. It needs no floor token and no GitHub token. `@re-cinq/lore-sdk` calls lore-api only; it never calls the floor or GitHub. ([validated by imports nothing but zod and its own files, and Node built-ins only in the fake Lore's server and command @fe12fc65](../libs/sdk/src/package-boundary.test.ts#L31), [validated by the migration note maps a floor or GitHub call to every issue, git, blob and visit call of the client, and names no call the client lacks @bf654d6c](../scripts/ci/sdk-docs.test.mjs#L452))
 
-- **Lore's App writes.** Every GitHub change lore-api makes for such a token is made by Lore's GitHub App, as ADR-054 section 3 already says for callers that are not people. GitHub shows the App as the author. So that the change can be traced to its caller, each one writes a `pipeline.audit_log` row of type `github_write` that names the token, the route and what was changed.
+- **Lore's App writes.** Every GitHub change lore-api makes for such a token is made by Lore's GitHub App, as ADR-054 section 3 already says for callers that are not people. GitHub shows the App as the author. So that the change can be traced to its caller, each one writes a `pipeline.audit_log` row of type `github_write` that names the token, the route and what was changed. ([validated by writes one github_write entry actor token:acme-stations for a minted token named acme-stations @2c672372](../apps/lore-api/src/transport/http/github-write-audit.test.ts#L13))
 
-- **People stay visible.** A station service reads people's decisions from issue comments. The comment read returns every comment with its author's login and GitHub numeric id, and leaves none out.
+- **People stay visible.** A station service reads people's decisions from issue comments. The comment read returns every comment with its author's login and GitHub numeric id, and leaves none out. ([validated by lists acme/app#12's comments as the facade answers them, a bot's included @6399bcec](../apps/lore-api/src/transport/routes/repos/story-issue-routes.test.ts#L150))
 
 - **Onboarded repositories only.** On the routes this decision adds, a minted service token reaches every onboarded repository and no other. A request for a repository that is not onboarded, or for a run, a visit or a blob of one, is answered `404`. The one route that names repositories outside that set is the organisation's repository list, which gives names, visibility and whether each is onboarded, and opens nothing. ([validated by answers a minted token 404 run not found for run-secret in other/secret, which is not onboarded, and runs no handler @da34aa2c](../apps/lore-api/src/transport/http/run-repo-guard.test.ts#L185))
 
@@ -45,7 +45,7 @@ ADR-054 gives every caller that is not a person a credential for its one job. It
 
 - **Changes that rewrite history are guarded.** Resetting a branch to a commit and committing file changes need `write` and are refused on the repository's default branch. GitHub's own branch rules still apply to every other branch. ([validated by answers 403 and resets nothing for the default branch main @1a4834ef](../apps/lore-api/src/transport/routes/repos/git-write-routes.test.ts#L217), [validated by answers 403 and commits nothing to the default branch main @f54c0abe](../apps/lore-api/src/transport/routes/repos/git-write-routes.test.ts#L267))
 
-- **Storing a blob is not offered.** A station stores bytes with `tools.produce` of `@re-cinq/floor-station`, during its visit. Lore adds no second way.
+- **Storing a blob is not offered.** A station stores bytes with `tools.produce` of `@re-cinq/floor-station`, during its visit. Lore adds no second way. ([validated by the migration note says the worker of floor-station still takes FLOOR_SERVICE_TOKEN and that a station stores bytes with tools.produce @ddac36ac](../scripts/ci/sdk-docs.test.mjs#L466))
 
 - **Refusals are logged without secrets.** A refusal on these routes logs one line with the status, the reason and the route, as the line start does. It logs neither the token nor the request body. ([validated by logs one line `refused 404 repo_not_onboarded` naming the route, not the token or run id, for a minted token on run-secret @5dc8d6f6](../apps/lore-api/src/transport/http/run-repo-guard.test.ts#L247))
 

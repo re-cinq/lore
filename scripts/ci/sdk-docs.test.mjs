@@ -440,3 +440,37 @@ test("the pack layout reference, the developer and platform engineer guides and 
 
   assert.deepEqual(silent, []);
 });
+
+const MIGRATION_NOTE =
+  "website/src/content/docs/station-services/migrate-to-the-sdk.md";
+const MOVED_CALLS = CALLS.filter((call) =>
+  /^(repo\.(issues|git)\.|lore\.(blobs\.|projects\.organisation$|runs\.(bag|list|visits|answerVisit)$))/.test(
+    call,
+  ),
+);
+
+test("the migration note maps a floor or GitHub call to every issue, git, blob and visit call of the client, and names no call the client lacks", () => {
+  const named = [
+    ...read(MIGRATION_NOTE).matchAll(/`((?:repo|lore)\.[A-Za-z.]+)\(/g),
+  ].map(([, call]) => call);
+
+  assert.deepEqual(
+    {
+      unmapped: MOVED_CALLS.filter((call) => !named.includes(call)),
+      unknown: named.filter((call) => !CALLS.includes(call)),
+    },
+    { unmapped: [], unknown: [] },
+  );
+});
+
+test("the migration note says the worker of floor-station still takes FLOOR_SERVICE_TOKEN and that a station stores bytes with tools.produce", () => {
+  const note = read(MIGRATION_NOTE);
+
+  assert.deepEqual(
+    [
+      "`@re-cinq/floor-station` still takes `FLOOR_SERVICE_TOKEN`",
+      "a station stores bytes with `tools.produce`",
+    ].filter((sentence) => !note.includes(sentence)),
+    [],
+  );
+});

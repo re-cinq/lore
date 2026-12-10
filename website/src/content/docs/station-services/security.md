@@ -24,7 +24,7 @@ The floor's service token is the more powerful of the two. The limits of the lin
 
 From Lore 2.7.0 your service reads runs, bags, visits and blobs through lore-api with a Lore API token that holds only `read`, and answers a waiting visit with one that also holds `write`: see [Runs](/lore/sdk/runs/). Such a token is no floor credential. It reaches the runs of onboarded repositories only, changes no line, schedule or agent definition, and answers a visit only on a line that is not one of Lore's. lore-api logs each of its refusals as `[station-service] refused <status> <reason> for <route>`, with neither the token nor the body.
 
-The worker that claims and reports your stations' visits, `@re-cinq/floor-station`, still takes `FLOOR_SERVICE_TOKEN`. A service that only reads the floor and starts lines needs no floor credential at all.
+The worker that claims and reports your stations' visits, `@re-cinq/floor-station`, still takes `FLOOR_SERVICE_TOKEN`. A service that only reads the floor and starts lines needs no floor credential at all. [Move to the SDK](/lore/station-services/migrate-to-the-sdk/) maps each floor and GitHub call to the SDK method that replaces it.
 
 ## The rules
 
