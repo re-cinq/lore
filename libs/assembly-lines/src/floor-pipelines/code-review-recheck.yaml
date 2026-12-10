@@ -245,6 +245,9 @@ stations:
         enum:
           - "true"
           - "false"
+      - name: whole_diff_reason
+        kind: value
+        description: Why the pull request needs a whole-diff review.
   finalize-code-review:
     description: Checks that every pass of the review is complete and produces the formal review for GitHub, changes requested for any gap that blocks.
     kind: service

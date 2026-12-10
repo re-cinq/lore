@@ -1159,6 +1159,12 @@ describe("the floor pipelines shipped in this folder", () => {
               "superseded",
               "failed",
             ],
+            produces: expect.arrayContaining([
+              expect.objectContaining({
+                name: "whole_diff_reason",
+                kind: "value",
+              }),
+            ]),
           },
           [agent]: {
             agent_definition: agent,
