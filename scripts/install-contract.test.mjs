@@ -59,11 +59,11 @@ test("clones only when the context directory is absent, otherwise updates", () =
   );
 });
 
-test("builds shared, server-core and the MCP adapter in one workspace build", () => {
+test("builds the sdk, shared, server-core and the MCP adapter in one workspace build", () => {
   assert.match(
     script,
-    /npm run build -w @re-cinq\/lore-shared -w @re-cinq\/lore-server-core -w @re-cinq\/lore-mcp/,
-    "build_mcp_server compiles shared + server-core + mcp adapter together",
+    /npm run build -w @re-cinq\/lore-sdk -w @re-cinq\/lore-shared -w @re-cinq\/lore-server-core -w @re-cinq\/lore-mcp/,
+    "build_mcp_server compiles sdk + shared + server-core + mcp adapter together",
   );
   assert.match(
     script,

@@ -62,7 +62,8 @@ adapter_dist="$LORE_DIR/apps/mcp-server/dist/index.js"
 needs_build=0
 [[ "$OLD" != "$NEW" ]] && needs_build=1
 [[ ! -f "$adapter_dist" ]] && needs_build=1
-for src in libs/shared/src libs/server-core/src apps/mcp-server/src; do
+[[ "$(cat "$MARKER" 2>/dev/null)" != "$NEW" ]] && needs_build=1
+for src in libs/sdk/src libs/shared/src libs/server-core/src apps/mcp-server/src; do
   built="${src%/src}/dist/index.js"
   if [[ ! -f "$built" || -n "$(find "$src" -newer "$built" -print -quit 2>/dev/null)" ]]; then
     needs_build=1
@@ -85,9 +86,9 @@ if [[ ! -d node_modules ]] || [[ package-lock.json -nt node_modules/.package-loc
     || { say "lore-update: npm install failed"; exit 1; }
 fi
 
-# --- build the minimal MCP chain: shared -> server-core -> mcp ----------------
-say "lore-update: building shared + server-core + MCP adapter ..."
-if npm run build -w @re-cinq/lore-shared -w @re-cinq/lore-server-core -w @re-cinq/lore-mcp 2>&1; then
+# --- build the minimal MCP chain: sdk -> shared -> server-core -> mcp -----------
+say "lore-update: building sdk + shared + server-core + MCP adapter ..."
+if npm run build -w @re-cinq/lore-sdk -w @re-cinq/lore-shared -w @re-cinq/lore-server-core -w @re-cinq/lore-mcp 2>&1; then
   mkdir -p "$(dirname "$MARKER")"
   echo "$NEW" > "$MARKER"
   say "lore-update: rebuilt to $NEW — restart Claude Code to load it"

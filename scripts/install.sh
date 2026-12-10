@@ -68,7 +68,7 @@ build_mcp_server() {
   CURRENT_STEP="build MCP server"
   # Monorepo (npm workspaces): one install at the repo root wires up every
   # workspace. @re-cinq/lore-mcp (the local stdio adapter) needs
-  # @re-cinq/lore-shared + @re-cinq/lore-server-core built first.
+  # @re-cinq/lore-sdk + @re-cinq/lore-shared + @re-cinq/lore-server-core built first.
   cd "$LORE_DIR"
   if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ] 2>/dev/null; then
     echo "[lore] Installing workspace dependencies ..."
@@ -77,8 +77,8 @@ build_mcp_server() {
     # `npm run build` below, which --ignore-scripts does not affect.
     npm ci --ignore-scripts --silent 2>&1 || npm install --ignore-scripts --silent 2>&1 || { echo "[lore] Error: npm install failed. Try: cd $LORE_DIR && npm ci --ignore-scripts"; return 1; }
   fi
-  echo "[lore] Building shared + server-core + MCP adapter ..."
-  npm run build -w @re-cinq/lore-shared -w @re-cinq/lore-server-core -w @re-cinq/lore-mcp 2>&1 || { echo "[lore] Error: build failed."; return 1; }
+  echo "[lore] Building sdk + shared + server-core + MCP adapter ..."
+  npm run build -w @re-cinq/lore-sdk -w @re-cinq/lore-shared -w @re-cinq/lore-server-core -w @re-cinq/lore-mcp 2>&1 || { echo "[lore] Error: build failed."; return 1; }
   # Stamp the built SHA so the MCP self-update check (the lore_update tool /
   # lore-update.sh) can tell when the running adapter is behind origin/main.
   # Without this, a fresh install has no marker and the check falls back to the
