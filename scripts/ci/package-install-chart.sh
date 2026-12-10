@@ -301,5 +301,16 @@ list_error="$(render --set-string 'lore-platform.platform.ingresses[0].host=CHAN
 grep -q 'ingresses.0.host still holds the placeholder CHANGE-ME' <<<"$list_error" && render_ok "a placeholder inside a list is refused" || render_fail "a CHANGE-ME ingress host was accepted"
 short_error="$(render --set secrets.internalToken=short 2>&1 >/dev/null || true)"
 grep -q 'must be at least 32' <<<"$short_error" && render_ok "a token shorter than 32 characters is refused" || render_fail "a 5 character token was accepted"
+
+# helm template leaves NOTES.txt out; a client-side dry run prints it and
+# talks to no cluster.
+echo "[lore] the install notes size Utopia's database only when Utopia is on"
+notes() { helm install lore "$ARCHIVE" --dry-run=client -n lore-floor -f "$FILLED" "$@" | sed -n '/^NOTES:/,$p'; }
+utopia_notes="$(notes)" || fail "helm install --dry-run=client of ${ARCHIVE} with ${VALUES_EXAMPLE} failed"
+grep -q 'utopia.database.resources' <<<"$utopia_notes" && render_ok "with Utopia on, the notes say how to size its database" \
+  || render_fail "with Utopia on, the notes do not name utopia.database.resources"
+plain_notes="$(notes --set utopia.enabled=false --set lore-platform.lore-api.utopia.enabled=false)" \
+  || fail "helm install --dry-run=client of ${ARCHIVE} with Utopia off failed"
+[[ -z "$plain_notes" ]] && render_ok "with Utopia off, there are no notes" || render_fail "with Utopia off, the notes still print: ${plain_notes}"
 finish_assertions "install chart render assertions"
 echo "[lore] ${ARCHIVE} holds the three dependencies and renders with ${VALUES_EXAMPLE}; ${DATABASES_ARCHIVE} is packaged"

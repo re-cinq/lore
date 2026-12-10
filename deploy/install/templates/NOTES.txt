@@ -1,0 +1,7 @@
+{{- if .Values.utopia.enabled }}
+Utopia's database: the defaults (80Gi volume, 2 CPU requested with a limit of 4, 8Gi memory) fit a small install.
+An install that uploads coverage of large repositories needs about 8 CPU (request 7), 16Gi memory and a larger
+volume: set utopia.database.size and utopia.database.resources in your values file.
+Give it more when its CPU stays at the limit, Utopia's job queue keeps growing between uploads, or the volume
+passes 80%. See "Size Utopia's database": https://re-cinq.github.io/lore/install/#size-utopias-database
+{{- end -}}

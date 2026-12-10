@@ -188,3 +188,18 @@ test("the packaging script stamps the staged values before it packages them", ()
     ) < script.indexOf("helm package"),
   );
 });
+
+test("the install notes are gated on Utopia and name how to size its database", () => {
+  const notes = readFileSync(
+    join(REPO, "deploy/install/templates/NOTES.txt"),
+    "utf-8",
+  );
+
+  assert.match(notes, /^\{\{-\s*if \.Values\.utopia\.enabled\s*\}\}/);
+  assert.match(notes, /utopia\.database\.resources/);
+  assert.match(notes, /utopia\.database\.size/);
+  assert.match(
+    notes,
+    /https:\/\/re-cinq\.github\.io\/lore\/install\/#size-utopias-database/,
+  );
+});
