@@ -824,6 +824,51 @@ describe("utopiaArmOf", () => {
       held: ["docs", "coverage", "history"],
     });
   });
+
+  const linkedReposHolding = (
+    held: (repo: string) => Promise<KnowledgeKind[]>,
+  ): KnowledgeLayer => ({
+    ...NO_KNOWLEDGE_LAYER,
+    holds: async (scope, kinds = []) =>
+      "repo" in scope && scope.repo !== "re-cinq/the-expert-ui"
+        ? held(scope.repo)
+        : [...kinds],
+  });
+  const linkedRepos = ["re-cinq/HALEngine", "re-cinq/the-expert-api"];
+
+  it("keeps re-cinq/HALEngine in linked and leaves out re-cinq/the-expert-api, whose store holds no docs", async () => {
+    const layer = linkedReposHolding(async (repo) =>
+      repo === "re-cinq/HALEngine" ? ["docs"] : [],
+    );
+
+    const arm = await utopiaArmOf(layer, "re-cinq/the-expert-ui", {
+      linkedRepos,
+    });
+
+    expect(arm?.linked).toEqual([{ repo: "re-cinq/HALEngine" }]);
+  });
+
+  it("leaves out re-cinq/the-expert-api when its settings cannot be read, instead of failing the arm", async () => {
+    const layer = linkedReposHolding(async (repo) =>
+      repo === "re-cinq/HALEngine"
+        ? ["docs"]
+        : Promise.reject(new Error("connection terminated")),
+    );
+
+    const arm = await utopiaArmOf(layer, "re-cinq/the-expert-ui", {
+      linkedRepos,
+    });
+
+    expect(arm?.linked).toEqual([{ repo: "re-cinq/HALEngine" }]);
+  });
+
+  it("answers no linked repo when no linkedRepos are given", async () => {
+    const layer = linkedReposHolding(async () => ["docs"]);
+
+    const arm = await utopiaArmOf(layer, "re-cinq/the-expert-ui");
+
+    expect(arm?.linked).toEqual([]);
+  });
 });
 
 describe("utopiaSectionReader history (FR13.11)", () => {
@@ -946,5 +991,166 @@ describe("utopiaSectionReader history (FR13.11)", () => {
       sources: [],
       status: "disabled",
     });
+  });
+});
+
+describe("utopiaSectionReader cross_repo", () => {
+  const HAL = "re-cinq/HALEngine";
+  const EXPERT_API = "re-cinq/the-expert-api";
+  const EXPERT_API_KB = "kb-expert-api";
+  const EXPERT_API_DOCS = "7c6d5e4f-3a2b-4c1d-9e8f-0a1b2c3d4e5f";
+  const LINKED_DOCS = "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d";
+  const LINKED_KB = "kb-hal-engine";
+  const twoLinked = {
+    [HAL]: { kbId: LINKED_KB, docsSourceId: LINKED_DOCS },
+    [EXPERT_API]: { kbId: EXPERT_API_KB, docsSourceId: EXPERT_API_DOCS },
+  };
+  const specHits = (prefix: string, sourceId: string, count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      hit(
+        `doc:specs/${prefix}${index + 1}/spec.md`,
+        `${prefix} document ${index + 1}`,
+        0.04 - index * 0.005,
+        { sourceId },
+      ),
+    );
+  const readsAnswering = (
+    hitsOf: (kbId: string) => SearchHit[],
+    searched: string[] = [],
+  ): UtopiaReads => ({
+    documentsByExternalIds: async () => null,
+    documentByExternalId: async () => null,
+    search: async (kbId): Promise<SearchPage> => {
+      searched.push(kbId);
+
+      return { hits: hitsOf(kbId), hasMore: false, vectorUsed: true };
+    },
+  });
+  const crossRepoOf = (
+    reads: UtopiaReads,
+    linked: Record<string, { kbId: string; docsSourceId: string }>,
+  ) =>
+    utopiaSectionReader(
+      utopiaArmOver({ reads, kbId: "kb", docsSourceId: DOCS, linked }),
+      "hal engine",
+    )({ source: "cross_repo" } as Parameters<
+      ReturnType<typeof utopiaSectionReader>
+    >[0]);
+
+  const HAL_SPEC = "specs/hal-engine-architecture/spec.md";
+
+  it("fills cross_repo for re-cinq/the-expert-ui with specs/hal-engine-architecture/spec.md of the linked re-cinq/HALEngine, tagged with that repo", async () => {
+    const reads: UtopiaReads = {
+      documentsByExternalIds: async () => null,
+      documentByExternalId: async () => null,
+      search: async (kbId): Promise<SearchPage> => ({
+        hits:
+          kbId === LINKED_KB
+            ? [
+                hit(
+                  `doc:${HAL_SPEC}`,
+                  "The HAL engine answers every request.",
+                  0.03,
+                  { sourceId: LINKED_DOCS },
+                ),
+              ]
+            : [],
+        hasMore: false,
+        vectorUsed: true,
+      }),
+    };
+    const crossRepo = await utopiaSectionReader(
+      utopiaArmOver({
+        reads,
+        kbId: "kb",
+        docsSourceId: DOCS,
+        linked: {
+          "re-cinq/HALEngine": { kbId: LINKED_KB, docsSourceId: LINKED_DOCS },
+        },
+      }),
+      "hal engine",
+    )({ source: "cross_repo" } as Parameters<
+      ReturnType<typeof utopiaSectionReader>
+    >[0]);
+
+    expect(crossRepo).toMatchObject({
+      status: "ok",
+      sources: [
+        {
+          source_path: HAL_SPEC,
+          content_type: "spec",
+          repo: "re-cinq/HALEngine",
+        },
+      ],
+    });
+  });
+
+  it("interleaves re-cinq/HALEngine and re-cinq/the-expert-api by rank and keeps five of their eight documents", async () => {
+    const reads = readsAnswering((kbId) =>
+      kbId === LINKED_KB
+        ? specHits("hal", LINKED_DOCS, 4)
+        : specHits("api", EXPERT_API_DOCS, 4),
+    );
+    const crossRepo = await crossRepoOf(reads, twoLinked);
+
+    expect(
+      crossRepo.sources.map(({ repo, source_path }) => ({ repo, source_path })),
+    ).toEqual([
+      { repo: HAL, source_path: "specs/hal1/spec.md" },
+      { repo: EXPERT_API, source_path: "specs/api1/spec.md" },
+      { repo: HAL, source_path: "specs/hal2/spec.md" },
+      { repo: EXPERT_API, source_path: "specs/api2/spec.md" },
+      { repo: HAL, source_path: "specs/hal3/spec.md" },
+    ]);
+  });
+
+  it("answers disabled and asks Utopia no search when no repo is linked", async () => {
+    const searched: string[] = [];
+    const crossRepo = await crossRepoOf(
+      readsAnswering(() => [], searched),
+      {},
+    );
+
+    expect({ crossRepo, searched }).toEqual({
+      crossRepo: { sources: [], status: "disabled" },
+      searched: [],
+    });
+  });
+
+  it("answers empty when the search of re-cinq/HALEngine holds no doc: document", async () => {
+    const crossRepo = await crossRepoOf(
+      readsAnswering(() => []),
+      {
+        [HAL]: { kbId: LINKED_KB, docsSourceId: LINKED_DOCS },
+      },
+    );
+
+    expect(crossRepo).toEqual({ sources: [], status: "empty" });
+  });
+
+  it("searches only the knowledge base of re-cinq/HALEngine, never the asking repo's", async () => {
+    const searched: string[] = [];
+
+    await crossRepoOf(
+      readsAnswering(() => [], searched),
+      {
+        [HAL]: { kbId: LINKED_KB, docsSourceId: LINKED_DOCS },
+      },
+    );
+
+    expect(searched).toEqual([LINKED_KB]);
+  });
+
+  it("rejects cross_repo when the search of re-cinq/HALEngine fails, instead of reading it as empty", async () => {
+    const down: UtopiaReads = {
+      ...readsAnswering(() => []),
+      search: async () => Promise.reject(new Error("utopia answered 503")),
+    };
+
+    await expect(
+      crossRepoOf(down, {
+        [HAL]: { kbId: LINKED_KB, docsSourceId: LINKED_DOCS },
+      }),
+    ).rejects.toThrow(new Error("utopia answered 503"));
   });
 });

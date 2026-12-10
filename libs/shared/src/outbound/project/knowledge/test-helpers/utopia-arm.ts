@@ -18,6 +18,12 @@ export interface MirrorFixture {
   coverageSourceId?: string;
   historySourceId?: string;
   memories?: UtopiaMemoryRead;
+  linked?: Record<string, LinkedMirrorFixture>;
+}
+
+export interface LinkedMirrorFixture {
+  kbId: string;
+  docsSourceId: string;
 }
 
 const REPO = "re-cinq/lore";
@@ -27,10 +33,23 @@ export function mirrorLocator(mirror: MirrorFixture): UtopiaSourceLocator {
   const sources = sourcesOf(mirror);
 
   return async (scope, kind) => {
-    const sourceId = "repo" in scope ? sources[kind] : undefined;
+    const repo = "repo" in scope ? scope.repo : undefined;
+    const linked = repo ? mirror.linked?.[repo] : undefined;
 
-    return sourceId ? { kbId: mirror.kbId, sourceId } : null;
+    return linked
+      ? linkedSource(linked, kind)
+      : ownSource(mirror.kbId, repo ? sources[kind] : undefined);
   };
+}
+
+function linkedSource(linked: LinkedMirrorFixture, kind: KnowledgeKind) {
+  return kind === "docs"
+    ? { kbId: linked.kbId, sourceId: linked.docsSourceId }
+    : null;
+}
+
+function ownSource(kbId: string, sourceId: string | undefined) {
+  return sourceId ? { kbId, sourceId } : null;
 }
 
 export function utopiaArmOver(mirror: MirrorFixture): UtopiaArm {
@@ -39,6 +58,7 @@ export function utopiaArmOver(mirror: MirrorFixture): UtopiaArm {
     scope: { repo: REPO },
     held: new Set(Object.keys(sourcesOf(mirror)) as KnowledgeKind[]),
     memories: mirror.memories,
+    linked: Object.keys(mirror.linked ?? {}).map((repo) => ({ repo })),
   };
 }
 

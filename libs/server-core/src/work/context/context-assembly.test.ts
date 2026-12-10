@@ -647,6 +647,89 @@ describe("assembleContext — the Utopia arm", () => {
   });
 });
 
+describe("assembleContext — the Utopia arm over linked repos", () => {
+  const OWN_DOCS = "11111111-aaaa-4bbb-8ccc-000000000001";
+  const HAL_DOCS = "22222222-aaaa-4bbb-8ccc-000000000002";
+  const HAL_SPEC = "specs/hal-engine-architecture/spec.md";
+  const halDocument = docDocument({
+    repo: "re-cinq/HALEngine",
+    path: HAL_SPEC,
+    kind: "spec",
+    content: "# HAL engine architecture\n\nThe engine schedules every job.\n",
+  });
+  const halHit: SearchHit = {
+    chunkId: "hal-chunk",
+    documentId: "hal-document",
+    seq: 0,
+    text: halDocument.content ?? "",
+    filename: halDocument.external_id,
+    sourceId: HAL_DOCS,
+    externalId: halDocument.external_id,
+    score: 0.03,
+    bm25Rank: 1,
+    vectorRank: 1,
+  };
+  const searchedKbs: string[] = [];
+  const reads: UtopiaReads = {
+    search: async (kbId) => {
+      searchedKbs.push(kbId);
+
+      return {
+        hits: kbId === "kb-hal" ? [halHit] : [],
+        hasMore: false,
+        vectorUsed: true,
+      };
+    },
+    documentByExternalId: async () => null,
+    documentsByExternalIds: async () => null,
+  };
+  const emptyPool = {
+    query: async () => ({ rows: [] }),
+  } as unknown as Parameters<typeof assembleContext>[0];
+  const assembleLinked = (options: { crossRepo: boolean }) => {
+    searchedKbs.length = 0;
+
+    return assembleContext(emptyPool, "how does the engine schedule jobs", {
+      templateName: "default",
+      repo: "re-cinq/the-expert-ui",
+      backend: "utopia",
+      crossRepo: options.crossRepo,
+      linkedRepos: ["re-cinq/HALEngine"],
+      knowledge: utopiaKnowledge(
+        reads,
+        mirrorLocator({
+          reads,
+          kbId: "kb-own",
+          docsSourceId: OWN_DOCS,
+          linked: {
+            "re-cinq/HALEngine": { kbId: "kb-hal", docsSourceId: HAL_DOCS },
+          },
+        }),
+      ),
+    });
+  };
+
+  it("lists the HALEngine spec under Linked Repos tagged with its repo when crossRepo is on and HALEngine is linked", async () => {
+    const result = await assembleLinked({ crossRepo: true });
+    const linkedSection = result.text.slice(
+      result.text.indexOf('<section name="Linked Repos"'),
+    );
+
+    expect(linkedSection).toMatch(
+      /<document source="specs\/hal-engine-architecture\/spec\.md"[^>]* repo="re-cinq\/HALEngine"/,
+    );
+  });
+
+  it("leaves Linked Repos out and searches no HALEngine base when crossRepo is off", async () => {
+    const result = await assembleLinked({ crossRepo: false });
+
+    expect({
+      linkedSection: result.text.includes("Linked Repos"),
+      searchedHal: searchedKbs.includes("kb-hal"),
+    }).toEqual({ linkedSection: false, searchedHal: false });
+  });
+});
+
 describe("assembleContext — degraded embedder", () => {
   it("prepends the embeddings-unavailable warning when the embedder fails across three default sections", async () => {
     const mockPool = { query: async () => ({ rows: [] }) };

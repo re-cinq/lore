@@ -77,6 +77,8 @@ export interface AssembleOptions {
   repo?: string;
   agentId?: string;
   crossRepo?: boolean;
+  /** The repositories linked in the repo's settings, which the Utopia store reads its `cross_repo` section from; Lore's own store reads the setting itself. */
+  linkedRepos?: string[];
   /** Per-source retrieval deadline in ms; a source still reading when it passes is reported as "timeout". Unbounded when omitted or not positive. */
   sectionTimeoutMs?: number;
   includeIds?: boolean;
@@ -211,11 +213,10 @@ function sectionContextOf(
 }
 
 /** The arm over the repository's store, its memory sections reading the repo's memories ahead of the org's. */
-function utopiaArmFrom({ knowledge, repo }: AssembleOptions) {
-  return utopiaArmOf(
-    knowledge,
-    repo,
-    knowledge
+function utopiaArmFrom({ knowledge, repo, linkedRepos }: AssembleOptions) {
+  return utopiaArmOf(knowledge, repo, {
+    linkedRepos,
+    memories: knowledge
       ? (query, limit) =>
           searchLayerMemories(knowledge, {
             query,
@@ -224,7 +225,7 @@ function utopiaArmFrom({ knowledge, repo }: AssembleOptions) {
             repoFirst: true,
           })
       : undefined,
-  );
+  });
 }
 
 /** The coupling section has one implementation whatever the store: the trace port's graph context, which `LORE_TRACE_BACKEND` points at Dgraph or the Utopia mirror. */

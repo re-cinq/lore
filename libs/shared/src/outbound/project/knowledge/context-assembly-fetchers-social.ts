@@ -12,6 +12,10 @@ import {
   type Incident,
 } from "./context-assembly-chunk-search.js";
 import type { SourceFetcher } from "./context-assembly-fetchers-types.js";
+import {
+  LINKED_REPO_LIMIT,
+  linkedRepoItems,
+} from "./context-assembly-linked.js";
 
 /** Social/environmental context sources: the live knowledge graph, linked-repo search, and production incidents. */
 
@@ -64,26 +68,20 @@ async function linkedRepoSources(
   query: string,
   linkedRepos: string[],
 ): Promise<SourceItem[]> {
-  const perRepo = await Promise.all(
-    linkedRepos.map(async (linked) =>
-      (await hybridChunkItems(pool, query, linked, CROSS_REPO_SEARCH)).map(
-        (hit) => toCrossRepoItem(hit, linked),
-      ),
+  return linkedRepoItems(
+    await Promise.all(
+      linkedRepos.map(async (repo) => ({
+        repo,
+        documents: await hybridChunkItems(pool, query, repo, CROSS_REPO_SEARCH),
+      })),
     ),
   );
-
-  return byRank(perRepo).slice(0, CROSS_REPO_SEARCH.limit);
 }
 
-function byRank(perRepo: SourceItem[][]): SourceItem[] {
-  const depth = Math.max(0, ...perRepo.map((hits) => hits.length));
-
-  return Array.from({ length: depth }, (_, rank) =>
-    perRepo.flatMap((hits) => hits.slice(rank, rank + 1)),
-  ).flat();
-}
-
-const CROSS_REPO_SEARCH = { contentTypes: ["doc", "spec", "adr"], limit: 5 };
+const CROSS_REPO_SEARCH = {
+  contentTypes: ["doc", "spec", "adr"],
+  limit: LINKED_REPO_LIMIT,
+};
 
 async function linkedReposFor(pool: PgPool, repo: string): Promise<string[]> {
   const { rows } = await pool.query<{
@@ -93,11 +91,6 @@ async function linkedReposFor(pool: PgPool, repo: string): Promise<string[]> {
   const first = rows.at(0);
 
   return first?.settings?.cross_repo_repos || [];
-}
-
-/** A hit from a linked repo, tagged with that repo so the assembled block can say where it came from — context borrowed from elsewhere is worth less to the reader if they cannot tell it is borrowed. Linking is an explicit opt-in, so no transfer score filters it. */
-function toCrossRepoItem(hit: SourceItem, repo: string): SourceItem {
-  return { ...hit, repo };
 }
 
 async function fetchIncidents(

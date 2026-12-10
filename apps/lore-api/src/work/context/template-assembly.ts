@@ -67,6 +67,7 @@ async function engineOptions(
     agentId: opts.agentId,
     crossRepo:
       !opts.confined && (opts.crossRepoRequested || opts.settings.crossRepo),
+    linkedRepos: opts.settings.linkedRepos,
     debug: true,
     graph: contextTrace("lore-api", () => pool, opts.settings.knowledgeLayer),
     backend: opts.backend,
