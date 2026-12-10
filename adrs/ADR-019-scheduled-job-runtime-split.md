@@ -325,6 +325,14 @@ a CronJob offers. The jobs that are one operation keep their schedule but lose
 their own image: a courier CronJob (`stations-helm` `courierJobs`) is a `curl`
 pod that posts to the station *(amended 2026-11-13)*.
 
+A courier job's deadline is 120 seconds unless its entry sets one: `importance-decay`
+waits up to 20 minutes for its sweep, within a 25-minute deadline, and does not retry
+its post *(amended 2026-12-10)*
+([validated by @b1d3c1f0](libs/shared/src/domain/infra-contract/courier-cronjob-deadline.acceptance.test.ts#L32)).
+A post that arrives while the station's sweep still runs is refused with 409, so a retry
+could not start the work again
+([validated by @1e50d84c](apps/stations/src/transport/routes/stations.test.ts#L80)).
+
 `delivery/job-runner.ts` is expected to end up empty and be deleted; when it does,
 the Floor's Dockerfile no longer needs to ship the batch job tree.
 

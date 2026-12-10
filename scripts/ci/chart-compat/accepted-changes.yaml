@@ -2233,3 +2233,83 @@
     a statement whose pod is gone ends instead of holding locks and disk for
     minutes. All four are PostgreSQL parameters a session may set: the
     operator applies them without restarting the database.
+- object: batch/v1 CronJob lore-stations/lore-stations-courier-importance-decay
+  path: /spec/jobTemplate/spec/activeDeadlineSeconds
+  change: changed
+  before: 120
+  after: 1500
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: >-
+    The importance-decay courier may run for 25 minutes. Its sweep answers when
+    it is done and now takes minutes, so the post timed out at 30 seconds while
+    the sweep went on, and the job failed. The CronJob's job template is read
+    when the next job is created, so an upgrade changes only when a later run
+    gives up.
+- object: batch/v1 CronJob lore-stations/lore-stations-courier-importance-decay
+  path: /spec/jobTemplate/spec/template/spec/containers/name=courier/command/2
+  change: changed
+  before: "printf 'header = \"Authorization: Bearer %s\"\\n' \"$LORE_STATION_TOKEN\" > /tmp/curlrc\nexec curl --config /tmp/curlrc \\\n  --fail-with-body --silent --show-error \\\n  --retry 3 --retry-connrefused --max-time 30 \\\n  -X POST \"http://lore-stations.lore-stations.svc.cluster.local:8080/api/stations/importance-decay\"\n"
+  after: "printf 'header = \"Authorization: Bearer %s\"\\n' \"$LORE_STATION_TOKEN\" > /tmp/curlrc\nexec curl --config /tmp/curlrc \\\n  --fail-with-body --silent --show-error \\\n  --retry 0 --retry-connrefused --max-time 1200 \\\n  -X POST \"http://lore-stations.lore-stations.svc.cluster.local:8080/api/stations/importance-decay\"\n"
+  fixtures:
+  - install-aks
+  - install-gke
+  - install-local
+  - install-minimal
+  - install-secrets-from-outside
+  - install-utopia-off
+  - install-monitoring-and-network-policies
+  - install-floor-no-git-credential
+  - install-floor-workloads-off
+  - install-floor-cluster-agent-only
+  - platform-defaults
+  - platform-ci-shape
+  - platform-ingress-variants
+  - platform-plain-http
+  - platform-database
+  - platform-database-restore
+  reason: >-
+    The importance-decay courier waits up to 20 minutes for its post and does
+    not retry it: a retried post is refused with 409 while the first sweep still
+    runs. The CronJob's job template is read when the next job is created, so an
+    upgrade changes only how the next run waits.
+- object: batch/v1 CronJob acme-stations/lore-stations-courier-importance-decay
+  path: /spec/jobTemplate/spec/activeDeadlineSeconds
+  change: changed
+  before: 120
+  after: 1500
+  fixtures:
+  - install-custom-service-namespaces
+  reason: >-
+    The importance-decay courier may run for 25 minutes. Its sweep answers when
+    it is done and now takes minutes, so the post timed out at 30 seconds while
+    the sweep went on, and the job failed. The CronJob's job template is read
+    when the next job is created, so an upgrade changes only when a later run
+    gives up.
+- object: batch/v1 CronJob acme-stations/lore-stations-courier-importance-decay
+  path: /spec/jobTemplate/spec/template/spec/containers/name=courier/command/2
+  change: changed
+  before: "printf 'header = \"Authorization: Bearer %s\"\\n' \"$LORE_STATION_TOKEN\" > /tmp/curlrc\nexec curl --config /tmp/curlrc \\\n  --fail-with-body --silent --show-error \\\n  --retry 3 --retry-connrefused --max-time 30 \\\n  -X POST \"http://lore-stations.acme-stations.svc.cluster.local:8080/api/stations/importance-decay\"\n"
+  after: "printf 'header = \"Authorization: Bearer %s\"\\n' \"$LORE_STATION_TOKEN\" > /tmp/curlrc\nexec curl --config /tmp/curlrc \\\n  --fail-with-body --silent --show-error \\\n  --retry 0 --retry-connrefused --max-time 1200 \\\n  -X POST \"http://lore-stations.acme-stations.svc.cluster.local:8080/api/stations/importance-decay\"\n"
+  fixtures:
+  - install-custom-service-namespaces
+  reason: >-
+    The importance-decay courier waits up to 20 minutes for its post and does
+    not retry it: a retried post is refused with 409 while the first sweep still
+    runs. The CronJob's job template is read when the next job is created, so an
+    upgrade changes only how the next run waits.

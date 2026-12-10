@@ -190,6 +190,14 @@ courierJobs:
   - name: importance-decay
     schedule: "0 5 * * *"
     path: /api/stations/importance-decay
+    # The sweep answers when it is done, and marking stale facts takes minutes:
+    # each changed fact is written again into the two vector indexes. On the
+    # internal cluster the post timed out after 30 seconds on 9 and 10 Dec 2026
+    # while the sweep went on, and both retries were refused with 409 "already
+    # running", so the job failed although the work was done.
+    maxTimeSeconds: 1200
+    deadlineSeconds: 1500
+    retries: 0
   # Was the Floor's anthropic_cost_sync CronJob (#1348). Daily, deliberately:
   # the cost report only changes once a day (buckets close at UTC midnight and
   # the in-progress day is never emitted), so one sync after the day settles is
