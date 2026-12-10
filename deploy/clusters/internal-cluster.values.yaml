@@ -236,6 +236,12 @@ platform:
         data:
           ANTHROPIC_API_KEY: "{{ .ANTHROPIC_API_KEY }}"
           GEMINI_API_KEY: "{{ .GEMINI_API_KEY }}"
+          # Gemini runs call Vertex AI as the run pod's own Workload Identity, not
+          # with GEMINI_API_KEY, which the model catalog still lists models with
+          # (re-cinq/ai-agent-subsystem#416, re-cinq/infrastructure#98).
+          GOOGLE_GENAI_USE_VERTEXAI: "true"
+          GOOGLE_CLOUD_PROJECT: re-cinq-internal
+          GOOGLE_CLOUD_LOCATION: global
       keys:
         ANTHROPIC_API_KEY: lore-anthropic-api-key
         GEMINI_API_KEY: lore-gemini-api-key
