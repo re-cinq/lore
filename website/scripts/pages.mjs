@@ -25,6 +25,7 @@ const UPGRADE_INTRO = [
   "An upgrade keeps every Secret and both databases.",
   "",
   `Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.3.0](${BASE}/upgrade/from-1-3-0-to-2-3-0/), with Argo CD or with Helm.`,
+  `Coming from release 2.4.1, follow [Upgrade from 2.4.1 to 2.6.0](${BASE}/upgrade/from-2-4-1-to-2-6-0/).`,
   "The sections below are the reference for an upgrade from a release before 2.0.0, and for going back to one.",
   `To add further GitHub organizations with an upgrade, read [Upgrade, checks and troubleshooting](${BASE}/organizations/checks/).`,
   `With Argo CD nobody runs that command: read [How Argo CD deploys Lore](${BASE}/argo-cd/how-it-works/), and [The published chart with Argo CD](${BASE}/argo-cd/published-chart/#upgrade) for the published chart.`,
@@ -113,20 +114,38 @@ export const PAGES = [
       "One page for each upgrade that needs more than the upgrade command, and what holds for every upgrade.",
   },
   {
+    source: "docs/install/releases.md",
+    out: "upgrade/releases.md",
+    route: "/upgrade/releases/",
+    order: 2,
+    label: "What each release brings",
+    description:
+      "What changed in each release, in plain words, and who the change is for.",
+  },
+  {
     source: "docs/install/upgrade-1.3.0-to-2.3.0.md",
     out: "upgrade/from-1-3-0-to-2-3-0.md",
     route: "/upgrade/from-1-3-0-to-2-3-0/",
-    order: 2,
+    order: 3,
     label: "From 1.3.0 to 2.3.0",
     description:
       "The upgrade from release 1.3.0 to 2.3.0, with Argo CD or with Helm: prerequisites, new Secrets, the procedure, verification and rollback.",
+  },
+  {
+    source: "docs/install/upgrade-2.4.1-to-2.6.0.md",
+    out: "upgrade/from-2-4-1-to-2-6-0.md",
+    route: "/upgrade/from-2-4-1-to-2-6-0/",
+    order: 4,
+    label: "From 2.4.1 to 2.6.0",
+    description:
+      "The upgrade from release 2.4.1 to 2.6.0, with Argo CD or with Helm: what changes for your teams, prerequisites, the procedure, verification and going back.",
   },
   {
     source: "docs/install/README.md",
     from: UPGRADE,
     out: "upgrade/helm.md",
     route: "/upgrade/helm/",
-    order: 3,
+    order: 5,
     title: "Upgrade with Helm",
     label: "Reference: upgrade and rollback",
     intro: UPGRADE_INTRO,

@@ -563,7 +563,7 @@ function handWrittenPages() {
     .map((file) => `${DOCS}/${file}`);
 }
 
-test("the upgrade guide is the one upgrade guide: alone in the index, a page of the site, linked from the install README, with the first address of the page sent to it", () => {
+test("each upgrade guide is in the index and the guide from 1.3.0 is a page of the site, linked from the install README, with the first address of the page sent to it", () => {
   const rows = read("docs/install/upgrades.md")
     .split("\n")
     .filter((line) => /^\| \d/.test(line));
@@ -578,7 +578,9 @@ test("the upgrade guide is the one upgrade guide: alone in the index, a page of 
 
   assert.deepEqual(
     {
-      rows: rows.map((row) => row.includes("](upgrade-1.3.0-to-2.3.0.md)")),
+      rows: rows.map(
+        (row) => /\]\((upgrade-[\d.]+-to-[\d.]+\.md)\)/.exec(row)?.[1],
+      ),
       upgradePages: PAGES.filter((page) => page.out.startsWith("upgrade/"))
         .sort((a, b) => a.order - b.order)
         .map((page) => `${page.out}: ${page.label}`),
@@ -606,10 +608,12 @@ test("the upgrade guide is the one upgrade guide: alone in the index, a page of 
       ),
     },
     {
-      rows: [true],
+      rows: ["upgrade-1.3.0-to-2.3.0.md", "upgrade-2.4.1-to-2.6.0.md"],
       upgradePages: [
         "upgrade/index.md: Upgrades",
+        "upgrade/releases.md: What each release brings",
         "upgrade/from-1-3-0-to-2-3-0.md: From 1.3.0 to 2.3.0",
+        "upgrade/from-2-4-1-to-2-6-0.md: From 2.4.1 to 2.6.0",
         "upgrade/helm.md: Reference: upgrade and rollback",
       ],
       readme: true,

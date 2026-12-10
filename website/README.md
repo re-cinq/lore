@@ -17,7 +17,7 @@ Every page is a file under `website/src/content/docs/`. Some are written there b
 | `station-services/` | Written by hand. |
 | `sdk/` | Written by hand: the pages of `@re-cinq/lore-sdk`. Its `reference/` folder is the exception: the build writes it from the types of `libs/sdk/src` (`starlight-typedoc`), and it is git-ignored. |
 | `install/` | Generated from `docs/install/`, `docs/github-setup.md` and `deploy/install/README.md`. |
-| `upgrade/` | Generated from `docs/install/upgrades.md`, `docs/install/upgrade-1.3.0-to-2.3.0.md`, and the upgrade and rollback sections of `docs/install/README.md`. |
+| `upgrade/` | Generated from `docs/install/upgrades.md`, `docs/install/upgrade-1.3.0-to-2.3.0.md`, `docs/install/upgrade-2.4.1-to-2.6.0.md`, `docs/install/releases.md`, and the upgrade and rollback sections of `docs/install/README.md`. |
 
 - **A generated page is never edited.** `website/scripts/generate-pages.mjs` writes it: it adds a title block, points the guide's relative links at the site, and sends a link to any other file to the public repository. The two generated folders are git-ignored. To change such a page, edit the guide.
 - **The SDK reference is never edited either.** The build writes it from the source of every entry the package's manifest exports (`website/scripts/sdk-reference.mjs`), with `website/sdk-reference.md` as its first page. To change it, change the types or their comments in `libs/sdk/src`.

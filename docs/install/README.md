@@ -68,7 +68,7 @@ With a client pack, upgrade Lore first and pull newer lines into the pack after.
 
 ## Upgrade to the GitHub-decides-access release
 
-Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.3.0](upgrade-1.3.0-to-2.3.0.md), with Argo CD or with Helm. [Upgrades](upgrades.md) lists the upgrade guides. This section is the reference they point to.
+Coming from release 1.3.0, follow [Upgrade from 1.3.0 to 2.3.0](upgrade-1.3.0-to-2.3.0.md), with Argo CD or with Helm. Coming from release 2.4.1, follow [Upgrade from 2.4.1 to 2.6.0](upgrade-2.4.1-to-2.6.0.md). [Upgrades](upgrades.md) lists the upgrade guides. This section is the reference they point to.
 
 Upgrade in this order.
 
@@ -133,7 +133,7 @@ A repository's own key may call only `POST /api/ingest`, `POST /api/repos/{owner
 
 A repository onboarded by a release before 2.0.0 holds the shared token in its `LORE_INGEST_TOKEN` secret, and its webhook is signed with the install's one webhook secret. Lore moves each repository to credentials of its own, but only after you switch that on.
 
-The job that moves them also keeps each repository's `lore-ingest.yml` current, and that part needs no switch: from the release after 2.3.0 it opens a pull request, "Update Lore workflows", in every onboarded repository whose file is missing or older than the release's, while the moves are off too. It moves nothing with it. Read [Repositories whose default branch is not `main`](upgrades.md#repositories-whose-default-branch-is-not-main).
+The job that moves them also keeps each repository's `lore-ingest.yml` current, and that part needs no switch: from release 2.6.0 it opens a pull request, "Update Lore workflows", in every onboarded repository whose file is missing or older than the release's, while the moves are off too. It moves nothing with it. Read [Repositories whose default branch is not `main`](upgrades.md#repositories-whose-default-branch-is-not-main).
 
 1. **Keep the shared token through the upgrade.** Add the two names described under "Withdrawing the shared token" below. CI in every repository keeps working as before.
 2. **Choose the CI mode, once.** Set it under `lore-platform.lore-api.env`.
