@@ -134,8 +134,14 @@ export function behindText(status: UpdateStatus): string {
   return `behind the deployed version (${status.builtSha?.slice(0, 7)} → ${status.latestSha})${count}`;
 }
 
+/** What the updater printed, and whether it left a rebuilt adapter to restart for. */
+export interface UpdateRun {
+  output: string;
+  rebuilt: boolean;
+}
+
 // Runs the audited updater (git pull + npm ci --ignore-scripts + build) and resets the cached status so a later check reflects the rebuild.
-export async function runUpdate(): Promise<string> {
+export async function runUpdate(): Promise<UpdateRun> {
   cached = null;
 
   try {
@@ -143,10 +149,14 @@ export async function runUpdate(): Promise<string> {
       timeout: 300_000,
     });
 
-    return `${stdout}${stderr}`.trim();
+    return { output: `${stdout}${stderr}`.trim(), rebuilt: true };
   } catch (err) {
     const e = err as { stdout?: string; stderr?: string; message?: string };
+    const printed = `${e.stdout ?? ""}${e.stderr ?? ""}`.trim();
 
-    return `${e.stdout ?? ""}${e.stderr ?? ""}\n${e.message ?? "lore-update failed"}`.trim();
+    return {
+      output: printed || (e.message ?? "lore-update failed"),
+      rebuilt: false,
+    };
   }
 }

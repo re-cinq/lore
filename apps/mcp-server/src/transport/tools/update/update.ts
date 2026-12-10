@@ -6,6 +6,11 @@ import {
   runUpdate,
 } from "../../../work/update/mcp-update.js";
 
+const RESTART =
+  "Restart Claude Code to load the rebuilt MCP, and reload the VS Code window if the extension was installed.";
+const FAILED =
+  "The update failed, so there is nothing to restart for: the MCP that is running stays as it was. Fix what the output names and run lore_update again.";
+
 // lore_update rebuilds the local MCP adapter via scripts/lore-update.sh; on the shared server there's no checkout, so it no-ops and reports that.
 export function registerUpdateTool(server: McpServer) {
   server.tool(
@@ -17,11 +22,9 @@ export function registerUpdateTool(server: McpServer) {
       const header = status.updateAvailable
         ? `Updating — ${behindText(status)}.\n`
         : "";
-      const output = await runUpdate();
+      const { output, rebuilt } = await runUpdate();
 
-      return textResult(
-        `${header}${output}\n\nRestart Claude Code to load the rebuilt MCP, and reload the VS Code window if the extension was installed.`,
-      );
+      return textResult(`${header}${output}\n\n${rebuilt ? RESTART : FAILED}`);
     },
   );
 }

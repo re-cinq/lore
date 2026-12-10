@@ -15,3 +15,7 @@ version is the Lore release it ships with.
 - A refresh at start: when the adapter's version differs from the one `~/.lore/installed.json` names, it rewrites the scripts and skills it installed, each file whole, and removes the ones the new release no longer ships.
 - A line at session start when npm holds a newer release than the installed one.
 - A registration Claude Code refuses leaves the earlier one in place.
+
+### Fixed
+
+- `lore_update` no longer asks for a restart after an update that failed: it gives the updater's output and says the update failed.

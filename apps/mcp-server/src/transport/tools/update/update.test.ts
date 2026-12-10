@@ -33,6 +33,7 @@ const sandbox = await vi.hoisted(async () => {
   process.env.CONTEXT_PATH = checkout;
 
   return {
+    script: `${checkout}/scripts/lore-update.sh`,
     marker: `${root}/.lore/mcp-build-head`,
     builtSha: git(checkout, "rev-parse HEAD"),
     remoteSha: git(origin, "rev-parse HEAD"),
@@ -52,6 +53,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  writeFileSync(sandbox.script, "echo rebuilt\n");
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -74,6 +76,17 @@ describe("lore_update", () => {
 
     expect(result.content[0].text).toBe(
       "rebuilt\n\nRestart Claude Code to load the rebuilt MCP, and reload the VS Code window if the extension was installed.",
+    );
+  });
+
+  it("says the update failed and asks for no restart when the updater exits 1 after printing build failed", async () => {
+    writeFileSync(sandbox.marker, sandbox.remoteSha);
+    writeFileSync(sandbox.script, "echo build failed\nexit 1\n");
+
+    const result = await update({});
+
+    expect(result.content[0].text).toBe(
+      "build failed\n\nThe update failed, so there is nothing to restart for: the MCP that is running stays as it was. Fix what the output names and run lore_update again.",
     );
   });
 });

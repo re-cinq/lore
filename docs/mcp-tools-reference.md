@@ -489,7 +489,7 @@ One-line purpose: rebuild the installed local MCP adapter (`~/.re-cinq/lore`) fr
 |---|---|---|---|
 | _(none)_ | — | — | Takes no input. |
 
-- **Returns:** the updater's combined output plus `Restart Claude Code to load the rebuilt MCP.` — a running process cannot hot-swap its own code.
+- **Returns:** the updater's combined output plus `Restart Claude Code to load the rebuilt MCP.` — a running process cannot hot-swap its own code. When the updater fails, the output plus a line saying the update failed, with no request to restart.
 - **Where it runs:** local machine; asks `GET /api/versions` for the deployed build, then runs the audited `scripts/lore-update.sh` (`git pull` + `npm ci --ignore-scripts` + build shared→server-core→mcp). No DB.
 - **Cache/mutation:** rewrites the installed `dist/` and the `~/.lore/mcp-build-head` marker; resets the cached update status.
 
