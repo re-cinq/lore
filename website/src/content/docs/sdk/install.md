@@ -102,11 +102,24 @@ Give a token the smallest set of scopes its work needs. A token with `admin` pas
 | `repo.issues.comments` | `GET /api/repos/{owner}/{repo}/issues/{number}/comments` | `read` |
 | `repo.issues.comment` | `POST /api/repos/{owner}/{repo}/issues/{number}/comments` | `write` |
 | `repo.issues.canWrite` | `GET /api/repos/{owner}/{repo}/collaborators/{login}/permission` | `read` |
+| `repo.git.repository` | `GET /api/repos/{owner}/{repo}/git` | `read` |
+| `repo.git.file` | `GET /api/repos/{owner}/{repo}/git/file` | `read` |
+| `repo.git.branch` | `GET /api/repos/{owner}/{repo}/git/branch` | `read` |
+| `repo.git.compare` | `GET /api/repos/{owner}/{repo}/git/compare` | `read` |
+| `repo.git.commits` | `GET /api/repos/{owner}/{repo}/git/commits` | `read` |
+| `repo.git.commitFiles` | `GET /api/repos/{owner}/{repo}/git/commits/{sha}/files` | `read` |
+| `repo.git.pullFiles` | `GET /api/repos/{owner}/{repo}/pulls/{number}/files` | `read` |
+| `repo.git.checks` | `GET /api/repos/{owner}/{repo}/git/checks` | `read` |
+| `repo.git.pulls.openForHead` | `GET /api/repos/{owner}/{repo}/git/pulls` | `read` |
+| `repo.git.pulls.lastClosedForHead` | `GET /api/repos/{owner}/{repo}/git/pulls` | `read` |
+| `repo.git.pulls.get` | `GET /api/repos/{owner}/{repo}/git/pulls/{number}` | `read` |
+| `repo.git.login` | `GET /api/repos/{owner}/{repo}/git/login` | `read` |
 | `repo.tickets.search` | `GET /api/repos/{owner}/{repo}/tickets/search` | `read` |
 | `repo.knowledge.search` | `GET /api/repos/{owner}/{repo}/knowledge/search` | `read` |
 | `repo.knowledge.fetch` | `GET /api/repos/{owner}/{repo}/knowledge/items` | `read` |
 | `repo.trace.read` | `GET /api/repos/{owner}/{repo}/trace/{kind}` | `read` |
 | `lore.projects.list` | `GET /api/repos/onboarded` | `read` |
+| `lore.projects.organisation` | `GET /api/github/repositories` | `read` |
 | `lore.memory.write`, `lore.memory.search` | `POST /api/memory` | `write` |
 | `lore.episodes.write` | `POST /api/episode` | `write` |
 | `lore.runs.list` | `GET /api/floor-runs` | `read` |

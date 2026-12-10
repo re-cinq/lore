@@ -81,6 +81,7 @@ export default defineConfig({
             "sdk/loops",
             "sdk/plans-and-tickets",
             "sdk/issues",
+            "sdk/git",
             "sdk/errors",
             "sdk/versioning",
             "sdk/testing",

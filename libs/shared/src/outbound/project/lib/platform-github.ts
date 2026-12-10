@@ -84,6 +84,13 @@ import * as branchRule from "./platform-github-branch-rule.js";
 import * as pullsReviewReads from "./platform-github-pulls-review-reads.js";
 import * as pullsWrite from "./platform-github-pulls-write.js";
 import * as actionsReads from "./platform-github-actions.js";
+import * as gitReads from "./platform-github-git-reads.js";
+import type { CommitChecks } from "../pulls/commit-checks.js";
+import type {
+  ChangedFile,
+  RefComparison,
+  RepositoryFacts,
+} from "./git-reads.js";
 
 export type { IssueState, CloseReason };
 
@@ -622,6 +629,26 @@ export class PlatformGitHub
       branch,
       limit,
     );
+  }
+
+  async repository(repo: string): Promise<RepositoryFacts> {
+    return gitReads.repository(await this.octo(repo), repo);
+  }
+
+  async compareRefs(
+    repo: string,
+    base: string,
+    head: string,
+  ): Promise<RefComparison> {
+    return gitReads.compareRefs(await this.octo(repo), repo, base, head);
+  }
+
+  async commitFiles(repo: string, sha: string): Promise<ChangedFile[]> {
+    return gitReads.commitFiles(await this.octo(repo), repo, sha);
+  }
+
+  async checksOf(repo: string, ref: string): Promise<CommitChecks> {
+    return gitReads.checksOf(await this.octo(repo), repo, ref);
   }
 
   async ciConclusion(repo: string, ref: string): Promise<CiConclusion> {

@@ -57,6 +57,9 @@ function fakeGitHub(writes: string[] = []): GitHubPort {
     listLinkedPullRequests: async () => [],
     updateIssueComment: async () => {},
     upsertCheckRun: async () => {},
+    repository: async () => ({ defaultBranch: "main", visibility: "public" }),
+    compareRefs: async () => ({ ahead: 0, behind: 0, files: [] }),
+    commitFiles: async () => [],
   };
 }
 
@@ -102,5 +105,43 @@ describe("RepoFiles", () => {
     await repo.commitFile("feat", "docs/x.md", "hi", "docs: x");
 
     expect(writes).toEqual(["branch:feat:main", "commit:feat:docs/x.md"]);
+  });
+
+  it("passes repository, compare and commitFiles through to the port with the repo", async () => {
+    const asked: string[] = [];
+    const repo = new RepoFiles("re-cinq/lore", {
+      ...fakeGitHub(),
+      repository: async (name: string) => {
+        asked.push(`repository ${name}`);
+
+        return { defaultBranch: "main", visibility: "internal" as const };
+      },
+      compareRefs: async (name: string, base: string, head: string) => {
+        asked.push(`compare ${name} ${base}...${head}`);
+
+        return { ahead: 2, behind: 1, files: [] };
+      },
+      commitFiles: async (name: string, sha: string) => {
+        asked.push(`commitFiles ${name} ${sha}`);
+
+        return [{ filename: "b.md", status: "added" }];
+      },
+    });
+
+    expect({
+      repository: await repo.repository(),
+      compare: await repo.compare("main", "feature/x"),
+      commitFiles: await repo.commitFiles("abc123"),
+      asked,
+    }).toEqual({
+      repository: { defaultBranch: "main", visibility: "internal" },
+      compare: { ahead: 2, behind: 1, files: [] },
+      commitFiles: [{ filename: "b.md", status: "added" }],
+      asked: [
+        "repository re-cinq/lore",
+        "compare re-cinq/lore main...feature/x",
+        "commitFiles re-cinq/lore abc123",
+      ],
+    });
   });
 });

@@ -72,6 +72,49 @@ export const ACME: Seed = {
           content: "fix: dedupe webhooks before the retry",
         },
       ],
+      git: {
+        branches: { "lore/412": "abc123" },
+        files: { main: { "README.md": "# Payments" } },
+        commits: {
+          main: [
+            {
+              sha: "def456",
+              message: "fix: dedupe webhooks",
+              date: NOW,
+              files: [{ filename: "src/webhooks.ts", status: "modified" }],
+            },
+          ],
+        },
+        comparisons: {
+          "main...lore/412": {
+            ahead: 2,
+            behind: 0,
+            files: [{ filename: "src/webhooks.ts", status: "modified" }],
+          },
+        },
+        pulls: [
+          {
+            number: 7,
+            title: "Retry webhooks",
+            state: "open",
+            branch: "lore/412",
+          },
+        ],
+        checks: {
+          abc123: {
+            checkRuns: [
+              {
+                id: 11,
+                name: "test",
+                status: "completed",
+                conclusion: "success",
+                app: "github-actions",
+              },
+            ],
+            statuses: [],
+          },
+        },
+      },
     },
   },
   memories: [

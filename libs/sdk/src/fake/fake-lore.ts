@@ -4,6 +4,7 @@ import { z } from "zod";
 import { checkedAnswer, pathOf, validatorOf } from "../answer-check.js";
 import { CONTRACT } from "../generated/contract.js";
 import { describe, enforceTrue } from "../lore-error.js";
+import { gitRoutes } from "./git-routes.js";
 import { issueRoutes } from "./issue-routes.js";
 import { knowledgeRoutes } from "./knowledge-routes.js";
 import { orgRoutes } from "./org-routes.js";
@@ -48,6 +49,7 @@ export interface FakeLore {
 export const FAKE_ROUTES: readonly FakeRoute[] = [
   ...repoRoutes,
   ...issueRoutes,
+  ...gitRoutes,
   ...knowledgeRoutes,
   ...orgRoutes,
   ...runRoutes,

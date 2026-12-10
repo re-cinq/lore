@@ -244,4 +244,20 @@ export const ORG_VIEW_CASES: ViewCase[] = [
       joined: false,
     },
   ],
+  [
+    "projects.organisation lists the organization's repositories and which are onboarded",
+    (lore) => lore.projects.organisation(),
+    { method: "GET", url: "/api/github/repositories" },
+    {
+      repositories: [
+        {
+          fullName: "acme/payments",
+          owner: "acme",
+          name: "payments",
+          visibility: "private",
+          onboarded: true,
+        },
+      ],
+    },
+  ],
 ];

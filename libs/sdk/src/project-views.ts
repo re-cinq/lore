@@ -6,6 +6,7 @@ import {
   loreError,
   type LoreErrorCode,
 } from "./lore-error.js";
+import { gitView } from "./git-views.js";
 import type { LoreHttp } from "./lore-http.js";
 import type { OperationOf, RequestOf } from "./operations.js";
 
@@ -63,16 +64,11 @@ export function projectViews(http: LoreHttp, repo: string) {
     tasks: tasksView(http, repo),
     loops: { ...loopSwitches(http, params), ...loopActions(http, params) },
     plans: plansView(http, params),
-    issues: {
-      ...issueReads(http, params),
-      ...issueWrites(http, params),
-      ...issueLabels(http, params),
-      ...issueTalk(http, params),
-      ...issueAccess(http, params),
-    },
+    issues: issueViews(http, params),
     tickets: ticketsView(http, params),
     knowledge: knowledgeView(http, params),
     trace: traceView(http, params),
+    git: gitView(http, params),
   };
 }
 
@@ -139,6 +135,16 @@ function plansView(http: LoreHttp, params: RepoParams) {
         { method: "post", path: `${REPO}/plans/{id}/approve` },
         { params: { ...params, id }, body: approval },
       ),
+  };
+}
+
+function issueViews(http: LoreHttp, params: RepoParams) {
+  return {
+    ...issueReads(http, params),
+    ...issueWrites(http, params),
+    ...issueLabels(http, params),
+    ...issueTalk(http, params),
+    ...issueAccess(http, params),
   };
 }
 

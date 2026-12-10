@@ -9,6 +9,7 @@ export interface InstallationRepo {
   full_name: string;
   owner: string;
   name: string;
+  visibility?: "public" | "private" | "internal";
 }
 
 const INSTALLATION_PAGE_SIZE = 100;
@@ -79,11 +80,32 @@ async function fetchInstallationPage(
     page,
   });
 
-  return listed.repositories.map(({ full_name, owner, name }) => ({
-    full_name,
-    owner: owner.login || full_name.split("/")[0],
-    name,
+  return listed.repositories.map((listedRepo) => ({
+    full_name: listedRepo.full_name,
+    owner: listedRepo.owner.login || ownerOf(listedRepo.full_name),
+    name: listedRepo.name,
+    ...visibilityOf(listedRepo),
   }));
+}
+
+/** GitHub's `visibility` wins (it alone tells internal); otherwise `private` decides; with neither the field is left out. */
+function visibilityOf(listedRepo: {
+  visibility?: string;
+  private?: boolean;
+}): Pick<InstallationRepo, "visibility"> {
+  const { visibility } = listedRepo;
+
+  if (visibility) {
+    return { visibility: visibility as "public" };
+  }
+
+  return listedRepo.private === undefined
+    ? {}
+    : { visibility: listedRepo.private ? "private" : "public" };
+}
+
+function ownerOf(fullName: string): string {
+  return fullName.split("/")[0];
 }
 
 function deduplicateRepos(repos: InstallationRepo[]): InstallationRepo[] {

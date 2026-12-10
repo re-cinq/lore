@@ -3,6 +3,13 @@ import type { TrackedEntry } from "../../../domain/github-entries.js";
 import type { ReleaseEntry, TagEntry } from "../../../domain/github-entries.js";
 import type { IssueRef, IssueState } from "../../../domain/issue-ref.js";
 import type { RepoHook } from "../../../domain/webhook-status.js";
+import type {
+  ChangedFile,
+  RefComparison,
+  RepositoryFacts,
+} from "./git-reads.js";
+
+export type { ChangedFile, RefComparison, RepositoryFacts };
 /** GitHub port: structural subset of agent's CodePlatform. */
 
 export type { IssueRef, IssueState };
@@ -128,6 +135,9 @@ export interface GitHubPort {
   listDirectory(repo: string, path: string): Promise<string[]>;
   listTree(repo: string, ref?: string): Promise<string[]>;
   getDefaultBranch(repo: string): Promise<string>;
+  repository(repo: string): Promise<RepositoryFacts>;
+  compareRefs(repo: string, base: string, head: string): Promise<RefComparison>;
+  commitFiles(repo: string, sha: string): Promise<ChangedFile[]>;
   branchHeadSha(repo: string, branch: string): Promise<string>;
   /** Deletes the branch; one that is already gone is no failure. Absent on an adapter that cannot. */
   deleteBranch?(repo: string, branch: string): Promise<void>;

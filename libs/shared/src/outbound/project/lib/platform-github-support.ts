@@ -18,6 +18,7 @@ interface OctokitPull {
   node_id?: string;
   state: string;
   merged_at?: string | null;
+  closed_at?: string | null;
   created_at?: string;
   html_url: string;
   labels?: Array<{ name: string }>;
@@ -56,6 +57,7 @@ function optionalFieldsOf(
     ...whenPresent("nodeId", pr.node_id),
     ...whenPresent("baseBranch", pr.base?.ref),
     ...whenPresent("mergedAt", pr.merged_at),
+    ...whenPresent("closedAt", pr.closed_at),
     ...whenPresent("createdAt", pr.created_at),
     ...whenPresent("headRepo", headRepo?.full_name),
     ...whenPresent("body", pr.body),
@@ -64,7 +66,13 @@ function optionalFieldsOf(
 }
 
 type OptionalPullField =
-  "mergedAt" | "createdAt" | "headRepo" | "body" | "nodeId" | "baseBranch";
+  | "mergedAt"
+  | "closedAt"
+  | "createdAt"
+  | "headRepo"
+  | "body"
+  | "nodeId"
+  | "baseBranch";
 
 /** GitHub answers an absent value as null; the ref carries the field only when there is one. */
 function whenPresent(

@@ -106,6 +106,7 @@ describe("Workspace", () => {
       failedJob: async () => null,
       listBranchCommits: async () => [],
       jobLog: async () => null,
+      checksOf: async () => ({ checkRuns: [], statuses: [] }),
       listReviewThreads: async () => [],
       resolveReviewThread: async () => {},
       update: async () => {},

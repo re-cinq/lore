@@ -8,6 +8,11 @@ import type {
   GitHubPort,
   TrackerActivityOptions,
 } from "../lib/github-port.js";
+import type {
+  ChangedFile,
+  RefComparison,
+  RepositoryFacts,
+} from "../lib/git-reads.js";
 import type { TrackedEntry } from "../../../domain/github-entries.js";
 import type { ReleaseEntry, TagEntry } from "../../../domain/github-entries.js";
 
@@ -68,6 +73,18 @@ export class RepoFiles {
 
   defaultBranch(): Promise<string> {
     return this.github.getDefaultBranch(this.repo);
+  }
+
+  repository(): Promise<RepositoryFacts> {
+    return this.github.repository(this.repo);
+  }
+
+  compare(base: string, head: string): Promise<RefComparison> {
+    return this.github.compareRefs(this.repo, base, head);
+  }
+
+  commitFiles(sha: string): Promise<ChangedFile[]> {
+    return this.github.commitFiles(this.repo, sha);
   }
 
   headSha(branch: string): Promise<string> {

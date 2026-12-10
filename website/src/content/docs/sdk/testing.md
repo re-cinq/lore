@@ -145,6 +145,60 @@ console.log(comments.at(-1)?.author.login, await repo.issues.canWrite("ana"));
 
 A comment added through the fake is authored by `lore[bot]`, the fake's stand-in for Lore's GitHub App.
 
+## A repository's git in the seed
+
+A seeded repository takes `git`: what its git host would answer. The seed's top level takes `organisation`, the repositories Lore's App is installed on beside the seeded ones, and `login`:
+
+```ts
+import { createTestLore } from "@re-cinq/lore-sdk/testing";
+
+const lore = createTestLore({
+  organisation: [{ fullName: "acme/ledger", visibility: "internal" }],
+  repos: {
+    "acme/payments": {
+      git: {
+        branches: { main: "a1b2c3", "feature/retries": "d4e5f6" },
+        files: { "feature/retries": { "package.json": '{ "version": "1.4.0" }' } },
+        commits: {
+          "feature/retries": [
+            { sha: "d4e5f6", message: "Retry on 5xx", date: "2026-12-01T10:00:00Z" },
+          ],
+        },
+        pulls: [
+          { number: 418, title: "Retry on 5xx", state: "open", branch: "feature/retries" },
+        ],
+        checks: {
+          d4e5f6: {
+            checkRuns: [
+              { id: 1, name: "test", status: "completed", conclusion: "success", app: "github-actions" },
+            ],
+          },
+        },
+      },
+    },
+  },
+});
+const repo = lore.project("acme/payments");
+
+const open = await repo.git.pulls.openForHead("feature/retries");
+const { repositories } = await lore.projects.organisation();
+
+console.log(open?.number, repositories.map((repository) => repository.onboarded));
+```
+
+| Seed field | Holds | When left out |
+| --- | --- | --- |
+| `repos[].git.defaultBranch` | the default branch | `main` |
+| `repos[].git.visibility` | `public`, `private` or `internal` | `private` |
+| `repos[].git.branches` | each branch's head commit | none |
+| `repos[].git.files` | by ref, each path's text | none; a ref left out of `file` is the default branch |
+| `repos[].git.commits` | by ref, its commits newest first: `sha`, `message`, `date` and the `files` each changed | none |
+| `repos[].git.comparisons` | by `base...head`: `ahead`, `behind` and `files` | 0 ahead, 0 behind, no files |
+| `repos[].git.pulls` | the pull requests: `number`, `title`, `state`, `branch` and the optional rest | none |
+| `repos[].git.checks` | by ref: `checkRuns` and `statuses` | two empty lists |
+| `organisation` | repositories of the organisation that are not onboarded: `fullName` and `visibility` | none; every seeded repository is listed, as onboarded |
+| `login` | the login the changes carry, or `null` | `lore[bot]` |
+
 ## What the fake does not do
 
 What the fake does with a write is its own and simpler than Lore's. A ticket, memory or knowledge search matches words, and a knowledge search answers the items the seed lists under the repository's `knowledge` (a `kind`, a `key` and a `content` each); a repository seeded with none answers `not_set_up`. A started line is a queued run that nothing works on. An answered visit closes and the run does not move on: no next station is visited. Every repository in the seed is onboarded, so the fake never refuses a run for its repository. The context builder answers the block the seed holds for the repository. The repository list answers the seed's `repos` in their order, each with the `team` the seed names for it, onboarded when the fake started.

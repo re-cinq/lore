@@ -2,6 +2,7 @@
 
 import { enforceTrue } from "../lore-error.js";
 import type { OperationOf, RequestOf } from "../operations.js";
+import { gitOf } from "./git-seed.js";
 import { refuse } from "./refusal.js";
 import { limitOf, route, scoreOf } from "./route.js";
 import type { FakeState, RepoState } from "./state.js";
@@ -96,4 +97,39 @@ const projectRoutes = [
   }),
 ];
 
-export const orgRoutes = [...projectRoutes, ...memoryRoutes];
+/** The organization's repositories by full name: the seed's list, then every seeded repository, which is onboarded. */
+function organisationOf({ organisation, repos }: FakeState) {
+  const listed = new Map(
+    organisation.map(({ fullName, visibility }) => [
+      fullName,
+      { visibility: visibility ?? null, onboarded: false },
+    ]),
+  );
+
+  repos.forEach((repo, fullName) =>
+    listed.set(fullName, {
+      visibility: gitOf(repo).visibility,
+      onboarded: true,
+    }),
+  );
+
+  return [...listed]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([fullName, listing]) => {
+      const [owner, name] = fullName.split("/");
+
+      return { fullName, owner, name, ...listing };
+    });
+}
+
+const organisationRoutes = [
+  route("get", "/api/github/repositories", ({ state }) => ({
+    repositories: organisationOf(state),
+  })),
+];
+
+export const orgRoutes = [
+  ...projectRoutes,
+  ...organisationRoutes,
+  ...memoryRoutes,
+];

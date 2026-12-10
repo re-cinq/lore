@@ -28,6 +28,11 @@ import {
 } from "./station-write-routes.js";
 import { addSubIssueRoute, updateIssueRoute } from "./station-issue-links.js";
 import { storyIssueRoutes } from "./story-issue-routes.js";
+import { gitReadRoutes } from "./git-read-routes.js";
+import { organisationReposRoute } from "./organisation-repos.js";
+import { organisationRepos } from "../../../work/repo/organisation-repos.js";
+import { DB_UNAVAILABLE } from "../common-schemas.js";
+import { loreOwnLogin } from "@re-cinq/lore-shared/project/github-installations/lore-own-login.js";
 import { auditOn } from "./pool-audit.js";
 import { repoOf, fail } from "./station-helpers.js";
 
@@ -64,7 +69,25 @@ export function stationDataRoutes(getPool: () => Pool | null): ServerRoute[] {
     openLikeTasksRoute(),
     createRepoTaskRoute(),
     ...storyIssueRoutes(audit),
+    ...stationReadRoutes(getPool),
   ];
+}
+
+function stationReadRoutes(getPool: () => Pool | null): ServerRoute[] {
+  return [
+    ...gitReadRoutes(loreOwnLogin),
+    organisationReposRoute(organisationReader(getPool)),
+  ];
+}
+
+function organisationReader(getPool: () => Pool | null) {
+  return async () => {
+    const pool = getPool();
+
+    enforceTrue(pool, apiError(503), DB_UNAVAILABLE);
+
+    return organisationRepos(pool);
+  };
 }
 
 const READ_OPTIONS = { ...bearerScope("read"), ...repoLevel("read") };

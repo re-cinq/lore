@@ -574,5 +574,8 @@ function fakeProjectGitHub(calls: string[]): GitHubPort {
     createBranch: async () => {},
     commitFile: async () => {},
     upsertCheckRun: async () => {},
+    repository: async () => ({ defaultBranch: "main", visibility: "public" }),
+    compareRefs: async () => ({ ahead: 0, behind: 0, files: [] }),
+    commitFiles: async () => [],
   };
 }

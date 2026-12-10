@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { pathOf, validatorOf } from "../answer-check.js";
 import type { JsonSchema } from "../contract-types.js";
+import { SeedGit } from "./git-seed.js";
 import { CONTRACT } from "../generated/contract.js";
 import type { components } from "../generated/schema.js";
 
@@ -129,6 +130,8 @@ const SeedRepo = z.strictObject({
   specs: z.array(SeedSpec).default([]),
   /** What the knowledge layer holds of the repository; a repository with none is not set up there. */
   knowledge: z.array(SeedKnowledgeItem).optional(),
+  /** What git holds of the repository; a repository with none answers the defaults. */
+  git: SeedGit.optional(),
 });
 
 const SeedItem = z.strictObject({
@@ -183,6 +186,17 @@ const SeedMemory = z.strictObject({
 export const SeedSchema = z.strictObject({
   repos: z.record(z.string().regex(/^[^/\s]+\/[^/\s]+$/), SeedRepo).default({}),
   memories: z.array(SeedMemory).default([]),
+  /** The login Lore's own pull requests carry; `lore[bot]` when not named, none when null. */
+  login: z.string().nullable().optional(),
+  /** The organization's repositories beyond the seeded ones, which are not onboarded. */
+  organisation: z
+    .array(
+      z.strictObject({
+        fullName: z.string().regex(/^[^/\s]+\/[^/\s]+$/),
+        visibility: z.enum(["public", "private", "internal"]).optional(),
+      }),
+    )
+    .optional(),
   runs: z.array(SeedRun).default([]),
   blobs: z
     .record(

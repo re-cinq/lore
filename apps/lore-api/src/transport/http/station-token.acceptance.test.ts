@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RequestRoute } from "@hapi/hapi";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setPool } from "@re-cinq/lore-server-core/platform/db.js";
 import {
   makePool,
@@ -345,6 +345,8 @@ function declaredScopeFor(route: RequestRoute): string | undefined {
   return plugins["bearer-scope"]?.scope;
 }
 
+const PROBES_BEFORE_THE_RATE_BUCKET_FILLS = 150;
+
 async function probeRoutes(
   routes: RequestRoute[],
   call: ReturnType<typeof createLoreServer>["call"],
@@ -355,6 +357,13 @@ async function probeRoutes(
   for (const route of routes) {
     const probe = probeFor(route);
     const method = methodFor(route);
+
+    if (
+      outcomes.length % PROBES_BEFORE_THE_RATE_BUCKET_FILLS ===
+      PROBES_BEFORE_THE_RATE_BUCKET_FILLS - 1
+    ) {
+      vi.setSystemTime(Date.now() + 120_000);
+    }
     const response = await call(method, probe.url, token, probe.payload);
 
     outcomes.push({ route: routeKey(route), statusCode: response.statusCode });

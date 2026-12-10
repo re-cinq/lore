@@ -127,6 +127,46 @@ describe("getInstallationRepos", () => {
 
     expect(listed).toEqual({ " , ,": 1, "acme-corp": 0 });
   });
+
+  it("keeps internal for GitHub's visibility and reads private true as private and private false as public when it sends none", async () => {
+    const listed = (name: string, extra: Record<string, unknown>) => ({
+      full_name: `re-cinq/${name}`,
+      owner: { login: "re-cinq" },
+      name,
+      ...extra,
+    });
+
+    listReposAccessibleToInstallation.mockReset().mockResolvedValueOnce({
+      data: {
+        repositories: [
+          listed("intranet", { visibility: "internal", private: true }),
+          listed("vault", { private: true }),
+          listed("website", { private: false }),
+        ],
+      },
+    });
+
+    expect(await getInstallationRepos()).toEqual([
+      {
+        full_name: "re-cinq/intranet",
+        owner: "re-cinq",
+        name: "intranet",
+        visibility: "internal",
+      },
+      {
+        full_name: "re-cinq/vault",
+        owner: "re-cinq",
+        name: "vault",
+        visibility: "private",
+      },
+      {
+        full_name: "re-cinq/website",
+        owner: "re-cinq",
+        name: "website",
+        visibility: "public",
+      },
+    ]);
+  });
 });
 
 function restoreGithubOrgs(previousOrgs: string | undefined): void {

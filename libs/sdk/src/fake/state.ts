@@ -42,6 +42,8 @@ export interface FakeState {
   memories: StoredMemory[];
   runs: StoredRun[];
   blobs: FilledSeed["blobs"];
+  login: string | null;
+  organisation: NonNullable<FilledSeed["organisation"]>;
   /** The answers already taken, `run/visit/dedupeKey`, so a repeated one changes nothing. */
   answered: Set<string>;
   now: () => string;
@@ -60,6 +62,8 @@ export function stateOf(seed: FilledSeed, now: () => string): FakeState {
     memories: seed.memories.map((memory) => ({ ...memory, version: 1 })),
     runs: seed.runs.map((run) => seededRun(run, now())),
     blobs: structuredClone(seed.blobs),
+    login: seed.login === undefined ? "lore[bot]" : seed.login,
+    organisation: seed.organisation ?? [],
     answered: new Set(),
     now,
     nextId: counterFrom(new Set(seed.runs.map(({ id }) => id))),

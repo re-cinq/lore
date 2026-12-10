@@ -55,6 +55,8 @@ function projectsView(http: LoreHttp) {
   return {
     list: (query: ProjectsQuery = {}) =>
       http.call({ method: "get", path: "/api/repos/onboarded" }, { query }),
+    organisation: () =>
+      http.call({ method: "get", path: "/api/github/repositories" }, {}),
   };
 }
 

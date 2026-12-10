@@ -116,6 +116,7 @@ function fakePulls(
     failedJob: async () => null,
     listBranchCommits: async () => [],
     jobLog: async () => null,
+    checksOf: async () => ({ checkRuns: [], statuses: [] }),
   };
 }
 
@@ -386,5 +387,46 @@ describe("PullRequests by head", () => {
     expect(
       (await facade.listByHead("sync/public-main")).map((pr) => pr.number),
     ).toEqual([9]);
+  });
+});
+
+describe("PullRequests checksOf", () => {
+  it("passes the ref through to the port with the repo and answers its check runs and statuses", async () => {
+    const asked: string[] = [];
+    const facade = new PullRequests("re-cinq/lore", {
+      ...fakePulls([], []),
+      checksOf: async (repo: string, ref: string) => {
+        asked.push(`${repo} ${ref}`);
+
+        return {
+          checkRuns: [
+            {
+              id: 11,
+              name: "build",
+              status: "completed",
+              conclusion: "success",
+              app: "github-actions",
+            },
+          ],
+          statuses: [],
+        };
+      },
+    });
+
+    expect({ checks: await facade.checksOf("abc"), asked }).toEqual({
+      checks: {
+        checkRuns: [
+          {
+            id: 11,
+            name: "build",
+            status: "completed",
+            conclusion: "success",
+            app: "github-actions",
+          },
+        ],
+        statuses: [],
+      },
+      asked: ["re-cinq/lore abc"],
+    });
   });
 });

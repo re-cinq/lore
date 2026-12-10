@@ -292,3 +292,78 @@ describe("the public types", () => {
     expectTypeOf<{ repo: object }>().not.toExtend<Seed>();
   });
 });
+
+describe("the public types of the git view", () => {
+  type Git = ProjectViews["git"];
+  type Pull = Schemas["GitPull"];
+
+  it("pins every git read to its route's arguments and answer", () => {
+    expectTypeOf<Git["repository"]>().parameters.toEqualTypeOf<[]>();
+    expectTypeOf<Git["repository"]>().returns.resolves.toEqualTypeOf<
+      Schemas["GitRepository"]
+    >();
+    expectTypeOf<Git["file"]>().parameters.toEqualTypeOf<
+      [path: string, options?: { ref?: string }]
+    >();
+    expectTypeOf<Git["file"]>().returns.resolves.toEqualTypeOf<
+      Schemas["GitFile"]
+    >();
+    expectTypeOf<Git["branch"]>().parameters.toEqualTypeOf<[name: string]>();
+    expectTypeOf<Git["branch"]>().returns.resolves.toEqualTypeOf<
+      Schemas["GitBranch"]
+    >();
+    expectTypeOf<Git["compare"]>().parameters.toEqualTypeOf<
+      [base: string, head: string]
+    >();
+    expectTypeOf<Git["compare"]>().returns.resolves.toEqualTypeOf<
+      Schemas["GitCompare"]
+    >();
+    expectTypeOf<Git["commits"]>().parameters.toEqualTypeOf<
+      [options?: { ref?: string; limit?: number }]
+    >();
+    expectTypeOf<Git["commits"]>().returns.resolves.toEqualTypeOf<
+      Schemas["GitCommits"]
+    >();
+    expectTypeOf<Git["commitFiles"]>().parameters.toEqualTypeOf<
+      [sha: string]
+    >();
+    expectTypeOf<Git["commitFiles"]>().returns.resolves.toEqualTypeOf<
+      Schemas["GitCommitFiles"]
+    >();
+    expectTypeOf<Git["pullFiles"]>().parameters.toEqualTypeOf<
+      [number: number]
+    >();
+    expectTypeOf<Git["pullFiles"]>().returns.resolves.toEqualTypeOf<
+      Schemas["PullFiles"]
+    >();
+    expectTypeOf<Git["checks"]>().parameters.toEqualTypeOf<[ref: string]>();
+    expectTypeOf<Git["checks"]>().returns.resolves.toEqualTypeOf<
+      Schemas["GitChecks"]
+    >();
+  });
+
+  it("pins the pull reads, the login and the organisation list", () => {
+    expectTypeOf<Git["pulls"]["openForHead"]>().parameters.toEqualTypeOf<
+      [branch: string]
+    >();
+    expectTypeOf<
+      Git["pulls"]["openForHead"]
+    >().returns.resolves.toEqualTypeOf<Pull | null>();
+    expectTypeOf<Git["pulls"]["lastClosedForHead"]>().parameters.toEqualTypeOf<
+      [branch: string]
+    >();
+    expectTypeOf<
+      Git["pulls"]["lastClosedForHead"]
+    >().returns.resolves.toEqualTypeOf<Pull | null>();
+    expectTypeOf<Git["pulls"]["get"]>().parameters.toEqualTypeOf<
+      [number: number]
+    >();
+    expectTypeOf<Git["pulls"]["get"]>().returns.resolves.toEqualTypeOf<Pull>();
+    expectTypeOf<Git["login"]>().returns.resolves.toEqualTypeOf<
+      string | null
+    >();
+    expectTypeOf<
+      LoreClient["projects"]["organisation"]
+    >().returns.resolves.toEqualTypeOf<Schemas["OrganisationRepos"]>();
+  });
+});

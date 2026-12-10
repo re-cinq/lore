@@ -1,3 +1,4 @@
+import type { CommitChecks } from "./commit-checks.js";
 import type { PullDraft } from "./pull-requests-port.js";
 import type {
   PullRequestsPort,
@@ -160,6 +161,10 @@ export class PullRequests {
 
   ciConclusion(ref: string): Promise<CiConclusion> {
     return this.pulls.ciConclusion(this.repo, ref);
+  }
+
+  checksOf(ref: string): Promise<CommitChecks> {
+    return this.pulls.checksOf(this.repo, ref);
   }
 
   listFiles(number: number): Promise<string[]> {

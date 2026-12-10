@@ -27,6 +27,8 @@ version is the Lore release it ships with.
 - `issues.comments`, which reads every comment of an issue, oldest first, each with its author's login and GitHub id, and `issues.comment`, which adds one and answers its id and url. Need Lore 2.7.0. A change made with an API token is made by Lore's GitHub App.
 - `issues.canWrite`, which says whether a GitHub login has `write` access on the repository. Needs Lore 2.7.0.
 - The fake Lore takes an issue's `comments` and a repository's `collaborators` in the seed, and a label, a state or a comment written through it is read back.
+- `project(repo).git`, the reads of a repository on its git host: `repository` (default branch and visibility), `file` (a file's text at a ref), `branch` (its head commit), `compare` (ahead, behind and the changed files of two refs), `commits`, `commitFiles`, `pullFiles`, `checks` (check runs and commit statuses), `pulls.openForHead`, `pulls.lastClosedForHead`, `pulls.get`, and `login`, the login the changes Lore makes carry. Need Lore 2.7.0. The fake Lore answers a repository's `git` in the seed.
+- `projects.organisation`, which lists every repository Lore's GitHub App is installed on, with its visibility and whether it is onboarded. Needs Lore 2.7.0. The fake Lore answers the seed's `organisation`.
 - The error code `too_large`, for a 413 such as a blob over 8 MiB.
 - Works with floor 0.15.0: `@re-cinq/floor-station` and `@re-cinq/floor-studio` are optional peers at `^0.15.0`, needed only by a station and by a local run in floor studio.
 

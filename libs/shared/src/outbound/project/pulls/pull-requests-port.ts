@@ -1,5 +1,9 @@
 // No-clone PR lifecycle port; consumed by auto-merge + code-review choreography (API-only, never clone). Implemented by lib/platform-github alongside GitHubPort.
 
+import type { CommitChecks } from "./commit-checks.js";
+
+export type { CommitChecks };
+
 export type PRReviewEvent = "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
 
 /** One inline comment in a review — rendered from a structured finding. */
@@ -68,6 +72,8 @@ export interface PullRef {
   mergeable?: boolean | null;
   /** ISO merge time; present on a merged PR read from octokit, absent on open PRs and legacy doubles. */
   mergedAt?: string;
+  /** ISO time the PR was closed or merged; absent while open. */
+  closedAt?: string;
   /** ISO time the PR was opened: the auto-merge loop's minimum age counts from it. Absent on legacy doubles. */
   createdAt?: string;
   /** `owner/name` of the repository the head branch lives in: another repository's name marks a fork, whose branch Lore cannot push to. Absent on legacy doubles. */
@@ -283,6 +289,8 @@ export interface PullRequestsPort {
   listChecks(repo: string, ref: string): Promise<CheckRun[]>;
   /** How a failed GitHub Actions job failed, read from the job itself; null when GitHub will not say. */
   failedJob(repo: string, jobId: number): Promise<JobFailure | null>;
+  /** A ref's check runs and commit statuses as two lists. */
+  checksOf(repo: string, ref: string): Promise<CommitChecks>;
   /** The newest `limit` commits on a branch, oldest first as listCommits orders them — so a verdict on a branch with no pull request finds its judged sha the same way. */
   listBranchCommits(
     repo: string,

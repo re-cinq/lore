@@ -500,6 +500,210 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/{owner}/{repo}/git": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/git */
+    get: operations["get_api_repos_owner_repo_git"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/git/file": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/git/file */
+    get: operations["get_api_repos_owner_repo_git_file"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/git/branch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/git/branch */
+    get: operations["get_api_repos_owner_repo_git_branch"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/git/compare": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/git/compare */
+    get: operations["get_api_repos_owner_repo_git_compare"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/git/commits": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/git/commits */
+    get: operations["get_api_repos_owner_repo_git_commits"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/git/commits/{sha}/files": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/git/commits/{sha}/files */
+    get: operations["get_api_repos_owner_repo_git_commits_sha_files"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/git/checks": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/git/checks */
+    get: operations["get_api_repos_owner_repo_git_checks"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/git/pulls": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/git/pulls */
+    get: operations["get_api_repos_owner_repo_git_pulls"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/git/pulls/{number}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/git/pulls/{number} */
+    get: operations["get_api_repos_owner_repo_git_pulls_number"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/git/login": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/git/login */
+    get: operations["get_api_repos_owner_repo_git_login"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/pulls/{number}/files": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/pulls/{number}/files */
+    get: operations["get_api_repos_owner_repo_pulls_number_files"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/github/repositories": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/github/repositories */
+    get: operations["get_api_github_repositories"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -723,6 +927,95 @@ export interface components {
       }[];
       next_cursor: string | null;
     };
+    GitBranch: {
+      name: string;
+      sha: string;
+    };
+    GitChecks: {
+      checkRuns: {
+        id: number;
+        name: string;
+        status: string;
+        conclusion: string | null;
+        app: string | null;
+      }[];
+      statuses: {
+        context: string;
+        state: string;
+        description: string | null;
+        targetUrl: string | null;
+      }[];
+    };
+    GitCommitFiles: {
+      files: {
+        filename: string;
+        status: string;
+      }[];
+    };
+    GitCommits: {
+      commits: {
+        sha: string;
+        message: string;
+        date: string;
+      }[];
+    };
+    GitCompare: {
+      ahead: number;
+      behind: number;
+      files: {
+        filename: string;
+        status: string;
+      }[];
+    };
+    GitFile: {
+      path: string;
+      ref: string;
+      text: string;
+    };
+    GitLogin: {
+      login: string | null;
+    };
+    GitPull: {
+      number: number;
+      title: string;
+      /** @enum {string} */
+      state: "open" | "closed" | "merged";
+      branch: string;
+      baseBranch: string | null;
+      headSha: string | null;
+      draft: boolean;
+      url: string;
+      author: string | null;
+      body: string | null;
+      createdAt: string | null;
+      mergedAt: string | null;
+      closedAt: string | null;
+      labels: string[];
+    };
+    GitPulls: {
+      pulls: {
+        number: number;
+        title: string;
+        /** @enum {string} */
+        state: "open" | "closed" | "merged";
+        branch: string;
+        baseBranch: string | null;
+        headSha: string | null;
+        draft: boolean;
+        url: string;
+        author: string | null;
+        body: string | null;
+        createdAt: string | null;
+        mergedAt: string | null;
+        closedAt: string | null;
+        labels: string[];
+      }[];
+    };
+    GitRepository: {
+      defaultBranch: string;
+      /** @enum {string} */
+      visibility: "public" | "private" | "internal";
+    };
     Issue: {
       number: number;
       title: string;
@@ -928,6 +1221,15 @@ export interface components {
       limit: number;
       offset: number;
     };
+    OrganisationRepos: {
+      repositories: {
+        fullName: string;
+        owner: string;
+        name: string;
+        visibility: ("public" | "private" | "internal") | null;
+        onboarded: boolean;
+      }[];
+    };
     PlanApproved: {
       /** @constant */
       schemaVersion: 1;
@@ -966,6 +1268,16 @@ export interface components {
         version: number;
         createdBy: string;
         updatedAt: string;
+      }[];
+    };
+    PullFiles: {
+      files: {
+        filename: string;
+        status: string;
+        additions: number;
+        deletions: number;
+        patch: string | null;
+        previousFilename?: string;
       }[];
     };
     RepoIssueCreated: {
@@ -2172,6 +2484,298 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["LineStartedRun"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_git: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The default branch and visibility of the repository */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitRepository"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_git_file: {
+    parameters: {
+      query: {
+        path: string;
+        ref?: string;
+      };
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The text of a file at a ref, the default branch by default */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitFile"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_git_branch: {
+    parameters: {
+      query: {
+        name: string;
+      };
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The head commit of a branch */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitBranch"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_git_compare: {
+    parameters: {
+      query: {
+        base: string;
+        head: string;
+      };
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description How far head is ahead of and behind base, and what changed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitCompare"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_git_commits: {
+    parameters: {
+      query?: {
+        ref?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The newest commits of a ref, newest first */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitCommits"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_git_commits_sha_files: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+        sha: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The files a commit changed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitCommitFiles"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_git_checks: {
+    parameters: {
+      query: {
+        ref: string;
+      };
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The check runs and commit statuses of a ref */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitChecks"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_git_pulls: {
+    parameters: {
+      query: {
+        head: string;
+        state?: "open" | "closed";
+      };
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The pull requests of a head branch, newest first */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitPulls"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_git_pulls_number: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One pull request */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitPull"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_git_login: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The login Lore's own pull requests carry, null when unknown */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitLogin"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_pulls_number_files: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Every changed file on a PR with its unified patch */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PullFiles"];
+        };
+      };
+    };
+  };
+  get_api_github_repositories: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The repositories the GitHub App reaches that the caller may read, by full name, each told onboarded or not */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OrganisationRepos"];
         };
       };
     };

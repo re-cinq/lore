@@ -1,38 +1,13 @@
-import type {
-  Request,
-  ResponseObject,
-  ResponseToolkit,
-  ServerRoute,
-} from "@hapi/hapi";
+import type { Request, ServerRoute } from "@hapi/hapi";
 import type { AuditPort } from "@re-cinq/lore-shared/project/audit/audit-port.js";
-import type { Project } from "@re-cinq/lore-shared";
 import { z } from "zod";
-import { projectFor } from "../../../outbound/project-boot.js";
-import { actingEnv } from "../../http/acting-env.js";
 import { auditGithubWrite } from "../../http/github-write-audit.js";
 import { OkSchema } from "../../http/ok-schema.js";
-import { stationServiceRepoLevel } from "../../http/onboarded-repo-guard.js";
-import { bearerScope, principalOf } from "../../http/bearer-scope.js";
-import { zodResponse } from "../../http/zod-response.js";
-import { zodValidate } from "../../http/zod-validate.js";
-import { RepoNumberParams, githubFailureResponse } from "./github-read.js";
-import { repoOf } from "./station-helpers.js";
+import { principalOf } from "../../http/bearer-scope.js";
+import { RepoNumberParams } from "./github-read.js";
+import { serviceRoute, type ServiceRoute } from "./station-service-route.js";
 
 // The issue work a station service that is not Lore's does through lore-api, made by Lore's App and audited by token (ADR-056).
-
-type Level = "read" | "write";
-type Answer = (project: Project, request: Request) => Promise<object>;
-
-interface StoryRoute {
-  method: "GET" | "POST" | "DELETE";
-  path: string;
-  level: Level;
-  params: z.ZodType;
-  payload?: z.ZodType;
-  schema: z.ZodType;
-  doc: { name: string; description: string };
-  answer: Answer;
-}
 
 const numberOf = (request: Request) =>
   (request.params as unknown as RepoNumberParams).number;
@@ -46,7 +21,7 @@ export function storyIssueRoutes(audit: AuditPort): ServerRoute[] {
 const LabelsBody = z.object({
   labels: z.array(z.string().min(1)).min(1).max(20),
 });
-const addLabels: StoryRoute = {
+const addLabels: ServiceRoute = {
   method: "POST",
   path: "/api/repos/{owner}/{repo}/issues/{number}/labels",
   level: "write",
@@ -66,7 +41,7 @@ const addLabels: StoryRoute = {
 };
 
 const LabelParams = RepoNumberParams.extend({ label: z.string().min(1) });
-const removeLabel: StoryRoute = {
+const removeLabel: ServiceRoute = {
   method: "DELETE",
   path: "/api/repos/{owner}/{repo}/issues/{number}/labels/{label}",
   level: "write",
@@ -93,7 +68,7 @@ const CommentsSchema = z.object({
     }),
   ),
 });
-const listComments: StoryRoute = {
+const listComments: ServiceRoute = {
   method: "GET",
   path: "/api/repos/{owner}/{repo}/issues/{number}/comments",
   level: "read",
@@ -110,7 +85,7 @@ const listComments: StoryRoute = {
 
 const CommentBody = z.object({ body: z.string().min(1) });
 const PostedCommentSchema = z.object({ id: z.number(), url: z.string() });
-const addComment: StoryRoute = {
+const addComment: ServiceRoute = {
   method: "POST",
   path: "/api/repos/{owner}/{repo}/issues/{number}/comments",
   level: "write",
@@ -134,7 +109,7 @@ const PermissionParams = z.object({
   login: z.string().min(1),
 });
 const PermissionSchema = z.object({ login: z.string(), canWrite: z.boolean() });
-const permission: StoryRoute = {
+const permission: ServiceRoute = {
   method: "GET",
   path: "/api/repos/{owner}/{repo}/collaborators/{login}/permission",
   level: "read",
@@ -153,50 +128,15 @@ const permission: StoryRoute = {
   },
 };
 
-function storyRoute(audit: AuditPort, spec: StoryRoute): ServerRoute {
-  const options = zodResponse(
-    {
-      ...bearerScope(spec.level),
-      ...stationServiceRepoLevel(spec.level),
-      validate: {
-        params: zodValidate(spec.params),
-        ...(spec.payload ? { payload: zodValidate(spec.payload) } : {}),
-      },
-    },
-    spec.schema,
-    { ...spec.doc, errors: spec.payload ? [400, 404] : [404] },
+function storyRoute(audit: AuditPort, spec: ServiceRoute): ServerRoute {
+  return serviceRoute(spec, "issue", (request, repo) =>
+    auditWrite(audit, spec, request, repo),
   );
-
-  return {
-    method: spec.method,
-    path: spec.path,
-    options,
-    handler: (request, h) => serve(audit, spec, request, h),
-  };
-}
-
-async function serve(
-  audit: AuditPort,
-  spec: StoryRoute,
-  request: Request,
-  h: ResponseToolkit,
-): Promise<ResponseObject> {
-  try {
-    const repo = repoOf(request.params);
-    const project = await projectFor(repo, await actingEnv(request));
-    const answer = await spec.answer(project, request);
-
-    await auditWrite(audit, spec, request, repo);
-
-    return h.response(answer);
-  } catch (err) {
-    return githubFailureResponse(err, h, "issue");
-  }
 }
 
 async function auditWrite(
   audit: AuditPort,
-  spec: StoryRoute,
+  spec: ServiceRoute,
   request: Request,
   repo: string,
 ): Promise<void> {

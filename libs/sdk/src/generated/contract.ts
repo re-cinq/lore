@@ -165,6 +165,66 @@ export const CONTRACT: Contract = {
         $ref: "#/components/schemas/LineStartedRun",
       },
     },
+    "GET /api/repos/{owner}/{repo}/git": {
+      "200": {
+        $ref: "#/components/schemas/GitRepository",
+      },
+    },
+    "GET /api/repos/{owner}/{repo}/git/file": {
+      "200": {
+        $ref: "#/components/schemas/GitFile",
+      },
+    },
+    "GET /api/repos/{owner}/{repo}/git/branch": {
+      "200": {
+        $ref: "#/components/schemas/GitBranch",
+      },
+    },
+    "GET /api/repos/{owner}/{repo}/git/compare": {
+      "200": {
+        $ref: "#/components/schemas/GitCompare",
+      },
+    },
+    "GET /api/repos/{owner}/{repo}/git/commits": {
+      "200": {
+        $ref: "#/components/schemas/GitCommits",
+      },
+    },
+    "GET /api/repos/{owner}/{repo}/git/commits/{sha}/files": {
+      "200": {
+        $ref: "#/components/schemas/GitCommitFiles",
+      },
+    },
+    "GET /api/repos/{owner}/{repo}/git/checks": {
+      "200": {
+        $ref: "#/components/schemas/GitChecks",
+      },
+    },
+    "GET /api/repos/{owner}/{repo}/git/pulls": {
+      "200": {
+        $ref: "#/components/schemas/GitPulls",
+      },
+    },
+    "GET /api/repos/{owner}/{repo}/git/pulls/{number}": {
+      "200": {
+        $ref: "#/components/schemas/GitPull",
+      },
+    },
+    "GET /api/repos/{owner}/{repo}/git/login": {
+      "200": {
+        $ref: "#/components/schemas/GitLogin",
+      },
+    },
+    "GET /api/repos/{owner}/{repo}/pulls/{number}/files": {
+      "200": {
+        $ref: "#/components/schemas/PullFiles",
+      },
+    },
+    "GET /api/github/repositories": {
+      "200": {
+        $ref: "#/components/schemas/OrganisationRepos",
+      },
+    },
   },
   scopes: {
     "POST /api/context": "read",
@@ -200,6 +260,18 @@ export const CONTRACT: Contract = {
     "POST /api/assembly-runs/{id}/visits/{visitId}/answer": "write",
     "GET /api/assembly-runs/{id}/blobs/{hash}/bytes": "read",
     "POST /api/floor/assembly-lines/{lineId}/start": null,
+    "GET /api/repos/{owner}/{repo}/git": "read",
+    "GET /api/repos/{owner}/{repo}/git/file": "read",
+    "GET /api/repos/{owner}/{repo}/git/branch": "read",
+    "GET /api/repos/{owner}/{repo}/git/compare": "read",
+    "GET /api/repos/{owner}/{repo}/git/commits": "read",
+    "GET /api/repos/{owner}/{repo}/git/commits/{sha}/files": "read",
+    "GET /api/repos/{owner}/{repo}/git/checks": "read",
+    "GET /api/repos/{owner}/{repo}/git/pulls": "read",
+    "GET /api/repos/{owner}/{repo}/git/pulls/{number}": "read",
+    "GET /api/repos/{owner}/{repo}/git/login": "read",
+    "GET /api/repos/{owner}/{repo}/pulls/{number}/files": "read",
+    "GET /api/github/repositories": "read",
   },
   requests: {
     "POST /api/context": {
@@ -597,6 +669,18 @@ export const CONTRACT: Contract = {
       required: ["repo", "startItems"],
       additionalProperties: false,
     },
+    "GET /api/repos/{owner}/{repo}/git": null,
+    "GET /api/repos/{owner}/{repo}/git/file": null,
+    "GET /api/repos/{owner}/{repo}/git/branch": null,
+    "GET /api/repos/{owner}/{repo}/git/compare": null,
+    "GET /api/repos/{owner}/{repo}/git/commits": null,
+    "GET /api/repos/{owner}/{repo}/git/commits/{sha}/files": null,
+    "GET /api/repos/{owner}/{repo}/git/checks": null,
+    "GET /api/repos/{owner}/{repo}/git/pulls": null,
+    "GET /api/repos/{owner}/{repo}/git/pulls/{number}": null,
+    "GET /api/repos/{owner}/{repo}/git/login": null,
+    "GET /api/repos/{owner}/{repo}/pulls/{number}/files": null,
+    "GET /api/github/repositories": null,
   },
   components: {
     AssembledContext: {
@@ -1437,6 +1521,337 @@ export const CONTRACT: Contract = {
       required: ["runs", "next_cursor"],
       additionalProperties: false,
     },
+    GitBranch: {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+        },
+        sha: {
+          type: "string",
+        },
+      },
+      required: ["name", "sha"],
+      additionalProperties: false,
+    },
+    GitChecks: {
+      type: "object",
+      properties: {
+        checkRuns: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: {
+                type: "number",
+              },
+              name: {
+                type: "string",
+              },
+              status: {
+                type: "string",
+              },
+              conclusion: {
+                type: ["string", "null"],
+              },
+              app: {
+                type: ["string", "null"],
+              },
+            },
+            required: ["id", "name", "status", "conclusion", "app"],
+            additionalProperties: false,
+          },
+        },
+        statuses: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              context: {
+                type: "string",
+              },
+              state: {
+                type: "string",
+              },
+              description: {
+                type: ["string", "null"],
+              },
+              targetUrl: {
+                type: ["string", "null"],
+              },
+            },
+            required: ["context", "state", "description", "targetUrl"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["checkRuns", "statuses"],
+      additionalProperties: false,
+    },
+    GitCommitFiles: {
+      type: "object",
+      properties: {
+        files: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              filename: {
+                type: "string",
+              },
+              status: {
+                type: "string",
+              },
+            },
+            required: ["filename", "status"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["files"],
+      additionalProperties: false,
+    },
+    GitCommits: {
+      type: "object",
+      properties: {
+        commits: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              sha: {
+                type: "string",
+              },
+              message: {
+                type: "string",
+              },
+              date: {
+                type: "string",
+              },
+            },
+            required: ["sha", "message", "date"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["commits"],
+      additionalProperties: false,
+    },
+    GitCompare: {
+      type: "object",
+      properties: {
+        ahead: {
+          type: "number",
+        },
+        behind: {
+          type: "number",
+        },
+        files: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              filename: {
+                type: "string",
+              },
+              status: {
+                type: "string",
+              },
+            },
+            required: ["filename", "status"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["ahead", "behind", "files"],
+      additionalProperties: false,
+    },
+    GitFile: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+        },
+        ref: {
+          type: "string",
+        },
+        text: {
+          type: "string",
+        },
+      },
+      required: ["path", "ref", "text"],
+      additionalProperties: false,
+    },
+    GitLogin: {
+      type: "object",
+      properties: {
+        login: {
+          type: ["string", "null"],
+        },
+      },
+      required: ["login"],
+      additionalProperties: false,
+    },
+    GitPull: {
+      type: "object",
+      properties: {
+        number: {
+          type: "number",
+        },
+        title: {
+          type: "string",
+        },
+        state: {
+          type: "string",
+          enum: ["open", "closed", "merged"],
+        },
+        branch: {
+          type: "string",
+        },
+        baseBranch: {
+          type: ["string", "null"],
+        },
+        headSha: {
+          type: ["string", "null"],
+        },
+        draft: {
+          type: "boolean",
+        },
+        url: {
+          type: "string",
+        },
+        author: {
+          type: ["string", "null"],
+        },
+        body: {
+          type: ["string", "null"],
+        },
+        createdAt: {
+          type: ["string", "null"],
+        },
+        mergedAt: {
+          type: ["string", "null"],
+        },
+        closedAt: {
+          type: ["string", "null"],
+        },
+        labels: {
+          type: "array",
+          items: {
+            type: "string",
+          },
+        },
+      },
+      required: [
+        "number",
+        "title",
+        "state",
+        "branch",
+        "baseBranch",
+        "headSha",
+        "draft",
+        "url",
+        "author",
+        "body",
+        "createdAt",
+        "mergedAt",
+        "closedAt",
+        "labels",
+      ],
+      additionalProperties: false,
+    },
+    GitPulls: {
+      type: "object",
+      properties: {
+        pulls: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              number: {
+                type: "number",
+              },
+              title: {
+                type: "string",
+              },
+              state: {
+                type: "string",
+                enum: ["open", "closed", "merged"],
+              },
+              branch: {
+                type: "string",
+              },
+              baseBranch: {
+                type: ["string", "null"],
+              },
+              headSha: {
+                type: ["string", "null"],
+              },
+              draft: {
+                type: "boolean",
+              },
+              url: {
+                type: "string",
+              },
+              author: {
+                type: ["string", "null"],
+              },
+              body: {
+                type: ["string", "null"],
+              },
+              createdAt: {
+                type: ["string", "null"],
+              },
+              mergedAt: {
+                type: ["string", "null"],
+              },
+              closedAt: {
+                type: ["string", "null"],
+              },
+              labels: {
+                type: "array",
+                items: {
+                  type: "string",
+                },
+              },
+            },
+            required: [
+              "number",
+              "title",
+              "state",
+              "branch",
+              "baseBranch",
+              "headSha",
+              "draft",
+              "url",
+              "author",
+              "body",
+              "createdAt",
+              "mergedAt",
+              "closedAt",
+              "labels",
+            ],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["pulls"],
+      additionalProperties: false,
+    },
+    GitRepository: {
+      type: "object",
+      properties: {
+        defaultBranch: {
+          type: "string",
+        },
+        visibility: {
+          type: "string",
+          enum: ["public", "private", "internal"],
+        },
+      },
+      required: ["defaultBranch", "visibility"],
+      additionalProperties: false,
+    },
     Issue: {
       type: "object",
       properties: {
@@ -2104,6 +2519,46 @@ export const CONTRACT: Contract = {
       required: ["repos", "total", "limit", "offset"],
       additionalProperties: false,
     },
+    OrganisationRepos: {
+      type: "object",
+      properties: {
+        repositories: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              fullName: {
+                type: "string",
+              },
+              owner: {
+                type: "string",
+              },
+              name: {
+                type: "string",
+              },
+              visibility: {
+                anyOf: [
+                  {
+                    type: "string",
+                    enum: ["public", "private", "internal"],
+                  },
+                  {
+                    type: "null",
+                  },
+                ],
+              },
+              onboarded: {
+                type: "boolean",
+              },
+            },
+            required: ["fullName", "owner", "name", "visibility", "onboarded"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["repositories"],
+      additionalProperties: false,
+    },
     PlanApproved: {
       type: "object",
       properties: {
@@ -2250,6 +2705,41 @@ export const CONTRACT: Contract = {
         },
       },
       required: ["plans"],
+      additionalProperties: false,
+    },
+    PullFiles: {
+      type: "object",
+      properties: {
+        files: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              filename: {
+                type: "string",
+              },
+              status: {
+                type: "string",
+              },
+              additions: {
+                type: "number",
+              },
+              deletions: {
+                type: "number",
+              },
+              patch: {
+                type: ["string", "null"],
+              },
+              previousFilename: {
+                type: "string",
+              },
+            },
+            required: ["filename", "status", "additions", "deletions", "patch"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["files"],
       additionalProperties: false,
     },
     RepoIssueCreated: {

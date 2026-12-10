@@ -290,3 +290,25 @@ describe("the fake Lore's seed", () => {
     });
   });
 });
+
+describe("the fake Lore's git seed", () => {
+  it("fills a repository's git with the default branch main and the visibility private", () => {
+    expect(
+      parseSeed({ repos: { "acme/payments": { git: {} } } }).repos[
+        "acme/payments"
+      ].git,
+    ).toMatchObject({ defaultBranch: "main", visibility: "private" });
+  });
+
+  it("refuses a git visibility of secret, naming the path", () => {
+    expect(() =>
+      parseSeed({
+        repos: { "acme/payments": { git: { visibility: "secret" } } },
+      }),
+    ).toThrow(
+      new Error(
+        'invalid seed at repos.acme/payments.git.visibility: Invalid option: expected one of "public"|"private"|"internal"',
+      ),
+    );
+  });
+});

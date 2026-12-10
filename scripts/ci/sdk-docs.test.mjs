@@ -24,6 +24,7 @@ const PAGES = [
   "loops",
   "plans-and-tickets",
   "issues",
+  "git",
   "errors",
   "versioning",
   "testing",
@@ -33,9 +34,12 @@ function read(path) {
   return readFileSync(path, "utf8");
 }
 
+// A view's member is a call, or a group of calls such as `git.pulls`.
 function callsOf(holder, views) {
-  return Object.entries(views).flatMap(([view, methods]) =>
-    Object.keys(methods).map((method) => `${holder}.${view}.${method}`),
+  return Object.entries(views).flatMap(([name, member]) =>
+    typeof member === "function"
+      ? [`${holder}.${name}`]
+      : callsOf(`${holder}.${name}`, member),
   );
 }
 

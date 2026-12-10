@@ -71,6 +71,8 @@ const TAG_RULES: Array<[RegExp, string]> = [
   [/^\/api\/platform\//, "Analytics"],
   // Which build each Lore part runs: the same audience asks it.
   [/^\/api\/(versions|service-versions|release)$/, "Analytics"],
+  // The repositories Lore's App is installed on, onboarded or not.
+  [/^\/api\/github\/repositories$/, "Repositories"],
   [/\/plans\b/, "Plans"],
   [/\/agent-definitions\b/, "Agents"],
   [/^\/api\/pack\b/, "Packs"],

@@ -125,6 +125,7 @@ const MULTI_REPO_ROUTES = new Set<string>([
   "GET /api/repos",
   "GET /api/repos/available",
   "GET /api/repos/onboarded",
+  "GET /api/github/repositories",
   "GET /api/inbox",
   "GET /api/tasks",
   "GET /api/task-stats",
@@ -427,6 +428,52 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
     buildRequest: (repo) => ({
       url: `/api/repos/${repo}/collaborators/octocat/permission`,
     }),
+  },
+  "GET /api/repos/{owner}/{repo}/git": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/git` }),
+  },
+  "GET /api/repos/{owner}/{repo}/git/file": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/git/file?path=a.ts` }),
+  },
+  "GET /api/repos/{owner}/{repo}/git/branch": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/git/branch?name=main`,
+    }),
+  },
+  "GET /api/repos/{owner}/{repo}/git/compare": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/git/compare?base=main&head=dev`,
+    }),
+  },
+  "GET /api/repos/{owner}/{repo}/git/commits": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/git/commits` }),
+  },
+  "GET /api/repos/{owner}/{repo}/git/commits/{sha}/files": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/git/commits/abc/files`,
+    }),
+  },
+  "GET /api/repos/{owner}/{repo}/git/checks": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/git/checks?ref=main` }),
+  },
+  "GET /api/repos/{owner}/{repo}/git/pulls": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/git/pulls?head=dev` }),
+  },
+  "GET /api/repos/{owner}/{repo}/git/pulls/{number}": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/git/pulls/1` }),
+  },
+  "GET /api/repos/{owner}/{repo}/git/login": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/git/login` }),
   },
   "POST /api/repos/{owner}/{repo}/tasks": {
     defaultLevel: "write",

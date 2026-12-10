@@ -20,7 +20,12 @@ const state: {
     conclusion: string | null;
     output: { title: string | null; summary: string | null };
   }>;
-  statuses?: Array<{ context: string; state: string }>;
+  statuses?: Array<{
+    context: string;
+    state: string;
+    description?: string | null;
+    target_url?: string | null;
+  }>;
   statusesForbidden?: boolean;
   token: string;
   expiresAt?: string;
@@ -35,6 +40,13 @@ const state: {
   tagsData?: Array<Record<string, unknown>>;
   pullsPages?: Array<Array<Record<string, unknown>>>;
   commitFiles?: Record<string, string[]>;
+  commitFileStatuses?: Record<
+    string,
+    Array<{ filename: string; status: string }>
+  >;
+  repoData?: Record<string, unknown>;
+  comparison?: Record<string, unknown>;
+  compareCall?: Record<string, unknown>;
   pullsListCall?: Record<string, unknown>;
   pullsListRows?: Array<Record<string, unknown>>;
   pagesServed: number;
@@ -216,11 +228,19 @@ vi.mock("octokit", () => ({
         listCommits: async () => ({ data: state.branchCommits ?? [] }),
         getCommit: async ({ ref }: { ref: string }) => ({
           data: {
-            files: (state.commitFiles?.[ref] ?? []).map((filename) => ({
-              filename,
-            })),
+            files:
+              state.commitFileStatuses?.[ref] ??
+              (state.commitFiles?.[ref] ?? []).map((filename) => ({
+                filename,
+              })),
           },
         }),
+        get: async () => ({ data: state.repoData }),
+        compareCommitsWithBasehead: async (params: Record<string, unknown>) => {
+          state.compareCall = params;
+
+          return { data: state.comparison };
+        },
         listReleases: async () => state.releasesData ?? [],
         listTags: async () => state.tagsData ?? [],
       },
@@ -1858,5 +1878,237 @@ describe("PlatformGitHub revokeInstallationToken", () => {
     await expect(
       new PlatformGitHub({}).revokeInstallationToken("ghs_marked"),
     ).rejects.toThrow("boom");
+  });
+});
+
+describe("PlatformGitHub git reads", () => {
+  const gh = () => new PlatformGitHub({ GITHUB_TOKEN: "gh-token" });
+  const pullOf = (fields: Record<string, unknown>) => ({
+    number: 7,
+    title: "t",
+    head: { ref: "feat/x", sha: "deadbeef" },
+    html_url: "https://gh/pr/7",
+    user: { login: "bob" },
+    ...fields,
+  });
+
+  beforeEach(() => {
+    state.repoData = undefined;
+    state.comparison = undefined;
+    state.compareCall = undefined;
+    state.commitFileStatuses = undefined;
+    state.checkRuns = [];
+    state.statuses = undefined;
+    state.statusesForbidden = false;
+    state.prData = undefined;
+    state.pullsListRows = undefined;
+  });
+
+  it("repository answers main and internal from the default_branch and visibility GitHub sends", async () => {
+    state.repoData = {
+      default_branch: "main",
+      visibility: "internal",
+      private: true,
+    };
+
+    expect(await gh().repository("re-cinq/lore")).toEqual({
+      defaultBranch: "main",
+      visibility: "internal",
+    });
+  });
+
+  it("repository answers private for private true and public for private false when GitHub sends no visibility", async () => {
+    state.repoData = { default_branch: "main", private: true };
+    const closed = await gh().repository("re-cinq/lore");
+
+    state.repoData = { default_branch: "main", private: false };
+    const open = await gh().repository("re-cinq/lore");
+
+    expect([closed, open]).toEqual([
+      { defaultBranch: "main", visibility: "private" },
+      { defaultBranch: "main", visibility: "public" },
+    ]);
+  });
+
+  it("compareRefs answers 2 ahead, 1 behind and the files of main...feature/x", async () => {
+    state.comparison = {
+      ahead_by: 2,
+      behind_by: 1,
+      status: "diverged",
+      files: [
+        { filename: "src/a.ts", status: "modified", additions: 3 },
+        { filename: "b.md", status: "added", additions: 1 },
+      ],
+    };
+    const comparison = await gh().compareRefs(
+      "re-cinq/lore",
+      "main",
+      "feature/x",
+    );
+
+    expect({ comparison, basehead: state.compareCall?.basehead }).toEqual({
+      comparison: {
+        ahead: 2,
+        behind: 1,
+        files: [
+          { filename: "src/a.ts", status: "modified" },
+          { filename: "b.md", status: "added" },
+        ],
+      },
+      basehead: "main...feature/x",
+    });
+  });
+
+  it("commitFiles answers src/a.ts modified and b.md added for the commit", async () => {
+    state.commitFileStatuses = {
+      abc123: [
+        { filename: "src/a.ts", status: "modified" },
+        { filename: "b.md", status: "added" },
+      ],
+    };
+
+    expect(await gh().commitFiles("re-cinq/lore", "abc123")).toEqual([
+      { filename: "src/a.ts", status: "modified" },
+      { filename: "b.md", status: "added" },
+    ]);
+  });
+
+  it("checksOf answers the check runs and the commit statuses as two lists, a running run with null conclusion and no app as null", async () => {
+    state.checkRuns = [
+      {
+        id: 11,
+        app: { slug: "github-actions" },
+        name: "build",
+        status: "completed",
+        conclusion: "success",
+        output: { title: null, summary: null },
+      },
+      {
+        id: 12,
+        app: null,
+        name: "deploy",
+        status: "in_progress",
+        conclusion: null,
+        output: { title: null, summary: null },
+      },
+    ];
+    state.statuses = [
+      {
+        context: "ci/azure",
+        state: "pending",
+        description: "Queued",
+        target_url: "https://ci/1",
+      },
+    ];
+
+    expect(await gh().checksOf("re-cinq/lore", "abc")).toEqual({
+      checkRuns: [
+        {
+          id: 11,
+          name: "build",
+          status: "completed",
+          conclusion: "success",
+          app: "github-actions",
+        },
+        {
+          id: 12,
+          name: "deploy",
+          status: "in_progress",
+          conclusion: null,
+          app: null,
+        },
+      ],
+      statuses: [
+        {
+          context: "ci/azure",
+          state: "pending",
+          description: "Queued",
+          targetUrl: "https://ci/1",
+        },
+      ],
+    });
+  });
+
+  it("checksOf answers no statuses when GitHub refuses the statuses read with 403", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    state.statusesForbidden = true;
+    state.checkRuns = [
+      {
+        id: 11,
+        app: { slug: "github-actions" },
+        name: "build",
+        status: "completed",
+        conclusion: "success",
+        output: { title: null, summary: null },
+      },
+    ];
+
+    expect(await gh().checksOf("re-cinq/lore", "abc")).toEqual({
+      checkRuns: [
+        {
+          id: 11,
+          name: "build",
+          status: "completed",
+          conclusion: "success",
+          app: "github-actions",
+        },
+      ],
+      statuses: [],
+    });
+    warn.mockRestore();
+  });
+
+  it("get carries closed_at as closedAt for a closed and a merged pull request and leaves it out for an open one", async () => {
+    state.prData = pullOf({
+      state: "closed",
+      closed_at: "2026-12-01T10:00:00Z",
+    });
+    const closed = await gh().get("re-cinq/lore", 7);
+
+    state.prData = pullOf({
+      state: "closed",
+      closed_at: "2026-12-02T10:00:00Z",
+      merged_at: "2026-12-02T10:00:00Z",
+    });
+    const merged = await gh().get("re-cinq/lore", 7);
+
+    state.prData = pullOf({ state: "open", closed_at: null });
+    const open = await gh().get("re-cinq/lore", 7);
+
+    expect({
+      closed: closed?.closedAt,
+      merged: merged?.closedAt,
+      open: open && "closedAt" in open,
+    }).toEqual({
+      closed: "2026-12-01T10:00:00Z",
+      merged: "2026-12-02T10:00:00Z",
+      open: false,
+    });
+  });
+
+  it("listByHead carries closed_at as closedAt for a closed and a merged pull request and leaves it out for an open one", async () => {
+    state.pullsListRows = [
+      pullOf({ number: 1, state: "closed", closed_at: "2026-12-01T10:00:00Z" }),
+      pullOf({
+        number: 2,
+        state: "closed",
+        closed_at: "2026-12-02T10:00:00Z",
+        merged_at: "2026-12-02T10:00:00Z",
+      }),
+      pullOf({ number: 3, state: "open", closed_at: null }),
+    ];
+    const pulls = await gh().listByHead("re-cinq/lore", "feat/x");
+
+    expect(
+      pulls.map((pull) => ({
+        closedAt: pull.closedAt,
+        has: "closedAt" in pull,
+      })),
+    ).toEqual([
+      { closedAt: "2026-12-01T10:00:00Z", has: true },
+      { closedAt: "2026-12-02T10:00:00Z", has: true },
+      { closedAt: undefined, has: false },
+    ]);
   });
 });
