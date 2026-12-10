@@ -199,6 +199,8 @@ console.log(open?.number, repositories.map((repository) => repository.onboarded)
 | `organisation` | repositories of the organisation that are not onboarded: `fullName` and `visibility` | none; every seeded repository is listed, as onboarded |
 | `login` | the login the changes carry, or `null` | `lore[bot]` |
 
+A change made through the fake is read back from the same seed: a branch `git.createBranch` made or `git.resetBranch` moved answers its new head, a `git.commit` moves its branch, is listed first in the branch's commits and changes the files read at that branch, and a pull request `git.pulls.create` opened or `git.pulls.update` changed is the one the pull request reads answer. The fake refuses what Lore refuses: a reset of or a commit to the seeded default branch, a branch that exists, and a head that is not the expected one.
+
 ## What the fake does not do
 
 What the fake does with a write is its own and simpler than Lore's. A ticket, memory or knowledge search matches words, and a knowledge search answers the items the seed lists under the repository's `knowledge` (a `kind`, a `key` and a `content` each); a repository seeded with none answers `not_set_up`. A started line is a queued run that nothing works on. An answered visit closes and the run does not move on: no next station is visited. Every repository in the seed is onboarded, so the fake never refuses a run for its repository. The context builder answers the block the seed holds for the repository. The repository list answers the seed's `repos` in their order, each with the `team` the seed names for it, onboarded when the fake started.

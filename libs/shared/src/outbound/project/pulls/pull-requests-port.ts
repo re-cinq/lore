@@ -194,6 +194,14 @@ export interface PullFileChange {
 }
 
 /** Everything a pull request needs at creation beyond its branch. */
+/** What a pull request update rewrites; a field left out stays as it is. */
+export interface PullEdit {
+  title?: string;
+  body?: string;
+  base?: string;
+  state?: "open" | "closed";
+}
+
 export interface PullDraft {
   title: string;
   body: string;
@@ -241,12 +249,8 @@ export interface PullRequestsPort {
   ): Promise<void>;
   disablePullRequestAutoMerge(prId: string, repo?: string): Promise<void>;
   open(repo: string, branch: string, pr: PullDraft): Promise<PullRef>;
-  /** Rewrite an open pull request's title and/or body. */
-  update(
-    repo: string,
-    number: number,
-    fields: { title?: string; body?: string },
-  ): Promise<void>;
+  /** Rewrite a pull request's title, body, base branch and/or state; answers the pull as it stands after. */
+  update(repo: string, number: number, fields: PullEdit): Promise<PullRef>;
   /** Takes a PR out of draft (starts code review); GraphQL-only (REST has no draft field), idempotent since GitHub errors the mutation on an already-ready PR. */
   markReady(repo: string, number: number): Promise<void>;
   /** Closes a pull request without merging it. */

@@ -475,6 +475,45 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
     defaultLevel: "read",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/git/login` }),
   },
+  "POST /api/repos/{owner}/{repo}/git/branches": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/git/branches`,
+      payload: { name: "dev", sha: "abc" },
+    }),
+  },
+  "PUT /api/repos/{owner}/{repo}/git/branch": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/git/branch`,
+      payload: { name: "dev", sha: "abc" },
+    }),
+  },
+  "POST /api/repos/{owner}/{repo}/git/commits": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/git/commits`,
+      payload: {
+        branch: "dev",
+        message: "Add a",
+        changes: [{ path: "a", mode: "100644", text: "x" }],
+      },
+    }),
+  },
+  "POST /api/repos/{owner}/{repo}/git/pulls": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/git/pulls`,
+      payload: { branch: "dev", title: "Add a", body: "Adds a" },
+    }),
+  },
+  "PATCH /api/repos/{owner}/{repo}/git/pulls/{number}": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/git/pulls/1`,
+      payload: { title: "Add b" },
+    }),
+  },
   "POST /api/repos/{owner}/{repo}/tasks": {
     defaultLevel: "write",
     buildRequest: (repo) => ({
@@ -1645,6 +1684,7 @@ describe("POST /api/repos/{owner}/{repo}/loops/implementation/tickets/{issue}/st
 const SWEEP_EPOCH_MS = 1_900_000_000_000;
 const SWEEP_STEP_MS = 600_000;
 const FLOATING_WORK_MS = 200;
+const QUEUED_WRITE_DEADLINE_MS = 2_500;
 
 const KNOWN_PERSON_WRITES: readonly string[] = [
   "POST /api/repos/{owner}/{repo}/onboarding/validate",
@@ -1750,11 +1790,11 @@ async function callEveryRouteAsDana(
 ): Promise<void> {
   for (const [index, route] of routes.entries()) {
     vi.setSystemTime(SWEEP_EPOCH_MS + (index + 1) * SWEEP_STEP_MS);
-    await injectWithDeadline(call, {
-      method: methodOf(route),
-      token: DANA_TOKEN,
-      ...requestFor(route),
-    });
+    await injectWithDeadline(
+      call,
+      { method: methodOf(route), token: DANA_TOKEN, ...requestFor(route) },
+      QUEUED_WRITE_DEADLINE_MS,
+    );
   }
   await new Promise((resolve) => setTimeout(resolve, FLOATING_WORK_MS));
 }
@@ -1955,12 +1995,10 @@ function injectWithDeadline(
     token: string;
     payload?: object;
   },
+  deadlineMs = PROBE_DEADLINE_MS,
 ): Promise<{ statusCode: number }> {
   return new Promise((resolve) => {
-    const timer = setTimeout(
-      () => resolve({ statusCode: 599 }),
-      PROBE_DEADLINE_MS,
-    );
+    const timer = setTimeout(() => resolve({ statusCode: 599 }), deadlineMs);
 
     call(request.method, request.url, request.token, request.payload)
       .then((res) => {

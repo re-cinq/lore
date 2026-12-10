@@ -33,7 +33,7 @@ function found<Value>(value: Value | undefined, what: string): Value {
   return value as Value;
 }
 
-function pullView(call: Call, pull: GitPullSeed) {
+export function pullView(call: Call, pull: GitPullSeed) {
   const { owner, repo } = call.params;
 
   return {

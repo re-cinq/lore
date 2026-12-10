@@ -29,7 +29,7 @@ export interface MarkReadyPulls {
   update(
     number: number,
     fields: { title?: string; body?: string },
-  ): Promise<void>;
+  ): Promise<unknown>;
   markReady(number: number): Promise<void>;
   listFiles(number: number): Promise<string[]>;
   get(number: number): Promise<{ headSha?: string; branch: string } | null>;

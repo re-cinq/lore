@@ -22,7 +22,7 @@ export interface OpenSpecPrProject {
       branch: string,
       pr: { title: string; body: string; base: string },
     ): Promise<PullRef>;
-    update(number: number, fields: { body: string }): Promise<void>;
+    update(number: number, fields: { body: string }): Promise<unknown>;
   };
 }
 

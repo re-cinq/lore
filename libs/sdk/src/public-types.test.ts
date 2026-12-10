@@ -367,3 +367,30 @@ describe("the public types of the git view", () => {
     >().returns.resolves.toEqualTypeOf<Schemas["OrganisationRepos"]>();
   });
 });
+
+describe("the public types of the git writes", () => {
+  type Git = ProjectViews["git"];
+  type Change = Parameters<Git["commit"]>[1]["changes"][number];
+
+  it("pins the four kinds of change a commit takes and the pull a patch answers", () => {
+    expectTypeOf<{
+      path: string;
+      mode: "100644" | "100755" | "120000";
+      text: string;
+    }>().toExtend<Change>();
+    expectTypeOf<{
+      path: string;
+      mode: "100644" | "100755" | "120000";
+      base64: string;
+    }>().toExtend<Change>();
+    expectTypeOf<{
+      path: string;
+      mode: "160000";
+      sha: string;
+    }>().toExtend<Change>();
+    expectTypeOf<{ path: string; delete: true }>().toExtend<Change>();
+    expectTypeOf<Git["pulls"]["update"]>().returns.resolves.toEqualTypeOf<
+      Awaited<ReturnType<Git["pulls"]["get"]>>
+    >();
+  });
+});

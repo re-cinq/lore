@@ -2,10 +2,22 @@
 
 import type { components } from "./generated/schema.js";
 import type { LoreHttp } from "./lore-http.js";
+import type { OperationOf, RequestOf } from "./operations.js";
 
 type GitPull = components["schemas"]["GitPull"];
 
 const REPO = "/api/repos/{owner}/{repo}";
+
+type CommitBody = RequestOf<
+  OperationOf<`${typeof REPO}/git/commits`, "post">
+>["body"];
+type PullDraft = RequestOf<
+  OperationOf<`${typeof REPO}/git/pulls`, "post">
+>["body"];
+type PullEdit = RequestOf<
+  OperationOf<`${typeof REPO}/git/pulls/{number}`, "patch">
+>["body"];
+type Commit = Omit<CommitBody, "branch">;
 
 interface RepoParams {
   owner: string;
@@ -17,8 +29,10 @@ export function gitView(http: LoreHttp, params: RepoParams) {
     ...fileReads(http, params),
     ...refReads(http, params),
     ...commitReads(http, params),
+    ...branchWrites(http, params),
+    ...commitWrites(http, params),
     ...pullFileReads(http, params),
-    pulls: pullReads(http, params),
+    pulls: { ...pullReads(http, params), ...pullWrites(http, params) },
     login: async () => {
       const { login } = await http.call(
         { method: "get", path: `${REPO}/git/login` },
@@ -68,6 +82,50 @@ function commitReads(http: LoreHttp, params: RepoParams) {
       http.call(
         { method: "get", path: `${REPO}/git/commits/{sha}/files` },
         { params: { ...params, sha } },
+      ),
+  };
+}
+
+function branchWrites(http: LoreHttp, params: RepoParams) {
+  return {
+    createBranch: (name: string, sha: string) =>
+      http.call(
+        { method: "post", path: `${REPO}/git/branches` },
+        { params, body: { name, sha } },
+      ),
+    resetBranch: (
+      name: string,
+      sha: string,
+      { expectedSha }: { expectedSha?: string } = {},
+    ) =>
+      http.call(
+        { method: "put", path: `${REPO}/git/branch` },
+        { params, body: { name, sha, expectedSha } },
+      ),
+  };
+}
+
+function commitWrites(http: LoreHttp, params: RepoParams) {
+  return {
+    commit: (branch: string, commit: Commit) =>
+      http.call(
+        { method: "post", path: `${REPO}/git/commits` },
+        { params, body: { branch, ...commit } },
+      ),
+  };
+}
+
+function pullWrites(http: LoreHttp, params: RepoParams) {
+  return {
+    create: (draft: PullDraft) =>
+      http.call(
+        { method: "post", path: `${REPO}/git/pulls` },
+        { params, body: draft },
+      ),
+    update: (number: number, edit: PullEdit) =>
+      http.call(
+        { method: "patch", path: `${REPO}/git/pulls/{number}` },
+        { params: { ...params, number }, body: edit },
       ),
   };
 }

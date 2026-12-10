@@ -20,7 +20,7 @@ import type {
   CreateBranchOptions,
   FileChange,
 } from "./github-port.js";
-import type { PullDraft } from "../pulls/pull-requests-port.js";
+import type { PullDraft, PullEdit } from "../pulls/pull-requests-port.js";
 import {
   buildOctokit,
   installationIdFor,
@@ -85,6 +85,8 @@ import * as pullsReviewReads from "./platform-github-pulls-review-reads.js";
 import * as pullsWrite from "./platform-github-pulls-write.js";
 import * as actionsReads from "./platform-github-actions.js";
 import * as gitReads from "./platform-github-git-reads.js";
+import * as gitData from "./platform-github-git-data.js";
+import type { BranchHead, GitCommitDraft } from "./git-writes.js";
 import type { CommitChecks } from "../pulls/commit-checks.js";
 import type {
   ChangedFile,
@@ -635,6 +637,34 @@ export class PlatformGitHub
     return gitReads.repository(await this.octo(repo), repo);
   }
 
+  async createBranchAt(
+    repo: string,
+    name: string,
+    sha: string,
+  ): Promise<BranchHead> {
+    return gitData.createBranchAt(await this.octo(repo), repo, name, sha);
+  }
+
+  async resetBranch(
+    repo: string,
+    name: string,
+    sha: string,
+    expectedSha?: string,
+  ): Promise<BranchHead> {
+    return gitData.resetBranch(await this.octo(repo), repo, name, {
+      sha,
+      expectedSha,
+    });
+  }
+
+  async commitChanges(
+    repo: string,
+    branch: string,
+    draft: GitCommitDraft,
+  ): Promise<{ sha: string }> {
+    return gitData.commitChanges(await this.octo(repo), repo, branch, draft);
+  }
+
   async compareRefs(
     repo: string,
     base: string,
@@ -737,8 +767,8 @@ export class PlatformGitHub
   async update(
     repo: string,
     number: number,
-    fields: { title?: string; body?: string },
-  ): Promise<void> {
+    fields: PullEdit,
+  ): Promise<PullRef> {
     return pullsWrite.update(await this.octo(repo), repo, number, fields);
   }
 

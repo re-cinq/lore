@@ -43,7 +43,7 @@ ADR-054 gives every caller that is not a person a credential for its one job. It
 
 - **Answering a waiting visit.** A `write` token may answer a visit that is open, in a run of a line that is not one Lore ships. lore-api sets the run and the visit in the event itself, accepts only the event names that answer a visit, and passes the caller's dedupe key to the floor, so a repeated answer is delivered once. ([validated by posts visit v-2 of run-1's answer approved as station_run.reported by lore, its dedupe key answer-1 scoped to the visit, and returns the event's deadAt, droppedAt and lastError @8dcfc6a8](../apps/lore-api/src/work/floor/floor-visit-answer.test.ts#L112), [validated by refuses $label with the matching refusal and posts nothing @34dbc693](../apps/lore-api/src/work/floor/floor-visit-answer.test.ts#L178))
 
-- **Changes that rewrite history are guarded.** Resetting a branch to a commit and committing file changes need `write` and are refused on the repository's default branch. GitHub's own branch rules still apply to every other branch.
+- **Changes that rewrite history are guarded.** Resetting a branch to a commit and committing file changes need `write` and are refused on the repository's default branch. GitHub's own branch rules still apply to every other branch. ([validated by answers 403 and resets nothing for the default branch main @1a4834ef](../apps/lore-api/src/transport/routes/repos/git-write-routes.test.ts#L217), [validated by answers 403 and commits nothing to the default branch main @f54c0abe](../apps/lore-api/src/transport/routes/repos/git-write-routes.test.ts#L267))
 
 - **Storing a blob is not offered.** A station stores bytes with `tools.produce` of `@re-cinq/floor-station`, during its visit. Lore adds no second way.
 

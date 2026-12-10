@@ -8,7 +8,9 @@ import type {
   RefComparison,
   RepositoryFacts,
 } from "./git-reads.js";
+import type { BranchHead, GitCommitDraft } from "./git-writes.js";
 
+export type { BranchHead, GitChange, GitCommitDraft } from "./git-writes.js";
 export type { ChangedFile, RefComparison, RepositoryFacts };
 /** GitHub port: structural subset of agent's CodePlatform. */
 
@@ -222,6 +224,21 @@ export interface GitHubPort {
     options?: CreateBranchOptions,
   ): Promise<void>;
   commitFile(repo: string, branch: string, change: FileChange): Promise<void>;
+  /** Creates the branch at `sha`; a branch of that name already there rejects with an error whose `status` is 409. */
+  createBranchAt(repo: string, name: string, sha: string): Promise<BranchHead>;
+  /** Force-moves the branch to `sha`; with `expectedSha` only while the branch still ends there, else 409. */
+  resetBranch(
+    repo: string,
+    name: string,
+    sha: string,
+    expectedSha?: string,
+  ): Promise<BranchHead>;
+  /** One commit of the changes on the branch's head; a head that moved rejects with `status` 409. */
+  commitChanges(
+    repo: string,
+    branch: string,
+    draft: GitCommitDraft,
+  ): Promise<{ sha: string }>;
   /** Deletes one file from the branch in its own commit; false when the branch has no such file (octokit only). */
   deleteFile?(
     repo: string,

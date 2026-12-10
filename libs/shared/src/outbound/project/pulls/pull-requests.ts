@@ -1,5 +1,5 @@
 import type { CommitChecks } from "./commit-checks.js";
-import type { PullDraft } from "./pull-requests-port.js";
+import type { PullDraft, PullEdit } from "./pull-requests-port.js";
 import type {
   PullRequestsPort,
   PullRef,
@@ -108,10 +108,7 @@ export class PullRequests {
     return this.pulls.open(this.repo, branch, pr);
   }
 
-  update(
-    number: number,
-    fields: { title?: string; body?: string },
-  ): Promise<void> {
+  update(number: number, fields: PullEdit): Promise<PullRef> {
     return this.pulls.update(this.repo, number, fields);
   }
 

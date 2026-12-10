@@ -58,6 +58,11 @@ export const SDK_ROUTES = [
   { method: "get", path: `${REPO}/git/pulls` },
   { method: "get", path: `${REPO}/git/pulls/{number}` },
   { method: "get", path: `${REPO}/git/login` },
+  { method: "post", path: `${REPO}/git/branches` },
+  { method: "put", path: `${REPO}/git/branch` },
+  { method: "post", path: `${REPO}/git/commits` },
+  { method: "post", path: `${REPO}/git/pulls` },
+  { method: "patch", path: `${REPO}/git/pulls/{number}` },
   { method: "get", path: `${REPO}/pulls/{number}/files` },
   { method: "get", path: "/api/github/repositories" },
 ] as const satisfies readonly OperationRef[];

@@ -8738,6 +8738,100 @@
       }
     },
     "/api/repos/{owner}/{repo}/git/branch": {
+      "put": {
+        "operationId": "put_api_repos_owner_repo_git_branch",
+        "summary": "PUT /api/repos/{owner}/{repo}/git/branch",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The branch, moved to the sha; never the default branch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitBranchReset"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "write",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "expectedSha": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["name", "sha"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
       "get": {
         "operationId": "get_api_repos_owner_repo_git_branch",
         "summary": "GET /api/repos/{owner}/{repo}/git/branch",
@@ -8808,6 +8902,98 @@
             }
           }
         ]
+      }
+    },
+    "/api/repos/{owner}/{repo}/git/branches": {
+      "post": {
+        "operationId": "post_api_repos_owner_repo_git_branches",
+        "summary": "POST /api/repos/{owner}/{repo}/git/branches",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The branch, created at the sha",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitBranchCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "write",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["name", "sha"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
       }
     },
     "/api/repos/{owner}/{repo}/git/checks": {
@@ -8884,6 +9070,179 @@
       }
     },
     "/api/repos/{owner}/{repo}/git/commits": {
+      "post": {
+        "operationId": "post_api_repos_owner_repo_git_commits",
+        "summary": "POST /api/repos/{owner}/{repo}/git/commits",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "One commit of the changes on the branch; never the default branch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitCommitted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "write",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "branch": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "changes": {
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "mode": {
+                              "type": "string",
+                              "enum": ["100644", "100755", "120000"]
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["path", "mode", "text"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "mode": {
+                              "type": "string",
+                              "enum": ["100644", "100755", "120000"]
+                            },
+                            "base64": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["path", "mode", "base64"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "mode": {
+                              "type": "string",
+                              "const": "160000"
+                            },
+                            "sha": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": ["path", "mode", "sha"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "delete": {
+                              "type": "boolean",
+                              "const": true
+                            }
+                          },
+                          "required": ["path", "delete"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "expectedHeadSha": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["branch", "message", "changes"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
       "get": {
         "operationId": "get_api_repos_owner_repo_git_commits",
         "summary": "GET /api/repos/{owner}/{repo}/git/commits",
@@ -9263,6 +9622,110 @@
       }
     },
     "/api/repos/{owner}/{repo}/git/pulls": {
+      "post": {
+        "operationId": "post_api_repos_owner_repo_git_pulls",
+        "summary": "POST /api/repos/{owner}/{repo}/git/pulls",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The pull request that was opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitPullOpened"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "write",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "branch": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "base": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "draft": {
+                    "type": "boolean"
+                  },
+                  "labels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": ["branch", "title", "body"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
       "get": {
         "operationId": "get_api_repos_owner_repo_git_pulls",
         "summary": "GET /api/repos/{owner}/{repo}/git/pulls",
@@ -9345,6 +9808,109 @@
       }
     },
     "/api/repos/{owner}/{repo}/git/pulls/{number}": {
+      "patch": {
+        "operationId": "patch_api_repos_owner_repo_git_pulls_number",
+        "summary": "PATCH /api/repos/{owner}/{repo}/git/pulls/{number}",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The pull request as it stands after the edit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitPullEdited"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "write",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "base": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": ["open", "closed"]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
       "get": {
         "operationId": "get_api_repos_owner_repo_git_pulls_number",
         "summary": "GET /api/repos/{owner}/{repo}/git/pulls/{number}",
@@ -22188,6 +22754,32 @@
         "required": ["name", "sha"],
         "additionalProperties": false
       },
+      "GitBranchCreated": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "sha"],
+        "additionalProperties": false
+      },
+      "GitBranchReset": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "sha"],
+        "additionalProperties": false
+      },
       "GitChecks": {
         "type": "object",
         "properties": {
@@ -22291,6 +22883,16 @@
         "required": ["commits"],
         "additionalProperties": false
       },
+      "GitCommitted": {
+        "type": "object",
+        "properties": {
+          "sha": {
+            "type": "string"
+          }
+        },
+        "required": ["sha"],
+        "additionalProperties": false
+      },
       "GitCompare": {
         "type": "object",
         "properties": {
@@ -22373,6 +22975,142 @@
         "additionalProperties": false
       },
       "GitPull": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["open", "closed", "merged"]
+          },
+          "branch": {
+            "type": "string"
+          },
+          "baseBranch": {
+            "type": ["string", "null"]
+          },
+          "headSha": {
+            "type": ["string", "null"]
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "author": {
+            "type": ["string", "null"]
+          },
+          "body": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": ["string", "null"]
+          },
+          "mergedAt": {
+            "type": ["string", "null"]
+          },
+          "closedAt": {
+            "type": ["string", "null"]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "number",
+          "title",
+          "state",
+          "branch",
+          "baseBranch",
+          "headSha",
+          "draft",
+          "url",
+          "author",
+          "body",
+          "createdAt",
+          "mergedAt",
+          "closedAt",
+          "labels"
+        ],
+        "additionalProperties": false
+      },
+      "GitPullEdited": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["open", "closed", "merged"]
+          },
+          "branch": {
+            "type": "string"
+          },
+          "baseBranch": {
+            "type": ["string", "null"]
+          },
+          "headSha": {
+            "type": ["string", "null"]
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "author": {
+            "type": ["string", "null"]
+          },
+          "body": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": ["string", "null"]
+          },
+          "mergedAt": {
+            "type": ["string", "null"]
+          },
+          "closedAt": {
+            "type": ["string", "null"]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "number",
+          "title",
+          "state",
+          "branch",
+          "baseBranch",
+          "headSha",
+          "draft",
+          "url",
+          "author",
+          "body",
+          "createdAt",
+          "mergedAt",
+          "closedAt",
+          "labels"
+        ],
+        "additionalProperties": false
+      },
+      "GitPullOpened": {
         "type": "object",
         "properties": {
           "number": {

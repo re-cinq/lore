@@ -27,7 +27,7 @@ import {
 
 /** The opener, plus the body rewrite a reused draft may need. */
 export type LoopPullOpener = PullOpener & {
-  update(number: number, fields: { body: string }): Promise<void>;
+  update(number: number, fields: { body: string }): Promise<unknown>;
 };
 
 export interface OpenLoopPrDeps {

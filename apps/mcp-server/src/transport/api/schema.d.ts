@@ -2028,8 +2028,26 @@ export interface paths {
     };
     /** GET /api/repos/{owner}/{repo}/git/branch */
     get: operations["get_api_repos_owner_repo_git_branch"];
-    put?: never;
+    /** PUT /api/repos/{owner}/{repo}/git/branch */
+    put: operations["put_api_repos_owner_repo_git_branch"];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/git/branches": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/repos/{owner}/{repo}/git/branches */
+    post: operations["post_api_repos_owner_repo_git_branches"];
     delete?: never;
     options?: never;
     head?: never;
@@ -2063,7 +2081,8 @@ export interface paths {
     /** GET /api/repos/{owner}/{repo}/git/commits */
     get: operations["get_api_repos_owner_repo_git_commits"];
     put?: never;
-    post?: never;
+    /** POST /api/repos/{owner}/{repo}/git/commits */
+    post: operations["post_api_repos_owner_repo_git_commits"];
     delete?: never;
     options?: never;
     head?: never;
@@ -2148,7 +2167,8 @@ export interface paths {
     /** GET /api/repos/{owner}/{repo}/git/pulls */
     get: operations["get_api_repos_owner_repo_git_pulls"];
     put?: never;
-    post?: never;
+    /** POST /api/repos/{owner}/{repo}/git/pulls */
+    post: operations["post_api_repos_owner_repo_git_pulls"];
     delete?: never;
     options?: never;
     head?: never;
@@ -2169,7 +2189,8 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /** PATCH /api/repos/{owner}/{repo}/git/pulls/{number} */
+    patch: operations["patch_api_repos_owner_repo_git_pulls_number"];
     trace?: never;
   };
   "/api/repos/{owner}/{repo}/github/details": {
@@ -5105,6 +5126,14 @@ export interface components {
       name: string;
       sha: string;
     };
+    GitBranchCreated: {
+      name: string;
+      sha: string;
+    };
+    GitBranchReset: {
+      name: string;
+      sha: string;
+    };
     GitChecks: {
       checkRuns: {
         id: number;
@@ -5133,6 +5162,9 @@ export interface components {
         date: string;
       }[];
     };
+    GitCommitted: {
+      sha: string;
+    };
     GitCompare: {
       ahead: number;
       behind: number;
@@ -5157,6 +5189,40 @@ export interface components {
       login: string | null;
     };
     GitPull: {
+      number: number;
+      title: string;
+      /** @enum {string} */
+      state: "open" | "closed" | "merged";
+      branch: string;
+      baseBranch: string | null;
+      headSha: string | null;
+      draft: boolean;
+      url: string;
+      author: string | null;
+      body: string | null;
+      createdAt: string | null;
+      mergedAt: string | null;
+      closedAt: string | null;
+      labels: string[];
+    };
+    GitPullEdited: {
+      number: number;
+      title: string;
+      /** @enum {string} */
+      state: "open" | "closed" | "merged";
+      branch: string;
+      baseBranch: string | null;
+      headSha: string | null;
+      draft: boolean;
+      url: string;
+      author: string | null;
+      body: string | null;
+      createdAt: string | null;
+      mergedAt: string | null;
+      closedAt: string | null;
+      labels: string[];
+    };
+    GitPullOpened: {
       number: number;
       title: string;
       /** @enum {string} */
@@ -12530,6 +12596,83 @@ export interface operations {
       503: components["responses"]["ServiceUnavailable"];
     };
   };
+  put_api_repos_owner_repo_git_branch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          name: string;
+          sha: string;
+          expectedSha?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description The branch, moved to the sha; never the default branch */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitBranchReset"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  post_api_repos_owner_repo_git_branches: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          name: string;
+          sha: string;
+        };
+      };
+    };
+    responses: {
+      /** @description The branch, created at the sha */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitBranchCreated"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
   get_api_repos_owner_repo_git_checks: {
     parameters: {
       query: {
@@ -12589,6 +12732,70 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  post_api_repos_owner_repo_git_commits: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          branch: string;
+          message: string;
+          changes: (
+            | {
+                path: string;
+                /** @enum {string} */
+                mode: "100644" | "100755" | "120000";
+                text: string;
+              }
+            | {
+                path: string;
+                /** @enum {string} */
+                mode: "100644" | "100755" | "120000";
+                base64: string;
+              }
+            | {
+                path: string;
+                /** @constant */
+                mode: "160000";
+                sha: string;
+              }
+            | {
+                path: string;
+                /** @constant */
+                delete: true;
+              }
+          )[];
+          expectedHeadSha?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description One commit of the changes on the branch; never the default branch */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitCommitted"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      413: components["responses"]["PayloadTooLarge"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
     };
@@ -12746,6 +12953,47 @@ export interface operations {
       503: components["responses"]["ServiceUnavailable"];
     };
   };
+  post_api_repos_owner_repo_git_pulls: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          branch: string;
+          title: string;
+          body: string;
+          base?: string;
+          draft?: boolean;
+          labels?: string[];
+        };
+      };
+    };
+    responses: {
+      /** @description The pull request that was opened */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitPullOpened"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
   get_api_repos_owner_repo_git_pulls_number: {
     parameters: {
       query?: never;
@@ -12771,6 +13019,47 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  patch_api_repos_owner_repo_git_pulls_number: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          title?: string;
+          body?: string;
+          base?: string;
+          /** @enum {string} */
+          state?: "open" | "closed";
+        };
+      };
+    };
+    responses: {
+      /** @description The pull request as it stands after the edit */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitPullEdited"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      413: components["responses"]["PayloadTooLarge"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
     };

@@ -60,6 +60,9 @@ function fakeGitHub(writes: string[] = []): GitHubPort {
     repository: async () => ({ defaultBranch: "main", visibility: "public" }),
     compareRefs: async () => ({ ahead: 0, behind: 0, files: [] }),
     commitFiles: async () => [],
+    createBranchAt: async (_repo, name, sha) => ({ name, sha }),
+    resetBranch: async (_repo, name, sha) => ({ name, sha }),
+    commitChanges: async () => ({ sha: "" }),
   };
 }
 
@@ -141,6 +144,56 @@ describe("RepoFiles", () => {
         "repository re-cinq/lore",
         "compare re-cinq/lore main...feature/x",
         "commitFiles re-cinq/lore abc123",
+      ],
+    });
+  });
+});
+
+describe("RepoFiles git writes", () => {
+  it("passes createBranchAt, resetBranch and commitChanges through to the port with the repo", async () => {
+    const asked: unknown[] = [];
+    const commit = {
+      message: "feat: x",
+      changes: [{ path: "a.txt", mode: "100644" as const, text: "hi" }],
+      expectedHeadSha: "head-sha",
+    };
+    const repo = new RepoFiles("re-cinq/lore", {
+      ...fakeGitHub(),
+      createBranchAt: async (name: string, branch: string, sha: string) => {
+        asked.push(["createBranchAt", name, branch, sha]);
+
+        return { name: branch, sha };
+      },
+      resetBranch: async (
+        name: string,
+        branch: string,
+        sha: string,
+        expectedSha?: string,
+      ) => {
+        asked.push(["resetBranch", name, branch, sha, expectedSha]);
+
+        return { name: branch, sha };
+      },
+      commitChanges: async (name: string, branch: string, input: unknown) => {
+        asked.push(["commitChanges", name, branch, input]);
+
+        return { sha: "new-commit" };
+      },
+    } as never);
+
+    expect({
+      created: await repo.createBranchAt("feature/x", "abc123"),
+      reset: await repo.resetBranch("feature/x", "abc123", "head-sha"),
+      committed: await repo.commitChanges("feature/x", commit),
+      asked,
+    }).toEqual({
+      created: { name: "feature/x", sha: "abc123" },
+      reset: { name: "feature/x", sha: "abc123" },
+      committed: { sha: "new-commit" },
+      asked: [
+        ["createBranchAt", "re-cinq/lore", "feature/x", "abc123"],
+        ["resetBranch", "re-cinq/lore", "feature/x", "abc123", "head-sha"],
+        ["commitChanges", "re-cinq/lore", "feature/x", commit],
       ],
     });
   });

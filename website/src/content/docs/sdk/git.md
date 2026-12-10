@@ -1,12 +1,12 @@
 ---
 title: Git
-description: Read a repository's default branch, files, branches, commits, checks and pull requests through Lore, with no GitHub token.
+description: Read a repository's files, branches, commits, checks and pull requests through Lore, and create branches, commits and pull requests in it, with no GitHub token.
 sidebar:
   order: 8
   label: Git
 ---
 
-`lore.project("owner/name").git` reads a repository on its git host through Lore, so your code needs no GitHub token. Every call on this page needs the `read` scope and Lore 2.7.0 or later, and reaches onboarded repositories only: on any other repository an API token is answered `not_found`.
+`lore.project("owner/name").git` reads and changes a repository on its git host through Lore, so your code needs no GitHub token. A read needs the `read` scope and a change the `write` scope. Every call on this page needs Lore 2.7.0 or later and reaches onboarded repositories only: on any other repository an API token is answered `not_found`.
 
 ## The repository
 
@@ -102,3 +102,86 @@ console.log(open?.number, closed?.closedAt, pull.state, pull.mergedAt);
 ```
 
 A pull request's `state` is `open`, `closed` or `merged`.
+
+## Changing a repository
+
+The calls below change the repository and need the `write` scope. Lore's GitHub App makes each change, so the commit, the branch or the pull request carries the App's login (`git.login`), and Lore keeps an audit entry naming the token that asked.
+
+### Branches
+
+`createBranch` makes a branch at a commit. A branch that already exists is refused with `conflict` and left as it is.
+
+`resetBranch` moves a branch to a commit, whatever the branch held before: it is a forced update, and the commits only that branch held are no longer on it. Name the head you expect and the reset is refused with `conflict` when the branch has moved since you read it. The default branch is never reset: the call is refused with `forbidden`.
+
+```ts
+import { LoreClient } from "@re-cinq/lore-sdk";
+
+const repo = LoreClient.fromEnv().project("acme/payments");
+
+const main = await repo.git.branch("main");
+const branch = await repo.git.createBranch("feature/retries", main.sha);
+const reset = await repo.git.resetBranch("feature/retries", main.sha, {
+  expectedSha: branch.sha,
+});
+
+console.log(branch.name, reset.sha);
+```
+
+### Commits
+
+`commit` writes one commit of several file changes on top of a branch. Each change names a path and its file mode, so an executable file, a symbolic link and a submodule keep what they are:
+
+| Change | Mode | Carries |
+| --- | --- | --- |
+| a file | `100644` | `text`, or `base64` for bytes |
+| an executable file | `100755` | `text` or `base64` |
+| a symbolic link | `120000` | `text`, the path the link points at |
+| a submodule | `160000` | `sha`, the commit the submodule is at |
+| a deletion | none | `delete: true` |
+
+A path the commit does not name stays as it is. The commit is added to the branch without force: when the branch moved while the commit was made, or its head is not the `expectedHeadSha` you named, the call is refused with `conflict` and the branch is unchanged. The default branch takes no commit this way: the call is refused with `forbidden`. One commit takes at most 500 changes.
+
+```ts
+import { LoreClient } from "@re-cinq/lore-sdk";
+
+const repo = LoreClient.fromEnv().project("acme/payments");
+
+const head = await repo.git.branch("feature/retries");
+const { sha } = await repo.git.commit("feature/retries", {
+  message: "Retry a failed payment three times",
+  expectedHeadSha: head.sha,
+  changes: [
+    { path: "src/retry.ts", mode: "100644", text: "export const RETRIES = 3;\n" },
+    { path: "scripts/retry.sh", mode: "100755", text: "#!/bin/sh\nexec node retry.js\n" },
+    { path: "docs/retry.md", mode: "120000", text: "../README.md" },
+    { path: "vendor/ledger", mode: "160000", sha: "4f9d2c1a7b3e5d6f8a9b0c1d2e3f4a5b6c7d8e9f" },
+    { path: "src/legacy-retry.ts", delete: true },
+  ],
+});
+
+console.log(sha);
+```
+
+### Pull requests
+
+`pulls.create` opens a pull request of a branch into `base`, or into the default branch when `base` is left out. `pulls.update` changes its title, body or base, and closes or reopens it with `state`. Both answer the pull request as `pulls.get` reads it.
+
+```ts
+import { LoreClient } from "@re-cinq/lore-sdk";
+
+const repo = LoreClient.fromEnv().project("acme/payments");
+
+const pull = await repo.git.pulls.create({
+  branch: "feature/retries",
+  title: "Retry a failed payment",
+  body: "Retries a failed payment three times before it gives up.",
+  draft: true,
+  labels: ["payments"],
+});
+const closed = await repo.git.pulls.update(pull.number, {
+  title: "Retry a failed payment three times",
+  state: "closed",
+});
+
+console.log(pull.url, closed.state);
+```

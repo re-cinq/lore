@@ -13,6 +13,7 @@ import type {
   RefComparison,
   RepositoryFacts,
 } from "../lib/git-reads.js";
+import type { BranchHead, GitCommitDraft } from "../lib/git-writes.js";
 import type { TrackedEntry } from "../../../domain/github-entries.js";
 import type { ReleaseEntry, TagEntry } from "../../../domain/github-entries.js";
 
@@ -85,6 +86,25 @@ export class RepoFiles {
 
   commitFiles(sha: string): Promise<ChangedFile[]> {
     return this.github.commitFiles(this.repo, sha);
+  }
+
+  createBranchAt(name: string, sha: string): Promise<BranchHead> {
+    return this.github.createBranchAt(this.repo, name, sha);
+  }
+
+  resetBranch(
+    name: string,
+    sha: string,
+    expectedSha?: string,
+  ): Promise<BranchHead> {
+    return this.github.resetBranch(this.repo, name, sha, expectedSha);
+  }
+
+  commitChanges(
+    branch: string,
+    draft: GitCommitDraft,
+  ): Promise<{ sha: string }> {
+    return this.github.commitChanges(this.repo, branch, draft);
   }
 
   headSha(branch: string): Promise<string> {

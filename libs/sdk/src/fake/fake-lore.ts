@@ -5,6 +5,7 @@ import { checkedAnswer, pathOf, validatorOf } from "../answer-check.js";
 import { CONTRACT } from "../generated/contract.js";
 import { describe, enforceTrue } from "../lore-error.js";
 import { gitRoutes } from "./git-routes.js";
+import { gitWriteRoutes } from "./git-write-routes.js";
 import { issueRoutes } from "./issue-routes.js";
 import { knowledgeRoutes } from "./knowledge-routes.js";
 import { orgRoutes } from "./org-routes.js";
@@ -50,6 +51,7 @@ export const FAKE_ROUTES: readonly FakeRoute[] = [
   ...repoRoutes,
   ...issueRoutes,
   ...gitRoutes,
+  ...gitWriteRoutes,
   ...knowledgeRoutes,
   ...orgRoutes,
   ...runRoutes,

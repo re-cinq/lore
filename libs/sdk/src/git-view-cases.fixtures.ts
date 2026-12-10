@@ -25,6 +25,13 @@ export const PULL = {
   labels: [],
 };
 
+const FOUR_KINDS = [
+  { path: "a.ts", mode: "100644" as const, text: "a" },
+  { path: "b.sh", mode: "100755" as const, base64: "Yg==" },
+  { path: "vendor/x", mode: "160000" as const, sha: "abc123" },
+  { path: "old.ts", delete: true as const },
+];
+
 export const GIT_VIEW_CASES: ViewCase[] = [
   [
     "git.repository reads the default branch and visibility",
@@ -113,6 +120,111 @@ export const GIT_VIEW_CASES: ViewCase[] = [
     "git.pulls.get reads pull request 7",
     (lore) => git(lore).pulls.get(7),
     { method: "GET", url: `${REPO}/git/pulls/7` },
+    PULL,
+  ],
+  [
+    "git.createBranch posts the name and sha of lore/413",
+    (lore) => git(lore).createBranch("lore/413", "abc123"),
+    {
+      method: "POST",
+      url: `${REPO}/git/branches`,
+      body: { name: "lore/413", sha: "abc123" },
+    },
+    { name: "lore/413", sha: "abc123" },
+  ],
+  [
+    "git.resetBranch puts the sha with the head it expects",
+    (lore) =>
+      git(lore).resetBranch("lore/412", "def456", { expectedSha: "abc123" }),
+    {
+      method: "PUT",
+      url: `${REPO}/git/branch`,
+      body: { name: "lore/412", sha: "def456", expectedSha: "abc123" },
+    },
+    { name: "lore/412", sha: "def456" },
+  ],
+  [
+    "git.resetBranch sends no expectedSha when none is named",
+    (lore) => git(lore).resetBranch("lore/412", "def456"),
+    {
+      method: "PUT",
+      url: `${REPO}/git/branch`,
+      body: { name: "lore/412", sha: "def456" },
+    },
+    { name: "lore/412", sha: "def456" },
+  ],
+  [
+    "git.commit posts the message and the four kinds of change to lore/412",
+    (lore) =>
+      git(lore).commit("lore/412", {
+        message: "fix: retry webhooks",
+        changes: FOUR_KINDS,
+        expectedHeadSha: "abc123",
+      }),
+    {
+      method: "POST",
+      url: `${REPO}/git/commits`,
+      body: {
+        branch: "lore/412",
+        message: "fix: retry webhooks",
+        changes: FOUR_KINDS,
+        expectedHeadSha: "abc123",
+      },
+    },
+    { sha: "def456" },
+  ],
+  [
+    "git.commit sends no expectedHeadSha when none is named",
+    (lore) =>
+      git(lore).commit("lore/412", {
+        message: "docs: note",
+        changes: [{ path: "a.md", mode: "100644", text: "a" }],
+      }),
+    {
+      method: "POST",
+      url: `${REPO}/git/commits`,
+      body: {
+        branch: "lore/412",
+        message: "docs: note",
+        changes: [{ path: "a.md", mode: "100644", text: "a" }],
+      },
+    },
+    { sha: "def456" },
+  ],
+  [
+    "git.pulls.create posts a draft pull request of lore/413 with its labels",
+    (lore) =>
+      git(lore).pulls.create({
+        branch: "lore/413",
+        title: "Retry webhooks",
+        body: "Refs #413",
+        base: "develop",
+        draft: true,
+        labels: ["lore"],
+      }),
+    {
+      method: "POST",
+      url: `${REPO}/git/pulls`,
+      body: {
+        branch: "lore/413",
+        title: "Retry webhooks",
+        body: "Refs #413",
+        base: "develop",
+        draft: true,
+        labels: ["lore"],
+      },
+    },
+    PULL,
+  ],
+  [
+    "git.pulls.update patches the title and closes pull request 7",
+    (lore) =>
+      git(lore).pulls.update(7, { title: "Retry hooks", state: "closed" }),
+    {
+      method: "PATCH",
+      url: `${REPO}/git/pulls/7`,
+      body: { title: "Retry hooks", state: "closed" },
+    },
     PULL,
   ],
 ];

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { Workspace } from "./workspace.js";
 import type { GitPort } from "./git-port.js";
+import type { PullRef } from "../pulls/pull-requests-port.js";
 
 function fakeGit(log: string[]): GitPort {
   const files = new Map<string, string>();
@@ -109,7 +110,7 @@ describe("Workspace", () => {
       checksOf: async () => ({ checkRuns: [], statuses: [] }),
       listReviewThreads: async () => [],
       resolveReviewThread: async () => {},
-      update: async () => {},
+      update: async () => ({}) as PullRef,
       markReady: async () => {},
       close: async () => {},
     });

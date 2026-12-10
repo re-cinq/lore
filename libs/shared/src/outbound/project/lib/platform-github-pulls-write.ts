@@ -2,6 +2,7 @@ import { errorMessage } from "../../../lib/error-classify.js";
 import type { Octokit } from "octokit";
 import type {
   PullDraft,
+  PullEdit,
   BranchUpdate,
   BranchUpdateMethod,
 } from "../pulls/pull-requests-port.js";
@@ -177,18 +178,24 @@ export async function update(
   ok: Octokit,
   repo: string,
   number: number,
-  fields: { title?: string; body?: string },
-): Promise<void> {
+  fields: PullEdit,
+): Promise<PullRef> {
   const [owner, name] = split(repo);
   const { pulls } = ok.rest;
-
-  await pulls.update({
+  const { data: pull } = await pulls.update({
     owner,
     repo: name,
     pull_number: number,
-    ...(fields.title !== undefined ? { title: fields.title } : {}),
-    ...(fields.body !== undefined ? { body: fields.body } : {}),
+    ...definedOnly(fields),
   });
+
+  return toPullRef(repo, pull);
+}
+
+function definedOnly(fields: PullEdit): PullEdit {
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value !== undefined),
+  );
 }
 
 export async function close(

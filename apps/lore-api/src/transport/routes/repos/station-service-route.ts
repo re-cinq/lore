@@ -10,7 +10,10 @@ import { projectFor } from "../../../outbound/project-boot.js";
 import { actingEnv } from "../../http/acting-env.js";
 import { stationServiceRepoLevel } from "../../http/onboarded-repo-guard.js";
 import { bearerScope } from "../../http/bearer-scope.js";
-import { zodResponse } from "../../http/zod-response.js";
+import {
+  zodResponse,
+  type DeclaredErrorStatus,
+} from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { githubFailureResponse } from "./github-read.js";
 import { repoOf } from "./station-helpers.js";
@@ -20,19 +23,24 @@ import { repoOf } from "./station-helpers.js";
 type Level = "read" | "write";
 
 export interface ServiceRoute {
-  method: "GET" | "POST" | "DELETE";
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
   level: Level;
   params: z.ZodType;
   query?: z.ZodType;
   payload?: z.ZodType;
   schema: z.ZodType;
+  errors?: DeclaredErrorStatus[];
   doc: { name: string; description: string };
   answer: (project: Project, request: Request) => Promise<object>;
 }
 
 /** Runs once the answer is made and before it is sent: where a write is audited. */
-export type AfterAnswer = (request: Request, repo: string) => Promise<void>;
+export type AfterAnswer = (
+  request: Request,
+  repo: string,
+  answer: object,
+) => Promise<void>;
 
 const nothingAfter: AfterAnswer = async () => {};
 
@@ -51,6 +59,7 @@ export function serviceRoute(
 
 function optionsOf(spec: ServiceRoute) {
   const checked = spec.payload || spec.query;
+  const base: DeclaredErrorStatus[] = checked ? [400, 404] : [404];
 
   return zodResponse(
     {
@@ -63,7 +72,10 @@ function optionsOf(spec: ServiceRoute) {
       },
     },
     spec.schema,
-    { ...spec.doc, errors: checked ? [400, 404] : [404] },
+    {
+      ...spec.doc,
+      errors: [...base, ...(spec.errors ?? [])],
+    },
   );
 }
 
@@ -83,7 +95,7 @@ async function serve(
     const project = await projectFor(repo, await actingEnv(request));
     const answer = await spec.answer(project, request);
 
-    await afterAnswer(request, repo);
+    await afterAnswer(request, repo, answer);
 
     return h.response(answer);
   } catch (err) {

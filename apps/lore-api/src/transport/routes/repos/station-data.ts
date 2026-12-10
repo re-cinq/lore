@@ -28,6 +28,8 @@ import {
 } from "./station-write-routes.js";
 import { addSubIssueRoute, updateIssueRoute } from "./station-issue-links.js";
 import { storyIssueRoutes } from "./story-issue-routes.js";
+import type { AuditPort } from "@re-cinq/lore-shared/project/audit/audit-port.js";
+import { gitWriteRoutes } from "./git-write-routes.js";
 import { gitReadRoutes } from "./git-read-routes.js";
 import { organisationReposRoute } from "./organisation-repos.js";
 import { organisationRepos } from "../../../work/repo/organisation-repos.js";
@@ -68,9 +70,13 @@ export function stationDataRoutes(getPool: () => Pool | null): ServerRoute[] {
     driftTasksRoute(),
     openLikeTasksRoute(),
     createRepoTaskRoute(),
-    ...storyIssueRoutes(audit),
+    ...auditedStationRoutes(audit),
     ...stationReadRoutes(getPool),
   ];
+}
+
+function auditedStationRoutes(audit: AuditPort): ServerRoute[] {
+  return [...storyIssueRoutes(audit), ...gitWriteRoutes(audit)];
 }
 
 function stationReadRoutes(getPool: () => Pool | null): ServerRoute[] {

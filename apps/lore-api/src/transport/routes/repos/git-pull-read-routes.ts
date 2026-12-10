@@ -7,7 +7,7 @@ import type { ServiceRoute } from "./station-service-route.js";
 
 // The pull request reads of the git routes a station service that is not Lore's makes through lore-api.
 
-const PullViewSchema = z.object({
+export const PullViewSchema = z.object({
   number: z.number(),
   title: z.string(),
   state: z.enum(["open", "closed", "merged"]),
@@ -87,7 +87,7 @@ function byClosedAtNewest(a: PullRef, b: PullRef): number {
   return (b.closedAt ?? "").localeCompare(a.closedAt ?? "");
 }
 
-function pullView(pull: PullRef) {
+export function pullView(pull: PullRef) {
   return { ...pullIdentity(pull), ...pullTimes(pull) };
 }
 

@@ -114,6 +114,11 @@ Give a token the smallest set of scopes its work needs. A token with `admin` pas
 | `repo.git.pulls.lastClosedForHead` | `GET /api/repos/{owner}/{repo}/git/pulls` | `read` |
 | `repo.git.pulls.get` | `GET /api/repos/{owner}/{repo}/git/pulls/{number}` | `read` |
 | `repo.git.login` | `GET /api/repos/{owner}/{repo}/git/login` | `read` |
+| `repo.git.createBranch` | `POST /api/repos/{owner}/{repo}/git/branches` | `write` |
+| `repo.git.resetBranch` | `PUT /api/repos/{owner}/{repo}/git/branch` | `write` |
+| `repo.git.commit` | `POST /api/repos/{owner}/{repo}/git/commits` | `write` |
+| `repo.git.pulls.create` | `POST /api/repos/{owner}/{repo}/git/pulls` | `write` |
+| `repo.git.pulls.update` | `PATCH /api/repos/{owner}/{repo}/git/pulls/{number}` | `write` |
 | `repo.tickets.search` | `GET /api/repos/{owner}/{repo}/tickets/search` | `read` |
 | `repo.knowledge.search` | `GET /api/repos/{owner}/{repo}/knowledge/search` | `read` |
 | `repo.knowledge.fetch` | `GET /api/repos/{owner}/{repo}/knowledge/items` | `read` |

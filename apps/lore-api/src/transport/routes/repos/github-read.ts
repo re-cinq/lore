@@ -40,7 +40,7 @@ export async function onboardedProject(repo: string): Promise<Project> {
 
 const GITHUB_UNCONFIGURED = "GitHub not configured";
 
-/** A failed GitHub read as an HTTP answer: 404 when GitHub has no such `resource`, 424 when GitHub is unconfigured (the dependency is absent, nothing failed), 500 otherwise; a guard's refusal already carries its status. */
+/** A failed GitHub read as an HTTP answer: 404 when GitHub has no such `resource`, 409 when the write conflicts with what is there, 424 when GitHub is unconfigured (the dependency is absent, nothing failed), 500 otherwise; a guard's refusal already carries its status. */
 export function githubFailureResponse(
   err: unknown,
   h: ResponseToolkit,
@@ -52,6 +52,7 @@ export function githubFailureResponse(
     apiError(404),
     `${resource} not found`,
   );
+  enforceTrue(httpStatusOf(err) !== 409, apiError(409), errorMessage(err));
   enforceTrue(
     !errorMessage(err).startsWith(GITHUB_UNCONFIGURED),
     apiError(424),

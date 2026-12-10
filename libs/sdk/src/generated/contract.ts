@@ -180,6 +180,11 @@ export const CONTRACT: Contract = {
         $ref: "#/components/schemas/GitBranch",
       },
     },
+    "PUT /api/repos/{owner}/{repo}/git/branch": {
+      "200": {
+        $ref: "#/components/schemas/GitBranchReset",
+      },
+    },
     "GET /api/repos/{owner}/{repo}/git/compare": {
       "200": {
         $ref: "#/components/schemas/GitCompare",
@@ -188,6 +193,11 @@ export const CONTRACT: Contract = {
     "GET /api/repos/{owner}/{repo}/git/commits": {
       "200": {
         $ref: "#/components/schemas/GitCommits",
+      },
+    },
+    "POST /api/repos/{owner}/{repo}/git/commits": {
+      "200": {
+        $ref: "#/components/schemas/GitCommitted",
       },
     },
     "GET /api/repos/{owner}/{repo}/git/commits/{sha}/files": {
@@ -205,14 +215,29 @@ export const CONTRACT: Contract = {
         $ref: "#/components/schemas/GitPulls",
       },
     },
+    "POST /api/repos/{owner}/{repo}/git/pulls": {
+      "200": {
+        $ref: "#/components/schemas/GitPullOpened",
+      },
+    },
     "GET /api/repos/{owner}/{repo}/git/pulls/{number}": {
       "200": {
         $ref: "#/components/schemas/GitPull",
       },
     },
+    "PATCH /api/repos/{owner}/{repo}/git/pulls/{number}": {
+      "200": {
+        $ref: "#/components/schemas/GitPullEdited",
+      },
+    },
     "GET /api/repos/{owner}/{repo}/git/login": {
       "200": {
         $ref: "#/components/schemas/GitLogin",
+      },
+    },
+    "POST /api/repos/{owner}/{repo}/git/branches": {
+      "200": {
+        $ref: "#/components/schemas/GitBranchCreated",
       },
     },
     "GET /api/repos/{owner}/{repo}/pulls/{number}/files": {
@@ -263,13 +288,18 @@ export const CONTRACT: Contract = {
     "GET /api/repos/{owner}/{repo}/git": "read",
     "GET /api/repos/{owner}/{repo}/git/file": "read",
     "GET /api/repos/{owner}/{repo}/git/branch": "read",
+    "PUT /api/repos/{owner}/{repo}/git/branch": "write",
     "GET /api/repos/{owner}/{repo}/git/compare": "read",
     "GET /api/repos/{owner}/{repo}/git/commits": "read",
+    "POST /api/repos/{owner}/{repo}/git/commits": "write",
     "GET /api/repos/{owner}/{repo}/git/commits/{sha}/files": "read",
     "GET /api/repos/{owner}/{repo}/git/checks": "read",
     "GET /api/repos/{owner}/{repo}/git/pulls": "read",
+    "POST /api/repos/{owner}/{repo}/git/pulls": "write",
     "GET /api/repos/{owner}/{repo}/git/pulls/{number}": "read",
+    "PATCH /api/repos/{owner}/{repo}/git/pulls/{number}": "write",
     "GET /api/repos/{owner}/{repo}/git/login": "read",
+    "POST /api/repos/{owner}/{repo}/git/branches": "write",
     "GET /api/repos/{owner}/{repo}/pulls/{number}/files": "read",
     "GET /api/github/repositories": "read",
   },
@@ -672,13 +702,198 @@ export const CONTRACT: Contract = {
     "GET /api/repos/{owner}/{repo}/git": null,
     "GET /api/repos/{owner}/{repo}/git/file": null,
     "GET /api/repos/{owner}/{repo}/git/branch": null,
+    "PUT /api/repos/{owner}/{repo}/git/branch": {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+          minLength: 1,
+        },
+        sha: {
+          type: "string",
+          minLength: 1,
+        },
+        expectedSha: {
+          type: "string",
+          minLength: 1,
+        },
+      },
+      required: ["name", "sha"],
+      additionalProperties: false,
+    },
     "GET /api/repos/{owner}/{repo}/git/compare": null,
     "GET /api/repos/{owner}/{repo}/git/commits": null,
+    "POST /api/repos/{owner}/{repo}/git/commits": {
+      type: "object",
+      properties: {
+        branch: {
+          type: "string",
+          minLength: 1,
+        },
+        message: {
+          type: "string",
+          minLength: 1,
+        },
+        changes: {
+          minItems: 1,
+          maxItems: 500,
+          type: "array",
+          items: {
+            anyOf: [
+              {
+                type: "object",
+                properties: {
+                  path: {
+                    type: "string",
+                    minLength: 1,
+                  },
+                  mode: {
+                    type: "string",
+                    enum: ["100644", "100755", "120000"],
+                  },
+                  text: {
+                    type: "string",
+                  },
+                },
+                required: ["path", "mode", "text"],
+                additionalProperties: false,
+              },
+              {
+                type: "object",
+                properties: {
+                  path: {
+                    type: "string",
+                    minLength: 1,
+                  },
+                  mode: {
+                    type: "string",
+                    enum: ["100644", "100755", "120000"],
+                  },
+                  base64: {
+                    type: "string",
+                  },
+                },
+                required: ["path", "mode", "base64"],
+                additionalProperties: false,
+              },
+              {
+                type: "object",
+                properties: {
+                  path: {
+                    type: "string",
+                    minLength: 1,
+                  },
+                  mode: {
+                    type: "string",
+                    const: "160000",
+                  },
+                  sha: {
+                    type: "string",
+                    minLength: 1,
+                  },
+                },
+                required: ["path", "mode", "sha"],
+                additionalProperties: false,
+              },
+              {
+                type: "object",
+                properties: {
+                  path: {
+                    type: "string",
+                    minLength: 1,
+                  },
+                  delete: {
+                    type: "boolean",
+                    const: true,
+                  },
+                },
+                required: ["path", "delete"],
+                additionalProperties: false,
+              },
+            ],
+          },
+        },
+        expectedHeadSha: {
+          type: "string",
+          minLength: 1,
+        },
+      },
+      required: ["branch", "message", "changes"],
+      additionalProperties: false,
+    },
     "GET /api/repos/{owner}/{repo}/git/commits/{sha}/files": null,
     "GET /api/repos/{owner}/{repo}/git/checks": null,
     "GET /api/repos/{owner}/{repo}/git/pulls": null,
+    "POST /api/repos/{owner}/{repo}/git/pulls": {
+      type: "object",
+      properties: {
+        branch: {
+          type: "string",
+          minLength: 1,
+        },
+        title: {
+          type: "string",
+          minLength: 1,
+        },
+        body: {
+          type: "string",
+        },
+        base: {
+          type: "string",
+          minLength: 1,
+        },
+        draft: {
+          type: "boolean",
+        },
+        labels: {
+          type: "array",
+          items: {
+            type: "string",
+            minLength: 1,
+          },
+        },
+      },
+      required: ["branch", "title", "body"],
+      additionalProperties: false,
+    },
     "GET /api/repos/{owner}/{repo}/git/pulls/{number}": null,
+    "PATCH /api/repos/{owner}/{repo}/git/pulls/{number}": {
+      type: "object",
+      properties: {
+        title: {
+          type: "string",
+          minLength: 1,
+        },
+        body: {
+          type: "string",
+        },
+        base: {
+          type: "string",
+          minLength: 1,
+        },
+        state: {
+          type: "string",
+          enum: ["open", "closed"],
+        },
+      },
+      additionalProperties: false,
+    },
     "GET /api/repos/{owner}/{repo}/git/login": null,
+    "POST /api/repos/{owner}/{repo}/git/branches": {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+          minLength: 1,
+        },
+        sha: {
+          type: "string",
+          minLength: 1,
+        },
+      },
+      required: ["name", "sha"],
+      additionalProperties: false,
+    },
     "GET /api/repos/{owner}/{repo}/pulls/{number}/files": null,
     "GET /api/github/repositories": null,
   },
@@ -1534,6 +1749,32 @@ export const CONTRACT: Contract = {
       required: ["name", "sha"],
       additionalProperties: false,
     },
+    GitBranchCreated: {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+        },
+        sha: {
+          type: "string",
+        },
+      },
+      required: ["name", "sha"],
+      additionalProperties: false,
+    },
+    GitBranchReset: {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+        },
+        sha: {
+          type: "string",
+        },
+      },
+      required: ["name", "sha"],
+      additionalProperties: false,
+    },
     GitChecks: {
       type: "object",
       properties: {
@@ -1637,6 +1878,16 @@ export const CONTRACT: Contract = {
       required: ["commits"],
       additionalProperties: false,
     },
+    GitCommitted: {
+      type: "object",
+      properties: {
+        sha: {
+          type: "string",
+        },
+      },
+      required: ["sha"],
+      additionalProperties: false,
+    },
     GitCompare: {
       type: "object",
       properties: {
@@ -1693,6 +1944,142 @@ export const CONTRACT: Contract = {
       additionalProperties: false,
     },
     GitPull: {
+      type: "object",
+      properties: {
+        number: {
+          type: "number",
+        },
+        title: {
+          type: "string",
+        },
+        state: {
+          type: "string",
+          enum: ["open", "closed", "merged"],
+        },
+        branch: {
+          type: "string",
+        },
+        baseBranch: {
+          type: ["string", "null"],
+        },
+        headSha: {
+          type: ["string", "null"],
+        },
+        draft: {
+          type: "boolean",
+        },
+        url: {
+          type: "string",
+        },
+        author: {
+          type: ["string", "null"],
+        },
+        body: {
+          type: ["string", "null"],
+        },
+        createdAt: {
+          type: ["string", "null"],
+        },
+        mergedAt: {
+          type: ["string", "null"],
+        },
+        closedAt: {
+          type: ["string", "null"],
+        },
+        labels: {
+          type: "array",
+          items: {
+            type: "string",
+          },
+        },
+      },
+      required: [
+        "number",
+        "title",
+        "state",
+        "branch",
+        "baseBranch",
+        "headSha",
+        "draft",
+        "url",
+        "author",
+        "body",
+        "createdAt",
+        "mergedAt",
+        "closedAt",
+        "labels",
+      ],
+      additionalProperties: false,
+    },
+    GitPullEdited: {
+      type: "object",
+      properties: {
+        number: {
+          type: "number",
+        },
+        title: {
+          type: "string",
+        },
+        state: {
+          type: "string",
+          enum: ["open", "closed", "merged"],
+        },
+        branch: {
+          type: "string",
+        },
+        baseBranch: {
+          type: ["string", "null"],
+        },
+        headSha: {
+          type: ["string", "null"],
+        },
+        draft: {
+          type: "boolean",
+        },
+        url: {
+          type: "string",
+        },
+        author: {
+          type: ["string", "null"],
+        },
+        body: {
+          type: ["string", "null"],
+        },
+        createdAt: {
+          type: ["string", "null"],
+        },
+        mergedAt: {
+          type: ["string", "null"],
+        },
+        closedAt: {
+          type: ["string", "null"],
+        },
+        labels: {
+          type: "array",
+          items: {
+            type: "string",
+          },
+        },
+      },
+      required: [
+        "number",
+        "title",
+        "state",
+        "branch",
+        "baseBranch",
+        "headSha",
+        "draft",
+        "url",
+        "author",
+        "body",
+        "createdAt",
+        "mergedAt",
+        "closedAt",
+        "labels",
+      ],
+      additionalProperties: false,
+    },
+    GitPullOpened: {
       type: "object",
       properties: {
         number: {

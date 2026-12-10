@@ -185,6 +185,16 @@ vi.mock("octokit", () => ({
         },
         update: async (params: Record<string, unknown>) => {
           state.updateCall = params;
+
+          return {
+            data: {
+              number: 7,
+              title: "t",
+              head: { ref: "b" },
+              state: "open",
+              html_url: "https://gh/pr/7",
+            },
+          };
         },
       },
       checks: {

@@ -39,6 +39,10 @@ function fakePulls(
     updateIssueComment: async () => {},
     update: async (repo, number, fields) => {
       updates.push({ repo, number, fields });
+
+      return pulls.find(
+        (p) => p.repo === repo && p.number === number,
+      ) as PullRef;
     },
     markReady: async (repo, number) => {
       readied.push({ repo, number });
@@ -427,6 +431,38 @@ describe("PullRequests checksOf", () => {
         statuses: [],
       },
       asked: ["re-cinq/lore abc"],
+    });
+  });
+});
+
+describe("PullRequests edit", () => {
+  it("passes title, base and state to the port with the repo and answers the updated pull", async () => {
+    const asked: unknown[] = [];
+    const updated = {
+      repo: "re-cinq/lore",
+      number: 7,
+      title: "New title",
+      branch: "feat/x",
+      state: "closed" as const,
+      labels: [],
+      url: "https://gh/pr/7",
+    };
+    const port = {
+      ...fakePulls([], []),
+      update: async (repo: string, number: number, edit: unknown) => {
+        asked.push({ repo, number, edit });
+
+        return updated;
+      },
+    } as never as PullRequestsPort;
+    const edit = { title: "New title", base: "main", state: "closed" as const };
+
+    expect({
+      pull: await new PullRequests("re-cinq/lore", port).update(7, edit),
+      asked,
+    }).toEqual({
+      pull: updated,
+      asked: [{ repo: "re-cinq/lore", number: 7, edit }],
     });
   });
 });
