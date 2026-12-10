@@ -203,3 +203,23 @@ test("the install notes are gated on Utopia and name how to size its database", 
     /https:\/\/re-cinq\.github\.io\/lore\/install\/#size-utopias-database/,
   );
 });
+
+test("deploy/install/values.yaml pins the Utopia image to 0.1.0-re.96 by its digest", () => {
+  const values = parse(readFileSync(COMMITTED_VALUES, "utf-8"));
+
+  assert.deepEqual(values.utopia.image, {
+    repository: "ghcr.io/re-cinq/utopia",
+    tag: "0.1.0-re.96",
+    digest:
+      "sha256:f405f6e6752ce8353c97e23ce8203503ac3fd88075170d2386795aae72d6d324",
+  });
+});
+
+test("stamping a Lore version leaves the Utopia pin as committed", () => {
+  const committed = parse(readFileSync(COMMITTED_VALUES, "utf-8")).utopia.image;
+
+  assert.deepEqual(
+    parse(readFileSync(stampedValues("v9.8.7"), "utf-8")).utopia.image,
+    committed,
+  );
+});
