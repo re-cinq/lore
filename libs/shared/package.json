@@ -483,7 +483,7 @@
     "copy:ontology": "cp -f src/domain/lore-ontology.ttl dist/domain/"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
+    "@anthropic-ai/sdk": "^1.17.0",
     "@google-cloud/storage": "^9.0.0",
     "@hapi/boom": "^10.0.1",
     "@opentelemetry/api": "^1.9.0",
@@ -518,7 +518,7 @@
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.2",
-    "octokit": "^5.0.5",
+    "octokit": "^5.0.7",
     "pg": "^8.23.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
