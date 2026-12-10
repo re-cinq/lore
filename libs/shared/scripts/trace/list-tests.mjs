@@ -1,6 +1,12 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,14 +18,37 @@ import { PKGS, SCOPE } from "./trace-packages.mjs";
 const ROOT = process.cwd(); // manifest cwd == repo root
 const HERE = dirname(fileURLToPath(import.meta.url));
 
+// lore-code-trace sets LORE_LIST_FROM_STDIN=1 when a change narrowed the run to
+// some test files and writes them on stdin, one repo-relative path per line, as
+// run_many gets them. Only their packages are listed and, in each, only those
+// files collected: the whole suite took 15-18 minutes in CI. Without the flag
+// (a full ingest, lore_list_tests) every test is listed, as before.
+const SELECTED =
+  process.env.LORE_LIST_FROM_STDIN === "1"
+    ? readFileSync(0, "utf-8").split("\n").filter(Boolean)
+    : null;
+
+function selectedIn(pkg) {
+  return SELECTED?.filter((file) => file.startsWith(`${pkg}/`));
+}
+
 function listPkg(pkg) {
   const dir = mkdtempSync(join(tmpdir(), "lore-trace-list-"));
   const jsonPath = join(dir, "list.json");
+  const files = selectedIn(pkg);
+  const filesArgs = [];
+
+  if (files) {
+    const filesPath = join(dir, "files.json");
+
+    writeFileSync(filesPath, JSON.stringify(files));
+    filesArgs.push(filesPath);
+  }
 
   try {
     execFileSync(
       process.execPath,
-      [join(HERE, "list-worker.mjs"), ROOT, pkg, SCOPE, jsonPath],
+      [join(HERE, "list-worker.mjs"), ROOT, pkg, SCOPE, jsonPath, ...filesArgs],
       {
         cwd: join(ROOT, pkg),
         encoding: "utf-8",
@@ -116,7 +145,11 @@ function resolveLines(descriptors) {
 }
 
 const descriptors = bindDescriptorsToSpecLinks(
-  resolveLines(PKGS.flatMap(listPkg)),
+  resolveLines(
+    PKGS.filter((pkg) => !SELECTED || selectedIn(pkg).length > 0).flatMap(
+      listPkg,
+    ),
+  ),
   readSpecSources(ROOT),
 );
 const anchored = descriptors.filter(

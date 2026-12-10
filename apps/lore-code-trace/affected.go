@@ -274,7 +274,7 @@ func listTestFiles(ctx context.Context, m Manifest, root string) ([]string, erro
 	if m.ListFiles != "" {
 		return listFilesCommand(ctx, m, filepath.Join(root, m.Cwd))
 	}
-	tests, err := listTests(ctx, m, filepath.Join(root, m.Cwd))
+	tests, err := listTests(ctx, m, filepath.Join(root, m.Cwd), everyTest)
 	if err != nil {
 		return nil, err
 	}

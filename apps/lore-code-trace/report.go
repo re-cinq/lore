@@ -87,7 +87,15 @@ func buildReport(ctx context.Context, m Manifest, cwd string, meta reportMeta, s
 		return TestReport{}, fmt.Errorf("test-command manifest entry has no 'list' command; it runs whole and cannot enumerate tests")
 	}
 
-	tests, err := listTests(ctx, m, runCwd)
+	// A narrowed scope with no test file in it has nothing to list or run: the
+	// list walks the whole suite (15-18 minutes here) only to keep none of it.
+	// The empty report still posts, so lore-api advances the ingest state.
+	if !scope.all && len(scope.files) == 0 {
+		fmt.Fprintf(logw, "[lore-code-trace] no test file in scope — not listing or running tests\n")
+		return TestReport{Commit: meta.Commit, Branch: meta.Branch, Tests: []TestDescriptor{}, Results: []TaggedRunResult{}}, nil
+	}
+
+	tests, err := listTests(ctx, m, runCwd, scope)
 	if err != nil {
 		return TestReport{}, err
 	}
@@ -130,10 +138,21 @@ func buildReport(ctx context.Context, m Manifest, cwd string, meta reportMeta, s
 	}, nil
 }
 
+// listSelectionEnv tells a list command that the test files in scope wait on
+// its stdin, one per line. A list that knows it lists only those, and one that
+// does not lists every test, which the scope then filters: other repositories'
+// list commands, and lore_list_tests, keep working unchanged.
+const listSelectionEnv = "LORE_LIST_FROM_STDIN=1"
+
 // listTests runs the entry's list command and answers its tests, each file
-// repo-relative once the entry's path prefix is stripped.
-func listTests(ctx context.Context, m Manifest, runCwd string) ([]TestDescriptor, error) {
-	listOut, err := runCommand(ctx, m.List, runCwd, listTimeout())
+// repo-relative once the entry's path prefix is stripped. A narrowed scope hands
+// its files to the command, so it can list them alone and not the whole suite.
+func listTests(ctx context.Context, m Manifest, runCwd string, scope testScope) ([]TestDescriptor, error) {
+	input, env := "", []string(nil)
+	if !scope.all {
+		input, env = strings.Join(scope.sortedFiles(), "\n")+"\n", []string{listSelectionEnv}
+	}
+	listOut, err := runShell(ctx, m.List, runCwd, listTimeout(), input, env)
 	if err != nil {
 		return nil, fmt.Errorf("list command failed: %w", err)
 	}
@@ -164,6 +183,11 @@ var errNoRunMany = fmt.Errorf("no run_many")
 func runManyFiles(ctx context.Context, m Manifest, files []string, runCwd string, timeout time.Duration, logw io.Writer) (map[string]*RunResult, error) {
 	if m.RunMany == "" || m.CoverageFormat != "json" {
 		return nil, errNoRunMany
+	}
+	// No file, nothing to run: the batch budget would be zero and the command
+	// would "time out after 0s".
+	if len(files) == 0 {
+		return map[string]*RunResult{}, nil
 	}
 	// Each file had the whole per-file budget; the batch gets their sum.
 	out, err := runCommandWithInput(ctx, m.RunMany, runCwd, timeout*time.Duration(len(files)), strings.Join(files, "\n")+"\n")
@@ -329,10 +353,19 @@ func runCommand(ctx context.Context, command, cwd string, timeout time.Duration)
 }
 
 func runCommandWithInput(ctx context.Context, command, cwd string, timeout time.Duration, input string) ([]byte, error) {
+	return runShell(ctx, command, cwd, timeout, input, nil)
+}
+
+// runShell runs command through sh in cwd with input on stdin and env added to
+// the process's own environment.
+func runShell(ctx context.Context, command, cwd string, timeout time.Duration, input string, env []string) ([]byte, error) {
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, "sh", "-c", command)
 	cmd.Dir = cwd
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	cmd.Stdin = strings.NewReader(input)
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out

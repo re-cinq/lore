@@ -109,6 +109,13 @@ stdout: an array of test descriptors. Exit 0 on success.
 | `runnerId` | no | Unambiguous execution identity, distinct from the historical selector. The Vitest adapter uses `JSON.stringify([repoRelativeFile, projectName, nativeCaseId])`. Discovery can supply identity without proving execution. |
 | `execution` | no | Actual per-case `{status, location?, expectedFailure, fileCaseCount?}` from a settled run. Status is `passed`, `failed`, `skipped`, `pending` or `unknown`; location has positive 1-based `line` and `column`. `fileCaseCount` is the complete native file snapshot size, including all projects, parameterized cases and skips. Expected failures remain explicit. Missing metadata, absent complete-file counts and aggregate file success cannot prove that a case executed. |
 
+When a change narrows a `lore-code-trace --post` run to some test files, the
+runner writes them on the command's stdin, one per line (the paths `run_many`
+gets), and sets `LORE_LIST_FROM_STDIN=1`. A `list` MAY then list only those
+files; one that ignores both lists every test, and the runner keeps the files
+in scope. With every test in scope, and for `lore_list_tests`, neither is set.
+A narrowed run with no test file in scope runs no `list` at all.
+
 Effect: seeds/authoritative-sources `TestChunk` nodes (`xid` = runner-native
 `id`, `test_name`, `file_path`, line range) regardless of language or
 file-name convention; when `suite` is present, the nested `TestSuite` chain

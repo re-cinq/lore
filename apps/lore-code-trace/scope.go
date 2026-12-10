@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -28,6 +29,19 @@ func onlyFiles(files []string) testScope {
 		set[file] = struct{}{}
 	}
 	return testScope{files: set}
+}
+
+// sortedFiles answers a narrowed scope's files in order; nil for every test.
+func (s testScope) sortedFiles() []string {
+	if s.all {
+		return nil
+	}
+	files := make([]string, 0, len(s.files))
+	for file := range s.files {
+		files = append(files, file)
+	}
+	slices.Sort(files)
+	return files
 }
 
 func (s testScope) includes(file string) bool {
