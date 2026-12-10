@@ -15,12 +15,10 @@ import { PgTestReports } from "@re-cinq/lore-shared/project/test-reports/test-re
 import type { TestReportsRepository } from "@re-cinq/lore-shared/project/test-reports/test-reports-port.js";
 import type { Pool } from "pg";
 import { projectFor } from "../../../outbound/project-boot.js";
-import {
-  pushedItemsFor,
-  savePushedItems,
-} from "../../../outbound/utopia/pushed-items.js";
-import { kindMirrorDeps, sweepKindSource } from "../kind-source.js";
+import { pushedItemsFor } from "../../../outbound/utopia/pushed-items.js";
+import { kindMirrorDeps } from "../kind-source.js";
 import { repoKnowledgeBase } from "../repo-mirror.js";
+import { ledgerUpkeep } from "./mirror-coverage.js";
 import {
   ownFilesAnchoredAt,
   type CoverageBackfillDeps,
@@ -91,11 +89,7 @@ async function withMirror(
 
   return mirror({
     ...deps,
-    ledger: {
-      pushedFor: (key) => pushedItemsFor(pool, repo, key),
-      record: (key, ids) => savePushedItems(pool, repo, key, ids),
-    },
-    sweepMissing: () => sweepKindSource(pool, repo, "test-coverage"),
+    ...ledgerUpkeep(repo, pool),
   });
 }
 

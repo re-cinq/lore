@@ -1,19 +1,17 @@
 // One repo's code as the Utopia mirror holds it, read for the trace reads that start from code: who points at a file or a definition from the entities on the other side of one predicate (`defines`, `contains`, `covers`, `implemented_by`, `validated_by`, `references`), asked for many entities in one neighbours read, or read from each entity's facts in both directions against a Utopia without that read, and the lines from the `code:` and `.lines` items Lore last pushed, read by their ids, since the lines of an earlier version stay on an entity unconfirmed (FR9.10). Every read is asked once per graph. The items of a read are fetched together, in as few batch requests as Utopia takes, each item's content reduced to what the read needs as soon as it arrives; against a Utopia without the batch route they are read one by one.
 
 import {
+  isTestLinesId,
   parseStoredTuple,
   storedDefinitions,
   storedRelations,
   storedTestLines,
   storedTestStatements,
   type StoredDefinition,
-  rangesNaming,
-  storedTestRanges,
   type StoredTestLines,
   type StoredTestRanges,
   type StoredTuple,
 } from "../../../domain/utopia/test-coverage/stored-items.js";
-import { createHash } from "node:crypto";
 import type {
   EntityFact,
   EntityNode,
@@ -26,9 +24,16 @@ import {
 } from "./utopia-code-neighbours.js";
 import type { DocsSource, MirroredDocRecords } from "./mirrored-docs-pg.js";
 import type { DocumentReads } from "./utopia-scope.js";
+import {
+  coverageView,
+  coverageBatches,
+  chooseRanges,
+  readTestRanges,
+  narrowTestLines,
+} from "./utopia-coverage-ranges.js";
 
 export interface CodeGraphReads {
-  records: Pick<MirroredDocRecords, "itemIds">;
+  records: Pick<MirroredDocRecords, "itemIds" | "indexedCoverage">;
   reads: DocumentReads;
   /** A graph without the neighbours read answers every neighbour from the entities' details, as one does against a Utopia without the route. */
   graph: Pick<
@@ -40,8 +45,6 @@ export interface CodeGraphReads {
 
 /** How many Utopia reads one call of the trace port has in flight at most. */
 export const UTOPIA_READ_LIMIT = 8;
-
-const LINES_ID = /\.lines(\.\d+)?$/;
 
 export class UtopiaCodeGraph {
   private readonly memo = new Map<string, Promise<unknown>>();
@@ -80,7 +83,7 @@ export class UtopiaCodeGraph {
   /** The lines and ranges of each test of a test file, from its `.lines` items. */
   testLines(path: string): Promise<StoredTestLines[]> {
     return this.once(`lines ${path}`, async () => {
-      const ids = await this.itemIds(`test:${path}`, isLinesId);
+      const ids = await this.itemIds(`test:${path}`, isTestLinesId);
 
       return (await this.readings("lines", ids, testLinesOf)).flat();
     });
@@ -92,30 +95,41 @@ export class UtopiaCodeGraph {
     file: string,
     tests: ReadonlySet<string>,
   ): Promise<StoredTestRanges[]> {
-    const view = `ranges ${file} ${digestOf([...tests].sort())}`;
+    const view = coverageView(file, tests);
+    const wanted = (test: string) => tests.has(test.toLowerCase());
 
     return this.once(`${view} ${JSON.stringify(paths)}`, async () => {
-      const ids = await this.linesIdsOf(paths);
-      const wanted = (test: string) => tests.has(test.toLowerCase());
-
-      this.reuseLines(view, ids, (lines) =>
-        testRangesFrom(lines, wanted, file),
+      const indexed = await this.using.records.indexedCoverage?.(
+        this.repo,
+        file,
+        paths,
       );
-      const ranges = await this.readings(view, ids, (content) =>
-        testRangesOf(content, wanted, file),
+      const missing = await coverageBatches(paths, indexed, (path) =>
+        this.itemIds(`test:${path}`, isTestLinesId),
       );
+      const legacy = await this.coverageBatchesOf(view, file, wanted, missing);
 
-      return ranges.flat();
+      return chooseRanges(paths, indexed, legacy, wanted);
     });
   }
 
-  /** The ids of the `.lines` items of the test files, `paths` in order. */
-  private async linesIdsOf(paths: string[]): Promise<string[]> {
-    const ids = await Promise.all(
-      paths.map((path) => this.itemIds(`test:${path}`, isLinesId)),
-    );
+  private coverageBatchesOf(
+    view: string,
+    file: string,
+    wanted: (test: string) => boolean,
+    groups: string[][],
+  ): Promise<StoredTestRanges[][]> {
+    const ids = groups.flat();
+    const read = (content: string) => readTestRanges(content, wanted, file);
 
-    return ids.flat();
+    this.reuseLines(view, ids, (lines) => narrowTestLines(lines, wanted, file));
+    this.readUnread(view, ids, read);
+
+    return Promise.all(
+      groups.map(async (group) =>
+        (await this.readings(view, group, read)).flat(),
+      ),
+    );
   }
 
   /** The statements each test of a test file declares, `[test, statement]`, from its `test:` items. */
@@ -319,14 +333,6 @@ function itemKey(view: string, id: string): string {
   return `item ${view} ${id}`;
 }
 
-/** A short stable name for a list of names, to key a memo by. */
-function digestOf(names: string[]): string {
-  return createHash("sha256")
-    .update(names.join("\n"))
-    .digest("hex")
-    .slice(0, 16);
-}
-
 /** One call edge by its two entity names, whatever case Utopia gives them back in. */
 export function edgeKey(from: string, to: string): string {
   return `${from} ${to}`.toLowerCase();
@@ -350,28 +356,6 @@ function squashed(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-/** The `ranges` values naming `file` of the wanted tests of a `.lines` item; none from text that is no such item. */
-function testRangesOf(
-  content: string,
-  wanted: (test: string) => boolean,
-  file: string,
-): StoredTestRanges[] {
-  const tuple = parseStoredTuple(content);
-
-  return tuple ? storedTestRanges(tuple, wanted, file) : [];
-}
-
-/** The same, from the lines a `testLines` read already holds. */
-function testRangesFrom(
-  lines: StoredTestLines[],
-  wanted: (test: string) => boolean,
-  file: string,
-): StoredTestRanges[] {
-  return lines
-    .filter(({ test }) => wanted(test))
-    .map(({ test, ranges }) => ({ test, ranges: rangesNaming(ranges, file) }));
-}
-
 /** A `.lines` item's tests and their lines; none from text that is no such item. */
 function testLinesOf(content: string): StoredTestLines[] {
   const tuple = parseStoredTuple(content);
@@ -383,10 +367,6 @@ function isCodeId(id: string): boolean {
   return id.startsWith("code:");
 }
 
-function isLinesId(id: string): boolean {
-  return LINES_ID.test(id);
-}
-
 function isTestId(id: string): boolean {
-  return !LINES_ID.test(id);
+  return !isTestLinesId(id);
 }

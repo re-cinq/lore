@@ -16,6 +16,10 @@ export interface StoredDefinition extends CodeSpan {
 }
 
 /** What one test's `.lines` item says: its first and last line when the runner knew them, and its `ranges` values. */
+export function isTestLinesId(id: string): boolean {
+  return /\.lines(\.\d+)?$/.test(id);
+}
+
 export interface StoredTestLines {
   test: string;
   start: number | null;

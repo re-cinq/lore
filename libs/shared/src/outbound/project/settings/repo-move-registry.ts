@@ -41,6 +41,8 @@ export const REPO_KEYED_TABLES: readonly RepoKeyedTable[] = [
   movedWith("lore.utopia_bases", "name", []),
   movedWith("lore.utopia_kind_sources", "repo", ["kind"]),
   movedWith("lore.utopia_pushed_items", "repo", ["path"]),
+  // Test entity names carry the old repo; an ingest rebuilds this derived index.
+  keptFor("lore.utopia_coverage_by_file", "repo"),
   movedWith("pipeline.ingest_state", "repo", ["kind"]),
   movedWith("pipeline.coverage_mirror_parts", "repo", [
     "commit_sha",

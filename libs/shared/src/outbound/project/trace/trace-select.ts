@@ -87,7 +87,9 @@ export function utopiaTraceFrom(
 
   return reads && graph
     ? new UtopiaTrace(
-        new PgMirroredDocRecords(pool),
+        new PgMirroredDocRecords(pool, undefined, {
+          indexEnabled: env.LORE_UTOPIA_COVERAGE_INDEX === "true",
+        }),
         reads,
         graph,
         specsFromGitHub(env, pool),

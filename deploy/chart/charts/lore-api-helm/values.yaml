@@ -250,6 +250,8 @@ utopia:
   # and goes away with Dgraph. `utopia`: Utopia answers. Read only while enabled
   # is true.
   traceBackend: ""
+  # Enable only after every coverage writer runs a version that invalidates the index.
+  coverageIndexEnabled: false
 
 # The install's knowledge layer (LORE_KNOWLEDGE_LAYER): `lore` or `utopia`, the
 # one store a project's trace, context, memory and search reads answer from

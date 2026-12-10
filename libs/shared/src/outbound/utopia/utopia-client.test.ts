@@ -1,4 +1,12 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { enforceTrue } from "../../lib/enforce.js";
 import {
@@ -346,6 +354,25 @@ describe("a push Utopia does not answer in time", () => {
       outcome: { action: "marked_missing" },
       requests: 3,
     });
+  });
+
+  it("checks write ownership before retrying a refused statement push", async () => {
+    failPushesLeft = 1;
+    const beforeAttempt = vi
+      .fn<() => Promise<void>>()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("coverage lock lost"));
+
+    await expect(
+      hurried().pushStatements(
+        { id: "src-1", key: "utp_key" },
+        tombstone("doc:specs/x/spec.md"),
+        beforeAttempt,
+      ),
+    ).rejects.toThrow("coverage lock lost");
+    expect(seen.map(({ url }) => url)).toEqual([
+      "/api/v1/sources/src-1/statements",
+    ]);
   });
 
   it("does not create the base Workspace default again when its creation timed out", async () => {

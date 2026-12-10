@@ -96,6 +96,11 @@ const REPORT_ROW = {
 const poolHolding = () => {
   const pool = makePool();
 
+  pool.__client.query.mockImplementation((sql: string, params: string[]) =>
+    /pg_(?:try_)?advisory_(?:un)?lock/.test(sql)
+      ? Promise.resolve({ rows: [{ locked: true }] })
+      : pool.query(sql, params),
+  );
   pool.query.mockImplementation(async (sql: string, params: string[]) => {
     if (/FROM lore\.utopia_kind_sources/.test(sql)) {
       return {

@@ -1,6 +1,7 @@
 // Lore's own record of what it mirrored into Utopia, read for the Utopia trace adapter: the documents of a kind with their status and the item ids pushed for a `code:` or `test:` key (`lore.utopia_pushed_items`), the repo's docs and test-coverage sources (`lore.utopia_kind_sources`) and the default branch's newest test report (`pipeline.test_reports`).
 
 import type { PgPool } from "../../memory-store.js";
+import type { StoredTestRanges } from "../../../domain/utopia/test-coverage/stored-items.js";
 import type { DocKind, DocStatusPill } from "../../../domain/spec-status.js";
 import type { ReportedRun } from "../../../domain/utopia/docs/mirrored-links.js";
 import { parseTestDescriptors } from "../../../domain/test-report.js";
@@ -21,6 +22,9 @@ export interface DocsSource {
   sourceId: string;
 }
 
+export type CoverageFileEntry =
+  { ranges: StoredTestRanges[] } | { ids: string[] };
+
 /** What the Utopia trace adapter reads from Lore's own tables. */
 export interface MirroredDocRecords {
   /** The documents of one kind mirrored for a repo, or for every repo when none is named, by repo then path. */
@@ -31,6 +35,12 @@ export interface MirroredDocRecords {
   coverageSource(repo: string): Promise<DocsSource | null>;
   /** The item ids last pushed under one key, such as `code:src/a.ts` or `test:src/a.test.ts`; none when nothing was. */
   itemIds(repo: string, key: string): Promise<string[]>;
+  /** Returns stored ranges or the item ids to read for each known test path. */
+  indexedCoverage?(
+    repo: string,
+    sourcePath: string,
+    testPaths: readonly string[],
+  ): Promise<ReadonlyMap<string, CoverageFileEntry> | null>;
   /** The default branch's newest report, completed with the files earlier reports of the branch ran, the newest result of each, the repo's reports found whatever case CI named it in; undefined when CI sent none. */
   latestRun(repo: string): Promise<ReportedRun | undefined>;
   /** The commit of the last test report whose coverage the mirror pushed without a failed item, none before the first; and the source files whose code the mirror pushed since it began mirroring that report, whose ranges may count from definitions other than the report's. */
@@ -67,6 +77,42 @@ const LISTED_SQL = `SELECT repo, path, status FROM lore.utopia_pushed_items
 const SOURCE_SQL = `SELECT kb_id AS "kbId", source_id AS "sourceId"
   FROM lore.utopia_kind_sources WHERE lower(repo) = lower($1) AND kind = $2`;
 
+const INDEXED_COVERAGE_SQL = `SELECT substr(p.path, 6) AS path, c.ranges,
+    CASE WHEN m.repo IS NULL THEN p.external_ids END AS ids
+  FROM lore.utopia_pushed_items p
+  LEFT JOIN lore.utopia_coverage_by_file m ON m.repo = lower(p.repo) AND m.test_key = p.path
+    AND m.source_path = '' AND m.recorded_at = p.updated_at
+  LEFT JOIN lore.utopia_coverage_by_file c ON c.repo = m.repo AND c.test_key = m.test_key
+    AND c.source_path = $2 AND c.recorded_at = m.recorded_at
+  WHERE lower(p.repo) = lower($1) AND p.path = ANY($3::text[])`;
+
+interface IndexedCoverageRow {
+  path: string;
+  ranges: StoredTestRanges[] | null;
+  ids: string[] | null;
+}
+
+function indexedCoverageEntry({
+  path,
+  ranges,
+  ids,
+}: IndexedCoverageRow): [string, CoverageFileEntry] {
+  return [path, ids === null ? { ranges: ranges ?? [] } : { ids }];
+}
+
+function fallbackForMissingIndex(error: unknown): null {
+  if (pgErrorCode(error) === "42P01") {
+    return null;
+  }
+  throw error;
+}
+
+function pgErrorCode(error: unknown): unknown {
+  return typeof error === "object" && error !== null && "code" in error
+    ? error.code
+    : undefined;
+}
+
 const ITEM_IDS_SQL = `SELECT external_ids AS ids FROM lore.utopia_pushed_items
   WHERE lower(repo) = lower($1) AND path = $2`;
 
@@ -95,6 +141,7 @@ export class PgMirroredDocRecords implements MirroredDocRecords {
   constructor(
     private readonly pool: PgPool,
     private readonly reports: TestReportsRepository = new PgTestReports(pool),
+    private readonly options: { indexEnabled?: boolean } = {},
   ) {}
 
   async listed(kind: DocKind, repo?: string): Promise<ListedDoc[]> {
@@ -125,6 +172,30 @@ export class PgMirroredDocRecords implements MirroredDocRecords {
     ]);
 
     return rows.at(0)?.ids ?? [];
+  }
+
+  async indexedCoverage(
+    repo: string,
+    sourcePath: string,
+    testPaths: readonly string[],
+  ): Promise<ReadonlyMap<string, CoverageFileEntry> | null> {
+    if (!this.options.indexEnabled) {
+      return null;
+    }
+
+    if (testPaths.length === 0) {
+      return new Map();
+    }
+
+    const rows = await this.pool
+      .query<IndexedCoverageRow>(INDEXED_COVERAGE_SQL, [
+        repo,
+        sourcePath,
+        testPaths.map((path) => `test:${path}`),
+      ])
+      .then(({ rows }) => rows, fallbackForMissingIndex);
+
+    return rows ? new Map(rows.map(indexedCoverageEntry)) : null;
   }
 
   async coverageBaseline(repo: string): Promise<CoverageBaseline> {

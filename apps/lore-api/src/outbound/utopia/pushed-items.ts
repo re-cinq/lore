@@ -7,7 +7,7 @@ import type { MirroredDocKind } from "@re-cinq/lore-shared/utopia/doc-statements
 import { PENDING_TEST_TOMBSTONES } from "@re-cinq/lore-shared/utopia/mirror-test-report.js";
 
 export async function pushedItemsFor(
-  pool: Pool,
+  pool: Pick<Pool, "query">,
   repo: string,
   path: string,
 ): Promise<string[]> {
@@ -21,7 +21,7 @@ export async function pushedItemsFor(
 
 /** One row per document, matched on the repo without regard to case, so the latest push replaces the list. */
 export async function savePushedItems(
-  pool: Pool,
+  pool: Pick<Pool, "query">,
   repo: string,
   path: string,
   externalIds: string[],
@@ -75,7 +75,10 @@ export async function oweSweep(pool: Pool, repo: string): Promise<void> {
 }
 
 /** Records that the repo's sources owe a sweep, under a new generation; a failed write throws. */
-export async function recordOwedSweep(pool: Pool, repo: string): Promise<void> {
+export async function recordOwedSweep(
+  pool: Pick<Pool, "query">,
+  repo: string,
+): Promise<void> {
   await savePushedItems(pool, repo, OWED_SWEEP, [`owed:${randomUUID()}`]);
 }
 

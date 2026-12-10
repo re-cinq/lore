@@ -258,9 +258,18 @@ export class UtopiaTrace implements TracePort {
     if (!graph) {
       return null;
     }
-    const context = await this.contextOf(repo, scope, graph);
+    let lookup: Promise<ReturnType<typeof statementLookup>> | undefined;
 
-    return { graph, statement: statementLookup(context, graph) };
+    return {
+      graph,
+      statement: async (name) => {
+        lookup ??= this.contextOf(repo, scope, graph).then((context) =>
+          statementLookup(context, graph),
+        );
+
+        return (await lookup)(name);
+      },
+    };
   }
 
   /** Reads a `doc:<path>` item's text from the repo's docs source; every read is null when the repo has none. */

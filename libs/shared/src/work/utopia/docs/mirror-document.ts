@@ -17,6 +17,7 @@ import {
 import {
   staleItemTombstones,
   tombstone,
+  type StatementItem,
 } from "../../../domain/utopia/statements.js";
 import { isPositionalItemId } from "../../../domain/utopia/names.js";
 import { mapWithLimit } from "../../../lib/concurrency/map-with-limit.js";
@@ -43,6 +44,15 @@ export interface DocMirrorDeps extends MirrorDeps {
 export interface PushedItemLedger {
   pushedFor(path: string): Promise<string[]>;
   record(path: string, externalIds: string[]): Promise<void>;
+  withTestFileWrite?<Result>(
+    key: string,
+    write: (
+      ledger: PushedItemLedger,
+      beforePush: () => Promise<void>,
+    ) => Promise<Result>,
+  ): Promise<Result>;
+  /** A test mirror can record the coverage that actually landed with its item ids. */
+  recordItems?(path: string, items: readonly StatementItem[]): Promise<void>;
 }
 
 /** What Lore records of a mirrored document for the lists of documents to read: its kind and its status pill. */

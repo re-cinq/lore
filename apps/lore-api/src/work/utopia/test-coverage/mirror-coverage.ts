@@ -16,12 +16,11 @@ import { projectFor } from "../../../outbound/project-boot.js";
 import { kindMirrorDeps, sweepKindSource } from "../kind-source.js";
 import {
   oweSweep,
-  pushedItemsFor,
   recordOwedSweep,
-  savePushedItems,
 } from "../../../outbound/utopia/pushed-items.js";
 import { settled } from "../repo-mirror.js";
 import { owedAgain } from "./part-retry.js";
+import { coverageWriteLedger } from "./coverage-write-ledger.js";
 import { NO_FENCE, watchedFence, type Fence } from "./part-lease.js";
 import {
   coverageLedger,
@@ -196,39 +195,10 @@ function reportUpkeep(
 ) {
   return {
     ...deps,
-    ...ledgerUpkeep(repo, pool),
-    push: async (pushed: Parameters<typeof deps.push>[0]) => {
-      await fence();
-
-      return deps.push(pushed);
-    },
-    ledger: sweepFirstLedger(repo, fence, pool),
+    ledger: coverageWriteLedger(repo, pool, fence),
     sweepMissing: async () => {
       await fence();
       await recordOwedSweep(pool, repo);
-    },
-  };
-}
-
-/** The ledger of a report's pushes, which records the sweep as owed before it drops a file's ids that the push tombstoned: a lore-api that stops between the two still knows the sweep is owed. The owed sweep and the ids a file's push recorded pass the fence first, so a worker that lost the part records neither. */
-function sweepFirstLedger(repo: string, fence: Fence, pool: Pool) {
-  const before = new Map<string, string[]>();
-
-  return {
-    pushedFor: async (key: string) => {
-      const ids = await pushedItemsFor(pool, repo, key);
-
-      before.set(key, ids);
-
-      return ids;
-    },
-    record: async (key: string, externalIds: string[]) => {
-      await fence();
-
-      if ((before.get(key) ?? []).some((id) => !externalIds.includes(id))) {
-        await recordOwedSweep(pool, repo);
-      }
-      await savePushedItems(pool, repo, key, externalIds);
     },
   };
 }
@@ -291,11 +261,7 @@ async function definitionsAt(
 /** The ids last pushed per test or source file, the sweep that deletes what a tombstone only marked, and where a failed one is recorded as owed. */
 export function ledgerUpkeep(repo: string, pool: Pool = getPool()) {
   return {
-    ledger: {
-      pushedFor: (key: string) => pushedItemsFor(pool, repo, key),
-      record: (key: string, externalIds: string[]) =>
-        savePushedItems(pool, repo, key, externalIds),
-    },
+    ledger: coverageWriteLedger(repo, pool),
     sweepMissing: () => sweepKindSource(pool, repo, "test-coverage"),
     owedSweep: { owe: () => oweSweep(pool, repo) },
   };
@@ -329,7 +295,7 @@ export async function tombstoneOwedTestFiles(
       {
         ...deps,
         ...ledgerUpkeep(repo, pool),
-        ledger: sweepFirstLedger(repo, NO_FENCE, pool),
+        ledger: coverageWriteLedger(repo, pool, NO_FENCE),
         sweepMissing: () => recordOwedSweep(pool, repo),
       },
       paths,

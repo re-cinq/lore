@@ -19,7 +19,10 @@ import { busyStatus } from "../../outbound/utopia/utopia-retries.js";
 export const CONCURRENCY = 4;
 
 export interface MirrorDeps {
-  push(pushed: PushItem): Promise<PushOutcome>;
+  push(
+    pushed: PushItem,
+    beforeAttempt?: () => Promise<void>,
+  ): Promise<PushOutcome>;
 }
 
 export interface MirrorOutcome {
@@ -87,13 +90,23 @@ export async function mirrorKeyedItems(
   const outcome = await pushItemsOnceMore(deps, [...current, ...removed]);
 
   if (outcome.failed.length === 0) {
-    await deps.ledger.record(
-      key,
-      current.map((pushed) => pushed.externalId),
-    );
+    await recordLandedItems(deps.ledger, key, current);
   }
 
   return { outcome, dropped: removed.length > 0 };
+}
+
+function recordLandedItems(
+  ledger: PushedItemLedger,
+  key: string,
+  current: StatementItem[],
+): Promise<void> {
+  return ledger.recordItems
+    ? ledger.recordItems(key, current)
+    : ledger.record(
+        key,
+        current.map(({ externalId }) => externalId),
+      );
 }
 
 /** {@link pushItems} for a mirror whose pass publishes only when every item landed: an item whose push failed where a later one can land is pushed once more after the rest of the queue, alone, and named under `failed` only when that push fails too. */

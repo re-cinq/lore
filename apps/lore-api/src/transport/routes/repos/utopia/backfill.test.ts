@@ -127,12 +127,17 @@ const poolHoldingGoneFiles = (ledger: unknown[][]) => {
   const holding = pool.query.getMockImplementation()!;
 
   pool.query.mockImplementation(async (sql: string, params: string[]) => {
-    if (/^INSERT INTO lore\.utopia_pushed_items/.test(sql)) {
-      ledger.push(params);
+    if (/INSERT INTO lore\.utopia_pushed_items/.test(sql)) {
+      ledger.push(sql.startsWith("WITH removed AS") ? [...params, []] : params);
     }
 
     return heldFileRows(sql, params) ?? holding(sql, params);
   });
+  pool.__client.query.mockImplementation((sql: string, params: string[]) =>
+    /pg_(?:try_)?advisory_(?:un)?lock/.test(sql)
+      ? Promise.resolve({ rows: [{ locked: true }] })
+      : pool.query(sql, params),
+  );
 
   return pool;
 };

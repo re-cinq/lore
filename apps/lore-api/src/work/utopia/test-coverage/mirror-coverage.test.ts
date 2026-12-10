@@ -122,6 +122,7 @@ vi.mock("../../../outbound/project-boot.js", () => ({
 
 import { coverageLedger } from "../../../outbound/utopia/coverage-baseline.js";
 import { LeaseLost } from "./part-lease.js";
+import { coverageWriteLedger } from "./coverage-write-ledger.js";
 import {
   mirrorReportFor,
   tombstoneOwedTestFiles,
@@ -274,8 +275,14 @@ beforeEach(() => {
   refusedTestItemStatus = null;
   failedCleanupsLeft = 0;
   pushedItems.clear();
+  pool.__client.query.mockImplementation((sql: string, params: unknown[]) =>
+    /pg_(?:try_)?advisory_(?:un)?lock/.test(sql)
+      ? Promise.resolve({ rows: [{ locked: true }] })
+      : pool.query(sql, params),
+  );
   pool.query.mockClear();
   vi.stubEnv("UTOPIA_TOKEN", "utp_pat_lore");
+  vi.stubEnv("LORE_UTOPIA_COVERAGE_INDEX", "true");
   vi.stubEnv("UTOPIA_WORKSPACE_ID", "ws-lore");
   ingestState.clear();
   pool.query.mockImplementation(async (sql: string, params: unknown[] = []) => {
@@ -505,6 +512,72 @@ describe("mirrorReportFor with no graph store", () => {
       "re-cinq/lore:src/gone.ts",
       "re-cinq/lore:src/runner.ts#Runner.step",
     ]);
+  });
+
+  it("indexes only the ranges that actually landed, by covered source file", async () => {
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT);
+    const saved = pool.query.mock.calls.find(([sql]) =>
+      String(sql).startsWith("WITH coverage AS"),
+    );
+    const name = "re-cinq/lore:src/a.test.ts::counts rounds";
+
+    expect(JSON.parse(String(saved?.[1]?.[3]))).toEqual({
+      "src/runner.ts": [
+        { test: name, ranges: ["src/runner.ts#Runner.step:0-0"] },
+      ],
+      "src/gone.ts": [{ test: name, ranges: ["src/gone.ts:1-4"] }],
+    });
+  });
+
+  it("keeps writing the old ledger while coverage indexing is disabled", async () => {
+    vi.stubEnv("LORE_UTOPIA_COVERAGE_INDEX", "false");
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT);
+
+    expect({
+      indexed: pool.query.mock.calls.some(([sql]) =>
+        String(sql).startsWith("WITH coverage AS"),
+      ),
+      ledger: pool.query.mock.calls.some(
+        ([sql, params]) =>
+          String(sql).startsWith("INSERT INTO lore.utopia_pushed_items") &&
+          params?.[1] === "test:src/a.test.ts" &&
+          params[2]?.length > 0,
+      ),
+    }).toEqual({ indexed: false, ledger: true });
+  });
+
+  it("stops a test file when PostgreSQL loses its lock during a write", async () => {
+    const ledger = coverageWriteLedger("re-cinq/lore", pool as never);
+    const write = ledger.withTestFileWrite?.(
+      "test:src/a.test.ts",
+      async (_, beforePush) => {
+        const [, onError] = pool.__client.on.mock.lastCall ?? [];
+
+        onError(new Error("database failed over"));
+        await beforePush();
+      },
+    );
+
+    await expect(write).rejects.toMatchObject({ code: "08006" });
+    expect(pool.__client.release).toHaveBeenLastCalledWith(true);
+  });
+
+  it("retries a ledger write whose coverage connection failed after the push", async () => {
+    const ledger = coverageWriteLedger("re-cinq/lore", pool as never);
+    const write = ledger.withTestFileWrite?.(
+      "test:src/a.test.ts",
+      async (_, beforePush) => {
+        await beforePush();
+        const [, onError] = pool.__client.on.mock.lastCall ?? [];
+
+        onError(new Error("database failed over"));
+        throw new Error(
+          "Client has encountered a connection error and is not queryable",
+        );
+      },
+    );
+
+    await expect(write).rejects.toMatchObject({ code: "08006" });
   });
 
   it("reads src/runner.ts and src/gone.ts at the report's commit", async () => {
@@ -975,8 +1048,8 @@ describe("mirrorReportFor a part whose lease another worker took", () => {
     ).toEqual([]);
   });
 
-  it("does not push src/a.test.ts's test item once more after Utopia answered 503 twice, once the part was taken", async () => {
-    busyTestItemPushesLeft = 2;
+  it("stops src/a.test.ts's first HTTP retry once another worker has the part", async () => {
+    busyTestItemPushesLeft = 1;
     busyStatus = 503;
 
     await mirrorReportFor("re-cinq/lore", {
@@ -989,7 +1062,7 @@ describe("mirrorReportFor a part whose lease another worker took", () => {
       bodies
         .map((body) => body.external_id)
         .filter((id) => id === "test:src/a.test.ts#483b3bb1"),
-    ).toEqual(["test:src/a.test.ts#483b3bb1", "test:src/a.test.ts#483b3bb1"]);
+    ).toEqual(["test:src/a.test.ts#483b3bb1"]);
   });
 
   it("rejects part 1 with SQLSTATE 57P03 and keeps report ccc… pending when the lease could not be renewed during its push, though Postgres answered again after", async () => {
@@ -1189,7 +1262,9 @@ describe("tombstoneOwedTestFiles", () => {
     });
   const writes = () =>
     pool.query.mock.calls
-      .filter(([sql]) => !/^\s*SELECT/i.test(String(sql)))
+      .filter(([sql]) =>
+        /INSERT INTO lore\.utopia_pushed_items/i.test(String(sql)),
+      )
       .map(([, params]) => (params as unknown[] | undefined) ?? []);
   const keysWritten = () =>
     writes()

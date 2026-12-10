@@ -293,6 +293,10 @@ spec:
                   key: token
                   optional: true
             {{- end }}
+            {{- if .Values.utopia.coverageIndexEnabled }}
+            - name: LORE_UTOPIA_COVERAGE_INDEX
+              value: "true"
+            {{- end }}
             {{- with .Values.utopia.traceBackend }}
             - name: LORE_TRACE_BACKEND
               value: {{ . | quote }}

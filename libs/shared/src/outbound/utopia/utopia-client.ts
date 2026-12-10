@@ -101,7 +101,11 @@ export interface UtopiaSession {
 }
 
 export interface UtopiaClient {
-  pushStatements(source: UtopiaSource, pushed: PushItem): Promise<PushOutcome>;
+  pushStatements(
+    source: UtopiaSource,
+    pushed: PushItem,
+    beforeAttempt?: () => Promise<void>,
+  ): Promise<PushOutcome>;
   pushDocument(
     source: UtopiaSource,
     document: IngestDocument,
@@ -172,10 +176,11 @@ function sourcePushes(
   request: Requester,
 ): Pick<UtopiaClient, "pushStatements" | "pushDocument"> {
   return {
-    pushStatements: (source, pushed) =>
+    pushStatements: (source, pushed, beforeAttempt) =>
       request<PushOutcome>(`/sources/${source.id}/statements`, {
         token: source.key,
         json: wireBody(pushed),
+        beforeAttempt,
         repeatable: true,
       }),
     pushDocument: (source, document) =>
@@ -216,6 +221,7 @@ export interface RequestOptions {
   heavy?: boolean;
   /** A push: Utopia keys it by its external id and answers the same content `unchanged`, so one that timed out is sent again. */
   repeatable?: boolean;
+  beforeAttempt?: () => Promise<void>;
 }
 
 export type Requester = <T>(
@@ -269,6 +275,7 @@ async function send(
   timeoutMs: number,
 ): Promise<Answer> {
   enforceBearer(options.token);
+  await options.beforeAttempt?.();
   const response = await fetch(url, {
     method: options.method ?? "POST",
     signal: AbortSignal.timeout(timeoutMs),

@@ -57,7 +57,8 @@ export async function kindMirrorDeps(
 
   return (
     source && {
-      push: (pushed) => utopiaClientFrom(env).pushStatements(source, pushed),
+      push: (pushed, beforeAttempt) =>
+        utopiaClientFrom(env).pushStatements(source, pushed, beforeAttempt),
     }
   );
 }

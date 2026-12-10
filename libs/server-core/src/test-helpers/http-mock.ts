@@ -102,6 +102,8 @@ function end(this: MockResState, chunk?: unknown) {
 export interface MockPoolClient {
   query: Mock;
   release: Mock;
+  on: Mock;
+  removeListener: Mock;
 }
 
 export interface MockPool {
@@ -117,6 +119,8 @@ export function makePool(): MockPool {
       rows: String(sql).includes("AS onboarded") ? [{ onboarded: 1 }] : [],
     })),
     release: vi.fn(),
+    on: vi.fn(),
+    removeListener: vi.fn(),
   };
   const pool = {
     query: answeringSharedTokenUses(vi.fn().mockResolvedValue({ rows: [] })),

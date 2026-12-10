@@ -4,8 +4,9 @@ import { enforceTrue } from "../../../lib/enforce.js";
 import { utopiaReadsFrom } from "../../utopia/utopia-reads.js";
 import { UtopiaError } from "../../utopia/utopia-client.js";
 import type { EntityFact } from "../../../domain/utopia/read-shapes.js";
-import { UtopiaCodeGraph } from "./utopia-code-graph.js";
+import { UtopiaCodeGraph, type CodeGraphReads } from "./utopia-code-graph.js";
 import { scopeOf } from "./utopia-scope.js";
+import type { CoverageFileEntry } from "./mirrored-docs-pg.js";
 
 const node = (id: string, name: string, typeKey: string) => ({
   id,
@@ -425,7 +426,11 @@ describe("UtopiaCodeGraph reading items through Utopia", () => {
     batched.length = 0;
   });
 
-  const graphAt = (kbId: string, ids: Record<string, string[]>) => {
+  const graphAt = (
+    kbId: string,
+    ids: Record<string, string[]>,
+    indexedCoverage?: CodeGraphReads["records"]["indexedCoverage"],
+  ) => {
     const reads = utopiaReadsFrom(
       { UTOPIA_API_URL: url, UTOPIA_TOKEN: "utp_pat_1" },
       { retryDelayMs: 1 },
@@ -437,7 +442,10 @@ describe("UtopiaCodeGraph reading items through Utopia", () => {
       "o/r",
       { kbId, sourceId: "src-cov" },
       {
-        records: { itemIds: async (_repo, key) => ids[key] ?? [] },
+        records: {
+          itemIds: async (_repo, key) => ids[key] ?? [],
+          indexedCoverage,
+        },
         ...scopeOf({
           reads,
           graph: {
@@ -571,6 +579,54 @@ describe("UtopiaCodeGraph reading items through Utopia", () => {
       ],
       batches: 1,
       single: 0,
+    });
+  });
+
+  it("uses indexed coverage for a complete test file and batches only an older test file", async () => {
+    const graph = graphAt(
+      "kb-new",
+      {
+        "test:src/a.test.ts": linesIds("src/a.test.ts", 1200),
+        "test:src/b.test.ts": linesIds("src/b.test.ts", 1),
+        "test:src/empty.test.ts": linesIds("src/empty.test.ts", 1),
+      },
+      async () =>
+        new Map<string, CoverageFileEntry>([
+          [
+            "src/a.test.ts",
+            {
+              ranges: [
+                {
+                  test: "o/r:src/a.test.ts::test 0",
+                  ranges: ["src/count.ts:9-10"],
+                },
+                {
+                  test: "o/r:src/a.test.ts::test 1",
+                  ranges: ["src/count.ts:11-12"],
+                },
+              ],
+            },
+          ],
+          ["src/b.test.ts", { ids: linesIds("src/b.test.ts", 1) }],
+          ["src/empty.test.ts", { ranges: [] }],
+        ]),
+    );
+    const lines = await graph.testRangesOf(
+      ["src/a.test.ts", "src/b.test.ts", "src/empty.test.ts"],
+      "src/count.ts",
+      new Set([
+        "o/r:src/a.test.ts::test 0",
+        "o/r:src/b.test.ts::test 0",
+        "o/r:src/empty.test.ts::test 0",
+      ]),
+    );
+
+    expect({ lines, batched }).toEqual({
+      lines: [
+        { test: "o/r:src/a.test.ts::test 0", ranges: ["src/count.ts:9-10"] },
+        { test: "o/r:src/b.test.ts::test 0", ranges: ["src/count.ts:1-2"] },
+      ],
+      batched: [["test:src/b.test.ts#0.lines"]],
     });
   });
 

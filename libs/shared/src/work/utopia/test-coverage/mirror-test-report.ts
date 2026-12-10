@@ -8,6 +8,12 @@ import {
 } from "../../../domain/utopia/test-coverage/test-report-statements.js";
 import { isFullCommitSha } from "../../../domain/commit-sha.js";
 import type { TestDescriptor } from "../../../domain/test-report.js";
+import {
+  isTestLinesId,
+  storedTestLines,
+  type StoredTestRanges,
+} from "../../../domain/utopia/test-coverage/stored-items.js";
+import { parseRangesValue } from "../../../domain/utopia/test-coverage/test-lines.js";
 import type { OwedSweep } from "../docs/mirror-document.js";
 import { mapWithLimit } from "../../../lib/concurrency/map-with-limit.js";
 import {
@@ -29,6 +35,47 @@ export type TestReportMirrorDeps = LedgeredMirrorDeps;
 /** {@link TestReportMirrorDeps} for tombstoning deleted files: where a sweep that failed after them is recorded as owed, so a backfill sweeps once more. */
 export interface TestTombstoneDeps extends TestReportMirrorDeps {
   owedSweep?: OwedSweep;
+}
+
+/** Projects the exact live .lines values onto their covered source files. */
+export function coverageRangesByFile(
+  statements: readonly StatementItem[],
+): ReadonlyMap<string, StoredTestRanges[]> {
+  const entries = statements
+    .filter(({ externalId }) => isTestLinesId(externalId))
+    .flatMap(storedTestLines)
+    .flatMap(({ test, ranges }) =>
+      rangesBySource(ranges).map(
+        ([path, values]) => [path, { test, ranges: values }] as const,
+      ),
+    );
+  const result = new Map<string, StoredTestRanges[]>();
+
+  for (const [path, testRanges] of entries) {
+    const covered = result.get(path) ?? [];
+
+    covered.push(testRanges);
+    result.set(path, covered);
+  }
+
+  return result;
+}
+
+function rangesBySource(ranges: readonly string[]): [string, string[]][] {
+  const bySource = new Map<string, string[]>();
+
+  for (const range of ranges) {
+    const path = parseRangesValue(range)?.path;
+
+    if (path) {
+      const values = bySource.get(path) ?? [];
+
+      values.push(range);
+      bySource.set(path, values);
+    }
+  }
+
+  return [...bySource];
 }
 
 export async function mirrorTestReport(
@@ -109,12 +156,30 @@ async function mirrorTestFile(
   deps: TestReportMirrorDeps,
   file: TestFileItems,
 ): Promise<{ outcome: MirrorOutcome; dropped: boolean }> {
-  const current = file.items();
-  const pushed = await mirrorKeyedItems(deps, file.key, current);
+  return withTestFileWrite(deps, file.key, async (locked) => {
+    const current = file.items();
+    const pushed = await mirrorKeyedItems(locked, file.key, current);
 
-  await keepPendingNotLive(deps, pendingKeyOf(file.key), current);
+    await keepPendingNotLive(locked, pendingKeyOf(file.key), current);
 
-  return pushed;
+    return pushed;
+  });
+}
+
+function withTestFileWrite<Result>(
+  deps: TestReportMirrorDeps,
+  key: string,
+  write: (deps: TestReportMirrorDeps) => Promise<Result>,
+): Promise<Result> {
+  return (
+    deps.ledger.withTestFileWrite?.(key, (ledger, beforePush) =>
+      write({
+        ...deps,
+        ledger,
+        push: (statement) => deps.push(statement, beforePush),
+      }),
+    ) ?? write(deps)
+  );
 }
 
 /** The pending ids of a key, less the ones live again; none left clears them. */
@@ -161,7 +226,11 @@ export async function tombstoneTestFilesByKey(
 
   try {
     for (const path of paths) {
-      await tombstoneTestFile(deps, path, tally);
+      const key = `test:${path}`;
+
+      await withTestFileWrite(deps, key, (locked) =>
+        tombstoneTestFile(locked, key, tally),
+      );
     }
   } finally {
     if (combineKeyed(tally).items > 0) {
@@ -187,10 +256,9 @@ export async function sweepOrOwe(
 /** The file's pushes are counted into the tally before any ledger write, so a run that stops on a later write still sweeps what landed. */
 async function tombstoneTestFile(
   deps: TestTombstoneDeps,
-  path: string,
+  key: string,
   tally: KeyedOutcome[],
 ): Promise<void> {
-  const key = `test:${path}`;
   const pending = await deps.ledger.pushedFor(pendingKeyOf(key));
   const ids = [
     ...new Set([...(await deps.ledger.pushedFor(key)), key, ...pending]),
