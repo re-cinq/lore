@@ -1,4 +1,4 @@
-// The Utopia reads of one call of the trace port, all passed through one gate, so a call never has more than {@link UTOPIA_READ_LIMIT} of them in flight however it nests them; a batch read of many items, and a neighbours read of many entities, holds one slot for all of its requests, which it sends one after the other.
+// The Utopia reads of one call of the trace port, all passed through one gate, so a call never has more than {@link UTOPIA_READ_LIMIT} of them in flight however it nests them; each request of a batch read of many items takes a slot of its own, so the read sends as many at once as the gate leaves it, and a batch read of reads that cannot pass a gate on holds one slot for all of its requests; a neighbours read of many entities holds one slot for all of its requests, which it sends one after the other.
 
 import { createGate, type Gate } from "../../../lib/concurrency/gate.js";
 import type { UtopiaReads } from "../../utopia/utopia-reads.js";
@@ -8,7 +8,12 @@ import { sharedInTraceCall } from "./trace-call.js";
 
 /** The item reads; a reader without the batch read reads item by item, as one does against a Utopia without the batch route. */
 export type DocumentReads = Pick<UtopiaReads, "documentByExternalId"> &
-  Partial<Pick<UtopiaReads, "documentsByExternalIds">>;
+  Partial<
+    Pick<
+      UtopiaReads,
+      "documentsByExternalIds" | "documentsByExternalIdsThrough"
+    >
+  >;
 /** The graph reads; a reader without the neighbours read answers neighbours from the entities' details, as one does against a Utopia without the route. */
 export type GraphReads = Pick<
   UtopiaGraphReads,
@@ -56,6 +61,11 @@ function gatedNeighbours(graph: GraphReads, gate: Gate): Partial<GraphReads> {
 }
 
 function gatedBatch(reads: DocumentReads, gate: Gate): Partial<DocumentReads> {
+  const through = reads.documentsByExternalIdsThrough?.bind(reads);
+
+  if (through) {
+    return { documentsByExternalIds: through(gate) };
+  }
   const batch = reads.documentsByExternalIds?.bind(reads);
 
   return batch

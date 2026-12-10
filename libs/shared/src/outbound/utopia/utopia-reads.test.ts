@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { readFileSync } from "node:fs";
 import { enforceTrue } from "../../lib/enforce.js";
+import { createGate, type Gate } from "../../lib/concurrency/gate.js";
 import { UtopiaError } from "./utopia-client.js";
 import { utopiaReadsFrom, type UtopiaReads } from "./utopia-reads.js";
 
@@ -20,6 +21,8 @@ const fixture = (name: string) =>
 
 const SLOW_MS = 300;
 
+const LANE_MS = 100;
+
 const delayOf = (url: string, body: string) => {
   const asked = url.endsWith("/by-external-ids")
     ? JSON.parse(body).external_ids.length
@@ -28,7 +31,21 @@ const delayOf = (url: string, body: string) => {
     url.startsWith("/api/v1/kbs/kb-stuck/") ||
     (url.startsWith("/api/v1/kbs/kb-slow/") && asked > 50);
 
-  return slow ? SLOW_MS : 0;
+  if (slow) {
+    return SLOW_MS;
+  }
+
+  return /^\/api\/v1\/kbs\/kb-(lanes|first-only|second-422)\//.test(url)
+    ? LANE_MS
+    : 0;
+};
+
+const answerDelay = (url: string, body: string, status: number) => {
+  if (status !== 422) {
+    return delayOf(url, body);
+  }
+
+  return url.includes("/kb-404-then-422/") ? LANE_MS : 0;
 };
 
 const BIG =
@@ -43,7 +60,7 @@ const sizedAnswer = (url: string, body: string): [number, string] => {
 };
 
 const BATCHED_SLOWLY =
-  /^\/api\/v1\/kbs\/kb-(slow|stuck)\/sources\/src-1\/documents\/by-external-ids$/;
+  /^\/api\/v1\/kbs\/kb-(slow|stuck|lanes)\/sources\/src-1\/documents\/by-external-ids$/;
 
 const batchAnswer = (body: string): [number, string] => {
   const ids = (JSON.parse(body).external_ids as string[]).map((id) =>
@@ -110,6 +127,38 @@ const ROUTES: Record<string, (body: string) => [number, string]> = {
     JSON.parse(body).external_ids.length === 200
       ? batchAnswer(body)
       : [404, '{"error":"source not found"}'],
+  "POST /api/v1/kbs/kb-first-only/sources/src-1/documents/by-external-ids": (
+    body,
+  ) =>
+    seen.length === 1
+      ? batchAnswer(body)
+      : [404, '{"error":"source not found"}'],
+  "POST /api/v1/kbs/kb-second-422/sources/src-1/documents/by-external-ids": (
+    body,
+  ) =>
+    seen.length === 2
+      ? [422, '{"error":"at most 500 external_ids"}']
+      : batchAnswer(body),
+  "POST /api/v1/kbs/kb-404-then-405/sources/src-1/documents/by-external-ids": (
+    body,
+  ) => {
+    if (seen.length === 1) {
+      return batchAnswer(body);
+    }
+
+    return seen.length === 2 ? [404, '{"error":"Not found"}'] : [405, ""];
+  },
+  "POST /api/v1/kbs/kb-404-then-422/sources/src-1/documents/by-external-ids": (
+    body,
+  ) => {
+    if (seen.length === 1) {
+      return batchAnswer(body);
+    }
+
+    return seen.length === 2
+      ? [404, '{"error":"Not found"}']
+      : [422, '{"error":"at most 500 external_ids"}'];
+  },
   "POST /api/v1/kbs/kb-shapeless/sources/src-1/documents/by-external-ids":
     () => [200, '{"documents":[]}'],
   "POST /api/v1/kbs/kb-422/sources/src-1/documents/by-external-ids": () => [
@@ -164,7 +213,9 @@ beforeAll(async () => {
     const url = req.url ?? "";
     const [status, payload] = answerOf(`${req.method} ${url}`, body);
 
-    await new Promise((resolve) => setTimeout(resolve, delayOf(url, body)));
+    await new Promise((resolve) =>
+      setTimeout(resolve, answerDelay(url, body, status)),
+    );
     res.setHeader("content-type", "application/json");
     res.statusCode = status;
     res.end(payload);
@@ -296,14 +347,161 @@ describe("documentsByExternalIds", () => {
     });
   });
 
-  it("asks for the next batch of 401 ids only after the documents of the one before reached the reader", async () => {
-    const readAfter: number[] = [];
+  const counting = (gate: Gate) => {
+    const sent: { alongside: number; answeredBefore: number }[] = [];
+    const flight = { open: 0, answered: 0 };
+    const through: Gate = (task) =>
+      gate(async () => {
+        flight.open += 1;
+        sent.push({ alongside: flight.open, answeredBefore: flight.answered });
 
-    await reads.documentsByExternalIds("kb-1", "src-1", idsOf(401), () =>
-      readAfter.push(seen.length),
+        try {
+          return await task();
+        } finally {
+          flight.open -= 1;
+          flight.answered += 1;
+        }
+      });
+
+    return { sent, through };
+  };
+
+  it("sends the first request of 2,000 ids alone and the nine others at most 8 at once, and reads all 2,000", async () => {
+    const { sent, through } = counting((task) => task());
+    const found = await reads.documentsByExternalIdsThrough?.(through)(
+      "kb-lanes",
+      "src-1",
+      idsOf(2000),
+      (content) => content,
     );
 
-    expect([readAfter[0], readAfter[200], readAfter[400]]).toEqual([1, 2, 3]);
+    expect({
+      requests: seen.length,
+      answeredBeforeTheSecond: sent[1].answeredBefore,
+      mostAtOnce: Math.max(...sent.map(({ alongside }) => alongside)),
+      found: found?.size,
+    }).toEqual({
+      requests: 10,
+      answeredBeforeTheSecond: 1,
+      mostAtOnce: 8,
+      found: 2000,
+    });
+  });
+
+  it("sends each of the 10 requests of 2,000 ids through the gate it is given, 2 at once through a gate of 2", async () => {
+    const { sent, through } = counting(createGate(2));
+
+    await reads.documentsByExternalIdsThrough?.(through)(
+      "kb-lanes",
+      "src-1",
+      idsOf(2000),
+      (content) => content,
+    );
+
+    expect({
+      passed: sent.length,
+      mostAtOnce: Math.max(...sent.map(({ alongside }) => alongside)),
+    }).toEqual({ passed: 10, mostAtOnce: 2 });
+  });
+
+  it("answers null for 4,000 ids and sends 9 of their 20 requests when Utopia answers the first and refuses the next 8 with a 404", async () => {
+    const found = await reads.documentsByExternalIds(
+      "kb-first-only",
+      "src-1",
+      idsOf(4000),
+      (content) => content,
+    );
+
+    expect({ found, requests: seen.length }).toEqual({
+      found: null,
+      requests: 9,
+    });
+  });
+
+  it("throws the 422 Utopia answers the second of the 20 requests of 4,000 ids with at once, and sends no request after the 9 then in flight", async () => {
+    const failure = await reads
+      .documentsByExternalIds(
+        "kb-second-422",
+        "src-1",
+        idsOf(4000),
+        (content) => content,
+      )
+      .catch((thrown: unknown) => thrown);
+
+    await new Promise((resolve) => setTimeout(resolve, 5 * LANE_MS));
+
+    expect({
+      status: failure instanceof UtopiaError && failure.status,
+      requests: seen.length,
+    }).toEqual({ status: 422, requests: 9 });
+  });
+
+  it("sends 2 of the 20 requests of 4,000 ids through a gate of 1 when Utopia answers the second with a 422, none of the 7 that waited at the gate", async () => {
+    const failure = await reads
+      .documentsByExternalIdsThrough?.(createGate(1))(
+        "kb-second-422",
+        "src-1",
+        idsOf(4000),
+        (content) => content,
+      )
+      .catch((thrown: unknown) => thrown);
+
+    await new Promise((resolve) => setTimeout(resolve, 2 * LANE_MS));
+
+    expect({
+      status: failure instanceof UtopiaError && failure.status,
+      requests: seen.length,
+    }).toEqual({ status: 422, requests: 2 });
+  });
+
+  it("sends one request for 10 reads of src-gone at once through a gate of 1, the 9 that waited at the gate finding the 404 remembered", async () => {
+    const batch = readsAt().documentsByExternalIdsThrough?.(createGate(1));
+    const found = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        batch?.("kb-1", "src-gone", idsOf(3), (content) => content),
+      ),
+    );
+
+    expect({ found: new Set(found), requests: seen.length }).toEqual({
+      found: new Set([null]),
+      requests: 1,
+    });
+  });
+
+  it("answers null for 4,000 ids when Utopia answers the second request 404 and then the 7 in flight with a 422", async () => {
+    const found = await reads
+      .documentsByExternalIds(
+        "kb-404-then-422",
+        "src-1",
+        idsOf(4000),
+        (content) => content,
+      )
+      .catch((thrown: unknown) => thrown);
+
+    expect(found).toBeNull();
+  });
+
+  it("asks the batch route for no other source after a read whose second request Utopia answers 404 and whose third 405", async () => {
+    const fresh = readsAt();
+    const found = await fresh.documentsByExternalIds(
+      "kb-404-then-405",
+      "src-1",
+      idsOf(4000),
+      (content) => content,
+    );
+    const during = seen.length;
+    const other = await fresh.documentsByExternalIds(
+      "kb-1",
+      "src-1",
+      idsOf(3),
+      (content) => content,
+    );
+
+    expect({ found, other, after: seen.length - during }).toEqual({
+      found: null,
+      other: null,
+      after: 0,
+    });
   });
 
   it("answers null for 201 ids when Utopia answers the first batch of 200 and refuses the second with a 404", async () => {
