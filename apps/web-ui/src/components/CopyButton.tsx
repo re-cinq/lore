@@ -1,18 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { copyText } from "@/lib/copy-text";
 import styles from "./CopyButton.module.css";
 
 export default function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyText(text)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* clipboard unavailable — no-op */
     }
   };
 

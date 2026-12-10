@@ -2,12 +2,12 @@
 
 import {
   useCallback,
-  useEffect,
   useRef,
   useState,
   type ReactNode,
   type RefObject,
 } from "react";
+import { useDismissOnOutsideOrEscape } from "@/lib/use-dismiss-on-outside-or-escape";
 import styles from "./ActionMenu.module.scss";
 
 interface ActionMenuProps {
@@ -79,49 +79,4 @@ function MenuPanel({ wrapRef, close, children }: MenuPanelProps) {
   useDismissOnOutsideOrEscape(wrapRef, close);
 
   return <div className={styles.panel}>{children}</div>;
-}
-
-function useDismissOnOutsideOrEscape(
-  wrapRef: RefObject<HTMLDivElement | null>,
-  close: () => void,
-): void {
-  useEffect(() => {
-    const { onPress, onKey } = dismissListeners(wrapRef, close);
-
-    document.addEventListener("mousedown", onPress);
-    document.addEventListener("keydown", onKey);
-
-    return () => {
-      document.removeEventListener("mousedown", onPress);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [wrapRef, close]);
-}
-
-/** `mousedown` rather than `click`, so the panel is gone before the click lands on what is underneath. */
-function dismissListeners(
-  wrapRef: RefObject<HTMLDivElement | null>,
-  close: () => void,
-) {
-  const onPress = (event: MouseEvent) => {
-    const outside = !wrapRef.current?.contains(event.target as Node);
-
-    if (outside && !isInsideDialog(event.target)) {
-      close();
-    }
-  };
-  const onKey = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && !isInsideDialog(event.target)) {
-      close();
-    }
-  };
-
-  return { onPress, onKey };
-}
-
-function isInsideDialog(target: EventTarget | null): boolean {
-  return (
-    target instanceof Element &&
-    target.closest("dialog, [role='dialog']") !== null
-  );
 }

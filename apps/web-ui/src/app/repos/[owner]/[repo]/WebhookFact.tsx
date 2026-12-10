@@ -1,4 +1,5 @@
 import { formatRelativeTime } from "@/lib/assembly-run-presenter";
+import FactSeparator from "./FactSeparator";
 
 export interface WebhookFactProps {
   lastWebhookAt: string | null;
@@ -17,11 +18,12 @@ export default function WebhookFact({
     : "No webhook from GitHub yet";
 
   return (
-    <span>
-      {lastSeen} ·{" "}
+    <>
+      <span>{lastSeen}</span>
+      <FactSeparator />
       <a href={deliveriesHref} target="_blank" rel="noreferrer">
         recent deliveries
       </a>
-    </span>
+    </>
   );
 }

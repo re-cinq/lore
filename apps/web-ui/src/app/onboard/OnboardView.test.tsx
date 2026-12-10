@@ -79,10 +79,12 @@ describe("OnboardView", () => {
   });
 
   it("lists the PR files, the ingest variable and secret, and the first ingestion", () => {
-    render(<OnboardView onboarded={[]} onboardRepoAction={action} />);
-    const fileCards = screen
-      .getAllByRole("listitem")
-      .map((li) => li.textContent);
+    const { container } = render(
+      <OnboardView onboarded={[]} onboardRepoAction={action} />,
+    );
+    const fileCards = Array.from(container.querySelectorAll("ul > li")).map(
+      (li) => li.textContent,
+    );
 
     expect(fileCards).toEqual([
       "CLAUDE.md, AGENTS.mdConventions and context for agents",

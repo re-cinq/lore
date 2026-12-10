@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { TEST_COMMAND_SETUP_PROMPT } from "@/lib/test-command-setup-prompt";
 import SpecListView from "./SpecListView";
 
 afterEach(cleanup);
@@ -10,13 +9,7 @@ function expectCopyableSetupPrompt() {
   expect(
     screen.getByText("Set up test commands").closest("summary"),
   ).toBeInTheDocument();
-  expect(
-    screen.getByText(
-      (_content, element) =>
-        element?.tagName === "PRE" &&
-        element.textContent === TEST_COMMAND_SETUP_PROMPT,
-    ),
-  ).toBeInTheDocument();
+  expect(screen.getByText("list", { selector: "strong" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
 }
 

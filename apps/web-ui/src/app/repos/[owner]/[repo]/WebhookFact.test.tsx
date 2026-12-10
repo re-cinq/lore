@@ -17,7 +17,7 @@ describe("WebhookFact", () => {
       text: container.textContent,
       href: screen.getByRole("link").getAttribute("href"),
     }).toEqual({
-      text: "No webhook from GitHub yet · recent deliveries",
+      text: "No webhook from GitHub yet·recent deliveries",
       href: "https://github.com/settings/apps/lore/advanced",
     });
   });
@@ -32,7 +32,7 @@ describe("WebhookFact", () => {
     );
 
     expect(container.textContent).toBe(
-      "Last webhook from GitHub: 3 hours ago · recent deliveries",
+      "Last webhook from GitHub: 3 hours ago·recent deliveries",
     );
   });
 });

@@ -73,3 +73,8 @@
   max-width: 72ch;
   color: var(--text-muted);
 }
+
+/* The header's own gap spaces the card; the global card margin would double it. */
+.header :global(.spec-card) {
+  margin-bottom: 0;
+}

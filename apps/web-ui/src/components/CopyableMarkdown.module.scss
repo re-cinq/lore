@@ -1,0 +1,20 @@
+@use "styles/tokens" as t;
+
+.block {
+  @include t.row(var(--space-3));
+  align-items: flex-start;
+  padding: var(--space-4);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+
+.block :global(.btn-secondary) {
+  flex-shrink: 0;
+}

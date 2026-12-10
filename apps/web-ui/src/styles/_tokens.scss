@@ -25,6 +25,23 @@
   gap: $gap;
 }
 
+// The glass panel of a popup menu; each menu adds only where it sits.
+@mixin menu-panel {
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  min-width: 12rem;
+  padding: var(--space-3);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+
 // A scrollable, wrapping block of agent output — a failure diagnosis, a live pod
 // tail. Every one of them was the same nine declarations inline, differing only in
 // how tall it is allowed to grow, so that is the one thing the caller passes.

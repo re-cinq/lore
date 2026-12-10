@@ -1,0 +1,25 @@
+@use "styles/tokens" as t;
+
+.panel {
+  position: fixed;
+  left: var(--menu-x);
+  top: var(--menu-y);
+  @include t.menu-panel;
+}
+
+.item {
+  padding: var(--space-2) var(--space-4);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.panel .item:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+  text-decoration: none;
+}

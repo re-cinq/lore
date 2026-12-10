@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { ThemeProvider } from "@/lib/theme/ThemeProvider";
-import { TEST_COMMAND_SETUP_PROMPT } from "@/lib/test-command-setup-prompt";
 import OnboardView from "./OnboardView";
 
 describe("OnboardView test commands setup", () => {
@@ -26,11 +25,7 @@ describe("OnboardView test commands setup", () => {
       screen.getByText("Set up test commands").closest("summary"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        (_content, element) =>
-          element?.tagName === "PRE" &&
-          element.textContent === TEST_COMMAND_SETUP_PROMPT,
-      ),
+      screen.getByText("list", { selector: "strong" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
   });

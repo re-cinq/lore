@@ -3,6 +3,7 @@ import Link from "next/link";
 import Icon from "@/components/Icon";
 import { githubHost, githubUrls } from "@/lib/github-host";
 import type { RepoRecord } from "@/lib/api/repos";
+import FactSeparator from "./FactSeparator";
 import WebhookFact from "./WebhookFact";
 import OnboardingChecks, {
   type OnboardingValidation,
@@ -136,18 +137,10 @@ function RecordFacts({
       <span>
         Onboarded {new Date(record.onboarded_at).toLocaleDateString()}
       </span>
-      <Separator />
+      <FactSeparator />
       <IngestFact lastIngestedAt={record.last_ingested_at} />
-      <Separator />
+      <FactSeparator />
     </>
-  );
-}
-
-function Separator() {
-  return (
-    <span className={styles.sep} aria-hidden="true">
-      ·
-    </span>
   );
 }
 
