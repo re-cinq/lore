@@ -21,7 +21,7 @@ A method resolves to the route's answer or rejects with one `LoreError`, whose `
 
 In a checkout of Lore, `npm run test:studio -w @re-cinq/lore-sdk` runs it end to end with no browser: it starts `floor-studio <pack> --no-open`, the fake Lore and the station as its own process, starts the line over the studio's socket, and fails unless the visit reported and the line finished. Build the SDK first, since the station imports the built package.
 
-The package is tested with `@re-cinq/floor-station` and `@re-cinq/floor-studio` 0.14, the range its optional peer dependencies name.
+The package is tested with `@re-cinq/floor-station` and `@re-cinq/floor-studio` 0.15, the range its optional peer dependencies name.
 
 ## A fake Lore for local work
 

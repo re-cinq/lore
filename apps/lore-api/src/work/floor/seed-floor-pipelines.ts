@@ -156,12 +156,8 @@ function unseededOnly(pipeline: Pipeline, held: ReadonlySet<string>): Pipeline {
   };
 }
 
-// A 400's title alone ("invalid line body") hid the two unseeded binds that kept feature-planning off the floor for four days (#3487): the floor's problem list rides along.
+// A 400's title alone ("invalid line body") hid the two unseeded binds that kept feature-planning off the floor for four days (#3487); since floor 0.15 a FloorProblem's message lists the problems itself.
 function reasonOf(cause: unknown): string {
-  if (isFloorProblem(cause) && cause.errors?.length) {
-    return `${cause.message}: ${cause.errors.join("; ")}`;
-  }
-
   return cause instanceof Error ? cause.message : String(cause);
 }
 

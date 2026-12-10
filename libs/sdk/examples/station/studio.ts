@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import {
   createServer,
   type IncomingMessage,
@@ -13,7 +14,7 @@ const STUDIO_BIN = fileURLToPath(
 );
 const STATION_FILE = fileURLToPath(new URL("my-station.ts", import.meta.url));
 
-/** Where floor studio listens, read from what its command prints. */
+/** Where floor studio listens: the page's address its command prints, and the floor's in the `floor.env` it names. */
 export interface Studio {
   socket: string;
   token: string;
@@ -24,17 +25,30 @@ export interface Studio {
 /** Starts `floor-studio <pack> --no-open`, the command a station author runs, with no browser. */
 export async function startStudio(pack: string): Promise<Studio> {
   const child = spawn(process.execPath, [STUDIO_BIN, pack, "--no-open"]);
-  const printed = await printedUntil(child, /FLOOR_SERVICE_TOKEN=\S+\n/);
+  const printed = await printedUntil(
+    child,
+    /floor for your own stations: \S+\n/,
+  );
   const page = new URLSearchParams(valueOf(printed, /floor-studio: \S+#(\S+)/));
 
   return {
     socket: page.get("socket") ?? "",
     token: page.get("token") ?? "",
-    env: {
-      FLOOR_API_URL: valueOf(printed, /FLOOR_API_URL=(\S+)/),
-      FLOOR_SERVICE_TOKEN: valueOf(printed, /FLOOR_SERVICE_TOKEN=(\S+)/),
-    },
+    env: floorEnvNamedIn(printed),
     stop: () => stopped(child),
+  };
+}
+
+/** The floor's address and token, read from the `floor.env` the studio names in what it printed. */
+function floorEnvNamedIn(printed: string): Studio["env"] {
+  const floorEnv = readFileSync(
+    valueOf(printed, /floor for your own stations: (\S+)/),
+    "utf8",
+  );
+
+  return {
+    FLOOR_API_URL: valueOf(floorEnv, /FLOOR_API_URL=(\S+)/),
+    FLOOR_SERVICE_TOKEN: valueOf(floorEnv, /FLOOR_SERVICE_TOKEN=(\S+)/),
   };
 }
 
@@ -92,7 +106,11 @@ export interface TestRun {
   ending?: { outcome: string; reason?: string };
   visits: Array<{
     answeredBy?: { worker?: string };
-    report: { outcome: string; produced?: Record<string, string> } | null;
+    report: {
+      outcome: string;
+      error?: string;
+      produced?: Record<string, string>;
+    } | null;
     dispatch?: { tag: string };
   }>;
 }
@@ -172,7 +190,7 @@ export interface PostedReport {
   error?: string;
 }
 
-/** Stands between a station and the studio's test floor and keeps every report the station posts, `error` included, which the studio does not show. */
+/** Stands between a station and the studio's floor and keeps every report the station posts, as it left the station. */
 export async function reportsTo(floorUrl: string): Promise<{
   url: string;
   reports: PostedReport[];

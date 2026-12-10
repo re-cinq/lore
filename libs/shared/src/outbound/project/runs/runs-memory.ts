@@ -1,10 +1,10 @@
 // In-memory floor runs: the behavioural double for RunsPort.
 import { createHash } from "node:crypto";
 import type {
+  CostedVisit,
   CostsRow,
   RunFilter,
   StartedRun,
-  VisitView,
 } from "@re-cinq/floor-client";
 import { enforceTrue } from "../../../lib/enforce.js";
 import type { RunsPort } from "./runs-port.js";
@@ -16,11 +16,11 @@ const NO_EVENTS = "the in-memory floor holds no events";
 
 export class InMemoryFloorRuns implements RunsPort {
   private readonly kept = new Map<string, RunView>();
-  private readonly visited = new Map<string, VisitView[]>();
+  private readonly visited = new Map<string, CostedVisit[]>();
 
   /** Seeds the station visits `stationRuns.list` answers for a run. */
-  visit(runId: string, visits: Partial<VisitView>[]): void {
-    this.visited.set(runId, visits as VisitView[]);
+  visit(runId: string, visits: Partial<CostedVisit>[]): void {
+    this.visited.set(runId, visits as CostedVisit[]);
   }
 
   private readonly spending: Array<{ repo: string; at: Date; row: CostsRow }> =

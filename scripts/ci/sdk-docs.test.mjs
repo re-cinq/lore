@@ -308,7 +308,10 @@ test("the quick guide starts floor studio on the pack, the fake Lore from seed.j
 
   assert.match(commands, /^npx @re-cinq\/floor-studio \.\/pack$/m);
   assert.match(commands, /^npx @re-cinq\/lore-sdk fake --seed seed\.json$/m);
-  assert.match(commands, /^node my-station\.ts$/m);
+  assert.match(
+    commands,
+    /^node --env-file=pack\/\.floor-studio\/floor\.env my-station\.ts$/m,
+  );
 });
 
 test("the quick guide points the station at a local stack or the real Lore with a read token, and warns that a token that can write files real issues", () => {

@@ -139,7 +139,7 @@ describe("the quick guide's station in floor studio, against the fake Lore", () 
         reason:
           'AssemblyLine issue-summary: node "summarise" reported "failed"',
       },
-      report: { outcome: "failed" },
+      report: { outcome: "failed", error: "no issue #9 in acme/payments" },
     });
   });
 

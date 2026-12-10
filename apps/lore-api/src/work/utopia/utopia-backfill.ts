@@ -43,11 +43,11 @@ import {
   pendingTestTombstonePaths,
   savePushedItems,
 } from "../../outbound/utopia/pushed-items.js";
+import { unmirrorTestFilesFor } from "./test-coverage/mirror-coverage.js";
 import {
   mirrorCodeFor,
   unmirrorCodeFor,
-  unmirrorTestFilesFor,
-} from "./test-coverage/mirror-coverage.js";
+} from "./test-coverage/mirror-code-delta.js";
 import type { VanishedFileDeps } from "./test-coverage/vanished-files.js";
 import { restoreTestFile } from "./test-coverage/backfill-coverage.js";
 import { coverageBackfillDepsFor } from "./test-coverage/coverage-backfill-deps.js";

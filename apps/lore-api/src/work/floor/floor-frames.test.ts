@@ -53,6 +53,20 @@ describe("floorFrames", () => {
     expect(JSON.stringify(frames)).not.toContain(SECRET_PROMPT);
   });
 
+  it.each(["visit_claimed", "visit_gave_up"] as const)(
+    "turns %s into the visit's node status",
+    async (type) => {
+      const frames = floorFrames(
+        { type, seq: 3, visit: FLOOR_VISIT },
+        await run(),
+      );
+
+      expect(frames).toMatchObject([
+        { type: "node_status", node: { node_id: "review" } },
+      ]);
+    },
+  );
+
   it("turns a run settled as error into a failed run status", async () => {
     const settled = {
       ...FLOOR_RUN,

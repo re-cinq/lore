@@ -37,13 +37,15 @@ import {
   type MirroredDoc,
 } from "../../../work/utopia/docs/mirror-doc.js";
 import {
-  mirrorCodeFor,
   mirrorReportFor,
-  unmirrorCodeFor,
   tombstoneOwedTestFiles,
-  type MirroredCode,
   type MirroredReport,
 } from "../../../work/utopia/test-coverage/mirror-coverage.js";
+import {
+  mirrorCodeFor,
+  unmirrorCodeFor,
+  type MirroredCode,
+} from "../../../work/utopia/test-coverage/mirror-code-delta.js";
 
 export type { MirroredDoc };
 export type { MirroredCode, MirroredReport };

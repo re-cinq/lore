@@ -123,12 +123,11 @@ vi.mock("../../../outbound/project-boot.js", () => ({
 import { coverageLedger } from "../../../outbound/utopia/coverage-baseline.js";
 import { LeaseLost } from "./part-lease.js";
 import {
-  mirrorCodeFor,
   mirrorReportFor,
   tombstoneOwedTestFiles,
-  unmirrorCodeFor,
   unmirrorTestFilesFor,
 } from "./mirror-coverage.js";
+import { mirrorCodeFor, unmirrorCodeFor } from "./mirror-code-delta.js";
 
 const seen: string[] = [];
 const bodies: Record<string, unknown>[] = [];

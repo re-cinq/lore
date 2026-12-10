@@ -7,12 +7,7 @@ import {
   mirrorTestReport,
   tombstoneTestFiles,
 } from "@re-cinq/lore-shared/utopia/mirror-test-report.js";
-import {
-  mirrorCodeFiles,
-  sourceDefinitionsOf,
-  tombstoneCodeFiles,
-  type CodeDeltaInput,
-} from "@re-cinq/lore-shared/utopia/mirror-code.js";
+import { sourceDefinitionsOf } from "@re-cinq/lore-shared/utopia/mirror-code.js";
 import { codeDefinitionsOf, createDgraphClient } from "@re-cinq/lore-shared";
 import { getPool } from "@re-cinq/lore-server-core/platform/db.js";
 import type { Pool } from "pg";
@@ -60,9 +55,6 @@ export interface MirrorClock {
 }
 
 const REAL_CLOCK: MirrorClock = { now: () => Date.now() };
-
-/** A code delta's files as the delta route received them. */
-export type MirroredCode = Omit<CodeDeltaInput, "repo">;
 
 /** Pushes one part of a report, and keeps the mirror's coverage commit honest across its parts (see {@link coverageLedger}). A part that no longer belongs to the report the ledger records, as another report began or a part before it was lost, is not pushed and withdraws its report. A part that failed for a reason that passes leaves the report's state in place and throws: it stays owed and is sent again (see {@link owedAgain}); any other failure withdraws the report. */
 export async function mirrorReportFor(
@@ -297,7 +289,7 @@ async function definitionsAt(
 }
 
 /** The ids last pushed per test or source file, the sweep that deletes what a tombstone only marked, and where a failed one is recorded as owed. */
-function ledgerUpkeep(repo: string, pool: Pool = getPool()) {
+export function ledgerUpkeep(repo: string, pool: Pool = getPool()) {
   return {
     ledger: {
       pushedFor: (key: string) => pushedItemsFor(pool, repo, key),
@@ -345,38 +337,7 @@ export async function tombstoneOwedTestFiles(
   }
 }
 
-export async function mirrorCodeFor(
-  repo: string,
-  code: MirroredCode,
-  pool: Pool = getPool(),
-): Promise<void> {
-  const deps = await coverageDepsFor(repo, pool);
-
-  if (deps) {
-    settled(
-      await mirrorCodeFiles(
-        { ...deps, ...ledgerUpkeep(repo, pool) },
-        { repo, ...code },
-      ),
-    );
-  }
-}
-
-export async function unmirrorCodeFor(
-  repo: string,
-  paths: string[],
-  pool: Pool = getPool(),
-): Promise<void> {
-  const deps = await coverageDepsFor(repo, pool);
-
-  if (deps) {
-    settled(
-      await tombstoneCodeFiles({ ...deps, ...ledgerUpkeep(repo, pool) }, paths),
-    );
-  }
-}
-
-function coverageDepsFor(repo: string, pool: Pool = getPool()) {
+export function coverageDepsFor(repo: string, pool: Pool = getPool()) {
   return utopiaConfigured()
     ? kindMirrorDeps(pool, repo, "test-coverage")
     : Promise.resolve(null);

@@ -142,13 +142,13 @@ In a first terminal, in `my-stations`:
 npx @re-cinq/floor-studio ./pack
 ```
 
-It opens the studio's page in your browser and prints how a station connects to its test floor:
+It opens the studio's page in your browser, starts a floor on your machine, and prints the file that says how a station connects to it:
 
 ```text
-floor-studio: test floor for custom stations:
-  export FLOOR_API_URL=http://127.0.0.1:41761
-  export FLOOR_SERVICE_TOKEN=…
+floor-studio: floor for your own stations: /…/my-stations/pack/.floor-studio/floor.env
 ```
+
+The file holds `FLOOR_API_URL` and `FLOOR_SERVICE_TOKEN`. They stay the same each time you start the studio on this pack.
 
 ## 5. Start the fake Lore
 
@@ -185,10 +185,10 @@ lore-sdk: fake Lore at http://127.0.0.1:41873
 
 ## 6. Run the station
 
-In a third terminal, in `my-stations`, paste the four `export` lines the two commands printed, then start the station:
+In a third terminal, in `my-stations`, paste the two `export` lines the fake Lore printed, then start the station with the studio's `floor.env`:
 
 ```bash
-node my-station.ts
+node --env-file=pack/.floor-studio/floor.env my-station.ts
 ```
 
 It prints nothing and keeps running: it is waiting for a visit.
@@ -238,7 +238,7 @@ The file you tested is the file you ship. In the cluster it needs the same four 
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| The visit waits and the station does nothing | The station runs with the `FLOOR_*` values of an earlier studio, or its name is not the station's key in the line file. | Paste the `export` lines of the studio that is running. Compare the name in `defineStation` with the key under `stations:`. |
+| The visit waits and the station does nothing | The station was started without `--env-file=pack/.floor-studio/floor.env`, or with the `floor.env` of another pack, or its name is not the station's key in the line file. | Start the station with the `floor.env` of the pack the studio has open. Compare the name in `defineStation` with the key under `stations:`. |
 | The station stops at once with `LoreClient.fromEnv: LORE_API_URL is not set` | The two `LORE_*` lines were not pasted in this terminal. | Paste the `export` lines the fake Lore printed. |
 | The visit fails for an issue the fake Lore holds | The station's token was refused: the report's error says `answered 401: invalid token` when the fake Lore was started again, since each start makes a new token. The studio's page shows the outcome alone for now ([floor#284](https://github.com/re-cinq/floor/issues/284)); a cluster's run page shows the error. | Paste the fake Lore's new `export` lines and start the station again. |
 | The report's error says `answered 403: insufficient scope` | The token lacks the scope the call needs. | Against the fake, start it without `--scope`, so its token can read and write. Against a real Lore with a read token, this is the refusal you asked for. |

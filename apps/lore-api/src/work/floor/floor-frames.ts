@@ -28,6 +28,8 @@ const TRANSLATIONS: Record<
 > = {
   record: agentEventFrames,
   visit_opened: visitFrames,
+  visit_claimed: visitFrames,
+  visit_gave_up: visitFrames,
   visit_reported: visitFrames,
   run_settled: settledFrames,
   run_reopened: reopenedFrames,
