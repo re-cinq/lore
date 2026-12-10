@@ -108,7 +108,7 @@ Tick jobs. The stations service emits the tick and the named sweep answers it.
 | `events_prune` | `0 * * * *` | `bus-prune` | prunes handled deliveries and old agent telemetry |
 | `telemetry_prune` | `43 3 * * *` | `telemetry-prune` | 14-day reap of `agent_run_events` and `pod_log_chunks` |
 | `pr_blocked_reasons_prune` | `53 3 * * *` | `pr-blocked-reasons-prune` | 30-day purge of closed rows in `pipeline.pr_blocked_reasons` |
-| `utopia_backfill` | `30 2 * * 0` | `utopia-backfill-tick` | posts the Utopia backfill for every onboarded repo |
+| `utopia_backfill` | `30 2 * * 0` | `utopia-backfill-tick` | posts the Utopia backfill for onboarded repos and repos with a configured Utopia base |
 | `webhook_ensure` | `0 3 * * 1` | `webhook-ensure-tick` | points every onboarded repo's webhook at Lore again |
 | `changelog` | `0 6 * * 1` | `changelog-tick` | starts a `weekly-changelog` run per onboarded repo |
 | `spec_upkeep` | `0 10 * * 1` | `spec-upkeep-tick` | starts a `spec-upkeep` run per onboarded repo |

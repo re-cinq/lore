@@ -74,6 +74,18 @@ export function saveUtopiaTrackerSince(
   return saveUtopiaCursor(pool, repo, "tracker_since", since);
 }
 
+/** Record a complete backfill after all its walks have succeeded. */
+export async function markUtopiaBackfilled(
+  pool: Pool,
+  repo: string,
+): Promise<void> {
+  await pool.query(
+    `UPDATE lore.repos SET utopia_backfilled_at = GREATEST(utopia_backfilled_at, now())
+      WHERE full_name = $1`,
+    [repo],
+  );
+}
+
 const WALK_CURSORS = ["commits_head", "tracker_since"];
 
 /** Starts the commit and tracker walks over from the beginning: both cursors dropped, the rest of the `utopia` settings block kept. Answers the keys it dropped. */

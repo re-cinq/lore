@@ -9,6 +9,8 @@ export interface HeadReads {
   readAt(repo: string, path: string, commit: string): Promise<string | null>;
   /** The tag the guard's lines are logged under; `[ingest-delta]` when absent. */
   logTag?: string;
+  /** The weekly backfill reports an unreadable head as an incomplete sweep. */
+  failOnUnreadableHead?: boolean;
 }
 
 /** One vanished path's tombstone, and how it is mirrored again from its text at the head; with no `restore` the next default-branch test report that runs the file pushes it again, as a report pushes every test it ran. */
@@ -111,6 +113,10 @@ async function keepReason(
       ? null
       : `the default branch holds it at ${short(head)}`;
   } catch (failure) {
+    if (deps.failOnUnreadableHead) {
+      throw failure;
+    }
+
     return `it was not read at the default branch's head: ${errorMessage(failure)}`;
   }
 }

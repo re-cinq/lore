@@ -1,5 +1,6 @@
-// The weekly Utopia backfill (specs/utopia-graph-mirror FR7.7): every onboarded repo through lore-api's backfill route, one at a time, so a slow Utopia carries one repo's documents at once.
+// The weekly Utopia backfill (specs/utopia-graph-mirror FR7.7) visits one repository at a time, including those with a base set up before onboarding completes.
 
+import type { UtopiaBackfillRepo } from "@re-cinq/lore-shared/project/settings/settings-port.js";
 import {
   UtopiaBackfillSummarySchema,
   type UtopiaBackfillSummary,
@@ -16,13 +17,15 @@ import {
 export type BackfillAnswer = RepoAnswer;
 
 export interface UtopiaBackfillTickDeps {
-  repos: () => Promise<string[]>;
+  repos: () => Promise<UtopiaBackfillRepo[]>;
   backfill: (repo: string) => Promise<BackfillAnswer>;
   log: (line: string) => void;
 }
 
 export const NO_UTOPIA =
   "no Utopia on this deployment: lore-api answered the backfill 503";
+
+const EIGHT_DAYS_MS = 8 * 24 * 60 * 60 * 1000;
 
 type RepoOutcome = "done" | "skipped" | "failed";
 
@@ -34,6 +37,7 @@ type Judge = (
 
 export async function utopiaBackfillTick(
   deps: UtopiaBackfillTickDeps,
+  now = new Date(),
 ): Promise<string> {
   const tally: Record<RepoOutcome, string[]> = {
     done: [],
@@ -41,17 +45,57 @@ export async function utopiaBackfillTick(
     failed: [],
   };
 
-  for (const repo of await deps.repos()) {
-    const answer = await askFor(deps.backfill, repo);
-    const outcome = judgeAnswer(repo, answer, deps.log);
+  for (const candidate of await deps.repos()) {
+    const outcome = await backfillRepository(candidate, deps, now);
 
     if (outcome === "unavailable") {
       return NO_UTOPIA;
     }
-    tally[outcome].push(repo);
+    tally[outcome].push(candidate.repo);
   }
 
   return `utopia backfill: ${counted(tally, "done")}, ${counted(tally, "skipped")}, ${counted(tally, "failed")}`;
+}
+
+async function backfillRepository(
+  { repo, eligible, lastCompletedAt }: UtopiaBackfillRepo,
+  deps: UtopiaBackfillTickDeps,
+  now: Date,
+): Promise<RepoOutcome | "unavailable"> {
+  if (!eligible) {
+    deps.log(
+      `${repo}: skipped, onboarding is incomplete and no Utopia base is configured`,
+    );
+
+    return "skipped";
+  }
+  const answer = await askFor(deps.backfill, repo);
+  const outcome = judgeAnswer(repo, answer, deps.log);
+
+  if (outcome === "failed" || outcome === "skipped") {
+    reportBackfillAge(repo, lastCompletedAt, now, deps.log);
+  }
+
+  return outcome;
+}
+
+function reportBackfillAge(
+  repo: string,
+  lastCompletedAt: Date | null,
+  now: Date,
+  log: UtopiaBackfillTickDeps["log"],
+): void {
+  if (!lastCompletedAt) {
+    log(`${repo}: no completed backfill recorded`);
+
+    return;
+  }
+
+  if (now.getTime() - lastCompletedAt.getTime() > EIGHT_DAYS_MS) {
+    log(
+      `${repo}: last completed backfill was more than eight days ago (${lastCompletedAt.toISOString()})`,
+    );
+  }
 }
 
 const mirrored: Judge = (repo, answer, log) => {

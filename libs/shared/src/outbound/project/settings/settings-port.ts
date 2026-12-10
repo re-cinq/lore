@@ -21,6 +21,13 @@ export interface OnboardedRepoSettings {
   settings: RepoSettings | null;
 }
 
+/** An active repository considered by the weekly Utopia backfill. */
+export interface UtopiaBackfillRepo {
+  repo: string;
+  eligible: boolean;
+  lastCompletedAt: Date | null;
+}
+
 /** One lore.repos row; shape = Repo model, declared once beside its columns rather than restated here (where it drifted into a Date|string union). */
 export type RepoRecord = Repo;
 
@@ -79,6 +86,8 @@ export interface SettingsPort {
   repoForTeam(team: string): Promise<string | null>;
   /** All onboarded repos with their last reindex stamp (the reindex scan set). */
   onboardedRepos(): Promise<OnboardedRepo[]>;
+  /** Active non-mirror repositories, including exclusions so the Utopia sweep can explain them. */
+  utopiaBackfillRepos(): Promise<UtopiaBackfillRepo[]>;
   /** Every onboarded repo with its settings in one read, so a 15-minute tick costs one query, not one per repo. */
   onboardedRepoSettings(): Promise<OnboardedRepoSettings[]>;
   /** True when the repo's onboarding PR has merged (gap-detect's per-repo guard). */

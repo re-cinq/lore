@@ -20,8 +20,7 @@ export async function runUtopiaBackfillTick(): Promise<string> {
 
   const log = (line: string) => console.log(`[utopia-backfill] ${line}`);
   const repos = await utopiaBackfillTick({
-    repos: async () =>
-      (await settings().onboardedRepos()).map((repo) => repo.full_name).sort(),
+    repos: () => settings().utopiaBackfillRepos(),
     backfill: (repo) => postBackfill(target, repo),
     log,
   });

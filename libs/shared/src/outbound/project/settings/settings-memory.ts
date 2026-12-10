@@ -4,6 +4,7 @@ import type {
   SettingsPort,
   OnboardedRepo,
   OnboardedRepoSettings,
+  UtopiaBackfillRepo,
   PendingOnboardingRepo,
   UnlinkedOnboardingRepo,
   RepoRecord,
@@ -25,6 +26,7 @@ import {
   renameRowInPlace,
   repointCrossRepoLinks,
   toRepoRecord,
+  toUtopiaBackfillRepo,
 } from "./seeded-repo.js";
 
 /** A seeded `lore.repos` row for the in-memory settings double. */
@@ -36,6 +38,7 @@ export interface SeedRepo {
   team?: string | null;
   settings?: Record<string, unknown> | null;
   last_ingested_at?: Date | null;
+  utopia_backfilled_at?: Date | null;
   onboarding_pr_merged?: boolean;
   onboarded_at?: Date | null;
 }
@@ -185,6 +188,13 @@ export class InMemorySettings implements SettingsPort {
       full_name: r.full_name,
       last_ingested_at: r.last_ingested_at ?? null,
     }));
+  }
+
+  async utopiaBackfillRepos(): Promise<UtopiaBackfillRepo[]> {
+    return this.repos
+      .filter((r) => !isMirror(this.repos, r))
+      .map(toUtopiaBackfillRepo)
+      .sort((a, b) => a.repo.localeCompare(b.repo));
   }
 
   async onboardedRepoSettings(): Promise<OnboardedRepoSettings[]> {

@@ -1085,3 +1085,24 @@ describe("owedSweepOf", () => {
     });
   });
 });
+
+it("reports the unreadable head of a vanished source file as a backfill failure and keeps the file", async () => {
+  const steps: string[] = [];
+  const files = filesAt(MAIN_TREE);
+  const summary = await backfillWith(
+    {
+      ...files,
+      readStrict: async (path, commit) => {
+        enforceTrue(path !== "src/gone.ts", Error, "GitHub head read failed");
+
+        return files.readStrict(path, commit);
+      },
+    },
+    ledgerHolding({ ...HELD_FILES, tests: [] }, steps),
+  );
+
+  expect({ tombstones: tombstonesIn(steps), failed: summary.failed }).toEqual({
+    tombstones: [],
+    failed: ["code:src/gone.ts: GitHub head read failed"],
+  });
+});

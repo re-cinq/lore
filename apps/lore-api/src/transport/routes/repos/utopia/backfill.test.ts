@@ -52,11 +52,18 @@ import {
 const originalEnv = { ...process.env };
 const pushes: string[] = [];
 let server: Server;
+let rejectDocumentPush = false;
 
 beforeAll(async () => {
   server = createServer((req, res) => {
     pushes.push(`${req.method} ${req.url} ${req.headers.authorization}`);
     req.resume();
+
+    if (rejectDocumentPush && req.url?.endsWith("/ingest")) {
+      res.writeHead(400).end(JSON.stringify({ error: "document refused" }));
+
+      return;
+    }
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify({ action: "created" }));
   });
@@ -163,8 +170,15 @@ describe("POST /api/repos/{owner}/{repo}/utopia/backfill", () => {
   });
 
   it("mirrors the spec and the ADR at main-head, each as a text document in the docs source and a statement in the test-coverage source, and answers 2 documents and 4 created items", async () => {
-    const res = await backfill(poolHolding());
+    const pool = poolHolding();
+    const res = await backfill(pool);
 
+    expect(pool.query).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "SET utopia_backfilled_at = GREATEST(utopia_backfilled_at, now())",
+      ),
+      ["re-cinq/lore"],
+    );
     expect({
       status: res.statusCode,
       body: res.result,
@@ -217,6 +231,25 @@ describe("POST /api/repos/{owner}/{repo}/utopia/backfill", () => {
         "POST /api/v1/sources/src-test-coverage/statements Bearer utp_test-coverage",
       ],
     });
+  });
+
+  it("keeps the previous completion when any document fails to mirror", async () => {
+    const pool = poolHolding();
+
+    rejectDocumentPush = true;
+
+    try {
+      const res = await backfill(pool);
+
+      expect(res.statusCode).toBe(200);
+      expect((res.result as { failed: string[] }).failed).not.toHaveLength(0);
+      expect(pool.query).not.toHaveBeenCalledWith(
+        expect.stringContaining("SET utopia_backfilled_at"),
+        expect.anything(),
+      );
+    } finally {
+      rejectDocumentPush = false;
+    }
   });
 
   it("tombstones code:src/gone.ts and test:src/gone.test.ts, which the ledger holds and main-head no longer has, in the test-coverage source and clears their ledger rows", async () => {

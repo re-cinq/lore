@@ -23,6 +23,7 @@ import type {
   SettingsPort,
   OnboardedRepo,
   OnboardedRepoSettings,
+  UtopiaBackfillRepo,
   PendingOnboardingRepo,
   UnlinkedOnboardingRepo,
   RepoRecord,
@@ -203,6 +204,19 @@ export class PgSettings implements SettingsPort {
     );
 
     return rows as OnboardedRepo[];
+  }
+
+  async utopiaBackfillRepos(): Promise<UtopiaBackfillRepo[]> {
+    const { rows } = await this.pool.query<UtopiaBackfillRepo>(
+      `SELECT full_name AS repo,
+              COALESCE(onboarding_pr_merged OR jsonb_typeof(settings #> '{utopia,kb_id}') = 'string', false) AS eligible,
+              utopia_backfilled_at AS "lastCompletedAt"
+         FROM lore.repos ${INSTALLATION_JOIN_SQL}
+        WHERE ${ACTIVE_INSTALLATION_SQL} AND ${NOT_A_MIRROR_SQL}
+        ORDER BY full_name`,
+    );
+
+    return rows;
   }
 
   async onboardedRepoSettings(): Promise<OnboardedRepoSettings[]> {

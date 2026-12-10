@@ -49,6 +49,7 @@ export function headReadsOf(files: {
 }): HeadReads {
   return {
     logTag: "[utopia]",
+    failOnUnreadableHead: true,
     defaultBranchHead: async () => files.headSha(await files.defaultBranch()),
     readAt: (repo, path, commit) => files.readStrict(path, commit),
   };

@@ -7,7 +7,7 @@ export const utopiaBackfillTickStation: SweepStationModule = {
   manifest: {
     name: "utopia-backfill-tick",
     description:
-      "Mirror every onboarded repository's specs and ADRs into Utopia again, one repository at a time.",
+      "Catch up the Utopia knowledge base of each onboarded or already mirrored repository.",
     triggers: [
       {
         kind: "event",

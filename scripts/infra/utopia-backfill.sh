@@ -5,6 +5,8 @@
 #
 #   LORE_API_URL=https://lore.example LORE_ADMIN_TOKEN=... ./scripts/infra/utopia-backfill.sh
 #
+# After the shared ingest token is withdrawn, use a Lore-issued token with
+# admin scope. For a manually triggered weekly sweep, use the stations service.
 # Safe to re-run: a document Utopia already holds comes back unchanged. A repo
 # with no Utopia source on a deployment that cannot set one up (409) is skipped.
 # Exit 1 when any repo fails or any document did not land whole.
@@ -25,7 +27,7 @@ onboarded_repos() {
   local offset=0 page total
   while :; do
     page="$(curl -fsS -H "$auth" "$api/repos?limit=100&offset=$offset")" ||
-      die "GET /api/repos failed"
+      die "GET /api/repos failed. Use a valid Lore admin token; the shared ingest token is refused after withdrawal."
     jq -r '.repos[].full_name' <<<"$page"
     total="$(jq -r '.total' <<<"$page")"
     offset=$((offset + 100))

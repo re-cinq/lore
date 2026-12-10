@@ -1,3 +1,4 @@
+import type { UtopiaBackfillRepo } from "./settings-port.js";
 import { randomUUID } from "node:crypto";
 import type { LoopPause } from "../../../domain/loops/loop-pause.js";
 import type { LoopKey, LoopSwitch } from "../../../domain/loops/loop-kinds.js";
@@ -161,5 +162,17 @@ function switchedSettings(
   return {
     ...settings,
     [block]: { ...(settings?.[block] as object | undefined), enabled },
+  };
+}
+
+/** The fields the Utopia sweep reads from a seeded repository. */
+export function toUtopiaBackfillRepo(row: SeedRepo): UtopiaBackfillRepo {
+  const base = row.settings?.utopia as { kb_id?: unknown } | null;
+
+  return {
+    repo: row.full_name,
+    eligible:
+      row.onboarding_pr_merged === true || typeof base?.kb_id === "string",
+    lastCompletedAt: row.utopia_backfilled_at ?? null,
   };
 }

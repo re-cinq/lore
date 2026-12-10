@@ -17,6 +17,7 @@ import {
   backfillRepo,
   type BackfillDeps,
 } from "../../../../work/utopia/utopia-backfill.js";
+import { markUtopiaBackfilled } from "../../../../outbound/utopia/sources.js";
 import { enforceRepoHeld, enforceUtopiaConfigured } from "./setup.js";
 
 /** POST /api/repos/{owner}/{repo}/utopia/backfill — every spec and ADR on the repo's default branch, mirrored into its Utopia knowledge base (specs/utopia-graph-mirror). */
@@ -45,7 +46,13 @@ async function serveUtopiaBackfill(
 ): Promise<ResponseObject> {
   const repo = `${request.params.owner}/${request.params.repo}`;
 
-  return h.response(await backfillRepo(await heldBackfillDeps(pool, repo)));
+  const summary = await backfillRepo(await heldBackfillDeps(pool, repo));
+
+  if (summary.failed.length === 0) {
+    await markUtopiaBackfilled(pool, repo);
+  }
+
+  return h.response(summary);
 }
 
 /** The repo's GitHub reads and mirror: 503 without a Utopia, 404 for a repo Lore does not hold, 409 for one with no source this deployment can set up. */
