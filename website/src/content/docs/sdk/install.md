@@ -107,6 +107,10 @@ Give a token the smallest set of scopes its work needs. A token with `admin` pas
 | `lore.runs.list` | `GET /api/floor-runs` | `read` |
 | `lore.runs.get` | `GET /api/assembly-runs/{id}` | `read` |
 | `lore.runs.nodeLogs` | `GET /api/assembly-runs/{id}/nodes/{name}/logs` | `read` |
+| `lore.runs.bag` | `GET /api/assembly-runs/{id}/bag` | `read` |
+| `lore.runs.visits` | `GET /api/assembly-runs/{id}/visits` | `read` |
+| `lore.runs.answerVisit` | `POST /api/assembly-runs/{id}/visits/{visitId}/answer` | `write` |
+| `lore.blobs.get` | `GET /api/assembly-runs/{id}/blobs/{hash}/bytes` | `read` |
 | `lore.lines.start` | `POST /api/floor/assembly-lines/{lineId}/start` | the line-start token |
 
 A memory search needs `write` because it shares its route with the memory write.

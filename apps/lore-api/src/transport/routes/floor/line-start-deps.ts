@@ -36,7 +36,7 @@ import type {
 /** The line a shipped pipeline file declares, if it declares one. */
 type LineOf = (yamlText: string) => { line?: { id?: unknown } } | null;
 
-const SHIPPED_LINES = shippedLinesReader();
+export const SHIPPED_LINES = shippedLinesReader();
 
 /** The shortest line-start token taken: the chart refuses a shorter one, and this holds for a Secret made by hand too. */
 const MIN_TOKEN_LENGTH = 32;

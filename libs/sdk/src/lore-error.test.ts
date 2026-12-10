@@ -64,6 +64,7 @@ describe("refusalOf", () => {
     [401, "unauthorized"],
     [404, "not_found"],
     [409, "conflict"],
+    [413, "too_large"],
     [501, "not_implemented"],
     [500, "unavailable"],
     [502, "unavailable"],

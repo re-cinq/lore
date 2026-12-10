@@ -62,6 +62,52 @@ lore-sdk: fake Lore at http://127.0.0.1:41873
 
 Its token carries `read` and `write` unless `--scope` names others, and each start makes a new token. `--port` picks the port.
 
+## Runs, visits and blobs in the seed
+
+A seeded run takes the `startItems` and the `bag` the floor would hold, and each of its `nodes` takes `visits`. A visit with no `report` is open, and `runs.answerVisit` closes it with the report it is given. `blobs` holds the bytes by hash, as `text` or as `base64`:
+
+```ts
+import { createTestLore } from "@re-cinq/lore-sdk/testing";
+
+const notes = `sha256-${"a".repeat(64)}`;
+const lore = createTestLore({
+  repos: { "acme/payments": {} },
+  runs: [
+    {
+      id: "run-1",
+      line: "handover",
+      repo: "acme/payments",
+      status: "running",
+      startItems: {
+        issue_url: { kind: "value", ref: "https://github.com/acme/payments/issues/412", by: "start" },
+      },
+      bag: { notes: { kind: "file", ref: notes, by: "review" } },
+      nodes: [{ name: "approve", visits: [{ id: "visit-1", needs: { notes } }] }],
+    },
+  ],
+  blobs: { [notes]: { text: "Retry on 5xx only." } },
+});
+
+await lore.runs.answerVisit("run-1", "visit-1", {
+  name: "station_run.reported",
+  payload: { report: { outcome: "approved" } },
+  dedupeKey: "approve-1",
+});
+const { visits } = await lore.runs.visits("run-1", { node: "approve" });
+const blob = await lore.blobs.get(notes, { run: "run-1" });
+
+console.log(visits[0].report?.outcome, new TextDecoder().decode(blob.bytes));
+```
+
+| Seed field | Holds | When left out |
+| --- | --- | --- |
+| `runs[].startItems` | the run's start items by name: `kind`, `ref`, `by` and an optional `sha` | none |
+| `runs[].bag` | what the run's bag holds beside its start items, in the same item shape | the start items alone |
+| `runs[].nodes[].visits` | the node's visits: `id`, `iteration`, `openedAt`, `closedAt`, `needs` and `report` | none; a visit is iteration 1, open, with no needs |
+| `blobs` | by hash (`sha256-` and 64 hex digits): `mime` and exactly one of `text` and `base64` | none; `mime` is `text/plain` |
+
+The fake serves a blob only through a run that names its hash in a start item, a bag item, a visit's needs or what a visit produced, as Lore does.
+
 ## What the fake does not do
 
-What the fake does with a write is its own and simpler than Lore's. A ticket, memory or knowledge search matches words, and a knowledge search answers the items the seed lists under the repository's `knowledge` (a `kind`, a `key` and a `content` each); a repository seeded with none answers `not_set_up`. A started line is a queued run that nothing works on. The context builder answers the block the seed holds for the repository. The repository list answers the seed's `repos` in their order, each with the `team` the seed names for it, onboarded when the fake started.
+What the fake does with a write is its own and simpler than Lore's. A ticket, memory or knowledge search matches words, and a knowledge search answers the items the seed lists under the repository's `knowledge` (a `kind`, a `key` and a `content` each); a repository seeded with none answers `not_set_up`. A started line is a queued run that nothing works on. An answered visit closes and the run does not move on: no next station is visited. Every repository in the seed is onboarded, so the fake never refuses a run for its repository. The context builder answers the block the seed holds for the repository. The repository list answers the seed's `repos` in their order, each with the `team` the seed names for it, onboarded when the fake started.

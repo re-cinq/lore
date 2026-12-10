@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NOTES_HASH } from "./fake/seed.fixtures.js";
 import { LoreClient } from "./lore-client.js";
 import { startStubLore, type StubLore } from "./stub-lore.fixtures.js";
 import { VIEW_CASES } from "./view-cases.fixtures.js";
@@ -33,6 +34,34 @@ describe("LoreClient views", () => {
   );
 });
 
+describe("LoreClient blobs", () => {
+  let stub: StubLore;
+
+  beforeAll(async () => {
+    stub = await startStubLore();
+  });
+  afterAll(() => stub.close());
+
+  it("reads a blob of a run by its hash and decodes its base64 into bytes", async () => {
+    stub.answer({
+      status: 200,
+      body: { hash: NOTES_HASH, mime: "image/png", size: 3, base64: "AAH/" },
+    });
+    const lore = new LoreClient({ url: stub.url, token: TOKEN });
+
+    const blob = await lore.blobs.get(NOTES_HASH, { run: "run-1" });
+
+    expect({ blob, received: stub.received.at(-1) }).toEqual({
+      blob: { bytes: new Uint8Array([0, 1, 255]), mime: "image/png" },
+      received: {
+        method: "GET",
+        url: `/api/assembly-runs/run-1/blobs/${NOTES_HASH}/bytes`,
+        authorization: `Bearer ${TOKEN}`,
+      },
+    });
+  });
+});
+
 describe("LoreClient options", () => {
   let stub: StubLore;
 
@@ -64,6 +93,8 @@ describe("LoreClient options", () => {
       fetch: recording,
     }).runs.list({ limit: 2 });
 
-    expect(sent).toEqual([`GET ${stub.url}/api/floor-runs?limit=2`]);
+    expect(sent).toEqual([
+      `GET ${stub.url}/api/floor-runs?limit=2&startItems=true`,
+    ]);
   });
 });

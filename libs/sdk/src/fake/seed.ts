@@ -105,10 +105,34 @@ const SeedRepo = z.strictObject({
   knowledge: z.array(SeedKnowledgeItem).optional(),
 });
 
+const SeedItem = z.strictObject({
+  kind: z.enum(["value", "file", "git"]),
+  ref: z.string(),
+  by: z.string(),
+  sha: z.string().optional(),
+});
+
+const SeedVisit = z.strictObject({
+  id: z.string().min(1),
+  iteration: z.int().default(1),
+  openedAt: z.string().optional(),
+  closedAt: z.string().nullable().default(null),
+  needs: z.record(z.string(), z.string()).default({}),
+  report: z
+    .strictObject({
+      outcome: z.string(),
+      produced: z.record(z.string(), z.string()).default({}),
+      error: z.string().nullable().default(null),
+    })
+    .nullable()
+    .default(null),
+});
+
 const SeedNode = z.strictObject({
   name: z.string().min(1),
   outcome: z.string().nullable().default(null),
   logs: z.string().default(""),
+  visits: z.array(SeedVisit).default([]),
 });
 
 const SeedRun = z.strictObject({
@@ -120,6 +144,8 @@ const SeedRun = z.strictObject({
     .default("finished"),
   outcome: z.string().nullable().default(null),
   nodes: z.array(SeedNode).default([]),
+  startItems: z.record(z.string(), SeedItem).default({}),
+  bag: z.record(z.string(), SeedItem).default({}),
 });
 
 const SeedMemory = z.strictObject({
@@ -132,6 +158,21 @@ export const SeedSchema = z.strictObject({
   repos: z.record(z.string().regex(/^[^/\s]+\/[^/\s]+$/), SeedRepo).default({}),
   memories: z.array(SeedMemory).default([]),
   runs: z.array(SeedRun).default([]),
+  blobs: z
+    .record(
+      z.string().regex(/^sha256-[0-9a-f]{64}$/),
+      z
+        .strictObject({
+          mime: z.string().default("text/plain"),
+          text: z.string().optional(),
+          base64: z.string().optional(),
+        })
+        .refine(
+          ({ text, base64 }) => (text === undefined) !== (base64 === undefined),
+          { message: "give exactly one of text and base64" },
+        ),
+    )
+    .default({}),
 });
 
 /** A seed as its author writes it: every part optional. */

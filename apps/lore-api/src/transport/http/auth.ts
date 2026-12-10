@@ -11,6 +11,7 @@ import {
 } from "../../work/auth/session-repo-refresh.js";
 import { storedTokenHolder } from "../../work/auth/stored-token-holder.js";
 import { makerStillMember } from "../../work/auth/maker-membership.js";
+import { mintedOf, type Minted } from "./minted-token.js";
 import { resolveCiIdentity } from "./ci-identity-principal.js";
 import { storedCiTokenPrincipal } from "./stored-ci-principal.js";
 import type { StoredCiTokenRow } from "./stored-ci-principal.js";
@@ -129,7 +130,7 @@ export interface UserIdentity {
 }
 
 /** Who a bearer token speaks for: its scopes, the person when it is a user's web session, and the hash a sign-out revokes it by. */
-export interface Principal {
+export interface Principal extends Minted {
   scopes: TokenScope[];
   user: UserIdentity | null;
   tokenHash: string | null;
@@ -281,7 +282,7 @@ async function principalFromRow(
   }
   const user = await userWithFreshRepos(pool, row, session);
 
-  return { scopes: row.scopes, user, tokenHash };
+  return { scopes: row.scopes, user, tokenHash, ...mintedOf(row.kind) };
 }
 
 /** A session or a token a person minted holds only while its person is an active member of the org (FR-236, FR-041, FR-045, FR-046). */

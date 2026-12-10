@@ -23,6 +23,7 @@ export class LoreClient {
   readonly memory: OrgViews["memory"];
   readonly episodes: OrgViews["episodes"];
   readonly runs: OrgViews["runs"];
+  readonly blobs: OrgViews["blobs"];
   readonly lines: OrgViews["lines"];
   readonly #http: LoreHttp;
 
@@ -34,6 +35,7 @@ export class LoreClient {
     this.memory = org.memory;
     this.episodes = org.episodes;
     this.runs = org.runs;
+    this.blobs = org.blobs;
     this.lines = org.lines;
   }
 

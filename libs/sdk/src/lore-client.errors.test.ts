@@ -36,6 +36,11 @@ const REFUSALS: [string, StubAnswer, Partial<LoreError>][] = [
     { code: "unauthorized", status: 401 },
   ],
   [
+    "too_large for 413",
+    { status: 413, body: { error: "blob over 8 MiB" } },
+    { code: "too_large", status: 413, reason: "blob over 8 MiB" },
+  ],
+  [
     "insufficient_scope for a 403 of scope",
     { status: 403, body: { error: "insufficient scope" } },
     { code: "insufficient_scope", status: 403 },
@@ -277,7 +282,12 @@ describe("LoreClient.fromEnv", () => {
 
     expect(
       stub.received.map(({ url, authorization }) => ({ url, authorization })),
-    ).toEqual([{ url: "/api/floor-runs", authorization: `Bearer ${TOKEN}` }]);
+    ).toEqual([
+      {
+        url: "/api/floor-runs?startItems=true",
+        authorization: `Bearer ${TOKEN}`,
+      },
+    ]);
   });
 
   it.each(MISSING_VARIABLES)(

@@ -12,19 +12,32 @@ import {
 } from "../../../work/floor/floor-run-rows.js";
 import { repoFullName } from "../common-schemas.js";
 import { bearerScope, principalOf } from "../../http/bearer-scope.js";
+import type { RepoOnboarded } from "../../http/onboarded-repo-guard.js";
 import { readableReposOf, repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 
 const MAX_LIMIT = 100;
 
-const FloorRunsQuery = z.object({
-  status: AssemblyRunStatusSchema.optional(),
-  repo: repoFullName.optional(),
-  line: z.string().min(1).optional(),
-  cursor: z.string().min(1).optional(),
-  limit: z.coerce.number().int().min(1).max(MAX_LIMIT).optional(), // eslint-disable-line re-lint/max-member-chain -- pipeline over a value already in hand
-});
+const FloorRunsQuery = z
+  .object({
+    status: AssemblyRunStatusSchema.optional(),
+    open: z
+      .literal("true")
+      .transform(() => true)
+      .optional(),
+    startItems: z
+      .literal("true")
+      .transform(() => true)
+      .optional(),
+    repo: repoFullName.optional(),
+    line: z.string().min(1).optional(),
+    cursor: z.string().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(MAX_LIMIT).optional(), // eslint-disable-line re-lint/max-member-chain -- pipeline over a value already in hand
+  })
+  .refine(({ open, status }) => open === undefined || status === undefined, {
+    message: "open and status cannot be asked together",
+  });
 
 export type FloorRunPageOf = (
   query: FloorRunPageQuery,
@@ -59,7 +72,10 @@ const READ_REPO_QUERY = {
   }),
 };
 
-export function floorRunsRoute(pageOf: FloorRunPageOf): ServerRoute {
+export function floorRunsRoute(
+  pageOf: FloorRunPageOf,
+  isOnboarded: RepoOnboarded,
+): ServerRoute {
   const validate = { query: zodValidate(FloorRunsQuery) };
 
   return {
@@ -68,21 +84,58 @@ export function floorRunsRoute(pageOf: FloorRunPageOf): ServerRoute {
     options: zodResponse({ ...READ_REPO_QUERY, validate }, FloorRunPageSchema, {
       name: "FloorRunPage",
       description:
-        "One page of the external floor's runs, newest first, each with its mini pipeline",
+        "One page of the external floor's runs, newest first, each with its mini pipeline; open=true lists the queued and running runs, and startItems=true adds each run's start items",
     }),
     handler: async (request: Request, h: ResponseToolkit) =>
-      h.response(
-        readablePage(
-          await pageOf(pageQueryOf(request)),
-          readableReposOf(request),
-        ),
-      ),
+      h.response(await servedPage(pageOf, isOnboarded, request)),
+  };
+}
+
+async function servedPage(
+  pageOf: FloorRunPageOf,
+  isOnboarded: RepoOnboarded,
+  request: Request,
+): Promise<FloorRunPage> {
+  const page = await pageOf(pageQueryOf(request));
+  const readable = readablePage(page, readableReposOf(request));
+  const reachable = principalOf(request).minted
+    ? await onboardedPage(readable, isOnboarded)
+    : readable;
+
+  return asAsked(reachable, request);
+}
+
+async function onboardedPage(
+  page: FloorRunPage,
+  isOnboarded: RepoOnboarded,
+): Promise<FloorRunPage> {
+  const repos = [...new Set(page.runs.map(({ repo }) => repo))];
+  const answers = await Promise.all(repos.map((repo) => isOnboarded(repo)));
+  const onboarded = new Set(repos.filter((_repo, index) => answers[index]));
+
+  return { ...page, runs: page.runs.filter(({ repo }) => onboarded.has(repo)) };
+}
+
+type FloorRunPage = z.infer<typeof FloorRunPageSchema>;
+
+/** A row carries its start items only when the request asks: a client of an earlier release refuses a field it does not know. */
+function asAsked(page: FloorRunPage, request: Request): FloorRunPage {
+  if ((request.query as { startItems?: boolean }).startItems) {
+    return page;
+  }
+
+  return {
+    ...page,
+    runs: page.runs.map(({ startItems: _unasked, ...row }) => row),
   };
 }
 
 /** A visit's gateway token that names no repository lists the runs of its own run's repository (visit-gateway-token FR-060). */
 function pageQueryOf(request: Request): FloorRunPageQuery {
-  const query = request.query as FloorRunPageQuery;
+  const { startItems: _shape, ...query } =
+    request.query as FloorRunPageQuery & {
+      startItems?: boolean;
+    };
   const own = principalOf(request).gateway?.repo;
 
   return own && !query.repo ? { ...query, repo: own } : query;

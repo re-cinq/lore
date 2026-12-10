@@ -362,6 +362,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/assembly-runs/{id}/blobs/{hash}/bytes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/assembly-runs/{id}/blobs/{hash}/bytes */
+    get: operations["get_api_assembly-runs_id_blobs_hash_bytes"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/assembly-runs/{id}/cancel": {
     parameters: {
       query?: never;
@@ -544,6 +561,40 @@ export interface paths {
     put?: never;
     /** POST /api/assembly-runs/{id}/upgrade */
     post: operations["post_api_assembly-runs_id_upgrade"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/assembly-runs/{id}/visits": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/assembly-runs/{id}/visits */
+    get: operations["get_api_assembly-runs_id_visits"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/assembly-runs/{id}/visits/{visitId}/answer": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/assembly-runs/{id}/visits/{visitId}/answer */
+    post: operations["post_api_assembly-runs_id_visits_visitId_answer"];
     delete?: never;
     options?: never;
     head?: never;
@@ -4773,6 +4824,15 @@ export interface components {
           node_id: string;
           state: string;
         }[];
+        startItems?: {
+          [key: string]: {
+            /** @enum {string} */
+            kind: "value" | "file" | "git";
+            ref: string;
+            by: string;
+            sha?: string;
+          };
+        };
       }[];
       next_cursor: string | null;
     };
@@ -5533,6 +5593,15 @@ export interface components {
                     node_id: string;
                     state: string;
                   }[];
+                  startItems?: {
+                    [key: string]: {
+                      /** @enum {string} */
+                      kind: "value" | "file" | "git";
+                      ref: string;
+                      by: string;
+                      sha?: string;
+                    };
+                  };
                 };
               }
             | {
@@ -6655,6 +6724,13 @@ export interface components {
       started: string | null;
     };
     RunBag: {
+      run: {
+        id: string;
+        repo: string | null;
+        lineId: string;
+        outcome: string | null;
+        reason: string | null;
+      };
       bag: {
         [key: string]: {
           /** @enum {string} */
@@ -6671,6 +6747,12 @@ export interface components {
       size: number;
       text: string | null;
       truncated: boolean;
+    };
+    RunBlobBytes: {
+      hash: string;
+      mime: string;
+      size: number;
+      base64: string;
     };
     RunEvents: {
       events: {
@@ -6743,6 +6825,15 @@ export interface components {
               node_id: string;
               state: string;
             }[];
+            startItems?: {
+              [key: string]: {
+                /** @enum {string} */
+                kind: "value" | "file" | "git";
+                ref: string;
+                by: string;
+                sha?: string;
+              };
+            };
           };
         }
       | {
@@ -6870,6 +6961,27 @@ export interface components {
     RunTurns: {
       turns: unknown[];
       hasMore: boolean;
+    };
+    RunVisits: {
+      visits: {
+        id: string;
+        nodeId: string;
+        iteration: number;
+        openedAt: string;
+        closedAt: string | null;
+        brief: {
+          needs: {
+            [key: string]: string;
+          };
+        };
+        report: {
+          outcome: string;
+          produced: {
+            [key: string]: string;
+          };
+          error: string | null;
+        } | null;
+      }[];
     };
     SearchContextResults: {
       results: {
@@ -7983,6 +8095,11 @@ export interface components {
           };
       agentImage: string | null;
     };
+    VisitAnswered: {
+      deadAt: string | null;
+      droppedAt: string | null;
+      lastError: string | null;
+    };
     VisitEvents: {
       events: {
         id: string;
@@ -8650,7 +8767,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The items the external floor holds in a run's bag right now, by name, each with its kind (value, file or git), its ref, who put it there and, for a git item, the commit; 404 for a run the floor does not have */
+      /** @description The run's facts (id, repo, line, outcome, reason) and the items the external floor holds in its bag right now, by name, each with its kind (value, file or git), its ref, who put it there and, for a git item, the commit; 404 for a run the floor does not have */
       200: {
         headers: {
           [name: string]: unknown;
@@ -8713,6 +8830,35 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["RunBlob"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "get_api_assembly-runs_id_blobs_hash_bytes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        hash: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A blob the external floor keeps, readable only through a run that references it, whole as base64; 400 for a malformed hash, 404 for a run or blob it does not reference, 413 for a blob over 8 MiB */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunBlobBytes"];
         };
       };
       400: components["responses"]["BadRequest"];
@@ -9065,6 +9211,85 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AssemblyRunUpgraded"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "get_api_assembly-runs_id_visits": {
+    parameters: {
+      query: {
+        node: string;
+        open?: "true" | "false";
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One node's visits of a run the external floor holds, oldest first: each visit's iteration, times, the items it was briefed with and, once closed, its outcome, produced items and error; open=true lists only visits still open; 404 for a run the floor does not have */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunVisits"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "post_api_assembly-runs_id_visits_visitId_answer": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        visitId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          name: string;
+          payload: {
+            report: {
+              outcome: string;
+              produced?: {
+                [key: string]: string;
+              };
+              error?: string;
+            };
+            reportedBy?: string;
+          };
+          dedupeKey: string;
+        };
+      };
+    };
+    responses: {
+      /** @description The floor was told the visit's answer as its station_run.reported event; deadAt, droppedAt and lastError are the event's. 403 for an event other than station_run.reported or a run of a line Lore ships, 404 for a run or visit the floor does not have, 409 for a visit already closed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VisitAnswered"];
         };
       };
       400: components["responses"]["BadRequest"];
@@ -9874,6 +10099,8 @@ export interface operations {
     parameters: {
       query?: {
         status?: "queued" | "running" | "finished" | "failed";
+        open?: "true";
+        startItems?: "true";
         repo?: string;
         line?: string;
         cursor?: string;
@@ -9885,7 +10112,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description One page of the external floor's runs, newest first, each with its mini pipeline */
+      /** @description One page of the external floor's runs, newest first, each with its mini pipeline; open=true lists the queued and running runs, and startItems=true adds each run's start items */
       200: {
         headers: {
           [name: string]: unknown;

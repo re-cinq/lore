@@ -17,6 +17,12 @@ version is the Lore release it ships with.
 - `npx @re-cinq/lore-sdk fake`, a fake Lore on `127.0.0.1` that answers from a seed file and prints `LORE_API_URL` and `LORE_TOKEN`.
 - `@re-cinq/lore-sdk/testing`: `createTestLore` for unit tests, `startFakeLore` and `SeedSchema`.
 - Documentation on the Lore site: a page per group of calls, the scope each call needs, the error codes, and a reference written from the package's types. `ProjectViews` and `OrgViews` are spelled out there, call by call.
+- `runs.bag`, which reads a run's repository, line, outcome and reason with every item in its bag, each with its `kind`, `ref`, `by` and `sha`, so a run's work can be handed to the next line. Needs Lore 2.7.0. The fake Lore answers the seed's `bag`.
+- `runs.list` takes `open: true` for the runs that are queued or running, and every run it answers carries its `startItems`. Needs Lore 2.7.0; against an earlier Lore the call still answers, without the start items and with `open` ignored. The fake Lore answers the seed's `startItems`.
+- `runs.visits`, which reads the visits of one node of a run, oldest first, with what each was briefed with and what it reported. Needs Lore 2.7.0. The fake Lore answers the `visits` of the seed's nodes.
+- `runs.answerVisit`, which answers a visit that waits on the floor, with a dedupe key so a retry is delivered once. It needs the `write` scope and Lore 2.7.0. The fake Lore closes the visit with the report.
+- `blobs.get`, which reads the bytes and mime type of a blob a run refers to. Needs Lore 2.7.0. The fake Lore answers the seed's `blobs`. There is no call that stores a blob: a station stores bytes with `tools.produce`.
+- The error code `too_large`, for a 413 such as a blob over 8 MiB.
 - Works with floor 0.15.0: `@re-cinq/floor-station` and `@re-cinq/floor-studio` are optional peers at `^0.15.0`, needed only by a station and by a local run in floor studio.
 
 ### Fixed

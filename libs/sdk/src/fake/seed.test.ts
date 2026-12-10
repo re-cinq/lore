@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ACME, SPEC } from "./seed.fixtures.js";
 import { parseSeed, SeedSchema } from "./seed.js";
 
+const BLOB_HASH = `sha256-${"ab".repeat(32)}`;
+
 const INVALID: Array<[string, unknown, string]> = [
   [
     "an issue numbered zero",
@@ -84,6 +86,35 @@ const INVALID: Array<[string, unknown, string]> = [
     "invalid seed at repos.acme/payments.knowledge.0.key: Too small: expected string to have >=1 characters",
   ],
   [
+    "a blob with both text and base64",
+    { blobs: { [BLOB_HASH]: { text: "a", base64: "YQ==" } } },
+    `invalid seed at blobs.${BLOB_HASH}: give exactly one of text and base64`,
+  ],
+  [
+    "a blob with neither text nor base64",
+    { blobs: { [BLOB_HASH]: { mime: "text/plain" } } },
+    `invalid seed at blobs.${BLOB_HASH}: give exactly one of text and base64`,
+  ],
+  [
+    "a blob whose key is not a sha256 hash",
+    { blobs: { notes: { text: "a" } } },
+    "invalid seed at blobs.notes: Invalid key in record",
+  ],
+  [
+    "a visit with no id",
+    {
+      runs: [
+        {
+          id: "run-1",
+          line: "triage",
+          repo: "a/b",
+          nodes: [{ name: "gate", visits: [{ id: "" }] }],
+        },
+      ],
+    },
+    "invalid seed at runs.0.nodes.0.visits.0.id: Too small: expected string to have >=1 characters",
+  ],
+  [
     "a key the seed does not have",
     { repositories: {} },
     'invalid seed at the root: Unrecognized key: "repositories"',
@@ -92,7 +123,12 @@ const INVALID: Array<[string, unknown, string]> = [
 
 describe("the fake Lore's seed", () => {
   it("fills an empty seed with no repositories, memories or runs", () => {
-    expect(parseSeed({})).toEqual({ repos: {}, memories: [], runs: [] });
+    expect(parseSeed({})).toEqual({
+      repos: {},
+      memories: [],
+      runs: [],
+      blobs: {},
+    });
   });
 
   it("fills issue 412 with state open and no labels, and plan-1 with type feature in review", () => {
@@ -136,8 +172,37 @@ describe("the fake Lore's seed", () => {
           status: "finished",
           outcome: null,
           nodes: [],
+          startItems: {},
+          bag: {},
         },
       ],
+    });
+  });
+
+  it("fills a visit with iteration 1, no close, no needs and no report, and a blob with the mime text/plain", () => {
+    const { runs, blobs } = parseSeed({
+      runs: [
+        {
+          id: "run-1",
+          line: "triage",
+          repo: "acme/payments",
+          nodes: [{ name: "gate", visits: [{ id: "visit-1" }] }],
+        },
+      ],
+      blobs: { [BLOB_HASH]: { text: "notes" } },
+    });
+
+    expect({ visits: runs[0].nodes[0].visits, blobs }).toEqual({
+      visits: [
+        {
+          id: "visit-1",
+          iteration: 1,
+          closedAt: null,
+          needs: {},
+          report: null,
+        },
+      ],
+      blobs: { [BLOB_HASH]: { mime: "text/plain", text: "notes" } },
     });
   });
 

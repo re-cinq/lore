@@ -61,6 +61,7 @@ const RUN_READ_TTL_MS = 3_000;
 export interface FloorRunListing {
   run: AssemblyRunSummary;
   pipeline: PipelineNode[];
+  startItems: RunView["startItems"];
 }
 
 export interface FloorRunPage {
@@ -82,6 +83,8 @@ export interface FloorRunPageQuery {
   /** The runs keyed on one subject, such as `pr_url:<url>` for a pull request's reviews. */
   subject?: string;
   status?: AssemblyRunStatus;
+  /** Only the runs that are queued or running. */
+  open?: boolean;
   cursor?: string;
   limit?: number;
 }
@@ -333,6 +336,7 @@ export class FloorRunReader {
     return {
       run: floorRunToSummary({ run, visits }),
       pipeline: miniPipeline(graph.nodes, visits.map(visitOutcome)),
+      startItems: run.startItems,
     };
   }
 

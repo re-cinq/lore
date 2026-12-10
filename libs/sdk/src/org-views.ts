@@ -14,7 +14,16 @@ type Episode = RequestOf<OperationOf<"/api/episode", "post">>["body"];
 type ProjectsQuery = RequestOf<
   OperationOf<"/api/repos/onboarded", "get">
 >["query"];
-type RunsQuery = RequestOf<OperationOf<"/api/floor-runs", "get">>["query"];
+type WireRunsQuery = RequestOf<OperationOf<"/api/floor-runs", "get">>["query"];
+type RunsQuery = {
+  [Field in keyof Omit<WireRunsQuery, "startItems">]?: Field extends "open"
+    ? true
+    : WireRunsQuery[Field];
+};
+type VisitsQuery = { node: string; open?: true };
+type VisitAnswer = RequestOf<
+  OperationOf<"/api/assembly-runs/{id}/visits/{visitId}/answer", "post">
+>["body"];
 type LineStart = RequestOf<
   OperationOf<"/api/floor/assembly-lines/{lineId}/start", "post">
 >["body"];
@@ -30,7 +39,8 @@ export function orgViews(http: LoreHttp) {
       write: (episode: Episode) =>
         http.call({ method: "post", path: "/api/episode" }, { body: episode }),
     },
-    runs: runsView(http),
+    runs: { ...runsView(http), ...visitsView(http), ...answersView(http) },
+    blobs: blobsView(http),
     lines: {
       start: (lineId: string, start: LineStart) =>
         http.call(
@@ -62,7 +72,10 @@ function memoryView(http: LoreHttp) {
 function runsView(http: LoreHttp) {
   return {
     list: (query: RunsQuery = {}) =>
-      http.call({ method: "get", path: "/api/floor-runs" }, { query }),
+      http.call(
+        { method: "get", path: "/api/floor-runs" },
+        { query: { ...query, open: wireOpen(query.open), startItems: "true" } },
+      ),
     get: (id: string) =>
       http.call(
         { method: "get", path: "/api/assembly-runs/{id}" },
@@ -74,6 +87,55 @@ function runsView(http: LoreHttp) {
         { params: { id, name: node } },
       ),
   };
+}
+
+function visitsView(http: LoreHttp) {
+  return {
+    bag: (id: string) =>
+      http.call(
+        { method: "get", path: "/api/assembly-runs/{id}/bag" },
+        { params: { id } },
+      ),
+    visits: (id: string, { node, open }: VisitsQuery) =>
+      http.call(
+        { method: "get", path: "/api/assembly-runs/{id}/visits" },
+        { params: { id }, query: { node, open: wireOpen(open) } },
+      ),
+  };
+}
+
+function answersView(http: LoreHttp) {
+  return {
+    answerVisit: (id: string, visitId: string, answer: VisitAnswer) =>
+      http.call(
+        {
+          method: "post",
+          path: "/api/assembly-runs/{id}/visits/{visitId}/answer",
+        },
+        { params: { id, visitId }, body: answer },
+      ),
+  };
+}
+
+function wireOpen(open: true | undefined): "true" | undefined {
+  return open === undefined ? undefined : "true";
+}
+
+function blobsView(http: LoreHttp) {
+  return {
+    get: async (hash: string, { run }: { run: string }) => {
+      const { base64, mime } = await http.call(
+        { method: "get", path: "/api/assembly-runs/{id}/blobs/{hash}/bytes" },
+        { params: { id: run, hash } },
+      );
+
+      return { bytes: bytesOf(base64), mime };
+    },
+  };
+}
+
+function bytesOf(base64: string): Uint8Array {
+  return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
 }
 
 /** The views of the organization, which the client carries itself. @useDeclaredType */

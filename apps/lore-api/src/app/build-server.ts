@@ -160,9 +160,15 @@ function registerRepoGuards(server: Hapi.Server, getPool: () => Pool | null) {
     personRepoAccess(getPool),
     repoIdentityRefused(getPool),
   );
-  registerOnboardedRepoGuard(server, repoOnboarded(getPool));
+  const isOnboarded = repoOnboarded(getPool);
+
+  registerOnboardedRepoGuard(server, isOnboarded);
   registerSharedTokenRepoAttribution(server, getPool);
-  registerRunRepoGuard(server, (runId) => runRepoOf(poolOf(getPool), runId));
+  registerRunRepoGuard(
+    server,
+    (runId) => runRepoOf(poolOf(getPool), runId),
+    isOnboarded,
+  );
 }
 
 /** The guard asks GitHub with the person's own Step 3 token (FR-009). */

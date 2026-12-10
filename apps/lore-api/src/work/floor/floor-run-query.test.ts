@@ -136,4 +136,16 @@ describe("floorPageFilter", () => {
       every: { since: new Date(0).toISOString() },
     });
   });
+
+  it("asks the floor for open runs, narrowed to github.com/re-cinq/lore or the handover line the way a status page is", () => {
+    expect({
+      open: floorPageFilter({ open: true }),
+      repo: floorPageFilter({ open: true, repo: "re-cinq/lore" }),
+      line: floorPageFilter({ open: true, line: "handover" }),
+    }).toEqual({
+      open: { open: true },
+      repo: { repo: "github.com/re-cinq/lore", open: true },
+      line: { line: "handover", open: true },
+    });
+  });
 });

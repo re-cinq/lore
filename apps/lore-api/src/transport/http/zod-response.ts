@@ -4,7 +4,7 @@ import type { RouteOptions } from "@hapi/hapi";
 import type { ZodType } from "zod";
 
 /** Error statuses a route declares beyond the universal auth/rate-limit set. */
-export type DeclaredErrorStatus = 400 | 401 | 403 | 404 | 409;
+export type DeclaredErrorStatus = 400 | 401 | 403 | 404 | 409 | 413;
 
 /** A route that answers its refusals as problem documents of its own (RFC 9457) rather than the shared `Error` body. */
 export interface ProblemResponses {

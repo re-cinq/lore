@@ -43,6 +43,7 @@ try {
 | `forbidden` | any other 403 |
 | `not_found` | 404 |
 | `conflict` | 409, such as approving a plan twice |
+| `too_large` | 413, such as a blob over 8 MiB |
 | `rate_limited` | 429 |
 | `not_implemented` | 501 |
 | `no_floor` | 503: this Lore has no floor to run lines on |

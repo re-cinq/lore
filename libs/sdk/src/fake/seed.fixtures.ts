@@ -2,6 +2,11 @@ import type { Seed } from "./seed.js";
 
 export const NOW = "2026-12-04T10:00:00.000Z";
 
+/** Blobs of the fake floor, named by the hash a run refers to them by. */
+export const NOTES_HASH = `sha256-${"ab".repeat(32)}`;
+export const PATCH_HASH = `sha256-${"cd".repeat(32)}`;
+export const UNREFERENCED_HASH = `sha256-${"ef".repeat(32)}`;
+
 export const SPEC = {
   filePath: "specs/webhooks/spec.md",
   title: "Webhooks",
@@ -82,8 +87,39 @@ export const ACME: Seed = {
       nodes: [
         { name: "tdd-round", outcome: "success", logs: "3 tests pass" },
         { name: "await-ci" },
+        {
+          name: "gate",
+          visits: [
+            {
+              id: "visit-1",
+              closedAt: "2026-12-04T09:30:00.000Z",
+              needs: { branch: "lore/412" },
+              report: { outcome: "rejected", produced: { head_sha: "abc123" } },
+            },
+            { id: "visit-2", iteration: 2, needs: { diff: PATCH_HASH } },
+          ],
+        },
       ],
+      startItems: {
+        issue_url: {
+          kind: "value",
+          ref: "https://github.com/acme/payments/issues/412",
+          by: "acme-bot",
+        },
+        branch: { kind: "git", ref: "lore/412", by: "lore", sha: "abc123" },
+      },
+      bag: {
+        review_notes: { kind: "file", ref: NOTES_HASH, by: "tdd-round" },
+      },
     },
     { id: "run-2", line: "code-review", repo: "acme/billing" },
   ],
+  blobs: {
+    [NOTES_HASH]: { text: "Retry on 5xx only." },
+    [PATCH_HASH]: {
+      mime: "application/octet-stream",
+      base64: "AAH/",
+    },
+    [UNREFERENCED_HASH]: { text: "Nobody refers to this." },
+  },
 };

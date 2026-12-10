@@ -7,6 +7,7 @@ import {
   toRunRow,
   type RunEnrichment,
 } from "../assembly-runs/run-row.js";
+import { FloorItemSchema } from "@re-cinq/lore-shared/floor/floor-run-view.js";
 import { PipelineNodeSchema } from "../assembly-line-station/pipeline-node-schema.js";
 import type {
   FloorRunListing,
@@ -16,6 +17,7 @@ import type {
 
 export const FloorRunRowSchema = RunRowSchema.extend({
   pipeline: z.array(PipelineNodeSchema),
+  startItems: z.record(z.string(), FloorItemSchema).optional(),
 });
 
 export type FloorRunRow = z.infer<typeof FloorRunRowSchema>;
@@ -83,7 +85,11 @@ function wireRow(
 ): FloorRunRow {
   const enrichment = floorEnrichmentOf(listing.run, costs.get(listing.run.id));
 
-  return { ...toRunRow(listing.run, enrichment), pipeline: listing.pipeline };
+  return {
+    ...toRunRow(listing.run, enrichment),
+    pipeline: listing.pipeline,
+    startItems: listing.startItems,
+  };
 }
 
 const NO_COSTS: ReadonlyMap<string, number> = new Map();

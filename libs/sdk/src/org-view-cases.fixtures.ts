@@ -1,5 +1,6 @@
 // Every call of the organization's views, with the request it sends and an answer lore-api gives it.
 
+import { NOTES_HASH } from "./fake/seed.fixtures.js";
 import type { ViewCase } from "./repo-view-cases.fixtures.js";
 
 const RUN = {
@@ -103,7 +104,19 @@ export const ORG_VIEW_CASES: ViewCase[] = [
   [
     "runs.list reads a page of runs for one repository",
     (lore) => lore.runs.list({ repo: "acme/payments", limit: 20 }),
-    { method: "GET", url: "/api/floor-runs?repo=acme%2Fpayments&limit=20" },
+    {
+      method: "GET",
+      url: "/api/floor-runs?repo=acme%2Fpayments&limit=20&startItems=true",
+    },
+    { runs: [], next_cursor: null },
+  ],
+  [
+    "runs.list reads the open runs of one line, with their start items",
+    (lore) => lore.runs.list({ open: true, line: "implementation-loop" }),
+    {
+      method: "GET",
+      url: "/api/floor-runs?open=true&line=implementation-loop&startItems=true",
+    },
     { runs: [], next_cursor: null },
   ],
   [
@@ -129,6 +142,64 @@ export const ORG_VIEW_CASES: ViewCase[] = [
       podName: null,
       archived: true,
     },
+  ],
+  [
+    "runs.bag reads the items a run holds",
+    (lore) => lore.runs.bag("run-1"),
+    { method: "GET", url: "/api/assembly-runs/run-1/bag" },
+    {
+      run: {
+        id: "run-1",
+        repo: "acme/payments",
+        lineId: "implementation-loop",
+        outcome: null,
+        reason: null,
+      },
+      bag: {
+        review_notes: { kind: "file", ref: NOTES_HASH, by: "tdd-round" },
+        branch: { kind: "git", ref: "lore/412", by: "lore", sha: "abc123" },
+      },
+    },
+  ],
+  [
+    "runs.visits reads the open visits of one station",
+    (lore) => lore.runs.visits("run-1", { node: "gate", open: true }),
+    {
+      method: "GET",
+      url: "/api/assembly-runs/run-1/visits?node=gate&open=true",
+    },
+    {
+      visits: [
+        {
+          id: "visit-2",
+          nodeId: "gate",
+          iteration: 2,
+          openedAt: "2026-12-04T10:00:00.000Z",
+          closedAt: null,
+          brief: { needs: { branch: "lore/412" } },
+          report: null,
+        },
+      ],
+    },
+  ],
+  [
+    "runs.answerVisit answers a visit with a report",
+    (lore) =>
+      lore.runs.answerVisit("run-1", "visit-2", {
+        name: "station_run.reported",
+        payload: { report: { outcome: "approved" } },
+        dedupeKey: "answer-visit-2",
+      }),
+    {
+      method: "POST",
+      url: "/api/assembly-runs/run-1/visits/visit-2/answer",
+      body: {
+        name: "station_run.reported",
+        payload: { report: { outcome: "approved" } },
+        dedupeKey: "answer-visit-2",
+      },
+    },
+    { deadAt: null, droppedAt: null, lastError: null },
   ],
   [
     "lines.start starts a line on an issue",

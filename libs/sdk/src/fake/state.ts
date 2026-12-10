@@ -3,7 +3,6 @@
 import type { FilledSeed, LoopKey } from "./seed.js";
 import { LOOP_KEYS } from "./seed.js";
 import { enforceTrue } from "../lore-error.js";
-import type { OperationOf, RequestOf } from "../operations.js";
 import { refuse } from "./refusal.js";
 
 type SeedRepo = FilledSeed["repos"][string];
@@ -27,14 +26,8 @@ export interface RepoState extends Omit<
   loops: Record<LoopKey, LoopState>;
 }
 
-/** The items a line start hands the floor, as the line-start route types them. */
-export type StartItems = RequestOf<
-  OperationOf<"/api/floor/assembly-lines/{lineId}/start", "post">
->["body"]["startItems"];
-
 export type StoredRun = FilledSeed["runs"][number] & {
   createdAt: string;
-  startItems: StartItems;
 };
 
 export interface StoredMemory {
@@ -48,6 +41,9 @@ export interface FakeState {
   repos: Map<string, RepoState>;
   memories: StoredMemory[];
   runs: StoredRun[];
+  blobs: FilledSeed["blobs"];
+  /** The answers already taken, `run/visit/dedupeKey`, so a repeated one changes nothing. */
+  answered: Set<string>;
   now: () => string;
   /** The next id of a kind the fake hands out: `run-3`, `episode-1`. */
   nextId: (kind: string) => string;
@@ -62,13 +58,20 @@ export function stateOf(seed: FilledSeed, now: () => string): FakeState {
       ]),
     ),
     memories: seed.memories.map((memory) => ({ ...memory, version: 1 })),
-    runs: seed.runs.map((run) => ({
-      ...run,
-      createdAt: now(),
-      startItems: {},
-    })),
+    runs: seed.runs.map((run) => seededRun(run, now())),
+    blobs: structuredClone(seed.blobs),
+    answered: new Set(),
     now,
     nextId: counterFrom(new Set(seed.runs.map(({ id }) => id))),
+  };
+}
+
+/** A run's bag starts as its start items, as on the floor; the seed's bag adds to them. */
+function seededRun(run: FilledSeed["runs"][number], createdAt: string) {
+  return {
+    ...structuredClone(run),
+    createdAt,
+    bag: structuredClone({ ...run.startItems, ...run.bag }),
   };
 }
 
@@ -116,4 +119,13 @@ export function repoIn(state: FakeState, name: string): RepoState {
   enforceTrue(repo, refuse(404), `repository ${name} is not in the seed`);
 
   return repo;
+}
+
+/** The run `id`, which lore-api answers 404 for when the floor does not have it. */
+export function runIn(state: FakeState, id: string): StoredRun {
+  const run = state.runs.find((stored) => stored.id === id);
+
+  enforceTrue(run, refuse(404), `run ${id} not found`);
+
+  return run;
 }

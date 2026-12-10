@@ -88,7 +88,32 @@ describe("resolvePrincipal", () => {
       scopes: ["read"],
       user: null,
       tokenHash: sha256("ci-token"),
+      minted: true,
     });
+  });
+
+  it("resolves a stored ci token to a principal that is not minted", async () => {
+    const pool = makePool();
+
+    pool.query
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            scopes: [],
+            kind: "ci",
+            githubRepoId: "1001",
+            startedAt: new Date("2026-10-28T10:00:00Z"),
+            expiresAt: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ full_name: "acme/app", default_branch: "main" }],
+      });
+
+    expect(
+      (await resolvePrincipal(pool as never, "ci-token"))?.minted,
+    ).toBeUndefined();
   });
 
   it("resolves no principal for a token that matches no active row", async () => {
@@ -156,6 +181,7 @@ describe("resolvePrincipal", () => {
         scopes: ["read"],
         user: null,
         tokenHash: sha256("bad.jwt.ccc"),
+        minted: true,
       });
     } finally {
       vi.doUnmock("./ci-identity-token.js");

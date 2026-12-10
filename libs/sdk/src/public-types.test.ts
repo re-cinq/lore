@@ -134,6 +134,64 @@ describe("the public types", () => {
     expectTypeOf<LoreClient["runs"]["list"]>().returns.resolves.toEqualTypeOf<
       Schemas["FloorRunPage"]
     >();
+    expectTypeOf<LoreClient["runs"]["list"]>().parameters.toEqualTypeOf<
+      [
+        query?: {
+          status?: "queued" | "running" | "finished" | "failed";
+          open?: true;
+          repo?: string;
+          line?: string;
+          cursor?: string;
+          limit?: number;
+        },
+      ]
+    >();
+    expectTypeOf<{ open: true }>().toExtend<
+      NonNullable<Parameters<LoreClient["runs"]["list"]>[0]>
+    >();
+    expectTypeOf<
+      NonNullable<Parameters<LoreClient["runs"]["list"]>[0]>
+    >().not.toHaveProperty("startItems");
+    expectTypeOf<LoreClient["runs"]["bag"]>().parameters.toEqualTypeOf<
+      [id: string]
+    >();
+    expectTypeOf<LoreClient["runs"]["bag"]>().returns.resolves.toEqualTypeOf<
+      Schemas["RunBag"]
+    >();
+    expectTypeOf<LoreClient["runs"]["visits"]>().parameters.toEqualTypeOf<
+      [id: string, query: { node: string; open?: true }]
+    >();
+    expectTypeOf<LoreClient["runs"]["visits"]>().returns.resolves.toEqualTypeOf<
+      Schemas["RunVisits"]
+    >();
+    expectTypeOf<LoreClient["runs"]["answerVisit"]>().parameters.toEqualTypeOf<
+      [
+        id: string,
+        visitId: string,
+        answer: {
+          name: string;
+          payload: {
+            report: {
+              outcome: string;
+              produced?: { [key: string]: string };
+              error?: string;
+            };
+            reportedBy?: string;
+          };
+          dedupeKey: string;
+        },
+      ]
+    >();
+    expectTypeOf<
+      LoreClient["runs"]["answerVisit"]
+    >().returns.resolves.toEqualTypeOf<Schemas["VisitAnswered"]>();
+    expectTypeOf<LoreClient["blobs"]["get"]>().parameters.toEqualTypeOf<
+      [hash: string, query: { run: string }]
+    >();
+    expectTypeOf<LoreClient["blobs"]["get"]>().returns.resolves.toEqualTypeOf<{
+      bytes: Uint8Array;
+      mime: string;
+    }>();
     expectTypeOf<LoreClient["runs"]["get"]>().parameters.toEqualTypeOf<
       [id: string]
     >();

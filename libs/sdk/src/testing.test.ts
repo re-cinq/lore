@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ACME, NOW, SPEC, TASK } from "./fake/seed.fixtures.js";
+import {
+  ACME,
+  NOTES_HASH,
+  NOW,
+  PATCH_HASH,
+  SPEC,
+  TASK,
+  UNREFERENCED_HASH,
+} from "./fake/seed.fixtures.js";
 import { createTestLore, SeedSchema, startFakeLore } from "./testing.js";
 import { VIEW_CASES } from "./view-cases.fixtures.js";
 import type { LoreClient, ProjectViews } from "./index.js";
@@ -729,6 +737,7 @@ describe("the fake Lore's runs and line starts", () => {
           pipeline: [
             { node_id: "tdd-round", state: "success" },
             { node_id: "await-ci", state: "running" },
+            { node_id: "gate", state: "running" },
           ],
         },
       ],
@@ -754,6 +763,7 @@ describe("the fake Lore's runs and line starts", () => {
       stations: [
         ["tdd-round", "success"],
         ["await-ci", null],
+        ["gate", null],
       ],
       log: {
         available: true,
@@ -818,6 +828,237 @@ describe("the fake Lore's runs and line starts", () => {
       },
       listed: [{ id: "run-3", repo: "acme/payments", status: "queued" }],
       args: startItems,
+    });
+  });
+});
+
+describe("the fake Lore's floor reads", () => {
+  const RUN_1_START_ITEMS = {
+    issue_url: {
+      kind: "value",
+      ref: "https://github.com/acme/payments/issues/412",
+      by: "acme-bot",
+    },
+    branch: { kind: "git", ref: "lore/412", by: "lore", sha: "abc123" },
+  };
+  const NOTES_ITEM = { kind: "file", ref: NOTES_HASH, by: "tdd-round" };
+  const REJECTED_VISIT = {
+    id: "visit-1",
+    nodeId: "gate",
+    iteration: 1,
+    openedAt: NOW,
+    closedAt: "2026-12-04T09:30:00.000Z",
+    brief: { needs: { branch: "lore/412" } },
+    report: {
+      outcome: "rejected",
+      produced: { head_sha: "abc123" },
+      error: null,
+    },
+  };
+  const OPEN_VISIT = {
+    id: "visit-2",
+    nodeId: "gate",
+    iteration: 2,
+    openedAt: NOW,
+    closedAt: null,
+    brief: { needs: { diff: PATCH_HASH } },
+    report: null,
+  };
+  const APPROVED = {
+    name: "station_run.reported",
+    payload: { report: { outcome: "approved" } },
+    dedupeKey: "answer-visit-2",
+  };
+
+  it("reads the bag of run-1 with its start items, and refuses the bag of run-9", async () => {
+    const { runs } = admin();
+
+    expect({
+      bag: await runs.bag("run-1"),
+      noRun: await refusalOf(runs.bag("run-9")),
+    }).toEqual({
+      bag: {
+        run: {
+          id: "run-1",
+          repo: "acme/payments",
+          lineId: "implementation-loop",
+          outcome: null,
+          reason: null,
+        },
+        bag: { ...RUN_1_START_ITEMS, review_notes: NOTES_ITEM },
+      },
+      noRun: { code: "not_found", status: 404, reason: "run run-9 not found" },
+    });
+  });
+
+  it("reads a started line's start items as its bag and in its run list row", async () => {
+    const lore = admin();
+    const startItems = {
+      issue_url: {
+        kind: "value" as const,
+        ref: "https://github.com/acme/payments/issues/413",
+        by: "acme-bot",
+      },
+    };
+
+    await lore.lines.start("triage", {
+      repo: "github.com/acme/payments",
+      startItems,
+    });
+
+    expect({
+      bag: (await lore.runs.bag("run-3")).bag,
+      row: (await lore.runs.list({ line: "triage" })).runs[0].startItems,
+    }).toEqual({ bag: startItems, row: startItems });
+  });
+
+  it("lists only the queued and running runs for open, each with its start items", async () => {
+    const lore = admin();
+
+    await lore.lines.start("triage", {
+      repo: "github.com/acme/payments",
+      startItems: {},
+    });
+    const { runs } = await lore.runs.list({ open: true });
+
+    expect(
+      runs.map(({ id, status, startItems }) => ({ id, status, startItems })),
+    ).toEqual([
+      { id: "run-1", status: "running", startItems: RUN_1_START_ITEMS },
+      { id: "run-3", status: "queued", startItems: {} },
+    ]);
+  });
+
+  it("reads the visits of gate oldest first, only visit-2 when open, and none for a station the run lacks", async () => {
+    const { runs } = admin();
+
+    expect({
+      all: await runs.visits("run-1", { node: "gate" }),
+      open: await runs.visits("run-1", { node: "gate", open: true }),
+      none: await runs.visits("run-1", { node: "deploy" }),
+      noRun: await refusalOf(runs.visits("run-9", { node: "gate" })),
+    }).toEqual({
+      all: { visits: [REJECTED_VISIT, OPEN_VISIT] },
+      open: { visits: [OPEN_VISIT] },
+      none: { visits: [] },
+      noRun: { code: "not_found", status: 404, reason: "run run-9 not found" },
+    });
+  });
+
+  it("closes visit-2 with its report when answered, and a later visits read shows it", async () => {
+    const { runs } = admin();
+    const answered = await runs.answerVisit("run-1", "visit-2", {
+      ...APPROVED,
+      payload: {
+        report: { outcome: "approved", produced: { head_sha: "def456" } },
+      },
+    });
+
+    expect({
+      answered,
+      visits: await runs.visits("run-1", { node: "gate" }),
+    }).toEqual({
+      answered: { deadAt: null, droppedAt: null, lastError: null },
+      visits: {
+        visits: [
+          REJECTED_VISIT,
+          {
+            ...OPEN_VISIT,
+            closedAt: NOW,
+            report: {
+              outcome: "approved",
+              produced: { head_sha: "def456" },
+              error: null,
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  it("answers the same dedupeKey twice with the same 200 and the visit as the first answer left it", async () => {
+    const { runs } = admin();
+    const first = await runs.answerVisit("run-1", "visit-2", APPROVED);
+    const visitsAfterFirst = await runs.visits("run-1", { node: "gate" });
+    const second = await runs.answerVisit("run-1", "visit-2", {
+      ...APPROVED,
+      payload: { report: { outcome: "rejected" } },
+    });
+
+    expect({
+      second,
+      visits: await runs.visits("run-1", { node: "gate" }),
+    }).toEqual({ second: first, visits: visitsAfterFirst });
+  });
+
+  it("refuses an answer to the closed visit-1 as conflict, to visit-2 of run-2 as not_found, and an event other than station_run.reported as forbidden", async () => {
+    const { runs } = admin();
+
+    expect({
+      closed: await refusalOf(runs.answerVisit("run-1", "visit-1", APPROVED)),
+      otherRun: await refusalOf(runs.answerVisit("run-2", "visit-2", APPROVED)),
+      noRun: await refusalOf(runs.answerVisit("run-9", "visit-2", APPROVED)),
+      otherEvent: await refusalOf(
+        runs.answerVisit("run-1", "visit-2", {
+          ...APPROVED,
+          name: "run.cancelled",
+        }),
+      ),
+    }).toMatchObject({
+      closed: { code: "conflict", status: 409 },
+      otherRun: { code: "not_found", status: 404 },
+      noRun: { code: "not_found", status: 404 },
+      otherEvent: { code: "forbidden", status: 403 },
+    });
+  });
+
+  it("refuses answerVisit to a read token as insufficient_scope while it still reads the bag, the visits and a blob", async () => {
+    const lore = createTestLore(ACME, { scopes: ["read"], now });
+
+    expect({
+      answer: await refusalOf(
+        lore.runs.answerVisit("run-1", "visit-2", APPROVED),
+      ),
+      bag: (await lore.runs.bag("run-1")).run.id,
+      visits: (await lore.runs.visits("run-1", { node: "gate" })).visits.length,
+      blob: (await lore.blobs.get(NOTES_HASH, { run: "run-1" })).mime,
+    }).toMatchObject({
+      answer: { code: "insufficient_scope", status: 403 },
+      bag: "run-1",
+      visits: 2,
+      blob: "text/plain",
+    });
+  });
+
+  it("reads the bytes of a text blob from a bag item and of a base64 blob from a visit's needs", async () => {
+    const { blobs } = admin();
+
+    expect({
+      text: await blobs.get(NOTES_HASH, { run: "run-1" }),
+      binary: await blobs.get(PATCH_HASH, { run: "run-1" }),
+    }).toEqual({
+      text: {
+        bytes: new TextEncoder().encode("Retry on 5xx only."),
+        mime: "text/plain",
+      },
+      binary: {
+        bytes: new Uint8Array([0, 1, 255]),
+        mime: "application/octet-stream",
+      },
+    });
+  });
+
+  it("refuses a blob the run does not refer to, and a blob of run-9, as not_found", async () => {
+    const { blobs } = admin();
+
+    expect({
+      unreferenced: await refusalOf(
+        blobs.get(UNREFERENCED_HASH, { run: "run-1" }),
+      ),
+      noRun: await refusalOf(blobs.get(NOTES_HASH, { run: "run-9" })),
+    }).toMatchObject({
+      unreferenced: { code: "not_found", status: 404 },
+      noRun: { code: "not_found", status: 404 },
     });
   });
 });

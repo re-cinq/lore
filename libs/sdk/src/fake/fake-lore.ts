@@ -9,6 +9,7 @@ import { knowledgeRoutes } from "./knowledge-routes.js";
 import { orgRoutes } from "./org-routes.js";
 import { Refusal, refuse } from "./refusal.js";
 import { repoRoutes } from "./repo-routes.js";
+import { runRoutes } from "./run-routes.js";
 import type { FakeRoute } from "./route.js";
 import { parseSeed } from "./seed.js";
 import { stateOf, type FakeState } from "./state.js";
@@ -49,6 +50,7 @@ export const FAKE_ROUTES: readonly FakeRoute[] = [
   ...issueRoutes,
   ...knowledgeRoutes,
   ...orgRoutes,
+  ...runRoutes,
 ];
 
 const PATTERNS = FAKE_ROUTES.map((route) => ({

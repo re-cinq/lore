@@ -13,6 +13,15 @@ export interface RunBlob {
   truncated: boolean;
 }
 
+export const MAX_BLOB_BYTES = 8 * 1024 * 1024;
+
+export interface RunBlobBytes {
+  hash: string;
+  mime: string;
+  size: number;
+  base64: string;
+}
+
 const TEXT_LIMIT_BYTES = 1_048_576;
 // What the run page shows in place, inside a card: past it the value is a link to the blob's own page.
 const PREVIEW_LIMIT_BYTES = 4096;
@@ -35,6 +44,36 @@ export async function runBlob(
   const stored = await floor.blobs.get(hash);
 
   return stored && blobView(hash, stored, TEXT_LIMIT_BYTES);
+}
+
+/** The whole blob, base64 encoded, up to MAX_BLOB_BYTES. Null as for runBlob. */
+export async function runBlobBytes(
+  floor: BlobFloor,
+  runId: string,
+  hash: string,
+): Promise<RunBlobBytes | "too_large" | null> {
+  const referenced = await referencedHashes(floor, runId);
+
+  if (!referenced?.has(hash)) {
+    return null;
+  }
+  const stored = await floor.blobs.get(hash);
+
+  return stored && blobBytesView(hash, stored);
+}
+
+function blobBytesView(
+  hash: string,
+  { bytes, contentType }: StoredBlob,
+): RunBlobBytes | "too_large" {
+  return bytes.length > MAX_BLOB_BYTES
+    ? "too_large"
+    : {
+        hash,
+        mime: contentType,
+        size: bytes.length,
+        base64: Buffer.from(bytes).toString("base64"),
+      };
 }
 
 /** The first 4 KiB of each hash the run references, by hash; a hash it does not reference, or the floor no longer holds, is left out. Null for a run the floor lacks. */
@@ -75,6 +114,7 @@ async function referencedHashes(
 
   return new Set([
     ...Object.values(found.run.startItems).map((startItem) => startItem.ref),
+    ...Object.values(found.bag).map((bagItem) => bagItem.ref),
     ...visits.flatMap((visit) => [
       ...Object.values(visit.brief.needs),
       ...Object.values(visit.report?.produced ?? {}),

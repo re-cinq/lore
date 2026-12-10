@@ -97,7 +97,6 @@ import { reviewStartRoute } from "./routes/floor/review-start.js";
 import { runNodeRoute } from "./routes/floor/run-node.js";
 import { upgradeRoutes } from "./routes/floor/upgrade-run.js";
 import { cancelRunRoute } from "./routes/floor/cancel-run.js";
-import { floorRunsRoute, floorRunPages } from "./routes/floor/floor-runs.js";
 import { runTurnsRoute, turnPageReader } from "./routes/floor/run-turns.js";
 import { runEventsRoute, eventPageReader } from "./routes/floor/run-events.js";
 import { nodeLogsRoute, nodeLogsReader } from "./routes/floor/node-logs.js";
@@ -107,6 +106,7 @@ import {
   floorBlobPreviews,
 } from "./routes/floor/blob-previews.js";
 import { floorRunBag, runBagRoute } from "./routes/floor/run-bag.js";
+import { stationServiceFloorRoutes } from "./routes/floor/station-service-routes.js";
 import {
   floorVisitEvents,
   floorVisitModelCalls,
@@ -152,7 +152,7 @@ function integrationRoutes(getPool: PoolGetter): ServerRoute[] {
     runNodeRoute(getPool),
     ...upgradeRoutes(),
     cancelRunRoute(undefined, getPool),
-    floorRunsRoute(floorRunPages),
+    ...stationServiceFloorRoutes(getPool),
     ...runHistoryRoutes(getPool),
     githubInstallationsRoute(getPool),
     githubInstallationsListRoute(getPool),

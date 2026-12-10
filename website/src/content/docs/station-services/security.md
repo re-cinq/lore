@@ -20,6 +20,12 @@ Neither token is a GitHub credential. Your service never holds the credential it
 
 The floor's service token is the more powerful of the two. The limits of the line-start token below bound a service that holds the line-start token alone; they do not bound a service that also holds the floor's service token.
 
+## Reading the floor without the floor's service token
+
+From Lore 2.7.0 your service reads runs, bags, visits and blobs through lore-api with a Lore API token that holds only `read`, and answers a waiting visit with one that also holds `write`: see [Runs](/lore/sdk/runs/). Such a token is no floor credential. It reaches the runs of onboarded repositories only, changes no line, schedule or agent definition, and answers a visit only on a line that is not one of Lore's. lore-api logs each of its refusals as `[station-service] refused <status> <reason> for <route>`, with neither the token nor the body.
+
+The worker that claims and reports your stations' visits, `@re-cinq/floor-station`, still takes `FLOOR_SERVICE_TOKEN`. A service that only reads the floor and starts lines needs no floor credential at all.
+
 ## The rules
 
 1. **A run gets a git credential only when lore-api recorded who started it**, or when the floor says one of its own schedules started it. A run your service starts with `lines.start` directly on the floor, or with `tools.start`, has neither, so its agents are refused at clone with `403 run_start_unknown`. This is why starts go through lore-api; it is not a limit on what the floor's service token can do.

@@ -958,6 +958,30 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
       url: `/api/assembly-runs/${RUN_FOR_REPO[repo]}/bag`,
     }),
   },
+  "GET /api/assembly-runs/{id}/visits": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({
+      url: `/api/assembly-runs/${RUN_FOR_REPO[repo]}/visits?node=gate`,
+    }),
+  },
+  "GET /api/assembly-runs/{id}/blobs/{hash}/bytes": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({
+      url: `/api/assembly-runs/${RUN_FOR_REPO[repo]}/blobs/sha256-${"a".repeat(64)}/bytes`,
+    }),
+  },
+  "POST /api/assembly-runs/{id}/visits/{visitId}/answer": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      method: "POST",
+      url: `/api/assembly-runs/${RUN_FOR_REPO[repo]}/visits/v1/answer`,
+      payload: {
+        name: "station_run.reported",
+        payload: { report: { outcome: "approved" } },
+        dedupeKey: "k",
+      },
+    }),
+  },
   "GET /api/assembly-runs/{id}/visits/{visitId}/model-calls": {
     defaultLevel: "read",
     buildRequest: (repo) => ({

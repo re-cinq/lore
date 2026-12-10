@@ -115,6 +115,26 @@ export const CONTRACT: Contract = {
         $ref: "#/components/schemas/NodeLogs",
       },
     },
+    "GET /api/assembly-runs/{id}/bag": {
+      "200": {
+        $ref: "#/components/schemas/RunBag",
+      },
+    },
+    "GET /api/assembly-runs/{id}/visits": {
+      "200": {
+        $ref: "#/components/schemas/RunVisits",
+      },
+    },
+    "POST /api/assembly-runs/{id}/visits/{visitId}/answer": {
+      "200": {
+        $ref: "#/components/schemas/VisitAnswered",
+      },
+    },
+    "GET /api/assembly-runs/{id}/blobs/{hash}/bytes": {
+      "200": {
+        $ref: "#/components/schemas/RunBlobBytes",
+      },
+    },
     "POST /api/floor/assembly-lines/{lineId}/start": {
       "200": {
         $ref: "#/components/schemas/LineStartedRun",
@@ -145,6 +165,10 @@ export const CONTRACT: Contract = {
     "GET /api/floor-runs": "read",
     "GET /api/assembly-runs/{id}": "read",
     "GET /api/assembly-runs/{id}/nodes/{name}/logs": "read",
+    "GET /api/assembly-runs/{id}/bag": "read",
+    "GET /api/assembly-runs/{id}/visits": "read",
+    "POST /api/assembly-runs/{id}/visits/{visitId}/answer": "write",
+    "GET /api/assembly-runs/{id}/blobs/{hash}/bytes": "read",
     "POST /api/floor/assembly-lines/{lineId}/start": null,
   },
   requests: {
@@ -414,6 +438,58 @@ export const CONTRACT: Contract = {
     "GET /api/floor-runs": null,
     "GET /api/assembly-runs/{id}": null,
     "GET /api/assembly-runs/{id}/nodes/{name}/logs": null,
+    "GET /api/assembly-runs/{id}/bag": null,
+    "GET /api/assembly-runs/{id}/visits": null,
+    "POST /api/assembly-runs/{id}/visits/{visitId}/answer": {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+          minLength: 1,
+        },
+        payload: {
+          type: "object",
+          properties: {
+            report: {
+              type: "object",
+              properties: {
+                outcome: {
+                  type: "string",
+                  minLength: 1,
+                },
+                produced: {
+                  type: "object",
+                  propertyNames: {
+                    type: "string",
+                  },
+                  additionalProperties: {
+                    type: "string",
+                  },
+                },
+                error: {
+                  type: "string",
+                },
+              },
+              required: ["outcome"],
+              additionalProperties: false,
+            },
+            reportedBy: {
+              type: "string",
+              minLength: 1,
+            },
+          },
+          required: ["report"],
+          additionalProperties: false,
+        },
+        dedupeKey: {
+          type: "string",
+          minLength: 1,
+        },
+      },
+      required: ["name", "payload", "dedupeKey"],
+      additionalProperties: false,
+    },
+    "GET /api/assembly-runs/{id}/blobs/{hash}/bytes": null,
     "POST /api/floor/assembly-lines/{lineId}/start": {
       type: "object",
       properties: {
@@ -1213,6 +1289,32 @@ export const CONTRACT: Contract = {
                     },
                   },
                   required: ["node_id", "state"],
+                  additionalProperties: false,
+                },
+              },
+              startItems: {
+                type: "object",
+                propertyNames: {
+                  type: "string",
+                },
+                additionalProperties: {
+                  type: "object",
+                  properties: {
+                    kind: {
+                      type: "string",
+                      enum: ["value", "file", "git"],
+                    },
+                    ref: {
+                      type: "string",
+                    },
+                    by: {
+                      type: "string",
+                    },
+                    sha: {
+                      type: "string",
+                    },
+                  },
+                  required: ["kind", "ref", "by"],
                   additionalProperties: false,
                 },
               },
@@ -2200,6 +2302,167 @@ export const CONTRACT: Contract = {
       required: ["tasks"],
       additionalProperties: false,
     },
+    RunBag: {
+      type: "object",
+      properties: {
+        run: {
+          type: "object",
+          properties: {
+            id: {
+              type: "string",
+            },
+            repo: {
+              type: ["string", "null"],
+            },
+            lineId: {
+              type: "string",
+            },
+            outcome: {
+              type: ["string", "null"],
+            },
+            reason: {
+              type: ["string", "null"],
+            },
+          },
+          required: ["id", "repo", "lineId", "outcome", "reason"],
+          additionalProperties: false,
+        },
+        bag: {
+          type: "object",
+          propertyNames: {
+            type: "string",
+          },
+          additionalProperties: {
+            type: "object",
+            properties: {
+              kind: {
+                type: "string",
+                enum: ["value", "file", "git"],
+              },
+              ref: {
+                type: "string",
+              },
+              by: {
+                type: "string",
+              },
+              sha: {
+                type: "string",
+              },
+            },
+            required: ["kind", "ref", "by"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["run", "bag"],
+      additionalProperties: false,
+    },
+    RunBlobBytes: {
+      type: "object",
+      properties: {
+        hash: {
+          type: "string",
+        },
+        mime: {
+          type: "string",
+        },
+        size: {
+          type: "integer",
+          minimum: -9007199254740991,
+          maximum: 9007199254740991,
+        },
+        base64: {
+          type: "string",
+        },
+      },
+      required: ["hash", "mime", "size", "base64"],
+      additionalProperties: false,
+    },
+    RunVisits: {
+      type: "object",
+      properties: {
+        visits: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: {
+                type: "string",
+              },
+              nodeId: {
+                type: "string",
+              },
+              iteration: {
+                type: "number",
+              },
+              openedAt: {
+                type: "string",
+              },
+              closedAt: {
+                type: ["string", "null"],
+              },
+              brief: {
+                type: "object",
+                properties: {
+                  needs: {
+                    type: "object",
+                    propertyNames: {
+                      type: "string",
+                    },
+                    additionalProperties: {
+                      type: "string",
+                    },
+                  },
+                },
+                required: ["needs"],
+                additionalProperties: false,
+              },
+              report: {
+                anyOf: [
+                  {
+                    type: "object",
+                    properties: {
+                      outcome: {
+                        type: "string",
+                      },
+                      produced: {
+                        type: "object",
+                        propertyNames: {
+                          type: "string",
+                        },
+                        additionalProperties: {
+                          type: "string",
+                        },
+                      },
+                      error: {
+                        type: ["string", "null"],
+                      },
+                    },
+                    required: ["outcome", "produced", "error"],
+                    additionalProperties: false,
+                  },
+                  {
+                    type: "null",
+                  },
+                ],
+              },
+            },
+            required: [
+              "id",
+              "nodeId",
+              "iteration",
+              "openedAt",
+              "closedAt",
+              "brief",
+              "report",
+            ],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["visits"],
+      additionalProperties: false,
+    },
     TicketSearchResults: {
       type: "object",
       properties: {
@@ -2746,6 +3009,22 @@ export const CONTRACT: Contract = {
           additionalProperties: false,
         },
       ],
+    },
+    VisitAnswered: {
+      type: "object",
+      properties: {
+        deadAt: {
+          type: ["string", "null"],
+        },
+        droppedAt: {
+          type: ["string", "null"],
+        },
+        lastError: {
+          type: ["string", "null"],
+        },
+      },
+      required: ["deadAt", "droppedAt", "lastError"],
+      additionalProperties: false,
     },
   },
 };

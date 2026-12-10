@@ -35,5 +35,12 @@ export const SDK_ROUTES = [
   { method: "get", path: "/api/floor-runs" },
   { method: "get", path: "/api/assembly-runs/{id}" },
   { method: "get", path: "/api/assembly-runs/{id}/nodes/{name}/logs" },
+  { method: "get", path: "/api/assembly-runs/{id}/bag" },
+  { method: "get", path: "/api/assembly-runs/{id}/visits" },
+  {
+    method: "post",
+    path: "/api/assembly-runs/{id}/visits/{visitId}/answer",
+  },
+  { method: "get", path: "/api/assembly-runs/{id}/blobs/{hash}/bytes" },
   { method: "post", path: "/api/floor/assembly-lines/{lineId}/start" },
 ] as const satisfies readonly OperationRef[];

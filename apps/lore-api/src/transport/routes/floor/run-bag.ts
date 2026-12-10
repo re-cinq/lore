@@ -10,11 +10,19 @@ import {
 import { FloorItemSchema } from "@re-cinq/lore-shared/floor/floor-run-view.js";
 import { runBag, type RunBag } from "../../../work/floor/floor-run-bag.js";
 import { bearerScope } from "../../http/bearer-scope.js";
-import { repoLevel } from "../../http/repo-guard.js";
-import { RUN_RECORD } from "../../http/run-repo-guard.js";
+import { onboardedRunLevel } from "../../http/run-repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 
-const RunBagSchema = z.object({ bag: z.record(z.string(), FloorItemSchema) });
+const RunBagSchema = z.object({
+  run: z.object({
+    id: z.string(),
+    repo: z.string().nullable(),
+    lineId: z.string(),
+    outcome: z.string().nullable(),
+    reason: z.string().nullable(),
+  }),
+  bag: z.record(z.string(), FloorItemSchema),
+});
 
 export type RunBagOf = (runId: string) => Promise<RunBag | null>;
 
@@ -27,12 +35,12 @@ export function runBagRoute(bagOf: RunBagOf): ServerRoute {
     method: "GET",
     path: "/api/assembly-runs/{id}/bag",
     options: zodResponse(
-      { ...bearerScope("read"), ...repoLevel("read", RUN_RECORD) },
+      { ...bearerScope("read"), ...onboardedRunLevel("read") },
       RunBagSchema,
       {
         name: "RunBag",
         description:
-          "The items the external floor holds in a run's bag right now, by name, each with its kind (value, file or git), its ref, who put it there and, for a git item, the commit; 404 for a run the floor does not have",
+          "The run's facts (id, repo, line, outcome, reason) and the items the external floor holds in its bag right now, by name, each with its kind (value, file or git), its ref, who put it there and, for a git item, the commit; 404 for a run the floor does not have",
         errors: [404],
       },
     ),
@@ -46,9 +54,9 @@ async function serveRunBag(
   request: Request,
   h: ResponseToolkit,
 ) {
-  const bag = await bagOf(request.params.id as string);
+  const answer = await bagOf(request.params.id as string);
 
-  enforceTrue(bag !== null, apiError(404), "no bag for this run");
+  enforceTrue(answer !== null, apiError(404), "no bag for this run");
 
-  return h.response({ bag });
+  return h.response(answer);
 }

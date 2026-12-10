@@ -424,10 +424,13 @@ async function startFloorRouteServer(pool: pg.Pool): Promise<Server> {
   registerBearerScope(server, () => pool);
   registerRepoGuard(server, SIGN_IN_LIST_ONLY);
   server.route(
-    floorRunsRoute(async () => ({
-      runs: [sampleFloorRun("fr-a", REPO_A), sampleFloorRun("fr-b", REPO_B)],
-      next_cursor: null,
-    })),
+    floorRunsRoute(
+      async () => ({
+        runs: [sampleFloorRun("fr-a", REPO_A), sampleFloorRun("fr-b", REPO_B)],
+        next_cursor: null,
+      }),
+      async () => true,
+    ),
   );
   await server.start();
 

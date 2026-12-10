@@ -148,18 +148,31 @@ export function floorPageFilter(query: {
   line?: string;
   subject?: string;
   status?: AssemblyRunStatus;
+  open?: boolean;
 }): RunFilter {
-  const { repo, line, subject, status } = query;
+  const { repo, line, subject, status, open } = query;
   const narrowed: Partial<RunFilter> = {
     ...(repo !== undefined ? { repo: floorRepoOf(repo) } : {}),
     ...(line !== undefined ? { line } : {}),
     ...(subject !== undefined ? { subject } : {}),
-    ...(status !== undefined ? { open: isOpenRunStatus(status) } : {}),
+    ...openOf({ status, open }),
   };
 
   return Object.keys(narrowed).length > 0
     ? (narrowed as RunFilter)
     : { since: EVERY_RUN_SINCE };
+}
+
+function openOf(query: { status?: AssemblyRunStatus; open?: boolean }): {
+  open?: boolean;
+} {
+  const { status, open } = query;
+
+  if (open !== undefined) {
+    return { open };
+  }
+
+  return status === undefined ? {} : { open: isOpenRunStatus(status) };
 }
 
 /** The floor cannot tell finished from failed, nor queued from running, so a status page is searched for in up to this many floor pages. */

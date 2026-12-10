@@ -4,7 +4,7 @@ import {
   type FloorRequest,
 } from "@re-cinq/lore-shared/floor/recorded-floor.js";
 import { FLOOR_RUN, FLOOR_VISIT } from "./floor-run.fixtures.js";
-import { runBlob } from "./floor-run-blob.js";
+import { MAX_BLOB_BYTES, runBlob, runBlobBytes } from "./floor-run-blob.js";
 
 const HELD = `sha256-${"a".repeat(64)}`;
 const OTHER = `sha256-${"b".repeat(64)}`;
@@ -171,5 +171,84 @@ describe("runBlob", () => {
       length: 1_048_576,
       truncated: true,
     });
+  });
+});
+
+const BINARY = new Uint8Array([0x00, 0xff, 0x10, 0x80]);
+
+function floorOfBytes(
+  stored: Response,
+  over: { visits?: unknown[]; bag?: Record<string, unknown> } = {},
+) {
+  return recordedFloor((request: FloorRequest) => {
+    const answers: Record<string, unknown> = {
+      "/assembly-runs/run-1": { run: FLOOR_RUN, bag: over.bag ?? {} },
+      "/station-runs?run=run-1": { items: over.visits ?? [] },
+      [`/blobs/${HELD}`]: stored,
+    };
+
+    return answers[request.path];
+  });
+}
+
+const producedHeld = [
+  {
+    ...FLOOR_VISIT,
+    report: { outcome: "success", produced: { out: HELD } },
+  },
+];
+
+describe("runBlobBytes", () => {
+  it("answers the bytes 0x00 0xff 0x10 0x80 a visit produced as base64 AP8QgA==", async () => {
+    const { floor } = floorOfBytes(untyped(BINARY), { visits: producedHeld });
+
+    expect(await runBlobBytes(floor, "run-1", HELD)).toEqual({
+      hash: HELD,
+      mime: "application/octet-stream",
+      size: 4,
+      base64: "AP8QgA==",
+    });
+  });
+
+  it("answers a blob only a bag item of kind file refers to", async () => {
+    const { floor } = floorOfBytes(untyped(BINARY), {
+      bag: { report: { kind: "file", ref: HELD, by: "lore" } },
+    });
+
+    expect(await runBlobBytes(floor, "run-1", HELD)).toMatchObject({
+      hash: HELD,
+      base64: "AP8QgA==",
+    });
+  });
+
+  it("answers null for a hash the run does not refer to, without reading the blob", async () => {
+    const { floor, requests } = floorOfBytes(untyped(BINARY), {
+      visits: producedHeld,
+    });
+    const blob = await runBlobBytes(floor, "run-1", OTHER);
+
+    expect({
+      blob,
+      blobReads: requests.filter((request) =>
+        request.path.startsWith("/blobs/"),
+      ),
+    }).toEqual({ blob: null, blobReads: [] });
+  });
+
+  it("answers null for a run the floor does not hold", async () => {
+    const { floor } = floorOfBytes(untyped(BINARY), { visits: producedHeld });
+
+    expect(await runBlobBytes(floor, "run-9", HELD)).toBeNull();
+  });
+
+  it("answers too_large for a referenced blob of MAX_BLOB_BYTES + 1 bytes", async () => {
+    const { floor } = floorOfBytes(
+      untyped(new Uint8Array(MAX_BLOB_BYTES + 1)),
+      {
+        visits: producedHeld,
+      },
+    );
+
+    expect(await runBlobBytes(floor, "run-1", HELD)).toBe("too_large");
   });
 });

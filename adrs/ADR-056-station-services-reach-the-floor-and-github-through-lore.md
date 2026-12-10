@@ -1,7 +1,7 @@
 ---
 adr_number: 56
 title: "A station service reaches the floor and GitHub through lore-api, with a scoped token"
-status: draft
+status: in progress
 date: 2026-12-10
 deciders: ["Platform Engineering"]
 domains: [authentication, authorization, lore-api, sdk, github, floor, security]
@@ -37,17 +37,17 @@ ADR-054 gives every caller that is not a person a credential for its one job. It
 
 - **People stay visible.** A station service reads people's decisions from issue comments. The comment read returns every comment with its author's login and GitHub numeric id, and leaves none out.
 
-- **Onboarded repositories only.** On the routes this decision adds, a minted service token reaches every onboarded repository and no other. A request for a repository that is not onboarded, or for a run, a visit or a blob of one, is answered `404`. The one route that names repositories outside that set is the organisation's repository list, which gives names, visibility and whether each is onboarded, and opens nothing.
+- **Onboarded repositories only.** On the routes this decision adds, a minted service token reaches every onboarded repository and no other. A request for a repository that is not onboarded, or for a run, a visit or a blob of one, is answered `404`. The one route that names repositories outside that set is the organisation's repository list, which gives names, visibility and whether each is onboarded, and opens nothing. ([validated by answers a minted token 404 run not found for run-secret in other/secret, which is not onboarded, and runs no handler @da34aa2c](../apps/lore-api/src/transport/http/run-repo-guard.test.ts#L185))
 
-- **A blob is read through its run.** The floor stores a blob by its hash and does not record which run it belongs to. lore-api serves a blob only for a run that refers to it, from a start item, a bag item, a visit's needs or what a visit produced. The read names the run, and the run's repository is checked like any other.
+- **A blob is read through its run.** The floor stores a blob by its hash and does not record which run it belongs to. lore-api serves a blob only for a run that refers to it, from a start item, a bag item, a visit's needs or what a visit produced. The read names the run, and the run's repository is checked like any other. ([validated by answers null for a hash the run does not refer to, without reading the blob @07862ade](../apps/lore-api/src/work/floor/floor-run-blob.test.ts#L224))
 
-- **Answering a waiting visit.** A `write` token may answer a visit that is open, in a run of a line that is not one Lore ships. lore-api sets the run and the visit in the event itself, accepts only the event names that answer a visit, and passes the caller's dedupe key to the floor, so a repeated answer is delivered once.
+- **Answering a waiting visit.** A `write` token may answer a visit that is open, in a run of a line that is not one Lore ships. lore-api sets the run and the visit in the event itself, accepts only the event names that answer a visit, and passes the caller's dedupe key to the floor, so a repeated answer is delivered once. ([validated by posts visit v-2 of run-1's answer approved as station_run.reported by lore, its dedupe key answer-1 scoped to the visit, and returns the event's deadAt, droppedAt and lastError @8dcfc6a8](../apps/lore-api/src/work/floor/floor-visit-answer.test.ts#L112), [validated by refuses $label with the matching refusal and posts nothing @34dbc693](../apps/lore-api/src/work/floor/floor-visit-answer.test.ts#L178))
 
 - **Changes that rewrite history are guarded.** Resetting a branch to a commit and committing file changes need `write` and are refused on the repository's default branch. GitHub's own branch rules still apply to every other branch.
 
 - **Storing a blob is not offered.** A station stores bytes with `tools.produce` of `@re-cinq/floor-station`, during its visit. Lore adds no second way.
 
-- **Refusals are logged without secrets.** A refusal on these routes logs one line with the status, the reason and the route, as the line start does. It logs neither the token nor the request body.
+- **Refusals are logged without secrets.** A refusal on these routes logs one line with the status, the reason and the route, as the line start does. It logs neither the token nor the request body. ([validated by logs one line `refused 404 repo_not_onboarded` naming the route, not the token or run id, for a minted token on run-secret @5dc8d6f6](../apps/lore-api/src/transport/http/run-repo-guard.test.ts#L247))
 
 ## Alternatives Considered
 

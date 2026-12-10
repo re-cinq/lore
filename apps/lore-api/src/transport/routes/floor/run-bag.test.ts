@@ -12,6 +12,14 @@ const BAG = {
   },
 } as const;
 
+const RUN = {
+  id: "run-1",
+  repo: "acme/payments",
+  lineId: "handover",
+  outcome: "success",
+  reason: null,
+};
+
 function serve(bagOf: RunBagOf) {
   const server = Hapi.server();
 
@@ -26,17 +34,17 @@ function serve(bagOf: RunBagOf) {
 }
 
 describe("GET /api/assembly-runs/{id}/bag", () => {
-  it("answers run-1's bag under a bag key", async () => {
+  it("answers run-1's facts and bag", async () => {
     const asked: unknown[] = [];
     const res = await serve(async (...args) => {
       asked.push(args);
 
-      return BAG;
+      return { run: RUN, bag: BAG };
     }).inject("/api/assembly-runs/run-1/bag");
 
     expect({ status: res.statusCode, body: res.result, asked }).toEqual({
       status: 200,
-      body: { bag: BAG },
+      body: { run: RUN, bag: BAG },
       asked: [["run-1"]],
     });
   });

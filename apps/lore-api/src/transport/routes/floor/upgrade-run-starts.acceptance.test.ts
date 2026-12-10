@@ -156,7 +156,11 @@ describe("Upgraded runs record their starter and repository (FR-080, FR-215)", (
 
         registerBearerScope(server, () => sessionPool());
         registerRepoGuard(server, access);
-        registerRunRepoGuard(server, async () => REPO);
+        registerRunRepoGuard(
+          server,
+          async () => REPO,
+          async () => true,
+        );
         server.route(upgradeRoutes(() => floor as unknown as UpgradeRunFloor));
 
         const response = await server.inject({

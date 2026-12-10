@@ -10,6 +10,7 @@ export type LoreErrorCode =
   | "forbidden"
   | "not_found"
   | "conflict"
+  | "too_large"
   | "rate_limited"
   | "not_implemented"
   | "no_floor"
@@ -80,6 +81,7 @@ const CODE_OF_STATUS: Record<number, LoreErrorCode> = {
   403: "forbidden",
   404: "not_found",
   409: "conflict",
+  413: "too_large",
   429: "rate_limited",
   501: "not_implemented",
 };

@@ -4,7 +4,14 @@ import { recordedFloor } from "@re-cinq/lore-shared/floor/recorded-floor.js";
 import { FloorRunReader } from "./floor-run-reader.js";
 import type { AssemblyRunSummary } from "@re-cinq/lore-shared/project/assembly-runs/assembly-runs-port.js";
 import { FloorRunRows, floorEnrichmentOf } from "./floor-run-rows.js";
-import { floorWithRunPage, PR_URL } from "./floor-run.fixtures.js";
+import {
+  FLOOR_RUN,
+  floorWithOneRun,
+  floorWithRunPage,
+  PR_URL,
+} from "./floor-run.fixtures.js";
+import type { RunView } from "@re-cinq/floor-client";
+import type { FloorRequest } from "@re-cinq/lore-shared/floor/recorded-floor.js";
 
 describe("FloorRunRows", () => {
   it("answers a page of runs as wire rows with the pull request, cost, pipeline and next cursor", async () => {
@@ -27,6 +34,64 @@ describe("FloorRunRows", () => {
       ],
       next_cursor: "cursor-2",
     });
+  });
+
+  it("answers the queued run-queued and the running run-1 with their start items, and no finished run, for an open page", async () => {
+    const queued: RunView = {
+      ...FLOOR_RUN,
+      id: "run-queued",
+      startItems: {
+        task_id: { kind: "value", ref: "task-7", by: "lore" },
+        repo: {
+          kind: "git",
+          ref: "github.com/re-cinq/lore@main",
+          by: "lore",
+          sha: "abc123",
+        },
+      },
+    };
+    const finished: RunView = {
+      ...FLOOR_RUN,
+      id: "run-done",
+      outcome: "success",
+      finishedAt: "2026-09-30T09:30:00.000Z",
+    };
+    const floorWithOpenRuns = (request: FloorRequest): unknown => {
+      const url = new URL(request.path, "http://floor.test");
+
+      if (url.pathname === "/costs") {
+        return { items: [] };
+      }
+
+      if (url.pathname === "/station-runs") {
+        return url.searchParams.get("run") === "run-1"
+          ? floorWithOneRun({ ...request, path: "/station-runs?run=run-1" })
+          : { items: [] };
+      }
+
+      return url.pathname === "/assembly-runs"
+        ? {
+            items:
+              url.searchParams.get("open") === "true"
+                ? [FLOOR_RUN, queued]
+                : [finished],
+            nextCursor: null,
+          }
+        : floorWithOneRun(request);
+    };
+    const reader = new FloorRunReader(recordedFloor(floorWithOpenRuns).floor);
+    const page = await new FloorRunRows(reader).page({ open: true });
+
+    expect(
+      page.runs.map(({ id, status, startItems }) => ({
+        id,
+        status,
+        startItems,
+      })),
+    ).toEqual([
+      { id: "run-1", status: "running", startItems: FLOOR_RUN.startItems },
+      { id: "run-queued", status: "queued", startItems: queued.startItems },
+    ]);
   });
 
   it("answers the same page with no cost and no request for costs when the reader has no use for them", async () => {

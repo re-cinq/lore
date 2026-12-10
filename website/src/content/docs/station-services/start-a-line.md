@@ -134,6 +134,8 @@ export const starts = createFloorClient({
 });
 ```
 
+From Lore 2.7.0 the first client is not needed for reads: `@re-cinq/lore-sdk` reads runs, bags, visits and blobs through lore-api with a `read` token, so the code that reads the floor holds no `FLOOR_SERVICE_TOKEN`. See [Runs](/lore/sdk/runs/).
+
 `LORE_LINE_START_URL` is lore-api's Service inside the cluster with `/api/floor` after it:
 
 ```text

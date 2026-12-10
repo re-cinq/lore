@@ -1291,7 +1291,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "The items the external floor holds in a run's bag right now, by name, each with its kind (value, file or git), its ref, who put it there and, for a git item, the commit; 404 for a run the floor does not have",
+            "description": "The run's facts (id, repo, line, outcome, reason) and the items the external floor holds in its bag right now, by name, each with its kind (value, file or git), its ref, who put it there and, for a git item, the commit; 404 for a run the floor does not have",
             "content": {
               "application/json": {
                 "schema": {
@@ -1401,6 +1401,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RunBlob"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/assembly-runs/{id}/blobs/{hash}/bytes": {
+      "get": {
+        "operationId": "get_api_assembly-runs_id_blobs_hash_bytes",
+        "summary": "GET /api/assembly-runs/{id}/blobs/{hash}/bytes",
+        "tags": ["Tasks"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "A blob the external floor keeps, readable only through a run that references it, whole as base64; 400 for a malformed hash, 404 for a run or blob it does not reference, 413 for a blob over 8 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunBlobBytes"
                 }
               }
             }
@@ -2167,6 +2229,202 @@
             }
           }
         ]
+      }
+    },
+    "/api/assembly-runs/{id}/visits": {
+      "get": {
+        "operationId": "get_api_assembly-runs_id_visits",
+        "summary": "GET /api/assembly-runs/{id}/visits",
+        "tags": ["Tasks"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "One node's visits of a run the external floor holds, oldest first: each visit's iteration, times, the items it was briefed with and, once closed, its outcome, produced items and error; open=true lists only visits still open; 404 for a run the floor does not have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunVisits"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "node",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "open",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"]
+            }
+          }
+        ]
+      }
+    },
+    "/api/assembly-runs/{id}/visits/{visitId}/answer": {
+      "post": {
+        "operationId": "post_api_assembly-runs_id_visits_visitId_answer",
+        "summary": "POST /api/assembly-runs/{id}/visits/{visitId}/answer",
+        "tags": ["Tasks"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The floor was told the visit's answer as its station_run.reported event; deadAt, droppedAt and lastError are the event's. 403 for an event other than station_run.reported or a run of a line Lore ships, 404 for a run or visit the floor does not have, 409 for a visit already closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitAnswered"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "visitId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "payload": {
+                    "type": "object",
+                    "properties": {
+                      "report": {
+                        "type": "object",
+                        "properties": {
+                          "outcome": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "produced": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "string"
+                            }
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["outcome"],
+                        "additionalProperties": false
+                      },
+                      "reportedBy": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": ["report"],
+                    "additionalProperties": false
+                  },
+                  "dedupeKey": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["name", "payload", "dedupeKey"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
       }
     },
     "/api/assembly-runs/{id}/visits/{visitId}/events": {
@@ -3835,7 +4093,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "One page of the external floor's runs, newest first, each with its mini pipeline",
+            "description": "One page of the external floor's runs, newest first, each with its mini pipeline; open=true lists the queued and running runs, and startItems=true adds each run's start items",
             "content": {
               "application/json": {
                 "schema": {
@@ -3866,6 +4124,24 @@
             "schema": {
               "type": "string",
               "enum": ["queued", "running", "finished", "failed"]
+            }
+          },
+          {
+            "name": "open",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "true"
+            }
+          },
+          {
+            "name": "startItems",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "true"
             }
           },
           {
@@ -20608,6 +20884,32 @@
                     "required": ["node_id", "state"],
                     "additionalProperties": false
                   }
+                },
+                "startItems": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["value", "file", "git"]
+                      },
+                      "ref": {
+                        "type": "string"
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "sha": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["kind", "ref", "by"],
+                    "additionalProperties": false
+                  }
                 }
               },
               "required": [
@@ -23380,6 +23682,32 @@
                                 }
                               },
                               "required": ["node_id", "state"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "startItems": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": ["value", "file", "git"]
+                                },
+                                "ref": {
+                                  "type": "string"
+                                },
+                                "by": {
+                                  "type": "string"
+                                },
+                                "sha": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["kind", "ref", "by"],
                               "additionalProperties": false
                             }
                           }
@@ -27203,6 +27531,28 @@
       "RunBag": {
         "type": "object",
         "properties": {
+          "run": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "repo": {
+                "type": ["string", "null"]
+              },
+              "lineId": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": ["string", "null"]
+              },
+              "reason": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["id", "repo", "lineId", "outcome", "reason"],
+            "additionalProperties": false
+          },
           "bag": {
             "type": "object",
             "propertyNames": {
@@ -27230,7 +27580,7 @@
             }
           }
         },
-        "required": ["bag"],
+        "required": ["run", "bag"],
         "additionalProperties": false
       },
       "RunBlob": {
@@ -27253,6 +27603,27 @@
           }
         },
         "required": ["hash", "contentType", "size", "text", "truncated"],
+        "additionalProperties": false
+      },
+      "RunBlobBytes": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "base64": {
+            "type": "string"
+          }
+        },
+        "required": ["hash", "mime", "size", "base64"],
         "additionalProperties": false
       },
       "RunEvents": {
@@ -27492,6 +27863,32 @@
                         }
                       },
                       "required": ["node_id", "state"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "startItems": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": ["value", "file", "git"]
+                        },
+                        "ref": {
+                          "type": "string"
+                        },
+                        "by": {
+                          "type": "string"
+                        },
+                        "sha": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["kind", "ref", "by"],
                       "additionalProperties": false
                     }
                   }
@@ -27987,6 +28384,91 @@
           }
         },
         "required": ["turns", "hasMore"],
+        "additionalProperties": false
+      },
+      "RunVisits": {
+        "type": "object",
+        "properties": {
+          "visits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "nodeId": {
+                  "type": "string"
+                },
+                "iteration": {
+                  "type": "number"
+                },
+                "openedAt": {
+                  "type": "string"
+                },
+                "closedAt": {
+                  "type": ["string", "null"]
+                },
+                "brief": {
+                  "type": "object",
+                  "properties": {
+                    "needs": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["needs"],
+                  "additionalProperties": false
+                },
+                "report": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "outcome": {
+                          "type": "string"
+                        },
+                        "produced": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "error": {
+                          "type": ["string", "null"]
+                        }
+                      },
+                      "required": ["outcome", "produced", "error"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "nodeId",
+                "iteration",
+                "openedAt",
+                "closedAt",
+                "brief",
+                "report"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["visits"],
         "additionalProperties": false
       },
       "SearchContextResults": {
@@ -32337,6 +32819,22 @@
           "onFloor",
           "agentImage"
         ],
+        "additionalProperties": false
+      },
+      "VisitAnswered": {
+        "type": "object",
+        "properties": {
+          "deadAt": {
+            "type": ["string", "null"]
+          },
+          "droppedAt": {
+            "type": ["string", "null"]
+          },
+          "lastError": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["deadAt", "droppedAt", "lastError"],
         "additionalProperties": false
       },
       "VisitEvents": {

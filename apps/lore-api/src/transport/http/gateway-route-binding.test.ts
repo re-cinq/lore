@@ -105,7 +105,11 @@ function lore({ runLookup = true } = {}) {
   registerRepoGuard(server, { canOpen: async () => true });
 
   if (runLookup) {
-    registerRunRepoGuard(server, async (runId) => RUN_REPOS[runId] ?? null);
+    registerRunRepoGuard(
+      server,
+      async (runId) => RUN_REPOS[runId] ?? null,
+      async () => true,
+    );
   }
   server.route([
     ...TOOL_ROUTES.map(stubOf),
@@ -313,11 +317,14 @@ async function listRuns(url: string) {
   registerBearerScope(server, () => null);
   registerRepoGuard(server, { canOpen: async () => true });
   server.route(
-    floorRunsRoute(async (query) => {
-      asked.push(query);
+    floorRunsRoute(
+      async (query) => {
+        asked.push(query);
 
-      return { runs: [], next_cursor: null };
-    }),
+        return { runs: [], next_cursor: null };
+      },
+      async () => true,
+    ),
   );
   const res = await server.inject({
     url,

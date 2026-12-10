@@ -122,6 +122,7 @@ function credentialsOf(principal: Principal) {
   return {
     scope: principal.scopes,
     user: principal.user ?? undefined,
+    ...(principal.minted && { minted: true }),
     app: {
       tokenHash: principal.tokenHash,
       ciIdentity: principal.ciIdentity ?? null,
@@ -177,12 +178,13 @@ export function principalOf(request: Request): Principal {
 export function principalOfCredentials(
   credentials: Request["auth"]["credentials"],
 ): Principal {
-  const { scope, user, app } = credentials;
+  const { scope, user, app, minted } = credentials;
 
   return {
     scopes: (scope ?? []) as TokenScope[],
     user: (user as UserIdentity | undefined) ?? null,
     ...heldAppOf(app),
+    ...(minted === true && { minted: true as const }),
   };
 }
 
