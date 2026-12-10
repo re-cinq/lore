@@ -63,7 +63,7 @@ export interface StationRepo {
   labelsOn(issueNumber: number): Promise<string[]>;
   approve(taskId: string): Promise<void>;
   removeLabel(issueNumber: number, label: string): Promise<void>;
-  comment(issueNumber: number, body: string): Promise<void>;
+  comment(issueNumber: number, body: string): Promise<unknown>;
 }
 
 /** Why a sweep ran, and what it reaches data through. */

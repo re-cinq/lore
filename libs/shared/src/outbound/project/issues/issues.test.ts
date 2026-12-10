@@ -46,7 +46,19 @@ function fakeGitHub(issues: IssueRef[], calls: string[] = []): GitHubPort {
     },
     commentOnIssue: async (_repo, number, body) => {
       calls.push(`comment:${number}:${body}`);
+
+      return { id: 501, url: "https://gh/c/501" };
     },
+    listEveryIssueComment: async () => [
+      {
+        id: 1,
+        author: { login: "lore-agent[bot]", id: 9001 },
+        body: "hi",
+        createdAt: "2026-12-01T00:00:00Z",
+        updatedAt: "2026-12-01T00:00:00Z",
+      },
+    ],
+    permissionOfLogin: async (_repo, login) => login.split("-")[0],
     closeIssue: async (_repo, number, reason) => {
       calls.push(`close:${number}:${reason ?? "completed"}`);
     },
@@ -181,5 +193,66 @@ describe("IssueCollection", () => {
         createdAt: "2026-11-27T08:00:00Z",
       },
     ]);
+  });
+
+  it("comment returns the port's id 501 and url", async () => {
+    const issues = new IssueCollection("re-cinq/lore", fakeGitHub([]));
+
+    await expect(issues.comment(7, "hello")).resolves.toEqual({
+      id: 501,
+      url: "https://gh/c/501",
+    });
+  });
+
+  it("everyComment returns the port's comments of #7", async () => {
+    const issues = new IssueCollection("re-cinq/lore", fakeGitHub([]));
+
+    await expect(issues.everyComment(7)).resolves.toEqual([
+      {
+        id: 1,
+        author: { login: "lore-agent[bot]", id: 9001 },
+        body: "hi",
+        createdAt: "2026-12-01T00:00:00Z",
+        updatedAt: "2026-12-01T00:00:00Z",
+      },
+    ]);
+  });
+
+  it("canWrite is true for admin, write and maintain and false for read, triage and none", async () => {
+    const issues = new IssueCollection("re-cinq/lore", fakeGitHub([]));
+    const levels = ["admin", "write", "maintain", "read", "triage", "none"];
+
+    const answers = await Promise.all(
+      levels.map(async (level) => [
+        level,
+        await issues.canWrite(`${level}-user`),
+      ]),
+    );
+
+    expect(Object.fromEntries(answers)).toEqual({
+      admin: true,
+      write: true,
+      maintain: true,
+      read: false,
+      triage: false,
+      none: false,
+    });
+  });
+
+  it("update passes labels story and ready and state closed through to the port", async () => {
+    const edits: unknown[] = [];
+    const github = {
+      ...fakeGitHub([]),
+      updateIssue: async (_repo: string, _number: number, edit: unknown) => {
+        edits.push(edit);
+      },
+    };
+
+    await new IssueCollection("re-cinq/lore", github).update(7, {
+      labels: ["story", "ready"],
+      state: "closed",
+    });
+
+    expect(edits).toEqual([{ labels: ["story", "ready"], state: "closed" }]);
   });
 });

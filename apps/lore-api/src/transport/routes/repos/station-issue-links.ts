@@ -4,11 +4,15 @@ import type {
   ResponseToolkit,
   ServerRoute,
 } from "@hapi/hapi";
+import type { AuditPort } from "@re-cinq/lore-shared/project/audit/audit-port.js";
+import type { IssueEdit } from "@re-cinq/lore-shared/project/lib/github-port.js";
 import { z } from "zod";
 import { projectFor } from "../../../outbound/project-boot.js";
 import { zodResponse } from "../../http/zod-response.js";
-import { bearerScope } from "../../http/bearer-scope.js";
+import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
+import { stationServiceRepoLevel } from "../../http/onboarded-repo-guard.js";
+import { auditGithubWrite } from "../../http/github-write-audit.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { actingEnv } from "../../http/acting-env.js";
 import { OkSchema } from "../../http/ok-schema.js";
@@ -21,6 +25,8 @@ const SubIssueBody = z.object({ child: z.number().int().positive() });
 const IssueUpdate = z.object({
   title: z.string().min(1).optional(),
   body: z.string().optional(),
+  labels: z.array(z.string()).optional(),
+  state: z.enum(["open", "closed"]).optional(),
 });
 
 export function addSubIssueRoute(): ServerRoute {
@@ -74,31 +80,36 @@ async function serveAddSubIssue(
   }
 }
 
-export function updateIssueRoute(): ServerRoute {
+export function updateIssueRoute(audit: AuditPort): ServerRoute {
+  const options = issueWriteOptions(IssueUpdate, {
+    name: "IssueUpdated",
+    description: "The issue's title, body, labels and/or state were rewritten",
+  });
+
   return {
     method: "PATCH",
     path: "/api/repos/{owner}/{repo}/issues/{number}",
-    options: issueWriteOptions(IssueUpdate, {
-      name: "IssueUpdated",
-      description: "The issue's title and/or body were rewritten",
-    }),
-    handler: (request, h) => serveUpdateIssue(request, h),
+    options: { ...options, ...stationServiceRepoLevel("write") },
+    handler: (request, h) => serveUpdateIssue(audit, request, h),
   };
 }
 
 async function serveUpdateIssue(
+  audit: AuditPort,
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
   try {
     const { number } = request.params as unknown as RepoNumberParams;
-    const edit = request.payload as z.infer<typeof IssueUpdate>;
-    const p = await projectFor(
-      repoOf(request.params),
-      await actingEnv(request),
-    );
+    const repo = repoOf(request.params);
+    const p = await projectFor(repo, await actingEnv(request));
 
-    await p.issues.update(number, edit);
+    await p.issues.update(number, request.payload as IssueEdit);
+    await auditGithubWrite(audit, principalOf(request), {
+      repo,
+      route: "PATCH /api/repos/{owner}/{repo}/issues/{number}",
+      target: `issue ${number}`,
+    });
 
     return h.response({ ok: true });
   } catch (err) {

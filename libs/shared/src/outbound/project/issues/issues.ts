@@ -6,6 +6,8 @@ import type {
   IssueEvent,
   CloseReason,
   IssueEdit,
+  PostedComment,
+  IssueCommentWithAuthor,
 } from "../lib/github-port.js";
 import type { IssueComment } from "../pulls/pull-requests-port.js";
 
@@ -47,8 +49,20 @@ export class IssueCollection {
     return this.github.updateIssue(this.repo, number, edit);
   }
 
-  comment(number: number, body: string): Promise<void> {
+  comment(number: number, body: string): Promise<PostedComment> {
     return this.github.commentOnIssue(this.repo, number, body);
+  }
+
+  /** Every comment, oldest first, the bot's included. */
+  everyComment(number: number): Promise<IssueCommentWithAuthor[]> {
+    return this.github.listEveryIssueComment(this.repo, number);
+  }
+
+  /** True when the login holds admin, write or maintain on the repo. */
+  async canWrite(login: string): Promise<boolean> {
+    const permission = await this.github.permissionOfLogin(this.repo, login);
+
+    return ["admin", "write", "maintain"].includes(permission);
   }
 
   listComments(number: number): Promise<IssueComment[]> {

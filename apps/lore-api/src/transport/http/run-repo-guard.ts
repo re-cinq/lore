@@ -12,7 +12,7 @@ import type { UserIdentity } from "./auth.js";
 import { principalOf } from "./bearer-scope.js";
 import type { RepoLevel } from "../../work/auth/repo-access.js";
 import type { RepoOnboarded } from "./onboarded-repo-guard.js";
-import { logStationServiceRefusal } from "./station-service-refusal-log.js";
+import { logRouteRefusal } from "./station-service-refusal-log.js";
 import { enforceRepoOpen, type RepoSource } from "./repo-guard.js";
 import {
   ROUTE_KEY,
@@ -113,21 +113,15 @@ async function enforceOnboardedRepo(
   isOnboarded: RepoOnboarded,
 ): Promise<void> {
   if (repo === null) {
-    logRunRefusal(request, "run_not_found");
+    logRouteRefusal(request, "run_not_found");
   }
   enforceTrue(repo !== null, apiError(404), "run not found");
   const onboarded = await isOnboarded(repo);
 
   if (!onboarded) {
-    logRunRefusal(request, "repo_not_onboarded");
+    logRouteRefusal(request, "repo_not_onboarded");
   }
   enforceTrue(onboarded, apiError(404), "run not found");
-}
-
-function logRunRefusal(request: Request, reason: string): void {
-  const { method, path } = request.route;
-
-  logStationServiceRefusal(404, reason, `${method.toUpperCase()} ${path}`);
 }
 
 function namesRun(path: string): boolean {

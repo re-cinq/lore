@@ -9,12 +9,11 @@ export type ImplementationProject = {
     IssueCollection,
     | "get"
     | "update"
-    | "comment"
     | "listComments"
     | "linkedPullRequests"
     | "close"
     | "addLabel"
-  >;
+  > & { comment(number: number, body: string): Promise<unknown> };
   repo: Pick<RepoFiles, "defaultBranch" | "headSha" | "read">;
 };
 

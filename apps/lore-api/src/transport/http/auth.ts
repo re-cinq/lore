@@ -11,7 +11,7 @@ import {
 } from "../../work/auth/session-repo-refresh.js";
 import { storedTokenHolder } from "../../work/auth/stored-token-holder.js";
 import { makerStillMember } from "../../work/auth/maker-membership.js";
-import { mintedOf, type Minted } from "./minted-token.js";
+import { mintedOf, type Minted, type TokenNameRow } from "./minted-token.js";
 import { resolveCiIdentity } from "./ci-identity-principal.js";
 import { storedCiTokenPrincipal } from "./stored-ci-principal.js";
 import type { StoredCiTokenRow } from "./stored-ci-principal.js";
@@ -155,7 +155,7 @@ export interface CiIdentity {
   stored?: boolean;
 }
 
-interface TokenRow extends StoredCiTokenRow {
+interface TokenRow extends StoredCiTokenRow, TokenNameRow {
   reposRefreshedAt?: Date | null;
   encryptedTokens?: string | null;
   scopes: TokenScope[];
@@ -240,7 +240,7 @@ export async function resolveTokenScopes(
 const LOOKUP_PRINCIPAL_SQL = `UPDATE pipeline.api_tokens SET last_used = now()
        WHERE token_hash = $1 AND revoked_at IS NULL
          AND (expires_at IS NULL OR expires_at > now())
-       RETURNING id, scopes, kind, login, display_name AS "displayName",
+       RETURNING id, scopes, kind, name, login, display_name AS "displayName",
                  avatar_url AS "avatarUrl", repos, github_repo_ids, github_id, github_repo_id AS "githubRepoId", handed_to_person AS "handedToPerson", membership_checked_at,
                  repos_refreshed_at AS "reposRefreshedAt",
                  (SELECT encrypted_tokens FROM pipeline.user_session_tokens
@@ -282,7 +282,7 @@ async function principalFromRow(
   }
   const user = await userWithFreshRepos(pool, row, session);
 
-  return { scopes: row.scopes, user, tokenHash, ...mintedOf(row.kind) };
+  return { scopes: row.scopes, user, tokenHash, ...mintedOf(row) };
 }
 
 /** A session or a token a person minted holds only while its person is an active member of the org (FR-236, FR-041, FR-045, FR-046). */

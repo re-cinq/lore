@@ -122,7 +122,7 @@ function credentialsOf(principal: Principal) {
   return {
     scope: principal.scopes,
     user: principal.user ?? undefined,
-    ...(principal.minted && { minted: true }),
+    ...mintedCredentials(principal),
     app: {
       tokenHash: principal.tokenHash,
       ciIdentity: principal.ciIdentity ?? null,
@@ -131,6 +131,10 @@ function credentialsOf(principal: Principal) {
       stations: principal.stations === true,
     },
   };
+}
+
+function mintedCredentials({ minted, tokenName }: Principal) {
+  return { ...(minted && { minted: true }), ...(tokenName && { tokenName }) };
 }
 
 // The routes a CI identity token or a repository's stored CI token may reach (a stored token has no ref, so FR-314 admits it on all of them): ingest only from the default branch (FR-156, FR-157), checks and the covering-tests read from any ref (FR-287, FR-536); every other route is refused.
@@ -178,13 +182,14 @@ export function principalOf(request: Request): Principal {
 export function principalOfCredentials(
   credentials: Request["auth"]["credentials"],
 ): Principal {
-  const { scope, user, app, minted } = credentials;
+  const { scope, user, app, minted, tokenName } = credentials;
 
   return {
     scopes: (scope ?? []) as TokenScope[],
     user: (user as UserIdentity | undefined) ?? null,
     ...heldAppOf(app),
     ...(minted === true && { minted: true as const }),
+    ...(typeof tokenName === "string" && { tokenName }),
   };
 }
 

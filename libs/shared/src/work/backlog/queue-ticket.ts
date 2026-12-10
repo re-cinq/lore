@@ -8,7 +8,7 @@ import {
 export interface QueueTicketDeps {
   rawSettings(repo: string): Promise<unknown>;
   addLabel(issueNumber: number, label: string): Promise<void>;
-  comment(issueNumber: number, body: string): Promise<void>;
+  comment(issueNumber: number, body: string): Promise<unknown>;
 }
 
 export interface TicketToQueue {

@@ -2,5 +2,10 @@
 
 import { ORG_VIEW_CASES } from "./org-view-cases.fixtures.js";
 import { REPO_VIEW_CASES } from "./repo-view-cases.fixtures.js";
+import { STORY_ISSUE_VIEW_CASES } from "./story-issue-view-cases.fixtures.js";
 
-export const VIEW_CASES = [...REPO_VIEW_CASES, ...ORG_VIEW_CASES];
+export const VIEW_CASES = [
+  ...REPO_VIEW_CASES,
+  ...STORY_ISSUE_VIEW_CASES,
+  ...ORG_VIEW_CASES,
+];

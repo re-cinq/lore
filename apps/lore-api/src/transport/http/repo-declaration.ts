@@ -30,6 +30,8 @@ export interface RepoDeclaration {
   source: RepoSource;
   /** The route serves only a repository Lore has onboarded (FR-497). */
   onboarded?: true;
+  /** The route serves a minted token only a repository Lore has onboarded; every other caller is left to the repository level (ADR-056). */
+  mintedOnboarded?: true;
 }
 
 /** Read the repository declaration stamped on a route by `repoLevel`, if any. */

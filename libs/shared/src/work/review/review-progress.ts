@@ -10,7 +10,9 @@ export interface ReviewProgressProject {
   pulls: {
     get(number: number): Promise<Pick<PullRef, "state" | "headSha"> | null>;
   };
-  issues: Pick<IssueCollection, "listComments" | "comment" | "updateComment">;
+  issues: Pick<IssueCollection, "listComments" | "updateComment"> & {
+    comment(number: number, body: string): Promise<unknown>;
+  };
 }
 
 type ProgressVersion = {

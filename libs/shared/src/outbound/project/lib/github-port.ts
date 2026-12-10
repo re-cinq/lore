@@ -21,10 +21,27 @@ export interface LinkedPullRequest {
 export interface IssueEdit {
   title?: string;
   body?: string;
+  labels?: string[];
+  state?: "open" | "closed";
+}
+
+/** The comment GitHub made from a post. */
+export interface PostedComment {
+  id: number;
+  url: string;
+}
+
+/** One issue comment with who wrote it. */
+export interface IssueCommentWithAuthor {
+  id: number;
+  author: { login: string; id: number };
+  body: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface IssueFilter {
-  state?: IssueState;
+  state?: IssueState | "all";
   labels?: string[];
   /** ISO cutoff: only issues updated at or after it; with `state: "closed"` also only those closed at or after it. */
   since?: string;
@@ -157,7 +174,18 @@ export interface GitHubPort {
     childNumber: number,
   ): Promise<void>;
   updateIssue(repo: string, number: number, edit: IssueEdit): Promise<void>;
-  commentOnIssue(repo: string, number: number, body: string): Promise<void>;
+  commentOnIssue(
+    repo: string,
+    number: number,
+    body: string,
+  ): Promise<PostedComment>;
+  /** Every comment of the issue, oldest first, whoever wrote it. */
+  listEveryIssueComment(
+    repo: string,
+    number: number,
+  ): Promise<IssueCommentWithAuthor[]>;
+  /** The permission GitHub reports for the login on the repository; `none` when they are no collaborator. */
+  permissionOfLogin(repo: string, login: string): Promise<string>;
   listIssueComments(repo: string, number: number): Promise<IssueComment[]>;
   /** Events recorded on the issue (`labeled`, `unlabeled`, `closed`, ...), oldest first. */
   listIssueEvents(repo: string, number: number): Promise<IssueEvent[]>;

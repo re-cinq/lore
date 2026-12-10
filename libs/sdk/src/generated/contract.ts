@@ -65,6 +65,31 @@ export const CONTRACT: Contract = {
         $ref: "#/components/schemas/IssueUpdated",
       },
     },
+    "POST /api/repos/{owner}/{repo}/issues/{number}/labels": {
+      "200": {
+        $ref: "#/components/schemas/IssueLabelsAdded",
+      },
+    },
+    "DELETE /api/repos/{owner}/{repo}/issues/{number}/labels/{label}": {
+      "200": {
+        $ref: "#/components/schemas/IssueLabelRemoved",
+      },
+    },
+    "GET /api/repos/{owner}/{repo}/issues/{number}/comments": {
+      "200": {
+        $ref: "#/components/schemas/IssueComments",
+      },
+    },
+    "POST /api/repos/{owner}/{repo}/issues/{number}/comments": {
+      "200": {
+        $ref: "#/components/schemas/IssueCommentPosted",
+      },
+    },
+    "GET /api/repos/{owner}/{repo}/collaborators/{login}/permission": {
+      "200": {
+        $ref: "#/components/schemas/CollaboratorPermission",
+      },
+    },
     "GET /api/repos/{owner}/{repo}/tickets/search": {
       "200": {
         $ref: "#/components/schemas/TicketSearchResults",
@@ -155,6 +180,11 @@ export const CONTRACT: Contract = {
     "POST /api/repos/{owner}/{repo}/issues": "write",
     "GET /api/repos/{owner}/{repo}/issues/{number}": "read",
     "PATCH /api/repos/{owner}/{repo}/issues/{number}": "write",
+    "POST /api/repos/{owner}/{repo}/issues/{number}/labels": "write",
+    "DELETE /api/repos/{owner}/{repo}/issues/{number}/labels/{label}": "write",
+    "GET /api/repos/{owner}/{repo}/issues/{number}/comments": "read",
+    "POST /api/repos/{owner}/{repo}/issues/{number}/comments": "write",
+    "GET /api/repos/{owner}/{repo}/collaborators/{login}/permission": "read",
     "GET /api/repos/{owner}/{repo}/tickets/search": "read",
     "GET /api/repos/{owner}/{repo}/knowledge/search": "read",
     "GET /api/repos/{owner}/{repo}/knowledge/items": "read",
@@ -267,9 +297,49 @@ export const CONTRACT: Contract = {
         body: {
           type: "string",
         },
+        labels: {
+          type: "array",
+          items: {
+            type: "string",
+          },
+        },
+        state: {
+          type: "string",
+          enum: ["open", "closed"],
+        },
       },
       additionalProperties: false,
     },
+    "POST /api/repos/{owner}/{repo}/issues/{number}/labels": {
+      type: "object",
+      properties: {
+        labels: {
+          minItems: 1,
+          maxItems: 20,
+          type: "array",
+          items: {
+            type: "string",
+            minLength: 1,
+          },
+        },
+      },
+      required: ["labels"],
+      additionalProperties: false,
+    },
+    "DELETE /api/repos/{owner}/{repo}/issues/{number}/labels/{label}": null,
+    "GET /api/repos/{owner}/{repo}/issues/{number}/comments": null,
+    "POST /api/repos/{owner}/{repo}/issues/{number}/comments": {
+      type: "object",
+      properties: {
+        body: {
+          type: "string",
+          minLength: 1,
+        },
+      },
+      required: ["body"],
+      additionalProperties: false,
+    },
+    "GET /api/repos/{owner}/{repo}/collaborators/{login}/permission": null,
     "GET /api/repos/{owner}/{repo}/tickets/search": null,
     "GET /api/repos/{owner}/{repo}/knowledge/search": null,
     "GET /api/repos/{owner}/{repo}/knowledge/items": null,
@@ -1058,6 +1128,19 @@ export const CONTRACT: Contract = {
       required: ["line", "definitionKnown", "nodes"],
       additionalProperties: false,
     },
+    CollaboratorPermission: {
+      type: "object",
+      properties: {
+        login: {
+          type: "string",
+        },
+        canWrite: {
+          type: "boolean",
+        },
+      },
+      required: ["login", "canWrite"],
+      additionalProperties: false,
+    },
     EpisodeWritten: {
       anyOf: [
         {
@@ -1374,6 +1457,83 @@ export const CONTRACT: Contract = {
         },
       },
       required: ["number", "title", "state", "url", "body"],
+      additionalProperties: false,
+    },
+    IssueCommentPosted: {
+      type: "object",
+      properties: {
+        id: {
+          type: "number",
+        },
+        url: {
+          type: "string",
+        },
+      },
+      required: ["id", "url"],
+      additionalProperties: false,
+    },
+    IssueComments: {
+      type: "object",
+      properties: {
+        comments: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: {
+                type: "number",
+              },
+              author: {
+                type: "object",
+                properties: {
+                  login: {
+                    type: "string",
+                  },
+                  id: {
+                    type: "number",
+                  },
+                },
+                required: ["login", "id"],
+                additionalProperties: false,
+              },
+              body: {
+                type: "string",
+              },
+              createdAt: {
+                type: "string",
+              },
+              updatedAt: {
+                type: "string",
+              },
+            },
+            required: ["id", "author", "body", "createdAt", "updatedAt"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["comments"],
+      additionalProperties: false,
+    },
+    IssueLabelRemoved: {
+      type: "object",
+      properties: {
+        ok: {
+          type: "boolean",
+          const: true,
+        },
+      },
+      required: ["ok"],
+      additionalProperties: false,
+    },
+    IssueLabelsAdded: {
+      type: "object",
+      properties: {
+        ok: {
+          type: "boolean",
+          const: true,
+        },
+      },
+      required: ["ok"],
       additionalProperties: false,
     },
     IssueUpdated: {

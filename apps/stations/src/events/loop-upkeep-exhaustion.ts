@@ -17,7 +17,7 @@ export interface UpkeepTickets {
   issues: {
     listComments(number: number): Promise<IssueComment[]>;
     addLabel(number: number, label: string): Promise<void>;
-    comment(number: number, body: string): Promise<void>;
+    comment(number: number, body: string): Promise<unknown>;
   };
 }
 

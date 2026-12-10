@@ -22,6 +22,11 @@ version is the Lore release it ships with.
 - `runs.visits`, which reads the visits of one node of a run, oldest first, with what each was briefed with and what it reported. Needs Lore 2.7.0. The fake Lore answers the `visits` of the seed's nodes.
 - `runs.answerVisit`, which answers a visit that waits on the floor, with a dedupe key so a retry is delivered once. It needs the `write` scope and Lore 2.7.0. The fake Lore closes the visit with the report.
 - `blobs.get`, which reads the bytes and mime type of a blob a run refers to. Needs Lore 2.7.0. The fake Lore answers the seed's `blobs`. There is no call that stores a blob: a station stores bytes with `tools.produce`.
+- `issues.update` also takes `labels`, which replaces the issue's labels, and `state`, which opens or closes it; `issues.list` takes `state: "all"`. Needs Lore 2.7.0.
+- `issues.addLabels` and `issues.removeLabel`, which change the labels they name and leave the others. Need Lore 2.7.0.
+- `issues.comments`, which reads every comment of an issue, oldest first, each with its author's login and GitHub id, and `issues.comment`, which adds one and answers its id and url. Need Lore 2.7.0. A change made with an API token is made by Lore's GitHub App.
+- `issues.canWrite`, which says whether a GitHub login has `write` access on the repository. Needs Lore 2.7.0.
+- The fake Lore takes an issue's `comments` and a repository's `collaborators` in the seed, and a label, a state or a comment written through it is read back.
 - The error code `too_large`, for a 413 such as a blob over 8 MiB.
 - Works with floor 0.15.0: `@re-cinq/floor-station` and `@re-cinq/floor-studio` are optional peers at `^0.15.0`, needed only by a station and by a local run in floor studio.
 

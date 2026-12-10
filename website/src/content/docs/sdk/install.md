@@ -97,6 +97,11 @@ Give a token the smallest set of scopes its work needs. A token with `admin` pas
 | `repo.issues.get` | `GET /api/repos/{owner}/{repo}/issues/{number}` | `read` |
 | `repo.issues.create` | `POST /api/repos/{owner}/{repo}/issues` | `write` |
 | `repo.issues.update` | `PATCH /api/repos/{owner}/{repo}/issues/{number}` | `write` |
+| `repo.issues.addLabels` | `POST /api/repos/{owner}/{repo}/issues/{number}/labels` | `write` |
+| `repo.issues.removeLabel` | `DELETE /api/repos/{owner}/{repo}/issues/{number}/labels/{label}` | `write` |
+| `repo.issues.comments` | `GET /api/repos/{owner}/{repo}/issues/{number}/comments` | `read` |
+| `repo.issues.comment` | `POST /api/repos/{owner}/{repo}/issues/{number}/comments` | `write` |
+| `repo.issues.canWrite` | `GET /api/repos/{owner}/{repo}/collaborators/{login}/permission` | `read` |
 | `repo.tickets.search` | `GET /api/repos/{owner}/{repo}/tickets/search` | `read` |
 | `repo.knowledge.search` | `GET /api/repos/{owner}/{repo}/knowledge/search` | `read` |
 | `repo.knowledge.fetch` | `GET /api/repos/{owner}/{repo}/knowledge/items` | `read` |

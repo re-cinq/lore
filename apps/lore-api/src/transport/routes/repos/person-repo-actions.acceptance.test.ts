@@ -2066,6 +2066,10 @@ const POOL_SQL_HANDLERS: Array<{
     }),
   },
   {
+    matches: (sql) => sql.includes("AS onboarded FROM lore.repos"),
+    run: () => ({ rows: [{ onboarded: 1 }] }),
+  },
+  {
     matches: (sql) => sql.includes("SELECT github_id FROM lore.repos"),
     run: () => ({ rows: [{ github_id: "9001" }] }),
   },

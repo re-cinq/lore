@@ -98,3 +98,39 @@ describe("LoreClient options", () => {
     ]);
   });
 });
+
+describe("LoreClient collaborator permission", () => {
+  let stub: StubLore;
+
+  beforeAll(async () => {
+    stub = await startStubLore();
+  });
+  afterAll(() => stub.close());
+
+  it("answers true when the permission route says octocat can write", async () => {
+    stub.answer({ status: 200, body: { login: "octocat", canWrite: true } });
+    const lore = new LoreClient({ url: stub.url, token: TOKEN });
+
+    const canWrite = await lore
+      .project("acme/payments")
+      .issues.canWrite("octocat");
+
+    expect({ canWrite, received: stub.received.at(-1) }).toEqual({
+      canWrite: true,
+      received: {
+        method: "GET",
+        url: "/api/repos/acme/payments/collaborators/octocat/permission",
+        authorization: `Bearer ${TOKEN}`,
+      },
+    });
+  });
+
+  it("answers false when the permission route says the login cannot write", async () => {
+    stub.answer({ status: 200, body: { login: "ana", canWrite: false } });
+    const lore = new LoreClient({ url: stub.url, token: TOKEN });
+
+    expect(await lore.project("acme/payments").issues.canWrite("ana")).toBe(
+      false,
+    );
+  });
+});

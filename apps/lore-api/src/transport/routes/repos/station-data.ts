@@ -7,6 +7,7 @@ import type {
 } from "@hapi/hapi";
 import type { IssueFilter } from "@re-cinq/lore-shared/project/lib/github-port.js";
 import { rethrowBoom, apiError } from "@re-cinq/lore-shared/http/api-error.js";
+import type { Pool } from "pg";
 import { z } from "zod";
 import { projectFor } from "../../../outbound/project-boot.js";
 import { zodResponse } from "../../http/zod-response.js";
@@ -26,6 +27,8 @@ import {
   createPullRoute,
 } from "./station-write-routes.js";
 import { addSubIssueRoute, updateIssueRoute } from "./station-issue-links.js";
+import { storyIssueRoutes } from "./story-issue-routes.js";
+import { auditOn } from "./pool-audit.js";
 import { repoOf, fail } from "./station-helpers.js";
 
 export {
@@ -43,14 +46,16 @@ const CiConclusionSchema = z.object({
   conclusion: z.enum(["success", "failure", "pending", "none"]),
 });
 
-export function stationDataRoutes(): ServerRoute[] {
+export function stationDataRoutes(getPool: () => Pool | null): ServerRoute[] {
+  const audit = auditOn(getPool);
+
   return [
     repoOnboardedRoute(),
     listIssuesRoute(),
     listLabelsRoute(),
     createIssueRoute(),
     addSubIssueRoute(),
-    updateIssueRoute(),
+    updateIssueRoute(audit),
     createBranchRoute(),
     commitRoute(),
     createPullRoute(),
@@ -58,6 +63,7 @@ export function stationDataRoutes(): ServerRoute[] {
     driftTasksRoute(),
     openLikeTasksRoute(),
     createRepoTaskRoute(),
+    ...storyIssueRoutes(audit),
   ];
 }
 
@@ -87,7 +93,7 @@ const IssueListSchema = z.object({ issues: z.array(IssueRefSchema) });
 
 // `labels` is GitHub's comma-separated all-of filter, passed through as a list.
 const IssueListQuery = z.object({
-  state: z.enum(["open", "closed"]).optional(),
+  state: z.enum(["open", "closed", "all"]).optional(),
   labels: z.string().optional(),
 });
 const LIST_ISSUES_OPTIONS = zodResponse(

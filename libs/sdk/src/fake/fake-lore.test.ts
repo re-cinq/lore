@@ -171,9 +171,9 @@ describe("the fake Lore's request checks", () => {
       "invalid request body at the root: Invalid input: expected object, received undefined",
     ],
     [
-      "an issue list whose state is all",
-      { method: "GET", url: `${ISSUES}?state=all` },
-      "state must be one of open, closed",
+      "an issue list whose state is merged",
+      { method: "GET", url: `${ISSUES}?state=merged` },
+      "state must be one of open, closed, all",
     ],
     [
       "a ticket search with no query",

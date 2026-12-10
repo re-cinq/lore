@@ -14,8 +14,8 @@ const UPDATES = "Lore updates this comment when the reason changes.";
 /** A conversation the comment lives in: a PR's or an issue's, both GitHub issue comments. */
 export type CommentThread = Pick<
   IssueCollection,
-  "listComments" | "comment" | "updateComment"
->;
+  "listComments" | "updateComment"
+> & { comment(number: number, body: string): Promise<unknown> };
 
 export function blockedReasonComment(blocked: BlockedReason | null): string {
   const headline = blocked

@@ -1900,6 +1900,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/{owner}/{repo}/collaborators/{login}/permission": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/collaborators/{login}/permission */
+    get: operations["get_api_repos_owner_repo_collaborators_login_permission"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/repos/{owner}/{repo}/commit": {
     parameters: {
       query?: never;
@@ -2172,6 +2189,58 @@ export interface paths {
     head?: never;
     /** PATCH /api/repos/{owner}/{repo}/issues/{number} */
     patch: operations["patch_api_repos_owner_repo_issues_number"];
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/issues/{number}/comments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/issues/{number}/comments */
+    get: operations["get_api_repos_owner_repo_issues_number_comments"];
+    put?: never;
+    /** POST /api/repos/{owner}/{repo}/issues/{number}/comments */
+    post: operations["post_api_repos_owner_repo_issues_number_comments"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/issues/{number}/labels": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/repos/{owner}/{repo}/issues/{number}/labels */
+    post: operations["post_api_repos_owner_repo_issues_number_labels"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/issues/{number}/labels/{label}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** DELETE /api/repos/{owner}/{repo}/issues/{number}/labels/{label} */
+    delete: operations["delete_api_repos_owner_repo_issues_number_labels_label"];
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/repos/{owner}/{repo}/issues/{number}/sub-issues": {
@@ -4535,6 +4604,10 @@ export interface components {
         created_at: string | null;
       }[];
     };
+    CollaboratorPermission: {
+      login: string;
+      canWrite: boolean;
+    };
     CommitCreated: {
       /** @constant */
       ok: true;
@@ -5173,6 +5246,30 @@ export interface components {
       state: string;
       url: string | null;
       body: string | null;
+    };
+    IssueCommentPosted: {
+      id: number;
+      url: string;
+    };
+    IssueComments: {
+      comments: {
+        id: number;
+        author: {
+          login: string;
+          id: number;
+        };
+        body: string;
+        createdAt: string;
+        updatedAt: string;
+      }[];
+    };
+    IssueLabelRemoved: {
+      /** @constant */
+      ok: true;
+    };
+    IssueLabelsAdded: {
+      /** @constant */
+      ok: true;
     };
     IssueTriage: {
       current: {
@@ -11897,6 +11994,35 @@ export interface operations {
       503: components["responses"]["ServiceUnavailable"];
     };
   };
+  get_api_repos_owner_repo_collaborators_login_permission: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+        login: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Whether the login can write to the repo */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollaboratorPermission"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
   post_api_repos_owner_repo_commit: {
     parameters: {
       query?: never;
@@ -12372,7 +12498,7 @@ export interface operations {
   get_api_repos_owner_repo_issues: {
     parameters: {
       query?: {
-        state?: "open" | "closed";
+        state?: "open" | "closed" | "all";
         labels?: string;
       };
       header?: never;
@@ -12483,11 +12609,14 @@ export interface operations {
         "application/json": {
           title?: string;
           body?: string;
+          labels?: string[];
+          /** @enum {string} */
+          state?: "open" | "closed";
         };
       };
     };
     responses: {
-      /** @description The issue's title and/or body were rewritten */
+      /** @description The issue's title, body, labels and/or state were rewritten */
       200: {
         headers: {
           [name: string]: unknown;
@@ -12500,6 +12629,139 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  get_api_repos_owner_repo_issues_number_comments: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Every comment, the bot's included */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IssueComments"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  post_api_repos_owner_repo_issues_number_comments: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          body: string;
+        };
+      };
+    };
+    responses: {
+      /** @description The comment that was added */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IssueCommentPosted"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  post_api_repos_owner_repo_issues_number_labels: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          labels: string[];
+        };
+      };
+    };
+    responses: {
+      /** @description The labels are on the issue */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IssueLabelsAdded"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  delete_api_repos_owner_repo_issues_number_labels_label: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+        number: number;
+        label: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The label is off the issue */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IssueLabelRemoved"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
     };

@@ -398,6 +398,36 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
       payload: { child: 2 },
     }),
   },
+  "POST /api/repos/{owner}/{repo}/issues/{number}/labels": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/issues/1/labels`,
+      payload: { labels: ["ready"] },
+    }),
+  },
+  "DELETE /api/repos/{owner}/{repo}/issues/{number}/labels/{label}": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/issues/1/labels/ready`,
+    }),
+  },
+  "GET /api/repos/{owner}/{repo}/issues/{number}/comments": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/issues/1/comments` }),
+  },
+  "POST /api/repos/{owner}/{repo}/issues/{number}/comments": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/issues/1/comments`,
+      payload: { body: "text" },
+    }),
+  },
+  "GET /api/repos/{owner}/{repo}/collaborators/{login}/permission": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/collaborators/octocat/permission`,
+    }),
+  },
   "POST /api/repos/{owner}/{repo}/tasks": {
     defaultLevel: "write",
     buildRequest: (repo) => ({

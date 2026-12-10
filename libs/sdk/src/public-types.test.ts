@@ -65,9 +65,6 @@ describe("the public types", () => {
     expectTypeOf<
       ProjectViews["issues"]["list"]
     >().returns.resolves.toEqualTypeOf<Schemas["RepoIssueList"]>();
-    expectTypeOf<ProjectViews["issues"]["list"]>().parameters.toEqualTypeOf<
-      [query?: { state?: "open" | "closed"; labels?: string }]
-    >();
     expectTypeOf<ProjectViews["issues"]["get"]>().parameters.toEqualTypeOf<
       [number: number]
     >();
@@ -80,12 +77,52 @@ describe("the public types", () => {
     expectTypeOf<
       ProjectViews["issues"]["create"]
     >().returns.resolves.toEqualTypeOf<Schemas["RepoIssueCreated"]>();
-    expectTypeOf<ProjectViews["issues"]["update"]>().parameters.toEqualTypeOf<
-      [number: number, edit: { title?: string; body?: string }]
-    >();
     expectTypeOf<
       ProjectViews["issues"]["update"]
     >().returns.resolves.toEqualTypeOf<Schemas["IssueUpdated"]>();
+    expectTypeOf<ProjectViews["issues"]["update"]>()
+      .parameter(1)
+      .toEqualTypeOf<{
+        title?: string;
+        body?: string;
+        labels?: string[];
+        state?: "open" | "closed";
+      }>();
+    expectTypeOf<ProjectViews["issues"]["list"]>()
+      .parameter(0)
+      .toEqualTypeOf<
+        { state?: "open" | "closed" | "all"; labels?: string } | undefined
+      >();
+    expectTypeOf<
+      ProjectViews["issues"]["addLabels"]
+    >().parameters.toEqualTypeOf<[number: number, labels: string[]]>();
+    expectTypeOf<
+      ProjectViews["issues"]["addLabels"]
+    >().returns.resolves.toEqualTypeOf<Schemas["IssueLabelsAdded"]>();
+    expectTypeOf<
+      ProjectViews["issues"]["removeLabel"]
+    >().parameters.toEqualTypeOf<[number: number, label: string]>();
+    expectTypeOf<
+      ProjectViews["issues"]["removeLabel"]
+    >().returns.resolves.toEqualTypeOf<Schemas["IssueLabelRemoved"]>();
+    expectTypeOf<ProjectViews["issues"]["comments"]>().parameters.toEqualTypeOf<
+      [number: number]
+    >();
+    expectTypeOf<
+      ProjectViews["issues"]["comments"]
+    >().returns.resolves.toEqualTypeOf<Schemas["IssueComments"]>();
+    expectTypeOf<ProjectViews["issues"]["comment"]>().parameters.toEqualTypeOf<
+      [number: number, body: string]
+    >();
+    expectTypeOf<
+      ProjectViews["issues"]["comment"]
+    >().returns.resolves.toEqualTypeOf<Schemas["IssueCommentPosted"]>();
+    expectTypeOf<ProjectViews["issues"]["canWrite"]>().parameters.toEqualTypeOf<
+      [login: string]
+    >();
+    expectTypeOf<
+      ProjectViews["issues"]["canWrite"]
+    >().returns.resolves.toEqualTypeOf<boolean>();
     expectTypeOf<
       ProjectViews["tickets"]["search"]
     >().returns.resolves.toEqualTypeOf<Schemas["TicketSearchResults"]>();

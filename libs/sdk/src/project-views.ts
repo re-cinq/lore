@@ -63,7 +63,13 @@ export function projectViews(http: LoreHttp, repo: string) {
     tasks: tasksView(http, repo),
     loops: { ...loopSwitches(http, params), ...loopActions(http, params) },
     plans: plansView(http, params),
-    issues: { ...issueReads(http, params), ...issueWrites(http, params) },
+    issues: {
+      ...issueReads(http, params),
+      ...issueWrites(http, params),
+      ...issueLabels(http, params),
+      ...issueTalk(http, params),
+      ...issueAccess(http, params),
+    },
     tickets: ticketsView(http, params),
     knowledge: knowledgeView(http, params),
     trace: traceView(http, params),
@@ -160,6 +166,53 @@ function issueWrites(http: LoreHttp, params: RepoParams) {
         { method: "patch", path: `${REPO}/issues/{number}` },
         { params: { ...params, number }, body: edit },
       ),
+  };
+}
+
+function issueLabels(http: LoreHttp, params: RepoParams) {
+  const labels = `${REPO}/issues/{number}/labels`;
+
+  return {
+    addLabels: (number: number, names: string[]) =>
+      http.call(
+        { method: "post", path: labels },
+        { params: { ...params, number }, body: { labels: names } },
+      ),
+    removeLabel: (number: number, label: string) =>
+      http.call(
+        { method: "delete", path: `${labels}/{label}` },
+        { params: { ...params, number, label } },
+      ),
+  };
+}
+
+function issueTalk(http: LoreHttp, params: RepoParams) {
+  const comments = `${REPO}/issues/{number}/comments`;
+
+  return {
+    comments: (number: number) =>
+      http.call(
+        { method: "get", path: comments },
+        { params: { ...params, number } },
+      ),
+    comment: (number: number, body: string) =>
+      http.call(
+        { method: "post", path: comments },
+        { params: { ...params, number }, body: { body } },
+      ),
+  };
+}
+
+function issueAccess(http: LoreHttp, params: RepoParams) {
+  return {
+    canWrite: async (login: string) => {
+      const permission = await http.call(
+        { method: "get", path: `${REPO}/collaborators/{login}/permission` },
+        { params: { ...params, login } },
+      );
+
+      return permission.canWrite;
+    },
   };
 }
 

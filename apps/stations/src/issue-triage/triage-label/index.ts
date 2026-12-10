@@ -33,7 +33,7 @@ const TRIAGE_LABELS: Record<string, { label: string; postsVerdict: boolean }> =
   };
 
 export interface TriageLabelIssues {
-  comment(number: number, body: string): Promise<void>;
+  comment(number: number, body: string): Promise<unknown>;
   addLabel(number: number, label: string): Promise<void>;
 }
 

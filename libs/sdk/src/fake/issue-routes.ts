@@ -19,6 +19,12 @@ function issueOf(call: Call): Issue {
   return issue;
 }
 
+function commentsOf(issue: Issue) {
+  issue.comments ??= [];
+
+  return issue.comments;
+}
+
 function rowOf(repo: string, { number, title, state, labels }: Issue) {
   return { repo, number, title, state, labels };
 }
@@ -53,12 +59,12 @@ function ticketOf(
 const issueReads = [
   route("get", `${REPO}/issues`, (call) => {
     const { name, issues } = repoOf(call);
-    const state = stateOf(call.query, ["open", "closed"], "open");
+    const state = stateOf(call.query, ["open", "closed", "all"], "open");
     const labels = (call.query.get("labels") ?? "").split(",").filter(Boolean);
 
     return {
       issues: issues
-        .filter((issue) => issue.state === state)
+        .filter((issue) => state === "all" || issue.state === state)
         .filter((issue) => labels.every((one) => issue.labels.includes(one)))
         .map((issue) => rowOf(name, issue)),
     };
@@ -92,7 +98,13 @@ const issueWrites = [
     const repo = repoOf(call);
     const { title, body, labels = [] } = call.body;
     const number = Math.max(0, ...repo.issues.map((issue) => issue.number)) + 1;
-    const issue: Issue = { number, title, body, state: "open", labels };
+    const issue: Issue = {
+      number,
+      title,
+      body,
+      state: "open",
+      labels,
+    };
 
     repo.issues.push(issue);
 
@@ -103,9 +115,62 @@ const issueWrites = [
 
     issue.title = call.body.title ?? issue.title;
     issue.body = call.body.body ?? issue.body;
+    issue.labels = call.body.labels ?? issue.labels;
+    issue.state = call.body.state ?? issue.state;
 
     return { ok: true };
   }),
 ];
 
-export const issueRoutes = [...issueReads, ...issueWrites];
+const BOT_AUTHOR = { login: "lore[bot]", id: 0 };
+const WRITE_LEVELS = ["write", "admin"];
+
+const issueExtras = [
+  route("post", `${REPO}/issues/{number}/labels`, (call) => {
+    const issue = issueOf(call);
+
+    issue.labels = [...new Set([...issue.labels, ...call.body.labels])];
+
+    return { ok: true };
+  }),
+  route("delete", `${REPO}/issues/{number}/labels/{label}`, (call) => {
+    const issue = issueOf(call);
+
+    issue.labels = issue.labels.filter((label) => label !== call.params.label);
+
+    return { ok: true };
+  }),
+  route("get", `${REPO}/issues/{number}/comments`, (call) => ({
+    comments: [...commentsOf(issueOf(call))].sort((a, b) =>
+      a.createdAt.localeCompare(b.createdAt),
+    ),
+  })),
+  route("post", `${REPO}/issues/{number}/comments`, (call) => {
+    const { name } = repoOf(call);
+    const issue = issueOf(call);
+    const comments = commentsOf(issue);
+    const id = Math.max(0, ...comments.map((comment) => comment.id)) + 1;
+    const at = call.state.now();
+
+    comments.push({
+      id,
+      author: BOT_AUTHOR,
+      body: call.body.body,
+      createdAt: at,
+      updatedAt: at,
+    });
+
+    return {
+      id,
+      url: `https://github.com/${name}/issues/${issue.number}#issuecomment-${id}`,
+    };
+  }),
+  route("get", `${REPO}/collaborators/{login}/permission`, (call) => {
+    const { login } = call.params;
+    const level = repoOf(call).collaborators[login] ?? "none";
+
+    return { login, canWrite: WRITE_LEVELS.includes(level) };
+  }),
+];
+
+export const issueRoutes = [...issueReads, ...issueWrites, ...issueExtras];

@@ -221,4 +221,42 @@ describe("resolvePrincipal", () => {
       vi.doUnmock("./ci-identity-token.js");
     }
   });
+
+  it("resolves a service row named acme-stations to a principal with tokenName acme-stations", async () => {
+    const pool = makePool();
+
+    pool.query.mockResolvedValue({
+      rows: [
+        { scopes: ["read"], kind: "service", name: "acme-stations", repos: [] },
+      ],
+    });
+
+    expect(
+      (await resolvePrincipal(pool as never, "acme-token"))?.tokenName,
+    ).toBe("acme-stations");
+  });
+
+  it("resolves a user row and a ci row with no tokenName", async () => {
+    const pool = makePool();
+    const names: unknown[] = [];
+
+    for (const row of [
+      {
+        scopes: ["read"],
+        kind: "user",
+        name: "session",
+        github_id: "4242",
+        login: "ana",
+        repos: [],
+        startedAt: new Date("2026-10-28T10:00:00Z"),
+        expiresAt: null,
+      },
+      { scopes: ["read"], kind: "ci", name: "ci", repos: ["acme/app"] },
+    ]) {
+      pool.query.mockResolvedValue({ rows: [row] });
+      names.push((await resolvePrincipal(pool as never, "t"))?.tokenName);
+    }
+
+    expect(names).toEqual([undefined, undefined]);
+  });
 });

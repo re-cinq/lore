@@ -312,7 +312,7 @@ function traceRoutes(getPool: PoolGetter): ServerRoute[] {
     chunksRoute(),
     // The corpus search the MCP adapter proxies; without it lore_search_context can only grep the caller's checkout.
     searchContextRoute(getPool),
-    ...stationDataRoutes(),
+    ...stationDataRoutes(getPool),
     traceAdrsRoute(),
     traceSpecsRoute(),
   ];

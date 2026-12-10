@@ -44,6 +44,8 @@ const state: {
   requestCalls?: Array<{ route: string; params: Record<string, unknown> }>;
   requestAnswers?: Record<string, unknown>;
   issueUpdateCall?: Record<string, unknown>;
+  issueComments?: Array<Record<string, unknown>>;
+  createdComment?: Record<string, unknown>;
   updateCommentCall?: Record<string, unknown>;
   reviewThreadPages?: Array<Record<string, unknown>>;
   graphqlCalls: Array<{ query: string; vars: Record<string, unknown> }>;
@@ -77,6 +79,16 @@ const state: {
   pagesServed: 0,
 };
 
+function commentPage(params: Record<string, unknown>) {
+  const perPage = Number(params.per_page ?? 30);
+  const page = Number(params.page ?? 1);
+
+  return (state.issueComments ?? []).slice(
+    (page - 1) * perPage,
+    page * perPage,
+  );
+}
+
 vi.mock("octokit", () => ({
   Octokit: class {
     hook = { before: () => {} };
@@ -87,6 +99,10 @@ vi.mock("octokit", () => ({
     };
     request = async (route: string, params: Record<string, unknown>) => {
       (state.requestCalls ??= []).push({ route, params });
+
+      if (route.endsWith("/issues/{issue_number}/comments")) {
+        return { data: commentPage(params) };
+      }
       const answer = state.requestAnswers?.[route];
 
       if (answer instanceof Error) {
@@ -224,6 +240,19 @@ vi.mock("octokit", () => ({
         updateComment: async (params: Record<string, unknown>) => {
           state.updateCommentCall = params;
         },
+        createComment: async (params: Record<string, unknown>) => {
+          state.createdComment = params;
+
+          return {
+            data: {
+              id: 777,
+              html_url: "https://gh/re-cinq/lore/issues/9#c777",
+            },
+          };
+        },
+        listComments: async (params: Record<string, unknown>) => ({
+          data: commentPage(params),
+        }),
         listDependenciesBlockedBy: async (params: Record<string, unknown>) => {
           state.blockersCall = params;
 
@@ -544,6 +573,86 @@ describe("PlatformGitHub paginated reads + helpers", () => {
       title: "User story: Issue triage",
       body: "- [ ] #2261 T001",
     });
+  });
+
+  it("updateIssue sends labels story and ready and state closed in the PATCH body", async () => {
+    await gh().updateIssue("re-cinq/lore", 2260, {
+      labels: ["story", "ready"],
+      state: "closed",
+    });
+
+    expect(state.issueUpdateCall).toEqual({
+      owner: "re-cinq",
+      repo: "lore",
+      issue_number: 2260,
+      labels: ["story", "ready"],
+      state: "closed",
+    });
+  });
+
+  it("updateIssue sends neither labels nor state when only the title changes", async () => {
+    await gh().updateIssue("re-cinq/lore", 2260, { title: "Only title" });
+
+    expect(Object.keys(state.issueUpdateCall ?? {}).sort()).toEqual([
+      "issue_number",
+      "owner",
+      "repo",
+      "title",
+    ]);
+  });
+
+  it("commentOnIssue resolves to GitHub's comment id 777 and html_url", async () => {
+    await expect(
+      gh().commentOnIssue("re-cinq/lore", 9, "hello"),
+    ).resolves.toEqual({
+      id: 777,
+      url: "https://gh/re-cinq/lore/issues/9#c777",
+    });
+  });
+
+  it("listEveryIssueComment reads 101 comments over two pages and keeps the bot's, oldest first", async () => {
+    state.issueComments = Array.from({ length: 101 }, (_, i) => ({
+      id: i + 1,
+      user: {
+        login: i === 100 ? "lore-agent[bot]" : "alice",
+        id: i === 100 ? 9001 : 5,
+      },
+      body: `comment ${i + 1}`,
+      created_at: `2026-12-01T00:00:${String(i % 60).padStart(2, "0")}Z`,
+      updated_at: "2026-12-02T00:00:00Z",
+    }));
+
+    const comments = await gh().listEveryIssueComment("re-cinq/lore", 9);
+
+    expect({
+      count: comments.length,
+      first: comments[0],
+      last: comments[100],
+    }).toEqual({
+      count: 101,
+      first: {
+        id: 1,
+        author: { login: "alice", id: 5 },
+        body: "comment 1",
+        createdAt: "2026-12-01T00:00:00Z",
+        updatedAt: "2026-12-02T00:00:00Z",
+      },
+      last: {
+        id: 101,
+        author: { login: "lore-agent[bot]", id: 9001 },
+        body: "comment 101",
+        createdAt: "2026-12-01T00:00:40Z",
+        updatedAt: "2026-12-02T00:00:00Z",
+      },
+    });
+  });
+
+  it("listIssues asks GitHub for state=all when the filter says all", async () => {
+    state.issuesData = [];
+
+    await gh().listIssues("re-cinq/lore", { state: "all" });
+
+    expect(state.issuesListCall).toMatchObject({ state: "all" });
   });
 
   it("listFiles returns every changed filename (paginated past one page)", async () => {

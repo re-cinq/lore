@@ -119,6 +119,13 @@ const INVALID: Array<[string, unknown, string]> = [
     { repositories: {} },
     'invalid seed at the root: Unrecognized key: "repositories"',
   ],
+  [
+    "a collaborator whose level is owner",
+    {
+      repos: { "acme/payments": { collaborators: { octocat: "owner" } } },
+    },
+    'invalid seed at repos.acme/payments.collaborators.octocat: Invalid option: expected one of "admin"|"write"|"read"|"none"',
+  ],
 ];
 
 describe("the fake Lore's seed", () => {
@@ -222,5 +229,64 @@ describe("the fake Lore's seed", () => {
 
   it("exports the schema that accepts the seed parseSeed accepts", () => {
     expect(SeedSchema.safeParse(ACME).success).toBe(true);
+  });
+
+  it("fills a comment with ids numbered from 1 per issue and one default time for both dates, and a repository with no collaborators", () => {
+    const { repos } = parseSeed({
+      repos: {
+        "acme/payments": {
+          issues: [
+            {
+              number: 412,
+              title: "t",
+              comments: [
+                { author: { login: "ana", id: 7 }, body: "first" },
+                { author: { login: "ana", id: 7 }, body: "second" },
+              ],
+            },
+            {
+              number: 413,
+              title: "u",
+              comments: [{ author: { login: "bob", id: 8 }, body: "other" }],
+            },
+          ],
+        },
+      },
+    });
+    const [first, other] = repos["acme/payments"].issues;
+    const DEFAULT_TIME = "1970-01-01T00:00:00.000Z";
+
+    expect({
+      first: first.comments,
+      other: other.comments,
+      collaborators: repos["acme/payments"].collaborators,
+    }).toEqual({
+      first: [
+        {
+          id: 1,
+          author: { login: "ana", id: 7 },
+          body: "first",
+          createdAt: DEFAULT_TIME,
+          updatedAt: DEFAULT_TIME,
+        },
+        {
+          id: 2,
+          author: { login: "ana", id: 7 },
+          body: "second",
+          createdAt: DEFAULT_TIME,
+          updatedAt: DEFAULT_TIME,
+        },
+      ],
+      other: [
+        {
+          id: 1,
+          author: { login: "bob", id: 8 },
+          body: "other",
+          createdAt: DEFAULT_TIME,
+          updatedAt: DEFAULT_TIME,
+        },
+      ],
+      collaborators: {},
+    });
   });
 });

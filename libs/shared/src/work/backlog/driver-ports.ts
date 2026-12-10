@@ -93,8 +93,9 @@ export function ticketPortsOf(
   return {
     addLabel: async (repo, issueNumber, label) =>
       (await projectOf(repo)).issues.addLabel(issueNumber, label),
-    comment: async (repo, issueNumber, body) =>
-      (await projectOf(repo)).issues.comment(issueNumber, body),
+    comment: async (repo, issueNumber, body) => {
+      await (await projectOf(repo)).issues.comment(issueNumber, body);
+    },
     closeIssue: async (repo, issueNumber) =>
       (await projectOf(repo)).issues.close(issueNumber, "completed"),
     closePr: async (repo, prNumber) =>

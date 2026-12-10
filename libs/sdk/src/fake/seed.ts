@@ -49,12 +49,34 @@ const TRACE_ANSWERS =
   CONTRACT.answers["GET /api/repos/{owner}/{repo}/trace/{kind}"];
 const TRACE_ANSWER = validatorOf(TRACE_ANSWERS["200"]);
 
+const SeedComment = z
+  .strictObject({
+    id: z.int().positive().optional(),
+    author: z.strictObject({ login: z.string(), id: z.int() }),
+    body: z.string(),
+    createdAt: z.string().default("1970-01-01T00:00:00.000Z"),
+    updatedAt: z.string().optional(),
+  })
+  .transform((comment) => ({
+    ...comment,
+    updatedAt: comment.updatedAt ?? comment.createdAt,
+  }));
+
+/** A comment with no id takes its position in the issue, from 1. */
+const SeedComments = z.array(SeedComment).transform((comments) =>
+  comments.map((comment, position) => ({
+    ...comment,
+    id: comment.id ?? position + 1,
+  })),
+);
+
 const SeedIssue = z.strictObject({
   number: z.int().positive(),
   title: z.string(),
   body: z.string().default(""),
   state: z.enum(["open", "closed"]).default("open"),
   labels: z.array(z.string()).default([]),
+  comments: SeedComments.optional(),
 });
 
 const SeedLoop = z.strictObject({
@@ -100,6 +122,10 @@ const SeedRepo = z.strictObject({
   loops: z.partialRecord(z.enum(LOOP_KEYS), SeedLoop).default({}),
   plans: z.array(SeedPlan).default([]),
   issues: z.array(SeedIssue).default([]),
+  /** What each login may do on the repository; a login not named has no access. */
+  collaborators: z
+    .record(z.string(), z.enum(["admin", "write", "read", "none"]))
+    .default({}),
   specs: z.array(SeedSpec).default([]),
   /** What the knowledge layer holds of the repository; a repository with none is not set up there. */
   knowledge: z.array(SeedKnowledgeItem).optional(),

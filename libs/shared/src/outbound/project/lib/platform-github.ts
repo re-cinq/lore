@@ -7,6 +7,7 @@ import {
 } from "./platform-github-repo-installation.js";
 import { searchCode } from "./platform-github-code-search.js";
 import { listHooks } from "./platform-github-hooks.js";
+import { listEveryIssueComment } from "./platform-github-issue-comments.js";
 import {
   getFileContentStrict,
   getIssueStrict,
@@ -31,6 +32,8 @@ import type { ReleaseEntry, TagEntry } from "../../../domain/github-entries.js";
 import type { RepoHook } from "../../../domain/webhook-status.js";
 import type {
   GitHubPort,
+  PostedComment,
+  IssueCommentWithAuthor,
   GitHubReleasePort,
   ReleaseEdit,
   ReleaseInput,
@@ -212,8 +215,15 @@ export class PlatformGitHub
     repo: string,
     number: number,
     body: string,
-  ): Promise<void> {
+  ): Promise<PostedComment> {
     return issues.commentOnIssue(await this.octo(repo), repo, number, body);
+  }
+
+  async listEveryIssueComment(
+    repo: string,
+    number: number,
+  ): Promise<IssueCommentWithAuthor[]> {
+    return listEveryIssueComment(await this.octo(repo), repo, number);
   }
 
   /** Revokes an installation token at GitHub (`DELETE /installation/token`), authenticated with that token itself; resolves on GitHub's confirmation and throws otherwise (specs/machine-callers-own-credentials FR-456). */
@@ -621,7 +631,7 @@ export class PlatformGitHub
   // ── PullRequestsPort: writes ─────────────────────────────────────────
 
   async comment(repo: string, number: number, body: string): Promise<void> {
-    return pullsWrite.comment(await this.octo(repo), repo, number, body);
+    await pullsWrite.comment(await this.octo(repo), repo, number, body);
   }
 
   async review(

@@ -551,8 +551,12 @@ function fakeProjectGitHub(calls: string[]): GitHubPort {
     updateIssue: async () => {},
     commentOnIssue: async (repo, number) => {
       calls.push(`comment:${repo}:${number}`);
+
+      return { id: 1, url: "" };
     },
     listIssueComments: async () => [],
+    listEveryIssueComment: async () => [],
+    permissionOfLogin: async () => "none",
     listIssueEvents: async (repo, number) => {
       calls.push(`events:${repo}:${number}`);
 

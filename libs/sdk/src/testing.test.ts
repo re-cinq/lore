@@ -1062,3 +1062,179 @@ describe("the fake Lore's floor reads", () => {
     });
   });
 });
+
+describe("the fake Lore's story issues", () => {
+  const ANA = { login: "ana", id: 7 };
+  const BOT = { login: "dependabot[bot]", id: 49699333 };
+  const LORE_APP = { login: "lore[bot]", id: 0 };
+  const FIRST_COMMENT = {
+    id: 1,
+    author: ANA,
+    body: "Looks right",
+    createdAt: "2026-12-04T09:00:00.000Z",
+    updatedAt: "2026-12-04T09:00:00.000Z",
+  };
+  const BOT_COMMENT = {
+    id: 2,
+    author: BOT,
+    body: "Bumped stripe",
+    createdAt: "2026-12-04T09:30:00.000Z",
+    updatedAt: "2026-12-04T09:30:00.000Z",
+  };
+  const storySeed = () => ({
+    repos: {
+      "acme/payments": {
+        issues: [
+          {
+            number: 412,
+            title: "Retry webhooks",
+            body: "Stripe retries for 3 days.",
+            labels: ["lore-managed"],
+            comments: [BOT_COMMENT, FIRST_COMMENT],
+          },
+          { number: 413, title: "Dedupe webhooks", state: "closed" as const },
+        ],
+        collaborators: {
+          octocat: "write" as const,
+          root: "admin" as const,
+          ana: "read" as const,
+          ghost: "none" as const,
+        },
+      },
+    },
+  });
+  const story = (scopes: ("read" | "write" | "admin")[] = ["admin"]) =>
+    createTestLore(storySeed(), { scopes, now }).project("acme/payments")
+      .issues;
+  const labelsOf = async (issues: ReturnType<typeof story>, number = 412) =>
+    (await issues.list({ state: "all" })).issues.find(
+      (row) => row.number === number,
+    )?.labels;
+
+  it("answers the comments of #412 oldest first, the bot's included", async () => {
+    expect(await story().comments(412)).toEqual({
+      comments: [FIRST_COMMENT, BOT_COMMENT],
+    });
+  });
+
+  it('answers an id and url for "Approved" and ends the comments of #412 with it, authored by the stand-in for the App', async () => {
+    const issues = story();
+
+    const posted = await issues.comment(412, "Approved");
+    const { comments } = await issues.comments(412);
+
+    expect({ posted, last: comments.at(-1), count: comments.length }).toEqual({
+      posted: { id: 3, url: expect.any(String) },
+      last: {
+        id: 3,
+        author: LORE_APP,
+        body: "Approved",
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      count: 3,
+    });
+  });
+
+  it("adds the label ready to #412 once, though it is added twice", async () => {
+    const issues = story();
+
+    const first = await issues.addLabels(412, ["ready"]);
+
+    await issues.addLabels(412, ["ready"]);
+
+    expect({ first, labels: await labelsOf(issues) }).toEqual({
+      first: { ok: true },
+      labels: ["lore-managed", "ready"],
+    });
+  });
+
+  it("removes only the label ready from #412", async () => {
+    const issues = story();
+
+    await issues.addLabels(412, ["ready", "needs review"]);
+    const removed = await issues.removeLabel(412, "ready");
+
+    expect({ removed, labels: await labelsOf(issues) }).toEqual({
+      removed: { ok: true },
+      labels: ["lore-managed", "needs review"],
+    });
+  });
+
+  it("replaces the labels of #412 with a and b and closes it, listing it with closed #413 for state all", async () => {
+    const issues = story();
+
+    await issues.update(412, { labels: ["a", "b"], state: "closed" });
+
+    expect((await issues.list({ state: "all" })).issues).toEqual([
+      {
+        repo: "acme/payments",
+        number: 412,
+        title: "Retry webhooks",
+        state: "closed",
+        labels: ["a", "b"],
+      },
+      {
+        repo: "acme/payments",
+        number: 413,
+        title: "Dedupe webhooks",
+        state: "closed",
+        labels: [],
+      },
+    ]);
+  });
+
+  it("answers canWrite true for the write and admin collaborators, false for read, none and a login the seed lacks", async () => {
+    const issues = story();
+
+    expect({
+      write: await issues.canWrite("octocat"),
+      admin: await issues.canWrite("root"),
+      read: await issues.canWrite("ana"),
+      none: await issues.canWrite("ghost"),
+      stranger: await issues.canWrite("stranger"),
+    }).toEqual({
+      write: true,
+      admin: true,
+      read: false,
+      none: false,
+      stranger: false,
+    });
+  });
+
+  it("refuses comments, comment, addLabels, removeLabel and update on issue #999 as not_found", async () => {
+    const issues = story();
+
+    expect({
+      comments: await refusalOf(issues.comments(999)),
+      comment: await refusalOf(issues.comment(999, "Approved")),
+      addLabels: await refusalOf(issues.addLabels(999, ["ready"])),
+      removeLabel: await refusalOf(issues.removeLabel(999, "ready")),
+      update: await refusalOf(issues.update(999, { state: "closed" })),
+    }).toMatchObject({
+      comments: { code: "not_found", status: 404 },
+      comment: { code: "not_found", status: 404 },
+      addLabels: { code: "not_found", status: 404 },
+      removeLabel: { code: "not_found", status: 404 },
+      update: { code: "not_found", status: 404 },
+    });
+  });
+
+  it("refuses comment, addLabels and removeLabel with insufficient_scope for a read-only token, which still reads comments and canWrite", async () => {
+    const issues = story(["read"]);
+
+    expect({
+      comment: await refusalOf(issues.comment(412, "Approved")),
+      addLabels: await refusalOf(issues.addLabels(412, ["ready"])),
+      removeLabel: await refusalOf(issues.removeLabel(412, "lore-managed")),
+      comments: (await issues.comments(412)).comments.length,
+      canWrite: await issues.canWrite("octocat"),
+    }).toMatchObject({
+      comment: { code: "insufficient_scope", status: 403 },
+      addLabels: { code: "insufficient_scope", status: 403 },
+      removeLabel: { code: "insufficient_scope", status: 403 },
+      comments: 2,
+      canWrite: true,
+    });
+  });
+});

@@ -22,7 +22,7 @@ export interface LoopMergeDeps {
 }
 
 export interface LoopMergeIssueOps {
-  comment(issueNumber: number, body: string): Promise<void>;
+  comment(issueNumber: number, body: string): Promise<unknown>;
   removeLabel(issueNumber: number, label: string): Promise<void>;
   close(
     issueNumber: number,
@@ -39,8 +39,9 @@ export function withProjectIssues(
   return {
     settle: {
       ...settle,
-      comment: async (repo, issueNumber, body) =>
-        (await projectFor(repo)).issues.comment(issueNumber, body),
+      comment: async (repo, issueNumber, body) => {
+        await (await projectFor(repo)).issues.comment(issueNumber, body);
+      },
       removeLabel: async (repo, issueNumber, label) =>
         (await projectFor(repo)).issues.removeLabel(issueNumber, label),
       closeIssue: async (repo, issueNumber) =>

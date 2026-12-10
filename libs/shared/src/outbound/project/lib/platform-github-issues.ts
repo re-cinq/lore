@@ -4,6 +4,7 @@ import type {
   IssueFilter,
   IssueState,
   CloseReason,
+  PostedComment,
 } from "./github-port.js";
 import { split } from "./platform-github-support.js";
 import type { IssuesApi } from "./platform-github-api.js";
@@ -258,16 +259,18 @@ export async function commentOnIssue(
   repo: string,
   number: number,
   body: string,
-): Promise<void> {
+): Promise<PostedComment> {
   const [owner, name] = split(repo);
   const { issues } = ok.rest;
 
-  await issues.createComment({
+  const { data: posted } = await issues.createComment({
     owner,
     repo: name,
     issue_number: number,
     body,
   });
+
+  return { id: posted.id, url: posted.html_url };
 }
 
 export async function updateIssueComment(

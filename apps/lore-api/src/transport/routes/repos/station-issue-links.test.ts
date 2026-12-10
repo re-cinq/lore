@@ -116,10 +116,10 @@ describe("station issue links", () => {
     });
   });
 
-  it("answers 400 for an issue list whose state is all, and reads no issue", async () => {
+  it("answers 400 for an issue list whose state is merged, and reads no issue", async () => {
     const res = await buildServer(() => makePool() as never).inject({
       method: "GET",
-      url: "/api/repos/re-cinq/lore/issues?state=all",
+      url: "/api/repos/re-cinq/lore/issues?state=merged",
       headers: AUTH,
     });
 

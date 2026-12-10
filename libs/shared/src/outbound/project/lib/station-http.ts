@@ -1,3 +1,4 @@
+import { REPLACES_BRANCH } from "./station-http-refusals.js";
 import { enforceTrue } from "../../../lib/enforce.js";
 import { bearerJsonHeaders } from "./http-auth.js";
 import type { CreateBranchOptions, FileChange } from "./github-port.js";
@@ -142,8 +143,6 @@ async function refusalReason(res: Response): Promise<string | null> {
 type Http = ReturnType<typeof makeHttp>;
 
 /** GitHubPort subset: issue list/create + branch/commit (backfill). */
-const REPLACES_BRANCH =
-  "a branch cannot be created over lore-api without replacing an existing one: its route deletes a branch that exists";
 
 class GitHubHttp {
   constructor(
@@ -155,9 +154,11 @@ class GitHubHttp {
     return true;
   }
   async listIssues(_repo: string, filter?: IssueFilter): Promise<IssueRef[]> {
+    const state = filter?.state ?? "open";
+
     const { issues } = await pastRateLimit(() =>
       this.lore.issues.list({
-        state: filter?.state ?? "open",
+        state,
         ...(filter?.labels?.length ? { labels: filter.labels.join(",") } : {}),
       }),
     );

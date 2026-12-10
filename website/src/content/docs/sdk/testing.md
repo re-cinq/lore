@@ -108,6 +108,43 @@ console.log(visits[0].report?.outcome, new TextDecoder().decode(blob.bytes));
 
 The fake serves a blob only through a run that names its hash in a start item, a bag item, a visit's needs or what a visit produced, as Lore does.
 
+## Comments and collaborators in the seed
+
+A seeded issue takes `comments`, and a repository takes `collaborators`, each login with its access. A label, a state or a comment written through the fake is read back by the matching read:
+
+```ts
+import { createTestLore } from "@re-cinq/lore-sdk/testing";
+
+const lore = createTestLore({
+  repos: {
+    "acme/payments": {
+      collaborators: { octocat: "write", ana: "read" },
+      issues: [
+        {
+          number: 412,
+          title: "Retry webhooks",
+          comments: [{ author: { login: "octocat", id: 583231 }, body: "/approve" }],
+        },
+      ],
+    },
+  },
+});
+const repo = lore.project("acme/payments");
+
+await repo.issues.comment(412, "Approved by @octocat.");
+await repo.issues.addLabels(412, ["approved"]);
+const { comments } = await repo.issues.comments(412);
+
+console.log(comments.at(-1)?.author.login, await repo.issues.canWrite("ana"));
+```
+
+| Seed field | Holds | When left out |
+| --- | --- | --- |
+| `repos[].issues[].comments` | the issue's comments: `id`, `author` (`login` and `id`), `body`, `createdAt` and `updatedAt` | none; an `id` counts up from 1 within the issue, and both dates are `1970-01-01T00:00:00.000Z` |
+| `repos[].collaborators` | each login's access: `admin`, `write`, `read` or `none` | none; `canWrite` answers false for a login the seed does not name |
+
+A comment added through the fake is authored by `lore[bot]`, the fake's stand-in for Lore's GitHub App.
+
 ## What the fake does not do
 
 What the fake does with a write is its own and simpler than Lore's. A ticket, memory or knowledge search matches words, and a knowledge search answers the items the seed lists under the repository's `knowledge` (a `kind`, a `key` and a `content` each); a repository seeded with none answers `not_set_up`. A started line is a queued run that nothing works on. An answered visit closes and the run does not move on: no next station is visited. Every repository in the seed is onboarded, so the fake never refuses a run for its repository. The context builder answers the block the seed holds for the repository. The repository list answers the seed's `repos` in their order, each with the `team` the seed names for it, onboarded when the fake started.
