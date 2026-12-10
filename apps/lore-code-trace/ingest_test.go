@@ -1000,3 +1000,111 @@ func TestFullPostRunsEveryTestWhenIngestStateDoesNotAnswerWithinTheCheckTimeout(
 		t.Fatalf("tests ran: %v, posted = %d, want the full suite run and posted", statErr, posted.Load())
 	}
 }
+
+// bulkyReport is a report of files test files, each with one test whose
+// coverage makes its JSON about bytesPerFile bytes, as a coverage report's are.
+func bulkyReport(files, bytesPerFile int) TestReport {
+	r := TestReport{Commit: "abc", Branch: "main"}
+	for f := range files {
+		file := fmt.Sprintf("src/f%04d.test.ts", f)
+		id := file + "::t"
+		r.Tests = append(r.Tests, TestDescriptor{ID: id, Name: "t", File: file})
+		covered := make([]CoveredChunk, 0, bytesPerFile/50)
+		for c := range bytesPerFile / 50 {
+			covered = append(covered, CoveredChunk{File: "src/source.ts", StartLine: c, EndLine: c})
+		}
+		r.Results = append(r.Results, TaggedRunResult{ID: id, Passed: true, Covered: covered})
+	}
+	return r
+}
+
+func TestDeltaFlowSendsA20MBReportInThreeChunksOfAtMost8MB(t *testing.T) {
+	deps, posts := flowDeps([]*string{nil}, false, nil, nil, []error{nil})
+
+	if err := runDeltaFlow(context.Background(), deps, bulkyReport(40, 500_000)); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if len(*posts) != 3 {
+		t.Fatalf("posts = %d, want 3 chunks for a 20 MB report", len(*posts))
+	}
+	for i, p := range *posts {
+		if n := jsonLen(p.delta.Report); n > 8_000_000 {
+			t.Fatalf("chunk %d carries %d report bytes, over 8 MB", i+1, n)
+		}
+	}
+}
+
+func TestDeltaFlowShrinksItsChunksSoTheLastOneWithTheTreeStaysUnderTheBodyCap(t *testing.T) {
+	deps, posts := flowDeps([]*string{nil}, false, nil, nil, []error{nil})
+	tree := make([]string, 0, 25_000)
+	for i := range 25_000 {
+		tree = append(tree, fmt.Sprintf("apps/some-app/src/module-%05d/file.ts", i))
+	}
+	deps.tracked = func() ([]string, error) { return tree, nil }
+	deps.maxBodyBytes = 3_000_000
+
+	if err := runDeltaFlow(context.Background(), deps, bulkyReport(10, 500_000)); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	for i, p := range *posts {
+		if n := jsonLen(p.delta); n > 3_000_000 {
+			t.Fatalf("chunk %d/%d is %d bytes, over the 3 MB body cap", i+1, len(*posts), n)
+		}
+	}
+	if last := (*posts)[len(*posts)-1].delta; len(last.Present) != len(tree)+10 {
+		t.Fatalf("the last chunk names %d paths, want the tree and the report's files", len(last.Present))
+	}
+}
+
+func TestChunkBudgetKeepsAFullLastChunkWithItsTreeAndEnvelopeWithinTheBodyCap(t *testing.T) {
+	base := "base1234"
+	delta := ingestDelta{Kind: testReportKind, Commit: strings.Repeat("c", 40), BaseCommit: &base,
+		Present: []string{"README.md", "src/a.test.ts"}}
+	deps := deltaDeps{maxChunkBytes: 10_000_000, maxBodyBytes: 2_000_000}
+
+	budget := chunkBudget(deps, delta)
+	full := TestReport{Commit: strings.Repeat("a", budget-jsonLen(TestReport{}))}
+	seq := 999
+	last := delta
+	last.Report, last.Upload, last.Seq, last.Total = full, strings.Repeat("f", 32), &seq, &seq
+
+	if jsonLen(full) != budget {
+		t.Fatalf("the report is %d bytes, want exactly the budget %d", jsonLen(full), budget)
+	}
+	if n := jsonLen(last); n > 2_000_000 {
+		t.Fatalf("a last chunk filled to its budget is %d bytes, over the 2 MB body cap", n)
+	}
+}
+
+func TestDeltaFlowNeverShrinksItsChunksBelowTheFloorWhenTheTreeFillsTheBodyCap(t *testing.T) {
+	deps, posts := flowDeps([]*string{nil}, false, nil, nil, []error{nil})
+	tree := make([]string, 0, 90_000)
+	for i := range 90_000 {
+		tree = append(tree, fmt.Sprintf("apps/some-app/src/module-%05d/file.ts", i))
+	}
+	deps.tracked = func() ([]string, error) { return tree, nil }
+	deps.maxBodyBytes = 3_000_000
+
+	if err := runDeltaFlow(context.Background(), deps, bulkyReport(10, 300_000)); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if len(*posts) < 2 || len(*posts) >= 10 {
+		t.Fatalf("posts = %d, want the 10 files packed up to 900 KB a chunk, so 2 to 9 posts", len(*posts))
+	}
+	for i, p := range *posts {
+		if n := jsonLen(p.delta.Report); n > 900_000 {
+			t.Fatalf("chunk %d carries %d report bytes, over the 900 KB floor", i+1, n)
+		}
+	}
+}
+
+func TestChunkBudgetIsNotShrunkForADeltaThatNamesNoTree(t *testing.T) {
+	delta := ingestDelta{Kind: testReportKind, Commit: "abc"}
+
+	if got := chunkBudget(deltaDeps{maxBodyBytes: 3_000_000}, delta); got != deltaChunkBytes {
+		t.Fatalf("default budget = %d, want %d", got, deltaChunkBytes)
+	}
+	if got := chunkBudget(deltaDeps{maxChunkBytes: 123_456, maxBodyBytes: 3_000_000}, delta); got != 123_456 {
+		t.Fatalf("set budget = %d, want 123456", got)
+	}
+}

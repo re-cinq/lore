@@ -100,3 +100,46 @@ func TestChunkReportKeepsBothDescriptorsOfAGoInOneChunkUnderABudgetThatFitsOneFi
 		t.Errorf("descriptors by chunk = %v, want %v", idsByChunk, want)
 	}
 }
+
+func TestChunkReportFillsAChunkToExactlyItsBudget(t *testing.T) {
+	report := TestReport{
+		Commit: "c", Branch: "b",
+		Tests: []TestDescriptor{
+			{ID: "a1", Name: "a1", File: "a.go"},
+			{ID: "a2", Name: "a2", File: "a.go"},
+			{ID: "b1", Name: "b1", File: "b.go"},
+			{ID: "c1", Name: "c1", File: "c.go"},
+		},
+		Results: []TaggedRunResult{
+			{ID: "a1", Passed: true}, {ID: "a2", Passed: true},
+			{ID: "b1", Passed: true}, {ID: "c1", Passed: false},
+		},
+	}
+	firstTwo := TestReport{Commit: "c", Branch: "b", Tests: report.Tests[:3], Results: report.Results[:3]}
+	exact := jsonLen(firstTwo)
+
+	if got := chunkReport(report, exact); len(got) != 2 || jsonLen(got[0]) != exact {
+		t.Fatalf("at a budget of exactly a.go and b.go, chunks = %d, first = %d bytes, want 2 with the first %d bytes", len(got), jsonLen(got[0]), exact)
+	}
+	if got := chunkReport(report, exact-1); len(got[0].Tests) != 2 {
+		t.Fatalf("one byte under a.go and b.go, the first chunk holds %d tests, want a.go's 2", len(got[0].Tests))
+	}
+}
+
+func TestReportSizeSummedPerFileIsTheJSONLengthOfTheirReport(t *testing.T) {
+	a := TestReport{
+		Tests:   []TestDescriptor{{ID: "a1", Name: "a1", File: "a.go"}, {ID: "a2", Name: "a2", File: "a.go"}},
+		Results: []TaggedRunResult{{ID: "a1", Passed: true, Covered: []CoveredChunk{{File: "x.go", StartLine: 1, EndLine: 9}}}, {ID: "a2"}},
+	}
+	b := TestReport{
+		Tests:   []TestDescriptor{{ID: "b1", Name: "b1", File: "b.go"}},
+		Results: []TaggedRunResult{{ID: "b1", Passed: true}},
+	}
+	both := TestReport{Commit: "c", Branch: "main",
+		Tests: append(append([]TestDescriptor{}, a.Tests...), b.Tests...), Results: append(append([]TaggedRunResult{}, a.Results...), b.Results...)}
+	empty := jsonLen(TestReport{Commit: "c", Branch: "main", Tests: []TestDescriptor{}, Results: []TaggedRunResult{}})
+
+	if got, want := sizeOf(a).plus(sizeOf(b)).bytes(empty), jsonLen(both); got != want {
+		t.Fatalf("a.go and b.go summed per file = %d bytes, want their report's %d", got, want)
+	}
+}

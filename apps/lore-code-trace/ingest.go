@@ -9,10 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -56,11 +58,20 @@ type ingestDelta struct {
 	Upload string `json:"upload,omitempty"`
 }
 
-// deltaChunkBytes keeps each posted body under lore-api's 1 MiB payload cap
-// (MAX_BODY_BYTES in build-server.ts) with headroom for the envelope fields.
-// A typical delta is a handful of tests and never chunks; the full ingest that
-// follows a missing or unreachable state is what this exists for.
-const deltaChunkBytes = 900_000
+// deltaChunkBytes is the report bytes one delta post carries where it can.
+// lore-api's cost of a chunk is mostly per chunk, not per byte: on 2026-12-09 a
+// full ingest of this repository went as about 250 chunks of 900 KB, one after
+// the other, and each took lore-api 13 to 20 s to project however many tests it
+// held. 8 MB is half of lore-api's 16 MiB cap on an ingest body
+// (MAX_INGEST_DELTA_BODY_BYTES, the ingress allows the same), so the last
+// chunk keeps room for the tree it names. A typical delta is a handful of tests
+// and never chunks; the full ingest that follows a missing or unreachable state
+// is what this exists for.
+const deltaChunkBytes = 8_000_000
+
+// minDeltaChunkBytes is the least a chunk's budget falls to when the tree the
+// last chunk names would otherwise take that chunk past lore-api's body cap.
+const minDeltaChunkBytes = 900_000
 
 // staleStateError is the server's 409: the pointer moved under us (a racing
 // merge landed first). Current is what it moved to — the caller re-fetches and
@@ -364,10 +375,7 @@ func retryOnceOnStale(handshake func() error) error {
 // chunk's 409 surfaces as-is so the flow's single re-diff applies to the whole
 // ingest.
 func postDeltaChunked(ctx context.Context, deps deltaDeps, delta ingestDelta) error {
-	budget := deps.maxChunkBytes
-	if budget <= 0 {
-		budget = deltaChunkBytes
-	}
+	budget := chunkBudget(deps, delta)
 	chunks := []ingestDelta{delta}
 	if jsonLen(delta) > budget {
 		chunks = reportChunks(delta, budget)
@@ -394,6 +402,38 @@ func postDeltaChunked(ctx context.Context, deps deltaDeps, delta ingestDelta) er
 		}
 	}
 	return nil
+}
+
+// chunkBudget is the report bytes per chunk: deltaChunkBytes, less what the
+// tree named by the last chunk and that chunk's own fields would take it past
+// lore-api's body cap, down to minDeltaChunkBytes. The tracked list is not
+// counted: trackedWithin leaves it out of a chunk it would take past the cap.
+func chunkBudget(deps deltaDeps, delta ingestDelta) int {
+	budget := deps.maxChunkBytes
+	if budget <= 0 {
+		budget = deltaChunkBytes
+	}
+	if delta.Present == nil {
+		return budget
+	}
+	bodyCap := deps.maxBodyBytes
+	if bodyCap <= 0 {
+		bodyCap = maxIngestBodyBytes
+	}
+	room := bodyCap - jsonLen(lastChunkEnvelope(delta)) + jsonLen(TestReport{})
+	return max(min(budget, room), min(budget, minDeltaChunkBytes))
+}
+
+// lastChunkEnvelope is the last chunk with no report: its kind, commits and
+// tree, an upload id as long as newUploadID makes and a seq and total of the
+// most digits a chunk count reaches. Its empty report is taken back out of
+// the room, as the budget counts the chunk's report whole.
+func lastChunkEnvelope(delta ingestDelta) ingestDelta {
+	most := math.MaxInt32
+	return ingestDelta{
+		Kind: delta.Kind, Commit: delta.Commit, BaseCommit: delta.BaseCommit,
+		Present: delta.Present, Upload: strings.Repeat("0", 32), Seq: &most, Total: &most,
+	}
 }
 
 // randomBytes fills b from the system's random source; a test swaps it.
