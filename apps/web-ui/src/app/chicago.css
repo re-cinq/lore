@@ -65,7 +65,7 @@
 [data-theme-family="chicago"] .spec-card input,
 [data-theme-family="chicago"] .spec-card select,
 [data-theme-family="chicago"] .spec-card textarea {
-  background: var(--field-bg);
+  background-color: var(--field-bg);
   color: var(--text);
   border: none;
   border-radius: 0;

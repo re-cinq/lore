@@ -12,6 +12,7 @@ body {
   background: var(--bg);
   color: var(--text);
   color-scheme: var(--color-scheme);
+  accent-color: var(--accent);
   font-family: var(--font-ui);
   font-size: var(--fs-base, 16px);
   line-height: var(--lh-base);
@@ -41,6 +42,31 @@ textarea {
 option {
   background-color: var(--bg-surface);
   color: var(--text);
+}
+
+/* A list box draws its options inside the control, on the control's surface. */
+select:is([multiple], [size]) option {
+  background-color: transparent;
+}
+
+/* The field skin: a text field, select or textarea wears it wherever it sits,
+   inside a form container or not. Weightless, so a component's own class still
+   decides; the containers below only add what differs (width, padding). */
+:where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}
+:where(input, textarea)::placeholder {
+  color: var(--text-muted);
+}
+:where(button, input, select, textarea):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* Frosted-glass surface — translucent + blurred for elegant, opaque for retro
@@ -569,11 +595,6 @@ pre {
 .search-form input {
   flex: 1;
   padding: var(--space-4) var(--space-5);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-size: var(--fs-base);
 }
 .search-form button,
 .filter-form button {
@@ -598,15 +619,6 @@ pre {
   margin-bottom: var(--space-6);
   align-items: center;
   flex-wrap: wrap;
-}
-.filter-form input,
-.filter-form select {
-  padding: var(--space-3) var(--space-4);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-size: var(--fs-base);
 }
 .filter-form a {
   padding: var(--space-3) var(--space-5);
@@ -712,20 +724,13 @@ pre {
   color: var(--text-muted);
 }
 
-.spec-card input,
+.spec-card input:where(:not([type="checkbox"], [type="radio"])),
 .spec-card select,
 .spec-card textarea {
   width: 100%;
   padding: var(--space-4) var(--space-5);
   /* recessed against the card's own --bg-surface so the field reads as editable */
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-size: var(--fs-base);
-  font-family: inherit;
-  line-height: var(--lh-base);
-  box-sizing: border-box;
+  background-color: var(--bg);
 }
 .spec-card textarea {
   resize: vertical;
@@ -734,11 +739,6 @@ pre {
 .spec-card select {
   cursor: pointer;
 }
-.spec-card input::placeholder,
-.spec-card textarea::placeholder {
-  color: var(--text-muted);
-}
-
 .spec-card input:focus,
 .spec-card select:focus,
 .spec-card textarea:focus {
@@ -956,18 +956,11 @@ pre {
   font-weight: var(--fw-semibold);
   color: var(--text-muted);
 }
-.task-form input,
+.task-form input:where(:not([type="checkbox"], [type="radio"])),
 .task-form textarea,
 .task-form select {
-  padding: var(--space-4) var(--space-5);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-size: var(--fs-base);
-  font-family: inherit;
   width: 100%;
-  box-sizing: border-box;
+  padding: var(--space-4) var(--space-5);
 }
 .task-form input:focus,
 .task-form textarea:focus,
@@ -1171,6 +1164,22 @@ button.btn-secondary:hover {
 }
 .danger-zone p {
   margin-top: 0;
+}
+
+/* A drop-down draws its own arrow in the text colour, so it follows the theme
+   and the scheme. After the containers above: their padding would cover it. */
+select:not([multiple], [size]) {
+  appearance: none;
+  padding-right: var(--space-7);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    right calc(var(--space-4) + var(--space-2)) center,
+    right var(--space-4) center;
+  background-size: var(--space-2) var(--space-2);
+  background-repeat: no-repeat;
+  cursor: pointer;
 }
 
 /* Visible keyboard focus across interactive elements */

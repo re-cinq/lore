@@ -27,3 +27,88 @@ describe("globals.css form-control base styling", () => {
     expect(rule).toContain("var(--text)");
   });
 });
+
+const chicago = readFileSync(
+  fileURLToPath(new URL("./chicago.css", import.meta.url)),
+  "utf8",
+);
+
+const FIELDS =
+  ':where(input:not([type="checkbox"], [type="radio"]), select, textarea)';
+const DROP_DOWN = "select:not([multiple], [size])";
+
+function declarationsOf(selector: string, sheet = css): string {
+  const start = sheet.indexOf(`\n${selector} {`);
+
+  return start < 0 ? "" : sheet.slice(start, sheet.indexOf("}", start));
+}
+
+describe("globals.css field skin", () => {
+  it("skins a text field, select or textarea outside any form container with the field tokens, and no checkbox or radio", () => {
+    const skin = declarationsOf(FIELDS);
+
+    expect({
+      surface: skin.includes("background-color: var(--field-bg)"),
+      border: skin.includes("border: 1px solid var(--border)"),
+      radius: skin.includes("border-radius: var(--radius-sm)"),
+      text: skin.includes("color: var(--text)"),
+    }).toEqual({ surface: true, border: true, radius: true, text: true });
+  });
+
+  it("draws a drop-down's arrow in its own text colour in place of the browser's", () => {
+    const arrow = declarationsOf(DROP_DOWN);
+
+    expect({
+      nativeArrowOff: arrow.includes("appearance: none"),
+      drawnInTextColour: arrow.includes("currentColor"),
+      roomForArrow: arrow.includes("padding-right: var(--space-7)"),
+    }).toEqual({
+      nativeArrowOff: true,
+      drawnInTextColour: true,
+      roomForArrow: true,
+    });
+  });
+
+  it("keeps the arrow under the chicago theme, whose field well is a background colour and not the background shorthand", () => {
+    const well = declarationsOf(
+      '[data-theme-family="chicago"] .spec-card textarea',
+      chicago,
+    );
+
+    expect(well).toContain("background-color: var(--field-bg)");
+    expect(well).not.toMatch(/background:/);
+  });
+
+  it("draws a list box's options on the control's own surface", () => {
+    expect(declarationsOf("select:is([multiple], [size]) option")).toContain(
+      "background-color: transparent",
+    );
+  });
+
+  it("tints checkboxes and radios with the theme accent", () => {
+    expect(declarationsOf("html,\nbody")).toContain(
+      "accent-color: var(--accent)",
+    );
+  });
+
+  it("dims a disabled button, input, select or textarea and shows the not-allowed cursor", () => {
+    const disabled = declarationsOf(
+      ":where(button, input, select, textarea):disabled",
+    );
+
+    expect(disabled).toContain("opacity: 0.55");
+    expect(disabled).toContain("cursor: not-allowed");
+  });
+
+  it.each([".spec-card", ".task-form"])(
+    "leaves a checkbox or radio inside %s at its own size instead of stretching it like a text field",
+    (container) => {
+      expect(css).toContain(
+        `${container} input:where(:not([type="checkbox"], [type="radio"])),`,
+      );
+      expect(css).not.toMatch(
+        new RegExp(`\\${container} input,\\n\\${container} (select|textarea)`),
+      );
+    },
+  );
+});

@@ -31,10 +31,10 @@
 }
 
 .field .repoSelect {
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-7) var(--space-3) var(--space-5);
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--pill-bg);
+  background-color: var(--pill-bg);
   color: var(--pill-fg);
   font-weight: var(--fw-medium);
 }
