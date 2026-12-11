@@ -7,6 +7,29 @@ export function lineFloorId(repo: string, line: string): string {
   return `${repoScopeOf(repo)}-${segmentOf(line)}`;
 }
 
+/** The floor id of the repository's line a caller names by its short name or by its full floor id, when the repository's last sync lists that line; null otherwise. */
+export function ownLineFloorId(
+  repo: string,
+  listedLines: readonly string[],
+  named: string,
+): string | null {
+  return (
+    listedLines
+      .map((line) => lineFloorId(repo, line))
+      .find(
+        (floorId) => floorId === named || floorId === lineFloorId(repo, named),
+      ) ?? null
+  );
+}
+
+/** Whether a floor line id sits in the namespace of one of the given repository scopes (`repoScopeOf`). */
+export function inAnyScope(
+  floorId: string,
+  scopes: readonly string[],
+): boolean {
+  return scopes.some((scope) => floorId.startsWith(`${scope}-`));
+}
+
 export function agentFloorId(repo: string, agent: string): string {
   return `${repoScopeOf(repo)}-${segmentOf(agent)}`;
 }

@@ -11,6 +11,10 @@ import {
   eventStart,
   floorRepoOf,
 } from "@re-cinq/lore-shared/floor/floor-items.js";
+import {
+  inAnyScope,
+  ownLineFloorId,
+} from "../../../work/pack/repo-line-ids.js";
 import { WRITE_LEVELS } from "./git-credential-starter-gate.js";
 import type { RecordedRunStart, RepoRecord } from "./git-credential-deps.js";
 import { readStart, type AskedStart } from "./line-start-body.js";
@@ -33,10 +37,19 @@ export interface LineStartAudit {
   runId: string;
 }
 
+/** Which lines of the floor belong to which repository, as far as a start needs to tell. */
+export interface LineOwners {
+  /** The short names of the lines the starting repository's last sync lists. */
+  listed: string[];
+  /** The id scopes (`repoScopeOf`) of every other onboarded repository. */
+  otherScopes: string[];
+}
+
 export interface LineStartDeps {
   tokens: string[];
   /** Lowercased `owner/name` of every repository an outside service may start lines on. */
   repos: string[];
+  lineOwners(repo: string): Promise<LineOwners>;
   /** Lore's own lines, which an outside service may not start; read only once every earlier check passed, and a rejection is thrown on. */
   shippedLines(): Promise<ReadonlySet<string>>;
   floorConfigured: boolean;
@@ -77,11 +90,9 @@ export async function handleLineStart(
   if ("code" in asked) {
     return asked;
   }
-  const denied =
-    placeRefusal(deps, asked.repo) ??
-    (await repoAndLineRefusal(deps, asked.repo, lineId));
+  const line = await lineOfStart(deps, asked.repo, lineId);
 
-  return denied ?? decideStarter(deps, lineId, asked);
+  return "code" in line ? line : decideStarter(deps, line.floorId, asked);
 }
 
 /** An empty bearer is refused even where no token is configured. The route asks this before it reads the body, and the decision asks it again. */
@@ -100,6 +111,25 @@ export function bearerRefusal(
       );
 }
 
+/** In order: a floor is configured, the repository is on the list and onboarded, and the line may be started; then the floor id to start. */
+async function lineOfStart(
+  deps: LineStartDeps,
+  repo: string,
+  lineId: string,
+): Promise<{ floorId: string } | Refusal> {
+  const denied =
+    placeRefusal(deps, repo) ??
+    ((await deps.isOnboarded(repo))
+      ? null
+      : refuse(
+          "repo_not_onboarded",
+          "The repository is not onboarded to Lore.",
+        )) ??
+    (await lineIdRefusal(deps, lineId));
+
+  return denied ?? floorIdOf(deps, repo, lineId);
+}
+
 function placeRefusal(deps: LineStartDeps, repo: string): Refusal | null {
   if (!deps.floorConfigured) {
     return refuse("no_floor", "No floor is configured to start the line on.");
@@ -113,22 +143,7 @@ function placeRefusal(deps: LineStartDeps, repo: string): Refusal | null {
       );
 }
 
-async function repoAndLineRefusal(
-  deps: LineStartDeps,
-  repo: string,
-  lineId: string,
-): Promise<Refusal | null> {
-  if (!(await deps.isOnboarded(repo))) {
-    return refuse(
-      "repo_not_onboarded",
-      "The repository is not onboarded to Lore.",
-    );
-  }
-
-  return lineRefusal(deps, lineId);
-}
-
-async function lineRefusal(
+async function lineIdRefusal(
   deps: LineStartDeps,
   lineId: string,
 ): Promise<Refusal | null> {
@@ -145,6 +160,27 @@ async function lineRefusal(
         "The line is one Lore ships, which an outside service may not start.",
       )
     : null;
+}
+
+/** A line of the starting repository named by its short name or its full id, or any other line the route may start; a line of another repository is refused. */
+async function floorIdOf(
+  deps: LineStartDeps,
+  repo: string,
+  lineId: string,
+): Promise<{ floorId: string } | Refusal> {
+  const { listed, otherScopes } = await deps.lineOwners(repo);
+  const own = ownLineFloorId(repo, listed, lineId);
+
+  if (own) {
+    return { floorId: own };
+  }
+
+  return inAnyScope(lineId, otherScopes)
+    ? refuse(
+        "line_not_allowed",
+        "The line belongs to another repository, which alone may start it.",
+      )
+    : { floorId: lineId };
 }
 
 async function decideStarter(

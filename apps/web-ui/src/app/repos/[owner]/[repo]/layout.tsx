@@ -79,6 +79,7 @@ function repoTabs(base: string) {
     { href: `${base}/plans`, label: "Plans" },
     { href: `${base}/changelog`, label: "Changelog" },
     { href: `${base}/loops`, label: "Loops" },
+    { href: `${base}/lines`, label: "Lines" },
     { href: `${base}/adrs`, label: "ADRs" },
     { href: `${base}/graph`, label: "Graph" },
     { href: `${base}/agents`, label: "Agents" },

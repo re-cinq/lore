@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import type { IssueRef } from "@re-cinq/lore-shared/project/lib/github-port.js";
 import type { Octokit } from "octokit";
+import type { Pool } from "pg";
 import { getIssueStrict } from "@re-cinq/lore-shared/project/lib/platform-github-read-strict.js";
 import { handleLineStart } from "./line-start.js";
 import {
   allowedRepos,
   issueStarterOn,
+  lineOwnersOf,
   lineStartTokensReader,
   shippedLinesReader,
   starterFrom,
@@ -80,6 +82,7 @@ describe("lineStartTokensReader", () => {
       {
         tokens,
         repos: ["acme/app"],
+        lineOwners: async () => ({ listed: [], otherScopes: [] }),
         shippedLines: async () => new Set<string>(),
         floorConfigured: true,
         isOnboarded: async () => true,
@@ -265,6 +268,7 @@ describe("handleLineStart over issueStarterOn", () => {
       {
         tokens: ["t".repeat(32)],
         repos: ["acme/app"],
+        lineOwners: async () => ({ listed: [], otherScopes: [] }),
         shippedLines: async () => new Set(["implementation-loop"]),
         floorConfigured: true,
         isOnboarded: async () => true,
@@ -308,5 +312,30 @@ describe("handleLineStart over issueStarterOn", () => {
       "503 github_unavailable",
       "503 github_unavailable",
     ]);
+  });
+});
+
+describe("lineOwnersOf", () => {
+  const rowsBySql = (sql: string) =>
+    sql.includes("repo_pack_syncs")
+      ? [{ lines: ["triage-experiment"] }]
+      : [{ full_name: "acme/gadgets" }, { full_name: "Acme/My.Repo" }];
+
+  it("reads the lines acme/app lists and the scopes of the other repositories", async () => {
+    const pool = {
+      query: async (sql: string) => ({ rows: rowsBySql(sql) }),
+    } as unknown as Pool;
+
+    expect(await lineOwnersOf(pool, "acme/app")).toEqual({
+      listed: ["triage-experiment"],
+      otherScopes: ["acme-gadgets", "acme-my-d-repo"],
+    });
+  });
+
+  it("knows no line and no other repository without a database", async () => {
+    expect(await lineOwnersOf(null, "acme/app")).toEqual({
+      listed: [],
+      otherScopes: [],
+    });
   });
 });

@@ -621,6 +621,16 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
       url: `/api/repos/${repo}/loops/implementation/tickets/1/start`,
     }),
   },
+  "GET /api/repos/{owner}/{repo}/lines": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/lines` }),
+  },
+  "POST /api/repos/{owner}/{repo}/lines/{line}/start": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/lines/triage-experiment/start`,
+    }),
+  },
   "POST /api/repos/{owner}/{repo}/workflow-update": {
     defaultLevel: "write",
     buildRequest: (repo) => ({
@@ -1571,6 +1581,46 @@ describe("POST /api/repos/{owner}/{repo}/workflow-update refusals at write", () 
       refused: 403,
       readOnRefusal: { error: [], pulls: [] },
       answered: { status: 200, body: { pull_request: null, error: null } },
+    });
+  });
+});
+
+const LINE_START_URL = "/api/repos/acme/app/lines/triage-experiment/start";
+
+describe("POST /api/repos/{owner}/{repo}/lines/{line}/start refusals at write", () => {
+  useRateLimitSafeClock();
+
+  beforeEach(() => {
+    process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
+    process.env.GITHUB_APP_ID = "999";
+    process.env.GITHUB_APP_PRIVATE_KEY = APP_PRIVATE_KEY;
+    process.env.GITHUB_APP_INSTALLATION_ID = "12345";
+    delete process.env.GITHUB_TOKEN;
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    globalThis.fetch = originalFetch;
+  });
+
+  it("refuses a person with only read on the repository with 403 and starts no line, while admitting a person with write past the guard", async () => {
+    const { call, sqlCalls } = createLoreServer({
+      "acme/app:ben": { status: 200, permission: "read" },
+      "acme/app:dana": { status: 200, permission: "write" },
+    });
+
+    const refused = await call("POST", LINE_START_URL, BEN_TOKEN);
+    const writesOnRefusal = sqlCalls.filter(isDataWrite);
+    const admitted = await call("POST", LINE_START_URL, DANA_TOKEN);
+
+    expect({
+      refused: refused.statusCode,
+      writesOnRefusal,
+      admittedPastGuard: ![401, 403].includes(admitted.statusCode),
+    }).toEqual({
+      refused: 403,
+      writesOnRefusal: [],
+      admittedPastGuard: true,
     });
   });
 });

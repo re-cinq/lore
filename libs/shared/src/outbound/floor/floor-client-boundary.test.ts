@@ -69,3 +69,85 @@ describe("where a floor client is built and a line is started", () => {
     ]);
   });
 });
+
+const STARTER_ROOTS = ["apps/stations/src", "libs/shared/src/work"];
+const CONSTANT_ROOTS = ["apps/stations/src", "libs/shared/src"];
+const SHIPPED_PIPELINES = "libs/assembly-lines/src/floor-pipelines";
+
+function starterFiles(): string[] {
+  return STARTER_ROOTS.flatMap((root) =>
+    productionFiles(path.join(REPO_ROOT, root)),
+  );
+}
+
+function shippedLineIds(): string[] {
+  const directory = path.join(REPO_ROOT, SHIPPED_PIPELINES);
+
+  return readdirSync(directory)
+    .filter((name) => name.endsWith(".yaml"))
+    .flatMap(
+      (name) =>
+        /^line:\s*\n\s+id:\s*(\S+)/m.exec(
+          readFileSync(path.join(directory, name), "utf8"),
+        )?.[1] ?? [],
+    );
+}
+
+function namedLines(sources: string[]): string[] {
+  const calls = sources.flatMap((source) => [
+    ...source.matchAll(/(?<!deps)\.start\(\s*("[^"]+"|[A-Za-z_][\w.]*)\s*,/g),
+    ...source.matchAll(/blueprintName:\s*("[^"]+")/g),
+  ]);
+
+  return calls.map((call) => call[1]);
+}
+
+function resolvedLine(name: string, sources: string[]): string {
+  if (name.startsWith('"')) {
+    return name.slice(1, -1);
+  }
+  const declaration = new RegExp(
+    `(?:const|let)\\s+${name}\\b[^=\\n]*=\\s*"([^"]+)"`,
+  );
+
+  return (
+    sources.map((source) => declaration.exec(source)?.[1]).find(Boolean) ??
+    `unresolved:${name}`
+  );
+}
+
+describe("what starts a line without a person asking (FR-RP-20)", () => {
+  it("names a shipped line id in every start of the stations and the shared work, so none can start a repository line", () => {
+    const constants = CONSTANT_ROOTS.flatMap((root) =>
+      productionFiles(path.join(REPO_ROOT, root)),
+    ).map((file) => readFileSync(file, "utf8"));
+    const sources = starterFiles().map((file) => readFileSync(file, "utf8"));
+    const started = [
+      ...new Set(
+        namedLines(sources).map((name) => resolvedLine(name, constants)),
+      ),
+    ].sort();
+
+    expect(started.filter((line) => !shippedLineIds().includes(line))).toEqual(
+      [],
+    );
+    expect(started.length).toBeGreaterThan(10);
+  });
+
+  it("builds no repository line id in the stations and the shared work, which never read a repository's synced lines", () => {
+    const sources = starterFiles().map((file) => [
+      file,
+      readFileSync(file, "utf8"),
+    ]);
+
+    expect(
+      sources
+        .filter(([, source]) =>
+          /\b(lineFloorId|repoScopeOf|ownLineFloorId|repo_pack_syncs|RepoPackSyncs?)\b/.test(
+            source,
+          ),
+        )
+        .map(([file]) => path.relative(REPO_ROOT, file)),
+    ).toEqual([]);
+  });
+});

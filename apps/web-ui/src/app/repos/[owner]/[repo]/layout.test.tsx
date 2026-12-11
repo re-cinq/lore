@@ -45,6 +45,25 @@ describe("RepoLayout", () => {
   });
 });
 
+describe("RepoLayout lines tab", () => {
+  it("renders a Lines tab beside Loops", async () => {
+    const params = Promise.resolve({ owner: "re-cinq", repo: "lore" });
+
+    render(await RepoLayout({ children: <div>child</div>, params }));
+
+    const labels = screen.getAllByRole("link").map((l) => l.textContent);
+
+    expect(labels.slice(labels.indexOf("Loops"))).toEqual([
+      "Loops",
+      "Lines",
+      "ADRs",
+      "Graph",
+      "Agents",
+      "Settings",
+    ]);
+  });
+});
+
 describe("RepoLayout public mirror chip", () => {
   const renderWith = async (settings: object) => {
     vi.mocked(getRepo).mockResolvedValueOnce({

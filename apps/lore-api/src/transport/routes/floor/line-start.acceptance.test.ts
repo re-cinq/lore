@@ -14,6 +14,8 @@ import {
   type LineStartResult,
 } from "./line-start.js";
 
+const NO_OWNERS = { listed: [], otherScopes: [] };
+
 const TOKEN = "line-start-token";
 const LINE = "00-request-intake";
 const BODY = {
@@ -73,6 +75,7 @@ function depsWith(overrides: Partial<LineStartDeps>): LineStartDeps & Asked {
     ...asked,
     tokens: [TOKEN],
     repos: ["acme/app"],
+    lineOwners: async () => NO_OWNERS,
     shippedLines: async () => new Set(["implementation-loop"]),
     floorConfigured: true,
     isOnboarded: async (repo) => {
@@ -654,6 +657,70 @@ describe("handleLineStart, a line start an outside service asks for", () => {
       started: [],
       audits: [],
     });
+  });
+
+  it("starts triage-experiment of acme/app as acme-app-triage-experiment, by its short name and by its floor id", async () => {
+    const owners = { listed: ["triage-experiment"], otherScopes: [] };
+    const FLOOR_ID = "acme-app-triage-experiment";
+
+    const attempts = await attemptsOf([
+      { deps: { lineOwners: async () => owners }, lineId: "triage-experiment" },
+      { deps: { lineOwners: async () => owners }, lineId: FLOOR_ID },
+    ]);
+
+    expect({
+      results: attempts.results,
+      lines: attempts.started.map(([lineId]) => lineId),
+      audited: attempts.audits.map(({ line }) => line),
+    }).toEqual({
+      results: [STARTED, STARTED],
+      lines: [FLOOR_ID, FLOOR_ID],
+      audited: [FLOOR_ID, FLOOR_ID],
+    });
+  });
+
+  it("refuses 403 line_not_allowed for acme-gadgets-triage-experiment, a line of acme/gadgets, starting nothing", async () => {
+    const attempts = await attemptsOf([
+      {
+        deps: {
+          lineOwners: async () => ({
+            listed: ["triage-experiment"],
+            otherScopes: ["acme-gadgets"],
+          }),
+        },
+        lineId: "acme-gadgets-triage-experiment",
+      },
+    ]);
+
+    expect(attempts).toEqual({
+      results: [
+        refused(
+          403,
+          "line_not_allowed",
+          "The line belongs to another repository, which alone may start it.",
+        ),
+      ],
+      started: [],
+      audits: [],
+    });
+  });
+
+  it("leaves a line no repository lists to the floor, as before", async () => {
+    const attempts = await attemptsOf([
+      {
+        deps: {
+          lineOwners: async () => ({
+            listed: ["triage-experiment"],
+            otherScopes: ["acme-gadgets"],
+          }),
+        },
+        lineId: "00-request-intake",
+      },
+    ]);
+
+    expect(attempts.started.map(([lineId]) => lineId)).toEqual([
+      "00-request-intake",
+    ]);
   });
 
   it("matches the list of repositories without regard to the case of its entries", async () => {

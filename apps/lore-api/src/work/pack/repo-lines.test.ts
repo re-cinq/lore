@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import type { RepoPackSync } from "@re-cinq/lore-shared/models/repo-pack-sync.js";
+import { InMemoryRepoPackSyncs } from "@re-cinq/lore-shared/project/repo-pack-syncs/repo-pack-syncs-memory.js";
+import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
+import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
+import { listRepoLines, startRepoLine } from "./repo-lines.js";
+
+const REPO = "acme/widgets";
+
+async function setup(lines?: string[]) {
+  const syncs = new InMemoryRepoPackSyncs();
+  const floor = new InMemoryFloorRuns();
+
+  if (lines) {
+    await syncs.write(syncWith(lines));
+  }
+
+  return {
+    syncs,
+    floor,
+    deps: {
+      syncs,
+      runsOf: async (repo: string) => new FloorRuns(repo, floor),
+    },
+  };
+}
+
+function syncWith(lines: string[]): RepoPackSync {
+  return {
+    repo: REPO,
+    commit: "9a7b72d",
+    belowVersion: null,
+    appliedAt: new Date("2026-12-08T09:30:00.000Z"),
+    agents: [],
+    skills: [],
+    lines,
+    refusedFiles: [],
+    error: null,
+    errorAt: null,
+  };
+}
+
+describe("listRepoLines", () => {
+  it("lists triage-experiment of acme/widgets with its floor id", async () => {
+    const { syncs } = await setup(["triage-experiment"]);
+
+    expect(await listRepoLines(syncs, REPO)).toEqual([
+      { name: "triage-experiment", floor_id: "acme-widgets-triage-experiment" },
+    ]);
+  });
+
+  it("lists nothing for a repository that never synced", async () => {
+    const { syncs } = await setup();
+
+    expect(await listRepoLines(syncs, REPO)).toEqual([]);
+  });
+});
+
+describe("startRepoLine", () => {
+  it("starts acme-widgets-triage-experiment for acme/widgets by person 4242 and answers the run id", async () => {
+    const { deps, floor } = await setup(["triage-experiment"]);
+
+    const runId = await startRepoLine(deps, REPO, "triage-experiment", 4242);
+
+    expect({ runId, run: await floor.runs.get(runId) }).toMatchObject({
+      runId: "run-1",
+      run: {
+        run: {
+          lineId: "acme-widgets-triage-experiment",
+          repo: "github.com/acme/widgets",
+          startItems: {
+            started_by: { kind: "value", ref: "person:4242" },
+          },
+        },
+      },
+    });
+  });
+
+  it("starts the line with the schedule as its starter when no person asked", async () => {
+    const { deps, floor } = await setup(["triage-experiment"]);
+
+    const runId = await startRepoLine(
+      deps,
+      REPO,
+      "triage-experiment",
+      undefined,
+    );
+
+    expect((await floor.runs.get(runId))?.run.startItems).toEqual({
+      started_by: { kind: "value", ref: "schedule", by: "lore" },
+    });
+  });
+
+  it("refuses with 404 naming second-experiment when the sync lists only triage-experiment, starting nothing", async () => {
+    const { deps, floor } = await setup(["triage-experiment"]);
+
+    await expect(
+      startRepoLine(deps, REPO, "second-experiment", 4242),
+    ).rejects.toMatchObject({
+      output: { statusCode: 404 },
+      message: "acme/widgets has no line second-experiment",
+    });
+    expect(await floor.runs.list({ open: true }, {})).toEqual({
+      items: [],
+      nextCursor: null,
+    });
+  });
+
+  it("refuses with 404 for a repository that never synced", async () => {
+    const { deps } = await setup();
+
+    await expect(
+      startRepoLine(deps, REPO, "triage-experiment", 4242),
+    ).rejects.toMatchObject({ output: { statusCode: 404 } });
+  });
+});

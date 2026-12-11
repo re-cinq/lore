@@ -27,8 +27,11 @@ import {
   runStartOf,
   starterAccessReaders,
 } from "./git-credential-deps.js";
+import { NOT_A_MIRROR_SQL } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
+import { repoScopeOf } from "../../../work/pack/repo-line-ids.js";
 import type {
   IssueStarter,
+  LineOwners,
   LineStartAudit,
   LineStartDeps,
 } from "./line-start.js";
@@ -210,10 +213,49 @@ function floorRefusalOf(error: unknown): unknown {
 function poolLineStartDeps(pool: Pool | null) {
   return {
     isOnboarded: (repo: string) => isOnboarded(pool, repo),
+    lineOwners: (repo: string) => lineOwnersOf(pool, repo),
     repoRecord: (repo: string) => repoRecordOf(pool, repo),
     runStart: (runId: string) => runStartOf(pool, runId),
     audit: (entry: LineStartAudit) => auditLineStart(pool, entry),
   };
+}
+
+/** What the repository's sync row lists and which other repositories are onboarded, read with the repository's name in any letter case. */
+export async function lineOwnersOf(
+  pool: Pool | null,
+  repo: string,
+): Promise<LineOwners> {
+  const [listed, otherScopes] = await Promise.all([
+    listedLinesOf(pool, repo),
+    otherScopesOf(pool, repo),
+  ]);
+
+  return { listed, otherScopes };
+}
+
+async function listedLinesOf(
+  pool: Pool | null,
+  repo: string,
+): Promise<string[]> {
+  const synced = await pool?.query<{ lines: string[] }>(
+    "SELECT lines FROM lore.repo_pack_syncs WHERE LOWER(repo) = LOWER($1)",
+    [repo],
+  );
+  const row = synced?.rows.at(0);
+
+  return row?.lines ?? [];
+}
+
+async function otherScopesOf(
+  pool: Pool | null,
+  repo: string,
+): Promise<string[]> {
+  const others = await pool?.query<{ full_name: string }>(
+    `SELECT full_name FROM lore.repos WHERE LOWER(full_name) <> LOWER($1) AND ${NOT_A_MIRROR_SQL}`,
+    [repo],
+  );
+
+  return (others?.rows ?? []).map((row) => repoScopeOf(row.full_name));
 }
 
 async function auditLineStart(
