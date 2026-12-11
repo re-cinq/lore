@@ -52,6 +52,20 @@ What else changes in Utopia's behaviour:
 - A typed job that finds its base's lock taken waits behind it and keeps its attempts, however long the other run takes. It no longer ends as failed for waiting.
 - Utopia's agents no longer bind a phrase of more than 100,000 statements on their own. Such a phrase waits in the review queue for a person.
 
+## Utopia's agents and typed recomputes after 2.8.0
+
+From the release after 2.8.0, the Utopia that Lore installs runs two more migrations when it starts. Neither builds an index over a large table, so they need no quiet window:
+
+- **A table of the statements Utopia's phrase aligner judges** (`judged_statements`) and a trigger that fills it as evidence is written. Statements from before the upgrade are marked by a job, `mark_judged_statements`, that walks each base's documents in batches. Until a base's first walk has finished, the phrase aligner waits for that base.
+- **A table of changes since a base's last typed recompute** (`typed_recompute_marks`) and the triggers that fill it.
+
+What changes in Utopia's behaviour:
+
+- Utopia's phrase aligner no longer judges statements that only a structured source brought, such as Lore's test reports. A binding still projects every statement under its phrase, and the review queue shows that full count. A structured source can opt in with `"align_phrases": true` in its configuration.
+- When the search for candidate classes fails, Utopia's category-word alignment judges only words that have no decision yet, and checks the others again ten minutes later. Before, one failed search judged every word of the base again, which took hours on a large base.
+- A typed recompute reads only the statements whose sources or witnesses changed since the last one. Once a night per base, from 02:00 UTC, and on each base's first recompute after the upgrade, it still reads the whole base. That first recompute takes as long as one did before the upgrade.
+- When a document is deleted, Utopia releases its source before it narrows the facts the document dated, so the next delivery to that source no longer waits for the narrowing.
+
 ## A service of your own that starts lines
 
 Coming from a release before 2.0.0, a run that a service of your own starts directly on the floor, with the floor's service token, gets no git credential any more: every agent of such a run is refused at clone with `403 run_start_unknown`, because Lore has no record of who started the run. From the release after 2.3.0 your service starts its lines through lore-api instead, which takes the author of the run's GitHub issue as its starter. Read [Start a line from your service](https://re-cinq.github.io/lore/station-services/start-a-line/), and switch the service over as soon as the upgrade is done: until then the runs it starts fail at clone.

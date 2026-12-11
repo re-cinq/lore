@@ -204,14 +204,14 @@ test("the install notes are gated on Utopia and name how to size its database", 
   );
 });
 
-test("deploy/install/values.yaml pins the Utopia image to 0.1.0-re.98 by its digest", () => {
+test("deploy/install/values.yaml pins the Utopia image to 0.1.0-re.101 by its digest", () => {
   const values = parse(readFileSync(COMMITTED_VALUES, "utf-8"));
 
   assert.deepEqual(values.utopia.image, {
     repository: "ghcr.io/re-cinq/utopia",
-    tag: "0.1.0-re.98",
+    tag: "0.1.0-re.101",
     digest:
-      "sha256:c8e023eec4d9bad6d9ca8653414a26f6baf87b89fa412635b03685e436b53353",
+      "sha256:f4b75b90b2e30a7d2fee481e8f60beea36c6b08cd124e0d102d1d0e7ad710d98",
   });
 });
 
