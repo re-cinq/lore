@@ -34,6 +34,8 @@ import {
   type DeltaCommit,
 } from "./ingest-delta-state.js";
 import { withPool } from "../with-pool.js";
+import { probeLagBehind } from "./ingest-lag-probe.js";
+import { recordSpecTraceIngest } from "./spec-trace-audit.js";
 
 export type { IngestDeltaDeps } from "./ingest-delta-deps.js";
 
@@ -81,7 +83,10 @@ const IngestDeltaBody = z.object({
   report: z.unknown().optional().transform(withListedResults),
 });
 
-type IngestDeltaBody = z.infer<typeof IngestDeltaBody>;
+/** The body as CI sent it, and when its post reached lore-api, in ms since the epoch. */
+type IngestDeltaBody = z.infer<typeof IngestDeltaBody> & {
+  receivedAt?: number;
+};
 
 const IngestDeltaResultSchema = z.object({
   kind: z.string(),
@@ -130,18 +135,31 @@ async function serveIngestDelta(
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
-  const body = request.payload as IngestDeltaBody;
+  const body = {
+    ...(request.payload as IngestDeltaBody),
+    receivedAt: request.info.received,
+  };
   const repo = `${request.params.owner}/${request.params.repo}`;
 
   await assertDeltaAcceptable(pool, repo, body);
 
-  const otherBranch = await otherBranchOfDelta(deps, repo, body);
+  const { mirrored = true, ...settled } = await settle(pool, deps, repo, body);
 
-  return h.response(
-    otherBranch
-      ? await branchDeltaResult(pool, repo, body)
-      : await mainDeltaResult(pool, deps, repo, body),
-  );
+  probeLagBehind(deps, repo, { ...settled, mirrored }, body.receivedAt);
+
+  return h.response(settled);
+}
+
+/** Another branch's delta is kept as evidence, a default-branch one projected and mirrored; whether its mirror failed is the route's to know, not CI's. */
+async function settle(
+  pool: Pool,
+  deps: IngestDeltaDeps,
+  repo: string,
+  body: IngestDeltaBody,
+) {
+  return (await otherBranchOfDelta(deps, repo, body))
+    ? branchDeltaResult(pool, repo, body)
+    : mainDeltaResult(pool, deps, repo, body);
 }
 
 /** The branch a test-report delta describes when it is not the repo's default one — work in flight, which the graph does not keep (ADR-052, 2026-11-25). Doc deltas are main-only. */
@@ -171,6 +189,7 @@ async function branchDeltaResult(
     kind: body.kind,
     commit: body.commit,
     state: "branch" as const,
+    mirrored: true,
     projected: 0,
     deleted: 0,
     test_chunks: 0,
@@ -238,15 +257,16 @@ async function applyDelta(
   test_chunks: number;
   pruned_test_files: number;
   reportOutcome?: SpecTraceOutcome;
+  mirrored?: boolean;
 }> {
   if (body.kind === "test-report") {
     const counts = await applyTestReportDelta(deps, repo, body);
 
     return { projected: 0, deleted: 0, ...counts };
   }
-  const { projected, deleted } = await applyDocDelta(deps, repo, body);
+  const applied = await applyDocDelta(deps, repo, body);
 
-  return { projected, deleted, test_chunks: 0, pruned_test_files: 0 };
+  return { ...applied, test_chunks: 0, pruned_test_files: 0 };
 }
 
 /** Projects a default-branch report and prunes its test files that went away, then mirrors both to Utopia. */
@@ -320,35 +340,4 @@ function deltaCommit(repo: string, body: IngestDeltaBody): DeltaCommit {
     commit: body.commit,
     baseCommit: body.base_commit,
   };
-}
-
-/** The one-line log and the `spec_trace_ingest` audit row for one report's real graph effect; an audit failure is logged, never failing the ingest the graph has already absorbed. */
-async function recordSpecTraceIngest(
-  deps: IngestDeltaDeps,
-  repo: string,
-  commit: string,
-  outcome: SpecTraceOutcome,
-): Promise<void> {
-  const { testChunks, validatedBy, violated, coverageNodes, coversEdges } =
-    outcome;
-
-  console.log(
-    `spec-trace ingest: repo=${repo} commit=${commit.slice(0, 9)} testChunks=${testChunks} validatedBy=${validatedBy} violated=${violated} coverageNodes=${coverageNodes} coversEdges=${coversEdges}`,
-  );
-  await writeSpecTraceAudit(deps, repo, commit, outcome);
-}
-
-async function writeSpecTraceAudit(
-  deps: IngestDeltaDeps,
-  repo: string,
-  commit: string,
-  outcome: SpecTraceOutcome,
-): Promise<void> {
-  const payload = { commit, ...outcome };
-
-  try {
-    await deps.audit({ event_type: "spec_trace_ingest", repo, payload });
-  } catch (error) {
-    console.error(`spec-trace ingest: audit write failed for ${repo}`, error);
-  }
 }

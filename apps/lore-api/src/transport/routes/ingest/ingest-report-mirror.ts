@@ -24,18 +24,28 @@ export type ReportDelta = OwedDelta;
 export async function mirrorReportDelta(
   deps: IngestDeltaDeps,
   repo: string,
-  { commit, report, deleted, guarded, tree, seq, total, upload }: ReportDelta,
+  delta: ReportDelta,
 ): Promise<void> {
-  await deps.oweReportPart(repo, {
-    commit,
-    report,
-    deleted,
-    guarded,
-    tree,
-    seq,
-    total,
-    upload,
-  });
+  await deps.oweReportPart(repo, owedOf(delta));
+}
+
+/** What a part keeps of the delta: CI's doc files and lists stay with the route. */
+const OWED_FIELDS = [
+  "commit",
+  "report",
+  "deleted",
+  "guarded",
+  "tree",
+  "seq",
+  "total",
+  "upload",
+  "receivedAt",
+] as const satisfies ReadonlyArray<keyof OwedDelta>;
+
+function owedOf(delta: ReportDelta): OwedDelta {
+  return Object.fromEntries(
+    OWED_FIELDS.map((field) => [field, delta[field]]),
+  ) as unknown as OwedDelta;
 }
 
 /** Mirrors one owed part: its report, then its deleted test files, whose tombstones run whatever the report's push did. A report's push that failed throws, and so does a tombstone that neither landed nor was recorded as pending in the ledger, so the part stays owed until both landed; the report's failure is the one thrown when both failed. The fence is passed before the report's writes and before the tombstones, and its first failure stops both: once another worker holds the part, or its lease could not be confirmed, neither runs, and that failure is the one thrown. */

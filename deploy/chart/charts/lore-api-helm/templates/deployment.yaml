@@ -297,6 +297,10 @@ spec:
             - name: LORE_UTOPIA_COVERAGE_INDEX
               value: "true"
             {{- end }}
+            {{- if .Values.utopia.lagProbeEnabled }}
+            - name: LORE_UTOPIA_LAG_PROBE
+              value: "true"
+            {{- end }}
             {{- with .Values.utopia.traceBackend }}
             - name: LORE_TRACE_BACKEND
               value: {{ . | quote }}

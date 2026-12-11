@@ -13,6 +13,8 @@ import { utopiaGraphReadsFrom } from "../../utopia/utopia-graph-reads.js";
 import type { UtopiaEnv } from "../../utopia/utopia-client.js";
 import { PgMirroredDocRecords } from "./mirrored-docs-pg.js";
 import { ComparedTrace, type ReportDifference } from "./trace-compared.js";
+import { meteredTrace } from "./trace-metered.js";
+import { recordTraceComparison } from "../../otel/trace-metrics.js";
 import { NoGraphTrace, noUtopiaMessage } from "./trace-none.js";
 import { UtopiaTrace, type SpecAtCommit } from "./trace-utopia.js";
 import type { TracePort } from "./trace-port.js";
@@ -68,7 +70,10 @@ export function selectTrace(
 
   return backend === "utopia"
     ? utopia()
-    : new ComparedTrace(lore, utopia(), { report });
+    : new ComparedTrace(lore, utopia(), {
+        report,
+        observe: recordTraceComparison,
+      });
 }
 
 /** Whether this deployment can read Utopia at all: a reader and a graph reader need its URL and token. */
@@ -76,7 +81,7 @@ export function utopiaReadable(env: UtopiaEnv): boolean {
   return Boolean(utopiaReadsFrom(env) && utopiaGraphReadsFrom(env));
 }
 
-/** The Utopia port of this deployment, or a port refusing its reads naming the service when it sets no Utopia URL or token. The specs a test report's anchors were counted in are read from GitHub at the report's commit, through the repo's installation as every GitHub read of the deployment. */
+/** The Utopia port of this deployment, or a port refusing its reads naming the service when it sets no Utopia URL or token; either way each read is counted as answered or failed, so a deployment that chose Utopia without its URL or token shows its refusals as failed reads. The specs a test report's anchors were counted in are read from GitHub at the report's commit, through the repo's installation as every GitHub read of the deployment. */
 export function utopiaTraceFrom(
   env: NodeJS.ProcessEnv,
   pool: PgPool,
@@ -85,16 +90,18 @@ export function utopiaTraceFrom(
   const reads = utopiaReadsFrom(env);
   const graph = utopiaGraphReadsFrom(env);
 
-  return reads && graph
-    ? new UtopiaTrace(
-        new PgMirroredDocRecords(pool, undefined, {
-          indexEnabled: env.LORE_UTOPIA_COVERAGE_INDEX === "true",
-        }),
-        reads,
-        graph,
-        specsFromGitHub(env, pool),
-      )
-    : new NoGraphTrace(service, noUtopiaMessage(service));
+  return meteredTrace(
+    reads && graph
+      ? new UtopiaTrace(
+          new PgMirroredDocRecords(pool, undefined, {
+            indexEnabled: env.LORE_UTOPIA_COVERAGE_INDEX === "true",
+          }),
+          reads,
+          graph,
+          specsFromGitHub(env, pool),
+        )
+      : new NoGraphTrace(service, noUtopiaMessage(service)),
+  );
 }
 
 /** The specs at full commit SHAs every Utopia port of the process reads through. */

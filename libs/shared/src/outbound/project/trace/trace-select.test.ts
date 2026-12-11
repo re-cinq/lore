@@ -13,6 +13,12 @@ import {
 } from "../../../domain/knowledge-backend.js";
 import type { PgPool } from "../../memory-store.js";
 import type { TracePort } from "./trace-port.js";
+import { recordTraceRead } from "../../otel/trace-metrics.js";
+
+vi.mock("../../otel/trace-metrics.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../otel/trace-metrics.js")>()),
+  recordTraceRead: vi.fn(),
+}));
 
 const NO_POOL: PgPool = {
   query: async () => {
@@ -195,5 +201,15 @@ describe("utopiaTraceFrom", () => {
     await expect(reads.document("o/r", "specs/a/spec.md")).rejects.toThrow(
       "stations has no Utopia reader (UTOPIA_API_URL or UTOPIA_TOKEN unset)",
     );
+  });
+  it("counts the refused read as a failed document read of the Utopia adapter", async () => {
+    vi.mocked(recordTraceRead).mockClear();
+    const reads = utopiaTraceFrom({}, NO_POOL, "stations");
+
+    await reads.document("o/r", "specs/a/spec.md").catch(() => undefined);
+
+    expect(vi.mocked(recordTraceRead).mock.calls).toEqual([
+      ["document", "error"],
+    ]);
   });
 });

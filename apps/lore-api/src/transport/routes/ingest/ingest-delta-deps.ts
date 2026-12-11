@@ -47,6 +47,9 @@ import {
   type MirroredCode,
 } from "../../../work/utopia/test-coverage/mirror-code-delta.js";
 
+import { probeLagAfterPost } from "../../../work/utopia/lag-probe/lag-probe-deps.js";
+import type { ProbedPost } from "../../../work/utopia/lag-probe/lag-probe.js";
+
 export type { MirroredDoc };
 export type { MirroredCode, MirroredReport };
 
@@ -87,6 +90,8 @@ export interface IngestDeltaDeps {
   defaultBranch(repo: string): Promise<string>;
   /** Stamps `lore.repos.last_ingested_at`, which the repo list and `/api/repo-status` report as the context's age. */
   markIngested(repo: string): Promise<void>;
+  /** Starts the repo's graph read lag probe behind a settled default-branch post; absent, or on a deployment with the probe off, nothing is probed. It never throws. */
+  probeLag?(post: ProbedPost): Promise<void>;
   /** The Utopia mirror of one projected spec or ADR (specs/utopia-graph-mirror); a no-op on a repo not set up there. */
   mirrorDoc(repo: string, doc: MirroredDoc): Promise<void>;
   unmirrorDoc(repo: string, path: string): Promise<void>;
@@ -252,8 +257,9 @@ export function graphOrSkipped(deps: IngestDeltaDeps): IngestDeltaDeps {
 /** Audit and repository metadata calls that neither Dgraph nor Utopia owns. */
 const REPO_DEPS: Pick<
   IngestDeltaDeps,
-  "audit" | "defaultBranch" | "markIngested"
+  "audit" | "defaultBranch" | "markIngested" | "probeLag"
 > = {
+  probeLag: probeLagAfterPost,
   audit: (entry) => pipelineRepositories().audit.write(entry),
   defaultBranch: async (repo) => (await projectFor(repo)).repo.defaultBranch(),
   markIngested: async (repo) =>

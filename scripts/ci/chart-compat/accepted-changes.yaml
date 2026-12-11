@@ -35,7 +35,10 @@
   reason: >-
     A Grafana dashboard for Utopia, rendered only where monitoring is switched
     on. It is a new ConfigMap that nothing else reads, so an upgrade adds one
-    object and changes none.
+    object and changes none. Its last row shows lore-api's observed probe
+    marker latency, the trace reads its Utopia adapter failed and the comparison under
+    LORE_TRACE_BACKEND=both (re-cinq/lore-security#2957); the panels only read
+    metrics.
 - object: batch/v1 Job acme-api/lore-api-upgrade-check
   path: /spec/activeDeadlineSeconds
   change: added

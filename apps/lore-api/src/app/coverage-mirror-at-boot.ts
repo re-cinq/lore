@@ -10,6 +10,7 @@ import {
   mirrorOwedPart,
   withdrawOwedPart,
 } from "../transport/routes/ingest/ingest-report-mirror.js";
+import { mirrorThenProbe } from "../work/utopia/lag-probe/probe-after-part.js";
 
 /** The worker runs only while Utopia is configured and a database is there. */
 export function registerCoverageMirror(
@@ -20,7 +21,10 @@ export function registerCoverageMirror(
   const stop = startCoverageMirrorWorker(
     () => (utopiaConfigured() ? getPool() : null),
     {
-      mirror: (part, fence) => mirrorOwedPart(deps, part, fence),
+      mirror: (part, fence) =>
+        mirrorThenProbe(getPool(), part, () =>
+          mirrorOwedPart(deps, part, fence),
+        ),
       paySweep: (repo) => paySweepOf(getPool(), repo),
       withdraw: (part) => withdrawOf(getPool(), part),
       now: () => Date.now(),

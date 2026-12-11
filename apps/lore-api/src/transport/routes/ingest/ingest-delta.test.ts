@@ -219,6 +219,119 @@ describe("POST /api/repos/{owner}/{repo}/ingest", () => {
     });
   });
 
+  it("starts the lag probe for re-cinq/lore as a lore-ingest post once a specs delta settled", async () => {
+    const probed: unknown[] = [];
+    const deps = {
+      ...fakeDeps(),
+      probeLag: async (probe: unknown) => {
+        probed.push(probe);
+      },
+    };
+    const server = await serverWith(deps, casAdvances);
+
+    await post(server, {
+      kind: "specs",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      files: [],
+    });
+
+    expect(probed).toEqual([
+      {
+        repo: "re-cinq/lore",
+        trigger: "lore-ingest",
+        postedAt: expect.any(Number),
+      },
+    ]);
+  });
+
+  it("starts no lag probe for a settled test report, which the coverage mirror worker sends later", async () => {
+    const probed: unknown[] = [];
+    const deps = {
+      ...fakeDeps(),
+      probeLag: async (probe: unknown) => {
+        probed.push(probe);
+      },
+    };
+    const server = await serverWith(deps, casAdvances);
+
+    await post(server, {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      deleted: ["gone.test.ts"],
+    });
+
+    expect(probed).toEqual([]);
+  });
+
+  it("answers CI as before but starts no lag probe when a push of the specs delta to Utopia failed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const probed: unknown[] = [];
+    const deps = {
+      ...fakeDeps({}, async () => {
+        throw new Error("utopia answered 503");
+      }),
+      probeLag: async (probe: unknown) => {
+        probed.push(probe);
+      },
+    };
+    const server = await serverWith(deps, casAdvances);
+
+    const response = await post(server, {
+      kind: "specs",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      files: [{ path: "specs/a/spec.md", content: "# A" }],
+    });
+
+    expect({ status: response.statusCode, probed }).toEqual({
+      status: 200,
+      probed: [],
+    });
+  });
+
+  it("keeps a test report part owed with the time its post reached lore-api", async () => {
+    const deps = fakeDeps();
+    const server = await serverWith(deps, casAdvances);
+
+    await post(server, {
+      kind: "test-report",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      deleted: ["gone.test.ts"],
+    });
+
+    expect(deps.owed).toEqual([
+      [
+        "re-cinq/lore",
+        expect.objectContaining({ receivedAt: expect.any(Number) }),
+      ],
+    ]);
+  });
+
+  it("starts no lag probe for a chunk that leaves the upload pending", async () => {
+    const probed: unknown[] = [];
+    const deps = {
+      ...fakeDeps(),
+      probeLag: async (probe: unknown) => {
+        probed.push(probe);
+      },
+    };
+    const server = await serverWith(deps, casAdvances);
+
+    await post(server, {
+      kind: "specs",
+      commit: SHA_B,
+      base_commit: SHA_A,
+      seq: 1,
+      total: 2,
+      files: [],
+    });
+
+    expect(probed).toEqual([]);
+  });
+
   it("mirrors a projected spec as kind spec at the delta's commit and unmirrors the deleted one", async () => {
     const deps = fakeDeps();
     const server = await serverWith(deps, casAdvances);
@@ -387,21 +500,28 @@ describe("POST /api/repos/{owner}/{repo}/ingest", () => {
       deleted: ["gone.test.ts"],
     });
 
-    expect(res.statusCode).toBe(200);
-    expect(deps.calls).toEqual([
-      ["ingestReport", "re-cinq/lore", report],
-      ["pruneTests", "re-cinq/lore", ["gone.test.ts"]],
-    ]);
-    expect(JSON.parse(res.payload)).toMatchObject({
-      test_chunks: 2,
-      pruned_test_files: 1,
-    });
-    expect(deps.audited).toEqual([
-      expect.objectContaining({
-        event_type: "spec_trace_ingest",
-        repo: "re-cinq/lore",
+    expect({
+      status: res.statusCode,
+      calls: deps.calls,
+      answer: JSON.parse(res.payload),
+      audited: deps.audited,
+    }).toEqual({
+      status: 200,
+      calls: [
+        ["ingestReport", "re-cinq/lore", report],
+        ["pruneTests", "re-cinq/lore", ["gone.test.ts"]],
+      ],
+      answer: expect.objectContaining({
+        test_chunks: 2,
+        pruned_test_files: 1,
       }),
-    ]);
+      audited: [
+        expect.objectContaining({
+          event_type: "spec_trace_ingest",
+          repo: "re-cinq/lore",
+        }),
+      ],
+    });
   });
 
   it("mirrors a main test-report at the delta's commit after projecting it", async () => {
@@ -517,13 +637,9 @@ describe("POST /api/repos/{owner}/{repo}/ingest", () => {
       report: { commit: SHA_B, tests: [], results: [] },
     });
 
-    expect(JSON.parse(first.payload)).toMatchObject({
-      state: "pending-chunks",
-    });
-    expect(
-      issued.some((q) => /INSERT INTO pipeline\.ingest_state/.test(q.sql)),
-    ).toBe(false);
-
+    const advancedAfterFirst = issued.some((q) =>
+      /INSERT INTO pipeline\.ingest_state/.test(q.sql),
+    );
     const last = await post(server, {
       kind: "test-report",
       commit: SHA_B,
@@ -533,10 +649,19 @@ describe("POST /api/repos/{owner}/{repo}/ingest", () => {
       report: { commit: SHA_B, tests: [], results: [] },
     });
 
-    expect(JSON.parse(last.payload)).toMatchObject({ state: "advanced" });
-    expect(
-      issued.some((q) => /INSERT INTO pipeline\.ingest_state/.test(q.sql)),
-    ).toBe(true);
+    expect({
+      first: JSON.parse(first.payload),
+      advancedAfterFirst,
+      last: JSON.parse(last.payload),
+      advancedAfterLast: issued.some((q) =>
+        /INSERT INTO pipeline\.ingest_state/.test(q.sql),
+      ),
+    }).toEqual({
+      first: expect.objectContaining({ state: "pending-chunks" }),
+      advancedAfterFirst: false,
+      last: expect.objectContaining({ state: "advanced" }),
+      advancedAfterLast: true,
+    });
   });
 
   it("stamps the repo as ingested once a delta advances the state", async () => {
@@ -593,9 +718,9 @@ describe("POST /api/repos/{owner}/{repo}/ingest", () => {
   });
 
   it("rejects an unknown kind and a malformed commit as 400s", async () => {
-    const server = await serverWith(fakeDeps());
-
-    expect(
+    const deps = fakeDeps();
+    const server = await serverWith(deps);
+    const statuses = [
       (
         await post(server, {
           kind: "everything",
@@ -603,8 +728,6 @@ describe("POST /api/repos/{owner}/{repo}/ingest", () => {
           base_commit: null,
         })
       ).statusCode,
-    ).toBe(400);
-    expect(
       (
         await post(server, {
           kind: "specs",
@@ -612,7 +735,12 @@ describe("POST /api/repos/{owner}/{repo}/ingest", () => {
           base_commit: null,
         })
       ).statusCode,
-    ).toBe(400);
+    ];
+
+    expect({ statuses, calls: deps.calls }).toEqual({
+      statuses: [400, 400],
+      calls: [],
+    });
   });
 
   it("reports the pointer unrecorded when the state table has not been migrated", async () => {
@@ -643,7 +771,9 @@ describe("POST /api/repos/{owner}/{repo}/ingest", () => {
 
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.payload)).toMatchObject({ state: "unrecorded" });
-    expect(deps.calls.length).toBeGreaterThan(0);
+    expect(deps.calls).toEqual([
+      ["projectSpec", "re-cinq/lore", "specs/x/spec.md", "x"],
+    ]);
   });
 
   it("a non-migration error reading the stored commit surfaces as a 500", async () => {
@@ -1313,12 +1443,16 @@ describe("POST /api/repos/{owner}/{repo}/ingest with no graph store configured",
         upload,
         report: mainReport,
       });
-    const statuses = [
-      (await send("a".repeat(64))).statusCode,
-      (await send("a".repeat(65))).statusCode,
-    ];
+    const kept = (await send("a".repeat(64))).statusCode;
+    const keptOwed = owed.splice(0);
+    const refused = (await send("a".repeat(65))).statusCode;
 
-    expect({ statuses, owed }).toEqual({ statuses: [200, 400], owed: [64] });
+    expect({ kept, keptOwed, refused, refusedOwed: owed }).toEqual({
+      kept: 200,
+      keptOwed: [64],
+      refused: 400,
+      refusedOwed: [],
+    });
   });
 
   it("hands the mirror part 2 of 2 of a main test report sent in two parts, with no graph store", async () => {

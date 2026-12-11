@@ -1,6 +1,7 @@
 import { metrics, type Meter, type MeterProvider } from "@opentelemetry/api";
 import { authInstruments } from "./auth-instruments.js";
 import { floorInstruments } from "./floor-instruments.js";
+import { traceInstruments } from "./trace-instruments.js";
 
 type Instruments = ReturnType<typeof instrumentsOf>;
 
@@ -32,6 +33,7 @@ export function instrumentsOf(meter: Meter) {
     ...llmInstruments(meter),
     ...billingInstruments(meter),
     ...coverageMirrorInstruments(meter),
+    ...traceInstruments(meter),
   };
 }
 

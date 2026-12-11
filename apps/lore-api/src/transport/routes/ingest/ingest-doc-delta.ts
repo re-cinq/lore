@@ -27,21 +27,56 @@ export async function applyDocDelta(
   deps: IngestDeltaDeps,
   repo: string,
   delta: DocDelta,
-): Promise<{ projected: number; deleted: number }> {
+): Promise<{ projected: number; deleted: number; mirrored: boolean }> {
   const started = Date.now();
   const { projected, gone } = await projectAndPrune(deps, repo, delta);
   const projectedAt = Date.now();
+  const watched = watchedMirrors(deps);
 
-  await mirrorDelta(deps, repo, delta, gone);
-  console.log(
-    chunkLine(repo, delta, {
-      projected,
-      projectingMs: projectedAt - started,
-      mirroringMs: Date.now() - projectedAt,
-    }),
-  );
+  await mirrorDelta(watched.deps, repo, delta, gone);
+  const mirroringMs = Date.now() - projectedAt;
+  const projectingMs = projectedAt - started;
 
-  return { projected, deleted: gone.paths.length };
+  console.log(chunkLine(repo, delta, { projected, projectingMs, mirroringMs }));
+  const mirrored = !watched.failed();
+
+  return { projected, deleted: gone.paths.length, mirrored };
+}
+
+/** The deps with each push and tombstone to Utopia watched, and whether one of them threw: {@link mirrorQuietly} logs and swallows a failed mirror, so the ingest succeeds, but the route must know it to start no probe marker behind it. */
+function watchedMirrors(deps: IngestDeltaDeps): {
+  deps: IngestDeltaDeps;
+  failed: () => boolean;
+} {
+  const { watch, failed } = failureWatch();
+
+  return {
+    deps: {
+      ...deps,
+      mirrorDoc: watch(deps.mirrorDoc),
+      unmirrorDoc: watch(deps.unmirrorDoc),
+      mirrorCode: watch(deps.mirrorCode),
+      unmirrorCode: watch(deps.unmirrorCode),
+    },
+    failed,
+  };
+}
+
+/** Wraps a send so its failure is remembered and still thrown. */
+function failureWatch() {
+  let failed = false;
+  const watch =
+    <A extends unknown[]>(send: (...args: A) => Promise<void>) =>
+    async (...args: A): Promise<void> => {
+      try {
+        await send(...args);
+      } catch (failure) {
+        failed = true;
+        throw failure;
+      }
+    };
+
+  return { watch, failed: () => failed };
 }
 
 async function projectAndPrune(

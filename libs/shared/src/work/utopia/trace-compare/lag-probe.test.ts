@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import type { UtopiaGraphReads } from "../../../outbound/utopia/utopia-graph-reads.js";
-import { probeItem, probeLag, type LagProbeDeps } from "./lag-probe.js";
+import {
+  probeItem,
+  probeLag,
+  standingProbeItem,
+  standingProbeShown,
+  type LagProbeDeps,
+} from "./lag-probe.js";
 
 const STAMP = "20261123T153000Z";
 
@@ -153,5 +159,71 @@ describe("probeItem", () => {
         null,
       ],
     ]);
+  });
+});
+
+const STANDING_STAMP = "lore-ingest@2026-12-11T09:15:02.123Z";
+
+function readsHolding(values: unknown[]) {
+  const asked: string[] = [];
+  const reads = {
+    entitiesByName: async (kbId: string, name: string) => {
+      asked.push(`${kbId} ${name}`);
+
+      return [{ id: "e-probe" }];
+    },
+    entityDetail: async () => ({
+      facts: values.map((value) => ({ predicate: null, value })),
+    }),
+  } as unknown as UtopiaGraphReads;
+
+  return { asked, reads };
+}
+
+describe("standingProbeItem", () => {
+  it("states the stamp as probed_at of the repo's one probe statement under the fixed item id", () => {
+    expect(standingProbeItem("o/r", STANDING_STAMP)).toEqual({
+      externalId: "stmt:lore-lag-probe#0001",
+      e: [["lore-lag-probe:o/r#s0001", "Statement", true]],
+      s: [
+        [
+          null,
+          "lore-lag-probe:o/r#s0001",
+          "probed_at",
+          null,
+          STANDING_STAMP,
+          {},
+          null,
+          null,
+        ],
+      ],
+    });
+  });
+});
+
+describe("standingProbeShown", () => {
+  const probe = { repo: "o/r", stamp: STANDING_STAMP };
+
+  it("is true when the probe statement's detail holds the stamp as a fact's value, asked by the statement's exact name", async () => {
+    const { asked, reads } = readsHolding([{ value: STANDING_STAMP }]);
+
+    expect(await standingProbeShown(reads, "kb-1", probe)).toBe(true);
+    expect(asked).toEqual(["kb-1 lore-lag-probe:o/r#s0001"]);
+  });
+
+  it("is false while the detail holds only an earlier probe's stamp", async () => {
+    const { reads } = readsHolding([
+      { value: "lore-ingest@2026-12-11T08:00:00.000Z" },
+    ]);
+
+    expect(await standingProbeShown(reads, "kb-1", probe)).toBe(false);
+  });
+
+  it("is false before the base holds the probe statement at all", async () => {
+    const reads = {
+      entitiesByName: async () => [],
+    } as unknown as UtopiaGraphReads;
+
+    expect(await standingProbeShown(reads, "kb-1", probe)).toBe(false);
   });
 });

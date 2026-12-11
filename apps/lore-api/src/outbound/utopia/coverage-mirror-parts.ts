@@ -17,6 +17,8 @@ export interface OwedDelta {
   total?: number;
   /** The upload CI sent the part in, the same for every chunk and retry of it; absent from a runner that predates it. */
   upload?: string;
+  /** When CI's post of the part reached lore-api, in ms since the epoch, before the route projected it; absent from a part kept before lore-api recorded it. */
+  receivedAt?: number;
 }
 
 /** A part a worker holds the lease of. */

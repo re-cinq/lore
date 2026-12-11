@@ -16,9 +16,18 @@ import {
   comparableSource,
   comparableStatementsAt,
   comparableSummaries,
-  differencesBetween,
 } from "./trace-comparable.js";
 import { ranksOf, specsToRank } from "./trace-statement-ranks.js";
+import type { TraceComparison } from "../../otel/trace-metrics.js";
+import {
+  comparedOrFailed,
+  laterTurn,
+  messageOf,
+  repoOfScope,
+  settledWithin,
+  type Ask,
+  type UtopiaOutcome,
+} from "./trace-compared-outcome.js";
 import type {
   AdrSummary,
   CallDirection,
@@ -58,25 +67,18 @@ export function warnDifference({
 /** How long the background comparison waits for Utopia before it reports a timeout. */
 export const UTOPIA_COMPARE_TIMEOUT_MS = 10_000;
 
+/** Told once per compared read, whatever came of it, so a day with no difference can be told from a day with no comparison. */
+export type ObserveComparison = (comparison: TraceComparison) => void;
+
 export interface ComparedTraceOptions {
   report?: ReportDifference;
+  observe?: ObserveComparison;
   timeoutMs?: number;
-}
-
-/** Utopia's answer, or the one line that says why there is none. */
-type UtopiaOutcome<T> = { answer: T } | { failure: string };
-
-interface Ask<T> {
-  read: keyof TracePort;
-  scope: string;
-  answer(port: TracePort): Promise<T>;
-  comparable(answer: T): unknown;
-  /** Both answers made comparable together, when what one is compared on depends on the other's. */
-  comparables?(lore: T, utopia: T): Promise<[unknown, unknown]>;
 }
 
 export class ComparedTrace implements TracePort {
   private readonly report: ReportDifference;
+  private readonly observe: ObserveComparison | undefined;
   private readonly timeoutMs: number;
   private readonly pending = new Set<Promise<void>>();
 
@@ -86,6 +88,7 @@ export class ComparedTrace implements TracePort {
     options: ComparedTraceOptions = {},
   ) {
     this.report = options.report ?? warnDifference;
+    this.observe = options.observe;
     this.timeoutMs = options.timeoutMs ?? UTOPIA_COMPARE_TIMEOUT_MS;
   }
 
@@ -273,15 +276,21 @@ export class ComparedTrace implements TracePort {
     lore: T,
     utopia: Promise<UtopiaOutcome<T>>,
   ): Promise<void> {
-    const outcome = await utopia;
-    const differences =
-      "failure" in outcome
-        ? [outcome.failure]
-        : await comparedOrFailed(ask, lore, outcome.answer);
+    const answered = await utopia;
+    const { outcome, differences } =
+      "answer" in answered
+        ? await comparedOrFailed(ask, lore, answered.answer)
+        : answered;
 
     for (const difference of differences) {
       this.report({ read: ask.read, scope: ask.scope, difference });
     }
+    this.observe?.({
+      read: ask.read,
+      repo: repoOfScope(ask.scope),
+      outcome,
+      differences: outcome === "different" ? differences.length : 0,
+    });
   }
 
   private track(comparison: Promise<void>): void {
@@ -294,49 +303,4 @@ export class ComparedTrace implements TracePort {
     this.pending.add(settled);
     void settled.finally(() => this.pending.delete(settled));
   }
-}
-
-/** Every difference between the two answers, or the one line that says why they could not be compared, such as a document read that ranking a graph needed. */
-function comparedOrFailed<T>(
-  ask: Ask<T>,
-  lore: T,
-  utopia: T,
-): Promise<string[]> {
-  const comparables = ask.comparables
-    ? ask.comparables(lore, utopia)
-    : Promise.resolve([ask.comparable(lore), ask.comparable(utopia)] as const);
-
-  return comparables.then(
-    ([loreSide, utopiaSide]) => differencesBetween(loreSide, utopiaSide),
-    (failure: unknown) => [`comparing failed: ${messageOf(failure)}`],
-  );
-}
-
-/** Utopia's answer or failure, or a timeout once `ms` passed; never rejects. */
-function settledWithin<T>(
-  answer: Promise<T>,
-  ms: number,
-): Promise<UtopiaOutcome<T>> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<UtopiaOutcome<T>>((resolve) => {
-    timer = setTimeout(
-      () => resolve({ failure: `utopia did not answer within ${ms} ms` }),
-      ms,
-    );
-    timer.unref();
-  });
-  const settled = answer.then(
-    (value): UtopiaOutcome<T> => ({ answer: value }),
-    (failure: unknown) => ({ failure: `utopia failed: ${messageOf(failure)}` }),
-  );
-
-  return Promise.race([settled, late]).finally(() => clearTimeout(timer));
-}
-
-function laterTurn(): Promise<void> {
-  return new Promise((resolve) => setImmediate(resolve));
-}
-
-function messageOf(failure: unknown): string {
-  return failure instanceof Error ? failure.message : String(failure);
 }

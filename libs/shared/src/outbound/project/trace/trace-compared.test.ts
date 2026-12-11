@@ -193,6 +193,68 @@ describe("ComparedTrace", () => {
     ]);
   });
 
+  it("tells the observer one same comparison for o/r when both stores list the same spec", async () => {
+    const observed: unknown[] = [];
+    const trace = new ComparedTrace(
+      portOf({ listSpecs: async () => ["specs/a/spec.md"] }),
+      portOf({ listSpecs: async () => ["specs/a/spec.md"] }),
+      { report: () => undefined, observe: (seen) => observed.push(seen) },
+    );
+
+    await trace.listSpecs("o/r");
+    await trace.comparisons();
+    expect(observed).toEqual([
+      { read: "listSpecs", repo: "o/r", outcome: "same", differences: 0 },
+    ]);
+  });
+
+  it("tells the observer a different comparison with its two differences, naming the repo of a document read", async () => {
+    const observed: unknown[] = [];
+    const trace = new ComparedTrace(
+      portOf({ listSpecs: async () => ["specs/a/spec.md"] }),
+      portOf({ listSpecs: async () => ["specs/b/spec.md"] }),
+      { report: () => undefined, observe: (seen) => observed.push(seen) },
+    );
+
+    await trace.listSpecs("o/r");
+    await trace.comparisons();
+    expect(observed).toEqual([
+      { read: "listSpecs", repo: "o/r", outcome: "different", differences: 2 },
+    ]);
+  });
+
+  it("tells the observer utopia_failed with no difference counted when Utopia rejects, and * for a read across every repo", async () => {
+    const observed: unknown[] = [];
+    const trace = new ComparedTrace(
+      portOf({ allSpecs: async () => [] }),
+      portOf({
+        allSpecs: async () => Promise.reject(new Error("utopia answered 503")),
+      }),
+      { report: () => undefined, observe: (seen) => observed.push(seen) },
+    );
+
+    await trace.allSpecs();
+    await trace.comparisons();
+    expect(observed).toEqual([
+      { read: "allSpecs", repo: "*", outcome: "utopia_failed", differences: 0 },
+    ]);
+  });
+
+  it("tells the observer utopia_timeout once Utopia has not answered for 10 s", async () => {
+    vi.useFakeTimers();
+    const observed: Array<{ outcome: string }> = [];
+    const trace = new ComparedTrace(
+      portOf({ listSpecs: async () => [] }),
+      portOf({ listSpecs: () => new Promise<string[]>(() => {}) }),
+      { report: () => undefined, observe: (seen) => observed.push(seen) },
+    );
+
+    await trace.listSpecs("o/r");
+    await vi.advanceTimersByTimeAsync(10_000);
+    await trace.comparisons();
+    expect(observed.map((seen) => seen.outcome)).toEqual(["utopia_timeout"]);
+  });
+
   it("reports a source difference by length and sha256 and never logs the text", async () => {
     const { trace, reported } = comparing(
       { source: async () => "# Secret plan\n" },
@@ -746,7 +808,10 @@ describe("ComparedTrace on the reads that start from code", () => {
       },
     );
 
-    expect(await trace.statementsAt("o/r", SPAN)).toHaveLength(2);
+    expect(await trace.statementsAt("o/r", SPAN)).toEqual([
+      { text: "FR1 — Counts.", via: "implemented" },
+      { text: "FR2 — Stops.", via: "covered" },
+    ]);
     await trace.comparisons();
     expect(reported).toEqual([
       {

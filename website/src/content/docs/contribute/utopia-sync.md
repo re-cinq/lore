@@ -236,6 +236,22 @@ A failed ontology upgrade or extraction switch is also logged and counted, and t
 
 The walk routes and the backfill do report errors: 503 with no Utopia configured, 404 for a repository Lore does not hold, and 409 when the repository has no base and cannot be set up.
 
+## Measuring the observed marker latency of a push
+
+A pushed statement is readable by its id at once, but it shows in Utopia's graph reads only after Utopia's queue applied it. With `lore-api.utopia.lagProbeEnabled: true` lore-api measures the observed marker latency: once a default-branch post of `lore-ingest.yml` or `lore-tests.yml` is mirrored with no failed push, it pushes one probe marker to the repository's `test-coverage` source and reads it back through the graph every 15 seconds. A doc delta is mirrored before the ingest route answers, so its probe starts there; a test report is mirrored later by the coverage mirror worker, so its probe starts once the worker pushed the report's last part. Both are timed from when the post reached lore-api.
+
+The observed marker latency is not the time until the post's own items show, and no bound for it in either direction. The marker is read every 15 seconds, so the value can lie above when it became readable. Utopia claims jobs by priority and then by when they are due, from several workers at once, and a failed job waits for a retry, so the marker can show before an item of the post that is still being extracted or waits for its retry. A spec or ADR document is extracted with the model at a lower priority than a pushed statement, so for `lore-ingest` the gap can be large. Use it to see that Utopia's queue moves and how its wait changes over time; do not read it as the time a change takes to show ([`lag-probe.ts`](https://github.com/re-cinq/lore/blob/main/apps/lore-api/src/work/utopia/lag-probe/lag-probe.ts), FR11.14 of [the spec](https://github.com/re-cinq/lore/blob/main/specs/utopia-graph-mirror/spec.md)).
+
+| Metric | Says |
+| --- | --- |
+| `lore_utopia_marker_read_lag_seconds` | Seconds from the post to the poll whose graph read showed its probe marker, by repo and trigger; the observed marker latency |
+| `lore_utopia_marker_pending_seconds` | Age of the probe a repo still waits for; it climbs during a stall |
+| `lore_utopia_marker_probes_total` | Probes by result: `shown`, `skipped`, `expired`, `failed` |
+| `lore_trace_reads_total` | Trace reads the Utopia adapter answered (`ok`) or failed (`error`) |
+| `lore_trace_comparisons_total`, `lore_trace_differences_total` | Under `LORE_TRACE_BACKEND=both`: the compared reads by outcome, and their differences |
+
+The last row of the Grafana dashboard `Lore · Utopia` shows them. A repository has one probe at a time, so a stall is one long sample rather than many: read the pending gauge beside the histogram. Each probe leaves one fact on the probe statement, so turn the switch off again after a measurement. Lore never tombstones the probe item, so the sweep of missing items (`missing/cleanup`) does not delete it. Its `probed_at` phrase is new to Utopia's aligner: the aligner may leave it unbound, put it on the alignment queue or propose an implication rule for it, and a proposed rule waits for a person to approve it.
+
 ## Limits
 
 - The weekly backfill does not cover tests and code. They have their own route, `POST /api/repos/:owner/:repo/utopia/backfill/coverage` (admin scope, no body), which nothing runs on a schedule. It pushes a code item for every source file at the head of the default branch and the tests of the branch's newest stored report. Those tests carry their outcomes and no covered lines, so they cover nothing until CI reports them again. A file whose item the ledger already holds is skipped. Without that route, code that missed its push reaches Utopia on the next `lore-ingest.yml` run, and tests on the next `lore-tests.yml` run, at the latest the full run on Sunday.

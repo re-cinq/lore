@@ -251,6 +251,13 @@ utopia:
   traceBackend: ""
   # Enable only after every coverage writer runs a version that invalidates the index.
   coverageIndexEnabled: false
+  # Measures how long after a lore-ingest or lore-tests post Utopia's graph reads
+  # show what was pushed: each settled post pushes the repo's one probe statement
+  # to its test-coverage source and lore-api reads it back (the
+  # lore_utopia_graph_read_* metrics). Each probe leaves one small fact in the
+  # base, so turn it on to measure and off again afterwards. Read only while
+  # enabled is true.
+  lagProbeEnabled: false
 
 # The install's knowledge layer (LORE_KNOWLEDGE_LAYER): `lore` or `utopia`, the
 # one store a project's trace, context, memory and search reads answer from

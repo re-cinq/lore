@@ -12,7 +12,7 @@ data:
     {
      "uid": "lore-utopia",
      "title": "Lore \u00b7 Utopia",
-     "description": "Utopia's job queue, the jobs it finishes and the model calls they make, pushed over OTLP. A base is shown by its name (kb_name); jobs with no base show as none.",
+     "description": "Utopia's job queue, the jobs it finishes and the model calls they make, pushed over OTLP. A base is shown by its name (kb_name); jobs with no base show as none. The last row is lore-api's side: the observed latency of a probe marker pushed behind a CI post (not the time the post's own items take), the trace reads its Utopia adapter failed, and what the comparison under LORE_TRACE_BACKEND=both found.",
      "tags": [
       "lore",
       "utopia"
@@ -815,6 +815,304 @@ data:
           "fillOpacity": 30
          }
         },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      },
+      {
+       "type": "row",
+       "title": "Graph reads Lore makes (observed marker latency)",
+       "collapsed": false,
+       "gridPos": {
+        "x": 0,
+        "y": 54,
+        "w": 24,
+        "h": 1
+       },
+       "panels": []
+      },
+      {
+       "type": "timeseries",
+       "title": "Observed marker latency (post to probe marker read), median and p95 over 1 h",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 55,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "histogram_quantile(0.5, sum by (le) (increase(lore_utopia_marker_read_lag_seconds_bucket[1h])))",
+         "legendFormat": "median",
+         "refId": "A"
+        },
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "histogram_quantile(0.95, sum by (le) (increase(lore_utopia_marker_read_lag_seconds_bucket[1h])))",
+         "legendFormat": "p95",
+         "refId": "B"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s"
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       },
+       "description": "Seconds from a lore-ingest or lore-tests post to its probe marker being readable through the graph reads the trace adapter uses. Observed at a 15-second poll, so it can lie above when the marker became readable. It is no bound for the post's own items: Utopia runs jobs in parallel and by priority, so the marker can show before or after an item of the post. Measured only while lore-api.utopia.lagProbeEnabled is on; a repo has one probe at a time."
+      },
+      {
+       "type": "timeseries",
+       "title": "Probe marker still waiting to be read, by repo",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 55,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max by (repo) (lore_utopia_marker_pending_seconds)",
+         "legendFormat": "{{repo}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s"
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       },
+       "description": "Age of the probe a repo's graph reads do not show yet. It climbs for as long as Utopia's queue holds the probe and falls to zero when the probe shows."
+      },
+      {
+       "type": "timeseries",
+       "title": "Probe markers per hour, by result",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 63,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (result) (increase(lore_utopia_marker_probes_total[1h]))",
+         "legendFormat": "{{result}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       },
+       "description": "shown: read through the graph. skipped: the repo's earlier probe still waited. expired: not shown within a day. failed: the probe could not be pushed."
+      },
+      {
+       "type": "timeseries",
+       "title": "Utopia trace reads failed, share",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 63,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "(sum(rate(lore_trace_reads_total{outcome=\"error\"}[5m])) or vector(0)) / sum(rate(lore_trace_reads_total[5m]))",
+         "legendFormat": "failed",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percentunit"
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       },
+       "description": "Share of the trace reads the Utopia adapter was asked that failed, whether it answered the caller (utopia) or was only compared (both)."
+      },
+      {
+       "type": "timeseries",
+       "title": "Utopia trace reads per minute, by read and outcome",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 71,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (read, outcome) (rate(lore_trace_reads_total[5m])) * 60",
+         "legendFormat": "{{read}} {{outcome}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       }
+      },
+      {
+       "type": "timeseries",
+       "title": "Compared reads per hour under both, by outcome",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 71,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (outcome) (increase(lore_trace_comparisons_total[1h]))",
+         "legendFormat": "{{outcome}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom"
+        },
+        "tooltip": {
+         "mode": "multi"
+        }
+       },
+       "description": "Every trace read answered by Dgraph and compared with Utopia's answer. same: no difference. different: the answers differ. utopia_failed, utopia_timeout, compare_failed: there was no answer to compare."
+      },
+      {
+       "type": "timeseries",
+       "title": "Differences between Dgraph and Utopia per hour, by read",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 79,
+        "w": 24,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (read) (increase(lore_trace_differences_total[1h]))",
+         "legendFormat": "{{read}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {},
         "overrides": []
        },
        "options": {
