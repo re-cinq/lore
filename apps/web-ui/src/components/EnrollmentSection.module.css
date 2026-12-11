@@ -74,7 +74,9 @@
   margin-bottom: var(--space-4);
 }
 
-.heading {
+/* Two classes, to outrank the global `.spec-card h3` margin: a bottom margin
+   here makes the row centre the help marker below the title's text. */
+.header .heading {
   margin: 0;
 }
 
