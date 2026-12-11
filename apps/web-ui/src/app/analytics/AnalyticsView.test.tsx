@@ -163,7 +163,7 @@ describe("AnalyticsView", () => {
     expect(within(slow).getByText("800ms")).toBeInTheDocument();
     const badge = within(slow).getByText(">200ms");
 
-    expect(badge).toHaveClass("op-badge", "op-delete");
+    expect(badge.className).toMatch(/_err_/);
   });
 
   it("renders an OK write badge when p95 is at or under 200ms", () => {
@@ -173,7 +173,7 @@ describe("AnalyticsView", () => {
       .closest("li")!;
     const badge = within(fast).getByText("OK");
 
-    expect(badge).toHaveClass("op-badge", "op-write");
+    expect(badge.className).toMatch(/_ok_/);
   });
 
   it("renders the empty-latency message when there are no latency stats", () => {
@@ -269,9 +269,9 @@ describe("AnalyticsView", () => {
 
     expect(within(row).getByText("42s")).toBeInTheDocument();
     expect(within(row).getByText("merged 3 PRs")).toBeInTheDocument();
-    const statusBadge = within(row).getByText("completed");
+    const statusBadge = within(row).getByText("Completed");
 
-    expect(statusBadge).toHaveClass("op-badge", "op-completed");
+    expect(statusBadge.className).toMatch(/_ok_/);
     const link = within(row).getByRole("link", { name: "view" });
 
     expect(link).toHaveAttribute("href", "/job-runs/job-secs");
@@ -285,10 +285,7 @@ describe("AnalyticsView", () => {
     expect(within(row).getByText("5m")).toBeInTheDocument();
     expect(within(row).getByText("boom")).toBeInTheDocument();
     expect(within(row).queryByText("ignored")).not.toBeInTheDocument();
-    expect(within(row).getByText("failed")).toHaveClass(
-      "op-badge",
-      "op-failed",
-    );
+    expect(within(row).getByText("Failed").className).toMatch(/_err_/);
   });
 
   it("renders an em-dash duration, em-dash result and em-dash logs for a running job with no completion", () => {

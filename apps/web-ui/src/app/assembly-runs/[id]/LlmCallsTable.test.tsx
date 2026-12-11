@@ -38,6 +38,22 @@ describe("LlmCallsTable", () => {
     expect(screen.getByText("4.5s")).toBeInTheDocument();
   });
 
+  it("marks a successful call with a green Success pill and a failed one with a red Failed pill, its error on hover", () => {
+    render(
+      <LlmCallsTable
+        llmCalls={[call(), call({ status: "failed", error: "rate limited" })]}
+        repo="re-cinq/lore"
+      />,
+    );
+    const failed = screen.getByText("Failed");
+
+    expect({
+      success: /_ok_/.test(screen.getByText("Success").className),
+      failed: /_err_/.test(failed.className),
+      hover: failed.closest("[title]")?.getAttribute("title"),
+    }).toEqual({ success: true, failed: true, hover: "rate limited" });
+  });
+
   it("marks a failed call and shows its error", () => {
     render(
       <LlmCallsTable
@@ -46,7 +62,7 @@ describe("LlmCallsTable", () => {
       />,
     );
 
-    expect(screen.getByText("failed")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
     expect(screen.getByText("rate limited")).toBeInTheDocument();
   });
 
@@ -58,7 +74,7 @@ describe("LlmCallsTable", () => {
       />,
     );
 
-    expect(screen.getByText("failed")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
     expect(screen.queryByText("rate limited")).not.toBeInTheDocument();
   });
 

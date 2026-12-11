@@ -1,5 +1,5 @@
 import { TimeAgo } from "@/components/TimeAgo";
-import { formatEnumLabel } from "@/lib/enum-label";
+import { StatusPillFor } from "@/components/status-tone";
 import { type RepoEvent } from "./pagination";
 
 /** One row of repo events table; shared by Overview, full page, and infinite-scroll pager. */
@@ -12,9 +12,7 @@ export default function EventRow({ event }: { event: RepoEvent }) {
       <td>{event.event_name}</td>
       <td>{event.source}</td>
       <td>
-        <span className={`op-badge op-${event.status}`}>
-          {formatEnumLabel(event.status)}
-        </span>
+        <StatusPillFor status={event.status} />
       </td>
     </tr>
   );

@@ -60,10 +60,8 @@
   color: var(--text-muted);
 }
 
-.verdict:global(.op-badge) {
+.verdict {
   flex: 0 0 auto;
-  border-radius: var(--radius-pill);
-  padding: var(--space-1) var(--space-4);
 }
 
 .emptyRow {

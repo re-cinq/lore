@@ -234,7 +234,7 @@ describe("RepoOverviewView", () => {
     );
     expect(screen.getByText("github.pull_request.opened")).toBeInTheDocument();
     expect(screen.getByText("internal.ingest.spec_trace")).toBeInTheDocument();
-    expect(screen.getByText("Done")).toHaveClass("op-badge", "op-done");
+    expect(screen.getByText("Done").className).toMatch(/_ok_/);
     expect(screen.getByRole("link", { name: "Show all →" })).toHaveAttribute(
       "href",
       "/repos/re-cinq/lore/events",

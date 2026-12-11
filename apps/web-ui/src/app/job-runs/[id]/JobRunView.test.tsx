@@ -56,9 +56,9 @@ describe("JobRunView", () => {
     expect(
       within(heading).getByText("spec-coverage-validate"),
     ).toBeInTheDocument();
-    const statusBadge = within(heading).getByText("success");
+    const statusBadge = within(heading).getByText("Success");
 
-    expect(statusBadge).toHaveClass("op-badge", "op-success");
+    expect(statusBadge.className).toMatch(/_ok_/);
 
     expect(screen.getByText("run-abc-123")).toBeInTheDocument();
     expect(screen.getByText("Completed:")).toBeInTheDocument();
@@ -81,9 +81,9 @@ describe("JobRunView", () => {
     expect(screen.getByText("boom: connection refused")).toBeInTheDocument();
     const statusBadge = within(
       screen.getByRole("heading", { level: 1 }),
-    ).getByText("failed");
+    ).getByText("Failed");
 
-    expect(statusBadge).toHaveClass("op-failed");
+    expect(statusBadge.className).toMatch(/_err_/);
   });
 
   it("shows missing/unreadable message when log_path is set but logs are null", () => {

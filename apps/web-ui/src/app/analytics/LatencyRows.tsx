@@ -1,5 +1,6 @@
 import { InsightsCard } from "@/components/insights/InsightsCard";
 import { Meter } from "@/components/insights/Meter";
+import { StatusPill } from "@/components/StatusPill";
 import type { LatencyStats } from "./AnalyticsView";
 import styles from "./AnalyticsView.module.css";
 
@@ -81,9 +82,15 @@ function P95Meter({ p95, scale }: { p95: number; scale: number }) {
 function LatencyVerdict({ p95Ms }: { p95Ms: number }) {
   if (p95Ms > P95_BUDGET_MS) {
     return (
-      <span className={`op-badge op-delete ${styles.verdict}`}>&gt;200ms</span>
+      <span className={styles.verdict}>
+        <StatusPill label=">200ms" tone="err" />
+      </span>
     );
   }
 
-  return <span className={`op-badge op-write ${styles.verdict}`}>OK</span>;
+  return (
+    <span className={styles.verdict}>
+      <StatusPill label="OK" tone="ok" />
+    </span>
+  );
 }

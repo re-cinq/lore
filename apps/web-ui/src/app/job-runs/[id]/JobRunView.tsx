@@ -1,5 +1,6 @@
 import { Alert } from "@/components/Alert";
 import Link from "next/link";
+import { StatusPillFor } from "@/components/status-tone";
 import styles from "./JobRunView.module.css";
 import type { components } from "@/lib/api/schema";
 
@@ -24,7 +25,7 @@ export default function JobRunView({ id, run, logs }: JobRunViewProps) {
       </p>
       <h1>
         <span className="badge">{run.job_name}</span>{" "}
-        <span className={`op-badge op-${run.status}`}>{run.status}</span>
+        <StatusPillFor status={run.status} />
       </h1>
 
       <RunFacts run={run} />

@@ -16,7 +16,7 @@ describe("TaskWithoutRun", () => {
     expect(
       screen.getByRole("heading", { name: "This task has no run" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Failed")).toBeInTheDocument();
+    expect(screen.getByText("Failed").className).toMatch(/_err_/);
     expect(screen.getByText("the floor refused the start")).toBeInTheDocument();
   });
 

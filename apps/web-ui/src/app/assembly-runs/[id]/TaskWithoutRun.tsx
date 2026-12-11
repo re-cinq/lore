@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Task } from "@/lib/api/tasks";
-import { formatEnumLabel } from "@/lib/enum-label";
+import { StatusPillFor } from "@/components/status-tone";
 
 interface TaskWithoutRunProps {
   task: Pick<Task, "status" | "target_repo" | "failure_reason">;
@@ -15,9 +15,7 @@ export default function TaskWithoutRun({ task }: TaskWithoutRunProps) {
         <Link href={`/repos/${task.target_repo}`}>{task.target_repo}</Link>
       </div>
       <h1>This task has no run</h1>
-      <span className={`op-badge op-${task.status}`}>
-        {formatEnumLabel(task.status)}
-      </span>
+      <StatusPillFor status={task.status} />
       {task.failure_reason ? <p>{task.failure_reason}</p> : null}
     </div>
   );

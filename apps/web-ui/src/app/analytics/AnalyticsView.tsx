@@ -1,4 +1,5 @@
 import styles from "./AnalyticsView.module.css";
+import { StatusPillFor } from "@/components/status-tone";
 import DataTable from "@/components/DataTable";
 import { InsightsCard } from "@/components/insights/InsightsCard";
 import { UsageHeader } from "./UsageHeader";
@@ -136,9 +137,7 @@ function jobRunCells(run: AnalyticsViewProps["jobRuns"][number]) {
       {new Date(run.started_at).toLocaleString()}
     </span>,
     formatDuration(run.started_at, run.completed_at),
-    <span className={`op-badge op-${run.status}`} key="status">
-      {run.status}
-    </span>,
+    <StatusPillFor status={run.status} key="status" />,
     <RunResult run={run} key="result" />,
     <LogsLink run={run} key="logs" />,
   ];

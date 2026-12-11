@@ -1,5 +1,6 @@
 import CollapsibleCard from "@/components/CollapsibleCard";
 import Linkified from "@/components/Linkified";
+import { StatusPill } from "@/components/StatusPill";
 import { TimeAgo } from "@/components/TimeAgo";
 import type { TaskRuntimeLlmCall } from "@/lib/task-runtime";
 import styles from "./LlmCallsTable.module.css";
@@ -79,13 +80,13 @@ function LlmCallRow({ call, repo }: LlmCallProps) {
 
 function CallStatusCell({ call, repo }: LlmCallProps) {
   if (call.status !== "failed") {
-    return <span className="op-badge op-pr-created">success</span>;
+    return <StatusPill label="Success" tone="ok" />;
   }
 
   return (
     <>
-      <span className="badge badge-red" title={call.error ?? undefined}>
-        failed
+      <span title={call.error ?? undefined}>
+        <StatusPill label="Failed" tone="err" />
       </span>
       {call.error && (
         <div className={`meta ${styles.callError}`}>

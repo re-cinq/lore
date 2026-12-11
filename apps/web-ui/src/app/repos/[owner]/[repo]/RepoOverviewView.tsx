@@ -8,9 +8,7 @@ import { type RepoEvent } from "./events/pagination";
 import { type Check } from "@/lib/enrollment";
 import type { WorkflowUpdateStatus } from "@/lib/workflow-update-status";
 import { formatRelativeTime } from "@/lib/assembly-run-presenter";
-import { formatEnumLabel } from "@/lib/enum-label";
-import { taskStatusTone } from "@/components/task-status-tone";
-import { StatusPill } from "@/components/StatusPill";
+import { StatusPillFor } from "@/components/status-tone";
 import { conventionFileRole } from "./convention-file-role";
 import styles from "./RepoOverviewView.module.css";
 import Panel, { PanelTable } from "@/components/Panel";
@@ -192,10 +190,7 @@ function TaskRow({ task }: { task: RecentTask }) {
 function TaskStatus({ status }: Pick<RecentTask, "status">) {
   return (
     <span className={styles.taskStatus}>
-      <StatusPill
-        label={formatEnumLabel(status)}
-        tone={taskStatusTone(status)}
-      />
+      <StatusPillFor status={status} />
     </span>
   );
 }
