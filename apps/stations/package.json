@@ -22,7 +22,7 @@
     "@re-cinq/lore-assembly-lines": "*",
     "@re-cinq/lore-sdk": "*",
     "@re-cinq/lore-shared": "*",
-    "octokit": "^5.0.5",
+    "octokit": "^5.0.7",
     "pg": "^8.23.1",
     "zod": "^4.5.4"
   },
