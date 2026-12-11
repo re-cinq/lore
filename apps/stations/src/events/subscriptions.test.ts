@@ -62,7 +62,9 @@ describe("the review events, which only a deployment with a floor asks for", () 
 
     expect(
       names
-        .filter((name) => /^github\.(pull_request|issue_comment\.)/.test(name))
+        .filter((name) =>
+          /^github\.(pull_request|issue_comment\.created)/.test(name),
+        )
         .sort(),
     ).toEqual([
       "github.pull_request.closed",

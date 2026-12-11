@@ -94,6 +94,15 @@ const repoEventDeps: RepoEventDeps = {
       comment: (issueNumber, body) => issues.comment(issueNumber, body),
     };
   },
+  issueLabels: async (repo) => {
+    const { issues } = await projectFor(repo);
+
+    return {
+      addLabel: (issueNumber, label) => issues.addLabel(issueNumber, label),
+      removeLabel: (issueNumber, label) =>
+        issues.removeLabel(issueNumber, label),
+    };
+  },
   renameRepo: async (from, to) =>
     `${await settings().renameRepo(from, to)}; ${await renameAgentVariants(from, to)}`,
   // This service holds no GitHub reader for history and no Utopia key: the walk runs in lore-api.

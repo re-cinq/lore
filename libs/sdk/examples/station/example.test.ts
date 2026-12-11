@@ -199,6 +199,8 @@ describe("the quick guide's station in floor studio, against the fake Lore", () 
       line.replaceAll("summarise-issue", "summarise-issues"),
     );
     const studio = await startStudio(pack);
+
+    stops.push(studio.stop);
     const start = {
       line: "issue-summary",
       workspace: folder(),

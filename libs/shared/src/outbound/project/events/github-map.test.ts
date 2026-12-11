@@ -265,14 +265,64 @@ describe("mapGitHubEvent — review and comments", () => {
     ]);
   });
 
-  it("ignores an issue_comment that is not on a PR", () => {
+  it("maps a comment on issue #5 to github.issue_comment.on_issue carrying the issue's label names and the comment author", () => {
+    const payload = {
+      ...REPO,
+      action: "created",
+      issue: {
+        number: 5,
+        labels: [{ name: "triage: needs-reproduction" }, { name: "bug" }],
+      },
+      comment: {
+        id: 112,
+        body: "steps attached",
+        user: { login: "alice" },
+        author_association: "NONE",
+      },
+    };
+
+    expect(mapGitHubEvent("issue_comment", payload, "d7")).toEqual([
+      {
+        eventName: "github.issue_comment.on_issue",
+        source: "github",
+        params: {
+          repo: "re-cinq/lore",
+          issue: {
+            number: 5,
+            labels: ["triage: needs-reproduction", "bug"],
+          },
+          comment_id: 112,
+          comment_author: "alice",
+          comment_author_association: "NONE",
+          comment_body: "steps attached",
+        },
+        dedupeKey: "github:d7",
+      },
+    ]);
+  });
+
+  it("ignores an edited comment on issue #5", () => {
     expect(
       mapGitHubEvent(
         "issue_comment",
-        { ...REPO, action: "created", issue: { number: 5 } },
+        { ...REPO, action: "edited", issue: { number: 5, labels: [] } },
         "d7",
       ),
     ).toEqual([]);
+  });
+
+  it("maps a comment on issue #6 with no labels to no label names, and on issue #7 keeps bug and drops a label with no name", () => {
+    const labelsOf = (issue: Record<string, unknown>) =>
+      mapGitHubEvent(
+        "issue_comment",
+        { ...REPO, action: "created", issue, comment: { id: 1 } },
+        "d8",
+      ).map((event) => (event.params.issue as { labels: string[] }).labels);
+
+    expect([
+      labelsOf({ number: 6 }),
+      labelsOf({ number: 7, labels: [{ name: "bug" }, { color: "red" }] }),
+    ]).toEqual([[[]], [["bug"]]]);
   });
 
   it("maps a created pull_request_review_comment carrying the comment author, its NONE standing, id and body", () => {

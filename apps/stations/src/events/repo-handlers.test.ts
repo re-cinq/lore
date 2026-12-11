@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { mapGitHubEvent } from "@re-cinq/lore-shared/project/events/github-map.js";
+import { awaitingTriage } from "../work/issue-triage-tick/issue-triage-tick.js";
 import {
   REPO_EVENTS,
   repoEventHandlers,
@@ -28,6 +30,11 @@ function triageScene(over: Partial<TriageRepoEventDeps> = {}) {
   const callOrder: string[] = [];
 
   const deps: TriageRepoEventDeps = {
+    issueLabels: () =>
+      Promise.resolve({
+        addLabel: () => Promise.resolve(),
+        removeLabel: () => Promise.resolve(),
+      }),
     labelDispatch: () =>
       Promise.resolve({
         rawSettings: () => Promise.resolve({}),
@@ -112,6 +119,19 @@ function scene() {
 
       return Promise.resolve("1 entry");
     },
+    issueLabels: () =>
+      Promise.resolve({
+        addLabel: (issueNumber, label) => {
+          steps.push(`label #${issueNumber} ${label}`);
+
+          return Promise.resolve();
+        },
+        removeLabel: (issueNumber, label) => {
+          steps.push(`unlabel #${issueNumber} ${label}`);
+
+          return Promise.resolve();
+        },
+      }),
     mirrorReleases: (repo) => {
       steps.push(`mirror releases ${repo}`);
 
@@ -321,30 +341,100 @@ describe("repoEventHandlers — issue-triage label dispatch (T006)", () => {
 
 describe("repoEventHandlers — reporter comment re-triage loop (T017, FR26)", () => {
   it("reporter comment on a needs-reproduction issue re-applies triage: needs-triage", async () => {
-    const { fire, steps } = scene();
-
-    await fire("github.issue_comment", {
-      repo: "acme/widgets",
-      issue: {
-        number: 55,
-        labels: ["triage: needs-reproduction"],
-      },
-    });
-
-    expect(steps).toContain("label #55 triage: needs-triage");
+    expect(
+      await deliverComment(55, ["triage: needs-reproduction"], "alice"),
+    ).toEqual([
+      "unlabel #55 triage: needs-reproduction",
+      "label #55 triage: needs-triage",
+    ]);
   });
 
   it("reporter comment on an unable-to-reproduce issue re-applies triage: needs-triage", async () => {
-    const { fire, steps } = scene();
+    expect(
+      await deliverComment(66, ["triage: unable-to-reproduce", "bug"], "alice"),
+    ).toEqual([
+      "unlabel #66 triage: unable-to-reproduce",
+      "label #66 triage: needs-triage",
+    ]);
+  });
 
-    await fire("github.issue_comment", {
+  it("a reporter comment leaves issue #55, labelled needs-triage and needs-reproduction, with needs-triage as its only triage label, so the sweep picks it up", async () => {
+    const before = [
+      "triage: needs-triage",
+      "triage: needs-reproduction",
+      "bug",
+    ];
+    const steps = await deliverComment(55, before, "alice");
+    const named = (verb: string) =>
+      steps
+        .filter((step) => step.startsWith(`${verb} #55 `))
+        .map((step) => step.slice(`${verb} #55 `.length));
+    const labels = new Set([
+      ...before.filter((label) => !named("unlabel").includes(label)),
+      ...named("label"),
+    ]);
+
+    expect({
+      labels: [...labels].sort(),
+      awaitingTriage: awaitingTriage({
+        url: "",
+        number: 55,
+        labels: [...labels],
+      }),
+    }).toEqual({
+      labels: ["bug", "triage: needs-triage"],
+      awaitingTriage: true,
+    });
+  });
+
+  it("a comment by a bot account on needs-reproduction issue #55 adds no label", async () => {
+    expect(
+      await deliverComment(
+        55,
+        ["triage: needs-reproduction"],
+        "lore-agent[bot]",
+      ),
+    ).toEqual([]);
+  });
+
+  it("a comment on issue #77 labelled bug adds no label", async () => {
+    expect(await deliverComment(77, ["bug"], "alice")).toEqual([]);
+  });
+
+  it("a comment with no author on needs-reproduction issue #55 adds no label", async () => {
+    const { handlers, steps } = scene();
+
+    await handlers.get("github.issue_comment.on_issue")?.({
       repo: "acme/widgets",
-      issue: {
-        number: 66,
-        labels: ["triage: unable-to-reproduce"],
-      },
+      issue: { number: 55, labels: ["triage: needs-reproduction"] },
     });
 
-    expect(steps).toContain("label #66 triage: needs-triage");
+    expect(steps).toEqual([]);
   });
 });
+
+async function deliverComment(
+  issueNumber: number,
+  labels: readonly string[],
+  author: string,
+): Promise<string[]> {
+  const { handlers, steps } = scene();
+  const payload = {
+    action: "created",
+    repository: { full_name: "acme/widgets" },
+    issue: { number: issueNumber, labels: labels.map((name) => ({ name })) },
+    comment: {
+      id: 7,
+      body: "here is how to reproduce it",
+      user: { login: author },
+      author_association: "NONE",
+    },
+    sender: { login: author, id: 9 },
+  };
+
+  for (const event of mapGitHubEvent("issue_comment", payload, "d-comment")) {
+    await handlers.get(event.eventName)?.(event.params);
+  }
+
+  return steps;
+}

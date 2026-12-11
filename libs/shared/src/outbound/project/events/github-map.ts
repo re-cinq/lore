@@ -27,6 +27,7 @@ export const GITHUB_EVENT_NAMES: string[] = [
   "github.pull_request_review.submitted",
   "github.pull_request_review_comment.created",
   "github.issue_comment.created",
+  "github.issue_comment.on_issue",
   "github.issues.labeled",
   "github.issues.unlabeled",
   "github.issues.edited",
@@ -101,25 +102,39 @@ function mapPullRequestReview(
     : [];
 }
 
+/** GitHub sends a comment on a pull request and one on a plain issue as the same webhook; they become two events. */
 function mapIssueComment(
   payload: GitHubPayload,
   repo: string,
   key: string,
 ): MappedEvent[] {
-  const prNumber: number | undefined = payload.issue?.number;
-  const onPr = Boolean(payload.issue?.pull_request && prNumber);
+  const issue = payload.issue;
 
-  return payload.action === "created" && onPr
-    ? oneEvent(
-        "github.issue_comment.created",
-        {
-          repo,
-          pr_number: prNumber!,
-          ...commentParams(payload.comment),
-          ...senderParams(payload),
-        },
-        key,
-      )
+  if (payload.action !== "created" || !issue?.number) {
+    return [];
+  }
+  const [eventName, about] = issue.pull_request
+    ? ["github.issue_comment.created", { pr_number: issue.number }]
+    : ["github.issue_comment.on_issue", { issue: issueOf(issue) }];
+  const comment = {
+    ...commentParams(payload.comment),
+    ...senderParams(payload),
+  };
+
+  return oneEvent(eventName, { repo, ...about, ...comment }, key);
+}
+
+function issueOf(issue: GitHubPayload): { number: number; labels: string[] } {
+  return { number: issue.number, labels: labelNames(issue) };
+}
+
+function labelNames(issue: GitHubPayload): string[] {
+  const labels: unknown = issue?.labels;
+
+  return Array.isArray(labels)
+    ? labels
+        .map((label: { name?: unknown }) => label.name)
+        .filter((name): name is string => typeof name === "string")
     : [];
 }
 

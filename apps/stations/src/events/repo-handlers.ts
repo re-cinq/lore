@@ -6,10 +6,18 @@ import {
   type LabeledIssue,
 } from "@re-cinq/lore-shared/backlog/label-dispatch.js";
 import { PRIORITY_LABELS } from "@re-cinq/lore-shared";
+import { isBotActor } from "@re-cinq/lore-shared/review/code-review-decisions.js";
+
+export interface IssueLabels {
+  addLabel(issueNumber: number, label: string): Promise<void>;
+  removeLabel(issueNumber: number, label: string): Promise<void>;
+}
 
 export interface RepoEventDeps {
   /** The ports a labelled Issue of this repository is dispatched through. */
   labelDispatch(repo: string): Promise<LabelDispatchDeps>;
+  /** The labels of this repository's issues, which a person's comment changes to send a waiting issue back to triage. */
+  issueLabels(repo: string): Promise<IssueLabels>;
   /** Whether the repository's triage loop is switched on (FR33); a label on a repository that switched it off starts nothing. */
   triageEnabled(repo: string): Promise<boolean>;
   /** Starts an issue-triage floor run for the given issue (FR7). */
@@ -40,7 +48,7 @@ export interface RepoEventDeps {
 
 export const REPO_EVENTS: readonly string[] = [
   "github.issues.labeled",
-  "github.issue_comment",
+  "github.issue_comment.on_issue",
   "github.repository.renamed",
   "github.push",
   "github.tracker.changed",
@@ -53,7 +61,7 @@ export function repoEventHandlers(
 ): Map<string, EventHandler> {
   return new Map<string, EventHandler>([
     ["github.issues.labeled", issueLabeled(deps)],
-    ["github.issue_comment", issueComment(deps)],
+    ["github.issue_comment.on_issue", issueComment(deps)],
     ["github.repository.renamed", repositoryRenamed(deps)],
     ["github.push", branchPushed(deps)],
     ["github.tracker.changed", trackerChanged(deps)],
@@ -130,21 +138,38 @@ async function startTriageIfEnabled(
 
 function issueComment(deps: RepoEventDeps): EventHandler {
   return async (params) => {
-    const { repo, issue } = params as unknown as {
-      repo: string;
-      issue: { number: number; labels: readonly string[] };
-    };
-    const labels: readonly string[] = issue.labels;
-    const needsRetriage = (WAITING_TRIAGE_LABELS as readonly string[]).some(
-      (l) => labels.includes(l),
-    );
+    const retriage = retriageOf(params);
 
-    if (needsRetriage) {
-      await (
-        await deps.labelDispatch(repo)
-      ).addLabel(issue.number, "triage: needs-triage");
+    if (!retriage) {
+      return;
     }
+    const { repo, issueNumber, waiting } = retriage;
+    const labels = await deps.issueLabels(repo);
+
+    await Promise.all(
+      waiting.map((label) => labels.removeLabel(issueNumber, label)),
+    );
+    await labels.addLabel(issueNumber, "triage: needs-triage");
   };
+}
+
+/** The waiting labels a comment clears, or null: only a person's comment counts, since triage posts its own verdict as the App, and the sweep takes only an issue whose one triage label is needs-triage, which a waiting issue already carries. */
+function retriageOf(
+  params: Record<string, unknown>,
+): { repo: string; issueNumber: number; waiting: string[] } | null {
+  const { repo, issue, comment_author } = params as unknown as {
+    repo: string;
+    issue: { number: number; labels: readonly string[] };
+    comment_author?: string;
+  };
+  const byPerson = comment_author !== undefined && !isBotActor(comment_author);
+  const waiting = WAITING_TRIAGE_LABELS.filter((label) =>
+    issue.labels.includes(label),
+  );
+
+  return byPerson && waiting.length > 0
+    ? { repo, issueNumber: issue.number, waiting }
+    : null;
 }
 
 function repositoryRenamed(deps: RepoEventDeps): EventHandler {

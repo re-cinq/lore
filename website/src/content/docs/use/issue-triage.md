@@ -63,7 +63,7 @@ A genuine bug, or an issue the run could not settle, waits on the issue for a pe
 
 ## Triage again after more detail
 
-When the reporter answers a `triage: needs-reproduction` or `triage: unable-to-reproduce` issue with more detail, remove that label and add `triage: needs-triage`. The label starts a new run, which reads the issue's comments, and a later comment from the reporter counts over the opening post. A comment alone does not start triage again.
+When a person comments on a `triage: needs-reproduction` or `triage: unable-to-reproduce` issue, for example the reporter adding the missing detail, Lore removes the waiting label and adds `triage: needs-triage`, and the next sweep triages the issue again. A comment from a bot account does not. The new run reads the issue's comments, and a later comment from the reporter counts over the opening post.
 
 ## The triage labels
 
