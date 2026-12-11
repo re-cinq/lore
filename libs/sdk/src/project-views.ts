@@ -8,7 +8,7 @@ import {
 } from "./lore-error.js";
 import { gitView } from "./git-views.js";
 import type { LoreHttp } from "./lore-http.js";
-import type { OperationOf, RequestOf } from "./operations.js";
+import type { AnswerOf, OperationOf, RequestOf } from "./operations.js";
 
 const REPO = "/api/repos/{owner}/{repo}";
 
@@ -19,9 +19,27 @@ type LoopKind = RequestOf<
 type IssueDraft = RequestOf<
   OperationOf<`${typeof REPO}/issues`, "post">
 >["body"];
-type IssueListQuery = RequestOf<
-  OperationOf<`${typeof REPO}/issues`, "get">
->["query"];
+type IssueListOperation = OperationOf<`${typeof REPO}/issues`, "get">;
+type IssueOperation = OperationOf<`${typeof REPO}/issues/{number}`, "get">;
+type IssueListQuery = Omit<RequestOf<IssueListOperation>["query"], "detail">;
+type IssueList = AnswerOf<IssueListOperation>;
+type Issue = AnswerOf<IssueOperation>;
+type DetailedIssueList = {
+  issues: Array<
+    IssueList["issues"][number] &
+      Required<Pick<IssueList["issues"][number], "body" | "author">>
+  >;
+};
+type DetailedIssue = Issue &
+  Required<Pick<Issue, "labels" | "author" | "pullRequest">>;
+
+/** What the issue reads answer: the fields `detail: true` asks for are in the type only when it is asked. */
+interface IssueReads {
+  list(query: IssueListQuery & { detail: true }): Promise<DetailedIssueList>;
+  list(query?: IssueListQuery & { detail?: false }): Promise<IssueList>;
+  get(number: number, options: { detail: true }): Promise<DetailedIssue>;
+  get(number: number, options?: { detail?: false }): Promise<Issue>;
+}
 type IssueEdit = RequestOf<
   OperationOf<`${typeof REPO}/issues/{number}`, "patch">
 >["body"];
@@ -148,15 +166,24 @@ function issueViews(http: LoreHttp, params: RepoParams) {
   };
 }
 
-function issueReads(http: LoreHttp, params: RepoParams) {
+function issueReads(http: LoreHttp, params: RepoParams): IssueReads {
   return {
-    list: (query: IssueListQuery = {}) =>
-      http.call({ method: "get", path: `${REPO}/issues` }, { params, query }),
-    get: (number: number) =>
+    list: ((query: IssueListQuery & { detail?: boolean } = {}) =>
+      http.call(
+        { method: "get", path: `${REPO}/issues` },
+        {
+          params,
+          query: { ...query, detail: query.detail ? "true" : undefined },
+        },
+      )) as IssueReads["list"],
+    get: ((number: number, { detail }: { detail?: boolean } = {}) =>
       http.call(
         { method: "get", path: `${REPO}/issues/{number}` },
-        { params: { ...params, number } },
-      ),
+        {
+          params: { ...params, number },
+          query: { detail: detail ? "true" : undefined },
+        },
+      )) as IssueReads["get"],
   };
 }
 

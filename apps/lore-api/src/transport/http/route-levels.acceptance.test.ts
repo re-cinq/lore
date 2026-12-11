@@ -126,6 +126,7 @@ const MULTI_REPO_ROUTES = new Set<string>([
   "GET /api/repos",
   "GET /api/repos/available",
   "GET /api/repos/onboarded",
+  "GET /api/issues",
   "GET /api/github/repositories",
   "GET /api/inbox",
   "GET /api/tasks",

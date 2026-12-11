@@ -28,6 +28,7 @@ const REVIEWED_APP_CLIENT_SITES: Record<string, number> = {
   "transport/routes/floor/git-credential-deps.ts": 1,
   "transport/routes/ingest/event-payload.ts": 1,
   "transport/routes/ingest/ingest-delta-deps.ts": 5,
+  "transport/routes/issues/issue-search.ts": 1,
   "transport/routes/onboarding/onboarding-validate.ts": 2,
   "transport/routes/plans/plan-run-stream-token.ts": 1,
   "transport/routes/plans/plan-verbs-for.ts": 1,

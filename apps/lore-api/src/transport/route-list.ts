@@ -19,7 +19,7 @@ import { pullFilesRoute } from "./routes/repos/pull-files.js";
 import { githubReadRoutes } from "./routes/repos/github-file.js";
 import { ciFailuresRoute } from "./routes/repos/ci-failures.js";
 import { ciJobLogRoute } from "./routes/repos/ci-job-log.js";
-import { issueRoute } from "./routes/repos/issue.js";
+import { issueRoutes } from "./routes/issues/issue-routes.js";
 import { knowledgeRoutes } from "./routes/knowledge/knowledge-routes.js";
 import { autoMergeKpisRoute } from "./routes/repos/auto-merge-kpis.js";
 import { triageRoute } from "./routes/triage/triage.js";
@@ -179,7 +179,7 @@ function repoRoutes(getPool: PoolGetter): ServerRoute[] {
     ...utopiaRoutes(getPool),
     prStatusRoute(getPool),
     ...githubRoutes(),
-    issueRoute(),
+    ...issueRoutes(getPool),
     autoMergeKpisRoute(getPool),
     triageRoute(),
     ...setupRoutes(getPool),

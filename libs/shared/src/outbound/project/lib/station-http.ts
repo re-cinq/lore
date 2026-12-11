@@ -6,6 +6,7 @@ import type { PullDraft } from "../pulls/pull-requests-port.js";
 import { Project } from "./project.js";
 import { ChunksHttp } from "../chunks/chunks-http.js";
 import type { IssueRef, IssueFilter, IssueEdit } from "./github-port.js";
+import { issueRefOfRow } from "./platform-github-issue-parts.js";
 import type { PullRef } from "../pulls/pull-requests-port.js";
 import type { CiConclusion } from "../pulls/pull-requests-port.js";
 import type { TraceDocument } from "../../../domain/spec-trace/assemble-trace-document.js";
@@ -163,7 +164,7 @@ class GitHubHttp {
       }),
     );
 
-    return issues;
+    return issues.map(issueRefOfRow);
   }
   /** HTTP client already repo-scoped; repo argument unused. */
   async listLabels(_repo: string): Promise<string[]> {

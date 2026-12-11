@@ -13,6 +13,10 @@ export interface IssueRef {
   createdAt?: string;
   /** GitHub's id of the user who opened the issue (octokit adapter only; absent when GitHub names no user). */
   authorId?: number;
+  /** Login of the user who opened the issue (octokit adapter only; absent when GitHub names no user). */
+  author?: string;
+  /** True when GitHub's issue is a pull request (octokit adapter only; absent otherwise). */
+  pullRequest?: boolean;
   /** Issue body (octokit adapter only; GitHub returns null if empty). */
   body?: string;
   /** How many blocked-by links the issue carries, open or closed (octokit list read only; absent when none). */

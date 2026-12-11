@@ -687,6 +687,47 @@ describe("PlatformGitHub paginated reads + helpers", () => {
     expect(state.issuesListCall).toMatchObject({ state: "all" });
   });
 
+  it("listIssues asks GitHub for the issues opened by login alice", async () => {
+    state.issuesData = [];
+
+    await gh().listIssues("re-cinq/lore", { creator: "alice" });
+
+    expect(state.issuesListCall).toMatchObject({ creator: "alice" });
+  });
+
+  it("getIssue reports the author login alice and a pull request flag for a pull request", async () => {
+    state.issueData = {
+      number: 9,
+      title: "A pull",
+      state: "open",
+      labels: [],
+      html_url: "https://gh/re-cinq/lore/pull/9",
+      user: { id: 4242, login: "alice" },
+      pull_request: { url: "https://api.gh/pulls/9" },
+    };
+
+    expect(await gh().getIssue("re-cinq/lore", 9)).toMatchObject({
+      author: "alice",
+      pullRequest: true,
+    });
+  });
+
+  it("getIssue leaves author and pullRequest out for an issue with no user", async () => {
+    state.issueData = {
+      number: 9,
+      title: "Plain",
+      state: "open",
+      labels: [],
+      html_url: "https://gh/re-cinq/lore/issues/9",
+      user: null,
+    };
+    const issue = await gh().getIssue("re-cinq/lore", 9);
+
+    expect(Object.keys(issue ?? {})).not.toEqual(
+      expect.arrayContaining(["author", "pullRequest"]),
+    );
+  });
+
   it("listFiles returns every changed filename (paginated past one page)", async () => {
     state.files = Array.from({ length: 31 }, (_, i) => ({
       filename: `src/f${i}.ts`,

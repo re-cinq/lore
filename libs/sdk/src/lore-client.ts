@@ -20,6 +20,7 @@ type Environment = Record<string, string | undefined>;
 
 export class LoreClient {
   readonly projects: OrgViews["projects"];
+  readonly issues: OrgViews["issues"];
   readonly memory: OrgViews["memory"];
   readonly episodes: OrgViews["episodes"];
   readonly runs: OrgViews["runs"];
@@ -32,6 +33,7 @@ export class LoreClient {
     const org = orgViews(this.#http);
 
     this.projects = org.projects;
+    this.issues = org.issues;
     this.memory = org.memory;
     this.episodes = org.episodes;
     this.runs = org.runs;

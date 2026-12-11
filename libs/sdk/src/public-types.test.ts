@@ -16,6 +16,20 @@ type RunArg = Awaited<
 >["line"]["args"][string];
 
 describe("the public types", () => {
+  it("types body on the issue list rows and pullRequest on the issue for detail true", () => {
+    const _detailed = (views: ProjectViews) =>
+      views.issues.list({ detail: true });
+    const _detailedIssue = (views: ProjectViews) =>
+      views.issues.get(1, { detail: true });
+
+    expectTypeOf<
+      Awaited<ReturnType<typeof _detailed>>["issues"][number]["body"]
+    >().toEqualTypeOf<string | null>();
+    expectTypeOf<
+      Awaited<ReturnType<typeof _detailedIssue>>["pullRequest"]
+    >().toEqualTypeOf<boolean>();
+  });
+
   it("pins every repository view to its route's request and answer", () => {
     expectTypeOf<ProjectViews["context"]["build"]>()
       .parameter(0)
@@ -63,14 +77,12 @@ describe("the public types", () => {
       ProjectViews["plans"]["approve"]
     >().returns.resolves.toEqualTypeOf<Schemas["PlanApproved"]>();
     expectTypeOf<
-      ProjectViews["issues"]["list"]
-    >().returns.resolves.toEqualTypeOf<Schemas["RepoIssueList"]>();
-    expectTypeOf<ProjectViews["issues"]["get"]>().parameters.toEqualTypeOf<
-      [number: number]
-    >();
+      Awaited<ReturnType<ProjectViews["issues"]["list"]>>
+    >().toEqualTypeOf<Schemas["RepoIssueList"]>();
+    expectTypeOf<ProjectViews["issues"]["get"]>().toBeCallableWith(7);
     expectTypeOf<
-      ProjectViews["issues"]["get"]
-    >().returns.resolves.toEqualTypeOf<Schemas["Issue"]>();
+      Awaited<ReturnType<ProjectViews["issues"]["get"]>>
+    >().toEqualTypeOf<Schemas["Issue"]>();
     expectTypeOf<ProjectViews["issues"]["create"]>()
       .parameter(0)
       .toEqualTypeOf<{ title: string; body: string; labels?: string[] }>();
@@ -88,11 +100,11 @@ describe("the public types", () => {
         labels?: string[];
         state?: "open" | "closed";
       }>();
-    expectTypeOf<ProjectViews["issues"]["list"]>()
-      .parameter(0)
-      .toEqualTypeOf<
-        { state?: "open" | "closed" | "all"; labels?: string } | undefined
-      >();
+    expectTypeOf<ProjectViews["issues"]["list"]>().toBeCallableWith({
+      state: "all",
+      labels: "lore-managed",
+      creator: "alice",
+    });
     expectTypeOf<
       ProjectViews["issues"]["addLabels"]
     >().parameters.toEqualTypeOf<[number: number, labels: string[]]>();

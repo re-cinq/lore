@@ -364,6 +364,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/issues": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/issues */
+    get: operations["get_api_issues"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/floor-runs": {
     parameters: {
       query?: never;
@@ -1115,6 +1132,9 @@ export interface components {
       state: string;
       url: string | null;
       body: string | null;
+      labels?: string[];
+      author?: string | null;
+      pullRequest?: boolean;
     };
     IssueCommentPosted: {
       id: number;
@@ -1139,6 +1159,23 @@ export interface components {
     IssueLabelsAdded: {
       /** @constant */
       ok: true;
+    };
+    IssueSearch: {
+      issues: {
+        repo: string;
+        number: number;
+        title: string;
+        /** @enum {string} */
+        state: "open" | "closed";
+        labels: string[];
+        url: string | null;
+        body: string | null;
+        author: string | null;
+      }[];
+      failed: {
+        repo: string;
+        reason: string;
+      }[];
     };
     IssueUpdated: {
       /** @constant */
@@ -1391,6 +1428,8 @@ export interface components {
         state: "open" | "closed";
         labels: string[];
         url?: string;
+        body?: string | null;
+        author?: string | null;
       }[];
     };
     RepoLoops: {
@@ -1881,6 +1920,8 @@ export interface operations {
       query?: {
         state?: "open" | "closed" | "all";
         labels?: string;
+        creator?: string;
+        detail?: "true";
       };
       header?: never;
       path: {
@@ -1891,7 +1932,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The repo's issues */
+      /** @description The repo's issues; detail=true adds each row's body and author */
       200: {
         headers: {
           [name: string]: unknown;
@@ -1935,7 +1976,9 @@ export interface operations {
   };
   get_api_repos_owner_repo_issues_number: {
     parameters: {
-      query?: never;
+      query?: {
+        detail?: "true";
+      };
       header?: never;
       path: {
         owner: string;
@@ -1946,7 +1989,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description One GitHub issue with its body */
+      /** @description One GitHub issue with its body; detail=true adds its labels, author and whether it is a pull request */
       200: {
         headers: {
           [name: string]: unknown;
@@ -2357,6 +2400,30 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["OnboardedRepos"];
+        };
+      };
+    };
+  };
+  get_api_issues: {
+    parameters: {
+      query?: {
+        labels?: string;
+        creator?: string;
+        state?: "open" | "closed" | "all";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The issues of every onboarded repository the caller may read that carry all the labels and were opened by the creator; a repository whose read fails is named in failed and does not fail the search */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IssueSearch"];
         };
       };
     };

@@ -176,6 +176,16 @@ describe("the fake Lore's request checks", () => {
       "state must be one of open, closed, all",
     ],
     [
+      "an issue list whose detail is yes",
+      { method: "GET", url: `${ISSUES}?detail=yes` },
+      "detail must be true",
+    ],
+    [
+      "an issue read whose detail is yes",
+      { method: "GET", url: `${ISSUES}/412?detail=yes` },
+      "detail must be true",
+    ],
+    [
       "a ticket search with no query",
       { method: "GET", url: "/api/repos/acme/payments/tickets/search" },
       "query is required",

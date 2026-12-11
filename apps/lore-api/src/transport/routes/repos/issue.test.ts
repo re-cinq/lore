@@ -15,6 +15,8 @@ const ISSUE: IssueRef = {
 const ISSUES: Record<number, IssueRef> = {
   7: ISSUE,
   8: { ...ISSUE, number: 8, body: undefined },
+  9: { ...ISSUE, number: 9, author: "alice", pullRequest: true },
+  10: { ...ISSUE, number: 10 },
 };
 
 const UNCONFIGURED = 424;
@@ -58,10 +60,11 @@ const get = (
   number: string,
   headers: Record<string, string> = AUTH,
   repo = "re-cinq/lore",
+  query = "",
 ) =>
   buildServer(() => makePool() as never).inject({
     method: "GET",
-    url: `/api/repos/${repo}/issues/${number}`,
+    url: `/api/repos/${repo}/issues/${number}${query}`,
     headers,
   });
 
@@ -103,6 +106,37 @@ describe("GET /api/repos/{owner}/{repo}/issues/{number}", () => {
 
   it("returns a null body for an issue opened with no description", async () => {
     expect((await get("8")).result).toMatchObject({ number: 8, body: null });
+  });
+
+  it("answers the issue with no labels, author or pullRequest key without detail", async () => {
+    expect(Object.keys((await get("9")).result as object).sort()).toEqual([
+      "body",
+      "number",
+      "state",
+      "title",
+      "url",
+    ]);
+  });
+
+  it("adds labels, the author alice and the pull request flag true for detail true", async () => {
+    expect(
+      (await get("9", AUTH, "re-cinq/lore", "?detail=true")).result,
+    ).toEqual({
+      number: 9,
+      title: "Show the issue on the run page",
+      state: "open",
+      url: "https://github.com/re-cinq/lore/issues/7",
+      body: "## Why\nNo tab switch.",
+      labels: ["lore-managed"],
+      author: "alice",
+      pullRequest: true,
+    });
+  });
+
+  it("answers a null author and pullRequest false for detail true on an issue GitHub names no user for", async () => {
+    expect(
+      (await get("10", AUTH, "re-cinq/lore", "?detail=true")).result,
+    ).toMatchObject({ author: null, pullRequest: false });
   });
 
   it("returns 404 for an issue GitHub does not know", async () => {

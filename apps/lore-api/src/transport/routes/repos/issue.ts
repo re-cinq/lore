@@ -14,6 +14,7 @@ import { zodResponse } from "../../http/zod-response.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
+import { detailFlag } from "../issues/issue-detail.js";
 import {
   RepoNumberParams,
   githubFailureResponse,
@@ -27,25 +28,36 @@ const IssueSchema = z.object({
   state: z.string(),
   url: z.string().nullable(),
   body: z.string().nullable(),
+  labels: z.array(z.string()).optional(),
+  author: z.string().nullable().optional(),
+  pullRequest: z.boolean().optional(),
 });
+
+const IssueQuery = z.object({ detail: detailFlag });
+
+const ISSUE_OPTIONS = zodResponse(
+  {
+    ...bearerScope("read"),
+    ...repoLevel("read"),
+    validate: {
+      params: zodValidate(RepoNumberParams),
+      query: zodValidate(IssueQuery),
+    },
+  },
+  IssueSchema,
+  {
+    name: "Issue",
+    description:
+      "One GitHub issue with its body; detail=true adds its labels, author and whether it is a pull request",
+    errors: [400, 404],
+  },
+);
 
 export function issueRoute(): ServerRoute {
   return {
     method: "GET",
     path: "/api/repos/{owner}/{repo}/issues/{number}",
-    options: zodResponse(
-      {
-        ...bearerScope("read"),
-        ...repoLevel("read"),
-        validate: { params: zodValidate(RepoNumberParams) },
-      },
-      IssueSchema,
-      {
-        name: "Issue",
-        description: "One GitHub issue with its body",
-        errors: [400, 404],
-      },
-    ),
+    options: ISSUE_OPTIONS,
     handler: (request, h) => serveIssue(request, h),
   };
 }
@@ -56,6 +68,7 @@ async function serveIssue(
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
   const { owner, repo, number } = request.params as unknown as RepoNumberParams;
+  const { detail } = request.query as z.infer<typeof IssueQuery>;
 
   try {
     const project = await onboardedProject(`${owner}/${repo}`);
@@ -63,7 +76,7 @@ async function serveIssue(
 
     enforceTrue(issue !== null, apiError(404), "issue not found");
 
-    return h.response(toWire(issue));
+    return h.response(detail ? toDetailedWire(issue) : toWire(issue));
   } catch (err) {
     return githubFailureResponse(err, h, "issue");
   }
@@ -76,5 +89,14 @@ function toWire(issue: IssueRef): z.infer<typeof IssueSchema> {
     state: issue.state,
     url: issue.url ?? null,
     body: issue.body ?? null,
+  };
+}
+
+function toDetailedWire(issue: IssueRef): z.infer<typeof IssueSchema> {
+  return {
+    ...toWire(issue),
+    labels: issue.labels,
+    author: issue.author ?? null,
+    pullRequest: issue.pullRequest ?? false,
   };
 }

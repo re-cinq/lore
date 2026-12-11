@@ -1,4 +1,4 @@
-// The fake Lore's routes over one repository's issues, and the ticket search over them.
+// The fake Lore's routes over one repository's issues, the ticket search over them, and the issue search across the repositories it holds.
 
 import { enforceTrue } from "../lore-error.js";
 import { refuse } from "./refusal.js";
@@ -29,6 +29,30 @@ function rowOf(repo: string, { number, title, state, labels }: Issue) {
   return { repo, number, title, state, labels };
 }
 
+/** The extra fields of the answers that took `detail=true`. */
+export function detailedRowOf(repo: string, issue: Issue) {
+  return {
+    ...rowOf(repo, issue),
+    body: issue.body,
+    author: issue.author ?? null,
+  };
+}
+
+export function issuesMatching(
+  issues: Issue[],
+  query: URLSearchParams,
+  fallbackState: string,
+) {
+  const state = stateOf(query, ["open", "closed", "all"], fallbackState);
+  const labels = (query.get("labels") ?? "").split(",").filter(Boolean);
+  const creator = query.get("creator");
+
+  return issues
+    .filter((issue) => state === "all" || issue.state === state)
+    .filter((issue) => labels.every((one) => issue.labels.includes(one)))
+    .filter((issue) => !creator || issue.author === creator);
+}
+
 function stateOf(query: URLSearchParams, allowed: string[], fallback: string) {
   const state = query.get("state") ?? fallback;
 
@@ -56,23 +80,43 @@ function ticketOf(
   };
 }
 
+function detailOf(query: URLSearchParams): boolean {
+  const detail = query.get("detail");
+
+  enforceTrue(
+    detail === null || detail === "true",
+    refuse(400),
+    "detail must be true",
+  );
+
+  return detail === "true";
+}
+
 const issueReads = [
   route("get", `${REPO}/issues`, (call) => {
     const { name, issues } = repoOf(call);
-    const state = stateOf(call.query, ["open", "closed", "all"], "open");
-    const labels = (call.query.get("labels") ?? "").split(",").filter(Boolean);
+    const rowFor = detailOf(call.query) ? detailedRowOf : rowOf;
 
     return {
-      issues: issues
-        .filter((issue) => state === "all" || issue.state === state)
-        .filter((issue) => labels.every((one) => issue.labels.includes(one)))
-        .map((issue) => rowOf(name, issue)),
+      issues: issuesMatching(issues, call.query, "open").map((issue) =>
+        rowFor(name, issue),
+      ),
     };
   }),
   route("get", `${REPO}/issues/{number}`, (call) => {
-    const { number, title, state, body } = issueOf(call);
+    const issue = issueOf(call);
+    const { number, title, state, body, labels, author, pullRequest } = issue;
 
-    return { number, title, state, url: null, body };
+    return {
+      number,
+      title,
+      state,
+      url: null,
+      body,
+      ...(detailOf(call.query)
+        ? { labels, author: author ?? null, pullRequest: pullRequest ?? false }
+        : {}),
+    };
   }),
   route("get", `${REPO}/tickets/search`, (call) => {
     const query = call.query.get("query");
@@ -173,4 +217,29 @@ const issueExtras = [
   }),
 ];
 
-export const issueRoutes = [...issueReads, ...issueWrites, ...issueExtras];
+const issueSearch = [
+  route("get", "/api/issues", ({ state, query }) => {
+    enforceTrue(
+      query.get("labels") || query.get("creator"),
+      refuse(400),
+      "labels or creator is required",
+    );
+
+    return {
+      issues: [...state.repos.values()].flatMap((repo) =>
+        issuesMatching(repo.issues, query, "open").map((issue) => ({
+          ...detailedRowOf(repo.name, issue),
+          url: null,
+        })),
+      ),
+      failed: [],
+    };
+  }),
+];
+
+export const issueRoutes = [
+  ...issueReads,
+  ...issueWrites,
+  ...issueExtras,
+  ...issueSearch,
+];

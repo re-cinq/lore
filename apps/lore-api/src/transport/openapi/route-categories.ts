@@ -99,6 +99,8 @@ const TAG_RULES: Array<[RegExp, string]> = [
   [/^\/api\/utopia\/memory$/, "Memory"],
   // Who can read the knowledge bases Lore set up for its repositories.
   [/^\/api\/utopia\/bases\b/, "Repositories"],
+  // The issues of every onboarded repository the caller reads, one search.
+  [/^\/api\/issues$/, "Repositories"],
   [/^\/api\/inbox\b/, "Inbox"],
   // The move of each onboarded repository off the shared token, read by an administrator.
   [/^\/api\/admin\/repository-moves$/, "Repositories"],

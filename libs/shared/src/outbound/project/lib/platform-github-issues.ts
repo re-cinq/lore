@@ -7,6 +7,7 @@ import type {
   PostedComment,
 } from "./github-port.js";
 import { split } from "./platform-github-support.js";
+import { filterParams, openedBy } from "./platform-github-issue-parts.js";
 import type { IssuesApi } from "./platform-github-api.js";
 
 /** GitHub Issues read/write paths for PlatformGitHub — the non-PR half of GitHubPort. */
@@ -22,7 +23,8 @@ interface OctokitIssue {
   body?: string | null;
   assignees?: Array<{ login: string }> | null;
   closed_at?: string | null;
-  user?: { id: number } | null;
+  user?: { id: number; login?: string } | null;
+  pull_request?: object | null;
   issue_dependencies_summary?: {
     total_blocked_by: number;
     blocking: number;
@@ -40,8 +42,7 @@ export async function listIssues(
     owner,
     repo: name,
     state: filter?.state ?? "open",
-    labels: filter?.labels?.join(","),
-    since: filter?.since,
+    ...filterParams(filter),
     per_page: 100,
   });
 
@@ -85,7 +86,7 @@ function toIssueRef(repo: string, issue: OctokitIssue): IssueRef {
     state: issue.state as IssueState,
     labels: labelNames(issue.labels),
     url: issue.html_url,
-    ...(issue.user ? { authorId: issue.user.id } : {}),
+    ...openedBy(issue),
     ...(issue.body ? { body: issue.body } : {}),
     ...assigneesOf(issue),
     ...(issue.closed_at ? { closedAt: issue.closed_at } : {}),

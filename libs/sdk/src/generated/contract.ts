@@ -125,6 +125,11 @@ export const CONTRACT: Contract = {
         $ref: "#/components/schemas/OnboardedRepos",
       },
     },
+    "GET /api/issues": {
+      "200": {
+        $ref: "#/components/schemas/IssueSearch",
+      },
+    },
     "GET /api/floor-runs": {
       "200": {
         $ref: "#/components/schemas/FloorRunPage",
@@ -282,6 +287,7 @@ export const CONTRACT: Contract = {
     "POST /api/memory": "write",
     "POST /api/episode": "write",
     "GET /api/repos/onboarded": "read",
+    "GET /api/issues": "read",
     "GET /api/floor-runs": "read",
     "GET /api/assembly-runs/{id}": "read",
     "GET /api/assembly-runs/{id}/nodes/{name}/logs": "read",
@@ -613,6 +619,7 @@ export const CONTRACT: Contract = {
       additionalProperties: false,
     },
     "GET /api/repos/onboarded": null,
+    "GET /api/issues": null,
     "GET /api/floor-runs": null,
     "GET /api/assembly-runs/{id}": null,
     "GET /api/assembly-runs/{id}/nodes/{name}/logs": null,
@@ -2306,6 +2313,18 @@ export const CONTRACT: Contract = {
         body: {
           type: ["string", "null"],
         },
+        labels: {
+          type: "array",
+          items: {
+            type: "string",
+          },
+        },
+        author: {
+          type: ["string", "null"],
+        },
+        pullRequest: {
+          type: "boolean",
+        },
       },
       required: ["number", "title", "state", "url", "body"],
       additionalProperties: false,
@@ -2385,6 +2404,76 @@ export const CONTRACT: Contract = {
         },
       },
       required: ["ok"],
+      additionalProperties: false,
+    },
+    IssueSearch: {
+      type: "object",
+      properties: {
+        issues: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              repo: {
+                type: "string",
+              },
+              number: {
+                type: "number",
+              },
+              title: {
+                type: "string",
+              },
+              state: {
+                type: "string",
+                enum: ["open", "closed"],
+              },
+              labels: {
+                type: "array",
+                items: {
+                  type: "string",
+                },
+              },
+              url: {
+                type: ["string", "null"],
+              },
+              body: {
+                type: ["string", "null"],
+              },
+              author: {
+                type: ["string", "null"],
+              },
+            },
+            required: [
+              "repo",
+              "number",
+              "title",
+              "state",
+              "labels",
+              "url",
+              "body",
+              "author",
+            ],
+            additionalProperties: false,
+          },
+        },
+        failed: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              repo: {
+                type: "string",
+              },
+              reason: {
+                type: "string",
+              },
+            },
+            required: ["repo", "reason"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["issues", "failed"],
       additionalProperties: false,
     },
     IssueUpdated: {
@@ -3236,6 +3325,12 @@ export const CONTRACT: Contract = {
               },
               url: {
                 type: "string",
+              },
+              body: {
+                type: ["string", "null"],
+              },
+              author: {
+                type: ["string", "null"],
               },
             },
             required: ["repo", "number", "title", "state", "labels"],

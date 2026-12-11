@@ -127,6 +127,7 @@ Give a token the smallest set of scopes its work needs. A token with `admin` pas
 | `repo.trace.read` | `GET /api/repos/{owner}/{repo}/trace/{kind}` | `read` |
 | `lore.projects.list` | `GET /api/repos/onboarded` | `read` |
 | `lore.projects.organisation` | `GET /api/github/repositories` | `read` |
+| `lore.issues.search` | `GET /api/issues` | `read` |
 | `lore.memory.write`, `lore.memory.search` | `POST /api/memory` | `write` |
 | `lore.episodes.write` | `POST /api/episode` | `write` |
 | `lore.runs.list` | `GET /api/floor-runs` | `read` |

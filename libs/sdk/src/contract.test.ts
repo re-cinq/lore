@@ -3,12 +3,12 @@ import { CONTRACT } from "./generated/contract.js";
 import { SDK_ROUTES } from "./routes.js";
 
 describe("the generated contract", () => {
-  it("holds the answers of the 50 routes SDK_ROUTES names and of no other", () => {
+  it("holds the answers of the 51 routes SDK_ROUTES names and of no other", () => {
     expect({
       routes: SDK_ROUTES.length,
       answered: Object.keys(CONTRACT.answers).sort(),
     }).toEqual({
-      routes: 50,
+      routes: 51,
       answered: SDK_ROUTES.map(
         ({ method, path }) => `${method.toUpperCase()} ${path}`,
       ).sort(),

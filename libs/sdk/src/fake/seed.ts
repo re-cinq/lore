@@ -77,6 +77,9 @@ const SeedIssue = z.strictObject({
   body: z.string().default(""),
   state: z.enum(["open", "closed"]).default("open"),
   labels: z.array(z.string()).default([]),
+  /** The login of whoever opened the issue; an issue with none has no author. */
+  author: z.string().optional(),
+  pullRequest: z.boolean().optional(),
   comments: SeedComments.optional(),
 });
 

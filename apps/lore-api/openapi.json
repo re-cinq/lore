@@ -5153,6 +5153,77 @@
         }
       }
     },
+    "/api/issues": {
+      "get": {
+        "operationId": "get_api_issues",
+        "summary": "GET /api/issues",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The issues of every onboarded repository the caller may read that carry all the labels and were opened by the creator; a repository whose read fails is named in failed and does not fail the search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueSearch"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "labels",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "creator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "type": "string",
+              "enum": ["open", "closed", "all"]
+            }
+          }
+        ]
+      }
+    },
     "/api/job-run-logs": {
       "get": {
         "operationId": "get_api_job-run-logs",
@@ -10956,7 +11027,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "The repo's issues",
+            "description": "The repo's issues; detail=true adds each row's body and author",
             "content": {
               "application/json": {
                 "schema": {
@@ -11014,6 +11085,24 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "creator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "detail",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "true"
             }
           }
         ]
@@ -11118,7 +11207,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "One GitHub issue with its body",
+            "description": "One GitHub issue with its body; detail=true adds its labels, author and whether it is a pull request",
             "content": {
               "application/json": {
                 "schema": {
@@ -11174,6 +11263,15 @@
               "type": "integer",
               "exclusiveMinimum": 0,
               "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "detail",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "true"
             }
           }
         ]
@@ -24937,6 +25035,18 @@
           },
           "body": {
             "type": ["string", "null"]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "author": {
+            "type": ["string", "null"]
+          },
+          "pullRequest": {
+            "type": "boolean"
           }
         },
         "required": ["number", "title", "state", "url", "body"],
@@ -25017,6 +25127,76 @@
           }
         },
         "required": ["ok"],
+        "additionalProperties": false
+      },
+      "IssueSearch": {
+        "type": "object",
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "number"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": ["open", "closed"]
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "url": {
+                  "type": ["string", "null"]
+                },
+                "body": {
+                  "type": ["string", "null"]
+                },
+                "author": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": [
+                "repo",
+                "number",
+                "title",
+                "state",
+                "labels",
+                "url",
+                "body",
+                "author"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": ["repo", "reason"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["issues", "failed"],
         "additionalProperties": false
       },
       "IssueTriage": {
@@ -29399,6 +29579,12 @@
                 },
                 "url": {
                   "type": "string"
+                },
+                "body": {
+                  "type": ["string", "null"]
+                },
+                "author": {
+                  "type": ["string", "null"]
                 }
               },
               "required": ["repo", "number", "title", "state", "labels"],

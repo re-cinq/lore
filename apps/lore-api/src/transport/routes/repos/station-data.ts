@@ -14,13 +14,19 @@ import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
+import { stationServiceRepoLevel } from "../../http/onboarded-repo-guard.js";
 import {
   driftTasksRoute,
   openLikeTasksRoute,
   createRepoTaskRoute,
 } from "./station-task-routes.js";
 import {
-  IssueRefSchema,
+  detailFlag,
+  IssueListRowSchema,
+  listedRowsOf,
+  detailedRowsOf,
+} from "../issues/issue-detail.js";
+import {
   createIssueRoute,
   createBranchRoute,
   commitRoute,
@@ -118,17 +124,28 @@ function repoOnboardedRoute(): ServerRoute {
   };
 }
 
-const IssueListSchema = z.object({ issues: z.array(IssueRefSchema) });
+const IssueListSchema = z.object({ issues: z.array(IssueListRowSchema) });
 
 // `labels` is GitHub's comma-separated all-of filter, passed through as a list.
 const IssueListQuery = z.object({
   state: z.enum(["open", "closed", "all"]).optional(),
   labels: z.string().optional(),
+  creator: z.string().min(1).optional(),
+  detail: detailFlag,
 });
 const LIST_ISSUES_OPTIONS = zodResponse(
-  { ...READ_OPTIONS, validate: { query: zodValidate(IssueListQuery) } },
+  {
+    ...bearerScope("read"),
+    ...stationServiceRepoLevel("read"),
+    validate: { query: zodValidate(IssueListQuery) },
+  },
   IssueListSchema,
-  { name: "RepoIssueList", description: "The repo's issues", errors: [400] },
+  {
+    name: "RepoIssueList",
+    description:
+      "The repo's issues; detail=true adds each row's body and author",
+    errors: [400],
+  },
 );
 
 function listIssuesRoute(): ServerRoute {
@@ -139,9 +156,11 @@ function listIssuesRoute(): ServerRoute {
     handler: async (request, h) => {
       try {
         const p = await projectFor(repoOf(request.params));
+        const { detail } = request.query as z.infer<typeof IssueListQuery>;
+        const issues = await p.issues.list(issueFilterOf(request));
 
         return h.response({
-          issues: await p.issues.list(issueFilterOf(request)),
+          issues: (detail ? detailedRowsOf : listedRowsOf)(issues),
         });
       } catch (err) {
         return fail(h, err);
@@ -151,11 +170,14 @@ function listIssuesRoute(): ServerRoute {
 }
 
 function issueFilterOf(request: Request): IssueFilter {
-  const { state, labels } = request.query as z.infer<typeof IssueListQuery>;
+  const { state, labels, creator } = request.query as z.infer<
+    typeof IssueListQuery
+  >;
 
   return {
     state: state ?? "open",
     ...(labels ? { labels: labels.split(",").filter(Boolean) } : {}),
+    ...(creator ? { creator } : {}),
   };
 }
 

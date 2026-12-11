@@ -14,6 +14,7 @@ type Episode = RequestOf<OperationOf<"/api/episode", "post">>["body"];
 type ProjectsQuery = RequestOf<
   OperationOf<"/api/repos/onboarded", "get">
 >["query"];
+type IssueSearchQuery = RequestOf<OperationOf<"/api/issues", "get">>["query"];
 type WireRunsQuery = RequestOf<OperationOf<"/api/floor-runs", "get">>["query"];
 type RunsQuery = {
   [Field in keyof Omit<WireRunsQuery, "startItems">]?: Field extends "open"
@@ -34,6 +35,7 @@ export type MemoryHits = Extract<MemoryAnswer, Array<{ score: number }>>;
 export function orgViews(http: LoreHttp) {
   return {
     projects: projectsView(http),
+    issues: issuesView(http),
     memory: memoryView(http),
     episodes: {
       write: (episode: Episode) =>
@@ -59,6 +61,20 @@ function projectsView(http: LoreHttp) {
       http.call(
         { method: "get", path: "/api/github/repositories" },
         { query: { archived: archived === false ? "false" : undefined } },
+      ),
+  };
+}
+
+function issuesView(http: LoreHttp) {
+  return {
+    /** The issues of every onboarded repository the token may read, by label or creator; a repository whose read failed is in `failed`. */
+    search: ({
+      labels,
+      ...query
+    }: Omit<IssueSearchQuery, "labels"> & { labels?: string[] }) =>
+      http.call(
+        { method: "get", path: "/api/issues" },
+        { query: { labels: labels?.join(","), ...query } },
       ),
   };
 }

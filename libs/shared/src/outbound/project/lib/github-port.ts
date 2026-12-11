@@ -58,6 +58,8 @@ export interface IssueCommentWithAuthor {
 export interface IssueFilter {
   state?: IssueState | "all";
   labels?: string[];
+  /** GitHub login of the user who opened the issue. */
+  creator?: string;
   /** ISO cutoff: only issues updated at or after it; with `state: "closed"` also only those closed at or after it. */
   since?: string;
 }

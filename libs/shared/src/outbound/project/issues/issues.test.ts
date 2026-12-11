@@ -6,7 +6,16 @@ function fakeGitHub(issues: IssueRef[], calls: string[] = []): GitHubPort {
   return {
     name: "fake",
     isConfigured: () => true,
-    listIssues: async (repo) => issues.filter((i) => i.repo === repo),
+    listIssues: async (repo, filter) =>
+      issues
+        .filter((i) => i.repo === repo)
+        .filter((i) => !filter?.creator || i.author === filter.creator)
+        .filter(
+          (i) =>
+            !filter?.state ||
+            filter.state === "all" ||
+            i.state === filter.state,
+        ),
     getIssue: async (repo, number) =>
       issues.find((i) => i.repo === repo && i.number === number) ?? null,
     getFileContent: async () => null,
@@ -96,6 +105,35 @@ function fakeGitHub(issues: IssueRef[], calls: string[] = []): GitHubPort {
 }
 
 describe("IssueCollection", () => {
+  it("lists the closed and open issues opened by alice for creator alice and state all", async () => {
+    const issue = (
+      number: number,
+      author: string,
+      state: IssueRef["state"],
+    ) => ({
+      repo: "re-cinq/lore",
+      number,
+      title: `issue ${number}`,
+      state,
+      labels: [],
+      author,
+    });
+    const facade = new IssueCollection(
+      "re-cinq/lore",
+      fakeGitHub([
+        issue(1, "alice", "open"),
+        issue(2, "alice", "closed"),
+        issue(3, "bob", "open"),
+      ]),
+    );
+
+    expect(
+      (await facade.list({ creator: "alice", state: "all" })).map(
+        (i) => i.number,
+      ),
+    ).toEqual([1, 2]);
+  });
+
   it("returns the GitHubPort issues for the project's repo", async () => {
     const issues: IssueRef[] = [
       {
