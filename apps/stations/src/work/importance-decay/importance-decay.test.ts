@@ -3,6 +3,7 @@ import {
   InMemoryMemoryLifecycle,
   type MemoryLifecycleRow,
 } from "@re-cinq/lore-shared/project/memory/memory-lifecycle-memory.js";
+import { StaleTransitionIncomplete } from "@re-cinq/lore-shared/project/memory/memory-lifecycle-port.js";
 import { importanceDecay, MAX_MEMORIES_PER_AGENT } from "./importance-decay.js";
 
 beforeEach(() => {
@@ -137,7 +138,27 @@ describe("importanceDecay — stale-transition failure is non-fatal", () => {
     const summary = await importanceDecay(store);
 
     expect(summary).toBe(
-      "Evicted 2 memories, 0 old facts, 0 stale transitions",
+      "Evicted 2 memories, 0 old facts, 0 stale transitions (incomplete: stale transition boom)",
+    );
+  });
+});
+
+describe("importanceDecay — a stale transition that stops partway", () => {
+  class PartialStaleTransition extends InMemoryMemoryLifecycle {
+    override async transitionStaleFacts(): Promise<number> {
+      throw new StaleTransitionIncomplete(7, new Error("connection lost"));
+    }
+  }
+
+  it("reports the facts aged before the failure and marks the run incomplete", async () => {
+    const store = new PartialStaleTransition({
+      memories: agedMemories("agent-1", MAX_MEMORIES_PER_AGENT + 2),
+    });
+
+    const summary = await importanceDecay(store);
+
+    expect(summary).toBe(
+      "Evicted 2 memories, 0 old facts, 7 stale transitions (incomplete: stale transition stopped after 7 facts: connection lost)",
     );
   });
 });

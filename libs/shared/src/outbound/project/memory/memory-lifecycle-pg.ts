@@ -8,6 +8,7 @@ import type {
   EpisodeInsert,
   AuditLogInsert,
 } from "./memory-lifecycle-port.js";
+import { StaleTransitionIncomplete } from "./memory-lifecycle-port.js";
 
 /** Postgres-backed {@link MemoryLifecyclePort}. */
 export class PgMemoryLifecycle implements MemoryLifecyclePort {
@@ -136,16 +137,34 @@ export class PgMemoryLifecycle implements MemoryLifecyclePort {
   }
 
   async transitionStaleFacts(): Promise<number> {
-    const { rows } = await this.pool.query(
-      `UPDATE memory.facts
-       SET confidence = 'stale'
-       WHERE valid_to IS NULL
-         AND confidence NOT IN ('stale', 'verified')
-         AND COALESCE(last_retrieved_at, created_at) < now() - interval '30 days'
-       RETURNING id`,
-    );
+    let transitioned = 0;
 
-    return rows.length;
+    for (let pass = 0; pass < MAX_STALE_PASSES; pass++) {
+      const { candidates, aged } = await this.staleTransitionPass(transitioned);
+
+      if (candidates === 0) {
+        break;
+      }
+      transitioned += aged;
+    }
+
+    return transitioned;
+  }
+
+  // A pass whose candidates were all retrieved meanwhile ages none of them, but due facts may remain on those pages, so only "no candidates" ends the loop.
+  private async staleTransitionPass(
+    transitionedSoFar: number,
+  ): Promise<{ candidates: number; aged: number }> {
+    try {
+      const { rows } = await this.pool.query<{
+        candidates: number;
+        aged: number;
+      }>(TRANSITION_STALE_PASS_SQL);
+
+      return { candidates: rows[0]?.candidates ?? 0, aged: rows[0]?.aged ?? 0 };
+    } catch (err) {
+      throw new StaleTransitionIncomplete(transitionedSoFar, err);
+    }
   }
 
   async findRecentValidFacts(
@@ -235,6 +254,30 @@ export class PgMemoryLifecycle implements MemoryLifecyclePort {
     return (rows[0]?.id as string) || null;
   }
 }
+
+const STALE_FACT = `valid_to IS NULL
+         AND confidence NOT IN ('stale', 'verified')
+         AND COALESCE(last_retrieved_at, created_at) < now() - interval '30 days'`;
+
+// One due fact per heap page per pass, each pass its own transaction: the next pass prunes the version the last one left, so the rest of a full page's updates stay HOT and skip the HNSW indexes (specs/2-agent-memory/spec.md, Confidence lifecycle). The UPDATE re-checks the predicate so a fact retrieved meanwhile is not aged.
+const TRANSITION_STALE_PASS_SQL = `WITH due AS (
+         SELECT DISTINCT ON ((ctid::text::point)[0]) id
+         FROM memory.facts
+         WHERE ${STALE_FACT}
+         ORDER BY (ctid::text::point)[0]
+       ),
+       aged AS (
+         UPDATE memory.facts
+         SET confidence = 'stale'
+         WHERE id IN (SELECT id FROM due)
+           AND ${STALE_FACT}
+         RETURNING id
+       )
+       SELECT (SELECT count(*) FROM due)::int AS candidates,
+              (SELECT count(*) FROM aged)::int AS aged`;
+
+// A page holds about 50 fact rows, so passes end long before this cap; facts left over age the next night.
+const MAX_STALE_PASSES = 200;
 
 const REFERENCE_CLEANUP = `drop_conflicts AS (
          DELETE FROM memory.fact_conflicts

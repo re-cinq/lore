@@ -33,6 +33,10 @@ function fakePool(responses: Array<{ rows: unknown[] }> = []): {
   return { pool, calls };
 }
 
+function pass(candidates: number, aged: number): { rows: unknown[] } {
+  return { rows: [{ candidates, aged }] };
+}
+
 const ago = (days: number) =>
   new Date(Date.now() - days * 86_400_000).toISOString();
 
@@ -195,13 +199,84 @@ describe("PgMemoryLifecycle memory.facts", () => {
   });
 
   it("transitions unretrieved facts to stale and returns the count", async () => {
-    const { pool, calls } = fakePool([{ rows: [{ id: "f1" }] }]);
+    const { pool, calls } = fakePool([pass(1, 1)]);
 
     const n = await new PgMemoryLifecycle(pool).transitionStaleFacts();
 
     expect(n).toBe(1);
     expect(calls[0]?.text).toContain("SET confidence = 'stale'");
     expect(calls[0]?.text).toContain("confidence NOT IN ('stale', 'verified')");
+  });
+
+  it("ages stale facts in passes of one fact per heap page until a pass finds none, so the updates can stay HOT", async () => {
+    const { pool, calls } = fakePool([pass(2, 2), pass(1, 1), pass(0, 0)]);
+
+    const n = await new PgMemoryLifecycle(pool).transitionStaleFacts();
+
+    expect({ n, passes: calls.length }).toEqual({ n: 3, passes: 3 });
+    expect(calls[0]?.text).toContain(
+      "SELECT DISTINCT ON ((ctid::text::point)[0]) id",
+    );
+  });
+
+  it("keeps going after a pass whose candidates were all retrieved meanwhile, since due facts can remain on their pages", async () => {
+    const { pool, calls } = fakePool([
+      pass(2, 2),
+      pass(1, 0),
+      pass(1, 1),
+      pass(0, 0),
+    ]);
+
+    const n = await new PgMemoryLifecycle(pool).transitionStaleFacts();
+
+    expect({ n, passes: calls.length }).toEqual({ n: 3, passes: 4 });
+  });
+
+  it("re-checks the stale predicate in the UPDATE, so a fact retrieved after the scan is not aged", async () => {
+    const { pool, calls } = fakePool();
+
+    await new PgMemoryLifecycle(pool).transitionStaleFacts();
+
+    const update = calls[0]?.text.split("UPDATE memory.facts")[1] ?? "";
+
+    expect(update).toContain(
+      "COALESCE(last_retrieved_at, created_at) < now() - interval '30 days'",
+    );
+  });
+
+  it("stops after a bounded number of passes and leaves the rest for the next night", async () => {
+    const calls: string[] = [];
+    const pool: PgPool = {
+      async query<T>(text: string): Promise<{ rows: T[] }> {
+        calls.push(text);
+
+        return pass(1, 1) as { rows: T[] };
+      },
+    };
+
+    const n = await new PgMemoryLifecycle(pool).transitionStaleFacts();
+
+    expect({ n, passes: calls.length }).toEqual({ n: 200, passes: 200 });
+  });
+
+  it("rejects with the facts already aged when a later pass fails", async () => {
+    const answers = [pass(2, 2), pass(1, 1)];
+    const pool: PgPool = {
+      async query<T>(): Promise<{ rows: T[] }> {
+        return (answers.shift() ??
+          Promise.reject(new Error("connection lost"))) as { rows: T[] };
+      },
+    };
+
+    const failure = await new PgMemoryLifecycle(pool)
+      .transitionStaleFacts()
+      .catch((err: unknown) => err);
+
+    expect(failure).toMatchObject({
+      name: "StaleTransitionIncomplete",
+      transitioned: 3,
+      message: "stale transition stopped after 3 facts: connection lost",
+    });
   });
 
   it("selects recent valid facts with the lookback and limit inlined", async () => {

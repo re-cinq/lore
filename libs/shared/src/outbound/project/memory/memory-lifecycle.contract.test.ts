@@ -104,4 +104,59 @@ describe.skipIf(!pg.ok)("PgMemoryLifecycle against Postgres", () => {
       conflicts: conflicts.length,
     }).toEqual({ deleted: 1, left: [newId], conflicts: 0 });
   });
+
+  it("ages every unretrieved live fact to stale across passes and leaves the others alone", async () => {
+    const pool = new Pool(PG_CONFIG);
+
+    pools.push(pool);
+    const { rows: mem } = await pool.query<{ id: string }>(
+      `INSERT INTO memory.memories (agent_id, key, value) VALUES ($1, 'k', 'v') RETURNING id`,
+      [`agent-${randomUUID().slice(0, 8)}`],
+    );
+    const insertFact = async (label: string, columns: string) =>
+      (
+        await pool.query<{ id: string; label: string }>(
+          `INSERT INTO memory.facts (memory_id, fact_text, created_at, valid_to, last_retrieved_at, confidence)
+           SELECT $1, $2, ${columns}
+           RETURNING id, $3::text AS label`,
+          [mem[0]!.id, `fact ${randomUUID()}`, label],
+        )
+      ).rows[0]!;
+    const old = "now() - interval '40 days'";
+    const facts = [
+      ...(await Promise.all(
+        [1, 2, 3, 4, 5].map(() =>
+          insertFact("due", `${old}, NULL, NULL, 'observed'`),
+        ),
+      )),
+      await insertFact("inferred-due", `${old}, NULL, NULL, 'inferred'`),
+      await insertFact("verified", `${old}, NULL, NULL, 'verified'`),
+      await insertFact("invalidated", `${old}, now(), NULL, 'observed'`),
+      await insertFact("retrieved", `${old}, NULL, now(), 'observed'`),
+      await insertFact("young", `now(), NULL, NULL, 'observed'`),
+    ];
+
+    await new PgMemoryLifecycle(pool as never).transitionStaleFacts();
+
+    const { rows } = await pool.query<{ id: string; confidence: string }>(
+      `SELECT id, confidence FROM memory.facts WHERE id = ANY($1)`,
+      [facts.map((f) => f.id)],
+    );
+    const tierOf = new Map(rows.map((r) => [r.id, r.confidence]));
+
+    expect(
+      facts.map((f) => `${f.label}:${tierOf.get(f.id) ?? "missing"}`),
+    ).toEqual([
+      "due:stale",
+      "due:stale",
+      "due:stale",
+      "due:stale",
+      "due:stale",
+      "inferred-due:stale",
+      "verified:verified",
+      "invalidated:observed",
+      "retrieved:observed",
+      "young:observed",
+    ]);
+  });
 });

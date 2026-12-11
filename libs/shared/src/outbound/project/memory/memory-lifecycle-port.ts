@@ -2,6 +2,19 @@
 
 import type { MemoryEntry } from "../../../domain/models/memory-entry.js";
 
+/** The stale transition stopped partway: `transitioned` facts were already aged and committed before `cause` ended it. */
+export class StaleTransitionIncomplete extends Error {
+  constructor(
+    readonly transitioned: number,
+    readonly cause: unknown,
+  ) {
+    super(
+      `stale transition stopped after ${transitioned} facts: ${cause instanceof Error ? cause.message : String(cause)}`,
+    );
+    this.name = "StaleTransitionIncomplete";
+  }
+}
+
 // ── Row + input shapes ──────────────────────────────────────────────
 
 /** One over-cap agent bucket: `{agent_id, cnt}` from a count-by-agent SELECT. */
@@ -93,7 +106,7 @@ export interface MemoryLifecyclePort {
     minAgeDays: number,
   ): Promise<number>;
 
-  /** Transition unretrieved live facts to stale after 30 days. */
+  /** Transition unretrieved live facts to stale after 30 days. Rejects with {@link StaleTransitionIncomplete} when it stops partway. */
   transitionStaleFacts(): Promise<number>;
 
   /** Recent live facts with episode repo for consolidation. */

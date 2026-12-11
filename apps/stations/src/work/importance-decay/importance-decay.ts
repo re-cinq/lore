@@ -1,5 +1,8 @@
 import { errorMessage, scoreImportance } from "@re-cinq/lore-shared";
-import type { MemoryLifecyclePort } from "@re-cinq/lore-shared/project/memory/memory-lifecycle-port.js";
+import {
+  StaleTransitionIncomplete,
+  type MemoryLifecyclePort,
+} from "@re-cinq/lore-shared/project/memory/memory-lifecycle-port.js";
 
 // Importance decay — evicts low-value memories past a per-agent cap, drops old invalidated facts, and ages unretrieved facts to stale. Moved from the Floor (#1350): pure scoring plus database writes, none of the Floor's three exclusive powers (ADR-024); behaviour unchanged from `memory-lifecycle.ts`, just with the port injected instead of a Floor singleton.
 
@@ -15,9 +18,12 @@ export async function importanceDecay(
 
   const totalEvicted = await evictExcessMemories(memory, now);
   const factsEvicted = await evictExcessFactsSafely(memory);
-  const staleTransitioned = await transitionStaleFactsSafely(memory);
+  const stale = await transitionStaleFactsSafely(memory);
+  const summary = `Evicted ${totalEvicted} memories, ${factsEvicted} old facts, ${stale.transitioned} stale transitions`;
 
-  return `Evicted ${totalEvicted} memories, ${factsEvicted} old facts, ${staleTransitioned} stale transitions`;
+  return stale.failure === undefined
+    ? summary
+    : `${summary} (incomplete: ${stale.failure})`;
 }
 
 async function evictExcessMemories(
@@ -73,19 +79,23 @@ async function evictExcessFacts(memory: MemoryLifecyclePort): Promise<number> {
   return factsEvicted;
 }
 
-// Non-fatal, exactly as on the Floor: ageing facts to `stale` is a nicety, and failing the whole run over it would leave the eviction unreported.
+// Non-fatal, exactly as on the Floor: ageing facts to `stale` is a nicety, and failing the whole run over it would leave the eviction unreported. Facts aged before the failure are committed, so they still count.
 async function transitionStaleFactsSafely(
   memory: MemoryLifecyclePort,
-): Promise<number> {
+): Promise<{ transitioned: number; failure?: string }> {
   try {
-    return await memory.transitionStaleFacts();
+    return { transitioned: await memory.transitionStaleFacts() };
   } catch (err) {
     console.warn(
       "[importance-decay] stale-fact transition failed:",
       errorMessage(err),
     );
 
-    return 0;
+    return {
+      transitioned:
+        err instanceof StaleTransitionIncomplete ? err.transitioned : 0,
+      failure: errorMessage(err),
+    };
   }
 }
 

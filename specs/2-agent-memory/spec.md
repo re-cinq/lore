@@ -255,6 +255,21 @@ Mirrors each write to `memories`, preserving full history queryable via
 - Decision: `verified` is the human-confirmed tier, set manually (no automated code path).
 - `stale` — automatically applied after 30 days of zero retrieval.
   Stale facts revive to `observed` on next retrieval. ([validated by `memory-lifecycle.test.ts@4d595ada`](libs/shared/src/outbound/project/memory/memory-lifecycle.test.ts#L197), [`memory-search.test.ts@a5a97201`](libs/shared/src/outbound/project/knowledge/memory-search.test.ts#L253))
+- The nightly sweep ages every due fact, and only due facts: still valid, not
+  `verified`, unretrieved for 30 days. ([validated by `memory-lifecycle.contract.test.ts@35cfc10b`](libs/shared/src/outbound/project/memory/memory-lifecycle.contract.test.ts#L108))
+- The sweep writes at most one fact per heap page per statement and commits
+  each statement, so the next one can reuse the space the previous one freed. A
+  fact row is about 250 bytes on full pages; an update that does not fit on its
+  own page re-inserts the row into both HNSW indexes on `embedding`, thousands
+  of index pages per row. ([validated by `memory-lifecycle.test.ts@b0f00165`](libs/shared/src/outbound/project/memory/memory-lifecycle.test.ts#L211))
+- A statement whose picked facts were all retrieved meanwhile ages none of
+  them but does not end the sweep while other due facts remain on their pages;
+  only a statement that finds no due fact does. ([validated by `memory-lifecycle.test.ts@9416c542`](libs/shared/src/outbound/project/memory/memory-lifecycle.test.ts#L222))
+- When a later statement fails, the facts aged by the statements before it stay
+  aged and are counted: the sweep reports them and marks its run incomplete
+  instead of reporting 0. ([validated by `memory-lifecycle.test.ts@d650f57d`](libs/shared/src/outbound/project/memory/memory-lifecycle.test.ts#L262), [`importance-decay.test.ts@b463f52c`](apps/stations/src/work/importance-decay/importance-decay.test.ts#L153))
+- A fact retrieved between the sweep's scan and its write is not aged. ([validated by `memory-lifecycle.test.ts@6e092a44`](libs/shared/src/outbound/project/memory/memory-lifecycle.test.ts#L235))
+- A sweep stops after 200 statements and leaves the rest for the next night. ([validated by `memory-lifecycle.test.ts@066d4571`](libs/shared/src/outbound/project/memory/memory-lifecycle.test.ts#L247))
 
 ### episodes
 
