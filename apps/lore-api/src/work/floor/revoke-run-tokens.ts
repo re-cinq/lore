@@ -5,6 +5,7 @@ import {
   expirePastExpiryTokens,
   listMarkedTokens,
   markTokenRevoked,
+  type MarkedToken,
 } from "../../outbound/installation-token-store.js";
 import { openSecret } from "../../outbound/secret-cipher.js";
 
@@ -81,17 +82,54 @@ export async function revokeRunTokensPass(
   await expirePastExpiryTokens(db);
 
   for (const marked of await listMarkedTokens(db)) {
-    try {
-      const token = openSecret(
-        marked.encryptedToken,
-        seams.encryptionKey,
-        "installation token",
-      );
+    await revokeMarkedToken(db, seams, marked);
+  }
+}
 
-      await seams.revoke(token);
-      await markTokenRevoked(db, marked.id);
-    } catch (error) {
-      console.warn(`[revoke-run-tokens] token ${marked.id} not revoked`, error);
+async function revokeMarkedToken(
+  db: Pick<PgPool, "query">,
+  seams: RevokeSeams,
+  marked: MarkedToken,
+): Promise<void> {
+  try {
+    const token = openSecret(
+      marked.encryptedToken,
+      seams.encryptionKey,
+      "installation token",
+    );
+
+    await revokeOrSettle(seams, token);
+    await markTokenRevoked(db, marked.id);
+  } catch (error) {
+    console.warn(
+      `[revoke-run-tokens] token ${marked.id} not revoked: ${failureOf(error)}`,
+    );
+  }
+}
+
+/** GitHub answers 401 to a token it already revoked: the token no longer works, which is what revoking is for. */
+async function revokeOrSettle(seams: RevokeSeams, token: string) {
+  try {
+    await seams.revoke(token);
+  } catch (error) {
+    if (statusOf(error) !== 401) {
+      throw error;
     }
   }
+}
+
+function statusOf(error: unknown): number | undefined {
+  const status = (error as { status?: unknown } | null)?.status;
+
+  return typeof status === "number" ? status : undefined;
+}
+
+function failureOf(error: unknown): string {
+  const status = statusOf(error);
+
+  if (status !== undefined) {
+    return `status ${status}`;
+  }
+
+  return error instanceof Error ? error.message : String(error);
 }

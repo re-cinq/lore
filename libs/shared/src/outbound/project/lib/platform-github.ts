@@ -94,19 +94,10 @@ import type {
   RepositoryFacts,
 } from "./git-reads.js";
 
+export const MINT_WAIT_LIMIT_MS = 15_000;
+export const MINT_QUEUE_LIMIT = 200;
+
 export type { IssueState, CloseReason };
-
-/** The one repository an installation token names: by numeric id when known, else by name. */
-function scopeOf(
-  repo: string | undefined,
-  repoId: number | undefined,
-): Record<string, unknown> {
-  if (repoId !== undefined) {
-    return { repositoryIds: [repoId] };
-  }
-
-  return repo ? { repositoryNames: [repo.split("/")[1]] } : {};
-}
 
 /** One GitHub adapter satisfying BOTH GitHubPort and PullRequestsPort (auth relocated from mcp-server/github-client.ts, REST from agent/github.ts); octokit is imported lazily so the module loads where it's absent. Method bodies delegate to the sibling `platform-github-*` modules, grouped by job (issues, repo content/config, PR reads, PR review reads, PR writes). */
 export class PlatformGitHub
@@ -800,26 +791,19 @@ export class PlatformGitHub
   /** `getInstallationToken` together with the expiry GitHub reports, so the token can be stored until it expires. */
   async getInstallationTokenWithExpiry(
     repo?: string,
-    permissions?: Record<string, "read" | "write">,
+    permissions?: Record<string, string>,
     repoId?: number,
   ): Promise<{ token: string; expiresAt: Date }> {
-    const ok = await this.octo(repo);
-    const auth = (await ok.auth({
-      type: "installation",
-      refresh: true,
-      ...scopeOf(repo, repoId),
-      ...(permissions ? { permissions } : {}),
-    })) as { token?: string; expiresAt: string };
-
-    const token = auth.token;
+    const client = await this.octoWithInstallation(repo);
+    const auth = await mintInstallationAuth(client, repo, permissions, repoId);
 
     enforceTrue(
-      token?.trim(),
+      auth.token?.trim(),
       Error,
       `GitHub minted an empty installation token for ${repo ?? "the default installation"}; check GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY and GITHUB_APP_INSTALLATION_ID`,
     );
 
-    return { token: token as string, expiresAt: new Date(auth.expiresAt) };
+    return { token: auth.token as string, expiresAt: new Date(auth.expiresAt) };
   }
 
   /** The permission (`admin`, `maintain`, `write`, `triage`, `read` or `none`) GitHub reports, as the App, for the user with this numeric id on the repository; `none` when the user no longer exists or is no collaborator. */
@@ -908,12 +892,28 @@ export class PlatformGitHub
   private async octo(
     repo: string | undefined = this.defaultRepo,
   ): Promise<Octokit> {
+    return (await this.octoWithInstallation(repo)).ok;
+  }
+
+  private async octoWithInstallation(
+    repo: string | undefined = this.defaultRepo,
+  ): Promise<{ ok: Octokit; installationId: string | undefined }> {
     const installationId = await installationIdFor(
       this.installations,
       repo,
       this.env,
     );
-    const owner = repo?.split("/")[0];
+
+    return {
+      ok: await this.clientOf(installationId, repo?.split("/")[0]),
+      installationId: installationId ?? this.env.GITHUB_APP_INSTALLATION_ID,
+    };
+  }
+
+  private clientOf(
+    installationId: string | undefined,
+    owner: string | undefined,
+  ): Promise<Octokit> {
     const key = clientCacheKey(installationId, owner);
     let client = this.clients.get(key);
 
@@ -924,6 +924,163 @@ export class PlatformGitHub
     }
 
     return client;
+  }
+}
+
+interface InstallationClient {
+  readonly ok: Octokit;
+  readonly installationId: string | undefined;
+}
+
+function mintInstallationAuth(
+  client: InstallationClient,
+  repo: string | undefined,
+  permissions: Record<string, string> | undefined,
+  repoId: number | undefined,
+): Promise<{ token?: string; expiresAt: string }> {
+  const scope = scopeOf(repo, repoId);
+
+  return inTurn(mintKey(client.installationId, scope, permissions), () =>
+    client.ok.auth({
+      type: "installation",
+      refresh: true,
+      ...scope,
+      ...(permissions
+        ? { permissions: permissions as Record<string, "read" | "write"> }
+        : {}),
+    }),
+  ) as Promise<{ token?: string; expiresAt: string }>;
+}
+
+/** The one repository an installation token names: by numeric id when known, else by name. */
+function scopeOf(
+  repo: string | undefined,
+  repoId: number | undefined,
+): Record<string, unknown> {
+  if (repoId !== undefined) {
+    return { repositoryIds: [repoId] };
+  }
+
+  return repo ? { repositoryNames: [repo.split("/")[1]] } : {};
+}
+
+/** The key of a mint's turn: the installation, the scope sent to `@octokit/auth-app` and the permissions, which is what the library shares an in-flight request on. */
+function mintKey(
+  installationId: string | undefined,
+  scope: Record<string, unknown>,
+  permissions: Record<string, string> | undefined,
+): string {
+  return JSON.stringify([
+    normalizedInstallationId(installationId),
+    scope,
+    Object.entries(permissions ?? {}).sort(),
+  ]);
+}
+
+function normalizedInstallationId(installationId: string | undefined): string {
+  const trimmed = installationId?.trim();
+
+  if (!trimmed) {
+    return "";
+  }
+  const numeric = Number(trimmed);
+
+  return Number.isFinite(numeric) ? String(numeric) : trimmed;
+}
+
+interface MintQueue {
+  tail: Promise<void>;
+  depth: number;
+}
+
+interface WaitGate {
+  readonly expired: boolean;
+  readonly promise: Promise<never>;
+  readonly cancel: () => void;
+}
+
+const mintTurns = new Map<string, MintQueue>();
+
+/** Runs mints of one key one after another (bounded in depth and wait time so bursts stay under the floor's 20s timeout) because `@octokit/auth-app` shares one in-flight promise across overlapping identical requests regardless of `refresh`. */
+async function inTurn<T>(key: string, mint: () => Promise<T>): Promise<T> {
+  const queue = mintTurns.get(key) ?? { tail: Promise.resolve(), depth: 0 };
+
+  enforceTrue(
+    queue.depth < MINT_QUEUE_LIMIT,
+    Error,
+    `GitHub installation token mint queue full (${MINT_QUEUE_LIMIT} pending)`,
+  );
+  queue.depth += 1;
+  mintTurns.set(key, queue);
+
+  const waitGate = createWaitGate(MINT_WAIT_LIMIT_MS);
+  const turn = queue.tail.then(() =>
+    runWhenActive(waitGate.cancel, () => waitGate.expired, mint),
+  );
+
+  queue.tail = settleQueueTurn(key, queue, turn);
+
+  return Promise.race([turn, waitGate.promise]);
+}
+
+function createWaitGate(maxWaitMs: number): WaitGate {
+  let expired = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const promise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      expired = true;
+      reject(mintWaitExpired(maxWaitMs));
+    }, maxWaitMs);
+    timer.unref();
+  });
+
+  return {
+    get expired() {
+      return expired;
+    },
+    promise,
+    cancel: () => clearTimeout(timer),
+  };
+}
+
+function mintWaitExpired(maxWaitMs: number): Error {
+  return new Error(
+    `Timed out after ${maxWaitMs}ms waiting for GitHub installation token mint turn`,
+  );
+}
+
+function runWhenActive<T>(
+  cancelWait: () => void,
+  hasExpired: () => boolean,
+  mint: () => Promise<T>,
+): Promise<T> {
+  cancelWait();
+
+  if (hasExpired()) {
+    return Promise.reject(
+      new Error("GitHub installation token mint wait expired"),
+    );
+  }
+
+  return mint();
+}
+
+function settleQueueTurn(
+  key: string,
+  queue: MintQueue,
+  turn: Promise<unknown>,
+): Promise<void> {
+  return turn.then(
+    () => releaseQueueTurn(key, queue),
+    () => releaseQueueTurn(key, queue),
+  );
+}
+
+function releaseQueueTurn(key: string, queue: MintQueue): void {
+  queue.depth -= 1;
+
+  if (queue.depth === 0 && mintTurns.get(key) === queue) {
+    mintTurns.delete(key);
   }
 }
 
