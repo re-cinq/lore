@@ -6,7 +6,6 @@ import SettingsLayout, {
 } from "@/components/SettingsLayout";
 import { SettingsCard } from "@/components/SettingsCard";
 import { SettingsHeader } from "@/components/SettingsHeader";
-import ApprovalGatesForm from "./ApprovalGatesForm";
 import SlackPeopleForm from "./SlackPeopleForm";
 import ContextModelForm from "./ContextModelForm";
 import SessionLengthForm from "./SessionLengthForm";
@@ -18,24 +17,13 @@ import GithubConnectSection, {
 import type { AppHealth } from "@/lib/api/github-installations";
 import styles from "./SettingsView.module.css";
 
-export interface SettingsApprovalConfig {
-  required: boolean;
-  label: string;
-  auto_approve: string[];
-  repos: Record<string, { required: boolean }>;
-}
-
 export interface SettingsViewProps {
   apiUrl: string;
   repoCount: number;
   totalTasks: number;
   tasksToday: number;
-  approvalConfig: SettingsApprovalConfig;
-  /** Newline-joined `owner/repo` list of per-repo approval overrides. */
-  repoLines: string;
   /** Server actions wired to the forms ("actions up"). */
   saveSettings: (formData: FormData) => void | Promise<void>;
-  saveApprovalConfig: (formData: FormData) => void | Promise<void>;
   /** The org setting `slack_users` as one `login id` pair per line. */
   slackPeopleLines: string;
   /** Lines the last save refused, shown back with the text as typed; empty when nothing was refused. */
@@ -68,7 +56,6 @@ const SETTINGS_NAV: SettingsNavItem[] = [
   { id: "set-appearance", label: "Appearance" },
   { id: "set-github", label: "GitHub" },
   { id: "set-platform", label: "Platform" },
-  { id: "set-approval", label: "Approval gates" },
   { id: "set-slack", label: "Slack people" },
   { id: "set-session", label: "Sign-in session" },
   { id: "set-context", label: "Context builder" },
@@ -88,7 +75,6 @@ export default function SettingsView(props: SettingsViewProps) {
           appHealth={props.appHealth}
         />
         <PlatformSections {...props} />
-        <ApprovalGatesForm {...props} />
         <SlackPeopleForm {...props} />
         <ServiceForms {...props} />
         <InstallCommand {...props} />

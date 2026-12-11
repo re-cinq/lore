@@ -92,16 +92,6 @@ type GeneralFieldsProps = Pick<SettingsViewProps, "team" | "settings">;
 const GENERAL_FIELDS = [
   { label: "Team", name: "team", placeholder: "e.g. platform, payments" },
   {
-    label: "Allowed Task Types (comma-separated)",
-    name: "task_types",
-    placeholder: "runbook, gap-fill, review",
-  },
-  {
-    label: "Default Dispatch Task Type",
-    name: "dispatch_default_type",
-    placeholder: "the implementation loop's backlog (default)",
-  },
-  {
     label: "Slack Channel ID",
     name: "slack_channel_id",
     placeholder: "C0123456789",
@@ -113,7 +103,7 @@ const GENERAL_FIELDS = [
   },
 ];
 
-/** Routing: who owns the repo, what it may run, and where it talks. */
+/** Routing: who owns the repo, and where it talks. */
 function GeneralFields({ team, settings }: GeneralFieldsProps) {
   const values = generalValues({ team, settings });
 
@@ -121,7 +111,7 @@ function GeneralFields({ team, settings }: GeneralFieldsProps) {
     <SettingsCard
       id="set-general"
       title="General"
-      description="Who owns this repository, what it may run, and where Lore posts about it."
+      description="Who owns this repository and where Lore posts about it."
       headingLevel={3}
     >
       {GENERAL_FIELDS.map((field) => (
@@ -147,13 +137,10 @@ function BaseImageField({ settings }: { settings: RepoSettingsShape }) {
 
 /** The value each free-text field shows, keyed by the form `name` the server action reads. */
 function generalValues(props: GeneralFieldsProps): Record<string, string> {
-  const { taskTypes, dispatchDefaultType, slackChannelId, dispatchLabel } =
-    textFieldDefaults(props.settings);
+  const { slackChannelId, dispatchLabel } = textFieldDefaults(props.settings);
 
   return {
     team: props.team,
-    task_types: taskTypes,
-    dispatch_default_type: dispatchDefaultType,
     slack_channel_id: slackChannelId,
     dispatch_label: dispatchLabel,
   };
@@ -161,8 +148,6 @@ function generalValues(props: GeneralFieldsProps): Record<string, string> {
 
 function textFieldDefaults(settings: RepoSettingsShape) {
   return {
-    taskTypes: (settings.task_types ?? []).join(", "),
-    dispatchDefaultType: settings.dispatch_default_type ?? "",
     slackChannelId: settings.slack_channel_id ?? "",
     dispatchLabel: settings.dispatch_label ?? "",
   };

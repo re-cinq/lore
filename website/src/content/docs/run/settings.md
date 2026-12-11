@@ -34,8 +34,6 @@ The tab is at `/repos/<owner>/<repo>/settings`. One **Save Settings** button sav
 | Setting | What it does | Default |
 | --- | --- | --- |
 | Team | names the database schema the repository's ingested context is stored in, when a schema of that name exists. Otherwise the context goes to the shared schema | empty |
-| Allowed Task Types | saved, but no part of Lore reads it. It has no effect | empty |
-| Default Dispatch Task Type | saved, but no part of Lore reads it. It has no effect | empty |
 | Slack Channel ID | the Slack channel the daily digest and the release announcements of this repository are posted to | empty: nothing is posted |
 | Dispatch Label | the issue label that puts an issue in the implementation loop's backlog. `lore:implementation` does the same whatever this says | `lore` |
 | Base image | the execution image this repository's agents run in, chosen from the images the platform approves | inherit the organization default |
@@ -56,12 +54,12 @@ The trust level limits which kinds of work Lore starts on the repository.
 
 | Level | Implementation loop | Feature planning | Onboarding |
 | --- | --- | --- | --- |
-| Docs only | no | yes | yes |
+| Docs | no | yes | yes |
 | Tests | no | yes | yes |
 | Implementation | yes | yes | yes |
 | Full | yes | yes | yes |
 
-The other kinds the options name (gap-fill, runbook, review) are no longer started by Lore, so Implementation and Full allow the same work. Each merged pull request of Lore's work counts towards the next level, and after 3 at one level the repository moves up a level by itself. A repository with no level saved has no limit and does not move.
+Lore starts no other kind of work, so Implementation and Full allow the same work. Each merged pull request of Lore's work counts towards the next level, and after 3 at one level the repository moves up a level by itself. A repository with no level saved has no limit and does not move.
 
 ### Cross-repo context
 
@@ -110,7 +108,6 @@ The page is at `/settings`. Each card has its own save button.
 | GitHub | Install on another account | lists the GitHub accounts the App is installed on, each Installed, Suspended or Not connected, with what the App's permissions and webhook check found. The link installs the App on another account | none |
 | Platform | Lore API URL | the public address of lore-api, shown in the Developer install command | empty |
 | Pack | Sync now | shown only when the install reads a pack. The last sync's commit, counts of agents, lines, extras and skills, its error, and each refused file with its reason. **Sync now** applies the pack again. See [Pack layout reference](/lore/packs/layout/) | hidden |
-| Approval gates | Require approval for new tasks, Approval label, auto-approved task types, per-repository overrides | the form saves, but no part of Lore reads it. It has no effect | off |
 | Slack people | GitHub login and Slack user id, one pair per line | names people in the daily digest by their Slack name. People are matched by their commit email first, and a line here wins over that match | empty |
 | Sign-in session | Session length | how long a person stays signed in to the web UI before GitHub is asked again: 8 hours, 1 day, 7 days or 30 days. A new length applies from each person's next sign-in. Someone removed from the GitHub organization keeps access until their session ends | 8 hours |
 | Context builder | Provider and Model | the model that writes the context block for `lore_assemble_context` calls that name the `lore-v2` backend. Providers are Off, Vertex (Gemini), Anthropic (Claude) and OpenAI-compatible. Off leaves those calls on the template assembly | Vertex preselected, `gemini-4-hydrogen` as the model hint |

@@ -6,7 +6,7 @@ import InboxView from "./InboxView";
 
 const entry = (overrides: Partial<InboxEntry> = {}): InboxEntry => ({
   id: "run:1",
-  kind: "failed_run",
+  kind: "plan_review",
   repo: "re-cinq/lore",
   title: "Build failed",
   detail: "OOM in dod pod",
@@ -21,7 +21,7 @@ describe("InboxView", () => {
   it("renders list ordered by wait time", () => {
     const newer = entry({
       id: "pr:2",
-      kind: "spec_pr",
+      kind: "onboarding_pr",
       repo: "re-cinq/floor",
       title: "Newer spec PR",
       detail: "Draft spec ready for review",
@@ -29,7 +29,7 @@ describe("InboxView", () => {
     });
     const older = entry({
       id: "run:1",
-      kind: "failed_run",
+      kind: "plan_review",
       repo: "re-cinq/lore",
       title: "Older failed run",
       detail: "Step test failed with exit 1",
@@ -39,7 +39,7 @@ describe("InboxView", () => {
     render(
       <InboxView
         entries={[newer, older]}
-        counts={{ failed_run: 1, spec_pr: 1 }}
+        counts={{ plan_review: 1, onboarding_pr: 1 }}
       />,
     );
 
@@ -70,23 +70,23 @@ describe("InboxView", () => {
   it("filters items by kind chip", () => {
     const failedRun = entry({
       id: "run:1",
-      kind: "failed_run",
+      kind: "plan_review",
       title: "Build failed",
     });
     const specPr = entry({
       id: "pr:2",
-      kind: "spec_pr",
+      kind: "onboarding_pr",
       title: "Spec PR waiting",
     });
 
     render(
       <InboxView
         entries={[failedRun, specPr]}
-        counts={{ failed_run: 2, spec_pr: 1 }}
+        counts={{ plan_review: 2, onboarding_pr: 1 }}
       />,
     );
 
-    const chip = screen.getByRole("button", { name: /Failed run\s*2/i });
+    const chip = screen.getByRole("button", { name: /Plan review\s*2/i });
 
     fireEvent.click(chip);
 

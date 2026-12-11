@@ -89,7 +89,6 @@ export const PublicMirrorSchema = z.string().regex(/^[^/\s]+\/[^/\s]+$/);
 export const RepoSettingsSchema = z
   .object({
     trust: TrustSettingsSchema.optional(),
-    task_types: z.array(z.string()).optional(),
     auto_review: z.boolean().optional(),
     review_below_write: z.boolean().optional(),
     implementation_loop: ImplementationLoopSettingsSchema.optional(),
@@ -115,7 +114,6 @@ export const RepoSettingsSchema = z
     // The daily Slack digest (specs/daily-digest FR1); posts to slack_channel_id.
     digest: DigestSettingsSchema.nullable().optional(),
     dispatch_label: z.string().optional(),
-    dispatch_default_type: z.string().optional(),
     test_commands: z.unknown().optional(),
     incidents: z.array(z.unknown()).optional(),
     utopia: UtopiaMirrorSettingsSchema.optional(),

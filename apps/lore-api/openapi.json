@@ -24411,13 +24411,7 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": [
-                    "plan_review",
-                    "spec_pr",
-                    "triage",
-                    "onboarding_pr",
-                    "failed_run"
-                  ]
+                  "enum": ["plan_review", "onboarding_pr"]
                 },
                 "repo": {
                   "type": "string"
@@ -24446,13 +24440,7 @@
             "type": "object",
             "propertyNames": {
               "type": "string",
-              "enum": [
-                "plan_review",
-                "spec_pr",
-                "triage",
-                "onboarding_pr",
-                "failed_run"
-              ]
+              "enum": ["plan_review", "onboarding_pr"]
             },
             "additionalProperties": {
               "type": "integer",
@@ -28592,12 +28580,6 @@
                     },
                     "additionalProperties": {}
                   },
-                  "task_types": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
                   "auto_review": {
                     "type": "boolean"
                   },
@@ -28718,9 +28700,6 @@
                     ]
                   },
                   "dispatch_label": {
-                    "type": "string"
-                  },
-                  "dispatch_default_type": {
                     "type": "string"
                   },
                   "test_commands": {},
@@ -29132,12 +29111,6 @@
                           },
                           "additionalProperties": {}
                         },
-                        "task_types": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
                         "auto_review": {
                           "type": "boolean"
                         },
@@ -29262,9 +29235,6 @@
                           ]
                         },
                         "dispatch_label": {
-                          "type": "string"
-                        },
-                        "dispatch_default_type": {
                           "type": "string"
                         },
                         "test_commands": {},

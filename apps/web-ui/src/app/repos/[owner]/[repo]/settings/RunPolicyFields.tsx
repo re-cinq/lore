@@ -132,10 +132,12 @@ function TrustLevelField({ settings }: FieldProps) {
         name="trust_level"
         defaultValue={settings.trust?.level ?? "implementation"}
       >
-        <option value="docs">Docs only (gap-fill, runbook)</option>
-        <option value="tests">Tests (+ review)</option>
-        <option value="implementation">Implementation (default)</option>
-        <option value="full">Full (all task types)</option>
+        <option value="docs">Docs (onboarding and planning)</option>
+        <option value="tests">Tests (onboarding and planning)</option>
+        <option value="implementation">
+          Implementation (adds the implementation loop, default)
+        </option>
+        <option value="full">Full (same as Implementation)</option>
       </select>
     </div>
   );

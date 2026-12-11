@@ -63,7 +63,7 @@ The same content for every repository.
 | --- | --- | --- |
 | `.github/workflows/lore-ingest.yml` | sends what changed to Lore on every push to the default branch | always, when it differs from Lore's copy |
 | `.github/workflows/lore-trace-impact.yml` | checks which spec statements a pull request touches | always, when it differs from Lore's copy |
-| `.github/ISSUE_TEMPLATE/lore-implementation.yml`, `lore-review.yml`, `lore-general.yml` | issue forms for Lore | always, when they differ from Lore's copy |
+| `.github/ISSUE_TEMPLATE/lore-implementation.yml` | the issue form for Lore | always, when it differs from Lore's copy |
 | `.github/ISSUE_TEMPLATE/config.yml` | the issue template chooser | only when absent |
 | `.claude/settings.json` | a SessionStart hook that tells Claude Code to call `lore_assemble_context` first | only when absent |
 

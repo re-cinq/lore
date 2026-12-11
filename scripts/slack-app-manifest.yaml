@@ -12,8 +12,8 @@ features:
   slash_commands:
     - command: /lore
       url: https://YOUR_LORE_API_URL/api/webhook/slack
-      description: Create a task for Lore agents
-      usage_hint: "[task_type] description"
+      description: Retry a failed Lore task
+      usage_hint: "retry <task_id>"
       should_escape: false
 oauth_config:
   scopes:

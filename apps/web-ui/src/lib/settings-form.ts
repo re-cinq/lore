@@ -27,12 +27,10 @@ function settingsFields(
   const selectedRepos = formData.getAll("cross_repo_repos") as string[];
 
   return {
-    task_types: commaList(formData, "task_types"),
     cross_repo: selectedRepos.length > 0,
     cross_repo_repos: selectedRepos,
     slack_channel_id: optionalText(formData, "slack_channel_id"),
     dispatch_label: optionalText(formData, "dispatch_label"),
-    dispatch_default_type: optionalText(formData, "dispatch_default_type"),
     digest: parseDigestBlock(formData),
     auto_merge: minAgeBlock(formData),
     implementation_loop: implementationLoopBlock(formData),
@@ -116,14 +114,6 @@ export function settingsFormError(formData: FormData): string | null {
   return unreadable
     ? "Implementation loop: ticket pull requests open at once must be a whole number from 1 to 20, or empty for no limit"
     : null;
-}
-
-/** A comma-separated field as its non-empty, trimmed parts. */
-function commaList(formData: FormData, name: string): string[] {
-  return ((formData.get(name) as string) || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
 }
 
 /** A text field, or undefined when blank — the caller drops undefined rather than writing an empty string. */

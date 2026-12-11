@@ -17,13 +17,7 @@ import {
 import { zodResponse } from "../../http/zod-response.js";
 import { withPool } from "../with-pool.js";
 
-const InboxKindSchema = z.enum([
-  "plan_review",
-  "spec_pr",
-  "triage",
-  "onboarding_pr",
-  "failed_run",
-]);
+const InboxKindSchema = z.enum(["plan_review", "onboarding_pr"]);
 
 type InboxKind = z.infer<typeof InboxKindSchema>;
 

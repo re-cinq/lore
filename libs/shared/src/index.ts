@@ -37,7 +37,6 @@ export {
   type CurationDeps,
 } from "./work/episode-writer.js";
 export * from "./work/artifact-copy.js";
-export * from "./domain/approval-config.js";
 export * from "./work/pr-section-check.js";
 export * from "./outbound/embeddings/index.js";
 export { resolveAgentId } from "./outbound/agent-id.js";

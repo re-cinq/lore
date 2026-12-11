@@ -23,8 +23,6 @@ function renderView(settings: RepoSettingsShape = {}) {
 describe("SettingsView (general only)", () => {
   it("renders the General section prefilled from settings", () => {
     const { container } = renderView({
-      task_types: ["general", "review"],
-      dispatch_default_type: "general",
       slack_channel_id: "C123",
       trust: { level: "full" },
     });
@@ -32,17 +30,6 @@ describe("SettingsView (general only)", () => {
     expect(
       (container.querySelector('input[name="team"]') as HTMLInputElement).value,
     ).toBe("platform");
-    expect(
-      (container.querySelector('input[name="task_types"]') as HTMLInputElement)
-        .value,
-    ).toBe("general, review");
-    expect(
-      (
-        container.querySelector(
-          'input[name="dispatch_default_type"]',
-        ) as HTMLInputElement
-      ).value,
-    ).toBe("general");
     expect(container.querySelector('select[name="trust_level"]')).toHaveValue(
       "full",
     );

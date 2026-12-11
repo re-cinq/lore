@@ -12,15 +12,11 @@ import { redirect } from "next/navigation";
 import { githubHost, githubUrls } from "@/lib/github-host";
 import { githubAppInstallUrl } from "./github-app-install-url";
 import { DEFAULT_CONTEXT_MODELS } from "./ContextModelForm";
-import SettingsView, {
-  type SettingsApprovalConfig,
-  type SettingsViewProps,
-} from "./SettingsView";
+import SettingsView, { type SettingsViewProps } from "./SettingsView";
 
 type SettingsViewData = Omit<
   SettingsViewProps,
   | "saveSettings"
-  | "saveApprovalConfig"
   | "saveSlackPeople"
   | "saveContextModel"
   | "saveSessionLength"
@@ -44,7 +40,6 @@ export default async function SettingsPage({
     <SettingsView
       {...viewDataFrom(await loadSettingsPageData(), refused)}
       saveSettings={saveSettings}
-      saveApprovalConfig={saveApprovalConfig}
       saveSlackPeople={saveSlackPeople}
       saveContextModel={saveContextModel}
       saveSessionLength={saveSessionLength}
@@ -63,8 +58,6 @@ function viewDataFrom(
     repoCount: loaded.repoCount,
     totalTasks: loaded.taskStats.total,
     tasksToday: loaded.taskStats.today,
-    approvalConfig: loaded.approvalConfig,
-    repoLines: Object.keys(loaded.approvalConfig.repos).join("\n"),
     slackPeopleLines:
       refused.slack_people ?? formatSlackPeople(loaded.settingsMap.slack_users),
     slackPeopleRejected: refused.slack_people_rejected?.split("\n") ?? [],
@@ -116,7 +109,6 @@ async function loadSettingsPageData() {
     settingsMap,
     repoCount: repoCountFrom(org),
     taskStats: taskStatsFrom(stats),
-    approvalConfig: resolveApprovalConfig(settingsMap),
     githubInstallations: github.status === "ok" ? github.data : [],
     appHealth: health.status === "ok" ? health.data : null,
     packSync: pack.status === "ok" ? packCardState(pack.data) : null,
@@ -141,30 +133,6 @@ function repoCountFrom(org: Awaited<ReturnType<typeof getOrgSettings>>) {
 
 function taskStatsFrom(stats: Awaited<ReturnType<typeof getTaskStats>>) {
   return stats.status === "ok" ? stats.data : { total: 0, today: 0 };
-}
-
-const DEFAULT_APPROVAL_CONFIG: SettingsApprovalConfig = {
-  required: false,
-  label: "approved",
-  auto_approve: ["gap-fill"],
-  repos: {},
-};
-
-function resolveApprovalConfig(
-  settingsMap: Record<string, string>,
-): SettingsApprovalConfig {
-  if (!settingsMap.approval_config) {
-    return DEFAULT_APPROVAL_CONFIG;
-  }
-
-  try {
-    return {
-      ...DEFAULT_APPROVAL_CONFIG,
-      ...JSON.parse(settingsMap.approval_config),
-    };
-  } catch {
-    return DEFAULT_APPROVAL_CONFIG;
-  }
 }
 
 async function saveSettings(formData: FormData) {
@@ -229,51 +197,4 @@ async function saveSessionLength(formData: FormData) {
     },
   ]);
   revalidatePath("/settings");
-}
-
-async function saveApprovalConfig(formData: FormData) {
-  "use server";
-  const config = {
-    required: formData.get("approval_required") === "on",
-    label: trimmedApprovalLabel(formData),
-    auto_approve: parseAutoApprove(formData),
-    repos: parseApprovalRepos(formData),
-  };
-
-  await putOrgSettings([
-    { key: "approval_config", value: JSON.stringify(config) },
-  ]);
-  revalidatePath("/settings");
-}
-
-function trimmedApprovalLabel(formData: FormData): string {
-  return (
-    (formData.get("approval_label") as string | null)?.trim() || "approved"
-  );
-}
-
-function parseAutoApprove(formData: FormData): string[] {
-  const raw = (formData.get("auto_approve") as string) || "";
-
-  return raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
-function parseApprovalRepos(
-  formData: FormData,
-): Record<string, { required: boolean }> {
-  const raw = (formData.get("approval_repos") as string) || "";
-  const repos: Record<string, { required: boolean }> = {};
-
-  for (const line of raw.split("\n")) {
-    const repo = line.trim();
-
-    if (repo) {
-      repos[repo] = { required: true };
-    }
-  }
-
-  return repos;
 }

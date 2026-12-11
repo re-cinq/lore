@@ -9,10 +9,8 @@
 | Owner    | Platform Engineering                          |
 
 The Inbox is one cross-repo list of every item that is waiting on a person's
-decision, and on nothing else: a plan to approve or refine, a spec pull request
-to merge, an issue that triage parked for a human verdict, an onboarding pull
-request nobody merged, and a run that failed and needs someone to choose
-between retry and giving up. Each item says how long it has waited at the step
+decision, and on nothing else: a plan to approve or refine and an onboarding
+pull request nobody merged. Each item says how long it has waited at the step
 it waits on, opens where the decision is made, and can be acted on in place
 where Lore already has the action. A person can mark an item handled or snooze
 it, and that state is theirs alone. It is the "Inbox" screen of the Lore v2
@@ -63,8 +61,7 @@ folder, `apps/lore-api/src/transport/routes/inbox/`, registered in
   `run:<floor run id>`), `kind`, `repo`, `title`, `detail`, `waiting_since`
   (ISO time the item started waiting on a person), `open_url` (where the
   decision is made), `actions` (FR4) and `state` for the caller (FR3).
-- FR1.3: `kind` is one of `plan_review`, `spec_pr`, `triage`, `onboarding_pr`,
-  `failed_run`.
+- FR1.3: `kind` is one of `plan_review`, `onboarding_pr`.
 - FR1.4: The query takes `kind` (repeatable), `repo` (owner/name) and
   `include` (`snoozed`, `handled`) filters. By default handled and currently
   snoozed items are left out.
@@ -88,27 +85,10 @@ decided by what the step waits on, never by a run being open.
   or a plan whose status is `in-review` (`waiting_since` is the plan's
   `updated_at`). This needs a cross-repo plan query; the store gains one
   beside `listPlanMetas`. `open_url` is `/repos/{owner}/{repo}/plans/{id}`. ([validated by returns eligible plans across the given authorized repositories @a99ab792](apps/lore-api/src/integration-tests/plan-store-pg.acceptance.test.ts#L26))
-- FR2.2 `spec_pr`: a feature-planning run with an open visit on its `merged`
-  node (`spec-pr-merged` station). `waiting_since` is that visit's `openedAt`;
-  `open_url` is resolved from the visit's `pr_url` need with `resolveRoute`
-  (`apps/lore-api/src/work/floor/route-template.ts`).
-- FR2.3 `triage`: an issue-triage run with an open visit on its `human-gate`
-  node. `waiting_since` is the visit's `openedAt`; `open_url` is the run's
-  `issue_url` start item, resolved with `resolveRoute` on `{args.issue_url}`.
-- FR2.3a: `title` and `open_url` of a floor-backed item come from the run's
-  start items and the visit's needs, which the reads in FR2.8 already return.
-  Building an item makes no GitHub call.
 - FR2.4 `onboarding_pr`: a repo with `onboarding_pr_url` set and
   `onboarding_pr_merged` false, read through
   `SettingsPort.pendingOnboardingRepos()`. `waiting_since` is the pull
   request's opening time when known, else when the URL was recorded.
-- FR2.5 `failed_run`: a floor run whose outcome is `error` or `failed`
-  (`FAILED_OUTCOMES` in `apps/lore-api/src/work/floor/floor-run-mapping.ts`
-  also holds `cancelled`, which the inbox excludes: a person cancelled it),
-  finished within the last 7 days, that no later run of the same `line_id`
-  and `subject_key` has superseded. `waiting_since` is the run's `finishedAt`;
-  `detail` is its `reason`. The node FR4.2 retries is the last visit that is
-  not a terminal node (`!endsRun`) and whose report outcome is not `success`.
 - FR2.6: A floor visit counts as waiting on a person only when its station's
   `kind` is `human` (the floor contract's `StationKind`) **and** the
   station is not answered by a sweep. The stations a sweep answers
@@ -125,7 +105,7 @@ decided by what the step waits on, never by a run being open.
   classification is in scope, because FR2.6 depends on it. ([validated by reads the station kind from the station body the line version names @fc90431b](apps/lore-api/src/work/floor/inbox-eligibility.acceptance.test.ts#L41))
 - FR2.8: Reading the waiting visits must not cost one floor call per run per
   request. lore-api lists open runs of the lines that have person-waiting
-  stations (`feature-planning`, `issue-triage`) with `runs.list({line,
+  stations (`feature-planning`) with `runs.list({line,
   open: true})` and their open visits with `stationRuns.list({run, open:
   true})`, and caches the result briefly (seconds). If the floor contract
   offers a cross-run open-visit query, use it instead.
@@ -164,9 +144,7 @@ new way to change a run or a plan.
 
 - FR4.1 `plan_review`: Approve (`POST /api/repos/{owner}/{repo}/plans/{id}/approve`,
   scope `write`) and Open plan. Refine stays on the plan page.
-- FR4.2 `failed_run`: Retry — `POST /api/assembly-runs/{id}/nodes/{node}/run`
-  (scope `task`) on the failed node, which the floor reopens — and Open run.
-- FR4.3 `spec_pr`, `triage`, `onboarding_pr`: Open on GitHub only; the
+- FR4.3 `onboarding_pr`: Open on GitHub only; the
   decision is made there and the stations sweep notices it.
 - FR4.4: An action's outcome is reported on the item (accepted, refused with
   lore-api's reason). An accepted action marks the item handled for the
@@ -199,9 +177,7 @@ new way to change a run or a plan.
 
 - SC1 — A plan in review in any onboarded repo shows in every member's inbox
   within one minute, and leaves it when approved.
-- SC2 — An implementation-loop run waiting at `await-ci` never appears; an
-  issue-triage run at `human-gate` always does, with the time it reached the
-  gate.
+- SC2 — An implementation-loop run waiting at `await-ci` never appears.
 - SC3 — Marking an item handled removes it for that person only; another
   person still sees it. ([validated by updates the DB for the calling user when marked handled @eacc9c92](apps/lore-api/src/transport/routes/inbox/inbox-item-state-put.acceptance.test.ts#L41))
 - SC4 — With the floor unreachable, the inbox still lists plans and

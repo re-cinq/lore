@@ -23,10 +23,9 @@ Until 2026-10-02 a `lore` label created a pipeline task of type
 `implementation` or `general`, with the issue body in its context bundle
 and a comment on the Issue carrying the task id and the pull request link.
 Those task types were removed (#2328, #2329) and no task is created from
-an Issue any more. The `lore:review` and `lore:runbook` labels and the
-repository's `dispatch_default_type` setting named task types too. The
-labels are no longer seeded. The settings schema still accepts the
-setting, and nothing reads it.
+an Issue any more. The `lore:review` and `lore:runbook` labels named task
+types too and are no longer seeded. A repository has no setting that picks
+a task type for its Issues.
 
 ## Solution
 

@@ -17,7 +17,7 @@ export const LOOP_KINDS = [
     key: "merge",
     label: "Auto merge",
     description:
-      "Takes every open pull request Lore's review passed, fixes red CI, conflicts and open review threads, and approves and merges it once it is green and has been open long enough.",
+      "Takes every open pull request Lore's review passed, and approves and merges it once CI is green, it has no conflict or open review thread, and it has been open long enough. It fixes nothing: a red or conflicted pull request waits for its author.",
   },
   {
     key: "triage",

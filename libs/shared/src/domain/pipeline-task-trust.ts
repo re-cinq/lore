@@ -46,26 +46,10 @@ const FEATURE_PLANNING = ["feature-planning"];
 
 // Onboarding is allowed at every tier (docs-only PR, deduped by onboard-guard.ts) — restricting to `full` 500s reonboard on auto-demoted repos.
 export const TRUST_LEVELS: Record<string, string[] | undefined> = {
-  docs: ["gap-fill", "runbook", "onboard", ...FEATURE_PLANNING],
-  tests: ["gap-fill", "runbook", "onboard", "review", ...FEATURE_PLANNING],
-  implementation: [
-    "gap-fill",
-    "runbook",
-    "onboard",
-    "review",
-    "implementation-loop",
-    "feature-request",
-    ...FEATURE_PLANNING,
-  ],
-  full: [
-    "gap-fill",
-    "runbook",
-    "review",
-    "implementation-loop",
-    "feature-request",
-    "onboard",
-    ...FEATURE_PLANNING,
-  ],
+  docs: ["onboard", ...FEATURE_PLANNING],
+  tests: ["onboard", ...FEATURE_PLANNING],
+  implementation: ["onboard", "implementation-loop", ...FEATURE_PLANNING],
+  full: ["onboard", "implementation-loop", ...FEATURE_PLANNING],
 };
 
 /** Throws when trust level forbids the task type; a missing/unknown level passes (back-compat). Exported so the in-memory task store applies the same gate as {@link createTask}. */

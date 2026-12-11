@@ -2,13 +2,7 @@ export const dynamic = "force-dynamic";
 import { getInbox, type InboxKind, type InboxResponse } from "@/lib/api/inbox";
 import InboxView from "./InboxView";
 
-const VALID_KINDS = new Set<InboxKind>([
-  "failed_run",
-  "plan_review",
-  "spec_pr",
-  "backlog_pr",
-  "triage_issue",
-]);
+const VALID_KINDS = new Set<InboxKind>(["plan_review", "onboarding_pr"]);
 
 const EMPTY_INBOX: InboxResponse = {
   items: [],

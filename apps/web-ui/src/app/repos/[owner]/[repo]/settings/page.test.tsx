@@ -137,7 +137,6 @@ describe("saveSettings action public mirror", () => {
 
 describe("saveSettings action sent settings", () => {
   const baseSettings = {
-    task_types: [],
     cross_repo: false,
     cross_repo_repos: [],
     digest: {

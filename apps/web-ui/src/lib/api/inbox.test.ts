@@ -9,7 +9,7 @@ const { getInbox, openInboxCount } = await import("./inbox");
 
 const wireInbox: InboxResponse = {
   items: [],
-  counts: { failed_run: 2, spec_pr: 3 },
+  counts: { plan_review: 2, onboarding_pr: 3 },
   next_cursor: null,
 };
 
@@ -43,23 +43,21 @@ describe("getInbox", () => {
   it("appends repo, kind, include and cursor parameters when provided", async () => {
     await getInbox({
       repo: "re-cinq/lore",
-      kind: ["failed_run", "spec_pr"],
+      kind: ["plan_review", "onboarding_pr"],
       include: "snoozed",
       cursor: "page-2",
     });
     const asked = new URL(String(fetchMock.mock.calls[0][0]));
 
     expect(`${asked.pathname}${asked.search}`).toBe(
-      "/api/inbox?repo=re-cinq%2Flore&kind=failed_run&kind=spec_pr&include=snoozed&cursor=page-2",
+      "/api/inbox?repo=re-cinq%2Flore&kind=plan_review&kind=onboarding_pr&include=snoozed&cursor=page-2",
     );
   });
 });
 
 describe("openInboxCount", () => {
   it("sums the open item counts across every kind", () => {
-    expect(openInboxCount({ failed_run: 2, spec_pr: 3, plan_review: 1 })).toBe(
-      6,
-    );
+    expect(openInboxCount({ plan_review: 2, onboarding_pr: 3 })).toBe(5);
     expect(openInboxCount({})).toBe(0);
   });
 });

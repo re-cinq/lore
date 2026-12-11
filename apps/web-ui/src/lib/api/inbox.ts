@@ -2,8 +2,7 @@ import "server-only";
 import { apiFetch } from "./client";
 import type { ApiResult } from "./result";
 
-export type InboxKind =
-  "failed_run" | "plan_review" | "spec_pr" | "backlog_pr" | "triage_issue";
+export type InboxKind = "plan_review" | "onboarding_pr";
 
 export interface InboxAction {
   kind: "retry" | "approve_plan" | "rework_spec" | "merge";

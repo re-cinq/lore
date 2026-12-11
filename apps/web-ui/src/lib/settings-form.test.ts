@@ -16,24 +16,6 @@ function form(fields: Record<string, string | string[]>): FormData {
 }
 
 describe("parseSettingsForm", () => {
-  it("dispatch_default_type trimmed when present, omitted when blank", () => {
-    expect(
-      parseSettingsForm(form({ dispatch_default_type: " implementation " }))
-        .dispatch_default_type,
-    ).toBe("implementation");
-    expect(
-      "dispatch_default_type" in
-        parseSettingsForm(form({ dispatch_default_type: "  " })),
-    ).toBe(false);
-  });
-
-  it("task_types split into trimmed, non-empty values", () => {
-    expect(
-      parseSettingsForm(form({ task_types: "general, gap-fill , ,review" }))
-        .task_types,
-    ).toEqual(["general", "gap-fill", "review"]);
-  });
-
   it("cross_repo enabled with the selected repos when any are chosen", () => {
     expect(
       parseSettingsForm(form({ cross_repo_repos: ["re-cinq/a", "re-cinq/b"] })),

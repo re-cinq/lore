@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import SettingsView, { type SettingsApprovalConfig } from "./SettingsView";
+import SettingsView from "./SettingsView";
 
 vi.mock("@/components/Icon", () => ({ default: () => <span /> }));
 
@@ -10,13 +10,6 @@ vi.mock("@/components/ThemeSwitcher", () => ({
 }));
 
 const action = vi.fn();
-
-const approvalConfig: SettingsApprovalConfig = {
-  required: true,
-  label: "approved",
-  auto_approve: ["general", "gap-fill"],
-  repos: { "re-cinq/production-app": { required: true } },
-};
 
 function renderView(
   over: Partial<React.ComponentProps<typeof SettingsView>> = {},
@@ -27,10 +20,7 @@ function renderView(
       repoCount={7}
       totalTasks={42}
       tasksToday={3}
-      approvalConfig={approvalConfig}
-      repoLines={"re-cinq/production-app"}
       saveSettings={action}
-      saveApprovalConfig={action}
       slackPeopleLines=""
       slackPeopleRejected={[]}
       saveSlackPeople={action}
@@ -60,7 +50,6 @@ describe("SettingsView", () => {
       "Appearance",
       "GitHub",
       "Platform",
-      "Approval gates",
       "Slack people",
       "Sign-in session",
       "Context builder",
@@ -69,7 +58,7 @@ describe("SettingsView", () => {
     expect(screen.getByTestId("theme-switcher")).toBeInTheDocument();
   });
 
-  it("shows the Pack card between Platform and Approval gates when acme/lore-pack is configured", () => {
+  it("shows the Pack card between Platform and Slack people when acme/lore-pack is configured", () => {
     renderView({
       packSync: {
         repo: "acme/lore-pack",
@@ -95,7 +84,7 @@ describe("SettingsView", () => {
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent)
         .slice(2, 5),
-    ).toEqual(["Platform", "Pack", "Approval gates"]);
+    ).toEqual(["Platform", "Pack", "Slack people"]);
   });
 
   it("shows no Pack card while no pack is configured", () => {
@@ -146,48 +135,6 @@ describe("SettingsView", () => {
     const { container } = renderView({ apiUrl: "" });
 
     expect(container.querySelector('input[name="api_url"]')).toHaveValue("");
-  });
-
-  it("wires the approval form to the config values with the checkbox checked", () => {
-    const { container } = renderView();
-
-    expect(
-      screen.getByRole("button", { name: "Save approval gates" }),
-    ).toBeInTheDocument();
-    expect(
-      container.querySelector('input[name="approval_required"]'),
-    ).toBeChecked();
-    expect(container.querySelector('input[name="approval_label"]')).toHaveValue(
-      "approved",
-    );
-    expect(container.querySelector('input[name="auto_approve"]')).toHaveValue(
-      "general, gap-fill",
-    );
-    expect(
-      container.querySelector('textarea[name="approval_repos"]'),
-    ).toHaveValue("re-cinq/production-app");
-  });
-
-  it("leaves the approval checkbox unchecked and fields empty when not required", () => {
-    const { container } = renderView({
-      approvalConfig: {
-        required: false,
-        label: "approved",
-        auto_approve: [],
-        repos: {},
-      },
-      repoLines: "",
-    });
-
-    expect(
-      container.querySelector('input[name="approval_required"]'),
-    ).not.toBeChecked();
-    expect(container.querySelector('input[name="auto_approve"]')).toHaveValue(
-      "",
-    );
-    expect(
-      container.querySelector('textarea[name="approval_repos"]'),
-    ).toHaveValue("");
   });
 
   it("renders the install command with the api url and no token", () => {

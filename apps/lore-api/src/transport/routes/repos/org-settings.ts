@@ -41,7 +41,6 @@ import {
 
 const WRITABLE_KEYS = new Set([
   "api_url",
-  "approval_config",
   "slack_users",
   CONTEXT_PROVIDER_KEY,
   CONTEXT_MODEL_KEY,

@@ -42,12 +42,10 @@ describe("ONBOARD_STATIC_FILES", () => {
     expect(settings?.content).not.toContain("get_context");
   });
 
-  it("commits the four .github/ISSUE_TEMPLATE task templates verbatim", () => {
+  it("commits the lore-implementation and config .github/ISSUE_TEMPLATE files verbatim", () => {
     expect(staticPaths).toEqual(
       expect.arrayContaining([
         ".github/ISSUE_TEMPLATE/lore-implementation.yml",
-        ".github/ISSUE_TEMPLATE/lore-review.yml",
-        ".github/ISSUE_TEMPLATE/lore-general.yml",
         ".github/ISSUE_TEMPLATE/config.yml",
       ]),
     );
@@ -194,7 +192,7 @@ describe("TEST_COMMAND_MANIFEST_SCAFFOLD_PROMPT", () => {
 });
 
 describe("ONBOARD_STATIC_FILES ownership", () => {
-  it("owns the three lore issue templates as lore files and leaves .claude/settings.json and config.yml to the repo", () => {
+  it("owns the lore implementation issue template as a lore file and leaves .claude/settings.json and config.yml to the repo", () => {
     expect(
       Object.fromEntries(
         ONBOARD_STATIC_FILES.map((file) => [file.path, file.owner]),
@@ -202,8 +200,6 @@ describe("ONBOARD_STATIC_FILES ownership", () => {
     ).toEqual({
       ".claude/settings.json": "repo",
       ".github/ISSUE_TEMPLATE/lore-implementation.yml": "lore",
-      ".github/ISSUE_TEMPLATE/lore-review.yml": "lore",
-      ".github/ISSUE_TEMPLATE/lore-general.yml": "lore",
       ".github/ISSUE_TEMPLATE/config.yml": "repo",
     });
   });

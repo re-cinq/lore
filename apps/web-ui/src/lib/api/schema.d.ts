@@ -5561,8 +5561,7 @@ export interface components {
       items: {
         id: string;
         /** @enum {string} */
-        kind:
-          "plan_review" | "spec_pr" | "triage" | "onboarding_pr" | "failed_run";
+        kind: "plan_review" | "onboarding_pr";
         repo: string;
         title: string;
         detail?: string;
@@ -6757,7 +6756,6 @@ export interface components {
             } & {
               [key: string]: unknown;
             };
-            task_types?: string[];
             auto_review?: boolean;
             review_below_write?: boolean;
             implementation_loop?: {
@@ -6801,7 +6799,6 @@ export interface components {
               voice?: string;
             } | null;
             dispatch_label?: string;
-            dispatch_default_type?: string;
             test_commands?: unknown;
             incidents?: unknown[];
             utopia?: {
@@ -6919,7 +6916,6 @@ export interface components {
               } & {
                 [key: string]: unknown;
               };
-              task_types?: string[];
               auto_review?: boolean;
               review_below_write?: boolean;
               implementation_loop?: {
@@ -6963,7 +6959,6 @@ export interface components {
                 voice?: string;
               } | null;
               dispatch_label?: string;
-              dispatch_default_type?: string;
               test_commands?: unknown;
               incidents?: unknown[];
               utopia?: {
