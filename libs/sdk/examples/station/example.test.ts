@@ -85,7 +85,11 @@ async function runExample({
 describe("the quick guide's station in floor studio, against the fake Lore", () => {
   afterEach(async () => {
     await Promise.all(stops.splice(0).map((stop) => stop()));
-    folders.splice(0).forEach((made) => rmSync(made, { recursive: true }));
+    folders
+      .splice(0)
+      .forEach((made) =>
+        rmSync(made, { recursive: true, maxRetries: 10, retryDelay: 100 }),
+      );
   });
 
   it("claims its visit, files the summary of #412 as #413 in the fake Lore, reports success and the line finishes", async () => {
