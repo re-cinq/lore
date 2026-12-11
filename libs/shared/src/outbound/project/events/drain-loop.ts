@@ -28,6 +28,8 @@ export interface LoopDeps {
   ) => Promise<void>;
   markDead: (id: string, error: string) => Promise<void>;
   batchSize?: number;
+  /** The most handlers in flight across drain ticks; a tick claims only the free slots. */
+  maxInFlight?: number;
   /** Deadline before a serial handler's family slot is released (test hook). */
   serialDeadlineMs?: number;
   /** Serial-family override (test hook); defaults to the module set — empty since specs/ingest-station FR6. */
@@ -49,6 +51,12 @@ const SERIAL_FAMILIES: ReadonlySet<string> = new Set();
 
 /** Serial families with a handler in flight, shared across drain ticks. */
 const busyFamilies = new Set<string>();
+
+/** A tick runs every second whether or not the last one finished: without a cap, slow handlers pile up until the pg pool is empty and /healthz hangs (2026-12-11, stations restarted every 90 s). */
+const MAX_IN_FLIGHT = 20;
+
+/** Handlers claimed and not yet finished, shared across drain ticks. */
+let inFlight = 0;
 
 /** A rejection here means the mark-op itself failed (e.g. DB down mid-drain); surface it rather than letting it vanish. */
 const logTransitionFailure = (ev: EventRow) => (reason: unknown) =>
@@ -72,26 +80,49 @@ export function startEventLoop(
 }
 
 export async function drainOnce(deps: LoopDeps): Promise<number> {
-  const serialFamilies = deps.serialFamilies ?? SERIAL_FAMILIES;
-  const batch = await deps.claim(deps.batchSize ?? 20, [...busyFamilies]);
+  const free = (deps.maxInFlight ?? MAX_IN_FLIGHT) - inFlight;
+  const limit = Math.min(deps.batchSize ?? 20, free);
+
+  if (limit <= 0) {
+    return 0;
+  }
+  inFlight += limit;
+  const batch = await deps.claim(limit, [...busyFamilies]).finally(() => {
+    inFlight -= limit;
+  });
 
   if (batch.length === 0) {
     return 0;
   }
+  inFlight += batch.length;
+  await runBatch(batch, deps);
+
+  return batch.length;
+}
+
+async function runBatch(batch: EventRow[], deps: LoopDeps): Promise<void> {
+  const serialFamilies = deps.serialFamilies ?? SERIAL_FAMILIES;
   const parallel = batch
     .filter((ev) => !serialFamilies.has(ev.event_name))
-    .map((ev) => handleOne(ev, deps).catch(logTransitionFailure(ev)));
+    .map((ev) =>
+      freeing(handleOne(ev, deps).catch(logTransitionFailure(ev)), 1),
+    );
 
   const serialByFamily = groupByFamily(
     batch.filter((ev) => serialFamilies.has(ev.event_name)),
   );
   const serial = [...serialByFamily.entries()].map(([family, events]) =>
-    drainFamily(family, events, deps),
+    freeing(drainFamily(family, events, deps), events.length),
   );
 
   await Promise.all([...parallel, ...serial]);
+}
 
-  return batch.length;
+/** Frees the slots of work once it settles. */
+function freeing(work: Promise<void>, slots: number): Promise<void> {
+  return work.finally(() => {
+    inFlight -= slots;
+  });
 }
 
 /** Buckets events by event_name, preserving arrival order within each family. */

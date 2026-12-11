@@ -339,3 +339,88 @@ describe("dead-lettering is audible", () => {
     err.mockRestore();
   });
 });
+
+describe("drainOnce in-flight cap", () => {
+  it("claims 1 when 2 of a cap of 3 handlers still run, and claims nothing when all 3 run", async () => {
+    const rec = recorder();
+    const limits: number[] = [];
+    let release: () => void = () => {};
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const batches = [
+      [row({ id: "a" }), row({ id: "b" })],
+      [row({ id: "c" })],
+      [row({ id: "d" })],
+    ];
+    const capped: LoopDeps = {
+      ...deps(async () => blocked, rec),
+      maxInFlight: 3,
+      claim: async (limit) => {
+        limits.push(limit);
+
+        return batches.shift()?.slice(0, limit) ?? [];
+      },
+    };
+
+    const first = drainOnce(capped);
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const second = drainOnce(capped);
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const third = await drainOnce(capped);
+
+    release();
+    await Promise.all([first, second]);
+    const afterRelease = await drainOnce(capped);
+
+    expect({ limits, third, afterRelease, done: rec.done }).toEqual({
+      limits: [3, 1, 3],
+      third: 0,
+      afterRelease: 1,
+      done: ["a", "b", "c", "d"],
+    });
+  });
+});
+
+describe("drainOnce frees a slot per finished handler", () => {
+  it("claims 2 when b and c of a batch of 3 finished while a still runs, with a cap of 3", async () => {
+    const rec = recorder();
+    const limits: number[] = [];
+    let release: () => void = () => {};
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const batches = [
+      [
+        row({ id: "a", event_id: "a" }),
+        row({ id: "b", event_id: "b" }),
+        row({ id: "c", event_id: "c" }),
+      ],
+    ];
+    const capped: LoopDeps = {
+      ...deps(async () => {}, rec),
+      resolve: () => async (_params, meta) =>
+        meta?.eventId === "a" ? blocked : undefined,
+      maxInFlight: 3,
+      claim: async (limit) => {
+        limits.push(limit);
+
+        return batches.shift() ?? [];
+      },
+    };
+
+    const first = drainOnce(capped);
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await drainOnce(capped);
+    release();
+    await first;
+
+    expect({ limits, done: rec.done }).toEqual({
+      limits: [3, 2],
+      done: ["b", "c", "a"],
+    });
+  });
+});
