@@ -56,6 +56,16 @@ spec:
           # /healthz answers 503 while Postgres is unreachable — every station
           # here works by reading and writing the database, so a pool that
           # cannot answer means none of them can run.
+          # Loading the process takes about a minute under its CPU limit before
+          # the port opens. Without this probe, liveness killed it at ~70 s on
+          # every start (2026-12-11), so the stations crash-looped and the cron
+          # ticks barely ran. Liveness and readiness wait for the first answer.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
           livenessProbe:
             httpGet:
               path: /healthz

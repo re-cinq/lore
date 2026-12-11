@@ -2341,3 +2341,52 @@
     and the agent reads an empty value as unset, so skill downloads carry no
     credential, as before. The Deployment rolls its pods once on the upgrade
     and behaves as it did.
+- object: apps/v1 Deployment lore-stations/lore-stations
+  path: /spec/template/spec/containers/name=stations/startupProbe
+  change: added
+  after:
+    httpGet:
+      path: /healthz
+      port: http
+    periodSeconds: 5
+    failureThreshold: 60
+  fixtures:
+    - install-aks
+    - install-floor-cluster-agent-only
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-monitoring-and-network-policies
+    - install-secrets-from-outside
+    - install-utopia-off
+    - platform-ci-shape
+    - platform-database
+    - platform-database-restore
+    - platform-defaults
+    - platform-ingress-variants
+    - platform-plain-http
+  reason: >-
+    The stations process takes about a minute to load before its port opens,
+    and liveness alone killed it at about 70 s on every start, so the pod
+    crash-looped. The startup probe holds liveness and readiness until
+    /healthz first answers. The Deployment rolls its pod once on the upgrade;
+    nothing else changes.
+- object: apps/v1 Deployment acme-stations/lore-stations
+  path: /spec/template/spec/containers/name=stations/startupProbe
+  change: added
+  after:
+    httpGet:
+      path: /healthz
+      port: http
+    periodSeconds: 5
+    failureThreshold: 60
+  fixtures:
+    - install-custom-service-namespaces
+  reason: >-
+    The stations process takes about a minute to load before its port opens,
+    and liveness alone killed it at about 70 s on every start, so the pod
+    crash-looped. The startup probe holds liveness and readiness until
+    /healthz first answers. The Deployment rolls its pod once on the upgrade;
+    nothing else changes.
