@@ -42,7 +42,7 @@ The agents namespace is the namespace the floor's release runs agents in. What t
 | --- | --- | --- | --- |
 | The whole organization | `/agents`, the agent's Edit link | `admin` scope | saves a new version on the floor. The next visit of every repository that has no override of its own runs it |
 | One repository | the repository's **Agents** tab | `admin` scope and admin on the repository in GitHub | saves the repository's override on the floor. Only that repository's runs use it. Removing the override makes the organization default apply again |
-| One repository, from its own code | a `.lore/agents/` file on the repository's default branch | whoever merges to the repository | Lore writes it as the repository's override on the next push. See [Repository packs](/lore/packs/layout/#repository-packs) |
+| One repository, from its own code | a `.lore/agents/` file on the repository's default branch | whoever merges to the repository | Lore writes it as the repository's override on the next push. See [Change an agent for one repository](/lore/repository-packs/agents/) |
 
 An agent that your organization's pack supplies cannot be edited in the web UI. Its card has no Edit link, and edit the file in the pack instead. See [Pack layout reference](/lore/packs/layout/#agents-and-skills-the-pack-manages-are-read-only).
 

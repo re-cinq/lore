@@ -17,6 +17,7 @@ Every page is a file under `website/src/content/docs/`. Some are written there b
 | `use/` | Written by hand: for the developers and product people who work with Lore. |
 | `run/` | Written by hand: for the people who run an install. |
 | `packs/` | Written by hand: the pack layout reference. |
+| `repository-packs/` | Written by hand: a repository's own `.lore/` folder of agents, skills and lines. |
 | `station-services/` | Written by hand. |
 | `sdk/` | Written by hand: the pages of `@re-cinq/lore-sdk`. Its `reference/` folder is the exception: the build writes it from the types of `libs/sdk/src` (`starlight-typedoc`), and it is git-ignored. |
 | `contribute/` | Written by hand: for the people who work on Lore's own code. The folder is not called `build/` because the root `.gitignore` ignores every folder of that name. |

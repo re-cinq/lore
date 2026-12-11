@@ -1,13 +1,13 @@
 ---
 title: Pack layout reference
-description: The files a Lore pack holds, what Lore reads, ignores and refuses, how a pack is applied and checked, and a repository's own pack in its .lore folder.
+description: The files a Lore pack holds, what Lore reads, ignores and refuses, and how a pack is applied and checked.
 sidebar:
   order: 1
 ---
 
-A pack is a git repository you own. Lore reads it and applies it over what Lore ships, so you can add instructions to a shipped agent, replace one, add agents of your own and define new assembly lines, without building a modified Lore image. This page is for the person who writes an organization's pack or a repository's `.lore/` folder. It lists the paths Lore reads, what it refuses, and how a pack reaches a running install.
+A pack is a git repository you own. Lore reads it and applies it over what Lore ships, so you can add instructions to a shipped agent, replace one, add agents of your own and define new assembly lines, without building a modified Lore image. This page is for the person who writes an organization's pack. It lists the paths Lore reads, what it refuses, and how a pack reaches a running install.
 
-One install reads one organization pack. Each onboarded repository can also carry a pack of its own, see [Repository packs](#repository-packs).
+One install reads one organization pack. Each onboarded repository can also carry a pack of its own, see [Repository packs](/lore/repository-packs/).
 
 ## Layout
 
@@ -206,41 +206,4 @@ jobs:
 
 ## Repository packs
 
-A repository can change Lore's agents for itself by committing a `.lore/` folder to its default branch. Lore reads it at the head of the default branch, over what Lore ships and the organization pack:
-
-```text
-what Lore ships  <  the organization pack  <  the repository's .lore/ folder
-```
-
-### Layout of `.lore/`
-
-| Path | What it is | Applied |
-| --- | --- | --- |
-| `.lore/agents/<name>.md` | an agent file that holds only the settings and prompt it changes. The rest comes from the layers below | yes, as the repository's override of that agent on the floor |
-| `.lore/agents/<name>.extra.md` | text appended to the prompt of an agent the layers below supply | yes, as the repository's override |
-| `.lore/agents/<name>.md` for an agent no layer below supplies | an agent of this repository alone | no: read and checked only |
-| `.lore/lines/<line>/assembly-line.yaml` and `.lore/lines/<line>/agents/<name>.md` | a line of this repository, in the floor's formats | no: read and checked only |
-| `.lore/skills/<name>.md` | a catalogue skill, in the format above | no: read and checked only |
-
-Only the repository's runs use its overrides. Other files under `.lore/`, such as `.lore/test-commands.yml`, keep their own meaning.
-
-A repository pack refuses:
-
-- any other `.md`, `.yml` or `.yaml` path under `.lore/agents/` or `.lore/lines/`,
-- a line named `skills`, `agent-skills` or `docs`,
-- a `${NAME}` placeholder, because a repository file cannot read Lore's environment. Write the value itself.
-- an `.extra.md` for an agent the same folder already replaces in full.
-
-### When it is applied
-
-| Trigger | What happens |
-| --- | --- |
-| A push to the repository's default branch | the stations service asks lore-api to apply the folder |
-| The 15-minute pack tick | every onboarded repository's folder is applied again if its head moved |
-| `POST /api/repos/{owner}/{repo}/pack/sync` | applies it now. Needs the `admin` scope and admin on the repository |
-
-Nothing is written when the head commit and the layers below are unchanged. Lore removes only the overrides it applied itself: an override that someone saved on the repository's Agents tab for an agent the folder does not name stays. An override for an agent the folder does name is replaced on the next apply. A refused file keeps the override the last apply set. One lore-api replica applies a repository at a time.
-
-### The `lore/pack` check
-
-Every pull request that is opened, reopened or pushed to and that changes a file under `.lore/agents/`, `.lore/skills/` or `.lore/lines/` gets a `lore/pack` check run. Lore lints the whole folder at the pull request's head against the layers below. The check fails with each refused file and its reason, or passes with the number of agents, skills and lines it accepts. Nothing of a pull request reaches the floor before it merges. A file refused at merge is skipped.
+A repository can also carry a pack of its own, in a `.lore/` folder on its default branch. It uses the formats on this page, sits over the organization pack, and changes only that repository's runs. See [What a repository pack is](/lore/repository-packs/).

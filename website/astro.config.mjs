@@ -80,6 +80,10 @@ export default defineConfig({
           items: [{ autogenerate: { directory: "packs" } }],
         },
         {
+          label: "Repository packs",
+          items: [{ autogenerate: { directory: "repository-packs" } }],
+        },
+        {
           label: "Station services",
           items: [{ autogenerate: { directory: "station-services" } }],
         },
