@@ -41,14 +41,15 @@ After the upgrade, the first typed recompute of each knowledge base also walks a
 
 ## Utopia's search indexes and job limits after 2.6.0
 
-From the release after 2.6.0, Utopia `0.1.0-re.96` runs five migrations when it starts. One of them needs a quiet window on a large knowledge base:
+From release 2.7.0, the Utopia that Lore installs runs five migrations when it starts. One of them needs a quiet window on a large knowledge base:
 
 - **Two trigram indexes for substring search** (`entities_name_trgm_idx`, `facts_value_trgm_idx`). They are built inside the migration, not concurrently, so writes to `entities` and `facts` wait until both exist, and Utopia does not answer until its migrations are done. On the internal cluster, with about 23.6 million facts and 1.2 million entities, they take 1 GB and 178 MB. Plan the upgrade for a time without pushes. Utopia's startup check allows an hour for its migrations (`startupProbe.failureThreshold`, 360 checks of 10 seconds). A pod killed during a migration rolls it back, and the next pod starts over. `pg_trgm` is a trusted extension, so the database owner creates it without a superuser.
 - The other four only add an index on the job queue, a table and its trigger for identity names, and a change to a trigger.
 
 What else changes in Utopia's behaviour:
 
-- A typed recompute writes at most 100,000 typed rows from bound statements, then commits them and queues the rest as another job, so one recompute can no longer hold its base's lock for hours.
+- A typed recompute writes at most 10,000 typed rows from bound statements, then commits them and queues the rest as another job, so one recompute can no longer hold its base's lock for hours.
+- A typed job that finds its base's lock taken waits behind it and keeps its attempts, however long the other run takes. It no longer ends as failed for waiting.
 - Utopia's agents no longer bind a phrase of more than 100,000 statements on their own. Such a phrase waits in the review queue for a person.
 
 ## A service of your own that starts lines

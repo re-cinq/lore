@@ -4,6 +4,29 @@ This page says in plain words what changed in each release, newest first, and wh
 
 A release is listed here when its changes are finished, which can be a few days before the release is published. The exact list of every change is on the release's page on GitHub.
 
+## 2.7.0
+
+An upgrade from 2.6.0 needs no page of its own: set the new chart version, or use the upgrade command of your cluster's page, as [Upgrades](upgrades.md) says. With Utopia on a large knowledge base, read [Utopia's search indexes and job limits after 2.6.0](upgrades.md#utopias-search-indexes-and-job-limits-after-260) first, because one step of Utopia's start needs a time without pushes.
+
+### For developers
+
+- **A station service of your own needs no floor token and no GitHub token for most of its work.** With `@re-cinq/lore-sdk` and one Lore API token, a service can now read runs, their bags, visits and blobs, and answer a visit that waits. It can label, close and comment on issues. It can read a repository on its git host, and create a branch, commit to it and open or edit a pull request. Lore's GitHub App makes each change and Lore records it in the audit log with the name of the token. Such a token reaches onboarded repositories only, and it cannot reset or commit to a default branch. The worker that claims and reports visits still takes the floor's token. [Move to the SDK](https://re-cinq.github.io/lore/station-services/migrate-to-the-sdk/) maps each call a service makes today to its SDK method.
+- **`lore_update` works again on a laptop that runs Lore from a copy of the source code, and it says when it failed.** The update did not build the SDK, so it failed, and a second try reported "already up to date" over a build that never finished. Now it builds the SDK, repeats a build that did not finish, and answers a failed update with the updater's output and no request to restart.
+
+### For the people who run Lore
+
+- **A newer Utopia that keeps its job queue moving.** In the version before, one large recompute could hold a knowledge base's lock for hours, and every other job of that base waited behind it. The Utopia this release ships writes a typed recompute in runs of at most 10,000 rows and commits each run. It cleans up sources one source at a time, and writes to the search index share a commit. A job that waits behind its base's lock gets its attempts back, so it no longer ends as failed for waiting. Utopia's agents leave a phrase of more than 100,000 statements to a person. Utopia also builds two search indexes when it starts: read [Utopia's search indexes and job limits after 2.6.0](upgrades.md#utopias-search-indexes-and-job-limits-after-260) before you upgrade a large knowledge base.
+- **The nightly job that lowers the weight of old memories has time to finish.** The job `importance-decay` gave up after 30 seconds, and on a large memory store the work takes minutes. The job then failed although the work went on, and Argo CD showed the application as degraded. The job now waits up to 20 minutes and does not ask a second time while the first request runs.
+- **A faster answer to "which tests cover this file", behind a setting that is off.** With Utopia, Lore can keep the covered lines of each source file in its own database, so the question no longer reads every test file that touches the file. The setting is `lore-platform.lore-api.utopia.coverageIndexEnabled`. Switch it on after the upgrade is complete, then run a full test report on each repository's default branch, at a time when Utopia has no jobs waiting for that repository. Switch it off again before you go back to 2.6.0. Without the setting the same question is still faster than before, because Lore now sends its reads to Utopia eight at a time.
+- **An API token that Lore minted edits issues in onboarded repositories only.** A token from `POST /api/tokens` that edits an issue of a repository Lore has not onboarded is now answered `404`. People and Lore's own stations are not affected.
+- **The weekly copy to Utopia includes a repository before its onboarding is finished.** A repository whose Utopia knowledge base is set up was left out of the weekly run while its onboarding pull request was open. It is now included, and when an attempted copy fails or is skipped, the run reports if its last complete copy is missing or more than eight days old.
+
+### Fixes
+
+- Repositories that a repository links for context appear in the assembled context again on an install that reads from Utopia. Before, the setting had no effect there.
+- A code review that has to read the whole diff of a pull request no longer stalls.
+- The repository page shows the onboarding checks as rows with their status, and the prompt of "Set up test commands" as formatted text with a **Copy** button beside it.
+
 ## 2.6.0
 
 To upgrade, follow [Upgrade from 2.4.1 to 2.6.0](upgrade-2.4.1-to-2.6.0.md).
