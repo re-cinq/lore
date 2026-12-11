@@ -5,6 +5,7 @@ import {
 } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { projectFor, runsOf } from "../../outbound/project-boot.js";
 import { settings } from "../../outbound/queues.js";
+import { TRIAGE_HUMAN_GATE } from "@re-cinq/lore-shared/loops/answered-stations.js";
 import {
   enabledTriageRepos,
   issueTriageTick,
@@ -69,7 +70,7 @@ async function listOpenRuns(repo: string): Promise<OpenTriageRun[]> {
       return {
         issueNumber: Number(issueItem.ref),
         atGate: visits.some(
-          (v) => v.nodeId === "human-gate" && v.report === null,
+          (v) => v.nodeId === TRIAGE_HUMAN_GATE && v.report === null,
         ),
       };
     }),

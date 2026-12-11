@@ -12,6 +12,7 @@ import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { PgRepoPackSyncs } from "@re-cinq/lore-shared/project/repo-pack-syncs/repo-pack-syncs-pg.js";
 import {
+  floorOwnVersions,
   listRepoLines,
   startRepoLine,
   type RepoLinesDeps,
@@ -34,7 +35,7 @@ const LIST_OPTIONS = zodResponse(
   {
     name: "RepoLines",
     description:
-      "The repository's own lines (its .lore/lines folders) as its last sync listed them, each with its short name and its floor id. A line the floor would not archive for its open runs stays listed; a line whose file is refused is listed only while an earlier sync listed it. Empty before the repository's first sync.",
+      "The repository's own lines (its .lore/lines folders) as its last sync listed them, each with its short name and its floor id: the line's own id for the repository's version of a line Lore or the organisation pack supplies, `<owner>-<repo>-<line>` for a new line. A line the floor would not archive for its open runs stays listed; a line whose file is refused is listed only while an earlier sync listed it. Empty before the repository's first sync.",
   },
 );
 
@@ -45,7 +46,7 @@ const START_OPTIONS = zodResponse(
     name: "RepoLineStarted",
     status: 201,
     description:
-      "Start one of the repository's own lines for that repository, with no issue, as the person who asked. The run is recorded like any run Lore starts. 404 for a line the repository's last sync does not list.",
+      "Start one of the repository's own lines for that repository, with no issue, as the person who asked. The run is recorded like any run Lore starts. The repository's version of a line Lore or the organisation pack supplies starts under that line's id, and the floor runs the repository's version. 404 for a line the repository's last sync does not list.",
     errors: [404],
   },
 );
@@ -53,6 +54,7 @@ const START_OPTIONS = zodResponse(
 const productionDeps = (pool: Pool): RepoLinesDeps => ({
   syncs: new PgRepoPackSyncs(pool),
   runsOf,
+  ownVersions: floorOwnVersions,
 });
 
 const repoOf = (request: Request): string =>
@@ -76,7 +78,7 @@ function listRoute(
     options: LIST_OPTIONS,
     handler: withPool(getPool, async (pool, request, h) =>
       h.response({
-        lines: await listRepoLines(depsOf(pool).syncs, repoOf(request)),
+        lines: await listRepoLines(depsOf(pool), repoOf(request)),
       }),
     ),
   };

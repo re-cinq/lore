@@ -3,7 +3,9 @@ import { z } from "zod";
 import { agentFloorId, lineFloorId, stationFloorId } from "./repo-line-ids.js";
 
 const LineShape = z.looseObject({
-  nodes: z.array(z.looseObject({ station: z.string().optional() })).default([]),
+  nodes: z
+    .array(z.looseObject({ id: z.string(), station: z.string().optional() }))
+    .default([]),
   start: z.looseObject({ on: z.array(z.string()).default([]) }).optional(),
 });
 
@@ -22,6 +24,11 @@ export function stationsNamedBy(pipeline: Pipeline): string[] {
   return lineShapeOf(pipeline).nodes.flatMap((node) =>
     node.station === undefined ? [] : [stationNameOf(node.station)],
   );
+}
+
+/** The ids of the line's nodes. */
+export function nodeIdsOf(pipeline: Pipeline): string[] {
+  return lineShapeOf(pipeline).nodes.map((node) => node.id);
 }
 
 /** The events that start the line by themselves. */

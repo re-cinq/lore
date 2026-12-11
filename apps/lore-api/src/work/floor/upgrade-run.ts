@@ -101,10 +101,19 @@ async function latestUpgrade(
   floor: UpgradeRunFloor,
   run: RunView,
 ): Promise<RunUpgrade> {
-  const latest = await floor.lines.get(run.lineId);
+  const latest = await latestLineOf(floor, run);
 
   return {
     available: latest !== null && latest.hash !== run.lineHash,
     latestHash: latest?.hash ?? null,
   };
+}
+
+/** The line a new start for the run's repository would run: its own version when it has one, the floor-wide one otherwise. */
+async function latestLineOf(floor: UpgradeRunFloor, run: RunView) {
+  const lines = floor.lines;
+  const own =
+    run.repo === null ? null : await lines.forRepo(run.repo).get(run.lineId);
+
+  return own ?? lines.get(run.lineId);
 }

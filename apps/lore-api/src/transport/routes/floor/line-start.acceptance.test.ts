@@ -14,7 +14,7 @@ import {
   type LineStartResult,
 } from "./line-start.js";
 
-const NO_OWNERS = { listed: [], otherScopes: [] };
+const NO_OWNERS = { listed: [], otherScopes: [], ownVersions: [] };
 
 const TOKEN = "line-start-token";
 const LINE = "00-request-intake";
@@ -660,7 +660,11 @@ describe("handleLineStart, a line start an outside service asks for", () => {
   });
 
   it("starts triage-experiment of acme/app as acme-app-triage-experiment, by its short name and by its floor id", async () => {
-    const owners = { listed: ["triage-experiment"], otherScopes: [] };
+    const owners = {
+      listed: ["triage-experiment"],
+      otherScopes: [],
+      ownVersions: [],
+    };
     const FLOOR_ID = "acme-app-triage-experiment";
 
     const attempts = await attemptsOf([
@@ -679,6 +683,32 @@ describe("handleLineStart, a line start an outside service asks for", () => {
     });
   });
 
+  it("starts acme-intake, an organisation pack line acme/app holds its own version of, under its own id acme-intake for ghe.example.com/acme/app", async () => {
+    const attempts = await attemptsOf([
+      {
+        deps: {
+          lineOwners: async () => ({
+            listed: ["acme-intake", "triage-experiment"],
+            otherScopes: [],
+            ownVersions: ["acme-intake"],
+          }),
+        },
+        lineId: "acme-intake",
+      },
+    ]);
+
+    expect({
+      results: attempts.results,
+      started: attempts.started.map(([lineId, starting]) => [
+        lineId,
+        starting.repo,
+      ]),
+    }).toEqual({
+      results: [STARTED],
+      started: [["acme-intake", "ghe.example.com/acme/app"]],
+    });
+  });
+
   it("refuses 403 line_not_allowed for acme-gadgets-triage-experiment, a line of acme/gadgets, starting nothing", async () => {
     const attempts = await attemptsOf([
       {
@@ -686,6 +716,7 @@ describe("handleLineStart, a line start an outside service asks for", () => {
           lineOwners: async () => ({
             listed: ["triage-experiment"],
             otherScopes: ["acme-gadgets"],
+            ownVersions: [],
           }),
         },
         lineId: "acme-gadgets-triage-experiment",
@@ -712,6 +743,7 @@ describe("handleLineStart, a line start an outside service asks for", () => {
           lineOwners: async () => ({
             listed: ["triage-experiment"],
             otherScopes: ["acme-gadgets"],
+            ownVersions: [],
           }),
         },
         lineId: "00-request-intake",

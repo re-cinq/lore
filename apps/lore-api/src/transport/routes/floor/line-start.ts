@@ -43,6 +43,8 @@ export interface LineOwners {
   listed: string[];
   /** The id scopes (`repoScopeOf`) of every other onboarded repository. */
   otherScopes: string[];
+  /** The listed lines the floor holds as the starting repository's own version of a line below: each starts under that line's own id. */
+  ownVersions: string[];
 }
 
 export interface LineStartDeps {
@@ -168,7 +170,11 @@ async function floorIdOf(
   repo: string,
   lineId: string,
 ): Promise<{ floorId: string } | Refusal> {
-  const { listed, otherScopes } = await deps.lineOwners(repo);
+  const { listed, otherScopes, ownVersions } = await deps.lineOwners(repo);
+
+  if (ownVersions.includes(lineId)) {
+    return { floorId: lineId };
+  }
   const own = ownLineFloorId(repo, listed, lineId);
 
   if (own) {

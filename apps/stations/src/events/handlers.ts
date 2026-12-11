@@ -60,6 +60,7 @@ import { openPrOnBranch } from "@re-cinq/lore-shared/backlog/ticket-holder.js";
 import { chunkSchemaOrOrgShared } from "@re-cinq/lore-shared/project/chunks/chunk-schema.js";
 import { PgChunks } from "@re-cinq/lore-shared/project/chunks/chunks-pg.js";
 import { getPool } from "@re-cinq/lore-shared/db/pg-pool.js";
+import { TRIAGE_HUMAN_GATE } from "@re-cinq/lore-shared/loops/answered-stations.js";
 
 async function findParkedVisitId(
   floor: ReturnType<typeof floorClient>,
@@ -74,7 +75,7 @@ async function findParkedVisitId(
   }
   const visits = await floor.stationRuns.list({ run: run.id });
   const parked = visits.findLast(
-    (v) => v.nodeId === "human-gate" && v.report === null,
+    (v) => v.nodeId === TRIAGE_HUMAN_GATE && v.report === null,
   );
 
   return parked?.id ?? null;

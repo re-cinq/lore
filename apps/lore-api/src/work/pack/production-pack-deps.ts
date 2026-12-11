@@ -128,6 +128,7 @@ function repoLinesFloor(env: Env): RepoLinesFloor {
     lines: floor.lines,
     stations: floor.stations,
     agentDefinitions: floor.agentDefinitions,
+    blobs: floor.blobs,
     importPipeline: (pipeline) => importPipeline(access, pipeline),
   };
 }

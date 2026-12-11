@@ -13,7 +13,7 @@ import {
 import { handleLineStart, type LineStartDeps } from "./line-start.js";
 import { startThroughRuns } from "./line-start-deps.js";
 
-const NO_OWNERS = { listed: [], otherScopes: [] };
+const NO_OWNERS = { listed: [], otherScopes: [], ownVersions: [] };
 const LINE_START_TOKEN = "l".repeat(32);
 const FLOOR_TOKEN = "floor-shared-token";
 const REPO_GITHUB_ID = 77;

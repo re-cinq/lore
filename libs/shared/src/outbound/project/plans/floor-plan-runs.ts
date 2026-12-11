@@ -5,9 +5,13 @@ import { PLANNING_DEFINITION, type PlanLine } from "./plan-run.js";
 import type { RunsOf } from "../runs/runs.js";
 import { isOpen } from "../../floor/floor-run-pages.js";
 import { startValueOf } from "../../floor/run-start-items.js";
+import {
+  PLAN_AUTHOR,
+  PLAN_MERGED,
+} from "../../../domain/loops/answered-stations.js";
 
-export const AUTHOR_NODE = "author";
-export const MERGED_NODE = "merged";
+export const AUTHOR_NODE = PLAN_AUTHOR;
+export const MERGED_NODE = PLAN_MERGED;
 const SPEC_PR_NODE = "open-spec-pr";
 const ENTRY_NODE = "analyze";
 const PULL_NUMBER = /\/pull\/(\d+)\/?$/;

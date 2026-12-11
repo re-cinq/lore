@@ -23,6 +23,24 @@ describe("FloorRuns", () => {
     });
   });
 
+  it("starts code-review for acme/widgets on its own version own-hash and for acme/gadgets on the floor-wide line-hash", async () => {
+    const floor = new InMemoryFloorRuns();
+
+    floor.holdRepoVersion("code-review", "github.com/acme/widgets", "own-hash");
+    const [widgets, gadgets] = await Promise.all(
+      ["acme/widgets", "acme/gadgets"].map((repo) =>
+        new FloorRuns(repo, floor).start("code-review", {
+          startItems: SCHEDULED,
+        }),
+      ),
+    );
+
+    expect([widgets.run, gadgets.run]).toMatchObject([
+      { repo: "github.com/acme/widgets", lineHash: "own-hash" },
+      { repo: "github.com/acme/gadgets", lineHash: "line-hash" },
+    ]);
+  });
+
   it("pages only re-cinq/lore's runs when re-cinq/other has one too", async () => {
     const floor = new InMemoryFloorRuns();
     const startItems = {

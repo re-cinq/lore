@@ -23,6 +23,7 @@ import {
 import { storeMarkdown } from "./plan-blobs.js";
 import { PLANNING_DEFINITION } from "./plan-run.js";
 import { assertValidatable } from "./plan-validate.js";
+import { PLAN_SKETCH } from "../../../domain/loops/answered-stations.js";
 import {
   SPEC_PR_NOT_WAITING,
   assertReworkable,
@@ -41,7 +42,7 @@ const ANALYZE: HandStartedNode = { event: "node.analyze.start" };
 /** The node whose agent draws the Prototype section. */
 const SKETCH: HandStartedNode = {
   event: "node.sketch.start",
-  entry: "sketch",
+  entry: PLAN_SKETCH,
 };
 
 /** The section the sketch agent owns: its Refine goes to that agent rather than the planning agent. */

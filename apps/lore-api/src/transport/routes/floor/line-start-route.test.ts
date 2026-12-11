@@ -15,7 +15,7 @@ import type { LineStartDeps } from "./line-start.js";
 import { lineStartRoute } from "./line-start-route.js";
 import { startThroughRuns } from "./line-start-deps.js";
 
-const NO_OWNERS = { listed: [], otherScopes: [] };
+const NO_OWNERS = { listed: [], otherScopes: [], ownVersions: [] };
 
 const TOKEN = "line-start-token";
 const LINE = "00-request-intake";

@@ -9,10 +9,14 @@ const START_ITEMS = {
 function floor({
   latestHash = "latest",
   finishedAt = null,
+  ownHash = null,
 }: {
   latestHash?: string | null;
   finishedAt?: string | null;
+  ownHash?: string | null;
 } = {}) {
+  const ownVersions = { get: vi.fn().mockResolvedValue(hashed(ownHash)) };
+
   return {
     runs: {
       get: vi.fn().mockResolvedValue({
@@ -28,13 +32,18 @@ function floor({
       cancel: vi.fn().mockResolvedValue({ id: "old-run" }),
     },
     lines: {
-      get: vi.fn().mockResolvedValue(latestHash ? { hash: latestHash } : null),
+      get: vi.fn().mockResolvedValue(hashed(latestHash)),
+      forRepo: vi.fn().mockReturnValue(ownVersions),
       start: vi.fn().mockResolvedValue({
         run: { id: "new-run", lineHash: latestHash },
         joined: false,
       }),
     },
   } as unknown as UpgradeRunFloor;
+}
+
+function hashed(hash: string | null) {
+  return hash ? { hash } : null;
 }
 
 function joining(lineHash: string): UpgradeRunFloor {
@@ -116,5 +125,19 @@ describe("assembly run upgrades", () => {
     await expect(
       upgradeRun(floor({ latestHash: null }), "old-run"),
     ).rejects.toThrow("the floor has no current line code-review");
+  });
+
+  it("offers re-cinq/lore's own version of code-review, read for github.com/re-cinq/lore, as the latest line rather than the floor-wide one", async () => {
+    const source = floor({ ownHash: "own" });
+
+    const upgrade = await upgradeFor(source, "old-run");
+
+    expect({
+      upgrade,
+      askedFor: vi.mocked(source.lines.forRepo).mock.calls,
+    }).toEqual({
+      upgrade: { available: true, latestHash: "own" },
+      askedFor: [["github.com/re-cinq/lore"]],
+    });
   });
 });

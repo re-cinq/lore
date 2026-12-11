@@ -4,6 +4,7 @@ import type { IssueRef } from "@re-cinq/lore-shared/project/lib/github-port.js";
 import type { Octokit } from "octokit";
 import type { Pool } from "pg";
 import { getIssueStrict } from "@re-cinq/lore-shared/project/lib/platform-github-read-strict.js";
+import { FloorLines } from "../../../work/pack/repo-lines-floor.fixtures.js";
 import { handleLineStart } from "./line-start.js";
 import {
   allowedRepos,
@@ -82,7 +83,11 @@ describe("lineStartTokensReader", () => {
       {
         tokens,
         repos: ["acme/app"],
-        lineOwners: async () => ({ listed: [], otherScopes: [] }),
+        lineOwners: async () => ({
+          listed: [],
+          otherScopes: [],
+          ownVersions: [],
+        }),
         shippedLines: async () => new Set<string>(),
         floorConfigured: true,
         isOnboarded: async () => true,
@@ -268,7 +273,11 @@ describe("handleLineStart over issueStarterOn", () => {
       {
         tokens: ["t".repeat(32)],
         repos: ["acme/app"],
-        lineOwners: async () => ({ listed: [], otherScopes: [] }),
+        lineOwners: async () => ({
+          listed: [],
+          otherScopes: [],
+          ownVersions: [],
+        }),
         shippedLines: async () => new Set(["implementation-loop"]),
         floorConfigured: true,
         isOnboarded: async () => true,
@@ -326,16 +335,39 @@ describe("lineOwnersOf", () => {
       query: async (sql: string) => ({ rows: rowsBySql(sql) }),
     } as unknown as Pool;
 
-    expect(await lineOwnersOf(pool, "acme/app")).toEqual({
+    expect(await lineOwnersOf(pool, "acme/app", () => null)).toEqual({
       listed: ["triage-experiment"],
       otherScopes: ["acme-gadgets", "acme-my-d-repo"],
+      ownVersions: [],
     });
   });
 
+  it("names triage-experiment among acme/app's own versions when the floor holds acme/app's version of that line", async () => {
+    const pool = {
+      query: async (sql: string) => ({ rows: rowsBySql(sql) }),
+    } as unknown as Pool;
+    const floorLines = new FloorLines("assembly_line");
+    const body = { entry: "a", exit: "a", args: {}, nodes: [], edges: [] };
+
+    await floorLines.put("triage-experiment", body);
+    await floorLines
+      .forRepo("github.com/acme/app")
+      .put("triage-experiment", body);
+
+    expect(
+      (
+        await lineOwnersOf(pool, "acme/app", (floorRepo) =>
+          floorLines.forRepo(floorRepo),
+        )
+      ).ownVersions,
+    ).toEqual(["triage-experiment"]);
+  });
+
   it("knows no line and no other repository without a database", async () => {
-    expect(await lineOwnersOf(null, "acme/app")).toEqual({
+    expect(await lineOwnersOf(null, "acme/app", () => null)).toEqual({
       listed: [],
       otherScopes: [],
+      ownVersions: [],
     });
   });
 });

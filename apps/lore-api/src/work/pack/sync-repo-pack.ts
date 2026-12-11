@@ -32,6 +32,7 @@ import {
   type VariantFloor,
 } from "./sync-repo-variants.js";
 import { repoPackOverlay, type RepoPackOverlay } from "./repo-pack-loader.js";
+import { withFloorWideLines } from "./own-line-versions.js";
 
 export interface RepoPackSyncDeps {
   now(): Date;
@@ -161,11 +162,14 @@ async function applyPackAt(
 /** What the folder at the commit supplies over the layers below, and every file refused, whether the fetch or the loader refused it. */
 async function readOverlay(deps: RepoPackSyncDeps, held: HeldSync) {
   const pack = await fetchRepoPackToLint(deps.reader, held.repo, held.commit);
-  const overlay = repoPackOverlay({
-    files: pack.files,
-    below: await deps.below(),
-    floorStations: await floorStationIds(deps.lines, pack.files),
-  });
+  const overlay = await withFloorWideLines(
+    deps.lines,
+    repoPackOverlay({
+      files: pack.files,
+      below: await deps.below(),
+      floorStations: await floorStationIds(deps.lines, pack.files),
+    }),
+  );
 
   return { overlay, refused: refusedFilesOf(pack, overlay) };
 }

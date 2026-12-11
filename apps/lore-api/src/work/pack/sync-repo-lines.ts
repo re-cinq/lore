@@ -1,5 +1,7 @@
 import { isFloorProblem, type FloorClient } from "@re-cinq/floor-client";
 import type { Pipeline, Put, Refusal } from "@re-cinq/floor-pipeline";
+import { floorRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
+import { putOwnVersion } from "./own-line-versions.js";
 import type { RepoPackSync } from "@re-cinq/lore-shared/models/repo-pack-sync.js";
 import type { PackFile } from "./fetch-pack.js";
 import { floorSettingsOf } from "./floor-agent-settings.js";
@@ -14,12 +16,13 @@ import {
 
 /** What a repository's lines need of the floor. */
 export interface RepoLinesFloor {
-  lines: Pick<FloorClient["lines"], "get" | "archive">;
+  lines: Pick<FloorClient["lines"], "get" | "archive" | "forRepo">;
   stations: Pick<FloorClient["stations"], "list" | "get" | "archive">;
   agentDefinitions: Pick<
     FloorClient["agentDefinitions"],
     "get" | "put" | "archive"
   >;
+  blobs: Pick<FloorClient["blobs"], "put">;
   importPipeline(pipeline: Pipeline): Promise<Put[]>;
 }
 
@@ -61,17 +64,27 @@ export async function writeLines(
   overlay: RepoPackOverlay,
 ): Promise<string[]> {
   await putAgents(floor, repo, overlay);
-  const puts = await Promise.all(
-    overlay.pipelines.map((pipeline) =>
-      floor.importPipeline(
-        scopedPipeline(repo, pipeline, newAgentsOf(overlay)),
-      ),
-    ),
+  const changed = await Promise.all(
+    overlay.pipelines.map((pipeline) => {
+      const scoped = scopedPipeline(repo, pipeline, newAgentsOf(overlay));
+      const lineId = pipeline.line?.id ?? "";
+
+      return overlay.replacingLineIds.includes(lineId)
+        ? putOwnVersion(floor, repo, { scoped, lineId })
+        : putNewLine(floor, scoped);
+    }),
   );
 
   return overlay.pipelines.flatMap((pipeline, index) =>
-    puts[index].some((put) => put.changed) ? [`line/${pipeline.line?.id}`] : [],
+    changed[index] ? [`line/${pipeline.line?.id}`] : [],
   );
+}
+
+async function putNewLine(
+  floor: RepoLinesFloor,
+  scoped: Pipeline,
+): Promise<boolean> {
+  return (await floor.importPipeline(scoped)).some((put) => put.changed);
 }
 
 async function putAgents(
@@ -179,27 +192,52 @@ async function archiveLine(
   repo: string,
   name: string,
 ): Promise<LineRemoval> {
-  const id = lineFloorId(repo, name);
-  const held = await floor.lines.get(id);
-  const parts = await partsOf(floor, repo, id, held);
+  const held = await heldLineOf(floor, repo, name);
+  const parts = await partsOf(floor, repo, lineFloorId(repo, name), held.row);
 
-  return held === null
+  return held.row === null
     ? { ...parts, name, wasHeld: false, archived: true }
     : {
         ...parts,
         name,
         wasHeld: true,
-        archived: await archivedUnlessBusy(floor, id),
+        archived: await archivedUnlessBusy(held.archive),
       };
+}
+
+type LineRow = Awaited<ReturnType<RepoLinesFloor["lines"]["get"]>>;
+
+interface HeldLine {
+  row: LineRow;
+  archive(): Promise<void>;
+}
+
+/** What the floor holds of a line the last sync listed: the repository's own version of a line below when it has one, its new line `<owner>-<repo>-<line>` otherwise. The floor-wide line is never the repository's to archive. */
+async function heldLineOf(
+  floor: RepoLinesFloor,
+  repo: string,
+  name: string,
+): Promise<HeldLine> {
+  const ownVersions = floor.lines.forRepo(floorRepoOf(repo));
+  const own = await ownVersions.get(name);
+
+  if (own !== null) {
+    return { row: own, archive: () => ownVersions.archive(name) };
+  }
+  const id = lineFloorId(repo, name);
+
+  return {
+    row: await floor.lines.get(id),
+    archive: () => floor.lines.archive(id),
+  };
 }
 
 /** False when the floor refuses for the line's open runs. */
 async function archivedUnlessBusy(
-  floor: RepoLinesFloor,
-  id: string,
+  archive: () => Promise<void>,
 ): Promise<boolean> {
   try {
-    await floor.lines.archive(id);
+    await archive();
 
     return true;
   } catch (error) {
@@ -216,11 +254,14 @@ function keptParts(
   names: string[],
 ): Promise<LineParts[]> {
   return Promise.all(
-    names.map(async (name) => {
-      const id = lineFloorId(repo, name);
-
-      return partsOf(floor, repo, id, await floor.lines.get(id));
-    }),
+    names.map(async (name) =>
+      partsOf(
+        floor,
+        repo,
+        lineFloorId(repo, name),
+        (await heldLineOf(floor, repo, name)).row,
+      ),
+    ),
   );
 }
 
@@ -229,7 +270,7 @@ async function partsOf(
   floor: RepoLinesFloor,
   repo: string,
   lineId: string,
-  line: Awaited<ReturnType<RepoLinesFloor["lines"]["get"]>>,
+  line: LineRow,
 ): Promise<LineParts> {
   const nodes = line?.body.nodes ?? [];
   const named = nodes.flatMap((node) =>

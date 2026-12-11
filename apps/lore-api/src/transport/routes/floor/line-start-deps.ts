@@ -29,6 +29,11 @@ import {
 } from "./git-credential-deps.js";
 import { NOT_A_MIRROR_SQL } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
 import { repoScopeOf } from "../../../work/pack/repo-line-ids.js";
+import {
+  floorOwnVersions,
+  ownVersionsAmong,
+  type OwnVersionsOf,
+} from "../../../work/pack/repo-lines.js";
 import type {
   IssueStarter,
   LineOwners,
@@ -213,7 +218,7 @@ function floorRefusalOf(error: unknown): unknown {
 function poolLineStartDeps(pool: Pool | null) {
   return {
     isOnboarded: (repo: string) => isOnboarded(pool, repo),
-    lineOwners: (repo: string) => lineOwnersOf(pool, repo),
+    lineOwners: (repo: string) => lineOwnersOf(pool, repo, floorOwnVersions),
     repoRecord: (repo: string) => repoRecordOf(pool, repo),
     runStart: (runId: string) => runStartOf(pool, runId),
     audit: (entry: LineStartAudit) => auditLineStart(pool, entry),
@@ -224,13 +229,18 @@ function poolLineStartDeps(pool: Pool | null) {
 export async function lineOwnersOf(
   pool: Pool | null,
   repo: string,
+  ownVersions: OwnVersionsOf,
 ): Promise<LineOwners> {
   const [listed, otherScopes] = await Promise.all([
     listedLinesOf(pool, repo),
     otherScopesOf(pool, repo),
   ]);
 
-  return { listed, otherScopes };
+  return {
+    listed,
+    otherScopes,
+    ownVersions: await ownVersionsAmong(ownVersions, repo, listed),
+  };
 }
 
 async function listedLinesOf(

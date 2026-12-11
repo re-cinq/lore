@@ -13987,7 +13987,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The repository's own lines (its .lore/lines folders) as its last sync listed them, each with its short name and its floor id. A line the floor would not archive for its open runs stays listed; a line whose file is refused is listed only while an earlier sync listed it. Empty before the repository's first sync. */
+      /** @description The repository's own lines (its .lore/lines folders) as its last sync listed them, each with its short name and its floor id: the line's own id for the repository's version of a line Lore or the organisation pack supplies, `<owner>-<repo>-<line>` for a new line. A line the floor would not archive for its open runs stays listed; a line whose file is refused is listed only while an earlier sync listed it. Empty before the repository's first sync. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -14015,7 +14015,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Start one of the repository's own lines for that repository, with no issue, as the person who asked. The run is recorded like any run Lore starts. 404 for a line the repository's last sync does not list. */
+      /** @description Start one of the repository's own lines for that repository, with no issue, as the person who asked. The run is recorded like any run Lore starts. The repository's version of a line Lore or the organisation pack supplies starts under that line's id, and the floor runs the repository's version. 404 for a line the repository's last sync does not list. */
       201: {
         headers: {
           [name: string]: unknown;

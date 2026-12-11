@@ -1,39 +1,25 @@
+import type { Pipeline, Refusal } from "@re-cinq/floor-pipeline";
+import { missingAnsweredStations } from "@re-cinq/lore-shared/loops/answered-stations.js";
 import {
-  pipelineFolderOf,
-  type Pipeline,
-  type Refusal,
-} from "@re-cinq/floor-pipeline";
-import type { FolderFile } from "./repo-pack-agents.js";
-import { stationsNamedBy, startEventsOf } from "./scoped-pipeline.js";
+  nodeIdsOf,
+  stationsNamedBy,
+  startEventsOf,
+} from "./scoped-pipeline.js";
 
-const ACTS_FLOOR_WIDE =
-  "it would act on the whole floor, and no Lore loop, tick or event starts a repository line";
+const ACTS_FLOOR_WIDE = "it would act on the whole floor";
+const NO_LORE_START =
+  ", and no Lore loop, tick or event starts a repository line";
 
-/** A line file named like a line of the layers below is refused: a repository cannot replace a line yet. */
-export function sharedNameRefusal(
-  file: FolderFile,
-  linesBelow: readonly string[],
-): Refusal[] {
-  const name = pipelineFolderOf(file.path);
-
-  return name !== undefined && linesBelow.includes(name)
-    ? [
-        {
-          path: file.inRepo,
-          reason: `${name} is a line of the layers below, and a repository cannot replace this line yet`,
-        },
-      ]
-    : [];
+export interface LineChecks {
+  /** The stations the floor holds; undefined skips that check, for a reader with no floor in reach. */
+  floorStations: ReadonlySet<string> | undefined;
+  /** The lines of the layers below, which a line of the same name is the repository's version of. */
+  linesBelow: readonly string[];
 }
 
-/** The new lines the repository may keep and the ones refused: a refused line refuses only itself. `floorStations` is what the floor holds; undefined skips that check, for a reader with no floor in reach. */
-export function checkedLines(
-  pipelines: Pipeline[],
-  floorStations: ReadonlySet<string> | undefined,
-) {
-  const reasons = pipelines.map((pipeline) =>
-    repoLineReason(pipeline, floorStations),
-  );
+/** The lines the repository may keep and the ones refused: a refused line refuses only itself. */
+export function checkedLines(pipelines: Pipeline[], checks: LineChecks) {
+  const reasons = pipelines.map((pipeline) => repoLineReason(pipeline, checks));
 
   return {
     accepted: pipelines.filter((_, index) => reasons[index] === undefined),
@@ -54,26 +40,16 @@ function refusalOf(pipeline: Pipeline, reason: string | undefined): Refusal[] {
       ];
 }
 
-/** Why a line file named like a line of the layers below is refused, or undefined when no line below has its name. */
-export function sharedNameReason(
-  path: string,
-  linesBelow: readonly string[],
-): string | undefined {
-  const name = pipelineFolderOf(path);
-
-  return name !== undefined && linesBelow.includes(name)
-    ? `${name} is a line of the layers below, and a repository cannot replace this line yet`
-    : undefined;
-}
-
-/** Why a new line of a repository is refused, or undefined. */
+/** Why a line of a repository is refused, or undefined: a line named like a shipped one must also keep every station Lore answers by name for it. */
 function repoLineReason(
   pipeline: Pipeline,
-  floorStations: ReadonlySet<string> | undefined,
+  { floorStations, linesBelow }: LineChecks,
 ): string | undefined {
   const reasons = [
     ...floorWideKeys(pipeline).map(
-      (key) => `a repository line cannot carry \`${key}\`: ${ACTS_FLOOR_WIDE}`,
+      linesBelow.includes(lineIdOf(pipeline))
+        ? ownVersionKeyReason
+        : newLineKeyReason,
     ),
     ...(floorStations === undefined
       ? []
@@ -81,9 +57,34 @@ function repoLineReason(
           (station) =>
             `the line names the station ${station}, which the file does not declare and the floor does not hold`,
         )),
+    ...leftOutStations(pipeline),
   ];
 
   return reasons.length === 0 ? undefined : reasons.join("; ");
+}
+
+/** Why a new line of the repository may not carry a key that acts on the whole floor: nothing of Lore starts it either. */
+function newLineKeyReason(key: string): string {
+  return `a repository line cannot carry \`${key}\`: ${ACTS_FLOOR_WIDE}${NO_LORE_START}`;
+}
+
+/** Why the repository's version of a line below may not carry a key that acts on the whole floor; Lore and its loops do start that line. */
+function ownVersionKeyReason(key: string): string {
+  return `a repository's version of a line cannot carry \`${key}\`: ${ACTS_FLOOR_WIDE}`;
+}
+
+function lineIdOf(pipeline: Pipeline): string {
+  return pipeline.line?.id ?? "";
+}
+
+/** The stations Lore answers by name for a shipped line that the repository's version of it leaves out. */
+function leftOutStations(pipeline: Pipeline): string[] {
+  const line = lineIdOf(pipeline);
+
+  return missingAnsweredStations(line, nodeIdsOf(pipeline)).map(
+    (station) =>
+      `the line leaves out the station ${station}, which Lore answers by name for ${line}`,
+  );
 }
 
 /** The keys of a repository line file that the floor would act on for every repository. */

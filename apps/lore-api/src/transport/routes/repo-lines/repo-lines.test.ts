@@ -34,7 +34,11 @@ async function call(
   server.route(
     repoLinesRoutes(
       () => pool,
-      () => ({ syncs, runsOf: async (repo) => new FloorRuns(repo, floor) }),
+      () => ({
+        syncs,
+        runsOf: async (repo) => new FloorRuns(repo, floor),
+        ownVersions: () => null,
+      }),
     ),
   );
   const res = await server.inject({ method, url, headers: AUTH });

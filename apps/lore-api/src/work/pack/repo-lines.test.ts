@@ -3,13 +3,28 @@ import type { RepoPackSync } from "@re-cinq/lore-shared/models/repo-pack-sync.js
 import { InMemoryRepoPackSyncs } from "@re-cinq/lore-shared/project/repo-pack-syncs/repo-pack-syncs-memory.js";
 import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
 import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
+import { FloorLines } from "./repo-lines-floor.fixtures.js";
 import { listRepoLines, startRepoLine } from "./repo-lines.js";
 
 const REPO = "acme/widgets";
 
+const CODE_REVIEW_BODY = {
+  entry: "review",
+  exit: "review",
+  args: {},
+  nodes: [{ id: "review" }],
+  edges: [],
+};
+
 async function setup(lines?: string[]) {
   const syncs = new InMemoryRepoPackSyncs();
   const floor = new InMemoryFloorRuns();
+  const floorLines = new FloorLines("assembly_line");
+
+  await floorLines.put("code-review", CODE_REVIEW_BODY);
+  await floorLines
+    .forRepo("github.com/acme/widgets")
+    .put("code-review", CODE_REVIEW_BODY);
 
   if (lines) {
     await syncs.write(syncWith(lines));
@@ -21,6 +36,7 @@ async function setup(lines?: string[]) {
     deps: {
       syncs,
       runsOf: async (repo: string) => new FloorRuns(repo, floor),
+      ownVersions: (repo: string) => floorLines.forRepo(repo),
     },
   };
 }
@@ -42,17 +58,26 @@ function syncWith(lines: string[]): RepoPackSync {
 
 describe("listRepoLines", () => {
   it("lists triage-experiment of acme/widgets with its floor id", async () => {
-    const { syncs } = await setup(["triage-experiment"]);
+    const { deps } = await setup(["triage-experiment"]);
 
-    expect(await listRepoLines(syncs, REPO)).toEqual([
+    expect(await listRepoLines(deps, REPO)).toEqual([
+      { name: "triage-experiment", floor_id: "acme-widgets-triage-experiment" },
+    ]);
+  });
+
+  it("lists code-review, acme/widgets' own version of a line below, under the line's own id code-review", async () => {
+    const { deps } = await setup(["code-review", "triage-experiment"]);
+
+    expect(await listRepoLines(deps, REPO)).toEqual([
+      { name: "code-review", floor_id: "code-review" },
       { name: "triage-experiment", floor_id: "acme-widgets-triage-experiment" },
     ]);
   });
 
   it("lists nothing for a repository that never synced", async () => {
-    const { syncs } = await setup();
+    const { deps } = await setup();
 
-    expect(await listRepoLines(syncs, REPO)).toEqual([]);
+    expect(await listRepoLines(deps, REPO)).toEqual([]);
   });
 });
 
@@ -73,6 +98,17 @@ describe("startRepoLine", () => {
           },
         },
       },
+    });
+  });
+
+  it("starts code-review, acme/widgets' own version of a line below, under the id code-review for acme/widgets", async () => {
+    const { deps, floor } = await setup(["code-review"]);
+
+    const runId = await startRepoLine(deps, REPO, "code-review", 4242);
+
+    expect((await floor.runs.get(runId))?.run).toMatchObject({
+      lineId: "code-review",
+      repo: "github.com/acme/widgets",
     });
   });
 

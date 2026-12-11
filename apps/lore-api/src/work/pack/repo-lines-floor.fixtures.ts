@@ -6,9 +6,12 @@ import {
   type DefinitionRowView,
   type LineBody,
   type PutResult,
+  type RepoLinesApi,
   type StationBody,
 } from "@re-cinq/floor-client";
 import type { Pipeline, Put } from "@re-cinq/floor-pipeline";
+import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
+import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
 import type { RepoLinesFloor } from "./sync-repo-lines.js";
 
 interface Held<Body> {
@@ -106,6 +109,42 @@ export class VersionedDefinitions<Body> implements Pick<
   }
 }
 
+/** The floor's lines, with each repository's own versions beside them: a repository's version is held as `<line>@<repository>`, and the floor refuses one for a line with no floor-wide version. */
+export class FloorLines extends VersionedDefinitions<LineBody> {
+  /** Every repository's own versions of lines. */
+  readonly repoVersions = new VersionedDefinitions<LineBody>("assembly_line");
+
+  forRepo(repo: string): RepoLinesApi {
+    const idOf = (lineId: string) => `${lineId}@${repo.toLowerCase()}`;
+
+    return {
+      get: (lineId) => this.repoVersions.get(idOf(lineId)),
+      versions: (lineId) => this.repoVersions.versions(idOf(lineId)),
+      put: async (lineId, body) => {
+        enforceTrue(
+          await this.get(lineId),
+          (detail) => noFloorWideProblem(lineId, repo, detail),
+          `line "${lineId}" has no floor-wide version, so it cannot have one for "${repo}"`,
+        );
+
+        return this.repoVersions.put(idOf(lineId), body);
+      },
+      archive: (lineId) => this.repoVersions.archive(idOf(lineId)),
+    };
+  }
+}
+
+function noFloorWideProblem(
+  lineId: string,
+  repo: string,
+  detail: string,
+): FloorProblem {
+  return new FloorProblem(
+    { type: "about:blank", title: "Conflict", status: 409, detail },
+    { method: "PUT", path: `/assembly-lines/${lineId}/repos/${repo}` },
+  );
+}
+
 /** The 409 the floor answers an archive with while runs of the line are open. */
 export function openRunsProblem(id: string): FloorProblem {
   return new FloorProblem(
@@ -121,11 +160,28 @@ export function openRunsProblem(id: string): FloorProblem {
 
 /** An in-memory floor for a repository's lines: the behavioural spec of the ports the sync is given. `importPipeline` puts what a pipeline holds, an unchanged body as no new version. */
 export class FakeRepoLinesFloor implements RepoLinesFloor {
-  readonly lines = new VersionedDefinitions<LineBody>("assembly_line");
+  readonly lines = new FloorLines("assembly_line");
   readonly stations = new VersionedDefinitions<StationBody>("station");
   readonly agentDefinitions = new VersionedDefinitions<AgentDefinitionBody>(
     "agent_definition",
   );
+  private readonly floorBlobs = new InMemoryFloorRuns();
+
+  /** Keeps bytes by their sha256, as the floor answers a blob it already holds with the same hash. */
+  readonly blobs: RepoLinesFloor["blobs"] = this.floorBlobs.blobs;
+
+  /** The text of the blob the floor holds under the hash, if it holds one. */
+  blobText(hash: string | undefined): string | undefined {
+    const bytes =
+      hash === undefined ? undefined : this.floorBlobs.stored.get(hash);
+
+    return bytes && Buffer.from(bytes).toString("utf8");
+  }
+
+  /** Every repository's own versions of lines. */
+  get repoLines(): VersionedDefinitions<LineBody> {
+    return this.lines.repoVersions;
+  }
 
   async importPipeline(pipeline: Pipeline): Promise<Put[]> {
     return [

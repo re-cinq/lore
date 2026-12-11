@@ -734,23 +734,26 @@ describe("repoPackOverlay", () => {
     });
   });
 
-  it("refuses .lore/lines/code-review/assembly-line.yaml, named like a line the layers below hold, because a repository cannot replace it yet", () => {
+  it("reads .lore/lines/code-review/assembly-line.yaml, named like a line the layers below hold, as the repository's own version of code-review beside the new line triage-experiment", () => {
     const overlay = overlayOf({
       ".lore/lines/code-review/assembly-line.yaml": lineText(
         "code-review",
         "reviewer",
       ),
+      ".lore/lines/triage-experiment/assembly-line.yaml": lineText(
+        "triage-experiment",
+        "reviewer",
+      ),
     });
 
-    expect({ lineIds: overlay.lineIds, refused: overlay.refused }).toEqual({
-      lineIds: [],
-      refused: [
-        {
-          path: ".lore/lines/code-review/assembly-line.yaml",
-          reason:
-            "code-review is a line of the layers below, and a repository cannot replace this line yet",
-        },
-      ],
+    expect({
+      lineIds: overlay.lineIds,
+      replacingLineIds: overlay.replacingLineIds,
+      refused: overlay.refused,
+    }).toEqual({
+      lineIds: ["code-review", "triage-experiment"],
+      replacingLineIds: ["code-review"],
+      refused: [],
     });
   });
 
@@ -912,6 +915,54 @@ describe("repoPackOverlay of a repository's new lines", () => {
           path: TRIAGE_FILE,
           reason:
             "the line names the station ghost-station, which the file does not declare and the floor does not hold",
+        },
+      ],
+    });
+  });
+
+  it("refuses the repository's version of code-review for carrying schedules:, as it refuses a new line", () => {
+    const path = ".lore/lines/code-review/assembly-line.yaml";
+    const overlay = overlayWithFloor({
+      [path]:
+        lineText("code-review", "reviewer") +
+        "schedules:\n  nightly:\n    cron: 0 3 * * *\n    payload: {}\n",
+    });
+
+    expect({ lineIds: overlay.lineIds, refused: overlay.refused }).toEqual({
+      lineIds: [],
+      refused: [
+        {
+          path,
+          reason:
+            "a repository's version of a line cannot carry `schedules:`: it would act on the whole floor",
+        },
+      ],
+    });
+  });
+
+  it("refuses the repository's version of implementation-loop that holds await-ci and leaves out await-pr and sync-pr, naming both", () => {
+    const path = ".lore/lines/implementation-loop/assembly-line.yaml";
+    const overlay = repoPackOverlay({
+      files: [
+        {
+          path,
+          text: lineText("implementation-loop", "reviewer")
+            .replace("entry: work", "entry: await-ci")
+            .replaceAll("- id: work", "- id: await-ci")
+            .replaceAll("from: work", "from: await-ci")
+            .replaceAll("to: work", "to: await-ci"),
+        },
+      ],
+      below: { ...BELOW, pipelines: ["code-review", "implementation-loop"] },
+    });
+
+    expect({ lineIds: overlay.lineIds, refused: overlay.refused }).toEqual({
+      lineIds: [],
+      refused: [
+        {
+          path,
+          reason:
+            "the line leaves out the station await-pr, which Lore answers by name for implementation-loop; the line leaves out the station sync-pr, which Lore answers by name for implementation-loop",
         },
       ],
     });

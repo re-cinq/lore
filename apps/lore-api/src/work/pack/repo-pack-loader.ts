@@ -6,7 +6,7 @@ import {
 } from "@re-cinq/floor-pipeline";
 import { BAKED_SKILL_NAMES } from "@re-cinq/lore-shared/agents/baked-skills.js";
 import type { PackFile } from "./fetch-pack.js";
-import { checkedLines, sharedNameRefusal } from "./repo-line-refusals.js";
+import { checkedLines, type LineChecks } from "./repo-line-refusals.js";
 import {
   packOverlay,
   skillFileOf,
@@ -55,6 +55,8 @@ export interface RepoPackOverlay {
   pipelines: Pipeline[];
   /** The id of each line in `pipelines`. */
   lineIds: string[];
+  /** The lines of `lineIds` named like a line of the layers below: the repository's own versions of those lines. */
+  replacingLineIds: string[];
   refused: Refusal[];
 }
 
@@ -63,12 +65,14 @@ export function repoPackOverlay(input: RepoPackInput): RepoPackOverlay {
   const folder = folderOf(input.files);
   const own = ownAgents(folder.agents, input.below.agents);
   const rest = linesAndSkills(folder, input, own);
+  const linesBelow = input.below.pipelines;
 
   return {
     agents: own.agents,
     skills: rest.skills,
     pipelines: rest.pipelines,
     lineIds: rest.lineIds,
+    replacingLineIds: rest.lineIds.filter((id) => linesBelow.includes(id)),
     refused: [...folder.unread, ...own.refused, ...rest.refused].sort(
       (left, right) => left.path.localeCompare(right.path),
     ),
@@ -173,7 +177,7 @@ function linesAndSkills(
   { below, floorStations }: RepoPackInput,
   own: OwnAgents,
 ) {
-  const unreadable = unreadableOf(folder, below);
+  const unreadable = unreadableOf(folder);
   const read = readableOf(folder, unreadable);
   const overlay = packOverlay({
     files: read,
@@ -181,18 +185,19 @@ function linesAndSkills(
     shipped: { ...below, agents: withOwn(below, own) },
   });
 
-  return withCheckedLines(overlay, { unreadable, read, floorStations });
+  return withCheckedLines(
+    overlay,
+    { unreadable, read },
+    { floorStations, linesBelow: below.pipelines },
+  );
 }
 
 function withCheckedLines(
   overlay: PackOverlay,
-  files: {
-    unreadable: Refusal[];
-    read: FolderFile[];
-    floorStations: ReadonlySet<string> | undefined;
-  },
+  files: { unreadable: Refusal[]; read: FolderFile[] },
+  checks: LineChecks,
 ) {
-  const lines = checkedLines(overlay.pipelines, files.floorStations);
+  const lines = checkedLines(overlay.pipelines, checks);
 
   return {
     ...overlay,
@@ -212,11 +217,10 @@ function readableOf(folder: PackFolderFiles, unreadable: Refusal[]) {
   );
 }
 
-/** The files Lore refuses before it reads them: a placeholder of Lore's environment, a line named like one below, a skill built into the agents. */
-function unreadableOf(folder: PackFolderFiles, below: ShippedCatalog) {
+/** The files Lore refuses before it reads them: a placeholder of Lore's environment, a skill built into the agents. */
+function unreadableOf(folder: PackFolderFiles) {
   return [
     ...folder.lines.flatMap(placeholderIn),
-    ...folder.lines.flatMap((file) => sharedNameRefusal(file, below.pipelines)),
     ...folder.skills.flatMap(bakedSkillRefusal),
   ];
 }

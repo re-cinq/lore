@@ -16,6 +16,12 @@ const NO_EVENTS = "the in-memory floor holds no events";
 
 export class InMemoryFloorRuns implements RunsPort {
   private readonly kept = new Map<string, RunView>();
+  private readonly repoVersions = new Map<string, string>();
+
+  /** Gives a repository its own version of a line: a start for that repository runs it, as the floor does, and every other start the floor-wide one. */
+  holdRepoVersion(lineId: string, repo: string, hash: string): void {
+    this.repoVersions.set(`${lineId}@${repo.toLowerCase()}`, hash);
+  }
   private readonly visited = new Map<string, CostedVisit[]>();
 
   /** Seeds the station visits `stationRuns.list` answers for a run. */
@@ -51,7 +57,10 @@ export class InMemoryFloorRuns implements RunsPort {
       const run: RunView = {
         id: `run-${this.kept.size + 1}`,
         lineId,
-        lineHash: "line-hash",
+        lineHash:
+          this.repoVersions.get(
+            `${lineId}@${starting.repo?.toLowerCase() ?? ""}`,
+          ) ?? "line-hash",
         repo: starting.repo ?? null,
         subjectKey: null,
         startItems: starting.startItems,

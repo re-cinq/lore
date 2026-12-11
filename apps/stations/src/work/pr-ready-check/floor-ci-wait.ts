@@ -5,6 +5,12 @@ import {
   brokenTestFeedbackOf,
 } from "@re-cinq/lore-shared/backlog/acceptance-test-report.js";
 import { LOOP_LINE } from "@re-cinq/lore-shared/backlog/floor-loop.js";
+import {
+  ANSWERED_STATIONS,
+  AWAIT_CI,
+  AWAIT_MERGE,
+  AWAIT_PR,
+} from "@re-cinq/lore-shared/loops/answered-stations.js";
 import type { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
 import {
   roundBriefOf,
@@ -19,21 +25,20 @@ import { errorMessage } from "@re-cinq/lore-shared/lib/error-classify.js";
 import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import type { LoopRunSlice, ParkedReport } from "./sweep-contract.js";
 
-/** The floor lines that park on their pull request. */
-export const FLOOR_CI_WAIT_LINES: readonly string[] = [
-  "onboard",
-  "implementation-loop",
-  "spec-upkeep",
-  "auto-merge",
-];
-
 /** The per-push wait: CI alone decides. */
-const CI_NODE = "await-ci";
+const CI_NODE = AWAIT_CI;
 /** The end-of-line wait: CI and review threads decide. */
-const PR_NODE = "await-pr";
+const PR_NODE = AWAIT_PR;
 /** The auto-merge loop's wait: CI, threads, Lore's review and the pull request's age decide. */
-const MERGE_NODE = "await-merge";
+const MERGE_NODE = AWAIT_MERGE;
 const WAIT_NODES: readonly string[] = [CI_NODE, PR_NODE, MERGE_NODE];
+
+/** The floor lines that park on their pull request: every line the table of answered stations gives one of the waits. */
+export const FLOOR_CI_WAIT_LINES: readonly string[] = Object.entries(
+  ANSWERED_STATIONS,
+)
+  .filter(([, stations]) => stations.some((id) => WAIT_NODES.includes(id)))
+  .map(([line]) => line);
 const PULL_NUMBER = /\/pull\/(\d+)\/?$/;
 const CLOSED_REASON = "the pull request was closed without merging";
 

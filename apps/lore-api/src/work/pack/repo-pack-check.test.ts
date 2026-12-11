@@ -9,6 +9,7 @@ import {
 } from "./repo-pack-check.js";
 import {
   ACME_REVIEW_TEXT,
+  CODE_REVIEW_PIPELINE_TEXT,
   SHIPPED_REVIEWER,
   SHIPPED_TDD_START,
   TRIAGE_AGENT_TEXT,
@@ -129,6 +130,28 @@ describe("checkRepoPack", () => {
           summary:
             "Lore accepts every file of `.lore/` at this commit: 2 agents, 1 skill, 1 line.",
         },
+      ],
+    });
+  });
+
+  it("passes .lore/lines/code-review/assembly-line.yaml, the repository's own version of the shipped line code-review, counting it as 1 line", async () => {
+    const path = ".lore/lines/code-review/assembly-line.yaml";
+    const { deps, checks } = fakeCheck(
+      {
+        [path]: CODE_REVIEW_PIPELINE_TEXT,
+      },
+      [path],
+    );
+
+    const result = await checkRepoPack(deps, PULL);
+
+    expect({
+      result,
+      summary: checks.map(({ input }) => input.summary),
+    }).toEqual({
+      result: { status: "passed", refused: [] },
+      summary: [
+        "Lore accepts every file of `.lore/` at this commit: 0 agents, 0 skills, 1 line.",
       ],
     });
   });

@@ -1004,28 +1004,6 @@ describe("syncRepoPack lines", () => {
     });
   });
 
-  it("refuses .lore/lines/code-review/assembly-line.yaml with the sentence that a repository cannot replace this line yet, and puts nothing on the floor", async () => {
-    const [path, text] = lineFileOf("code-review", "reviewer");
-    const { deps, state, lines } = await fakeSync({ [path]: text });
-
-    state.below = { ...SHIPPED, pipelines: ["code-review"] };
-    const result = await syncRepoPack(deps, "acme/widgets");
-
-    expect({
-      lines: lines.lines.ids(),
-      refused: result.status === "applied" ? result.refused : result,
-    }).toEqual({
-      lines: [],
-      refused: [
-        {
-          path,
-          reason:
-            "code-review is a line of the layers below, and a repository cannot replace this line yet",
-        },
-      ],
-    });
-  });
-
   it("refuses the line triage-experiment for naming ghost-station, which neither its file nor the floor holds", async () => {
     const [path, text] = TRIAGE_EXPERIMENT;
     const { deps, lines } = await fakeSync({
@@ -1208,6 +1186,235 @@ describe("syncRepoPack lines", () => {
     }).toEqual({
       lines: ["acme-widgets-triage-experiment"],
       agents: ["acme-widgets-triager"],
+      listed: ["triage-experiment"],
+    });
+  });
+});
+
+const CODE_REVIEW = lineFileOf("code-review");
+const SHARED_CODE_REVIEW = {
+  entry: "review",
+  exit: "done",
+  args: {},
+  nodes: [{ id: "review", station: "post-comment" }, { id: "done" }],
+  edges: [{ from: "review", to: "done", on: "success" }],
+};
+
+async function replacingSync(files: Record<string, string>) {
+  const sync = await fakeSync(files);
+
+  await sync.lines.lines.put("code-review", SHARED_CODE_REVIEW);
+  sync.state.below = { ...SHIPPED, pipelines: ["code-review"] };
+
+  return sync;
+}
+
+describe("syncRepoPack lines named like a line below", () => {
+  it("puts code-review as acme/widgets' own version, its station work as acme-widgets-code-review-work and its new agent triager as acme-widgets-triager, and leaves the floor-wide line unchanged", async () => {
+    const { deps, syncs, lines } = await replacingSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      ...filesOf(CODE_REVIEW),
+    });
+
+    const result = await syncRepoPack(deps, "acme/widgets");
+    const own = await lines.lines
+      .forRepo("github.com/acme/widgets")
+      .get("code-review");
+
+    expect({
+      result,
+      floorWide: (await lines.lines.versions("code-review")).map(
+        (version) => version.body,
+      ),
+      own: { id: own?.id, nodes: own?.body.nodes },
+      gadgets: await lines.lines
+        .forRepo("github.com/acme/gadgets")
+        .get("code-review"),
+      lines: lines.lines.ids(),
+      stations: lines.stations.ids(),
+      station: (await lines.stations.get("acme-widgets-code-review-work"))?.body
+        .agentDefinition,
+      agents: lines.agentDefinitions.ids(),
+      listed: (await syncs.read("acme/widgets"))?.lines,
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "9a7b72d",
+        changed: ["line/code-review"],
+        refused: [],
+      },
+      floorWide: [SHARED_CODE_REVIEW],
+      own: {
+        id: "code-review@github.com/acme/widgets",
+        nodes: [
+          {
+            id: "work",
+            station: "acme-widgets-code-review-work",
+            bind: { target: "repo" },
+          },
+          { id: "done" },
+        ],
+      },
+      gadgets: null,
+      lines: ["code-review"],
+      stations: ["post-comment", "acme-widgets-code-review-work"],
+      station: "acme-widgets-triager",
+      agents: ["acme-widgets-triager"],
+      listed: ["code-review"],
+    });
+  });
+
+  it("writes nothing when a sync at a new head finds acme/widgets' version of code-review as the floor holds it", async () => {
+    const { deps, state, lines } = await replacingSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      ...filesOf(CODE_REVIEW),
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      changed: result.status === "applied" ? result.changed : result,
+      versions: (
+        await lines.lines
+          .forRepo("github.com/acme/widgets")
+          .versions("code-review")
+      ).length,
+    }).toEqual({ changed: [], versions: 1 });
+  });
+
+  it("archives acme/widgets' version of code-review, its station work and the agent triager when the folder goes, and keeps the floor-wide line code-review", async () => {
+    const { deps, state, syncs, lines } = await replacingSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      ...filesOf(CODE_REVIEW),
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = { [TRIAGER_FILE]: TRIAGE_AGENT_TEXT };
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      changed: result.status === "applied" ? result.changed : result,
+      own: await lines.lines
+        .forRepo("github.com/acme/widgets")
+        .get("code-review"),
+      lines: lines.lines.ids(),
+      stations: lines.stations.ids(),
+      agents: lines.agentDefinitions.ids(),
+      listed: (await syncs.read("acme/widgets"))?.lines,
+    }).toEqual({
+      changed: ["removed-line/code-review"],
+      own: null,
+      lines: ["code-review"],
+      stations: ["post-comment"],
+      agents: [],
+      listed: [],
+    });
+  });
+
+  it("keeps acme/widgets' version of code-review listed and on the floor when the floor refuses its archive for open runs, and archives it at the next sync", async () => {
+    const { deps, state, syncs, lines } = await replacingSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      ...filesOf(CODE_REVIEW),
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = { [TRIAGER_FILE]: TRIAGE_AGENT_TEXT };
+    lines.repoLines.failArchivesWith(
+      openRunsProblem("code-review@github.com/acme/widgets"),
+    );
+    const blocked = await syncRepoPack(deps, "acme/widgets");
+    const afterBlocked = {
+      changed: blocked.status === "applied" ? blocked.changed : blocked,
+      own: lines.repoLines.ids(),
+      stations: lines.stations.ids(),
+      listed: (await syncs.read("acme/widgets"))?.lines,
+    };
+
+    lines.repoLines.failArchivesWith(null);
+    state.head = "cafe456";
+    const retried = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      afterBlocked,
+      retried: retried.status === "applied" ? retried.changed : retried,
+      own: lines.repoLines.ids(),
+      lines: lines.lines.ids(),
+      listed: (await syncs.read("acme/widgets"))?.lines,
+    }).toEqual({
+      afterBlocked: {
+        changed: [],
+        own: ["code-review@github.com/acme/widgets"],
+        stations: ["post-comment", "acme-widgets-code-review-work"],
+        listed: ["code-review"],
+      },
+      retried: ["removed-line/code-review"],
+      own: [],
+      lines: ["code-review"],
+      listed: [],
+    });
+  });
+
+  it("stores brief.md of acme/widgets' version of code-review as a blob and names its hash in the version's files", async () => {
+    const [path, text] = CODE_REVIEW;
+    const { deps, lines } = await replacingSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      [path]: text.replace(
+        "  id: code-review\n",
+        "  id: code-review\n  files:\n    brief.md: Review the diff.\n",
+      ),
+    });
+
+    const result = await syncRepoPack(deps, "acme/widgets");
+    const files =
+      (await lines.lines.forRepo("github.com/acme/widgets").get("code-review"))
+        ?.body.files ?? {};
+
+    expect({
+      refused: result.status === "applied" ? result.refused : result,
+      names: Object.keys(files),
+      stored: lines.blobText(files["brief.md"]),
+    }).toEqual({
+      refused: [],
+      names: ["brief.md"],
+      stored: "Review the diff.",
+    });
+  });
+
+  it("refuses .lore/lines/code-review/assembly-line.yaml when the floor holds no floor-wide code-review, and still applies the line triage-experiment", async () => {
+    const [path, text] = CODE_REVIEW;
+    const { deps, state, syncs, lines } = await fakeSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      [path]: text,
+      ...filesOf(TRIAGE_EXPERIMENT),
+    });
+
+    state.below = { ...SHIPPED, pipelines: ["code-review"] };
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      lines: lines.lines.ids(),
+      own: lines.repoLines.ids(),
+      listed: (await syncs.read("acme/widgets"))?.lines,
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "9a7b72d",
+        changed: ["line/triage-experiment"],
+        refused: [
+          {
+            path,
+            reason:
+              "the floor holds no floor-wide version of code-review to replace",
+          },
+        ],
+      },
+      lines: ["acme-widgets-triage-experiment"],
+      own: [],
       listed: ["triage-experiment"],
     });
   });
