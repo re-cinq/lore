@@ -734,7 +734,7 @@ describe("repoPackOverlay", () => {
     });
   });
 
-  it("reads .lore/lines/code-review/assembly-line.yaml, named like a line the layers below hold, as the line code-review", () => {
+  it("refuses .lore/lines/code-review/assembly-line.yaml, named like a line the layers below hold, because a repository cannot replace it yet", () => {
     const overlay = overlayOf({
       ".lore/lines/code-review/assembly-line.yaml": lineText(
         "code-review",
@@ -743,8 +743,14 @@ describe("repoPackOverlay", () => {
     });
 
     expect({ lineIds: overlay.lineIds, refused: overlay.refused }).toEqual({
-      lineIds: ["code-review"],
-      refused: [],
+      lineIds: [],
+      refused: [
+        {
+          path: ".lore/lines/code-review/assembly-line.yaml",
+          reason:
+            "code-review is a line of the layers below, and a repository cannot replace this line yet",
+        },
+      ],
     });
   });
 
@@ -838,5 +844,90 @@ describe("isRepoPackFile", () => {
     "triage/assembly-line.yaml",
   ])("leaves %s", (path) => {
     expect(isRepoPackFile(path)).toBe(false);
+  });
+});
+
+const FLOOR_STATIONS = new Set(["post-comment"]);
+
+function overlayWithFloor(files: Record<string, string>) {
+  return repoPackOverlay({
+    files: Object.entries(files).map(([path, text]) => ({ path, text })),
+    below: BELOW,
+    floorStations: FLOOR_STATIONS,
+  });
+}
+
+const TRIAGE_FILE = ".lore/lines/triage-experiment/assembly-line.yaml";
+const SECOND_FILE = ".lore/lines/second-experiment/assembly-line.yaml";
+
+describe("repoPackOverlay of a repository's new lines", () => {
+  it.each([
+    [
+      "schedules:",
+      "schedules:\n  nightly:\n    cron: 0 3 * * *\n    payload: {}\n",
+    ],
+    ["archive:", "archive:\n  lines:\n    - code-review\n"],
+    [
+      "start.on:",
+      "line:\n  start:\n    on:\n      - github.issue.opened\n    args: {}\n",
+    ],
+  ])(
+    "refuses the line triage-experiment for carrying %s, and still loads second-experiment beside it",
+    (key, extra) => {
+      const text = lineText("triage-experiment", "reviewer");
+      const carrying =
+        key === "start.on:" ? text.replace("line:\n", extra) : text + extra;
+      const overlay = overlayWithFloor({
+        [TRIAGE_FILE]: carrying,
+        [SECOND_FILE]: lineText("second-experiment", "reviewer"),
+      });
+
+      expect({
+        lineIds: overlay.lineIds,
+        refused: overlay.refused,
+      }).toEqual({
+        lineIds: ["second-experiment"],
+        refused: [
+          {
+            path: TRIAGE_FILE,
+            reason: `a repository line cannot carry \`${key}\`: it would act on the whole floor, and no Lore loop, tick or event starts a repository line`,
+          },
+        ],
+      });
+    },
+  );
+
+  it("refuses the line triage-experiment for naming ghost-station, which its file does not declare and the floor does not hold", () => {
+    const overlay = overlayWithFloor({
+      [TRIAGE_FILE]: lineText("triage-experiment", "reviewer").replace(
+        "      station: work\n",
+        "      station: ghost-station\n",
+      ),
+    });
+
+    expect({ lineIds: overlay.lineIds, refused: overlay.refused }).toEqual({
+      lineIds: [],
+      refused: [
+        {
+          path: TRIAGE_FILE,
+          reason:
+            "the line names the station ghost-station, which the file does not declare and the floor does not hold",
+        },
+      ],
+    });
+  });
+
+  it("lets the line triage-experiment name post-comment, a station the floor holds, and work, one its file declares", () => {
+    const overlay = overlayWithFloor({
+      [TRIAGE_FILE]: lineText("triage-experiment", "reviewer").replace(
+        "    - id: done\n",
+        "    - id: done\n      station: post-comment\n",
+      ),
+    });
+
+    expect({ lineIds: overlay.lineIds, refused: overlay.refused }).toEqual({
+      lineIds: ["triage-experiment"],
+      refused: [],
+    });
   });
 });

@@ -46,6 +46,7 @@ import {
   type LeasedRepoPackSync,
   type RepoPackSyncDeps,
 } from "./sync-repo-pack.js";
+import type { RepoLinesFloor } from "./sync-repo-lines.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
 import { baseImageOf } from "@re-cinq/lore-shared/project/agents/agent-defs.js";
 import { readRepoPack, type RepoPackView } from "./read-repo-pack.js";
@@ -94,7 +95,7 @@ export function syncProductionRepoPack(
   );
 }
 
-/** The ports of a repository's pack sync: GitHub to read `.lore/`, the floor for its variants, Postgres for its skills and its last sync. */
+/** The ports of a repository's pack sync: GitHub to read `.lore/`, the floor for its variants and lines, Postgres for its skills and its last sync. */
 export function repoPackSyncDeps(
   pool: Pool,
   env: Env = process.env,
@@ -108,8 +109,21 @@ export function repoPackSyncDeps(
       belowVersionOf(env.LORE_BUILD_SHA, await packHeadCommit(reader, env)),
     below: () => layersBelowRepositories(pool, env),
     floor: floorAgentDefs(env),
+    lines: repoLinesFloor(env),
     skills: new PgSkillDefs(pool),
     syncs: new PgRepoPackSyncs(pool),
+  };
+}
+
+function repoLinesFloor(env: Env): RepoLinesFloor {
+  const floor = floorClientFrom(env);
+  const access = floorAccessOf(env);
+
+  return {
+    lines: floor.lines,
+    stations: floor.stations,
+    agentDefinitions: floor.agentDefinitions,
+    importPipeline: (pipeline) => importPipeline(access, pipeline),
   };
 }
 

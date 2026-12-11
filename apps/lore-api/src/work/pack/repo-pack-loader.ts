@@ -6,9 +6,11 @@ import {
 } from "@re-cinq/floor-pipeline";
 import { BAKED_SKILL_NAMES } from "@re-cinq/lore-shared/agents/baked-skills.js";
 import type { PackFile } from "./fetch-pack.js";
+import { checkedLines, sharedNameRefusal } from "./repo-line-refusals.js";
 import {
   packOverlay,
   skillFileOf,
+  type PackOverlay,
   type OverlaySkill,
   type ShippedCatalog,
 } from "./pack-loader.js";
@@ -43,6 +45,8 @@ export interface RepoPackInput {
   files: readonly PackFile[];
   /** What Lore ships with the organisation pack over it. */
   below: ShippedCatalog;
+  /** The ids of the stations the floor holds, which a new line may name beside the ones its file declares. Left out, a line's stations are not checked: a reader with no floor in reach. */
+  floorStations?: ReadonlySet<string>;
 }
 
 export interface RepoPackOverlay {
@@ -58,7 +62,7 @@ export interface RepoPackOverlay {
 export function repoPackOverlay(input: RepoPackInput): RepoPackOverlay {
   const folder = folderOf(input.files);
   const own = ownAgents(folder.agents, input.below.agents);
-  const rest = linesAndSkills(folder, input.below, own);
+  const rest = linesAndSkills(folder, input, own);
 
   return {
     agents: own.agents,
@@ -125,6 +129,13 @@ export function agentOfRepoFile(path: string): string | undefined {
   return AGENT_OF_FOLDER[folder]?.(inside);
 }
 
+/** The line folder a file of `.lore/lines/` sits in. */
+export function lineOfRepoFile(path: string): string | undefined {
+  const [, folder, inside] = PACK_FILE.exec(path) ?? [];
+
+  return folder === "lines" ? inside.split("/")[0] : undefined;
+}
+
 /** The skill a `.lore/skills/<name>.md` file is for, valid name or not. */
 export function skillOfRepoFile(path: string): string | undefined {
   const [, folder, inside] = PACK_FILE.exec(path) ?? [];
@@ -159,23 +170,55 @@ function unreadIn(files: FolderFile[], read: RegExp, reason: string) {
 /** The lines and the skills, read by the organisation pack's loader at the paths it knows, filled in from no environment, and refused under their paths in the repository. */
 function linesAndSkills(
   folder: PackFolderFiles,
-  below: ShippedCatalog,
+  { below, floorStations }: RepoPackInput,
   own: OwnAgents,
 ) {
-  const withPlaceholder = folder.lines.flatMap(placeholderIn);
-  const bakedSkills = folder.skills.flatMap(bakedSkillRefusal);
-  const unreadable = [...withPlaceholder, ...bakedSkills];
-  const read = [...folder.lines, ...folder.skills].filter(
-    (file) => !unreadable.some((refusal) => refusal.path === file.inRepo),
-  );
+  const unreadable = unreadableOf(folder, below);
+  const read = readableOf(folder, unreadable);
   const overlay = packOverlay({
     files: read,
     env: {},
     shipped: { ...below, agents: withOwn(below, own) },
   });
-  const refused = overlay.refused.map((refusal) => inRepository(refusal, read));
 
-  return { ...overlay, refused: [...unreadable, ...refused] };
+  return withCheckedLines(overlay, { unreadable, read, floorStations });
+}
+
+function withCheckedLines(
+  overlay: PackOverlay,
+  files: {
+    unreadable: Refusal[];
+    read: FolderFile[];
+    floorStations: ReadonlySet<string> | undefined;
+  },
+) {
+  const lines = checkedLines(overlay.pipelines, files.floorStations);
+
+  return {
+    ...overlay,
+    pipelines: lines.accepted,
+    lineIds: lines.accepted.map((pipeline) => pipeline.line?.id ?? ""),
+    refused: [
+      ...files.unreadable,
+      ...inRepository(overlay.refused, files.read),
+      ...lines.refused,
+    ],
+  };
+}
+
+function readableOf(folder: PackFolderFiles, unreadable: Refusal[]) {
+  return [...folder.lines, ...folder.skills].filter(
+    (file) => !unreadable.some((refusal) => refusal.path === file.inRepo),
+  );
+}
+
+/** The files Lore refuses before it reads them: a placeholder of Lore's environment, a line named like one below, a skill built into the agents. */
+function unreadableOf(folder: PackFolderFiles, below: ShippedCatalog) {
+  return [
+    ...folder.lines.flatMap(placeholderIn),
+    ...folder.lines.flatMap((file) => sharedNameRefusal(file, below.pipelines)),
+    ...folder.skills.flatMap(bakedSkillRefusal),
+  ];
 }
 
 function bakedSkillRefusal(file: FolderFile): Refusal[] {
@@ -208,8 +251,10 @@ function withOwn(
   ]);
 }
 
-function inRepository(refusal: Refusal, read: FolderFile[]): Refusal {
-  const file = read.find((candidate) => candidate.path === refusal.path);
-
-  return { ...refusal, path: file?.inRepo ?? refusal.path };
+function inRepository(refused: Refusal[], read: FolderFile[]): Refusal[] {
+  return refused.map((refusal) => ({
+    ...refusal,
+    path:
+      read.find((file) => file.path === refusal.path)?.inRepo ?? refusal.path,
+  }));
 }

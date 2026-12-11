@@ -6,10 +6,16 @@ import { InMemoryAgentDefinitions } from "@re-cinq/lore-shared/project/agents/ag
 import { InMemoryRepoSkills } from "@re-cinq/lore-shared/project/skills/skill-defs-memory.js";
 import { InMemoryRepoPackSyncs } from "@re-cinq/lore-shared/project/repo-pack-syncs/repo-pack-syncs-memory.js";
 import type { ShippedCatalog } from "./pack-loader.js";
+import {
+  FakeRepoLinesFloor,
+  POST_COMMENT_STATION,
+  openRunsProblem,
+} from "./repo-lines-floor.fixtures.js";
 import { floorSettingsOf } from "./floor-agent-settings.js";
 import {
   ACME_REVIEW_TEXT,
   fakeLeases,
+  TRIAGE_AGENT_TEXT,
   skillText,
   SHIPPED_REVIEWER,
   TRIAGE_PIPELINE_TEXT,
@@ -59,6 +65,9 @@ async function fakeSync(files: Record<string, string>) {
   const syncs = new InMemoryRepoPackSyncs();
   const skills = new InMemoryRepoSkills();
   const floor = new FloorAgentDefs(definitions, "github.com");
+  const lines = new FakeRepoLinesFloor();
+
+  await lines.stations.put("post-comment", POST_COMMENT_STATION);
   const deps: RepoPackSyncDeps = {
     now: () => state.now,
     reader: {
@@ -75,11 +84,12 @@ async function fakeSync(files: Record<string, string>) {
     belowVersion: async () => state.belowVersion,
     below: async () => state.below,
     floor,
+    lines,
     skills,
     syncs,
   };
 
-  return { deps, definitions, syncs, skills, state };
+  return { deps, definitions, syncs, skills, lines, state };
 }
 
 async function reviewerVersions(definitions: InMemoryAgentDefinitions) {
@@ -135,6 +145,7 @@ describe("syncRepoPack", () => {
         "below",
         "belowVersion",
         "floor",
+        "lines",
         "now",
         "reader",
         "skills",
@@ -903,6 +914,301 @@ describe("syncRepoPackUnderLease", () => {
     expect({ result, held: [...leases.held] }).toEqual({
       result: { status: "failed", error: "HTTP 502" },
       held: [],
+    });
+  });
+});
+
+const TRIAGER_FILE = ".lore/agents/triager.md";
+
+function lineFileOf(name: string, agent = "triager"): [string, string] {
+  return [
+    `.lore/lines/${name}/assembly-line.yaml`,
+    TRIAGE_PIPELINE_TEXT.replace("id: triage", `id: ${name}`).replace(
+      "agent_definition: triager",
+      `agent_definition: ${agent}`,
+    ),
+  ];
+}
+
+function filesOf(...entries: [string, string][]): Record<string, string> {
+  return Object.fromEntries(entries);
+}
+
+const TRIAGE_EXPERIMENT = lineFileOf("triage-experiment");
+
+describe("syncRepoPack lines", () => {
+  it("puts the line triage-experiment and its station work on the floor as acme-widgets-triage-experiment and acme-widgets-triage-experiment-work, with its new agent triager as acme-widgets-triager", async () => {
+    const { deps, syncs, lines } = await fakeSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      ...filesOf(TRIAGE_EXPERIMENT),
+    });
+
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      lines: lines.lines.ids(),
+      stations: lines.stations.ids(),
+      agents: lines.agentDefinitions.ids(),
+      station: (await lines.stations.get("acme-widgets-triage-experiment-work"))
+        ?.body.agentDefinition,
+      listed: (await syncs.read("acme/widgets"))?.lines,
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "9a7b72d",
+        changed: ["line/triage-experiment"],
+        refused: [],
+      },
+      lines: ["acme-widgets-triage-experiment"],
+      stations: ["post-comment", "acme-widgets-triage-experiment-work"],
+      agents: ["acme-widgets-triager"],
+      station: "acme-widgets-triager",
+      listed: ["triage-experiment"],
+    });
+  });
+
+  it("holds a line triage-experiment for acme/widgets and another for acme/gadgets under two ids", async () => {
+    const { deps, lines } = await fakeSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      ...filesOf(TRIAGE_EXPERIMENT),
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    await syncRepoPack(deps, "acme/gadgets");
+
+    expect(lines.lines.ids()).toEqual([
+      "acme-widgets-triage-experiment",
+      "acme-gadgets-triage-experiment",
+    ]);
+  });
+
+  it("refuses the line broken naming nobody-home and still applies the line triage-experiment beside it", async () => {
+    const [brokenPath, brokenText] = lineFileOf("broken", "nobody-home");
+    const { deps, lines } = await fakeSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      ...filesOf(TRIAGE_EXPERIMENT, [brokenPath, brokenText]),
+    });
+
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      lines: lines.lines.ids(),
+      refused:
+        result.status === "applied"
+          ? result.refused.map((file) => file.path)
+          : result,
+    }).toEqual({
+      lines: ["acme-widgets-triage-experiment"],
+      refused: [brokenPath],
+    });
+  });
+
+  it("refuses .lore/lines/code-review/assembly-line.yaml with the sentence that a repository cannot replace this line yet, and puts nothing on the floor", async () => {
+    const [path, text] = lineFileOf("code-review", "reviewer");
+    const { deps, state, lines } = await fakeSync({ [path]: text });
+
+    state.below = { ...SHIPPED, pipelines: ["code-review"] };
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      lines: lines.lines.ids(),
+      refused: result.status === "applied" ? result.refused : result,
+    }).toEqual({
+      lines: [],
+      refused: [
+        {
+          path,
+          reason:
+            "code-review is a line of the layers below, and a repository cannot replace this line yet",
+        },
+      ],
+    });
+  });
+
+  it("refuses the line triage-experiment for naming ghost-station, which neither its file nor the floor holds", async () => {
+    const [path, text] = TRIAGE_EXPERIMENT;
+    const { deps, lines } = await fakeSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      [path]: text.replace(
+        "      station: work\n",
+        "      station: ghost-station\n",
+      ),
+    });
+
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      lines: lines.lines.ids(),
+      reasons:
+        result.status === "applied"
+          ? result.refused.map((file) => file.reason)
+          : result,
+    }).toEqual({
+      lines: [],
+      reasons: [
+        "the line names the station ghost-station, which the file does not declare and the floor does not hold",
+      ],
+    });
+  });
+
+  it("writes nothing when a sync at a new head finds the line triage-experiment, its station and the agent triager as the floor holds them", async () => {
+    const { deps, state, lines } = await fakeSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      ...filesOf(TRIAGE_EXPERIMENT),
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      changed: result.status === "applied" ? result.changed : result,
+      versions: [
+        (await lines.lines.versions("acme-widgets-triage-experiment")).length,
+        (await lines.stations.versions("acme-widgets-triage-experiment-work"))
+          .length,
+        (await lines.agentDefinitions.versions("acme-widgets-triager")).length,
+      ],
+    }).toEqual({ changed: [], versions: [1, 1, 1] });
+  });
+
+  it("archives the line triage-experiment, its station and the agent triager when .lore/lines/ is removed, and every version stays readable", async () => {
+    const { deps, state, syncs, lines } = await fakeSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      ...filesOf(TRIAGE_EXPERIMENT),
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = { [TRIAGER_FILE]: TRIAGE_AGENT_TEXT };
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      changed: result.status === "applied" ? result.changed : result,
+      lines: lines.lines.ids(),
+      stations: lines.stations.ids(),
+      agents: lines.agentDefinitions.ids(),
+      versions: (await lines.lines.versions("acme-widgets-triage-experiment"))
+        .length,
+      listed: (await syncs.read("acme/widgets"))?.lines,
+    }).toEqual({
+      changed: ["removed-line/triage-experiment"],
+      lines: [],
+      stations: ["post-comment"],
+      agents: [],
+      versions: 1,
+      listed: [],
+    });
+  });
+
+  it("keeps the agent triager on the floor when the line second-experiment still names it after the line triage-experiment is removed", async () => {
+    const second = lineFileOf("second-experiment");
+    const { deps, state, lines } = await fakeSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      ...filesOf(TRIAGE_EXPERIMENT, second),
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = { [TRIAGER_FILE]: TRIAGE_AGENT_TEXT, ...filesOf(second) };
+    await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      lines: lines.lines.ids(),
+      agents: lines.agentDefinitions.ids(),
+    }).toEqual({
+      lines: ["acme-widgets-second-experiment"],
+      agents: ["acme-widgets-triager"],
+    });
+  });
+
+  it("keeps the line triage-experiment listed and on the floor when the floor refuses its archive for open runs, and archives it at the next sync", async () => {
+    const { deps, state, syncs, lines } = await fakeSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      ...filesOf(TRIAGE_EXPERIMENT),
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = { [TRIAGER_FILE]: TRIAGE_AGENT_TEXT };
+    lines.lines.failArchivesWith(
+      openRunsProblem("acme-widgets-triage-experiment"),
+    );
+    const blocked = await syncRepoPack(deps, "acme/widgets");
+    const afterBlocked = {
+      result: blocked,
+      lines: lines.lines.ids(),
+      stations: lines.stations.ids(),
+      agents: lines.agentDefinitions.ids(),
+      listed: (await syncs.read("acme/widgets"))?.lines,
+    };
+
+    lines.lines.failArchivesWith(null);
+    state.head = "cafe456";
+    const retried = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      afterBlocked,
+      retried: retried.status === "applied" ? retried.changed : retried,
+      lines: lines.lines.ids(),
+      listed: (await syncs.read("acme/widgets"))?.lines,
+    }).toEqual({
+      afterBlocked: {
+        result: {
+          status: "applied",
+          commit: "beef123",
+          changed: [],
+          refused: [],
+        },
+        lines: ["acme-widgets-triage-experiment"],
+        stations: ["post-comment", "acme-widgets-triage-experiment-work"],
+        agents: ["acme-widgets-triager"],
+        listed: ["triage-experiment"],
+      },
+      retried: ["removed-line/triage-experiment"],
+      lines: [],
+      listed: [],
+    });
+  });
+
+  it("archives no line of acme/widgets that its last sync did not list", async () => {
+    const { deps, lines } = await fakeSync({});
+
+    await lines.lines.put("acme-widgets-by-hand", {
+      entry: "a",
+      exit: "a",
+      args: {},
+      nodes: [],
+      edges: [],
+    });
+    await syncRepoPack(deps, "acme/widgets");
+
+    expect(lines.lines.ids()).toEqual(["acme-widgets-by-hand"]);
+  });
+
+  it("keeps the line triage-experiment on the floor and listed when its file is refused at a new head", async () => {
+    const { deps, state, syncs, lines } = await fakeSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      ...filesOf(TRIAGE_EXPERIMENT),
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = {
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT,
+      ...filesOf(lineFileOf("triage-experiment", "nobody-home")),
+    };
+    await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      lines: lines.lines.ids(),
+      agents: lines.agentDefinitions.ids(),
+      listed: (await syncs.read("acme/widgets"))?.lines,
+    }).toEqual({
+      lines: ["acme-widgets-triage-experiment"],
+      agents: ["acme-widgets-triager"],
+      listed: ["triage-experiment"],
     });
   });
 });

@@ -1,14 +1,11 @@
 import type { Refusal } from "@re-cinq/floor-pipeline";
 import type { RepoPackSync } from "@re-cinq/lore-shared/models/repo-pack-sync.js";
 import type { RepoSkillsPort } from "@re-cinq/lore-shared/project/skills/skill-defs-port.js";
+import { leftBehindOf, type LeftBehind } from "./left-behind.js";
 import { sameSkill } from "./apply-skills.js";
 import { skillOfRepoFile, type RepoPackOverlay } from "./repo-pack-loader.js";
 
-export interface SkillsLeftBehind {
-  removed: string[];
-  /** Skills whose file is refused now: their rows stay as they were and stay listed. */
-  kept: string[];
-}
+export type SkillsLeftBehind = LeftBehind;
 
 /** Only a skill the last sync listed is ours to remove: a row the sync never listed was written by someone else. */
 export function skillsLeftBehind(
@@ -19,14 +16,12 @@ export function skillsLeftBehind(
   const refusedNames = new Set(
     refused.flatMap((file) => skillOfRepoFile(file.path) ?? []),
   );
-  const absent = (previous?.skills ?? []).filter(
-    (name) => !overlay.skills.has(name),
-  );
 
-  return {
-    removed: absent.filter((name) => !refusedNames.has(name)),
-    kept: absent.filter((name) => refusedNames.has(name)),
-  };
+  return leftBehindOf(
+    previous?.skills ?? [],
+    (name) => overlay.skills.has(name),
+    refusedNames,
+  );
 }
 
 export async function writeSkills(
