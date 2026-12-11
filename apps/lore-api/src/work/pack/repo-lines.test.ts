@@ -16,6 +16,11 @@ const CODE_REVIEW_BODY = {
   edges: [],
 };
 
+const REPO_ARG_BODY = {
+  ...CODE_REVIEW_BODY,
+  args: { repo: { kind: "git" as const, subject: true } },
+};
+
 async function setup(lines?: string[]) {
   const syncs = new InMemoryRepoPackSyncs();
   const floor = new InMemoryFloorRuns();
@@ -33,10 +38,13 @@ async function setup(lines?: string[]) {
   return {
     syncs,
     floor,
+    floorLines,
     deps: {
       syncs,
       runsOf: async (repo: string) => new FloorRuns(repo, floor),
       ownVersions: (repo: string) => floorLines.forRepo(repo),
+      floorLines: () => floorLines,
+      defaultBranch: async () => "main",
     },
   };
 }
@@ -109,6 +117,54 @@ describe("startRepoLine", () => {
     expect((await floor.runs.get(runId))?.run).toMatchObject({
       lineId: "code-review",
       repo: "github.com/acme/widgets",
+    });
+  });
+
+  it("starts acme-widgets-todo-report with repo acme/widgets at main beside started_by when the line declares a git arg repo", async () => {
+    const { deps, floor, floorLines } = await setup(["todo-report"]);
+
+    await floorLines.put("acme-widgets-todo-report", REPO_ARG_BODY);
+
+    const runId = await startRepoLine(deps, REPO, "todo-report", 4242);
+
+    expect((await floor.runs.get(runId))?.run.startItems).toEqual({
+      started_by: { kind: "value", ref: "person:4242", by: "lore" },
+      repo: {
+        kind: "git",
+        ref: "github.com/acme/widgets@main",
+        by: "lore",
+      },
+    });
+  });
+
+  it("starts code-review with repo acme/widgets at main when acme/widgets' own version declares a git arg repo the line below does not", async () => {
+    const { deps, floor, floorLines } = await setup(["code-review"]);
+
+    await floorLines
+      .forRepo("github.com/acme/widgets")
+      .put("code-review", REPO_ARG_BODY);
+
+    const runId = await startRepoLine(deps, REPO, "code-review", 4242);
+
+    expect((await floor.runs.get(runId))?.run.startItems).toEqual({
+      started_by: { kind: "value", ref: "person:4242", by: "lore" },
+      repo: {
+        kind: "git",
+        ref: "github.com/acme/widgets@main",
+        by: "lore",
+      },
+    });
+  });
+
+  it("starts a line that declares no repo arg with started_by alone", async () => {
+    const { deps, floor, floorLines } = await setup(["todo-report"]);
+
+    await floorLines.put("acme-widgets-todo-report", CODE_REVIEW_BODY);
+
+    const runId = await startRepoLine(deps, REPO, "todo-report", 4242);
+
+    expect((await floor.runs.get(runId))?.run.startItems).toEqual({
+      started_by: { kind: "value", ref: "person:4242", by: "lore" },
     });
   });
 

@@ -38,6 +38,8 @@ async function call(
         syncs,
         runsOf: async (repo) => new FloorRuns(repo, floor),
         ownVersions: () => null,
+        floorLines: () => null,
+        defaultBranch: async () => "main",
       }),
     ),
   );

@@ -12,12 +12,13 @@ import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { PgRepoPackSyncs } from "@re-cinq/lore-shared/project/repo-pack-syncs/repo-pack-syncs-pg.js";
 import {
+  configuredFloorLines,
   floorOwnVersions,
   listRepoLines,
   startRepoLine,
   type RepoLinesDeps,
 } from "../../../work/pack/repo-lines.js";
-import { runsOf } from "../../../outbound/project-boot.js";
+import { projectFor, runsOf } from "../../../outbound/project-boot.js";
 import { bearerScope, principalOf } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
@@ -46,7 +47,7 @@ const START_OPTIONS = zodResponse(
     name: "RepoLineStarted",
     status: 201,
     description:
-      "Start one of the repository's own lines for that repository, with no issue, as the person who asked. The run is recorded like any run Lore starts. The repository's version of a line Lore or the organisation pack supplies starts under that line's id, and the floor runs the repository's version. 404 for a line the repository's last sync does not list.",
+      "Start one of the repository's own lines for that repository, with no issue, as the person who asked. A line that declares a git arg `repo` also starts with the repository at its default branch. The run is recorded like any run Lore starts. The repository's version of a line Lore or the organisation pack supplies starts under that line's id, and the floor runs the repository's version. 404 for a line the repository's last sync does not list.",
     errors: [404],
   },
 );
@@ -55,6 +56,8 @@ const productionDeps = (pool: Pool): RepoLinesDeps => ({
   syncs: new PgRepoPackSyncs(pool),
   runsOf,
   ownVersions: floorOwnVersions,
+  floorLines: configuredFloorLines,
+  defaultBranch: async (repo) => (await projectFor(repo)).repo.defaultBranch(),
 });
 
 const repoOf = (request: Request): string =>

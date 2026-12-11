@@ -33,6 +33,7 @@ const REVIEWED_APP_CLIENT_SITES: Record<string, number> = {
   "transport/routes/plans/plan-verbs-for.ts": 1,
   "transport/routes/plans/repo-plan.ts": 1,
   "transport/routes/release/release-now.ts": 1,
+  "transport/routes/repo-lines/repo-lines.ts": 1,
   "transport/routes/repos/chunks.ts": 1,
   "transport/routes/repos/ci-failures.ts": 1,
   "transport/routes/repos/ci-job-log.ts": 1,

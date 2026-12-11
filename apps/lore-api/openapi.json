@@ -11943,7 +11943,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "201": {
-            "description": "Start one of the repository's own lines for that repository, with no issue, as the person who asked. The run is recorded like any run Lore starts. The repository's version of a line Lore or the organisation pack supplies starts under that line's id, and the floor runs the repository's version. 404 for a line the repository's last sync does not list.",
+            "description": "Start one of the repository's own lines for that repository, with no issue, as the person who asked. A line that declares a git arg `repo` also starts with the repository at its default branch. The run is recorded like any run Lore starts. The repository's version of a line Lore or the organisation pack supplies starts under that line's id, and the floor runs the repository's version. 404 for a line the repository's last sync does not list.",
             "content": {
               "application/json": {
                 "schema": {
