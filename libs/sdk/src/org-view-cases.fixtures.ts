@@ -260,4 +260,10 @@ export const ORG_VIEW_CASES: ViewCase[] = [
       ],
     },
   ],
+  [
+    "projects.organisation with archived false asks for the repositories that are not archived",
+    (lore) => lore.projects.organisation({ archived: false }),
+    { method: "GET", url: "/api/github/repositories?archived=false" },
+    { repositories: [] },
+  ],
 ];

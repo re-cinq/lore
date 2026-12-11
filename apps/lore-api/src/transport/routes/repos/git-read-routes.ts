@@ -18,6 +18,7 @@ export function gitReadRoutes(
     branch,
     compare,
     commits,
+    commitInfo,
     commitFiles,
     checks,
     listPulls,
@@ -90,6 +91,10 @@ const ChangedFilesSchema = z.array(
 const CompareQuery = z.object({
   base: z.string().min(1),
   head: z.string().min(1),
+  commits: z
+    .literal("true")
+    .transform(() => true)
+    .optional(),
 });
 const compare: ServiceRoute = {
   method: "GET",
@@ -101,15 +106,27 @@ const compare: ServiceRoute = {
     ahead: z.number(),
     behind: z.number(),
     files: ChangedFilesSchema,
+    commits: z
+      .array(
+        z.object({
+          sha: z.string(),
+          message: z.string(),
+          author: z.string().nullable(),
+        }),
+      )
+      .optional(),
   }),
   doc: {
     name: "GitCompare",
-    description: "How far head is ahead of and behind base, and what changed",
+    description:
+      "How far head is ahead of and behind base, and what changed; commits=true adds the first page of commits (up to 100) with their authors, and a client of an earlier release refuses a field it does not know",
   },
   answer: (project, request) => {
-    const { base, head } = request.query as z.infer<typeof CompareQuery>;
+    const { base, head, commits } = request.query as z.infer<
+      typeof CompareQuery
+    >;
 
-    return project.repo.compare(base, head);
+    return project.repo.compare(base, head, { commits });
   },
 };
 
@@ -149,6 +166,25 @@ const commits: ServiceRoute = {
 };
 
 const CommitParams = RepoParams.extend({ sha: z.string().min(1) });
+const commitInfo: ServiceRoute = {
+  method: "GET",
+  path: `${GIT}/commits/{sha}`,
+  level: "read",
+  params: CommitParams,
+  schema: z.object({
+    sha: z.string(),
+    message: z.string(),
+    parents: z.array(z.string()),
+  }),
+  doc: {
+    name: "GitCommit",
+    description: "One commit's message and the shas of its parents",
+  },
+  answer: (project, request) =>
+    project.repo.commitInfo(
+      (request.params as unknown as z.infer<typeof CommitParams>).sha,
+    ),
+};
 const commitFiles: ServiceRoute = {
   method: "GET",
   path: `${GIT}/commits/{sha}/files`,

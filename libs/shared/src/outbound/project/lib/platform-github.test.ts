@@ -40,6 +40,7 @@ const state: {
   tagsData?: Array<Record<string, unknown>>;
   pullsPages?: Array<Array<Record<string, unknown>>>;
   commitFiles?: Record<string, string[]>;
+  commitInfos?: Record<string, Record<string, unknown>>;
   commitFileStatuses?: Record<
     string,
     Array<{ filename: string; status: string }>
@@ -98,6 +99,13 @@ function commentPage(params: Record<string, unknown>) {
   return (state.issueComments ?? []).slice(
     (page - 1) * perPage,
     page * perPage,
+  );
+}
+
+function filesOfCommit(ref: string) {
+  return (
+    state.commitFileStatuses?.[ref] ??
+    (state.commitFiles?.[ref] ?? []).map((filename) => ({ filename }))
   );
 }
 
@@ -237,13 +245,7 @@ vi.mock("octokit", () => ({
         },
         listCommits: async () => ({ data: state.branchCommits ?? [] }),
         getCommit: async ({ ref }: { ref: string }) => ({
-          data: {
-            files:
-              state.commitFileStatuses?.[ref] ??
-              (state.commitFiles?.[ref] ?? []).map((filename) => ({
-                filename,
-              })),
-          },
+          data: state.commitInfos?.[ref] ?? { files: filesOfCommit(ref) },
         }),
         get: async () => ({ data: state.repoData }),
         compareCommitsWithBasehead: async (params: Record<string, unknown>) => {
@@ -1904,6 +1906,7 @@ describe("PlatformGitHub git reads", () => {
 
   beforeEach(() => {
     state.repoData = undefined;
+    state.commitInfos = undefined;
     state.comparison = undefined;
     state.compareCall = undefined;
     state.commitFileStatuses = undefined;
@@ -1966,6 +1969,76 @@ describe("PlatformGitHub git reads", () => {
         ],
       },
       basehead: "main...feature/x",
+    });
+  });
+
+  it("compareRefs with commits asked answers the sha, message and author login of each commit of 100 per page, the git author name when the login is unknown", async () => {
+    state.comparison = {
+      ahead_by: 2,
+      behind_by: 0,
+      status: "ahead",
+      files: [],
+      commits: [
+        {
+          sha: "c1",
+          commit: { message: "first", author: { name: "Ada L" } },
+          author: { login: "ada" },
+        },
+        {
+          sha: "c2",
+          commit: { message: "second", author: { name: "Grace H" } },
+          author: null,
+        },
+      ],
+    };
+    const comparison = await gh().compareRefs(
+      "re-cinq/lore",
+      "main",
+      "feature/x",
+      { commits: true },
+    );
+
+    expect({ comparison, perPage: state.compareCall?.per_page }).toEqual({
+      comparison: {
+        ahead: 2,
+        behind: 0,
+        files: [],
+        commits: [
+          { sha: "c1", message: "first", author: "ada" },
+          { sha: "c2", message: "second", author: "Grace H" },
+        ],
+      },
+      perPage: 100,
+    });
+  });
+
+  it("compareRefs without commits asked answers no commits key", async () => {
+    state.comparison = {
+      ahead_by: 1,
+      behind_by: 0,
+      status: "ahead",
+      files: [],
+      commits: [{ sha: "c1", commit: { message: "first" }, author: null }],
+    };
+
+    expect(await gh().compareRefs("re-cinq/lore", "main", "feature/x")).toEqual(
+      { ahead: 1, behind: 0, files: [] },
+    );
+  });
+
+  it("commitInfo answers the sha, message and parent shas of the commit", async () => {
+    state.commitInfos = {
+      abc123: {
+        sha: "abc123",
+        commit: { message: "merge it" },
+        parents: [{ sha: "p1" }, { sha: "p2" }],
+      },
+    };
+
+    expect(await gh().commitInfo("re-cinq/lore", "abc123")).toEqual({
+      sha: "abc123",
+      message: "merge it",
+      parents: ["p1", "p2"],
     });
   });
 

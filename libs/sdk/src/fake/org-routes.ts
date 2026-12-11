@@ -98,11 +98,29 @@ const projectRoutes = [
 ];
 
 /** The organization's repositories by full name: the seed's list, then every seeded repository, which is onboarded. */
-function organisationOf({ organisation, repos }: FakeState) {
+function organisationOf(
+  state: FakeState,
+  { withArchived }: { withArchived: boolean },
+) {
+  return listings(state)
+    .filter(([, { archived }]) => withArchived || !archived)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([fullName, { visibility, onboarded }]) => {
+      const [owner, name] = fullName.split("/");
+
+      return { fullName, owner, name, visibility, onboarded };
+    });
+}
+
+function listings({ organisation, repos }: FakeState) {
   const listed = new Map(
-    organisation.map(({ fullName, visibility }) => [
+    organisation.map(({ fullName, visibility, archived }) => [
       fullName,
-      { visibility: visibility ?? null, onboarded: false },
+      {
+        visibility: visibility ?? null,
+        onboarded: false,
+        archived: archived ?? false,
+      },
     ]),
   );
 
@@ -110,21 +128,18 @@ function organisationOf({ organisation, repos }: FakeState) {
     listed.set(fullName, {
       visibility: gitOf(repo).visibility,
       onboarded: true,
+      archived: repo.archived ?? false,
     }),
   );
 
-  return [...listed]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([fullName, listing]) => {
-      const [owner, name] = fullName.split("/");
-
-      return { fullName, owner, name, ...listing };
-    });
+  return [...listed];
 }
 
 const organisationRoutes = [
-  route("get", "/api/github/repositories", ({ state }) => ({
-    repositories: organisationOf(state),
+  route("get", "/api/github/repositories", ({ state, query }) => ({
+    repositories: organisationOf(state, {
+      withArchived: query.get("archived") !== "false",
+    }),
   })),
 ];
 

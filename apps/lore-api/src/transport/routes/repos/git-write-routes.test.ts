@@ -61,11 +61,18 @@ vi.mock("../../../outbound/project-boot.js", () => {
         }),
         createBranchAt: (name: string, sha: string) =>
           record(`createBranchAt:${repo}:${name}:${sha}`, { name, sha }),
-        resetBranch: (name: string, sha: string, expectedSha?: string) =>
-          record(`resetBranch:${repo}:${name}:${sha}:${expectedSha ?? ""}`, {
-            name,
-            sha,
-          }),
+        resetBranch: (
+          name: string,
+          sha: string,
+          {
+            expectedSha,
+            backupTag,
+          }: { expectedSha?: string; backupTag?: string },
+        ) =>
+          record(
+            `resetBranch:${repo}:${name}:${sha}:${expectedSha ?? ""}${backupTag ? `:${backupTag}` : ""}`,
+            { name, sha },
+          ),
         commitChanges: (branch: string, draft: object) =>
           record(`commitChanges:${repo}:${branch}:${JSON.stringify(draft)}`, {
             sha: "c0ffee",
@@ -241,6 +248,60 @@ describe("git write routes", () => {
         status: 409,
         asked: [`resetBranch:acme/app:lore/add-a:${SHA}:abc123`],
       });
+    });
+  });
+
+  describe("PUT git/branch with a backup tag", () => {
+    it("answers the name and sha of lore/add-a and hands the backup tag and the expected sha on", async () => {
+      const { call } = lore();
+      const res = await call("PUT", `${GIT}/branch`, {
+        name: "lore/add-a",
+        sha: SHA,
+        expectedSha: "abc123",
+        backupTag: "backup/add-a",
+      });
+
+      expect({ ...res, asked }).toEqual({
+        status: 200,
+        body: { name: "lore/add-a", sha: SHA },
+        asked: [`resetBranch:acme/app:lore/add-a:${SHA}:abc123:backup/add-a`],
+      });
+    });
+
+    it("answers 400 and resets nothing for a backup tag without an expected sha", async () => {
+      const { call } = lore();
+      const res = await call("PUT", `${GIT}/branch`, {
+        name: "lore/add-a",
+        sha: SHA,
+        backupTag: "backup/add-a",
+      });
+
+      expect({ status: res.status, asked }).toEqual({ status: 400, asked: [] });
+    });
+
+    it("answers 409 when the branch moved or the tag exists", async () => {
+      facade.failWith = CONFLICT();
+      const { call } = lore();
+      const res = await call("PUT", `${GIT}/branch`, {
+        name: "lore/add-a",
+        sha: SHA,
+        expectedSha: "abc123",
+        backupTag: "backup/add-a",
+      });
+
+      expect(res.status).toBe(409);
+    });
+
+    it("answers 403 and tags nothing for the default branch main", async () => {
+      const { call } = lore();
+      const res = await call("PUT", `${GIT}/branch`, {
+        name: "main",
+        sha: SHA,
+        expectedSha: "abc123",
+        backupTag: "backup/main",
+      });
+
+      expect({ status: res.status, asked }).toEqual({ status: 403, asked: [] });
     });
   });
 

@@ -49,6 +49,7 @@ const createBranch: ServiceRoute = {
 
 const ResetBody = BranchBody.extend({
   expectedSha: z.string().min(1).optional(),
+  backupTag: z.string().min(1).optional(),
 });
 const resetBranch: ServiceRoute = {
   method: "PUT",
@@ -60,20 +61,26 @@ const resetBranch: ServiceRoute = {
   errors: [403, 409],
   doc: {
     name: "GitBranchReset",
-    description: "The branch, moved to the sha; never the default branch",
+    description:
+      "The branch, moved to the sha; never the default branch. With backupTag, which needs expectedSha, the tag is made at expectedSha and the branch moved in one atomic update, a 409 when the branch moved or the tag exists",
   },
   answer: async (project, request) => {
-    const { name, sha, expectedSha } = request.payload as z.infer<
+    const { name, sha, expectedSha, backupTag } = request.payload as z.infer<
       typeof ResetBody
     >;
 
+    enforceTrue(
+      backupTag === undefined || expectedSha !== undefined,
+      apiError(400),
+      "backupTag needs expectedSha",
+    );
     await refuseDefaultBranch(
       project,
       name,
       "the default branch cannot be reset",
     );
 
-    return project.repo.resetBranch(name, sha, expectedSha);
+    return project.repo.resetBranch(name, sha, { expectedSha, backupTag });
   },
 };
 

@@ -53,6 +53,7 @@ export const SDK_ROUTES = [
   { method: "get", path: `${REPO}/git/branch` },
   { method: "get", path: `${REPO}/git/compare` },
   { method: "get", path: `${REPO}/git/commits` },
+  { method: "get", path: `${REPO}/git/commits/{sha}` },
   { method: "get", path: `${REPO}/git/commits/{sha}/files` },
   { method: "get", path: `${REPO}/git/checks` },
   { method: "get", path: `${REPO}/git/pulls` },

@@ -64,6 +64,26 @@ export const GIT_VIEW_CASES: ViewCase[] = [
     { ahead: 2, behind: 0, files: CHANGED },
   ],
   [
+    "git.compare with commits true asks for the commits of the comparison",
+    (lore) => git(lore).compare("main", "lore/412", { commits: true }),
+    {
+      method: "GET",
+      url: `${REPO}/git/compare?base=main&head=lore%2F412&commits=true`,
+    },
+    {
+      ahead: 1,
+      behind: 0,
+      files: CHANGED,
+      commits: [{ sha: "def456", message: "fix: retry", author: "ada" }],
+    },
+  ],
+  [
+    "git.commitInfo reads the message and parents of commit def456",
+    (lore) => git(lore).commitInfo("def456"),
+    { method: "GET", url: `${REPO}/git/commits/def456` },
+    { sha: "def456", message: "merge it", parents: ["abc123", "fed987"] },
+  ],
+  [
     "git.commits asks for the commits of a ref, cut to a limit",
     (lore) => git(lore).commits({ ref: "main", limit: 5 }),
     { method: "GET", url: `${REPO}/git/commits?ref=main&limit=5` },
@@ -140,6 +160,25 @@ export const GIT_VIEW_CASES: ViewCase[] = [
       method: "PUT",
       url: `${REPO}/git/branch`,
       body: { name: "lore/412", sha: "def456", expectedSha: "abc123" },
+    },
+    { name: "lore/412", sha: "def456" },
+  ],
+  [
+    "git.resetBranch puts the backup tag with the head it expects",
+    (lore) =>
+      git(lore).resetBranch("lore/412", "def456", {
+        expectedSha: "abc123",
+        backupTag: "backup/412",
+      }),
+    {
+      method: "PUT",
+      url: `${REPO}/git/branch`,
+      body: {
+        name: "lore/412",
+        sha: "def456",
+        expectedSha: "abc123",
+        backupTag: "backup/412",
+      },
     },
     { name: "lore/412", sha: "def456" },
   ],

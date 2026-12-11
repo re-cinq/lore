@@ -12,9 +12,17 @@ const state: {
   baseTree: string;
   blobCount: number;
   failing?: { method: string; status: number; message: string };
+  graphqlCalls: Array<{ query: string; variables: Record<string, unknown> }>;
+  graphqlRefusal?: string;
   pullUpdateCall?: Record<string, unknown>;
   updatedPull?: Record<string, unknown>;
-} = { gitCalls: [], headSha: "head-sha", baseTree: "base-tree", blobCount: 0 };
+} = {
+  gitCalls: [],
+  graphqlCalls: [],
+  headSha: "head-sha",
+  baseTree: "base-tree",
+  blobCount: 0,
+};
 
 function recorded<T>(
   method: string,
@@ -37,7 +45,21 @@ vi.mock("octokit", () => ({
   Octokit: class {
     hook = { before: () => {} };
     auth = async () => ({ token: "t" });
+    graphql = async (query: string, variables: Record<string, unknown>) => {
+      state.graphqlCalls.push({ query, variables });
+
+      if (state.graphqlRefusal) {
+        throw Object.assign(new Error(state.graphqlRefusal), {
+          errors: [{ message: state.graphqlRefusal }],
+        });
+      }
+
+      return { updateRefs: { clientMutationId: null } };
+    };
     rest = {
+      repos: {
+        get: async () => ({ data: { node_id: "R_node" } }),
+      },
       pulls: {
         update: async (params: Record<string, unknown>) => {
           state.pullUpdateCall = params;
@@ -70,6 +92,8 @@ describe("PlatformGitHub git writes", () => {
 
   beforeEach(() => {
     state.gitCalls = [];
+    state.graphqlCalls = [];
+    state.graphqlRefusal = undefined;
     state.headSha = "head-sha";
     state.baseTree = "base-tree";
     state.blobCount = 0;
@@ -137,7 +161,9 @@ describe("PlatformGitHub git writes", () => {
     });
 
     it("updates after reading a head equal to expectedSha", async () => {
-      await gh().resetBranch("re-cinq/lore", "feature/x", "abc123", "head-sha");
+      await gh().resetBranch("re-cinq/lore", "feature/x", "abc123", {
+        expectedSha: "head-sha",
+      });
 
       expect(state.gitCalls).toEqual([
         { method: "getRef", params: { ...target, ref: "heads/feature/x" } },
@@ -155,7 +181,9 @@ describe("PlatformGitHub git writes", () => {
 
     it("rejects with status 409 and updates nothing when the head differs from expectedSha", async () => {
       const outcome = await gh()
-        .resetBranch("re-cinq/lore", "feature/x", "abc123", "other-sha")
+        .resetBranch("re-cinq/lore", "feature/x", "abc123", {
+          expectedSha: "other-sha",
+        })
         .catch(statusOf);
 
       expect({ outcome, calls: state.gitCalls }).toEqual({
@@ -164,6 +192,61 @@ describe("PlatformGitHub git writes", () => {
           { method: "getRef", params: { ...target, ref: "heads/feature/x" } },
         ],
       });
+    });
+  });
+
+  describe("resetBranch with a backup tag", () => {
+    const ZEROS = "0".repeat(40);
+
+    it("moves heads/feature/x and makes refs/tags/backup-1 in one updateRefs mutation on the repository node id", async () => {
+      const branch = await gh().resetBranch(
+        "re-cinq/lore",
+        "feature/x",
+        "abc123",
+        { expectedSha: "head-sha", backupTag: "backup-1" },
+      );
+
+      expect({
+        branch,
+        gitCalls: state.gitCalls,
+        graphql: state.graphqlCalls.map(({ variables }) => variables),
+      }).toEqual({
+        branch: { name: "feature/x", sha: "abc123" },
+        gitCalls: [],
+        graphql: [
+          {
+            input: {
+              repositoryId: "R_node",
+              refUpdates: [
+                {
+                  name: "refs/tags/backup-1",
+                  beforeOid: ZEROS,
+                  afterOid: "head-sha",
+                },
+                {
+                  name: "refs/heads/feature/x",
+                  beforeOid: "head-sha",
+                  afterOid: "abc123",
+                  force: true,
+                },
+              ],
+            },
+          },
+        ],
+      });
+    });
+
+    it("rejects with status 409 when GitHub refuses the mutation with errors", async () => {
+      state.graphqlRefusal = "the branch moved";
+
+      const outcome = await gh()
+        .resetBranch("re-cinq/lore", "feature/x", "abc123", {
+          expectedSha: "head-sha",
+          backupTag: "backup-1",
+        })
+        .catch(statusOf);
+
+      expect(outcome).toEqual({ status: 409 });
     });
   });
 

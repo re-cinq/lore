@@ -37,6 +37,18 @@ const notYet = repositories.filter((repository) => !repository.onboarded);
 console.log(notYet.map((repository) => repository.fullName));
 ```
 
+`projects.organisation({ archived: false })` leaves the archived repositories out of the list. The answer has the same fields either way:
+
+```ts
+import { LoreClient } from "@re-cinq/lore-sdk";
+
+const lore = LoreClient.fromEnv();
+
+const { repositories } = await lore.projects.organisation({ archived: false });
+
+console.log(repositories.map((repository) => repository.fullName));
+```
+
 ## Files and branches
 
 `file` reads a file's text at a ref: a branch, a tag or a commit. Without `ref` it reads the default branch, and the answer says which ref it read. A path that is no file there rejects with `not_found`. `branch` answers a branch's head commit:
@@ -54,7 +66,7 @@ console.log(head.sha, JSON.parse(manifest.text).version);
 
 ## Commits
 
-`compare` says how far `head` is ahead of and behind `base`, and which files differ. `commits` lists the newest commits of a ref, newest first, 20 unless `limit` says otherwise and 100 at most. `commitFiles` and `pullFiles` list the files a commit or a pull request changed:
+`compare` says how far `head` is ahead of and behind `base`, and which files differ. With `{ commits: true }` it also lists the commits `head` has that `base` lacks, oldest first, with each commit's `sha`, `message` and `author` (the author's GitHub login, else the git author name, else `null`). The list is the first page GitHub gives, 100 commits at most: `ahead` says whether there are more. `commits` lists the newest commits of a ref, newest first, 20 unless `limit` says otherwise and 100 at most. `commitInfo` reads one commit's `message` and the `parents` it has, and rejects with `not_found` for a sha the repository lacks. `commitFiles` and `pullFiles` list the files a commit or a pull request changed:
 
 ```ts
 import { LoreClient } from "@re-cinq/lore-sdk";
@@ -67,6 +79,11 @@ const changed = await repo.git.commitFiles(commits[0].sha);
 const inPull = await repo.git.pullFiles(418);
 
 console.log(ahead, behind, files.length, changed.files.length, inPull.files.length);
+
+const ahead100 = await repo.git.compare("main", "feature/retries", { commits: true });
+const { message, parents } = await repo.git.commitInfo(commits[0].sha);
+
+console.log(ahead100.commits.map((commit) => commit.author), message, parents.length > 1);
 ```
 
 ## Checks
@@ -87,7 +104,7 @@ console.log(failed.map((run) => run.name), red.map((status) => status.context));
 
 ## Pull requests
 
-`pulls.openForHead` answers the open pull request of a head branch, and `pulls.lastClosedForHead` the one closed most recently, merged or not. Each answers `null` when there is none. `pulls.get` reads one by number:
+`pulls.openForHead` answers the open pull request of a head branch, and `pulls.lastClosedForHead` the one closed most recently, merged or not. Each answers `null` when there is none. `pulls.forHead` answers every pull request of a head branch as a list, of the `state` you name (`open` or `closed`, the latter holding the merged ones too, newest first) or of both when you name none. `pulls.get` reads one by number:
 
 ```ts
 import { LoreClient } from "@re-cinq/lore-sdk";
@@ -97,8 +114,9 @@ const repo = LoreClient.fromEnv().project("acme/payments");
 const open = await repo.git.pulls.openForHead("feature/retries");
 const closed = await repo.git.pulls.lastClosedForHead("feature/retries");
 const pull = await repo.git.pulls.get(418);
+const everyClosed = await repo.git.pulls.forHead("feature/retries", { state: "closed" });
 
-console.log(open?.number, closed?.closedAt, pull.state, pull.mergedAt);
+console.log(open?.number, closed?.closedAt, pull.state, pull.mergedAt, everyClosed.length);
 ```
 
 A pull request's `state` is `open`, `closed` or `merged`.
@@ -113,6 +131,8 @@ The calls below change the repository and need the `write` scope. Lore's GitHub 
 
 `resetBranch` moves a branch to a commit, whatever the branch held before: it is a forced update, and the commits only that branch held are no longer on it. Name the head you expect and the reset is refused with `conflict` when the branch has moved since you read it. The default branch is never reset: the call is refused with `forbidden`.
 
+With `backupTag` (which needs `expectedSha`) Lore also makes a tag of that name at the head you expected, and moves the branch, in one atomic update. The branch is moved only while it still ends at `expectedSha`, and no tag is left behind when it does not: the call is refused with `conflict` when the branch has moved or the tag already exists.
+
 ```ts
 import { LoreClient } from "@re-cinq/lore-sdk";
 
@@ -124,7 +144,12 @@ const reset = await repo.git.resetBranch("feature/retries", main.sha, {
   expectedSha: branch.sha,
 });
 
-console.log(branch.name, reset.sha);
+const backedUp = await repo.git.resetBranch("feature/retries", main.sha, {
+  expectedSha: reset.sha,
+  backupTag: "backup/retries-1",
+});
+
+console.log(branch.name, reset.sha, backedUp.sha);
 ```
 
 ### Commits

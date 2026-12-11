@@ -587,6 +587,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/{owner}/{repo}/git/commits/{sha}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/git/commits/{sha} */
+    get: operations["get_api_repos_owner_repo_git_commits_sha"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/repos/{owner}/{repo}/git/commits/{sha}/files": {
     parameters: {
       query?: never;
@@ -975,6 +992,11 @@ export interface components {
         targetUrl: string | null;
       }[];
     };
+    GitCommit: {
+      sha: string;
+      message: string;
+      parents: string[];
+    };
     GitCommitFiles: {
       files: {
         filename: string;
@@ -997,6 +1019,11 @@ export interface components {
       files: {
         filename: string;
         status: string;
+      }[];
+      commits?: {
+        sha: string;
+        message: string;
+        author: string | null;
       }[];
     };
     GitFile: {
@@ -2644,11 +2671,12 @@ export interface operations {
           name: string;
           sha: string;
           expectedSha?: string;
+          backupTag?: string;
         };
       };
     };
     responses: {
-      /** @description The branch, moved to the sha; never the default branch */
+      /** @description The branch, moved to the sha; never the default branch. With backupTag, which needs expectedSha, the tag is made at expectedSha and the branch moved in one atomic update, a 409 when the branch moved or the tag exists */
       200: {
         headers: {
           [name: string]: unknown;
@@ -2664,6 +2692,7 @@ export interface operations {
       query: {
         base: string;
         head: string;
+        commits?: "true";
       };
       header?: never;
       path: {
@@ -2674,7 +2703,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description How far head is ahead of and behind base, and what changed */
+      /** @description How far head is ahead of and behind base, and what changed; commits=true adds the first page of commits (up to 100) with their authors, and a client of an earlier release refuses a field it does not know */
       200: {
         headers: {
           [name: string]: unknown;
@@ -2763,6 +2792,30 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["GitCommitted"];
+        };
+      };
+    };
+  };
+  get_api_repos_owner_repo_git_commits_sha: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+        sha: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One commit's message and the shas of its parents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GitCommit"];
         };
       };
     };
@@ -3013,14 +3066,16 @@ export interface operations {
   };
   get_api_github_repositories: {
     parameters: {
-      query?: never;
+      query?: {
+        archived?: "false";
+      };
       header?: never;
       path?: never;
       cookie?: never;
     };
     requestBody?: never;
     responses: {
-      /** @description The repositories the GitHub App reaches that the caller may read, by full name, each told onboarded or not */
+      /** @description The repositories the GitHub App reaches that the caller may read, by full name, each told onboarded or not; archived=false leaves the archived ones out */
       200: {
         headers: {
           [name: string]: unknown;

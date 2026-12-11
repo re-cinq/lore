@@ -54,11 +54,29 @@ vi.mock("../../../outbound/project-boot.js", () => {
         defaultBranch: () => record(`defaultBranch:${repo}`, "main"),
         headSha: (branch: string) =>
           record(`headSha:${repo}:${branch}`, "abc123"),
-        compare: (base: string, head: string) =>
-          record(`compare:${repo}:${base}:${head}`, {
-            ahead: 2,
-            behind: 1,
-            files: [{ filename: "src/a.ts", status: "modified" }],
+        compare: (
+          base: string,
+          head: string,
+          options?: { commits?: boolean },
+        ) =>
+          record(
+            `compare:${repo}:${base}:${head}${options?.commits ? ":commits" : ""}`,
+            {
+              ahead: 2,
+              behind: 1,
+              files: [{ filename: "src/a.ts", status: "modified" }],
+              ...(options?.commits
+                ? {
+                    commits: [{ sha: "c1", message: "first", author: "ada" }],
+                  }
+                : {}),
+            },
+          ),
+        commitInfo: (sha: string) =>
+          record(`commitInfo:${repo}:${sha}`, {
+            sha,
+            message: "merge it",
+            parents: ["p1", "p2"],
           }),
         commitFiles: (sha: string) =>
           record(`commitFiles:${repo}:${sha}`, [
@@ -261,6 +279,54 @@ describe("git read routes", () => {
     });
   });
 
+  it("answers the commits of the comparison too when commits=true is asked", async () => {
+    const res = await lore().get(
+      `${GIT}/compare?base=main&head=feature/x&commits=true`,
+    );
+
+    expect({ ...res, asked }).toEqual({
+      status: 200,
+      body: {
+        ahead: 2,
+        behind: 1,
+        files: [{ filename: "src/a.ts", status: "modified" }],
+        commits: [{ sha: "c1", message: "first", author: "ada" }],
+      },
+      asked: ["compare:acme/app:main:feature/x:commits"],
+    });
+  });
+
+  it("answers a comparison without a commits key when commits is not asked", async () => {
+    const res = await lore().get(`${GIT}/compare?base=main&head=feature/x`);
+
+    expect(Object.keys(res.body).sort()).toEqual(["ahead", "behind", "files"]);
+  });
+
+  it("answers 400 for commits=false", async () => {
+    const res = await lore().get(
+      `${GIT}/compare?base=main&head=feature/x&commits=false`,
+    );
+
+    expect({ status: res.status, asked }).toEqual({ status: 400, asked: [] });
+  });
+
+  it("answers the sha, message and parents p1 and p2 of commit s1", async () => {
+    const res = await lore().get(`${GIT}/commits/s1`);
+
+    expect({ ...res, asked }).toEqual({
+      status: 200,
+      body: { sha: "s1", message: "merge it", parents: ["p1", "p2"] },
+      asked: ["commitInfo:acme/app:s1"],
+    });
+  });
+
+  it("answers 404 for a commit GitHub does not have", async () => {
+    facade.failWith = Object.assign(new Error("Not Found"), { status: 404 });
+    const res = await lore().get(`${GIT}/commits/gone`);
+
+    expect(res.status).toBe(404);
+  });
+
   it.each(["?base=main", "?head=feature/x"])(
     "answers 400 for a compare with only %s",
     async (query) => {
@@ -412,6 +478,7 @@ describe("git read routes", () => {
         "/branch",
         "/compare",
         "/commits",
+        "/commits/{sha}",
         "/commits/{sha}/files",
         "/checks",
         "/pulls",

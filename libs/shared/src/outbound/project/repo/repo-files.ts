@@ -10,10 +10,15 @@ import type {
 } from "../lib/github-port.js";
 import type {
   ChangedFile,
+  CommitInfo,
   RefComparison,
   RepositoryFacts,
 } from "../lib/git-reads.js";
-import type { BranchHead, GitCommitDraft } from "../lib/git-writes.js";
+import type {
+  BranchHead,
+  GitCommitDraft,
+  ResetGuard,
+} from "../lib/git-writes.js";
 import type { TrackedEntry } from "../../../domain/github-entries.js";
 import type { ReleaseEntry, TagEntry } from "../../../domain/github-entries.js";
 
@@ -80,8 +85,16 @@ export class RepoFiles {
     return this.github.repository(this.repo);
   }
 
-  compare(base: string, head: string): Promise<RefComparison> {
-    return this.github.compareRefs(this.repo, base, head);
+  compare(
+    base: string,
+    head: string,
+    options?: { commits?: boolean },
+  ): Promise<RefComparison> {
+    return this.github.compareRefs(this.repo, base, head, options);
+  }
+
+  commitInfo(sha: string): Promise<CommitInfo> {
+    return this.github.commitInfo(this.repo, sha);
   }
 
   commitFiles(sha: string): Promise<ChangedFile[]> {
@@ -95,9 +108,9 @@ export class RepoFiles {
   resetBranch(
     name: string,
     sha: string,
-    expectedSha?: string,
+    guard?: ResetGuard,
   ): Promise<BranchHead> {
-    return this.github.resetBranch(this.repo, name, sha, expectedSha);
+    return this.github.resetBranch(this.repo, name, sha, guard);
   }
 
   commitChanges(

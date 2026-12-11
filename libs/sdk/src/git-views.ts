@@ -5,6 +5,18 @@ import type { LoreHttp } from "./lore-http.js";
 import type { OperationOf, RequestOf } from "./operations.js";
 
 type GitPull = components["schemas"]["GitPull"];
+type GitCompare = components["schemas"]["GitCompare"];
+type Comparison = Omit<GitCompare, "commits">;
+type ComparisonWithCommits = Comparison & Required<Pick<GitCompare, "commits">>;
+
+export interface Compare {
+  (base: string, head: string): Promise<Comparison>;
+  (
+    base: string,
+    head: string,
+    options: { commits: true },
+  ): Promise<ComparisonWithCommits>;
+}
 
 const REPO = "/api/repos/{owner}/{repo}";
 
@@ -18,6 +30,9 @@ type PullEdit = RequestOf<
   OperationOf<`${typeof REPO}/git/pulls/{number}`, "patch">
 >["body"];
 type Commit = Omit<CommitBody, "branch">;
+
+type PullState = "open" | "closed";
+type ResetGuard = { expectedSha?: string; backupTag?: string };
 
 interface RepoParams {
   owner: string;
@@ -63,12 +78,23 @@ function refReads(http: LoreHttp, params: RepoParams) {
         { method: "get", path: `${REPO}/git/branch` },
         { params, query: { name } },
       ),
-    compare: (base: string, head: string) =>
-      http.call(
-        { method: "get", path: `${REPO}/git/compare` },
-        { params, query: { base, head } },
-      ),
+    compare: compareOf(http, params),
   };
+}
+
+function compareOf(http: LoreHttp, params: RepoParams): Compare {
+  return ((
+    base: string,
+    head: string,
+    options?: { commits: true },
+  ): Promise<GitCompare> =>
+    http.call(
+      { method: "get", path: `${REPO}/git/compare` },
+      {
+        params,
+        query: { base, head, commits: options?.commits ? "true" : undefined },
+      },
+    )) as Compare;
 }
 
 function commitReads(http: LoreHttp, params: RepoParams) {
@@ -77,6 +103,11 @@ function commitReads(http: LoreHttp, params: RepoParams) {
       http.call(
         { method: "get", path: `${REPO}/git/commits` },
         { params, query: { ref, limit } },
+      ),
+    commitInfo: (sha: string) =>
+      http.call(
+        { method: "get", path: `${REPO}/git/commits/{sha}` },
+        { params: { ...params, sha } },
       ),
     commitFiles: (sha: string) =>
       http.call(
@@ -93,14 +124,10 @@ function branchWrites(http: LoreHttp, params: RepoParams) {
         { method: "post", path: `${REPO}/git/branches` },
         { params, body: { name, sha } },
       ),
-    resetBranch: (
-      name: string,
-      sha: string,
-      { expectedSha }: { expectedSha?: string } = {},
-    ) =>
+    resetBranch: (name: string, sha: string, guard: ResetGuard = {}) =>
       http.call(
         { method: "put", path: `${REPO}/git/branch` },
-        { params, body: { name, sha, expectedSha } },
+        { params, body: { name, sha, ...guard } },
       ),
   };
 }
@@ -150,6 +177,14 @@ function pullReads(http: LoreHttp, params: RepoParams) {
     openForHead: (branch: string) => firstPull(http, params, branch, "open"),
     lastClosedForHead: (branch: string) =>
       firstPull(http, params, branch, "closed"),
+    forHead: async (branch: string, { state }: { state?: PullState } = {}) => {
+      const { pulls } = await http.call(
+        { method: "get", path: `${REPO}/git/pulls` },
+        { params, query: { head: branch, state } },
+      );
+
+      return pulls;
+    },
     get: (number: number) =>
       http.call(
         { method: "get", path: `${REPO}/git/pulls/{number}` },
@@ -162,7 +197,7 @@ async function firstPull(
   http: LoreHttp,
   params: RepoParams,
   head: string,
-  state: "open" | "closed",
+  state: PullState,
 ): Promise<GitPull | null> {
   const { pulls } = await http.call(
     { method: "get", path: `${REPO}/git/pulls` },

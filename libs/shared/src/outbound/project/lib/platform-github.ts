@@ -86,10 +86,11 @@ import * as pullsWrite from "./platform-github-pulls-write.js";
 import * as actionsReads from "./platform-github-actions.js";
 import * as gitReads from "./platform-github-git-reads.js";
 import * as gitData from "./platform-github-git-data.js";
-import type { BranchHead, GitCommitDraft } from "./git-writes.js";
+import type { BranchHead, GitCommitDraft, ResetGuard } from "./git-writes.js";
 import type { CommitChecks } from "../pulls/commit-checks.js";
 import type {
   ChangedFile,
+  CommitInfo,
   RefComparison,
   RepositoryFacts,
 } from "./git-reads.js";
@@ -640,11 +641,11 @@ export class PlatformGitHub
     repo: string,
     name: string,
     sha: string,
-    expectedSha?: string,
+    guard: ResetGuard = {},
   ): Promise<BranchHead> {
     return gitData.resetBranch(await this.octo(repo), repo, name, {
       sha,
-      expectedSha,
+      ...guard,
     });
   }
 
@@ -660,8 +661,17 @@ export class PlatformGitHub
     repo: string,
     base: string,
     head: string,
+    options?: { commits?: boolean },
   ): Promise<RefComparison> {
-    return gitReads.compareRefs(await this.octo(repo), repo, base, head);
+    return gitReads.compareRefs(await this.octo(repo), repo, {
+      base,
+      head,
+      ...options,
+    });
+  }
+
+  async commitInfo(repo: string, sha: string): Promise<CommitInfo> {
+    return gitReads.commitInfo(await this.octo(repo), repo, sha);
   }
 
   async commitFiles(repo: string, sha: string): Promise<ChangedFile[]> {

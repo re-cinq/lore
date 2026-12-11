@@ -6,6 +6,7 @@ import { refuse } from "./refusal.js";
 import { REPO, limitOf, repoOf, route, type Call } from "./route.js";
 
 const DEFAULT_COMMITS = 20;
+const MAX_COMPARE_COMMITS = 100;
 
 /** The entry of a record the seed may not hold. */
 function at<Value>(
@@ -79,6 +80,22 @@ function commitOf(call: Call) {
   );
 }
 
+/** The commits head has that base lacks, oldest first, as GitHub's compare lists them. */
+function commitsAhead(call: Call, base: string, head: string) {
+  const { commits } = gitIn(call);
+  const known = new Set((commits[base] ?? []).map(({ sha }) => sha));
+
+  return (commits[head] ?? [])
+    .filter(({ sha }) => !known.has(sha))
+    .reverse()
+    .slice(0, MAX_COMPARE_COMMITS)
+    .map(({ sha, message, author }) => ({
+      sha,
+      message,
+      author: author ?? null,
+    }));
+}
+
 const fileRoutes = [
   route("get", `${REPO}/git`, (call) => {
     const { defaultBranch, visibility } = gitIn(call);
@@ -98,9 +115,17 @@ const fileRoutes = [
     return { name, sha: found(gitIn(call).branches[name], `branch ${name}`) };
   }),
   route("get", `${REPO}/git/compare`, (call) => {
-    const pair = `${queryOf(call, "base")}...${queryOf(call, "head")}`;
+    const base = queryOf(call, "base");
+    const head = queryOf(call, "head");
+    const comparison = gitIn(call).comparisons[`${base}...${head}`] ?? {
+      ahead: 0,
+      behind: 0,
+      files: [],
+    };
 
-    return gitIn(call).comparisons[pair] ?? { ahead: 0, behind: 0, files: [] };
+    return call.query.get("commits") === "true"
+      ? { ...comparison, commits: commitsAhead(call, base, head) }
+      : comparison;
   }),
 ];
 
@@ -115,6 +140,11 @@ const commitRoutes = [
         .slice(0, limit)
         .map(({ sha, message, date }) => ({ sha, message, date })),
     };
+  }),
+  route("get", `${REPO}/git/commits/{sha}`, (call) => {
+    const { sha, message, parents } = commitOf(call);
+
+    return { sha, message, parents };
   }),
   route("get", `${REPO}/git/commits/{sha}/files`, (call) => ({
     files: commitOf(call).files,

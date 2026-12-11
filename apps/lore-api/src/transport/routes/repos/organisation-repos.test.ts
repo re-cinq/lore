@@ -60,6 +60,34 @@ describe("organisation repositories route", () => {
     expect(res).toEqual({ status: 200, body: { repositories: [APP] } });
   });
 
+  it("leaves the archived repository out and keeps the answer shape when archived=false is asked", async () => {
+    const served = servedPersonServer([
+      organisationReposRoute(async () => [
+        { ...API, archived: true },
+        APP,
+        DOCS,
+      ]),
+    ]);
+    const res = await served.get("service", `${PATH}?archived=false`);
+
+    expect(res).toEqual({
+      status: 200,
+      body: { repositories: [APP, DOCS].sort(byFullName) },
+    });
+  });
+
+  it("answers the archived repository, without an archived key, when archived is not asked", async () => {
+    const served = servedPersonServer([
+      organisationReposRoute(async () => [{ ...API, archived: true }, APP]),
+    ]);
+    const res = await served.get("service", PATH);
+
+    expect(res).toEqual({
+      status: 200,
+      body: { repositories: [APP, API].sort(byFullName) },
+    });
+  });
+
   it("declares the route at the read level over the repositories it spans", () => {
     const server = Hapi.server();
 

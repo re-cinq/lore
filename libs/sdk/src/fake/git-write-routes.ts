@@ -2,7 +2,12 @@
 
 import { enforceTrue } from "../lore-error.js";
 import { pullView } from "./git-routes.js";
-import { SeedGit, type GitPullSeed, type GitSeed } from "./git-seed.js";
+import {
+  SeedGit,
+  type GitCommitSeed,
+  type GitPullSeed,
+  type GitSeed,
+} from "./git-seed.js";
 import { refuse } from "./refusal.js";
 import { REPO, repoOf, route, type Call } from "./route.js";
 
@@ -60,6 +65,14 @@ function enforceHead(git: GitSeed, branch: string, expected?: string) {
   );
 }
 
+function keepBackupTag(git: GitSeed, tag?: string, sha?: string) {
+  if (tag === undefined) {
+    return;
+  }
+  enforceTrue(!(tag in git.tags), refuse(409), `the tag ${tag} exists`);
+  git.tags[tag] = sha as string;
+}
+
 function forbidDefault(git: GitSeed, branch: string, reason: string) {
   enforceTrue(branch !== git.defaultBranch, refuse(403), reason);
 }
@@ -77,14 +90,21 @@ function commitTo(
 
   const sha = shaFor(call, `${branch}:${message}`);
 
+  recordCommit(git, branch, {
+    sha,
+    message,
+    date: call.state.now(),
+    parents: branch in git.branches ? [git.branches[branch]] : [],
+    files: tree.touched,
+  });
   git.files[branch] = tree.files;
-  git.branches[branch] = sha;
-  git.commits[branch] = [
-    { sha, message, date: call.state.now(), files: tree.touched },
-    ...(git.commits[branch] ?? []),
-  ];
 
   return { sha };
+}
+
+function recordCommit(git: GitSeed, branch: string, commit: GitCommitSeed) {
+  git.branches[branch] = commit.sha;
+  git.commits[branch] = [commit, ...(git.commits[branch] ?? [])];
 }
 
 function applyChange(tree: Tree, change: Change) {
@@ -199,11 +219,17 @@ export const gitWriteRoutes = [
     return { name, sha };
   }),
   route("put", `${REPO}/git/branch`, (call) => {
-    const { name, sha, expectedSha } = call.body;
+    const { name, sha, expectedSha, backupTag } = call.body;
     const git = writableGit(call);
 
+    enforceTrue(
+      backupTag === undefined || expectedSha !== undefined,
+      refuse(400),
+      "backupTag needs expectedSha",
+    );
     forbidDefault(git, name, "the default branch cannot be reset");
     enforceHead(git, name, expectedSha);
+    keepBackupTag(git, backupTag, expectedSha);
     git.branches[name] = sha;
 
     return { name, sha };

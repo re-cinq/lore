@@ -11,6 +11,8 @@ export interface OrganisationRepo {
   name: string;
   visibility: "public" | "private" | "internal" | null;
   onboarded: boolean;
+  /** Carried for the route's filter; the answer leaves it out. */
+  archived?: boolean;
 }
 
 /** Every repository the App's installations reach, each told onboarded or not. */
@@ -40,5 +42,6 @@ export function withOnboarded(
     name: repo.name,
     visibility: repo.visibility ?? null,
     onboarded: onboarded.has(repo.full_name.toLowerCase()),
+    archived: repo.archived,
   }));
 }

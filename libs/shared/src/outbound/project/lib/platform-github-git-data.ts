@@ -1,6 +1,11 @@
 import type { Octokit } from "octokit";
 import { enforceTrue } from "../../../lib/enforce.js";
-import type { BranchHead, GitChange, GitCommitDraft } from "./git-writes.js";
+import type {
+  BranchHead,
+  GitChange,
+  GitCommitDraft,
+  ResetGuard,
+} from "./git-writes.js";
 import { split } from "./platform-github-support.js";
 
 /** Branch create, reset and multi-file commit through the git data API for PlatformGitHub. */
@@ -31,17 +36,35 @@ export async function createBranchAt(
   return { name, sha };
 }
 
+const NO_OBJECT = "0".repeat(40);
+
+const UPDATE_REFS = `mutation ($input: UpdateRefsInput!) {
+  updateRefs(input: $input) { clientMutationId }
+}`;
+
 export async function resetBranch(
   ok: Octokit,
   repo: string,
   name: string,
-  { sha, expectedSha }: { sha: string; expectedSha?: string },
+  { sha, ...guard }: { sha: string } & ResetGuard,
 ): Promise<BranchHead> {
-  const { git } = ok.rest;
+  await (guard.backupTag === undefined
+    ? moveBranch(ok, repo, name, { sha, expectedSha: guard.expectedSha })
+    : moveBranchWithBackup(ok, repo, name, { sha, ...guard }));
 
+  return { name, sha };
+}
+
+async function moveBranch(
+  ok: Octokit,
+  repo: string,
+  name: string,
+  { sha, expectedSha }: { sha: string; expectedSha?: string },
+): Promise<void> {
   if (expectedSha !== undefined) {
     await headOf(ok, repo, name, expectedSha);
   }
+  const { git } = ok.rest;
 
   await git.updateRef({
     ...repoTarget(repo),
@@ -49,8 +72,45 @@ export async function resetBranch(
     sha,
     force: true,
   });
+}
 
-  return { name, sha };
+/** One GraphQL mutation makes the tag and moves the branch only while it still ends at expectedSha; GitHub answers a refusal as errors in a 200, which leaves no tag behind. */
+async function moveBranchWithBackup(
+  ok: Octokit,
+  repo: string,
+  name: string,
+  reset: { sha: string } & ResetGuard,
+): Promise<void> {
+  const { repos } = ok.rest;
+  const { data: facts } = await repos.get(repoTarget(repo));
+
+  await ok
+    .graphql(UPDATE_REFS, {
+      input: {
+        repositoryId: facts.node_id,
+        refUpdates: backupRefUpdates(name, reset),
+      },
+    })
+    .catch(conflictOnGraphqlErrors);
+}
+
+function backupRefUpdates(
+  name: string,
+  { sha, expectedSha, backupTag }: { sha: string } & ResetGuard,
+) {
+  return [
+    {
+      name: `refs/tags/${backupTag}`,
+      beforeOid: NO_OBJECT,
+      afterOid: expectedSha,
+    },
+    {
+      name: `refs/heads/${name}`,
+      beforeOid: expectedSha,
+      afterOid: sha,
+      force: true,
+    },
+  ];
 }
 
 export async function commitChanges(
@@ -183,6 +243,12 @@ function conflictOn422(err: unknown): never {
     conflict,
     (err as Error).message,
   );
+
+  throw err;
+}
+
+function conflictOnGraphqlErrors(err: unknown): never {
+  enforceTrue(!("errors" in (err as object)), conflict, (err as Error).message);
 
   throw err;
 }

@@ -67,6 +67,32 @@ describe("LoreClient git pulls and login", () => {
     expect(await git().pulls.lastClosedForHead("feature/x")).toBeNull();
   });
 
+  it("answers every closed pull of feature/x, asking for the closed pulls of that head", async () => {
+    stub.answer({ status: 200, body: { pulls: [OLDER, PULL] } });
+
+    const pulls = await git().pulls.forHead("feature/x", { state: "closed" });
+
+    expect({ pulls, request: lastRequest() }).toEqual({
+      pulls: [OLDER, PULL],
+      request: {
+        method: "GET",
+        url: `${PULLS}?head=feature%2Fx&state=closed`,
+        authorization: `Bearer ${TOKEN}`,
+      },
+    });
+  });
+
+  it("answers every pull of feature/x, asking for no state when none is named", async () => {
+    stub.answer({ status: 200, body: { pulls: [PULL] } });
+
+    const pulls = await git().pulls.forHead("feature/x");
+
+    expect({ pulls, url: lastRequest().url }).toEqual({
+      pulls: [PULL],
+      url: `${PULLS}?head=feature%2Fx`,
+    });
+  });
+
   it("answers the login the route names", async () => {
     stub.answer({ status: 200, body: { login: "lore[bot]" } });
 

@@ -295,6 +295,11 @@ describe("the public types", () => {
 
 describe("the public types of the git view", () => {
   type Git = ProjectViews["git"];
+  const _comparisons = (git: Git) => ({
+    without: git.compare("main", "x"),
+    with: git.compare("main", "x", { commits: true }),
+  });
+
   type Pull = Schemas["GitPull"];
 
   it("pins every git read to its route's arguments and answer", () => {
@@ -312,11 +317,21 @@ describe("the public types of the git view", () => {
     expectTypeOf<Git["branch"]>().returns.resolves.toEqualTypeOf<
       Schemas["GitBranch"]
     >();
-    expectTypeOf<Git["compare"]>().parameters.toEqualTypeOf<
-      [base: string, head: string]
+    expectTypeOf<Git["compare"]>().toBeCallableWith("main", "x");
+    expectTypeOf<Git["compare"]>().toBeCallableWith("main", "x", {
+      commits: true,
+    });
+    expectTypeOf<
+      Awaited<ReturnType<typeof _comparisons>["without"]>
+    >().toEqualTypeOf<Omit<Schemas["GitCompare"], "commits">>();
+    expectTypeOf<
+      Awaited<ReturnType<typeof _comparisons>["with"]>["commits"]
+    >().toEqualTypeOf<
+      { sha: string; message: string; author: string | null }[]
     >();
-    expectTypeOf<Git["compare"]>().returns.resolves.toEqualTypeOf<
-      Schemas["GitCompare"]
+    expectTypeOf<Git["commitInfo"]>().parameters.toEqualTypeOf<[sha: string]>();
+    expectTypeOf<Git["commitInfo"]>().returns.resolves.toEqualTypeOf<
+      Schemas["GitCommit"]
     >();
     expectTypeOf<Git["commits"]>().parameters.toEqualTypeOf<
       [options?: { ref?: string; limit?: number }]

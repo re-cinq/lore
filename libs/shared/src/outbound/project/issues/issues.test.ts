@@ -88,6 +88,7 @@ function fakeGitHub(issues: IssueRef[], calls: string[] = []): GitHubPort {
     repository: async () => ({ defaultBranch: "main", visibility: "public" }),
     compareRefs: async () => ({ ahead: 0, behind: 0, files: [] }),
     commitFiles: async () => [],
+    commitInfo: async (_repo, sha) => ({ sha, message: "", parents: [] }),
     createBranchAt: async (_repo, name, sha) => ({ name, sha }),
     resetBranch: async (_repo, name, sha) => ({ name, sha }),
     commitChanges: async () => ({ sha: "" }),

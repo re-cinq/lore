@@ -5,13 +5,19 @@ import type { IssueRef, IssueState } from "../../../domain/issue-ref.js";
 import type { RepoHook } from "../../../domain/webhook-status.js";
 import type {
   ChangedFile,
+  CommitInfo,
   RefComparison,
   RepositoryFacts,
 } from "./git-reads.js";
-import type { BranchHead, GitCommitDraft } from "./git-writes.js";
+import type { BranchHead, GitCommitDraft, ResetGuard } from "./git-writes.js";
 
-export type { BranchHead, GitChange, GitCommitDraft } from "./git-writes.js";
-export type { ChangedFile, RefComparison, RepositoryFacts };
+export type {
+  BranchHead,
+  GitChange,
+  GitCommitDraft,
+  ResetGuard,
+} from "./git-writes.js";
+export type { ChangedFile, CommitInfo, RefComparison, RepositoryFacts };
 /** GitHub port: structural subset of agent's CodePlatform. */
 
 export type { IssueRef, IssueState };
@@ -138,7 +144,15 @@ export interface GitHubPort {
   listTree(repo: string, ref?: string): Promise<string[]>;
   getDefaultBranch(repo: string): Promise<string>;
   repository(repo: string): Promise<RepositoryFacts>;
-  compareRefs(repo: string, base: string, head: string): Promise<RefComparison>;
+  /** With `commits` the answer also lists the first page of commits GitHub gives (up to 100). */
+  compareRefs(
+    repo: string,
+    base: string,
+    head: string,
+    options?: { commits?: boolean },
+  ): Promise<RefComparison>;
+  /** One commit's sha, message and parent shas; an unknown sha rejects with `status` 404. */
+  commitInfo(repo: string, sha: string): Promise<CommitInfo>;
   commitFiles(repo: string, sha: string): Promise<ChangedFile[]>;
   branchHeadSha(repo: string, branch: string): Promise<string>;
   /** Deletes the branch; one that is already gone is no failure. Absent on an adapter that cannot. */
@@ -226,12 +240,12 @@ export interface GitHubPort {
   commitFile(repo: string, branch: string, change: FileChange): Promise<void>;
   /** Creates the branch at `sha`; a branch of that name already there rejects with an error whose `status` is 409. */
   createBranchAt(repo: string, name: string, sha: string): Promise<BranchHead>;
-  /** Force-moves the branch to `sha`; with `expectedSha` only while the branch still ends there, else 409. */
+  /** Force-moves the branch to `sha`; with `expectedSha` only while the branch still ends there, else 409. With `backupTag` (which needs `expectedSha`) the tag is made at `expectedSha` in the same atomic update, and a tag that exists is a 409 as well. */
   resetBranch(
     repo: string,
     name: string,
     sha: string,
-    expectedSha?: string,
+    guard?: ResetGuard,
   ): Promise<BranchHead>;
   /** One commit of the changes on the branch's head; a head that moved rejects with `status` 409. */
   commitChanges(

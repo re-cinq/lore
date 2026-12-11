@@ -130,6 +130,8 @@ const SeedRepo = z.strictObject({
   specs: z.array(SeedSpec).default([]),
   /** What the knowledge layer holds of the repository; a repository with none is not set up there. */
   knowledge: z.array(SeedKnowledgeItem).optional(),
+  /** Whether the repository is archived, which the organisation list can leave out. */
+  archived: z.boolean().optional(),
   /** What git holds of the repository; a repository with none answers the defaults. */
   git: SeedGit.optional(),
 });
@@ -194,6 +196,7 @@ export const SeedSchema = z.strictObject({
       z.strictObject({
         fullName: z.string().regex(/^[^/\s]+\/[^/\s]+$/),
         visibility: z.enum(["public", "private", "internal"]).optional(),
+        archived: z.boolean().optional(),
       }),
     )
     .optional(),

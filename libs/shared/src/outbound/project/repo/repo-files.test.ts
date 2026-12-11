@@ -60,6 +60,11 @@ function fakeGitHub(writes: string[] = []): GitHubPort {
     repository: async () => ({ defaultBranch: "main", visibility: "public" }),
     compareRefs: async () => ({ ahead: 0, behind: 0, files: [] }),
     commitFiles: async () => [],
+    commitInfo: async (_repo: string, sha: string) => ({
+      sha,
+      message: "",
+      parents: [],
+    }),
     createBranchAt: async (_repo, name, sha) => ({ name, sha }),
     resetBranch: async (_repo, name, sha) => ({ name, sha }),
     commitChanges: async () => ({ sha: "" }),
@@ -149,6 +154,43 @@ describe("RepoFiles", () => {
   });
 });
 
+describe("RepoFiles commit reads", () => {
+  it("passes the commits option of compare and the sha of commitInfo through to the port with the repo", async () => {
+    const asked: string[] = [];
+    const repo = new RepoFiles("re-cinq/lore", {
+      ...fakeGitHub(),
+      compareRefs: async (
+        name: string,
+        base: string,
+        head: string,
+        options?: { commits?: boolean },
+      ) => {
+        asked.push(`compare ${name} ${base}...${head} ${options?.commits}`);
+
+        return { ahead: 1, behind: 0, files: [] };
+      },
+      commitInfo: async (name: string, sha: string) => {
+        asked.push(`commitInfo ${name} ${sha}`);
+
+        return { sha, message: "merge", parents: ["p1", "p2"] };
+      },
+    });
+
+    expect({
+      compare: await repo.compare("main", "x", { commits: true }),
+      commitInfo: await repo.commitInfo("abc123"),
+      asked,
+    }).toEqual({
+      compare: { ahead: 1, behind: 0, files: [] },
+      commitInfo: { sha: "abc123", message: "merge", parents: ["p1", "p2"] },
+      asked: [
+        "compare re-cinq/lore main...x true",
+        "commitInfo re-cinq/lore abc123",
+      ],
+    });
+  });
+});
+
 describe("RepoFiles git writes", () => {
   it("passes createBranchAt, resetBranch and commitChanges through to the port with the repo", async () => {
     const asked: unknown[] = [];
@@ -168,9 +210,9 @@ describe("RepoFiles git writes", () => {
         name: string,
         branch: string,
         sha: string,
-        expectedSha?: string,
+        guard?: object,
       ) => {
-        asked.push(["resetBranch", name, branch, sha, expectedSha]);
+        asked.push(["resetBranch", name, branch, sha, guard]);
 
         return { name: branch, sha };
       },
@@ -183,7 +225,10 @@ describe("RepoFiles git writes", () => {
 
     expect({
       created: await repo.createBranchAt("feature/x", "abc123"),
-      reset: await repo.resetBranch("feature/x", "abc123", "head-sha"),
+      reset: await repo.resetBranch("feature/x", "abc123", {
+        expectedSha: "head-sha",
+        backupTag: "backup-1",
+      }),
       committed: await repo.commitChanges("feature/x", commit),
       asked,
     }).toEqual({
@@ -192,7 +237,13 @@ describe("RepoFiles git writes", () => {
       committed: { sha: "new-commit" },
       asked: [
         ["createBranchAt", "re-cinq/lore", "feature/x", "abc123"],
-        ["resetBranch", "re-cinq/lore", "feature/x", "abc123", "head-sha"],
+        [
+          "resetBranch",
+          "re-cinq/lore",
+          "feature/x",
+          "abc123",
+          { expectedSha: "head-sha", backupTag: "backup-1" },
+        ],
         ["commitChanges", "re-cinq/lore", "feature/x", commit],
       ],
     });

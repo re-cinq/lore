@@ -107,11 +107,13 @@ Give a token the smallest set of scopes its work needs. A token with `admin` pas
 | `repo.git.branch` | `GET /api/repos/{owner}/{repo}/git/branch` | `read` |
 | `repo.git.compare` | `GET /api/repos/{owner}/{repo}/git/compare` | `read` |
 | `repo.git.commits` | `GET /api/repos/{owner}/{repo}/git/commits` | `read` |
+| `repo.git.commitInfo` | `GET /api/repos/{owner}/{repo}/git/commits/{sha}` | `read` |
 | `repo.git.commitFiles` | `GET /api/repos/{owner}/{repo}/git/commits/{sha}/files` | `read` |
 | `repo.git.pullFiles` | `GET /api/repos/{owner}/{repo}/pulls/{number}/files` | `read` |
 | `repo.git.checks` | `GET /api/repos/{owner}/{repo}/git/checks` | `read` |
 | `repo.git.pulls.openForHead` | `GET /api/repos/{owner}/{repo}/git/pulls` | `read` |
 | `repo.git.pulls.lastClosedForHead` | `GET /api/repos/{owner}/{repo}/git/pulls` | `read` |
+| `repo.git.pulls.forHead` | `GET /api/repos/{owner}/{repo}/git/pulls` | `read` |
 | `repo.git.pulls.get` | `GET /api/repos/{owner}/{repo}/git/pulls/{number}` | `read` |
 | `repo.git.login` | `GET /api/repos/{owner}/{repo}/git/login` | `read` |
 | `repo.git.createBranch` | `POST /api/repos/{owner}/{repo}/git/branches` | `write` |

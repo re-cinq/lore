@@ -86,6 +86,51 @@ describe("the fake Lore's git branch writes", () => {
     });
   });
 
+  it("moves feature/x to sha-main and keeps the backup tag at sha-x, refusing a second reset with the same tag as conflict and leaving the branch alone", async () => {
+    const views = git();
+
+    const moved = await views.resetBranch(FEATURE, "sha-main", {
+      expectedSha: "sha-x",
+      backupTag: "backup/x",
+    });
+    const again = await refusalOf(
+      views.resetBranch(FEATURE, "sha-x", {
+        expectedSha: "sha-main",
+        backupTag: "backup/x",
+      }),
+    );
+
+    expect({ moved, again, read: await views.branch(FEATURE) }).toEqual({
+      moved: { name: FEATURE, sha: "sha-main" },
+      again: expect.objectContaining(CONFLICT),
+      read: { name: FEATURE, sha: "sha-main" },
+    });
+  });
+
+  it("refuses a reset with a backup tag as conflict when feature/x is not at expectedSha, and as bad_request when expectedSha is missing, tagging nothing", async () => {
+    const views = git();
+
+    const stale = await refusalOf(
+      views.resetBranch(FEATURE, "sha-main", {
+        expectedSha: "sha-other",
+        backupTag: "backup/x",
+      }),
+    );
+    const unguarded = await refusalOf(
+      views.resetBranch(FEATURE, "sha-main", { backupTag: "backup/x" }),
+    );
+    const retried = await views.resetBranch(FEATURE, "sha-main", {
+      expectedSha: "sha-x",
+      backupTag: "backup/x",
+    });
+
+    expect({ stale, unguarded, retried }).toEqual({
+      stale: expect.objectContaining(CONFLICT),
+      unguarded: expect.objectContaining({ status: 400 }),
+      retried: { name: FEATURE, sha: "sha-main" },
+    });
+  });
+
   it("refuses to reset main as forbidden, saying the default branch cannot be reset, and leaves it at sha-main", async () => {
     const views = git();
 

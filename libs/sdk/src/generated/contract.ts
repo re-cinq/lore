@@ -200,6 +200,11 @@ export const CONTRACT: Contract = {
         $ref: "#/components/schemas/GitCommitted",
       },
     },
+    "GET /api/repos/{owner}/{repo}/git/commits/{sha}": {
+      "200": {
+        $ref: "#/components/schemas/GitCommit",
+      },
+    },
     "GET /api/repos/{owner}/{repo}/git/commits/{sha}/files": {
       "200": {
         $ref: "#/components/schemas/GitCommitFiles",
@@ -292,6 +297,7 @@ export const CONTRACT: Contract = {
     "GET /api/repos/{owner}/{repo}/git/compare": "read",
     "GET /api/repos/{owner}/{repo}/git/commits": "read",
     "POST /api/repos/{owner}/{repo}/git/commits": "write",
+    "GET /api/repos/{owner}/{repo}/git/commits/{sha}": "read",
     "GET /api/repos/{owner}/{repo}/git/commits/{sha}/files": "read",
     "GET /api/repos/{owner}/{repo}/git/checks": "read",
     "GET /api/repos/{owner}/{repo}/git/pulls": "read",
@@ -717,6 +723,10 @@ export const CONTRACT: Contract = {
           type: "string",
           minLength: 1,
         },
+        backupTag: {
+          type: "string",
+          minLength: 1,
+        },
       },
       required: ["name", "sha"],
       additionalProperties: false,
@@ -821,6 +831,7 @@ export const CONTRACT: Contract = {
       required: ["branch", "message", "changes"],
       additionalProperties: false,
     },
+    "GET /api/repos/{owner}/{repo}/git/commits/{sha}": null,
     "GET /api/repos/{owner}/{repo}/git/commits/{sha}/files": null,
     "GET /api/repos/{owner}/{repo}/git/checks": null,
     "GET /api/repos/{owner}/{repo}/git/pulls": null,
@@ -1829,6 +1840,25 @@ export const CONTRACT: Contract = {
       required: ["checkRuns", "statuses"],
       additionalProperties: false,
     },
+    GitCommit: {
+      type: "object",
+      properties: {
+        sha: {
+          type: "string",
+        },
+        message: {
+          type: "string",
+        },
+        parents: {
+          type: "array",
+          items: {
+            type: "string",
+          },
+        },
+      },
+      required: ["sha", "message", "parents"],
+      additionalProperties: false,
+    },
     GitCommitFiles: {
       type: "object",
       properties: {
@@ -1910,6 +1940,25 @@ export const CONTRACT: Contract = {
               },
             },
             required: ["filename", "status"],
+            additionalProperties: false,
+          },
+        },
+        commits: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              sha: {
+                type: "string",
+              },
+              message: {
+                type: "string",
+              },
+              author: {
+                type: ["string", "null"],
+              },
+            },
+            required: ["sha", "message", "author"],
             additionalProperties: false,
           },
         },

@@ -6,6 +6,8 @@ import type {
 } from "../pulls/commit-checks.js";
 import type {
   ChangedFile,
+  CommitInfo,
+  CompareCommit,
   RefComparison,
   RepositoryFacts,
 } from "./git-reads.js";
@@ -24,6 +26,14 @@ interface StatusRow {
   state: string;
   description?: string | null;
   target_url?: string | null;
+}
+
+const COMPARE_COMMITS_PAGE = 100;
+
+interface Comparison {
+  base: string;
+  head: string;
+  commits?: boolean;
 }
 
 /** Repository, ref comparison, commit file and commit CI reads for PlatformGitHub. */
@@ -46,20 +56,40 @@ export async function repository(
 export async function compareRefs(
   ok: Octokit,
   repo: string,
-  base: string,
-  head: string,
+  { base, head, commits = false }: Comparison,
 ): Promise<RefComparison> {
-  const target = repoTarget(repo);
   const { repos } = ok.rest;
   const { data: comparison } = await repos.compareCommitsWithBasehead({
-    ...target,
+    ...repoTarget(repo),
     basehead: `${base}...${head}`,
+    ...(commits ? { per_page: COMPARE_COMMITS_PAGE } : {}),
   });
-
-  return {
+  const compared = {
     ahead: comparison.ahead_by,
     behind: comparison.behind_by,
     files: (comparison.files ?? []).map(changedFileOf),
+  };
+
+  return commits
+    ? { ...compared, commits: comparison.commits.map(compareCommitOf) }
+    : compared;
+}
+
+export async function commitInfo(
+  ok: Octokit,
+  repo: string,
+  sha: string,
+): Promise<CommitInfo> {
+  const { repos } = ok.rest;
+  const { data: commit } = await repos.getCommit({
+    ...repoTarget(repo),
+    ref: sha,
+  });
+
+  return {
+    sha: commit.sha,
+    message: commit.commit.message,
+    parents: commit.parents.map((parent) => parent.sha),
   };
 }
 
@@ -117,6 +147,20 @@ function statusOf(status: StatusRow): CommitStatus {
     state: status.state,
     description: status.description ?? null,
     targetUrl: status.target_url ?? null,
+  };
+}
+
+function compareCommitOf(listed: {
+  sha: string;
+  commit: { message: string; author?: { name?: string } | null };
+  author?: { login?: string } | null;
+}): CompareCommit {
+  const { sha, commit, author } = listed;
+
+  return {
+    sha,
+    message: commit.message,
+    author: author?.login ?? commit.author?.name ?? null,
   };
 }
 

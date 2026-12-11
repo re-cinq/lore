@@ -16,6 +16,11 @@ version is the Lore release it ships with.
 - `@re-cinq/lore-sdk/station`: the helpers Lore's own stations use (`resultTextFromOutput`, `parseReviewVerdict`, `eventLine`, `parsePullRequestUrl`).
 - `npx @re-cinq/lore-sdk fake`, a fake Lore on `127.0.0.1` that answers from a seed file and prints `LORE_API_URL` and `LORE_TOKEN`.
 - `@re-cinq/lore-sdk/testing`: `createTestLore` for unit tests, `startFakeLore` and `SeedSchema`.
+- `project(repo).git.compare(base, head, { commits: true })`, which also lists the first page of commits of the comparison with each commit's `sha`, `message` and `author`; without the option the answer is as before.
+- `project(repo).git.commitInfo(sha)`, one commit's message and the shas of its parents.
+- `project(repo).git.resetBranch(name, sha, { expectedSha, backupTag })`: with `backupTag` Lore makes the tag at `expectedSha` and moves the branch in one atomic update, refused with `conflict` when the branch moved or the tag exists.
+- `project(repo).git.pulls.forHead(branch, { state? })`, every pull request of a head branch as a list.
+- `projects.organisation({ archived: false })`, which leaves the archived repositories out of the list. The fake Lore takes `archived` on a seeded repository and on an `organisation` entry, `parents`, `author` and `tags` in a repository's git seed.
 - Documentation on the Lore site: a page per group of calls, the scope each call needs, the error codes, and a reference written from the package's types. `ProjectViews` and `OrgViews` are spelled out there, call by call.
 - `runs.bag`, which reads a run's repository, line, outcome and reason with every item in its bag, each with its `kind`, `ref`, `by` and `sha`, so a run's work can be handed to the next line. Needs Lore 2.7.0. The fake Lore answers the seed's `bag`.
 - `runs.list` takes `open: true` for the runs that are queued or running, and every run it answers carries its `startItems`. Needs Lore 2.7.0; against an earlier Lore the call still answers, without the start items and with `open` ignored. The fake Lore answers the seed's `startItems`.

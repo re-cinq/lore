@@ -460,6 +460,10 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
     defaultLevel: "read",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/git/commits` }),
   },
+  "GET /api/repos/{owner}/{repo}/git/commits/{sha}": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/git/commits/abc` }),
+  },
   "GET /api/repos/{owner}/{repo}/git/commits/{sha}/files": {
     defaultLevel: "read",
     buildRequest: (repo) => ({

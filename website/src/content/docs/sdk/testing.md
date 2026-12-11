@@ -192,11 +192,13 @@ console.log(open?.number, repositories.map((repository) => repository.onboarded)
 | `repos[].git.visibility` | `public`, `private` or `internal` | `private` |
 | `repos[].git.branches` | each branch's head commit | none |
 | `repos[].git.files` | by ref, each path's text | none; a ref left out of `file` is the default branch |
-| `repos[].git.commits` | by ref, its commits newest first: `sha`, `message`, `date` and the `files` each changed | none |
-| `repos[].git.comparisons` | by `base...head`: `ahead`, `behind` and `files` | 0 ahead, 0 behind, no files |
+| `repos[].git.commits` | by ref, its commits newest first: `sha`, `message`, `date`, the `parents` shas, the `author` login and the `files` each changed | none; no parents, author `null` |
+| `repos[].git.tags` | each tag's commit | none |
+| `repos[].git.comparisons` | by `base...head`: `ahead`, `behind` and `files`; the commits a comparison lists are the commits of `head` that `base` lacks | 0 ahead, 0 behind, no files |
+| `repos[].archived` | whether the repository is archived | not archived |
 | `repos[].git.pulls` | the pull requests: `number`, `title`, `state`, `branch` and the optional rest | none |
 | `repos[].git.checks` | by ref: `checkRuns` and `statuses` | two empty lists |
-| `organisation` | repositories of the organisation that are not onboarded: `fullName` and `visibility` | none; every seeded repository is listed, as onboarded |
+| `organisation` | repositories of the organisation that are not onboarded: `fullName`, `visibility` and `archived` | none; every seeded repository is listed, as onboarded |
 | `login` | the login the changes carry, or `null` | `lore[bot]` |
 
 A change made through the fake is read back from the same seed: a branch `git.createBranch` made or `git.resetBranch` moved answers its new head, a `git.commit` moves its branch, is listed first in the branch's commits and changes the files read at that branch, and a pull request `git.pulls.create` opened or `git.pulls.update` changed is the one the pull request reads answer. The fake refuses what Lore refuses: a reset of or a commit to the seeded default branch, a branch that exists, and a head that is not the expected one.

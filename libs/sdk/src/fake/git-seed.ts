@@ -11,6 +11,10 @@ const SeedCommit = z.strictObject({
   sha: z.string().min(1),
   message: z.string(),
   date: z.string(),
+  /** The shas of the commit's parents; none for a root commit. */
+  parents: z.array(z.string()).default([]),
+  /** The login that wrote the commit; none answers null. */
+  author: z.string().optional(),
   /** The files the commit changed; none when not named. */
   files: z.array(ChangedFile).default([]),
 });
@@ -68,6 +72,8 @@ export const SeedGit = z.strictObject({
   branches: z.record(z.string(), z.string()).default({}),
   /** The text of each file, by ref and then path. */
   files: z.record(z.string(), z.record(z.string(), z.string())).default({}),
+  /** The sha each tag points at. */
+  tags: z.record(z.string(), z.string()).default({}),
   /** The commits of each ref, newest first. */
   commits: z.record(z.string(), z.array(SeedCommit)).default({}),
   /** What each `base...head` pair is apart by. */
@@ -78,6 +84,7 @@ export const SeedGit = z.strictObject({
 });
 
 export type GitSeed = z.output<typeof SeedGit>;
+export type GitCommitSeed = z.output<typeof SeedCommit>;
 export type GitPullSeed = GitSeed["pulls"][number];
 
 const UNSEEDED_GIT: GitSeed = SeedGit.parse({});

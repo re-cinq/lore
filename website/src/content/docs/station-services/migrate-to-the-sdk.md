@@ -80,17 +80,19 @@ A comment or an issue the SDK writes is authored by Lore's GitHub App, not by a 
 | list the organisation's repositories | `lore.projects.organisation()` |
 | get a file's content at a ref | `repo.git.file(path, { ref })` |
 | get a branch's head | `repo.git.branch(name)` |
-| compare two refs | `repo.git.compare(base, head)` |
+| compare two refs | `repo.git.compare(base, head)`, with `{ commits: true }` for the commits too |
+| get one commit with its parents | `repo.git.commitInfo(sha)` |
 | list commits of a ref | `repo.git.commits({ ref, limit })` |
 | list a commit's files | `repo.git.commitFiles(sha)` |
 | list a pull request's files | `repo.git.pullFiles(number)` |
 | list check runs and commit statuses of a ref | `repo.git.checks(ref)` |
 | find the open pull request of a branch | `repo.git.pulls.openForHead(branch)` |
 | find the last closed pull request of a branch | `repo.git.pulls.lastClosedForHead(branch)` |
+| list the pull requests of a branch | `repo.git.pulls.forHead(branch, { state })` |
 | get a pull request | `repo.git.pulls.get(number)` |
 | read the authenticated login | `repo.git.login()` |
 | create a ref | `repo.git.createBranch(name, sha)` |
-| force-update a ref | `repo.git.resetBranch(name, sha, { expectedSha })` |
+| force-update a ref | `repo.git.resetBranch(name, sha, { expectedSha, backupTag })` |
 | create blobs, a tree and a commit, then update the ref | `repo.git.commit(branch, { message, changes, expectedHeadSha })` |
 | create a pull request | `repo.git.pulls.create({ branch, title, body, base, draft, labels })` |
 | edit, close or reopen a pull request | `repo.git.pulls.update(number, { title, body, base, state })` |

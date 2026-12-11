@@ -3,12 +3,15 @@ import { createTestLore, type Seed } from "../testing.js";
 
 const NEWEST = {
   sha: "c3",
+  parents: ["c2"],
+  author: "ada",
   message: "third",
   date: "2026-12-03T00:00:00.000Z",
   files: [{ filename: "c.ts", status: "added" }],
 };
 const MIDDLE = {
   sha: "c2",
+  parents: ["c1", "c0"],
   message: "second",
   date: "2026-12-02T00:00:00.000Z",
 };
@@ -47,7 +50,19 @@ const seed = (): Seed => ({
           trunk: { "README.md": "# Trunk" },
           "feature/x": { "README.md": "# Feature" },
         },
-        commits: { trunk: [NEWEST, MIDDLE, OLDEST] },
+        commits: {
+          trunk: [NEWEST, MIDDLE, OLDEST],
+          "feature/x": [
+            { sha: "f2", message: "second fix", date: NEWEST.date },
+            {
+              sha: "f1",
+              message: "first fix",
+              date: MIDDLE.date,
+              author: "ada",
+            },
+            OLDEST,
+          ],
+        },
         comparisons: {
           "trunk...feature/x": {
             ahead: 2,
@@ -185,6 +200,38 @@ describe("the fake Lore's git reads", () => {
     });
   });
 
+  it("answers the commits of feature/x that trunk lacks, oldest first with the author or null, when commits is asked, and no commits key otherwise", async () => {
+    expect({
+      asked: await git().compare("trunk", "feature/x", { commits: true }),
+      plain: Object.keys(await git().compare("trunk", "feature/x")),
+      unseeded: await emptyGit().compare("main", "x", { commits: true }),
+    }).toEqual({
+      asked: {
+        ahead: 2,
+        behind: 1,
+        files: [{ filename: "a.ts", status: "modified" }],
+        commits: [
+          { sha: "f1", message: "first fix", author: "ada" },
+          { sha: "f2", message: "second fix", author: null },
+        ],
+      },
+      plain: ["ahead", "behind", "files"],
+      unseeded: { ahead: 0, behind: 0, files: [], commits: [] },
+    });
+  });
+
+  it("answers the message and parents of commit c2, no parents for c1, and not_found for an unknown sha", async () => {
+    expect({
+      merge: await git().commitInfo("c2"),
+      root: await git().commitInfo("c1"),
+      unknown: await refusalOf(git().commitInfo("zzz")),
+    }).toEqual({
+      merge: { sha: "c2", message: "second", parents: ["c1", "c0"] },
+      root: { sha: "c1", message: "first", parents: [] },
+      unknown: NOT_FOUND,
+    });
+  });
+
   it("answers the check runs and statuses of sha-x, and two empty lists for a ref the seed lacks", async () => {
     expect({
       seeded: await git().checks("sha-x"),
@@ -228,6 +275,19 @@ describe("the fake Lore's git pull requests", () => {
       number: closed?.number,
       none: await git().pulls.lastClosedForHead("feature/x"),
     }).toEqual({ number: 4, none: null });
+  });
+
+  it("answers every pull of feature/y as 3 then 4 in the order of the seed, and the closed ones as 4 then 3, newest first", async () => {
+    const numbers = async (state?: "open" | "closed") =>
+      (await git().pulls.forHead("feature/y", { state })).map(
+        ({ number }) => number,
+      );
+
+    expect({
+      any: await numbers(),
+      closed: await numbers("closed"),
+      open: await numbers("open"),
+    }).toEqual({ any: [3, 4], closed: [4, 3], open: [] });
   });
 
   it("answers pull 7 by its number, and not_found for pull 99", async () => {
@@ -293,6 +353,33 @@ describe("the fake Lore's git login and organisation", () => {
           onboarded: false,
         },
       ],
+    });
+  });
+
+  it("leaves archived repositories out of the organisation when archived false is asked, and keeps the answer shape", async () => {
+    const client = lore({
+      organisation: [
+        { fullName: "acme/old", archived: true },
+        { fullName: "acme/live", archived: false },
+      ],
+      repos: { "acme/shelved": { archived: true }, "acme/app": {} },
+    });
+    const names = async (query?: { archived?: false }) =>
+      (await client.projects.organisation(query)).repositories.map(
+        ({ fullName }) => fullName,
+      );
+
+    expect({
+      all: await names(),
+      live: await names({ archived: false }),
+      shape: Object.keys(
+        (await client.projects.organisation({ archived: false }))
+          .repositories[0],
+      ),
+    }).toEqual({
+      all: ["acme/app", "acme/live", "acme/old", "acme/shelved"],
+      live: ["acme/app", "acme/live"],
+      shape: ["fullName", "owner", "name", "visibility", "onboarded"],
     });
   });
 

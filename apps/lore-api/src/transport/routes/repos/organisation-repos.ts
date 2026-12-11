@@ -8,6 +8,7 @@ import {
   SPANS_REPOS,
 } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
+import { zodValidate } from "../../http/zod-validate.js";
 
 export type { OrganisationRepo };
 
@@ -25,13 +26,24 @@ const OrganisationRepos = z.object({
   ),
 });
 
+const OrganisationReposQuery = z.object({
+  archived: z
+    .literal("false")
+    .transform(() => false)
+    .optional(),
+});
+
 const OPTIONS = zodResponse(
-  { ...bearerScope("read"), ...repoLevel("read", SPANS_REPOS) },
+  {
+    ...bearerScope("read"),
+    ...repoLevel("read", SPANS_REPOS),
+    validate: { query: zodValidate(OrganisationReposQuery) },
+  },
   OrganisationRepos,
   {
     name: "OrganisationRepos",
     description:
-      "The repositories the GitHub App reaches that the caller may read, by full name, each told onboarded or not",
+      "The repositories the GitHub App reaches that the caller may read, by full name, each told onboarded or not; archived=false leaves the archived ones out",
   },
 );
 
@@ -43,9 +55,18 @@ export function organisationReposRoute(
     path: "/api/github/repositories",
     options: OPTIONS,
     handler: async (request) => ({
-      repositories: readableOnly(await repos(), request).sort(byFullName),
+      repositories: answeredRepos(await repos(), request),
     }),
   };
+}
+
+function answeredRepos(all: OrganisationRepo[], request: Request) {
+  const { archived } = request.query as z.infer<typeof OrganisationReposQuery>;
+
+  return readableOnly(all, request)
+    .filter((repo) => archived !== false || !repo.archived)
+    .sort(byFullName)
+    .map(({ archived: _carried, ...answer }) => answer);
 }
 
 function readableOnly(all: OrganisationRepo[], request: Request) {

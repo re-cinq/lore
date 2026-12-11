@@ -18,3 +18,9 @@ export interface GitCommitDraft {
   changes: GitChange[];
   expectedHeadSha?: string;
 }
+
+/** What a branch reset may demand: the head it must still end at, and a tag to keep that head under (which needs the head). */
+export interface ResetGuard {
+  expectedSha?: string;
+  backupTag?: string;
+}

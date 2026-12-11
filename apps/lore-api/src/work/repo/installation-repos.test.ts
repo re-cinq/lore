@@ -128,6 +128,42 @@ describe("getInstallationRepos", () => {
     expect(listed).toEqual({ " , ,": 1, "acme-corp": 0 });
   });
 
+  it("carries archived true for the archived repository and archived false for the live one", async () => {
+    listReposAccessibleToInstallation.mockReset().mockResolvedValueOnce({
+      data: {
+        repositories: [
+          {
+            full_name: "re-cinq/old",
+            owner: { login: "re-cinq" },
+            name: "old",
+            archived: true,
+          },
+          {
+            full_name: "re-cinq/live",
+            owner: { login: "re-cinq" },
+            name: "live",
+            archived: false,
+          },
+        ],
+      },
+    });
+
+    expect(await getInstallationRepos()).toEqual([
+      {
+        full_name: "re-cinq/old",
+        owner: "re-cinq",
+        name: "old",
+        archived: true,
+      },
+      {
+        full_name: "re-cinq/live",
+        owner: "re-cinq",
+        name: "live",
+        archived: false,
+      },
+    ]);
+  });
+
   it("keeps internal for GitHub's visibility and reads private true as private and private false as public when it sends none", async () => {
     const listed = (name: string, extra: Record<string, unknown>) => ({
       full_name: `re-cinq/${name}`,

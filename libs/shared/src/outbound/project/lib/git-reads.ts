@@ -10,8 +10,22 @@ export interface ChangedFile {
   status: string;
 }
 
+export interface CompareCommit {
+  sha: string;
+  message: string;
+  author: string | null;
+}
+
 export interface RefComparison {
   ahead: number;
   behind: number;
   files: ChangedFile[];
+  /** The first page of commits GitHub gives; present only when asked for. */
+  commits?: CompareCommit[];
+}
+
+export interface CommitInfo {
+  sha: string;
+  message: string;
+  parents: string[];
 }

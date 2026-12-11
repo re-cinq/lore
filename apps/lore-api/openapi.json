@@ -4690,7 +4690,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "The repositories the GitHub App reaches that the caller may read, by full name, each told onboarded or not",
+            "description": "The repositories the GitHub App reaches that the caller may read, by full name, each told onboarded or not; archived=false leaves the archived ones out",
             "content": {
               "application/json": {
                 "schema": {
@@ -4712,7 +4712,18 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-required-scope": "read"
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "false"
+            }
+          }
+        ]
       }
     },
     "/api/graph": {
@@ -8810,7 +8821,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "The branch, moved to the sha; never the default branch",
+            "description": "The branch, moved to the sha; never the default branch. With backupTag, which needs expectedSha, the tag is made at expectedSha and the branch moved in one atomic update, a 409 when the branch moved or the tag exists",
             "content": {
               "application/json": {
                 "schema": {
@@ -8881,6 +8892,10 @@
                     "minLength": 1
                   },
                   "expectedSha": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "backupTag": {
                     "type": "string",
                     "minLength": 1
                   }
@@ -9386,6 +9401,76 @@
         ]
       }
     },
+    "/api/repos/{owner}/{repo}/git/commits/{sha}": {
+      "get": {
+        "operationId": "get_api_repos_owner_repo_git_commits_sha",
+        "summary": "GET /api/repos/{owner}/{repo}/git/commits/{sha}",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "One commit's message and the shas of its parents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitCommit"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "sha",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ]
+      }
+    },
     "/api/repos/{owner}/{repo}/git/commits/{sha}/files": {
       "get": {
         "operationId": "get_api_repos_owner_repo_git_commits_sha_files",
@@ -9469,7 +9554,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "How far head is ahead of and behind base, and what changed",
+            "description": "How far head is ahead of and behind base, and what changed; commits=true adds the first page of commits (up to 100) with their authors, and a client of an earlier release refuses a field it does not know",
             "content": {
               "application/json": {
                 "schema": {
@@ -9533,6 +9618,15 @@
             "schema": {
               "type": "string",
               "minLength": 1
+            }
+          },
+          {
+            "name": "commits",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "true"
             }
           }
         ]
@@ -23191,6 +23285,25 @@
         "required": ["checkRuns", "statuses"],
         "additionalProperties": false
       },
+      "GitCommit": {
+        "type": "object",
+        "properties": {
+          "sha": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "parents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["sha", "message", "parents"],
+        "additionalProperties": false
+      },
       "GitCommitFiles": {
         "type": "object",
         "properties": {
@@ -23272,6 +23385,25 @@
                 }
               },
               "required": ["filename", "status"],
+              "additionalProperties": false
+            }
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sha": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "author": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": ["sha", "message", "author"],
               "additionalProperties": false
             }
           }

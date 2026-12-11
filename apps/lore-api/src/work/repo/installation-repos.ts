@@ -10,6 +10,7 @@ export interface InstallationRepo {
   owner: string;
   name: string;
   visibility?: "public" | "private" | "internal";
+  archived?: boolean;
 }
 
 const INSTALLATION_PAGE_SIZE = 100;
@@ -85,6 +86,7 @@ async function fetchInstallationPage(
     owner: listedRepo.owner.login || ownerOf(listedRepo.full_name),
     name: listedRepo.name,
     ...visibilityOf(listedRepo),
+    archived: listedRepo.archived,
   }));
 }
 
