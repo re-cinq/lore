@@ -43,6 +43,20 @@ export function nextVersion(lastTag: string | null, bump: Bump): string {
   return `v${next[bump].join(".")}`;
 }
 
+/** How `tag` raises the version over `previousTag`, for a release tagged by hand; a first release is major. */
+export function bumpBetween(previousTag: string | null, tag: string): Bump {
+  const version = versionOf(tag);
+  const previous = previousTag === null ? null : versionOf(previousTag);
+
+  enforceTrue(version, Error, `release tag ${tag} is not of the form vX.Y.Z`);
+
+  if (previous === null || version[0] !== previous[0]) {
+    return "major";
+  }
+
+  return version[1] === previous[1] ? "patch" : "minor";
+}
+
 export function versionOf(tag: string): Version | null {
   const match = VERSION_TAG.exec(tag);
 

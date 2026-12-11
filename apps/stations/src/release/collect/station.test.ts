@@ -40,6 +40,7 @@ function scene(over: Partial<ReleaseCollectDeps> = {}) {
     head: () => Promise.resolve(HEAD),
     mirror: () => Promise.resolve(null),
     tags: () => Promise.resolve([{ name: "v1.2.0", sha: TAGGED.sha }]),
+    recordedVersion: () => Promise.resolve("v1.2.0"),
     commit: () => Promise.resolve(TAGGED),
     closedWork: (repo, bounds) => {
       asked.push({ repo, bounds });
@@ -189,5 +190,138 @@ describe("the release-collect station", () => {
         range_from: "2026-11-02T08:00:00.000Z",
       },
     });
+  });
+
+  describe("with v1.3.0 tagged by hand on bbb222 after Lore recorded v1.2.0", () => {
+    const handTagged = {
+      tags: () =>
+        Promise.resolve([
+          { name: "v1.2.0", sha: TAGGED.sha },
+          { name: "v1.3.0", sha: HEAD.sha },
+        ]),
+      commit: (_repo: string, sha: string) =>
+        Promise.resolve(sha === HEAD.sha ? HEAD : TAGGED),
+    };
+
+    it("adopts v1.3.0 at bbb222, reading from the v1.2.0 commit time", async () => {
+      const { handle, tools, produced, asked } = scene(handTagged);
+      const report = await handle(brief(NEEDS), tools);
+
+      expect({
+        report,
+        asked,
+        file: JSON.parse(produced.release_changes ?? "{}"),
+      }).toMatchObject({
+        report: {
+          outcome: "success",
+          produced: {
+            adopted_tag: "v1.3.0",
+            release_sha: "bbb222",
+            previous_tag: "v1.2.0",
+            range_from: "2026-11-02T08:00:00.000Z",
+            range_to: "2026-11-20T09:30:00.000Z",
+          },
+        },
+        asked: [{ bounds: { from: "2026-11-02T08:00:00Z" } }],
+        file: { previous_tag: "v1.2.0", sha: "bbb222" },
+      });
+    });
+
+    it("adopts v1.3.0 even when nothing merged since v1.2.0", async () => {
+      const { handle, tools } = scene({
+        ...handTagged,
+        closedWork: () => Promise.resolve({ merged: [], closed: [] }),
+      });
+
+      expect(await handle(brief(NEEDS), tools)).toMatchObject({
+        outcome: "success",
+        produced: { adopted_tag: "v1.3.0", release_sha: "bbb222" },
+      });
+    });
+
+    it("reports empty when Lore already recorded v1.3.0", async () => {
+      const { handle, tools } = scene({
+        ...handTagged,
+        recordedVersion: () => Promise.resolve("v1.3.0"),
+      });
+
+      expect(await handle(brief(NEEDS), tools)).toEqual({ outcome: "empty" });
+    });
+
+    it("reports empty when Lore recorded no release at all", async () => {
+      const { handle, tools } = scene({
+        ...handTagged,
+        recordedVersion: () => Promise.resolve(null),
+      });
+
+      expect(await handle(brief(NEEDS), tools)).toEqual({ outcome: "empty" });
+    });
+  });
+
+  it("pins the adopted v1.3.0 at ccc333, not the head bbb222 that moved past it", async () => {
+    const taggedByHand = { sha: "ccc333", committedAt: "2026-11-15T12:00:00Z" };
+    const { handle, tools, produced } = scene({
+      tags: () =>
+        Promise.resolve([
+          { name: "v1.2.0", sha: TAGGED.sha },
+          { name: "v1.3.0", sha: taggedByHand.sha },
+        ]),
+      commit: (_repo, sha) =>
+        Promise.resolve(sha === taggedByHand.sha ? taggedByHand : TAGGED),
+    });
+    const report = await handle(brief(NEEDS), tools);
+
+    expect({
+      report,
+      file: JSON.parse(produced.release_changes ?? "{}"),
+    }).toMatchObject({
+      report: {
+        outcome: "success",
+        produced: {
+          adopted_tag: "v1.3.0",
+          release_sha: "ccc333",
+          range_to: "2026-11-15T12:00:00.000Z",
+        },
+      },
+      file: { sha: "ccc333", range_to: "2026-11-15T12:00:00.000Z" },
+    });
+  });
+
+  it("adopts only v1.3.0 and counts from v1.2.5 when both are newer than the recorded v1.2.0", async () => {
+    const between = { sha: "ccc333", committedAt: "2026-11-10T12:00:00Z" };
+    const commits: Record<string, typeof HEAD> = {
+      [HEAD.sha]: HEAD,
+      [between.sha]: between,
+    };
+    const { handle, tools, asked } = scene({
+      tags: () =>
+        Promise.resolve([
+          { name: "v1.2.0", sha: TAGGED.sha },
+          { name: "v1.2.5", sha: between.sha },
+          { name: "v1.3.0", sha: HEAD.sha },
+        ]),
+      commit: (_repo, sha) => Promise.resolve(commits[sha] ?? TAGGED),
+    });
+    const report = await handle(brief(NEEDS), tools);
+
+    expect({ report, asked }).toMatchObject({
+      report: {
+        outcome: "success",
+        produced: {
+          adopted_tag: "v1.3.0",
+          release_sha: "bbb222",
+          previous_tag: "v1.2.5",
+          range_from: "2026-11-10T12:00:00.000Z",
+        },
+      },
+      asked: [{ bounds: { from: "2026-11-10T12:00:00Z" } }],
+    });
+  });
+
+  it("produces no adopted_tag for a release after v1.2.0, which Lore recorded", async () => {
+    const { handle, tools } = scene();
+    const report = await handle(brief(NEEDS), tools);
+
+    expect(report.produced).not.toHaveProperty("adopted_tag");
   });
 });

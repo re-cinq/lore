@@ -1,4 +1,4 @@
-// Tags one repository's release on the external floor (specs/scheduled-releases): the agent only classifies the bump, so the version is computed here and the tag is made at the commit the run pinned. The same tag at the same commit is a visit retried.
+// Tags one repository's release on the external floor (specs/scheduled-releases): the agent only classifies the bump, so the version is computed here and the tag is made at the commit the run pinned. The same tag at the same commit is a visit retried. A tag pushed by hand (`adopted_tag`) keeps its version, and its kind is read from the two versions.
 import {
   defineStation,
   type Brief,
@@ -13,9 +13,11 @@ import {
   type BumpClassification,
 } from "@re-cinq/lore-shared/release/bump-classification.js";
 import {
+  bumpBetween,
   nextVersion,
   type Bump,
 } from "@re-cinq/lore-shared/release/next-version.js";
+import { optionalNeed } from "../needs.js";
 import { tagDeps } from "../deps.js";
 
 export interface ReleaseTagDeps {
@@ -35,14 +37,14 @@ export function releaseTagHandle(deps: ReleaseTagDeps): Handle {
     if (request === null) {
       return { outcome: "failed", error: NOT_A_TAG_REQUEST };
     }
-    const bump = await bumpOf(tools);
+    const choice = await versionChoiceOf(brief, tools);
 
-    if (!bump.ok) {
-      return { outcome: "changes_requested", error: bump.reason };
+    if ("ok" in choice && !choice.ok) {
+      return { outcome: "changes_requested", error: choice.reason };
     }
 
     try {
-      const produced = await tagRelease(deps, { ...request, ...bump });
+      const produced = await tagRelease(deps, request, choice);
 
       return { outcome: "success", produced };
     } catch (err) {
@@ -57,7 +59,7 @@ interface TagRequest {
   previousTag: string | null;
 }
 
-type ReleaseToTag = TagRequest & { bump: Bump };
+type VersionChoice = { adopted: string } | { bump: Bump };
 
 function tagRequestOf(brief: Brief): TagRequest | null {
   const { release_repo: repo, release_sha: sha } = brief.needs;
@@ -69,13 +71,36 @@ function tagRequestOf(brief: Brief): TagRequest | null {
 
 async function tagRelease(
   deps: ReleaseTagDeps,
-  { repo, sha, previousTag, bump }: ReleaseToTag,
+  { repo, sha, previousTag }: TagRequest,
+  choice: VersionChoice,
 ): Promise<Record<string, string>> {
-  const version = nextVersion(previousTag, bump);
+  const { version, bump } = releaseVersion(previousTag, choice);
 
   await tagAt(deps, { repo, version, sha });
 
   return { release_version: version, release_bump_kind: bump };
+}
+
+/** The version a hand-pushed tag already carries, or the one the agent's bump gives. */
+function releaseVersion(
+  previousTag: string | null,
+  choice: VersionChoice,
+): { version: string; bump: Bump } {
+  return "adopted" in choice
+    ? {
+        version: choice.adopted,
+        bump: bumpBetween(previousTag, choice.adopted),
+      }
+    : { version: nextVersion(previousTag, choice.bump), bump: choice.bump };
+}
+
+async function versionChoiceOf(
+  brief: Brief,
+  tools: Tools,
+): Promise<{ adopted: string } | BumpClassification> {
+  const adopted = optionalNeed(brief.needs, "adopted_tag");
+
+  return adopted ? { adopted } : bumpOf(tools);
 }
 
 async function bumpOf(tools: Tools): Promise<BumpClassification> {

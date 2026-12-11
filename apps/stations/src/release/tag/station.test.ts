@@ -142,4 +142,115 @@ describe("the release-tag station", () => {
       ),
     ).toEqual({ outcome: "failed", error: NOT_A_TAG_REQUEST });
   });
+
+  describe("for v1.3.0 tagged by hand at bbb222", () => {
+    it("keeps v1.3.0 after v1.2.4 as a minor release though the agent classified a patch, writing no tag", async () => {
+      const { github, tools, handle } = scene('{"bump":"patch"}');
+
+      await github.createTagRef(REPO, "v1.3.0", RELEASE_SHA);
+      const report = await handle(
+        brief({ previous_tag: "v1.2.4", adopted_tag: "v1.3.0" }),
+        tools,
+      );
+
+      expect({ report, tags: github.tagsOf(REPO) }).toEqual({
+        report: {
+          outcome: "success",
+          produced: { release_version: "v1.3.0", release_bump_kind: "minor" },
+        },
+        tags: { "v1.3.0": RELEASE_SHA },
+      });
+    });
+
+    it("keeps v1.3.0 after v0.9.0 as a major release", async () => {
+      const { github, tools, handle } = scene('{"bump":"patch"}');
+
+      await github.createTagRef(REPO, "v1.3.0", RELEASE_SHA);
+
+      expect(
+        await handle(
+          brief({ previous_tag: "v0.9.0", adopted_tag: "v1.3.0" }),
+          tools,
+        ),
+      ).toEqual({
+        outcome: "success",
+        produced: { release_version: "v1.3.0", release_bump_kind: "major" },
+      });
+    });
+
+    it("keeps v1.2.5 after v1.2.4 as a patch release even with an unreadable bump file", async () => {
+      const { github, tools, handle } = scene("");
+
+      await github.createTagRef(REPO, "v1.2.5", RELEASE_SHA);
+
+      expect(
+        await handle(
+          brief({ previous_tag: "v1.2.4", adopted_tag: "v1.2.5" }),
+          tools,
+        ),
+      ).toEqual({
+        outcome: "success",
+        produced: { release_version: "v1.2.5", release_bump_kind: "patch" },
+      });
+    });
+
+    it("keeps v1.3.0 with no previous_tag as a major release", async () => {
+      const { github, tools, handle } = scene('{"bump":"patch"}');
+
+      await github.createTagRef(REPO, "v1.3.0", RELEASE_SHA);
+
+      expect(await handle(brief({ adopted_tag: "v1.3.0" }), tools)).toEqual({
+        outcome: "success",
+        produced: { release_version: "v1.3.0", release_bump_kind: "major" },
+      });
+    });
+
+    it("tags v1.3.0 at bbb222 on the repo when the adopted tag was pushed only to the mirror", async () => {
+      const { github, tools, handle } = scene('{"bump":"patch"}');
+      const report = await handle(
+        brief({ previous_tag: "v1.2.4", adopted_tag: "v1.3.0" }),
+        tools,
+      );
+
+      expect({ report, tags: github.tagsOf(REPO) }).toEqual({
+        report: {
+          outcome: "success",
+          produced: { release_version: "v1.3.0", release_bump_kind: "minor" },
+        },
+        tags: { "v1.3.0": RELEASE_SHA },
+      });
+    });
+
+    it("fails when adopted_tag is nightly, which is not a version, and creates no tag", async () => {
+      const { github, tools, handle } = scene('{"bump":"patch"}');
+      const report = await handle(
+        brief({ previous_tag: "v1.2.4", adopted_tag: "nightly" }),
+        tools,
+      );
+
+      expect({ report, tags: github.tagsOf(REPO) }).toEqual({
+        report: {
+          outcome: "failed",
+          error: "release tag nightly is not of the form vX.Y.Z",
+        },
+        tags: {},
+      });
+    });
+
+    it("fails naming both commits when the adopted v1.3.0 sits at ccc333", async () => {
+      const { github, tools, handle } = scene('{"bump":"minor"}');
+
+      await github.createTagRef(REPO, "v1.3.0", "ccc333");
+
+      expect(
+        await handle(
+          brief({ previous_tag: "v1.2.4", adopted_tag: "v1.3.0" }),
+          tools,
+        ),
+      ).toEqual({
+        outcome: "failed",
+        error: "tag v1.3.0 already sits at ccc333, not at bbb222",
+      });
+    });
+  });
 });

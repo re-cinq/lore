@@ -8,6 +8,11 @@
 # over HTTP by Release now, one run per repository and head commit, keyed on
 # both, so a second start for the same commit joins the run.
 #
+# A version tag pushed by hand, newer than the newest release Lore stored, is
+# adopted: `collect` pins its commit and names it as `adopted_tag`, `tag` keeps its
+# version instead of computing one, and the rest of the line runs as for any
+# release, so the mirror, the GitHub release, the Changelog and Slack get it.
+#
 # A day with nothing merged ends at `collect` as empty and stores no release. An
 # unreadable classification is written again once, and a second one fails the
 # run, because a release must not guess its version. A refused push is not
@@ -104,7 +109,7 @@ line:
       iteration_max: 1
 stations:
   release-collect:
-    description: Finds the repository's head commit and the previous release, and lists the pull requests merged and the issues closed since. A range with nothing in it ends the run.
+    description: Finds the repository's head commit and the previous release, and lists the pull requests merged and the issues closed since. A range with nothing in it ends the run. A newer version tag than Lore's newest stored release was pushed by hand, and is adopted instead.
     kind: service
     outcomes:
       - success
@@ -133,6 +138,9 @@ stations:
       - name: release_changes
         kind: file
         description: The pull requests merged and issues closed in the range, as JSON.
+      - name: adopted_tag
+        kind: value
+        description: The version tag pushed by hand that the run records, such as v1.5.0; absent for a release Lore tags itself.
   release-write:
     description: An AI agent writes the release notes for the people who use the product and classifies the release as major, minor or patch.
     kind: agent
@@ -158,14 +166,14 @@ stations:
         path: bump.json
         description: The agent's classification of the release as JSON, with the bump to apply.
   release-tag:
-    description: Computes the next version from the previous tag and the agent's classification, and tags the pinned commit. An unreadable classification is sent back to the agent.
+    description: Computes the next version from the previous tag and the agent's classification, and tags the pinned commit. An unreadable classification is sent back to the agent. A tag pushed by hand keeps its version.
     kind: service
     outcomes:
       - success
       - changes_requested
       - failed
     outcome_descriptions:
-      success: The next version is computed and the commit is tagged.
+      success: The next version is computed and the commit is tagged, or the tag pushed by hand is kept.
       changes_requested: The classification is unreadable, so the agent writes it again.
       failed: The tag could not be made.
     needs:
@@ -178,6 +186,9 @@ stations:
         optional: true
       - name: release_bump
         kind: file
+      - name: adopted_tag
+        kind: value
+        optional: true
     produces:
       - name: release_version
         kind: value

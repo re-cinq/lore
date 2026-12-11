@@ -27,6 +27,8 @@ export function collectDeps(): ReleaseCollectDeps {
     head: async (repo) => commitAt(repo, await github.getDefaultBranch(repo)),
     mirror: async (repo) => mirrorOf(await settings().rawSettings(repo)),
     tags: (repo) => github.listTags(repo),
+    recordedVersion: async (repo) =>
+      (await pipeline().changelogReleases.latest(repo))?.version ?? null,
     commit: commitAt,
     closedWork: closedWorkSince,
   };

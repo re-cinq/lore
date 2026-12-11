@@ -1,6 +1,10 @@
 import type { ChangelogChange } from "@re-cinq/lore-shared/models/changelog-week.js";
 import type { TagEntry } from "@re-cinq/lore-shared/github-entries.js";
-import { latestVersionTag } from "@re-cinq/lore-shared/release/next-version.js";
+import {
+  compareVersions,
+  latestVersionTag,
+  versionOf,
+} from "@re-cinq/lore-shared/release/next-version.js";
 
 export interface ReleaseRange {
   previousTag: string | null;
@@ -13,6 +17,22 @@ export function previousRelease(tags: TagEntry[]): TagEntry | null {
   const name = latestVersionTag(tags.map((tag) => tag.name));
 
   return tags.find((tag) => tag.name === name) ?? null;
+}
+
+/** The newest version tag when it is newer than the newest release Lore recorded: pushed by hand, so the run records it. A repository Lore never released is left alone, so no old tag is adopted. */
+export function handTaggedRelease(
+  tags: TagEntry[],
+  recordedVersion: string | null,
+): TagEntry | null {
+  const newest = previousRelease(tags);
+  const newestVersion = newest && versionOf(newest.name);
+  const recorded = recordedVersion && versionOf(recordedVersion);
+
+  return newestVersion &&
+    recorded &&
+    compareVersions(newestVersion, recorded) > 0
+    ? newest
+    : null;
 }
 
 /** The values the later stations need; a first release has no previous tag and no start. */
