@@ -58,8 +58,8 @@
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "@re-cinq/floor-station": "^0.15.0",
-    "@re-cinq/floor-studio": "^0.15.0"
+    "@re-cinq/floor-station": "^0.16.1",
+    "@re-cinq/floor-studio": "^0.16.1"
   },
   "peerDependenciesMeta": {
     "@re-cinq/floor-station": {
@@ -70,8 +70,8 @@
     }
   },
   "devDependencies": {
-    "@re-cinq/floor-station": "0.15.0",
-    "@re-cinq/floor-studio": "0.15.0",
+    "@re-cinq/floor-station": "0.16.1",
+    "@re-cinq/floor-studio": "0.16.1",
     "@types/node": "^22.20.7",
     "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.0.2",

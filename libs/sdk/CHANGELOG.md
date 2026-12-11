@@ -33,6 +33,10 @@ version is the Lore release it ships with.
 - The error code `too_large`, for a 413 such as a blob over 8 MiB.
 - Works with floor 0.15.0: `@re-cinq/floor-station` and `@re-cinq/floor-studio` are optional peers at `^0.15.0`, needed only by a station and by a local run in floor studio.
 
+### Changed
+
+- The optional peers `@re-cinq/floor-station` and `@re-cinq/floor-studio` are now `^0.16.1`.
+
 ### Fixed
 
 - `startFakeLore` takes a seed of the type `Seed`, as `createTestLore` does, rather than `unknown`.
