@@ -64,4 +64,4 @@ Implementing this checklist replaces the clone-and-build laptop install with one
 
 ## Phase 6: Polish
 
-- [ ] T022 Rewrite the install sections of `CLAUDE.md`, `docs/using-lore/developer.md`, `apps/mcp-server/README.md` and `scripts/onboarding-templates/AGENTS.md` for `npx`, and set `specs/mcp-self-update/spec.md` to Retired (FR-031) (depends on T015, T020)
+- [ ] T022 Rewrite the install sections of `CLAUDE.md`, `website/src/content/docs/use/connect-claude-code.md`, `apps/mcp-server/README.md` and `scripts/onboarding-templates/AGENTS.md` for `npx`, and set `specs/mcp-self-update/spec.md` to Retired (FR-031) (depends on T015, T020)

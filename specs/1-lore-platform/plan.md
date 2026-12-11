@@ -506,4 +506,4 @@ to improve.
 
 - [research.md](research.md) — technology decisions and best practices
 - [data-model.md](data-model.md) — entity definitions and relationships
-- [docs/mcp-tools.md](docs/mcp-tools.md) — MCP tool interface contracts
+- [Lore tools in Claude Code](https://re-cinq.github.io/lore/use/tools/) — MCP tool interface contracts

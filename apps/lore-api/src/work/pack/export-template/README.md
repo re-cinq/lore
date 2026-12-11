@@ -68,7 +68,7 @@ Work the ticket. Follow the Acme naming rules.
 
 A setting may name an environment variable of the install as `${NAME}`, which Lore fills in when it applies the pack. The shipped agents use `${LORE_AGENT_IMAGE}` this way. Variables are never filled into a prompt.
 
-A new line is a new folder with an `assembly-line.yaml`, in the same format as the others here. A step that runs your own code is a `kind: service` station served by a process you deploy. The [pack layout reference](https://github.com/re-cinq/lore/blob/main/docs/using-lore/pack-layout-reference.md) covers it.
+A new line is a new folder with an `assembly-line.yaml`, in the same format as the others here. A step that runs your own code is a `kind: service` station served by a process you deploy. The [pack layout reference](https://re-cinq.github.io/lore/packs/layout/) covers it.
 
 ## Seeing the lines
 

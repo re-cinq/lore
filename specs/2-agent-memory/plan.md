@@ -539,6 +539,6 @@ performance.
 
 ## Generated Artifacts
 
-- [docs/mcp-tools.md](docs/mcp-tools.md) — memory tool interface contracts
+- [Lore tools in Claude Code](https://re-cinq.github.io/lore/use/tools/) — memory tool interface contracts
 - [data-model.md](data-model.md) — DB schema for all memory tables
 - [checklists/requirements.md](checklists/requirements.md) — requirement verification

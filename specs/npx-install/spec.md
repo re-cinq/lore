@@ -133,7 +133,7 @@ Each Claude Code session starts the newest published release; the skills, hooks 
 
 #### Documentation
 
-- **FR-031**: `CLAUDE.md` (Developer Setup, Running Locally), `docs/using-lore/developer.md`, `apps/mcp-server/README.md` and `scripts/onboarding-templates/AGENTS.md` MUST describe `npx` and no longer the clone, and `specs/mcp-self-update/spec.md` MUST read Retired.
+- **FR-031**: `CLAUDE.md` (Developer Setup, Running Locally), the site page `website/src/content/docs/use/connect-claude-code.md`, `apps/mcp-server/README.md` and `scripts/onboarding-templates/AGENTS.md` MUST describe `npx` and no longer the clone, and `specs/mcp-self-update/spec.md` MUST read Retired.
 
 ## Success Criteria *(mandatory)*
 

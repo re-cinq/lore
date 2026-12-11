@@ -347,7 +347,7 @@ lore-platform:
       LORE_EMBEDDING_PROVIDER: openai
     # A self-hosted GitHub Enterprise Server: set its bare host name in lore-api,
     # lore-ui and lore-stations, e.g. env: { GITHUB_HOST: ghe.example.com }.
-    # Your own agents and assembly lines (a pack, docs/using-lore/pack-layout-reference.md):
+    # Your own agents and assembly lines (a pack, https://re-cinq.github.io/lore/packs/layout/):
     # set the same two keys here and under lore-stations.env, e.g.
     #   env: { LORE_PACK_REPO: acme/lore-assembly-lines, LORE_PACK_REF: main }
     image:

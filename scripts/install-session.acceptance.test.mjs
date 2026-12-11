@@ -536,13 +536,17 @@ test("lore-status-cache.sh authenticates with the stored pairing session and ign
   }
 });
 
-test("the README's setup steps name no token to copy into git config and point to lore_sign_in", () => {
-  const readme = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), "..", "README.md"),
+test("the Connect Claude Code page's setup steps name no token to copy into git config and point to lore_sign_in", () => {
+  const page = readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      "..",
+      "website/src/content/docs/use/connect-claude-code.md",
+    ),
     "utf8",
   );
 
-  assert.doesNotMatch(readme, /lore\.ingest-token/);
-  assert.doesNotMatch(readme, /lore-ingest-token/);
-  assert.match(readme, /lore_sign_in/);
+  assert.doesNotMatch(page, /lore\.ingest-token/);
+  assert.doesNotMatch(page, /lore-ingest-token/);
+  assert.match(page, /lore_sign_in/);
 });

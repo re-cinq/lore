@@ -1,6 +1,6 @@
 # Setting up and configuring a pack
 
-This guide connects a pack repository to a Lore install and walks through a first change. The full set of rules is in the [pack layout reference](https://github.com/re-cinq/lore/blob/main/docs/using-lore/pack-layout-reference.md). Packs need Lore v1.0.3 or later.
+This guide connects a pack repository to a Lore install and walks through a first change. The full set of rules is in the [pack layout reference](https://re-cinq.github.io/lore/packs/layout/). Packs need Lore v1.0.3 or later.
 
 ## 1. Make your own copy
 

@@ -12,7 +12,7 @@ A station that needs your own code is a `kind: service` station. You declare it 
 
 ## 1. Declare the station
 
-A line of your own lives in your pack, in a folder named like the line, as `<line>/assembly-line.yaml`. The pack's layout, and how it reaches the floor, are in the [pack layout reference](https://github.com/re-cinq/lore/blob/main/docs/using-lore/pack-layout-reference.md).
+A line of your own lives in your pack, in a folder named like the line, as `<line>/assembly-line.yaml`. The pack's layout, and how it reaches the floor, are in the [pack layout reference](/lore/packs/layout/).
 
 Declare the station under `stations:`. Its name is its key there:
 

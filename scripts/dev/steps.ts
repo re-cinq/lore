@@ -219,14 +219,14 @@ function localSteps(context: StepContext): Step[] {
     dockerStep(context),
     commandStep(
       "Postgres + Dgraph containers healthy (docker compose)",
-      'Run `docker compose -f infra/compose.yaml logs` to see why a container is unhealthy. A root-owned .lore-pgdata from an older image: see docs/building-lore/contributing.md, section "Starting over from scratch".',
+      'Run `docker compose -f infra/compose.yaml logs` to see why a container is unhealthy. A root-owned .lore-pgdata from an older image: see "Starting over from scratch" at https://re-cinq.github.io/lore/contribute/contributing/.',
       "docker",
       ["compose", "-f", "infra/compose.yaml", "up", "-d", "--wait"],
       context,
     ),
     commandStep(
       "Postgres schema + migrations",
-      'Run `npm run db:schema` to see the full output. A root-owned .lore-pgdata from an older image: see docs/building-lore/contributing.md, section "Starting over from scratch".',
+      'Run `npm run db:schema` to see the full output. A root-owned .lore-pgdata from an older image: see "Starting over from scratch" at https://re-cinq.github.io/lore/contribute/contributing/.',
       "bash",
       ["scripts/infra/setup-local-schema.sh"],
       context,

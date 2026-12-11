@@ -421,11 +421,11 @@ test("a broken example in a folder under the section, where the build writes the
   }
 });
 
-test("the pack layout reference, the developer and platform engineer guides and CLAUDE.md point to the SDK and its pages", () => {
+test("the pack layout, implementation loop and access pages and CLAUDE.md point to the SDK and its pages", () => {
   const guides = [
-    "docs/using-lore/pack-layout-reference.md",
-    "docs/using-lore/developer.md",
-    "docs/using-lore/platform-engineer.md",
+    "website/src/content/docs/packs/layout.md",
+    "website/src/content/docs/use/implementation-loop.md",
+    "website/src/content/docs/run/access.md",
     "CLAUDE.md",
   ];
   const silent = guides.filter((guide) => {
@@ -433,7 +433,7 @@ test("the pack layout reference, the developer and platform engineer guides and 
 
     return !(
       text.includes("@re-cinq/lore-sdk") &&
-      (text.includes("https://re-cinq.github.io/lore/sdk/install/") ||
+      (text.includes("/lore/sdk/install/") ||
         text.includes("website/src/content/docs/sdk/"))
     );
   });

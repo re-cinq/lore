@@ -1,8 +1,8 @@
 # Contributing
 
-For a full local-development walkthrough — running the whole stack, the project
-layout, the tech stack, and design principles — see
-[docs/building-lore/contributing.md](docs/building-lore/contributing.md). This
+For a full local-development walkthrough (running the whole stack, the project
+layout, the tech stack, and design principles) see
+[Contributing](https://re-cinq.github.io/lore/contribute/contributing/) on the documentation site. This
 file covers the quick start, code conventions, and the PR checklist.
 
 ## Getting Started

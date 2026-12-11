@@ -52,6 +52,10 @@ export default defineConfig({
           items: [{ autogenerate: { directory: "start" } }],
         },
         {
+          label: "Use Lore",
+          items: [{ autogenerate: { directory: "use" } }],
+        },
+        {
           label: "Install",
           items: [{ autogenerate: { directory: "install" } }],
         },
@@ -66,6 +70,14 @@ export default defineConfig({
         {
           label: "Several organizations",
           items: [{ autogenerate: { directory: "organizations" } }],
+        },
+        {
+          label: "Run Lore",
+          items: [{ autogenerate: { directory: "run" } }],
+        },
+        {
+          label: "Packs",
+          items: [{ autogenerate: { directory: "packs" } }],
         },
         {
           label: "Station services",
@@ -87,6 +99,10 @@ export default defineConfig({
             "sdk/testing",
             typeDocSidebarGroup,
           ],
+        },
+        {
+          label: "Contribute to Lore",
+          items: [{ autogenerate: { directory: "contribute" } }],
         },
       ],
     }),

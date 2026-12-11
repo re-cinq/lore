@@ -16,7 +16,7 @@
 Lore ships seven Claude Code skills and 30+ MCP tools with no index. A developer
 sees a wall of slash commands and cannot tell which one fits the task at hand,
 and nothing in the terminal explains what Lore itself does or where it helps.
-The written guides (`docs/using-lore/*.md`, `docs/mcp-tools.md`) live outside the
+The written guides (the documentation site's Use Lore and Run Lore pages) live outside the
 session, so they are read at onboarding and never again.
 
 A naive fix — one skill that describes all the others — creates a second source
@@ -79,7 +79,7 @@ is absent or differs.
 - Documenting non-Lore skills in `~/.claude/skills` — they belong to the
   developer or another tool, and carry no Help block to read.
 - Duplicating the MCP tool reference; `/lore-help` names the families and links
-  to `docs/mcp-tools.md` and `docs/mcp-tools-reference.md`.
+  to the site's tools page and `docs/mcp-tools-reference.md`.
 - Diagnosing a broken install (MCP server, hooks, token, agent id) — that is
   `scripts/lore-doctor.sh`.
 - Any write path: `/lore-help` reads files and calls no `lore_` tool, no API,

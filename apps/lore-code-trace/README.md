@@ -4,7 +4,7 @@ The portable **CI test-ingestion orchestrator** — the repo's first (and only) 
 module. It reads a repo's `.lore/test-commands.yml` manifest, runs the full test
 suite through the manifest's `list`/`run` commands, normalizes coverage into
 canonical line ranges, and prints the report — or, with `--post`, sends it to
-the Floor's `POST /api/webhook/ci-tests` ingress, which feeds the
+lore-api's delta route, `POST /api/repos/{owner}/{repo}/ingest`, which feeds the
 spec-traceability graph. It runs in each onboarded repo's `lore-tests.yml`
 workflow on push to `main` (and in local dev sandboxes); it replaced the old
 `npm run trace:run-tests` TypeScript CLI. See

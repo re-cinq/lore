@@ -159,7 +159,7 @@ Utopia instead of waiting for someone to run the setup route (ADR-052 amendment
 2026-10-15). It is also the credential every Utopia read uses (context assembly,
 search-context, memory and ticket search), the one that creates each source, and
 the one that runs the cleanup sweep after a tombstone. See
-[How Lore syncs with Utopia](building-lore/utopia-sync.md). It is a Utopia **personal access token with `write` scope**
+[How Lore syncs with Utopia](https://re-cinq.github.io/lore/contribute/utopia-sync/). It is a Utopia **personal access token with `write` scope**
 (`utp_pat_…`) of a Utopia person kept for Lore, the "Lore" service person, who is
 **workspace admin** of the workspace Lore's knowledge bases live in. Utopia
 accepts it on the setup routes only from deeplethe/utopia#1244 on; until that

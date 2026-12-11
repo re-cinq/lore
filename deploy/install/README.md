@@ -188,7 +188,7 @@ Both are required only when `utopia.enabled` is true.
 
 ## Other settings
 
-- A pack, your own agents and assembly lines: set `LORE_PACK_REPO` and `LORE_PACK_REF` under `lore-platform.lore-api.env` and `lore-platform.lore-stations.env` ([pack layout reference](https://github.com/re-cinq/lore/blob/main/docs/using-lore/pack-layout-reference.md)).
+- A pack, your own agents and assembly lines: set `LORE_PACK_REPO` and `LORE_PACK_REF` under `lore-platform.lore-api.env` and `lore-platform.lore-stations.env` ([pack layout reference](https://re-cinq.github.io/lore/packs/layout/)).
 - Metrics: `lore-platform.platform.monitoring.enabled: true` renders the ServiceMonitors and the Grafana dashboards, and needs kube-prometheus-stack on the cluster.
 - Slack: `secrets.slack.signingSecret` and `secrets.slack.botToken`, both or neither.
 - A Claude Code OAuth token for agents instead of an API key: `floor.clusterAgent.modelSecretKeys: claude=CLAUDE_CODE_OAUTH_TOKEN`.

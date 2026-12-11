@@ -19,10 +19,12 @@ Lore is a software factory. It takes the tickets and plans of your repositories 
 
 | Word | What it means |
 | --- | --- |
-| Assembly line | the steps a piece of work goes through, for example from a ticket to a pull request that is ready to merge |
-| Station | one step of an assembly line. An agent works some stations, a fixed script works others, and some wait for a person |
-| Agent | one run of a coding model with a prompt, in a pod of its own |
-| The floor | the engine that runs the assembly lines and starts each agent. It is a project of its own: [floor](https://github.com/re-cinq/floor) |
+| Assembly line | the steps a piece of work goes through, for example from a ticket to a pull request that is ready to merge. See [assembly line](https://re-cinq.github.io/floor/concepts/assembly-line/) |
+| Station | one step of an assembly line. An agent works some stations, a fixed script works others, and some wait for a person. See [station](https://re-cinq.github.io/floor/concepts/station/) |
+| Run | one execution of an assembly line. See [run](https://re-cinq.github.io/floor/concepts/assembly-run/) |
+| Visit | one pass of a run through a station. See the [floor glossary](https://re-cinq.github.io/floor/concepts/glossary/) |
+| Agent | a coding model, Claude or Gemini, run with a prompt at a station, in a pod of its own that the [ai-agent-subsystem](https://re-cinq.github.io/ai-agent-subsystem/concepts/overview/) starts |
+| The floor | the engine that runs the assembly lines and starts each agent. It is a project of its own: [the floor](https://re-cinq.github.io/floor/start/what-is-floor/) |
 | Loop | an assembly line a repository switches on, which then runs by itself |
 
 ## The loops
@@ -54,7 +56,7 @@ Your developers get the same context. Their own Claude Code sessions connect to 
 | Stations | the fixed steps of the assembly lines, such as opening a pull request or waiting for CI |
 | MCP gateway | the address agent pods call to read and write Lore's context |
 | The floor | runs the assembly lines and starts each agent in its own pod |
-| Dgraph | a graph store for memory and traces |
+| Dgraph | the traceability graph: which tests and code each spec statement links to |
 | Two PostgreSQL databases | one for Lore and one for the floor, from the `lore-databases` chart or your own |
 | Utopia | a knowledge graph of your specs and decisions. It is optional and off by default. Without it, agents and developers get their context from Lore's own store. With it, context is read from Utopia unless a repository's settings name another store |
 
@@ -68,6 +70,9 @@ Lore calls out only to GitHub and to your model endpoint.
 
 ## Where to go next
 
+- [Connect Claude Code to Lore](/lore/use/connect-claude-code/) to get this context in your own sessions.
+- [Hand work to the implementation loop](/lore/use/implementation-loop/) to turn a GitHub issue into a pull request.
+- [Plan a feature](/lore/use/plan-a-feature/) to write a feature with the planning agent.
 - [Pick your case](/lore/install/) to install it with Helm.
 - [Upgrades](/lore/upgrade/) when a new release is out.
 - [One install for several organizations](/lore/organizations/overview/) if your company has more than one GitHub organization.

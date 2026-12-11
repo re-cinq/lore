@@ -112,4 +112,4 @@ Touched or added:
 - `.claude/skills/lore-help/SKILL.md`
 - `.github/workflows/build-mcp-server.yml`, `.github/workflows/npm-publish.yml` (added), `scripts/ci/stamp-npm-version.mjs` (added), `scripts/ci/mirror-guards.test.mjs`
 - `adrs/ADR-045-npm-package-publishing.md`, `adrs/ADR-055-public-mirror-by-fast-forward.md`
-- `CLAUDE.md`, `docs/using-lore/developer.md`, `apps/mcp-server/README.md`, `scripts/onboarding-templates/AGENTS.md`, `specs/mcp-self-update/spec.md`
+- `CLAUDE.md`, `website/src/content/docs/use/connect-claude-code.md`, `apps/mcp-server/README.md`, `scripts/onboarding-templates/AGENTS.md`, `specs/mcp-self-update/spec.md`

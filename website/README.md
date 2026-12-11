@@ -14,8 +14,12 @@ Every page is a file under `website/src/content/docs/`. Some are written there b
 | `start/` | Written by hand. |
 | `argo-cd/` | Written by hand. |
 | `organizations/` | Written by hand. |
+| `use/` | Written by hand: for the developers and product people who work with Lore. |
+| `run/` | Written by hand: for the people who run an install. |
+| `packs/` | Written by hand: the pack layout reference. |
 | `station-services/` | Written by hand. |
 | `sdk/` | Written by hand: the pages of `@re-cinq/lore-sdk`. Its `reference/` folder is the exception: the build writes it from the types of `libs/sdk/src` (`starlight-typedoc`), and it is git-ignored. |
+| `contribute/` | Written by hand: for the people who work on Lore's own code. The folder is not called `build/` because the root `.gitignore` ignores every folder of that name. |
 | `install/` | Generated from `docs/install/`, `docs/github-setup.md` and `deploy/install/README.md`. |
 | `upgrade/` | Generated from `docs/install/upgrades.md`, `docs/install/upgrade-1.3.0-to-2.3.0.md`, `docs/install/upgrade-2.4.1-to-2.6.0.md`, `docs/install/releases.md`, and the upgrade and rollback sections of `docs/install/README.md`. |
 

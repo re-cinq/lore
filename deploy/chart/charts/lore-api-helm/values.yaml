@@ -225,8 +225,7 @@ floor:
 
 # Utopia (deeplethe/utopia), the knowledge base Lore mirrors docs, tests, code
 # links, history and memories into (specs/utopia-graph-mirror,
-# docs/building-lore/utopia-sync.md). Off by default: terraform sets enabled
-# from var.enable_utopia. Each source's push key lives in
+# https://re-cinq.github.io/lore/contribute/utopia-sync/). Off by default. Each source's push key lives in
 # lore.utopia_kind_sources (memories and episodes: lore.utopia_memory_sources).
 # With tokenSecret (the Secret holding a Utopia write token under `token`) and
 # workspaceId set, a repo's first push creates its knowledge base in that

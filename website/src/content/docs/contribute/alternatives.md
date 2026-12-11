@@ -1,8 +1,13 @@
-# What could replace Lore, piece by piece
+---
+title: What could replace Lore, piece by piece
+description: A dated survey (2026-10-26, Fabro added 2026-11-13) of the projects and products that could stand in for Lore or one of its parts, with a verdict per part and ideas worth taking.
+sidebar:
+  order: 5
+---
 
-**For people deciding which parts of Lore to keep building and which to buy or borrow.** This records a survey, made on 2026-10-26, of the open-source projects and products that could stand in for Lore as a whole or for one of its components, with a verdict per component and a list of ideas worth taking. It follows the April study of Zep ([specs/zep-competitive-research.md](../../specs/zep-competitive-research.md)), which turned into four feature specs. Fabro was added on 2026-11-13, from its documentation and its repository page as read that day.
+**For people deciding which parts of Lore to keep building and which to buy or borrow.** This records a survey, made on 2026-10-26, of the open-source projects and products that could stand in for Lore as a whole or for one of its components, with a verdict per component and a list of ideas worth taking. It follows the April study of Zep ([specs/zep-competitive-research.md](https://github.com/re-cinq/lore/blob/main/specs/zep-competitive-research.md)), which turned into four feature specs. Fabro was added on 2026-11-13, from its documentation and its repository page as read that day.
 
-## Why we looked
+## Why look at alternatives
 
 Lore is many things at once: a context server for coding agents, an org memory, a traceability graph from spec statements to tests to code, a loop that implements backlog tickets, a reviewer, a merger, a triager, a digest writer, a workflow engine, an event bus and a web UI. Each of those has a market now that it did not have in March. Before adding more, it is worth knowing which parts are table stakes somebody else maintains, and which parts are the reason Lore exists.
 
@@ -74,7 +79,7 @@ What Lore does: key-value memories with TTL, episodes that extract facts with te
 
 ## C. Knowledge graph from text
 
-What Lore does: mirrors every ingested document, commit, issue, pull request and test link into a [Utopia](https://github.com/deeplethe/utopia) knowledge base per repository (ADR-052). Utopia is a single Rust binary on one Postgres, Apache-2.0, 8.5k stars, v0.1.0-rc9 on 2026-10-11, with ontology packs, bitemporal facts, three-stage entity resolution with a review queue, and one MCP server per base.
+What Lore does: mirrors every ingested document, commit, issue, pull request and test link into a [Utopia](https://github.com/deeplethe/utopia) knowledge base per repository ([ADR-052](https://github.com/re-cinq/lore/blob/main/adrs/ADR-052-code-to-spec-graph-mirrored-in-utopia.md)). Utopia is a single Rust binary on one Postgres, Apache-2.0, 8.5k stars, v0.1.0-rc9 on 2026-10-11, with ontology packs, bitemporal facts, three-stage entity resolution with a review queue, and one MCP server per base.
 
 | Tool | Licence | Maturity | Fit | Biggest gap |
 | --- | --- | --- | --- | --- |
@@ -103,7 +108,7 @@ What Lore does: PostgreSQL with pgvector (HNSW) and GIN for BM25, fused with Rec
 
 ## E. Context evals
 
-What Lore does: a developer-run script samples ingested ADRs and specs, has a model write a question from each, assembles context, and reports found, answered and useful shares ([specs/context-evals](../../specs/context-evals/spec.md)).
+What Lore does: a developer-run script samples ingested ADRs and specs, has a model write a question from each, assembles context, and reports found, answered and useful shares ([specs/context-evals](https://github.com/re-cinq/lore/blob/main/specs/context-evals/spec.md)).
 
 | Tool | Licence | Maturity | Fit | Biggest gap |
 | --- | --- | --- | --- | --- |
@@ -118,7 +123,7 @@ What Lore does: a developer-run script samples ingested ADRs and specs, has a mo
 
 ## F. Implementation loop
 
-What Lore does: an issue with a `priority:*` label is picked one at a time per repository, implemented test-first by Claude Code or Gemini CLI in a pod, opened as a pull request, repaired until CI is green, rebased when behind main and kept mergeable after the run settles ([specs/implementation-loop](../../specs/implementation-loop/spec.md)).
+What Lore does: an issue with a `priority:*` label is picked one at a time per repository, implemented test-first by Claude Code or Gemini CLI in a pod, opened as a pull request, repaired until CI is green, rebased when behind main and kept mergeable after the run settles ([specs/implementation-loop](https://github.com/re-cinq/lore/blob/main/specs/implementation-loop/spec.md)).
 
 | Tool | Licence or price | Self-host | Fit | Biggest gap |
 | --- | --- | --- | --- | --- |
@@ -154,7 +159,7 @@ Gemini Code Assist's consumer GitHub app shut down on 2026-07-17; review now nee
 
 ## H. Auto-merge
 
-What Lore does: with `auto_merge.enabled`, a sweep starts one run per open PR whose `lore/code-review` passed; a human station waits on CI, conflicts, threads, approval on the head and a minimum age; then the lore-reviewer App approves and arms native auto-merge ([specs/protected-branch-merge](../../specs/protected-branch-merge/spec.md)).
+What Lore does: with `auto_merge.enabled`, a sweep starts one run per open PR whose `lore/code-review` passed; a human station waits on CI, conflicts, threads, approval on the head and a minimum age; then the lore-reviewer App approves and arms native auto-merge ([specs/protected-branch-merge](https://github.com/re-cinq/lore/blob/main/specs/protected-branch-merge/spec.md)).
 
 | Tool | Licence or price | Self-host | Fit | Biggest gap |
 | --- | --- | --- | --- | --- |
@@ -171,7 +176,7 @@ bors-ng has been archived since 2024.
 
 ## I. Issue triage
 
-What Lore does: the `issue-triage` line labels, assesses feasibility and asks the reporter questions ([specs/issue-triage](../../specs/issue-triage/spec.md)).
+What Lore does: the `issue-triage` line labels, assesses feasibility and asks the reporter questions ([specs/issue-triage](https://github.com/re-cinq/lore/blob/main/specs/issue-triage/spec.md)).
 
 | Tool | Licence or price | Fit | Biggest gap |
 | --- | --- | --- | --- |
@@ -186,7 +191,7 @@ What Lore does: the `issue-triage` line labels, assesses feasibility and asks th
 
 ## J. Agent pods on Kubernetes
 
-What Lore does: each agent visit runs in a pod of the external floor, started by [ai-agent-subsystem](https://github.com/re-cinq/ai-agent-subsystem), which renders the recipe, mounts the MCP gateway and fetches skills into `$HOME`.
+What Lore does: each agent visit runs in a pod of the external floor, started by [ai-agent-subsystem](https://re-cinq.github.io/ai-agent-subsystem/concepts/overview/), which renders the recipe, mounts the MCP gateway and fetches skills into `$HOME`.
 
 | Tool | Licence or price | Maturity | Fit | Biggest gap |
 | --- | --- | --- | --- | --- |
@@ -201,7 +206,7 @@ What Lore does: each agent visit runs in a pod of the external floor, started by
 
 ## K. Workflow engine
 
-What Lore does: a pipeline file names a line of stations, agent and deterministic, with human waits, budgets, cancel and live streaming, run by [re-cinq/floor](https://github.com/re-cinq/floor) (ADR-049).
+What Lore does: a pipeline file names a line of stations, agent and deterministic, with human waits, budgets, cancel and live streaming, run by [the floor](https://re-cinq.github.io/floor/start/what-is-floor/) ([ADR-049](https://github.com/re-cinq/lore/blob/main/adrs/ADR-049-external-floor.md)).
 
 | Tool | Licence | Kubernetes self-host | Durable human wait | Fit | Biggest gap |
 | --- | --- | --- | --- | --- | --- |
@@ -218,7 +223,7 @@ What Lore does: a pipeline file names a line of stations, agent and deterministi
 
 ## L. Event bus on Postgres
 
-What Lore does: one `pipeline.events` table with a delivery row per subscriber, claimed with `FOR UPDATE SKIP LOCKED`, retried with backoff, dead-lettered, with cron ticks written by the stations service (ADR-015, ADR-044).
+What Lore does: one `pipeline.events` table with a delivery row per subscriber, claimed with `FOR UPDATE SKIP LOCKED`, retried with backoff, dead-lettered, with cron ticks written by the stations service ([ADR-015](https://github.com/re-cinq/lore/blob/main/adrs/ADR-015-webhook-driven-review-reactor.md), [ADR-044](https://github.com/re-cinq/lore/blob/main/adrs/ADR-044-event-router-owns-the-event-bus.md)).
 
 | Tool | Licence | Maturity | Fit | Biggest gap |
 | --- | --- | --- | --- | --- |
@@ -232,7 +237,7 @@ What Lore does: one `pipeline.events` table with a delivery row per subscriber, 
 
 ## M. Spec to test to coverage
 
-What Lore does: a statement in `spec.md` ends with `([validated by name](path#L42))`; the `lore-code-trace` binary runs the repository's own tests in CI, collects per-test coverage and posts the graph from statement to test to code ([specs/spec-test-coverage](../../specs/spec-test-coverage/spec.md)).
+What Lore does: a statement in `spec.md` ends with `([validated by name](path#L42))`; the `lore-code-trace` binary runs the repository's own tests in CI, collects per-test coverage and posts the graph from statement to test to code ([specs/spec-test-coverage](https://github.com/re-cinq/lore/blob/main/specs/spec-test-coverage/spec.md)).
 
 | Tool | Licence or price | Covers | Fit | Biggest gap |
 | --- | --- | --- | --- | --- |
@@ -249,7 +254,7 @@ What Lore does: a statement in `spec.md` ends with `([validated by name](path#L4
 
 ## N. Digest and changelog
 
-What Lore does: a daily Slack digest per person and a weekly changelog per repository, both aware of agent runs ([specs/daily-digest](../../specs/daily-digest/spec.md), [specs/repo-changelog](../../specs/repo-changelog/spec.md)).
+What Lore does: a daily Slack digest per person and a weekly changelog per repository, both aware of agent runs ([specs/daily-digest](https://github.com/re-cinq/lore/blob/main/specs/daily-digest/spec.md), [specs/repo-changelog](https://github.com/re-cinq/lore/blob/main/specs/repo-changelog/spec.md)).
 
 | Tool | Price | Fit | Biggest gap |
 | --- | --- | --- | --- |
@@ -288,7 +293,7 @@ What Lore does: the MCP gateway serves `agent-skills/` as tarballs per skill and
 | [Docker MCP Catalog](https://docs.docker.com/ai/mcp-catalog-and-toolkit.md) | Open registry | Custom org catalogs for containerised servers | No skills |
 | [Smithery](https://smithery.ai), [Glama](https://glama.ai/mcp/gateway), [Tessl registry](https://tessl.io/registry) | AGPL CLI; SaaS; closed beta | Glama governs MCP access with per-tool control | Hosted; Smithery reportedly joined Arcade (unverified) |
 
-**Verdict: keep serving; adopt the install path.** A Git repository of `SKILL.md` folders installed with `npx skills` is what the ecosystem converged on, and [specs/org-skills](../../specs/org-skills/spec.md) can point at it.
+**Verdict: keep serving; adopt the install path.** A Git repository of `SKILL.md` folders installed with `npx skills` is what the ecosystem converged on, and [specs/org-skills](https://github.com/re-cinq/lore/blob/main/specs/org-skills/spec.md) can point at it.
 
 ## What nothing else does
 
@@ -312,7 +317,7 @@ Four things came up empty in every search:
 | 7 | EARS phrasing guidance in `.lore/spec-standard.md` | Kiro | Lower |
 | 8 | Score memory retrieval on a LongMemEval-style set before trusting self-reported numbers | Mem0 benchmark result | Medium |
 | 9 | End a run when the same failure comes back three times: a signature of station, failure class and normalised message, with counts a passing visit does not reset. For the `tdd-round ⇄ await-ci` and `await-pr ⇄ fix-ci` cycles | Fabro | Medium |
-| 10 | A fallback model chain on quota or rate limit, as an option beside the credit pause ([specs/loop-pause](../../specs/loop-pause/spec.md)) | Fabro | Medium |
+| 10 | A fallback model chain on quota or rate limit, as an option beside the credit pause ([specs/loop-pause](https://github.com/re-cinq/lore/blob/main/specs/loop-pause/spec.md)) | Fabro | Medium |
 | 11 | A way into a running sandbox for the person debugging a stuck visit: SSH and a preview URL | Fabro | Higher |
 
 ## Sources

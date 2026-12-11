@@ -2,7 +2,7 @@
 
 This is the authoritative, per-tool reference for every tool exposed by the Lore MCP server: exact parameters, return shapes, where each tool runs, and how to disambiguate the confusable ones. It is generated from the tool registrations under `apps/mcp-server/src/transport/tools/` and is precise rather than friendly.
 
-For a non-engineer, plain-language overview of what these tools are for, read the companion guide: [`docs/mcp-tools.md`](./mcp-tools.md). This document is the precise reference; that one is the gentle introduction.
+For a non-engineer, plain-language overview of what these tools are for, read the companion guide: [Lore tools in Claude Code](https://re-cinq.github.io/lore/use/tools/). This document is the precise reference; that one is the gentle introduction.
 
 ---
 
@@ -621,7 +621,7 @@ One-line purpose: preview the backlog ticket the implementation loop would start
 |---|---|---|---|
 | `repo` | yes | — | Target repo in `owner/repo` format. |
 
-- **Returns:** JSON `{issue, because}`, where `because` names the repo's first ranking criterion and the issue's unblocks count, e.g. `priority (unblocks: 2)`. `{issue: null, reason}` when nothing is ready or the API is unreachable, never an error. How the queue is ranked: `docs/using-lore/developer.md`, "How the loop picks the next ticket".
+- **Returns:** JSON `{issue, because}`, where `because` names the repo's first ranking criterion and the issue's unblocks count, e.g. `priority (unblocks: 2)`. `{issue: null, reason}` when nothing is ready or the API is unreachable, never an error. How the queue is ranked: https://re-cinq.github.io/lore/use/implementation-loop/.
 - **Where it runs:** proxies `GET /api/repos/:o/:r/implementation-loop` over `LORE_API_URL`.
 - **Cache/mutation:** read-only.
 

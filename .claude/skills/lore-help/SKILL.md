@@ -119,12 +119,12 @@ not a slash command:
 - **Pipeline** — delegate and track work (`lore_get_pipeline_status`, `lore_get_task_logs`).
 - **Traceability** — specs, tests and coverage (`lore_list_tests`, `lore_run_test`, `query_trace`).
 
-Point at `docs/mcp-tools.md` (plain language) and
+Point at https://re-cinq.github.io/lore/use/tools/ (plain language) and
 `docs/mcp-tools-reference.md` (parameters and return shapes).
 
-**6. Go deeper.** `docs/using-lore/developer.md`,
-`docs/using-lore/product-manager.md`, `docs/using-lore/platform-engineer.md`,
-and `README.md`.
+**6. Go deeper.** The documentation site: https://re-cinq.github.io/lore/use/connect-claude-code/
+(developers), https://re-cinq.github.io/lore/use/plan-a-feature/ (product managers) and
+https://re-cinq.github.io/lore/run/onboard/ (the people who run the install).
 
 **7. Health footer — only when something is wrong.** Nothing to say means say
 nothing; do not print a green tick list.

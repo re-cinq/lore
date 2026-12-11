@@ -20,7 +20,7 @@ GitHub is the one mandatory external service: a GitHub App on your organization 
 | agent subsystem | the controller the floor uses to create agent pods. It is installed with the floor |
 | MCP gateway | the address agent pods call to read and write Lore's context. MCP is the protocol coding agents use to call tools |
 | courier jobs | Kubernetes CronJobs named `lore-stations-courier-*`. Each one sends a single HTTP request to the stations service at its scheduled time, and the stations service does the work. Every hour one deletes expired memories. Once a day the others remove low-value memories, summarize the week's facts into patterns, and fetch model and cloud costs for the Spend page |
-| pack | a git repository of yours with your own agents and assembly lines ([pack layout reference](../using-lore/pack-layout-reference.md)). Optional |
+| pack | a git repository of yours with your own agents and assembly lines ([pack layout reference](https://re-cinq.github.io/lore/packs/layout/)). Optional |
 
 Pick your case:
 
@@ -64,7 +64,7 @@ Open the repository's Loops tab. A loop that is on but starts nothing says why u
 
 ## Packs: Lore first, then the pack
 
-With a client pack, upgrade Lore first and pull newer lines into the pack after. A pack whose `lore-pack.yaml` asks for a newer release than the one running has its lines refused, and the Settings page's Pack card lists them with both versions ([pack layout reference](../using-lore/pack-layout-reference.md#the-lore-release-a-pack-is-written-for)).
+With a client pack, upgrade Lore first and pull newer lines into the pack after. A pack whose `lore-pack.yaml` asks for a newer release than the one running has its lines refused, and the Settings page's Pack card lists them with both versions ([pack layout reference](https://re-cinq.github.io/lore/packs/layout/#the-lore-release-a-pack-is-written-for)).
 
 ## Upgrade to the GitHub-decides-access release
 
