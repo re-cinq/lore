@@ -204,9 +204,9 @@ secrets:
 
 # ---- The floor, with the agent subsystem it bundles ---------------------------
 # Any value of the floor chart can be set here:
-#   helm show values oci://ghcr.io/re-cinq/charts/floor --version 0.15.0
+#   helm show values oci://ghcr.io/re-cinq/charts/floor --version 0.16.2
 floor:
-  version: "0.15.0"
+  version: "0.16.2"
   # The agent subsystem: controller and CRDs. Agents run in the release namespace.
   subsystem:
     enabled: true

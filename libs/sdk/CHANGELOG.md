@@ -35,7 +35,7 @@ version is the Lore release it ships with.
 
 ### Changed
 
-- The optional peers `@re-cinq/floor-station` and `@re-cinq/floor-studio` are now `^0.16.1`.
+- The optional peers `@re-cinq/floor-station` and `@re-cinq/floor-studio` are now `^0.16.2`.
 
 ### Fixed
 

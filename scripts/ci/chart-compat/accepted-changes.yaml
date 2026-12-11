@@ -2316,3 +2316,28 @@
     not retry it: a retried post is refused with 409 while the first sweep still
     runs. The CronJob's job template is read when the next job is created, so an
     upgrade changes only how the next run waits.
+- object: apps/v1 Deployment /lore-floor-cluster-agent
+  path: /spec/template/spec/containers/name=cluster-agent/env/name=FLOOR_SKILLS_TOKEN_SERVER
+  change: added
+  index: 8
+  after:
+    name: FLOOR_SKILLS_TOKEN_SERVER
+    value: ""
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-cluster-agent-only
+  reason: >-
+    Floor 0.16 (re-cinq/floor#359) passes the cluster agent the name of an MCP
+    server whose gateway token a pod sends with each skill download, from the
+    floor chart's clusterAgent.skillsTokenServer. The install leaves it empty,
+    and the agent reads an empty value as unset, so skill downloads carry no
+    credential, as before. The Deployment rolls its pods once on the upgrade
+    and behaves as it did.
