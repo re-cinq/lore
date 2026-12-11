@@ -283,6 +283,9 @@ lore-api:
     # full run on 2026-10-03 and changed no verdict, so no judge model is set.
     LORE_EVAL_LLM_PROVIDER: vertex
     LORE_EVAL_LLM_MODEL: gemini-4-hydrogen
+    # The organisation's agents, skills and lines come from the pack Lore
+    # publishes on every merge (pack-publish.yml), as on a client's install.
+    LORE_PACK_REPO: re-cinq/lore-assembly-lines
     PORT: "3000"
     CONTEXT_PATH: /context
     LORE_TEAM: platform
@@ -397,6 +400,8 @@ lore-stations:
     PORT: "8080"
     LORE_API_URL: http://lore-api.lore-api.svc.cluster.local:3000
     LORE_UI_URL: https://lore.gcp.re-cinq.com
+    # A push to the organisation pack asks lore-api to apply it.
+    LORE_PACK_REPO: re-cinq/lore-assembly-lines
     LORE_GCP_BILLING_PROJECT: re-cinq-internal
     # The stations' own model calls (the loop's done-check and ready-for-review,
     # consolidation) run on Gemini under the pod's Google identity since
