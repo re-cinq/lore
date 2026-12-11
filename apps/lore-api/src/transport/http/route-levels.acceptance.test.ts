@@ -104,6 +104,7 @@ const ORG_WIDE_ROUTES = new Set<string>([
   "PUT /api/settings",
   "GET /api/pack",
   "POST /api/pack/sync",
+  "POST /api/pack/export-variants",
   "GET /api/pools",
   "GET /api/pools/{name}",
   "GET /api/usage",

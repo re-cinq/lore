@@ -31,6 +31,22 @@ export function floorPricesOf(prices: PackPrices): FloorPrices {
   );
 }
 
+/** A variant's prices in the keys an agent file writes them in. */
+export function packPricesOf(prices: FloorPrices): PackPrices {
+  return Object.fromEntries(
+    Object.entries(prices).map(([model, price]) => [
+      model,
+      {
+        input_per_million: price.inputPerMillion,
+        output_per_million: price.outputPerMillion,
+        ...(price.cacheReadPerMillion !== undefined && {
+          cache_read_per_million: price.cacheReadPerMillion,
+        }),
+      },
+    ]),
+  );
+}
+
 /** What a run reads of an org default on the floor, in the keys the pack writes. */
 export function packSettingsOf(settings: AgentSettings): FloorAgentSettings {
   return {

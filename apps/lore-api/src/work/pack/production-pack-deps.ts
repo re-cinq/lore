@@ -115,6 +115,11 @@ export function repoPackSyncDeps(
   };
 }
 
+/** Every agent definition the floor holds, variants included. */
+export function floorAgentRows(env: Env = process.env) {
+  return floorClientFrom(env).agentDefinitions.list();
+}
+
 function repoLinesFloor(env: Env): RepoLinesFloor {
   const floor = floorClientFrom(env);
   const access = floorAccessOf(env);

@@ -60,6 +60,7 @@ const REVIEWED_APP_CLIENT_SITES: Record<string, number> = {
   "work/auth/maker-membership.ts": 1,
   "work/chunks/reconcile-orphans.ts": 1,
   "work/context/context-builder-deps.ts": 2,
+  "work/pack/production-export-deps.ts": 1,
   "work/repo/github-repo-identity.ts": 1,
   "work/repo/installation-repos.ts": 1,
   "work/spec-trace/ingest-github-fetch.ts": 1,

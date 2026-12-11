@@ -1419,6 +1419,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/pack/export-variants": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/pack/export-variants */
+    post: operations["post_api_pack_export-variants"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/pack/sync": {
     parameters: {
       query?: never;
@@ -5060,6 +5077,20 @@ export interface components {
         via: "validated" | "implemented" | "covered";
       }[];
       model: string | null;
+    };
+    ExportAgentOverrides: {
+      dry_run: boolean;
+      repos: {
+        repo: string;
+        files: {
+          path: string;
+          content: string;
+        }[];
+        pull_url: string | null;
+        skipped:
+          ("already_exported" | "not_onboarded" | "nothing_to_export") | null;
+        error: string | null;
+      }[];
     };
     FloorGitCredential: {
       username: string;
@@ -11446,6 +11477,38 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "post_api_pack_export-variants": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          dry_run?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description What exporting every repository's agent overrides on the floor as a pull request of .lore/agents files did, per repository: its files, and the pull request opened, or why none was (already exported, not onboarded, nothing to export), or the error. A dry run, the default, opens nothing */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExportAgentOverrides"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      413: components["responses"]["PayloadTooLarge"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
     };

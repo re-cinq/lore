@@ -5791,6 +5791,66 @@
         "x-required-scope": "read"
       }
     },
+    "/api/pack/export-variants": {
+      "post": {
+        "operationId": "post_api_pack_export-variants",
+        "summary": "POST /api/pack/export-variants",
+        "tags": ["Packs"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "What exporting every repository's agent overrides on the floor as a pull request of .lore/agents files did, per repository: its files, and the pull request opened, or why none was (already exported, not onboarded, nothing to export), or the error. A dry run, the default, opens nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportAgentOverrides"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dry_run": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/pack/sync": {
       "post": {
         "operationId": "post_api_pack_sync",
@@ -22553,6 +22613,66 @@
           }
         },
         "required": ["answer", "statements", "model"],
+        "additionalProperties": false
+      },
+      "ExportAgentOverrides": {
+        "type": "object",
+        "properties": {
+          "dry_run": {
+            "type": "boolean"
+          },
+          "repos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string"
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "content": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["path", "content"],
+                    "additionalProperties": false
+                  }
+                },
+                "pull_url": {
+                  "type": ["string", "null"]
+                },
+                "skipped": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "already_exported",
+                        "not_onboarded",
+                        "nothing_to_export"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "error": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": ["repo", "files", "pull_url", "skipped", "error"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["dry_run", "repos"],
         "additionalProperties": false
       },
       "FloorGitCredential": {
