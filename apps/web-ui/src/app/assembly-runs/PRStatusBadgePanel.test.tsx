@@ -41,7 +41,6 @@ describe("PRStatusBadgePanel", () => {
     stubFetch(() => jsonResponse({ computed_status: "open" }));
     const { container } = render(<PRStatusBadgePanel taskId="task-1" />);
 
-    expect(container.querySelector(".status-pill")).toBeNull();
     expect(container.textContent).toBe("");
   });
 
@@ -63,9 +62,9 @@ describe("PRStatusBadgePanel", () => {
     stubFetch(() => jsonResponse({ computed_status: "approved" }));
     render(<PRStatusBadgePanel taskId="t" />);
     await flushFetch();
-    const pill = await screen.findByText("approved");
+    const pill = await screen.findByText("Approved");
 
-    expect(pill).toHaveClass("status-pill");
+    expect(pill.className).toMatch(/_ok_/);
   });
 
   it("renders nothing when the payload has no computed_status", async () => {
@@ -73,7 +72,7 @@ describe("PRStatusBadgePanel", () => {
     const { container } = render(<PRStatusBadgePanel taskId="no-status" />);
 
     await flushFetch();
-    expect(container.querySelector(".status-pill")).toBeNull();
+    expect(container.textContent).toBe("");
   });
 
   it("renders nothing and stays silent when the fetch rejects", async () => {
@@ -83,7 +82,6 @@ describe("PRStatusBadgePanel", () => {
     const { container } = render(<PRStatusBadgePanel taskId="boom" />);
 
     await flushFetch();
-    expect(container.querySelector(".status-pill")).toBeNull();
     expect(container.textContent).toBe("");
   });
 
@@ -99,11 +97,11 @@ describe("PRStatusBadgePanel", () => {
     const { rerender } = render(<PRStatusBadgePanel taskId="first" />);
 
     await flushFetch();
-    expect(await screen.findByText("open")).toBeInTheDocument();
+    expect(await screen.findByText("Open")).toBeInTheDocument();
 
     rerender(<PRStatusBadgePanel taskId="second" />);
     await flushFetch();
-    expect(await screen.findByText("merged")).toBeInTheDocument();
+    expect(await screen.findByText("Merged")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -128,7 +126,7 @@ describe("PRStatusBadgePanel", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(container.querySelector(".status-pill")).toBeNull();
+    expect(container.textContent).toBe("");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

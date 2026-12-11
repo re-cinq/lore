@@ -82,8 +82,10 @@ describe("T010: Create overview tab", () => {
       />,
     );
 
-    expect(await screen.findByText("merged")).toBeInTheDocument();
-    expect(document.querySelectorAll(".status-pill")).toHaveLength(1);
+    expect(await screen.findByText("Merged")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "PR #2" }).nextElementSibling,
+    ).toBeNull();
     vi.unstubAllGlobals();
   });
 
@@ -104,17 +106,14 @@ describe("T010: Create overview tab", () => {
       />,
     );
 
-    const prLinks = screen.getAllByRole("link", { name: "PR" });
-
-    expect(prLinks).toHaveLength(2);
-    expect(prLinks[0]).toHaveAttribute(
-      "href",
-      "https://github.com/re-cinq/lore/pull/1",
-    );
-    expect(prLinks[1]).toHaveAttribute(
-      "href",
-      "https://github.com/re-cinq/lore/pull/2",
-    );
+    expect(
+      screen
+        .getAllByRole("link", { name: /^PR #/ })
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["PR #1", "https://github.com/re-cinq/lore/pull/1"],
+      ["PR #2", "https://github.com/re-cinq/lore/pull/2"],
+    ]);
   });
 
   it("surfaces setup refusals", async () => {

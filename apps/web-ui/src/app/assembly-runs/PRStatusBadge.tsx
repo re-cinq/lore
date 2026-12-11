@@ -1,28 +1,26 @@
-const STATUS_COLORS: Record<string, string> = {
-  draft: "var(--text-muted)",
-  open: "var(--info)",
-  "checks-failing": "var(--danger)",
-  "changes-requested": "var(--warning)",
-  approved: "var(--success)",
-  merged: "var(--accent)",
-  closed: "var(--border-hover)",
+import { StatusPill, type StatusTone } from "@/components/StatusPill";
+import { formatEnumLabel } from "@/lib/enum-label";
+
+const TONE_BY_STATUS: Record<string, StatusTone> = {
+  draft: "idle",
+  open: "running",
+  "checks-failing": "err",
+  "changes-requested": "warn",
+  approved: "ok",
+  merged: "ok",
+  closed: "idle",
 };
 
-/** Pure PR-status pill; polling lives in Panel via data-down prop. */
+/** A pull request's state as the same pill a task or run status wears; an unknown state is grey. */
 export default function PRStatusBadge({ status }: { status: string | null }) {
   if (!status) {
     return null;
   }
 
   return (
-    <span
-      className="status-pill"
-      style={{
-        ["--pill-color" as string]:
-          STATUS_COLORS[status] || "var(--text-muted)",
-      }}
-    >
-      {status}
-    </span>
+    <StatusPill
+      label={formatEnumLabel(status)}
+      tone={TONE_BY_STATUS[status] ?? "idle"}
+    />
   );
 }

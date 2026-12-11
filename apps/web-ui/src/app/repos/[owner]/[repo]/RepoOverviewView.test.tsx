@@ -131,11 +131,10 @@ describe("RepoOverviewView", () => {
         ]}
       />,
     );
-    expect(screen.getByText("Implement the widget...")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Implement the widget..." }),
+      screen.getByRole("link", { name: "Implement the widget" }),
     ).toHaveAttribute("href", "/assembly-runs/1");
-    expect(screen.getByRole("link", { name: "PR" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "PR #7" })).toHaveAttribute(
       "href",
       "https://github.com/re-cinq/lore/pull/7",
     );
@@ -162,8 +161,9 @@ describe("RepoOverviewView", () => {
     });
   });
 
-  it("truncates long task descriptions to 60 chars with an ellipsis", () => {
-    const long = "x".repeat(80);
+  it("keeps a long description whole for the stylesheet to clamp, with the full text on hover", () => {
+    const long =
+      "Prove rollback keeps identity-token workflows ingesting ".repeat(3);
 
     render(
       <RepoOverviewView
@@ -171,7 +171,34 @@ describe("RepoOverviewView", () => {
         recentTasks={[task({ description: long })]}
       />,
     );
-    expect(screen.getByText(`${"x".repeat(60)}...`)).toBeInTheDocument();
+    const title = screen.getByRole("link", { name: long.trim() });
+
+    expect({
+      text: title.textContent,
+      hover: title.getAttribute("title"),
+    }).toEqual({ text: long, hover: long });
+  });
+
+  it("says a task started 48 minutes ago, with its exact time on hover", () => {
+    vi.useFakeTimers({ now: new Date("2026-06-01T10:48:00.000Z") });
+    render(
+      <RepoOverviewView
+        {...baseProps}
+        recentTasks={[task({ created_at: "2026-06-01T10:00:00.000Z" })]}
+      />,
+    );
+    vi.useRealTimers();
+    const when = screen.getByText("48 minutes ago");
+
+    expect({
+      tag: when.tagName,
+      dateTime: when.getAttribute("datetime"),
+      hover: when.getAttribute("title"),
+    }).toEqual({
+      tag: "TIME",
+      dateTime: "2026-06-01T10:00:00.000Z",
+      hover: new Date("2026-06-01T10:00:00.000Z").toLocaleString(),
+    });
   });
 
   it("shows No tasks yet and links All runs to the run list filtered to re-cinq/lore when there are no tasks", () => {

@@ -72,17 +72,23 @@
 
 /* ------------------------------------------------------------ Tasks ----- */
 
+/* One grid for the whole list, each row a subgrid of it: the status, pull
+   request and time columns size to their widest cell, so they line up down
+   the list whatever each row holds. */
 .taskList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, max-content);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
 .taskRow {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--space-3) var(--space-5);
+  column-gap: var(--space-5);
   padding: var(--space-4) var(--space-5);
   border-bottom: 1px solid var(--border);
 }
@@ -96,20 +102,42 @@
 }
 
 .taskTitle {
-  flex: 1 1 var(--size-220);
-  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
   font-weight: var(--fw-medium);
   color: var(--text);
 }
 
+.taskStatus {
+  display: flex;
+}
+
 .taskPr {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   font-size: var(--fs-sm);
 }
 
 .taskWhen {
-  flex: 0 0 auto;
   font-size: var(--fs-sm);
   text-align: right;
+  white-space: nowrap;
+}
+
+/* On a narrow screen the cells go under the title rather than squeezing it. */
+@media (max-width: 900px) {
+  .taskRow {
+    grid-template-columns: max-content max-content 1fr;
+    row-gap: var(--space-2);
+  }
+
+  .taskTitle {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ------------------------------------------------------------ Files ----- */

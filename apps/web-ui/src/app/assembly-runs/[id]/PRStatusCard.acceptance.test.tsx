@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import RunLiveShell from "./RunLiveShell";
 import type { AssemblyRun } from "@/lib/assembly-runs";
 import type { PRDetails } from "@/lib/github";
@@ -73,19 +79,17 @@ describe("PRStatusCard on run detail view", () => {
       expect(prStatusUrls(fetchMock)).toEqual(["/api/tasks/task-1/pr-status"]);
     });
 
-    const badge = await screen.findByText("changes-requested");
+    const badge = await screen.findByText("Changes requested");
     const card = badge.closest(".spec-card") ?? badge.parentElement;
 
     expect({
       pillClass: badge.className,
-      pillColor: badge.style.getPropertyValue("--pill-color"),
       prHref:
         card
           ?.querySelector(`a[href="${samplePrDetails.html_url}"]`)
           ?.getAttribute("href") ?? null,
     }).toEqual({
-      pillClass: "status-pill",
-      pillColor: "var(--warning)",
+      pillClass: expect.stringMatching(/_warn_/),
       prHref: samplePrDetails.html_url,
     });
 
@@ -103,8 +107,12 @@ describe("PRStatusCard on run detail view", () => {
 
     expect({
       urlsAfterMissing: prStatusUrls(fetchMock),
-      pillWithoutPr: withoutPr.container.querySelector(".status-pill"),
-      pillWithoutTask: withoutTask.container.querySelector(".status-pill"),
+      pillWithoutPr: within(withoutPr.container).queryByText(
+        "Changes requested",
+      ),
+      pillWithoutTask: within(withoutTask.container).queryByText(
+        "Changes requested",
+      ),
     }).toEqual({
       urlsAfterMissing: ["/api/tasks/task-1/pr-status"],
       pillWithoutPr: null,
@@ -117,7 +125,7 @@ describe("PRStatusCard on run detail view", () => {
 
     renderRunShell(baseRun);
 
-    const badge = await screen.findByText("changes-requested");
+    const badge = await screen.findByText("Changes requested");
     const cardText =
       (badge.closest(".spec-card") ?? badge.parentElement)?.textContent ?? "";
 
@@ -139,7 +147,7 @@ describe("PRStatusCard on run detail view", () => {
 
     renderRunShell(baseRun);
 
-    const badge = await screen.findByText("changes-requested");
+    const badge = await screen.findByText("Changes requested");
     const cardText =
       (badge.closest(".spec-card") ?? badge.parentElement)?.textContent ?? "";
 
@@ -160,7 +168,7 @@ describe("PRStatusCard on run detail view", () => {
 
     renderRunShell(baseRun);
 
-    const badge = await screen.findByText("changes-requested");
+    const badge = await screen.findByText("Changes requested");
     const cardText =
       (badge.closest(".spec-card") ?? badge.parentElement)?.textContent ?? "";
 
@@ -183,7 +191,7 @@ describe("PRStatusCard on run detail view", () => {
 
     renderRunShell(baseRun);
 
-    const badge = await screen.findByText("changes-requested");
+    const badge = await screen.findByText("Changes requested");
     const cardText =
       (badge.closest(".spec-card") ?? badge.parentElement)?.textContent ?? "";
 
@@ -196,7 +204,7 @@ describe("PRStatusCard on run detail view", () => {
 
     renderRunShell({ ...baseRun, prUrl: null });
 
-    await screen.findByText("changes-requested");
+    await screen.findByText("Changes requested");
 
     expect(prStatusUrls(fetchMock)).toEqual(["/api/tasks/task-1/pr-status"]);
   });
@@ -321,7 +329,7 @@ function prCardShown() {
     runPageStillRendered:
       screen.queryByRole("heading", { name: "implementation", level: 1 }) !==
       null,
-    pill: screen.queryByText("approved") !== null,
+    pill: screen.queryByText("Approved") !== null,
     title: screen.queryByText("Pull request") !== null,
     checksSummary: screen.queryByText(/^Checks:/) !== null,
   };

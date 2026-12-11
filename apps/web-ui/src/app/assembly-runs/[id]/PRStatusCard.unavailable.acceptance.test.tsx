@@ -165,14 +165,14 @@ describe("PRStatusCard unavailable fallback", () => {
     await screen.findByText(/Status unavailable/i);
 
     rerender(<PRStatusCard run={{ ...baseRun, taskId: "task-2" }} />);
-    await screen.findByText("approved");
+    await screen.findByText("Approved");
 
     expect(screen.queryByText(/Status unavailable/i)).toBeNull();
 
     rerender(<PRStatusCard run={{ ...baseRun, taskId: "task-3" }} />);
     await screen.findByText(/Status unavailable/i);
 
-    expect(screen.queryByText("approved")).toBeNull();
+    expect(screen.queryByText("Approved")).toBeNull();
   });
 });
 
@@ -184,7 +184,7 @@ describe("PRStatusCard refuses upstream answers that are not PR details", () => 
     const view = render(<PRStatusCard run={baseRun} />);
     const state = await readUnavailableCard(view.container);
 
-    expect({ ...state, showsDetails: screen.queryByText("approved") }).toEqual({
+    expect({ ...state, showsDetails: screen.queryByText("Approved") }).toEqual({
       hasUnavailableText: true,
       prHref: baseRun.prUrl,
       prLabel: "#42",
@@ -239,7 +239,7 @@ describe("PRStatusCard refuses upstream answers that are not PR details", () => 
 
     expect({
       unavailable: Boolean(screen.queryByText(/Status unavailable/i)),
-      staleDetails: screen.queryByText("approved"),
+      staleDetails: screen.queryByText("Approved"),
     }).toEqual({ unavailable: true, staleDetails: null });
   });
 
@@ -280,14 +280,14 @@ describe("PRStatusCard refuses upstream answers that are not PR details", () => 
     });
 
     render(<PRStatusCard run={baseRun} />);
-    await screen.findByText("approved");
+    await screen.findByText("Approved");
 
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     const callsWhileOpen = fetchMock.mock.calls.length;
 
     cleanup();
     render(<PRStatusCard run={baseRun} />);
-    await screen.findByText("approved");
+    await screen.findByText("Approved");
     vi.useRealTimers();
 
     expect({

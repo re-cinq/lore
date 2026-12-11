@@ -7,7 +7,7 @@ import EventRow, { EventsTableHead } from "./events/EventRow";
 import { type RepoEvent } from "./events/pagination";
 import { type Check } from "@/lib/enrollment";
 import type { WorkflowUpdateStatus } from "@/lib/workflow-update-status";
-import { TimeAgo } from "@/components/TimeAgo";
+import { formatRelativeTime } from "@/lib/assembly-run-presenter";
 import { formatEnumLabel } from "@/lib/enum-label";
 import { taskStatusTone } from "@/components/task-status-tone";
 import { StatusPill } from "@/components/StatusPill";
@@ -170,40 +170,73 @@ function TaskList({ tasks }: { tasks: RecentTask[] }) {
   );
 }
 
-/** One task row. The description is truncated because this list is a glance at what the repo has been doing — the link is to the task's run, which the run page resolves from the task id. */
+/** One task row, its cells on the list's shared columns so every status, pull request and time lines up down the list. The title links to the task's run, which the run page resolves from the task id; the stylesheet clamps it to two lines and the full text is on hover. */
 function TaskRow({ task }: { task: RecentTask }) {
   return (
     <li className={styles.taskRow}>
-      <Link href={`/assembly-runs/${task.id}`} className={styles.taskTitle}>
-        {task.description.substring(0, 60)}...
+      <Link
+        href={`/assembly-runs/${task.id}`}
+        className={styles.taskTitle}
+        title={task.description}
+      >
+        {task.description}
       </Link>
-      <StatusPill
-        label={formatEnumLabel(task.status)}
-        tone={taskStatusTone(task.status)}
-      />
+      <TaskStatus status={task.status} />
       <PrCell taskId={String(task.id)} url={task.pr_url} />
-      <span className={`meta ${styles.taskWhen}`}>
-        <TimeAgo date={task.created_at} inline />
-      </span>
+      <StartedAt date={task.created_at} />
     </li>
+  );
+}
+
+/** In a cell of its own, so the pill keeps its width instead of stretching to the column's. */
+function TaskStatus({ status }: Pick<RecentTask, "status">) {
+  return (
+    <span className={styles.taskStatus}>
+      <StatusPill
+        label={formatEnumLabel(status)}
+        tone={taskStatusTone(status)}
+      />
+    </span>
   );
 }
 
 type PrCellProps = { taskId: string; url: RecentTask["pr_url"] };
 
-/** Drawn only for a task that opened a pull request: a placeholder dash read as a stray mark beside the status. */
+/** The pull request's number and state; an empty cell for a task that opened none, so the columns hold. */
 function PrCell({ taskId, url }: PrCellProps) {
-  if (!url) {
-    return null;
-  }
-
   return (
     <span className={styles.taskPr}>
-      <a href={url} target="_blank" rel="noreferrer">
-        PR
-      </a>
-      <PRStatusBadgePanel taskId={taskId} />
+      {url && (
+        <>
+          <a href={url} target="_blank" rel="noreferrer">
+            {prLabel(url)}
+          </a>
+          <PRStatusBadgePanel taskId={taskId} />
+        </>
+      )}
     </span>
+  );
+}
+
+function prLabel(url: string): string {
+  const number = /\/pull\/(\d+)/.exec(url)?.[1];
+
+  return number ? `PR #${number}` : "PR";
+}
+
+/** How long ago the task started, the exact time on hover. */
+function StartedAt({ date }: { date: RecentTask["created_at"] }) {
+  const iso = new Date(date).toISOString();
+
+  return (
+    <time
+      className={`meta ${styles.taskWhen}`}
+      dateTime={iso}
+      title={new Date(iso).toLocaleString()}
+      suppressHydrationWarning
+    >
+      {formatRelativeTime(iso)}
+    </time>
   );
 }
 
