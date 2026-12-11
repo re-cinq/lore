@@ -1,9 +1,14 @@
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+/* In a layer, so any unlayered rule beats it: a component's zero-specificity
+   default (Panel's inset, the field skin) would otherwise tie with it and the
+   order the stylesheets happen to load in would pick the winner. */
+@layer reset {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 }
 
 html,

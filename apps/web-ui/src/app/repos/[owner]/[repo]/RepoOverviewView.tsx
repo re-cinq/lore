@@ -9,6 +9,8 @@ import { type Check } from "@/lib/enrollment";
 import type { WorkflowUpdateStatus } from "@/lib/workflow-update-status";
 import { TimeAgo } from "@/components/TimeAgo";
 import { formatEnumLabel } from "@/lib/enum-label";
+import { taskStatusTone } from "@/components/task-status-tone";
+import { StatusPill } from "@/components/StatusPill";
 import styles from "./RepoOverviewView.module.css";
 import Panel, { PanelTable } from "@/components/Panel";
 import PRStatusBadgePanel from "@/app/assembly-runs/PRStatusBadgePanel";
@@ -174,9 +176,10 @@ function TaskRow({ task }: { task: RecentTask }) {
       <Link href={`/assembly-runs/${task.id}`} className={styles.taskTitle}>
         {task.description.substring(0, 60)}...
       </Link>
-      <span className={`op-badge op-${task.status}`}>
-        {formatEnumLabel(task.status)}
-      </span>
+      <StatusPill
+        label={formatEnumLabel(task.status)}
+        tone={taskStatusTone(task.status)}
+      />
       <PrCell taskId={String(task.id)} url={task.pr_url} />
       <span className={`meta ${styles.taskWhen}`}>
         <TimeAgo date={task.created_at} inline />
@@ -187,19 +190,18 @@ function TaskRow({ task }: { task: RecentTask }) {
 
 type PrCellProps = { taskId: string; url: RecentTask["pr_url"] };
 
+/** Drawn only for a task that opened a pull request: a placeholder dash read as a stray mark beside the status. */
 function PrCell({ taskId, url }: PrCellProps) {
+  if (!url) {
+    return null;
+  }
+
   return (
     <span className={styles.taskPr}>
-      {url ? (
-        <>
-          <a href={url} target="_blank" rel="noreferrer">
-            PR
-          </a>
-          <PRStatusBadgePanel taskId={taskId} />
-        </>
-      ) : (
-        "—"
-      )}
+      <a href={url} target="_blank" rel="noreferrer">
+        PR
+      </a>
+      <PRStatusBadgePanel taskId={taskId} />
     </span>
   );
 }

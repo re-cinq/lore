@@ -112,3 +112,11 @@ describe("globals.css field skin", () => {
     },
   );
 });
+
+describe("globals.css reset", () => {
+  it("puts the margin and padding reset in a cascade layer, so a component's zero-specificity rule beats it in whatever order the sheets load", () => {
+    expect(css).toMatch(
+      /\n@layer reset \{\n {2}\*,\n {2}\*::before,\n {2}\*::after \{\n {4}box-sizing: border-box;\n {4}margin: 0;\n {4}padding: 0;\n {2}\}\n\}/,
+    );
+  });
+});

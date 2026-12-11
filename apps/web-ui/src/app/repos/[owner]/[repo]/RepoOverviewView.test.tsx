@@ -132,9 +132,6 @@ describe("RepoOverviewView", () => {
       />,
     );
     expect(screen.getByText("Implement the widget...")).toBeInTheDocument();
-    const completed = screen.getByText("Completed");
-
-    expect(completed).toHaveClass("op-badge", "op-completed");
     expect(
       screen.getByRole("link", { name: "Implement the widget..." }),
     ).toHaveAttribute("href", "/assembly-runs/1");
@@ -142,7 +139,27 @@ describe("RepoOverviewView", () => {
       "href",
       "https://github.com/re-cinq/lore/pull/7",
     );
-    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.queryByText("—")).not.toBeInTheDocument();
+  });
+
+  it("draws each task's status as a status pill, green for completed and blue for running", () => {
+    render(
+      <RepoOverviewView
+        {...baseProps}
+        recentTasks={[
+          task({ id: "1", status: "completed" }),
+          task({ id: "2", status: "running" }),
+        ]}
+      />,
+    );
+
+    expect({
+      completed: screen.getByText("Completed").className,
+      running: screen.getByText("Running").className,
+    }).toEqual({
+      completed: expect.stringMatching(/_ok_/),
+      running: expect.stringMatching(/_running_/),
+    });
   });
 
   it("truncates long task descriptions to 60 chars with an ellipsis", () => {
