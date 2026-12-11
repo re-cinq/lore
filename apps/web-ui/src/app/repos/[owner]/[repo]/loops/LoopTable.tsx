@@ -129,19 +129,21 @@ interface ActionsCellProps {
 export function ActionsCell({ runId, external }: ActionsCellProps) {
   return (
     <td className={styles.actionsCol}>
-      {runId && (
-        <a href={`/assembly-runs/${runId}`} className="button">
-          Run
-        </a>
-      )}
-      {external && <ExternalButton {...external} />}
+      <div className={styles.actions}>
+        {runId && (
+          <a href={`/assembly-runs/${runId}`} className="btn-secondary">
+            Run
+          </a>
+        )}
+        {external && <ExternalButton {...external} />}
+      </div>
     </td>
   );
 }
 
 function ExternalButton({ href, text }: { href: string; text: string }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="button">
+    <a href={href} target="_blank" rel="noreferrer" className="btn-secondary">
       {text}
     </a>
   );

@@ -1132,13 +1132,13 @@ pre {
   font-weight: var(--fw-medium);
   line-height: var(--lh-sm);
 }
-:where(button:not([class]), button.btn, button.btn-secondary, button.danger) {
+:where(button:not([class]), :is(button, a).btn, :is(button, a).btn-secondary, button.danger) {
   padding: var(--space-3) var(--space-5);
   background: var(--accent);
   color: var(--text-on-accent);
   border-radius: var(--radius-sm);
 }
-:where(button:not([class]), button.btn):hover {
+:where(button:not([class]), :is(button, a).btn):hover {
   background: var(--accent-hover);
 }
 button.danger {
@@ -1147,12 +1147,31 @@ button.danger {
 button.danger:hover {
   background: color-mix(in srgb, var(--danger) 85%, var(--black));
 }
-button.btn-secondary {
+/* A link wearing the skin (Run, Edit, + Plan) is a button: the button's type, a
+   label that keeps its colour and loses the underline, and its own box. The
+   colour is at link weight, since the weightless skin loses to `a`. */
+:where(a.btn, a.btn-secondary) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-sm);
+  white-space: nowrap;
+}
+a.btn,
+a.btn:hover {
+  color: var(--text-on-accent);
+}
+a:is(.btn, .btn-secondary):hover {
+  text-decoration: none;
+}
+:is(button, a).btn-secondary {
   background: transparent;
   color: var(--text-muted);
   border: 1px solid var(--border);
 }
-button.btn-secondary:hover {
+:is(button, a).btn-secondary:hover {
   background: var(--bg-hover);
   color: var(--text);
   border-color: var(--border-hover);

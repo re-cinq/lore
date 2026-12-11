@@ -120,3 +120,29 @@ describe("globals.css reset", () => {
     );
   });
 });
+
+describe("globals.css button skin on links", () => {
+  it("paints a link marked btn or btn-secondary with the button skin, not only a button", () => {
+    expect({
+      primary: declarationsOf(
+        ":where(button:not([class]), :is(button, a).btn, :is(button, a).btn-secondary, button.danger)",
+      ),
+      secondary: declarationsOf(":is(button, a).btn-secondary"),
+    }).toMatchObject({
+      primary: expect.stringContaining("background: var(--accent);"),
+      secondary: expect.stringContaining("border: 1px solid var(--border);"),
+    });
+  });
+
+  it("gives a link button the button's type and label colour, and no underline on hover", () => {
+    expect({
+      type: declarationsOf(":where(a.btn, a.btn-secondary)"),
+      label: declarationsOf("a.btn,\na.btn:hover"),
+      hover: declarationsOf("a:is(.btn, .btn-secondary):hover"),
+    }).toMatchObject({
+      type: expect.stringContaining("font-size: var(--fs-sm);"),
+      label: expect.stringContaining("color: var(--text-on-accent);"),
+      hover: expect.stringContaining("text-decoration: none;"),
+    });
+  });
+});

@@ -24,9 +24,18 @@
   width: 11rem;
 }
 
-.actionsCol {
+/* Under .table, to outrank its left-aligned `th`: the heading sits over the buttons. */
+.table .actionsCol {
   width: 9rem;
   text-align: right;
+}
+
+/* Run and the pull request side by side at the cell's right edge. */
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 /* A status pill in its tone, led by a dot of the same colour. */

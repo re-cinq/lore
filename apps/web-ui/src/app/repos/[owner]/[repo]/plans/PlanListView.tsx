@@ -17,7 +17,7 @@ export default function PlanListView({ base, plans }: PlanListViewProps) {
         <p className={`meta ${styles.count}`}>
           {plans.length} plan{plans.length === 1 ? "" : "s"}
         </p>
-        <Link href={`${base}/new`} className="button">
+        <Link href={`${base}/new`} className="btn">
           + Plan
         </Link>
       </div>

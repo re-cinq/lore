@@ -52,6 +52,43 @@ describe("LoopTable", () => {
     });
   });
 
+  it("draws Run and the pull request as secondary buttons in one row of the Actions cell", () => {
+    const { getAllByRole } = render(
+      <table>
+        <tbody>
+          <tr>
+            <ActionsCell
+              runId="run-1"
+              external={{ href: "https://gh/pr/7", text: "PR" }}
+            />
+          </tr>
+        </tbody>
+      </table>,
+    );
+    const buttons = getAllByRole("link");
+
+    expect({
+      buttons: buttons.map((link) => ({
+        text: link.textContent,
+        href: link.getAttribute("href"),
+        className: link.className,
+      })),
+      sameRow: buttons[0].parentElement === buttons[1].parentElement,
+      row: buttons[0].parentElement?.tagName,
+    }).toEqual({
+      buttons: [
+        {
+          text: "Run",
+          href: "/assembly-runs/run-1",
+          className: "btn-secondary",
+        },
+        { text: "PR", href: "https://gh/pr/7", className: "btn-secondary" },
+      ],
+      sameRow: true,
+      row: "DIV",
+    });
+  });
+
   it("says the empty text instead of an empty table", () => {
     const { getByText, queryByRole } = render(
       <LoopTable subject="Ticket" emptyText="No ticket yet." rows={[]} />,

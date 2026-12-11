@@ -109,7 +109,7 @@
    class layered on it (button.danger, a module's tweak) still wins. */
 
 :where([data-theme-family="lore"])
-  :where(button:not([class]), button.btn, button.btn-secondary, button.danger) {
+  :where(button:not([class]), :is(button, a).btn, :is(button, a).btn-secondary, button.danger) {
   min-height: 36px;
   padding: var(--space-3) var(--space-5);
   border-radius: var(--radius-pill);
@@ -119,17 +119,17 @@
 }
 
 :where([data-theme-family="lore"])
-  :where(button:not([class]), button.btn):hover {
+  :where(button:not([class]), :is(button, a).btn):hover {
   background: var(--primary-hover);
 }
 
-:where([data-theme-family="lore"]) button.btn-secondary {
+:where([data-theme-family="lore"]) :is(button, a).btn-secondary {
   background: var(--pill-bg);
   color: var(--pill-fg);
   border: none;
 }
 
-:where([data-theme-family="lore"]) button.btn-secondary:hover {
+:where([data-theme-family="lore"]) :is(button, a).btn-secondary:hover {
   background: var(--pill-bg-hover);
   color: var(--pill-fg);
 }
