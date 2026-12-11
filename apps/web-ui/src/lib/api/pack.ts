@@ -25,6 +25,7 @@ const NEVER_SYNCED = {
   pipelines: [],
   skill_count: 0,
   skills: [],
+  agent_files: [],
   error: null,
   error_at: null,
 };

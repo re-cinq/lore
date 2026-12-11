@@ -552,6 +552,10 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
       payload: { pull_number: 7 },
     }),
   },
+  "GET /api/repos/{owner}/{repo}/pack": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/pack` }),
+  },
   "POST /api/repos/{owner}/{repo}/pack/sync": {
     defaultLevel: "admin",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/pack/sync` }),

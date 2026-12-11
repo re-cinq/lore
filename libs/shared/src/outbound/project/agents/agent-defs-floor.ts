@@ -13,9 +13,20 @@ import type {
   AgentDefsWritePort,
   ConfigWrite,
 } from "./agent-defs-port.js";
+import {
+  canonicalRepo,
+  layersOf,
+  variantEntry,
+} from "./agent-variant-entry.js";
 import { skillsSourceToStore } from "./agent-defs-skills-source.js";
 
-type Variant = Partial<AgentSettings>;
+export type Variant = Partial<AgentSettings>;
+
+export interface AgentLayers {
+  name: string;
+  settings: Variant;
+  variant: Variant | null;
+}
 type Patch = Partial<AgentDefinitionInput>;
 
 /** Lore's field → the floor's settings key. execution_mode and review_required have none: nothing at run time reads them, so a floor-backed definition answers their defaults. */
@@ -29,13 +40,6 @@ const FLOOR_FIELDS = {
 
 /** The settings a floor definition cannot run without, so an org write may change them but never clear them. */
 const REQUIRED_FIELDS = ["prompt", "image", "timeout_minutes"] as const;
-
-const HOST_PREFIX = /^[^/]+\/(?=[^/]+\/[^/]+$)/;
-
-interface VariantEntry {
-  key: string;
-  variant: Variant;
-}
 
 export class FloorAgentDefs implements AgentDefsWritePort {
   constructor(
@@ -62,6 +66,10 @@ export class FloorAgentDefs implements AgentDefsWritePort {
     return rows
       .map((row) => resolvedFor(row.id, row.body, repo, baseImage))
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async layers(repo: string): Promise<AgentLayers[]> {
+    return layersOf(await this.definitions.list(), repo);
   }
 
   create(repo: string, def: AgentDefinitionInput): Promise<AgentDefinition> {
@@ -247,22 +255,6 @@ function mergedSettings(settings: Variant, variant: Variant | undefined) {
     ...variant,
     config: Object.keys(config).length > 0 ? config : undefined,
   };
-}
-
-function variantEntry(
-  body: AgentDefinitionBody,
-  repo: string,
-): VariantEntry | undefined {
-  const found = Object.entries(body.variants ?? {}).find(
-    ([key]) => canonicalRepo(key) === canonicalRepo(repo),
-  );
-
-  return found ? { key: found[0], variant: found[1] } : undefined;
-}
-
-/** A repo's name as the floor matches it: case-insensitive, with or without a host. */
-function canonicalRepo(repo: string): string {
-  return repo.toLowerCase().replace(HOST_PREFIX, "");
 }
 
 /** The body with the repo's variant replaced under the key it already had; an empty variant, and then an empty map, is left out. */

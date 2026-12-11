@@ -137,7 +137,13 @@ describe("repoPackSyncDeps", () => {
       commit: "beef123",
       belowVersion: "35c9e97:none",
       appliedAt: new Date("2026-12-09T10:00:00.000Z"),
-      agents: [{ name: "reviewer", source: "override" }],
+      agents: [
+        {
+          name: "reviewer",
+          source: "override",
+          path: ".lore/agents/reviewer.md",
+        },
+      ],
       skills: [],
       lines: [],
       refusedFiles: [],

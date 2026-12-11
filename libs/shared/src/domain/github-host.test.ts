@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_GITHUB_HOST,
+  githubBlobUrl,
   githubHost,
   githubHostPattern,
   githubIssueUrl,
@@ -104,6 +105,29 @@ describe("githubIssueUrl and githubPullUrl", () => {
   it("returns https://ghe.example.com/re-cinq/lore/pull/7 for host ghe.example.com", () => {
     expect(githubPullUrl("re-cinq/lore", 7, "ghe.example.com")).toEqual(
       "https://ghe.example.com/re-cinq/lore/pull/7",
+    );
+  });
+});
+
+describe("githubBlobUrl", () => {
+  it("returns the github.com blob url of .lore/agents/reviewer.md at 9a7b72d when no host is given", () => {
+    expect(
+      githubBlobUrl("acme/widgets", "9a7b72d", ".lore/agents/reviewer.md"),
+    ).toEqual(
+      "https://github.com/acme/widgets/blob/9a7b72d/.lore/agents/reviewer.md",
+    );
+  });
+
+  it("returns the ghe.acme.test blob url of .lore/agents/reviewer.md at 9a7b72d for host ghe.acme.test", () => {
+    expect(
+      githubBlobUrl(
+        "acme/widgets",
+        "9a7b72d",
+        ".lore/agents/reviewer.md",
+        "ghe.acme.test",
+      ),
+    ).toEqual(
+      "https://ghe.acme.test/acme/widgets/blob/9a7b72d/.lore/agents/reviewer.md",
     );
   });
 });

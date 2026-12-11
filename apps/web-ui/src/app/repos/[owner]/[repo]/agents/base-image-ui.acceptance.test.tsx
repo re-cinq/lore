@@ -20,6 +20,7 @@ vi.mock("@/lib/agents-api", () => ({
   fetchAgentUsage: (...args: unknown[]) => fetchAgentUsage(...args),
   fetchDefinitionActivity: (...args: unknown[]) =>
     fetchDefinitionActivity(...args),
+  fetchRepoPack: async () => null,
 }));
 vi.mock("@/lib/api/repos", () => ({
   getRepo: (...args: unknown[]) => getRepo(...args),

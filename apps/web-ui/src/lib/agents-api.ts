@@ -46,6 +46,12 @@ export async function fetchAgentUsage(): Promise<AgentUsage | null> {
   return body ? buildAgentUsage(body) : null;
 }
 
+export type RepoPack = components["schemas"]["RepoPack"];
+
+export async function fetchRepoPack(repo: string): Promise<RepoPack | null> {
+  return getCatalogJson<RepoPack>(`/api/repos/${repo}/pack`);
+}
+
 /** One definition's floor work over the activity window. */
 export type DefinitionActivity =
   components["schemas"]["AgentDefinitionActivity"]["activity"][number];

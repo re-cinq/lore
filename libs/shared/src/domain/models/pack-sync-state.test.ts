@@ -16,6 +16,10 @@ const synced = {
     },
   ],
   agents: ["acme-triage", "loop-dod"],
+  agent_files: [
+    { name: "acme-triage", path: "triage/agents/acme-triage.md" },
+    { name: "loop-dod", path: "implementation-loop/agents/loop-dod.extra.md" },
+  ],
   pipelines: ["acme-release"],
   skill_count: 2,
   skills: ["acme-review", "tdd-start"],
@@ -39,6 +43,7 @@ describe("PackSyncStateSchema", () => {
       extra_count: 0,
       refused_files: [],
       agents: [],
+      agent_files: [],
       pipelines: [],
       skill_count: 0,
       skills: [],
@@ -56,6 +61,15 @@ describe("PackSyncStateSchema", () => {
       ...stored,
       skill_count: 0,
       skills: [],
+    });
+  });
+
+  it("reads a pack.sync stored before agent files as no agent files", () => {
+    const { agent_files: _files, ...stored } = synced;
+
+    expect(PackSyncStateSchema.parse(stored)).toEqual({
+      ...stored,
+      agent_files: [],
     });
   });
 

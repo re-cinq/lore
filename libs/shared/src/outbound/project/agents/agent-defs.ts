@@ -10,7 +10,8 @@ export interface RepoSettingsReader {
   rawSettings(repo: string): Promise<Record<string, unknown> | null>;
 }
 
-function baseImageOf(
+/** The repository's base image setting, null when it has none. */
+export function baseImageOf(
   raw: Record<string, unknown> | null | undefined,
 ): string | null {
   const value = raw?.base_image;

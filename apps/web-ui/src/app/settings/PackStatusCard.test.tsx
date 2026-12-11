@@ -14,6 +14,7 @@ const applied: PackStatusCardProps["pack"] = {
   extra_count: 2,
   refused_files: [],
   agents: ["acme-triage"],
+  agent_files: [],
   pipelines: ["acme-flow"],
   skill_count: 4,
   skills: ["acme-review"],

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import {
+  agentFileOf,
   settingsWithEnvironment,
   type Pipeline,
   type Put,
@@ -99,7 +100,9 @@ async function applyFetched(
     ...(await putSkills(deps, overlay, dropped.skills, shipped)),
   ];
 
-  await deps.writeSync(syncStateOf(deps, { config, pack, overlay, dropped }));
+  await deps.writeSync(
+    syncStateOf(deps, { config, pack, overlay, dropped }, previous),
+  );
 
   return { status: "applied", commit: pack.commit, changed };
 }
@@ -202,8 +205,11 @@ interface Applied {
 
 function syncStateOf(
   deps: PackDeps,
-  { config, pack, overlay, dropped }: Applied,
+  applied: Applied,
+  previous: PackSyncState | null,
 ): PackSyncState {
+  const { config, pack, overlay } = applied;
+
   return {
     repo: config.repo,
     ref: config.ref ?? null,
@@ -213,12 +219,57 @@ function syncStateOf(
     line_count: overlay.counts.pipelines,
     extra_count: overlay.counts.extensions,
     refused_files: overlay.refused,
-    agents: [...overlay.agents.keys(), ...dropped.keptAgents].sort(),
-    pipelines: [...overlay.lineIds, ...dropped.keptPipelines].sort(),
+    ...namesOf(applied, previous),
     skill_count: overlay.counts.skills,
-    skills: [...overlay.skills.keys(), ...dropped.keptSkills].sort(),
     ...NO_ERROR,
   };
+}
+
+function namesOf(
+  { pack, overlay, dropped }: Applied,
+  previous: PackSyncState | null,
+) {
+  return {
+    agents: [...overlay.agents.keys(), ...dropped.keptAgents].sort(),
+    agent_files: agentFilesOf(pack, overlay, dropped, previous),
+    pipelines: [...overlay.lineIds, ...dropped.keptPipelines].sort(),
+    skills: [...overlay.skills.keys(), ...dropped.keptSkills].sort(),
+  };
+}
+
+function agentFilesOf(
+  pack: FetchedPack,
+  overlay: PackOverlay,
+  dropped: ReturnType<typeof droppedBy>,
+  previous: PackSyncState | null,
+): PackSyncState["agent_files"] {
+  const kept = (previous?.agent_files ?? []).filter((file) =>
+    dropped.keptAgents.includes(file.name),
+  );
+  const supplied = [...suppliedAgentFiles(pack, overlay)].map(
+    ([name, path]) => ({ name, path }),
+  );
+
+  return [...supplied, ...kept].sort((left, right) =>
+    left.name.localeCompare(right.name),
+  );
+}
+
+/** The pack file that names each agent it supplies: the agent's own file wins over its `.extra.md`. */
+function suppliedAgentFiles(pack: FetchedPack, overlay: PackOverlay) {
+  const refused = new Set(overlay.refused.map((file) => file.path));
+  const own = new Map<string, string>();
+  const extra = new Map<string, string>();
+
+  for (const { path } of pack.files) {
+    const file = agentFileOf(path);
+
+    if (file && overlay.agents.has(file.agent) && !refused.has(path)) {
+      (file.isExtension ? extra : own).set(file.agent, path);
+    }
+  }
+
+  return new Map([...extra, ...own]);
 }
 
 async function putIfDiffers(

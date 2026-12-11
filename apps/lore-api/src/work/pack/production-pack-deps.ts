@@ -1,10 +1,18 @@
 import { hostname } from "node:os";
 import type { Pool } from "pg";
 import type { FloorClient } from "@re-cinq/floor-client";
-import { importPipeline, readPipelineFile } from "@re-cinq/floor-pipeline";
+import {
+  importPipeline,
+  readPipelineFile,
+  settingsWithEnvironment,
+} from "@re-cinq/floor-pipeline";
+import { githubHost } from "@re-cinq/lore-shared/github-host.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { floorClientFrom } from "@re-cinq/lore-shared/floor/floor-client.js";
-import { FloorAgentDefs } from "@re-cinq/lore-shared/project/agents/agent-defs-floor.js";
+import {
+  FloorAgentDefs,
+  type Variant,
+} from "@re-cinq/lore-shared/project/agents/agent-defs-floor.js";
 import { PgRepoPackSyncs } from "@re-cinq/lore-shared/project/repo-pack-syncs/repo-pack-syncs-pg.js";
 import {
   DbLeaseBackend,
@@ -14,7 +22,10 @@ import { PgGithubInstallations } from "@re-cinq/lore-shared/project/github-insta
 import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
 import { loadSkillDefaults } from "@re-cinq/lore-shared/agent-defaults/skill-defaults-files.js";
 import { PgSkillDefs } from "@re-cinq/lore-shared/project/skills/skill-defs-pg.js";
-import { shippedFloorAgents } from "@re-cinq/lore-shared/project/agents/pipeline-agents.js";
+import {
+  shippedFloorAgents,
+  type FloorAgentSettings,
+} from "@re-cinq/lore-shared/project/agents/pipeline-agents.js";
 import {
   readPackSync,
   writePackSync,
@@ -35,6 +46,9 @@ import {
   type LeasedRepoPackSync,
   type RepoPackSyncDeps,
 } from "./sync-repo-pack.js";
+import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
+import { baseImageOf } from "@re-cinq/lore-shared/project/agents/agent-defs.js";
+import { readRepoPack, type RepoPackView } from "./read-repo-pack.js";
 import { syncPack, type PackSyncResult } from "./sync-pack.js";
 
 type Env = Record<string, string | undefined>;
@@ -93,9 +107,13 @@ export function repoPackSyncDeps(
     belowVersion: async () =>
       belowVersionOf(env.LORE_BUILD_SHA, await packHeadCommit(reader, env)),
     below: () => layersBelowRepositories(pool, env),
-    floor: new FloorAgentDefs(floorClientFrom(env).agentDefinitions),
+    floor: floorAgentDefs(env),
     syncs: new PgRepoPackSyncs(pool),
   };
+}
+
+function floorAgentDefs(env: Env) {
+  return new FloorAgentDefs(floorClientFrom(env).agentDefinitions);
 }
 
 async function packHeadCommit(reader: PackReader, env: Env) {
@@ -247,4 +265,46 @@ async function shippedPipeline(name: string, env: Env) {
   enforceTrue(pipeline, Error, `Lore ships no line ${name}`);
 
   return { ...pipeline, agentDefinitions: [] };
+}
+
+/** The view of a repository's pack tab, read through the real ports. */
+export function readProductionRepoPack(
+  pool: Pool,
+  repo: string,
+  env: Env = process.env,
+): Promise<RepoPackView> {
+  const floor = floorAgentDefs(env);
+  const shipped = shippedVariants(env);
+
+  return readRepoPack(
+    {
+      syncs: new PgRepoPackSyncs(pool),
+      layers: (name) => floor.layers(name),
+      shipped: () => shipped,
+      packSync: async () => (packConfig(env) ? readPackSync(pool) : null),
+      baseImage: async (name) =>
+        baseImageOf(await new PgSettings(pool).rawSettings(name)),
+      host: githubHost(),
+    },
+    repo,
+  );
+}
+
+function shippedVariants(env: Env): ReadonlyMap<string, Variant> {
+  return new Map(
+    [...shippedFloorAgents()].map(([name, settings]) => [
+      name,
+      shippedVariantOf(settingsWithEnvironment(settings, env)),
+    ]),
+  );
+}
+
+function shippedVariantOf(settings: FloorAgentSettings): Variant {
+  return {
+    model: settings.model,
+    image: settings.image,
+    timeoutMinutes: settings.timeout_minutes,
+    prompt: settings.prompt ?? undefined,
+    config: settings.config,
+  };
 }

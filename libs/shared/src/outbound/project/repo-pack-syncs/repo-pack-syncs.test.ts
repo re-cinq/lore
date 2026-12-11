@@ -40,7 +40,13 @@ const goodSync: RepoPackSync = {
   commit: "9a7b72d",
   belowVersion: "35c9e97:4f1c2aa",
   appliedAt: new Date("2026-12-09T10:00:00Z"),
-  agents: [{ name: "code-review", source: "override" }],
+  agents: [
+    {
+      name: "code-review",
+      source: "override",
+      path: ".lore/agents/code-review.md",
+    },
+  ],
   skills: ["acme-review"],
   lines: [],
   refusedFiles: [

@@ -43,6 +43,9 @@ describe("applyPack", () => {
         extra_count: 1,
         refused_files: [],
         agents: ["reviewer"],
+        agent_files: [
+          { name: "reviewer", path: "code-review/agents/reviewer.extra.md" },
+        ],
         pipelines: [],
         skill_count: 0,
         skills: [],
@@ -50,6 +53,50 @@ describe("applyPack", () => {
         error_at: null,
       },
     });
+  });
+
+  it("records triage/agents/triager.md as the file of the triager agent", async () => {
+    const pack = fakePack();
+
+    pack.files = [
+      { path: "triage/agents/triager.md", text: TRIAGE_AGENT_TEXT },
+    ];
+
+    await applyPack(pack.deps());
+
+    expect(pack.sync?.agent_files).toEqual([
+      { name: "triager", path: "triage/agents/triager.md" },
+    ]);
+  });
+
+  it("records the .extra.md path for reviewer, which only an extension file supplies", async () => {
+    const pack = fakePack();
+
+    pack.files = [EXTENSION];
+    pack.floorAgents.set("reviewer", SHIPPED_REVIEWER);
+
+    await applyPack(pack.deps());
+
+    expect(pack.sync?.agent_files).toEqual([
+      { name: "reviewer", path: "code-review/agents/reviewer.extra.md" },
+    ]);
+  });
+
+  it("keeps the path of reviewer from the last sync when its file is now refused", async () => {
+    const pack = fakePack();
+
+    pack.files = [EXTENSION];
+    pack.floorAgents.set("reviewer", SHIPPED_REVIEWER);
+    await applyPack(pack.deps());
+    pack.files = [
+      { ...EXTENSION, path: "code-review/agents/reviewer.md", text: "oops" },
+    ];
+
+    await applyPack(pack.deps());
+
+    expect(pack.sync?.agent_files).toEqual([
+      { name: "reviewer", path: "code-review/agents/reviewer.extra.md" },
+    ]);
   });
 
   it("puts nothing a second time when the pack has not changed", async () => {
@@ -270,6 +317,7 @@ describe("applyPack", () => {
       extra_count: 0,
       refused_files: [],
       agents: [],
+      agent_files: [],
       pipelines: [],
       skill_count: 0,
       skills: [],

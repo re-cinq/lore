@@ -2656,6 +2656,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/{owner}/{repo}/pack": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/pack */
+    get: operations["get_api_repos_owner_repo_pack"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/repos/{owner}/{repo}/pack/check": {
     parameters: {
       query?: never;
@@ -6473,6 +6490,11 @@ export interface components {
           reason: string;
         }[];
         agents: string[];
+        /** @default [] */
+        agent_files: {
+          name: string;
+          path: string;
+        }[];
         pipelines: string[];
         /** @default 0 */
         skill_count: number;
@@ -6512,6 +6534,11 @@ export interface components {
           reason: string;
         }[];
         agents: string[];
+        /** @default [] */
+        agent_files: {
+          name: string;
+          path: string;
+        }[];
         pipelines: string[];
         /** @default 0 */
         skill_count: number;
@@ -7033,6 +7060,44 @@ export interface components {
         status: "passed" | "failed" | "waiting";
         detail: string;
       };
+    };
+    RepoPack: {
+      sync: {
+        commit: string | null;
+        commit_url: string | null;
+        applied_at: string | null;
+        agents: {
+          name: string;
+          /** @enum {string} */
+          source: "override" | "extension" | "new";
+          /** @default null */
+          path: string | null;
+        }[];
+        skills: string[];
+        lines: string[];
+        refused_files: {
+          path: string;
+          reason: string;
+          url: string | null;
+        }[];
+        error: string | null;
+        error_at: string | null;
+      } | null;
+      agents: {
+        name: string;
+        sources: {
+          [key: string]: {
+            /** @enum {string} */
+            layer: "lore" | "organisation-pack" | "organisation" | "repository";
+            file: {
+              repo: string;
+              path: string;
+              commit: string;
+              url: string;
+            } | null;
+          };
+        };
+      }[];
     };
     RepoPackCheck: {
       /** @enum {string} */
@@ -14112,6 +14177,34 @@ export interface operations {
       403: components["responses"]["Forbidden"];
       409: components["responses"]["Conflict"];
       413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  get_api_repos_owner_repo_pack: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The repository's last .lore sync and the layer that set each value of its agents */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RepoPack"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
     };

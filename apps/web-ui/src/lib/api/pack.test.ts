@@ -43,6 +43,7 @@ describe("packCardState", () => {
       extra_count: 2,
       refused_files: [],
       agents: ["acme-triage"],
+      agent_files: [],
       pipelines: ["acme-flow"],
       skill_count: 1,
       skills: ["acme-review"],

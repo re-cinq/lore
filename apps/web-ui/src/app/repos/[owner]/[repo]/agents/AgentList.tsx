@@ -1,11 +1,15 @@
-import type { CSSProperties } from "react";
-import type { AgentDefinition } from "@/lib/agents-mirror";
-import type { AgentUsage, DefinitionActivity } from "@/lib/agents-api";
+import type {
+  AgentUsage,
+  DefinitionActivity,
+  RepoPack,
+} from "@/lib/agents-api";
 import { activityLine } from "@/lib/agent-activity-line";
-import ActionsCell, { type RemoveOverride } from "./ActionsCell";
+import AgentRow from "./AgentRow";
+
+export { ScopePill } from "./AgentRow";
+import type { RemoveOverride } from "./ActionsCell";
 import {
   resolveEffectiveImage,
-  rowCells,
   type AgentWithLayer,
   type EffectiveImage,
 } from "./agent-row-cells";
@@ -27,6 +31,8 @@ interface AgentListProps {
   orgEditable?: boolean;
   /** Drops a repo override so the org default resolves again; omitted where there is no repo to remove one from. */
   remove?: RemoveOverride;
+  /** Where each value of each agent comes from, by agent name, from the repository's pack. */
+  sources?: Record<string, RepoPack["agents"][number]["sources"]>;
 }
 
 /** Agent definitions table; org vs project labeling (editing on dedicated pages). */
@@ -87,6 +93,7 @@ interface AgentTableProps extends Pick<
   | "usage"
   | "activity"
   | "remove"
+  | "sources"
 > {
   showEdit: boolean;
 }
@@ -145,7 +152,7 @@ function TableHead({ showEdit }: { showEdit: boolean }) {
 
 /** One row per resolved definition, in the order the caller resolved them. */
 function AgentRows(props: AgentTableProps) {
-  const { base, agents, usage, activity, showEdit } = props;
+  const { base, agents, usage, activity, showEdit, sources } = props;
   const remove = base === null ? undefined : props.remove;
 
   return (
@@ -154,6 +161,7 @@ function AgentRows(props: AgentTableProps) {
         <AgentRow
           key={agent.name}
           agent={agent}
+          sources={sources?.[agent.name]}
           effectiveImage={rowEffectiveImage(agent, props)}
           usage={usage ?? null}
           activity={activityLine(activity ?? null, agent.name, usage ?? null)}
@@ -174,135 +182,8 @@ function rowEffectiveImage(
     : resolveEffectiveImage(agent, baseImage, orgImages);
 }
 
-interface AgentRowProps {
-  agent: AgentWithLayer;
-  effectiveImage: EffectiveImage | null;
-  usage: AgentUsage | null;
-  activity: string;
-  editHref: string | null;
-  remove?: RemoveOverride;
-}
-
-function AgentRow(props: AgentRowProps) {
-  const { agent, effectiveImage, usage, activity, editHref, remove } = props;
-  const { use, mode } = rowCells(agent, usage);
-  const isProject = agent.project_id != null && agent.project_id !== "";
-
-  return (
-    <tr>
-      <NameCell name={agent.name} effectiveImage={effectiveImage} />
-      <AgentConfigCells agent={agent} mode={mode} isProject={isProject} />
-      <UsageCell name={agent.name} cell={use} />
-      <ActivityCell name={agent.name} line={activity} />
-      <ActionsCell
-        href={editHref}
-        name={agent.name}
-        isProject={isProject}
-        packManaged={agent.pack_managed}
-        remove={remove}
-      />
-    </tr>
-  );
-}
-
-function NameCell({
-  name,
-  effectiveImage,
-}: {
-  name: string;
-  effectiveImage: EffectiveImage | null;
-}) {
-  return (
-    <td className={styles.name}>
-      {name}
-      <EffectiveImageLabel effectiveImage={effectiveImage} />
-    </td>
-  );
-}
-
 function editHref(base: string | null, name: string): string {
   return base !== null
     ? `${base}/agents/${encodeURIComponent(name)}/edit`
     : `/agents/edit/${encodeURIComponent(name)}`;
-}
-
-interface AgentConfigCellsProps {
-  agent: AgentDefinition;
-  mode: string;
-  isProject: boolean;
-}
-
-/** What the definition is configured AS: its scope, model, timeout and dispatch mode. Blank fields read as "(inherit)" rather than as nothing chosen. */
-function AgentConfigCells({ agent, mode, isProject }: AgentConfigCellsProps) {
-  return (
-    <>
-      <td>
-        <ScopePill isProject={isProject} />
-      </td>
-      <td className={styles.detail}>{agent.model ?? "(inherit)"}</td>
-      <td className={styles.detail}>{agent.timeout_minutes ?? "–"}m</td>
-      <td className={styles.detail} data-testid={`mode-${agent.name}`}>
-        {mode}
-      </td>
-    </>
-  );
-}
-
-/** The usage cell. It carries a flag saying the value is BAD news — a dormant definition — which the class turns into something a reader scans for rather than reads. */
-function UsageCell({
-  name,
-  cell,
-}: {
-  name: string;
-  cell: { text: string; dormant: boolean };
-}) {
-  const className = `${styles.detail} ${cell.dormant ? styles.detailDormant : ""}`;
-
-  return (
-    <td className={className} data-testid={`usage-${name}`}>
-      {cell.text}
-    </td>
-  );
-}
-
-/** The definition's last 30 days on this repository's runs, as one line. */
-function ActivityCell({ name, line }: { name: string; line: string }) {
-  return (
-    <td className={styles.detail} data-testid={`activity-${name}`}>
-      {line}
-    </td>
-  );
-}
-
-/** Shows the effective execution image and its resolution layer beneath the agent name, when resolved. */
-function EffectiveImageLabel({
-  effectiveImage,
-}: {
-  effectiveImage: EffectiveImage | null;
-}) {
-  if (!effectiveImage) {
-    return null;
-  }
-
-  return (
-    <span className={styles.imageLabel}>
-      <span>{effectiveImage.image}</span>
-      <span className={styles.imageLayer}>{effectiveImage.layer}</span>
-    </span>
-  );
-}
-
-export function ScopePill({ isProject }: { isProject: boolean }) {
-  return (
-    <span
-      className="status-pill"
-      style={
-        {
-          "--pill-color": isProject ? "var(--accent)" : "var(--text-muted)",
-        } as CSSProperties
-      }
-    >
-      {isProject ? "project" : "org"}
-    </span>
-  );
 }

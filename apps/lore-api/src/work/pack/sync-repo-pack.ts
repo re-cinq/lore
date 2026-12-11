@@ -270,7 +270,11 @@ function agentsOf(
   kept: RepoPackSync["agents"],
 ): RepoPackSync["agents"] {
   return [...overlay.agents]
-    .map(([name, agent]) => ({ name, source: agent.source }))
+    .map(([name, agent]): RepoPackSync["agents"][number] => ({
+      name,
+      source: agent.source,
+      path: agent.path,
+    }))
     .concat(kept)
     .sort((left, right) => left.name.localeCompare(right.name));
 }

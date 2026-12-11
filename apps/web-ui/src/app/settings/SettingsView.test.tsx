@@ -81,6 +81,7 @@ describe("SettingsView", () => {
         extra_count: 2,
         refused_files: [],
         agents: [],
+        agent_files: [],
         pipelines: [],
         skill_count: 0,
         skills: [],

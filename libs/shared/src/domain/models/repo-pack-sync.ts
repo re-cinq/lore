@@ -13,6 +13,7 @@ export const RepoPackSyncSchema = z.object({
     z.object({
       name: z.string(),
       source: z.enum(["override", "extension", "new"]),
+      path: z.string().nullable().default(null),
     }),
   ),
   skills: z.array(z.string()),

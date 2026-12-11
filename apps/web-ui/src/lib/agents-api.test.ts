@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   fetchAgentUsage,
   fetchDefinitionActivity,
+  fetchRepoPack,
   listAgents,
   listOrgAgents,
   createAgent,
@@ -393,5 +394,40 @@ describe("fetchDefinitionActivity", () => {
 
     expect(timeout.mock.calls).toEqual([[5_000]]);
     timeout.mockRestore();
+  });
+});
+
+describe("fetchRepoPack", () => {
+  const pack = {
+    sync: null,
+    agents: [
+      {
+        name: "reviewer",
+        sources: { model: { layer: "lore" as const, file: null } },
+      },
+    ],
+  };
+
+  it("answers acme/widgets' pack body from its pack path", async () => {
+    mockFetch(200, pack);
+
+    expect(await fetchRepoPack("acme/widgets")).toEqual(pack);
+    expect(vi.mocked(global.fetch).mock.calls[0][0]).toEqual(
+      "https://lore-api.test/api/repos/acme/widgets/pack",
+    );
+  });
+
+  it("answers null on a 500, so unknown never reads as never synced", async () => {
+    mockFetch(500, { error: "boom" });
+
+    expect(await fetchRepoPack("acme/widgets")).toBeNull();
+  });
+
+  it("answers null when fetch throws", async () => {
+    global.fetch = vi.fn(async () => {
+      throw new Error("network down");
+    }) as unknown as typeof fetch;
+
+    expect(await fetchRepoPack("acme/widgets")).toBeNull();
   });
 });

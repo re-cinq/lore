@@ -113,7 +113,7 @@ describe("syncRepoPack", () => {
         commit: "9a7b72d",
         belowVersion: "35c9e97:none",
         appliedAt: new Date("2026-12-09T10:00:00Z"),
-        agents: [{ name: "reviewer", source: "override" }],
+        agents: [{ name: "reviewer", source: "override", path: REVIEWER_FILE }],
         skills: [],
         lines: [],
         refusedFiles: [],
@@ -149,7 +149,13 @@ describe("syncRepoPack", () => {
           ),
         },
       },
-      agents: [{ name: "reviewer", source: "extension" }],
+      agents: [
+        {
+          name: "reviewer",
+          source: "extension",
+          path: ".lore/agents/reviewer.extra.md",
+        },
+      ],
     });
   });
 
@@ -309,7 +315,7 @@ describe("syncRepoPack", () => {
           reason: 'reviewer.md: ✖ Unrecognized key: "modle"',
         },
       ],
-      agents: [{ name: "reviewer", source: "override" }],
+      agents: [{ name: "reviewer", source: "override", path: REVIEWER_FILE }],
     });
   });
 
@@ -332,7 +338,9 @@ describe("syncRepoPack", () => {
         refused: [],
       },
       helper: null,
-      agents: [{ name: "helper", source: "new" }],
+      agents: [
+        { name: "helper", source: "new", path: ".lore/agents/helper.md" },
+      ],
     });
   });
 
@@ -544,8 +552,22 @@ describe("syncRepoPack", () => {
     }).toEqual({
       changed: [],
       variants: { "github.com/acme/widgets": { model: "claude-opus-5-5" } },
-      agents: [{ name: "reviewer", source: "override" }],
+      agents: [{ name: "reviewer", source: "override", path: lineFile }],
     });
+  });
+
+  it("stores .lore/lines/triage/agents/reviewer.md as the path of the reviewer override a line folder sets", async () => {
+    const lineFile = ".lore/lines/triage/agents/reviewer.md";
+    const { deps, syncs } = await fakeSync({
+      ".lore/lines/triage/assembly-line.yaml": TRIAGE_PIPELINE_TEXT,
+      [lineFile]: MODEL_ONLY,
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+
+    expect((await syncs.read("acme/widgets"))?.agents).toEqual([
+      { name: "reviewer", source: "override", path: lineFile },
+    ]);
   });
 });
 

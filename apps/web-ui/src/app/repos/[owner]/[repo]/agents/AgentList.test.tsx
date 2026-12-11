@@ -350,4 +350,114 @@ describe("AgentList", () => {
 
     expect(getByTestId("activity-general").textContent).toEqual("—");
   });
+
+  describe("with the pack's sources", () => {
+    const file = {
+      repo: "acme/widgets",
+      path: ".lore/agents/general.md",
+      commit: "9a7b72d1e0f4c5b6a7d8e9f0a1b2c3d4e5f60718",
+      url: "https://github.com/acme/widgets/blob/9a7b72d/.lore/agents/general.md",
+    };
+    const loreSource = { layer: "lore" as const, file: null };
+
+    it("links repository beside the model, at the file's url", () => {
+      const { getByText } = render(
+        <AgentList
+          base={base}
+          agents={[org]}
+          sources={{
+            general: {
+              model: { layer: "repository", file },
+              timeout_minutes: loreSource,
+            },
+          }}
+        />,
+      );
+      const modelCell = getByText("claude-sonnet-4-6").closest("td");
+
+      expect(modelCell?.querySelector("a")?.getAttribute("href")).toEqual(
+        file.url,
+      );
+      expect(modelCell?.querySelector("a")?.textContent).toEqual("repository");
+    });
+
+    it("shows Lore beside the model and the timeout when every source is lore", () => {
+      const { getByText } = render(
+        <AgentList
+          base={base}
+          agents={[org]}
+          sources={{
+            general: { model: loreSource, timeout_minutes: loreSource },
+          }}
+        />,
+      );
+
+      expect([
+        getByText("claude-sonnet-4-6").closest("td")?.textContent,
+        getByText("30m", { exact: false }).closest("td")?.textContent,
+      ]).toEqual(["claude-sonnet-4-6Lore", "30mLore"]);
+    });
+
+    it("shows organisation beside the image label", () => {
+      const { getByText } = render(
+        <AgentList
+          base={base}
+          baseImage="node:20-alpine"
+          agents={[org]}
+          sources={{
+            general: { image: { layer: "organisation", file: null } },
+          }}
+        />,
+      );
+
+      expect(
+        getByText("node:20-alpine").closest("span")?.parentElement?.textContent,
+      ).toContain("organisation");
+    });
+
+    it("lists config.env, model and prompt in that order under Where each value comes from", () => {
+      const { container, getByText } = render(
+        <AgentList
+          base={base}
+          agents={[org]}
+          sources={{
+            general: {
+              prompt: { layer: "organisation-pack", file: null },
+              model: loreSource,
+              "config.env": { layer: "repository", file: null },
+            },
+          }}
+        />,
+      );
+      const details = container.querySelector("details");
+
+      expect(getByText("Where each value comes from").tagName).toEqual(
+        "SUMMARY",
+      );
+      expect(
+        Array.from(details?.querySelectorAll("li") ?? []).map(
+          (valueRow) => valueRow.textContent,
+        ),
+      ).toEqual([
+        "config.envrepository",
+        "modelLore",
+        "promptorganisation pack",
+      ]);
+    });
+
+    it("shows no marks and no details for an agent with no entry in sources", () => {
+      const { container, queryByText } = render(
+        <AgentList base={base} agents={[org]} sources={{}} />,
+      );
+
+      expect(container.querySelector("details")).toBeNull();
+      expect(queryByText("Where each value comes from")).toBeNull();
+    });
+  });
+
+  it("shows no Where each value comes from without sources", () => {
+    const { queryByText } = render(<AgentList base={base} agents={[org]} />);
+
+    expect(queryByText("Where each value comes from")).toBeNull();
+  });
 });

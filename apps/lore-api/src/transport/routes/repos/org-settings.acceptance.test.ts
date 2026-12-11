@@ -72,6 +72,7 @@ describe("org settings + pack.sync", () => {
       ...mockJson,
       skill_count: 0,
       skills: [],
+      agent_files: [],
     });
   });
 });

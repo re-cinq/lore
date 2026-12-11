@@ -56,6 +56,15 @@ export function githubIssueUrl(
   return `${githubUrls(host).web}/${repo}/issues/${number}`;
 }
 
+export function githubBlobUrl(
+  repo: string,
+  commit: string,
+  path: string,
+  host: string = githubHost(),
+): string {
+  return `${githubUrls(host).web}/${repo}/blob/${commit}/${path}`;
+}
+
 export function githubPullUrl(
   repo: string,
   number: number | string,

@@ -18,6 +18,8 @@ export type RepoAgentSource = "override" | "extension" | "new";
 
 export interface RepoAgent {
   source: RepoAgentSource;
+  /** The file that names the agent, from the repository's root. */
+  path: string;
   /** What the file sets and nothing else; an extension sets nothing. */
   sets: Partial<AgentFileSettings>;
   /** The agent as this repository's runs get it: `sets` over the layers below, per field and per `config` key, the placeholders of the layers below not yet filled in. */
@@ -99,7 +101,12 @@ function extension(
   );
   const prompt = extendedPrompt(base.prompt ?? "", file.text);
 
-  return { source: "extension", sets: {}, settings: { ...base, prompt } };
+  return {
+    source: "extension",
+    path: file.inRepo,
+    sets: {},
+    settings: { ...base, prompt },
+  };
 }
 
 function definition(
@@ -113,13 +120,21 @@ function definition(
 
   enforceTrue(placeholder === undefined, Error, placeholder ?? "");
 
+  return { path: file.inRepo, ...layered(file.agent, sets, base) };
+}
+
+function layered(
+  agent: string,
+  sets: AgentFileSettings,
+  base: AgentFileSettings | undefined,
+): Omit<RepoAgent, "path"> {
   return base
     ? {
         source: "override",
         sets: setOf(sets, sets.prompt),
         settings: over(base, sets),
       }
-    : { source: "new", sets, settings: whole(file.agent, sets) };
+    : { source: "new", sets, settings: whole(agent, sets) };
 }
 
 /** The settings with `prompt` only when there is one: a file with no body sets no prompt, and the one below is inherited. */

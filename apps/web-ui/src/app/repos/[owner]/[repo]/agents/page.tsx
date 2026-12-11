@@ -6,12 +6,15 @@ import { classifyAgent } from "@/lib/agent-classify";
 import {
   fetchAgentUsage,
   fetchDefinitionActivity,
+  fetchRepoPack,
+  type RepoPack,
   listAgents,
   listOrgAgents,
 } from "@/lib/agents-api";
 import AgentsTable, { type AgentRow } from "@/components/AgentsTable";
 import { SubmitButton } from "@/components/SubmitButton";
 import AgentList from "./AgentList";
+import LastSyncCard from "./LastSyncCard";
 import BaseImageSelector from "./BaseImageSelector";
 import { removeAgentOverrideAction, saveBaseImageAction } from "./actions";
 import styles from "./agents.module.css";
@@ -28,6 +31,8 @@ interface DefinitionsSectionProps {
   orgImages: Record<string, string | null>;
   usage: Awaited<ReturnType<typeof fetchAgentUsage>>;
   activity: Awaited<ReturnType<typeof fetchDefinitionActivity>>;
+  pack: Awaited<ReturnType<typeof fetchRepoPack>>;
+  sources: Record<string, RepoPack["agents"][number]["sources"]>;
 }
 
 export default async function RepoAgents({
@@ -50,18 +55,42 @@ export default async function RepoAgents({
 async function loadDefinitionsData(
   fullName: string,
 ): Promise<DefinitionsSectionProps> {
-  const [agents, orgAgents, usage, activity, baseImage] = await Promise.all([
+  const [agents, orgAgents, usage, activity, baseImage, pack] =
+    await fetchDefinitionInputs(fullName);
+
+  return {
+    fullName,
+    agents,
+    baseImage,
+    orgImages: imagesByAgent(orgAgents),
+    usage,
+    activity,
+    pack,
+    sources: sourcesByAgent(pack),
+  };
+}
+
+function fetchDefinitionInputs(fullName: string) {
+  return Promise.all([
     listAgents(fullName),
     listOrgAgents(),
     fetchAgentUsage(),
     fetchDefinitionActivity(fullName),
     repoBaseImage(fullName),
+    fetchRepoPack(fullName),
   ]);
-  const orgImages = Object.fromEntries(
+}
+
+function imagesByAgent(orgAgents: Awaited<ReturnType<typeof listOrgAgents>>) {
+  return Object.fromEntries(
     orgAgents.map((agent) => [agent.name, agent.image]),
   );
+}
 
-  return { fullName, agents, baseImage, orgImages, usage, activity };
+function sourcesByAgent(pack: RepoPack | null) {
+  return Object.fromEntries(
+    (pack?.agents ?? []).map((agent) => [agent.name, agent.sources]),
+  );
 }
 
 /** The recipes each task type runs FROM — config, not a run — which is the distinction the Sessions section below it depends on. Org defaults are shown already overlaid with this repo's overrides, so what is listed is what a dispatch will actually resolve. */
@@ -72,6 +101,7 @@ function DefinitionsSection(props: DefinitionsSectionProps) {
     <section className={styles.section}>
       <DefinitionsHead fullName={fullName} count={agents.length} />
       <DefinitionsIntro fullName={fullName} baseImage={baseImage} />
+      <LastSyncCard pack={props.pack} />
       <AgentList
         base={`/repos/${fullName}`}
         agents={agents}
@@ -79,6 +109,7 @@ function DefinitionsSection(props: DefinitionsSectionProps) {
         orgImages={orgImages}
         usage={usage}
         activity={activity}
+        sources={props.sources}
         remove={removeAgentOverrideAction.bind(null, fullName)}
       />
     </section>

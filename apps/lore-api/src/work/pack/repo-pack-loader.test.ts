@@ -95,6 +95,7 @@ describe("repoPackOverlay", () => {
 
     expect(overlay.agents.get("reviewer")).toEqual({
       source: "override",
+      path: ".lore/agents/reviewer.md",
       sets: { model: "claude-opus-5-5" },
       settings: { ...REVIEWER_BELOW, model: "claude-opus-5-5" },
     });
@@ -107,6 +108,7 @@ describe("repoPackOverlay", () => {
 
     expect(overlay.agents.get("reviewer")).toEqual({
       source: "override",
+      path: ".lore/agents/reviewer.md",
       sets: { prompt: "Review it our way.\n" },
       settings: { ...REVIEWER_BELOW, prompt: "Review it our way.\n" },
     });
@@ -120,6 +122,7 @@ describe("repoPackOverlay", () => {
 
     expect(overlay.agents.get("reviewer")).toEqual({
       source: "override",
+      path: ".lore/agents/reviewer.md",
       sets: { config: { env: { LOG_LEVEL: "debug" } } },
       settings: {
         ...REVIEWER_BELOW,
@@ -241,6 +244,7 @@ describe("repoPackOverlay", () => {
 
     expect(overlay.agents.get("reviewer")).toEqual({
       source: "extension",
+      path: ".lore/agents/reviewer.extra.md",
       sets: {},
       settings: {
         ...REVIEWER_BELOW,
@@ -256,7 +260,12 @@ describe("repoPackOverlay", () => {
       agent: overlay.agents.get("acme-helper"),
       refused: overlay.refused,
     }).toEqual({
-      agent: { source: "new", sets: HELPER, settings: HELPER },
+      agent: {
+        source: "new",
+        path: ".lore/agents/acme-helper.md",
+        sets: HELPER,
+        settings: HELPER,
+      },
       refused: [],
     });
   });
@@ -536,7 +545,12 @@ describe("repoPackOverlay", () => {
       lineIds: overlay.lineIds,
       refused: overlay.refused,
     }).toEqual({
-      agent: { source: "new", sets: HELPER, settings: HELPER },
+      agent: {
+        source: "new",
+        path: ".lore/lines/triage-experiment/agents/triager.md",
+        sets: HELPER,
+        settings: HELPER,
+      },
       lineIds: ["triage-experiment"],
       refused: [],
     });
@@ -560,11 +574,13 @@ describe("repoPackOverlay", () => {
       refused: [],
       overridden: {
         source: "override",
+        path: ".lore/lines/triage-experiment/agents/reviewer.md",
         sets: { model: "claude-opus-5-5" },
         settings: { ...REVIEWER_BELOW, model: "claude-opus-5-5" },
       },
       extended: {
         source: "extension",
+        path: ".lore/lines/triage-experiment/agents/reviewer.extra.md",
         sets: {},
         settings: {
           ...REVIEWER_BELOW,
@@ -605,6 +621,7 @@ describe("repoPackOverlay", () => {
     }).toEqual({
       agent: {
         source: "extension",
+        path: ".lore/agents/reviewer.extra.md",
         sets: {},
         settings: {
           ...REVIEWER_BELOW,
@@ -626,7 +643,12 @@ describe("repoPackOverlay", () => {
       agent: overlay.agents.get("triager"),
       refused: overlay.refused,
     }).toEqual({
-      agent: { source: "new", sets: HELPER, settings: HELPER },
+      agent: {
+        source: "new",
+        path: ".lore/lines/first-line/agents/triager.md",
+        sets: HELPER,
+        settings: HELPER,
+      },
       refused: [
         {
           path: ".lore/lines/second-line/agents/triager.md",

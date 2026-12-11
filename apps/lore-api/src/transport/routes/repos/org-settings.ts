@@ -1,5 +1,6 @@
 import { packRoutes } from "../pack/pack.js";
 import { repoPackCheckRoute } from "../pack/repo-pack-check.js";
+import { repoPackReadRoute } from "../pack/repo-pack-read.js";
 import { repoPackSyncRoute } from "../pack/repo-pack-sync.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
@@ -79,6 +80,7 @@ export function orgSettingsRoutes(getPool: () => Pool | null): ServerRoute[] {
 
     ...packRoutes(getPool),
     repoPackCheckRoute(getPool),
+    repoPackReadRoute(getPool),
     repoPackSyncRoute(getPool),
   ];
 }

@@ -18,6 +18,7 @@ const state: PackSyncState = {
   extra_count: 0,
   refused_files: [],
   agents: ["acme-triage"],
+  agent_files: [],
   pipelines: ["acme-flow"],
   skill_count: 1,
   skills: ["acme-review"],

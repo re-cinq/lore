@@ -12549,6 +12549,65 @@
         }
       }
     },
+    "/api/repos/{owner}/{repo}/pack": {
+      "get": {
+        "operationId": "get_api_repos_owner_repo_pack",
+        "summary": "GET /api/repos/{owner}/{repo}/pack",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The repository's last .lore sync and the layer that set each value of its agents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoPack"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/repos/{owner}/{repo}/pack/check": {
       "post": {
         "operationId": "post_api_repos_owner_repo_pack_check",
@@ -27521,6 +27580,23 @@
                       "type": "string"
                     }
                   },
+                  "agent_files": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["name", "path"],
+                      "additionalProperties": false
+                    }
+                  },
                   "pipelines": {
                     "type": "array",
                     "items": {
@@ -27693,6 +27769,23 @@
                     "type": "array",
                     "items": {
                       "type": "string"
+                    }
+                  },
+                  "agent_files": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["name", "path"],
+                      "additionalProperties": false
                     }
                   },
                   "pipelines": {
@@ -29463,6 +29556,165 @@
           }
         },
         "required": ["at", "webhook", "roundTrip", "ingestion"],
+        "additionalProperties": false
+      },
+      "RepoPack": {
+        "type": "object",
+        "properties": {
+          "sync": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "commit": {
+                    "type": ["string", "null"]
+                  },
+                  "commit_url": {
+                    "type": ["string", "null"]
+                  },
+                  "applied_at": {
+                    "type": ["string", "null"]
+                  },
+                  "agents": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": ["override", "extension", "new"]
+                        },
+                        "path": {
+                          "default": null,
+                          "type": ["string", "null"]
+                        }
+                      },
+                      "required": ["name", "source"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "skills": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "refused_files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": ["string", "null"]
+                        }
+                      },
+                      "required": ["path", "reason", "url"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "error": {
+                    "type": ["string", "null"]
+                  },
+                  "error_at": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": [
+                  "commit",
+                  "commit_url",
+                  "applied_at",
+                  "agents",
+                  "skills",
+                  "lines",
+                  "refused_files",
+                  "error",
+                  "error_at"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "sources": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "layer": {
+                        "type": "string",
+                        "enum": [
+                          "lore",
+                          "organisation-pack",
+                          "organisation",
+                          "repository"
+                        ]
+                      },
+                      "file": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "repo": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "commit": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["repo", "path", "commit", "url"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["layer", "file"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["name", "sources"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["sync", "agents"],
         "additionalProperties": false
       },
       "RepoPackCheck": {

@@ -12,6 +12,10 @@ export const PackSyncStateSchema = z.object({
   refused_files: z.array(z.object({ path: z.string(), reason: z.string() })),
   /** The agents the pack set, shipped or new: the org defaults the web UI holds read-only. */
   agents: z.array(z.string()),
+  /** The pack file that names each agent in `agents`; a value stored before the repository tab has none. */
+  agent_files: z
+    .array(z.object({ name: z.string(), path: z.string() }))
+    .default([]),
   /** The pipelines the pack added. */
   pipelines: z.array(z.string()),
   /** The catalogue skills the pack set, replaced or new. A value stored before skills existed has none. */

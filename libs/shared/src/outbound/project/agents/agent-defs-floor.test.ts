@@ -557,3 +557,46 @@ describe("FloorAgentDefs on host ghe.example.com", () => {
     ).toEqual(["ghe.example.com/re-cinq/otto"]);
   });
 });
+
+describe("FloorAgentDefs.layers", () => {
+  const acmeVariant: AgentDefinitionBody = {
+    ...LOOP_TDD,
+    variants: { "github.com/acme/widgets": { model: "gemini-3.1-pro" } },
+  };
+
+  it("lists code-review without a variant and loop-tdd with its variant for acme/widgets, sorted by name", async () => {
+    const { defs } = await floorWith({
+      "loop-tdd": acmeVariant,
+      "code-review": LOOP_TDD,
+    });
+
+    expect(await defs.layers("acme/widgets")).toEqual([
+      { name: "code-review", settings: LOOP_TDD.settings, variant: null },
+      {
+        name: "loop-tdd",
+        settings: LOOP_TDD.settings,
+        variant: { model: "gemini-3.1-pro" },
+      },
+    ]);
+  });
+
+  it("returns a null variant for acme/widgets when only github.com/re-cinq/otto has one", async () => {
+    const { defs } = await floorWith({ "loop-tdd": ottoVariant });
+
+    expect(await defs.layers("acme/widgets")).toEqual([
+      { name: "loop-tdd", settings: LOOP_TDD.settings, variant: null },
+    ]);
+  });
+
+  it("finds the github.com/acme/widgets variant for Acme/Widgets", async () => {
+    const { defs } = await floorWith({ "loop-tdd": acmeVariant });
+
+    expect(await defs.layers("Acme/Widgets")).toEqual([
+      {
+        name: "loop-tdd",
+        settings: LOOP_TDD.settings,
+        variant: { model: "gemini-3.1-pro" },
+      },
+    ]);
+  });
+});
