@@ -2390,3 +2390,167 @@
     crash-looped. The startup probe holds liveness and readiness until
     /healthz first answers. The Deployment rolls its pod once on the upgrade;
     nothing else changes.
+- object: apps/v1 Deployment lore-stations/lore-stations
+  path: /spec/template/spec/containers/name=stations/resources/limits/cpu
+  change: changed
+  before: "500m"
+  after: "1"
+  fixtures:
+    - install-aks
+    - install-floor-cluster-agent-only
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-monitoring-and-network-policies
+    - install-secrets-from-outside
+    - install-utopia-off
+    - platform-ci-shape
+    - platform-database
+    - platform-database-restore
+    - platform-defaults
+    - platform-ingress-variants
+    - platform-plain-http
+  reason: >-
+    At 500m the stations process took a minute to boot and pinned its CPU
+    limit on every sweep, so /healthz timed out and liveness killed it; sweeps
+    also reached 456Mi of 512Mi. The limits double and the requests rise so the
+    scheduler reserves what the process uses. The Deployment rolls its pod once
+    on the upgrade; nothing else changes.
+- object: apps/v1 Deployment lore-stations/lore-stations
+  path: /spec/template/spec/containers/name=stations/resources/limits/memory
+  change: changed
+  before: 512Mi
+  after: 1Gi
+  fixtures:
+    - install-aks
+    - install-floor-cluster-agent-only
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-monitoring-and-network-policies
+    - install-secrets-from-outside
+    - install-utopia-off
+    - platform-ci-shape
+    - platform-database
+    - platform-database-restore
+    - platform-defaults
+    - platform-ingress-variants
+    - platform-plain-http
+  reason: >-
+    At 500m the stations process took a minute to boot and pinned its CPU
+    limit on every sweep, so /healthz timed out and liveness killed it; sweeps
+    also reached 456Mi of 512Mi. The limits double and the requests rise so the
+    scheduler reserves what the process uses. The Deployment rolls its pod once
+    on the upgrade; nothing else changes.
+- object: apps/v1 Deployment lore-stations/lore-stations
+  path: /spec/template/spec/containers/name=stations/resources/requests/cpu
+  change: changed
+  before: "50m"
+  after: "250m"
+  fixtures:
+    - install-aks
+    - install-floor-cluster-agent-only
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-monitoring-and-network-policies
+    - install-secrets-from-outside
+    - install-utopia-off
+    - platform-ci-shape
+    - platform-database
+    - platform-database-restore
+    - platform-defaults
+    - platform-ingress-variants
+    - platform-plain-http
+  reason: >-
+    At 500m the stations process took a minute to boot and pinned its CPU
+    limit on every sweep, so /healthz timed out and liveness killed it; sweeps
+    also reached 456Mi of 512Mi. The limits double and the requests rise so the
+    scheduler reserves what the process uses. The Deployment rolls its pod once
+    on the upgrade; nothing else changes.
+- object: apps/v1 Deployment lore-stations/lore-stations
+  path: /spec/template/spec/containers/name=stations/resources/requests/memory
+  change: changed
+  before: 256Mi
+  after: 512Mi
+  fixtures:
+    - install-aks
+    - install-floor-cluster-agent-only
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-monitoring-and-network-policies
+    - install-secrets-from-outside
+    - install-utopia-off
+    - platform-ci-shape
+    - platform-database
+    - platform-database-restore
+    - platform-defaults
+    - platform-ingress-variants
+    - platform-plain-http
+  reason: >-
+    At 500m the stations process took a minute to boot and pinned its CPU
+    limit on every sweep, so /healthz timed out and liveness killed it; sweeps
+    also reached 456Mi of 512Mi. The limits double and the requests rise so the
+    scheduler reserves what the process uses. The Deployment rolls its pod once
+    on the upgrade; nothing else changes.
+- object: apps/v1 Deployment acme-stations/lore-stations
+  path: /spec/template/spec/containers/name=stations/resources/limits/cpu
+  change: changed
+  before: "500m"
+  after: "1"
+  fixtures:
+    - install-custom-service-namespaces
+  reason: >-
+    At 500m the stations process took a minute to boot and pinned its CPU
+    limit on every sweep, so /healthz timed out and liveness killed it; sweeps
+    also reached 456Mi of 512Mi. The limits double and the requests rise so the
+    scheduler reserves what the process uses. The Deployment rolls its pod once
+    on the upgrade; nothing else changes.
+- object: apps/v1 Deployment acme-stations/lore-stations
+  path: /spec/template/spec/containers/name=stations/resources/limits/memory
+  change: changed
+  before: 512Mi
+  after: 1Gi
+  fixtures:
+    - install-custom-service-namespaces
+  reason: >-
+    At 500m the stations process took a minute to boot and pinned its CPU
+    limit on every sweep, so /healthz timed out and liveness killed it; sweeps
+    also reached 456Mi of 512Mi. The limits double and the requests rise so the
+    scheduler reserves what the process uses. The Deployment rolls its pod once
+    on the upgrade; nothing else changes.
+- object: apps/v1 Deployment acme-stations/lore-stations
+  path: /spec/template/spec/containers/name=stations/resources/requests/cpu
+  change: changed
+  before: "50m"
+  after: "250m"
+  fixtures:
+    - install-custom-service-namespaces
+  reason: >-
+    At 500m the stations process took a minute to boot and pinned its CPU
+    limit on every sweep, so /healthz timed out and liveness killed it; sweeps
+    also reached 456Mi of 512Mi. The limits double and the requests rise so the
+    scheduler reserves what the process uses. The Deployment rolls its pod once
+    on the upgrade; nothing else changes.
+- object: apps/v1 Deployment acme-stations/lore-stations
+  path: /spec/template/spec/containers/name=stations/resources/requests/memory
+  change: changed
+  before: 256Mi
+  after: 512Mi
+  fixtures:
+    - install-custom-service-namespaces
+  reason: >-
+    At 500m the stations process took a minute to boot and pinned its CPU
+    limit on every sweep, so /healthz timed out and liveness killed it; sweeps
+    also reached 456Mi of 512Mi. The limits double and the requests rise so the
+    scheduler reserves what the process uses. The Deployment rolls its pod once
+    on the upgrade; nothing else changes.

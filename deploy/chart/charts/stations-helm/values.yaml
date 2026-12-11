@@ -40,13 +40,16 @@ service:
 
 resources:
   limits:
-    cpu: "500m"
+    # At 500m the process took a minute to boot and pinned the limit on every
+    # sweep, so /healthz timed out and liveness killed it (2026-12-11).
+    cpu: "1"
     # merge-check walks every mergeable task and talks to GitHub for each; the
-    # ceiling is set by the widest sweep rather than steady state.
-    memory: 512Mi
+    # ceiling is set by the widest sweep rather than steady state. Sweeps
+    # reached 456Mi of the old 512Mi.
+    memory: 1Gi
   requests:
-    cpu: "50m"
-    memory: 256Mi
+    cpu: "250m"
+    memory: 512Mi
 
 # Identity of the stations pod, as plain labels and annotations, whatever the cluster binds them to
 # (a workload identity label on the pod and an annotation on the ServiceAccount,
