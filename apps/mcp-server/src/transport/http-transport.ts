@@ -164,7 +164,7 @@ async function routeRequest(
 ): Promise<void> {
   const url = req.url ?? "";
 
-  if (await handledUnauthenticated(req, res, url, wiring.skillsRoot)) {
+  if (await handledUnauthenticated(req, res, url, wiring)) {
     return;
   }
 
@@ -200,7 +200,7 @@ async function handledUnauthenticated(
   req: IncomingMessage,
   res: ServerResponse,
   url: string,
-  skillsRoot: string,
+  wiring: GatewayWiring,
 ): Promise<boolean> {
   if (req.method === "GET" && url === "/healthz") {
     res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
@@ -208,7 +208,9 @@ async function handledUnauthenticated(
     return true;
   }
 
-  return asGatewayItself(() => handleSkillsRequest(req, res, skillsRoot));
+  return asGatewayItself(() =>
+    handleSkillsRequest(req, res, wiring.skillsRoot, wiring.check),
+  );
 }
 
 /** A 404 rather than a 401 on an unknown path, so an unauthenticated scan cannot map what exists here. Returns which kind of caller passed, or undefined when the request was already refused. */

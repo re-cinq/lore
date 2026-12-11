@@ -27,13 +27,14 @@ describe("the gateway's own token kind", () => {
   it("reaches the catalogue read and the version report only, by method and exact path", () => {
     expect([
       gatewayOwnMayReach("get", "/api/skill-definitions"),
+      gatewayOwnMayReach("get", "/api/skill-definitions/{name}"),
       gatewayOwnMayReach("POST", "/api/service-versions"),
       gatewayOwnMayReach("POST", "/api/skill-definitions"),
       gatewayOwnMayReach("PUT", "/api/skill-definitions/{name}"),
       gatewayOwnMayReach("GET", "/api/service-versions"),
       gatewayOwnMayReach("GET", "/api/versions"),
       gatewayOwnMayReach("POST", "/api/context"),
-    ]).toEqual([true, true, false, false, false, false, false]);
+    ]).toEqual([true, true, true, false, false, false, false, false]);
   });
 
   it("holds read and write and no admin scope", () => {

@@ -62,7 +62,9 @@ describe("PgSkillDefs", () => {
   });
 
   it("returns the project row with the org model when the override sets no model", async () => {
-    const store = new PgSkillDefs(fakePool([orgRow, projectRow]));
+    const store = new PgSkillDefs(
+      fakePool([orgRow, { ...projectRow, enabled: true }]),
+    );
 
     expect(await store.resolve("re-cinq/lore", "tdd-loop")).toEqual({
       name: "tdd-loop",
@@ -70,20 +72,103 @@ describe("PgSkillDefs", () => {
       description: "Project description",
       model: "claude-sonnet",
       content: "Project content",
-      enabled: false,
+      enabled: true,
       projectId: "7d3c2f5e-0000-4000-8000-000000000001",
     });
   });
 
-  it("matches the override on the repo full name, not on project_id", async () => {
+  it("matches the override on the repo full name in any letter case, and reads enabled rows only", async () => {
     const capture: Array<{ text: string; params?: unknown[] }> = [];
     const store = new PgSkillDefs(fakePool([], capture));
 
-    await store.resolve("re-cinq/lore", "tdd-loop");
+    await store.resolve("Re-Cinq/Lore", "tdd-loop");
 
     expect(capture[0]).toMatchObject({
-      text: expect.stringContaining("r.full_name = $2"),
-      params: ["tdd-loop", "re-cinq/lore"],
+      text: expect.stringMatching(
+        /s\.enabled[\s\S]*lower\(r\.full_name\) = lower\(\$2\)/,
+      ),
+      params: ["tdd-loop", "Re-Cinq/Lore"],
+    });
+  });
+
+  it("reads the row of acme/widgets for acme-review by the repository's full name, with its enabled flag", async () => {
+    const capture: Array<{ text: string; params?: unknown[] }> = [];
+    const store = new PgSkillDefs(
+      fakePool([{ ...projectRow, name: "acme-review" }], capture),
+    );
+
+    expect(await store.repoSkill("acme/widgets", "acme-review")).toMatchObject({
+      name: "acme-review",
+      enabled: false,
+      projectId: "7d3c2f5e-0000-4000-8000-000000000001",
+    });
+    expect(capture[0]).toMatchObject({
+      text: expect.stringMatching(
+        /s\.project_id IS NOT NULL AND lower\(r\.full_name\) = lower\(\$2\)/,
+      ),
+      params: ["acme-review", "acme/widgets"],
+    });
+  });
+
+  it("reads null for acme-review of acme/other, which holds no row", async () => {
+    const store = new PgSkillDefs(fakePool([]));
+
+    expect(await store.repoSkill("acme/other", "acme-review")).toBeNull();
+  });
+
+  it("upserts acme-review under acme/widgets' id on the per-repository unique index and keeps its enabled flag", async () => {
+    const capture: Array<{ text: string; params?: unknown[] }> = [];
+    const store = new PgSkillDefs(fakePool([{ name: "acme-review" }], capture));
+
+    await store.putRepoSkill("acme/widgets", {
+      name: "acme-review",
+      title: "Acme review",
+      description: "Review the Acme way",
+      model: null,
+      content: "Acme content",
+    });
+
+    expect(capture[0]).toMatchObject({
+      text: expect.stringMatching(
+        /ON CONFLICT \(name, project_id\) WHERE project_id IS NOT NULL DO UPDATE SET title = EXCLUDED.title/,
+      ),
+      params: [
+        "acme-review",
+        "Acme review",
+        "Review the Acme way",
+        null,
+        "Acme content",
+        "acme/widgets",
+      ],
+    });
+    expect(capture[0]?.text).not.toMatch(/enabled\s*=/);
+  });
+
+  it("refuses to put acme-review for acme/missing, which Lore has no repository row for", async () => {
+    const store = new PgSkillDefs(fakePool([]));
+
+    await expect(
+      store.putRepoSkill("acme/missing", {
+        name: "acme-review",
+        title: "Acme review",
+        description: "",
+        model: null,
+        content: "Acme content",
+      }),
+    ).rejects.toThrow(new Error("acme/missing is not an onboarded repository"));
+  });
+
+  it("deletes acme-review of acme/widgets alone, by the repository's full name", async () => {
+    const capture: Array<{ text: string; params?: unknown[] }> = [];
+    const store = new PgSkillDefs(fakePool([], capture));
+
+    await store.deleteRepoSkill("acme/widgets", "acme-review");
+
+    expect(capture[0]).toMatchObject({
+      text: expect.stringMatching(
+        /DELETE FROM lore\.skill_definitions[\s\S]*lower\(full_name\) = lower\(\$2\)/,
+      ),
+      params: ["acme-review", "acme/widgets"],
     });
   });
 

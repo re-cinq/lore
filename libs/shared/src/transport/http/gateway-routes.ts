@@ -1,11 +1,12 @@
 // The lore-api routes a visit's gateway token may reach (specs/visit-gateway-token FR-041, FR-053). Kept here so the gateway's tests hold the tools it offers to the same list lore-api enforces.
 
-/** Each route by its method: context, memory and graph, then what the tools an agent is offered read and write. Every one names a repository, a run or a plan, and lore-api's repository guards hold that to the visit's own repository (FR-054). */
+/** Each route by its method: context, memory and graph, then what the tools an agent is offered read and write. Every one names a repository, a run or a plan, and lore-api's repository guards hold that to the visit's own repository (FR-054); the one skill a pod downloads names none, and lore-api answers it for the visit's own repository from the token alone. */
 const GATEWAY_ROUTES: ReadonlySet<string> = new Set([
   "GET /api/context",
   "POST /api/context",
   "GET /api/search-context",
   "GET /api/graph",
+  "GET /api/skill-definitions/{name}",
   "POST /api/memory",
   "POST /api/episode",
   "GET /api/repos/{owner}/{repo}/tickets/search",

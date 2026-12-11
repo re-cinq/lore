@@ -94,7 +94,7 @@ export function syncProductionRepoPack(
   );
 }
 
-/** The ports of a repository's pack sync: GitHub to read `.lore/`, the floor for its variants, Postgres for its last sync. */
+/** The ports of a repository's pack sync: GitHub to read `.lore/`, the floor for its variants, Postgres for its skills and its last sync. */
 export function repoPackSyncDeps(
   pool: Pool,
   env: Env = process.env,
@@ -108,6 +108,7 @@ export function repoPackSyncDeps(
       belowVersionOf(env.LORE_BUILD_SHA, await packHeadCommit(reader, env)),
     below: () => layersBelowRepositories(pool, env),
     floor: floorAgentDefs(env),
+    skills: new PgSkillDefs(pool),
     syncs: new PgRepoPackSyncs(pool),
   };
 }

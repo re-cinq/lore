@@ -320,6 +320,12 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
     defaultLevel: "read",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/pr-status?pr=1` }),
   },
+  "GET /api/skill-definitions/{name}": {
+    defaultLevel: "read",
+    buildRequest: (repo) => ({
+      url: `/api/skill-definitions/acme-review?repo=${repo}`,
+    }),
+  },
   "GET /api/pr-status": {
     defaultLevel: "read",
     buildRequest: (repo) => ({

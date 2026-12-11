@@ -52,6 +52,24 @@ function send(
   });
 }
 
+function getAskingFor(
+  pool: ReturnType<typeof makePool>,
+  url: string,
+  headers: Record<string, string>,
+) {
+  return buildServer(() => pool as never).inject({
+    method: "GET",
+    url,
+    headers: { ...AUTH, ...headers },
+  });
+}
+
+function writesOf(pool: ReturnType<typeof makePool>): string[] {
+  return pool.query.mock.calls
+    .map(([text]) => String(text))
+    .filter((text) => /\b(INSERT|UPDATE|DELETE)\b/i.test(text));
+}
+
 function poolAnswering(rows: unknown[], rowCount = rows.length) {
   const pool = makePool();
 
@@ -105,6 +123,48 @@ describe("skill-definitions routes", () => {
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.payload)).toEqual({
       skills: [{ ...storedSkill, pack_managed: false }],
+    });
+  });
+
+  it("GET names the repository only through the caller's token: answers the organisation's tdd-loop to a token no run owns, whatever acme/widgets the query and the x-repo header name", async () => {
+    const pool = poolAnswering([storedRow]);
+
+    const res = await getAskingFor(pool, `${BASE}/tdd-loop?repo=acme/widgets`, {
+      "x-repo": "acme/widgets",
+      "x-lore-repo": "acme/widgets",
+    });
+
+    expect({
+      status: res.statusCode,
+      body: JSON.parse(res.payload),
+      sql: pool.query.mock.calls.map(([text, params]) => ({
+        organisationOnly: /project_id IS NULL/.test(String(text)),
+        params,
+      })),
+    }).toEqual({
+      status: 200,
+      body: { skill: storedSkill },
+      sql: [{ organisationOnly: true, params: ["tdd-loop"] }],
+    });
+  });
+
+  it("GET answers 404 for ghost, which the organisation does not hold, writing nothing", async () => {
+    const pool = poolAnswering([]);
+    const res = await send(pool, "GET", `${BASE}/ghost`);
+
+    expect({ status: res.statusCode, writes: writesOf(pool) }).toEqual({
+      status: 404,
+      writes: [],
+    });
+  });
+
+  it("GET answers 404 for the disabled organisation skill tdd-loop, writing nothing", async () => {
+    const pool = poolAnswering([{ ...storedRow, enabled: false }]);
+    const res = await send(pool, "GET", `${BASE}/tdd-loop`);
+
+    expect({ status: res.statusCode, writes: writesOf(pool) }).toEqual({
+      status: 404,
+      writes: [],
     });
   });
 

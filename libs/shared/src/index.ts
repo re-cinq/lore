@@ -261,6 +261,7 @@ export * from "./work/utopia/index.js";
 // Direct exports for files not covered by a sub-barrel.
 export * from "./domain/agent-defaults/agent-definition-row.js";
 export * from "./domain/agents/model-harness.js";
+export * from "./domain/agents/baked-skills.js";
 export * from "./domain/agents/skills-source.js";
 export * from "./domain/anchor-hash.js";
 export * from "./domain/blocked-reason.js";

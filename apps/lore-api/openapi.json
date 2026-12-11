@@ -16685,6 +16685,55 @@
       }
     },
     "/api/skill-definitions/{name}": {
+      "get": {
+        "operationId": "get_api_skill-definitions_name",
+        "summary": "GET /api/skill-definitions/{name}",
+        "tags": ["Agents"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The enabled skill of that name as the caller's run uses it: the run's repository's own row when the caller is a run's visit token and its repository has one, else the organisation's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDefinitionServed"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
       "put": {
         "operationId": "put_api_skill-definitions_name",
         "summary": "PUT /api/skill-definitions/{name}",
@@ -31418,6 +31467,49 @@
           }
         },
         "required": ["ok", "deleted"],
+        "additionalProperties": false
+      },
+      "SkillDefinitionServed": {
+        "type": "object",
+        "properties": {
+          "skill": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "model": {
+                "type": ["string", "null"]
+              },
+              "content": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "projectId": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": [
+              "name",
+              "title",
+              "description",
+              "model",
+              "content",
+              "enabled",
+              "projectId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["skill"],
         "additionalProperties": false
       },
       "SkillDefinitionUpdated": {

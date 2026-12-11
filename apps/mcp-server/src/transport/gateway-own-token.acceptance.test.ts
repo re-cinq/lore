@@ -1,4 +1,8 @@
-import { generateKeyPairSync, sign as cryptoSign } from "node:crypto";
+import {
+  generateKeyPairSync,
+  sign as cryptoSign,
+  type KeyObject,
+} from "node:crypto";
 import {
   createServer,
   type IncomingMessage,
@@ -43,13 +47,14 @@ interface LoreApiCall {
 describe("the gateway's own token on the gateway", () => {
   const previous = ENV_KEYS.map((key) => process.env[key]);
   const calls: LoreApiCall[] = [];
+  const refused = new Set<string>();
   let floor: Server;
   let loreApi: Server;
   let gateway: Server;
 
   beforeAll(async () => {
     floor = await listening(createServer(serveFloorKeys));
-    loreApi = await listening(createServer(recordingLoreApi(calls)));
+    loreApi = await listening(createServer(recordingLoreApi(calls, refused)));
     process.env.LORE_API_URL = urlOf(loreApi);
     process.env.LORE_CACHE_ENABLED = "false";
     process.env.LORE_INGEST_TOKEN = SHARED_TOKEN;
@@ -77,6 +82,7 @@ describe("the gateway's own token on the gateway", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    refused.clear();
   });
 
   it("reports its build to lore-api at start with LORE_GATEWAY_TOKEN, the shared token being set too", async () => {
@@ -85,24 +91,80 @@ describe("the gateway's own token on the gateway", () => {
       .toEqual([GATEWAY_TOKEN]);
   });
 
-  it("reads the org's skill catalogue with LORE_GATEWAY_TOKEN when a pod fetches a catalogue skill with no credential", async () => {
+  it("reads the one skill with LORE_GATEWAY_TOKEN when a pod fetches a catalogue skill with no credential", async () => {
     calls.length = 0;
     const res = await fetchSkill(urlOf(gateway));
 
     expect({
       status: res.status,
-      bearers: bearersOn(calls, "GET /api/skill-definitions"),
+      bearers: bearersOn(calls, SKILL_ROUTE),
     }).toEqual({ status: 200, bearers: [GATEWAY_TOKEN] });
   });
 
-  it("reads the catalogue with the shared token while LORE_GATEWAY_TOKEN is unset", async () => {
+  it("reads the one skill with the shared token while LORE_GATEWAY_TOKEN is unset", async () => {
     delete process.env.LORE_GATEWAY_TOKEN;
     calls.length = 0;
     await fetchSkill(urlOf(gateway));
 
-    expect(bearersOn(calls, "GET /api/skill-definitions")).toEqual([
-      SHARED_TOKEN,
-    ]);
+    expect(bearersOn(calls, SKILL_ROUTE)).toEqual([SHARED_TOKEN]);
+  });
+
+  it("asks lore-api with the pod's own gateway token, and with it alone, when the pod sends the token the floor signed", async () => {
+    const podToken = signVisitToken(urlOf(floor));
+
+    calls.length = 0;
+    const res = await fetchSkill(urlOf(gateway), `Bearer ${podToken}`);
+
+    expect({
+      status: res.status,
+      bearers: bearersOn(calls, SKILL_ROUTE),
+    }).toEqual({ status: 200, bearers: [podToken] });
+  });
+
+  it.each([
+    ["a header that is no bearer", "Basic dXNlcjpwYXNz"],
+    ["a bearer that is no token", "Bearer not-a-token"],
+    ["a bearer signed by a key the floor does not publish", "forged"],
+  ])(
+    "asks lore-api as the gateway itself, never with the caller's credential, and still serves the skill with %s",
+    async (_case, header) => {
+      const authorization =
+        header === "forged"
+          ? `Bearer ${signVisitToken(urlOf(floor), generateKeyPairSync("ed25519").privateKey)}`
+          : header;
+
+      calls.length = 0;
+      const res = await fetchSkill(urlOf(gateway), authorization);
+
+      expect({
+        status: res.status,
+        bearers: bearersOn(calls, SKILL_ROUTE),
+      }).toEqual({ status: 200, bearers: [GATEWAY_TOKEN] });
+    },
+  );
+
+  it("asks again as the gateway itself, and serves the skill, when lore-api refuses the pod's verified token with 403", async () => {
+    const podToken = signVisitToken(urlOf(floor));
+
+    refused.add(podToken);
+    calls.length = 0;
+    const res = await fetchSkill(urlOf(gateway), `Bearer ${podToken}`);
+
+    expect({
+      status: res.status,
+      bearers: bearersOn(calls, SKILL_ROUTE),
+    }).toEqual({ status: 200, bearers: [podToken, GATEWAY_TOKEN] });
+  });
+
+  it("answers 404, asking lore-api nothing, to a request through the public host that carries the pod's verified token", async () => {
+    const podToken = signVisitToken(urlOf(floor));
+
+    calls.length = 0;
+    const res = await fetchSkill(urlOf(gateway), `Bearer ${podToken}`, {
+      "x-forwarded-for": "203.0.113.7",
+    });
+
+    expect({ status: res.status, calls }).toEqual({ status: 404, calls: [] });
   });
 
   it("makes no call to lore-api for a catalogue skill when neither token is set, and answers 502", async () => {
@@ -137,22 +199,34 @@ function bearersOn(
     .map((call) => call.bearer);
 }
 
-function fetchSkill(gatewayUrl: string): Promise<Response> {
+const SKILL_ROUTE = "GET /api/skill-definitions/team-conventions";
+
+function fetchSkill(
+  gatewayUrl: string,
+  authorization?: string,
+  headers: Record<string, string> = {},
+): Promise<Response> {
   return fetch(`${gatewayUrl}/skills/team-conventions.tar.gz`, {
+    headers: authorization ? { ...headers, authorization } : headers,
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
 }
 
-function recordingLoreApi(calls: LoreApiCall[]) {
+function recordingLoreApi(calls: LoreApiCall[], refused: Set<string>) {
   return (req: IncomingMessage, res: ServerResponse) => {
     req.resume();
     req.on("end", () => {
       const path = (req.url ?? "/").split("?")[0];
+      const bearer = req.headers.authorization?.replace("Bearer ", "");
 
-      calls.push({
-        route: `${req.method} ${path}`,
-        bearer: req.headers.authorization?.replace("Bearer ", ""),
-      });
+      calls.push({ route: `${req.method} ${path}`, bearer });
+
+      if (bearer && refused.has(bearer)) {
+        res.writeHead(403, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "forbidden" }));
+
+        return;
+      }
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify(loreApiBodyFor(path)));
     });
@@ -160,19 +234,17 @@ function recordingLoreApi(calls: LoreApiCall[]) {
 }
 
 function loreApiBodyFor(path: string): unknown {
-  if (path === "/api/skill-definitions") {
+  if (path === "/api/skill-definitions/team-conventions") {
     return {
-      skills: [
-        {
-          name: "team-conventions",
-          title: "Team conventions",
-          description: "",
-          model: null,
-          content: "# Team conventions",
-          enabled: true,
-          projectId: null,
-        },
-      ],
+      skill: {
+        name: "team-conventions",
+        title: "Team conventions",
+        description: "",
+        model: null,
+        content: "# Team conventions",
+        enabled: true,
+        projectId: null,
+      },
     };
   }
 
@@ -193,7 +265,10 @@ function serveFloorKeys(req: IncomingMessage, res: ServerResponse): void {
   res.writeHead(404).end();
 }
 
-function signVisitToken(floorUrl: string): string {
+function signVisitToken(
+  floorUrl: string,
+  privateKey: KeyObject = FLOOR_KEY.privateKey,
+): string {
   const input = [
     { alg: "EdDSA", typ: "JWT", kid: "floor-k1" },
     {
@@ -209,7 +284,7 @@ function signVisitToken(floorUrl: string): string {
   ]
     .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
     .join(".");
-  const signature = cryptoSign(null, Buffer.from(input), FLOOR_KEY.privateKey);
+  const signature = cryptoSign(null, Buffer.from(input), privateKey);
 
   return `${input}.${signature.toString("base64url")}`;
 }

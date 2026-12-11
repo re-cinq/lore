@@ -58,7 +58,7 @@ async function removeHeld(
   return present.map((name) => `removed-skill/${name}`);
 }
 
-function sameSkill(held: SkillFile, wanted: SkillFile): boolean {
+export function sameSkill(held: SkillFile, wanted: SkillFile): boolean {
   return (
     held.title === wanted.title &&
     held.description === wanted.description &&

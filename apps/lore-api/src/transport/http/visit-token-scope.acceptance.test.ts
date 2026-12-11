@@ -303,7 +303,7 @@ describe("visit token single-repository context scope and organisation-wide rout
     });
 
     expect({ listed: gatewayRoutes().length, undeclared }).toEqual({
-      listed: 26,
+      listed: 27,
       undeclared: [],
     });
   });
@@ -384,6 +384,7 @@ const ROUTES_BEFORE_THE_TOOL_ROUTES = new Set([
   "GET /api/graph",
   "POST /api/memory",
   EPISODE_ROUTE,
+  "GET /api/skill-definitions/{name}",
 ]);
 
 const TOOL_ROUTE_KEYS = gatewayRoutes().filter(

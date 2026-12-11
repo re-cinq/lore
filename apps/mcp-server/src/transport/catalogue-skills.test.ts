@@ -1,35 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import type { SkillDefinition } from "@re-cinq/lore-shared/models/skill-definition.js";
-import { enabledSkillNamed, readCatalogue } from "./catalogue-skills.js";
-
-function skill(name: string): SkillDefinition {
-  return {
-    name,
-    title: name,
-    description: "",
-    model: null,
-    content: `# ${name}`,
-    enabled: true,
-    projectId: null,
-  };
-}
-
-describe("enabledSkillNamed", () => {
-  it("finds cli-design among cli-design and tdd-loop", () => {
-    expect(
-      enabledSkillNamed([skill("tdd-loop"), skill("cli-design")], "cli-design"),
-    ).toEqual(skill("cli-design"));
-  });
-
-  it("finds nothing for the disabled cli-design", () => {
-    expect(
-      enabledSkillNamed(
-        [{ ...skill("cli-design"), enabled: false }],
-        "cli-design",
-      ),
-    ).toBeUndefined();
-  });
-});
+import { readCatalogue, readServedSkill } from "./catalogue-skills.js";
 
 describe("readCatalogue", () => {
   afterEach(() => {
@@ -40,5 +10,20 @@ describe("readCatalogue", () => {
     vi.stubEnv("LORE_API_URL", "");
 
     expect(await readCatalogue()).toBeNull();
+  });
+});
+
+describe("readServedSkill", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("answers unreachable for cli-design when this process has no LORE_API_URL, with and without a pod's bearer", async () => {
+    vi.stubEnv("LORE_API_URL", "");
+
+    expect([
+      await readServedSkill("cli-design", undefined),
+      await readServedSkill("cli-design", "pod-token"),
+    ]).toEqual([{ kind: "unreachable" }, { kind: "unreachable" }]);
   });
 });

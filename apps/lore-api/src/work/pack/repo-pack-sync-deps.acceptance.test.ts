@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import type { Pool } from "pg";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ACME_REVIEW_TEXT } from "./pack-fakes.fixtures.js";
 import {
   repoPackSyncDeps,
   syncProductionRepoPack,
@@ -211,6 +212,36 @@ describe("repoPackSyncDeps", () => {
     });
   });
 
+  it("inserts acme-review into lore.skill_definitions for acme/widgets by the repository's name when .lore/skills/acme-review.md is at its default branch head", async () => {
+    stubWorld({
+      refs: { "acme/widgets@main": "beef123" },
+      trees: {
+        "acme/widgets@beef123": {
+          ".lore/skills/acme-review.md": ACME_REVIEW_TEXT,
+        },
+      },
+    });
+    const { pool, queries } = recordingPool();
+
+    const result = await syncProductionRepoPack(pool, "acme/widgets", {
+      ...ENV,
+      LORE_BUILD_SHA: BUILD,
+    });
+
+    expect({
+      changed:
+        "status" in result && result.status === "applied" && result.changed,
+      inserts: queries
+        .filter(({ text }) =>
+          text.startsWith("INSERT INTO lore.skill_definitions"),
+        )
+        .map(({ params }) => [params[0], params[5]]),
+    }).toEqual({
+      changed: ["skill/acme-review"],
+      inserts: [["acme-review", "acme/widgets"]],
+    });
+  });
+
   it("answers failed with the upstream error, puts nothing to the floor and records the error when GitHub answers 502 for the head of acme/widgets", async () => {
     stubWorld({
       unavailable: ["/repos/acme/widgets/git/ref/heads/main"],
@@ -286,10 +317,7 @@ function recordingPool(): { pool: Pool; queries: Query[] } {
       queries.push({ text, params });
 
       return {
-        rows:
-          text.includes("pipeline.task_leases") && text.startsWith("WITH")
-            ? [{ previous_holder: null }]
-            : [],
+        rows: rowsAnswering(text),
         rowCount: text.includes("pipeline.task_leases") ? 1 : 0,
       };
     },
@@ -417,4 +445,14 @@ function json(status: number, body: unknown): Response {
     status,
     headers: { "content-type": "application/json" },
   });
+}
+
+function rowsAnswering(text: string): unknown[] {
+  if (text.includes("pipeline.task_leases") && text.startsWith("WITH")) {
+    return [{ previous_holder: null }];
+  }
+
+  return text.startsWith("INSERT INTO lore.skill_definitions")
+    ? [{ name: "stored" }]
+    : [];
 }

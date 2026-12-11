@@ -4,6 +4,7 @@ import type { Refusal } from "@re-cinq/floor-pipeline";
 import type { LeaseBackend } from "@re-cinq/lore-shared/project/leases/lease-backends.js";
 import type { FloorAgentDefs } from "@re-cinq/lore-shared/project/agents/agent-defs-floor.js";
 import type { RepoPackSync } from "@re-cinq/lore-shared/models/repo-pack-sync.js";
+import type { RepoSkillsPort } from "@re-cinq/lore-shared/project/skills/skill-defs-port.js";
 import type { RepoPackSyncsPort } from "@re-cinq/lore-shared/project/repo-pack-syncs/repo-pack-syncs-port.js";
 import {
   fetchRepoPackToLint,
@@ -13,6 +14,12 @@ import {
 import type { ShippedCatalog } from "./pack-loader.js";
 import { underLease, type Leased } from "./under-lease.js";
 import { variantOf } from "./repo-agent-variant.js";
+import {
+  removeSkills,
+  skillsLeftBehind,
+  writeSkills,
+  type SkillsLeftBehind,
+} from "./sync-repo-skills.js";
 import {
   agentOfRepoFile,
   repoPackOverlay,
@@ -27,6 +34,8 @@ export interface RepoPackSyncDeps {
   /** What Lore ships with the organisation pack over it. */
   below(): Promise<ShippedCatalog>;
   floor: Pick<FloorAgentDefs, "variantOf" | "replaceVariant">;
+  /** The repository's own rows of the skills catalogue. */
+  skills: RepoSkillsPort;
   syncs: RepoPackSyncsPort;
 }
 
@@ -49,7 +58,7 @@ export function syncRepoPackUnderLease(
   );
 }
 
-/** Applies a repository's `.lore/agents` files as its variants on the floor and stores what it applied. */
+/** Applies a repository's `.lore/agents` files as its variants on the floor and its `.lore/skills` files as its own skill rows, and stores what it applied. */
 export async function syncRepoPack(
   deps: RepoPackSyncDeps,
   repo: string,
@@ -128,17 +137,39 @@ async function applyPackAt(
   });
   const refused = refusedFilesOf(pack, overlay);
   const left = leftBehind(held.previous, overlay, refused);
-  // The row lists what the sync owns before any variant is written: a write that fails afterwards must not leave a variant the row does not list, or a later removal of its file would never take it away.
-  const removed = await removeVariants(deps.floor, held.repo, left.removed);
+  // The row lists what the sync owns before any variant or skill is written: a write that fails afterwards must not leave one the row does not list, or a later removal of its file would never take it away.
+  const removed = await removeLeft(deps, held.repo, left);
 
-  await deps.syncs.write(
-    syncRowOf({ deps, held, overlay, refused, kept: left.kept }),
-  );
+  await deps.syncs.write(syncRowOf({ deps, held, overlay, refused, left }));
 
-  const written = await writeVariants(deps.floor, held.repo, overlay.agents);
-  const changed = [...written, ...removed];
+  return {
+    status: "applied",
+    commit: held.commit,
+    changed: [...(await writeWanted(deps, held.repo, overlay)), ...removed],
+    refused,
+  };
+}
 
-  return { status: "applied", commit: held.commit, changed, refused };
+async function removeLeft(
+  deps: RepoPackSyncDeps,
+  repo: string,
+  left: AllLeftBehind,
+): Promise<string[]> {
+  return [
+    ...(await removeVariants(deps.floor, repo, left.agents.removed)),
+    ...(await removeSkills(deps.skills, repo, left.skills.removed)),
+  ];
+}
+
+async function writeWanted(
+  deps: RepoPackSyncDeps,
+  repo: string,
+  overlay: RepoPackOverlay,
+): Promise<string[]> {
+  return [
+    ...(await writeVariants(deps.floor, repo, overlay.agents)),
+    ...(await writeSkills(deps.skills, repo, overlay.skills)),
+  ];
 }
 
 function isUpToDate(
@@ -187,6 +218,22 @@ async function putIfDiffers(
   return true;
 }
 
+interface AllLeftBehind {
+  agents: LeftBehind;
+  skills: SkillsLeftBehind;
+}
+
+function leftBehind(
+  previous: RepoPackSync | null,
+  overlay: RepoPackOverlay,
+  refused: Refusal[],
+): AllLeftBehind {
+  return {
+    agents: agentsLeftBehind(previous, overlay, refused),
+    skills: skillsLeftBehind(previous, overlay, refused),
+  };
+}
+
 interface LeftBehind {
   removed: string[];
   /** Variants whose file is refused now: they stay as they were. */
@@ -194,7 +241,7 @@ interface LeftBehind {
 }
 
 /** Only an agent the last sync listed is ours to remove: a variant the row never listed was written by someone else. */
-function leftBehind(
+function agentsLeftBehind(
   previous: RepoPackSync | null,
   overlay: RepoPackOverlay,
   refused: Refusal[],
@@ -236,19 +283,20 @@ interface SyncRowInput {
   held: HeldSync;
   overlay: RepoPackOverlay;
   refused: Refusal[];
-  kept: RepoPackSync["agents"];
+  /** What a refused file keeps listed: the agents and the skills as the last sync held them. */
+  left: AllLeftBehind;
 }
 
 function syncRowOf(input: SyncRowInput): RepoPackSync {
-  const { deps, overlay } = input;
+  const { deps, overlay, left } = input;
 
   return {
     repo: input.held.repo,
     commit: input.held.commit,
     belowVersion: input.held.belowVersion,
     appliedAt: deps.now(),
-    agents: agentsOf(overlay, input.kept),
-    skills: [...overlay.skills.keys()].sort(),
+    agents: agentsOf(overlay, left.agents.kept),
+    skills: [...overlay.skills.keys(), ...left.skills.kept].sort(),
     lines: overlay.lineIds.toSorted(),
     refusedFiles: input.refused,
     error: null,

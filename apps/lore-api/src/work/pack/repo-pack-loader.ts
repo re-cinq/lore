@@ -4,9 +4,11 @@ import {
   type Pipeline,
   type Refusal,
 } from "@re-cinq/floor-pipeline";
+import { BAKED_SKILL_NAMES } from "@re-cinq/lore-shared/agents/baked-skills.js";
 import type { PackFile } from "./fetch-pack.js";
 import {
   packOverlay,
+  skillFileOf,
   type OverlaySkill,
   type ShippedCatalog,
 } from "./pack-loader.js";
@@ -123,6 +125,13 @@ export function agentOfRepoFile(path: string): string | undefined {
   return AGENT_OF_FOLDER[folder]?.(inside);
 }
 
+/** The skill a `.lore/skills/<name>.md` file is for, valid name or not. */
+export function skillOfRepoFile(path: string): string | undefined {
+  const [, folder, inside] = PACK_FILE.exec(path) ?? [];
+
+  return folder === "skills" ? skillFileOf(`skills/${inside}`) : undefined;
+}
+
 /** The same two groups `AGENT_FILE` gives, for an agent file in a line folder. */
 function agentFileMatch(path: string): RegExpExecArray | null {
   return AGENT_FILE.exec(path.replace(/^[^/]+\/agents\//, ""));
@@ -154,8 +163,10 @@ function linesAndSkills(
   own: OwnAgents,
 ) {
   const withPlaceholder = folder.lines.flatMap(placeholderIn);
+  const bakedSkills = folder.skills.flatMap(bakedSkillRefusal);
+  const unreadable = [...withPlaceholder, ...bakedSkills];
   const read = [...folder.lines, ...folder.skills].filter(
-    (file) => !withPlaceholder.some((refusal) => refusal.path === file.inRepo),
+    (file) => !unreadable.some((refusal) => refusal.path === file.inRepo),
   );
   const overlay = packOverlay({
     files: read,
@@ -164,7 +175,20 @@ function linesAndSkills(
   });
   const refused = overlay.refused.map((refusal) => inRepository(refusal, read));
 
-  return { ...overlay, refused: [...withPlaceholder, ...refused] };
+  return { ...overlay, refused: [...unreadable, ...refused] };
+}
+
+function bakedSkillRefusal(file: FolderFile): Refusal[] {
+  const name = skillFileOf(file.path);
+
+  return name !== undefined && BAKED_SKILL_NAMES.has(name)
+    ? [
+        {
+          path: file.inRepo,
+          reason: `${name} is built into Lore's agents and a repository cannot replace it: choose another name`,
+        },
+      ]
+    : [];
 }
 
 function placeholderIn(file: FolderFile): Refusal[] {

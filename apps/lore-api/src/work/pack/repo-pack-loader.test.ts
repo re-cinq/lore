@@ -489,6 +489,27 @@ describe("repoPackOverlay", () => {
     ]);
   });
 
+  it("refuses .lore/skills/lore-context.md, a skill built into Lore's agents, naming it, and still loads acme-review", () => {
+    const overlay = overlayOf({
+      ".lore/skills/lore-context.md": skillText("Context", "Our context."),
+      ".lore/skills/acme-review.md": ACME_REVIEW_TEXT,
+    });
+
+    expect({
+      skills: [...overlay.skills.keys()],
+      refused: overlay.refused,
+    }).toEqual({
+      skills: ["acme-review"],
+      refused: [
+        {
+          path: ".lore/skills/lore-context.md",
+          reason:
+            "lore-context is built into Lore's agents and a repository cannot replace it: choose another name",
+        },
+      ],
+    });
+  });
+
   it("marks .lore/skills/tdd-start.md as a replacement of the tdd-start the layers below hold", () => {
     const overlay = overlayOf({
       ".lore/skills/tdd-start.md": skillText("TDD start", "Starts it our way."),

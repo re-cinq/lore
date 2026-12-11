@@ -23,11 +23,15 @@ interface RouteProbe {
 
 const GATEWAY_OWN_ALLOWLIST: Record<string, string> = {
   "GET /api/skill-definitions": "read",
+  "GET /api/skill-definitions/{name}": "read",
   "POST /api/service-versions": "write",
 };
 
 const ALLOWED_PROBES: Record<string, RouteProbe> = {
   "GET /api/skill-definitions": { url: "/api/skill-definitions" },
+  "GET /api/skill-definitions/{name}": {
+    url: "/api/skill-definitions/tdd-loop",
+  },
   "POST /api/service-versions": {
     url: "/api/service-versions",
     payload: { service: "lore-mcp", build: "abc1234", packages: {} },
@@ -99,6 +103,7 @@ describe("the gateway's own token: authentication and route allowlist", () => {
       declared: GATEWAY_OWN_ALLOWLIST,
       statuses: {
         "GET /api/skill-definitions": 200,
+        "GET /api/skill-definitions/{name}": 404,
         "POST /api/service-versions": 200,
       },
     });

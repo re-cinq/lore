@@ -3,11 +3,14 @@ import { extendedPrompt } from "@re-cinq/floor-pipeline";
 import type { FloorAgents } from "@re-cinq/lore-shared/project/agents/pipeline-agents.js";
 import { FloorAgentDefs } from "@re-cinq/lore-shared/project/agents/agent-defs-floor.js";
 import { InMemoryAgentDefinitions } from "@re-cinq/lore-shared/project/agents/agent-defs-floor.fixture.js";
+import { InMemoryRepoSkills } from "@re-cinq/lore-shared/project/skills/skill-defs-memory.js";
 import { InMemoryRepoPackSyncs } from "@re-cinq/lore-shared/project/repo-pack-syncs/repo-pack-syncs-memory.js";
 import type { ShippedCatalog } from "./pack-loader.js";
 import { floorSettingsOf } from "./floor-agent-settings.js";
 import {
+  ACME_REVIEW_TEXT,
   fakeLeases,
+  skillText,
   SHIPPED_REVIEWER,
   TRIAGE_PIPELINE_TEXT,
 } from "./pack-fakes.fixtures.js";
@@ -54,6 +57,7 @@ async function fakeSync(files: Record<string, string>) {
     now: FIRST_SYNC_AT,
   };
   const syncs = new InMemoryRepoPackSyncs();
+  const skills = new InMemoryRepoSkills();
   const floor = new FloorAgentDefs(definitions, "github.com");
   const deps: RepoPackSyncDeps = {
     now: () => state.now,
@@ -71,10 +75,11 @@ async function fakeSync(files: Record<string, string>) {
     belowVersion: async () => state.belowVersion,
     below: async () => state.below,
     floor,
+    skills,
     syncs,
   };
 
-  return { deps, definitions, syncs, state };
+  return { deps, definitions, syncs, skills, state };
 }
 
 async function reviewerVersions(definitions: InMemoryAgentDefinitions) {
@@ -132,6 +137,7 @@ describe("syncRepoPack", () => {
         "floor",
         "now",
         "reader",
+        "skills",
         "syncs",
       ],
     });
@@ -619,6 +625,177 @@ describe("syncRepoPack", () => {
     expect((await syncs.read("acme/widgets"))?.agents).toEqual([
       { name: "reviewer", source: "override", path: lineFile },
     ]);
+  });
+});
+
+const ACME_REVIEW_FILE = ".lore/skills/acme-review.md";
+
+describe("syncRepoPack skills", () => {
+  it("stores .lore/skills/acme-review.md as acme/widgets' row, lists it and reports skill/acme-review, leaving acme/gadgets without it", async () => {
+    const { deps, syncs, skills } = await fakeSync({
+      [ACME_REVIEW_FILE]: ACME_REVIEW_TEXT,
+    });
+
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      widgets: await skills.repoSkill("acme/widgets", "acme-review"),
+      gadgets: await skills.repoSkill("acme/gadgets", "acme-review"),
+      listed: (await syncs.read("acme/widgets"))?.skills,
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "9a7b72d",
+        changed: ["skill/acme-review"],
+        refused: [],
+      },
+      widgets: {
+        name: "acme-review",
+        title: "Acme review",
+        description: "Reviews the Acme way.",
+        model: null,
+        content: ACME_REVIEW_TEXT,
+        enabled: true,
+        projectId: "acme/widgets",
+      },
+      gadgets: null,
+      listed: ["acme-review"],
+    });
+  });
+
+  it("writes nothing when beef123 holds the same .lore/skills/acme-review.md as 9a7b72d", async () => {
+    const { deps, skills, state } = await fakeSync({
+      [ACME_REVIEW_FILE]: ACME_REVIEW_TEXT,
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    const held = await skills.repoSkill("acme/widgets", "acme-review");
+
+    state.head = "beef123";
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      row: await skills.repoSkill("acme/widgets", "acme-review"),
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "beef123",
+        changed: [],
+        refused: [],
+      },
+      row: held,
+    });
+  });
+
+  it("answers unchanged at 9a7b72d for a second sync of a repository whose only file is .lore/skills/acme-review.md", async () => {
+    const { deps } = await fakeSync({ [ACME_REVIEW_FILE]: ACME_REVIEW_TEXT });
+
+    await syncRepoPack(deps, "acme/widgets");
+
+    expect(await syncRepoPack(deps, "acme/widgets")).toEqual({
+      status: "unchanged",
+      commit: "9a7b72d",
+    });
+  });
+
+  it("puts acme-review again with the new content and reports skill/acme-review when the file changes at beef123", async () => {
+    const { deps, skills, state } = await fakeSync({
+      [ACME_REVIEW_FILE]: ACME_REVIEW_TEXT,
+    });
+    const newer = skillText("Acme review", "Reviews it the new way.");
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = { [ACME_REVIEW_FILE]: newer };
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      changed: result.status === "applied" ? result.changed : [],
+      content: (await skills.repoSkill("acme/widgets", "acme-review"))?.content,
+    }).toEqual({ changed: ["skill/acme-review"], content: newer });
+  });
+
+  it("removes the acme-review row and the listing when .lore/skills/acme-review.md is gone at beef123", async () => {
+    const { deps, syncs, skills, state } = await fakeSync({
+      [ACME_REVIEW_FILE]: ACME_REVIEW_TEXT,
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = {};
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      result,
+      row: await skills.repoSkill("acme/widgets", "acme-review"),
+      listed: (await syncs.read("acme/widgets"))?.skills,
+    }).toEqual({
+      result: {
+        status: "applied",
+        commit: "beef123",
+        changed: ["removed-skill/acme-review"],
+        refused: [],
+      },
+      row: null,
+      listed: [],
+    });
+  });
+
+  it("keeps the stored acme-review row and its listing when .lore/skills/acme-review.md is refused for its missing lore-help block at beef123", async () => {
+    const { deps, syncs, skills, state } = await fakeSync({
+      [ACME_REVIEW_FILE]: ACME_REVIEW_TEXT,
+    });
+
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = { [ACME_REVIEW_FILE]: "# Acme review\nNo help block.\n" };
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      changed: result.status === "applied" ? result.changed : null,
+      content: (await skills.repoSkill("acme/widgets", "acme-review"))?.content,
+      listed: (await syncs.read("acme/widgets"))?.skills,
+    }).toEqual({
+      changed: [],
+      content: ACME_REVIEW_TEXT,
+      listed: ["acme-review"],
+    });
+  });
+
+  it("never removes a row of another-skill that acme/widgets holds but its last sync does not list", async () => {
+    const { deps, skills, state } = await fakeSync({
+      [ACME_REVIEW_FILE]: ACME_REVIEW_TEXT,
+    });
+
+    await skills.putRepoSkill("acme/widgets", {
+      name: "another-skill",
+      title: "Another",
+      description: "",
+      model: null,
+      content: "written by another process",
+    });
+    await syncRepoPack(deps, "acme/widgets");
+    state.head = "beef123";
+    state.files = {};
+    await syncRepoPack(deps, "acme/widgets");
+
+    expect(skills.namesOf("acme/widgets")).toEqual(["another-skill"]);
+  });
+
+  it("stores no row for .lore/skills/lore-context.md, a skill built into Lore's agents, and lists none", async () => {
+    const { deps, syncs, skills } = await fakeSync({
+      ".lore/skills/lore-context.md": skillText("Context", "Our context."),
+    });
+
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      refused: result.status === "applied" ? result.refused.length : null,
+      names: skills.namesOf("acme/widgets"),
+      listed: (await syncs.read("acme/widgets"))?.skills,
+    }).toEqual({ refused: 1, names: [], listed: [] });
   });
 });
 

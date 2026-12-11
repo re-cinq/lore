@@ -16,30 +16,42 @@ import type {
 } from "node:http";
 import type { SkillDefinition } from "@re-cinq/lore-shared/models/skill-definition.js";
 import { skillContentForModel } from "@re-cinq/lore-shared/agent-defaults/skill-for-model.js";
-import { enabledSkillNamed, readCatalogue } from "./catalogue-skills.js";
+import { extractBearer } from "@re-cinq/lore-shared/http/bearer.js";
+import type { CallerCheckFn } from "./caller-check.js";
+import { readServedSkill, type SkillRead } from "./catalogue-skills.js";
 
 /** A skill dir name: no path separators, no leading dot, no traversal. */
 const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const VERBATIM_PREFIX = "verbatim/";
 
-interface SkillsRequest {
+interface ParsedSkillsRequest {
   path: string;
   verbatim: boolean;
 }
 
-// The skills registry the ai-agent-subsystem init fetches from; unauthenticated since skills are org conventions, not secrets. Returns true when it owns a `/skills/` path, else false so the caller falls through to MCP.
+interface SkillsRequest extends ParsedSkillsRequest {
+  /** Tells a pod's gateway token, the floor's signature on it, from any other bearer. */
+  pods: CallerCheckFn;
+}
+
+const NO_POD_IS_VERIFIED: CallerCheckFn = async () => ({
+  refused: "no gateway token is checked here",
+});
+
+// The skills registry the ai-agent-subsystem init fetches from; open since skills are org conventions, not secrets. A pod that sends its run's gateway token (`pods`' check) is served its repository's own version of a skill; every other caller gets the organisation's. Returns true when it owns a `/skills/` path, else false so the caller falls through to MCP.
 export async function handleSkillsRequest(
   req: IncomingMessage,
   res: ServerResponse,
   skillsRoot: string,
+  pods: CallerCheckFn = NO_POD_IS_VERIFIED,
 ): Promise<boolean> {
-  const skillsRequest = parseSkillsRequest(req);
+  const parsed = parseSkillsRequest(req);
 
-  if (skillsRequest === null) {
+  if (parsed === null) {
     return false;
   }
 
-  await serveSkillsPath(req, res, skillsRoot, skillsRequest);
+  await serveSkillsPath(req, res, skillsRoot, { ...parsed, pods });
 
   return true;
 }
@@ -71,7 +83,7 @@ async function serveSkillsPath(
 }
 
 // The `/skills/<name>` suffix (a leading `verbatim/` split off) and whether it was verbatim, GET-only; null when this request doesn't own a skills path at all.
-function parseSkillsRequest(req: IncomingMessage): SkillsRequest | null {
+function parseSkillsRequest(req: IncomingMessage): ParsedSkillsRequest | null {
   const url = req.url ?? "";
 
   if (req.method !== "GET" || !url.startsWith("/skills/")) {
@@ -130,8 +142,21 @@ async function serveCatalogueToCluster(
   await serveCatalogueSkill(
     res,
     name,
+    await podBearerOf(req, skillsRequest.pods),
     skillsRequest.verbatim ? null : agentModelOf(req.headers),
   );
+}
+
+// The bearer of a pod whose gateway token the floor signed: the one credential that tells lore-api which repository the run belongs to. A missing, malformed or unverified header is no error, the pod asks as nobody and gets the organisation's skill.
+async function podBearerOf(
+  req: IncomingMessage,
+  pods: CallerCheckFn,
+): Promise<string | undefined> {
+  const check = await pods(req);
+
+  return "caller" in check && check.caller === "gateway"
+    ? extractBearer(req.headers.authorization)
+    : undefined;
 }
 
 function agentModelOf(headers: IncomingHttpHeaders): string | null {
@@ -141,28 +166,30 @@ function agentModelOf(headers: IncomingHttpHeaders): string | null {
   return model ? model : null;
 }
 
-// Baked skills win; any other name is looked up in the org catalogue, so a skill made on /skills reaches a pod without an image build.
+// Baked skills win; any other name is asked of lore-api, so a skill made on /skills, or committed to a repository, reaches a pod without an image build.
 async function serveCatalogueSkill(
   res: ServerResponse,
   name: string,
+  podBearer: string | undefined,
   agentModel: string | null,
 ): Promise<void> {
-  const catalogue = await readCatalogue().catch(() => null);
+  const read = await readServedSkill(name, podBearer).catch((): SkillRead => ({
+    kind: "unreachable",
+  }));
 
-  if (!catalogue) {
-    console.error(`[lore] skills registry: catalogue unreachable for ${name}`);
-    res.writeHead(502).end();
+  if (read.kind === "found") {
+    await serveSkillFromTemp(res, read.skill, agentModel);
 
     return;
   }
-  const skill = enabledSkillNamed(catalogue, name);
 
-  if (!skill) {
+  if (read.kind === "missing") {
     res.writeHead(404).end();
 
     return;
   }
-  await serveSkillFromTemp(res, skill, agentModel);
+  console.error(`[lore] skills registry: catalogue unreachable for ${name}`);
+  res.writeHead(502).end();
 }
 
 async function serveSkillFromTemp(

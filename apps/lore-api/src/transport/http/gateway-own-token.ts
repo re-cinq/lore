@@ -6,9 +6,10 @@ import type { Principal, TokenScope } from "./auth.js";
 /** What the two routes of the list declare; neither asks for `admin`, so the token holds none. */
 export const GATEWAY_OWN_SCOPES: TokenScope[] = ["read", "write"];
 
-/** The skills registry's read of the org's catalogue and the gateway's report of its build at start. */
+/** The skills registry's reads of the org's catalogue, whole and one skill by name, and the gateway's report of its build at start. */
 export const GATEWAY_OWN_ROUTES: ReadonlySet<string> = new Set([
   "GET /api/skill-definitions",
+  "GET /api/skill-definitions/{name}",
   "POST /api/service-versions",
 ]);
 

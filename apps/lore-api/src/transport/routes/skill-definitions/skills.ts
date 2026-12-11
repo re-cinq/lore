@@ -8,6 +8,7 @@ import {
   selectList,
   type DbRow,
 } from "@re-cinq/lore-shared/lib/row.js";
+import { PgSkillDefs } from "@re-cinq/lore-shared/project/skills/skill-defs-pg.js";
 import { packManagedNames } from "@re-cinq/lore-shared/project/settings/pack-sync-store.js";
 import { hasValidHelpBlock } from "@re-cinq/lore-shared/agent-defaults/skill-help-block.js";
 import {
@@ -17,13 +18,14 @@ import {
   SkillDefinitionSchema,
   type SkillDefinition,
 } from "@re-cinq/lore-shared/models/skill-definition.js";
-import { bearerScope } from "../../http/bearer-scope.js";
+import { bearerScope, principalOf } from "../../http/bearer-scope.js";
+import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { OkTrue } from "../../http/ok-schema.js";
 import { DB_UNAVAILABLE } from "../common-schemas.js";
 
-// Org-level skill definitions (specs/org-skills FR-006); the per-repo route is deferred.
+// Org-level skill definitions (specs/org-skills FR-006). The list is the organisation's alone; a repository's own rows (specs/repo-packs FR-RP-15) are served by name to the run of that repository only.
 
 const BASE = "/api/skill-definitions";
 
@@ -44,9 +46,6 @@ const SkillCreateBody = SkillBody.extend({
 type SkillWrite = z.infer<typeof SkillCreateBody>;
 
 const RETURNING = `RETURNING ${selectList(SKILL_DEFINITION_COLUMNS)}`;
-
-const LIST_SQL = `SELECT ${selectList(SKILL_DEFINITION_COLUMNS)} FROM ${SKILL_DEFINITION_TABLE}
-   WHERE project_id IS NULL ORDER BY name`;
 
 const CREATE_SQL = `INSERT INTO ${SKILL_DEFINITION_TABLE} (name, title, description, model, content, enabled)
    VALUES ($1, $2, $3, $4, $5, COALESCE($6, true))
@@ -127,6 +126,7 @@ export function skillDefinitionsRoutes(
 ): ServerRoute[] {
   return [
     listRoute(getPool),
+    servedSkillRoute(getPool),
     createRoute(getPool),
     updateRoute(getPool),
     deleteRoute(getPool),
@@ -146,13 +146,59 @@ function listRoute(getPool: () => Pool | null): ServerRoute {
 }
 
 async function listedSkills(pool: Pool) {
-  const { rows } = await pool.query(LIST_SQL);
+  const skills = await new PgSkillDefs(pool).orgSkills();
   const packSkills = await packManagedNames(pool, "skills");
 
-  return rows.map(toSkill).map((skill) => ({
+  return skills.map((skill) => ({
     ...skill,
     pack_managed: packSkills.includes(skill.name),
   }));
+}
+
+const SkillServedSchema = z.object({ skill: SkillDefinitionSchema });
+
+// A caller that names a repository in the query is checked by the repository guard, and a visit's token naming another repository is refused there; the handler reads the repository from the token alone.
+const SERVED_SKILL_OPTIONS = zodResponse(
+  {
+    ...bearerScope("read"),
+    ...repoLevel("read", {
+      from: "query",
+      name: "repo",
+      visitOwnWhenAbsent: true,
+    }),
+    validate: { params: zodValidate(NameParam) },
+  },
+  SkillServedSchema,
+  {
+    name: "SkillDefinitionServed",
+    description:
+      "The enabled skill of that name as the caller's run uses it: the run's repository's own row when the caller is a run's visit token and its repository has one, else the organisation's",
+    errors: [404],
+  },
+);
+
+function servedSkillRoute(getPool: () => Pool | null): ServerRoute {
+  return {
+    method: "GET",
+    path: `${BASE}/{name}`,
+    options: SERVED_SKILL_OPTIONS,
+    handler: async (request) => {
+      const { name } = request.params;
+      const skills = new PgSkillDefs(poolOf(getPool));
+      const run = principalOf(request).gateway;
+      const skill = run
+        ? await skills.resolve(run.repo, name)
+        : enabledOnly(await skills.orgSkill(name));
+
+      enforceTrue(skill, apiError(404), `no skill named ${name}`);
+
+      return { skill };
+    },
+  };
+}
+
+function enabledOnly(skill: SkillDefinition | null): SkillDefinition | null {
+  return skill?.enabled ? skill : null;
 }
 
 function createRoute(getPool: () => Pool | null): ServerRoute {

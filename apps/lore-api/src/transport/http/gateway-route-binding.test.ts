@@ -47,6 +47,7 @@ const ROUTES_BEFORE_THE_TOOL_ROUTES = new Set([
   "GET /api/graph",
   "POST /api/memory",
   "POST /api/episode",
+  "GET /api/skill-definitions/{name}",
 ]);
 
 const TOOL_ROUTES = gatewayRoutes().filter(

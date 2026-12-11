@@ -3516,7 +3516,8 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** GET /api/skill-definitions/{name} */
+    get: operations["get_api_skill-definitions_name"];
     /** PUT /api/skill-definitions/{name} */
     put: operations["put_api_skill-definitions_name"];
     post?: never;
@@ -7579,6 +7580,17 @@ export interface components {
       /** @constant */
       ok: true;
       deleted: string;
+    };
+    SkillDefinitionServed: {
+      skill: {
+        name: string;
+        title: string;
+        description: string;
+        model: string | null;
+        content: string;
+        enabled: boolean;
+        projectId: string | null;
+      };
     };
     SkillDefinitionUpdated: {
       /** @constant */
@@ -15938,6 +15950,33 @@ export interface operations {
       403: components["responses"]["Forbidden"];
       409: components["responses"]["Conflict"];
       413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "get_api_skill-definitions_name": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The enabled skill of that name as the caller's run uses it: the run's repository's own row when the caller is a run's visit token and its repository has one, else the organisation's */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SkillDefinitionServed"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
     };
