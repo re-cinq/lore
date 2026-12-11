@@ -1,7 +1,7 @@
 ---
 # The spec-tickets line's `spec-tickets-decompose` agent: the whole definition the floor is seeded with, settings here and the prompt below.
 review_required: false
-model: gemini-4-hydrogen
+model: claude-sonnet-5-5
 image: ${LORE_AGENT_IMAGE}
 timeout_minutes: 15
 prices:

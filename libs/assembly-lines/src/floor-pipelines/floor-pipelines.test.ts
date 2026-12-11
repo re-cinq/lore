@@ -228,20 +228,11 @@ describe("the floor pipelines shipped in this folder", () => {
     });
   });
 
-  it("runs spec-tickets-decompose on gemini-4-hydrogen at 1.5 and 7.5 dollars per million input and output tokens, cache reads at 0.15", () => {
-    const { settings } =
-      pipelineOf("spec-tickets").agent_definitions!["spec-tickets-decompose"]!;
-
-    expect({ model: settings.model, prices: settings.prices }).toEqual({
-      model: "gemini-4-hydrogen",
-      prices: {
-        "gemini-4-hydrogen": {
-          input_per_million: 1.5,
-          output_per_million: 7.5,
-          cache_read_per_million: 0.15,
-        },
-      },
-    });
+  it("runs spec-tickets-decompose on claude-sonnet-5-5", () => {
+    expect(
+      pipelineOf("spec-tickets").agent_definitions!["spec-tickets-decompose"]!
+        .settings.model,
+    ).toBe("claude-sonnet-5-5");
   });
 
   it("tells spec-tickets-decompose to pass repo on every lore call", () => {
@@ -1181,7 +1172,7 @@ describe("the floor pipelines shipped in this folder", () => {
     },
   );
 
-  it("runs the implementation loop on claude-sonnet-5-5 for tdd-round, claude-opus-5-5 for test-review, gemini-4-carbon for fix-ci and sync and gemini-4-hydrogen for dod, and the story review and the reply on claude-sonnet-5-5", () => {
+  it("runs the implementation loop on claude-sonnet-5-5 for tdd-round, claude-opus-5-5 for test-review, gemini-4-carbon for fix-ci and sync and gemini-4-hydrogen for dod, the story review on gemini-4-argon and gemini-4-hydrogen and the reply on gemini-4-hydrogen", () => {
     const loop = pipelineOf("implementation-loop").agent_definitions ?? {};
     const wholeDiffReviewers = ["code-review", "code-review-recheck"];
     const modelsOf = (ids: string[]): string[] =>
@@ -1214,8 +1205,8 @@ describe("the floor pipelines shipped in this folder", () => {
       testReview: "claude-opus-5-5",
       fixCi: "gemini-4-carbon",
       restOfLoop: ["gemini-4-carbon", "gemini-4-hydrogen"],
-      reviewers: ["claude-sonnet-5-5"],
-      reply: ["claude-sonnet-5-5"],
+      reviewers: ["gemini-4-argon", "gemini-4-hydrogen"],
+      reply: ["gemini-4-hydrogen"],
     });
   });
 
@@ -2363,26 +2354,23 @@ function promptOnOneLine(name: string): string {
 }
 
 describe("the models the shipped agents run on", () => {
-  it("names a Gemini model in every agent file but the three that write code, the six that plan and write specs and the five that review and reply, on claude-sonnet-5-5, and loop-test-review, on claude-opus-5-5", () => {
+  it("names a Gemini model in every agent file but the three that write code, the six that plan and write specs, release-notes and spec-tickets-decompose, on claude-sonnet-5-5, and loop-test-review, on claude-opus-5-5", () => {
     expect(
       [...DEFAULT_AGENTS.entries()]
         .map(([agent, settings]) => [agent, String(settings.model)])
         .filter(([, model]) => !model.startsWith("gemini-"))
         .sort(),
     ).toEqual([
-      ["code-review-refine", "claude-sonnet-5-5"],
       ["loop-tdd-round", "claude-sonnet-5-5"],
       ["loop-test-review", "claude-opus-5-5"],
       ["onboard-author", "claude-sonnet-5-5"],
       ["plan-analyze", "claude-sonnet-5-5"],
       ["plan-sketch", "claude-sonnet-5-5"],
       ["plan-validate", "claude-sonnet-5-5"],
-      ["review-docs", "claude-sonnet-5-5"],
-      ["review-implementation", "claude-sonnet-5-5"],
-      ["review-issue", "claude-sonnet-5-5"],
-      ["review-story", "claude-sonnet-5-5"],
+      ["release-notes", "claude-sonnet-5-5"],
       ["spec-analysis", "claude-sonnet-5-5"],
       ["spec-rework", "claude-sonnet-5-5"],
+      ["spec-tickets-decompose", "claude-sonnet-5-5"],
       ["spec-upkeep-update-specs", "claude-sonnet-5-5"],
       ["spec-write", "claude-sonnet-5-5"],
     ]);
