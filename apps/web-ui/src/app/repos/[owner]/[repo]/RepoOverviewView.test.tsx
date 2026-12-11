@@ -235,6 +235,34 @@ describe("RepoOverviewView", () => {
     expect(screen.getByText((12480).toLocaleString())).toBeInTheDocument();
   });
 
+  it("links each convention file to its page on the Context tab and says what the file is for", () => {
+    render(
+      <RepoOverviewView
+        {...baseProps}
+        conventionFiles={["CLAUDE.md", ".claude/rules/db.md"]}
+      />,
+    );
+    const rows = screen
+      .getAllByRole("listitem")
+      .filter((row) => within(row).queryByRole("link", { name: /\.md$/ }));
+
+    expect(
+      rows.map((row) => ({
+        href: within(row).getByRole("link").getAttribute("href"),
+        text: row.textContent,
+      })),
+    ).toEqual([
+      {
+        href: "/repos/re-cinq/lore/context/CLAUDE.md",
+        text: "CLAUDE.mdInstructions every agent reads first",
+      },
+      {
+        href: "/repos/re-cinq/lore/context/.claude%2Frules%2Fdb.md",
+        text: ".claude/rules/db.mdRule, added when a task matches it",
+      },
+    ]);
+  });
+
   it("says so when no convention files are ingested", () => {
     render(<RepoOverviewView {...baseProps} />);
     expect(

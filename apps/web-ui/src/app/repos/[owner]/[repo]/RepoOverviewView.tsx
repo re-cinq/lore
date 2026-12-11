@@ -11,6 +11,7 @@ import { TimeAgo } from "@/components/TimeAgo";
 import { formatEnumLabel } from "@/lib/enum-label";
 import { taskStatusTone } from "@/components/task-status-tone";
 import { StatusPill } from "@/components/StatusPill";
+import { conventionFileRole } from "./convention-file-role";
 import styles from "./RepoOverviewView.module.css";
 import Panel, { PanelTable } from "@/components/Panel";
 import PRStatusBadgePanel from "@/app/assembly-runs/PRStatusBadgePanel";
@@ -222,18 +223,27 @@ function ContextFiles({
       {files.length === 0 ? (
         <p className="meta">No convention files ingested yet.</p>
       ) : (
-        <FileList files={files} />
+        <FileList owner={owner} repo={repo} files={files} />
       )}
     </Panel>
   );
 }
 
-function FileList({ files }: { files: string[] }) {
+type FileListProps = RepoLinkProps & { files: string[] };
+
+/** Each file opens its page on the Context tab, under a line saying what it does for an agent. */
+function FileList({ owner, repo, files }: FileListProps) {
   return (
     <ul className={styles.fileList}>
-      {files.map((f) => (
-        <li key={f} className={styles.file}>
-          {f}
+      {files.map((path) => (
+        <li key={path} className={styles.file}>
+          <Link
+            href={`/repos/${owner}/${repo}/context/${encodeURIComponent(path)}`}
+            className={styles.filePath}
+          >
+            {path}
+          </Link>
+          <span className={styles.fileRole}>{conventionFileRole(path)}</span>
         </li>
       ))}
     </ul>

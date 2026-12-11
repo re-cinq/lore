@@ -119,11 +119,23 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
 .file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.filePath {
   font-family: var(--font-mono);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   overflow-wrap: anywhere;
+}
+
+.fileRole {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
 }
