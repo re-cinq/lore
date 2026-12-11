@@ -265,6 +265,7 @@ export * from "./domain/agents/skills-source.js";
 export * from "./domain/anchor-hash.js";
 export * from "./domain/blocked-reason.js";
 export * from "./domain/codeowners.js";
+export * from "./domain/pack-codeowners.js";
 export * from "./domain/context-model.js";
 export * from "./domain/session-length.js";
 export * from "./domain/pack-config.js";

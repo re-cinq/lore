@@ -1,5 +1,7 @@
 // The verbatim half of onboarding: the canonical workflows and the static templates, committed by Lore before the onboard line's agent runs — an LLM retyping YAML it was handed is how a workflow drifts from its canonical version.
 
+import { CODEOWNERS_PATHS } from "../../domain/codeowners.js";
+import { withPackOwners } from "../../domain/pack-codeowners.js";
 import { errorMessage, type StepFailure } from "../../lib/error-classify.js";
 import {
   ingestWorkflowContent,
@@ -81,8 +83,51 @@ export async function commitOnboardScaffold(
   for (const file of SCAFFOLD_FILES) {
     await tryCommitScaffoldFile({ repo, branch, workflowForm }, file, result);
   }
+  await tryCommitPackOwners(repo, branch, result);
 
   return result;
+}
+
+/** The repository's CODEOWNERS is its own file, so Lore only appends: the first file GitHub reads gains the pack entries it lacks, and a repository with no CODEOWNERS gets none. */
+async function tryCommitPackOwners(
+  repo: ScaffoldRepo,
+  branch: string,
+  result: OnboardScaffoldResult,
+): Promise<void> {
+  try {
+    const path = await commitPackOwners(repo, branch);
+
+    if (path !== null) {
+      result.committed.push(path);
+    }
+  } catch (err) {
+    console.error(`[onboard] failed CODEOWNERS: ${errorMessage(err)}`);
+    result.failures.push({ step: "CODEOWNERS", error: errorMessage(err) });
+  }
+}
+
+/** The path committed, or null when the file needs no entry. */
+async function commitPackOwners(
+  repo: ScaffoldRepo,
+  branch: string,
+): Promise<string | null> {
+  const texts = await Promise.all(
+    CODEOWNERS_PATHS.map((path) => repo.read(path, branch)),
+  );
+  const at = texts.findIndex((text) => text !== null);
+  const content = withPackOwners(texts[at] ?? "");
+
+  if (content === null) {
+    return null;
+  }
+  await repo.commitFile(
+    branch,
+    CODEOWNERS_PATHS[at],
+    content,
+    `lore: update ${CODEOWNERS_PATHS[at]}`,
+  );
+
+  return CODEOWNERS_PATHS[at];
 }
 
 interface ScaffoldTarget {

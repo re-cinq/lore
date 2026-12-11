@@ -86,6 +86,57 @@ async function reviewerBody(definitions: InMemoryAgentDefinitions) {
 }
 
 describe("syncRepoPack", () => {
+  it("applies image acme/agent:3, the MCP server tools and the env variable LOG_LEVEL of .lore/agents/reviewer.md as acme/widgets' variant, with no reader of the repository's branch rule among its dependencies", async () => {
+    const { deps, definitions } = await fakeSync({
+      ".lore/agents/reviewer.md": [
+        "---",
+        "image: acme/agent:3",
+        "config:",
+        "  env:",
+        "    LOG_LEVEL: debug",
+        "  mcp_servers:",
+        "    - name: tools",
+        "      transport: http",
+        "      url: https://tools.example/mcp",
+        "---",
+        "",
+      ].join("\n"),
+    });
+
+    const result = await syncRepoPack(deps, "acme/widgets");
+
+    expect({
+      refused: result.status === "applied" ? result.refused : result,
+      variant: (await definitions.get("reviewer"))?.body.variants,
+      dependencies: Object.keys(deps).toSorted(),
+    }).toEqual({
+      refused: [],
+      variant: {
+        "github.com/acme/widgets": {
+          image: "acme/agent:3",
+          config: {
+            env: { LOG_LEVEL: "debug" },
+            mcp_servers: [
+              {
+                name: "tools",
+                transport: "http",
+                url: "https://tools.example/mcp",
+              },
+            ],
+          },
+        },
+      },
+      dependencies: [
+        "below",
+        "belowVersion",
+        "floor",
+        "now",
+        "reader",
+        "syncs",
+      ],
+    });
+  });
+
   it("writes model claude-opus-5-5 alone as acme/widgets' variant of reviewer when .lore/agents/reviewer.md sets only the model, and records the sync at 9a7b72d", async () => {
     const { deps, definitions, syncs } = await fakeSync({
       ".lore/agents/reviewer.md": MODEL_ONLY,

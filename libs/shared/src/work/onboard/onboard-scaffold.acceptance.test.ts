@@ -97,6 +97,108 @@ describe("commitOnboardScaffold", () => {
   });
 });
 
+describe("commitOnboardScaffold and CODEOWNERS", () => {
+  it("adds the three pack entries to the root CODEOWNERS of a repository whose CLAUDE.md is owned by @acme/leads, and nothing on a second run over that file", async () => {
+    const first = developRepo(
+      new Map([["CODEOWNERS", "CLAUDE.md @acme/leads\n"]]),
+    );
+    const firstResult = await commitOnboardScaffold(
+      first.repo,
+      "lore/onboard/task-1",
+    );
+    const written = first.committed.get("CODEOWNERS") ?? "";
+    const second = developRepo(new Map([["CODEOWNERS", written]]));
+
+    await commitOnboardScaffold(second.repo, "lore/onboard/task-2");
+
+    expect({
+      entries: written.split("\n").filter((line) => line.startsWith(".lore/")),
+      reported: firstResult.committed.includes("CODEOWNERS"),
+      secondRun: second.committed.has("CODEOWNERS"),
+    }).toEqual({
+      entries: [
+        ".lore/agents/ @acme/leads",
+        ".lore/skills/ @acme/leads",
+        ".lore/lines/ @acme/leads",
+      ],
+      reported: true,
+      secondRun: false,
+    });
+  });
+
+  it("writes to .github/CODEOWNERS, the file GitHub reads, when a root CODEOWNERS sits beside it", async () => {
+    const { repo, committed } = developRepo(
+      new Map([
+        [".github/CODEOWNERS", "CLAUDE.md @acme/leads\n"],
+        ["CODEOWNERS", "CLAUDE.md @acme/other\n"],
+      ]),
+    );
+
+    await commitOnboardScaffold(repo, "lore/onboard/task-1");
+
+    expect(
+      [...committed.keys()].filter((path) => /CODEOWNERS$/.test(path)),
+    ).toEqual([".github/CODEOWNERS"]);
+  });
+
+  it("records a CODEOWNERS that cannot be read as a failure and still commits the workflows", async () => {
+    const { repo, committed } = developRepo(new Map());
+    const unreadable = {
+      ...repo,
+      read: (path: string) =>
+        path === "docs/CODEOWNERS"
+          ? Promise.reject(new Error("GitHub answered 502"))
+          : repo.read(path),
+    };
+
+    const result = await commitOnboardScaffold(
+      unreadable,
+      "lore/onboard/task-1",
+    );
+
+    expect({
+      failures: result.failures,
+      ingest: committed.has(LORE_INGEST_WORKFLOW_PATH),
+    }).toEqual({
+      failures: [{ step: "CODEOWNERS", error: "GitHub answered 502" }],
+      ingest: true,
+    });
+  });
+
+  it("creates no CODEOWNERS in a repository that has none", async () => {
+    const { repo, committed } = developRepo(new Map());
+
+    await commitOnboardScaffold(repo, "lore/onboard/task-1");
+
+    expect(
+      [...committed.keys()].filter((path) => /CODEOWNERS$/.test(path)),
+    ).toEqual([]);
+  });
+
+  it("records a CODEOWNERS that cannot be committed as a failure of its path and still commits the workflows", async () => {
+    const { repo, committed } = developRepo(
+      new Map([["CODEOWNERS", "CLAUDE.md @acme/leads\n"]]),
+    );
+    const refusing = {
+      ...repo,
+      commitFile: (branch: string, path: string, content: string) =>
+        path === "CODEOWNERS"
+          ? Promise.reject(new Error("branch is protected"))
+          : repo.commitFile(branch, path, content),
+    };
+
+    const result = await commitOnboardScaffold(refusing, "lore/onboard/task-1");
+
+    expect({
+      failures: result.failures,
+      ingest: committed.has(LORE_INGEST_WORKFLOW_PATH),
+    }).toEqual({
+      failures: [{ step: "CODEOWNERS", error: "branch is protected" }],
+      ingest: true,
+    });
+  });
+});
+
 function developRepo(installed: Map<string, string>) {
   const committed = new Map<string, string>();
   const repo = {
