@@ -144,7 +144,9 @@ function implementationReads({
     loopTasks: (query) => readLoopTasks(reads.pool, repo, query),
     issues: project.issues,
     openPullBranches: async () =>
-      (await project.pulls.list()).map((pr) => pr.branch),
+      (await project.pulls.list())
+        .filter((pr) => pr.draft !== true)
+        .map((pr) => pr.branch),
     currentRunIds: () => readCurrentRunIds(reads.pool, repo),
     runIndex: (taskRows) => readRunIndex(reads.pool, repo, taskRows),
   };

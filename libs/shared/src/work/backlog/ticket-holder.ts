@@ -1,4 +1,4 @@
-// Whether earlier work still holds a backlog ticket. A parked run settles its task as `completed` with no pull request, and counting every completed task as "its pull request awaits review" kept re-cinq/Otto's re-queued tickets out of the loop for weeks.
+// Whether earlier work still holds a backlog ticket. A parked run settles its task as `completed` with no pull request or with its draft, and counting every completed task as "its pull request awaits review" kept re-cinq/Otto's re-queued tickets out of the loop for weeks.
 import {
   implementationLoopBranch,
   issueOfImplementationLoopBranch,
@@ -14,10 +14,10 @@ export interface TicketHolderDeps {
   openPrForBranch(
     repo: string,
     branch: string,
-  ): Promise<{ number: number } | null>;
+  ): Promise<{ number: number; draft?: boolean } | null>;
 }
 
-/** The task still holding the ticket: one in flight, or a settled one whose pull request is still open. */
+/** The task still holding the ticket: one in flight, or a settled one whose pull request is open and ready for review. A draft holds nothing: the run that opened it had not finished the ticket, and the next one continues its branch. */
 export async function taskHoldingTicket(
   deps: TicketHolderDeps,
   repo: string,
@@ -33,7 +33,7 @@ export async function taskHoldingTicket(
     implementationLoopBranch(issueNumber),
   );
 
-  return openPr ? task : null;
+  return openPr && openPr.draft !== true ? task : null;
 }
 
 /** The open pull request whose head is the branch, or null. */

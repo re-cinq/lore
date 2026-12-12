@@ -52,10 +52,7 @@ export interface LoopTickDeps {
   branchExists(repo: string, branch: string): Promise<boolean | undefined>;
   /** `true` when the branch's head is already an ancestor of the base — every commit is on main, a resumed run cannot push anything new. `undefined` when the port cannot answer. */
   branchMerged(repo: string, branch: string): Promise<boolean | undefined>;
-  openPrForBranch(
-    repo: string,
-    branch: string,
-  ): Promise<{ number: number; url: string } | null>;
+  openPrForBranch(repo: string, branch: string): Promise<OpenPr | null>;
   /** Numbers of the open issues linked as blocking this one; asked only of a ticket that carries blocked-by links. */
   openBlockers(repo: string, issueNumber: number): Promise<number[]>;
   /** One issue as GitHub holds it; null when it is not there. A rejection means GitHub could not answer. */

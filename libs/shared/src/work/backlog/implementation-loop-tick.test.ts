@@ -1020,3 +1020,27 @@ describe("a ticket whose text says it depends on another issue", () => {
     expect(mintedIssues(d)).toEqual([4]);
   });
 });
+
+describe("a re-queued ticket whose task is completed", () => {
+  it.each([
+    [true, [7]],
+    [false, []],
+  ])(
+    "with pull request 77 open and draft %s starts tickets %j",
+    async (draft, tickets) => {
+      const d = deps({
+        activeTaskByIssue: async () => ({ id: "t-7", status: "completed" }),
+        branchExists: async () => true,
+        openPrForBranch: async () => ({
+          number: 77,
+          url: "https://gh/acme/widgets/pull/77",
+          draft,
+        }),
+      });
+
+      await createImplementationLoopTickHandler(d.deps)({});
+
+      expect(d.started.map((ticket) => ticket.issue.number)).toEqual(tickets);
+    },
+  );
+});

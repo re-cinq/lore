@@ -1144,3 +1144,55 @@ describe("ticketRunIdsOf", () => {
     ]);
   });
 });
+
+describe("a re-queued ticket whose parked run left draft pull request 50", () => {
+  it("lists #5 in the queue and not under awaiting merge", async () => {
+    process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
+    const pool = makePool();
+    const parked = {
+      id: "task-5",
+      created_at: "2026-08-26T05:00:00.000Z",
+      status: "completed",
+      description: "Ticket 5",
+      issue_number: 5,
+      issue_url: "https://gh/i/5",
+      pr_url: "https://gh/pr/50",
+    };
+
+    pool.query
+      .mockResolvedValueOnce({
+        rows: [{ settings: { implementation_loop: { enabled: true } } }],
+      })
+      .mockResolvedValueOnce({ rows: [parked] })
+      .mockResolvedValue({ rows: [] });
+    vi.mocked(projectFor).mockResolvedValue(
+      backlogProject({
+        issues: {
+          list: async () => [
+            openIssue(5, ["priority:high"], "2026-08-01T00:00:00Z"),
+          ],
+        },
+        pulls: {
+          list: async () => [
+            {
+              number: 50,
+              branch: "lore/implementation-loop/issue-5",
+              draft: true,
+            },
+          ],
+        },
+      }),
+    );
+
+    const res = await buildServer(() => pool as never).inject({
+      method: "GET",
+      url: "/api/repos/re-cinq/lore/implementation-loop",
+      headers: AUTH,
+    });
+
+    expect(JSON.parse(res.payload)).toMatchObject({
+      next: [{ issue_number: 5, state: "queued" }],
+      awaiting_merge: [],
+    });
+  });
+});

@@ -52,7 +52,7 @@ export interface ImplementationLoopReads {
   openIssues(): Promise<readonly IssueRef[]>;
   loopTasks(query: LoopTasksQuery): Promise<LoopTaskRow[]>;
   issues: BlockerReads;
-  /** The head branches of the repository's open pull requests. */
+  /** The head branches of the repository's open pull requests that are no drafts. */
   openPullBranches(): Promise<readonly string[]>;
   /** Every open ticket run, one per ticket being worked. */
   currentRunIds(): Promise<string[]>;

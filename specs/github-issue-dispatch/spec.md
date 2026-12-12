@@ -95,7 +95,7 @@ GitHub posts to the public `/api/events` URL, which the ingress rewrites onto lo
 
 - An Issue a task still holds is not queued: it gets the comment "Already being worked on: task `{id}`" and no label. ([validated by says issue 7 is already being worked on by task t-1 and queues nothing @8486b0a4](libs/shared/src/work/backlog/label-dispatch.test.ts#L90))
 - The task looked at is the Issue's newest one in `pipeline.tasks` that is not `failed`, `cancelled` or `retried` (`activeTaskByIssue`). ([validated by PgTaskQueue SQL reads the newest task's id and status, leaving out failed, cancelled and retried ones @f97530fb](libs/shared/src/outbound/project/tasks/task-queue.test.ts#L267), [validated by InMemory returns null for a retried task — retried is terminal and must not guard the issue @4b415279](libs/shared/src/outbound/project/tasks/task-queue.test.ts#L248))
-- A task in flight holds the Issue. A settled task (`completed` or `merged`) holds it only while a pull request is open on the loop branch `lore/implementation-loop/issue-<number>`.
+- A task in flight holds the Issue. A settled task (`completed` or `merged`) holds it only while a pull request that is no draft is open on the loop branch `lore/implementation-loop/issue-<number>` *(amended 2026-12-12)*.
 - A settled task with no open pull request, such as a parked run's, holds nothing, and the Issue is queued again *(amended 2026-10-19)*. ([validated by queues issue 263 when its only task is completed with no open pull request @d2bb90cd](libs/shared/src/work/backlog/label-dispatch.test.ts#L105))
 
 **5. Label configuration**
