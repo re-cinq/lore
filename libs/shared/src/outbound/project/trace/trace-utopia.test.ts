@@ -68,6 +68,41 @@ const coverFact = {
 };
 
 describe("UtopiaTrace", () => {
+  it("answers no covering test, asks for the coverage source once a call and starts no read of the latest run for a repo with no test-coverage source, even when that read would fail", async () => {
+    const asked: string[] = [];
+    const trace = new UtopiaTrace(
+      {
+        ...records,
+        latestRun: async () => {
+          asked.push("latestRun");
+          throw new Error("the ledger is unreachable");
+        },
+        coverageSource: async () => {
+          asked.push("coverageSource");
+
+          return null;
+        },
+      },
+      noReads([]),
+      noGraph([]),
+      noSpecs,
+    );
+
+    expect({
+      covering: await trace.testsCovering("o/r", { file: "src/a.ts" }),
+      at: await trace.statementsAt("o/r", {
+        file: "src/a.ts",
+        startLine: 1,
+        endLine: 1,
+      }),
+      asked,
+    }).toEqual({
+      covering: [],
+      at: [],
+      asked: ["coverageSource", "coverageSource"],
+    });
+  });
+
   it("lists every repo's specs with the status Lore recorded, none for a spec file other than spec.md", async () => {
     const trace = new UtopiaTrace(records, noReads([]), noGraph([]), noSpecs);
 

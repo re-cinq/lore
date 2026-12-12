@@ -219,6 +219,9 @@ async function readRememberingIds(
   return ids;
 }
 
+/** A test file's edge-set keys (`/edge-sets:test:<path>`) name no document: a removed one was deleted in Utopia, and owes no sweep. */
+const EDGE_SETS_PREFIX = "/edge-sets:";
+
 /** The coverage worker owes the sweep before forgetting ids it removed. */
 function removedSweep(
   db: Queryable,
@@ -229,7 +232,11 @@ function removedSweep(
   return async (key: string, ids: readonly string[]) => {
     await fence?.();
 
-    if (fence && before.get(key)?.some((id) => !ids.includes(id))) {
+    if (
+      fence &&
+      !key.startsWith(EDGE_SETS_PREFIX) &&
+      before.get(key)?.some((id) => !ids.includes(id))
+    ) {
       await recordOwedSweep(db, repo);
     }
   };

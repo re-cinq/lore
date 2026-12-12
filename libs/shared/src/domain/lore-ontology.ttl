@@ -122,38 +122,38 @@ lore:contains a owl:ObjectProperty ;
 lore:validated_by a owl:ObjectProperty ;
   rdfs:label "validated_by" ;
   utopia:chain_next "out:covers" ;
-  rdfs:comment "A section or statement is validated by a test that checks the behaviour it states." ;
+  rdfs:comment "A section or statement is validated by a test that checks the behaviour it states; written as an edge, a document's lines are validated by the lines of the test file that declares the test." ;
   utopia:temporal "eternal" ;
-  rdfs:domain lore:Section, lore:Statement ;
-  rdfs:range lore:Test .
+  rdfs:domain lore:Section, lore:Statement, lore:Document ;
+  rdfs:range lore:Test, lore:SourceFile .
 
 lore:violated_by a owl:ObjectProperty ;
   rdfs:label "violated_by" ;
-  rdfs:comment "A statement is violated by a test that checks the behaviour it states and failed at the last run." ;
+  rdfs:comment "A statement is violated by a test that checks the behaviour it states and failed at the last run; written as an edge, a document's lines are violated by the lines of the test file that declares the test." ;
   utopia:temporal "eternal" ;
-  rdfs:domain lore:Statement ;
-  rdfs:range lore:Test .
+  rdfs:domain lore:Statement, lore:Document ;
+  rdfs:range lore:Test, lore:SourceFile .
 
 lore:implemented_by a owl:ObjectProperty ;
   rdfs:label "implemented_by" ;
-  rdfs:comment "A section or statement is implemented by the code that realises it." ;
+  rdfs:comment "A section or statement is implemented by the code that realises it; written as an edge, a document's lines are implemented by a source file's lines." ;
   utopia:temporal "eternal" ;
-  rdfs:domain lore:Section, lore:Statement ;
+  rdfs:domain lore:Section, lore:Statement, lore:Document ;
   rdfs:range lore:Code, lore:CodeDefinition .
 
 lore:decided_by a owl:ObjectProperty ;
   rdfs:label "decided_by" ;
-  rdfs:comment "A section or statement follows from a decision recorded in an ADR." ;
+  rdfs:comment "A section or statement follows from a decision recorded in an ADR; written as an edge, a document's lines follow from the ADR." ;
   utopia:temporal "eternal" ;
-  rdfs:domain lore:Section, lore:Statement ;
+  rdfs:domain lore:Section, lore:Statement, lore:Document ;
   rdfs:range lore:Adr .
 
 lore:covers a owl:ObjectProperty ;
   rdfs:label "covers" ;
   utopia:chain_next "in:changes" ;
-  rdfs:comment "A test runs a definition of a source file, or the file itself where it ran code outside every definition." ;
+  rdfs:comment "A test runs a definition of a source file, or the file itself where it ran code outside every definition; written as an edge, a test file ran a range of a source file." ;
   utopia:temporal "eternal" ;
-  rdfs:domain lore:Test ;
+  rdfs:domain lore:Test, lore:SourceFile ;
   rdfs:range lore:SourceFile, lore:CodeDefinition .
 
 lore:extends a owl:ObjectProperty ;

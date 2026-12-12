@@ -13,7 +13,7 @@ import { getPool } from "@re-cinq/lore-server-core/platform/db.js";
 import type { Pool } from "pg";
 import { utopiaConfigured } from "@re-cinq/lore-shared/utopia/utopia-client.js";
 import { projectFor } from "../../../outbound/project-boot.js";
-import { kindMirrorDeps, sweepKindSource } from "../kind-source.js";
+import { coverageMirrorDeps, sweepKindSource } from "../kind-source.js";
 import {
   oweSweep,
   recordOwedSweep,
@@ -305,7 +305,7 @@ export async function tombstoneOwedTestFiles(
 
 export function coverageDepsFor(repo: string, pool: Pool = getPool()) {
   return utopiaConfigured()
-    ? kindMirrorDeps(pool, repo, "test-coverage")
+    ? coverageMirrorDeps(pool, repo)
     : Promise.resolve(null);
 }
 

@@ -7,6 +7,7 @@ import { ciAuthMode } from "../work/ci-auth-mode.js";
 import { configuredTokens } from "../transport/routes/floor/git-credential.js";
 import { isTokenEncryptionKey } from "../outbound/secret-cipher.js";
 import { sharedTokenQuietDays } from "../transport/http/shared-token-use.js";
+import { edgePhasesOf } from "../work/utopia/kind-source.js";
 
 const MIN_FLOOR_GIT_CREDENTIAL_TOKEN_LENGTH = 32;
 
@@ -31,10 +32,22 @@ export function enforceBootEnv(env: NodeJS.ProcessEnv): void {
   ciAuthMode(env);
   enforceTokenEncryptionKey(env.LORE_USER_TOKEN_ENCRYPTION_KEY);
   sharedTokenQuietDays(env);
+  enforceEdgeRelations(env);
 
   if (STEP3_MODE_SIGNALS.some((key) => isSet(env[key]))) {
     enforceStep3Settings(env);
   }
+}
+
+/** A relation that may not be an edge, or a phase that is none, stops the start here and not at the first mirror (specs/utopia-graph-mirror FR22.1). Until the switch-over that moves a relation and its reads together is built, a deployment also refuses to start with any relation moved, unless it names itself a preview: with one moved and its reads not, its links would be in neither place a reader looks. */
+function enforceEdgeRelations(env: NodeJS.ProcessEnv): void {
+  const moved = edgePhasesOf(env).size > 0;
+
+  enforceTrue(
+    !moved || env.LORE_UTOPIA_EDGE_PREVIEW === "1",
+    Error,
+    "LORE_UTOPIA_EDGE_RELATIONS must stay empty: the switch-over that moves a relation and its reads together is not built yet (docs/building-lore/utopia-edge-switchover.md). LORE_UTOPIA_EDGE_PREVIEW=1 allows it on a test deployment",
+  );
 }
 
 /** A token encryption key that is set must decode to 32 bytes, so a malformed one stops the start instead of failing the first seal, after a Utopia source was created (specs/utopia-graph-mirror FR18.2f). Unset, or only whitespace, it is not used. */

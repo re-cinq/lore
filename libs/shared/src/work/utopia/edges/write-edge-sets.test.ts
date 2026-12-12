@@ -1,0 +1,143 @@
+import { describe, it, expect } from "vitest";
+import {
+  edgeSetOf,
+  type Edge,
+  type EdgeSetRequest,
+} from "../../../domain/utopia/edges/edge-sets.js";
+import { enforceTrue } from "../../../lib/enforce.js";
+import { edgeSetsKeyOf, writeEdgeSets } from "./write-edge-sets.js";
+
+const edge = (n: number): Edge => ({
+  subject: { name: `t${n}`, kind: "Test" },
+  predicate: "covers",
+  object: { name: `d${n}`, kind: "CodeDefinition" },
+});
+
+const TEST_KEY = "test:src/a.test.ts";
+const A = edgeSetOf("test:src/a.test.ts>src/a.ts", [edge(1)]);
+const B = edgeSetOf("test:src/a.test.ts>src/b.ts", [edge(2)]);
+
+function memoryLedger(held: Record<string, string[]> = {}) {
+  const rows = new Map(Object.entries(held));
+
+  return {
+    rows,
+    pushedFor: async (key: string) => rows.get(key) ?? [],
+    record: async (key: string, ids: string[]) => {
+      rows.set(key, ids);
+    },
+  };
+}
+
+function utopia(fail: (set: string) => boolean = () => false) {
+  const calls: string[] = [];
+  let inFlight = 0;
+  let most = 0;
+  const answer = async (call: string, set: string) => {
+    inFlight += 1;
+    most = Math.max(most, inFlight);
+    await Promise.resolve();
+    calls.push(call);
+    inFlight -= 1;
+    enforceTrue(!fail(set), Error, "utopia answered 503: busy");
+
+    return { result: "created" as const };
+  };
+
+  return {
+    calls,
+    most: () => most,
+    putEdgeSet: (request: EdgeSetRequest) =>
+      answer(`put ${request.set}`, request.set),
+    deleteEdgeSet: (set: string) => answer(`delete ${set}`, set),
+  };
+}
+
+describe("writing a test file's edge sets", () => {
+  it("writes each set in one request, one at a time, deletes the sets the file no longer covers, and records the keys that stand", async () => {
+    const ledger = memoryLedger({
+      [edgeSetsKeyOf(TEST_KEY)]: [A.key, "test:src/a.test.ts>src/gone.ts"],
+    });
+    const deps = utopia();
+    const outcome = await writeEdgeSets(deps, ledger, {
+      key: TEST_KEY,
+      plan: { sets: [A, B], kept: [] },
+    });
+
+    expect({
+      calls: deps.calls,
+      most: deps.most(),
+      recorded: ledger.rows.get(edgeSetsKeyOf(TEST_KEY)),
+      outcome,
+    }).toEqual({
+      calls: [
+        `put ${A.key}`,
+        `put ${B.key}`,
+        "delete test:src/a.test.ts>src/gone.ts",
+      ],
+      most: 1,
+      recorded: [A.key, B.key],
+      outcome: { items: 3, created: 3, updated: 0, unchanged: 0, failed: [] },
+    });
+  });
+
+  it("names a set whose write failed and keeps its key, so the next push writes it again", async () => {
+    const ledger = memoryLedger({
+      [edgeSetsKeyOf(TEST_KEY)]: ["test:src/a.test.ts>src/gone.ts"],
+    });
+    const outcome = await writeEdgeSets(
+      utopia((set) => set.endsWith("gone.ts")),
+      ledger,
+      { key: TEST_KEY, plan: { sets: [A], kept: [] } },
+    );
+
+    expect({
+      failed: outcome.failed,
+      recorded: ledger.rows.get(edgeSetsKeyOf(TEST_KEY)),
+    }).toEqual({
+      failed: ["test:src/a.test.ts>src/gone.ts: utopia answered 503: busy"],
+      recorded: [A.key, "test:src/a.test.ts>src/gone.ts"],
+    });
+  });
+
+  it("deletes every set of a deleted test file", async () => {
+    const ledger = memoryLedger({ [edgeSetsKeyOf(TEST_KEY)]: [A.key, B.key] });
+    const deps = utopia();
+
+    await writeEdgeSets(deps, ledger, {
+      key: TEST_KEY,
+      plan: { sets: [], kept: [] },
+    });
+
+    expect({
+      calls: deps.calls,
+      recorded: ledger.rows.get(edgeSetsKeyOf(TEST_KEY)),
+    }).toEqual({
+      calls: [`delete ${A.key}`, `delete ${B.key}`],
+      recorded: [],
+    });
+  });
+
+  it("passes the file lock's check before each request", async () => {
+    let checks = 0;
+    const deps = {
+      putEdgeSet: async (_: EdgeSetRequest, before?: () => Promise<void>) => {
+        await before?.();
+
+        return { result: "created" as const };
+      },
+      deleteEdgeSet: async () => ({ result: "created" as const }),
+    };
+
+    await writeEdgeSets(
+      deps,
+      memoryLedger(),
+      { key: TEST_KEY, plan: { sets: [A, B], kept: [] } },
+      async () => {
+        checks += 1;
+      },
+    );
+
+    expect(checks).toBe(2);
+  });
+});

@@ -15,6 +15,11 @@ import {
 } from "../../../domain/utopia/test-coverage/stored-items.js";
 import { parseRangesValue } from "../../../domain/utopia/test-coverage/test-lines.js";
 import type { OwedSweep } from "../docs/mirror-document.js";
+import {
+  writeEdgeSets,
+  type EdgeWriterDeps,
+} from "../edges/write-edge-sets.js";
+import { NO_EDGE_PLAN } from "../../../domain/utopia/edges/edge-plan.js";
 import { mapWithLimit } from "../../../lib/concurrency/map-with-limit.js";
 import {
   tombstone,
@@ -23,6 +28,7 @@ import {
 import {
   CONCURRENCY,
   combineKeyed,
+  combineOutcomes,
   mirrorKeyedItems,
   pushItemsNamingFailed,
   type KeyedOutcome,
@@ -30,7 +36,10 @@ import {
   type MirrorOutcome,
 } from "../push-items.js";
 
-export type TestReportMirrorDeps = LedgeredMirrorDeps;
+/** `edges`, when the edge route is on: each test file's covers go to its edge set instead of its `test:` items. */
+export interface TestReportMirrorDeps extends LedgeredMirrorDeps {
+  edges?: EdgeWriterDeps;
+}
 
 /** {@link TestReportMirrorDeps} for tombstoning deleted files: where a sweep that failed after them is recorded as owed, so a backfill sweeps once more. */
 export interface TestTombstoneDeps extends TestReportMirrorDeps {
@@ -90,7 +99,13 @@ export function mirrorTestReportByKey(
   deps: TestReportMirrorDeps,
   input: TestReportInput,
 ): Promise<KeyedOutcome[]> {
-  return mirrorTestFilesByKey(deps, testReportFiles(input));
+  return mirrorTestFilesByKey(
+    deps,
+    testReportFiles(input, {
+      phases: deps.edges?.phases,
+      limits: deps.edges?.limits,
+    }),
+  );
 }
 
 /** The given test files of a report, one after the other, one outcome per `test:<path>`: what a knowledge layer's write takes. The source is swept once when any test was dropped. */
@@ -151,36 +166,47 @@ export function anchoredSpecsIn(
     : Promise.resolve(new Map());
 }
 
-/** One file's items and the tombstones of its parts gone since the last push; a file mirrored again after a deletion whose tombstones failed takes its live ids out of the ones still pending, so a retry never tombstones them. */
+/** One file's items and the tombstones of its parts gone since the last push; a file mirrored again after a deletion whose tombstones failed takes its live ids out of the ones still pending, so a retry never tombstones them. A file whose covers are edges then writes its edge set, under the same file lock, after its items. */
 async function mirrorTestFile(
   deps: TestReportMirrorDeps,
   file: TestFileItems,
 ): Promise<{ outcome: MirrorOutcome; dropped: boolean }> {
-  return withTestFileWrite(deps, file.key, async (locked) => {
+  return withTestFileWrite(deps, file.key, async (locked, beforePush) => {
     const current = file.items();
     const pushed = await mirrorKeyedItems(locked, file.key, current);
 
     await keepPendingNotLive(locked, pendingKeyOf(file.key), current);
 
-    return pushed;
+    if (!deps.edges || !file.writesEdges) {
+      return pushed;
+    }
+    const edges = await writeEdgeSets(
+      deps.edges,
+      locked.ledger,
+      { key: file.key, plan: file.edgeSets() },
+      beforePush,
+    );
+
+    return { ...pushed, outcome: combineOutcomes(pushed.outcome, edges) };
   });
 }
 
+/** The file's write under its lock when the ledger holds one: every push, the edge set's parts too, passes the lock's check first. */
 function withTestFileWrite<Result>(
   deps: TestReportMirrorDeps,
   key: string,
-  write: (deps: TestReportMirrorDeps) => Promise<Result>,
+  write: (deps: TestReportMirrorDeps, beforePush?: Check) => Promise<Result>,
 ): Promise<Result> {
-  return (
-    deps.ledger.withTestFileWrite?.(key, (ledger, beforePush) =>
-      write({
-        ...deps,
-        ledger,
-        push: (statement) => deps.push(statement, beforePush),
-      }),
-    ) ?? write(deps)
-  );
+  const locked = (ledger: TestReportMirrorDeps["ledger"], beforePush: Check) =>
+    write(
+      { ...deps, ledger, push: (pushed) => deps.push(pushed, beforePush) },
+      beforePush,
+    );
+
+  return deps.ledger.withTestFileWrite?.(key, locked) ?? write(deps);
 }
+
+type Check = () => Promise<void>;
 
 /** The pending ids of a key, less the ones live again; none left clears them. */
 async function keepPendingNotLive(
@@ -228,8 +254,8 @@ export async function tombstoneTestFilesByKey(
     for (const path of paths) {
       const key = `test:${path}`;
 
-      await withTestFileWrite(deps, key, (locked) =>
-        tombstoneTestFile(locked, key, tally),
+      await withTestFileWrite(deps, key, (locked, beforePush) =>
+        tombstoneTestFile(locked, key, tally, beforePush),
       );
     }
   } finally {
@@ -258,6 +284,7 @@ async function tombstoneTestFile(
   deps: TestTombstoneDeps,
   key: string,
   tally: KeyedOutcome[],
+  beforePush?: Check,
 ): Promise<void> {
   const pending = await deps.ledger.pushedFor(pendingKeyOf(key));
   const ids = [
@@ -268,8 +295,31 @@ async function tombstoneTestFile(
     ids.map(tombstone),
   );
 
-  tally.push({ key, outcome });
+  tally.push({
+    key,
+    outcome: await withEdgesCleared(deps, key, outcome, beforePush),
+  });
   await settleTombstones(deps, key, failedIds, pending);
+}
+
+/** With the edge route on, a deleted test file's edge sets are deleted, so its covers leave the graph with its items; each delete passes the file's write lock first, as each write does. */
+async function withEdgesCleared(
+  deps: TestTombstoneDeps,
+  key: string,
+  outcome: MirrorOutcome,
+  beforePush?: Check,
+): Promise<MirrorOutcome> {
+  return deps.edges
+    ? combineOutcomes(
+        outcome,
+        await writeEdgeSets(
+          deps.edges,
+          deps.ledger,
+          { key, plan: NO_EDGE_PLAN },
+          beforePush,
+        ),
+      )
+    : outcome;
 }
 
 /** The pending key is written before the row is cleared, so a failed write never loses a tombstone still owed; a file with none pending and none failed gets no pending row. */

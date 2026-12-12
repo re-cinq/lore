@@ -16,7 +16,7 @@ import type { TestReportsRepository } from "@re-cinq/lore-shared/project/test-re
 import type { Pool } from "pg";
 import { projectFor } from "../../../outbound/project-boot.js";
 import { pushedItemsFor } from "../../../outbound/utopia/pushed-items.js";
-import { kindMirrorDeps } from "../kind-source.js";
+import { coverageMirrorDeps } from "../kind-source.js";
 import { repoKnowledgeBase } from "../repo-mirror.js";
 import { ledgerUpkeep } from "./mirror-coverage.js";
 import {
@@ -38,7 +38,10 @@ export async function coverageBackfillDepsFor(
 
   return {
     files,
-    mirrored: async (key) => (await pushedItemsFor(pool, repo, key)).length > 0,
+    // A test file whose links are all edges holds no item id; the keys of its edge sets say it was mirrored (specs/utopia-graph-mirror FR22.6).
+    mirrored: async (key) =>
+      (await pushedItemsFor(pool, repo, key)).length > 0 ||
+      (await pushedItemsFor(pool, repo, `/edge-sets:${key}`)).length > 0,
     ...coverageMirrors(pool, repo, files),
     latestRun: (branch) => latestRunOf(reports, repo, branch),
   };
@@ -77,13 +80,16 @@ async function reportAt(
   return { repo, tests, results, specs };
 }
 
-/** The repo's test-coverage source with the ledger and the sweep an ingest's mirror keeps. */
-async function withMirror(
+type CoverageDeps = NonNullable<Awaited<ReturnType<typeof coverageMirrorDeps>>>;
+
+/** The repo's test-coverage source with the ledger and the sweep an ingest's mirror keeps, and the edge writer and phases an ingest's mirror has (specs/utopia-graph-mirror FR22): a backfill that built the items of a drained or moved relation as statements would put back what the switch-over took out. */
+export async function withMirror(
   pool: Pool,
   repo: string,
-  mirror: (deps: LedgeredMirrorDeps) => Promise<MirrorOutcome>,
+  mirror: (deps: LedgeredMirrorDeps & CoverageDeps) => Promise<MirrorOutcome>,
+  depsOf: typeof coverageMirrorDeps = coverageMirrorDeps,
 ): Promise<MirrorOutcome> {
-  const deps = await kindMirrorDeps(pool, repo, "test-coverage");
+  const deps = await depsOf(pool, repo);
 
   enforceTrue(deps, Error, `${repo} has no Utopia test-coverage source`);
 

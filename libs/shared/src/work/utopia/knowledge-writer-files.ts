@@ -8,11 +8,7 @@ import type {
   KnowledgeCodeFile,
   KnowledgeTestReport,
 } from "../../domain/knowledge-items.js";
-import {
-  mirrorFailure,
-  type KeyedOutcome,
-  type LedgeredMirrorDeps,
-} from "./push-items.js";
+import { mirrorFailure, type KeyedOutcome } from "./push-items.js";
 import { settled } from "./knowledge-writer-outcomes.js";
 import {
   mirrorParsedCodeFiles,
@@ -21,17 +17,18 @@ import {
 import {
   mirrorTestFilesByKey,
   tombstoneTestFilesByKey,
+  type TestReportMirrorDeps,
 } from "./test-coverage/mirror-test-report.js";
 
 /** One file's write or removal, under its key, through the deps and to the repository it is given. */
 export interface FileRun {
   key: string;
-  run(deps: LedgeredMirrorDeps, repo: string): Promise<KeyedOutcome[]>;
+  run(deps: TestReportMirrorDeps, repo: string): Promise<KeyedOutcome[]>;
 }
 
 /** Where a turn's files go: the statements source with its ledger and the repository, found per file so a scope that has none names each file failed, and the one sweep after them. */
 export interface FileTargets {
-  deps(): LedgeredMirrorDeps;
+  deps(): TestReportMirrorDeps;
   repo(): string;
   sweep(): Promise<void>;
 }
@@ -91,21 +88,24 @@ export function codeFileWrite(file: KnowledgeCodeFile): FileRun {
   };
 }
 
-/** A report's test files, one run each under the keys `keys` names; the report's items are built once, by the first run, as the mirror builds them once. */
+/** A report's test files, one run each under the keys `keys` names; the report's items are built once, by the first run, as the mirror builds them once, with its relations where the deps' edge phases put them, as the report mirror builds them. */
 export function testFileWrites(
   report: KnowledgeTestReport,
   keys: readonly string[],
 ): FileRun[] {
   const built: { files?: TestFileItems[] } = {};
-  const filesOf = (repo: string) =>
-    (built.files ??= testReportFiles({ repo, ...report }));
+  const filesOf = (repo: string, deps: TestReportMirrorDeps) =>
+    (built.files ??= testReportFiles(
+      { repo, ...report },
+      { phases: deps.edges?.phases, limits: deps.edges?.limits },
+    ));
 
   return keys.map((key) => ({
     key,
     run: (deps, repo) =>
       mirrorTestFilesByKey(
         deps,
-        filesOf(repo).filter((file) => file.key === key),
+        filesOf(repo, deps).filter((file) => file.key === key),
       ),
   }));
 }

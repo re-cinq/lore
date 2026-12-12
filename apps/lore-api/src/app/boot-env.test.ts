@@ -33,6 +33,36 @@ const bootWithKey = (key: string | undefined): string => {
 };
 
 describe("enforceBootEnv", () => {
+  it("refuses to boot with a relation moved while the switch-over is not built, and boots with none moved or with the preview named", () => {
+    const boot = (env: NodeJS.ProcessEnv): string => {
+      try {
+        enforceBootEnv(env);
+
+        return "booted";
+      } catch (err) {
+        return (err as Error).message;
+      }
+    };
+
+    expect([
+      boot({}),
+      boot({ LORE_UTOPIA_EDGE_RELATIONS: "covers:edges" }),
+      boot({
+        LORE_UTOPIA_EDGE_RELATIONS: "covers:edges",
+        LORE_UTOPIA_EDGE_PREVIEW: "1",
+      }),
+      boot({
+        LORE_UTOPIA_EDGE_RELATIONS: "contains:edges",
+        LORE_UTOPIA_EDGE_PREVIEW: "1",
+      }),
+    ]).toEqual([
+      "booted",
+      "LORE_UTOPIA_EDGE_RELATIONS must stay empty: the switch-over that moves a relation and its reads together is not built yet (docs/building-lore/utopia-edge-switchover.md). LORE_UTOPIA_EDGE_PREVIEW=1 allows it on a test deployment",
+      "booted",
+      "LORE_UTOPIA_EDGE_RELATIONS: contains may not be written as edges; it is one of covers, validated_by, violated_by, implemented_by, decided_by",
+    ]);
+  });
+
   it("accepts an environment with no FLOOR_GIT_CREDENTIAL_TOKEN", () => {
     expect(() => enforceBootEnv({})).not.toThrow();
   });

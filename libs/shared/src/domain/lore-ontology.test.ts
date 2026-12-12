@@ -34,14 +34,14 @@ describe("lore ontology", () => {
     );
   });
 
-  it("reads the turtle file beside the module, which declares every kind word as a class at version 12", async () => {
+  it("reads the turtle file beside the module, which declares every kind word as a class at version 13", async () => {
     const turtle = await loreOntologyTurtle();
     const declared = LORE_KIND_WORDS.map(({ word }) =>
       turtle.includes(`lore:${word} a owl:Class`),
     );
 
     expect({ version: LORE_ONTOLOGY_VERSION, declared }).toEqual({
-      version: 12,
+      version: 13,
       declared: LORE_KIND_WORDS.map(() => true),
     });
   });
@@ -79,7 +79,10 @@ describe("lore ontology", () => {
       commit: declaration("commit"),
       contains: declaration("contains"),
     }).toEqual({
-      violatedBy: ["lore:Statement", "lore:Test"],
+      violatedBy: [
+        "lore:Statement, lore:Document",
+        "lore:Test, lore:SourceFile",
+      ],
       outcome: ["lore:Test", "xsd:string"],
       commit: ["lore:Document, lore:SourceFile, lore:Test", "xsd:string"],
       contains: [
@@ -309,7 +312,7 @@ describe("lore ontology", () => {
       'lore:implements a owl:ObjectProperty ;\n  rdfs:label "implements" ;',
       "rdfs:domain lore:CodeDefinition ;\n  rdfs:range lore:CodeDefinition .",
       "rdfs:domain lore:Test, lore:CodeDefinition ;\n  rdfs:range xsd:string .",
-      "rdfs:domain lore:Section, lore:Statement ;\n  rdfs:range lore:Code, lore:CodeDefinition .",
+      "rdfs:domain lore:Section, lore:Statement, lore:Document ;\n  rdfs:range lore:Code, lore:CodeDefinition .",
     ];
 
     expect(lines.map((line) => turtle.includes(line))).toEqual(

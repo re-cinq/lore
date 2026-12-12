@@ -199,7 +199,11 @@ jobs:
           node -e '
             const fs = require("fs");
             const tests = JSON.parse(fs.readFileSync("affected.json", "utf8"));
-            const out = `tests=${JSON.stringify(tests)}\nall=${tests === null}\n`;
+            // A selection passes to each leg in one environment variable, which Linux caps at
+            // 128 KiB; a list near that size is most of the suite, so it runs everything.
+            const list = JSON.stringify(tests);
+            const all = tests === null || list.length > 64 * 1024;
+            const out = `tests=${all ? "[]" : list}\nall=${all}\n`;
             fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
           '
 

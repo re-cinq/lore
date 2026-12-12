@@ -116,8 +116,12 @@ function pgErrorCode(error: unknown): unknown {
 const ITEM_IDS_SQL = `SELECT external_ids AS ids FROM lore.utopia_pushed_items
   WHERE lower(repo) = lower($1) AND path = $2`;
 
-/** The test files the mirror holds: a deleted one's `test:<path>` row is cleared to no ids (`tombstoneTestFiles`); a file that has tests always holds some. */
-const MIRRORED_TESTS_SQL = `SELECT substr(t.path, 6) AS file, cardinality(t.external_ids) = 0 AS deleted
+/** The test files the mirror holds: a deleted one's `test:<path>` row is cleared to no ids (`tombstoneTestFiles`) and its edge sets are deleted with it. A file that has tests holds item ids, or, once its links are all edges and it pushes no item (specs/utopia-graph-mirror FR22.6), the keys of its edge sets under `/edge-sets:test:<path>`. */
+const MIRRORED_TESTS_SQL = `SELECT substr(t.path, 6) AS file,
+    cardinality(t.external_ids) = 0 AND NOT EXISTS (
+      SELECT 1 FROM lore.utopia_pushed_items e
+      WHERE lower(e.repo) = lower(t.repo) AND e.path = '/edge-sets:' || t.path
+        AND cardinality(e.external_ids) > 0) AS deleted
   FROM lore.utopia_pushed_items t WHERE lower(t.repo) = lower($1) AND ${fileRowOf("test:", "t")}`;
 
 const DEFAULT_BRANCH_SQL = `SELECT COALESCE(default_branch, 'main') AS branch

@@ -251,6 +251,15 @@ utopia:
   traceBackend: ""
   # Enable only after every coverage writer runs a version that invalidates the index.
   coverageIndexEnabled: false
+  # Relations moved from statement items to Utopia's edge-set route (RC-055),
+  # each with its phase: `drain` leaves it out of the items, `edges` writes it
+  # as edges, e.g. "covers:edges,validated_by:drain". Empty: all statements.
+  # Order: docs/building-lore/utopia-edge-switchover.md.
+  edgeRelations: ""
+  # lore-api refuses to start with a relation in edgeRelations until the
+  # switch-over that moves a relation and its reads together is built. true
+  # allows it, for a test deployment only.
+  edgePreview: false
   # Measures how long after a lore-ingest or lore-tests post Utopia's graph reads
   # show what was pushed: each settled post pushes the repo's one probe statement
   # to its test-coverage source and lore-api reads it back (the

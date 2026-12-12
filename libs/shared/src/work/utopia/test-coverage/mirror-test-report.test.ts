@@ -37,6 +37,163 @@ function pushClient(answer: (pushed: PushItem) => PushAction) {
   };
 }
 
+const covering = {
+  ...run,
+  results: [
+    {
+      id: "a1",
+      passed: true,
+      covered: [{ file: "src/add.ts", startLine: 1, endLine: 4 }],
+    },
+    { id: "a2", passed: true, covered: [] },
+    {
+      id: "b1",
+      passed: false,
+      covered: [{ file: "src/div.ts", startLine: 2, endLine: 3 }],
+    },
+  ],
+};
+
+const COVERS_AS_EDGES = new Map([["covers", "edges"] as const]);
+
+describe("mirrorTestReport with the edge route on", () => {
+  it("pushes each test's head without its covers or its lines item and writes one edge set per covered file after the file's items", async () => {
+    const client = pushClient(() => "created");
+    const order: string[] = [];
+    const outcome = await mirrorTestReport(
+      {
+        ...withLedger({
+          push: async (candidate) => {
+            order.push(candidate.externalId);
+
+            return client.push(candidate);
+          },
+        }),
+        edges: {
+          phases: COVERS_AS_EDGES,
+          putEdgeSet: async (request) => {
+            order.push(`edges ${request.set}`);
+
+            return { result: "created" };
+          },
+          deleteEdgeSet: async () => ({ result: "created" }),
+        },
+      },
+      covering,
+    );
+    const phrases = client.pushed.flatMap((pushedItem) =>
+      "s" in pushedItem ? pushedItem.s.map((row) => row[2]) : [],
+    );
+
+    expect({
+      covers: phrases.includes("covers"),
+      order,
+      outcome,
+    }).toEqual({
+      covers: false,
+      order: [
+        "test:src/a.test.ts#l3",
+        "test:src/a.test.ts#f73f547f",
+        "edges test:src/a.test.ts>src/add.ts",
+        "test:src/b.test.ts#l4",
+        "edges test:src/b.test.ts>src/div.ts",
+      ],
+      outcome: { items: 5, created: 5, updated: 0, unchanged: 0, failed: [] },
+    });
+  });
+
+  it("names a covered file whose edge set failed while the test file's items landed", async () => {
+    const outcome = await mirrorTestReport(
+      {
+        ...withLedger(pushClient(() => "created")),
+        edges: {
+          phases: COVERS_AS_EDGES,
+          putEdgeSet: async (request) => {
+            enforceTrue(
+              !request.set.startsWith("test:src/b.test.ts"),
+              Error,
+              "utopia answered 404: not found",
+            );
+
+            return { result: "unchanged" };
+          },
+          deleteEdgeSet: async () => ({ result: "unchanged" }),
+        },
+      },
+      covering,
+    );
+
+    expect(outcome.failed).toEqual([
+      "test:src/b.test.ts>src/div.ts: utopia answered 404: not found",
+    ]);
+  });
+});
+
+describe("tombstoneTestFiles with the edge route on", () => {
+  it("deletes a deleted test file's edge sets after its items are tombstoned", async () => {
+    const deleted: string[] = [];
+    const deps = withLedger(pushClient(() => "marked_missing"));
+
+    await deps.ledger.record("/edge-sets:test:src/a.test.ts", [
+      "test:src/a.test.ts>src/add.ts",
+    ]);
+    await tombstoneTestFiles(
+      {
+        ...deps,
+        edges: {
+          phases: COVERS_AS_EDGES,
+          putEdgeSet: async () => ({ result: "created" }),
+          deleteEdgeSet: async (set) => {
+            deleted.push(set);
+
+            return { result: "updated" };
+          },
+        },
+      },
+      ["src/a.test.ts"],
+    );
+
+    expect(deleted).toEqual(["test:src/a.test.ts>src/add.ts"]);
+  });
+  it("passes the file's write lock check to the delete of a deleted test file's edge set", async () => {
+    const checked: string[] = [];
+    const deps = withLedger(pushClient(() => "marked_missing"));
+
+    await deps.ledger.record("/edge-sets:test:src/a.test.ts", [
+      "test:src/a.test.ts>src/add.ts",
+    ]);
+    await tombstoneTestFiles(
+      {
+        ...deps,
+        ledger: {
+          pushedFor: (key) => deps.ledger.pushedFor(key),
+          record: (key, ids) => deps.ledger.record(key, ids),
+          withTestFileWrite: (key, write) =>
+            write(deps.ledger, async () => {
+              checked.push(key);
+            }),
+        },
+        edges: {
+          phases: COVERS_AS_EDGES,
+          putEdgeSet: async () => ({ result: "created" }),
+          deleteEdgeSet: async (set, before) => {
+            await before?.();
+            checked.push(`deleted ${set}`);
+
+            return { result: "updated" };
+          },
+        },
+      },
+      ["src/a.test.ts"],
+    );
+
+    expect(checked.slice(-2)).toEqual([
+      "test:src/a.test.ts",
+      "deleted test:src/a.test.ts>src/add.ts",
+    ]);
+  });
+});
+
 describe("mirrorTestReport", () => {
   it("pushes one item and one lines item per test and counts created and updated", async () => {
     const client = pushClient((candidate) =>

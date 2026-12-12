@@ -111,7 +111,7 @@ vi.mock("../../../outbound/project-boot.js", () => ({
       rawSettings: async () => ({
         utopia: {
           kb_id: "kb-1",
-          ontology_version: 12,
+          ontology_version: 13,
           sources_extract_off: true,
           history_sources_split: true,
         },

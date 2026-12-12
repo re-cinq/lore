@@ -1,0 +1,121 @@
+import { describe, it, expect } from "vitest";
+import { mirrorDocument, unmirrorDocument } from "./mirror-document.js";
+import { parseEdgePhases } from "../../../domain/utopia/edges/edge-phases.js";
+import type { EdgeSetRequest } from "../../../domain/utopia/edges/edge-sets.js";
+import type { PushItem } from "../../../domain/utopia/statements.js";
+
+const SPEC = [
+  "## Runs",
+  "",
+  "- FR1 — Counts rounds. ([validated by counts rounds](../../src/a.test.ts#L7))",
+  "",
+].join("\n");
+
+const input = {
+  repo: "re-cinq/lore",
+  path: "specs/runs/spec.md",
+  content: SPEC,
+  commit: "0123456789abcdef0123456789abcdef01234567",
+  kind: "spec" as const,
+};
+
+function targets(setting: string, held: Record<string, string[]> = {}) {
+  const steps: string[] = [];
+  const rows = new Map(Object.entries(held));
+  const record = async (path: string, ids: string[]) => {
+    rows.set(path, ids);
+  };
+
+  return {
+    steps,
+    rows,
+    targets: {
+      text: { push: async () => ({ action: "created" as const }) },
+      statements: {
+        push: async (pushed: PushItem) => {
+          steps.push(`item ${pushed.externalId}`);
+
+          return { action: "created" as const };
+        },
+      },
+      ledger: {
+        pushedFor: async (path: string) => rows.get(path) ?? [],
+        record,
+      },
+      sweepMissing: async () => {},
+      edges: {
+        phases: parseEdgePhases(setting),
+        putEdgeSet: async (request: EdgeSetRequest) => {
+          steps.push(`put ${request.set} ${request.edges.length}`);
+
+          return { result: "created" as const };
+        },
+        deleteEdgeSet: async (set: string) => {
+          steps.push(`delete ${set}`);
+
+          return { result: "updated" as const };
+        },
+      },
+    },
+  };
+}
+
+describe("a document's links written as edges", () => {
+  it("writes the document's set after its statement items and records its key", async () => {
+    const mirrored = targets("validated_by:edges");
+
+    await mirrorDocument(mirrored.targets, input);
+
+    expect({
+      steps: mirrored.steps,
+      sets: mirrored.rows.get("/edge-sets:doc:specs/runs/spec.md"),
+    }).toEqual({
+      steps: [
+        expect.stringMatching(/^item stmt:/),
+        "put doc:specs/runs/spec.md 1",
+      ],
+      sets: ["doc:specs/runs/spec.md"],
+    });
+  });
+
+  it("pushes a document a backfill would keep as pushed once more after its relation moved, and keeps it as pushed on the backfill after that", async () => {
+    const mirrored = targets("validated_by:edges", {
+      "specs/runs/spec.md": ["stmt:specs/runs/spec.md#s:fr1"],
+    });
+    const backfill = async () => {
+      mirrored.steps.length = 0;
+      await mirrorDocument(mirrored.targets, input, {
+        skipMirroredStatements: true,
+      });
+
+      return mirrored.steps.map((step) => step.split(" ")[0]);
+    };
+
+    expect([await backfill(), await backfill()]).toEqual([["item", "put"], []]);
+  });
+
+  it("keeps a document a backfill finds as pushed, with no relation moved, and records nothing more for it", async () => {
+    const mirrored = targets("", {
+      "specs/runs/spec.md": ["stmt:specs/runs/spec.md#s:fr1"],
+    });
+
+    await mirrorDocument(mirrored.targets, input, {
+      skipMirroredStatements: true,
+    });
+
+    expect({ steps: mirrored.steps, rows: [...mirrored.rows.keys()] }).toEqual({
+      steps: [],
+      rows: ["specs/runs/spec.md"],
+    });
+  });
+
+  it("deletes a deleted document's set with its statement items", async () => {
+    const mirrored = targets("validated_by:edges", {
+      "/edge-sets:doc:specs/runs/spec.md": ["doc:specs/runs/spec.md"],
+    });
+
+    await unmirrorDocument(mirrored.targets, input.path);
+
+    expect(mirrored.steps).toEqual(["delete doc:specs/runs/spec.md"]);
+  });
+});

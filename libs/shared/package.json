@@ -443,6 +443,14 @@
       "types": "./dist/work/utopia/test-coverage/mirror-test-report.d.ts",
       "default": "./dist/work/utopia/test-coverage/mirror-test-report.js"
     },
+    "./utopia/write-edge-sets.js": {
+      "types": "./dist/work/utopia/edges/write-edge-sets.d.ts",
+      "default": "./dist/work/utopia/edges/write-edge-sets.js"
+    },
+    "./utopia/edge-phases.js": {
+      "types": "./dist/domain/utopia/edges/edge-phases.d.ts",
+      "default": "./dist/domain/utopia/edges/edge-phases.js"
+    },
     "./utopia/mirror-code.js": {
       "types": "./dist/work/utopia/test-coverage/mirror-code.d.ts",
       "default": "./dist/work/utopia/test-coverage/mirror-code.js"

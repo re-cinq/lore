@@ -19,7 +19,7 @@ export type GraphReads = Pick<
   UtopiaGraphReads,
   "entitiesByName" | "entitiesContaining" | "entityDetail"
 > &
-  Partial<Pick<UtopiaGraphReads, "neighbours">>;
+  Partial<Pick<UtopiaGraphReads, "neighbours" | "edgesOf">>;
 
 export interface Scope {
   reads: DocumentReads;
@@ -48,6 +48,7 @@ function gatedScope({ reads, graph }: Scope, gate: Gate): Scope {
         gate(() => graph.entitiesContaining(...args)),
       entityDetail: (...args) => gate(() => graph.entityDetail(...args)),
       ...gatedNeighbours(graph, gate),
+      ...gatedEdges(graph, gate),
     },
   };
 }
@@ -58,6 +59,12 @@ function gatedNeighbours(graph: GraphReads, gate: Gate): Partial<GraphReads> {
   return neighbours
     ? { neighbours: (...args) => gate(() => neighbours(...args)) }
     : {};
+}
+
+function gatedEdges(graph: GraphReads, gate: Gate): Partial<GraphReads> {
+  const edgesOf = graph.edgesOf?.bind(graph);
+
+  return edgesOf ? { edgesOf: (...args) => gate(() => edgesOf(...args)) } : {};
 }
 
 function gatedBatch(reads: DocumentReads, gate: Gate): Partial<DocumentReads> {

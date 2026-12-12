@@ -2,11 +2,9 @@
 
 import {
   linksForStatements,
-  parseCodeLinksInStatement,
   resolveLinkPath,
   splitHashedLabel,
   symbolOfLabel,
-  trailingLinkHrefs,
   type SpecLinkRef,
 } from "../../spec-link-parser.js";
 import type { Statement as DocStatement } from "../../spec-segment.js";
@@ -28,6 +26,9 @@ import {
   testName,
 } from "../names.js";
 import { sectionsOf, type SectionRef } from "./doc-sections.js";
+import { linksByRelation } from "./doc-links.js";
+
+export { adrPathsOf } from "./doc-links.js";
 import {
   attribute,
   knownAs,
@@ -41,6 +42,11 @@ import type {
   KnowledgeDocument,
 } from "../../knowledge-items.js";
 
+export type { LeftOut } from "./doc-links.js";
+import type { LeftOut } from "./doc-links.js";
+
+const NONE_LEFT_OUT: LeftOut = () => false;
+
 /** A document of `repo`; its `commitTime` is the `doc:` item's doc_time, never a statement's. */
 export interface DocStatementsInput extends KnowledgeDocument {
   repo: string;
@@ -48,7 +54,7 @@ export interface DocStatementsInput extends KnowledgeDocument {
   testSources?: ReadonlyMap<string, string>;
 }
 
-interface DocNames {
+export interface DocNames {
   repo: string;
   path: string;
   doc: string;
@@ -69,7 +75,10 @@ const DOC_KIND_WORD = {
 export type MirroredDocKind = KnowledgeDocKind;
 
 /** The items of the document's statements alone: each statement's text, its tests, source files and ADRs. They carry no doc_time: a commit that edits one statement would date every other one anew, and Utopia re-extracts an item whose bytes changed. */
-export function statementItems(input: DocStatementsInput): StatementItem[] {
+export function statementItems(
+  input: DocStatementsInput,
+  leftOut: LeftOut = NONE_LEFT_OUT,
+): StatementItem[] {
   const linked = linksForStatements(input.content);
   const names = namesOf(
     input,
@@ -78,11 +87,11 @@ export function statementItems(input: DocStatementsInput): StatementItem[] {
   const sections = sectionsOf(input.content, names.doc);
 
   return linked.flatMap(({ statement, testLinks }) =>
-    itemsOfStatement(names, sections, statement, testLinks),
+    itemsOfStatement(names, sections, statement, { testLinks, leftOut }),
   );
 }
 
-function namesOf(
+export function namesOf(
   input: DocStatementsInput,
   statements: DocStatement[],
 ): DocNames {
@@ -101,7 +110,7 @@ function itemsOfStatement(
   names: DocNames,
   sections: SectionRef[],
   statement: DocStatement,
-  testLinks: SpecLinkRef[],
+  links: StatementLinks,
 ): StatementItem[] {
   const named = names.statements.get(statement.ordinal);
 
@@ -113,7 +122,7 @@ function itemsOfStatement(
     name,
     statement,
   );
-  const parts = statementParts(names, name, statement, testLinks);
+  const parts = statementParts(names, name, statement, links);
 
   return splitToFit(itemId, parts, (part) => joinFragments(head, part));
 }
@@ -152,20 +161,27 @@ function containerOf(
     : [names.doc, names.kindWord, true];
 }
 
-/** The words go first, so a statement split across items carries them on its first item alone. */
+interface StatementLinks {
+  testLinks: SpecLinkRef[];
+  leftOut: LeftOut;
+}
+
+/** The words go first, so a statement split across items carries them on its first item alone; a relation left to the edges is left out. */
 function statementParts(
   names: DocNames,
   statement: string,
   docStatement: DocStatement,
-  testLinks: SpecLinkRef[],
+  { testLinks, leftOut }: StatementLinks,
 ): Fragment[] {
+  const links = linksByRelation(names, docStatement.text, testLinks, leftOut);
+
   return [
     textFragment(statement, docStatement.text),
-    ...testLinks.flatMap((link) => testFragment(names, statement, link)),
-    ...parseCodeLinksInStatement(docStatement.text).map((link) =>
-      codeFragment(names, statement, link),
+    ...links.validated_by.flatMap((link) =>
+      testFragment(names, statement, link),
     ),
-    ...adrPathsOf(names, docStatement.text).map((adrPath) =>
+    ...links.implemented_by.map((link) => codeFragment(names, statement, link)),
+    ...links.decided_by.map((adrPath) =>
       adrFragment(names, statement, adrPath),
     ),
   ];
@@ -186,16 +202,21 @@ function testFragment(
   statement: string,
   written: SpecLinkRef,
 ): Fragment[] {
-  const path = resolveLinkPath(written.path, names.path);
-  const link = {
-    ...written,
-    line: resolveAnchorLine(written, names.testSources.get(path) ?? null),
-  };
-  const title = labelTitle(link.label) ?? sourceTitle(names, path, link.line);
+  const linked = linkedTest(names, written);
 
-  return title === null
-    ? []
-    : [titledTestFragment(names, statement, { path, title, line: link.line })];
+  return linked === null ? [] : [titledTestFragment(names, statement, linked)];
+}
+
+/** The test a written link names: its file, its title, and the line its hash now sits on; null when neither its label nor the source at its anchor gives the title. */
+export function linkedTest(
+  names: DocNames,
+  written: SpecLinkRef,
+): { path: string; title: string; line: number | null } | null {
+  const path = resolveLinkPath(written.path, names.path);
+  const line = resolveAnchorLine(written, names.testSources.get(path) ?? null);
+  const title = labelTitle(written.label) ?? sourceTitle(names, path, line);
+
+  return title === null ? null : { path, title, line };
 }
 
 function titledTestFragment(
@@ -301,14 +322,6 @@ function definitionFragment(
       attribute(linked.file, "path", linked.path),
     ],
   };
-}
-
-const ADR_PATH = /^adrs\/.+\.md$/;
-
-function adrPathsOf(names: DocNames, text: string): string[] {
-  return trailingLinkHrefs(text)
-    .map((href) => resolveLinkPath(href.replace(/#.*$/, ""), names.path))
-    .filter((path) => ADR_PATH.test(path));
 }
 
 function adrFragment(

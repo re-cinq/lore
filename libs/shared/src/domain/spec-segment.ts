@@ -1,6 +1,7 @@
 /** Deterministic spec segmentation; must agree with rehype highlighter on (ordinal, text, kind). */
 
 import { splitSentences } from "./spec-sentence-split.js";
+import { sentenceLines, type LineSpanOf } from "./spec-sentence-lines.js";
 
 export type StatementKind = "sentence" | "list-item";
 export type Testability = "testable" | "untestable";
@@ -112,6 +113,8 @@ type StatementLineHandler = (
 /** Line-by-line statement accumulator behind `segmentStatements`. */
 class StatementAccumulator {
   private statements: Statement[] = [];
+  /** Each statement's own lines, by ordinal: kept beside the statements, whose `line` stays the paragraph's first line as the vendored parser has it. */
+  readonly spans: LineSpanOf[] = [];
   private ordinal = 0;
   private currentHeading: string | null = null;
   private inFence = false;
@@ -122,25 +125,37 @@ class StatementAccumulator {
     if (this.paragraphLines.length === 0) {
       return;
     }
-    const para = this.paragraphLines.join(" ");
-    const startLine = this.paragraphStartLine;
+    const paragraph = this.paragraphLines;
+    const para = paragraph.join(" ");
     const leadIn = paragraphLeadIn(para);
+    const sentences = splitSentences(para);
+    const spans = sentenceLines(paragraph, this.paragraphStartLine, sentences);
 
     this.paragraphLines = [];
-
-    for (const sentence of splitSentences(para)) {
-      this.statements.push({
-        ordinal: this.ordinal++,
-        text: sentence,
-        kind: "sentence",
-        enclosingHeading: this.currentHeading,
-        line: startLine,
-        ...(leadIn === undefined ? {} : { leadIn }),
-      });
-    }
+    sentences.forEach((sentence, index) =>
+      this.pushSentence(sentence, { ...spans[index], leadIn }),
+    );
   }
 
-  private pushListItemStatement(text: string, line: number): void {
+  private pushSentence(
+    text: string,
+    { leadIn, ...span }: LineSpanOf & { leadIn: string | undefined },
+  ): void {
+    this.spans.push(span);
+    this.statements.push({
+      ordinal: this.ordinal++,
+      text,
+      kind: "sentence",
+      enclosingHeading: this.currentHeading,
+      line: this.paragraphStartLine,
+      ...(leadIn === undefined ? {} : { leadIn }),
+    });
+  }
+
+  private pushListItemStatement(
+    text: string,
+    { line, endLine }: LineSpanOf,
+  ): void {
     if (!text) {
       return;
     }
@@ -151,6 +166,7 @@ class StatementAccumulator {
       enclosingHeading: this.currentHeading,
       line,
     });
+    this.spans.push({ line, endLine });
   }
 
   private appendParagraphLine(line: string, lineNumber: number): void {
@@ -185,7 +201,10 @@ class StatementAccumulator {
       const itemStartLine = i + 1;
       const listItem = readListItemLines(lines, i);
 
-      this.pushListItemStatement(listItem.combined, itemStartLine);
+      this.pushListItemStatement(listItem.combined, {
+        line: itemStartLine,
+        endLine: listItem.endIndex + 1,
+      });
 
       return listItem.endIndex;
     },
@@ -229,6 +248,19 @@ function paragraphLeadIn(paragraph: string): string | undefined {
 }
 
 export function segmentStatements(content: string): Statement[] {
+  return accumulated(content).finish();
+}
+
+/** Each statement's own first and last line, by ordinal: a sentence's lines within its paragraph, a list item's first line to its last continuation line. An edge relates exactly these lines of the document. */
+export function statementLineSpans(content: string): LineSpanOf[] {
+  const accumulator = accumulated(content);
+
+  accumulator.finish();
+
+  return accumulator.spans;
+}
+
+function accumulated(content: string): StatementAccumulator {
   const lines = content.split(/\r?\n/);
   const accumulator = new StatementAccumulator();
 
@@ -236,7 +268,7 @@ export function segmentStatements(content: string): Statement[] {
     i = accumulator.processLine(lines, i);
   }
 
-  return accumulator.finish();
+  return accumulator;
 }
 
 const SECTION_RULES: { match: RegExp; category: UntestableCategory }[] = [

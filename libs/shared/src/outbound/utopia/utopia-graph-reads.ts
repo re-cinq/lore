@@ -16,6 +16,11 @@ import {
 import { nullWhenNotFound } from "./utopia-reads.js";
 import { neighboursReader, type NeighboursRead } from "./utopia-neighbours.js";
 import {
+  codeReadsFromEdges,
+  parseEdgePhases,
+} from "../../domain/utopia/edges/edge-phases.js";
+import { edgesReader, type EdgesRead } from "./utopia-edge-reads.js";
+import {
   utopiaRequester,
   type Requester,
   type UtopiaClientOptions,
@@ -52,6 +57,8 @@ export interface UtopiaGraphReads {
     typeId: string,
     missing?: MissingRelation,
   ): Promise<InstanceList>;
+  /** Every live edge of the source touching the named entity at either end (RC-055); present only once the code reads are answered from edges. */
+  edgesOf?: EdgesRead;
   /** Utopia stops at 2 hops and 300 nodes; an unknown entity has no nodes. */
   neighbourhood(
     kbId: string,
@@ -65,17 +72,29 @@ export const GRAPH_PAGE_SIZE = 100;
 
 /** Null on a deployment that was given no Utopia URL or no token to read it with. */
 export function utopiaGraphReadsFrom(
-  env: UtopiaEnv,
+  env: UtopiaEnv & { LORE_UTOPIA_EDGE_RELATIONS?: string },
   options: UtopiaClientOptions = {},
 ): UtopiaGraphReads | null {
   if (!env.UTOPIA_API_URL || !env.UTOPIA_TOKEN) {
     return null;
   }
+  const request = utopiaRequester(env.UTOPIA_API_URL, options);
 
-  return graphReadsOver(
-    utopiaRequester(env.UTOPIA_API_URL, options),
-    env.UTOPIA_TOKEN,
-  );
+  return {
+    ...graphReadsOver(request, env.UTOPIA_TOKEN),
+    ...edgeReadOf(env.LORE_UTOPIA_EDGE_RELATIONS, request, env.UTOPIA_TOKEN),
+  };
+}
+
+/** The edge read, only once every link the code reads follow is an edge: until then they read the statement items' graph. */
+function edgeReadOf(
+  setting: string | undefined,
+  request: Requester,
+  token: string,
+): Pick<UtopiaGraphReads, "edgesOf"> {
+  return codeReadsFromEdges(parseEdgePhases(setting))
+    ? { edgesOf: edgesReader(request, token) }
+    : {};
 }
 
 type Get = (path: string) => Promise<unknown>;

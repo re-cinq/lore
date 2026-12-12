@@ -12,6 +12,11 @@ import type {
   DocumentMirrorDeps,
   MirrorDeps,
 } from "@re-cinq/lore-shared/utopia/push-items.js";
+import type { EdgeWriterDeps } from "@re-cinq/lore-shared/utopia/write-edge-sets.js";
+import {
+  parseEdgePhases,
+  type EdgePhases,
+} from "@re-cinq/lore-shared/utopia/edge-phases.js";
 import type { Pool } from "pg";
 import {
   EXTRACTION_OFF_KINDS,
@@ -61,6 +66,41 @@ export async function kindMirrorDeps(
         utopiaClientFrom(env).pushStatements(source, pushed, beforeAttempt),
     }
   );
+}
+
+type CoverageEnv = UtopiaEnv & { LORE_UTOPIA_EDGE_RELATIONS?: string };
+
+/** Where each relation stands on its way from statement items to edges, from `LORE_UTOPIA_EDGE_RELATIONS` (`covers:edges,validated_by:drain`). Empty by default: every relation stays a statement. An edge phase needs a Utopia with the edge-set route (re-cinq/utopia RC-055); the order of the phases is docs/building-lore/utopia-edge-switchover.md. */
+export function edgePhasesOf(env: CoverageEnv = process.env): EdgePhases {
+  return parseEdgePhases(env.LORE_UTOPIA_EDGE_RELATIONS);
+}
+
+/** {@link kindMirrorDeps} for the `test-coverage` source, with the edge writer once a relation is moved. */
+export async function coverageMirrorDeps(
+  pool: Pool,
+  repo: string,
+  env: CoverageEnv = process.env,
+): Promise<(MirrorDeps & { edges?: EdgeWriterDeps }) | null> {
+  const source = await kindSourceIfBase(pool, repo, "test-coverage", env);
+
+  return source && coverageDepsOf(source, env);
+}
+
+function coverageDepsOf(
+  source: UtopiaSource,
+  env: CoverageEnv,
+): MirrorDeps & { edges?: EdgeWriterDeps } {
+  const client = utopiaClientFrom(env);
+  const push: MirrorDeps["push"] = (pushed, beforeAttempt) =>
+    client.pushStatements(source, pushed, beforeAttempt);
+  const phases = edgePhasesOf(env);
+  const edges: EdgeWriterDeps = {
+    phases,
+    putEdgeSet: (request, before) => client.putEdgeSet(source, request, before),
+    deleteEdgeSet: (set, before) => client.deleteEdgeSet(source, set, before),
+  };
+
+  return phases.size > 0 ? { push, edges } : { push };
 }
 
 /** {@link kindMirrorDeps} for a kind whose source takes whole text documents. */

@@ -56,6 +56,7 @@ import {
   type FileRun,
   type FileTargets,
 } from "./knowledge-writer-files.js";
+import type { EdgeWriterDeps } from "./edges/write-edge-sets.js";
 
 /** The api sources that take whole text documents, one per kind of text. */
 export type UtopiaTextSource =
@@ -76,6 +77,8 @@ export interface UtopiaWriteTargets {
   owedSweep?: OwedSweep;
   /** A linked test file at a commit, for a statement whose link names no title. */
   readTest?(path: string, commit: string): Promise<string | null>;
+  /** Where test files' and documents' links go once a relation of theirs is moved to edges (re-cinq/utopia RC-055); absent while every link is a statement. */
+  edges?: EdgeWriterDeps;
 }
 
 /** The knowledge layer's write side over Utopia, each scope's sources found by `targetsFor`. Entries are written one after the other; source and test files each on their own, after the rest, so the statements source is swept once. */
@@ -289,6 +292,7 @@ function filesIn(turn: Turn): FileTargets {
       ...targets.statements,
       ledger: targets.ledger,
       sweepMissing: () => targets.sweep("coverage"),
+      ...(targets.edges ? { edges: targets.edges } : {}),
     }),
     repo: () => repoOf(turn.scope),
     sweep: () =>
@@ -313,6 +317,7 @@ function docTargetsIn(turn: Turn): DocTargets {
     ledger: targets.ledger,
     sweepMissing: () => targets.sweep("docs"),
     ...(targets.owedSweep ? { owedSweep: targets.owedSweep } : {}),
+    ...(targets.edges ? { edges: targets.edges } : {}),
   };
 }
 

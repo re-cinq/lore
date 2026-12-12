@@ -26,6 +26,22 @@ import {
   type PruneSelection,
 } from "../../spec-trace/prune-removed-docs.js";
 import {
+  DOC_RELATIONS,
+  docEdgeSet,
+  docEdgeSetKey,
+} from "../../../domain/utopia/docs/doc-edges.js";
+import { leftOutOfItems } from "../../../domain/utopia/edges/edge-phases.js";
+import {
+  edgePlanOf,
+  NO_EDGE_PLAN,
+  type EdgePlan,
+} from "../../../domain/utopia/edges/edge-plan.js";
+import type { EdgeRelation } from "../../../domain/utopia/edges/edge-assumptions.js";
+import {
+  writeEdgeSets,
+  type EdgeWriterDeps,
+} from "../edges/write-edge-sets.js";
+import {
   CONCURRENCY,
   combineOutcomes,
   pushDocuments,
@@ -75,6 +91,8 @@ export interface DocTargets {
   listing?: DocListingLedger;
   /** Utopia only marks a tombstoned item missing; its facts stand until the sources are swept. */
   sweepMissing(): Promise<void>;
+  /** Where the document's links go once a relation of theirs is moved to edges (re-cinq/utopia RC-055); absent while every link is a statement. */
+  edges?: EdgeWriterDeps;
   /** Where a sweep that failed is recorded as owed, apart from the documents' listing, so a backfill sweeps once more without listing a deleted document again. */
   owedSweep?: OwedSweep;
 }
@@ -98,13 +116,81 @@ export async function mirrorDocument(
   if (text.failed.length === 0) {
     await targets.listing?.list(input.path, docListingOf(input));
   }
-  const previous = await targets.ledger.pushedFor(input.path);
+  const seen = {
+    options,
+    previous: await targets.ledger.pushedFor(input.path),
+    phases: docPhasesOf(targets.edges),
+  };
 
-  if (options.skipMirroredStatements && keptAsPushed(previous)) {
+  if (await keptByBackfill(targets, input.path, seen)) {
     return text;
   }
 
-  return combineOutcomes(text, await pushStatements(targets, input, previous));
+  return combineOutcomes(text, await pushUnderPhases(targets, input, seen));
+}
+
+/** A backfill keeps a document as pushed when the ledger holds its statements and it was last written under the phases in force. */
+async function keptByBackfill(
+  targets: DocTargets,
+  path: string,
+  seen: { options: DocMirrorOptions; previous: string[]; phases: string },
+): Promise<boolean> {
+  return (
+    seen.options.skipMirroredStatements === true &&
+    keptAsPushed(seen.previous) &&
+    pushedUnder(targets, path, seen.phases)
+  );
+}
+
+/** The document's items and set, and, once they landed, the phases they were written under. */
+async function pushUnderPhases(
+  targets: DocTargets,
+  input: DocStatementsInput,
+  { previous, phases }: { previous: string[]; phases: string },
+): Promise<MirrorOutcome> {
+  const statements = await pushStatements(targets, input, previous);
+
+  if (statements.failed.length === 0) {
+    await recordPhases(targets, input.path, phases);
+  }
+
+  return statements;
+}
+
+/** The moved document relations with their phases, as one word; empty while none is moved. */
+function docPhasesOf(edges: EdgeWriterDeps | undefined): string {
+  return DOC_RELATIONS.flatMap((relation) => {
+    const phase = edges?.phases.get(relation);
+
+    return phase ? [`${relation}:${phase}`] : [];
+  }).join(",");
+}
+
+/** Whether the document was last written under these phases; a document written before any relation moved has no row, which reads as none moved. A backfill keeps a document as pushed only then: after a relation moved, its items still carry the relation and its set is not written. */
+async function pushedUnder(
+  targets: DocTargets,
+  path: string,
+  phases: string,
+): Promise<boolean> {
+  const [recorded = ""] = await targets.ledger.pushedFor(docPhasesKey(path));
+
+  return recorded === phases;
+}
+
+/** Records the phases a document was written under; no row is written while none is moved and none was recorded, so a deployment that moves no relation keeps its ledger as it is. */
+async function recordPhases(
+  targets: DocTargets,
+  path: string,
+  phases: string,
+): Promise<void> {
+  if (!(await pushedUnder(targets, path, phases))) {
+    await targets.ledger.record(docPhasesKey(path), phases ? [phases] : []);
+  }
+}
+
+/** The ledger key that holds the phases of the document relations a document's items and set were last written under: a leading `/`, which no repository path starts with. */
+function docPhasesKey(path: string): string {
+  return `/edge-phases:doc:${path}`;
 }
 
 /** A backfill keeps a document's statements as pushed once the ledger holds them under the items' current, statement-keyed ids; ids keyed by position, as items were pushed before 2026-11-26, are pushed again once, which tombstones them and closes their facts. */
@@ -119,12 +205,29 @@ async function pushStatements(
   previous: string[],
 ): Promise<MirrorOutcome> {
   const testSources = await readTestSources(targets.statements, input);
-  const current = statementItems({ ...input, testSources });
+  const read = { ...input, testSources };
+  const plan = docPlan(targets.edges, read);
+  const current = statementItems(read, leftOutWith(targets.edges, plan));
+  const outcome = await pushAndSettle(targets, input.path, current, previous);
+
+  return combineOutcomes(
+    outcome,
+    await writeDocEdges(targets, input.path, plan),
+  );
+}
+
+/** Pushes the document's items and tombstones the ones it no longer has; the ledger moves on only when every push held. */
+async function pushAndSettle(
+  targets: DocTargets,
+  path: string,
+  current: StatementItem[],
+  previous: string[],
+): Promise<MirrorOutcome> {
   const removed = staleItemTombstones(previous, current);
   const outcome = await pushItems(targets.statements, [...current, ...removed]);
 
   if (outcome.failed.length === 0) {
-    await settleLedger(targets, input.path, {
+    await settleLedger(targets, path, {
       current: current.map((pushed) => pushed.externalId),
       sweep: removed.length > 0,
     });
@@ -132,6 +235,51 @@ async function pushStatements(
 
   return outcome;
 }
+
+/** The document's set when one of its relations is written as edges; no set otherwise, and none with no edge in it. */
+function docPlan(
+  edges: EdgeWriterDeps | undefined,
+  input: DocStatementsInput,
+): EdgePlan {
+  if (!edges) {
+    return NO_EDGE_PLAN;
+  }
+  const set = docEdgeSet(input, edges.phases);
+
+  return set.edges.length === 0
+    ? NO_EDGE_PLAN
+    : edgePlanOf([set], edges.limits);
+}
+
+/** A relation in either phase leaves the items, unless the document's set did not fit one request: then its links stay statements. */
+function leftOutWith(edges: EdgeWriterDeps | undefined, plan: EdgePlan) {
+  return (relation: EdgeRelation) =>
+    edges !== undefined &&
+    plan.kept.length === 0 &&
+    leftOutOfItems(edges.phases, relation);
+}
+
+/** Writes the document's set, or deletes it once it has no edge; nothing while no document relation is moved. */
+async function writeDocEdges(
+  targets: DocTargets,
+  path: string,
+  plan: EdgePlan,
+): Promise<MirrorOutcome> {
+  const { edges } = targets;
+  const moved = edges && DOC_RELATIONS.some((r) => edges.phases.has(r));
+
+  return moved
+    ? writeEdgeSets(edges, targets.ledger, { key: docEdgeSetKey(path), plan })
+    : NOTHING_WRITTEN;
+}
+
+const NOTHING_WRITTEN: MirrorOutcome = {
+  items: 0,
+  created: 0,
+  updated: 0,
+  unchanged: 0,
+  failed: [],
+};
 
 async function readTestSources(
   deps: DocMirrorDeps,
@@ -168,12 +316,13 @@ export async function unmirrorDocument(
     await targets.listing?.list(path, null);
   }
   const outcome = combineOutcomes(
-    text,
-    await pushItems(targets.statements, removed),
+    combineOutcomes(text, await pushItems(targets.statements, removed)),
+    await writeDocEdges(targets, path, NO_EDGE_PLAN),
   );
 
   if (outcome.failed.length === 0) {
     await settleLedger(targets, path, { current: [], sweep: true });
+    await recordPhases(targets, path, "");
   }
 
   return outcome;

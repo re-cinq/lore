@@ -38,6 +38,12 @@
       "@re-cinq/lore-shared/review/spec-review.js": [
         "../../libs/shared/src/outbound/project/plans/spec-review.ts"
       ],
+      "@re-cinq/lore-shared/utopia/edge-phases.js": [
+        "../../libs/shared/src/domain/utopia/edges/edge-phases.ts"
+      ],
+      "@re-cinq/lore-shared/utopia/write-edge-sets.js": [
+        "../../libs/shared/src/work/utopia/edges/write-edge-sets.ts"
+      ],
       "@re-cinq/lore-shared/utopia/commit-text.js": [
         "../../libs/shared/src/domain/utopia/git-history/commit-text.ts"
       ],

@@ -51,7 +51,8 @@ export async function utopiaStatementsAt(
   return firstOfEachText(found);
 }
 
-function firstOfEachText(found: LinkedStatement[]): LinkedStatement[] {
+/** Each statement once, at its first reach. */
+export function firstOfEachText(found: LinkedStatement[]): LinkedStatement[] {
   const seen = new Set<string>();
 
   return found.filter((statement) => {

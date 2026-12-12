@@ -1,20 +1,7 @@
 // The trace port answered from Utopia: a document's `doc:<path>` item from the repo's docs source, derived into the spec page's shapes; the lists of mirrored documents from Lore's own record of what it pushed; and the reads that start from code from the mirror's graph and the `code:` and `test:` items (trace-utopia-code.ts, trace-utopia-callers.ts).
 
-import {
-  assembleTraceDocument,
-  type TraceDocument,
-} from "../../../domain/spec-trace/assemble-trace-document.js";
-import type { ReportedRun } from "../../../domain/utopia/docs/mirrored-links.js";
-import {
-  gatedSpecReads,
-  placingOf,
-  type SpecAtCommit,
-} from "./trace-utopia-placing.js";
-import {
-  fileOfDocText,
-  mirroredTraceDocument,
-} from "../../../domain/utopia/docs/mirrored-trace-document.js";
-import { statementPathOf } from "../../../domain/utopia/names.js";
+import type { TraceDocument } from "../../../domain/spec-trace/assemble-trace-document.js";
+import { gatedSpecReads, type SpecAtCommit } from "./trace-utopia-placing.js";
 import type {
   LinkedStatement,
   LineSpan,
@@ -37,6 +24,18 @@ import {
   type CodeReads,
 } from "./trace-utopia-code.js";
 import { utopiaCallers } from "./trace-utopia-callers.js";
+import {
+  edgeStatementsAt,
+  edgeTestsCovering,
+  type EdgeTraceReads,
+} from "./trace-utopia-edges.js";
+import { edgeTraceReads } from "./trace-utopia-edge-reads.js";
+import {
+  mirroredFile,
+  sourceOf,
+  statementLookup,
+  type RepoContext,
+} from "./trace-utopia-files.js";
 import { UtopiaCodeGraph } from "./utopia-code-graph.js";
 import {
   scopeOf,
@@ -59,26 +58,7 @@ import type {
   TracePort,
 } from "./trace-port.js";
 
-/** What one repo's document reads share: where its docs live, the ADRs it holds, its newest test report, and, for a read that shows a code link's line, the mirror's code. */
-interface RepoContext {
-  repo: string;
-  adrPaths: string[];
-  run: ReportedRun | undefined;
-  fetchText(path: string): Promise<string | null>;
-  /** A spec as it stood at a commit; each document asks once per commit its report's anchors name, and a call of the port derives each document once. */
-  specAt(path: string, commit: string): Promise<string | null>;
-  code: UtopiaCodeGraph | null;
-}
-
 export type { SpecAtCommit };
-
-/** The document a path names, with its file when Utopia holds it. */
-interface MirroredFile {
-  file: string | null;
-  document: TraceDocument;
-}
-
-const DOC_KIND = /^File: [^\n]*\nRepository: [^\n]*\nKind: ([a-z]+)\n/;
 
 export class UtopiaTrace implements TracePort {
   constructor(
@@ -167,6 +147,11 @@ export class UtopiaTrace implements TracePort {
   }
 
   async statementsAt(repo: string, span: LineSpan): Promise<LinkedStatement[]> {
+    const edges = await this.edgeReadsOf(repo, this.scope());
+
+    if (edges) {
+      return edgeStatementsAt(edges, span);
+    }
     const reads = await this.codeReadsOf(repo, this.scope());
 
     return reads ? utopiaStatementsAt(reads, span) : [];
@@ -176,6 +161,11 @@ export class UtopiaTrace implements TracePort {
     repo: string,
     target: CoverageTarget,
   ): Promise<CoveringTest[]> {
+    const edges = await this.edgeReadsOf(repo, this.scope());
+
+    if (edges) {
+      return edgeTestsCovering(edges, target);
+    }
     const reads = await this.codeReadsOf(repo, this.scope());
 
     return reads ? utopiaTestsCovering(reads, target) : [];
@@ -272,6 +262,32 @@ export class UtopiaTrace implements TracePort {
     };
   }
 
+  /** The repo's edges by name from its `test-coverage` source, and its documents' statements by lines, or null before that source exists or from reads without the edge route. */
+  private async edgeReadsOf(
+    repo: string,
+    scope: Scope,
+  ): Promise<EdgeTraceReads | null> {
+    const read = scope.graph.edgesOf;
+    // Asked only where the reads come from edges: without them a call costs no query more than before.
+    const source = read && (await this.records.coverageSource(repo));
+
+    if (!source) {
+      return null;
+    }
+    // Read on the first document asked for, and once: a caller that asks for none starts no read, and a read that fails is the asker's to handle.
+    let context: ReturnType<typeof this.contextOf> | undefined;
+
+    return edgeTraceReads(
+      repo,
+      (name) => read(source.kbId, source.sourceId, name),
+      async (path) => {
+        context ??= this.contextOf(repo, scope);
+
+        return mirroredFile(await context, path);
+      },
+    );
+  }
+
   /** Reads a `doc:<path>` item's text from the repo's docs source; every read is null when the repo has none. */
   private async textReader(
     repo: string,
@@ -293,57 +309,4 @@ export class UtopiaTrace implements TracePort {
       },
     };
   }
-}
-
-/** The file without the lines that say where it lives, or null when Utopia holds no such document. */
-async function sourceOf(
-  reader: Pick<RepoContext, "fetchText">,
-  path: string,
-): Promise<string | null> {
-  const text = await reader.fetchText(path);
-
-  return text === null ? null : fileOfDocText(text);
-}
-
-/** A spec's document derived from its text; any other path reads as the empty document Dgraph answers for a spec it does not hold. */
-async function mirroredFile(
-  context: RepoContext,
-  path: string,
-): Promise<MirroredFile> {
-  const text = await context.fetchText(path);
-
-  if (text === null || DOC_KIND.exec(text)?.[1] !== "spec") {
-    return { file: null, document: assembleTraceDocument({}) };
-  }
-  const file = fileOfDocText(text);
-  const read = {
-    ...context,
-    path,
-    text,
-    ...(await placingOf(context, path, file)),
-  };
-
-  return { file, document: mirroredTraceDocument(read) };
-}
-
-/** A statement by the name its `stmt:` item gives it, from its spec's derived document, each spec derived once. */
-function statementLookup(context: RepoContext, code: UtopiaCodeGraph) {
-  const documents = new Map<string, Promise<MirroredFile>>();
-
-  return async (name: string) => {
-    const specPath = statementPathOf(code.pathOf(name) ?? "");
-
-    if (specPath === null) {
-      return null;
-    }
-    const started = documents.get(specPath) ?? mirroredFile(context, specPath);
-
-    documents.set(specPath, started);
-    const { document } = await started;
-    const wanted = name.toLowerCase();
-
-    return (
-      document.statements.find((s) => s.uid.toLowerCase() === wanted) ?? null
-    );
-  };
 }

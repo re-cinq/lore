@@ -11,6 +11,7 @@ import { answeredWithRetries } from "./utopia-retries.js";
 import { baseCallsOf } from "./utopia-base-requests.js";
 import { wireBody, type PushItem } from "../../domain/utopia/statements.js";
 import type { IngestDocument } from "../../domain/utopia/memory/memory-documents.js";
+import { edgeSetPushes, type EdgeSetPushes } from "./utopia-edge-sets.js";
 
 /** `GITHUB_ORG` names the base memories and episodes with no onboarded repo are mirrored into, `<org>/memory`. */
 export type UtopiaEnv = Partial<
@@ -100,7 +101,7 @@ export interface UtopiaSession {
   deleteSource(kbId: string, sourceId: string): Promise<void>;
 }
 
-export interface UtopiaClient {
+export interface UtopiaClient extends EdgeSetPushes {
   pushStatements(
     source: UtopiaSource,
     pushed: PushItem,
@@ -167,6 +168,7 @@ export function utopiaClientFrom(
 
   return {
     ...sourcePushes(request),
+    ...edgeSetPushes(request),
     withCredential: (bearer) => sessionOf(request, bearer),
   };
 }
@@ -214,7 +216,7 @@ export function utopiaRequester(
 
 export interface RequestOptions {
   token: string;
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   json?: unknown;
   form?: FormData;
   /** An ontology import plans against the whole base, writes every class and relation, and queues alignment: on a busy base it outlasts a push's wait by far. */

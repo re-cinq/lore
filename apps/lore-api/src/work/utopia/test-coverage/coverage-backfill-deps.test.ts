@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { reportWithHistory } from "@re-cinq/lore-shared/project/test-reports/report-history.js";
 import type { TestReportRow } from "@re-cinq/lore-shared/project/test-reports/test-reports-port.js";
-import { latestRunOf } from "./coverage-backfill-deps.js";
+import type { Pool } from "pg";
+import { parseEdgePhases } from "@re-cinq/lore-shared/utopia/edge-phases.js";
+import { latestRunOf, withMirror } from "./coverage-backfill-deps.js";
 
 const A = "a".repeat(40);
 const C = "c".repeat(40);
@@ -41,5 +43,32 @@ describe("latestRunOf", () => {
       files: ["src/a.test.ts"],
       anchoredAt: { "src/a.test.ts": A },
     });
+  });
+});
+
+describe("the mirror a coverage backfill writes through", () => {
+  it("carries the edge writer and the phases of the test-coverage source, so a backfill leaves a moved relation out of the items as an ingest does", async () => {
+    const phases = parseEdgePhases("covers:edges");
+    const seen: unknown[] = [];
+
+    await withMirror(
+      {} as Pool,
+      "o/r",
+      async (deps) => {
+        seen.push(deps.edges?.phases);
+
+        return { items: 0, created: 0, updated: 0, unchanged: 0, failed: [] };
+      },
+      async () => ({
+        push: async () => ({ action: "created" as const }),
+        edges: {
+          phases,
+          putEdgeSet: async () => ({ result: "created" }),
+          deleteEdgeSet: async () => ({ result: "deleted" }),
+        },
+      }),
+    );
+
+    expect(seen).toEqual([phases]);
   });
 });

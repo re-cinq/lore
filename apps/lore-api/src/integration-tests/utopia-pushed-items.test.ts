@@ -154,6 +154,32 @@ describe("lore.utopia_pushed_items", () => {
     ]).toEqual([true, null]);
   });
 
+  it("lists it-pushed/edges' document guide.md and not the rows under a leading slash that hold its set keys, a test file's, and the phases it was written under", async () => {
+    await saveDocListing(pool, "it-pushed/edges", "guide.md", {
+      kind: "doc",
+      status: null,
+    });
+    await savePushedItems(pool, "it-pushed/edges", "/edge-sets:doc:guide.md", [
+      "doc:guide.md",
+    ]);
+    await savePushedItems(
+      pool,
+      "it-pushed/edges",
+      "/edge-sets:test:src/a.test.ts",
+      ["test:src/a.test.ts>src/a.ts"],
+    );
+    await savePushedItems(
+      pool,
+      "it-pushed/edges",
+      "/edge-phases:doc:guide.md",
+      ["validated_by:edges"],
+    );
+
+    expect(await mirroredDocPaths(pool, "it-pushed/edges")).toEqual([
+      "guide.md",
+    ]);
+  });
+
   it("lists it-pushed/sweeps' document sweep:guide.md and leaves out only the reserved sweep:docs key", async () => {
     await saveDocListing(pool, "it-pushed/sweeps", "sweep:guide.md", {
       kind: "doc",
@@ -214,6 +240,36 @@ describe("lore.utopia_pushed_items", () => {
       code: ["src/a.ts"],
       test: ["src/a.test.ts"],
     });
+  });
+
+  it("keeps src/edges.test.ts, whose links are all edges so its test: row holds no item, in it-pushed/edgeonly's newest run and its held test files, and drops it once its edge sets are gone too", async () => {
+    const repo = "it-pushed/edgeonly";
+    const seen = async () => ({
+      ran: (await new PgMirroredDocRecords(pool).latestRun(repo))?.tests.map(
+        (test) => test.file,
+      ),
+      held: await heldPaths(pool, repo, "test"),
+    });
+
+    await new PgTestReports(pool).upsertLatest({
+      repo,
+      commit: "c1",
+      branch: "main",
+      tests: [{ id: "e", name: "edges", file: "src/edges.test.ts" }],
+      outcomes: { e: true },
+    });
+    await savePushedItems(pool, repo, "test:src/edges.test.ts", []);
+    await savePushedItems(pool, repo, "/edge-sets:test:src/edges.test.ts", [
+      "test:src/edges.test.ts>src/a.ts",
+    ]);
+    const withSets = await seen();
+
+    await savePushedItems(pool, repo, "/edge-sets:test:src/edges.test.ts", []);
+
+    expect([withSets, await seen()]).toEqual([
+      { ran: ["src/edges.test.ts"], held: ["src/edges.test.ts"] },
+      { ran: [], held: [] },
+    ]);
   });
 
   it("leaves src/gone.test.ts, deleted while its tombstone failed, out of it-pushed/trace's newest run, its held test files and its documents, which keep the doc tombstone:test:notes.md, and lists it as a pending tombstone", async () => {

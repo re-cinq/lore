@@ -18,7 +18,7 @@ import {
 } from "../../../outbound/utopia/pushed-items.js";
 import {
   kindDocumentDeps,
-  kindMirrorDeps,
+  coverageMirrorDeps,
   sweepKindSource,
 } from "../kind-source.js";
 import { settled } from "../repo-mirror.js";
@@ -62,21 +62,21 @@ export async function docTargetsFor(
   repo: string,
 ): Promise<DocTargets | null> {
   const text = await kindDocumentDeps(pool, repo, "docs");
-  const statements =
-    text && (await kindMirrorDeps(pool, repo, "test-coverage"));
+  const statements = text && (await coverageMirrorDeps(pool, repo));
   const { repo: files } = await projectFor(repo);
 
-  return (
-    text &&
-    statements && {
-      text,
-      statements: {
-        ...statements,
-        readTest: (path, commit) => files.read(path, commit),
-      },
-      ...docUpkeep(pool, repo),
-    }
-  );
+  if (!text || !statements) {
+    return null;
+  }
+  const { edges, ...pushes } = statements;
+  const readTest = (path: string, commit: string) => files.read(path, commit);
+
+  return {
+    text,
+    statements: { ...pushes, readTest },
+    ...(edges ? { edges } : {}),
+    ...docUpkeep(pool, repo),
+  };
 }
 
 /** The ids last pushed per path, each document's kind and status, the sweep of both sources that deletes what a tombstone only marked, and the record of one owed after it failed. */

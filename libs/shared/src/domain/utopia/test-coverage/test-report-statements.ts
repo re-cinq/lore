@@ -1,29 +1,10 @@
 // One test run as Utopia statement items: one item per test, keyed on the test's anchor hash (Repository contains SourceFile contains Test), each with the test's attributes, the statements it validates or violates, and the definitions it covers, split by covered file across `#hash` and `#hash.N` when its covered files overflow Utopia's push limits.
 
 import { anchorHashOf } from "../../anchor-hash.js";
-import {
-  parseSpecAnchors,
-  type SpecAnchor,
-} from "../../spec-trace/spec-anchor.js";
-import { segmentStatements } from "../../spec-segment.js";
-import type {
-  CoveredChunk,
-  TaggedRunResult,
-  TestDescriptor,
-} from "../../test-report.js";
-import {
-  joinFragments,
-  splitByKey,
-  type Fragment,
-  type KeyedPart,
-} from "../fragments.js";
-import {
-  blobUrl,
-  definitionName,
-  fileName,
-  statementNames,
-  testName,
-} from "../names.js";
+import { parseSpecAnchors } from "../../spec-trace/spec-anchor.js";
+import type { TaggedRunResult, TestDescriptor } from "../../test-report.js";
+import { joinFragments, splitByKey, type Fragment } from "../fragments.js";
+import { blobUrl, fileName, testName } from "../names.js";
 import {
   attribute,
   knownAs,
@@ -32,48 +13,100 @@ import {
   type Statement,
   type StatementItem,
 } from "../statements.js";
+import { testLinesItems } from "./test-lines.js";
+import type { TestCovers } from "./coverage-edge-sets.js";
+import { coverParts } from "./cover-parts.js";
+import type { EdgeRelation, TestPlace } from "../edges/edge-assumptions.js";
 import {
-  innermostAt,
-  rangesByFile,
-  testLinesItems,
-  type LineRange,
-} from "./test-lines.js";
-import type { CodeSpan } from "../../code-span.js";
-import type { KnowledgeTestReport } from "../../knowledge-items.js";
+  reportContextOf,
+  type ReportContext,
+  type TestReportInput,
+} from "./report-context.js";
+import type { EdgePlan } from "../edges/edge-plan.js";
+import {
+  testFileEdges,
+  type CoversOf,
+  type ItemsShape,
+  type TestOutcome,
+  type TestReportShape,
+} from "./test-file-edges.js";
 
-export interface TestReportInput extends KnowledgeTestReport {
-  repo: string;
-}
+export type { TestReportShape } from "./test-file-edges.js";
 
-/** A report with the statement each of its anchors names, each spec named once. */
-interface ReportContext extends TestReportInput {
-  statementOf(anchor: SpecAnchor): string | null;
-}
+export type { TestReportInput } from "./report-context.js";
 
 /** One test file of a report, its items built only when asked, so a mirror can hold one file's items at a time. */
 export interface TestFileItems {
   /** `test:<path>`, the id of the file's first item. */
   key: string;
   items(): StatementItem[];
+  /** Whether any of the file's relations is written as edges; a file built with every relation in its items writes and deletes no set, so it never clears what another writer wrote. */
+  writesEdges: boolean;
+  /** The file's edge sets that fit one request, and those whose relations stay in the items. */
+  edgeSets(): EdgePlan;
 }
 
 export function testReportItems(input: TestReportInput): StatementItem[] {
   return testReportFiles(input).flatMap((file) => file.items());
 }
 
-export function testReportFiles(input: TestReportInput): TestFileItems[] {
+export function testReportFiles(
+  input: TestReportInput,
+  shape: TestReportShape = {},
+): TestFileItems[] {
   const context = reportContextOf(input);
   const resultById = new Map(
     input.results.map((result) => [result.id, result]),
   );
 
-  return [...testsByFile(input.tests)].map(([path, tests]) => ({
-    key: `test:${path}`,
-    items: () =>
-      [...testsByHash(tests)].flatMap((group) =>
-        testItems(context, path, group, resultById),
-      ),
-  }));
+  return [...testsByFile(input.tests)].map(([path, tests]) =>
+    testFileOf({ context, path, resultById }, tests, shape),
+  );
+}
+
+/** One test file of a report, and what its tests share while it is built. */
+interface TestFile {
+  context: ReportContext;
+  path: string;
+  resultById: Map<string, TaggedRunResult>;
+}
+
+function testFileOf(
+  file: TestFile,
+  tests: TestDescriptor[],
+  shape: TestReportShape,
+): TestFileItems {
+  const groups = testsByHash(tests);
+  const edges = testFileEdges(edgeSourcesOf(file, groups), shape);
+
+  return {
+    key: `test:${file.path}`,
+    writesEdges: (shape.phases?.size ?? 0) > 0,
+    items: () => {
+      const itemsShape = edges.items();
+
+      return groups.flatMap((group) => testItems(file, group, itemsShape));
+    },
+    edgeSets: edges.plan,
+  };
+}
+
+/** What the file's edge sets are built from: its coverage, its tests' outcomes and the cover parts of each test. */
+function edgeSourcesOf(file: TestFile, groups: TestDescriptor[][]) {
+  return {
+    coverage: {
+      repo: file.context.repo,
+      testPath: file.path,
+      covered: groups.flatMap((group) => coveredOf(file, group)),
+      tests: () => groups.map((group) => testCovers(file, group)),
+    },
+    outcomes: () => groups.flatMap((group) => outcomeOf(file, group)),
+    coversOf: coversOf(file),
+  };
+}
+
+function coversOf({ context }: TestFile): CoversOf {
+  return (test, covered) => coverParts(context, test, covered);
 }
 
 /** The specs the report's descriptors anchor, once each: the ones {@link TestReportInput.specs} needs. */
@@ -83,30 +116,6 @@ export function anchoredSpecPaths(tests: readonly TestDescriptor[]): string[] {
   );
 
   return [...new Set(paths)];
-}
-
-function reportContextOf(input: TestReportInput): ReportContext {
-  const named = new Map<string, Map<number, string>>();
-  const namesOf = (path: string, markdown: string) => {
-    const names =
-      named.get(path) ??
-      statementNames(input.repo, path, segmentStatements(markdown));
-
-    named.set(path, names);
-
-    return names;
-  };
-
-  return {
-    ...input,
-    statementOf: (anchor) => {
-      const markdown = input.specs?.get(anchor.specPath);
-
-      return markdown === undefined
-        ? null
-        : (namesOf(anchor.specPath, markdown).get(anchor.ordinal) ?? null);
-    },
-  };
 }
 
 function testsByFile(tests: TestDescriptor[]): Map<string, TestDescriptor[]> {
@@ -141,27 +150,83 @@ function hashOf(descriptor: TestDescriptor): string {
   );
 }
 
-/** One test's items: its head and attributes in every item, the files it covers packed after them; a test that covers hundreds of files spans `#hash` and `#hash.N` items, each covered file's parts in the same one whatever else the test covers. Its lines and covered ranges follow in `#hash.lines`. */
+/** One test's items: its head and attributes in every item, the files it covers packed after them; a test that covers hundreds of files spans `#hash` and `#hash.N` items, each covered file's parts in the same one whatever else the test covers. Its lines and covered ranges follow in `#hash.lines`. A test whose covers go to its file's edge set has its head alone in `#hash`. */
 function testItems(
-  input: ReportContext,
-  path: string,
+  file: TestFile,
   group: TestDescriptor[],
-  resultById: Map<string, TaggedRunResult>,
+  shape: ItemsShape,
 ): StatementItem[] {
-  const [descriptor] = group;
-  const test = testName(input.repo, path, titleOf(descriptor));
-  const results = resultsOf(group, resultById);
-  const head = testHead(input, path, group, results);
-  const covered = results.flatMap((result) => result.covered ?? []);
-  const externalId = `test:${path}#${hashOf(descriptor)}`;
-  const { definitions } = input;
+  const { context, path } = file;
+  const row = testRowOf(file, group);
+  const heads = () =>
+    splitByKey(row.externalId, shape.covers(row.test, row.covered), (part) =>
+      joinFragments(testHead(context, path, group, { ...row, ...shape }), part),
+    );
 
   return [
-    ...splitByKey(externalId, coverParts(input, test, covered), (part) =>
-      joinFragments(head, part),
-    ),
-    ...testLinesItems({ test, externalId, descriptor, covered, definitions }),
+    ...(shape.heads ? heads() : []),
+    ...(shape.lines ? testLinesItems({ ...row, ...context }) : []),
   ];
+}
+
+/** What a group's items are built from: its first descriptor, its name and id, its results and every range its runs covered. */
+function testRowOf(file: TestFile, group: TestDescriptor[]) {
+  const [descriptor] = group;
+
+  return {
+    descriptor,
+    test: testName(file.context.repo, file.path, titleOf(descriptor)),
+    externalId: `test:${file.path}#${hashOf(descriptor)}`,
+    results: resultsOf(group, file.resultById),
+    covered: coveredOf(file, group),
+  };
+}
+
+function coveredOf(file: TestFile, group: TestDescriptor[]) {
+  return resultsOf(group, file.resultById).flatMap(
+    (result) => result.covered ?? [],
+  );
+}
+
+/** The group's outcome, from its first descriptor, and the statements its anchors name; none when no member ran. */
+function outcomeOf(file: TestFile, group: TestDescriptor[]): TestOutcome[] {
+  const [descriptor] = group;
+  const results = resultsOf(group, file.resultById);
+
+  if (results.length === 0) {
+    return [];
+  }
+  const statements = parseSpecAnchors(descriptor.spec).flatMap(
+    (anchor) => file.context.placeOf(anchor) ?? [],
+  );
+
+  return [
+    {
+      test: testPlaceOf(file, descriptor),
+      passed: groupOutcome(results).passed,
+      statements,
+    },
+  ];
+}
+
+function testPlaceOf(file: TestFile, descriptor: TestDescriptor): TestPlace {
+  const { startLine, endLine } = descriptor;
+
+  return {
+    repo: file.context.repo,
+    path: file.path,
+    title: titleOf(descriptor),
+    // A runner that gave only the first line: the test stands on that one line, as the items' reads take it.
+    ...(startLine ? { lines: [startLine, endLine ?? startLine] } : {}),
+  };
+}
+
+/** The cover parts of one test, as {@link testItems} packs them, for its file's edge sets. */
+function testCovers(file: TestFile, group: TestDescriptor[]): TestCovers {
+  const [descriptor] = group;
+  const test = testName(file.context.repo, file.path, titleOf(descriptor));
+
+  return { test, parts: coversOf(file)(test, coveredOf(file, group)) };
 }
 
 function resultsOf(
@@ -180,18 +245,26 @@ function testHead(
   input: ReportContext,
   path: string,
   [first, ...rest]: TestDescriptor[],
-  results: TaggedRunResult[],
+  { results, leftOut }: HeadOutcome,
 ): Fragment {
   const title = titleOf(first);
   const test = testName(input.repo, path, title);
+
+  const outcome = { results, leftOut };
 
   return joinFragments(fileHead(input.repo, path), [
     testAttributes(input, first, test, title),
     { e: [], s: rest.map((descriptor) => knownAs(test, titleOf(descriptor))) },
     ...(results.length === 0
       ? []
-      : [outcomeFragment(input, test, first, groupOutcome(results))]),
+      : [outcomeFragment(input, test, first, outcome)]),
   ]);
+}
+
+/** The group's results, and the relations its items leave to the edges. */
+interface HeadOutcome {
+  results: TaggedRunResult[];
+  leftOut(relation: EdgeRelation): boolean;
 }
 
 /** Failed when any member failed, passed when every member with a result passed. */
@@ -258,14 +331,14 @@ function outcomeFragment(
   context: ReportContext,
   test: string,
   descriptor: TestDescriptor,
-  result: TaggedRunResult,
+  { results, leftOut }: HeadOutcome,
 ): Fragment {
-  const statements = parseSpecAnchors(descriptor.spec).flatMap((anchor) => {
-    const statement = context.statementOf(anchor);
-
-    return statement === null ? [] : [statement];
-  });
+  const result = groupOutcome(results);
   const phrase = result.passed ? "validated_by" : "violated_by";
+  const anchors = leftOut(phrase) ? [] : parseSpecAnchors(descriptor.spec);
+  const statements = anchors.flatMap(
+    (anchor) => context.statementOf(anchor) ?? [],
+  );
 
   return {
     e: statements.map((statement) => [statement, "Statement", true]),
@@ -273,75 +346,5 @@ function outcomeFragment(
       attribute(test, "outcome", result.passed ? "passed" : "failed"),
       ...statements.map((statement) => relation(statement, phrase, test)),
     ],
-  };
-}
-
-/** One part per covered definition, and one for the file when a covered range lies outside every definition the file is known to have, each keyed by its file and then by what it names, so the parts of one file share an item. No line reaches the push: an edit that only moves lines leaves the item as it was. */
-function coverParts(
-  input: TestReportInput,
-  test: string,
-  covered: CoveredChunk[],
-): KeyedPart<Fragment>[] {
-  return [...rangesByFile(covered)].flatMap(([path, ranges]) => {
-    const file = fileName(input.repo, path);
-    const { symbols, outside } = coveredSymbols(
-      input.definitions?.get(path) ?? [],
-      ranges,
-    );
-    const definitions = symbols.map((symbol) => {
-      const definition = definitionName(input.repo, path, symbol);
-
-      return keyed(path, definition, definitionCover(test, file, definition));
-    });
-
-    return outside
-      ? [keyed(path, file, fileCover(test, file)), ...definitions]
-      : definitions;
-  });
-}
-
-function keyed(
-  path: string,
-  name: string,
-  part: Fragment,
-): KeyedPart<Fragment> {
-  return { keys: [path, name], part };
-}
-
-function definitionCover(
-  test: string,
-  file: string,
-  definition: string,
-): Fragment {
-  return {
-    e: [
-      [file, "SourceFile", true],
-      [definition, "CodeDefinition", true],
-    ],
-    s: [
-      relation(file, "defines", definition),
-      relation(test, "covers", definition),
-    ],
-  };
-}
-
-function fileCover(test: string, file: string): Fragment {
-  return {
-    e: [[file, "SourceFile", true]],
-    s: [relation(test, "covers", file)],
-  };
-}
-
-/** The innermost definitions the ranges overlap, sorted by symbol, and whether some range overlaps none. */
-function coveredSymbols(
-  definitions: readonly CodeSpan[],
-  ranges: LineRange[],
-): { symbols: string[]; outside: boolean } {
-  const perRange = ranges.map((range) => innermostAt(definitions, range));
-  const symbols = perRange.flat().map((definition) => definition.symbol);
-
-  return {
-    symbols: [...new Set(symbols)].sort(),
-    outside: perRange.some((innermost) => innermost.length === 0),
   };
 }

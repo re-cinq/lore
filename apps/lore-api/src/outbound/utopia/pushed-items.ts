@@ -59,6 +59,7 @@ export async function saveDocListing(
 const MIRRORED_DOCS_SQL = `SELECT path FROM lore.utopia_pushed_items
   WHERE lower(repo) = lower($1) AND path NOT LIKE 'code:%' AND path NOT LIKE 'test:%'
     AND path <> 'sweep:docs' AND NOT starts_with(path, $2)
+    AND NOT starts_with(path, '/')
     AND (kind IS NOT NULL OR cardinality(external_ids) > 0)
   ORDER BY path COLLATE "C"`;
 
@@ -122,10 +123,13 @@ const HELD_DOCS_SQL = `SELECT path FROM lore.utopia_pushed_items
   WHERE lower(repo) = lower($1) AND kind = $2
   ORDER BY path COLLATE "C"`;
 
-/** The file rows under a key prefix ($2) that hold ids, every one of them the file's own (its path under the id prefix $3): a document whose path merely starts like a key carries a kind, or `stmt:` and `doc:` ids, and is no file. */
+/** The file rows under a key prefix ($2) that hold ids, or, for a test file whose links are all edges, the keys of its edge sets under `/edge-sets:<key>` (specs/utopia-graph-mirror FR22.6); every id the row holds is the file's own (its path under the id prefix $3): a document whose path merely starts like a key carries a kind, or `stmt:` and `doc:` ids, and is no file. */
 const HELD_FILES_SQL = `SELECT substr(p.path, length($2) + 1) AS path FROM lore.utopia_pushed_items p
   WHERE lower(p.repo) = lower($1) AND starts_with(p.path, $2) AND p.kind IS NULL
-    AND cardinality(p.external_ids) > 0
+    AND (cardinality(p.external_ids) > 0 OR EXISTS (
+      SELECT 1 FROM lore.utopia_pushed_items e
+      WHERE lower(e.repo) = lower(p.repo) AND e.path = '/edge-sets:' || p.path
+        AND cardinality(e.external_ids) > 0))
     AND NOT EXISTS (SELECT 1 FROM unnest(p.external_ids) AS held(id)
       WHERE NOT starts_with(held.id, $3 || substr(p.path, length($2) + 1)))
   ORDER BY p.path COLLATE "C"`;
