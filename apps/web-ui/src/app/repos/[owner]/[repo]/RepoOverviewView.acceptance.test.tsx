@@ -37,7 +37,6 @@ const task = (over: Partial<RecentTask>): RecentTask => ({
 const baseProps = {
   owner: "re-cinq",
   repo: "lore",
-  readme: { markdown: "README", rawBaseUrl: "/", htmlUrl: "/" },
   enrollmentChecks: [],
   recentTasks: [],
   latestEvents: [],

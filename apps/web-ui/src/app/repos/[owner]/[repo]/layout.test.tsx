@@ -3,9 +3,15 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import RepoLayout from "./layout";
 import { getRepo } from "@/lib/api/repos";
+import { getReadme } from "@/lib/github";
 
 vi.mock("@/lib/github", () => ({
   getRepoMeta: vi.fn().mockResolvedValue({ description: "Test Repo" }),
+  getReadme: vi.fn().mockResolvedValue({
+    markdown: "# lore\n\nShared context for agents.",
+    rawBaseUrl: "https://raw.githubusercontent.com/re-cinq/lore/main/",
+    htmlUrl: "https://github.com/re-cinq/lore/blob/main/",
+  }),
 }));
 
 vi.mock("@/lib/api/repos", () => ({
@@ -92,5 +98,28 @@ describe("RepoLayout public mirror chip", () => {
     await renderWith({});
 
     expect(screen.queryByText(/^public:/)).toEqual(null);
+  });
+});
+
+describe("RepoLayout header", () => {
+  it("reads the README and shows its first paragraph under the tagline", async () => {
+    const params = Promise.resolve({ owner: "re-cinq", repo: "lore" });
+
+    render(await RepoLayout({ children: <div>child</div>, params }));
+
+    expect(screen.getByText("Shared context for agents.")).toBeInTheDocument();
+  });
+
+  it("keeps the tagline and the tabs, with no paragraph, when the README cannot be read", async () => {
+    vi.mocked(getReadme).mockRejectedValueOnce(new Error("GitHub 502"));
+    const params = Promise.resolve({ owner: "re-cinq", repo: "lore" });
+
+    render(await RepoLayout({ children: <div>child</div>, params }));
+
+    expect({
+      tagline: screen.queryByText("Test Repo") !== null,
+      overviewTab: screen.queryByText("Overview") !== null,
+      paragraph: screen.queryByText("Shared context for agents."),
+    }).toEqual({ tagline: true, overviewTab: true, paragraph: null });
   });
 });

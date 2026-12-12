@@ -118,16 +118,12 @@ describe("Web UI GitHub reads go through lore-api with the person's session toke
       new Request("http://localhost/api/tasks/task-1/pr-status"),
       { params: Promise.resolve({ id: "task-1" }) },
     );
-    const overviewElement = (await RepoOverview({
-      params: Promise.resolve({ owner: "acme", repo: "app" }),
-    })) as ReactElement<{ readme: { markdown: string } | null }>;
     const layoutElement = await RepoLayout({
       children: null,
       params: Promise.resolve({ owner: "acme", repo: "app" }),
     });
 
     expect({
-      readmeMarkdown: overviewElement.props.readme?.markdown,
       layoutJson: JSON.stringify(layoutElement),
       onboardError: onboardResult.error,
       prStatus: prRes.status,
@@ -139,8 +135,7 @@ describe("Web UI GitHub reads go through lore-api with the person's session toke
         authOf("/api/repos/acme/app/github/pulls/42"),
       ],
     }).toEqual({
-      readmeMarkdown: "# App Readme",
-      layoutJson: expect.stringContaining("Acme app repo"),
+      layoutJson: expect.stringMatching(/Acme app repo.*# App Readme/s),
       onboardError: expect.stringContaining("not found on GitHub"),
       prStatus: 200,
       prBody: {

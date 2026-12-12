@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Alert } from "@/components/Alert";
 import Link from "next/link";
-import ReadmeBox from "./ReadmeBox";
 import EnrollmentSection from "@/components/EnrollmentSection";
 import EventRow, { EventsTableHead } from "./events/EventRow";
 import { type RepoEvent } from "./events/pagination";
@@ -13,12 +12,6 @@ import { conventionFileRole } from "./convention-file-role";
 import styles from "./RepoOverviewView.module.css";
 import Panel, { PanelTable } from "@/components/Panel";
 import PRStatusBadgePanel from "@/app/assembly-runs/PRStatusBadgePanel";
-
-export interface RepoReadme {
-  markdown: string;
-  rawBaseUrl: string;
-  htmlUrl: string;
-}
 
 export interface RecentTask {
   id: string | number;
@@ -32,7 +25,6 @@ export interface RecentTask {
 export interface RepoOverviewViewProps {
   owner: string;
   repo: string;
-  readme: RepoReadme | null;
   enrollmentChecks: Check[];
   trustLevel: string;
   tasksWeek: number;
@@ -55,14 +47,13 @@ export interface RepoOverviewViewProps {
 
 /** Repo overview: pure render with reonboardAction callback (no data access). */
 export default function RepoOverviewView(props: RepoOverviewViewProps) {
-  const { owner, repo, readme } = props;
+  const { owner, repo } = props;
 
   return (
     <div className={styles.page}>
       <Enrollment {...props} />
       <StatTiles {...props} />
       <WorkColumns {...props} />
-      {readme && <ReadmeBox {...readme} />}
       <LatestEvents
         owner={owner}
         repo={repo}

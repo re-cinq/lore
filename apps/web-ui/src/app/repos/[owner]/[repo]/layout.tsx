@@ -1,4 +1,4 @@
-import { getRepoMeta } from "@/lib/github";
+import { getReadme, getRepoMeta } from "@/lib/github";
 import { getRepo } from "@/lib/api/repos";
 import { getRepoStatus } from "@/lib/api/repo-status";
 import TabNav from "./TabNav";
@@ -36,7 +36,7 @@ interface FullChromeProps extends Awaited<ReturnType<typeof readHeader>> {
 
 /** The repo header and tab bar every page but a single plan's shows. */
 function fullChrome(props: FullChromeProps) {
-  const { owner, repo, base, meta, record, status } = props;
+  const { owner, repo, base, meta, record, status, readme } = props;
 
   return (
     <>
@@ -48,16 +48,18 @@ function fullChrome(props: FullChromeProps) {
         publicMirror={record?.settings?.public_mirror}
         lastWebhookAt={status?.last_webhook_at}
         onboardingValidation={status?.onboarding_validation}
+        readme={readme}
       />
       <TabNav tabs={repoTabs(base)} base={base} />
     </>
   );
 }
 
-/** The GitHub description, Lore's record and the last webhook, all fail-soft: a header that cannot read either still names the repo and keeps its tabs. */
+/** The GitHub description and README, Lore's record and the last webhook, all fail-soft: a header that cannot read any of them still names the repo and keeps its tabs. */
 async function readHeader(fullName: string) {
-  const [meta, record, status] = await Promise.all([
+  const [meta, readme, record, status] = await Promise.all([
     getRepoMeta(fullName).catch(() => null),
+    getReadme(fullName).catch(() => null),
     getRepo(fullName)
       .then((r) => (r.status === "ok" ? r.data : null))
       .catch(() => null),
@@ -66,7 +68,7 @@ async function readHeader(fullName: string) {
       .catch(() => undefined),
   ]);
 
-  return { meta, record, status };
+  return { meta, readme, record, status };
 }
 
 /** Every tab a repo has, in the order they are shown. Reads as the repo's table of contents, so the order is deliberate rather than alphabetical: what a reader wants first comes first. */

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveUrl, splitBlocks } from "./readme-markdown";
+import { leadParagraph, resolveUrl, splitBlocks } from "./readme-markdown";
 
 const base = "https://raw.githubusercontent.com/re-cinq/lore/main/";
 
@@ -68,5 +68,41 @@ describe("resolveUrl scheme blocking", () => {
 
   it("returns an empty string for a vbscript url even with an empty base", () => {
     expect(resolveUrl("vbscript:msgbox(1)", "")).toBe("");
+  });
+
+  it("finds the lead paragraph under the title, past badges, a centred logo, a picture alone and a code sample", () => {
+    const readmes = [
+      "# floor\n\nA workflow engine for pipelines of AI agents.\n\n## Install",
+      "# floor\n\n[![CI](https://ci/badge.svg)](https://ci)\n[![npm](https://npm/badge.svg)](https://npm)\n\nA workflow engine.",
+      '<p align="center">\n  <img src="docs/logo.png" alt="floor">\n</p>\n\nA workflow engine.',
+      "![floor](docs/logo.png)\n\nA workflow engine.",
+      "<!-- generated -->\n\n```sh\nnpm i floor\n\nnpx floor\n```\n\nA workflow engine.",
+      "- one\n- two\n\n> quoted\n\n| a | b |\n|---|---|\n\n---\n\n[ref]: https://x\n\nA workflow engine.",
+    ];
+
+    expect(readmes.map(leadParagraph)).toEqual([
+      "A workflow engine for pipelines of AI agents.",
+      "A workflow engine.",
+      "A workflow engine.",
+      "A workflow engine.",
+      "A workflow engine.",
+      "A workflow engine.",
+    ]);
+  });
+
+  it("drops the pictures from the lead paragraph and keeps its links and emphasis", () => {
+    expect(
+      leadParagraph(
+        'A **workflow** engine ![diagram](d.png) for [agents](docs/agents.md) <img src="x.png"> pipelines.',
+      ),
+    ).toBe("A **workflow** engine for [agents](docs/agents.md) pipelines.");
+  });
+
+  it("returns null for a README with no paragraph of text", () => {
+    expect(
+      ["", "# Title only", "![logo](logo.png)\n\n[![CI](b.svg)](ci)"].map(
+        leadParagraph,
+      ),
+    ).toEqual([null, null, null]);
   });
 });

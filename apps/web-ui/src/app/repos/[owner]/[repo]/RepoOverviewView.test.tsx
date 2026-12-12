@@ -51,7 +51,6 @@ const event = (over: Partial<RepoEvent>): RepoEvent => ({
 const baseProps = {
   owner: "re-cinq",
   repo: "lore",
-  readme: null,
   enrollmentChecks: checks,
   trustLevel: "implementation",
   tasksWeek: 0,
@@ -64,25 +63,12 @@ const baseProps = {
 };
 
 describe("RepoOverviewView", () => {
-  it("renders the readme box when a readme is provided", () => {
-    render(
-      <RepoOverviewView
-        {...baseProps}
-        readme={{
-          markdown: "# Hello Lore",
-          rawBaseUrl: "https://raw/",
-          htmlUrl: "https://html/",
-        }}
-      />,
-    );
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Hello Lore" }),
-    ).toBeInTheDocument();
-  });
+  it("heads its sections Enrollment, Recent tasks, Context files and Latest events, with no README box", () => {
+    render(<RepoOverviewView {...baseProps} />);
 
-  it("omits the readme box when readme is null", () => {
-    render(<RepoOverviewView {...baseProps} readme={null} />);
-    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("heading").map((heading) => heading.textContent),
+    ).toEqual(["Enrollment", "Recent tasks", "Context files", "Latest events"]);
   });
 
   it("renders the enrollment section and wires the one enrolment trigger + the webhook action button", () => {

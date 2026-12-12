@@ -12,7 +12,7 @@ import {
   getRepoSessions,
 } from "@/lib/api/activity";
 import { getRepoTasks } from "@/lib/api/tasks";
-import { getReadme, checkRepoFiles, getRepoFileContent } from "@/lib/github";
+import { checkRepoFiles, getRepoFileContent } from "@/lib/github";
 import { repoAccess } from "@/lib/api/auth";
 import { LORE_INGEST_WORKFLOW_PATH } from "@/lib/ingest-workflow";
 import { workflowUpdateOffered } from "@/lib/workflow-update-offer";
@@ -59,7 +59,6 @@ async function loadRepoOverview(fullName: string) {
 
   return {
     ...(await workflowUpdateFor(fullName, panels.repoInfo)),
-    readme: panels.readme,
     enrollmentChecks: buildEnrollmentChecks(panels, chunkSummary),
     trustLevel: settings.trustLevel,
     tasksWeek: panels.activityCounts.tasks ?? 0,
@@ -134,10 +133,9 @@ async function fetchOverviewPanels(fullName: string) {
   return { ...repoPanels, ...integrationPanels };
 }
 
-/** What the repo itself says: its README, its record, its recent work. Every read is fail-soft — a panel that cannot load renders empty rather than taking the page down with it. */
+/** What the repo itself says: its record, its recent work. Every read is fail-soft — a panel that cannot load renders empty rather than taking the page down with it. */
 async function fetchRepoPanels(fullName: string) {
-  const [readme, repoInfo, recentTasks, latestEvents] = await Promise.all([
-    getReadme(fullName).catch(() => null),
+  const [repoInfo, recentTasks, latestEvents] = await Promise.all([
     getRepo(fullName).then((result) =>
       result.status === "ok" ? result.data : null,
     ),
@@ -150,7 +148,7 @@ async function fetchRepoPanels(fullName: string) {
     ),
   ]);
 
-  return { readme, repoInfo, recentTasks, latestEvents };
+  return { repoInfo, recentTasks, latestEvents };
 }
 
 /** How well the repo is wired into Lore: its session, its onboarding files, its webhook, its weekly task count. Fail-soft in the same way, and each figure falls back to null rather than to zero — "not known" is not "none". */

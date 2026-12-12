@@ -3,6 +3,8 @@ import Link from "next/link";
 import Icon from "@/components/Icon";
 import { githubHost, githubUrls } from "@/lib/github-host";
 import type { RepoRecord } from "@/lib/api/repos";
+import type { RepoReadme } from "@/lib/github";
+import ReadmeLead from "./ReadmeLead";
 import FactSeparator from "./FactSeparator";
 import WebhookFact from "./WebhookFact";
 import OnboardingChecks, {
@@ -28,6 +30,8 @@ export interface RepoHeaderProps {
   now?: Date;
   /** The check after the onboarding pull request merged; absent before one ran. */
   onboardingValidation?: OnboardingValidation | null;
+  /** The README, whose first paragraph sits under the tagline; null when GitHub has none or could not be read. */
+  readme?: RepoReadme | null;
 }
 
 /** The header every repo tab shares: where the reader is, the repo's name, and how its context stands. */
@@ -48,8 +52,21 @@ export default function RepoHeader(props: RepoHeaderProps) {
       {props.onboardingValidation && (
         <OnboardingChecks validation={props.onboardingValidation} />
       )}
-      {description && <p className={styles.desc}>{description}</p>}
+      <About description={description} readme={props.readme} />
     </header>
+  );
+}
+
+/** The tagline and, under it, the README's first paragraph; either is left out when there is none. */
+function About({
+  description,
+  readme,
+}: Pick<RepoHeaderProps, "description" | "readme">) {
+  return (
+    <>
+      {description && <p className={styles.desc}>{description}</p>}
+      {readme && <ReadmeLead {...readme} />}
+    </>
   );
 }
 

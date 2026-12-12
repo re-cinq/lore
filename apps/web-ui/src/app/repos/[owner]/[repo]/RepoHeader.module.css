@@ -71,6 +71,13 @@
 .desc {
   margin: 0;
   max-width: 72ch;
+  color: var(--text);
+  font-weight: var(--fw-bold);
+}
+
+/* The README's first paragraph, under the tagline at its measure. */
+.lead {
+  max-width: 72ch;
   color: var(--text-muted);
 }
 

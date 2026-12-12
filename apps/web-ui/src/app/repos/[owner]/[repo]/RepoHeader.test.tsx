@@ -44,6 +44,38 @@ describe("RepoHeader", () => {
     );
     expect(screen.getByText("Shared context")).toBeInTheDocument();
   });
+
+  it("puts the README's first paragraph under the tagline", () => {
+    const { container } = render(
+      <RepoHeader
+        owner="re-cinq"
+        repo="floor"
+        description="A workflow engine"
+        record={null}
+        readme={{
+          markdown:
+            "# floor\n\nPipelines of AI agents, on **two** terms.\n\nMore.",
+          rawBaseUrl: "https://raw.githubusercontent.com/re-cinq/floor/main/",
+          htmlUrl: "https://github.com/re-cinq/floor/blob/main/",
+        }}
+      />,
+    );
+    const tagline = screen.getByText("A workflow engine");
+    const lead = screen.getByText(/Pipelines of AI agents/);
+
+    expect({
+      leadFollowsTagline: Boolean(
+        tagline.compareDocumentPosition(lead) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+      lead: lead.textContent,
+      rest: container.textContent?.includes("More."),
+    }).toEqual({
+      leadFollowsTagline: true,
+      lead: "Pipelines of AI agents, on two terms.",
+      rest: false,
+    });
+  });
 });
 
 describe("RepoHeader on host ghe.example.com", () => {

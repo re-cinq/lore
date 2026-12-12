@@ -1,4 +1,4 @@
-/* Rendered README markdown — co-located with ReadmeBox.tsx.
+/* Rendered repository markdown, as the context and spec pages draw a file.
    CSS Module: the .readme class is scoped; descendant selectors target the
    raw elements react-markdown renders (h1, p, ul, code, table, ...). */
 
@@ -160,8 +160,4 @@
 }
 .readme tbody tr:nth-child(2n) td {
   background: var(--bg-hover);
-}
-
-.toggle {
-  margin-top: var(--space-4);
 }
