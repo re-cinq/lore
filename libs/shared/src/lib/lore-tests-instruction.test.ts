@@ -122,4 +122,11 @@ describe("LORE_TESTS_INSTRUCTION", () => {
       "github.event_name != 'pull_request'",
     );
   });
+
+  it("tells the run step to fetch ingest-state, diff, and POST a JSON delta, with no chunking", () => {
+    expect(LORE_TESTS_INSTRUCTION).toMatch(
+      /`\.\/lore-code-trace --post` fetches ingest-state, diffs against the last-ingested commit, and POSTs a JSON delta/,
+    );
+    expect(LORE_TESTS_INSTRUCTION).not.toMatch(/\bchunk/i);
+  });
 });
