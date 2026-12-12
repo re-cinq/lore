@@ -363,6 +363,7 @@ const records: MirroredDocRecords = {
   coverageSource: async (repo) =>
     repo === REPO ? { kbId: "kb-1", sourceId: "src-cov" } : null,
   itemIds: async (_repo, key) => COVERAGE_IDS[key] ?? [],
+  edgeStates: async () => ({}),
   coverageBaseline: async () => NO_COVERAGE_BASELINE,
 };
 

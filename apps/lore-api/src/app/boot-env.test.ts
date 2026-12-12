@@ -33,7 +33,7 @@ const bootWithKey = (key: string | undefined): string => {
 };
 
 describe("enforceBootEnv", () => {
-  it("refuses to boot with a relation moved while the switch-over is not built, and boots with none moved or with the preview named", () => {
+  it("boots with a target of moved relations and no preview named, and refuses a relation that may not be an edge or a phase that is none, naming it", () => {
     const boot = (env: NodeJS.ProcessEnv): string => {
       try {
         enforceBootEnv(env);
@@ -46,20 +46,14 @@ describe("enforceBootEnv", () => {
 
     expect([
       boot({}),
-      boot({ LORE_UTOPIA_EDGE_RELATIONS: "covers:edges" }),
-      boot({
-        LORE_UTOPIA_EDGE_RELATIONS: "covers:edges",
-        LORE_UTOPIA_EDGE_PREVIEW: "1",
-      }),
-      boot({
-        LORE_UTOPIA_EDGE_RELATIONS: "contains:edges",
-        LORE_UTOPIA_EDGE_PREVIEW: "1",
-      }),
+      boot({ LORE_UTOPIA_EDGE_RELATIONS: "covers:edges,validated_by:drain" }),
+      boot({ LORE_UTOPIA_EDGE_RELATIONS: "contains:edges" }),
+      boot({ LORE_UTOPIA_EDGE_RELATIONS: "covers:on" }),
     ]).toEqual([
       "booted",
-      "LORE_UTOPIA_EDGE_RELATIONS must stay empty: the switch-over that moves a relation and its reads together is not built yet (docs/building-lore/utopia-edge-switchover.md). LORE_UTOPIA_EDGE_PREVIEW=1 allows it on a test deployment",
       "booted",
       "LORE_UTOPIA_EDGE_RELATIONS: contains may not be written as edges; it is one of covers, validated_by, violated_by, implemented_by, decided_by",
+      "LORE_UTOPIA_EDGE_RELATIONS: covers:on names no phase; write covers:drain or covers:edges",
     ]);
   });
 

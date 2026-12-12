@@ -57,7 +57,7 @@ const covering = {
 const COVERS_AS_EDGES = new Map([["covers", "edges"] as const]);
 
 describe("mirrorTestReport with the edge route on", () => {
-  it("pushes each test's head without its covers or its lines item and writes one edge set per covered file after the file's items", async () => {
+  it("pushes each test's head without its covers, its lines item without the ranges it covered, and one edge set per covered file after the file's items", async () => {
     const client = pushClient(() => "created");
     const order: string[] = [];
     const outcome = await mirrorTestReport(
@@ -87,18 +87,23 @@ describe("mirrorTestReport with the edge route on", () => {
 
     expect({
       covers: phrases.includes("covers"),
+      ranges: phrases.includes("ranges"),
       order,
       outcome,
     }).toEqual({
       covers: false,
+      ranges: false,
       order: [
         "test:src/a.test.ts#l3",
+        "test:src/a.test.ts#l3.lines",
         "test:src/a.test.ts#f73f547f",
+        "test:src/a.test.ts#f73f547f.lines",
         "edges test:src/a.test.ts>src/add.ts",
         "test:src/b.test.ts#l4",
+        "test:src/b.test.ts#l4.lines",
         "edges test:src/b.test.ts>src/div.ts",
       ],
-      outcome: { items: 5, created: 5, updated: 0, unchanged: 0, failed: [] },
+      outcome: { items: 8, created: 8, updated: 0, unchanged: 0, failed: [] },
     });
   });
 

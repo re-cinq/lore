@@ -71,6 +71,8 @@ export const UtopiaMirrorSettingsSchema = z.object({
   history_extract: z.boolean().optional(),
   /** Set once the history sources were patched to `extract: true` and re-extracted for `history_extract`. */
   history_extract_applied: z.boolean().optional(),
+  /** Where each relation of the mirror stands on its way from statement items to edges, e.g. `{"covers":"edges","validated_by":"writing"}`; a relation not named is at `statements`. Kept as stored and checked by `parseEdgeStates` (utopia/edges/edge-phases.ts), so an impossible value reads as all statements and never hides the rest of the mirror's settings. */
+  edge_relations: z.unknown().optional(),
 });
 
 export type UtopiaMirrorSettings = z.infer<typeof UtopiaMirrorSettingsSchema>;

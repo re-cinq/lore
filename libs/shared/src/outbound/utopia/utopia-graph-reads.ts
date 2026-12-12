@@ -15,10 +15,6 @@ import {
 } from "../../domain/utopia/read-shapes.js";
 import { nullWhenNotFound } from "./utopia-reads.js";
 import { neighboursReader, type NeighboursRead } from "./utopia-neighbours.js";
-import {
-  codeReadsFromEdges,
-  parseEdgePhases,
-} from "../../domain/utopia/edges/edge-phases.js";
 import { edgesReader, type EdgesRead } from "./utopia-edge-reads.js";
 import {
   utopiaRequester,
@@ -57,7 +53,7 @@ export interface UtopiaGraphReads {
     typeId: string,
     missing?: MissingRelation,
   ): Promise<InstanceList>;
-  /** Every live edge of the source touching the named entity at either end (RC-055); present only once the code reads are answered from edges. */
+  /** Every live edge of the source touching the named entity at either end (RC-055); a repository reads a relation from them once its state for it is `edges` (edges/edge-phases.ts). */
   edgesOf?: EdgesRead;
   /** Utopia stops at 2 hops and 300 nodes; an unknown entity has no nodes. */
   neighbourhood(
@@ -72,7 +68,7 @@ export const GRAPH_PAGE_SIZE = 100;
 
 /** Null on a deployment that was given no Utopia URL or no token to read it with. */
 export function utopiaGraphReadsFrom(
-  env: UtopiaEnv & { LORE_UTOPIA_EDGE_RELATIONS?: string },
+  env: UtopiaEnv,
   options: UtopiaClientOptions = {},
 ): UtopiaGraphReads | null {
   if (!env.UTOPIA_API_URL || !env.UTOPIA_TOKEN) {
@@ -82,19 +78,8 @@ export function utopiaGraphReadsFrom(
 
   return {
     ...graphReadsOver(request, env.UTOPIA_TOKEN),
-    ...edgeReadOf(env.LORE_UTOPIA_EDGE_RELATIONS, request, env.UTOPIA_TOKEN),
+    edgesOf: edgesReader(request, env.UTOPIA_TOKEN),
   };
-}
-
-/** The edge read, only once every link the code reads follow is an edge: until then they read the statement items' graph. */
-function edgeReadOf(
-  setting: string | undefined,
-  request: Requester,
-  token: string,
-): Pick<UtopiaGraphReads, "edgesOf"> {
-  return codeReadsFromEdges(parseEdgePhases(setting))
-    ? { edgesOf: edgesReader(request, token) }
-    : {};
 }
 
 type Get = (path: string) => Promise<unknown>;

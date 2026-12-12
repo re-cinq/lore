@@ -27,27 +27,74 @@ export async function edgeStatementsAt(
   reads: EdgeTraceReads,
   span: LineSpan,
 ): Promise<LinkedStatement[]> {
-  const file = nameOf(reads, span.file);
-  const edges = (await reads.edgesOf(file)).filter(
-    (edge) => same(edge.object.name, file) && meets(edge.object_lines, span),
-  );
-  const covering = new Set(edges.filter(isCovers).map(subjectName));
-  const implemented = edges.filter(
-    (edge) => edge.predicate === "implemented_by",
-  );
-  const viaTests = await outcomesOfTestFiles(reads, [...covering]);
-
   return firstOfEachText([
-    ...(await statementsOf(reads, edges.filter(isOutcome), "validated")),
-    ...(await statementsOf(reads, implemented, "implemented")),
-    ...(await statementsOf(reads, viaTests, "covered")),
+    ...(await edgeValidatedAt(reads, span)),
+    ...(await edgeImplementedAt(reads, span)),
+    ...(await edgeStatementsOfTestFiles(
+      reads,
+      await edgeCoveringFilesAt(reads, span),
+    )),
   ]);
 }
 
-/** The test files whose runs covered the target, each with every range of the file it ran and the first statement one of its tests is linked to. */
+/** The statements whose outcome edges meet the span: a test declared in it validates or violates them. */
+export async function edgeValidatedAt(
+  reads: EdgeTraceReads,
+  span: LineSpan,
+): Promise<LinkedStatement[]> {
+  const edges = (await edgesMeeting(reads, span)).filter(isOutcome);
+
+  return statementsOf(reads, edges, "validated");
+}
+
+/** The statements whose code link cites a line in the span. */
+export async function edgeImplementedAt(
+  reads: EdgeTraceReads,
+  span: LineSpan,
+): Promise<LinkedStatement[]> {
+  const edges = (await edgesMeeting(reads, span)).filter(
+    (edge) => edge.predicate === "implemented_by",
+  );
+
+  return statementsOf(reads, edges, "implemented");
+}
+
+/** The test files, by path, whose covered ranges meet the span. */
+export async function edgeCoveringFilesAt(
+  reads: EdgeTraceReads,
+  span: LineSpan,
+): Promise<string[]> {
+  const edges = (await edgesMeeting(reads, span)).filter(isCovers);
+
+  return [...new Set(edges.map(subjectName))].map((name) =>
+    pathOf(reads, name),
+  );
+}
+
+/** The statements the test files' outcome edges link, reached by covering the span. */
+export async function edgeStatementsOfTestFiles(
+  reads: EdgeTraceReads,
+  testFiles: readonly string[],
+): Promise<LinkedStatement[]> {
+  const edges = await outcomesOfTestFiles(
+    reads,
+    testFiles.map((path) => nameOf(reads, path)),
+  );
+
+  return statementsOf(reads, edges, "covered");
+}
+
+/** The first statement a test file links, by its path. */
+export type FirstStatement = (
+  testFile: string,
+) => Promise<TraceStatement | null>;
+
+/** The test files whose runs covered the target, each with every range of the file it ran and the first statement one of its tests is linked to: from its outcome edges unless `statementOf` reads it elsewhere. */
 export async function edgeTestsCovering(
   reads: EdgeTraceReads,
   target: CoverageTarget,
+  statementOf: FirstStatement = (testFile) =>
+    firstStatement(reads, nameOf(reads, testFile)),
 ): Promise<CoveringTest[]> {
   const file = nameOf(reads, target.file);
   const covers = (await reads.edgesOf(file)).filter(
@@ -58,22 +105,36 @@ export async function edgeTestsCovering(
   );
 
   return Promise.all(
-    hit.map(([testFile, runs]) => coveringTest(reads, testFile, runs)),
+    hit.map(([testFile, runs]) =>
+      coveringTest(pathOf(reads, testFile), runs, statementOf),
+    ),
+  );
+}
+
+/** The file's edges whose file end meets the span. */
+async function edgesMeeting(
+  reads: EdgeTraceReads,
+  span: LineSpan,
+): Promise<ReadEdge[]> {
+  const file = nameOf(reads, span.file);
+
+  return (await reads.edgesOf(file)).filter(
+    (edge) => same(edge.object.name, file) && meets(edge.object_lines, span),
   );
 }
 
 async function coveringTest(
-  reads: EdgeTraceReads,
   testFile: string,
   runs: readonly ReadEdge[],
+  statementOf: FirstStatement,
 ): Promise<CoveringTest> {
-  const statement = await firstStatement(reads, testFile);
+  const statement = await statementOf(testFile);
   const ranges = runs.flatMap((edge) =>
     edge.object_lines ? [[...edge.object_lines] as [number, number]] : [],
   );
 
   return {
-    testFile: pathOf(reads, testFile),
+    testFile,
     ...(statement ? { statement: statement.text } : {}),
     ranges: mergeRanges(ranges),
   };

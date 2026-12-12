@@ -150,7 +150,7 @@ function hashOf(descriptor: TestDescriptor): string {
   );
 }
 
-/** One test's items: its head and attributes in every item, the files it covers packed after them; a test that covers hundreds of files spans `#hash` and `#hash.N` items, each covered file's parts in the same one whatever else the test covers. Its lines and covered ranges follow in `#hash.lines`. A test whose covers go to its file's edge set has its head alone in `#hash`. */
+/** One test's items: its head and attributes in every item, the files it covers packed after them; a test that covers hundreds of files spans `#hash` and `#hash.N` items, each covered file's parts in the same one whatever else the test covers. Its lines and covered ranges follow in `#hash.lines`. A test whose covers go to its file's edge set has its head alone in `#hash`, and only its own lines in `#hash.lines`. */
 function testItems(
   file: TestFile,
   group: TestDescriptor[],
@@ -165,8 +165,21 @@ function testItems(
 
   return [
     ...(shape.heads ? heads() : []),
-    ...(shape.lines ? testLinesItems({ ...row, ...context }) : []),
+    ...(shape.lines ? linesItems(row, context, shape) : []),
   ];
+}
+
+/** The test's `.lines` items: where it stands, and the ranges it covered while they stay in the items. */
+function linesItems(
+  row: ReturnType<typeof testRowOf>,
+  context: ReportContext,
+  { ranges }: ItemsShape,
+): StatementItem[] {
+  return testLinesItems({
+    ...row,
+    ...context,
+    covered: ranges ? row.covered : [],
+  });
 }
 
 /** What a group's items are built from: its first descriptor, its name and id, its results and every range its runs covered. */

@@ -113,6 +113,11 @@ export function storedTestStatements(tuple: StoredTuple): [string, string][] {
   );
 }
 
+/** The tests the item names, each once. */
+export function storedTestNames(tuple: StoredTuple): string[] {
+  return namesOfKind(tuple, "Test");
+}
+
 /** The `[subject, object]` pairs of one relation the item states, such as what each definition `references`. */
 export function storedRelations(
   tuple: StoredTuple,

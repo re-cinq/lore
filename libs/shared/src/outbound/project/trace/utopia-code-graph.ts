@@ -7,6 +7,7 @@ import {
   storedRelations,
   storedTestLines,
   storedTestStatements,
+  storedTestNames,
   type StoredDefinition,
   type StoredTestLines,
   type StoredTestRanges,
@@ -130,6 +131,20 @@ export class UtopiaCodeGraph {
         (await this.readings(view, group, read)).flat(),
       ),
     );
+  }
+
+  /** The tests a test file has, from its `test:` items: a test the file no longer has is in none of them, though the graph may still hold its facts. */
+  testNames(path: string): Promise<string[]> {
+    return this.once(`tests ${path}`, async () => {
+      const ids = await this.itemIds(`test:${path}`, isTestId);
+      const read = (content: string) => {
+        const tuple = parseStoredTuple(content);
+
+        return tuple ? storedTestNames(tuple) : [];
+      };
+
+      return (await this.readings("tests", ids, read)).flat();
+    });
   }
 
   /** The statements each test of a test file declares, `[test, statement]`, from its `test:` items. */

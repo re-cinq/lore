@@ -6837,6 +6837,7 @@ export interface components {
               history_sources_split?: boolean;
               history_extract?: boolean;
               history_extract_applied?: boolean;
+              edge_relations?: unknown;
             };
             /** @enum {string} */
             context_backend?: "lore" | "utopia" | "both";
@@ -7020,6 +7021,7 @@ export interface components {
                 history_sources_split?: boolean;
                 history_extract?: boolean;
                 history_extract_applied?: boolean;
+                edge_relations?: unknown;
               };
               /** @enum {string} */
               context_backend?: "lore" | "utopia" | "both";

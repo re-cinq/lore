@@ -8,6 +8,10 @@ import { parseTestDescriptors } from "../../../domain/test-report.js";
 import { PgTestReports } from "../test-reports/test-reports-pg.js";
 import { NO_COVERAGE_BASELINE, type CoverageBaseline } from "./trace-port.js";
 import type { TestReportsRepository } from "../test-reports/test-reports-port.js";
+import {
+  edgeStatesOf,
+  type EdgeStates,
+} from "../../../domain/utopia/edges/edge-phases.js";
 
 /** One mirrored document as Lore recorded it. */
 export interface ListedDoc {
@@ -43,6 +47,8 @@ export interface MirroredDocRecords {
   ): Promise<ReadonlyMap<string, CoverageFileEntry> | null>;
   /** The default branch's newest report, completed with the files earlier reports of the branch ran, the newest result of each, the repo's reports found whatever case CI named it in; undefined when CI sent none. */
   latestRun(repo: string): Promise<ReportedRun | undefined>;
+  /** Where each relation stands in the repo's mirror (`settings.utopia.edge_relations`), which decides what its code reads follow; every relation at `statements` for a repo that names none, or whose states are impossible. */
+  edgeStates(repo: string): Promise<EdgeStates>;
   /** The commit of the last test report whose coverage the mirror pushed without a failed item, none before the first; and the source files whose code the mirror pushed since it began mirroring that report, whose ranges may count from definitions other than the report's. */
   coverageBaseline(repo: string): Promise<CoverageBaseline>;
 }
@@ -125,6 +131,9 @@ const MIRRORED_TESTS_SQL = `SELECT substr(t.path, 6) AS file,
           OR (e.path = '/edge-sets-open:' || t.path AND NOT starts_with(held.id, '-')))) AS deleted
   FROM lore.utopia_pushed_items t WHERE lower(t.repo) = lower($1) AND ${fileRowOf("test:", "t")}`;
 
+const EDGE_STATES_SQL = `SELECT settings->'utopia'->'edge_relations' AS states
+  FROM lore.repos WHERE lower(full_name) = lower($1)`;
+
 const DEFAULT_BRANCH_SQL = `SELECT COALESCE(default_branch, 'main') AS branch
   FROM lore.repos WHERE lower(full_name) = lower($1)`;
 
@@ -201,6 +210,20 @@ export class PgMirroredDocRecords implements MirroredDocRecords {
       .then(({ rows }) => rows, fallbackForMissingIndex);
 
     return rows ? new Map(rows.map(indexedCoverageEntry)) : null;
+  }
+
+  /** Impossible states are logged with the repo's name, once per read, and read as all statements. */
+  async edgeStates(repo: string): Promise<EdgeStates> {
+    const { rows } = await this.pool.query<{ states: unknown }>(
+      EDGE_STATES_SQL,
+      [repo],
+    );
+
+    return edgeStatesOf(rows.at(0)?.states, (problem) =>
+      console.warn(
+        `[utopia-edges] ${repo}: edge_relations read as all statements: ${problem}`,
+      ),
+    );
   }
 
   async coverageBaseline(repo: string): Promise<CoverageBaseline> {

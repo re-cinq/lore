@@ -37,18 +37,49 @@ export async function utopiaStatementsAt(
   reads: CodeReads,
   span: LineSpan,
 ): Promise<LinkedStatement[]> {
-  const file = await fileEntity(reads.graph, span.file);
+  return firstOfEachText([
+    ...(await itemValidatedAt(reads, span)),
+    ...(await itemImplementedAt(reads, span)),
+    ...(await itemCoveredAt(reads, span)),
+  ]);
+}
 
-  if (!file) {
-    return [];
-  }
-  const found = [
-    ...(await validatedAt(reads, file, span)),
-    ...(await implementedAt(reads, file, span)),
-    ...(await coveredAt(reads, file, span)),
-  ];
+/** One part of what reaches a span, read from the statement items. */
+export type ItemPart = (
+  reads: CodeReads,
+  span: LineSpan,
+) => Promise<LinkedStatement[]>;
 
-  return firstOfEachText(found);
+/** The statements a test declared in the span validates or violates. */
+export const itemValidatedAt: ItemPart = onFile(validatedAt);
+
+/** The statements whose code link cites a line in the span. */
+export const itemImplementedAt: ItemPart = onFile(implementedAt);
+
+/** The statements validated or violated by a test whose run covered a line of the span. */
+export const itemCoveredAt: ItemPart = onFile(coveredAt);
+
+/** The first statement one of the test file's tests declares that resolves to a statement. */
+export function itemFirstStatement(
+  reads: CodeReads,
+  testFile: string,
+): Promise<TraceStatement | null> {
+  return firstResolved(reads, reads.graph.testStatements(testFile), () => true);
+}
+
+/** The part on the span's file entity; none for a file the mirror does not hold. */
+function onFile(
+  part: (
+    reads: CodeReads,
+    file: Neighbour,
+    span: LineSpan,
+  ) => Promise<LinkedStatement[]>,
+): ItemPart {
+  return async (reads, span) => {
+    const file = await fileEntity(reads.graph, span.file);
+
+    return file ? part(reads, file, span) : [];
+  };
 }
 
 /** Each statement once, at its first reach. */
@@ -80,7 +111,7 @@ export async function utopiaTestsCovering(
   );
 }
 
-async function fileEntity(
+export async function fileEntity(
   graph: UtopiaCodeGraph,
   path: string,
 ): Promise<Neighbour | null> {
@@ -144,7 +175,7 @@ async function coveredAt(
 }
 
 /** The statements the tests are linked to, whether the test passed (`validated_by`) or failed (`violated_by`), as the graph's `validated_by` edge links both; a statement counts only while its document still links the test's file. */
-async function statementsValidating(
+export async function statementsValidating(
   reads: CodeReads,
   tests: Neighbour[],
   via: StatementReach,
@@ -268,18 +299,25 @@ async function coveringFile(
 }
 
 /** The first statement one of the runs' tests declares that resolves to a statement: an anchor on an acceptance criterion, or on a statement the spec no longer has, is passed over. */
-async function declaredStatement(
+function declaredStatement(
   reads: CodeReads,
   testFile: string,
   runs: CoveringRun[],
 ): Promise<TraceStatement | null> {
   const tests = new Set(runs.map(({ test }) => test.name.toLowerCase()));
-  const anchors = (await reads.graph.testStatements(testFile)).filter(
-    ([test]) => tests.has(test.toLowerCase()),
-  );
 
-  for (const [, name] of anchors) {
-    const statement = await reads.statement(name);
+  return firstResolved(reads, reads.graph.testStatements(testFile), (test) =>
+    tests.has(test.toLowerCase()),
+  );
+}
+
+async function firstResolved(
+  reads: CodeReads,
+  declared: Promise<[string, string][]>,
+  wanted: (test: string) => boolean,
+): Promise<TraceStatement | null> {
+  for (const [test, name] of await declared) {
+    const statement = wanted(test) ? await reads.statement(name) : null;
 
     if (statement) {
       return statement;

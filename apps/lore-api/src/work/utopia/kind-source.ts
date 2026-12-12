@@ -1,7 +1,10 @@
 // The Utopia source a kind of mirrored thing is pushed to (specs/utopia-graph-mirror FR18): in the repo's knowledge base, the `docs`, `git-history`, `issues`, `pull-requests` or `releases` api source that takes whole text documents, or the `test-coverage` statements source, created the first time one is pushed to.
 
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
-import { UtopiaMirrorSettingsSchema } from "@re-cinq/lore-shared/models/repo-settings.js";
+import {
+  UtopiaMirrorSettingsSchema,
+  type UtopiaMirrorSettings,
+} from "@re-cinq/lore-shared/models/repo-settings.js";
 import {
   utopiaAutoSetupConfigured,
   utopiaClientFrom,
@@ -14,8 +17,11 @@ import type {
 } from "@re-cinq/lore-shared/utopia/push-items.js";
 import type { EdgeWriterDeps } from "@re-cinq/lore-shared/utopia/write-edge-sets.js";
 import {
+  edgeStatesOf,
   parseEdgePhases,
+  writePhasesOf,
   type EdgePhases,
+  type EdgeStates,
 } from "@re-cinq/lore-shared/utopia/edge-phases.js";
 import type { Pool } from "pg";
 import {
@@ -70,30 +76,33 @@ export async function kindMirrorDeps(
 
 type CoverageEnv = UtopiaEnv & { LORE_UTOPIA_EDGE_RELATIONS?: string };
 
-/** Where each relation stands on its way from statement items to edges, from `LORE_UTOPIA_EDGE_RELATIONS` (`covers:edges,validated_by:drain`). Empty by default: every relation stays a statement. An edge phase needs a Utopia with the edge-set route (re-cinq/utopia RC-055); the order of the phases is docs/building-lore/utopia-edge-switchover.md. */
-export function edgePhasesOf(env: CoverageEnv = process.env): EdgePhases {
+/** The phases the deployment is to bring each relation to, from `LORE_UTOPIA_EDGE_RELATIONS` (`covers:edges,validated_by:drain`): the target of the switch-over, which changes neither a write nor a read. A relation that may not be an edge, or a phase that is none, throws with its name. */
+export function edgeTargetOf(env: CoverageEnv = process.env): EdgePhases {
   return parseEdgePhases(env.LORE_UTOPIA_EDGE_RELATIONS);
 }
 
-/** {@link kindMirrorDeps} for the `test-coverage` source, with the edge writer once a relation is moved. */
+/** {@link kindMirrorDeps} for the `test-coverage` source, with the edge writer once the repo moved a relation (`settings.utopia.edge_relations`). */
 export async function coverageMirrorDeps(
   pool: Pool,
   repo: string,
-  env: CoverageEnv = process.env,
+  env: UtopiaEnv = process.env,
 ): Promise<(MirrorDeps & { edges?: EdgeWriterDeps }) | null> {
   const source = await kindSourceIfBase(pool, repo, "test-coverage", env);
 
-  return source && coverageDepsOf(source, env);
+  return (
+    source &&
+    coverageDepsOf(source, writePhasesOf(await edgeStatesIn(repo)), env)
+  );
 }
 
 function coverageDepsOf(
   source: UtopiaSource,
-  env: CoverageEnv,
+  phases: EdgePhases,
+  env: UtopiaEnv,
 ): MirrorDeps & { edges?: EdgeWriterDeps } {
   const client = utopiaClientFrom(env);
   const push: MirrorDeps["push"] = (pushed, beforeAttempt) =>
     client.pushStatements(source, pushed, beforeAttempt);
-  const phases = edgePhasesOf(env);
   const edges: EdgeWriterDeps = {
     phases,
     putEdgeSet: (request, before) => client.putEdgeSet(source, request, before),
@@ -101,6 +110,17 @@ function coverageDepsOf(
   };
 
   return phases.size > 0 ? { push, edges } : { push };
+}
+
+/** Where each relation stands in the repo's mirror; states that are impossible are logged with the repo's name and read as all statements, so a bad setting never stops a mirror. */
+async function edgeStatesIn(repo: string): Promise<EdgeStates> {
+  const mirror = await mirrorSettingsOf(repo);
+
+  return edgeStatesOf(mirror?.edge_relations, (problem) =>
+    console.warn(
+      `[utopia-edges] ${repo}: edge_relations read as all statements: ${problem}`,
+    ),
+  );
 }
 
 /** {@link kindMirrorDeps} for a kind whose source takes whole text documents. */
@@ -251,10 +271,17 @@ async function newSourceFor(
 
 /** True when the repo's settings ask for its history to be read by Utopia's AI (ADR-052). */
 async function historyExtractOn(repo: string): Promise<boolean> {
+  return (await mirrorSettingsOf(repo))?.history_extract === true;
+}
+
+/** The repo's mirror settings (`settings.utopia`), or null when it has none that parse. */
+async function mirrorSettingsOf(
+  repo: string,
+): Promise<UtopiaMirrorSettings | null> {
   const settings = await (await projectFor(repo)).settings.rawSettings();
   const mirror = UtopiaMirrorSettingsSchema.safeParse(settings?.utopia);
 
-  return mirror.success && mirror.data.history_extract === true;
+  return mirror.success ? mirror.data : null;
 }
 
 /** A source is named for what the Library shows in it: the commits kind keeps its `git-history` key and shows as `commits`. */

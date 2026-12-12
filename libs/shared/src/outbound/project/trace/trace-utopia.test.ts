@@ -20,6 +20,7 @@ const records: MirroredDocRecords = {
   latestRun: async () => undefined,
   coverageSource: async () => null,
   itemIds: async () => [],
+  edgeStates: async () => ({}),
   coverageBaseline: async (repo) => ({
     commit: repo === "o/r" ? "c".repeat(40) : null,
     at: repo === "o/r" ? "2026-11-24T10:00:00.000Z" : null,

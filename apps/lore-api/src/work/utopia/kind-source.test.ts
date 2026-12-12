@@ -24,6 +24,7 @@ vi.mock("../../outbound/project-boot.js", () => ({
 
 import { sealPushKey } from "../../outbound/utopia/push-keys.js";
 import {
+  coverageMirrorDeps,
   kindSourceOf,
   lazyKindDocumentDeps,
   sweepKindSource,
@@ -335,6 +336,41 @@ describe("kindSourceOf settings", () => {
     await kindSourceOf(asPool(pool), "re-cinq/lore", "docs", env);
 
     expect(settingWrites(pool)).toEqual([]);
+  });
+});
+
+describe("coverageMirrorDeps", () => {
+  const STORED_COVERAGE = {
+    ...STORED_DOCS,
+    kind: "test-coverage",
+    id: "src-cov",
+  };
+
+  const phasesFor = async (utopia: Record<string, unknown>) => {
+    repoSettings = { utopia: { ...SETTINGS.utopia, ...utopia } };
+    const pool = poolHolding({ kindSources: [STORED_COVERAGE] });
+    const deps = await coverageMirrorDeps(asPool(pool), "re-cinq/lore", env);
+
+    return deps?.edges ? [...deps.edges.phases] : "no edge writer";
+  };
+
+  it("writes covers as edges for a repo whose settings hold covers at writing, no edge for a repo without them, and none for a repo whose states are impossible", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect([
+      await phasesFor({ edge_relations: { covers: "writing" } }),
+      await phasesFor({}),
+      await phasesFor({ edge_relations: { validated_by: "edges" } }),
+      warn.mock.calls.map(([line]) => line),
+    ]).toEqual([
+      [["covers", "edges"]],
+      "no edge writer",
+      "no edge writer",
+      [
+        "[utopia-edges] re-cinq/lore: edge_relations read as all statements: validated_by (edges) and violated_by (statements) move together; validated_by (edges) is ahead of covers (statements)",
+      ],
+    ]);
+    warn.mockRestore();
   });
 });
 

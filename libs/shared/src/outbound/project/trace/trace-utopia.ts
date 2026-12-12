@@ -1,4 +1,4 @@
-// The trace port answered from Utopia: a document's `doc:<path>` item from the repo's docs source, derived into the spec page's shapes; the lists of mirrored documents from Lore's own record of what it pushed; and the reads that start from code from the mirror's graph and the `code:` and `test:` items (trace-utopia-code.ts, trace-utopia-callers.ts).
+// The trace port answered from Utopia: a document's `doc:<path>` item from the repo's docs source, derived into the spec page's shapes; the lists of mirrored documents from Lore's own record of what it pushed; and the reads that start from code from the mirror's graph and the `code:` and `test:` items (trace-utopia-code.ts, trace-utopia-callers.ts), or, for each relation the repo reads as edges, from the source's edges (trace-utopia-composed.ts).
 
 import type { TraceDocument } from "../../../domain/spec-trace/assemble-trace-document.js";
 import { gatedSpecReads, type SpecAtCommit } from "./trace-utopia-placing.js";
@@ -6,7 +6,7 @@ import type {
   LinkedStatement,
   LineSpan,
 } from "../../spec-trace/statements-at.js";
-import type { MirroredDocRecords } from "./mirrored-docs-pg.js";
+import type { DocsSource, MirroredDocRecords } from "./mirrored-docs-pg.js";
 import {
   adrSummaryOf,
   entriesOf,
@@ -18,18 +18,17 @@ import {
   mirroredSpecGraph,
   mirroredSpecRing,
 } from "./trace-utopia-shapes.js";
-import {
-  utopiaStatementsAt,
-  utopiaTestsCovering,
-  type CodeReads,
-} from "./trace-utopia-code.js";
+import type { CodeReads } from "./trace-utopia-code.js";
 import { utopiaCallers } from "./trace-utopia-callers.js";
-import {
-  edgeStatementsAt,
-  edgeTestsCovering,
-  type EdgeTraceReads,
-} from "./trace-utopia-edges.js";
+import type { EdgeTraceReads } from "./trace-utopia-edges.js";
 import { edgeTraceReads } from "./trace-utopia-edge-reads.js";
+import {
+  composedStatementsAt,
+  composedTestsCovering,
+  edgeReadPlanOf,
+  type ComposedReads,
+} from "./trace-utopia-composed.js";
+import { enforceTrue } from "../../../lib/enforce.js";
 import {
   mirroredFile,
   sourceOf,
@@ -147,28 +146,18 @@ export class UtopiaTrace implements TracePort {
   }
 
   async statementsAt(repo: string, span: LineSpan): Promise<LinkedStatement[]> {
-    const edges = await this.edgeReadsOf(repo, this.scope());
+    const reads = await this.composedReadsOf(repo, this.scope());
 
-    if (edges) {
-      return edgeStatementsAt(edges, span);
-    }
-    const reads = await this.codeReadsOf(repo, this.scope());
-
-    return reads ? utopiaStatementsAt(reads, span) : [];
+    return reads ? composedStatementsAt(reads, span) : [];
   }
 
   async testsCovering(
     repo: string,
     target: CoverageTarget,
   ): Promise<CoveringTest[]> {
-    const edges = await this.edgeReadsOf(repo, this.scope());
+    const reads = await this.composedReadsOf(repo, this.scope());
 
-    if (edges) {
-      return edgeTestsCovering(edges, target);
-    }
-    const reads = await this.codeReadsOf(repo, this.scope());
-
-    return reads ? utopiaTestsCovering(reads, target) : [];
+    return reads ? composedTestsCovering(reads, target) : [];
   }
 
   async callers(
@@ -239,15 +228,36 @@ export class UtopiaTrace implements TracePort {
     return source ? new UtopiaCodeGraph(repo, source, using) : null;
   }
 
-  private async codeReadsOf(
+  /** The repo's code reads, each relation from where the repo's state for it says, or null before its test-coverage source exists; its settings are read only once that source is there. */
+  private async composedReadsOf(
     repo: string,
     scope: Scope,
-  ): Promise<CodeReads | null> {
-    const graph = await this.codeGraphOf(repo, scope);
+  ): Promise<ComposedReads | null> {
+    const source = await this.records.coverageSource(repo);
 
-    if (!graph) {
+    if (!source) {
       return null;
     }
+    const plan = edgeReadPlanOf(await this.records.edgeStates(repo));
+    const graph = new UtopiaCodeGraph(repo, source, {
+      records: this.records,
+      ...scope,
+    });
+    let edges: EdgeTraceReads | undefined;
+
+    return {
+      plan,
+      itemReads: this.codeReadsOver(repo, scope, graph),
+      edgeReads: () => (edges ??= this.edgeReadsOver(repo, scope, source)),
+    };
+  }
+
+  /** The code reads over the repo's statement items; a statement's document is read on the first statement asked for. */
+  private codeReadsOver(
+    repo: string,
+    scope: Scope,
+    graph: UtopiaCodeGraph,
+  ): CodeReads {
     let lookup: Promise<ReturnType<typeof statementLookup>> | undefined;
 
     return {
@@ -262,24 +272,21 @@ export class UtopiaTrace implements TracePort {
     };
   }
 
-  /** The repo's edges by name from its `test-coverage` source, and its documents' statements by lines, or null before that source exists or from reads without the edge route. */
-  private async edgeReadsOf(
+  /** The repo's edges by name from its `test-coverage` source, and its documents' statements by lines; built only for a read that follows a relation as edges. */
+  private edgeReadsOver(
     repo: string,
     scope: Scope,
-  ): Promise<EdgeTraceReads | null> {
+    source: DocsSource,
+  ): EdgeTraceReads {
     const read = scope.graph.edgesOf;
-    // Asked only where the reads come from edges: without them a call costs no query more than before.
-    const source = read && (await this.records.coverageSource(repo));
 
-    if (!source) {
-      return null;
-    }
+    enforceTrue(read, Error, "these Utopia reads offer no edge read");
     // Read on the first document asked for, and once: a caller that asks for none starts no read, and a read that fails is the asker's to handle.
     let context: ReturnType<typeof this.contextOf> | undefined;
 
     return edgeTraceReads(
       repo,
-      (name) => read(source.kbId, source.sourceId, name),
+      (name) => read!(source.kbId, source.sourceId, name),
       async (path) => {
         context ??= this.contextOf(repo, scope);
 

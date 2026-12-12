@@ -50,6 +50,7 @@ describe("a knowledge layer's write of a test file", () => {
 
     expect(steps).toEqual([
       "item test:src/a.test.ts#l3",
+      "item test:src/a.test.ts#l3.lines",
       "put test:src/a.test.ts>src/add.ts",
     ]);
   });

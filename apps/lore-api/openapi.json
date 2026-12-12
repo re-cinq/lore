@@ -28268,7 +28268,8 @@
                       },
                       "history_extract_applied": {
                         "type": "boolean"
-                      }
+                      },
+                      "edge_relations": {}
                     },
                     "required": ["kb_id"],
                     "additionalProperties": false
@@ -28875,7 +28876,8 @@
                             },
                             "history_extract_applied": {
                               "type": "boolean"
-                            }
+                            },
+                            "edge_relations": {}
                           },
                           "required": ["kb_id"],
                           "additionalProperties": false

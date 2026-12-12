@@ -52,12 +52,13 @@ export interface EdgeSources {
   coversOf: CoversOf;
 }
 
-/** What stays in the file's items: the cover parts, whether a relation is left out, and whether the tests' head items and `.lines` items are pushed at all. */
+/** What stays in the file's items: the cover parts, whether a relation is left out, whether the tests' head items and `.lines` items are pushed at all, and whether a `.lines` item carries the ranges the test covered or only where the test stands. */
 export interface ItemsShape {
   covers: CoversOf;
   leftOut(relation: EdgeRelation): boolean;
   heads: boolean;
   lines: boolean;
+  ranges: boolean;
 }
 
 export interface TestFileEdges {
@@ -132,11 +133,13 @@ function itemsShape(sources: EdgeSources, setup: ShapeSetup): ItemsShape {
   const byFile = setup.nodes.level === "file-lines";
   const allOut = HEAD_RELATIONS.every(leftOut);
 
+  // While the outcomes stay in the items, a read of the tests declared in a span takes their lines from the `.lines` items, so those stay; the ranges leave with `covers`.
   return {
     covers: coversOut ? () => [] : sources.coversOf,
     leftOut,
     heads: !(byFile && allOut),
-    lines: !(byFile && coversOut),
+    lines: !(byFile && allOut),
+    ranges: !(byFile && coversOut),
   };
 }
 

@@ -301,10 +301,6 @@ spec:
             - name: LORE_UTOPIA_EDGE_RELATIONS
               value: {{ . | quote }}
             {{- end }}
-            {{- if .Values.utopia.edgePreview }}
-            - name: LORE_UTOPIA_EDGE_PREVIEW
-              value: "1"
-            {{- end }}
             {{- if .Values.utopia.lagProbeEnabled }}
             - name: LORE_UTOPIA_LAG_PROBE
               value: "true"
