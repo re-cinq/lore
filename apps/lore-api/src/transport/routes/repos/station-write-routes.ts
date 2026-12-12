@@ -5,6 +5,7 @@ import type {
   ServerRoute,
 } from "@hapi/hapi";
 import { z } from "zod";
+import { BranchExistsError } from "@re-cinq/lore-shared/project/lib/github-port.js";
 import { projectFor } from "../../../outbound/project-boot.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { bearerScope } from "../../http/bearer-scope.js";
@@ -118,18 +119,29 @@ async function serveCreateBranch(
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
   try {
-    const { branch, base } = request.payload as z.infer<typeof BranchBody>;
+    const payload = request.payload as z.infer<typeof BranchBody>;
     const p = await projectFor(
       repoOf(request.params),
       await actingEnv(request),
     );
 
-    await p.repo.createBranch(branch, base);
+    await createBranchIfAbsent(p, payload);
 
     return h.response({ ok: true });
   } catch (err) {
-    return fail(h, err);
+    return err instanceof BranchExistsError
+      ? h.response({ ok: true })
+      : fail(h, err);
   }
+}
+
+async function createBranchIfAbsent(
+  p: Awaited<ReturnType<typeof projectFor>>,
+  { branch, base }: z.infer<typeof BranchBody>,
+): Promise<void> {
+  await p.repo.createBranch(branch, base ?? (await p.repo.defaultBranch()), {
+    keepExisting: true,
+  });
 }
 
 export function commitRoute(): ServerRoute {
