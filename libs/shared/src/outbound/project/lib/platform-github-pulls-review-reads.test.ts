@@ -31,4 +31,15 @@ describe("toReviewComment", () => {
 
     expect(toReviewComment(opening).in_reply_to_id).toBeNull();
   });
+
+  it("gives ids 91, 99 and 70 as numbers when octokit reads them as bigints", () => {
+    expect(
+      toReviewComment({
+        ...reply,
+        id: 91n,
+        pull_request_review_id: 99n,
+        in_reply_to_id: 70n,
+      }),
+    ).toMatchObject({ id: 91, review_id: 99, in_reply_to_id: 70 });
+  });
 });

@@ -6,7 +6,7 @@ import type {
   CloseReason,
   PostedComment,
 } from "./github-port.js";
-import { split } from "./platform-github-support.js";
+import { split, type GitHubId } from "./platform-github-support.js";
 import { filterParams, openedBy } from "./platform-github-issue-parts.js";
 import type { IssuesApi } from "./platform-github-api.js";
 
@@ -23,7 +23,7 @@ interface OctokitIssue {
   body?: string | null;
   assignees?: Array<{ login: string }> | null;
   closed_at?: string | null;
-  user?: { id: number; login?: string } | null;
+  user?: { id: GitHubId; login?: string } | null;
   pull_request?: object | null;
   issue_dependencies_summary?: {
     total_blocked_by: number;
@@ -272,7 +272,7 @@ export async function commentOnIssue(
     body,
   });
 
-  return { id: posted.id, url: posted.html_url };
+  return { id: Number(posted.id), url: posted.html_url };
 }
 
 export async function updateIssueComment(

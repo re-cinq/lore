@@ -11,10 +11,10 @@ import type {
   RefComparison,
   RepositoryFacts,
 } from "./git-reads.js";
-import { split } from "./platform-github-support.js";
+import { split, type GitHubId } from "./platform-github-support.js";
 
 interface CheckRunRow {
-  id: number;
+  id: GitHubId;
   name: string;
   status: string;
   conclusion: string | null;
@@ -133,7 +133,7 @@ function repoTarget(repo: string): { owner: string; repo: string } {
 
 function checkRunOf(run: CheckRunRow): CommitCheckRun {
   return {
-    id: run.id,
+    id: Number(run.id),
     name: run.name,
     status: run.status,
     conclusion: run.conclusion,

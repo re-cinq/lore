@@ -19,9 +19,11 @@ export async function addSubIssue(
     issue_number: childNumber,
   });
 
+  const sub_issue_id = Number(child.id);
+
   await ok.request(
     "POST /repos/{owner}/{repo}/issues/{issue_number}/sub_issues",
-    { owner, repo: name, issue_number: parentNumber, sub_issue_id: child.id },
+    { owner, repo: name, issue_number: parentNumber, sub_issue_id },
   );
 }
 

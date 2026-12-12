@@ -1,12 +1,12 @@
 import type { Octokit } from "octokit";
 import type { IssueCommentWithAuthor } from "./github-port.js";
-import { split } from "./platform-github-support.js";
+import { split, type GitHubId } from "./platform-github-support.js";
 
 const PAGE_SIZE = 100;
 
 interface RawComment {
-  id: number;
-  user?: { login: string; id: number } | null;
+  id: GitHubId;
+  user?: { login: string; id: GitHubId } | null;
   body?: string | null;
   created_at: string;
   updated_at: string;
@@ -52,8 +52,8 @@ async function commentPage(
 
 function toCommentWithAuthor(raw: RawComment): IssueCommentWithAuthor {
   return {
-    id: raw.id,
-    author: { login: raw.user?.login ?? "", id: raw.user?.id ?? 0 },
+    id: Number(raw.id),
+    author: { login: raw.user?.login ?? "", id: Number(raw.user?.id ?? 0) },
     body: raw.body ?? "",
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,

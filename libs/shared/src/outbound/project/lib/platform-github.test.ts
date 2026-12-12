@@ -839,6 +839,7 @@ describe("PlatformGitHub paginated reads + helpers", () => {
   it("listChecks maps each run to name/status/conclusion", async () => {
     state.checkRuns = [
       {
+        id: 501,
         name: "build",
         status: "completed",
         conclusion: "success",
@@ -847,6 +848,7 @@ describe("PlatformGitHub paginated reads + helpers", () => {
     ];
     expect(await gh().listChecks("re-cinq/lore", "abc")).toEqual([
       {
+        id: 501,
         name: "build",
         status: "completed",
         conclusion: "success",
@@ -858,6 +860,7 @@ describe("PlatformGitHub paginated reads + helpers", () => {
   it("listChecks carries the output title and summary a job reported", async () => {
     state.checkRuns = [
       {
+        id: 502,
         name: "lint",
         status: "completed",
         conclusion: "failure",
@@ -866,6 +869,7 @@ describe("PlatformGitHub paginated reads + helpers", () => {
     ];
     expect(await gh().listChecks("re-cinq/lore", "abc")).toEqual([
       {
+        id: 502,
         name: "lint",
         status: "completed",
         conclusion: "failure",

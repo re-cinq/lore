@@ -1,7 +1,8 @@
 import type { IssueFilter, IssueRef } from "./github-port.js";
+import type { GitHubId } from "./platform-github-support.js";
 
 interface OpenedByIssue {
-  user?: { id: number; login?: string } | null;
+  user?: { id: GitHubId; login?: string } | null;
   pull_request?: object | null;
 }
 
@@ -16,7 +17,7 @@ export function filterParams(filter?: IssueFilter) {
 export /** Who opened it and whether it is a pull request; each key is present only when GitHub says so, so the legacy exact-shape reads stay unchanged. */
 function openedBy(issue: OpenedByIssue): Partial<IssueRef> {
   return {
-    ...(issue.user ? { authorId: issue.user.id } : {}),
+    ...(issue.user ? { authorId: Number(issue.user.id) } : {}),
     ...(issue.user?.login ? { author: issue.user.login } : {}),
     ...(issue.pull_request ? { pullRequest: true } : {}),
   };

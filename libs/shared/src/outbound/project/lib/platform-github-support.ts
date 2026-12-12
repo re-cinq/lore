@@ -2,6 +2,9 @@ import { enforceTrue } from "../../../lib/enforce.js";
 import type { Octokit } from "octokit";
 import type { PullRef } from "../pulls/pull-requests-port.js";
 
+/** An id as octokit reads it: a bigint only above 2^53, which no GitHub id has reached. */
+export type GitHubId = number | bigint;
+
 /** Splits an `owner/repo` slug into its two path segments for octokit calls. */
 export function split(repo: string): [string, string] {
   const [owner, name] = repo.split("/");
@@ -22,7 +25,7 @@ interface OctokitPull {
   created_at?: string;
   html_url: string;
   labels?: Array<{ name: string }>;
-  user?: { login?: string; id?: number } | null;
+  user?: { login?: string; id?: GitHubId } | null;
   draft?: boolean;
   mergeable?: boolean | null;
   body?: string | null;
@@ -61,7 +64,7 @@ function optionalFieldsOf(
     ...whenPresent("createdAt", pr.created_at),
     ...whenPresent("headRepo", headRepo?.full_name),
     ...whenPresent("body", pr.body),
-    ...(pr.user?.id ? { authorId: pr.user.id } : {}),
+    ...(pr.user?.id ? { authorId: Number(pr.user.id) } : {}),
   };
 }
 

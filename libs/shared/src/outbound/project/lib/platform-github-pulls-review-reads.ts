@@ -8,7 +8,7 @@ import type {
   CheckRun,
 } from "../pulls/pull-requests-port.js";
 import { ciConclusionOf } from "../pulls/check-runs.js";
-import { split } from "./platform-github-support.js";
+import { split, type GitHubId } from "./platform-github-support.js";
 
 /** PR review/comment/CI reads for PlatformGitHub — everything downstream of a PR's review state. */
 
@@ -26,7 +26,7 @@ export async function listReviews(
   });
 
   return reviews.map((r) => ({
-    id: r.id,
+    id: Number(r.id),
     state: r.state,
     body: r.body,
     user: r.user?.login ?? "unknown",
@@ -52,28 +52,32 @@ export async function listComments(
 
 /** `user` is optional here because GitHub returns null for comments from deleted accounts, which octokit's types do not admit. */
 interface GitHubReviewComment {
-  id: number;
+  id: GitHubId;
   path: string;
   line?: number | null;
   original_line?: number | null;
   body: string;
   user?: { login?: string } | null;
   created_at: string;
-  pull_request_review_id?: number | null;
-  in_reply_to_id?: number | null;
+  pull_request_review_id?: GitHubId | null;
+  in_reply_to_id?: GitHubId | null;
 }
 
 export function toReviewComment(c: GitHubReviewComment): ReviewComment {
   return {
-    id: c.id,
+    id: Number(c.id),
     path: c.path,
     line: lineOf(c),
     body: c.body,
     user: c.user?.login ?? "unknown",
     created_at: c.created_at,
-    review_id: c.pull_request_review_id ?? null,
-    in_reply_to_id: c.in_reply_to_id ?? null,
+    review_id: optionalIdOf(c.pull_request_review_id),
+    in_reply_to_id: optionalIdOf(c.in_reply_to_id),
   };
+}
+
+function optionalIdOf(id: GitHubId | null | undefined): number | null {
+  return id == null ? null : Number(id);
 }
 
 function lineOf(c: GitHubReviewComment): number | null {
@@ -238,13 +242,13 @@ function isHumanComment(c: { body?: string }): boolean {
 }
 
 function toIssueComment(c: {
-  id: number;
+  id: GitHubId;
   body?: string;
   user?: { login?: string } | null;
   created_at: string;
 }): IssueComment {
   return {
-    id: c.id,
+    id: Number(c.id),
     body: c.body ?? "",
     user: c.user?.login ?? "unknown",
     created_at: c.created_at,
@@ -317,7 +321,7 @@ function statusAsRun(s: { context: string; state: string }): CheckRun {
 
 /** The fields of a listed check run that Lore reads. */
 interface ListedCheckRun {
-  id: number;
+  id: GitHubId;
   app: { slug?: string } | null;
   name: string;
   status: string;
@@ -328,7 +332,7 @@ interface ListedCheckRun {
 /** One check run as Lore reads it. Projected, not spread: the output also carries `text` and the annotation counters, none of which a prompt has room for. */
 function checkRunOf(r: ListedCheckRun): CheckRun {
   return {
-    id: r.id,
+    id: Number(r.id),
     app: r.app?.slug,
     name: r.name,
     status: r.status,

@@ -15,7 +15,7 @@ export async function upsertCheckRun(
   const existing = await findCheckRun(checks, { owner, name }, input);
 
   if (existing) {
-    await updateCheckRun(checks, { owner, name }, existing.id, input);
+    await updateCheckRun(checks, { owner, name }, Number(existing.id), input);
 
     return;
   }
