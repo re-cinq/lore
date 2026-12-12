@@ -1,3 +1,7 @@
+import {
+  pushedItemsFor,
+  savePushedItems,
+} from "../../../outbound/utopia/pushed-items.js";
 // Mirrors a repo's issues and pull requests into its Utopia knowledge base: what GitHub updated since the cursor its settings hold, oldest update first, each pushed and the cursor moved to its update time, so a walk that stops leaves the next one where it was.
 
 import type { TrackerActivityOptions } from "@re-cinq/lore-shared/project/lib/github-port.js";
@@ -76,6 +80,16 @@ function trackedMirror(pool: Pool, repo: string): TrackerDeps["mirror"] {
   };
   const statements = lazyKindMirrorDeps(pool, repo, "test-coverage");
 
+  const dates = {
+    pushedFor: (key: string) => pushedItemsFor(pool, repo, key),
+    record: (key: string, ids: string[]) =>
+      savePushedItems(pool, repo, key, ids),
+  };
+
   return (entry) =>
-    mirrorTrackedEntry({ text: text[entry.kind], statements }, repo, entry);
+    mirrorTrackedEntry(
+      { text: text[entry.kind], statements, dates },
+      repo,
+      entry,
+    );
 }

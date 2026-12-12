@@ -181,6 +181,23 @@ describe("lore.utopia_pushed_items", () => {
     ]);
   });
 
+  it("lists it-pushed/dates' document guide.md and not the row under a leading slash that keeps a pull request's last date", async () => {
+    await saveDocListing(pool, "it-pushed/dates", "guide.md", {
+      kind: "doc",
+      status: null,
+    });
+    await savePushedItems(
+      pool,
+      "it-pushed/dates",
+      "/tracker-date:statements:pull:7",
+      ["0".repeat(64), "2026-12-11T19:12:36Z"],
+    );
+
+    expect(await mirroredDocPaths(pool, "it-pushed/dates")).toEqual([
+      "guide.md",
+    ]);
+  });
+
   it("lists it-pushed/sweeps' document sweep:guide.md and leaves out only the reserved sweep:docs key", async () => {
     await saveDocListing(pool, "it-pushed/sweeps", "sweep:guide.md", {
       kind: "doc",
