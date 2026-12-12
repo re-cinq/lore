@@ -21,12 +21,9 @@ import {
   edgeSetOf,
   type EdgeLimits,
   type EdgeSet,
+  setKeyPart,
 } from "../edges/edge-sets.js";
-import {
-  coveragePathOfKept,
-  coverageSets,
-  type FileCoverage,
-} from "./coverage-edge-sets.js";
+import { coverageSets, type FileCoverage } from "./coverage-edge-sets.js";
 
 /** The parts a test's items pack after its head. */
 export type CoversOf = (
@@ -75,7 +72,7 @@ const OUTCOME_RELATIONS: readonly EdgeRelation[] = [
 
 /** `test:<test file>#outcome`, beside the file's coverage sets under its `test:` prefix. */
 export function outcomeSetKey(testPath: string): string {
-  return `test:${testPath}#outcome`;
+  return `test:${setKeyPart(testPath)}#outcome`;
 }
 
 export function testFileEdges(
@@ -129,18 +126,14 @@ function outcomeSet(
 }
 
 function itemsShape(sources: EdgeSources, setup: ShapeSetup): ItemsShape {
-  const kept = keptOf(sources, setup.plan);
   const leftOut = (relation: EdgeRelation) =>
-    leftOutOfItems(setup.phases, relation) &&
-    !(kept.outcome && OUTCOME_RELATIONS.includes(relation));
+    leftOutOfItems(setup.phases, relation);
   const coversOut = leftOutOfItems(setup.phases, "covers");
-  const byFile = setup.nodes.level === "file-lines" && kept.covered.size === 0;
+  const byFile = setup.nodes.level === "file-lines";
   const allOut = HEAD_RELATIONS.every(leftOut);
 
   return {
-    covers: coversOut
-      ? coversIn(sources.coversOf, kept.covered)
-      : sources.coversOf,
+    covers: coversOut ? () => [] : sources.coversOf,
     leftOut,
     heads: !(byFile && allOut),
     lines: !(byFile && coversOut),
@@ -158,26 +151,6 @@ const HEAD_RELATIONS: readonly EdgeRelation[] = [
   "covers",
   ...OUTCOME_RELATIONS,
 ];
-
-/** The covered files and the outcome whose sets did not fit one request, and so stay in the items. */
-function keptOf(sources: EdgeSources, plan: EdgePlan) {
-  const outcomeKey = outcomeSetKey(sources.coverage.testPath);
-
-  return {
-    covered: new Set(
-      plan.kept.flatMap(({ key }) => coveragePathOfKept(key, outcomeKey)),
-    ),
-    outcome: plan.kept.some(({ key }) => key === outcomeKey),
-  };
-}
-
-/** The cover parts of the covered files in `paths` only: the files whose sets did not fit one request. */
-function coversIn(covers: CoversOf, paths: ReadonlySet<string>): CoversOf {
-  return (test, covered) =>
-    paths.size === 0
-      ? []
-      : covers(test, covered).filter(({ keys: [path] }) => paths.has(path));
-}
 
 function once<T>(make: () => T): () => T {
   let made: { value: T } | undefined;

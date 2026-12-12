@@ -21,7 +21,12 @@ import {
 } from "../edges/edge-assumptions.js";
 import { writtenAsEdges, type EdgePhases } from "../edges/edge-phases.js";
 import { linksByRelation } from "./doc-links.js";
-import { edgeSetOf, type Edge, type EdgeSet } from "../edges/edge-sets.js";
+import {
+  edgeSetOf,
+  type Edge,
+  type EdgeSet,
+  setKeyPart,
+} from "../edges/edge-sets.js";
 import {
   linkedTest,
   namesOf,
@@ -36,7 +41,7 @@ export const DOC_RELATIONS: readonly EdgeRelation[] = [
 ];
 
 export function docEdgeSetKey(path: string): string {
-  return `doc:${path}`;
+  return `doc:${setKeyPart(path)}`;
 }
 
 /** The document's set: the links of every relation written as edges, none for the others. */

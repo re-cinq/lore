@@ -182,7 +182,7 @@ async function pushStatements(
   const testSources = await readTestSources(targets.statements, input);
   const read = { ...input, testSources };
   const plan = docPlan(targets.edges, read);
-  const current = statementItems(read, leftOutWith(targets.edges, plan));
+  const current = statementItems(read, leftOutWith(targets.edges));
   const outcome = await pushAndSettle(targets, input.path, current, previous);
 
   return combineOutcomes(
@@ -226,12 +226,10 @@ function docPlan(
     : edgePlanOf([set], edges.limits);
 }
 
-/** A relation in either phase leaves the items, unless the document's set did not fit one request: then its links stay statements. */
-function leftOutWith(edges: EdgeWriterDeps | undefined, plan: EdgePlan) {
+/** A relation in either phase leaves the items; a set over one request is split, so none stays behind. */
+function leftOutWith(edges: EdgeWriterDeps | undefined) {
   return (relation: EdgeRelation) =>
-    edges !== undefined &&
-    plan.kept.length === 0 &&
-    leftOutOfItems(edges.phases, relation);
+    edges !== undefined && leftOutOfItems(edges.phases, relation);
 }
 
 /** Writes the document's set, or deletes it once it has no edge, under the document's write lock; nothing while no document relation is moved. */

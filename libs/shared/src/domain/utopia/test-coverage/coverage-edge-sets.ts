@@ -32,11 +32,6 @@ export function coverageSets(
     : definitionSets(coverage);
 }
 
-/** The covered file of a coverage set's key. */
-export function coveredPathOf(key: string): string {
-  return key.slice(key.indexOf(">") + 1);
-}
-
 function fileLineSets(
   { repo, testPath, covered }: FileCoverage,
   nodes: EdgeNodes,
@@ -83,9 +78,4 @@ function fragmentsByCoveredFile(
   );
 
   return new Map([...byPath].sort(([a], [b]) => a.localeCompare(b)));
-}
-
-/** The covered file of a kept set's key, or none for the file's outcome set. */
-export function coveragePathOfKept(key: string, outcomeKey: string): string[] {
-  return key === outcomeKey ? [] : [coveredPathOf(key)];
 }

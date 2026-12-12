@@ -1,7 +1,7 @@
 // A test file's coverage as typed edges for Utopia's edge-set route (re-cinq/utopia RC-055): one set holds what one test file covers in one source file, keyed `test:<test file>><covered file>`. Which nodes the edges join is decided in edges/edge-assumptions.ts; this file builds the definition level, where a test `covers` a definition or a file and the file `defines` the definition.
 
 import type { Fragment } from "../fragments.js";
-import type { Edge } from "../edges/edge-sets.js";
+import { setKeyPart, type Edge } from "../edges/edge-sets.js";
 
 export {
   EDGE_LIMITS,
@@ -21,7 +21,7 @@ export {
 
 /** The set key of what one test file covers in one source file. The test file comes first, so a test file's sets share its `test:<path>` prefix. */
 export function edgeSetKey(testPath: string, coveredPath: string): string {
-  return `test:${testPath}>${coveredPath}`;
+  return `test:${setKeyPart(testPath)}>${setKeyPart(coveredPath)}`;
 }
 
 /** The relations of the fragments between two named entities, each end's class taken from the fragments' entities. A relation whose end the fragments do not type is left out. */

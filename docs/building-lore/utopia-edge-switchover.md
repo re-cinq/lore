@@ -7,7 +7,6 @@
 > - The reads change only when four relations are all at `edges`, and for every repository at once. Between the first and the last step, moved links are in neither place a reader looks.
 > - A knowledge base set up, or given a new ontology version, after a phrase was unbound has the phrase bound again, and Utopia refuses its sets.
 > - The ledger does not tell a set that landed from one that was only attempted.
-> - A set over one request keeps its links in the statement items, where nothing reads them after the phrase is unbound.
 > - An edge carries lines only: a sentence inserted above a statement, or a definition that moved, leaves it pointing at the old place until its file is pushed again.
 >
 > The steps below describe the hand procedure the preview follows. They are replaced by a job per repository that moves each relation and its reads together.
@@ -41,7 +40,7 @@ Utopia refuses an edge whose ends lie outside the relation's domain or range. Lo
 1. **Drain.** Add `R:drain` and deploy lore-api. Then push every repository once: a full coverage mirror for `covers`, `validated_by` and `violated_by`, and a docs backfill for `validated_by`, `implemented_by` and `decided_by`. The items are pushed again without `R`. Items that disappear completely are tombstoned and swept.
 2. **Wait for the recompute.** In the repository's knowledge base, the typed facts of `R` that come from the `test-coverage` source must reach zero. They also must not come back after one more push. While a recompute of the base runs, wait for it to finish.
 3. **Unbind the phrase.** In Utopia's review page, set the phrase of `R` to "no attribute" (`POST /api/v1/kbs/{kb}/review/alignment/phrases/{binding_id}` with no `property`). Do this in every knowledge base that holds Lore's sources. An ontology import binds phrases again (RC-054), so do not re-import the Lore ontology after this step, or repeat this step after it.
-4. **First edge write.** Change `R:drain` to `R:edges` and deploy. Push every repository once more. Every test file and document now writes its sets. Check the lore-api log for `edge set(s) over one request kept in the statement items`: a set listed there keeps `R` in the items and is counted, never lost.
+4. **First edge write.** Change `R:drain` to `R:edges` and deploy. Push every repository once more. Every test file and document now writes its sets.
 5. **Check the read.** `GET /api/v1/kbs/{kb}/sources/{test-coverage source}/edges?name=<repo>:<a source file>` answers the file's edges with their lines. Utopia's job queue for the base has no new document job from the push.
 
 To go back, do these steps in order:

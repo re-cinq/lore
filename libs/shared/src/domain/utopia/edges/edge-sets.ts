@@ -45,10 +45,20 @@ export interface EdgeSetRequest {
   edges: Edge[];
 }
 
-/** What Utopia answers a set's write. */
 /** What Utopia answers a write or a delete of one set. */
 export interface EdgeSetOutcome {
   result: "created" | "updated" | "unchanged" | "deleted";
+}
+
+const KEY_ESCAPES: Readonly<Record<string, string>> = {
+  "%": "%25",
+  ">": "%3E",
+  "#": "%23",
+};
+
+/** A path as a part of a set key: `%`, `>` and `#` are written `%25`, `%3E` and `%23`, as `>` joins a test file to a covered file and `#` starts a part or the outcome set, so no two paths give one key. */
+export function setKeyPart(path: string): string {
+  return path.replace(/[%>#]/g, (char) => KEY_ESCAPES[char] ?? char);
 }
 
 /** The edges once each, sorted, so one coverage always gives one set and one revision. */

@@ -144,7 +144,7 @@ describe("a test file's coverage as edges at the file-lines node level", () => {
     expect({
       covers: phrasesOf("covers:drain").includes("covers"),
       sets: report("covers:drain").edgeSets(),
-    }).toEqual({ covers: false, sets: { sets: [], kept: [] } });
+    }).toEqual({ covers: false, sets: { sets: [] } });
   });
 
   it("pushes no test item and no lines item once covers and both outcomes are moved, and every item with no relation moved", () => {
@@ -160,22 +160,24 @@ describe("a test file's coverage as edges at the file-lines node level", () => {
     });
   });
 
-  it("keeps a covered file whose set is over one request in the test items and counts it, so no coverage is lost", () => {
+  it("splits a covered file's set over one request into numbered sets and keeps no covers in the test items", () => {
     const file = report("covers:edges", { edgesPerSet: 1 });
     const covers = file
       .items()
-      .flatMap((pushed) => pushed.s.filter((row) => row[2] === "covers"))
-      .map((row) => row[3]);
+      .flatMap((pushed) => pushed.s.filter((row) => row[2] === "covers"));
 
-    expect({ kept: file.edgeSets().kept, covers }).toEqual({
-      kept: [
-        {
-          key: "test:src/a.test.ts>src/runner.ts",
-          reason: "2 edges; the limit is 1",
-        },
-      ],
-      covers: [RUNNER, `${RUNNER}#run`],
-    });
+    expect({
+      keys: file
+        .edgeSets()
+        .sets.map(({ key }) => key)
+        .filter((key) => key.includes("src/runner.ts"))
+        .every((key) => /#\d+\/\d+$/.test(key)),
+      runner: file
+        .edgeSets()
+        .sets.filter(({ key }) => key.includes("src/runner.ts"))
+        .flatMap(({ edges }) => edges).length,
+      covers,
+    }).toEqual({ keys: true, runner: 2, covers: [] });
   });
 });
 

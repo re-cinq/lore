@@ -66,7 +66,7 @@ describe("writing a test file's edge sets", () => {
     const deps = utopia();
     const outcome = await writeEdgeSets(deps, ledger, {
       key: TEST_KEY,
-      plan: { sets: [A, B], kept: [] },
+      plan: { sets: [A, B] },
     });
 
     expect({
@@ -93,7 +93,7 @@ describe("writing a test file's edge sets", () => {
     const outcome = await writeEdgeSets(
       utopia((set) => set.endsWith("gone.ts")),
       ledger,
-      { key: TEST_KEY, plan: { sets: [A], kept: [] } },
+      { key: TEST_KEY, plan: { sets: [A] } },
     );
 
     expect({
@@ -125,7 +125,7 @@ describe("writing a test file's edge sets", () => {
 
     await writeEdgeSets(deps, ledger, {
       key: TEST_KEY,
-      plan: { sets: [A, B], kept: [] },
+      plan: { sets: [A, B] },
     });
 
     expect({
@@ -157,13 +157,13 @@ describe("writing a test file's edge sets", () => {
 
     await writeEdgeSets(utopia(), stopped, {
       key: TEST_KEY,
-      plan: { sets: [A], kept: [] },
+      plan: { sets: [A] },
     }).catch(() => undefined);
     const deps = utopia();
 
     await writeEdgeSets(deps, ledger, {
       key: TEST_KEY,
-      plan: { sets: [], kept: [] },
+      plan: { sets: [] },
     });
 
     expect({
@@ -178,7 +178,7 @@ describe("writing a test file's edge sets", () => {
     await writeEdgeSets(
       utopia((set) => set === A.key),
       ledger,
-      { key: TEST_KEY, plan: { sets: [A, B], kept: [] } },
+      { key: TEST_KEY, plan: { sets: [A, B] } },
     );
 
     expect({
@@ -187,13 +187,93 @@ describe("writing a test file's edge sets", () => {
     }).toEqual({ landed: [A.key, B.key], open: [A.key] });
   });
 
+  it("keeps a set a new split renames until every part that replaces it landed, then deletes it", async () => {
+    const ledger = memoryLedger({ [edgeSetsKeyOf(TEST_KEY)]: [A.key] });
+    const part1 = edgeSetOf(`${A.key}#1/2`, [edge(1)]);
+    const part2 = edgeSetOf(`${A.key}#2/2`, [edge(3)]);
+    const plan = { sets: [part1, part2] };
+    const busy = utopia((set) => set === part2.key);
+
+    await writeEdgeSets(busy, ledger, { key: TEST_KEY, plan });
+    const first = {
+      calls: busy.calls,
+      open: ledger.rows.get(edgeSetsOpenKeyOf(TEST_KEY)),
+    };
+    const free = utopia();
+
+    await writeEdgeSets(free, ledger, { key: TEST_KEY, plan });
+
+    expect({ first, then: free.calls }).toEqual({
+      first: {
+        calls: [`put ${part1.key}`, `put ${part2.key}`],
+        open: [part2.key, `-${A.key}`],
+      },
+      then: [`put ${part1.key}`, `put ${part2.key}`, `delete ${A.key}`],
+    });
+  });
+
+  it("still deletes the sets a file no longer has when Utopia refuses a set of the plan for good", async () => {
+    const ledger = memoryLedger({
+      [edgeSetsKeyOf(TEST_KEY)]: ["test:src/a.test.ts>src/gone.ts"],
+    });
+    const calls: string[] = [];
+    const refusing = {
+      putEdgeSet: async (request: EdgeSetRequest) => {
+        calls.push(`put ${request.set}`);
+        throw Object.assign(new Error("utopia answered 422: bad_lines"), {
+          status: 422,
+        });
+      },
+      deleteEdgeSet: async (set: string) => {
+        calls.push(`delete ${set}`);
+
+        return { result: "deleted" as const };
+      },
+    };
+
+    await writeEdgeSets(refusing, ledger, {
+      key: TEST_KEY,
+      plan: { sets: [A] },
+    });
+
+    expect(calls).toEqual([
+      `put ${A.key}`,
+      "delete test:src/a.test.ts>src/gone.ts",
+    ]);
+  });
+
+  it("holds back the deletes while Utopia refuses a set because an ontology import bound its relation's phrase again", async () => {
+    const ledger = memoryLedger({
+      [edgeSetsKeyOf(TEST_KEY)]: ["test:src/a.test.ts>src/gone.ts"],
+    });
+    const calls: string[] = [];
+    const bound = {
+      putEdgeSet: async (request: EdgeSetRequest) => {
+        calls.push(`put ${request.set}`);
+        throw Object.assign(
+          new Error("utopia answered 422: predicate_phrase_bound"),
+          { status: 422 },
+        );
+      },
+      deleteEdgeSet: async (set: string) => {
+        calls.push(`delete ${set}`);
+
+        return { result: "deleted" as const };
+      },
+    };
+
+    await writeEdgeSets(bound, ledger, { key: TEST_KEY, plan: { sets: [A] } });
+
+    expect(calls).toEqual([`put ${A.key}`]);
+  });
+
   it("deletes every set of a deleted test file", async () => {
     const ledger = memoryLedger({ [edgeSetsKeyOf(TEST_KEY)]: [A.key, B.key] });
     const deps = utopia();
 
     await writeEdgeSets(deps, ledger, {
       key: TEST_KEY,
-      plan: { sets: [], kept: [] },
+      plan: { sets: [] },
     });
 
     expect({
@@ -219,7 +299,7 @@ describe("writing a test file's edge sets", () => {
     await writeEdgeSets(
       deps,
       memoryLedger(),
-      { key: TEST_KEY, plan: { sets: [A, B], kept: [] } },
+      { key: TEST_KEY, plan: { sets: [A, B] } },
       async () => {
         checks += 1;
       },
