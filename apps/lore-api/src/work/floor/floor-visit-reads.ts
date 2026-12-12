@@ -7,7 +7,12 @@ import type {
   VisitView,
 } from "@re-cinq/floor-client";
 import type { LineFacts } from "./floor-line-facts.js";
-import { modelCallsOf, type ModelCall } from "./floor-model-calls.js";
+import {
+  fallbackOf,
+  modelCallsOf,
+  type ModelCall,
+  type ModelFallback,
+} from "./floor-model-calls.js";
 import { visitEventsOf, type VisitEventRow } from "./floor-visit-events.js";
 
 /** The reads a visit read needs, each one hop away. */
@@ -27,14 +32,28 @@ export interface EventsPage {
   nextCursor: string | null;
 }
 
+/** A visit's model calls, and the model it fell back to when its first one failed. */
+export interface VisitModelCalls {
+  calls: ModelCall[];
+  fallback: ModelFallback | null;
+}
+
 export async function visitModelCalls(
   deps: VisitReadDeps,
   runId: string,
   visitId: string,
-): Promise<ModelCall[] | null> {
+): Promise<VisitModelCalls | null> {
   const visit = await visitOfRun(deps, runId, visitId);
 
-  return visit && modelCallsOf(await deps.recordsOf(visit, "llm_call"));
+  if (!visit) {
+    return null;
+  }
+  const [calls, fallbacks] = await Promise.all([
+    deps.recordsOf(visit, "llm_call"),
+    deps.recordsOf(visit, "fallback"),
+  ]);
+
+  return { calls: modelCallsOf(calls), fallback: fallbackOf(fallbacks) };
 }
 
 export async function visitEvents(

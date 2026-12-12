@@ -44,6 +44,7 @@ export type CatalogConfig = z.infer<typeof CatalogConfigSchema>;
 export const ResolvedAgentDefinitionSchema = z.object({
   name: z.string(),
   model: z.string().nullable(),
+  model_fallback: z.string().nullable(),
   timeout_minutes: z.number().nullable(),
   prompt: z.string().nullable(),
   image: z.string().nullable(),

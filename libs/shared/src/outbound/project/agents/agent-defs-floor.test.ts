@@ -56,6 +56,7 @@ describe("FloorAgentDefs", () => {
     expect(await defs.resolve("re-cinq/lore", "loop-tdd")).toEqual({
       name: "loop-tdd",
       model: "claude-opus-4-7",
+      model_fallback: null,
       timeout_minutes: 60,
       prompt: "Make the test pass.",
       image: "ghcr.io/re-cinq/agent:1",
@@ -75,6 +76,24 @@ describe("FloorAgentDefs", () => {
       project_id: "github.com/re-cinq/otto",
       config: { skills: ["lore-context"], test_policy: "none" },
     });
+  });
+
+  it("resolves loop-tdd for re-cinq/otto with the variant's model_fallback gemini-3.1-pro-preview over the org's claude-haiku-4-5", async () => {
+    const { defs } = await floorWith({
+      "loop-tdd": {
+        settings: { ...LOOP_TDD.settings, modelFallback: "claude-haiku-4-5" },
+        variants: {
+          "github.com/re-cinq/otto": {
+            modelFallback: "gemini-3.1-pro-preview",
+          },
+        },
+      },
+    });
+
+    expect({
+      otto: (await defs.resolve("re-cinq/otto", "loop-tdd"))?.model_fallback,
+      lore: (await defs.resolve("re-cinq/lore", "loop-tdd"))?.model_fallback,
+    }).toEqual({ otto: "gemini-3.1-pro-preview", lore: "claude-haiku-4-5" });
   });
 
   it("resolves null for a name the floor does not hold", async () => {

@@ -7,6 +7,7 @@ import type { AgentDefinition } from "./agent-defs-port.js";
 const general: AgentDefinition = {
   name: "general",
   model: "claude-haiku-4-5-20251001",
+  model_fallback: null,
   timeout_minutes: 30,
   prompt: "Task: {description}",
   image: null,

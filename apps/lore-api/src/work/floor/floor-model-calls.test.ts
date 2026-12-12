@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StationRunRecordView } from "@re-cinq/floor-client";
-import { modelCallsOf } from "./floor-model-calls.js";
+import { fallbackOf, modelCallsOf } from "./floor-model-calls.js";
 
 const record = (seq: number, body: unknown): StationRunRecordView => ({
   visitId: "visit-1",
@@ -80,5 +80,28 @@ describe("modelCallsOf", () => {
 
   it("answers no rows for no records", () => {
     expect(modelCallsOf([])).toEqual([]);
+  });
+});
+
+describe("fallbackOf", () => {
+  it("reads the fallback record of claude-sonnet-5-5 to gemini-3.1-pro-preview at exit 1", () => {
+    const fallback = {
+      ...record(3, {
+        model: "claude-sonnet-5-5",
+        fallback: "gemini-3.1-pro-preview",
+        exitCode: 1,
+      }),
+      kind: "fallback" as const,
+    };
+
+    expect(fallbackOf([fallback])).toEqual({
+      model: "claude-sonnet-5-5",
+      fallback: "gemini-3.1-pro-preview",
+      exitCode: 1,
+    });
+  });
+
+  it("answers null for a visit with no fallback record", () => {
+    expect(fallbackOf([])).toBeNull();
   });
 });

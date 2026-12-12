@@ -32,11 +32,18 @@ type Patch = Partial<AgentDefinitionInput>;
 /** Lore's field → the floor's settings key. execution_mode and review_required have none: nothing at run time reads them, so a floor-backed definition answers their defaults. */
 const FLOOR_FIELDS = {
   model: "model",
+  model_fallback: "modelFallback",
   prompt: "prompt",
   image: "image",
   timeout_minutes: "timeoutMinutes",
   config: "config",
 } as const satisfies Partial<Record<keyof Patch, keyof AgentSettings>>;
+
+/** What a floor-backed definition answers for the fields the floor does not store. */
+const FLOOR_HOST_DEFAULTS = {
+  execution_mode: "claude-code",
+  review_required: false,
+} as const;
 
 /** The settings a floor definition cannot run without, so an org write may change them but never clear them. */
 const REQUIRED_FIELDS = ["prompt", "image", "timeout_minutes"] as const;
@@ -185,11 +192,11 @@ function resolvedFor(
   return {
     name,
     model: orNull(merged.model),
+    model_fallback: orNull(merged.modelFallback),
     timeout_minutes: orNull(merged.timeoutMinutes),
     prompt: orNull(merged.prompt),
     image: imageFor(entry?.variant, merged, baseImage),
-    execution_mode: "claude-code",
-    review_required: false,
+    ...FLOOR_HOST_DEFAULTS,
     project_id: orNull(entry?.key),
     config: orNull(merged.config) as AgentDefinition["config"],
   };

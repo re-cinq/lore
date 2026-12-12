@@ -4064,6 +4064,7 @@ export interface components {
       | {
           name: string;
           model: string | null;
+          model_fallback: string | null;
           timeout_minutes: number | null;
           prompt: string | null;
           image: string | null;
@@ -4111,6 +4112,7 @@ export interface components {
           agents: {
             name: string;
             model: string | null;
+            model_fallback: string | null;
             timeout_minutes: number | null;
             prompt: string | null;
             image: string | null;
@@ -6451,6 +6453,7 @@ export interface components {
       agents: {
         name: string;
         model: string | null;
+        model_fallback: string | null;
         timeout_minutes: number | null;
         prompt: string | null;
         image: string | null;
@@ -8692,6 +8695,11 @@ export interface components {
         cacheReadTokens: number | null;
         tokensOut: number | null;
       }[];
+      fallback: {
+        model: string | null;
+        fallback: string | null;
+        exitCode: number | null;
+      } | null;
     };
   };
   responses: {
@@ -9858,7 +9866,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The model calls one visit of a floor run made, from its llm_call records: model, tokens in and out, cost; 404 for a visit of no run the floor has */
+      /** @description The model calls one visit of a floor run made, from its llm_call records: model, tokens in and out, cost; and, when its agent failed on its first model and ran again on its fallback, that fallback from its fallback record; 404 for a visit of no run the floor has */
       200: {
         headers: {
           [name: string]: unknown;

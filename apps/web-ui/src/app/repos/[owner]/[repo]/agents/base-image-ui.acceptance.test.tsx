@@ -35,6 +35,7 @@ import RepoAgents from "./page";
 const orgAgent: AgentDefinition = {
   name: "general",
   model: "claude-sonnet-4-6",
+  model_fallback: null,
   timeout_minutes: 30,
   prompt: "p",
   image: "ubuntu:latest",

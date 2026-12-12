@@ -8,6 +8,7 @@ type FloorPrices = NonNullable<AgentSettings["prices"]>;
 export function floorSettingsOf(settings: FloorAgentSettings): AgentSettings {
   return {
     ...(settings.model && { model: settings.model }),
+    ...(settings.model_fallback && { modelFallback: settings.model_fallback }),
     prompt: settings.prompt as string,
     image: settings.image as string,
     timeoutMinutes: settings.timeout_minutes as number,
@@ -51,6 +52,7 @@ export function packPricesOf(prices: FloorPrices): PackPrices {
 export function packSettingsOf(settings: AgentSettings): FloorAgentSettings {
   return {
     ...(settings.model && { model: settings.model }),
+    ...(settings.modelFallback && { model_fallback: settings.modelFallback }),
     image: settings.image,
     timeout_minutes: settings.timeoutMinutes,
     ...(settings.config && { config: settings.config }),

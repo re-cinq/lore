@@ -2554,3 +2554,588 @@
     also reached 456Mi of 512Mi. The limits double and the requests rise so the
     scheduler reserves what the process uses. The Deployment rolls its pod once
     on the upgrade; nothing else changes.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition
+    /agentdefinitions.agents.re-cinq.com
+  path: /spec/versions/name=v1alpha1/schema/openAPIV3Schema/properties/spec/properties/modelFallback
+  change: added
+  after:
+    type: string
+    description: Model id the run restarts on, once, when the agent CLI fails on model.
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 (re-cinq/floor#366) lets an agent name a model to fall back
+    to, and the CRDs of ai-agent-subsystem v0.21.8 hold it in this optional
+    field. No stored object has it, and a run without it behaves as before. Helm
+    does not touch an installed CRD on an upgrade, so only a new install gets
+    it.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition
+    /agentdefinitions.agents.re-cinq.com
+  path: /spec/versions/name=v1alpha1/schema/openAPIV3Schema/properties/spec/properties/resources/properties/skills_source_authorization_secret
+  change: added
+  after:
+    type: string
+    description: Secret key whose value is sent as the Authorization header of each
+      skill download.
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the CRDs of ai-agent-subsystem v0.21.8, which add
+    this optional field for a credential on skill downloads. An AgentDefinition
+    without it is read as before. Helm does not touch an installed CRD on an
+    upgrade, so only a new install gets it.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition
+    /agentdefinitions.agents.re-cinq.com
+  path: /spec/versions/name=v1beta1/schema/openAPIV3Schema/properties/spec/properties/modelFallback
+  change: added
+  after:
+    type: string
+    description: Model id the run restarts on, once, when the agent CLI fails on model.
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 (re-cinq/floor#366) lets an agent name a model to fall back
+    to, and the CRDs of ai-agent-subsystem v0.21.8 hold it in this optional
+    field. No stored object has it, and a run without it behaves as before. Helm
+    does not touch an installed CRD on an upgrade, so only a new install gets
+    it.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition
+    /agentdefinitions.agents.re-cinq.com
+  path: /spec/versions/name=v1beta1/schema/openAPIV3Schema/properties/spec/properties/resources/properties/skills_source_authorization_secret
+  change: added
+  after:
+    type: string
+    description: Secret key whose value is sent as the Authorization header of each
+      skill download.
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the CRDs of ai-agent-subsystem v0.21.8, which add
+    this optional field for a credential on skill downloads. An AgentDefinition
+    without it is read as before. Helm does not touch an installed CRD on an
+    upgrade, so only a new install gets it.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition /agents.agents.re-cinq.com
+  path: /spec/versions/name=v1alpha1/schema/openAPIV3Schema/properties/spec/properties/modelFallback
+  change: added
+  after:
+    type: string
+    description: Fallback model id for this run; overrides the AgentDefinition's
+      modelFallback.
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 (re-cinq/floor#366) lets an agent name a model to fall back
+    to, and the CRDs of ai-agent-subsystem v0.21.8 hold it in this optional
+    field. No stored object has it, and a run without it behaves as before. Helm
+    does not touch an installed CRD on an upgrade, so only a new install gets
+    it.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition /agents.agents.re-cinq.com
+  path: /spec/versions/name=v1alpha1/schema/openAPIV3Schema/properties/status/properties/modelFallback
+  change: added
+  after:
+    type: boolean
+    description: True once the agent CLI failed and the run restarted on the fallback model.
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 (re-cinq/floor#366) lets an agent name a model to fall back
+    to, and the CRDs of ai-agent-subsystem v0.21.8 hold it in this optional
+    field. No stored object has it, and a run without it behaves as before. Helm
+    does not touch an installed CRD on an upgrade, so only a new install gets
+    it.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition /agents.agents.re-cinq.com
+  path: /spec/versions/name=v1beta1/schema/openAPIV3Schema/properties/spec/properties/modelFallback
+  change: added
+  after:
+    type: string
+    description: Fallback model id for this run; overrides the AgentDefinition's
+      modelFallback.
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 (re-cinq/floor#366) lets an agent name a model to fall back
+    to, and the CRDs of ai-agent-subsystem v0.21.8 hold it in this optional
+    field. No stored object has it, and a run without it behaves as before. Helm
+    does not touch an installed CRD on an upgrade, so only a new install gets
+    it.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition /agents.agents.re-cinq.com
+  path: /spec/versions/name=v1beta1/schema/openAPIV3Schema/properties/status/properties/modelFallback
+  change: added
+  after:
+    type: boolean
+    description: True once the agent CLI failed and the run restarted on the fallback model.
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 (re-cinq/floor#366) lets an agent name a model to fall back
+    to, and the CRDs of ai-agent-subsystem v0.21.8 hold it in this optional
+    field. No stored object has it, and a run without it behaves as before. Helm
+    does not touch an installed CRD on an upgrade, so only a new install gets
+    it.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/10/apiGroups/0
+  change: changed
+  before: ""
+  after: coordination.k8s.io
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/10/resourceNames
+  change: removed
+  before:
+    - agent-secrets
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/10/resources/0
+  change: changed
+  before: secrets
+  after: leases
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/10/verbs/1
+  change: added
+  after: create
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/10/verbs/2
+  change: added
+  after: patch
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/11
+  change: added
+  after:
+    apiGroups:
+      - ""
+    resources:
+      - secrets
+    resourceNames:
+      - agent-secrets
+    verbs:
+      - get
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/7/apiGroups/0
+  change: changed
+  before: ""
+  after: policy
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/7/resources/0
+  change: changed
+  before: pods
+  after: poddisruptionbudgets
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/7/verbs/0
+  change: changed
+  before: get
+  after: create
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/7/verbs/1
+  change: removed
+  before: list
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/7/verbs/2
+  change: removed
+  before: watch
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/8/resources/0
+  change: changed
+  before: pods/log
+  after: pods
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/8/verbs/1
+  change: added
+  after: list
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/8/verbs/2
+  change: added
+  after: watch
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/9/apiGroups/0
+  change: changed
+  before: coordination.k8s.io
+  after: ""
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/9/resources/0
+  change: changed
+  before: leases
+  after: pods/log
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/9/verbs/1
+  change: removed
+  before: create
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
+  path: /rules/9/verbs/2
+  change: removed
+  before: patch
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.17.0 vendors the controller of ai-agent-subsystem v0.21.8, whose
+    Role gains one rule, create on poddisruptionbudgets in its own namespace.
+    The rule stands before the one for pods, so every later rule moves down one
+    place and this comparison by place reports each. No rule is lost or
+    narrowed. The v0.21.5 controller an install runs does not use the new rule.

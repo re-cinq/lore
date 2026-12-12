@@ -40,6 +40,21 @@ describe("repoVariantFiles", () => {
     ]);
   });
 
+  it("writes model_fallback gemini-3.1-pro-preview when the reviewer variant of acme/widgets sets that modelFallback alone", () => {
+    const [entry] = repoVariantFiles([
+      rowOf("reviewer", {
+        "github.com/acme/widgets": { modelFallback: "gemini-3.1-pro-preview" },
+      }),
+    ]);
+
+    expect(entry?.files).toEqual([
+      {
+        path: ".lore/agents/reviewer.md",
+        content: "---\nmodel_fallback: gemini-3.1-pro-preview\n---\n",
+      },
+    ]);
+  });
+
   it("leaves the prompt out when the variant copies the organisation default's", () => {
     expect(
       repoVariantFiles([
@@ -119,7 +134,7 @@ describe("repoVariantFiles", () => {
 
   it("loads each file back as the variant it was written from, minus a prompt equal to the default", () => {
     const variants: Partial<AgentSettings>[] = [
-      { model: "claude-opus-5-5" },
+      { model: "claude-opus-5-5", modelFallback: "gemini-3.1-pro-preview" },
       { image: "acme/agent:2", timeoutMinutes: 12, prompt: "Be strict.\n" },
       {
         model: "gemini-4-carbon",
@@ -154,7 +169,7 @@ describe("repoVariantFiles", () => {
     });
 
     expect(loaded).toEqual([
-      { model: "claude-opus-5-5" },
+      { model: "claude-opus-5-5", modelFallback: "gemini-3.1-pro-preview" },
       { image: "acme/agent:2", timeoutMinutes: 12, prompt: "Be strict.\n" },
       {
         model: "gemini-4-carbon",

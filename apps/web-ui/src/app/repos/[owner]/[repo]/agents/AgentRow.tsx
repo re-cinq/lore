@@ -80,10 +80,7 @@ function AgentConfigCells({ agent, mode, sources }: AgentConfigCellsProps) {
       <td>
         <ScopePill isProject={isProjectAgent(agent)} />
       </td>
-      <td className={styles.detail}>
-        {agent.model ?? "(inherit)"}
-        <SourceMark source={sources?.model} />
-      </td>
+      <ModelCell agent={agent} sources={sources} />
       <td className={styles.detail}>
         {agent.timeout_minutes ?? "–"}m
         <SourceMark source={sources?.timeout_minutes} />
@@ -97,6 +94,42 @@ function AgentConfigCells({ agent, mode, sources }: AgentConfigCellsProps) {
 
 function isProjectAgent(agent: AgentWithLayer): boolean {
   return agent.project_id != null && agent.project_id !== "";
+}
+
+function ModelCell({
+  agent,
+  sources,
+}: Pick<AgentConfigCellsProps, "agent" | "sources">) {
+  return (
+    <td className={styles.detail}>
+      {agent.model ?? "(inherit)"}
+      <SourceMark source={sources?.model} />
+      <FallbackModelLabel
+        model={agent.model_fallback}
+        source={sources?.model_fallback}
+      />
+    </td>
+  );
+}
+
+/** The model a failed run restarts on, under the model; an agent that names none shows nothing. */
+function FallbackModelLabel({
+  model,
+  source,
+}: {
+  model: string | null;
+  source: AgentSource | undefined;
+}) {
+  if (!model) {
+    return null;
+  }
+
+  return (
+    <span className={styles.imageLabel}>
+      {`falls back to ${model}`}
+      <SourceMark source={source} />
+    </span>
+  );
 }
 
 /** The usage cell. It carries a flag saying the value is BAD news — a dormant definition — which the class turns into something a reader scans for rather than reads. */

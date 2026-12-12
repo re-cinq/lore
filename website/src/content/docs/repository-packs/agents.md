@@ -29,7 +29,7 @@ timeout_minutes: 40
 
 `config` is merged one key at a time, and each key's value is replaced whole. A file that sets `config.env` replaces the whole inherited `env` map and keeps the inherited `config.skills`. A file that sets `config.skills` replaces the whole list, so list every skill the agent should keep.
 
-The file may set any field an organization pack agent file may set: `model`, `image`, `timeout_minutes`, `prices` and `config`, with `config.mcp_servers` and `config.env` among them, and Lore's own keys `execution_mode` and `review_required`. An unknown key is refused, so a misspelt `modle:` shows instead of doing nothing. A `config` the floor would not store is refused too, such as an MCP server with both `visit_token` and `headers_secret`. A file with no frontmatter block is refused.
+The file may set any field an organization pack agent file may set: `model`, [`model_fallback`](/lore/packs/layout/#a-fallback-model), `image`, `timeout_minutes`, `prices` and `config`, with `config.mcp_servers` and `config.env` among them, and Lore's own keys `execution_mode` and `review_required`. An unknown key is refused, so a misspelt `modle:` shows instead of doing nothing. A `config` the floor would not store is refused too, such as an MCP server with both `visit_token` and `headers_secret`. A file with no frontmatter block is refused.
 
 ## Append to an agent's prompt
 

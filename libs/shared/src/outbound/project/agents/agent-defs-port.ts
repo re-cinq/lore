@@ -87,6 +87,7 @@ function mergedFields(
   return {
     name,
     model: layered("model"),
+    model_fallback: layered("model_fallback"),
     timeout_minutes: layered("timeout_minutes"),
     prompt: layered("prompt"),
     image: layered("image"),

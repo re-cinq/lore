@@ -2264,7 +2264,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "The model calls one visit of a floor run made, from its llm_call records: model, tokens in and out, cost; 404 for a visit of no run the floor has",
+            "description": "The model calls one visit of a floor run made, from its llm_call records: model, tokens in and out, cost; and, when its agent failed on its first model and ran again on its fallback, that fallback from its fallback record; 404 for a visit of no run the floor has",
             "content": {
               "application/json": {
                 "schema": {
@@ -18023,6 +18023,9 @@
               "model": {
                 "type": ["string", "null"]
               },
+              "model_fallback": {
+                "type": ["string", "null"]
+              },
               "timeout_minutes": {
                 "type": ["number", "null"]
               },
@@ -18160,6 +18163,7 @@
             "required": [
               "name",
               "model",
+              "model_fallback",
               "timeout_minutes",
               "prompt",
               "image",
@@ -18183,6 +18187,9 @@
                       "type": "string"
                     },
                     "model": {
+                      "type": ["string", "null"]
+                    },
+                    "model_fallback": {
                       "type": ["string", "null"]
                     },
                     "timeout_minutes": {
@@ -18322,6 +18329,7 @@
                   "required": [
                     "name",
                     "model",
+                    "model_fallback",
                     "timeout_minutes",
                     "prompt",
                     "image",
@@ -26917,6 +26925,9 @@
                 "model": {
                   "type": ["string", "null"]
                 },
+                "model_fallback": {
+                  "type": ["string", "null"]
+                },
                 "timeout_minutes": {
                   "type": ["number", "null"]
                 },
@@ -27054,6 +27065,7 @@
               "required": [
                 "name",
                 "model",
+                "model_fallback",
                 "timeout_minutes",
                 "prompt",
                 "image",
@@ -35251,9 +35263,32 @@
               ],
               "additionalProperties": false
             }
+          },
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": ["string", "null"]
+                  },
+                  "fallback": {
+                    "type": ["string", "null"]
+                  },
+                  "exitCode": {
+                    "type": ["number", "null"]
+                  }
+                },
+                "required": ["model", "fallback", "exitCode"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
-        "required": ["calls"],
+        "required": ["calls", "fallback"],
         "additionalProperties": false
       }
     },

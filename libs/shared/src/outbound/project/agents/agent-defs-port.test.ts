@@ -4,6 +4,7 @@ import { resolveAgentConfig, type AgentDefinition } from "./agent-defs-port.js";
 const orgGeneral: AgentDefinition = {
   name: "general",
   model: "claude-sonnet-4-6",
+  model_fallback: null,
   timeout_minutes: 30,
   prompt: "Task: {description}",
   image: null,
@@ -27,6 +28,7 @@ describe("resolveAgentConfig", () => {
     const project: AgentDefinition = {
       name: "general",
       model: "claude-haiku-4-5-20251001",
+      model_fallback: null,
       timeout_minutes: null,
       prompt: null,
       image: null,
@@ -41,6 +43,7 @@ describe("resolveAgentConfig", () => {
     expect(resolved).toMatchObject({
       name: "general",
       model: "claude-haiku-4-5-20251001",
+      model_fallback: null,
       timeout_minutes: 30,
       prompt: "Task: {description}",
       project_id: "11111111-1111-1111-1111-111111111111",

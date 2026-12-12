@@ -13,6 +13,7 @@ const realFetch = global.fetch;
 const def: AgentDefinition = {
   name: "general",
   model: "claude-opus-4-8",
+  model_fallback: null,
   timeout_minutes: 30,
   prompt: "Task: {description}",
   image: null,

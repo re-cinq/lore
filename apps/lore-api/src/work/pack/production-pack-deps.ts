@@ -323,6 +323,7 @@ function shippedVariants(env: Env): ReadonlyMap<string, Variant> {
 function shippedVariantOf(settings: FloorAgentSettings): Variant {
   return {
     model: settings.model,
+    modelFallback: settings.model_fallback,
     image: settings.image,
     timeoutMinutes: settings.timeout_minutes,
     prompt: settings.prompt ?? undefined,

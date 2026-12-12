@@ -7,9 +7,15 @@ export function variantOf(agent: RepoAgent): Partial<AgentSettings> {
     return { prompt: agent.settings.prompt ?? undefined };
   }
 
-  const { prices, timeout_minutes: timeoutMinutes, ...same } = agent.sets;
+  const {
+    prices,
+    timeout_minutes: timeoutMinutes,
+    model_fallback: modelFallback,
+    ...same
+  } = agent.sets;
   const floorKeys = {
     ...same,
+    modelFallback,
     timeoutMinutes,
     prices: prices && floorPricesOf(prices),
   };

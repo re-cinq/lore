@@ -72,6 +72,34 @@ If the pack repository cannot be reached, Lore keeps what the floor already hold
 
 A line that needs your own code uses a `kind: service` station. Lore runs none of your code. See [What a station service is](/lore/station-services/overview/). Your service reads and writes what Lore holds with `@re-cinq/lore-sdk`, as [the SDK](/lore/sdk/install/) shows.
 
+## A fallback model
+
+An agent file may name a second model to run on when the first one fails. Add `model_fallback` under `model`:
+
+```markdown
+---
+model: claude-sonnet-5-5
+model_fallback: gemini-3.1-pro-preview
+prices:
+  gemini-3.1-pro-preview:
+    input_per_million: 2
+    output_per_million: 12
+---
+```
+
+When the agent's CLI exits with an error on the first model, the floor runs the visit again from the start, once, on the fallback. A timeout, a killed pod or a failed setup does not start it. The run page and the floor's records show that the visit fell back.
+
+The key works the same way in an organization pack's `agents/<name>.md` and in a repository's `.lore/agents/<name>.md`. The repository's Agents tab shows the fallback under the model. A repository's value wins over the organization's, as `model` does.
+
+Before you set it, check that:
+
+- the cluster runs the ai-agent-subsystem v0.21.7 or later, with the CRDs of that version. The `lore-install` chart runs v0.21.5 unless you set `floor.subsystem.version: v0.21.8`, and Helm does not update CRDs on an upgrade, so apply the new ones yourself. With older CRDs the fallback is dropped without an error,
+- the `agent-secrets` Secret holds the key of the fallback model's vendor (`GEMINI_API_KEY` for a Gemini model, `ANTHROPIC_API_KEY` for a Claude one),
+- the agent's image can run that vendor's CLI (Lore's agent image runs both),
+- `prices` names the fallback model if its CLI reports tokens and no cost, or its cost is not counted.
+
+The floor's [agent definition page](https://re-cinq.github.io/floor/concepts/agent-definition/) describes the rule in full.
+
 ## Skills
 
 `skills/<name>.md` is a catalogue skill in the format of the shipped files in [libs/shared/src/agent-defaults/skills/](https://github.com/re-cinq/lore/blob/main/libs/shared/src/agent-defaults/skills/): optional frontmatter with `description` and `model`, a `# Title` heading, and a help block between `<!-- lore-help:begin -->` and `<!-- lore-help:end -->`.

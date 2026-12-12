@@ -26,6 +26,7 @@ export interface ValueSourcesInput {
 
 const TOP_LEVEL_FIELDS = [
   ["model", "model"],
+  ["model_fallback", "modelFallback"],
   ["timeout_minutes", "timeoutMinutes"],
   ["prompt", "prompt"],
   ["image", "image"],

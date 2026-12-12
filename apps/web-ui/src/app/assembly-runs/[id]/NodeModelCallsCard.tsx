@@ -1,9 +1,14 @@
 "use client";
 
-// The model calls one attempt made (run-viz FR4.1i), from the floor's llm_call records: an agent's per model, a service station's per call. Nothing called, nothing drawn.
+// The model calls one attempt made (run-viz FR4.1i), from the floor's llm_call records: an agent's per model, a service station's per call. Nothing called and no fallback, nothing drawn.
 import CollapsibleCard from "@/components/CollapsibleCard";
 import type { AssemblyRunNode } from "@/lib/assembly-runs";
-import { readVisitModelCalls, type VisitModelCall } from "@/lib/visit-reads";
+import {
+  readVisitFallbacks,
+  readVisitModelCalls,
+  type VisitFallback,
+  type VisitModelCall,
+} from "@/lib/visit-reads";
 import { useVisitRead } from "./use-visit-read";
 import styles from "./AttemptCards.module.css";
 
@@ -16,22 +21,30 @@ export default function NodeModelCallsCard({
   runId,
   attempt,
 }: NodeModelCallsCardProps) {
+  const refreshKey = attempt.outcome ?? "open";
   const calls = useVisitRead(
     readVisitModelCalls,
     runId,
     attempt.stationRunId,
-    attempt.outcome ?? "open",
+    refreshKey,
+  );
+  const fallbacks = useVisitRead(
+    readVisitFallbacks,
+    runId,
+    attempt.stationRunId,
+    refreshKey,
   );
 
-  return <ModelCallsView calls={calls} />;
+  return <ModelCallsView calls={calls} fallbacks={fallbacks} />;
 }
 
-export function ModelCallsView({
-  calls,
-}: {
+interface ModelCallsViewProps {
   calls: readonly VisitModelCall[];
-}) {
-  if (calls.length === 0) {
+  fallbacks?: readonly VisitFallback[];
+}
+
+export function ModelCallsView({ calls, fallbacks = [] }: ModelCallsViewProps) {
+  if (calls.length === 0 && fallbacks.length === 0) {
     return null;
   }
   const total = calls.reduce((sum, call) => sum + (call.costUsd ?? 0), 0);
@@ -42,8 +55,17 @@ export function ModelCallsView({
       defaultOpen
       labels={[`${calls.length}`, dollars(total), cachedShare(calls)]}
     >
-      <CallsTable calls={calls} />
+      {fallbacks.map(fallbackNote)}
+      {calls.length > 0 && <CallsTable calls={calls} />}
     </CollapsibleCard>
+  );
+}
+
+function fallbackNote(fallback: VisitFallback) {
+  return (
+    <p role="note" key="fallback">
+      {`Fell back from ${fallback.model ?? "its model"} to ${fallback.fallback ?? "its fallback"} after the agent exited with ${fallback.exitCode ?? "an error"}.`}
+    </p>
   );
 }
 

@@ -39,6 +39,15 @@ describe("floorSettingsOf", () => {
   it("writes the pack settings the way the floor stores them", () => {
     expect(floorSettingsOf(PACK_SETTINGS)).toEqual(FLOOR_SETTINGS);
   });
+
+  it("carries model_fallback gemini-3.1-pro-preview onto the floor's modelFallback", () => {
+    expect(
+      floorSettingsOf({
+        ...PACK_SETTINGS,
+        model_fallback: "gemini-3.1-pro-preview",
+      }),
+    ).toEqual({ ...FLOOR_SETTINGS, modelFallback: "gemini-3.1-pro-preview" });
+  });
 });
 
 describe("packSettingsOf", () => {
@@ -46,6 +55,17 @@ describe("packSettingsOf", () => {
     const { prices: _prices, ...expected } = PACK_SETTINGS;
 
     expect(packSettingsOf(FLOOR_SETTINGS)).toEqual(expected);
+  });
+
+  it("carries the floor's modelFallback gemini-3.1-pro-preview back as model_fallback", () => {
+    const { prices: _prices, ...expected } = PACK_SETTINGS;
+
+    expect(
+      packSettingsOf({
+        ...FLOOR_SETTINGS,
+        modelFallback: "gemini-3.1-pro-preview",
+      }),
+    ).toEqual({ ...expected, model_fallback: "gemini-3.1-pro-preview" });
   });
 });
 

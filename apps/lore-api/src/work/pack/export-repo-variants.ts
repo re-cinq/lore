@@ -92,6 +92,7 @@ function fileOf(name: string, wanted: Partial<AgentSettings>): ExportedFile {
   const frontmatter = Object.fromEntries(
     Object.entries({
       model: wanted.model,
+      model_fallback: wanted.modelFallback,
       image: wanted.image,
       timeout_minutes: wanted.timeoutMinutes,
       tags: wanted.tags,

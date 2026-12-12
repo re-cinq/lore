@@ -94,6 +94,22 @@ const ANSWERS: Record<string, unknown> = {
     produces: [{ name: "plan", kind: "file" }],
     route: "/repos/{repo}/plans/{plan_id}",
   }),
+  "/station-runs/visit-1/records?kind=fallback&since=0&limit=1000": {
+    items: [
+      {
+        visitId: "visit-1",
+        kind: "fallback",
+        seq: 2,
+        body: {
+          model: "claude-sonnet-5-5",
+          fallback: "gemini-3.1-pro",
+          exitCode: 1,
+        },
+        occurredAt: "2026-09-30T10:04:00.000Z",
+      },
+    ],
+    nextCursor: null,
+  },
   "/station-runs/visit-1/records?kind=llm_call&since=0&limit=1000": {
     items: [
       {
@@ -172,15 +188,27 @@ describe("FloorRunReader visits", () => {
   });
 
   it("reads visit-1's llm_call record as one model call", async () => {
-    expect(await reader().visitModelCalls("run-1", "visit-1")).toMatchObject([
-      {
-        model: "gemini-3.1-pro",
-        costUsd: 0.02,
-        tokensIn: 10,
-        cacheReadTokens: null,
-        tokensOut: 2,
-      },
-    ]);
+    expect(await reader().visitModelCalls("run-1", "visit-1")).toMatchObject({
+      calls: [
+        {
+          model: "gemini-3.1-pro",
+          costUsd: 0.02,
+          tokensIn: 10,
+          cacheReadTokens: null,
+          tokensOut: 2,
+        },
+      ],
+    });
+  });
+
+  it("reads visit-1's fallback record of claude-sonnet-5-5 to gemini-3.1-pro at exit 1 beside its calls", async () => {
+    expect(
+      (await reader().visitModelCalls("run-1", "visit-1"))?.fallback,
+    ).toEqual({
+      model: "claude-sonnet-5-5",
+      fallback: "gemini-3.1-pro",
+      exitCode: 1,
+    });
   });
 
   it("answers null model calls for visit-1 asked of run-2", async () => {

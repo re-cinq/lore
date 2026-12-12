@@ -4,6 +4,9 @@ import { liveFetch } from "@/lib/live-fetch";
 
 export type VisitModelCall =
   components["schemas"]["VisitModelCalls"]["calls"][number];
+export type VisitFallback = NonNullable<
+  components["schemas"]["VisitModelCalls"]["fallback"]
+>;
 export type VisitEvent = components["schemas"]["VisitEvents"]["events"][number];
 
 export async function readVisitModelCalls(
@@ -17,6 +20,20 @@ export async function readVisitModelCalls(
   );
 
   return body?.calls ?? [];
+}
+
+/** The model the visit fell back to when its first one failed, as a list of none or one. */
+export async function readVisitFallbacks(
+  runId: string,
+  visitId: string,
+): Promise<VisitFallback[]> {
+  const body = await readVisit<{ fallback?: VisitFallback | null }>(
+    runId,
+    visitId,
+    "model-calls",
+  );
+
+  return body?.fallback ? [body.fallback] : [];
 }
 
 export async function readVisitEvents(

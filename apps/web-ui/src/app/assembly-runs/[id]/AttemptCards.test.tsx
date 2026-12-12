@@ -190,6 +190,58 @@ describe("ModelCallsView", () => {
     });
   });
 
+  it("says the visit fell back from claude-sonnet-5-5 to gemini-4-argon after exit 1", () => {
+    render(
+      <ModelCallsView
+        calls={[
+          {
+            seq: 1,
+            occurredAt: "t",
+            model: "gemini-4-argon",
+            costUsd: 0.01,
+            tokensIn: 500,
+            cacheReadTokens: null,
+            tokensOut: 50,
+          },
+        ]}
+        fallbacks={[
+          {
+            model: "claude-sonnet-5-5",
+            fallback: "gemini-4-argon",
+            exitCode: 1,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole("note").textContent).toBe(
+      "Fell back from claude-sonnet-5-5 to gemini-4-argon after the agent exited with 1.",
+    );
+  });
+
+  it("says a visit fell back from claude-sonnet-5-5 to gemini-4-argon when neither recorded a call, with no table", () => {
+    render(
+      <ModelCallsView
+        calls={[]}
+        fallbacks={[
+          {
+            model: "claude-sonnet-5-5",
+            fallback: "gemini-4-argon",
+            exitCode: 1,
+          },
+        ]}
+      />,
+    );
+
+    expect({
+      note: screen.getByRole("note").textContent,
+      table: screen.queryByRole("table"),
+    }).toEqual({
+      note: "Fell back from claude-sonnet-5-5 to gemini-4-argon after the agent exited with 1.",
+      table: null,
+    });
+  });
+
   it("labels no hit rate when no call read from a cache", () => {
     render(
       <ModelCallsView

@@ -84,6 +84,17 @@ describe("agentValueSources", () => {
     });
   });
 
+  it("answers repository with the repository file for model_fallback when the variant sets modelFallback gemini-3.1-pro-preview only", () => {
+    expect(
+      agentValueSources(
+        inputWith({
+          variant: { modelFallback: "gemini-3.1-pro-preview" },
+          repositoryFile,
+        }),
+      ),
+    ).toMatchObject({ model: lore, model_fallback: repositoryWithFile });
+  });
+
   it("answers repository with no file for model when the variant was saved in the web UI", () => {
     expect(
       agentValueSources(inputWith({ variant: { model: "claude-opus-5-5" } })),

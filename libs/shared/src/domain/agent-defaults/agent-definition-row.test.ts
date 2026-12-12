@@ -24,10 +24,22 @@ const REVIEW = [
 ].join("\n");
 
 describe("parseAgentDefaultFile", () => {
+  it("reads model_fallback claude-sonnet-5-5 from review.md's frontmatter onto the row", () => {
+    const withFallback = REVIEW.replace(
+      "model: gemini-4-argon\n",
+      "model: gemini-4-argon\nmodel_fallback: claude-sonnet-5-5\n",
+    );
+
+    expect(parseAgentDefaultFile("review", withFallback).model_fallback).toBe(
+      "claude-sonnet-5-5",
+    );
+  });
+
   it("reads review.md's frontmatter as the org-default row and its body as the prompt", () => {
     expect(parseAgentDefaultFile("review", REVIEW)).toEqual({
       name: "review",
       model: "gemini-4-argon",
+      model_fallback: null,
       timeout_minutes: 25,
       prompt: "Review the pull request.\n\nTask: {description}\n",
       image: "${LORE_AGENT_IMAGE}",
@@ -56,6 +68,7 @@ describe("parseAgentDefaultFile", () => {
     expect(parseAgentDefaultFile("def-validate", text)).toEqual({
       name: "def-validate",
       model: null,
+      model_fallback: null,
       timeout_minutes: 15,
       prompt: null,
       image: null,

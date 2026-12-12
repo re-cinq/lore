@@ -10,6 +10,7 @@ import {
 const agentNamed = (name: string): AgentDefinition => ({
   name,
   model: null,
+  model_fallback: null,
   timeout_minutes: null,
   prompt: "p",
   image: null,

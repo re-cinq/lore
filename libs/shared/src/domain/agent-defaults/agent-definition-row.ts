@@ -34,14 +34,21 @@ export function rowOf(file: ParsedAgentFile): ResolvedAgentDefinition {
 
   return {
     name: file.name,
-    model: frontmatter.model ?? null,
-    timeout_minutes: frontmatter.timeout_minutes ?? null,
-    image: frontmatter.image ?? null,
+    ...runSettingsOf(frontmatter),
     config: catalogConfigOf(frontmatter.config),
     prompt: file.prompt,
     execution_mode: host.execution_mode ?? "claude-code",
     review_required: host.review_required ?? false,
     project_id: null,
+  };
+}
+
+function runSettingsOf(frontmatter: ParsedAgentFile["frontmatter"]) {
+  return {
+    model: frontmatter.model ?? null,
+    model_fallback: frontmatter.model_fallback ?? null,
+    timeout_minutes: frontmatter.timeout_minutes ?? null,
+    image: frontmatter.image ?? null,
   };
 }
 

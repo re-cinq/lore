@@ -8,6 +8,7 @@ function recordingDefs(
   const def: AgentDefinition = {
     name: "general",
     model: "claude-sonnet-4-6",
+    model_fallback: null,
     timeout_minutes: 30,
     prompt: "Task: {description}",
     image: null,

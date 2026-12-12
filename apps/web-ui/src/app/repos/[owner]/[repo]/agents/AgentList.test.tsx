@@ -11,6 +11,7 @@ const usageOf = (refs: Record<string, AgentUsageRef[]>): AgentUsage => ({
 const org: AgentDefinition = {
   name: "general",
   model: "claude-sonnet-4-6",
+  model_fallback: null,
   timeout_minutes: 30,
   prompt: "p",
   image: null,
@@ -304,6 +305,27 @@ describe("AgentList", () => {
       expect(
         getByText("node:20-alpine").closest("span")?.parentElement?.textContent,
       ).toContain("organisation");
+    });
+
+    it("shows falls back to gemini-4-argon under the model, with the repository as the layer that set it", () => {
+      const { getByText } = render(
+        <AgentList
+          agents={[{ ...org, model_fallback: "gemini-4-argon" }]}
+          sources={{
+            general: { model_fallback: { layer: "repository", file: null } },
+          }}
+        />,
+      );
+
+      expect(getByText(/falls back to/).textContent).toBe(
+        "falls back to gemini-4-argonrepository",
+      );
+    });
+
+    it("shows no falls back to for an agent whose model_fallback is null", () => {
+      const { queryByText } = render(<AgentList agents={[org]} />);
+
+      expect(queryByText(/falls back to/)).toBeNull();
     });
 
     it("lists config.env, model and prompt in that order under Where each value comes from", () => {

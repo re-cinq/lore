@@ -5,7 +5,7 @@ import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { floorRunReader } from "../../../work/floor/floor-backed-runs.js";
-import type { ModelCall } from "../../../work/floor/floor-model-calls.js";
+import type { VisitModelCalls } from "../../../work/floor/floor-visit-reads.js";
 import type { VisitEventRow } from "../../../work/floor/floor-visit-events.js";
 import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
@@ -20,6 +20,12 @@ const ModelCallSchema = z.object({
   tokensIn: z.number().nullable(),
   cacheReadTokens: z.number().nullable(),
   tokensOut: z.number().nullable(),
+});
+
+const ModelFallbackSchema = z.object({
+  model: z.string().nullable(),
+  fallback: z.string().nullable(),
+  exitCode: z.number().nullable(),
 });
 
 const VisitEventSchema = z.object({
@@ -39,7 +45,7 @@ const VisitEventSchema = z.object({
 export type VisitModelCallsOf = (
   runId: string,
   visitId: string,
-) => Promise<ModelCall[] | null>;
+) => Promise<VisitModelCalls | null>;
 
 export type VisitEventsOf = (
   runId: string,
@@ -61,13 +67,12 @@ export function visitModelCallsRoute(callsOf: VisitModelCallsOf): ServerRoute {
     path: "/api/assembly-runs/{id}/visits/{visitId}/model-calls",
     name: "VisitModelCalls",
     description:
-      "The model calls one visit of a floor run made, from its llm_call records: model, tokens in and out, cost; 404 for a visit of no run the floor has",
-    schema: z.object({ calls: z.array(ModelCallSchema) }),
-    read: async (runId, visitId) => {
-      const calls = await callsOf(runId, visitId);
-
-      return calls === null ? null : { calls };
-    },
+      "The model calls one visit of a floor run made, from its llm_call records: model, tokens in and out, cost; and, when its agent failed on its first model and ran again on its fallback, that fallback from its fallback record; 404 for a visit of no run the floor has",
+    schema: z.object({
+      calls: z.array(ModelCallSchema),
+      fallback: ModelFallbackSchema.nullable(),
+    }),
+    read: (runId, visitId) => callsOf(runId, visitId),
   });
 }
 

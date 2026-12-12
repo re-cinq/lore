@@ -7,6 +7,7 @@ import type { AgentDefinition } from "@/lib/agents-mirror";
 const triage: AgentDefinition = {
   name: "acme-triage",
   model: "claude-sonnet-4-6",
+  model_fallback: null,
   timeout_minutes: 30,
   prompt: "p",
   image: null,

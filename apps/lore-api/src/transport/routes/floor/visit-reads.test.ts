@@ -48,17 +48,22 @@ function serve(
 }
 
 describe("GET /api/assembly-runs/{id}/visits/{visitId}/model-calls", () => {
-  it("answers visit-1's model calls under a calls key", async () => {
+  it("answers visit-1's model calls under a calls key and its fallback from claude-sonnet-5-5 to gemini-3.1-pro beside them", async () => {
     const asked: unknown[] = [];
+    const fallback = {
+      model: "claude-sonnet-5-5",
+      fallback: "gemini-3.1-pro",
+      exitCode: 1,
+    };
     const res = await serve(async (...args) => {
       asked.push(args);
 
-      return [CALL];
+      return { calls: [CALL], fallback };
     }).inject("/api/assembly-runs/run-1/visits/visit-1/model-calls");
 
     expect({ status: res.statusCode, body: res.result, asked }).toEqual({
       status: 200,
-      body: { calls: [CALL] },
+      body: { calls: [CALL], fallback },
       asked: [["run-1", "visit-1"]],
     });
   });

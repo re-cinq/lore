@@ -13,6 +13,30 @@ export interface ModelCall {
 
 type Counts = Record<string, unknown>;
 
+/** The floor's `fallback` record: the visit's agent failed on `model` with `exitCode` and ran again on `fallback`. */
+export interface ModelFallback {
+  model: string | null;
+  fallback: string | null;
+  exitCode: number | null;
+}
+
+export function fallbackOf(
+  records: readonly StationRunRecordView[],
+): ModelFallback | null {
+  const first = records.at(0);
+
+  if (!first) {
+    return null;
+  }
+  const body = objectOf(first.body);
+
+  return {
+    model: stringOf(body.model),
+    fallback: stringOf(body.fallback),
+    exitCode: numberOf(body.exitCode),
+  };
+}
+
 export function modelCallsOf(
   records: readonly StationRunRecordView[],
 ): ModelCall[] {
@@ -31,7 +55,7 @@ function rowsOfRecord(record: StationRunRecordView): ModelCall[] {
   return [
     {
       ...at,
-      model: typeof body.model === "string" ? body.model : null,
+      model: stringOf(body.model),
       costUsd: numberOf(body.costUsd),
       ...usageTokens(objectOf(body.usage)),
     },
@@ -71,6 +95,10 @@ function usageTokens(
 
 function objectOf(value: unknown): Counts {
   return typeof value === "object" && value !== null ? (value as Counts) : {};
+}
+
+function stringOf(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
 }
 
 function numberOf(value: unknown): number | null {
