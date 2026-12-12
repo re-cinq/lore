@@ -104,7 +104,7 @@ not a slash command:
 | write the PR description | `/lore-pr` |
 | prove a spec's statements are tested | `/lore-suggest-links` |
 | let Lore run this repo's tests | `/lore-test-commands` |
-| change an agent's model, prompt or timeout | `/lore-agents` |
+| see an agent's model, prompt or timeout, or draft the `.lore/agents/` file that changes it | `/lore-agents` |
 | set up Lore for a new organisation | `/lore-init` |
 | hand work to a background agent | put a `priority:*` label on a ticket (the implementation loop), or start a plan |
 | find why we decided something | `lore_search_memory`, `lore_search_context` (tools) |

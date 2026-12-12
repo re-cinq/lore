@@ -102,9 +102,7 @@ describe("Base Image UI Controls (Acceptance)", () => {
   });
 
   it("displays the effective image labelled by its resolution layer in the AgentList", () => {
-    const { getByText } = render(
-      <AgentList base="/repos/re-cinq/lore" agents={[orgAgent]} />,
-    );
+    const { getByText } = render(<AgentList agents={[orgAgent]} />);
 
     expect(getByText(/ubuntu:latest/)).toBeInTheDocument();
     expect(getByText(/org-default/)).toBeInTheDocument();

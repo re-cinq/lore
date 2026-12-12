@@ -1,6 +1,5 @@
 import type { CSSProperties } from "react";
 import type { AgentUsage } from "@/lib/agents-api";
-import ActionsCell, { type RemoveOverride } from "./ActionsCell";
 import AgentValueSources from "./AgentValueSources";
 import {
   rowCells,
@@ -17,31 +16,16 @@ interface AgentRowProps {
   effectiveImage: EffectiveImage | null;
   usage: AgentUsage | null;
   activity: string;
-  editHref: string | null;
-  remove?: RemoveOverride;
   sources?: AgentSources;
 }
 
-/** One definition: what it is configured as, how it is used, and what can be done to it. */
+/** One definition: what it is configured as and how it is used. */
 export default function AgentRow(props: AgentRowProps) {
-  const { agent, editHref, remove } = props;
-
   return (
     <tr>
       <AgentCells {...props} />
-      <ActionsCell
-        href={editHref}
-        name={agent.name}
-        isProject={isProjectAgent(agent)}
-        packManaged={agent.pack_managed}
-        remove={remove}
-      />
     </tr>
   );
-}
-
-function isProjectAgent(agent: AgentWithLayer): boolean {
-  return agent.project_id != null && agent.project_id !== "";
 }
 
 function AgentCells(props: AgentRowProps) {
@@ -109,6 +93,10 @@ function AgentConfigCells({ agent, mode, sources }: AgentConfigCellsProps) {
       </td>
     </>
   );
+}
+
+function isProjectAgent(agent: AgentWithLayer): boolean {
+  return agent.project_id != null && agent.project_id !== "";
 }
 
 /** The usage cell. It carries a flag saying the value is BAD news — a dormant definition — which the class turns into something a reader scans for rather than reads. */

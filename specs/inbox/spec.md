@@ -187,9 +187,6 @@ new way to change a run or a plan.
 
 ## Out of Scope
 
-- Pending `dark-factory-approval` pull requests: nothing lists them today
-  (`apps/lore-api/src/work/two-key/approval-pr.ts` checks one on demand), and
-  finding them means a GitHub search per repo. A later item kind.
 - Repos needing attention (missing or outdated workflows): computed in the web
   tier from GitHub files (`apps/web-ui/src/app/HomeView.tsx`); it is a
   repo health signal, not a decision waiting on a person.

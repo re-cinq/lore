@@ -1,10 +1,6 @@
 /** Domain-route OpenAPI sidecar (ADR-035 fork 3): schemas for hand-validated routes + wildcard verb table. */
 
 import type { ZodType } from "zod";
-import {
-  AgentInputSchema,
-  AgentPatchSchema,
-} from "../../work/agents/agents-schema.js";
 import { LineStartBody } from "../routes/floor/line-start-body.js";
 
 /** Concrete verbs for method:"*" routes (currently empty: split routes to per-verb + 405 fallback). */
@@ -20,17 +16,6 @@ export type DomainBody =
 
 /** Request body for domain-validated write route: schema lifts zod, freeform marks uncovered. */
 export const DOMAIN_BODIES: Record<string, DomainBody> = {
-  // agents — the domain validator IS a zod schema (agents-schema.ts).
-  "POST /api/repos/{owner}/{repo}/agent-definitions": {
-    schema: AgentInputSchema,
-  },
-  "PUT /api/repos/{owner}/{repo}/agent-definitions/{name}": {
-    schema: AgentPatchSchema,
-  },
-  "PUT /api/agent-definitions/{name}": {
-    schema: AgentPatchSchema,
-  },
-
   // The line start an outside station service asks for: the handler validates it, so a bad body is a problem document rather than hapi's 400.
   "POST /api/floor/assembly-lines/{lineId}/start": { schema: LineStartBody },
 
@@ -46,6 +31,10 @@ export const OPTIONAL_BODIES = new Set<string>([
 
 /** Write routes with no request body: action driven by path params + server state. */
 export const BODYLESS_WRITES = new Set<string>([
+  // Retired: the route refuses with 410 and reads no body.
+  "POST /api/repos/{owner}/{repo}/agent-definitions",
+  "PUT /api/repos/{owner}/{repo}/agent-definitions/{name}",
+  "PUT /api/agent-definitions/{name}",
   // The repo and the ticket are the path params; the guards read the ticket from GitHub.
   "POST /api/repos/{owner}/{repo}/loops/implementation/tickets/{issue}/start",
   "POST /api/repos/{owner}/{repo}/webhook/ensure",

@@ -318,6 +318,34 @@ describe("repoPackOverlay", () => {
     });
   });
 
+  it("refuses .lore/agents/reviewer.md whose MCP server lore sets both visit_token and headers_secret", () => {
+    const overlay = overlayOf({
+      ".lore/agents/reviewer.md": `---
+config:
+  mcp_servers:
+    - name: lore
+      transport: http
+      url: https://lore.example/mcp
+      headers_secret: lore-auth
+      visit_token:
+        audience: lore
+        scopes: [context:read]
+---
+`,
+    });
+
+    expect({ agents: overlay.agents.size, refused: overlay.refused }).toEqual({
+      agents: 0,
+      refused: [
+        {
+          path: ".lore/agents/reviewer.md",
+          reason:
+            "config.mcp_servers.0: visit_token and headers_secret each set the server's authorization: give one",
+        },
+      ],
+    });
+  });
+
   it("refuses .lore/agents/reviewer.md that holds a prompt and no frontmatter block, as the organisation pack does", () => {
     const overlay = overlayOf({
       ".lore/agents/reviewer.md": "Review it our way.\n",

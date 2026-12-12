@@ -1,10 +1,4 @@
-import type {
-  AgentDefinition,
-  AgentDefinitionInput,
-  AgentDefsReadPort,
-  AgentDefsWritePort,
-  ConfigWrite,
-} from "./agent-defs-port.js";
+import type { AgentDefinition, AgentDefsReadPort } from "./agent-defs-port.js";
 
 export interface RepoSettingsReader {
   rawSettings(repo: string): Promise<Record<string, unknown> | null>;
@@ -43,32 +37,5 @@ export class AgentDefs {
   /** Every effective definition for this repo. */
   async list(): Promise<AgentDefinition[]> {
     return this.defs.list(this.repo, await this.baseImage());
-  }
-}
-
-/** project.agentDefsWriter — the same reads plus create/update/delete; only the floor adapter can back it. */
-export class AgentDefsWriter extends AgentDefs {
-  constructor(
-    repo: string,
-    private readonly writableDefs: AgentDefsWritePort,
-    settings?: RepoSettingsReader,
-  ) {
-    super(repo, writableDefs, settings);
-  }
-
-  create(def: AgentDefinitionInput): Promise<AgentDefinition> {
-    return this.writableDefs.create(this.repo, def);
-  }
-
-  update(
-    name: string,
-    patch: Partial<AgentDefinitionInput>,
-    podResources?: ConfigWrite,
-  ): Promise<AgentDefinition> {
-    return this.writableDefs.update(this.repo, name, patch, podResources);
-  }
-
-  delete(name: string): Promise<void> {
-    return this.writableDefs.delete(this.repo, name);
   }
 }

@@ -33,18 +33,6 @@ export interface AgentDefsReadPort {
   list(repo: string, baseImage?: string | null): Promise<AgentDefinition[]>;
 }
 
-/** Write surface implemented only by FloorAgentDefs; the read-only adapters do not carry these methods. */
-export interface AgentDefsWritePort extends AgentDefsReadPort {
-  create(repo: string, def: AgentDefinitionInput): Promise<AgentDefinition>;
-  update(
-    repo: string,
-    name: string,
-    patch: Partial<AgentDefinitionInput>,
-    podResources?: ConfigWrite,
-  ): Promise<AgentDefinition>;
-  delete(repo: string, name: string): Promise<void>;
-}
-
 const pick = <T>(...layers: (T | null | undefined)[]): T | null => {
   for (const v of layers) {
     if (v !== null && v !== undefined) {

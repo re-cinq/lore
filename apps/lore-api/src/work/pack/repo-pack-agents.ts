@@ -1,5 +1,6 @@
 // The agents of a repository's pack: the organisation pack's agent file, except that a file holds only what it changes and is filled in from no environment.
 import {
+  agentConfigSchema,
   attempt,
   extendedPrompt,
   floorSettingsOf,
@@ -119,8 +120,20 @@ function definition(
   const placeholder = placeholderRefusal(JSON.stringify(setOf(sets, null)));
 
   enforceTrue(placeholder === undefined, Error, placeholder ?? "");
+  enforceFloorConfig(sets.config);
 
   return { path: file.inRepo, ...layered(file.agent, sets, base) };
+}
+
+/** The floor checks a config only when it stores the agent, after the merge; checked here, the pull request's check names the mistake before it. */
+function enforceFloorConfig(config: AgentFileSettings["config"]): void {
+  const { error } = agentConfigSchema.safeParse(config ?? {});
+  const issues = error?.issues ?? [];
+  const problems = issues.map(
+    (issue) => `config.${issue.path.join(".")}: ${issue.message}`,
+  );
+
+  enforceTrue(problems.length === 0, Error, problems.join("; "));
 }
 
 function layered(

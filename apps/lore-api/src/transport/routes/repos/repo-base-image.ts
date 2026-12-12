@@ -1,4 +1,4 @@
-// The repo base image (specs/lore-agents FR-BASE-SETTING): not two-key governed, so admin scope, the approved list and an audit row are its whole gate.
+// The repo base image (specs/lore-agents FR-BASE-SETTING): admin scope, the approved list and an audit row are its whole gate.
 
 import { runInTransaction, type PgPool } from "@re-cinq/lore-shared";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";

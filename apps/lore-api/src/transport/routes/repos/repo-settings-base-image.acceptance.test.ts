@@ -101,7 +101,7 @@ describe("PUT /api/repos/{owner}/{repo}/settings base_image acceptance", () => {
     vi.clearAllMocks();
   });
 
-  it("accepts an approved base_image under admin scope without two-key approval and writes a pipeline.audit_log row", async () => {
+  it("accepts an approved base_image under admin scope with no approval pull request and writes a pipeline.audit_log row", async () => {
     const pool = poolOf({ repo: { base_image: null } });
     const res = await putSettings(pool, { base_image: NODE_IMAGE });
 
@@ -129,7 +129,7 @@ describe("PUT /api/repos/{owner}/{repo}/settings base_image acceptance", () => {
     });
   });
 
-  it("accepts null base_image to clear the setting without two-key approval and writes a pipeline.audit_log row", async () => {
+  it("accepts null base_image to clear the setting with no approval pull request and writes a pipeline.audit_log row", async () => {
     const pool = poolOf({ repo: { base_image: NODE_IMAGE } });
     const res = await putSettings(pool, { base_image: null });
 

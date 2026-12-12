@@ -29,7 +29,7 @@ timeout_minutes: 40
 
 `config` is merged one key at a time, and each key's value is replaced whole. A file that sets `config.env` replaces the whole inherited `env` map and keeps the inherited `config.skills`. A file that sets `config.skills` replaces the whole list, so list every skill the agent should keep.
 
-The file may set any field an organization pack agent file may set: `model`, `image`, `timeout_minutes`, `prices` and `config`, with `config.mcp_servers` and `config.env` among them, and Lore's own keys `execution_mode` and `review_required`. An unknown key is refused, so a misspelt `modle:` shows instead of doing nothing. A file with no frontmatter block is refused.
+The file may set any field an organization pack agent file may set: `model`, `image`, `timeout_minutes`, `prices` and `config`, with `config.mcp_servers` and `config.env` among them, and Lore's own keys `execution_mode` and `review_required`. An unknown key is refused, so a misspelt `modle:` shows instead of doing nothing. A `config` the floor would not store is refused too, such as an MCP server with both `visit_token` and `headers_secret`. A file with no frontmatter block is refused.
 
 ## Append to an agent's prompt
 
@@ -67,7 +67,7 @@ The repository's override holds exactly what its file sets. Each apply replaces 
 
 A change of `image`, `config.mcp_servers` or `config.env` needs no approval beyond the pull request. The repository's own branch rules decide who can merge it. Lore reads no branch rule.
 
-An override saved on the repository's **Agents** tab for an agent the folder does not name stays as it is. One for an agent the folder names is replaced on the next apply.
+An override the floor holds for an agent the folder does not name stays as it is. One for an agent the folder names is replaced on the next apply.
 
 ## See where each value comes from
 
@@ -78,6 +78,6 @@ The repository's **Agents** tab shows each agent as the repository's runs get it
 | Lore | what Lore ships. It has no file |
 | organisation pack | the organization pack, linked to the pack's file at the pack's commit |
 | organisation | a value saved on the organization's `/agents` page, for an agent no pack supplies |
-| repository | the repository, linked to its `.lore/` file at the applied commit. A value saved on the Agents tab, or the repository's **Base image** setting, has no file |
+| repository | the repository, linked to its `.lore/` file at the applied commit. A value the floor holds with no file behind it, or the repository's **Base image** setting, has no file |
 
 The card **Last sync of .lore** shows the commit Lore last applied and when, how many agents, skills and lines the folder supplies, the error of the last apply if it failed, and each refused file with its reason, linked at that commit. A repository Lore has not applied yet says so.

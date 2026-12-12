@@ -5,12 +5,8 @@ import {
   fetchRepoPack,
   listAgents,
   listOrgAgents,
-  createAgent,
-  updateAgent,
-  deleteAgent,
 } from "./agents-api";
 import type { AgentDefinition } from "./agents-mirror";
-import { sessionToken } from "./session-token";
 
 const realFetch = global.fetch;
 
@@ -167,132 +163,6 @@ describe("fetchAgentUsage", () => {
   it("an ok response with no usage key is a known-empty envelope, not unknown", async () => {
     mockFetch(200, {});
     expect(await fetchAgentUsage()).toEqual({ refs: {} });
-  });
-});
-
-describe("createAgent and updateAgent", () => {
-  it("returns unconfigured when there is no session to create an agent with", async () => {
-    vi.mocked(sessionToken).mockResolvedValueOnce(null);
-    expect(await createAgent("o/r", { name: "general" })).toEqual({
-      status: "unconfigured",
-    });
-  });
-
-  it("POSTs to the collection on create and returns ok", async () => {
-    const spy = vi.fn(async (_url: string, _init?: RequestInit) => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ agent: def }),
-    }));
-
-    global.fetch = spy as unknown as typeof fetch;
-    const r = await createAgent("o/r", { name: "general" });
-
-    expect(r).toEqual({ status: "ok", agent: def });
-    expect(spy.mock.calls[0][0]).toBe(
-      "https://lore-api.test/api/repos/o/r/agent-definitions",
-    );
-    expect((spy.mock.calls[0][1] as RequestInit).method).toBe("POST");
-  });
-
-  it("PUTs to the named resource on update with the approval header", async () => {
-    const spy = vi.fn(async (_url: string, _init?: RequestInit) => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ agent: def }),
-    }));
-
-    global.fetch = spy as unknown as typeof fetch;
-    await updateAgent(
-      "o/r",
-      { name: "general", image: "golang:1.23" },
-      "o/r#5",
-    );
-    expect(spy.mock.calls[0][0]).toBe(
-      "https://lore-api.test/api/repos/o/r/agent-definitions/general",
-    );
-    const init = spy.mock.calls[0][1] as RequestInit;
-
-    expect(init.method).toBe("PUT");
-    expect((init.headers as Record<string, string>)["x-lore-approval-pr"]).toBe(
-      "o/r#5",
-    );
-  });
-
-  it("maps 403 two_key_required", async () => {
-    mockFetch(403, { error: "two_key_required", detail: "need PR" });
-    expect(await createAgent("o/r", { name: "general", image: "x" })).toEqual({
-      status: "two_key_required",
-      detail: "need PR",
-    });
-  });
-
-  it("maps 403 codeowners_check_failed", async () => {
-    mockFetch(403, {
-      error: "codeowners_check_failed",
-      code: "approver_not_codeowner",
-      detail: "nope",
-    });
-    expect(
-      await createAgent("o/r", { name: "general", image: "x" }, "o/r#5"),
-    ).toEqual({
-      status: "codeowners_failed",
-      code: "approver_not_codeowner",
-      detail: "nope",
-    });
-  });
-
-  it("maps other non-ok responses to an error", async () => {
-    mockFetch(400, { error: "invalid_agent" });
-    expect(await createAgent("o/r", { name: "general" })).toEqual({
-      status: "error",
-      message: "invalid_agent",
-    });
-  });
-
-  it("returns an error when fetch throws", async () => {
-    global.fetch = vi.fn(async () => {
-      throw new Error("network");
-    }) as unknown as typeof fetch;
-    expect(await createAgent("o/r", { name: "general" })).toEqual({
-      status: "error",
-      message: "network",
-    });
-  });
-});
-
-describe("deleteAgent", () => {
-  it("returns unconfigured when env is missing", async () => {
-    delete process.env.LORE_API_URL;
-    expect(await deleteAgent("o/r", "general")).toEqual({
-      status: "unconfigured",
-    });
-  });
-
-  it("returns ok on a 200", async () => {
-    mockFetch(200, {});
-    expect(await deleteAgent("o/r", "general")).toEqual({
-      status: "ok",
-      agent: { name: "general" },
-    });
-  });
-
-  it("maps a non-ok response to an error", async () => {
-    mockFetch(404, { error: "not found" });
-    expect(await deleteAgent("o/r", "general")).toEqual({
-      status: "error",
-      message: "not found",
-    });
-  });
-
-  it("returns an error when fetch throws", async () => {
-    global.fetch = vi.fn(async () => {
-      throw new Error("boom");
-    }) as unknown as typeof fetch;
-    expect(await deleteAgent("o/r", "general")).toEqual({
-      status: "error",
-      message: "boom",
-    });
   });
 });
 

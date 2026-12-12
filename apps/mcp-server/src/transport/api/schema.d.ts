@@ -4035,11 +4035,6 @@ export interface components {
         tokens_out: number;
       }[];
     };
-    AgentDefinitionDeleted: {
-      /** @constant */
-      ok: true;
-      deleted: string;
-    };
     AgentDefinitionModels: {
       verified: boolean;
       models: string[];
@@ -4169,61 +4164,6 @@ export interface components {
           inherited: boolean;
         }[];
       }[];
-    };
-    AgentDefinitionWritten: {
-      /** @constant */
-      ok: true;
-      agent: {
-        name: string;
-        model: string | null;
-        timeout_minutes: number | null;
-        prompt: string | null;
-        image: string | null;
-        execution_mode: string;
-        review_required: boolean;
-        project_id: string | null;
-        config:
-          | ({
-              skills?: string[];
-              pod_resources?: {
-                requests?: {
-                  [key: string]: string;
-                };
-                limits?: {
-                  [key: string]: string;
-                };
-              };
-              disallowed_tools?: string[];
-              watch?: {
-                event: string;
-                path: string;
-                upload?: boolean;
-              };
-              inputs?: {
-                path: string;
-                /** @enum {string} */
-                source: "plan" | "digest-draft";
-              }[];
-              repo_workdir?: boolean;
-              command?: string[];
-              env?: {
-                [key: string]: string;
-              };
-              pod_labels?: {
-                [key: string]: string;
-              };
-              needs_model?: boolean;
-            } & {
-              [key: string]: unknown;
-            })
-          | null;
-      };
-      ceremony: {
-        /** @enum {string} */
-        tier: "two_key" | "admin";
-        pr_ref?: string;
-        approver?: string;
-      };
     };
     AgentStats: {
       [key: string]: unknown;
@@ -6924,6 +6864,18 @@ export interface components {
     RepoActivityCounts: {
       tasks: number | null;
     };
+    RepoAgentDefinitionCreateRetired: {
+      /** @constant */
+      ok: true;
+    };
+    RepoAgentDefinitionRemoveRetired: {
+      /** @constant */
+      ok: true;
+    };
+    RepoAgentDefinitionWriteRetired: {
+      /** @constant */
+      ok: true;
+    };
     RepoChunkSummary: {
       count: number;
       convention_files: string[];
@@ -9004,54 +8956,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody: {
-      content: {
-        "application/json": {
-          name?: string;
-          model?: string | null;
-          timeout_minutes?: number | null;
-          prompt?: string | null;
-          image?: string | null;
-          /** @enum {string} */
-          execution_mode?: "claude-code" | "graph-ingest" | "station";
-          review_required?: boolean;
-          pod_resources?: {
-            requests?: {
-              [key: string]: string;
-            };
-            limits?: {
-              [key: string]: string;
-            };
-          } | null;
-          mcp_servers?:
-            | {
-                name: string;
-                /** @enum {string} */
-                transport: "stdio" | "http" | "sse";
-                command?: string;
-                args?: string[];
-                /** Format: uri */
-                url?: string;
-                headers_secret?: string;
-                visit_token?: {
-                  audience: string;
-                  scopes: string[];
-                };
-                headers?: {
-                  name: string;
-                  ref: string;
-                }[];
-                env?: {
-                  name: string;
-                  ref: string;
-                }[];
-              }[]
-            | null;
-          skills?: string[] | null;
-          adjust_skill_models?: boolean | null;
-        };
-      };
-    };
+    requestBody?: never;
     responses: {
       /** @description Never answered: the route refuses with 410 */
       200: {
@@ -11957,66 +11862,15 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody: {
-      content: {
-        "application/json": {
-          name: string;
-          model?: string | null;
-          timeout_minutes?: number | null;
-          prompt?: string | null;
-          image?: string | null;
-          /**
-           * @default claude-code
-           * @enum {string}
-           */
-          execution_mode?: "claude-code" | "graph-ingest" | "station";
-          /** @default false */
-          review_required?: boolean;
-          pod_resources?: {
-            requests?: {
-              [key: string]: string;
-            };
-            limits?: {
-              [key: string]: string;
-            };
-          } | null;
-          mcp_servers?:
-            | {
-                name: string;
-                /** @enum {string} */
-                transport: "stdio" | "http" | "sse";
-                command?: string;
-                args?: string[];
-                /** Format: uri */
-                url?: string;
-                headers_secret?: string;
-                visit_token?: {
-                  audience: string;
-                  scopes: string[];
-                };
-                headers?: {
-                  name: string;
-                  ref: string;
-                }[];
-                env?: {
-                  name: string;
-                  ref: string;
-                }[];
-              }[]
-            | null;
-          skills?: string[] | null;
-          adjust_skill_models?: boolean | null;
-        };
-      };
-    };
+    requestBody?: never;
     responses: {
-      /** @description The created definition, its ceremony, and the CRD outcome */
+      /** @description Never answered: the route refuses with 410 */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["AgentDefinitionWritten"];
+          "application/json": components["schemas"]["RepoAgentDefinitionCreateRetired"];
         };
       };
       400: components["responses"]["BadRequest"];
@@ -12067,62 +11921,15 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody: {
-      content: {
-        "application/json": {
-          name?: string;
-          model?: string | null;
-          timeout_minutes?: number | null;
-          prompt?: string | null;
-          image?: string | null;
-          /** @enum {string} */
-          execution_mode?: "claude-code" | "graph-ingest" | "station";
-          review_required?: boolean;
-          pod_resources?: {
-            requests?: {
-              [key: string]: string;
-            };
-            limits?: {
-              [key: string]: string;
-            };
-          } | null;
-          mcp_servers?:
-            | {
-                name: string;
-                /** @enum {string} */
-                transport: "stdio" | "http" | "sse";
-                command?: string;
-                args?: string[];
-                /** Format: uri */
-                url?: string;
-                headers_secret?: string;
-                visit_token?: {
-                  audience: string;
-                  scopes: string[];
-                };
-                headers?: {
-                  name: string;
-                  ref: string;
-                }[];
-                env?: {
-                  name: string;
-                  ref: string;
-                }[];
-              }[]
-            | null;
-          skills?: string[] | null;
-          adjust_skill_models?: boolean | null;
-        };
-      };
-    };
+    requestBody?: never;
     responses: {
-      /** @description The updated definition, its ceremony, and the CRD outcome */
+      /** @description Never answered: the route refuses with 410 */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["AgentDefinitionWritten"];
+          "application/json": components["schemas"]["RepoAgentDefinitionWriteRetired"];
         };
       };
       400: components["responses"]["BadRequest"];
@@ -12146,13 +11953,13 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Which definition was removed, and the CRD outcome */
+      /** @description Never answered: the route refuses with 410 */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["AgentDefinitionDeleted"];
+          "application/json": components["schemas"]["RepoAgentDefinitionRemoveRetired"];
         };
       };
       401: components["responses"]["Unauthorized"];

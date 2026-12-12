@@ -64,7 +64,7 @@ src/
                        tasks (get/list/by-pr/timeline/logs/post) · memory
                        ingest · webhooks · tokens
                        agent-definitions · impact · trace · features · openapi
-  features/          domain logic (webhook, two-key, agents, ...)
+  features/          domain logic (webhook, agents, ...)
   platform/          otel, db, github-client, project-boot
   integration-tests/ real-server + real-proxy round-trip (Postgres-backed)
 ```

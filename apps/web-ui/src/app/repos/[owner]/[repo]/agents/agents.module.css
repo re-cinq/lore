@@ -20,8 +20,8 @@
   margin-bottom: var(--space-3);
 }
 
-/* Title + count on the left; the section action (e.g. New definition) sits on
-   the right — same layout as the Tasks header (RepoTasksView .header). */
+/* Title + count on the left; the section action sits on the
+   right — same layout as the Tasks header (RepoTasksView .header). */
 .headingGroup {
   display: flex;
   align-items: center;
@@ -102,106 +102,4 @@
 /* Recolours a .detail cell, so it must stay below it to win on order. */
 .detailDormant {
   color: var(--warning);
-}
-
-.actions {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-}
-
-/* An Edit whose page is loading: dimmed, and no second click. */
-.actions a:has([data-pending]) {
-  opacity: 0.7;
-  pointer-events: none;
-  cursor: progress;
-}
-
-/* The confirm step replaces the Remove button inside its table cell; nowrap keeps the two buttons on one line while the sentence wraps. */
-.confirmRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.confirmRow button {
-  white-space: nowrap;
-}
-
-.resourceGrid {
-  display: grid;
-  grid-template-columns: auto repeat(3, minmax(6rem, 10rem));
-  gap: var(--space-3) var(--space-4);
-  align-items: center;
-  margin: var(--space-2) 0 var(--space-3);
-}
-
-.resourceGrid input {
-  width: 100%;
-}
-
-.resourceHeading {
-  font-size: var(--fs-xs);
-  opacity: 0.7;
-}
-
-.formNote {
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-  margin: var(--space-2) 0 var(--space-4);
-}
-
-.formActions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin-top: var(--space-5);
-}
-
-.error {
-  color: var(--danger);
-  font-size: var(--fs-sm);
-}
-
-/* One MCP server: its rows stacked inside a frame, so two servers read apart. */
-.mcpServer {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: 0;
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.mcpRow {
-  display: grid;
-  grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 2fr);
-  gap: var(--space-3);
-}
-
-.mcpSecretRow {
-  display: grid;
-  grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 2fr) auto;
-  gap: var(--space-3);
-  align-items: center;
-}
-
-.skillRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.skillRow .formNote {
-  margin: 0;
-  flex: 1;
-}
-
-.skillRow button {
-  margin-left: auto;
 }

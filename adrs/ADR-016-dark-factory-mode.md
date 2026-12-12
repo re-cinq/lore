@@ -304,5 +304,7 @@ assembly-line engine Lore ran itself (`apps/floor`), deleted the same day
 block set, and no auto-merge decision was ever recorded. What this ADR
 introduced and still holds: the `Lore-Task:` commit trailer on every
 Lore-authored commit, declarative line definitions (now the external floor's
-pipeline files), and the two-key CODEOWNERS approval ceremony, which guards an
-agent definition's `image` (ADR-025, `specs/two-key-approval`).
+pipeline files). The two-key CODEOWNERS approval ceremony it introduced, which
+later guarded an agent definition's `image` (ADR-025), is retired
+(`specs/two-key-approval`): a repository's agent files are reviewed through its
+own pull requests.

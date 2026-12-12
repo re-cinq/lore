@@ -311,7 +311,7 @@ export default tseslint.config(
   // a bespoke useTransition next to a `disabled={pending}` button. Migrated:
   // RunStationButton, RerunNodeButton, PauseClusterButton, ImplementationLoop
   // View's LoopHeader, OnboardingBanner's OnboardButton, RestartClusterButton,
-  // RemoveOverrideButton, FixIngestButton, ConfirmDialog's ConfirmButton,
+  // FixIngestButton, ConfirmDialog's ConfirmButton,
   // ConfirmedActionButton's AskButton. `useRefreshingAction.ts` (Confirmed
   // ActionButton's shared hook) plainly no longer needs useTransition either,
   // once `run` just returns the promise directly. The one legitimate holder

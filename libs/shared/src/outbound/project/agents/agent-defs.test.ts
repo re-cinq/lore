@@ -1,14 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { AgentDefs, AgentDefsWriter } from "./agent-defs.js";
-import type {
-  AgentDefinition,
-  AgentDefinitionInput,
-  AgentDefsWritePort,
-} from "./agent-defs-port.js";
+import { AgentDefs } from "./agent-defs.js";
+import type { AgentDefinition, AgentDefsReadPort } from "./agent-defs-port.js";
 
 function recordingDefs(
   calls: Array<{ method: string; args: unknown[] }> = [],
-): AgentDefsWritePort {
+): AgentDefsReadPort {
   const def: AgentDefinition = {
     name: "general",
     model: "claude-sonnet-4-6",
@@ -27,16 +23,6 @@ function recordingDefs(
       def
     ),
     list: async (repo) => (calls.push({ method: "list", args: [repo] }), [def]),
-    create: async (repo, d: AgentDefinitionInput) => (
-      calls.push({ method: "create", args: [repo, d] }),
-      { ...def, ...d, project_id: "p" }
-    ),
-    update: async (repo, name, patch) => (
-      calls.push({ method: "update", args: [repo, name, patch] }),
-      def
-    ),
-    delete: async (repo, name) =>
-      void calls.push({ method: "delete", args: [repo, name] }),
   };
 }
 
@@ -62,7 +48,7 @@ describe("AgentDefs", () => {
 
   it("passes the repo's base_image from settings into resolve and list", async () => {
     const calls: Array<{ method: string; args: unknown[] }> = [];
-    const defs: AgentDefsWritePort = {
+    const defs: AgentDefsReadPort = {
       ...recordingDefs(calls),
       resolve: async (repo, name, baseImage) => {
         calls.push({ method: "resolve", args: [repo, name, baseImage] });
@@ -95,26 +81,5 @@ describe("AgentDefs", () => {
         args: ["re-cinq/re-plan", "ghcr.io/re-cinq/base:latest"],
       },
     ]);
-  });
-
-  it("delegates create/delete to the defs port with the bound repo", async () => {
-    const calls: Array<{ method: string; args: unknown[] }> = [];
-    const defs = recordingDefs(calls);
-    const agentDefsWriter = new AgentDefsWriter("re-cinq/re-plan", defs);
-
-    await agentDefsWriter.create({
-      name: "custom",
-      model: "claude-opus-4-8",
-      timeout_minutes: 45,
-      prompt: "do {description}",
-      image: null,
-      execution_mode: "claude-code",
-      review_required: true,
-      config: null,
-    });
-    await agentDefsWriter.delete("custom");
-
-    expect(calls.map((c) => c.method)).toEqual(["create", "delete"]);
-    expect(calls[1].args).toEqual(["re-cinq/re-plan", "custom"]);
   });
 });

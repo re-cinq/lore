@@ -96,64 +96,11 @@ describe("FloorAgentDefs", () => {
     ]);
   });
 
-  it("updates loop-tdd for re-cinq/otto by putting a github.com/re-cinq/otto variant holding timeout 90, leaving the settings as they were", async () => {
+  it("sets pod_resources limits memory 4Gi inside the org default's config", async () => {
     const { floor, defs } = await floorWith({ "loop-tdd": LOOP_TDD });
-
-    await defs.update("re-cinq/otto", "loop-tdd", { timeout_minutes: 90 });
-
-    expect((await floor.get("loop-tdd"))?.body).toEqual({
-      ...LOOP_TDD,
-      variants: { "github.com/re-cinq/otto": { timeoutMinutes: 90 } },
-    });
-  });
-
-  it("patches the existing github.com/re-cinq/otto variant under its own key when Re-Cinq/Otto sets the image", async () => {
-    const { floor, defs } = await floorWith({ "loop-tdd": ottoVariant });
-
-    const updated = await defs.update("Re-Cinq/Otto", "loop-tdd", {
-      image: "ghcr.io/re-cinq/agent:2",
-    });
-
-    expect({
-      variants: (await floor.get("loop-tdd"))?.body.variants,
-      image: updated.image,
-    }).toEqual({
-      variants: {
-        "github.com/re-cinq/otto": {
-          model: "gemini-3.1-pro",
-          image: "ghcr.io/re-cinq/agent:2",
-          config: { test_policy: "none" },
-        },
-      },
-      image: "ghcr.io/re-cinq/agent:2",
-    });
-  });
-
-  it("clears the otto variant's model when patched to null, removing the then empty variant", async () => {
-    const { floor, defs } = await floorWith({
-      "loop-tdd": {
-        ...LOOP_TDD,
-        variants: { "re-cinq/otto": { model: "gemini-3.1-pro" } },
-      },
-    });
-
-    const updated = await defs.update("re-cinq/otto", "loop-tdd", {
-      model: null,
-    });
-
-    expect({
-      body: (await floor.get("loop-tdd"))?.body,
-      model: updated.model,
-      project: updated.project_id,
-    }).toEqual({ body: LOOP_TDD, model: "claude-opus-4-7", project: null });
-  });
-
-  it("sets pod_resources limits memory 4Gi inside the otto variant's config", async () => {
-    const { floor, defs } = await floorWith({ "loop-tdd": ottoVariant });
     const podResources = { limits: { memory: "4Gi" } };
 
-    await defs.update(
-      "re-cinq/otto",
+    await defs.updateOrg(
       "loop-tdd",
       {},
       {
@@ -162,45 +109,41 @@ describe("FloorAgentDefs", () => {
       },
     );
 
-    expect(
-      (await floor.get("loop-tdd"))?.body.variants?.["github.com/re-cinq/otto"]
-        .config,
-    ).toEqual({ test_policy: "none", pod_resources: podResources });
+    expect((await floor.get("loop-tdd"))?.body.settings.config).toEqual({
+      skills: ["lore-context"],
+      test_policy: "scoped",
+      pod_resources: podResources,
+    });
   });
 
-  it("sets the search MCP server inside the otto variant's config, keeping test_policy", async () => {
-    const { floor, defs } = await floorWith({ "loop-tdd": ottoVariant });
+  it("sets the search MCP server inside the org default's config, keeping test_policy", async () => {
+    const { floor, defs } = await floorWith({ "loop-tdd": LOOP_TDD });
     const mcpServers = [
       { name: "search", transport: "http", url: "https://search.test/mcp" },
     ];
 
-    await defs.update(
-      "re-cinq/otto",
-      "loop-tdd",
-      {},
-      { mcpServers, inheritedConfig: null },
-    );
+    await defs.updateOrg("loop-tdd", {}, { mcpServers, inheritedConfig: null });
 
-    expect(
-      (await floor.get("loop-tdd"))?.body.variants?.["github.com/re-cinq/otto"]
-        .config,
-    ).toEqual({ test_policy: "none", mcp_servers: mcpServers });
+    expect((await floor.get("loop-tdd"))?.body.settings.config).toEqual({
+      skills: ["lore-context"],
+      test_policy: "scoped",
+      mcp_servers: mcpServers,
+    });
   });
 
-  it("sets the skills cli-design inside the otto variant's config, keeping test_policy", async () => {
-    const { floor, defs } = await floorWith({ "loop-tdd": ottoVariant });
+  it("sets the skills cli-design inside the org default's config, keeping test_policy", async () => {
+    const { floor, defs } = await floorWith({ "loop-tdd": LOOP_TDD });
 
-    await defs.update(
-      "re-cinq/otto",
+    await defs.updateOrg(
       "loop-tdd",
       {},
       { skills: ["cli-design"], inheritedConfig: null },
     );
 
-    expect(
-      (await floor.get("loop-tdd"))?.body.variants?.["github.com/re-cinq/otto"]
-        .config,
-    ).toEqual({ test_policy: "none", skills: ["cli-design"] });
+    expect((await floor.get("loop-tdd"))?.body.settings.config).toEqual({
+      test_policy: "scoped",
+      skills: ["cli-design"],
+    });
   });
 
   it("removes the org default's skills lore-context when the write is null, keeping test_policy", async () => {
@@ -233,10 +176,9 @@ describe("FloorAgentDefs", () => {
   });
 
   it("sets skills_source https://skills.test with the skills cli-design when no layer has one", async () => {
-    const { floor, defs } = await floorWith({ "loop-tdd": ottoVariant });
+    const { floor, defs } = await floorWith({ "loop-tdd": LOOP_TDD });
 
-    await defs.update(
-      "re-cinq/otto",
+    await defs.updateOrg(
       "loop-tdd",
       {},
       {
@@ -246,21 +188,17 @@ describe("FloorAgentDefs", () => {
       },
     );
 
-    expect(
-      (await floor.get("loop-tdd"))?.body.variants?.["github.com/re-cinq/otto"]
-        .config,
-    ).toEqual({
-      test_policy: "none",
+    expect((await floor.get("loop-tdd"))?.body.settings.config).toEqual({
+      test_policy: "scoped",
       skills: ["cli-design"],
       skills_source: "https://skills.test",
     });
   });
 
-  it("keeps the org's skills_source https://org.skills when otto adds cli-design", async () => {
-    const { floor, defs } = await floorWith({ "loop-tdd": ottoVariant });
+  it("keeps the org's skills_source https://org.skills when the org default adds cli-design", async () => {
+    const { floor, defs } = await floorWith({ "loop-tdd": LOOP_TDD });
 
-    await defs.update(
-      "re-cinq/otto",
+    await defs.updateOrg(
       "loop-tdd",
       {},
       {
@@ -270,17 +208,16 @@ describe("FloorAgentDefs", () => {
       },
     );
 
-    expect(
-      (await floor.get("loop-tdd"))?.body.variants?.["github.com/re-cinq/otto"]
-        .config,
-    ).toEqual({ test_policy: "none", skills: ["cli-design"] });
+    expect((await floor.get("loop-tdd"))?.body.settings.config).toEqual({
+      test_policy: "scoped",
+      skills: ["cli-design"],
+    });
   });
 
-  it("writes no skills_source when otto's skills are the empty list", async () => {
-    const { floor, defs } = await floorWith({ "loop-tdd": ottoVariant });
+  it("writes no skills_source when the org default's skills are the empty list", async () => {
+    const { floor, defs } = await floorWith({ "loop-tdd": LOOP_TDD });
 
-    await defs.update(
-      "re-cinq/otto",
+    await defs.updateOrg(
       "loop-tdd",
       {},
       {
@@ -290,10 +227,10 @@ describe("FloorAgentDefs", () => {
       },
     );
 
-    expect(
-      (await floor.get("loop-tdd"))?.body.variants?.["github.com/re-cinq/otto"]
-        .config,
-    ).toEqual({ test_policy: "none", skills: [] });
+    expect((await floor.get("loop-tdd"))?.body.settings.config).toEqual({
+      test_policy: "scoped",
+      skills: [],
+    });
   });
 
   it("stores https://skills.test/verbatim on the org default when adjusting turns off", async () => {
@@ -316,11 +253,10 @@ describe("FloorAgentDefs", () => {
     });
   });
 
-  it("stores https://org.skills on otto's variant when adjusting turns on over an org default of https://org.skills/verbatim", async () => {
-    const { floor, defs } = await floorWith({ "loop-tdd": ottoVariant });
+  it("stores https://org.skills on the org default when adjusting turns on over an org default of https://org.skills/verbatim", async () => {
+    const { floor, defs } = await floorWith({ "loop-tdd": LOOP_TDD });
 
-    await defs.update(
-      "re-cinq/otto",
+    await defs.updateOrg(
       "loop-tdd",
       {},
       {
@@ -329,17 +265,17 @@ describe("FloorAgentDefs", () => {
       },
     );
 
-    expect(
-      (await floor.get("loop-tdd"))?.body.variants?.["github.com/re-cinq/otto"]
-        .config,
-    ).toEqual({ test_policy: "none", skills_source: "https://org.skills" });
+    expect((await floor.get("loop-tdd"))?.body.settings.config).toEqual({
+      skills: ["lore-context"],
+      test_policy: "scoped",
+      skills_source: "https://org.skills",
+    });
   });
 
   it("leaves skills_source https://org.skills/verbatim alone when the write names no adjusting", async () => {
-    const { floor, defs } = await floorWith({ "loop-tdd": ottoVariant });
+    const { floor, defs } = await floorWith({ "loop-tdd": LOOP_TDD });
 
-    await defs.update(
-      "re-cinq/otto",
+    await defs.updateOrg(
       "loop-tdd",
       {},
       {
@@ -348,39 +284,10 @@ describe("FloorAgentDefs", () => {
       },
     );
 
-    expect(
-      (await floor.get("loop-tdd"))?.body.variants?.["github.com/re-cinq/otto"]
-        .config,
-    ).toEqual({ test_policy: "none", skills: ["cli-design"] });
-  });
-
-  it("creates a github.com/re-cinq/lore variant of loop-tdd with model claude-sonnet-4-6", async () => {
-    const { defs } = await floorWith({ "loop-tdd": LOOP_TDD });
-
-    const created = await defs.create("re-cinq/lore", {
-      name: "loop-tdd",
-      model: "claude-sonnet-4-6",
-      timeout_minutes: null,
-      prompt: null,
-      image: null,
-      execution_mode: "claude-code",
-      review_required: false,
-      config: null,
+    expect((await floor.get("loop-tdd"))?.body.settings.config).toEqual({
+      test_policy: "scoped",
+      skills: ["cli-design"],
     });
-
-    expect(created).toMatchObject({
-      model: "claude-sonnet-4-6",
-      prompt: "Make the test pass.",
-      project_id: "github.com/re-cinq/lore",
-    });
-  });
-
-  it("deletes the re-cinq/otto variant of loop-tdd, leaving the settings", async () => {
-    const { floor, defs } = await floorWith({ "loop-tdd": ottoVariant });
-
-    await defs.delete("RE-CINQ/otto", "loop-tdd");
-
-    expect((await floor.get("loop-tdd"))?.body).toEqual(LOOP_TDD);
   });
 
   it("writes the org model claude-sonnet-4-6 into the settings and keeps the otto variant", async () => {
@@ -550,7 +457,9 @@ describe("FloorAgentDefs on host ghe.example.com", () => {
     await floor.put("loop-tdd", LOOP_TDD);
     const defs = new FloorAgentDefs(floor, "ghe.example.com");
 
-    await defs.update("re-cinq/otto", "loop-tdd", { model: "gemini-3.1-pro" });
+    await defs.replaceVariant("re-cinq/otto", "loop-tdd", {
+      model: "gemini-3.1-pro",
+    });
 
     expect(
       Object.keys((await floor.get("loop-tdd"))?.body.variants ?? {}),

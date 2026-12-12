@@ -409,233 +409,7 @@
               "type": "string"
             }
           }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 128,
-                    "pattern": "^[a-z][a-z0-9-]*$"
-                  },
-                  "model": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 128
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "timeout_minutes": {
-                    "anyOf": [
-                      {
-                        "type": "integer",
-                        "exclusiveMinimum": 0,
-                        "maximum": 1440
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "prompt": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 20000
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "image": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 512
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "execution_mode": {
-                    "type": "string",
-                    "enum": ["claude-code", "graph-ingest", "station"]
-                  },
-                  "review_required": {
-                    "type": "boolean"
-                  },
-                  "pod_resources": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "requests": {
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string"
-                            },
-                            "additionalProperties": {
-                              "type": "string",
-                              "pattern": "^\\d+(\\.\\d+)?(m|[kKMGTPE]i?)?$"
-                            }
-                          },
-                          "limits": {
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string"
-                            },
-                            "additionalProperties": {
-                              "type": "string",
-                              "pattern": "^\\d+(\\.\\d+)?(m|[kKMGTPE]i?)?$"
-                            }
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "mcp_servers": {
-                    "anyOf": [
-                      {
-                        "maxItems": 32,
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "name": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 64
-                            },
-                            "transport": {
-                              "type": "string",
-                              "enum": ["stdio", "http", "sse"]
-                            },
-                            "command": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "args": {
-                              "type": "array",
-                              "items": {
-                                "type": "string"
-                              }
-                            },
-                            "url": {
-                              "type": "string",
-                              "format": "uri"
-                            },
-                            "headers_secret": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "visit_token": {
-                              "type": "object",
-                              "properties": {
-                                "audience": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "scopes": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                }
-                              },
-                              "required": ["audience", "scopes"],
-                              "additionalProperties": false
-                            },
-                            "headers": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "name": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 128
-                                  },
-                                  "ref": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 253
-                                  }
-                                },
-                                "required": ["name", "ref"],
-                                "additionalProperties": false
-                              }
-                            },
-                            "env": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "name": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 128
-                                  },
-                                  "ref": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 253
-                                  }
-                                },
-                                "required": ["name", "ref"],
-                                "additionalProperties": false
-                              }
-                            }
-                          },
-                          "required": ["name", "transport"],
-                          "additionalProperties": false
-                        }
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "skills": {
-                    "anyOf": [
-                      {
-                        "maxItems": 32,
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "pattern": "^[a-z0-9][a-z0-9-]*$"
-                        }
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "adjust_skill_models": {
-                    "type": ["boolean", "null"]
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        }
+        ]
       },
       "delete": {
         "operationId": "delete_api_agent-definitions_name",
@@ -6608,11 +6382,11 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "The created definition, its ceremony, and the CRD outcome",
+            "description": "Never answered: the route refuses with 410",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AgentDefinitionWritten"
+                  "$ref": "#/components/schemas/RepoAgentDefinitionCreateRetired"
                 }
               }
             }
@@ -6654,236 +6428,7 @@
               "type": "string"
             }
           }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 128,
-                    "pattern": "^[a-z][a-z0-9-]*$"
-                  },
-                  "model": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 128
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "timeout_minutes": {
-                    "anyOf": [
-                      {
-                        "type": "integer",
-                        "exclusiveMinimum": 0,
-                        "maximum": 1440
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "prompt": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 20000
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "image": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 512
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "execution_mode": {
-                    "default": "claude-code",
-                    "type": "string",
-                    "enum": ["claude-code", "graph-ingest", "station"]
-                  },
-                  "review_required": {
-                    "default": false,
-                    "type": "boolean"
-                  },
-                  "pod_resources": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "requests": {
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string"
-                            },
-                            "additionalProperties": {
-                              "type": "string",
-                              "pattern": "^\\d+(\\.\\d+)?(m|[kKMGTPE]i?)?$"
-                            }
-                          },
-                          "limits": {
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string"
-                            },
-                            "additionalProperties": {
-                              "type": "string",
-                              "pattern": "^\\d+(\\.\\d+)?(m|[kKMGTPE]i?)?$"
-                            }
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "mcp_servers": {
-                    "anyOf": [
-                      {
-                        "maxItems": 32,
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "name": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 64
-                            },
-                            "transport": {
-                              "type": "string",
-                              "enum": ["stdio", "http", "sse"]
-                            },
-                            "command": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "args": {
-                              "type": "array",
-                              "items": {
-                                "type": "string"
-                              }
-                            },
-                            "url": {
-                              "type": "string",
-                              "format": "uri"
-                            },
-                            "headers_secret": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "visit_token": {
-                              "type": "object",
-                              "properties": {
-                                "audience": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "scopes": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                }
-                              },
-                              "required": ["audience", "scopes"],
-                              "additionalProperties": false
-                            },
-                            "headers": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "name": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 128
-                                  },
-                                  "ref": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 253
-                                  }
-                                },
-                                "required": ["name", "ref"],
-                                "additionalProperties": false
-                              }
-                            },
-                            "env": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "name": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 128
-                                  },
-                                  "ref": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 253
-                                  }
-                                },
-                                "required": ["name", "ref"],
-                                "additionalProperties": false
-                              }
-                            }
-                          },
-                          "required": ["name", "transport"],
-                          "additionalProperties": false
-                        }
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "skills": {
-                    "anyOf": [
-                      {
-                        "maxItems": 32,
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "pattern": "^[a-z0-9][a-z0-9-]*$"
-                        }
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "adjust_skill_models": {
-                    "type": ["boolean", "null"]
-                  }
-                },
-                "required": ["name"],
-                "additionalProperties": false
-              }
-            }
-          }
-        }
+        ]
       }
     },
     "/api/repos/{owner}/{repo}/agent-definitions/{name}": {
@@ -6965,11 +6510,11 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "The updated definition, its ceremony, and the CRD outcome",
+            "description": "Never answered: the route refuses with 410",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AgentDefinitionWritten"
+                  "$ref": "#/components/schemas/RepoAgentDefinitionWriteRetired"
                 }
               }
             }
@@ -7019,233 +6564,7 @@
               "type": "string"
             }
           }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 128,
-                    "pattern": "^[a-z][a-z0-9-]*$"
-                  },
-                  "model": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 128
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "timeout_minutes": {
-                    "anyOf": [
-                      {
-                        "type": "integer",
-                        "exclusiveMinimum": 0,
-                        "maximum": 1440
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "prompt": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 20000
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "image": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 512
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "execution_mode": {
-                    "type": "string",
-                    "enum": ["claude-code", "graph-ingest", "station"]
-                  },
-                  "review_required": {
-                    "type": "boolean"
-                  },
-                  "pod_resources": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "requests": {
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string"
-                            },
-                            "additionalProperties": {
-                              "type": "string",
-                              "pattern": "^\\d+(\\.\\d+)?(m|[kKMGTPE]i?)?$"
-                            }
-                          },
-                          "limits": {
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string"
-                            },
-                            "additionalProperties": {
-                              "type": "string",
-                              "pattern": "^\\d+(\\.\\d+)?(m|[kKMGTPE]i?)?$"
-                            }
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "mcp_servers": {
-                    "anyOf": [
-                      {
-                        "maxItems": 32,
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "name": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 64
-                            },
-                            "transport": {
-                              "type": "string",
-                              "enum": ["stdio", "http", "sse"]
-                            },
-                            "command": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "args": {
-                              "type": "array",
-                              "items": {
-                                "type": "string"
-                              }
-                            },
-                            "url": {
-                              "type": "string",
-                              "format": "uri"
-                            },
-                            "headers_secret": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "visit_token": {
-                              "type": "object",
-                              "properties": {
-                                "audience": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "scopes": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                }
-                              },
-                              "required": ["audience", "scopes"],
-                              "additionalProperties": false
-                            },
-                            "headers": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "name": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 128
-                                  },
-                                  "ref": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 253
-                                  }
-                                },
-                                "required": ["name", "ref"],
-                                "additionalProperties": false
-                              }
-                            },
-                            "env": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "name": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 128
-                                  },
-                                  "ref": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 253
-                                  }
-                                },
-                                "required": ["name", "ref"],
-                                "additionalProperties": false
-                              }
-                            }
-                          },
-                          "required": ["name", "transport"],
-                          "additionalProperties": false
-                        }
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "skills": {
-                    "anyOf": [
-                      {
-                        "maxItems": 32,
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "pattern": "^[a-z0-9][a-z0-9-]*$"
-                        }
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "adjust_skill_models": {
-                    "type": ["boolean", "null"]
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        }
+        ]
       },
       "delete": {
         "operationId": "delete_api_repos_owner_repo_agent-definitions_name",
@@ -7259,11 +6578,11 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "Which definition was removed, and the CRD outcome",
+            "description": "Never answered: the route refuses with 410",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AgentDefinitionDeleted"
+                  "$ref": "#/components/schemas/RepoAgentDefinitionRemoveRetired"
                 }
               }
             }
@@ -18597,20 +17916,6 @@
         "required": ["since", "activity"],
         "additionalProperties": false
       },
-      "AgentDefinitionDeleted": {
-        "type": "object",
-        "properties": {
-          "ok": {
-            "type": "boolean",
-            "const": true
-          },
-          "deleted": {
-            "type": "string"
-          }
-        },
-        "required": ["ok", "deleted"],
-        "additionalProperties": false
-      },
       "AgentDefinitionModels": {
         "type": "object",
         "properties": {
@@ -19072,187 +18377,6 @@
           }
         },
         "required": ["usage"],
-        "additionalProperties": false
-      },
-      "AgentDefinitionWritten": {
-        "type": "object",
-        "properties": {
-          "ok": {
-            "type": "boolean",
-            "const": true
-          },
-          "agent": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "model": {
-                "type": ["string", "null"]
-              },
-              "timeout_minutes": {
-                "type": ["number", "null"]
-              },
-              "prompt": {
-                "type": ["string", "null"]
-              },
-              "image": {
-                "type": ["string", "null"]
-              },
-              "execution_mode": {
-                "type": "string"
-              },
-              "review_required": {
-                "type": "boolean"
-              },
-              "project_id": {
-                "type": ["string", "null"]
-              },
-              "config": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "skills": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "pod_resources": {
-                        "type": "object",
-                        "properties": {
-                          "requests": {
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string"
-                            },
-                            "additionalProperties": {
-                              "type": "string"
-                            }
-                          },
-                          "limits": {
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string"
-                            },
-                            "additionalProperties": {
-                              "type": "string"
-                            }
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      "disallowed_tools": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "watch": {
-                        "type": "object",
-                        "properties": {
-                          "event": {
-                            "type": "string"
-                          },
-                          "path": {
-                            "type": "string"
-                          },
-                          "upload": {
-                            "type": "boolean"
-                          }
-                        },
-                        "required": ["event", "path"],
-                        "additionalProperties": false
-                      },
-                      "inputs": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "path": {
-                              "type": "string"
-                            },
-                            "source": {
-                              "type": "string",
-                              "enum": ["plan", "digest-draft"]
-                            }
-                          },
-                          "required": ["path", "source"],
-                          "additionalProperties": false
-                        }
-                      },
-                      "repo_workdir": {
-                        "type": "boolean"
-                      },
-                      "command": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "env": {
-                        "type": "object",
-                        "propertyNames": {
-                          "type": "string"
-                        },
-                        "additionalProperties": {
-                          "type": "string"
-                        }
-                      },
-                      "pod_labels": {
-                        "type": "object",
-                        "propertyNames": {
-                          "type": "string"
-                        },
-                        "additionalProperties": {
-                          "type": "string"
-                        }
-                      },
-                      "needs_model": {
-                        "type": "boolean"
-                      }
-                    },
-                    "additionalProperties": {}
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            },
-            "required": [
-              "name",
-              "model",
-              "timeout_minutes",
-              "prompt",
-              "image",
-              "execution_mode",
-              "review_required",
-              "project_id",
-              "config"
-            ],
-            "additionalProperties": false
-          },
-          "ceremony": {
-            "type": "object",
-            "properties": {
-              "tier": {
-                "type": "string",
-                "enum": ["two_key", "admin"]
-              },
-              "pr_ref": {
-                "type": "string"
-              },
-              "approver": {
-                "type": "string"
-              }
-            },
-            "required": ["tier"],
-            "additionalProperties": false
-          }
-        },
-        "required": ["ok", "agent", "ceremony"],
         "additionalProperties": false
       },
       "AgentStats": {
@@ -29256,6 +28380,39 @@
           }
         },
         "required": ["tasks"],
+        "additionalProperties": false
+      },
+      "RepoAgentDefinitionCreateRetired": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": ["ok"],
+        "additionalProperties": false
+      },
+      "RepoAgentDefinitionRemoveRetired": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": ["ok"],
+        "additionalProperties": false
+      },
+      "RepoAgentDefinitionWriteRetired": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": ["ok"],
         "additionalProperties": false
       },
       "RepoChunkSummary": {

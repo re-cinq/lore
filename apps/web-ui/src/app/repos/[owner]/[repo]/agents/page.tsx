@@ -1,5 +1,4 @@
 export const dynamic = "force-dynamic";
-import Link from "next/link";
 import { getRepo } from "@/lib/api/repos";
 import { getAgentActivity } from "@/lib/api/tasks";
 import { classifyAgent } from "@/lib/agent-classify";
@@ -16,7 +15,7 @@ import { SubmitButton } from "@/components/SubmitButton";
 import AgentList from "./AgentList";
 import LastSyncCard from "./LastSyncCard";
 import BaseImageSelector from "./BaseImageSelector";
-import { removeAgentOverrideAction, saveBaseImageAction } from "./actions";
+import { saveBaseImageAction } from "./actions";
 import styles from "./agents.module.css";
 import type { components } from "@/lib/api/schema";
 
@@ -99,18 +98,16 @@ function DefinitionsSection(props: DefinitionsSectionProps) {
 
   return (
     <section className={styles.section}>
-      <DefinitionsHead fullName={fullName} count={agents.length} />
+      <DefinitionsHead count={agents.length} />
       <DefinitionsIntro fullName={fullName} baseImage={baseImage} />
       <LastSyncCard pack={props.pack} />
       <AgentList
-        base={`/repos/${fullName}`}
         agents={agents}
         baseImage={baseImage}
         orgImages={orgImages}
         usage={usage}
         activity={activity}
         sources={props.sources}
-        remove={removeAgentOverrideAction.bind(null, fullName)}
       />
     </section>
   );
@@ -128,7 +125,7 @@ function DefinitionsIntro({
       <p className={styles.sectionDesc}>
         The model, timeout, prompt and execution image each task type runs from
         — config, not a run. Org defaults overlaid with this repo&apos;s
-        overrides.
+        overrides, which are the files of its <code>.lore/agents/</code> folder.
       </p>
       <BaseImageControl fullName={fullName} baseImage={baseImage} />
     </>
@@ -169,23 +166,14 @@ async function repoBaseImage(fullName: string): Promise<string | null> {
   return typeof baseImage === "string" && baseImage ? baseImage : null;
 }
 
-/** The section's own heading, count and the one action it offers. */
-function DefinitionsHead({
-  fullName,
-  count,
-}: {
-  fullName: string;
-  count: number;
-}) {
+/** The section's own heading and count. */
+function DefinitionsHead({ count }: { count: number }) {
   return (
     <div className={styles.sectionHead}>
       <div className={styles.headingGroup}>
         <h2 className={styles.sectionTitle}>Agent definitions</h2>
         <span className="count-pill">{count}</span>
       </div>
-      <Link href={`/repos/${fullName}/agents/new`}>
-        <button>+ New definition</button>
-      </Link>
     </div>
   );
 }

@@ -7,7 +7,6 @@ import { activityLine } from "@/lib/agent-activity-line";
 import AgentRow from "./AgentRow";
 
 export { ScopePill } from "./AgentRow";
-import type { RemoveOverride } from "./ActionsCell";
 import {
   resolveEffectiveImage,
   type AgentWithLayer,
@@ -16,8 +15,6 @@ import {
 import styles from "./agents.module.css";
 
 interface AgentListProps {
-  /** Repo base path for Edit links. */
-  base: string;
   agents: AgentWithLayer[];
   /** Repo-level base image from lore.repos.settings.base_image, when on a repo's Agents tab. */
   baseImage?: string | null;
@@ -27,13 +24,11 @@ interface AgentListProps {
   usage?: AgentUsage | null;
   /** Each definition's last 30 days on this repository's runs; null when the endpoint is unreachable (renders unknown). */
   activity?: Partial<Record<string, DefinitionActivity>> | null;
-  /** Drops a repo override so the org default resolves again; omitted where there is no repo to remove one from. */
-  remove?: RemoveOverride;
   /** Where each value of each agent comes from, by agent name, from the repository's pack. */
   sources?: Record<string, RepoPack["agents"][number]["sources"]>;
 }
 
-/** Agent definitions table; org vs project labeling (editing on dedicated pages). */
+/** Agent definitions table; org vs project labeling. */
 export default function AgentList(props: AgentListProps) {
   const { agents } = props;
 
@@ -56,14 +51,7 @@ function EmptyDefinitions() {
 
 type AgentTableProps = Pick<
   AgentListProps,
-  | "base"
-  | "agents"
-  | "baseImage"
-  | "orgImages"
-  | "usage"
-  | "activity"
-  | "remove"
-  | "sources"
+  "agents" | "baseImage" | "orgImages" | "usage" | "activity" | "sources"
 >;
 
 function AgentTable(props: AgentTableProps) {
@@ -77,14 +65,14 @@ function AgentTable(props: AgentTableProps) {
   );
 }
 
-/** On a repo's own tab: an edit here forks the org default into a project definition, and later edits update that fork rather than the org's copy. */
+/** On a repo's own tab: a project definition is the repository's own file in .lore/agents/, which overrides the org default for this repo. */
 function RepoScopeHint() {
   return (
     <p className={styles.hint}>
       Per-repo agent definitions. An <strong>org</strong> definition is the
-      organisation default; editing one creates a <strong>project</strong>{" "}
-      definition for this repo, and later edits update that project definition.
-      Removing a <strong>project</strong> definition restores the org default.
+      organisation default; a <strong>project</strong> definition is this
+      repository&apos;s own, from a file in its <code>.lore/agents/</code>{" "}
+      folder. Change one by merging that file to the default branch.
     </p>
   );
 }
@@ -100,7 +88,6 @@ function TableHead() {
         <th>Mode</th>
         <th>Used by</th>
         <th>Last 30 days</th>
-        <th></th>
       </tr>
     </thead>
   );
@@ -108,7 +95,7 @@ function TableHead() {
 
 /** One row per resolved definition, in the order the caller resolved them. */
 function AgentRows(props: AgentTableProps) {
-  const { base, agents, usage, activity, sources, remove } = props;
+  const { agents, usage, activity, sources } = props;
 
   return (
     <tbody>
@@ -120,8 +107,6 @@ function AgentRows(props: AgentTableProps) {
           effectiveImage={rowEffectiveImage(agent, props)}
           usage={usage ?? null}
           activity={activityLine(activity ?? null, agent.name, usage ?? null)}
-          editHref={editHref(base, agent.name)}
-          remove={remove}
         />
       ))}
     </tbody>
@@ -133,8 +118,4 @@ function rowEffectiveImage(
   { baseImage = null, orgImages }: AgentTableProps,
 ): EffectiveImage | null {
   return resolveEffectiveImage(agent, baseImage, orgImages);
-}
-
-function editHref(base: string, name: string): string {
-  return `${base}/agents/${encodeURIComponent(name)}/edit`;
 }

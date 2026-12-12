@@ -61,14 +61,6 @@ describe("generateOpenApi — coverage", () => {
       expect.arrayContaining(["POST /api/tokens"]),
     );
   });
-
-  it("records the lifted agent-definitions domain schema", () => {
-    expect(coverage.lifted).toEqual(
-      expect.arrayContaining([
-        "POST /api/repos/{owner}/{repo}/agent-definitions",
-      ]),
-    );
-  });
 });
 
 describe("generateOpenApi — request bodies", () => {
@@ -86,14 +78,6 @@ describe("generateOpenApi — request bodies", () => {
 
     expect(schema.required).toContain("repo");
     expect(schema.properties.repo).toMatchObject({ type: "string" });
-  });
-
-  it("lifts the agents zod schema (name is a kebab-case string)", () => {
-    const schema = bodySchema(
-      document.paths["/api/repos/{owner}/{repo}/agent-definitions"].post,
-    );
-
-    expect(schema.properties.name).toMatchObject({ type: "string" });
   });
 
   it("documents the tokens POST as a permissive object", () => {

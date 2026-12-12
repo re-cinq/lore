@@ -59,7 +59,6 @@ export const MAX_EXPECTS_BASELINE = [
   "apps/web-ui/src/app/repos/\\[owner\\]/\\[repo\\]/ReadmeBox.test.tsx",
   "apps/web-ui/src/app/repos/\\[owner\\]/\\[repo\\]/RepoOverviewView.test.tsx",
   "apps/web-ui/src/app/repos/\\[owner\\]/\\[repo\\]/adrs/\\[...path\\]/AdrMetaView.test.tsx",
-  "apps/web-ui/src/app/repos/\\[owner\\]/\\[repo\\]/agents/AgentForm.test.tsx",
   "apps/web-ui/src/app/repos/\\[owner\\]/\\[repo\\]/assembled/AssembledContextView.test.tsx",
   "apps/web-ui/src/app/repos/\\[owner\\]/\\[repo\\]/assembled/tag-tree.test.ts",
   "apps/web-ui/src/app/repos/\\[owner\\]/\\[repo\\]/context/ChunkBody.test.tsx",

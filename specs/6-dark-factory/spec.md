@@ -7,10 +7,10 @@
 > `PUT /api/repos/:o/:r/settings` refuses a patch that carries it. No statement
 > below binds new code: the external floor (ADR-049, `specs/external-floor/`)
 > runs every assembly line, and auto-merge is `specs/protected-branch-merge/`.
-> Three parts outlived it and are described in `CLAUDE.md`: the two-key
-> ceremony, which now guards an agent definition's `image`
-> (`specs/two-key-approval/`), the `Lore-Task:` commit trailers, and the run
-> records in `pipeline.assembly_runs` and `pipeline.station_runs`. What follows
+> Two parts outlived it and are described in `CLAUDE.md`: the `Lore-Task:`
+> commit trailers, and the run records in `pipeline.assembly_runs` and
+> `pipeline.station_runs`. Its two-key ceremony is retired
+> (`specs/two-key-approval/`). What follows
 > is the record of how the mode worked.
 
 | Field    | Value                          |
@@ -540,7 +540,7 @@ All other principles remain intact. Specifically preserved:
 
 These statements described behaviour of `apps/floor`, the assembly-line engine Lore ran itself. It was deleted on 2026-10-02 (epic #2342, ADR-049): the external floor runs every line now, so the tests that validated these went with the code. They are kept as the record of what the old engine did.
 
-The per-repo `dark_factory` settings block went the same day, with the route that wrote it (`PUT /api/repos/:owner/:repo/settings/dark-factory`), the Dark Factory tab that edited it, the notify routing and the pre-feature baseline snapshot: the old Floor was their only reader, and no repository had the block set. The two-key approval ceremony survives for agent-definition images (`specs/two-key-approval`).
+The per-repo `dark_factory` settings block went the same day, with the route that wrote it (`PUT /api/repos/:owner/:repo/settings/dark-factory`), the Dark Factory tab that edited it, the notify routing and the pre-feature baseline snapshot: the old Floor was their only reader, and no repository had the block set. The two-key approval ceremony that guarded agent-definition images is retired (`specs/two-key-approval`).
 
 - **FR1.3** *(restated 2026-07: DB-as-state)* A phase that produces no file changes still checkpoints and advances the walk — the checkpoint was the `pipeline.station_runs` row recording the node's outcome (historical runs held there from Lore's own Floor walk), not an empty git commit (the empty-commit mechanism retired with the in-process executor, ADR-031).
 
@@ -621,7 +621,7 @@ The per-repo `dark_factory` settings block went the same day, with the route tha
 
 - **FR3.5** Sub-setting `notify` MUST support a list of channels: `escalation`, `watched`, `all`. Default when dark-mode-on: `[escalation]`. (`notify-slack.test.ts:24`; implemented by `notify-decision.ts:9`)
 
-- **FR3.9** Authorization on `dark_factory.*` settings MUST be tiered. Lighter sub-settings (`notify`, `create_issue`, `review`, `auto_merge.min_trust`, `auto_merge.require_*`) MAY be changed with admin scope alone. (`dark-factory.test.ts:343`; implemented by [`dark-factory-authz.ts@06eb8105`](apps/lore-api/src/work/two-key/approval-pr.ts#L78))
+- **FR3.9** Authorization on `dark_factory.*` settings MUST be tiered. Lighter sub-settings (`notify`, `create_issue`, `review`, `auto_merge.min_trust`, `auto_merge.require_*`) MAY be changed with admin scope alone. (`dark-factory.test.ts:343`)
 - **FR6.65** *(split from FR3.9)* Privileged changes — toggling `dark_factory.enabled` and modifying `dark_factory.auto_merge.paths` — MUST require both an admin-scope API token and a CODEOWNERS approval recorded in the audit log (a labeled PR against the settings, or an equivalent ceremony surfaced via the web-ui).
 - **FR6.66** *(split from FR3.9)* Every mutation on `dark_factory.*` settings, regardless of tier, MUST write an audit_log entry naming the actor, the previous value, the new value, and the authorization path used.
 

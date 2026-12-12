@@ -12,8 +12,9 @@ This ADR adopts Lore-hosted Bring-Your-Own execution images so each repo runs it
 
 > **Mechanism update ([ADR-031](./ADR-031-agent-station-crds.md)).** The BYO-image knob
 > survives, but it no longer rides on the `LoreTask` CR's `image` field: a per-repo recipe
-> sets it on the catalog `Station`'s pod template (the `image` two-key gate is preserved on
-> the `/agent-definitions` endpoint). The substrate is the ai-agent-subsystem. And for
+> sets it on the catalog `Station`'s pod template (a repository's `image` is a field of its
+> `.lore/agents/` file, merged by pull request; the two-key gate that guarded the
+> `/agent-definitions` endpoint is retired, `specs/two-key-approval`). The substrate is the ai-agent-subsystem. And for
 > Floor-driven assembly lines, `validate` nodes now run as their own **station pods** (the
 > `lore-station` image runs `createValidateHandler` against the pod's clone at
 > `$WORKSPACE_DIR/target`), so the station image *is* the toolchain container — superseding
@@ -59,9 +60,10 @@ cluster path. There is deliberately **no** `backend` user setting and **no** new
 `ExecutionBackend` port (YAGNI + DRY — see Architecture).
 
 `execution.image` is a **security boundary** (it controls what code runs and what
-secrets that code can read), so changing it is **two-key gated** — admin scope
-plus a CODEOWNERS-approved PR — exactly like `dark_factory.enabled`
-(ADR-016).
+secrets that code can read), so changing it is a reviewed change: a repository's
+`image` is set by a file in its `.lore/agents/` folder merged by pull request, and
+the organisation default's by an admin (`specs/repo-packs`). The two-key ceremony
+(admin scope plus a CODEOWNERS-approved PR) that guarded it is retired.
 
 **Mechanism (delivered incrementally; see Consequences):**
 

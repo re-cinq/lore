@@ -26,7 +26,7 @@ Lore ships a default for every agent it uses. On boot it writes an agent to the 
 
 A model is unavailable when the model catalogs of the live clusters show that no key a cluster holds lists it, or, on Microsoft Foundry, no deployment answers to it. Change the agent's model, or add the key or deployment to the cluster.
 
-The agent form's model picker marks such a model "not listed on any cluster". It does so only when the catalogs are verified. When they cannot tell (the catalog is off, has not refreshed yet, or a key could not be read), nothing is marked and nothing is blocked.
+The dot turns red for such a model only when the catalogs are verified. When they cannot tell (the catalog is off, has not refreshed yet, or a key could not be read), nothing is marked and nothing is blocked.
 
 To see one cluster's catalog:
 
@@ -41,23 +41,17 @@ The agents namespace is the namespace the floor's release runs agents in. What t
 | Change it for | Where | Who | What happens |
 | --- | --- | --- | --- |
 | The whole organization | the organization pack's agent file, in the repository `LORE_PACK_REPO` names | whoever merges to the pack | Lore applies it on the next sync and saves a new version on the floor. The next visit of every repository that has no override of its own runs it. An install with no pack runs the agents Lore ships. See [Pack layout reference](/lore/packs/layout/) |
-| One repository | the repository's **Agents** tab | `admin` scope and admin on the repository in GitHub | saves the repository's override on the floor. Only that repository's runs use it. Removing the override makes the organization default apply again |
-| One repository, from its own code | a `.lore/agents/` file on the repository's default branch | whoever merges to the repository | Lore writes it as the repository's override on the next push. See [Change an agent for one repository](/lore/repository-packs/agents/) |
+| One repository | a `.lore/agents/` file on the repository's default branch | whoever merges to the repository | Lore writes it as the repository's override on the next push. Only that repository's runs use it. Deleting the file makes the organization default apply again. See [Change an agent for one repository](/lore/repository-packs/agents/) |
 
-The `/agents` page lists the organization's agents and has no Edit link, and `PUT` and `DELETE /api/agent-definitions/{name}` answer `410`: an organization default changes in the pack. See [Pack layout reference](/lore/packs/layout/#agents-and-skills-the-pack-manages-are-read-only).
+The `/agents` page lists the organization's agents and has no Edit link, and `PUT` and `DELETE /api/agent-definitions/{name}` answer `410`: an organization default changes in the pack. A repository's **Agents** tab lists its agents the same way, and `POST` and `PUT` on `/api/repos/{owner}/{repo}/agent-definitions` and `DELETE` on `/api/repos/{owner}/{repo}/agent-definitions/{name}` answer `410`: a repository's agents change in its `.lore/agents/` folder. See [Pack layout reference](/lore/packs/layout/#agents-and-skills-the-pack-manages-are-read-only).
 
-The agent form has a checkbox, "Adjust skill models to this agent's model", on by default. With it on, a skill that names a model of another vendor's CLI runs on the agent's own model instead.
+A skill that names a model of another vendor's CLI runs on the agent's own model instead, unless the agent's `config.skills_source` ends in `/verbatim`, which serves its skills unchanged.
 
-## A custom image needs a second approval
+## A custom image is a reviewed change
 
-On a repository's Agents tab, changing the field "Execution image (security-gated)" needs two keys:
+Setting `image` in a repository's `.lore/agents/` file is a change to a file, so it needs the pull request's review and no second approval. The repository's CODEOWNERS and branch rules decide who can merge it. Lore asks for no approval pull request and no route accepts one.
 
-1. The `admin` scope and admin on the repository, as for any change on the Agents tab.
-2. An open pull request in that repository, labelled `dark-factory-approval` by a person who is a CODEOWNER of the repository's `CLAUDE.md`, or approved in review by one. Give it in the field "Approval PR (only when changing the image)", as `owner/repo#123`.
-
-The pull request must still be open when you save. A merged or closed one is refused, so one approval cannot authorize changes forever. A CODEOWNERS entry that names a team rather than a person is refused, because Lore does not resolve team membership for this check. Lore records the pull request and the approver with the change.
-
-A repository's **Base image** setting (on its Settings tab) chooses among the images the platform approves and needs no second key. See [Settings](/lore/run/settings/#general).
+A repository's **Base image** setting (on its Settings tab) chooses among the images the platform approves and needs `admin` on the repository. See [Settings](/lore/run/settings/#general).
 
 ## Connect Slack
 

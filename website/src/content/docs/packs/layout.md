@@ -124,7 +124,7 @@ A file that is still in the pack but refused keeps what the last apply set. Appl
 
 No organization default agent is edited in the web UI or through the API, on any install: `PUT` and `DELETE /api/agent-definitions/{name}` answer `410`, and the Agents page shows each agent without an Edit link. You change an organization default in the pack, and an install with no pack runs the agents Lore ships. A skill the pack supplies is read-only the same way: `PUT` and `DELETE` on `/api/skill-definitions/{name}` answer `409 {"error":"pack_managed"}`, the Skills list shows "Managed by pack", and the skill page has no Save. Edit the file in the pack instead.
 
-A per-repository override of the same agent stays editable and is kept when the pack updates the organization default. Once `LORE_PACK_REPO` is unset, nothing is pack-managed.
+A repository's override of the same agent is not edited in the web UI or through the API either: it is a file in the repository's `.lore/agents/` folder, and it is kept when the pack updates the organization default. Once `LORE_PACK_REPO` is unset, nothing is pack-managed.
 
 ## When the pack is applied
 

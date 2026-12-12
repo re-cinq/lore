@@ -1,4 +1,4 @@
-// AgentDefsWritePort over the floor's agent definitions (#3995): the org default is a definition's `settings`, a repo's override is its entry in `variants`, merged per field and per `config` key as the floor itself merges them.
+// AgentDefsReadPort over the floor's agent definitions (#3995): the org default is a definition's `settings`, a repo's override is its entry in `variants`, merged per field and per `config` key as the floor itself merges them.
 import { isDeepStrictEqual } from "node:util";
 import type {
   AgentDefinitionBody,
@@ -10,7 +10,7 @@ import { githubHost } from "../../../domain/github-host.js";
 import type {
   AgentDefinition,
   AgentDefinitionInput,
-  AgentDefsWritePort,
+  AgentDefsReadPort,
   ConfigWrite,
 } from "./agent-defs-port.js";
 import {
@@ -41,7 +41,7 @@ const FLOOR_FIELDS = {
 /** The settings a floor definition cannot run without, so an org write may change them but never clear them. */
 const REQUIRED_FIELDS = ["prompt", "image", "timeout_minutes"] as const;
 
-export class FloorAgentDefs implements AgentDefsWritePort {
+export class FloorAgentDefs implements AgentDefsReadPort {
   constructor(
     private readonly definitions: DefinitionApi<AgentDefinitionBody>,
     private readonly host: string = githubHost(),
@@ -72,36 +72,6 @@ export class FloorAgentDefs implements AgentDefsWritePort {
     return layersOf(await this.definitions.list(), repo);
   }
 
-  create(repo: string, def: AgentDefinitionInput): Promise<AgentDefinition> {
-    const { name, ...fields } = def;
-
-    return this.update(repo, name, fields);
-  }
-
-  async update(
-    repo: string,
-    name: string,
-    patch: Patch,
-    podResources?: ConfigWrite,
-  ): Promise<AgentDefinition> {
-    const body = await this.bodyOf(name);
-    const variant = variantEntry(body, repo)?.variant ?? {};
-    const next = withVariant(
-      body,
-      repo,
-      patched(variant, patch, podResources),
-      this.host,
-    );
-
-    await this.putChecked(name, next);
-
-    return resolvedFor(name, next, repo);
-  }
-
-  async delete(repo: string, name: string): Promise<void> {
-    await this.replaceVariant(repo, name, {});
-  }
-
   /** The repository's variant of the agent as the floor holds it, or null when it has none, or the floor holds no such agent. */
   async variantOf(repo: string, name: string): Promise<Variant | null> {
     const row = await this.definitions.get(name);
@@ -109,7 +79,7 @@ export class FloorAgentDefs implements AgentDefsWritePort {
     return row ? (variantEntry(row.body, repo)?.variant ?? null) : null;
   }
 
-  /** Replaces the repository's whole variant, where `update` patches it; an empty variant removes it. The org default and every other repository's variant stay. */
+  /** Replaces the repository's whole variant; an empty variant removes it. The org default and every other repository's variant stay. */
   async replaceVariant(
     repo: string,
     name: string,
