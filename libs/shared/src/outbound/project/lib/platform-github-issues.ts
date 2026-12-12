@@ -61,24 +61,24 @@ function closedWithin(issue: OctokitIssue, filter?: IssueFilter): boolean {
   return (issue.closed_at ?? "") >= filter.since;
 }
 
-/** The listing projection: the shared IssueRef fields plus the creation time and blocked-by link count only the list read carries. */
+/** The listing projection: the shared IssueRef fields plus the creation time and the count of open issues this one blocks, which only the list read carries. */
 function toListedIssueRef(
   repo: string,
   issue: OctokitIssue & { created_at: string },
 ): IssueRef {
-  const blockedByCount = issue.issue_dependencies_summary?.total_blocked_by;
   const unblocksCount = issue.issue_dependencies_summary?.blocking;
 
   return {
     ...toIssueRef(repo, issue),
     createdAt: issue.created_at,
-    ...(blockedByCount ? { blockedByCount } : {}),
     ...(unblocksCount ? { unblocksCount } : {}),
   };
 }
 
-/** The IssueRef fields every issue read projects; GitHub answers an empty body as null, which projects as no body at all. */
+/** The IssueRef fields every issue read projects, blocked-by count included: a promoted dependency read one at a time once lost its links and floor #376 started while #374 and #375 were open (2026-12-11). GitHub answers an empty body as null, which projects as no body at all. */
 function toIssueRef(repo: string, issue: OctokitIssue): IssueRef {
+  const blockedByCount = issue.issue_dependencies_summary?.total_blocked_by;
+
   return {
     repo,
     number: issue.number,
@@ -90,6 +90,7 @@ function toIssueRef(repo: string, issue: OctokitIssue): IssueRef {
     ...(issue.body ? { body: issue.body } : {}),
     ...assigneesOf(issue),
     ...(issue.closed_at ? { closedAt: issue.closed_at } : {}),
+    ...(blockedByCount ? { blockedByCount } : {}),
   };
 }
 

@@ -19,7 +19,7 @@ export interface IssueRef {
   pullRequest?: boolean;
   /** Issue body (octokit adapter only; GitHub returns null if empty). */
   body?: string;
-  /** How many blocked-by links the issue carries, open or closed (octokit list read only; absent when none). */
+  /** How many blocked-by links the issue carries, open or closed (octokit adapter, single and list reads; absent when none). */
   blockedByCount?: number;
   /** How many open issues this issue blocks (octokit list read only; absent when none). */
   unblocksCount?: number;

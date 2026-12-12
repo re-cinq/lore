@@ -32,6 +32,20 @@ const failing = (status?: number) => () => {
   );
 };
 
+describe("getIssue", () => {
+  it("reads acme/app#7 blocked by 2 issues as blockedByCount 2", async () => {
+    const { ok } = github(() => ({
+      ...ISSUE,
+      issue_dependencies_summary: { total_blocked_by: 2, blocking: 1 },
+    }));
+
+    expect(await getIssue(ok, "acme/app", 7)).toMatchObject({
+      number: 7,
+      blockedByCount: 2,
+    });
+  });
+});
+
 describe("getIssueStrict", () => {
   it("reads acme/app#7 as its state and author", async () => {
     const { ok, asked } = github(() => ISSUE);
