@@ -25,19 +25,23 @@ Each repository holds its own state per relation in `settings.utopia.edge_relati
 
 The relations that may move are `covers`, `validated_by`, `violated_by`, `implemented_by` and `decided_by` (`libs/shared/src/domain/utopia/edges/edge-assumptions.ts`). `validated_by` and `violated_by` always have the same state, and neither may be ahead of `covers`. A repository whose states break these rules, or name another relation or state, is written and read as if every relation were at `statements`, and lore-api logs the problem with the repository's name each time it reads the settings.
 
-Set a state by SQL on `lore.repos.settings`, for example `covers` at `draining` for one repository:
+Each test file's and document's write holds the repository's edge-state lock shared from before its first edge write or delete until its edge and ledger writes are done, and reads the states under it: its items and sets follow the states as they stand when its write starts, not when its push began. A change of the states takes the same lock exclusive, so it waits for the writes running, and every write after it reads the new states. In code, `changeEdgeStates(pool, repo, states)` (`apps/lore-api/src/outbound/utopia/edge-states.ts`) checks the new states, takes the lock, finds the one row of the repository in any case and writes them; it refuses a name two rows hold apart only in case. The settings page (`PUT /api/repos/{owner}/{repo}/settings`) keeps `edge_relations` as stored, whatever its patch says. By hand, take the lock in the same session as the update, for example `covers` at `draining` for one repository:
 
 ```sql
+SELECT pg_advisory_lock(hashtext(lower('owner/repo')), hashtext('/edge-states'));
+SELECT full_name FROM lore.repos WHERE lower(full_name) = lower('owner/repo'); -- exactly one row, else stop
 UPDATE lore.repos
 SET settings = jsonb_set(
-  COALESCE(settings, '{}'::jsonb),
+  (CASE WHEN jsonb_typeof(settings) = 'object' THEN settings ELSE '{}'::jsonb END)
+    || jsonb_build_object('utopia', CASE WHEN jsonb_typeof(settings->'utopia') = 'object' THEN settings->'utopia' ELSE '{}'::jsonb END),
   '{utopia,edge_relations}',
   COALESCE(settings->'utopia'->'edge_relations', '{}'::jsonb) || '{"covers": "draining"}'::jsonb
 )
-WHERE lower(full_name) = lower('owner/repo');
+WHERE full_name = 'Owner/Repo'; -- the name the SELECT gave
+SELECT pg_advisory_unlock(hashtext(lower('owner/repo')), hashtext('/edge-states'));
 ```
 
-The writes read the state each time they mirror the repository, and the reads each time they are asked, so no deploy is needed.
+The writes read the state each time they write a file or document, and the reads each time they are asked, so no deploy is needed. The settings row is found whatever case the repository's name is spelled in.
 
 `LORE_UTOPIA_EDGE_RELATIONS` (Helm: `lore-api.utopia.edgeRelations`) names only the target the coming switch-over job brings the repositories to, in its old form:
 
@@ -46,6 +50,8 @@ covers:edges,validated_by:drain
 ```
 
 It changes neither a write nor a read. A relation that may not be an edge, or a phase other than `drain` or `edges`, stops lore-api at boot and names the bad entry.
+
+No installation wrote edge sets before the states per repository: no deployment set `LORE_UTOPIA_EDGE_RELATIONS` or the earlier preview switch, so no ledger holds set keys from that time.
 
 ## Before the first relation
 
@@ -62,11 +68,13 @@ Utopia refuses an edge whose ends lie outside the relation's domain or range. Lo
 
 Move `validated_by` and `violated_by` through these steps together: set both in one update.
 
-To go back, do these steps in order. Take `validated_by` and `violated_by` back together, and both before `covers`: a repository whose outcomes are ahead of `covers` reads as all statements, for every relation. Do not change a state while a push of the repository runs: a push reads the state once at its start, so one that started at `draining` can delete the sets a later `writing` push wrote.
+To go back, do these steps in order. Take `validated_by` and `violated_by` back together, and both before `covers`: a repository whose outcomes are ahead of `covers` reads as all statements, for every relation. A state may change while a push of the repository runs, as long as it changes under the edge-state lock, as above: the push's next file or document writes under the new state. Two parts still follow the states the push began with: a document's statement items, and every write of a push that began with all relations at `statements`, which writes no set. Neither deletes a set, except a deleted document's, whose sets go while the ledger holds any; only a document deleted by a push that began with all relations at `statements` keeps its sets, as that push has no edge writer; such an item is right again on the file's or document's next push, so push the repository once more after each change, as the steps do.
 
 1. Set `R` back to `draining`. The reads follow the items again. Push the repository once, as in step 1. Each test file and document writes its sets again without `R`. A set that has no edge left is deleted. Do not delete a set by hand: a document's set (`doc:<path>`) and a test file's outcome set (`test:<file>#outcome`) can hold other relations that are still edges.
 2. Bind the phrase of `R` again in the repository's knowledge base.
 3. Set `R` to `statements`, or remove it from `edge_relations`. Push the repository once more. The items carry `R` again.
+
+A set key past Utopia's 1,024 bytes, with the longest part suffix it can get, is written in a short form: its first 900 bytes, `%~` and the SHA-256 of the whole key.
 
 The set keys a file wrote are in `lore.utopia_pushed_items`: the sets that landed under `/edge-sets:<key>`, and the writes and deletes that have not landed yet under `/edge-sets-open:<key>` (a delete starts with `-`). Check both rows: a set whose delete failed is only in the open row, and it is still in Utopia until a later push deletes it.
 

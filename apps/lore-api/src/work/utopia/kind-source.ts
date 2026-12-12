@@ -33,6 +33,7 @@ import {
   type MirrorKind,
 } from "../../outbound/utopia/kind-sources.js";
 import { projectFor } from "../../outbound/project-boot.js";
+import { onboardedRepo } from "../../outbound/memory-rows.js";
 import { saveUtopiaDocsSourceId } from "../../outbound/utopia/sources.js";
 import { loreSession, sharedPerRepo } from "./setup/auto-setup.js";
 import { repoKnowledgeBase } from "./repo-mirror.js";
@@ -91,7 +92,7 @@ export async function coverageMirrorDeps(
 
   return (
     source &&
-    coverageDepsOf(source, writePhasesOf(await edgeStatesIn(repo)), env)
+    coverageDepsOf(source, writePhasesOf(await edgeStatesIn(pool, repo)), env)
   );
 }
 
@@ -113,8 +114,8 @@ function coverageDepsOf(
 }
 
 /** Where each relation stands in the repo's mirror; states that are impossible are logged with the repo's name and read as all statements, so a bad setting never stops a mirror. */
-async function edgeStatesIn(repo: string): Promise<EdgeStates> {
-  const mirror = await mirrorSettingsOf(repo);
+async function edgeStatesIn(pool: Pool, repo: string): Promise<EdgeStates> {
+  const mirror = await mirrorSettingsOf(pool, repo);
 
   return edgeStatesOf(mirror?.edge_relations, (problem) =>
     console.warn(
@@ -249,7 +250,7 @@ async function createKindSource(
     Error,
     `${repo} has no Utopia ${kind} source and this deployment cannot create one`,
   );
-  const source = await newSourceFor(env, wanted);
+  const source = await newSourceFor(pool, env, wanted);
 
   await saveKindSource(pool, wanted, source);
 
@@ -261,24 +262,27 @@ async function createKindSource(
 }
 
 async function newSourceFor(
+  pool: Pool,
   env: UtopiaEnv,
   { repo, kind, kbId }: KindSourceKey,
 ): Promise<UtopiaSource> {
-  const extractHistory = await historyExtractOn(repo);
+  const extractHistory = await historyExtractOn(pool, repo);
 
   return newSource(loreSession(env), kbId, { kind, extractHistory });
 }
 
 /** True when the repo's settings ask for its history to be read by Utopia's AI (ADR-052). */
-async function historyExtractOn(repo: string): Promise<boolean> {
-  return (await mirrorSettingsOf(repo))?.history_extract === true;
+async function historyExtractOn(pool: Pool, repo: string): Promise<boolean> {
+  return (await mirrorSettingsOf(pool, repo))?.history_extract === true;
 }
 
-/** The repo's mirror settings (`settings.utopia`), or null when it has none that parse. */
+/** The repo's mirror settings (`settings.utopia`), or null when it has none that parse; its row is found whatever case the caller spelled the name in, and only this read uses the name Lore holds. */
 async function mirrorSettingsOf(
+  pool: Pool,
   repo: string,
 ): Promise<UtopiaMirrorSettings | null> {
-  const settings = await (await projectFor(repo)).settings.rawSettings();
+  const held = (await onboardedRepo(pool, repo)) ?? repo;
+  const settings = await (await projectFor(held)).settings.rawSettings();
   const mirror = UtopiaMirrorSettingsSchema.safeParse(settings?.utopia);
 
   return mirror.success ? mirror.data : null;

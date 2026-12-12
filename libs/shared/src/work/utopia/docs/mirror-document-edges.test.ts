@@ -207,3 +207,74 @@ describe("a document's links written as edges", () => {
     expect(mirrored.steps).toEqual(["delete doc:specs/runs/spec.md"]);
   });
 });
+
+describe("a document's set under a lock that reads the repository's states", () => {
+  const writtenUnder = async (began: string, now: string) => {
+    const mirrored = targets(began);
+    const lockLedger = {
+      ...mirrored.targets.ledger,
+      edgePhases: async () => parseEdgePhases(now),
+    };
+
+    await mirrorDocument(
+      {
+        ...mirrored.targets,
+        withDocEdgeWrite: (_path, write) => write(async () => {}, lockLedger),
+      },
+      input,
+    );
+
+    return mirrored.steps.filter((step) => !step.startsWith("item"));
+  };
+
+  it("writes the document's set from the phases its lock reads, not those the push began with", async () => {
+    expect({
+      drainingThenWriting: await writtenUnder(
+        "validated_by:drain",
+        "validated_by:edges",
+      ),
+      writingThenStatements: await writtenUnder("validated_by:edges", ""),
+    }).toEqual({
+      drainingThenWriting: ["put doc:specs/runs/spec.md 1"],
+      writingThenStatements: [],
+    });
+  });
+});
+
+describe("a deleted document's sets once no document relation is moved", () => {
+  const deletedUnder = async (held: Record<string, string[]>) => {
+    const mirrored = targets("validated_by:edges", held);
+    const lockLedger = {
+      ...mirrored.targets.ledger,
+      edgePhases: async () => parseEdgePhases(""),
+    };
+
+    await unmirrorDocument(
+      {
+        ...mirrored.targets,
+        withDocEdgeWrite: (_path, write) => write(async () => {}, lockLedger),
+      },
+      input.path,
+    );
+
+    return mirrored.steps;
+  };
+
+  it("deletes a deleted document's landed and open sets though its relations went back to statements before its lock read, and sends nothing for one that holds none", async () => {
+    expect({
+      held: await deletedUnder({
+        "/edge-sets:doc:specs/runs/spec.md": ["doc:specs/runs/spec.md#1/2"],
+        "/edge-sets-open:doc:specs/runs/spec.md": [
+          "doc:specs/runs/spec.md#2/2",
+        ],
+      }),
+      none: await deletedUnder({}),
+    }).toEqual({
+      held: [
+        "delete doc:specs/runs/spec.md#1/2",
+        "delete doc:specs/runs/spec.md#2/2",
+      ],
+      none: [],
+    });
+  });
+});

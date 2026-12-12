@@ -1,6 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { edgePlanOf } from "./edge-plan.js";
-import { edgeSetOf, edgeSetRequest, type Edge } from "./edge-sets.js";
+import {
+  boundedSetKey,
+  edgeSetOf,
+  edgeSetRequest,
+  LONGEST_PART_SUFFIX,
+  SET_KEY_BYTES,
+  type Edge,
+} from "./edge-sets.js";
 import { edgeSetKey } from "../test-coverage/coverage-edges.js";
 import { outcomeSetKey } from "../test-coverage/test-file-edges.js";
 import { docEdgeSetKey } from "../docs/doc-edges.js";
@@ -131,5 +138,52 @@ describe("a set's key", () => {
       part: true,
       plain: "test:src/a.test.ts>src/a.ts",
     });
+  });
+});
+
+describe("a set's key past Utopia's 1,024 bytes", () => {
+  const bytes = (key: string) => Buffer.byteLength(key);
+  const longKey = (end: string) =>
+    docEdgeSetKey(`specs/${"ä#%>".repeat(120)}${end}.md`);
+
+  it("gets a short form that stays under 1,024 bytes with every part suffix and keeps its readable start", () => {
+    const key = longKey("a");
+    const set = edgeSetOf(
+      key,
+      Array.from({ length: 35 }, (_, n) => edge(n + 1)),
+    );
+    const { sets } = edgePlanOf([set], LIMITS);
+    const short = boundedSetKey(key);
+
+    expect({
+      long: bytes(key) > SET_KEY_BYTES,
+      widest: bytes(`${short}${LONGEST_PART_SUFFIX}`) <= SET_KEY_BYTES,
+      parts: sets.length > 1,
+      every: sets.every((part) => bytes(part.key) <= SET_KEY_BYTES),
+      readable: short.startsWith("doc:specs/ä%23%25%3E"),
+      shortParts: sets.every((part) => part.key.startsWith(`${short}#`)),
+    }).toEqual({
+      long: true,
+      widest: true,
+      parts: true,
+      every: true,
+      readable: true,
+      shortParts: true,
+    });
+  });
+
+  it("keeps two long keys apart that differ only at their end", () => {
+    expect(boundedSetKey(longKey("a"))).not.toBe(boundedSetKey(longKey("b")));
+  });
+
+  it("leaves a key that fits with its longest part suffix as it is, up to the last byte", () => {
+    const room = SET_KEY_BYTES - bytes(LONGEST_PART_SUFFIX);
+    const fits = `doc:${"a".repeat(room - 4)}`;
+
+    expect({
+      plain: boundedSetKey("doc:specs/a/spec.md"),
+      edge: boundedSetKey(fits) === fits,
+      past: boundedSetKey(`${fits}b`) === `${fits}b`,
+    }).toEqual({ plain: "doc:specs/a/spec.md", edge: true, past: false });
   });
 });

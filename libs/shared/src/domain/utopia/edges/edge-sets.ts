@@ -61,6 +61,40 @@ export function setKeyPart(path: string): string {
   return path.replace(/[%>#]/g, (char) => KEY_ESCAPES[char] ?? char);
 }
 
+/** Utopia's limit on a set key, in UTF-8 bytes (RC-055). */
+export const SET_KEY_BYTES = 1024;
+
+/** The longest part suffix a key can get: `#<n>/<n>` for the largest count a part number can hold. */
+export const LONGEST_PART_SUFFIX = `#${Number.MAX_SAFE_INTEGER}/${Number.MAX_SAFE_INTEGER}`;
+
+/** Marks a short key: a key of the normal form holds `%` only in `%25`, `%3E` and `%23`, so no such key holds `%~`. */
+const SHORT_KEY_MARK = "%~";
+
+/** How much of a long key its short form keeps readable, in bytes: with the mark, a 64-character hash and the longest part suffix it stays under {@link SET_KEY_BYTES}. */
+const SHORT_KEY_PREFIX_BYTES = 900;
+
+/** The key as Utopia takes it: a key that, with the longest part suffix it can get, stays within {@link SET_KEY_BYTES} is kept as it is; a longer one becomes its first bytes, cut at a character, `%~` and the SHA-256 of the whole key, so two long keys stay apart and none equals a key of the normal form. */
+export function boundedSetKey(key: string): string {
+  if (Buffer.byteLength(key + LONGEST_PART_SUFFIX) <= SET_KEY_BYTES) {
+    return key;
+  }
+  const hash = createHash("sha256").update(key).digest("hex");
+
+  return `${utf8Prefix(key, SHORT_KEY_PREFIX_BYTES)}${SHORT_KEY_MARK}${hash}`;
+}
+
+/** The text's first bytes, at most `bytes`, ending before a character the cut would split. */
+function utf8Prefix(text: string, bytes: number): string {
+  const encoded = Buffer.from(text, "utf8");
+  let end = Math.min(bytes, encoded.length);
+
+  while (end > 0 && end < encoded.length && (encoded[end] & 0xc0) === 0x80) {
+    end -= 1;
+  }
+
+  return encoded.subarray(0, end).toString("utf8");
+}
+
 /** The edges once each, sorted, so one coverage always gives one set and one revision. */
 export function edgeSetOf(key: string, edges: readonly Edge[]): EdgeSet {
   const byKey = new Map(edges.map((edge) => [wireOf(edge), edge]));

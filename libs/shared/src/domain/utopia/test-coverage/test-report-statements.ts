@@ -23,6 +23,7 @@ import {
   type TestReportInput,
 } from "./report-context.js";
 import type { EdgePlan } from "../edges/edge-plan.js";
+import type { EdgePhases } from "../edges/edge-phases.js";
 import {
   testFileEdges,
   type CoversOf,
@@ -44,6 +45,8 @@ export interface TestFileItems {
   writesEdges: boolean;
   /** The file's edge sets that fit one request, and those whose relations stay in the items. */
   edgeSets(): EdgePlan;
+  /** The same file built under other phases: what a write takes once its lock read the repository's states as they stand. */
+  under(phases: EdgePhases): TestFileItems;
 }
 
 export function testReportItems(input: TestReportInput): StatementItem[] {
@@ -77,18 +80,21 @@ function testFileOf(
   shape: TestReportShape,
 ): TestFileItems {
   const groups = testsByHash(tests);
-  const edges = testFileEdges(edgeSourcesOf(file, groups), shape);
+  const sources = edgeSourcesOf(file, groups);
+  const built = (phases?: EdgePhases): TestFileItems => {
+    const edges = testFileEdges(sources, { ...shape, phases });
 
-  return {
-    key: `test:${file.path}`,
-    writesEdges: (shape.phases?.size ?? 0) > 0,
-    items: () => {
-      const itemsShape = edges.items();
-
-      return groups.flatMap((group) => testItems(file, group, itemsShape));
-    },
-    edgeSets: edges.plan,
+    return {
+      key: `test:${file.path}`,
+      writesEdges: (phases?.size ?? 0) > 0,
+      items: () =>
+        groups.flatMap((group) => testItems(file, group, edges.items())),
+      edgeSets: edges.plan,
+      under: built,
+    };
   };
+
+  return built(shape.phases);
 }
 
 /** What the file's edge sets are built from: its coverage, its tests' outcomes and the cover parts of each test. */

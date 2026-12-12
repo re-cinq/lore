@@ -664,3 +664,61 @@ describe("anchoredSpecsIn", () => {
     expect(refs).toEqual([full, full]);
   });
 });
+
+describe("mirrorTestReport under a lock that reads the repository's states", () => {
+  const underLock = async (
+    began: ReadonlyMap<"covers", "drain" | "edges">,
+    now: ReadonlyMap<"covers", "drain" | "edges">,
+  ) => {
+    const client = pushClient(() => "created");
+    const sets: string[] = [];
+    const ledger = new MemoryLedger();
+    const lockLedger = Object.assign(ledger, { edgePhases: async () => now });
+
+    await mirrorTestReport(
+      {
+        push: client.push,
+        sweepMissing: async () => {},
+        ledger: {
+          pushedFor: (path: string) => ledger.pushedFor(path),
+          record: (path: string, ids: string[]) => ledger.record(path, ids),
+          withTestFileWrite: (_key, write) => write(lockLedger, async () => {}),
+        },
+        edges: {
+          phases: began,
+          putEdgeSet: async (request) => {
+            sets.push(request.set);
+
+            return { result: "created" };
+          },
+          deleteEdgeSet: async () => ({ result: "deleted" }),
+        },
+      },
+      covering,
+    );
+    const phrases = client.pushed.flatMap((pushedItem) =>
+      "s" in pushedItem ? pushedItem.s.map((row) => row[2]) : [],
+    );
+
+    return { sets, covers: phrases.includes("covers") };
+  };
+
+  it("writes a file's items and sets under the phases its lock reads, not those the push began with", async () => {
+    expect({
+      drainingThenWriting: await underLock(
+        new Map([["covers", "drain"]]),
+        COVERS_AS_EDGES,
+      ),
+      writingThenStatements: await underLock(COVERS_AS_EDGES, new Map()),
+    }).toEqual({
+      drainingThenWriting: {
+        sets: [
+          "test:src/a.test.ts>src/add.ts",
+          "test:src/b.test.ts>src/div.ts",
+        ],
+        covers: false,
+      },
+      writingThenStatements: { sets: [], covers: true },
+    });
+  });
+});

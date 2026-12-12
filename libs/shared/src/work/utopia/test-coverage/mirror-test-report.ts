@@ -166,29 +166,41 @@ export function anchoredSpecsIn(
     : Promise.resolve(new Map());
 }
 
-/** One file's items and the tombstones of its parts gone since the last push; a file mirrored again after a deletion whose tombstones failed takes its live ids out of the ones still pending, so a retry never tombstones them. A file whose covers are edges then writes its edge set, under the same file lock, after its items. */
+/** One file's items and the tombstones of its parts gone since the last push; a file mirrored again after a deletion whose tombstones failed takes its live ids out of the ones still pending, so a retry never tombstones them. A file whose covers are edges then writes its edge set, under the same file lock, after its items. Under a lock that reads the repository's states, the file's items and sets are built from the phases read there, so a state changed since the push began is written as it stands now. */
 async function mirrorTestFile(
   deps: TestReportMirrorDeps,
-  file: TestFileItems,
+  given: TestFileItems,
 ): Promise<{ outcome: MirrorOutcome; dropped: boolean }> {
-  return withTestFileWrite(deps, file.key, async (locked, beforePush) => {
+  return withTestFileWrite(deps, given.key, async (locked, beforePush) => {
+    const { file, edges } = await fileUnderLock(locked, given);
     const current = file.items();
     const pushed = await mirrorKeyedItems(locked, file.key, current);
 
     await keepPendingNotLive(locked, pendingKeyOf(file.key), current);
 
-    if (!deps.edges || !file.writesEdges) {
+    if (!edges || !file.writesEdges) {
       return pushed;
     }
-    const edges = await writeEdgeSets(
-      deps.edges,
-      locked.ledger,
-      { key: file.key, plan: file.edgeSets() },
-      beforePush,
-    );
+    const plan = { key: file.key, plan: file.edgeSets() };
+    const written = await writeEdgeSets(edges, locked.ledger, plan, beforePush);
 
-    return { ...pushed, outcome: combineOutcomes(pushed.outcome, edges) };
+    return { ...pushed, outcome: combineOutcomes(pushed.outcome, written) };
   });
+}
+
+/** The file and its edge writer under the phases the held lock reads; as built, when there is no edge writer or the ledger holds no lock. */
+async function fileUnderLock(
+  deps: TestReportMirrorDeps,
+  file: TestFileItems,
+): Promise<{ file: TestFileItems; edges?: EdgeWriterDeps }> {
+  const { edges, ledger } = deps;
+
+  if (!edges || !ledger.edgePhases) {
+    return { file, edges };
+  }
+  const phases = await ledger.edgePhases();
+
+  return { file: file.under(phases), edges: { ...edges, phases } };
 }
 
 /** The file's write under its lock when the ledger holds one: every push, the edge set's parts too, passes the lock's check first. */

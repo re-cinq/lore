@@ -26,11 +26,13 @@ import {
   type PruneSelection,
 } from "../../spec-trace/prune-removed-docs.js";
 import {
-  DOC_RELATIONS,
   docEdgeSet,
   docEdgeSetKey,
 } from "../../../domain/utopia/docs/doc-edges.js";
-import { leftOutOfItems } from "../../../domain/utopia/edges/edge-phases.js";
+import {
+  leftOutOfItems,
+  type EdgePhases,
+} from "../../../domain/utopia/edges/edge-phases.js";
 import {
   edgePlanOf,
   NO_EDGE_PLAN,
@@ -38,9 +40,9 @@ import {
 } from "../../../domain/utopia/edges/edge-plan.js";
 import type { EdgeRelation } from "../../../domain/utopia/edges/edge-assumptions.js";
 import { docPhasesOf, pushedUnder, recordPhases } from "./doc-phases-ledger.js";
+import { deleteDocEdges, writeDocEdges } from "./doc-edge-write.js";
 import {
   edgeSetsSettled,
-  writeEdgeSets,
   type EdgeWriterDeps,
 } from "../edges/write-edge-sets.js";
 import {
@@ -71,6 +73,8 @@ export interface PushedItemLedger {
   ): Promise<Result>;
   /** A test mirror can record the coverage that actually landed with its item ids. */
   recordItems?(path: string, items: readonly StatementItem[]): Promise<void>;
+  /** On a ledger a write lock holds: the phases the repository's states stand at now, read under its edge-state lock held shared until the lock is let go, so no state changes while the write runs (specs/utopia-graph-mirror FR22.1). */
+  edgePhases?(): Promise<EdgePhases>;
 }
 
 /** What Lore records of a mirrored document for the lists of documents to read: its kind and its status pill. */
@@ -181,13 +185,14 @@ async function pushStatements(
 ): Promise<MirrorOutcome> {
   const testSources = await readTestSources(targets.statements, input);
   const read = { ...input, testSources };
-  const plan = docPlan(targets.edges, read);
   const current = statementItems(read, leftOutWith(targets.edges));
   const outcome = await pushAndSettle(targets, input.path, current, previous);
 
   return combineOutcomes(
     outcome,
-    await writeDocEdges(targets, input.path, plan),
+    await writeDocEdges(targets, input.path, {
+      planOf: (edges) => docPlan(edges, read),
+    }),
   );
 }
 
@@ -212,13 +217,7 @@ async function pushAndSettle(
 }
 
 /** The document's set when one of its relations is written as edges; no set otherwise, and none with no edge in it. */
-function docPlan(
-  edges: EdgeWriterDeps | undefined,
-  input: DocStatementsInput,
-): EdgePlan {
-  if (!edges) {
-    return NO_EDGE_PLAN;
-  }
+function docPlan(edges: EdgeWriterDeps, input: DocStatementsInput): EdgePlan {
   const set = docEdgeSet(input, edges.phases);
 
   return set.edges.length === 0
@@ -231,35 +230,6 @@ function leftOutWith(edges: EdgeWriterDeps | undefined) {
   return (relation: EdgeRelation) =>
     edges !== undefined && leftOutOfItems(edges.phases, relation);
 }
-
-/** Writes the document's set, or deletes it once it has no edge, under the document's write lock; nothing while no document relation is moved. */
-async function writeDocEdges(
-  targets: DocTargets,
-  path: string,
-  plan: EdgePlan,
-): Promise<MirrorOutcome> {
-  const { edges } = targets;
-  const moved = edges && DOC_RELATIONS.some((r) => edges.phases.has(r));
-
-  if (!moved) {
-    return NOTHING_WRITTEN;
-  }
-  const key = docEdgeSetKey(path);
-  const write = (
-    beforePush?: () => Promise<void>,
-    ledger: PushedItemLedger = targets.ledger,
-  ) => writeEdgeSets(edges, ledger, { key, plan }, beforePush);
-
-  return targets.withDocEdgeWrite?.(path, write) ?? write();
-}
-
-const NOTHING_WRITTEN: MirrorOutcome = {
-  items: 0,
-  created: 0,
-  updated: 0,
-  unchanged: 0,
-  failed: [],
-};
 
 async function readTestSources(
   deps: DocMirrorDeps,
@@ -297,7 +267,7 @@ export async function unmirrorDocument(
   }
   const outcome = combineOutcomes(
     combineOutcomes(text, await pushItems(targets.statements, removed)),
-    await writeDocEdges(targets, path, NO_EDGE_PLAN),
+    await deleteDocEdges(targets, path),
   );
 
   if (outcome.failed.length === 0) {

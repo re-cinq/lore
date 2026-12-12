@@ -15,10 +15,17 @@ import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
 const SETTINGS = { utopia: { kb_id: "kb-1", ontology_version: 13 } };
 let repoSettings: Record<string, unknown> = SETTINGS;
+const settingsReadFor: string[] = [];
 
 vi.mock("../../outbound/project-boot.js", () => ({
-  projectFor: async () => ({
-    settings: { rawSettings: async () => repoSettings },
+  projectFor: async (repo: string) => ({
+    settings: {
+      rawSettings: async () => {
+        settingsReadFor.push(repo);
+
+        return repoSettings;
+      },
+    },
   }),
 }));
 
@@ -79,6 +86,7 @@ beforeEach(() => {
 
 interface Held {
   kindSources?: { kind: string; kbId: string; id: string; key: string }[];
+  fullName?: string;
 }
 
 function poolHolding(held: Held) {
@@ -89,6 +97,10 @@ function poolHolding(held: Held) {
       return {
         rows: (held.kindSources ?? []).filter(({ kind }) => kind === params[1]),
       };
+    }
+
+    if (/SELECT full_name FROM lore\.repos/.test(sql) && held.fullName) {
+      return { rows: [{ full_name: held.fullName }] };
     }
 
     return { rows: [] };
@@ -371,6 +383,23 @@ describe("coverageMirrorDeps", () => {
       ],
     ]);
     warn.mockRestore();
+  });
+
+  it("reads the edge states of Re-Cinq/Lore from the settings row Lore holds as re-cinq/lore", async () => {
+    repoSettings = {
+      utopia: { ...SETTINGS.utopia, edge_relations: { covers: "writing" } },
+    };
+    settingsReadFor.length = 0;
+    const pool = poolHolding({
+      kindSources: [STORED_COVERAGE],
+      fullName: "re-cinq/lore",
+    });
+    const deps = await coverageMirrorDeps(asPool(pool), "Re-Cinq/Lore", env);
+
+    expect({
+      phases: deps?.edges ? [...deps.edges.phases] : null,
+      settingsRow: settingsReadFor.at(-1),
+    }).toEqual({ phases: [["covers", "edges"]], settingsRow: "re-cinq/lore" });
   });
 });
 

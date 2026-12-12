@@ -12,30 +12,42 @@ import {
   recordIndexedCoverage,
 } from "../../../outbound/utopia/coverage-by-file.js";
 import type { Fence } from "./part-lease.js";
+import { withEdgeStatesShared } from "../../../outbound/utopia/edge-states.js";
 
-/** A test file's writes take the same lock in coverage workers and backfills. */
+/** A test file's writes take the same lock in coverage workers and backfills; the locked ledger reads the repository's edge states under its edge-state lock, held shared until the write is done. */
 export function coverageWriteLedger(
   repo: string,
   pool: Pool,
   fence?: Fence,
 ): PushedItemLedger {
-  const lockRepo = repo.toLowerCase();
-
   return {
     pushedFor: (key) => pushedItemsFor(pool, repo, key),
     record: (key, ids) => savePushedItems(pool, repo, key, ids),
-    withTestFileWrite: (key, write) =>
-      withCoverageLock(pool, [lockRepo, key], async (db, check) => {
-        await fence?.();
-        await invalidateCoverage(db, repo, key);
-        const ledger = lockedLedger(db, repo, fence);
-
-        return write(ledger, pushFence(fence, check));
-      }),
+    withTestFileWrite: testFileWriteOf(pool, repo, fence),
   };
 }
 
-/** A document's edge set write under the lock a test file's write takes, keyed `doc:<path>`, so an ingest and a backfill of one document send one request at a time. Each request passes the lock's check first, and the set keys are read and recorded on the connection that holds the lock, so a writer that lost it records nothing over the one that took it. */
+/** A test file's write under its lock, the coverage of the file invalidated first, its ledger on the held connection. */
+function testFileWriteOf(
+  pool: Pool,
+  repo: string,
+  fence?: Fence,
+): NonNullable<PushedItemLedger["withTestFileWrite"]> {
+  return (key, write) =>
+    withCoverageLock(pool, [repo.toLowerCase(), key], async (db, check) => {
+      await fence?.();
+      await invalidateCoverage(db, repo, key);
+
+      return withEdgeStatesShared(db, repo, (edgePhases) =>
+        write(
+          { ...lockedLedger(db, repo, fence), edgePhases },
+          pushFence(fence, check),
+        ),
+      );
+    });
+}
+
+/** A document's edge set write under the lock a test file's write takes, keyed `doc:<path>`, so an ingest and a backfill of one document send one request at a time. Each request passes the lock's check first, and the set keys are read and recorded on the connection that holds the lock, so a writer that lost it records nothing over the one that took it; the repository's edge states are read there too, under its edge-state lock held shared. */
 export function withDocEdgeWriteLock<Result>(
   pool: Pool,
   repo: string,
@@ -45,11 +57,15 @@ export function withDocEdgeWriteLock<Result>(
     ledger: PushedItemLedger,
   ) => Promise<Result>,
 ): Promise<Result> {
-  return withCoverageLock(
-    pool,
-    [repo.toLowerCase(), `doc:${path}`],
-    (db, assertWritable) =>
-      write(async () => assertWritable(), heldLedger(db, repo, assertWritable)),
+  const key: [string, string] = [repo.toLowerCase(), `doc:${path}`];
+
+  return withCoverageLock(pool, key, (db, assertWritable) =>
+    withEdgeStatesShared(db, repo, (edgePhases) =>
+      write(async () => assertWritable(), {
+        ...heldLedger(db, repo, assertWritable),
+        edgePhases,
+      }),
+    ),
   );
 }
 

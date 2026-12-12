@@ -2,6 +2,7 @@
 
 import { createHash } from "node:crypto";
 import {
+  boundedSetKey,
   EDGE_LIMITS,
   edgeSetOf,
   edgeSetRequest,
@@ -16,11 +17,16 @@ export interface EdgePlan {
 
 export const NO_EDGE_PLAN: EdgePlan = { sets: [] };
 
+/** The sets of a ledger key, each under a key Utopia takes ({@link boundedSetKey}) and split into parts where one request does not hold it. */
 export function edgePlanOf(
   sets: readonly EdgeSet[],
   limits: EdgeLimits = EDGE_LIMITS,
 ): EdgePlan {
-  return { sets: sets.flatMap((set) => partsOf(set, limits)) };
+  return {
+    sets: sets.flatMap((set) =>
+      partsOf({ ...set, key: boundedSetKey(set.key) }, limits),
+    ),
+  };
 }
 
 /** Two writers' plans for one key, as one. */

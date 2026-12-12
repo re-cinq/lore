@@ -27,6 +27,7 @@ import { enforcedBaseImageChange, saveAudited } from "./repo-base-image.js";
 import { enforceNotAMirror } from "../../../work/repo/enforce-not-a-mirror.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
 import { enforceStoreSettingsValid } from "./store-settings.js";
+import { keptEdgeStates, withoutEdgeStates } from "./kept-edge-states.js";
 import { isMaxOpenPrs } from "@re-cinq/lore-shared/loops/implementation-loop-max-open-prs.js";
 
 const RepoSettingsBody = z.object({
@@ -294,7 +295,9 @@ function repoUpdateClauses(body: RepoSettingsBody): {
   }
 
   if (body.settings !== undefined) {
-    updates.push(`settings = ${settingsMerge(body.settings, values)}`);
+    const merged = settingsMerge(withoutEdgeStates(body.settings), values);
+
+    updates.push(`settings = ${keptEdgeStates(merged, body.settings)}`);
   }
 
   return { updates, values };
