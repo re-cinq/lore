@@ -1,4 +1,4 @@
-// Writes the edge sets one ledger key owns (a test file's, a document's) to Utopia's edge-set route (re-cinq/utopia RC-055): one request per set, one request in flight. The set keys that landed are kept in the ledger under `/edge-sets:<key>`, so a set the next write no longer has, or every set of a deleted file, is deleted. A set that does not fit one request kept what it says in the statement items (edges/edge-plan.ts) and is counted and logged here.
+// Writes the edge sets one ledger key owns (a test file's, a document's) to Utopia's edge-set route (re-cinq/utopia RC-055): one request per set, one request in flight. Two ledger rows keep track of them. `/edge-sets-open:<key>` holds every set still to write or delete; it is written before the first request, so a worker that stops between a request and its record leaves the set open and the next write takes it up. `/edge-sets:<key>` holds only the sets that landed. A set the next write no longer has, in either row, is deleted. A set that does not fit one request kept what it says in the statement items (edges/edge-plan.ts) and is counted and logged here.
 
 import type { EdgePlan } from "../../../domain/utopia/edges/edge-plan.js";
 import type { EdgePhases } from "../../../domain/utopia/edges/edge-phases.js";
@@ -37,28 +37,96 @@ export function edgeSetsKeyOf(key: string): string {
   return `/edge-sets:${key}`;
 }
 
-/** Writes the plan's sets one after the other, deletes the file's sets the plan no longer has, and records the keys that stand. A set that fails is named and its key kept, so the next push writes it again. */
+/** The ledger key a file's set keys still to write or delete are kept under. */
+export function edgeSetsOpenKeyOf(key: string): string {
+  return `/edge-sets-open:${key}`;
+}
+
+type SetLedger = Pick<PushedItemLedger, "pushedFor" | "record">;
+
+/** Whether every set the file's last write meant to write or delete landed: nothing is open. */
+export async function edgeSetsSettled(
+  ledger: Pick<PushedItemLedger, "pushedFor">,
+  key: string,
+): Promise<boolean> {
+  return (await ledger.pushedFor(edgeSetsOpenKeyOf(key))).length === 0;
+}
+
+/** Writes the plan's sets one after the other and deletes the file's sets the plan no longer has, landed or open. Every set to write or delete is recorded as open before the first request; afterwards the landed row holds the sets whose write landed and the open row the sets whose request failed, each named, so the next push takes them up again. */
 export async function writeEdgeSets(
   deps: EdgeSetWrites,
-  ledger: Pick<PushedItemLedger, "pushedFor" | "record">,
+  ledger: SetLedger,
   { key: testKey, plan }: { key: string; plan: EdgePlan },
   beforeAttempt?: Check,
 ): Promise<MirrorOutcome> {
   logKept(testKey, plan);
-  const before = await ledger.pushedFor(edgeSetsKeyOf(testKey));
+  const landed = await ledger.pushedFor(edgeSetsKeyOf(testKey));
+  const known = await knownSetKeys(ledger, testKey);
   const current = new Set(plan.sets.map((set) => set.key));
-  const gone = before.filter((key) => !current.has(key));
+  const gone = known.filter((key) => !current.has(key));
+
+  await recordOpen(ledger, testKey, { current, gone });
   const written = await inTurn([
     ...plan.sets.map((set) => () => put(deps, set, beforeAttempt)),
     ...gone.map((key) => () => remove(deps, key, beforeAttempt)),
   ]);
-  const failedKeys = written.flatMap((one) => one.failedKey ?? []);
 
-  await ledger.record(edgeSetsKeyOf(testKey), [
-    ...new Set([...current, ...failedKeys]),
-  ]);
+  await settleSetKeys(ledger, testKey, { current, gone, landed, written });
 
   return tally(written);
+}
+
+/** The landed row keeps each set the plan has whose write landed, or that had landed before and whose replacement failed, as Utopia still holds its last version; the sets whose request failed stay open. */
+async function settleSetKeys(
+  ledger: SetLedger,
+  key: string,
+  { current, gone, landed, written }: Settled,
+): Promise<void> {
+  const failedKeys = new Set(written.flatMap((one) => one.failedKey ?? []));
+  const stillHeld = (set: string) =>
+    !failedKeys.has(set) || landed.includes(set);
+  const open = [...failedKeys].map((set) =>
+    gone.includes(set) ? openDelete(set) : set,
+  );
+
+  await ledger.record(edgeSetsKeyOf(key), [...current].filter(stillHeld));
+  await ledger.record(edgeSetsOpenKeyOf(key), open);
+}
+
+/** Every set the write is about to write or delete, recorded before the first request. */
+function recordOpen(
+  ledger: SetLedger,
+  key: string,
+  { current, gone }: Pick<Settled, "current" | "gone">,
+): Promise<void> {
+  return ledger.record(edgeSetsOpenKeyOf(key), [
+    ...current,
+    ...gone.map(openDelete),
+  ]);
+}
+
+/** An open delete is kept with a leading `-`, so an open write still tells a live file from a deleted one. */
+function openDelete(set: string): string {
+  return `-${set}`;
+}
+
+interface Settled {
+  current: ReadonlySet<string>;
+  gone: readonly string[];
+  landed: readonly string[];
+  written: readonly Written[];
+}
+
+/** Every set key the file may have in Utopia: the landed ones and the ones still open, once each, in that order. */
+async function knownSetKeys(ledger: SetLedger, key: string): Promise<string[]> {
+  return [
+    ...new Set([
+      ...(await ledger.pushedFor(edgeSetsKeyOf(key))),
+      ...(await ledger.pushedFor(edgeSetsOpenKeyOf(key))).map((set) =>
+        set.replace(/^-/, ""),
+      ),
+    ]),
+  ];
 }
 
 /** The sets kept in the items are counted, never dropped in silence. */

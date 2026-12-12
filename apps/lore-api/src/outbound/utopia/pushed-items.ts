@@ -19,6 +19,21 @@ export async function pushedItemsFor(
   return rows.at(0)?.external_ids ?? [];
 }
 
+/** The item ids last pushed under each path, in the order asked, read in one statement so the rows come from one snapshot; none for a path with no row. */
+export async function pushedItemsForPaths(
+  pool: Pick<Pool, "query">,
+  repo: string,
+  paths: readonly string[],
+): Promise<string[][]> {
+  const { rows } = await pool.query<{ path: string; external_ids: string[] }>(
+    "SELECT path, external_ids FROM lore.utopia_pushed_items WHERE lower(repo) = lower($1) AND path = ANY($2::text[])",
+    [repo, paths],
+  );
+  const held = new Map(rows.map((row) => [row.path, row.external_ids]));
+
+  return paths.map((path) => held.get(path) ?? []);
+}
+
 /** One row per document, matched on the repo without regard to case, so the latest push replaces the list. */
 export async function savePushedItems(
   pool: Pick<Pool, "query">,
@@ -123,12 +138,13 @@ const HELD_DOCS_SQL = `SELECT path FROM lore.utopia_pushed_items
   WHERE lower(repo) = lower($1) AND kind = $2
   ORDER BY path COLLATE "C"`;
 
-/** The file rows under a key prefix ($2) that hold ids, or, for a test file whose links are all edges, the keys of its edge sets under `/edge-sets:<key>` (specs/utopia-graph-mirror FR22.6); every id the row holds is the file's own (its path under the id prefix $3): a document whose path merely starts like a key carries a kind, or `stmt:` and `doc:` ids, and is no file. */
+/** The file rows under a key prefix ($2) that hold ids, or, for a test file whose links are all edges, the keys of its edge sets that landed (`/edge-sets:<key>`) or are still to write or delete (`/edge-sets-open:<key>`, so a delete that failed is sent again by the next prune; specs/utopia-graph-mirror FR22.6); every id the row holds is the file's own (its path under the id prefix $3): a document whose path merely starts like a key carries a kind, or `stmt:` and `doc:` ids, and is no file. */
 const HELD_FILES_SQL = `SELECT substr(p.path, length($2) + 1) AS path FROM lore.utopia_pushed_items p
   WHERE lower(p.repo) = lower($1) AND starts_with(p.path, $2) AND p.kind IS NULL
     AND (cardinality(p.external_ids) > 0 OR EXISTS (
       SELECT 1 FROM lore.utopia_pushed_items e
-      WHERE lower(e.repo) = lower(p.repo) AND e.path = '/edge-sets:' || p.path
+      WHERE lower(e.repo) = lower(p.repo)
+        AND e.path IN ('/edge-sets:' || p.path, '/edge-sets-open:' || p.path)
         AND cardinality(e.external_ids) > 0))
     AND NOT EXISTS (SELECT 1 FROM unnest(p.external_ids) AS held(id)
       WHERE NOT starts_with(held.id, $3 || substr(p.path, length($2) + 1)))

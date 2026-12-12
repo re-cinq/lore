@@ -94,6 +94,23 @@ describe("a document's links written as edges", () => {
     expect([await backfill(), await backfill()]).toEqual([["item", "put"], []]);
   });
 
+  it("pushes a document once more on a backfill when its last edge write left a set open, though it was written under the phases in force", async () => {
+    const mirrored = targets("validated_by:edges", {
+      "specs/runs/spec.md": ["stmt:specs/runs/spec.md#s:fr1"],
+      "/edge-phases:doc:specs/runs/spec.md": ["validated_by:edges"],
+      "/edge-sets-open:doc:specs/runs/spec.md": ["doc:specs/runs/spec.md"],
+    });
+
+    await mirrorDocument(mirrored.targets, input, {
+      skipMirroredStatements: true,
+    });
+
+    expect({
+      steps: mirrored.steps.map((step) => step.split(" ")[0]),
+      open: mirrored.rows.get("/edge-sets-open:doc:specs/runs/spec.md"),
+    }).toEqual({ steps: ["item", "put"], open: [] });
+  });
+
   it("keeps a document a backfill finds as pushed, with no relation moved, and records nothing more for it", async () => {
     const mirrored = targets("", {
       "specs/runs/spec.md": ["stmt:specs/runs/spec.md#s:fr1"],
@@ -107,6 +124,77 @@ describe("a document's links written as edges", () => {
       steps: [],
       rows: ["specs/runs/spec.md"],
     });
+  });
+
+  it("writes and deletes a document's set under the document's write lock, passing the lock's check to each request and recording its keys through the lock's ledger", async () => {
+    const mirrored = targets("validated_by:edges", {
+      "/edge-sets:doc:specs/runs/spec.md": ["doc:specs/runs/spec.md#old"],
+    });
+    const seen: string[] = [];
+    const lockRows = new Map<string, string[]>([
+      ["/edge-sets:doc:specs/runs/spec.md", ["doc:specs/runs/spec.md#old"]],
+    ]);
+    const lockLedger = {
+      pushedFor: async (key: string) => lockRows.get(key) ?? [],
+      record: async (key: string, ids: string[]) => {
+        lockRows.set(key, ids);
+      },
+    };
+    const locked = {
+      ...mirrored.targets,
+      withDocEdgeWrite: async <Result>(
+        path: string,
+        write: (
+          beforePush: () => Promise<void>,
+          ledger: typeof lockLedger,
+        ) => Promise<Result>,
+      ) => {
+        seen.push(`lock ${path}`);
+        const result = await write(async () => {
+          seen.push("check");
+        }, lockLedger);
+
+        seen.push(`unlock ${path}`);
+
+        return result;
+      },
+      edges: {
+        ...mirrored.targets.edges,
+        putEdgeSet: async (
+          request: EdgeSetRequest,
+          before?: () => Promise<void>,
+        ) => {
+          await before?.();
+          seen.push(`put ${request.set}`);
+
+          return { result: "created" as const };
+        },
+        deleteEdgeSet: async (set: string, before?: () => Promise<void>) => {
+          await before?.();
+          seen.push(`delete ${set}`);
+
+          return { result: "updated" as const };
+        },
+      },
+    };
+
+    await mirrorDocument(locked, input);
+
+    expect({
+      landedOnTheLock: lockRows.get("/edge-sets:doc:specs/runs/spec.md"),
+      landedElsewhere: mirrored.rows.get("/edge-sets:doc:specs/runs/spec.md"),
+    }).toEqual({
+      landedOnTheLock: ["doc:specs/runs/spec.md"],
+      landedElsewhere: ["doc:specs/runs/spec.md#old"],
+    });
+    expect(seen).toEqual([
+      "lock specs/runs/spec.md",
+      "check",
+      "put doc:specs/runs/spec.md",
+      "check",
+      "delete doc:specs/runs/spec.md#old",
+      "unlock specs/runs/spec.md",
+    ]);
   });
 
   it("deletes a deleted document's set with its statement items", async () => {

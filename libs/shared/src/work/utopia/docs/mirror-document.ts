@@ -37,7 +37,9 @@ import {
   type EdgePlan,
 } from "../../../domain/utopia/edges/edge-plan.js";
 import type { EdgeRelation } from "../../../domain/utopia/edges/edge-assumptions.js";
+import { docPhasesOf, pushedUnder, recordPhases } from "./doc-phases-ledger.js";
 import {
+  edgeSetsSettled,
   writeEdgeSets,
   type EdgeWriterDeps,
 } from "../edges/write-edge-sets.js";
@@ -95,6 +97,14 @@ export interface DocTargets {
   edges?: EdgeWriterDeps;
   /** Where a sweep that failed is recorded as owed, apart from the documents' listing, so a backfill sweeps once more without listing a deleted document again. */
   owedSweep?: OwedSweep;
+  /** The document's write lock for its edge set, which an ingest and a backfill of the same document share; each request passes its check first, and the set keys are recorded through the ledger the lock holds. Absent, the set is written without one. */
+  withDocEdgeWrite?<Result>(
+    path: string,
+    write: (
+      beforePush?: () => Promise<void>,
+      ledger?: PushedItemLedger,
+    ) => Promise<Result>,
+  ): Promise<Result>;
 }
 
 export interface OwedSweep {
@@ -129,7 +139,7 @@ export async function mirrorDocument(
   return combineOutcomes(text, await pushUnderPhases(targets, input, seen));
 }
 
-/** A backfill keeps a document as pushed when the ledger holds its statements and it was last written under the phases in force. */
+/** A backfill keeps a document as pushed when the ledger holds its statements, it was last written under the phases in force, and no set of it is still open. */
 async function keptByBackfill(
   targets: DocTargets,
   path: string,
@@ -138,7 +148,8 @@ async function keptByBackfill(
   return (
     seen.options.skipMirroredStatements === true &&
     keptAsPushed(seen.previous) &&
-    pushedUnder(targets, path, seen.phases)
+    (await pushedUnder(targets, path, seen.phases)) &&
+    edgeSetsSettled(targets.ledger, docEdgeSetKey(path))
   );
 }
 
@@ -155,42 +166,6 @@ async function pushUnderPhases(
   }
 
   return statements;
-}
-
-/** The moved document relations with their phases, as one word; empty while none is moved. */
-function docPhasesOf(edges: EdgeWriterDeps | undefined): string {
-  return DOC_RELATIONS.flatMap((relation) => {
-    const phase = edges?.phases.get(relation);
-
-    return phase ? [`${relation}:${phase}`] : [];
-  }).join(",");
-}
-
-/** Whether the document was last written under these phases; a document written before any relation moved has no row, which reads as none moved. A backfill keeps a document as pushed only then: after a relation moved, its items still carry the relation and its set is not written. */
-async function pushedUnder(
-  targets: DocTargets,
-  path: string,
-  phases: string,
-): Promise<boolean> {
-  const [recorded = ""] = await targets.ledger.pushedFor(docPhasesKey(path));
-
-  return recorded === phases;
-}
-
-/** Records the phases a document was written under; no row is written while none is moved and none was recorded, so a deployment that moves no relation keeps its ledger as it is. */
-async function recordPhases(
-  targets: DocTargets,
-  path: string,
-  phases: string,
-): Promise<void> {
-  if (!(await pushedUnder(targets, path, phases))) {
-    await targets.ledger.record(docPhasesKey(path), phases ? [phases] : []);
-  }
-}
-
-/** The ledger key that holds the phases of the document relations a document's items and set were last written under: a leading `/`, which no repository path starts with. */
-function docPhasesKey(path: string): string {
-  return `/edge-phases:doc:${path}`;
 }
 
 /** A backfill keeps a document's statements as pushed once the ledger holds them under the items' current, statement-keyed ids; ids keyed by position, as items were pushed before 2026-11-26, are pushed again once, which tombstones them and closes their facts. */
@@ -259,7 +234,7 @@ function leftOutWith(edges: EdgeWriterDeps | undefined, plan: EdgePlan) {
     leftOutOfItems(edges.phases, relation);
 }
 
-/** Writes the document's set, or deletes it once it has no edge; nothing while no document relation is moved. */
+/** Writes the document's set, or deletes it once it has no edge, under the document's write lock; nothing while no document relation is moved. */
 async function writeDocEdges(
   targets: DocTargets,
   path: string,
@@ -268,9 +243,16 @@ async function writeDocEdges(
   const { edges } = targets;
   const moved = edges && DOC_RELATIONS.some((r) => edges.phases.has(r));
 
-  return moved
-    ? writeEdgeSets(edges, targets.ledger, { key: docEdgeSetKey(path), plan })
-    : NOTHING_WRITTEN;
+  if (!moved) {
+    return NOTHING_WRITTEN;
+  }
+  const key = docEdgeSetKey(path);
+  const write = (
+    beforePush?: () => Promise<void>,
+    ledger: PushedItemLedger = targets.ledger,
+  ) => writeEdgeSets(edges, ledger, { key, plan }, beforePush);
+
+  return targets.withDocEdgeWrite?.(path, write) ?? write();
 }
 
 const NOTHING_WRITTEN: MirrorOutcome = {

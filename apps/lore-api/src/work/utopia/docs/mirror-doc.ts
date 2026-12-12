@@ -1,3 +1,4 @@
+import { withDocEdgeWriteLock } from "../test-coverage/coverage-write-ledger.js";
 // The ingest-side door for specs, ADRs and other markdown documents: the whole file goes to the repo's `docs` Utopia source and its statements to the `test-coverage` one, a failed item failing the ingest so it is logged and counted.
 
 import { getPool } from "@re-cinq/lore-server-core/platform/db.js";
@@ -83,7 +84,10 @@ export async function docTargetsFor(
 function docUpkeep(
   pool: Pool,
   repo: string,
-): Pick<DocTargets, "ledger" | "listing" | "sweepMissing" | "owedSweep"> {
+): Pick<
+  DocTargets,
+  "ledger" | "listing" | "sweepMissing" | "owedSweep" | "withDocEdgeWrite"
+> {
   return {
     ledger: {
       pushedFor: (path) => pushedItemsFor(pool, repo, path),
@@ -91,13 +95,28 @@ function docUpkeep(
         savePushedItems(pool, repo, path, externalIds),
     },
     listing: docListing(pool, repo),
-    sweepMissing: async () => {
-      await Promise.all([
-        sweepKindSource(pool, repo, "docs"),
-        sweepKindSource(pool, repo, "test-coverage"),
-      ]);
-    },
+    sweepMissing: () => sweepDocSources(pool, repo),
     owedSweep: { owe: () => oweSweep(pool, repo) },
+    ...docEdgeLock(pool, repo),
+  };
+}
+
+/** The sweep of both sources that deletes what a tombstone only marked. */
+async function sweepDocSources(pool: Pool, repo: string): Promise<void> {
+  await Promise.all([
+    sweepKindSource(pool, repo, "docs"),
+    sweepKindSource(pool, repo, "test-coverage"),
+  ]);
+}
+
+/** A document's edge set is written under the lock an ingest and a backfill of it share. */
+function docEdgeLock(
+  pool: Pool,
+  repo: string,
+): Pick<DocTargets, "withDocEdgeWrite"> {
+  return {
+    withDocEdgeWrite: (path, write) =>
+      withDocEdgeWriteLock(pool, repo, path, write),
   };
 }
 

@@ -5,7 +5,12 @@ import {
   type EdgeSetRequest,
 } from "../../../domain/utopia/edges/edge-sets.js";
 import { enforceTrue } from "../../../lib/enforce.js";
-import { edgeSetsKeyOf, writeEdgeSets } from "./write-edge-sets.js";
+import {
+  edgeSetsKeyOf,
+  edgeSetsOpenKeyOf,
+  edgeSetsSettled,
+  writeEdgeSets,
+} from "./write-edge-sets.js";
 
 const edge = (n: number): Edge => ({
   subject: { name: `t${n}`, kind: "Test" },
@@ -93,11 +98,93 @@ describe("writing a test file's edge sets", () => {
 
     expect({
       failed: outcome.failed,
-      recorded: ledger.rows.get(edgeSetsKeyOf(TEST_KEY)),
+      landed: ledger.rows.get(edgeSetsKeyOf(TEST_KEY)),
+      open: ledger.rows.get(edgeSetsOpenKeyOf(TEST_KEY)),
+      settled: await edgeSetsSettled(ledger, TEST_KEY),
     }).toEqual({
       failed: ["test:src/a.test.ts>src/gone.ts: utopia answered 503: busy"],
-      recorded: [A.key, "test:src/a.test.ts>src/gone.ts"],
+      landed: [A.key],
+      open: ["-test:src/a.test.ts>src/gone.ts"],
+      settled: false,
     });
+  });
+
+  it("records every set it will write or delete as open before its first request, and keeps open after it only the sets whose request failed", async () => {
+    const ledger = memoryLedger({
+      [edgeSetsKeyOf(TEST_KEY)]: ["test:src/a.test.ts>src/gone.ts"],
+    });
+    let openAtFirstRequest: string[] | undefined;
+    const deps = {
+      putEdgeSet: async () => {
+        openAtFirstRequest ??= ledger.rows.get(edgeSetsOpenKeyOf(TEST_KEY));
+
+        return { result: "created" as const };
+      },
+      deleteEdgeSet: async () => ({ result: "updated" as const }),
+    };
+
+    await writeEdgeSets(deps, ledger, {
+      key: TEST_KEY,
+      plan: { sets: [A, B], kept: [] },
+    });
+
+    expect({
+      openAtFirstRequest,
+      landed: ledger.rows.get(edgeSetsKeyOf(TEST_KEY)),
+      open: ledger.rows.get(edgeSetsOpenKeyOf(TEST_KEY)),
+      settled: await edgeSetsSettled(ledger, TEST_KEY),
+    }).toEqual({
+      openAtFirstRequest: [A.key, B.key, "-test:src/a.test.ts>src/gone.ts"],
+      landed: [A.key, B.key],
+      open: [],
+      settled: true,
+    });
+  });
+
+  it("deletes a set that landed while the worker stopped before recording it, on the next write that no longer has it", async () => {
+    const ledger = memoryLedger();
+    const stopped = {
+      ...ledger,
+      record: async (key: string, ids: string[]) => {
+        enforceTrue(
+          key !== edgeSetsKeyOf(TEST_KEY) || ids.length === 0,
+          Error,
+          "the worker stopped",
+        );
+        await ledger.record(key, ids);
+      },
+    };
+
+    await writeEdgeSets(utopia(), stopped, {
+      key: TEST_KEY,
+      plan: { sets: [A], kept: [] },
+    }).catch(() => undefined);
+    const deps = utopia();
+
+    await writeEdgeSets(deps, ledger, {
+      key: TEST_KEY,
+      plan: { sets: [], kept: [] },
+    });
+
+    expect({
+      calls: deps.calls,
+      settled: await edgeSetsSettled(ledger, TEST_KEY),
+    }).toEqual({ calls: [`delete ${A.key}`], settled: true });
+  });
+
+  it("keeps a set that landed before as landed, and open, when the write that replaces it fails", async () => {
+    const ledger = memoryLedger({ [edgeSetsKeyOf(TEST_KEY)]: [A.key] });
+
+    await writeEdgeSets(
+      utopia((set) => set === A.key),
+      ledger,
+      { key: TEST_KEY, plan: { sets: [A, B], kept: [] } },
+    );
+
+    expect({
+      landed: ledger.rows.get(edgeSetsKeyOf(TEST_KEY)),
+      open: ledger.rows.get(edgeSetsOpenKeyOf(TEST_KEY)),
+    }).toEqual({ landed: [A.key, B.key], open: [A.key] });
   });
 
   it("deletes every set of a deleted test file", async () => {

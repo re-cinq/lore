@@ -3,7 +3,11 @@ import { reportWithHistory } from "@re-cinq/lore-shared/project/test-reports/rep
 import type { TestReportRow } from "@re-cinq/lore-shared/project/test-reports/test-reports-port.js";
 import type { Pool } from "pg";
 import { parseEdgePhases } from "@re-cinq/lore-shared/utopia/edge-phases.js";
-import { latestRunOf, withMirror } from "./coverage-backfill-deps.js";
+import {
+  latestRunOf,
+  fileMirrored,
+  withMirror,
+} from "./coverage-backfill-deps.js";
 
 const A = "a".repeat(40);
 const C = "c".repeat(40);
@@ -70,5 +74,51 @@ describe("the mirror a coverage backfill writes through", () => {
     );
 
     expect(seen).toEqual([phases]);
+  });
+});
+
+describe("whether a coverage backfill leaves a file as it is", () => {
+  const ledger = (rows: Record<string, string[]>) => {
+    const asked: string[][] = [];
+
+    return {
+      asked,
+      read: async (paths: readonly string[]) => {
+        asked.push([...paths]);
+
+        return paths.map((path) => rows[path] ?? []);
+      },
+    };
+  };
+  const KEY = "test:src/a.test.ts";
+
+  it("leaves a test file with items, or with set keys landed or open, as the report it lacks the covered lines of would drop its covers, and writes one that holds nothing, reading its rows at once", async () => {
+    const reads: string[][][] = [];
+    const held = async (rows: Record<string, string[]>) => {
+      const one = ledger(rows);
+      const answer = await fileMirrored(one.read, KEY);
+
+      reads.push(one.asked);
+
+      return answer;
+    };
+
+    expect({
+      held: [
+        await held({ [KEY]: ["test:src/a.test.ts#1"] }),
+        await held({ [`/edge-sets:${KEY}`]: [`${KEY}>src/a.ts`] }),
+        await held({ [`/edge-sets-open:${KEY}`]: [`${KEY}>src/b.ts`] }),
+        await held({}),
+      ],
+      reads: reads.map((calls) => calls.length),
+    }).toEqual({ held: [true, true, true, false], reads: [1, 1, 1, 1] });
+  });
+
+  it("asks only the item row for a source file", async () => {
+    const code = ledger({});
+
+    await fileMirrored(code.read, "code:src/a.ts");
+
+    expect(code.asked).toEqual([["code:src/a.ts"]]);
   });
 });

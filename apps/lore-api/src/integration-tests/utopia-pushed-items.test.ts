@@ -12,6 +12,7 @@ import {
   oweSweep,
   owedSweepGeneration,
   pushedItemsFor,
+  pushedItemsForPaths,
   recordOwedSweep,
   reposOwingSweep,
   saveDocListing,
@@ -269,6 +270,77 @@ describe("lore.utopia_pushed_items", () => {
     expect([withSets, await seen()]).toEqual([
       { ran: ["src/edges.test.ts"], held: ["src/edges.test.ts"] },
       { ran: [], held: [] },
+    ]);
+  });
+
+  it("reads it-pushed/paths' rows for test:a, /edge-sets:test:a and a path with no row in the order asked", async () => {
+    await savePushedItems(pool, "it-pushed/paths", "test:a", ["test:a#1"]);
+    await savePushedItems(pool, "it-pushed/paths", "/edge-sets:test:a", ["k"]);
+
+    expect(
+      await pushedItemsForPaths(pool, "IT-pushed/Paths", [
+        "/edge-sets:test:a",
+        "test:none",
+        "test:a",
+      ]),
+    ).toEqual([["k"], [], ["test:a#1"]]);
+  });
+
+  it("keeps it-pushed/newedges' src/new.test.ts, whose first edge writes all failed, in its newest run and its held test files", async () => {
+    const repo = "it-pushed/newedges";
+
+    await new PgTestReports(pool).upsertLatest({
+      repo,
+      commit: "c1",
+      branch: "main",
+      tests: [{ id: "n", name: "new", file: "src/new.test.ts" }],
+      outcomes: { n: true },
+    });
+    await savePushedItems(pool, repo, "test:src/new.test.ts", []);
+    await savePushedItems(pool, repo, "/edge-sets-open:test:src/new.test.ts", [
+      "test:src/new.test.ts>src/a.ts",
+    ]);
+
+    expect({
+      ran: (await new PgMirroredDocRecords(pool).latestRun(repo))?.tests.map(
+        (test) => test.file,
+      ),
+      held: await heldPaths(pool, repo, "test"),
+    }).toEqual({ ran: ["src/new.test.ts"], held: ["src/new.test.ts"] });
+  });
+
+  it("holds it-pushed/edgeopen's deleted src/gone.test.ts while the delete of one of its edge sets is still open, out of its newest run, and lets it go once nothing is open", async () => {
+    const repo = "it-pushed/edgeopen";
+
+    await new PgTestReports(pool).upsertLatest({
+      repo,
+      commit: "c1",
+      branch: "main",
+      tests: [{ id: "g", name: "goes", file: "src/gone.test.ts" }],
+      outcomes: { g: true },
+    });
+    await savePushedItems(pool, repo, "test:src/gone.test.ts", []);
+    await savePushedItems(pool, repo, "/edge-sets:test:src/gone.test.ts", []);
+    await savePushedItems(pool, repo, "/edge-sets-open:test:src/gone.test.ts", [
+      "-test:src/gone.test.ts>src/a.ts",
+    ]);
+    const open = {
+      ran: (await new PgMirroredDocRecords(pool).latestRun(repo))?.tests.map(
+        (test) => test.file,
+      ),
+      held: await heldPaths(pool, repo, "test"),
+    };
+
+    await savePushedItems(
+      pool,
+      repo,
+      "/edge-sets-open:test:src/gone.test.ts",
+      [],
+    );
+
+    expect([open, await heldPaths(pool, repo, "test")]).toEqual([
+      { ran: [], held: ["src/gone.test.ts"] },
+      [],
     ]);
   });
 

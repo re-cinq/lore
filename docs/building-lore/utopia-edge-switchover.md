@@ -50,7 +50,7 @@ To go back, do these steps in order:
 2. Bind the phrase of `R` again in every knowledge base.
 3. Remove `R` from the setting and deploy. Push every repository once more. The items carry `R` again.
 
-The set keys a file wrote are in `lore.utopia_pushed_items` under `/edge-sets:<key>`. Use them to check that no set of `R` alone is left.
+The set keys a file wrote are in `lore.utopia_pushed_items`: the sets that landed under `/edge-sets:<key>`, and the writes and deletes that have not landed yet under `/edge-sets-open:<key>` (a delete starts with `-`). Check both rows: a set whose delete failed is only in the open row, and it is still in Utopia until a later push deletes it.
 
 ## Order across relations
 

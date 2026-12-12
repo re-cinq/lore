@@ -1,3 +1,7 @@
+import {
+  edgeSetsKeyOf,
+  edgeSetsOpenKeyOf,
+} from "@re-cinq/lore-shared/utopia/write-edge-sets.js";
 // The GitHub reads, the ledger, the test report and the mirrors a repo's code and test backfill runs on, wired as an ingest wires them.
 
 import { parseTestDescriptors } from "@re-cinq/lore-shared";
@@ -15,7 +19,7 @@ import { PgTestReports } from "@re-cinq/lore-shared/project/test-reports/test-re
 import type { TestReportsRepository } from "@re-cinq/lore-shared/project/test-reports/test-reports-port.js";
 import type { Pool } from "pg";
 import { projectFor } from "../../../outbound/project-boot.js";
-import { pushedItemsFor } from "../../../outbound/utopia/pushed-items.js";
+import { pushedItemsForPaths } from "../../../outbound/utopia/pushed-items.js";
 import { coverageMirrorDeps } from "../kind-source.js";
 import { repoKnowledgeBase } from "../repo-mirror.js";
 import { ledgerUpkeep } from "./mirror-coverage.js";
@@ -39,12 +43,23 @@ export async function coverageBackfillDepsFor(
   return {
     files,
     // A test file whose links are all edges holds no item id; the keys of its edge sets say it was mirrored (specs/utopia-graph-mirror FR22.6).
-    mirrored: async (key) =>
-      (await pushedItemsFor(pool, repo, key)).length > 0 ||
-      (await pushedItemsFor(pool, repo, `/edge-sets:${key}`)).length > 0,
+    mirrored: (key) =>
+      fileMirrored((paths) => pushedItemsForPaths(pool, repo, paths), key),
     ...coverageMirrors(pool, repo, files),
     latestRun: (branch) => latestRunOf(reports, repo, branch),
   };
+}
+
+/** Whether a backfill leaves a file as it is: the ledger holds its items, or, for a test file whose links are all edges and that pushes no item (specs/utopia-graph-mirror FR22.6), any set key, landed or open. A backfill rebuilds a test file from the report's outcomes without its covered lines, so writing it again would drop its covers; an open set is written again by the next report of the file, which has them. The rows are read in one statement, so a write landing in between cannot make both look empty. */
+export async function fileMirrored(
+  read: (paths: readonly string[]) => Promise<string[][]>,
+  key: string,
+): Promise<boolean> {
+  const paths = key.startsWith("test:")
+    ? [key, edgeSetsKeyOf(key), edgeSetsOpenKeyOf(key)]
+    : [key];
+
+  return (await read(paths)).some((ids) => ids.length > 0);
 }
 
 /** A source file and a run of tests, each pushed as an ingest pushes them. */

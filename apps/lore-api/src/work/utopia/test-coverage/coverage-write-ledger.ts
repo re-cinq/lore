@@ -35,6 +35,39 @@ export function coverageWriteLedger(
   };
 }
 
+/** A document's edge set write under the lock a test file's write takes, keyed `doc:<path>`, so an ingest and a backfill of one document send one request at a time. Each request passes the lock's check first, and the set keys are read and recorded on the connection that holds the lock, so a writer that lost it records nothing over the one that took it. */
+export function withDocEdgeWriteLock<Result>(
+  pool: Pool,
+  repo: string,
+  path: string,
+  write: (
+    beforePush: () => Promise<void>,
+    ledger: PushedItemLedger,
+  ) => Promise<Result>,
+): Promise<Result> {
+  return withCoverageLock(
+    pool,
+    [repo.toLowerCase(), `doc:${path}`],
+    (db, assertWritable) =>
+      write(async () => assertWritable(), heldLedger(db, repo, assertWritable)),
+  );
+}
+
+/** The push ledger on the connection that holds a lock, writing only while the lock holds. */
+function heldLedger(
+  db: Queryable,
+  repo: string,
+  assertWritable: () => void,
+): PushedItemLedger {
+  return {
+    pushedFor: (key) => pushedItemsFor(db, repo, key),
+    record: async (key, ids) => {
+      assertWritable();
+      await savePushedItems(db, repo, key, ids);
+    },
+  };
+}
+
 function pushFence(
   fence: Fence | undefined,
   assertWritable: () => void,
@@ -219,8 +252,8 @@ async function readRememberingIds(
   return ids;
 }
 
-/** A test file's edge-set keys (`/edge-sets:test:<path>`) name no document: a removed one was deleted in Utopia, and owes no sweep. */
-const EDGE_SETS_PREFIX = "/edge-sets:";
+/** A test file's edge-set keys, landed (`/edge-sets:<key>`) or open (`/edge-sets-open:<key>`), name no statement item: a key leaving them owes no sweep. */
+const EDGE_SETS_PREFIX = "/edge-sets";
 
 /** The coverage worker owes the sweep before forgetting ids it removed. */
 function removedSweep(
