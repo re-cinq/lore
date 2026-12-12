@@ -31,8 +31,6 @@ export interface RunVisualizationPanelProps {
   reason: string | null;
   /** How the run ended, for the chip; null while it runs. Optional so a page that predates it reads as still unknown. */
   runOutcome?: string | null;
-  // nodeId → agents-editor href for each agent node the catalog holds; resolved server-side, the panel only renders what it is handed.
-  agentEditHrefs?: Record<string, string>;
   /** nodeId → the model an agent node runs on, resolved server-side against the catalog. */
   nodeModels?: Record<string, NodeModel>;
   /** The task's status transitions, folded into the selected node's transcript. */

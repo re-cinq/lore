@@ -1,13 +1,4 @@
 import { describe, expect, it } from "vitest";
-import Hapi from "@hapi/hapi";
-import type { Pool } from "pg";
-import { InMemoryAgentDefinitions } from "@re-cinq/lore-shared/project/agents/agent-defs-floor.fixture.js";
-import {
-  AUTH,
-  LEGACY_TOKEN,
-} from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
-import { registerBearerScope } from "../transport/http/bearer-scope.js";
-import { orgAgentDefinitionUpdateRoute } from "../transport/routes/agent-definitions/org-update.js";
 import {
   EXTENDED_REVIEWER,
   EXTENSION,
@@ -73,12 +64,6 @@ async function appliedScratchPack() {
   return { pack, result };
 }
 
-function poolHolding(syncJson: string): Pool {
-  return {
-    query: async () => ({ rows: [{ value: syncJson }] }),
-  } as unknown as Pool;
-}
-
 describe("a scratch pack applied to an install", () => {
   it("appends the extension to the shipped prompt of the reviewer", async () => {
     const { pack } = await appliedScratchPack();
@@ -108,48 +93,6 @@ describe("a scratch pack applied to an install", () => {
       agents: expect.arrayContaining(["reviewer", "acme-worker"]),
       pipelines: ["acme-flow"],
       error: null,
-    });
-  });
-
-  it("answers 409 pack_managed to a write of the pack's reviewer through the real route, leaving the floor's prompt", async () => {
-    const { pack } = await appliedScratchPack();
-    const floor = new InMemoryAgentDefinitions();
-    const pool = poolHolding(JSON.stringify(pack.sync));
-    const server = Hapi.server();
-
-    process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
-    process.env.LORE_PACK_REPO = "acme/scratch-pack";
-    await floor.put("reviewer", {
-      settings: {
-        model: "claude-sonnet-4-6",
-        prompt: "Review the diff.\n\nCheck our naming rules.",
-        image: "agent:1",
-        timeoutMinutes: 30,
-      },
-    });
-    registerBearerScope(server, () => pool);
-    server.route(
-      orgAgentDefinitionUpdateRoute(
-        () => pool,
-        () => floor,
-      ),
-    );
-
-    const res = await server.inject({
-      method: "PUT",
-      url: "/api/agent-definitions/reviewer",
-      headers: AUTH,
-      payload: { name: "reviewer", model: "claude-opus-4-8" },
-    });
-
-    expect({
-      status: res.statusCode,
-      body: JSON.parse(res.payload),
-      model: (await floor.get("reviewer"))?.body.settings.model,
-    }).toEqual({
-      status: 409,
-      body: { error: "pack_managed" },
-      model: "claude-sonnet-4-6",
     });
   });
 });

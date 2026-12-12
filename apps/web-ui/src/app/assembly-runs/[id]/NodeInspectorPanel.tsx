@@ -1,7 +1,6 @@
 "use client";
 
 // The panel beside the graph (run-viz FR4.14): the selected node's detail card, or the hint to pick one. Prop-driven, no state or IO of its own (DDAU).
-import Link from "next/link";
 import type { AssemblyLineDefinition } from "@/lib/assembly-line-definition";
 import type { AssemblyRunNode } from "@/lib/assembly-runs";
 import type { NodeRunState } from "@/lib/run-event-reducer";
@@ -23,7 +22,6 @@ interface SelectedNodeSectionProps {
   selectedAttempts: Parameters<typeof RunNodeDetail>[0]["attempts"];
   /** Which engine walks the run; a floor node can be run again from the card. */
   engine?: string;
-  agentEditHrefs?: Record<string, string>;
   nodeModels?: Record<string, NodeModel>;
   visibleNodeCount: number;
   /** The attempt the center column shows, marked in the card's history. */
@@ -65,7 +63,6 @@ interface NodeInspectorProps {
   row: Parameters<typeof RunNodeDetail>[0]["row"];
   attempts: Parameters<typeof RunNodeDetail>[0]["attempts"];
   engine?: string;
-  agentEditHref?: string;
   model: NodeModel | null;
   selectedIteration?: number;
   onPickAttempt?: (iteration: number) => void;
@@ -87,7 +84,7 @@ function NodeInspector(props: NodeInspectorProps) {
         model={props.model}
         selectedIteration={props.selectedIteration}
         onPickAttempt={props.onPickAttempt}
-        actions={<NodeActions {...props} />}
+        actions={<RunNodeSlot {...props} />}
       />
     </section>
   );
@@ -104,7 +101,6 @@ function inspectorPropsFor(
     state: props.selectedState ?? undefined,
     row: props.latestRows.get(nodeId),
     attempts: props.selectedAttempts,
-    agentEditHref: props.agentEditHrefs?.[nodeId],
     model: props.nodeModels?.[nodeId] ?? null,
     selectedIteration: props.selectedIteration,
     onPickAttempt: props.onPickAttempt,
@@ -122,16 +118,6 @@ function pageFacts(props: SelectedNodeSectionProps) {
   };
 }
 
-/** The card header's actions: run the node again, and edit its agent. */
-function NodeActions(props: NodeInspectorProps) {
-  return (
-    <>
-      <RunNodeSlot {...props} />
-      <EditAgentSlot href={props.agentEditHref} />
-    </>
-  );
-}
-
 /** "Run this station" on a floor run's agent or service node (run-viz FR4.14): the exit and fail nodes end the run, a person's station is answered rather than run, and a marker has nothing to run. */
 function RunNodeSlot({
   nodeId,
@@ -144,21 +130,4 @@ function RunNodeSlot({
   }
 
   return <RunNodeButton runId={runId} nodeId={nodeId} />;
-}
-
-/** The link to this node's agent definition, absent when the node has no editable agent. It sits inside a <summary>, so it stops propagation — without it the card toggles shut behind the click. */
-function EditAgentSlot({ href }: { href: string | undefined }) {
-  if (href === undefined) {
-    return null;
-  }
-
-  return (
-    <Link
-      className="btn-secondary"
-      href={href}
-      onClick={(event) => event.stopPropagation()}
-    >
-      Edit agent
-    </Link>
-  );
 }

@@ -12,14 +12,7 @@ export type AgentWithInheritedFields = AgentDefinition & {
   inherited_fields?: string[];
 };
 
-export function scopeNote(scope: {
-  orgScope: boolean;
-  inherited: boolean;
-}): string {
-  if (scope.orgScope) {
-    return "This is the organisation default. Saving updates it for every repo without its own override.";
-  }
-
+export function scopeNote(scope: { inherited: boolean }): string {
   if (scope.inherited) {
     return "These values are inherited from the organisation default. Saving creates a project agent for this repo; later edits update it.";
   }
@@ -29,7 +22,7 @@ export function scopeNote(scope: {
 
 export function agentFormValues(
   agent: AgentWithInheritedFields | null,
-  { isNew, orgScope = false }: { isNew: boolean; orgScope?: boolean },
+  { isNew }: { isNew: boolean },
 ) {
   const { name, executionMode } = resolveNameAndMode(agent);
   const { reviewRequired, timeoutMinutes } = resolveReviewAndTimeout(agent);
@@ -40,7 +33,7 @@ export function agentFormValues(
     executionMode,
     reviewRequired,
     timeoutMinutes,
-    prompt: resolvePrompt(agent, { isNew, promptInherited, orgScope }),
+    prompt: resolvePrompt(agent, { isNew, promptInherited }),
     promptPlaceholder: resolvePromptPlaceholder(agent),
     promptInherited,
     ...resolveModelFields(agent),
@@ -53,16 +46,16 @@ function isPromptInherited(agent: AgentWithInheritedFields | null): boolean {
   return !!agent?.inherited_fields?.includes("prompt");
 }
 
-/** The org default's own page edits its prompt, which the floor cannot clear; a repo's page edits only an override, leaving an inherited prompt as the placeholder. */
+/** A repo's page edits only an override, leaving an inherited prompt as the placeholder. */
 function resolvePrompt(
   agent: AgentWithInheritedFields | null,
-  scope: { isNew: boolean; promptInherited: boolean; orgScope: boolean },
+  scope: { isNew: boolean; promptInherited: boolean },
 ): string {
   if (scope.isNew) {
     return "";
   }
 
-  return (scope.orgScope ? agent?.prompt : overridePrompt(agent, scope)) ?? "";
+  return overridePrompt(agent, scope) ?? "";
 }
 
 function overridePrompt(

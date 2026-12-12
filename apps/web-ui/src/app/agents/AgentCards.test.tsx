@@ -18,7 +18,7 @@ const triage: AgentDefinition = {
 const catalog = { usage: null, activity: null, presence: null };
 
 describe("AgentCards", () => {
-  it("links Edit to /agents/edit/loop-tdd and not for the pack-managed acme-triage", () => {
+  it("links nothing on the cards of acme-triage and loop-tdd, offering no Edit", () => {
     const { container } = render(
       <AgentCards
         agents={[
@@ -33,7 +33,7 @@ describe("AgentCards", () => {
       Array.from(container.querySelectorAll("a")).map((a) =>
         a.getAttribute("href"),
       ),
-    ).toEqual(["/agents/edit/loop-tdd"]);
+    ).toEqual([]);
   });
 
   it("says Managed by pack on the acme-triage card", () => {

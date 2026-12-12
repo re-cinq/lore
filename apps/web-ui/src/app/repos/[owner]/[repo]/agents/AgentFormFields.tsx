@@ -75,12 +75,10 @@ export function PodResourceFields({
 interface ImageFieldsProps {
   image: string | null | undefined;
   defaultImage?: string;
-  /** The approval PR is the repo-scoped two-key ceremony; the org default's image is gated by admin scope alone. */
-  showApprovalPr: boolean;
 }
 
 export function ImageFields(props: ImageFieldsProps): React.ReactElement {
-  const { image, defaultImage, showApprovalPr } = props;
+  const { image, defaultImage } = props;
 
   return (
     <>
@@ -90,14 +88,10 @@ export function ImageFields(props: ImageFieldsProps): React.ReactElement {
         defaultValue={image ?? ""}
         placeholder={image ?? defaultImage ?? "(inherit default runner image)"}
       />
-      <ImageNote defaultImage={defaultImage} showApprovalPr={showApprovalPr} />
+      <ImageNote defaultImage={defaultImage} />
 
-      {showApprovalPr && (
-        <>
-          <label>Approval PR (only when changing the image)</label>
-          <input name="approval_pr" placeholder="re-cinq/lore#123" />
-        </>
-      )}
+      <label>Approval PR (only when changing the image)</label>
+      <input name="approval_pr" placeholder="re-cinq/lore#123" />
     </>
   );
 }
@@ -125,20 +119,16 @@ export function HiddenFields({
 
 export function ScopeNote({
   isNew,
-  orgScope,
   inherited,
 }: {
   isNew: boolean;
-  orgScope: boolean;
   inherited: boolean;
 }): React.ReactElement | null {
   if (isNew) {
     return null;
   }
 
-  return (
-    <p className={styles.formNote}>{scopeNote({ orgScope, inherited })}</p>
-  );
+  return <p className={styles.formNote}>{scopeNote({ inherited })}</p>;
 }
 
 export function FormActions({
@@ -281,11 +271,8 @@ function resourceFields(
 }
 
 /** What blank means, and what changing it costs. The approval requirement is stated HERE rather than only enforced server-side, so the ceremony is visible before the save fails. */
-function ImageNote(props: {
-  defaultImage?: string;
-  showApprovalPr: boolean;
-}): React.ReactElement {
-  const { defaultImage, showApprovalPr } = props;
+function ImageNote(props: { defaultImage?: string }): React.ReactElement {
+  const { defaultImage } = props;
 
   return (
     <span className={styles.formNote}>
@@ -297,7 +284,7 @@ function ImageNote(props: {
         </>
       ) : null}{" "}
       when blank.
-      {showApprovalPr && <ApprovalPrNote />}
+      <ApprovalPrNote />
     </span>
   );
 }

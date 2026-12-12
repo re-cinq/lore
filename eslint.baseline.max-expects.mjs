@@ -14,7 +14,6 @@ export const MAX_EXPECTS_BASELINE = [
   "apps/lore-api/src/transport/http/rate-limit.test.ts",
   "apps/lore-api/src/transport/openapi/build-document.test.ts",
   "apps/lore-api/src/transport/openapi/coverage.test.ts",
-  "apps/lore-api/src/transport/routes/agent-definitions/org-update.test.ts",
   "apps/lore-api/src/transport/routes/analytics/credit-ledger.test.ts",
   "apps/lore-api/src/transport/routes/analytics/spend-window.test.ts",
   "apps/lore-api/src/transport/routes/assembly-lines/run-stream.test.ts",

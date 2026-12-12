@@ -122,7 +122,7 @@ A file that is still in the pack but refused keeps what the last apply set. Appl
 
 ## Agents and skills the pack manages are read-only
 
-An agent the pack supplies cannot be edited as an organization default in the web UI or through `PUT /api/agent-definitions/{name}`: the write answers `409 {"error":"pack_managed"}`, and the Edit link is hidden. A skill the pack supplies is read-only the same way: `PUT` and `DELETE` on `/api/skill-definitions/{name}` answer `409 {"error":"pack_managed"}`, the Skills list shows "Managed by pack", and the skill page has no Save. Edit the file in the pack instead.
+No organization default agent is edited in the web UI or through the API, on any install: `PUT` and `DELETE /api/agent-definitions/{name}` answer `410`, and the Agents page shows each agent without an Edit link. You change an organization default in the pack, and an install with no pack runs the agents Lore ships. A skill the pack supplies is read-only the same way: `PUT` and `DELETE` on `/api/skill-definitions/{name}` answer `409 {"error":"pack_managed"}`, the Skills list shows "Managed by pack", and the skill page has no Save. Edit the file in the pack instead.
 
 A per-repository override of the same agent stays editable and is kept when the pack updates the organization default. Once `LORE_PACK_REPO` is unset, nothing is pack-managed.
 

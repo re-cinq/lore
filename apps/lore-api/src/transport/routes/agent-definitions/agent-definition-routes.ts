@@ -5,8 +5,7 @@ import { agentDefinitionActivityRoute } from "./activity.js";
 import { orgAgentDefinitionsRoute } from "./org-list.js";
 import { agentPresenceRoute } from "./presence.js";
 import { agentModelsRoute } from "./models.js";
-import { orgAgentDefinitionUpdateRoute } from "./org-update.js";
-import { orgAgentDefinitionArchiveRoute } from "./org-archive.js";
+import { retiredOrgAgentWriteRoutes } from "./org-retired.js";
 import {
   agentsGetRoute,
   agentsPostRoute,
@@ -14,7 +13,7 @@ import {
   agentsDeleteRoute,
 } from "./agents.js";
 
-/** The recipes a run resolves by name, read and edited here. */
+/** The recipes a run resolves by name, read here, and written for a repository. */
 export function agentDefinitionRoutes(
   getPool: () => Pool | null,
 ): ServerRoute[] {
@@ -25,8 +24,7 @@ export function agentDefinitionRoutes(
     orgAgentDefinitionsRoute(getPool),
     agentPresenceRoute(),
     agentModelsRoute(),
-    orgAgentDefinitionUpdateRoute(getPool),
-    orgAgentDefinitionArchiveRoute(getPool),
+    ...retiredOrgAgentWriteRoutes(),
     agentsPostRoute(getPool),
     agentsPutRoute(getPool),
     agentsDeleteRoute(getPool),

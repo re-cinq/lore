@@ -7,7 +7,6 @@ import {
   listOrgAgents,
   createAgent,
   updateAgent,
-  saveOrgAgent,
   deleteAgent,
 } from "./agents-api";
 import type { AgentDefinition } from "./agents-mirror";
@@ -168,57 +167,6 @@ describe("fetchAgentUsage", () => {
   it("an ok response with no usage key is a known-empty envelope, not unknown", async () => {
     mockFetch(200, {});
     expect(await fetchAgentUsage()).toEqual({ refs: {} });
-  });
-});
-
-describe("saveOrgAgent", () => {
-  it("PUTs the org-default resource and returns ok", async () => {
-    const spy = vi.fn(async (_url: string, _init?: RequestInit) => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ agent: { ...def, project_id: null } }),
-    }));
-
-    global.fetch = spy as unknown as typeof fetch;
-    const r = await saveOrgAgent({ name: "general", model: "claude-opus-4-8" });
-
-    expect(r).toEqual({ status: "ok", agent: { ...def, project_id: null } });
-    expect(spy.mock.calls[0][0]).toBe(
-      "https://lore-api.test/api/agent-definitions/general",
-    );
-    expect((spy.mock.calls[0][1] as RequestInit).method).toBe("PUT");
-  });
-
-  it("maps a 400 image_org_gated response to an error message", async () => {
-    mockFetch(400, { error: "image_org_gated", detail: "per-repo only" });
-    expect(await saveOrgAgent({ name: "general", image: "x" })).toEqual({
-      status: "error",
-      message: "image_org_gated",
-    });
-  });
-
-  it("names the first issue of a 400 invalid_agent: the MCP server with no url", async () => {
-    mockFetch(400, {
-      error: "invalid_agent",
-      issues: [
-        {
-          path: ["mcp_servers", 0],
-          message: "a stdio server needs a command, any other a url",
-        },
-      ],
-    });
-    expect(await saveOrgAgent({ name: "general" })).toEqual({
-      status: "error",
-      message:
-        "invalid_agent: mcp_servers.0: a stdio server needs a command, any other a url",
-    });
-  });
-
-  it("returns unconfigured when there is no session to save an org default with", async () => {
-    vi.mocked(sessionToken).mockResolvedValueOnce(null);
-    expect(await saveOrgAgent({ name: "general" })).toEqual({
-      status: "unconfigured",
-    });
   });
 });
 

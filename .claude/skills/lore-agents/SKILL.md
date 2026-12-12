@@ -65,8 +65,9 @@ curl -fsS -X DELETE -H "authorization: Bearer $ADMIN_TOKEN" \
 - `model` accepts the curated ids (`claude-opus-5-5`, `claude-sonnet-5-5`,
   `claude-haiku-5-5`, `claude-fable-5`) or any custom model id.
 - A null/absent field on a repo override **inherits** the org default. A field set to null leaves the variant, so it inherits again.
-  To drop every override at once, DELETE the variant. The org defaults are edited on
-  the global `/agents` page (`PUT /api/agent-definitions/<name>`); the md files in
+  To drop every override at once, DELETE the variant. The org defaults are read on
+  the global `/agents` page and changed through the organisation pack (`LORE_PACK_REPO`; `PUT` and
+  `DELETE /api/agent-definitions/<name>` answer `410`); the md files in
   `libs/shared/src/agent-defaults/` (an agent's whole definition: settings in the
   frontmatter, prompt in the body; the pipeline files only name it) only seed an
   agent the floor does not hold yet, so a PR to one does not change a saved agent.

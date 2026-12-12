@@ -261,3 +261,22 @@ describe("parseAgentInput visit_token (FR-013)", () => {
     ).toThrow("visit_token and headers_secret are mutually exclusive");
   });
 });
+
+describe("parseAgentInput MCP server transport", () => {
+  it("refuses an http server with no url and a stdio server with no command, naming a command or a url", () => {
+    const refusal = "a stdio server needs a command, any other a url";
+
+    expect(() =>
+      parseAgentInput({
+        name: "general",
+        mcp_servers: [{ name: "files", transport: "http" }],
+      }),
+    ).toThrow(refusal);
+    expect(() =>
+      parseAgentInput({
+        name: "general",
+        mcp_servers: [{ name: "files", transport: "stdio" }],
+      }),
+    ).toThrow(refusal);
+  });
+});

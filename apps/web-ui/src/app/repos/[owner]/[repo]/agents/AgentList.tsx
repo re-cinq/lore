@@ -16,8 +16,8 @@ import {
 import styles from "./agents.module.css";
 
 interface AgentListProps {
-  /** Repo base path for Edit links; null renders org-catalog (/agents). */
-  base: string | null;
+  /** Repo base path for Edit links. */
+  base: string;
   agents: AgentWithLayer[];
   /** Repo-level base image from lore.repos.settings.base_image, when on a repo's Agents tab. */
   baseImage?: string | null;
@@ -27,8 +27,6 @@ interface AgentListProps {
   usage?: AgentUsage | null;
   /** Each definition's last 30 days on this repository's runs; null when the endpoint is unreachable (renders unknown). */
   activity?: Partial<Record<string, DefinitionActivity>> | null;
-  /** With base null: link to global org editor (/agents/edit/[name]). */
-  orgEditable?: boolean;
   /** Drops a repo override so the org default resolves again; omitted where there is no repo to remove one from. */
   remove?: RemoveOverride;
   /** Where each value of each agent comes from, by agent name, from the repository's pack. */
@@ -37,16 +35,12 @@ interface AgentListProps {
 
 /** Agent definitions table; org vs project labeling (editing on dedicated pages). */
 export default function AgentList(props: AgentListProps) {
-  const { base, agents, orgEditable = false } = props;
+  const { agents } = props;
 
   return (
     <div>
-      <ScopeHint base={base} orgEditable={orgEditable} />
-      {agents.length === 0 ? (
-        <EmptyDefinitions />
-      ) : (
-        <AgentTable {...props} showEdit={base !== null || orgEditable} />
-      )}
+      <RepoScopeHint />
+      {agents.length === 0 ? <EmptyDefinitions /> : <AgentTable {...props} />}
     </div>
   );
 }
@@ -60,31 +54,7 @@ function EmptyDefinitions() {
   );
 }
 
-/** Editing is a per-repo act everywhere except the org catalog, so where you are decides what an edit means. */
-function ScopeHint({
-  base,
-  orgEditable,
-}: {
-  base: string | null;
-  orgEditable: boolean;
-}) {
-  if (base !== null) {
-    return <RepoScopeHint />;
-  }
-
-  if (orgEditable) {
-    return <OrgEditableHint />;
-  }
-
-  return (
-    <p className={styles.hint}>
-      The org-default catalog every repo inherits. Editing is a per-repo act —
-      open a repo&apos;s Agents tab to override a definition there.
-    </p>
-  );
-}
-
-interface AgentTableProps extends Pick<
+type AgentTableProps = Pick<
   AgentListProps,
   | "base"
   | "agents"
@@ -94,16 +64,13 @@ interface AgentTableProps extends Pick<
   | "activity"
   | "remove"
   | "sources"
-> {
-  showEdit: boolean;
-}
+>;
 
-/** The trailing edit column exists only where editing is possible, rather than rendering a disabled control — a column of dead links says less than no column. */
 function AgentTable(props: AgentTableProps) {
   return (
     <div className={styles.tableWrap}>
       <table>
-        <TableHead showEdit={props.showEdit} />
+        <TableHead />
         <AgentRows {...props} />
       </table>
     </div>
@@ -122,18 +89,7 @@ function RepoScopeHint() {
   );
 }
 
-/** In the org catalog with edit rights: a save here moves every repo that has not overridden the definition, which is worth saying before someone saves. */
-function OrgEditableHint() {
-  return (
-    <p className={styles.hint}>
-      The org-default catalog every repo inherits. Editing here updates the
-      organisation default for every repo without its own override; a
-      repo&apos;s Agents tab still overrides per repo.
-    </p>
-  );
-}
-
-function TableHead({ showEdit }: { showEdit: boolean }) {
+function TableHead() {
   return (
     <thead>
       <tr>
@@ -144,7 +100,7 @@ function TableHead({ showEdit }: { showEdit: boolean }) {
         <th>Mode</th>
         <th>Used by</th>
         <th>Last 30 days</th>
-        {showEdit && <th></th>}
+        <th></th>
       </tr>
     </thead>
   );
@@ -152,8 +108,7 @@ function TableHead({ showEdit }: { showEdit: boolean }) {
 
 /** One row per resolved definition, in the order the caller resolved them. */
 function AgentRows(props: AgentTableProps) {
-  const { base, agents, usage, activity, showEdit, sources } = props;
-  const remove = base === null ? undefined : props.remove;
+  const { base, agents, usage, activity, sources, remove } = props;
 
   return (
     <tbody>
@@ -165,7 +120,7 @@ function AgentRows(props: AgentTableProps) {
           effectiveImage={rowEffectiveImage(agent, props)}
           usage={usage ?? null}
           activity={activityLine(activity ?? null, agent.name, usage ?? null)}
-          editHref={showEdit ? editHref(base, agent.name) : null}
+          editHref={editHref(base, agent.name)}
           remove={remove}
         />
       ))}
@@ -175,15 +130,11 @@ function AgentRows(props: AgentTableProps) {
 
 function rowEffectiveImage(
   agent: AgentWithLayer,
-  { base, baseImage = null, orgImages }: AgentTableProps,
+  { baseImage = null, orgImages }: AgentTableProps,
 ): EffectiveImage | null {
-  return base === null
-    ? null
-    : resolveEffectiveImage(agent, baseImage, orgImages);
+  return resolveEffectiveImage(agent, baseImage, orgImages);
 }
 
-function editHref(base: string | null, name: string): string {
-  return base !== null
-    ? `${base}/agents/${encodeURIComponent(name)}/edit`
-    : `/agents/edit/${encodeURIComponent(name)}`;
+function editHref(base: string, name: string): string {
+  return `${base}/agents/${encodeURIComponent(name)}/edit`;
 }

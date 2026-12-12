@@ -87,18 +87,6 @@ describe("AgentList", () => {
     });
   });
 
-  it("hides Edit for a pack-managed row in the editable org catalog too", () => {
-    const { container } = render(
-      <AgentList
-        base={null}
-        orgEditable
-        agents={[{ ...org, pack_managed: true }]}
-      />,
-    );
-
-    expect(container.querySelectorAll("a")).toHaveLength(0);
-  });
-
   it("offers Remove on the project-scoped row only — an org default has no override to drop", () => {
     const { container } = render(
       <AgentList base={base} agents={[org, project]} remove={vi.fn()} />,
@@ -114,14 +102,6 @@ describe("AgentList", () => {
   it("renders no Remove when the page passes no remove action", () => {
     const { queryByText } = render(
       <AgentList base={base} agents={[project]} />,
-    );
-
-    expect(queryByText("Remove")).toBeNull();
-  });
-
-  it("renders no Remove in the org catalog, where a definition belongs to no repo", () => {
-    const { queryByText } = render(
-      <AgentList base={null} agents={[project]} orgEditable />,
     );
 
     expect(queryByText("Remove")).toBeNull();
@@ -223,41 +203,6 @@ describe("AgentList", () => {
     expect(unknown.getByTestId("mode-general").textContent).toEqual(
       "claude-code",
     );
-  });
-
-  it("a null base renders the read-only org catalog — no Edit column, org-default hint", () => {
-    const { container, getByText, queryByText } = render(
-      <AgentList base={null} agents={[org]} usage={usageOf({})} />,
-    );
-
-    expect(queryByText("Edit")).toBeNull();
-    expect(
-      Array.from(container.querySelectorAll("thead th")).map(
-        (th) => th.textContent,
-      ),
-    ).toEqual([
-      "Name",
-      "Scope",
-      "Model",
-      "Timeout",
-      "Mode",
-      "Used by",
-      "Last 30 days",
-    ]);
-    expect(getByText(/org-default catalog every repo inherits/)).toBeTruthy();
-  });
-
-  it("orgEditable links each row to the global org-default editor", () => {
-    const { getByText } = render(
-      <AgentList base={null} agents={[org]} usage={usageOf({})} orgEditable />,
-    );
-
-    expect(getByText("Edit").closest("a")?.getAttribute("href")).toBe(
-      `/agents/edit/${org.name}`,
-    );
-    expect(
-      getByText(/updates the organisation default for every repo/),
-    ).toBeTruthy();
   });
 
   it("the Mode cell keeps the station tag even when lines reference the station", () => {

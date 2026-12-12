@@ -25,7 +25,7 @@ export type AgentFormAction = (
   fd: FormData,
 ) => Promise<AgentFormState>;
 
-/** Agent create/edit form; org editing forks to project agent (upserts via updateAgent). */
+/** Agent create/edit form; an edit forks the org default into a project agent (upserts via updateAgent). */
 export interface AgentFormProps {
   repo: string;
   agent: AgentWithInheritedFields | null;
@@ -33,8 +33,6 @@ export interface AgentFormProps {
   isNew: boolean;
   /** Default runner image for placeholder (shows inherited, not prefilled). */
   defaultImage?: string;
-  /** Org-default editing hides the repo-scoped approval PR input. */
-  orgScope?: boolean;
   /** What the skills select offers, or why it offers nothing. */
   skills?: SkillCatalogue;
   /** The models the clusters list, or null when unknown. */
@@ -42,10 +40,10 @@ export interface AgentFormProps {
 }
 
 export default function AgentForm(props: AgentFormProps) {
-  const { repo, agent, isNew, defaultImage, orgScope = false } = props;
+  const { repo, agent, isNew, defaultImage } = props;
   const [state, formAction] = useActionState(props.action, {});
-  const formValues = agentFormValues(agent, { isNew, orgScope });
-  const values = { ...formValues, repo, isNew, orgScope };
+  const formValues = agentFormValues(agent, { isNew });
+  const values = { ...formValues, repo, isNew };
 
   return (
     <form action={formAction} className="task-form">
@@ -67,7 +65,6 @@ export default function AgentForm(props: AgentFormProps) {
 type AgentFormValues = ReturnType<typeof agentFormValues> & {
   repo: string;
   isNew: boolean;
-  orgScope: boolean;
 };
 
 interface IdentityFieldsProps {
@@ -96,7 +93,7 @@ function IdentityFields(props: IdentityFieldsProps) {
   );
 }
 
-/** The parts of the request the reader does not fill in: the fields carried through hidden, and the note saying whether this save writes an org default or a repo override. */
+/** The parts of the request the reader does not fill in: the fields carried through hidden, and the note saying whether this save writes a repo override. */
 function FormPreamble({ values }: { values: AgentFormValues }) {
   return (
     <>
@@ -107,11 +104,7 @@ function FormPreamble({ values }: { values: AgentFormValues }) {
         reviewRequired={values.reviewRequired}
       />
 
-      <ScopeNote
-        isNew={values.isNew}
-        orgScope={values.orgScope}
-        inherited={values.inherited}
-      />
+      <ScopeNote isNew={values.isNew} inherited={values.inherited} />
     </>
   );
 }
@@ -137,11 +130,7 @@ function ExecutionFields(props: ExecutionFieldsProps) {
       />
       <PodResourceFields podResources={values.podResources} />
       <ToolFields values={values} skills={skills} />
-      <ImageFields
-        image={image}
-        defaultImage={defaultImage}
-        showApprovalPr={!values.orgScope}
-      />
+      <ImageFields image={image} defaultImage={defaultImage} />
     </>
   );
 }

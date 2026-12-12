@@ -207,27 +207,6 @@ describe("AgentForm", () => {
     expect(memoryLimit.placeholder).toBe("1Gi");
   });
 
-  it("orgScope notes the org-wide save, shows the image input and hides the approval input", () => {
-    const { container, getByText } = render(
-      <AgentForm
-        listedModels={null}
-        repo=""
-        agent={agent}
-        action={noop}
-        isNew={false}
-        orgScope
-      />,
-    );
-
-    expect(
-      getByText(/Saving updates it for every repo without its own override/),
-    ).toBeTruthy();
-    expect({
-      image: container.querySelector('input[name="image"]') !== null,
-      approvalPr: container.querySelector('input[name="approval_pr"]') !== null,
-    }).toEqual({ image: true, approvalPr: false });
-  });
-
   it("prefills the lore MCP server's name, url and Authorization secret from the agent's config", () => {
     const { getByLabelText } = render(
       <AgentForm

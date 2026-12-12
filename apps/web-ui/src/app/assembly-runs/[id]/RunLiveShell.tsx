@@ -33,7 +33,6 @@ export interface RunLiveShellProps {
   definition: AssemblyLineDefinition | null;
   taskEvents: readonly TaskRuntimeEvent[];
   llmCalls: readonly TaskRuntimeLlmCall[];
-  agentEditHrefs?: Record<string, string>;
   nodeModels?: Record<string, NodeModel>;
   /** The issue the run works on, read server-side; null when the run names none or GitHub could not answer. */
   issue?: Issue | null;
@@ -79,7 +78,6 @@ function panelProps(sources: PanelSources) {
     runOutcome: run.outcome,
     prNumber: run.prNumber,
     engine: run.engine,
-    agentEditHrefs: props.agentEditHrefs,
     nodeModels: props.nodeModels,
     taskEvents: live.taskEvents,
     onFrame: applyFrame,

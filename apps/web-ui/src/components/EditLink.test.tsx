@@ -15,7 +15,7 @@ import EditLink from "./EditLink";
 describe("EditLink", () => {
   it("shows Edit with a spinner, busy, while the edit page loads", () => {
     linkStatus.mockReturnValue({ pending: true });
-    render(<EditLink href="/agents/edit/loop-tdd" />);
+    render(<EditLink href="/repos/re-cinq/lore/agents/loop-tdd/edit" />);
 
     expect({
       busy: screen.getByText("Edit").getAttribute("aria-busy"),
@@ -25,7 +25,7 @@ describe("EditLink", () => {
 
   it("shows Edit with no spinner before it is clicked", () => {
     linkStatus.mockReturnValue({ pending: false });
-    render(<EditLink href="/agents/edit/loop-tdd" />);
+    render(<EditLink href="/repos/re-cinq/lore/agents/loop-tdd/edit" />);
 
     expect({
       busy: screen.getByText("Edit").getAttribute("aria-busy"),
@@ -33,12 +33,12 @@ describe("EditLink", () => {
     }).toEqual({ busy: "false", spinner: false });
   });
 
-  it("links Edit to /agents/edit/loop-tdd", () => {
+  it("links Edit to /repos/re-cinq/lore/agents/loop-tdd/edit", () => {
     linkStatus.mockReturnValue({ pending: false });
-    render(<EditLink href="/agents/edit/loop-tdd" />);
+    render(<EditLink href="/repos/re-cinq/lore/agents/loop-tdd/edit" />);
 
     expect(
       screen.getByRole("link", { name: "Edit" }).getAttribute("href"),
-    ).toBe("/agents/edit/loop-tdd");
+    ).toBe("/repos/re-cinq/lore/agents/loop-tdd/edit");
   });
 });

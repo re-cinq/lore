@@ -142,24 +142,6 @@ export function updateAgent(
   return writeAgent(repo, def, { name: def.name, method: "PUT" }, approvalPr);
 }
 
-/** Global /agents editor's write — API refuses a non-empty image here (repo-scoped two-key ceremony), surfacing as a plain error. */
-export async function saveOrgAgent(
-  def: Partial<AgentDefinition> & { name: string },
-): Promise<AgentSaveResult> {
-  const c = await resolveLoreApiConfig();
-
-  if (!c) {
-    return { status: "unconfigured" };
-  }
-
-  return writeDefinition({
-    url: `${c.apiUrl}/api/agent-definitions/${encodeURIComponent(def.name)}`,
-    method: "PUT",
-    headers: writeHeaders(c.token),
-    body: JSON.stringify(def),
-  });
-}
-
 export async function deleteAgent(
   repo: string,
   name: string,

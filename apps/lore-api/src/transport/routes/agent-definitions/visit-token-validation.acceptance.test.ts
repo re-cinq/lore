@@ -192,9 +192,6 @@ async function sendServerToSaveRoutes(
     await api.send("PUT", "/api/repos/acme/app/agent-definitions/general", {
       mcp_servers: [server],
     }),
-    await api.send("PUT", "/api/agent-definitions/general", {
-      mcp_servers: [server],
-    }),
   ];
 
   return responses.map((res) => [res.statusCode, responseError(res)]);
@@ -310,48 +307,6 @@ describe("agent definition save visit_token validation (FR-013)", () => {
       putStatus: 400,
       putError: "invalid_agent",
       floorPuts: 0,
-    });
-  });
-
-  it("accepts visit_token alone and rejects visit_token with headers_secret on PUT /api/agent-definitions/{name}", async () => {
-    const api = createApiHarness(makePool());
-    const validServer = {
-      name: "lore",
-      transport: "http",
-      url: "https://lore.test/mcp",
-      visit_token: {
-        audience: "lore",
-        scopes: ["context:read", "context:write"],
-      },
-    };
-    const okRes = await api.send("PUT", "/api/agent-definitions/general", {
-      mcp_servers: [validServer],
-    });
-
-    floor.resetPuts();
-    const conflictRes = await api.send(
-      "PUT",
-      "/api/agent-definitions/general",
-      {
-        mcp_servers: [{ ...validServer, headers_secret: "lore-auth" }],
-      },
-    );
-    const stored = await floor.get("general");
-
-    expect({
-      okStatus: okRes.statusCode,
-      okServers: responseServers(okRes),
-      conflictStatus: conflictRes.statusCode,
-      conflictError: responseError(conflictRes),
-      putsOnConflict: floor.putCount(),
-      storedServers: stored?.body.settings.config?.mcp_servers,
-    }).toEqual({
-      okStatus: 200,
-      okServers: [validServer],
-      conflictStatus: 400,
-      conflictError: "invalid_agent",
-      putsOnConflict: 0,
-      storedServers: [validServer],
     });
   });
 

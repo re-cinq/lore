@@ -14,7 +14,6 @@ export type RunDetailPage = Pick<
   | "repo"
   | "reason"
   | "definition"
-  | "agentEditHrefs"
   | "nodeModels"
   | "taskEvents"
   | "engine"
@@ -75,7 +74,6 @@ function pageFacts(page: RunDetailPage) {
     reason: page.reason,
     definition: page.definition,
     engine: page.engine,
-    agentEditHrefs: page.agentEditHrefs,
     nodeModels: page.nodeModels,
   };
 }

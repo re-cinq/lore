@@ -11,7 +11,6 @@ import {
 } from "@/lib/assembly-runs";
 import { fetchTaskEvents, fetchLlmCalls } from "@/lib/task-runtime";
 import { definitionForRun } from "@/lib/run-graph-definition";
-import { agentEditHrefs } from "@/lib/agent-edit-href";
 import { resolveNodeModels } from "@/lib/node-models";
 import { listAgents } from "@/lib/agents-api";
 import { fetchIssue, type Issue } from "@/lib/api/issues";
@@ -76,7 +75,7 @@ interface RunReads {
   upgradeAvailable: boolean;
 }
 
-/** Everything the page renders from, resolved in one place. `agentEditHrefs` is built from RESOLVED definitions because those carry the `project_id` the "Edit agent" link routes on; `listAgents` degrades to an empty list when the API is unreachable, which costs the links and nothing else. */
+/** Everything the page renders from, resolved in one place. `listAgents` degrades to an empty list when the API is unreachable, which costs the node model badges and nothing else. */
 async function resolveRunView(
   run: AssemblyRun,
   { nodes, upgradeAvailable }: RunReads,
@@ -96,18 +95,17 @@ async function resolveRunView(
   };
 }
 
-/** A floor run runs floor agents: the agent definitions in Postgres are not theirs, so there is no catalog model to badge and no definition to link to. */
+/** A floor run runs floor agents: the agent definitions in Postgres are not theirs, so there is no catalog model to badge. */
 async function agentFacts(
   run: AssemblyRun,
   definition: ReturnType<typeof definitionForRun>["definition"],
 ) {
   if (isFloorEngine(run.engine)) {
-    return { editHrefs: {}, nodeModels: {} };
+    return { nodeModels: {} };
   }
   const agents = await listAgents(run.repo);
 
   return {
-    editHrefs: agentEditHrefs(definition, agents, run.repo),
     nodeModels: resolveNodeModels(definition, agents),
   };
 }
@@ -126,7 +124,6 @@ function RunPage({ run, view }: RunPageProps) {
       definition={view.definition}
       taskEvents={view.events}
       llmCalls={view.llmCalls}
-      agentEditHrefs={view.editHrefs}
       nodeModels={view.nodeModels}
       issue={view.issue}
       upgradeAvailable={view.upgradeAvailable}

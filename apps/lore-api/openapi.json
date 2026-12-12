@@ -371,11 +371,11 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "The updated org-default definition",
+            "description": "Never answered: the route refuses with 410",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OrgAgentDefinitionWritten"
+                  "$ref": "#/components/schemas/OrgAgentDefinitionWriteRetired"
                 }
               }
             }
@@ -388,9 +388,6 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -652,11 +649,11 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "The org agent archived on the floor",
+            "description": "Never answered: the route refuses with 410",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OrgAgentDefinitionArchived"
+                  "$ref": "#/components/schemas/OrgAgentDefinitionArchiveRetired"
                 }
               }
             }
@@ -666,12 +663,6 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -27766,182 +27757,26 @@
         "required": ["tasks"],
         "additionalProperties": false
       },
-      "OrgAgentDefinitionArchived": {
+      "OrgAgentDefinitionArchiveRetired": {
         "type": "object",
         "properties": {
           "ok": {
             "type": "boolean",
             "const": true
-          },
-          "archived": {
-            "type": "string"
           }
         },
-        "required": ["ok", "archived"],
+        "required": ["ok"],
         "additionalProperties": false
       },
-      "OrgAgentDefinitionWritten": {
+      "OrgAgentDefinitionWriteRetired": {
         "type": "object",
         "properties": {
           "ok": {
             "type": "boolean",
             "const": true
-          },
-          "agent": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "model": {
-                "type": ["string", "null"]
-              },
-              "timeout_minutes": {
-                "type": ["number", "null"]
-              },
-              "prompt": {
-                "type": ["string", "null"]
-              },
-              "image": {
-                "type": ["string", "null"]
-              },
-              "execution_mode": {
-                "type": "string"
-              },
-              "review_required": {
-                "type": "boolean"
-              },
-              "project_id": {
-                "type": ["string", "null"]
-              },
-              "config": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "skills": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "pod_resources": {
-                        "type": "object",
-                        "properties": {
-                          "requests": {
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string"
-                            },
-                            "additionalProperties": {
-                              "type": "string"
-                            }
-                          },
-                          "limits": {
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string"
-                            },
-                            "additionalProperties": {
-                              "type": "string"
-                            }
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      "disallowed_tools": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "watch": {
-                        "type": "object",
-                        "properties": {
-                          "event": {
-                            "type": "string"
-                          },
-                          "path": {
-                            "type": "string"
-                          },
-                          "upload": {
-                            "type": "boolean"
-                          }
-                        },
-                        "required": ["event", "path"],
-                        "additionalProperties": false
-                      },
-                      "inputs": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "path": {
-                              "type": "string"
-                            },
-                            "source": {
-                              "type": "string",
-                              "enum": ["plan", "digest-draft"]
-                            }
-                          },
-                          "required": ["path", "source"],
-                          "additionalProperties": false
-                        }
-                      },
-                      "repo_workdir": {
-                        "type": "boolean"
-                      },
-                      "command": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "env": {
-                        "type": "object",
-                        "propertyNames": {
-                          "type": "string"
-                        },
-                        "additionalProperties": {
-                          "type": "string"
-                        }
-                      },
-                      "pod_labels": {
-                        "type": "object",
-                        "propertyNames": {
-                          "type": "string"
-                        },
-                        "additionalProperties": {
-                          "type": "string"
-                        }
-                      },
-                      "needs_model": {
-                        "type": "boolean"
-                      }
-                    },
-                    "additionalProperties": {}
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            },
-            "required": [
-              "name",
-              "model",
-              "timeout_minutes",
-              "prompt",
-              "image",
-              "execution_mode",
-              "review_required",
-              "project_id",
-              "config"
-            ],
-            "additionalProperties": false
           }
         },
-        "required": ["ok", "agent"],
+        "required": ["ok"],
         "additionalProperties": false
       },
       "OrgAgentDefinitions": {

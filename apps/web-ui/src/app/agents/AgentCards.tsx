@@ -7,7 +7,6 @@ import type {
   DefinitionActivity,
 } from "@/lib/agents-api";
 import { SettingsCard } from "@/components/SettingsCard";
-import EditLink from "@/components/EditLink";
 import { ScopePill } from "../repos/[owner]/[repo]/agents/AgentList";
 import { rowCells } from "../repos/[owner]/[repo]/agents/agent-row-cells";
 import {
@@ -128,15 +127,5 @@ function AgentFacts({ agent, catalog }: AgentCardProps) {
 function CardAction({ agent }: { agent: AgentDefinition }) {
   return agent.pack_managed ? (
     <p className={styles.packManaged}>Managed by pack</p>
-  ) : (
-    <EditAction href={`/agents/edit/${encodeURIComponent(agent.name)}`} />
-  );
-}
-
-function EditAction({ href }: { href: string }) {
-  return (
-    <div className={styles.edit}>
-      <EditLink href={href} />
-    </div>
-  );
+  ) : null;
 }

@@ -40,11 +40,11 @@ The agents namespace is the namespace the floor's release runs agents in. What t
 
 | Change it for | Where | Who | What happens |
 | --- | --- | --- | --- |
-| The whole organization | `/agents`, the agent's Edit link | `admin` scope | saves a new version on the floor. The next visit of every repository that has no override of its own runs it |
+| The whole organization | the organization pack's agent file, in the repository `LORE_PACK_REPO` names | whoever merges to the pack | Lore applies it on the next sync and saves a new version on the floor. The next visit of every repository that has no override of its own runs it. An install with no pack runs the agents Lore ships. See [Pack layout reference](/lore/packs/layout/) |
 | One repository | the repository's **Agents** tab | `admin` scope and admin on the repository in GitHub | saves the repository's override on the floor. Only that repository's runs use it. Removing the override makes the organization default apply again |
 | One repository, from its own code | a `.lore/agents/` file on the repository's default branch | whoever merges to the repository | Lore writes it as the repository's override on the next push. See [Change an agent for one repository](/lore/repository-packs/agents/) |
 
-An agent that your organization's pack supplies cannot be edited in the web UI. Its card has no Edit link, and edit the file in the pack instead. See [Pack layout reference](/lore/packs/layout/#agents-and-skills-the-pack-manages-are-read-only).
+The `/agents` page lists the organization's agents and has no Edit link, and `PUT` and `DELETE /api/agent-definitions/{name}` answer `410`: an organization default changes in the pack. See [Pack layout reference](/lore/packs/layout/#agents-and-skills-the-pack-manages-are-read-only).
 
 The agent form has a checkbox, "Adjust skill models to this agent's model", on by default. With it on, a skill that names a model of another vendor's CLI runs on the agent's own model instead.
 
