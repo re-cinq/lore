@@ -70,6 +70,7 @@ const CHARS_PER_TOKEN = 4;
 const AssembledContextSchema = z.object({
   text: z.string().nullable(),
   sections: z.array(AssembledSectionSchema).optional(),
+  template: z.string().optional(),
   trace: AssemblyTraceSchema.optional(),
   builder: z.enum(WIRE_BUILDER_STATES),
 });
@@ -227,6 +228,7 @@ async function assembledResponse(pool: Pool, q: ScopedQuery) {
   return {
     text: result.text || null,
     sections: result.sections,
+    template: result.template,
     trace: q.debug ? result.trace : undefined,
     builder: wireBuilderState(result.builder),
   };

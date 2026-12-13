@@ -67,9 +67,22 @@ function loadTemplateFile(templateDir: string, file: string): void {
   }
 }
 
+/** The names of every template loaded from YAML, in load order. */
+export function loadedTemplateNames(): string[] {
+  return [...templates.keys()];
+}
+
 export function getTemplate(name: string): Template {
+  const found = templates.get(name);
+
+  if (found) {
+    return found;
+  }
+  console.warn(
+    `[context-assembly] Unknown template "${name}"; falling back to "default"`,
+  );
+
   return (
-    templates.get(name) ||
     templates.get("default") || {
       name: "default",
       description: "Fallback template",

@@ -1,8 +1,9 @@
-// The assembly's backend half (ADR-052 amendment 2026-10-16): the empty Utopia assembly, and how a side-by-side assembly labels each store's half. Pure: value in, value out.
+// The assembly's backend half (ADR-052 amendment 2026-10-16): the empty Utopia assembly, and how a side-by-side assembly labels each store's half.
 
 import type { KnowledgeBackend } from "../../../domain/knowledge-backend.js";
 import { serializeContext } from "./context-assembly-format.js";
 import { assemblyBudget } from "./context-assembly-budget.js";
+import { getTemplate } from "./context-assembly-templates.js";
 
 /** The part of an assembly a backend label touches. */
 export interface BackendAssembly {
@@ -14,13 +15,14 @@ export interface BackendAssembly {
 export function utopiaAssemblyFor(
   query: string,
   options: { templateName?: string; maxTokens?: number },
-): BackendAssembly {
-  const template = options.templateName ?? "default";
+): BackendAssembly & { template: string } {
+  const template = getTemplate(options.templateName ?? "default").name;
   const budget = assemblyBudget(template, options.maxTokens);
 
   return {
     text: serializeContext({ query, template, budget }, []),
     sections: [],
+    template,
   };
 }
 

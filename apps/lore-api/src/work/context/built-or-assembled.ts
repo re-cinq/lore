@@ -5,6 +5,7 @@ import { errorMessage } from "@re-cinq/lore-shared";
 export interface AssembledAnswer {
   text: string;
   sections?: unknown;
+  template?: string;
   trace?: unknown;
 }
 

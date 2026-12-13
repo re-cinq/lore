@@ -42,6 +42,7 @@ version is the Lore release it ships with.
 
 ### Changed
 
+- `project(repo).context.build` takes any template name, and its answer may carry `template`, the name of the template Lore assembled with; an unknown name falls back to `default`.
 - The optional peers `@re-cinq/floor-station` and `@re-cinq/floor-studio` are now `^0.18.0`.
 
 ### Fixed

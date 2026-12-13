@@ -329,7 +329,9 @@ export const CONTRACT: Contract = {
         template: {
           default: "default",
           type: "string",
-          enum: ["default", "review", "implementation", "research"],
+          minLength: 1,
+          maxLength: 128,
+          pattern: "^[A-Za-z0-9._-]+$",
         },
         debug: {
           type: ["string", "boolean"],
@@ -940,6 +942,9 @@ export const CONTRACT: Contract = {
             required: ["header", "tokens", "truncated"],
             additionalProperties: false,
           },
+        },
+        template: {
+          type: "string",
         },
         trace: {
           type: "object",

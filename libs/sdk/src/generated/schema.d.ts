@@ -770,6 +770,7 @@ export interface components {
         tokens: number;
         truncated: boolean;
       }[];
+      template?: string;
       trace?: {
         query: string;
         template: string;
@@ -1697,11 +1698,8 @@ export interface operations {
         "application/json": {
           repo?: string;
           query?: string;
-          /**
-           * @default default
-           * @enum {string}
-           */
-          template?: "default" | "review" | "implementation" | "research";
+          /** @default default */
+          template?: string;
           debug?: string | boolean;
           /** @default 8000 */
           max_tokens?: number;

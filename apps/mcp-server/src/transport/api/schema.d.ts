@@ -4222,6 +4222,7 @@ export interface components {
         tokens: number;
         truncated: boolean;
       }[];
+      template?: string;
       trace?: {
         query: string;
         template: string;
@@ -10299,7 +10300,7 @@ export interface operations {
       query?: {
         repo?: string;
         query?: string;
-        template?: "default" | "review" | "implementation" | "research";
+        template?: string;
         debug?: string | boolean;
         max_tokens?: number;
         agent_id?: string;
@@ -10339,11 +10340,8 @@ export interface operations {
         "application/json": {
           repo?: string;
           query?: string;
-          /**
-           * @default default
-           * @enum {string}
-           */
-          template?: "default" | "review" | "implementation" | "research";
+          /** @default default */
+          template?: string;
           debug?: string | boolean;
           /** @default 8000 */
           max_tokens?: number;

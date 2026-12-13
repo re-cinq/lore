@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   labelledByBackend,
   utopiaAssemblyFor,
@@ -6,7 +6,10 @@ import {
 
 describe("utopiaAssemblyFor", () => {
   it("returns a block with no sections when Utopia cannot be read", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const assembled = utopiaAssemblyFor("deploys", { maxTokens: 4000 });
+
+    vi.restoreAllMocks();
 
     expect(assembled).toEqual({
       text: [
@@ -15,6 +18,34 @@ describe("utopiaAssemblyFor", () => {
         "</context>",
       ].join("\n"),
       sections: [],
+      template: "default",
+    });
+  });
+
+  it("falls back to default when Utopia cannot be read and templateName is unknown", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const assembled = utopiaAssemblyFor("deploys", {
+      templateName: "unknown-utopia-tpl",
+      maxTokens: 4000,
+    });
+    const warnings = warnSpy.mock.calls.map((c) => c.join(" ")).join(" ");
+
+    vi.restoreAllMocks();
+
+    expect({
+      assembled,
+      warned: warnings.includes("unknown-utopia-tpl"),
+    }).toEqual({
+      assembled: {
+        text: [
+          '<context query="deploys" template="default" budget="4000">',
+          "",
+          "</context>",
+        ].join("\n"),
+        sections: [],
+        template: "default",
+      },
+      warned: true,
     });
   });
 });

@@ -22,6 +22,8 @@ import {
 export interface AssembledResult {
   text: string;
   sections: { header: string; tokens: number; truncated: boolean }[];
+  /** The template actually used, after any fallback to "default". */
+  template: string;
   trace?: AssemblyTrace;
   context_refs?: { fact_ids: string[]; memory_ids: string[] };
 }
@@ -52,14 +54,15 @@ export function assemblyRun(
   query: string,
   options: AssemblyRunOptions,
 ): AssemblyRun {
-  const templateName = options.templateName ?? "default";
+  const template = getTemplate(options.templateName ?? "default");
+  const templateName = template.name;
 
   return {
     query,
     templateName,
     minTokens: assemblyBudget(templateName, options.maxTokens),
     crossRepo: options.crossRepo,
-    template: getTemplate(templateName),
+    template,
     startedAt: Date.now(),
     sectionTimeoutMs: options.sectionTimeoutMs,
     timings: {},
@@ -165,6 +168,7 @@ function composeAssembled(
   return {
     text: serialized.length > 0 ? freshness.warning + body : freshness.warning,
     sections: sectionTokenCounts(serialized),
+    template: request.templateName,
   };
 }
 

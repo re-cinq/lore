@@ -76,8 +76,8 @@ Templates are centrally managed — tune once, every agent benefits.
 **Acceptance Criteria:**
 - Different templates produce different context orderings and
   selections.
-- Templates are defined in a config file, not code.
-- Unknown template name falls back to default.
+- Templates are defined in a config file, not code. ([validated by loads and applies a new YAML template via loadTemplates without changing ContextTemplateSchema @17025610](libs/shared/src/outbound/project/knowledge/context-assembly-templates.acceptance.test.ts#L28), [validated by accepts any non-empty template name and rejects an empty one @0d3f9b5a](libs/shared/src/domain/context-template.test.ts#L5), [validated by refuses an empty, a 10,000-character and a line-breaking template name before calling /api/context @0f4ab28f](apps/mcp-server/src/transport/tools/context/assemble-context-templates.acceptance.test.ts#L99))
+- Unknown template name falls back to default. ([validated by falls back to default and logs a warning when assembleContext is given an unknown template name @47a874d4](libs/shared/src/outbound/project/knowledge/context-assembly-templates.acceptance.test.ts#L67), [validated by warns naming the unknown template and returns the default template @bd07f984](libs/shared/src/outbound/project/knowledge/context-assembly-templates.test.ts#L18), [validated by assemblyRun records the resolved fallback template name @03618b35](libs/shared/src/outbound/project/knowledge/context-assembly-templates.test.ts#L46), [validated by falls back to default when Utopia cannot be read and templateName is unknown @b290af26](libs/shared/src/outbound/project/knowledge/context-assembly-backends.test.ts#L25), [validated by falls back to default, logs a warning, and reports template default on GET /api/context for an unknown template name @24b32773](apps/lore-api/src/transport/routes/context/context-templates.acceptance.test.ts#L41), [validated by accepts unknown and newly loaded YAML template names in lore_assemble_context and logs the resolved template @3aa9bcdd](apps/mcp-server/src/transport/tools/context/assemble-context-templates.acceptance.test.ts#L30))
 
 ### Scenario 3: Token Budget Enforcement
 
@@ -361,6 +361,6 @@ The tool retrieves from all available sources:
 3. Token budget is respected — output never exceeds the requested
    limit.
 4. Adding or modifying a template requires only a YAML file
-   change, no code changes.
+   change, no code changes. ([validated by selects a newly loaded YAML template on GET /api/context without modifying ContextTemplateSchema @b2dca232](apps/lore-api/src/transport/routes/context/context-templates.acceptance.test.ts#L67), [validated by accepts unknown and newly loaded YAML template names in lore_assemble_context and logs the resolved template @3aa9bcdd](apps/mcp-server/src/transport/tools/context/assemble-context-templates.acceptance.test.ts#L30))
 5. Context assembly latency stays under 500ms despite hitting
    multiple sources. ([validated by `completes parallel multi-source assembleContext under 500ms when one source stalls past sectionTimeoutMs` @67c6190a](libs/shared/src/outbound/project/knowledge/context-assembly-timeout.acceptance.test.ts#L89))

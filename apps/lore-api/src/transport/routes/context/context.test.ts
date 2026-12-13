@@ -68,12 +68,14 @@ describe("GET /api/context", () => {
     vi.mocked(assembleContext).mockResolvedValue({
       text: "ctx",
       sections: [CONVENTIONS],
+      template: "default",
     });
     const res = await get(makePool(), "/api/context?query=hi&repo=o/r");
 
     expect(res.result).toEqual({
       text: "ctx",
       sections: [CONVENTIONS],
+      template: "default",
       builder: "off",
     });
   });
@@ -249,10 +251,16 @@ describe("GET /api/context", () => {
     expect(res.statusCode).toBe(500);
   });
 
-  it("returns 400 for an unknown template", async () => {
+  it("accepts an unknown template and reports the resolved template", async () => {
+    vi.mocked(assembleContext).mockResolvedValue({
+      text: "ctx",
+      sections: [],
+      template: "default",
+    } as any);
     const res = await get(makePool(), "/api/context?query=hi&template=bogus");
 
-    expect(res.statusCode).toBe(400);
+    expect(res.statusCode).toBe(200);
+    expect(res.result).toMatchObject({ template: "default" });
   });
 
   it("returns 400 for a backend of dgraph", async () => {
@@ -262,7 +270,11 @@ describe("GET /api/context", () => {
   });
 
   it("assembles from utopia when the request names backend=utopia over a repo set to both", async () => {
-    vi.mocked(assembleContext).mockResolvedValue({ text: "ctx", sections: [] });
+    vi.mocked(assembleContext).mockResolvedValue({
+      text: "ctx",
+      sections: [],
+      template: "default",
+    });
     const pool = makePool();
 
     pool.query.mockResolvedValue({
@@ -274,7 +286,11 @@ describe("GET /api/context", () => {
   });
 
   it("assembles from both when the request names no backend and the repo's context_backend is both", async () => {
-    vi.mocked(assembleContext).mockResolvedValue({ text: "ctx", sections: [] });
+    vi.mocked(assembleContext).mockResolvedValue({
+      text: "ctx",
+      sections: [],
+      template: "default",
+    });
     const pool = makePool();
 
     pool.query.mockResolvedValue({
@@ -286,7 +302,11 @@ describe("GET /api/context", () => {
   });
 
   it("assembles from lore when neither the request nor the repo names a backend, on an install without Utopia", async () => {
-    vi.mocked(assembleContext).mockResolvedValue({ text: "ctx", sections: [] });
+    vi.mocked(assembleContext).mockResolvedValue({
+      text: "ctx",
+      sections: [],
+      template: "default",
+    });
     delete process.env.UTOPIA_API_URL;
     delete process.env.UTOPIA_TOKEN;
     await get(makePool(), "/api/context?query=hi&repo=o/r");
@@ -295,7 +315,11 @@ describe("GET /api/context", () => {
   });
 
   it("assembles from utopia when neither the request nor the repo names a backend, on an install with Utopia", async () => {
-    vi.mocked(assembleContext).mockResolvedValue({ text: "ctx", sections: [] });
+    vi.mocked(assembleContext).mockResolvedValue({
+      text: "ctx",
+      sections: [],
+      template: "default",
+    });
     process.env.UTOPIA_API_URL = "https://utopia.example";
     process.env.UTOPIA_TOKEN = "utp_pat_x";
     await get(makePool(), "/api/context?query=hi&repo=o/r");
@@ -304,7 +328,11 @@ describe("GET /api/context", () => {
   });
 
   it("assembles from lore when the request names backend=lore-v2 and the settings page says off", async () => {
-    vi.mocked(assembleContext).mockResolvedValue({ text: "ctx", sections: [] });
+    vi.mocked(assembleContext).mockResolvedValue({
+      text: "ctx",
+      sections: [],
+      template: "default",
+    });
     const pool = makePool();
 
     pool.query.mockResolvedValue({
@@ -333,7 +361,11 @@ describe("GET /api/context", () => {
 
   it("logs no builder line for backend=lore even when a model is named for context", async () => {
     process.env.LORE_CONTEXT_LLM_PROVIDER = "anthropic";
-    vi.mocked(assembleContext).mockResolvedValue({ text: "ctx", sections: [] });
+    vi.mocked(assembleContext).mockResolvedValue({
+      text: "ctx",
+      sections: [],
+      template: "default",
+    });
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
 
     await get(makePool(), "/api/context?query=hi&repo=o/r&backend=lore");
