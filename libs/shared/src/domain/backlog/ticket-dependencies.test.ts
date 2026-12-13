@@ -19,6 +19,16 @@ describe("writtenDependencies", () => {
     ]);
   });
 
+  it("returns 4057 and 4231 for the planner's bold **Depends on:** #4057, #4231", () => {
+    expect(writtenDependencies("**Depends on:** #4057, #4231", 99)).toEqual([
+      4057, 4231,
+    ]);
+  });
+
+  it("returns 3 for a bold phrase before its colon, **Blocked by**: #3", () => {
+    expect(writtenDependencies("**Blocked by**: #3", 99)).toEqual([3]);
+  });
+
   it("returns nothing for Part of #5", () => {
     expect(writtenDependencies("Part of #5", 99)).toEqual([]);
   });
