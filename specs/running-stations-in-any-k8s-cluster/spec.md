@@ -4,7 +4,7 @@
 |-----------|------------------------------------------------|
 | Feature   | Running Stations in Any Kubernetes Cluster     |
 | Branch    | (unassigned)                                   |
-| Status    | Draft                                          |
+| Status    | In Progress                                    |
 | Created   | 2026-08-26                                     |
 | Owner     | Platform Engineering                           |
 | Builds on | [ADR-049](../../adrs/ADR-049-external-floor.md) |
@@ -76,7 +76,7 @@ Lore will drive more than one floor later, each running its own version, so a cl
 
 ### Reaching the floor from another cluster
 
-- **FR25**: The install chart MUST offer an ingress for the floor API with its public URL, off by default, so an install that does not turn it on renders exactly what it rendered before.
+- **FR25**: The install chart MUST offer an ingress for the floor API with its public URL, off by default, so an install that does not turn it on renders exactly what it rendered before. ([validated by renders no floor API Ingress and no LORE_FLOOR_PUBLIC_URL when off by default @d3a5b828](scripts/ci/chart-compat/floor-api-ingress.acceptance.test.mjs#L266), [renders the exact same install and platform chart contracts as before when floor ingress is off @857df692](scripts/ci/chart-compat/floor-api-ingress.acceptance.test.mjs#L290), [renders a floor API Ingress at the host of floor.publicUrl targeting lore-floor-api when enabled @ed4d8984](scripts/ci/chart-compat/floor-api-ingress.acceptance.test.mjs#L316), [renders annotations, clusterIssuer, ingressClassName, tlsSecretName, and a port-stripped host when configured @dafff3aa](scripts/ci/chart-compat/floor-api-ingress.acceptance.test.mjs#L365), [omits spec.tls on the floor API Ingress when floor.publicUrl uses http @c5b864cc](scripts/ci/chart-compat/floor-api-ingress.acceptance.test.mjs#L407), [carries LORE_FLOOR_PUBLIC_URL on lore-api from floor.publicUrl when enabled @53bdf8c9](scripts/ci/chart-compat/floor-api-ingress.acceptance.test.mjs#L423), [fails to render when floor ingress is enabled without a matching floor.publicUrl and lore-platform.lore-api.floor.publicUrl @e95c2d42](scripts/ci/chart-compat/floor-api-ingress.acceptance.test.mjs#L436), [fails to render when floor.publicUrl has no valid http or https host @2952c63a](scripts/ci/chart-compat/floor-api-ingress.acceptance.test.mjs#L453), [fails to render when floor.publicUrl or lore-platform.lore-api.floor.publicUrl is set while floor.ingress.enabled is false @788b41f6](scripts/ci/chart-compat/floor-api-ingress.acceptance.test.mjs#L480))
 - **FR26**: The internal cluster's floor MUST be reachable at a public URL, and Lore's values MUST name it as `LORE_FLOOR_PUBLIC_URL`.
 
 ### Documentation

@@ -1,0 +1,56 @@
+{{- $apiFloor := ((index .Values "lore-platform" "lore-api").floor | default dict) }}
+{{- if .Values.floor.ingress.enabled }}
+{{- if not .Values.floor.publicUrl }}
+{{- fail "floor.publicUrl is required when floor.ingress.enabled is true" }}
+{{- end }}
+{{- if not (regexMatch "^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/.*)?$" .Values.floor.publicUrl) }}
+{{- fail "floor.publicUrl must be an http:// or https:// URL with a host" }}
+{{- end }}
+{{- if ne ($apiFloor.publicUrl | default "") .Values.floor.publicUrl }}
+{{- fail "lore-platform.lore-api.floor.publicUrl must match floor.publicUrl" }}
+{{- end }}
+{{- $url := .Values.floor.publicUrl }}
+{{- $host := regexReplaceAll "^https?://([^/:]+).*$" $url "${1}" }}
+{{- $ing := .Values.floor.ingress }}
+{{- $annotations := dict }}
+{{- if $ing.clusterIssuer }}
+{{- $_ := set $annotations "cert-manager.io/cluster-issuer" $ing.clusterIssuer }}
+{{- end }}
+{{- $_ := mergeOverwrite $annotations ($ing.annotations | default dict) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-floor-api
+  namespace: {{ .Release.Namespace }}
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $ing.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if hasPrefix "https://" $url }}
+  tls:
+    - hosts: [{{ $host }}]
+      secretName: {{ $ing.tlsSecretName }}
+  {{- end }}
+  rules:
+    - host: {{ $host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}-floor-api
+                port: { number: 8080 }
+{{- else }}
+{{- if .Values.floor.publicUrl }}
+{{- fail "floor.publicUrl is set while floor.ingress.enabled is false" }}
+{{- end }}
+{{- if $apiFloor.publicUrl }}
+{{- fail "lore-platform.lore-api.floor.publicUrl is set while floor.ingress.enabled is false" }}
+{{- end }}
+{{- end }}

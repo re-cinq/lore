@@ -207,6 +207,18 @@ secrets:
 #   helm show values oci://ghcr.io/re-cinq/charts/floor --version 0.18.0
 floor:
   version: "0.18.0"
+  # The floor api's public address, e.g. https://floor.example.com, for an agent
+  # in another cluster. Empty: none. Also set lore-platform.lore-api.floor.publicUrl
+  # to it so lore-api carries LORE_FLOOR_PUBLIC_URL.
+  publicUrl: ""
+  # An ingress for the floor api at the host of floor.publicUrl. Off by default.
+  ingress:
+    enabled: false
+    className: ""
+    tlsSecretName: lore-floor-api-tls
+    # Adds cert-manager.io/cluster-issuer when set.
+    clusterIssuer: ""
+    annotations: {}
   # The agent subsystem: controller and CRDs. Agents run in the release namespace.
   subsystem:
     enabled: true

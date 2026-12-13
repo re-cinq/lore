@@ -97,6 +97,10 @@ spec:
             {{- with (include "lore.plainEnv" (list "lore-api" .) | trim) }}
             {{- . | nindent 12 }}
             {{- end }}
+            {{- with .Values.floor.publicUrl }}
+            - name: LORE_FLOOR_PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
             - name: LORE_DB_PASSWORD
               valueFrom:
                 secretKeyRef:

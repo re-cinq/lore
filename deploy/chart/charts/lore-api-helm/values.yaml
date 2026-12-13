@@ -208,6 +208,8 @@ commitAuthor:
 # nothing below renders until terraform sets enabled from var.enable_external_floor.
 floor:
   enabled: false
+  # The floor api's public URL (LORE_FLOOR_PUBLIC_URL). Empty: the variable is not set.
+  publicUrl: ""
   # Comma-separated owner/name repositories opted into shadow PR review.
   apiUrl: http://floor-api.floor.svc.cluster.local:8080
   # The image a floor agent's pod runs in: node:22-bookworm plus the tools the agents
