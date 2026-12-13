@@ -85,12 +85,17 @@ const mirrorOwnerNow: MirrorOwnerOf = (repo) => {
 
 /** The one floor client a line is started through: it refuses a start for a repo that is another repo's public mirror. */
 export function floorClient(): FloorClient {
-  client ??= withMirrorRefusal(
-    withRunStarts(floorClientFrom(process.env), runStartsNow),
-    mirrorOwnerNow,
-  );
+  client ??= guardedFloorClient(process.env);
 
   return client;
+}
+
+/** Builds a floor client from `env` with the run-start record and mirror refusal applied. */
+export function guardedFloorClient(env: FloorEnv): FloorClient {
+  return withMirrorRefusal(
+    withRunStarts(floorClientFrom(env), runStartsNow),
+    mirrorOwnerNow,
+  );
 }
 
 /** The floor, or null on a deployment that was given none: for a read that simply has nothing to add there. */

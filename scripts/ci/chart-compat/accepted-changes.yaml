@@ -3249,3 +3249,38 @@
     agent image's tag is in an environment value, which the check compares. A run
     of v0.21.9 also restarts once on its agent's fallback model. An agent that
     names none runs as before.
+- object: v1 ConfigMap lore-ui/lore-ui-migrations
+  path: /data/0162_clusters.sql
+  change: added
+  afterFile: accepted/0162_clusters.yaml
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - platform-defaults
+    - platform-ci-shape
+    - platform-ingress-variants
+    - platform-plain-http
+    - platform-database
+    - platform-database-restore
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: >-
+    The additive migration creates lore.clusters, one row per cluster Lore knows,
+    keyed by the floor it joined (FR9). The migrations ConfigMap gains one key;
+    the migrate hook applies it once and no existing object or key changes.
+- object: v1 ConfigMap acme-ui/lore-ui-migrations
+  path: /data/0162_clusters.sql
+  change: added
+  afterFile: accepted/0162_clusters.yaml
+  fixtures:
+    - install-custom-service-namespaces
+  reason: >-
+    The additive migration creates lore.clusters, one row per cluster Lore knows,
+    keyed by the floor it joined (FR9). The migrations ConfigMap gains one key;
+    the migrate hook applies it once and no existing object or key changes.
