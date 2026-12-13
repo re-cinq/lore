@@ -54,7 +54,7 @@ export class UtopiaCodeGraph {
 
   constructor(
     readonly repo: string,
-    private readonly source: DocsSource,
+    readonly source: DocsSource,
     private readonly using: CodeGraphReads,
   ) {
     this.nearby = new CodeGraphNeighbours({

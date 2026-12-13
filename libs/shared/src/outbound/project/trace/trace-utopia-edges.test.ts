@@ -1,11 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { TraceStatement } from "../../../domain/spec-trace/assemble-trace-document.js";
 import type { ReadEdge } from "../../utopia/utopia-edge-reads.js";
-import {
-  edgeStatementsAt,
-  edgeTestsCovering,
-  type EdgeTraceReads,
-} from "./trace-utopia-edges.js";
+import { edgeTestsCovering } from "./trace-utopia-edge-coverage.js";
+import { edgeStatementsAt, type EdgeTraceReads } from "./trace-utopia-edges.js";
 
 const REPO = "re-cinq/lore";
 const at = (path: string) => `${REPO}:${path}`;
@@ -48,6 +45,8 @@ const reads: EdgeTraceReads = {
     ),
   statementsAt: async (_path, [start]) =>
     STATEMENTS[start] ? [{ text: STATEMENTS[start] } as TraceStatement] : [],
+  statementNamed: async () => null,
+  linesCarrying: async () => [],
 };
 
 describe("the code reads answered from edges", () => {

@@ -25,12 +25,11 @@ import {
 import { itemStatementsOfTestFiles } from "./trace-utopia-code-mixed.js";
 import {
   edgeCoveringFilesAt,
-  edgeImplementedAt,
   edgeStatementsOfTestFiles,
   edgeTestsCovering,
-  edgeValidatedAt,
-  type EdgeTraceReads,
-} from "./trace-utopia-edges.js";
+} from "./trace-utopia-edge-coverage.js";
+import type { EdgeTraceReads } from "./trace-utopia-edge-reads.js";
+import { edgeImplementedAt, edgeValidatedAt } from "./trace-utopia-edges.js";
 
 /** Which links the code reads follow as edges: a test file's coverage, the tests' outcomes, the statements' code links. */
 export interface EdgeReadPlan {
@@ -73,7 +72,7 @@ export async function composedStatementsAt(
   ]);
 }
 
-/** The test files whose runs covered the target, from the coverage edges with each file's first statement from its outcome edges or its test items, or wholly from the items. */
+/** The test files whose runs covered the target, from the coverage edges with each file's first statement, one a test of it that ran the target's file declares, from its outcome edges or its test items; or wholly from the items. */
 export function composedTestsCovering(
   { plan, itemReads, edgeReads }: ComposedReads,
   target: CoverageTarget,
@@ -84,8 +83,8 @@ export function composedTestsCovering(
 
   return plan.outcomes
     ? edgeTestsCovering(edgeReads(), target)
-    : edgeTestsCovering(edgeReads(), target, (testFile) =>
-        itemFirstStatement(itemReads, testFile),
+    : edgeTestsCovering(edgeReads(), target, (testFile, tests) =>
+        itemFirstStatement(itemReads, testFile, tests),
       );
 }
 
@@ -107,7 +106,7 @@ function implementedPart(
     : itemImplementedAt(itemReads, span);
 }
 
-/** The covering test files from the edges, and their statements from their outcome edges or from the tests they contain; or the covering tests and their statements from the items. */
+/** The covering test files and the tests of each that ran the span from the edges, and those tests' statements from their outcome edges or from the items; or the covering tests and their statements from the items. */
 async function coveredPart(
   { plan, itemReads, edgeReads }: ComposedReads,
   span: LineSpan,

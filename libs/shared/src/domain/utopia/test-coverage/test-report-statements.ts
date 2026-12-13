@@ -103,7 +103,12 @@ function edgeSourcesOf(file: TestFile, groups: TestDescriptor[][]) {
     coverage: {
       repo: file.context.repo,
       testPath: file.path,
-      covered: groups.flatMap((group) => coveredOf(file, group)),
+      runs: groups
+        .filter((group) => resultsOf(group, file.resultById).length > 0)
+        .map((group) => ({
+          test: testPlaceOf(file, group[0]),
+          covered: coveredOf(file, group),
+        })),
       tests: () => groups.map((group) => testCovers(file, group)),
     },
     outcomes: () => groups.flatMap((group) => outcomeOf(file, group)),

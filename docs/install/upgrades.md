@@ -66,6 +66,16 @@ What changes in Utopia's behaviour:
 - A typed recompute reads only the statements whose sources or witnesses changed since the last one. Once a night per base, from 02:00 UTC, and on each base's first recompute after the upgrade, it still reads the whole base. That first recompute takes as long as one did before the upgrade.
 - When a document is deleted, Utopia releases its source before it narrows the facts the document dated, so the next delivery to that source no longer waits for the narrowing.
 
+## Utopia's edge sets after 2.8.0
+
+From the release after 2.8.0, the Utopia that Lore installs (`0.1.0-re.104`) runs four more migrations when it starts. Three create or change the tables of Utopia's edge-set route, which are empty until a source writes edge sets; the fourth adds a small index. None needs a quiet window:
+
+- **The tables of the edge sets a source writes** (`edge_sets`, `edge_set_members`), and a record of the set rows a merge of two entities moved, so its undo gives them back.
+- **Two columns for the reference each end of an edge may carry**, and the unique index of `edge_set_members` rebuilt with them. On a base that holds no edge set the rebuild is instant.
+- **An index over the queued quick background tasks** of the job queue (three kinds), so the worker slot kept for them finds the next one in one read. It holds queued rows only, so it builds at once.
+
+Nothing changes in what Lore writes or reads: Lore writes a repository's links as edge sets only once that repository's relations are moved, which no install does by default.
+
 ## A service of your own that starts lines
 
 Coming from a release before 2.0.0, a run that a service of your own starts directly on the floor, with the floor's service token, gets no git credential any more: every agent of such a run is refused at clone with `403 run_start_unknown`, because Lore has no record of who started the run. From the release after 2.3.0 your service starts its lines through lore-api instead, which takes the author of the run's GitHub issue as its starter. Read [Start a line from your service](https://re-cinq.github.io/lore/station-services/start-a-line/), and switch the service over as soon as the upgrade is done: until then the runs it starts fail at clone.

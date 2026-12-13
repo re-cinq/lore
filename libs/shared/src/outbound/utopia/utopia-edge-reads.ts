@@ -6,7 +6,7 @@ import type {
 } from "../../domain/utopia/edges/edge-sets.js";
 import type { Requester } from "./utopia-client.js";
 
-/** One edge as the route answers it, with the set that holds it. */
+/** One edge as the route answers it, with the set that holds it and each end's reference when its writer gave one (domain/utopia/edges/edge-refs.ts). */
 export interface ReadEdge {
   set: string;
   subject: EdgeEnd;
@@ -14,6 +14,8 @@ export interface ReadEdge {
   object: EdgeEnd;
   subject_lines: EdgeLines | null;
   object_lines: EdgeLines | null;
+  subject_ref?: string;
+  object_ref?: string;
 }
 
 export type EdgesRead = (
@@ -64,6 +66,8 @@ function readEdge(row: unknown): ReadEdge[] {
           object: edge.object,
           subject_lines: linesOf(edge.subject_lines),
           object_lines: linesOf(edge.object_lines),
+          ...refOf("subject_ref", edge.subject_ref),
+          ...refOf("object_ref", edge.object_ref),
         },
       ]
     : [];
@@ -74,6 +78,16 @@ function isComplete(
 ): edge is Partial<ReadEdge> &
   Pick<ReadEdge, "subject" | "object" | "predicate"> {
   return Boolean(edge.subject?.name && edge.object?.name && edge.predicate);
+}
+
+/** An end's reference under its field; nothing for an end without one. */
+function refOf<K extends "subject_ref" | "object_ref">(
+  field: K,
+  ref: unknown,
+): Partial<Record<K, string>> {
+  return typeof ref === "string" && ref !== ""
+    ? ({ [field]: ref } as Record<K, string>)
+    : {};
 }
 
 function linesOf(lines: unknown): EdgeLines | null {

@@ -1,4 +1,4 @@
-// The links of one spec, ADR or other document as an edge set (re-cinq/utopia RC-055), keyed `doc:<path>`: each statement `validated_by` the test a written link names, `implemented_by` the code it links, `decided_by` the ADR it cites, at the node level edges/edge-assumptions.ts decides; at `file-lines` the statement end is the document with the statement's own lines (`statementLineSpans`), the far end the linked file with the line its link cites. A link only a test's anchor makes is its test file's outcome set (test-coverage/test-file-edges.ts), never this one.
+// The links of one spec, ADR or other document as an edge set (re-cinq/utopia RC-055), keyed `doc:<path>`: each statement `validated_by` the test a written link names, `implemented_by` the code it links, `decided_by` the ADR it cites, at the node level edges/edge-assumptions.ts decides; at `file-lines` the statement end is the document with the statement's own lines (`statementLineSpans`) and its name as the reference, the far end the linked file with the line its link cites and, as the reference, the test's name or the hash a code link cites its line by. A link only a test's anchor makes is its test file's outcome set (test-coverage/test-file-edges.ts), never this one.
 
 import {
   linksForStatements,
@@ -42,6 +42,11 @@ export const DOC_RELATIONS: readonly EdgeRelation[] = [
 
 export function docEdgeSetKey(path: string): string {
   return `doc:${setKeyPart(path)}`;
+}
+
+/** Whether a set key, whole, shortened or numbered as a part, is a document's set: a test file's keys start with `test:`. */
+export function isDocSetKey(key: string): boolean {
+  return key.startsWith("doc:");
 }
 
 /** The document's set: the links of every relation written as edges, none for the others. */
@@ -147,6 +152,7 @@ function codeEdge(
       path: resolveLinkPath(link.path, names.path),
       ...(symbol === null ? {} : { symbol }),
       ...(link.line === null ? {} : { lines: [link.line, link.line] }),
+      ...(link.hash === null ? {} : { hash: link.hash }),
     }),
   );
 }

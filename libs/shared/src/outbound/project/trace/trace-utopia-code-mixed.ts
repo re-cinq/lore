@@ -1,6 +1,10 @@
 // The covered part of a span whose covering test files come from edges while the tests' outcomes stay in the statement items (trace-utopia-composed.ts).
 
 import type { LinkedStatement } from "../../spec-trace/statements-at.js";
+import {
+  isCoveringTest,
+  type CoveringFile,
+} from "./trace-utopia-covering-tests.js";
 import type { Neighbour } from "./utopia-code-neighbours.js";
 import {
   fileEntity,
@@ -9,16 +13,19 @@ import {
 } from "./trace-utopia-code.js";
 import type { UtopiaCodeGraph } from "./utopia-code-graph.js";
 
-/** The statements the tests of the test files validate or violate, every test each file still contains: the covered part of a span whose covering test files come from edges while the outcomes stay in the items. */
+/** The statements the covering tests of the test files validate or violate, among the tests each file still contains: the tests whose own edges covered the span, or every test of a file whose edges name none. The covered part of a span whose covering test files come from edges while the outcomes stay in the items. */
 export async function itemStatementsOfTestFiles(
   reads: CodeReads,
-  testFiles: readonly string[],
+  files: readonly CoveringFile[],
 ): Promise<LinkedStatement[]> {
   const tests = await Promise.all(
-    testFiles.map(async (path) => {
-      const file = await fileEntity(reads.graph, path);
+    files.map(async ({ testFile, tests: meant }) => {
+      const file = await fileEntity(reads.graph, testFile);
+      const standing = file
+        ? await standingTests(reads.graph, file, testFile)
+        : [];
 
-      return file ? standingTests(reads.graph, file, path) : [];
+      return standing.filter((test) => isCoveringTest(meant, test.name));
     }),
   );
 

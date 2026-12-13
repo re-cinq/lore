@@ -1,6 +1,7 @@
-// The contract of Utopia's edge-set route (re-cinq/utopia RC-055) as Lore writes it: one named, typed relation per edge, each end with the lines it relates when the node level carries them, and one whole set per request. A write replaces the set, so a re-push adds nothing twice and drops what is gone; a set past the bounds of one request is never cut, its caller keeps it out of the route and counts it.
+// The contract of Utopia's edge-set route (re-cinq/utopia RC-055) as Lore writes it: one named, typed relation per edge, each end with the lines it relates when the node level carries them and the reference that names what those lines mean (edge-refs.ts), and one whole set per request. A write replaces the set, so a re-push adds nothing twice and drops what is gone; a set past the bounds of one request is never cut, its caller keeps it out of the route and counts it.
 
 import { createHash } from "node:crypto";
+import { isSendableRef, utf8Prefix } from "./edge-refs.js";
 
 /** One end of an edge, named exactly, with the kind word its class is bound to. */
 export interface EdgeEnd {
@@ -11,13 +12,16 @@ export interface EdgeEnd {
 /** `[start, end]`, 1-based and inclusive. */
 export type EdgeLines = readonly [number, number];
 
-/** One typed relation between two named entities, with the lines of each end it relates when known. */
+/** One typed relation between two named entities, with the lines of each end it relates when known, and each end's reference when its writer names one. Two edges apart only in a reference are two edges. */
+// eslint-disable-next-line re-lint/no-row-types-outside-models -- the body Utopia's edge-set route takes (re-cinq/utopia RC-055), not a table
 export interface Edge {
   subject: EdgeEnd;
   predicate: string;
   object: EdgeEnd;
   subject_lines?: EdgeLines;
   object_lines?: EdgeLines;
+  subject_ref?: string;
+  object_ref?: string;
 }
 
 /** The bounds one request keeps to (RC-055): a set past either is not written as edges. */
@@ -40,7 +44,7 @@ export interface EdgeSet {
 /** The body of `PUT /sources/{id}/edge-sets`: one whole set. */
 export interface EdgeSetRequest {
   set: string;
-  /** Names the set's content, line ranges included: equality, not order. */
+  /** Names the set's content, line ranges and references included: equality, not order. */
   revision: string;
   edges: Edge[];
 }
@@ -83,21 +87,11 @@ export function boundedSetKey(key: string): string {
   return `${utf8Prefix(key, SHORT_KEY_PREFIX_BYTES)}${SHORT_KEY_MARK}${hash}`;
 }
 
-/** The text's first bytes, at most `bytes`, ending before a character the cut would split. */
-function utf8Prefix(text: string, bytes: number): string {
-  const encoded = Buffer.from(text, "utf8");
-  let end = Math.min(bytes, encoded.length);
-
-  while (end > 0 && end < encoded.length && (encoded[end] & 0xc0) === 0x80) {
-    end -= 1;
-  }
-
-  return encoded.subarray(0, end).toString("utf8");
-}
-
-/** The edges once each, sorted, so one coverage always gives one set and one revision. */
+/** The edges once each, sorted, so one coverage always gives one set and one revision. Two edges apart only in a reference stay two. A reference Utopia would refuse is left off its edge, which keeps its lines, so no set fails for one. */
 export function edgeSetOf(key: string, edges: readonly Edge[]): EdgeSet {
-  const byKey = new Map(edges.map((edge) => [wireOf(edge), edge]));
+  const byKey = new Map(
+    edges.map(withSendableRefs).map((edge) => [wireOf(edge), edge]),
+  );
 
   return {
     key,
@@ -105,7 +99,7 @@ export function edgeSetOf(key: string, edges: readonly Edge[]): EdgeSet {
   };
 }
 
-/** The set's revision: a hash of its edges in order, line ranges included, so a change that only moves lines is a new revision. */
+/** The set's revision: a hash of its edges in order, line ranges and references included, so a change that only moves lines, or only renames what an end means, is a new revision. */
 export function edgeSetRevision(set: EdgeSet): string {
   return createHash("sha256")
     .update(JSON.stringify(set.edges.map(wireOf)))
@@ -141,8 +135,25 @@ function refused(reason: string): EdgeSetPlan {
   return { ok: false, reason };
 }
 
-/** One canonical text per edge: fixed order, absent ranges as null. */
+/** The edge with each reference Utopia takes ({@link isSendableRef}), and without one it would refuse. */
+function withSendableRefs(edge: Edge): Edge {
+  const { subject_ref: subjectRef, object_ref: objectRef, ...rest } = edge;
+
+  return {
+    ...rest,
+    ...(isSendable(subjectRef) ? { subject_ref: subjectRef } : {}),
+    ...(isSendable(objectRef) ? { object_ref: objectRef } : {}),
+  };
+}
+
+function isSendable(ref: string | undefined): ref is string {
+  return ref !== undefined && isSendableRef(ref);
+}
+
+/** One canonical text per edge: fixed order, absent ranges as null, then the two references when the edge carries either, so an edge without references reads as it did before ends carried them. */
 function wireOf(edge: Edge): string {
+  const refs = [edge.subject_ref ?? null, edge.object_ref ?? null];
+
   return JSON.stringify([
     edge.subject.name,
     edge.subject.kind,
@@ -151,5 +162,6 @@ function wireOf(edge: Edge): string {
     edge.object.kind,
     edge.subject_lines ?? null,
     edge.object_lines ?? null,
+    ...(refs.some((ref) => ref !== null) ? refs : []),
   ]);
 }

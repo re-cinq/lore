@@ -1,14 +1,13 @@
 # Moving a relation from statement items to edges in Utopia
 
-*2026-12-12. Goes with re-cinq/utopia RC-055 and ADR-052's amendment of 2026-12-10 (agreed 2026-12-12). Needs Utopia `0.1.0-re.102` or later, the first release with the edge-set route.*
+*2026-12-12. Goes with re-cinq/utopia RC-055 and ADR-052's amendment of 2026-12-10 (agreed 2026-12-12). Needs Utopia `0.1.0-re.104` or later: the edge-set route is in `0.1.0-re.102`, and the reference each end of an edge carries, which Lore writes and reads, in `0.1.0-re.104`.*
 
 > **Use these steps on a test deployment first.** lore-api no longer refuses to start with relations in `LORE_UTOPIA_EDGE_RELATIONS`, and that setting no longer moves anything: each repository moves on its own, relation by relation, through its own state in `settings.utopia.edge_relations`. The reads move with each relation once its state is `edges`. What is still missing:
 >
 > - The job that brings the repositories to the target in `LORE_UTOPIA_EDGE_RELATIONS`, pushing each repository and waiting for the recompute between the states, is the next step. Until it is built, the states are set by hand, as below.
 > - While a relation is at `draining` or `writing`, the items no longer carry it and the reads do not follow its edges yet: its links are in neither place a reader looks. Keep those states short.
 > - A knowledge base set up, or given a new ontology version, after a phrase was unbound has the phrase bound again, and Utopia refuses its sets.
-> - The ledger does not tell a set that landed from one that was only attempted.
-> - An edge carries lines only: a sentence inserted above a statement, or a definition that moved, leaves it pointing at the old place until its file is pushed again.
+> - Sets written before Lore wrote references (no deployment has any) carry lines only. Push the repository once more, so each set is written with its references.
 
 Lore writes the links of code, tests and documents to Utopia in one of two ways. While a relation is a **statement**, it travels inside the statement items, and Utopia extracts it, aligns its phrase and recomputes the typed fact. Once it is an **edge**, Lore writes it through `PUT /sources/{id}/edge-sets` as a typed fact, and Utopia starts no job.
 
@@ -53,6 +52,16 @@ It changes neither a write nor a read. A relation that may not be an edge, or a 
 
 No installation wrote edge sets before the states per repository: no deployment set `LORE_UTOPIA_EDGE_RELATIONS` or the earlier preview switch, so no ledger holds set keys from that time.
 
+## What an edge carries
+
+An edge joins two files. Each end carries the lines it relates and a reference that names what stands there, so a read does not depend on the lines staying where they were:
+
+- **A statement end** (a spec or ADR) carries the statement's name, the one its statement item has. The read takes the statement of that name in the document as it stands. A sentence inserted above it, or a second sentence on its line, changes nothing.
+- **A test end** carries the test's name, `<repo>:<test file>::<title>`. A `covers` edge has it, with the test's own lines, only where the tests of one file ran different lines of a source file; a read then names the tests that ran a line. A test report usually measures coverage per test file: every test of the file has the same ranges, the `covers` edges name no test, and a read names every test of the file.
+- **A code end of a link that cites its line by hash** (`name@1a2b3c4d`) carries that hash. The read places the link on the line the definition with that hash stands on now.
+
+Utopia stores a reference and returns it; it never resolves one. A reference has at most 512 bytes: a longer test name is written as its first bytes and a hash, and any other reference over the limit is left off. An edge without a reference, or whose reference names nothing any more, is read by its lines.
+
 ## Before the first relation
 
 Utopia refuses an edge whose ends lie outside the relation's domain or range. Lore ontology version 13 widens them to files (a test file `covers` a source file; a spec or ADR is `validated_by`, `violated_by`, `implemented_by` or `decided_by` a file). The first mirrored push after lore-api ships version 13 imports it into each knowledge base (spec FR8.1). An import binds phrases again (RC-054), so let it happen before any phrase is unbound below.
@@ -63,7 +72,7 @@ Utopia refuses an edge whose ends lie outside the relation's domain or range. Lo
 2. **Wait for the recompute.** In the repository's knowledge base, the typed facts of `R` that come from the `test-coverage` source must reach zero. They also must not come back after one more push. While a recompute of the base runs, wait for it to finish.
 3. **Unbind the phrase.** In Utopia's review page, set the phrase of `R` to "no attribute" (`POST /api/v1/kbs/{kb}/review/alignment/phrases/{binding_id}` with no `property`). Do this in the knowledge base of the repository. An ontology import binds phrases again (RC-054), so do not re-import the Lore ontology after this step, or repeat this step after it.
 4. **First edge write.** Set `R` to `writing`. Push the repository once more. Every test file and document now writes its sets.
-5. **Check the edges.** `GET /api/v1/kbs/{kb}/sources/{test-coverage source}/edges?name=<repo>:<a source file>` answers the file's edges with their lines. Utopia's job queue for the base has no new document job from the push.
+5. **Check the edges.** `GET /api/v1/kbs/{kb}/sources/{test-coverage source}/edges?name=<repo>:<a source file>` answers the file's edges with their lines and references: a document's link names its statement in `subject_ref`, and a `covers` edge names its test in `subject_ref` where the tests of its file ran different lines. Utopia's job queue for the base has no new document job from the push.
 6. **Move the reads.** Set `R` to `edges`. The code reads of the repository now follow `R`'s edges.
 
 Move `validated_by` and `violated_by` through these steps together: set both in one update.

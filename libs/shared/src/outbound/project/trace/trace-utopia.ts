@@ -6,7 +6,7 @@ import type {
   LinkedStatement,
   LineSpan,
 } from "../../spec-trace/statements-at.js";
-import type { DocsSource, MirroredDocRecords } from "./mirrored-docs-pg.js";
+import type { MirroredDocRecords } from "./mirrored-docs-pg.js";
 import {
   adrSummaryOf,
   entriesOf,
@@ -20,8 +20,10 @@ import {
 } from "./trace-utopia-shapes.js";
 import type { CodeReads } from "./trace-utopia-code.js";
 import { utopiaCallers } from "./trace-utopia-callers.js";
-import type { EdgeTraceReads } from "./trace-utopia-edges.js";
-import { edgeTraceReads } from "./trace-utopia-edge-reads.js";
+import {
+  edgeTraceReads,
+  type EdgeTraceReads,
+} from "./trace-utopia-edge-reads.js";
 import {
   composedStatementsAt,
   composedTestsCovering,
@@ -248,7 +250,7 @@ export class UtopiaTrace implements TracePort {
     return {
       plan,
       itemReads: this.codeReadsOver(repo, scope, graph),
-      edgeReads: () => (edges ??= this.edgeReadsOver(repo, scope, source)),
+      edgeReads: () => (edges ??= this.edgeReadsOver(repo, scope, graph)),
     };
   }
 
@@ -272,12 +274,13 @@ export class UtopiaTrace implements TracePort {
     };
   }
 
-  /** The repo's edges by name from its `test-coverage` source, and its documents' statements by lines; built only for a read that follows a relation as edges. */
+  /** The repo's edges by name from its `test-coverage` source, its documents' statements by name and by lines, and a source file's definitions, read only for an edge that cites a line by hash; built only for a read that follows a relation as edges. */
   private edgeReadsOver(
     repo: string,
     scope: Scope,
-    source: DocsSource,
+    graph: UtopiaCodeGraph,
   ): EdgeTraceReads {
+    const { source } = graph;
     const read = scope.graph.edgesOf;
 
     enforceTrue(read, Error, "these Utopia reads offer no edge read");
@@ -292,6 +295,7 @@ export class UtopiaTrace implements TracePort {
 
         return mirroredFile(await context, path);
       },
+      (path) => graph.definitions(path),
     );
   }
 

@@ -13,6 +13,10 @@ import type {
   StatementReach,
 } from "../../spec-trace/statements-at.js";
 import type { CoverageTarget, CoveringTest } from "./trace-port.js";
+import {
+  isCoveringTest,
+  type CoveringTests,
+} from "./trace-utopia-covering-tests.js";
 import { distinct, type Neighbour } from "./utopia-code-neighbours.js";
 import type { UtopiaCodeGraph } from "./utopia-code-graph.js";
 
@@ -59,12 +63,15 @@ export const itemImplementedAt: ItemPart = onFile(implementedAt);
 /** The statements validated or violated by a test whose run covered a line of the span. */
 export const itemCoveredAt: ItemPart = onFile(coveredAt);
 
-/** The first statement one of the test file's tests declares that resolves to a statement. */
+/** The first statement one of the test file's tests declares that resolves to a statement: any test of the file, or only the tests meant. */
 export function itemFirstStatement(
   reads: CodeReads,
   testFile: string,
+  tests: CoveringTests = null,
 ): Promise<TraceStatement | null> {
-  return firstResolved(reads, reads.graph.testStatements(testFile), () => true);
+  return firstResolved(reads, reads.graph.testStatements(testFile), (test) =>
+    isCoveringTest(tests, test),
+  );
 }
 
 /** The part on the span's file entity; none for a file the mirror does not hold. */

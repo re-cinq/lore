@@ -42,4 +42,36 @@ describe("reading a source's edges by name", () => {
       ],
     });
   });
+
+  it("reads each end's reference as the route answers it and leaves an end without one, or with an empty one, unnamed", async () => {
+    const request = (async () => ({
+      edges: [
+        {
+          ...row(1),
+          subject_ref: "re-cinq/lore:a.test.ts::counts",
+          object_ref: "",
+        },
+        { ...row(2), object_ref: "1a2b3c4d", subject_ref: null },
+        row(3),
+      ],
+    })) as unknown as Requester;
+
+    const edges = await edgesReader(request, "t")("kb", "src", "f");
+
+    expect(
+      edges.map((one) => ({
+        subject: one.subject_ref,
+        object: one.object_ref,
+        named: "subject_ref" in one || "object_ref" in one,
+      })),
+    ).toEqual([
+      {
+        subject: "re-cinq/lore:a.test.ts::counts",
+        object: undefined,
+        named: true,
+      },
+      { subject: undefined, object: "1a2b3c4d", named: true },
+      { subject: undefined, object: undefined, named: false },
+    ]);
+  });
 });

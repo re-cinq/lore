@@ -28,14 +28,24 @@ const SPEC = [
   "",
   "## Requirements",
   "",
-  "- FR1 — The counter adds one per round. ([validated by counts rounds](../../src/count.test.ts#L3))",
-  "- FR2 — The counter starts at zero. ([count](../../src/count.ts#L2))",
+  "- FR1 — The counter starts at zero. ([validated by starts at zero](../../src/count.test.ts#L9), [count](../../src/count.ts#L2))",
+  "- FR2 — The counter adds one per round. ([validated by counts rounds](../../src/count.test.ts#L3))",
+  "- FR3 — The sum adds its parts. ([validated by adds parts](../../src/sum.test.ts#L3))",
+  "- FR4 — The sum of nothing is zero. ([validated by sums nothing](../../src/sum.test.ts#L9))",
+  "",
+  "The counter is quick. It resets at ten. ([`reset@1a2b3c4d`](../../src/count.ts#L7))",
   "",
 ].join("\n");
 
 const FR1 = SPEC.split("\n")[4].slice(2);
 
 const FR2 = SPEC.split("\n")[5].slice(2);
+
+const FR3 = SPEC.split("\n")[6].slice(2);
+
+const FR4 = SPEC.split("\n")[7].slice(2);
+
+const RESETS = SPEC.split("\n")[9].slice("The counter is quick. ".length);
 
 const STABLE: readonly EdgeState[] = ["statements", "edges"];
 
@@ -56,17 +66,20 @@ const COMBINATIONS: EdgeStates[] = STABLE.flatMap((covers) =>
   ),
 );
 
+const at = (file: string, startLine: number, endLine = startLine) => ({
+  file,
+  startLine,
+  endLine,
+});
+
 const answersOf = async (trace: TracePort) => ({
-  code: await trace.statementsAt(REPO, {
-    file: "src/count.ts",
-    startLine: 2,
-    endLine: 2,
-  }),
-  test: await trace.statementsAt(REPO, {
-    file: "src/count.test.ts",
-    startLine: 3,
-    endLine: 4,
-  }),
+  code: await trace.statementsAt(REPO, at("src/count.ts", 2)),
+  ran: await trace.statementsAt(REPO, at("src/count.ts", 4)),
+  moved: await trace.statementsAt(REPO, at("src/count.ts", 8)),
+  left: await trace.statementsAt(REPO, at("src/count.ts", 7)),
+  test: await trace.statementsAt(REPO, at("src/count.test.ts", 3, 4)),
+  shared: await trace.statementsAt(REPO, at("src/sum.ts", 3)),
+  sharing: await trace.testsCovering(REPO, { file: "src/sum.ts" }),
   covering: await trace.testsCovering(REPO, { file: "src/count.ts" }),
   missed: await trace.testsCovering(REPO, {
     file: "src/count.ts",
@@ -75,7 +88,7 @@ const answersOf = async (trace: TracePort) => ({
 });
 
 describe("the code reads composed per relation", () => {
-  it("answers one delivery alike for every allowed combination of statements and edges as with every relation in the statement items", async () => {
+  it("answers a delivery with two tests of one file that ran different lines, two that share their file's ranges, two sentences on one line and a hashed link whose definition moved alike for every allowed combination of statements and edges as with every relation in the statement items", async () => {
     const baseline = await answersOf(traceFor({}));
     const answers = await Promise.all(
       COMBINATIONS.map(async (states) => [
@@ -87,12 +100,22 @@ describe("the code reads composed per relation", () => {
     expect({ baseline, combinations: COMBINATIONS.length }).toEqual({
       baseline: {
         code: [
-          { text: FR2, via: "implemented" },
-          { text: FR1, via: "covered" },
+          { text: FR1, via: "implemented" },
+          { text: FR2, via: "covered" },
         ],
-        test: [{ text: FR1, via: "validated" }],
+        ran: [{ text: FR2, via: "covered" }],
+        moved: [{ text: RESETS, via: "implemented" }],
+        left: [],
+        test: [{ text: FR2, via: "validated" }],
+        shared: [
+          { text: FR3, via: "covered" },
+          { text: FR4, via: "covered" },
+        ],
+        sharing: [
+          { testFile: "src/sum.test.ts", statement: FR3, ranges: [[2, 5]] },
+        ],
         covering: [
-          { testFile: "src/count.test.ts", statement: FR1, ranges: [[2, 4]] },
+          { testFile: "src/count.test.ts", statement: FR2, ranges: [[2, 4]] },
         ],
         missed: [],
       },
@@ -118,8 +141,8 @@ describe("the code reads composed per relation", () => {
     await answersOf(traceFor({}, plain));
     await answersOf(traceFor(writing, moving));
     expect({ plain, moving }).toEqual({
-      plain: Array(4).fill("edgeStates"),
-      moving: Array(4).fill("edgeStates"),
+      plain: Array(9).fill("edgeStates"),
+      moving: Array(9).fill("edgeStates"),
     });
   });
 });
@@ -159,8 +182,40 @@ const TEST = {
   file: "src/count.test.ts",
   startLine: 2,
   endLine: 6,
+  spec: `${SPEC_PATH}#1`,
+};
+
+const OTHER_TEST = {
+  id: "t2",
+  name: "starts at zero",
+  file: "src/count.test.ts",
+  startLine: 8,
+  endLine: 12,
   spec: `${SPEC_PATH}#0`,
 };
+
+const sumTest = (
+  id: string,
+  name: string,
+  startLine: number,
+  ordinal: number,
+) => ({
+  id,
+  name,
+  file: "src/sum.test.ts",
+  startLine,
+  endLine: startLine + 4,
+  spec: `${SPEC_PATH}#${ordinal}`,
+});
+
+const TESTS = [
+  OTHER_TEST,
+  TEST,
+  sumTest("t3", "adds parts", 2, 2),
+  sumTest("t4", "sums nothing", 8, 3),
+];
+
+const SUM_RAN = [{ file: "src/sum.ts", startLine: 2, endLine: 5 }];
 
 const DOC = {
   repo: REPO,
@@ -185,6 +240,17 @@ const CODE_ITEMS = codeFileItems({
       endLine: 5,
       calls: [],
     },
+    {
+      name: "reset",
+      kind: "function",
+      exported: true,
+      anchorHash: "1a2b3c4d",
+      extends: [],
+      implements: [],
+      startLine: 8,
+      endLine: 9,
+      calls: [],
+    },
   ],
   imports: [],
 });
@@ -195,16 +261,29 @@ function deliveryFor(states: EdgeStates) {
     {
       repo: REPO,
       specs: new Map([[SPEC_PATH, SPEC]]),
-      tests: [TEST],
+      tests: TESTS,
       results: [
         {
           id: "t1",
           passed: true,
           covered: [{ file: "src/count.ts", startLine: 2, endLine: 4 }],
         },
+        {
+          id: "t2",
+          passed: true,
+          covered: [{ file: "src/other.ts", startLine: 1, endLine: 3 }],
+        },
+        { id: "t3", passed: true, covered: SUM_RAN },
+        { id: "t4", passed: true, covered: SUM_RAN },
       ],
       definitions: new Map([
-        ["src/count.ts", [{ symbol: "count", start: 1, end: 5 }]],
+        [
+          "src/count.ts",
+          [
+            { symbol: "count", start: 1, end: 5 },
+            { symbol: "reset", start: 8, end: 9 },
+          ],
+        ],
       ]),
     },
     { phases },
@@ -239,9 +318,9 @@ function recordsOf(
         .map(({ externalId }) => externalId)
         .filter((id) => keyOf(id) === key),
     latestRun: async () => ({
-      tests: [TEST],
-      outcomes: { t1: true },
-      anchoredAt: { [TEST.file]: COMMIT },
+      tests: TESTS,
+      outcomes: { t1: true, t2: true, t3: true, t4: true },
+      anchoredAt: { [TEST.file]: COMMIT, "src/sum.test.ts": COMMIT },
     }),
     edgeStates: async () => states,
     coverageBaseline: async () => NO_COVERAGE_BASELINE,
@@ -354,6 +433,8 @@ function edgesReadOf(sets: readonly EdgeSet[]): GraphReads["edgesOf"] {
           object: edge.object,
           subject_lines: edge.subject_lines ?? null,
           object_lines: edge.object_lines ?? null,
+          ...(edge.subject_ref ? { subject_ref: edge.subject_ref } : {}),
+          ...(edge.object_ref ? { object_ref: edge.object_ref } : {}),
         })),
     );
 }
