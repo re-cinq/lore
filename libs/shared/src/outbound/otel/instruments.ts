@@ -152,6 +152,24 @@ function coverageMirrorInstruments(meter: Meter) {
       },
     ),
     ...coverageOwedInstruments(meter),
+    ...docOrderInstruments(meter),
+  };
+}
+
+/** The order of a document's pushes: set writes held back behind a later push, and pushes that went unordered. */
+function docOrderInstruments(meter: Meter) {
+  return {
+    docSetsHeldBack: meter.createCounter("lore.utopia.doc_sets_held_back", {
+      description:
+        "Document set writes held back because a push that drew a later number wrote the set, by repo",
+    }),
+    pushOrderFallbacks: meter.createCounter(
+      "lore.utopia.push_order_fallbacks",
+      {
+        description:
+          "Document pushes that went unordered (no order key) because the shared sequence could not be read, by repo",
+      },
+    ),
   };
 }
 

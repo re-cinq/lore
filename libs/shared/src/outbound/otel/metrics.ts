@@ -252,6 +252,16 @@ export function recordCoverageMirrorRetry(repo: string, reason: string): void {
   instruments().coverageMirrorRetries.add(1, { repo, reason });
 }
 
+/** A document set write held back, as a push that drew a later number wrote the set. */
+export function recordDocSetHeldBack(repo: string): void {
+  instruments().docSetsHeldBack.add(1, { repo });
+}
+
+/** A document push that went unordered, as the shared sequence could not be read. */
+export function recordPushOrderFallback(repo: string): void {
+  instruments().pushOrderFallbacks.add(1, { repo });
+}
+
 /** What one repo owes the Utopia mirror. */
 export interface CoverageOwedObservation {
   repo: string;

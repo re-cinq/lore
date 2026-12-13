@@ -21,6 +21,9 @@ function docPhasesWord(phases: EdgePhases): string {
   }).join(",");
 }
 
+/** The word recorded for a document whose items an earlier push landed after a later push wrote its set: no phases make it, so the next backfill pushes the document again. */
+export const OVERTAKEN_ITEMS = "(items: overtaken)";
+
 /** The phases a document's items and set were written under, as one word: those its lock read, under which its set was written or deleted, while its items, built from the phases its push began with, leave out the same document relations under both; else a word no phases make, naming both, so a backfill writes the document again. */
 export function writtenPhasesOf(began: EdgePhases, read: EdgePhases): string {
   const set = docPhasesWord(read);

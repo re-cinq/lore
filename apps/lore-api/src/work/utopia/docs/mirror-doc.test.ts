@@ -100,7 +100,7 @@ beforeEach(() => {
       return { rows: [{ external_ids: pushedItems }] };
     }
 
-    return { rows: [] };
+    return { rows: /nextval/.test(sql) ? [{ drawn: "1" }] : [] };
   });
 });
 

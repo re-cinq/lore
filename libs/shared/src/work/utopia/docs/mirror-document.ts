@@ -42,10 +42,13 @@ import {
 import type { EdgeRelation } from "../../../domain/utopia/edges/edge-assumptions.js";
 import {
   docPhasesOf,
+  OVERTAKEN_ITEMS,
   pushedUnder,
   recordPhases,
   writtenPhasesOf,
 } from "./doc-phases-ledger.js";
+
+export { sequenceOrderKey } from "./doc-edge-order.js";
 import {
   deleteDocEdges,
   writeDocEdges,
@@ -111,6 +114,10 @@ export interface DocTargets {
   edges?: EdgeWriterDeps;
   /** Where a sweep that failed is recorded as owed, apart from the documents' listing, so a backfill sweeps once more without listing a deleted document again. */
   owedSweep?: OwedSweep;
+  /** The order key of a push from a sequence every process shares (`sequenceOrderKey`). Absent, or answering none, the push has no key: it is never held back and records none, so the last writer wins. */
+  pushOrder?(): Promise<string | undefined>;
+  /** Told of a push whose set write its lock held back, as a push that drew a later number wrote the set: the document, the key it held and the key recorded. */
+  heldBack?(path: string, held: string, recorded: string): void;
   /** The document's write lock for its edge set, which an ingest and a backfill of the same document share; each request passes its check first, and the set keys are recorded through the ledger the lock holds. Absent, the set is written without one. */
   withDocEdgeWrite?<Result>(
     path: string,
@@ -135,12 +142,10 @@ export async function mirrorDocument(
   input: DocStatementsInput,
   options: DocMirrorOptions = {},
 ): Promise<MirrorOutcome> {
-  const text = await pushDocuments(targets.text, [docDocument(input)]);
-
-  if (text.failed.length === 0) {
-    await targets.listing?.list(input.path, docListingOf(input));
-  }
+  const order = await targets.pushOrder?.();
+  const text = await pushText(targets, input);
   const seen = {
+    order,
     options,
     previous: await targets.ledger.pushedFor(input.path),
     phases: docPhasesOf(targets.edges),
@@ -151,6 +156,20 @@ export async function mirrorDocument(
   }
 
   return combineOutcomes(text, await pushUnderPhases(targets, input, seen));
+}
+
+/** The document's text, and its listing once the text landed. */
+async function pushText(
+  targets: DocTargets,
+  input: DocStatementsInput,
+): Promise<MirrorOutcome> {
+  const text = await pushDocuments(targets.text, [docDocument(input)]);
+
+  if (text.failed.length === 0) {
+    await targets.listing?.list(input.path, docListingOf(input));
+  }
+
+  return text;
 }
 
 /** A backfill keeps a document as pushed when the ledger holds its statements, it was last written under the phases in force, and no set of it is still open. */
@@ -171,13 +190,18 @@ async function keptByBackfill(
 async function pushUnderPhases(
   targets: DocTargets,
   input: DocStatementsInput,
-  { previous }: { previous: string[] },
+  { previous, order }: { previous: string[]; order: string | undefined },
 ): Promise<MirrorOutcome> {
-  const began = targets.edges?.phases ?? NO_EDGE_PHASES;
+  const phases = targets.edges?.phases ?? NO_EDGE_PHASES;
+  const write = {
+    began: order,
+    landed: (read: EdgePhases, ledger: PushedItemLedger) =>
+      recordPhases({ ledger }, input.path, writtenPhasesOf(phases, read)),
+    overtakenAfterItems: (ledger: PushedItemLedger) =>
+      recordPhases({ ledger }, input.path, OVERTAKEN_ITEMS),
+  };
 
-  return pushStatements(targets, input, previous, (read, ledger) =>
-    recordPhases({ ledger }, input.path, writtenPhasesOf(began, read)),
-  );
+  return pushStatements(targets, input, previous, write);
 }
 
 /** A backfill keeps a document's statements as pushed once the ledger holds them under the items' current, statement-keyed ids; ids keyed by position, as items were pushed before 2026-11-26, are pushed again once, which tombstones them and closes their facts. */
@@ -190,22 +214,27 @@ async function pushStatements(
   targets: DocTargets,
   input: DocStatementsInput,
   previous: string[],
-  landed: NonNullable<DocEdgeWrite["landed"]>,
+  write: AfterItems,
 ): Promise<MirrorOutcome> {
   const testSources = await readTestSources(targets.statements, input);
   const read = { ...input, testSources };
   const current = statementItems(read, leftOutWith(targets.edges));
   const outcome = await pushAndSettle(targets, input.path, current, previous);
-  const itemsLanded = outcome.failed.length === 0;
 
   return combineOutcomes(
     outcome,
     await writeDocEdges(targets, input.path, {
       planOf: (edges) => docPlan(edges, read),
-      landed: itemsLanded ? landed : undefined,
+      ...(outcome.failed.length === 0 ? write : { began: write.began }),
     }),
   );
 }
+
+/** The order key of a push, and what its set's write lock records once its items landed. */
+type AfterItems = Pick<
+  DocEdgeWrite,
+  "began" | "landed" | "overtakenAfterItems"
+>;
 
 /** Pushes the document's items and tombstones the ones it no longer has; the ledger moves on only when every push held. */
 async function pushAndSettle(

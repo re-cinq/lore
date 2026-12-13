@@ -19,6 +19,8 @@ import {
   recordToolCall,
   recordUtopiaMirrorFailure,
   recordCoverageMirrorRetry,
+  recordPushOrderFallback,
+  recordDocSetHeldBack,
   observeCoverageOwed,
   recordContextAssembly,
   recordRefusedRequest,
@@ -204,6 +206,31 @@ describe("lore metrics", () => {
 
     expect(retry).toMatchObject({
       attributes: { repo: "re-cinq/lore", reason: "no_answer" },
+      value: 1,
+    });
+  });
+
+  it("counts a document set write of re-cinq/lore held back behind a later push", async () => {
+    recordDocSetHeldBack("re-cinq/lore");
+
+    const [held] = points("lore.utopia.doc_sets_held_back", await collected());
+
+    expect(held).toMatchObject({
+      attributes: { repo: "re-cinq/lore" },
+      value: 1,
+    });
+  });
+
+  it("counts a document push of re-cinq/lore that went unordered", async () => {
+    recordPushOrderFallback("re-cinq/lore");
+
+    const [fallback] = points(
+      "lore.utopia.push_order_fallbacks",
+      await collected(),
+    );
+
+    expect(fallback).toMatchObject({
+      attributes: { repo: "re-cinq/lore" },
       value: 1,
     });
   });

@@ -1,3 +1,7 @@
+import {
+  docPushOrder,
+  docSetHeldBack,
+} from "../../../outbound/utopia/doc-push-order.js";
 import { withDocEdgeWriteLock } from "../test-coverage/coverage-write-ledger.js";
 // The ingest-side door for specs, ADRs and other markdown documents: the whole file goes to the repo's `docs` Utopia source and its statements to the `test-coverage` one, a failed item failing the ingest so it is logged and counted.
 
@@ -83,14 +87,19 @@ export async function docTargetsFor(
   };
 }
 
-/** The ids last pushed per path, each document's kind and status, the sweep of both sources that deletes what a tombstone only marked, and the record of one owed after it failed. */
-function docUpkeep(
-  pool: Pool,
-  repo: string,
-): Pick<
+type DocUpkeep = Pick<
   DocTargets,
-  "ledger" | "listing" | "sweepMissing" | "owedSweep" | "withDocEdgeWrite"
-> {
+  | "ledger"
+  | "listing"
+  | "sweepMissing"
+  | "owedSweep"
+  | "withDocEdgeWrite"
+  | "pushOrder"
+  | "heldBack"
+>;
+
+/** The ids last pushed per path, each document's kind and status, the sweep of both sources that deletes what a tombstone only marked, and the record of one owed after it failed. */
+function docUpkeep(pool: Pool, repo: string): DocUpkeep {
   return {
     ledger: {
       pushedFor: (path) => pushedItemsFor(pool, repo, path),
@@ -112,12 +121,14 @@ async function sweepDocSources(pool: Pool, repo: string): Promise<void> {
   ]);
 }
 
-/** A document's edge set is written under the lock an ingest and a backfill of it share. */
+/** A document's edge set is written under the lock an ingest and a backfill of it share, which orders its pushes by a key drawn from the sequence every process shares. */
 function docEdgeLock(
   pool: Pool,
   repo: string,
-): Pick<DocTargets, "withDocEdgeWrite"> {
+): Pick<DocTargets, "withDocEdgeWrite" | "pushOrder" | "heldBack"> {
   return {
+    pushOrder: () => docPushOrder(pool, repo),
+    heldBack: docSetHeldBack(repo),
     withDocEdgeWrite: (path, write) =>
       withDocEdgeWriteLock(pool, repo, path, write),
   };

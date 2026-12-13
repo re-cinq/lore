@@ -96,6 +96,10 @@ const poolHolding = () => {
       };
     }
 
+    if (/nextval/.test(sql)) {
+      return { rows: [{ drawn: "1" }] };
+    }
+
     return {
       rows: /FROM lore\.repos/.test(sql) ? [{ full_name: "re-cinq/lore" }] : [],
     };
@@ -131,7 +135,7 @@ const poolHoldingGoneFiles = (ledger: unknown[][]) => {
       ledger.push(sql.startsWith("WITH removed AS") ? [...params, []] : params);
     }
 
-    return heldFileRows(sql, params) ?? holding(sql, params);
+    return heldFileRows(sql, params ?? []) ?? holding(sql, params);
   });
   pool.__client.query.mockImplementation((sql: string, params: string[]) =>
     /pg_(?:try_)?advisory_(?:un)?lock/.test(sql)

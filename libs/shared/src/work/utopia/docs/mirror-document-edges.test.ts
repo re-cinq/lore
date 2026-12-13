@@ -5,6 +5,7 @@ import {
   type PushedItemLedger,
 } from "./mirror-document.js";
 import { parseEdgePhases } from "../../../domain/utopia/edges/edge-phases.js";
+import { enforceTrue } from "../../../lib/enforce.js";
 import type { EdgeSetRequest } from "../../../domain/utopia/edges/edge-sets.js";
 import type { PushItem } from "../../../domain/utopia/statements.js";
 
@@ -242,6 +243,7 @@ describe("a document's set under a lock that reads the repository's states", () 
     await mirrorDocument(
       {
         ...mirrored.targets,
+        pushOrder: async () => "seq:0000000000000000001",
         ledger: { ...mirrored.targets.ledger, record: recordThrough("push") },
         withDocEdgeWrite: async (_path, write) => {
           mirrored.steps.push("lock");
@@ -263,6 +265,7 @@ describe("a document's set under a lock that reads the repository's states", () 
       mirrored.steps.filter((step) => !/^(item|push records [^/])/.test(step)),
     ).toEqual([
       "lock",
+      "lock records /edge-began:doc:specs/runs/spec.md",
       "lock records /edge-sets-open:doc:specs/runs/spec.md",
       "put doc:specs/runs/spec.md 1",
       "lock records /edge-sets:doc:specs/runs/spec.md",
@@ -340,6 +343,189 @@ describe("a document's set under a lock that reads the repository's states", () 
     ).toEqual({
       recorded: ["validated_by:edges (items: none)"],
       backfill: ["item", "put"],
+    });
+  });
+});
+
+describe("two pushes of one document that reach its write lock out of order", () => {
+  const NEWER = {
+    ...input,
+    content: [
+      SPEC,
+      "- FR2 — Stops at ten. ([validated by stops at ten](../../src/a.test.ts#L9))",
+      "",
+    ].join("\n"),
+    commit: "fedcba9876543210fedcba9876543210fedcba98",
+  };
+
+  const gated = <Args extends unknown[], Result>(
+    pass: (...args: Args) => Promise<Result>,
+  ) => {
+    let reached = () => {};
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const atGate = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    let held = true;
+    const push = async (...args: Args) => {
+      if (held) {
+        held = false;
+        reached();
+        await gate;
+      }
+
+      return pass(...args);
+    };
+
+    return { push, atGate, release: () => release() };
+  };
+
+  const olderAfterNewer = async (race: {
+    waitsIn: "text" | "statements";
+    phases?: [string, string];
+  }) => {
+    const [olderPhases, newerPhases] = race.phases ?? [
+      "validated_by:edges",
+      "validated_by:edges",
+    ];
+    const mirrored = targets(newerPhases);
+    const held = { phases: olderPhases };
+    let drawn = 0;
+    const heldBackNotes: string[] = [];
+    const locked = {
+      heldBack: (path: string, began: string, recorded: string) => {
+        heldBackNotes.push(`${path} held ${began} recorded ${recorded}`);
+      },
+      pushOrder: async () => {
+        drawn += 1;
+
+        return `seq:${String(drawn).padStart(19, "0")}`;
+      },
+      withDocEdgeWrite: <Result>(
+        _path: string,
+        write: (
+          beforePush: () => Promise<void>,
+          ledger: PushedItemLedger,
+        ) => Promise<Result>,
+      ) =>
+        write(async () => {}, {
+          ...mirrored.targets.ledger,
+          edgePhases: async () => parseEdgePhases(held.phases),
+        }),
+    };
+    const waiting = gated(
+      mirrored.targets[race.waitsIn].push as (
+        pushed: PushItem,
+      ) => Promise<{ action: "created" }>,
+    );
+
+    mirrored.targets[race.waitsIn].push = waiting.push as never;
+    const older = mirrorDocument(
+      {
+        ...mirrored.targets,
+        ...locked,
+        edges: {
+          ...mirrored.targets.edges,
+          phases: parseEdgePhases(olderPhases),
+        },
+      },
+      input,
+    );
+
+    await waiting.atGate;
+    held.phases = newerPhases;
+    await mirrorDocument({ ...mirrored.targets, ...locked }, NEWER);
+    waiting.release();
+    await older;
+    const puts = mirrored.steps.filter((step) => step.startsWith("put"));
+
+    mirrored.steps.length = 0;
+    await mirrorDocument({ ...mirrored.targets, ...locked }, NEWER, {
+      skipMirroredStatements: true,
+    });
+
+    return {
+      puts,
+      backfill: mirrored.steps.map((step) => step.split(" ")[0]),
+      heldBack: heldBackNotes,
+    };
+  };
+
+  it("keeps the set of the push that began later when the push that began first reaches the write lock after it", async () => {
+    expect((await olderAfterNewer({ waitsIn: "statements" })).puts).toEqual([
+      "put doc:specs/runs/spec.md 2",
+    ]);
+  });
+
+  it("keeps the set of the push called later when the push called first waits in its text upload until the later one has written its set", async () => {
+    expect((await olderAfterNewer({ waitsIn: "text" })).puts).toEqual([
+      "put doc:specs/runs/spec.md 2",
+    ]);
+  });
+
+  it("holds back a push called earlier once Utopia accepted a later push's set whose ledger record then failed", async () => {
+    const mirrored = targets("validated_by:edges");
+    const record = mirrored.targets.ledger.record;
+    const keys = ["seq:0000000000000000002", "seq:0000000000000000001"];
+    const pushOrder = async () => keys.shift() ?? "";
+    const lost = {
+      ...mirrored.targets.ledger,
+      record: async (key: string, ids: string[]) => {
+        enforceTrue(!key.startsWith("/edge-sets:"), Error, "connection lost");
+        await record(key, ids);
+      },
+    };
+
+    const newer = await mirrorDocument(
+      { ...mirrored.targets, pushOrder, ledger: lost },
+      NEWER,
+    ).catch((error: Error) => error.message);
+
+    await mirrorDocument({ ...mirrored.targets, pushOrder }, input);
+
+    expect({
+      newer,
+      puts: mirrored.steps.filter((step) => step.startsWith("put")),
+    }).toEqual({
+      newer: "connection lost",
+      puts: ["put doc:specs/runs/spec.md 2"],
+    });
+  });
+
+  it("tells the targets of the push its lock held back, with the key it drew and the later key recorded for the set", async () => {
+    expect((await olderAfterNewer({ waitsIn: "statements" })).heldBack).toEqual(
+      [
+        "specs/runs/spec.md held seq:0000000000000000001 recorded seq:0000000000000000002",
+      ],
+    );
+  });
+
+  it("writes the set of a push whose sequence read failed after a push with a key wrote it, as a push with no key is never held back", async () => {
+    const mirrored = targets("validated_by:edges");
+    const keys = ["seq:0000000000000000001", undefined];
+    const pushOrder = async () => keys.shift();
+
+    await mirrorDocument({ ...mirrored.targets, pushOrder }, NEWER);
+    await mirrorDocument({ ...mirrored.targets, pushOrder }, input);
+
+    expect(mirrored.steps.filter((step) => step.startsWith("put"))).toEqual([
+      "put doc:specs/runs/spec.md 2",
+      "put doc:specs/runs/spec.md 1",
+    ]);
+  });
+
+  it("pushes the document again on the next backfill when a push that began at statements lands its items after a later push wrote the set at edges", async () => {
+    const { puts, backfill } = await olderAfterNewer({
+      waitsIn: "statements",
+      phases: ["", "validated_by:edges"],
+    });
+
+    expect({ puts, backfill }).toEqual({
+      puts: ["put doc:specs/runs/spec.md 2"],
+      backfill: ["item", "item", "put"],
     });
   });
 });
