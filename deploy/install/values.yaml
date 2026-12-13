@@ -204,13 +204,13 @@ secrets:
 
 # ---- The floor, with the agent subsystem it bundles ---------------------------
 # Any value of the floor chart can be set here:
-#   helm show values oci://ghcr.io/re-cinq/charts/floor --version 0.17.0
+#   helm show values oci://ghcr.io/re-cinq/charts/floor --version 0.18.0
 floor:
-  version: "0.17.0"
+  version: "0.18.0"
   # The agent subsystem: controller and CRDs. Agents run in the release namespace.
   subsystem:
     enabled: true
-    version: v0.21.5
+    version: v0.21.9
   api:
     # The floor's own address. Its Service is named <release>-floor-api.
     baseUrl: http://lore-floor-api.lore-floor.svc.cluster.local:8080

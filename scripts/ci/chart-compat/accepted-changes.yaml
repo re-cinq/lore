@@ -2765,7 +2765,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/10/resourceNames
   change: removed
@@ -2787,7 +2788,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/10/resources/0
   change: changed
@@ -2809,7 +2811,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/10/verbs/1
   change: added
@@ -2830,7 +2833,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/10/verbs/2
   change: added
@@ -2851,7 +2855,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/11
   change: added
@@ -2880,7 +2885,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/7/apiGroups/0
   change: changed
@@ -2902,7 +2908,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/7/resources/0
   change: changed
@@ -2924,7 +2931,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/7/verbs/0
   change: changed
@@ -2946,7 +2954,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/7/verbs/1
   change: removed
@@ -2967,7 +2976,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/7/verbs/2
   change: removed
@@ -2988,7 +2998,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/8/resources/0
   change: changed
@@ -3010,7 +3021,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/8/verbs/1
   change: added
@@ -3031,7 +3043,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/8/verbs/2
   change: added
@@ -3052,7 +3065,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/9/apiGroups/0
   change: changed
@@ -3074,7 +3088,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/9/resources/0
   change: changed
@@ -3096,7 +3111,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/9/verbs/1
   change: removed
@@ -3117,7 +3133,8 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/9/verbs/2
   change: removed
@@ -3138,4 +3155,27 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.5 controller an install runs does not use the new rule.
+    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    pod.
+- object: apps/v1 Deployment lore-floor/agent-controller
+  path: /spec/template/spec/containers/name=controller/env/name=AGENT_IMAGE/value
+  change: changed
+  before: ghcr.io/re-cinq/ai-agent:v0.21.5
+  after: ghcr.io/re-cinq/ai-agent:v0.21.9
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: The install chart runs ai-agent-subsystem v0.21.9 instead of v0.21.5. The
+    controller and the agent image are one release and move together, and the
+    agent image's tag is in an environment value, which the check compares. A run
+    of v0.21.9 also restarts once on its agent's fallback model. An agent that
+    names none runs as before.

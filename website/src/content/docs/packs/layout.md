@@ -93,7 +93,8 @@ The key works the same way in an organization pack's `agents/<name>.md` and in a
 
 Before you set it, check that:
 
-- the cluster runs the ai-agent-subsystem v0.21.7 or later, with the CRDs of that version. The `lore-install` chart runs v0.21.5 unless you set `floor.subsystem.version: v0.21.8`, and Helm does not update CRDs on an upgrade, so apply the new ones yourself. With older CRDs the fallback is dropped without an error,
+- the cluster runs the ai-agent-subsystem v0.21.9 or later, as the `lore-install` chart does. With v0.21.7 or v0.21.8 an agent whose first model is a Gemini one does not fall back when the Gemini API refuses a call,
+- the cluster has the CRDs of that version. Helm does not update CRDs on an upgrade, so on an older install apply them yourself. With older CRDs the fallback is dropped without an error,
 - the `agent-secrets` Secret holds the key of the fallback model's vendor (`GEMINI_API_KEY` for a Gemini model, `ANTHROPIC_API_KEY` for a Claude one),
 - the agent's image can run that vendor's CLI (Lore's agent image runs both),
 - `prices` names the fallback model if its CLI reports tokens and no cost, or its cost is not counted.
