@@ -126,3 +126,44 @@ describe("ownedPaths", () => {
     ).toEqual([".github/workflows/ci.yml"]);
   });
 });
+
+describe("sensitive-path CODEOWNERS", () => {
+  const rows = parseCodeowners(
+    [
+      "/CODEOWNERS @re-cinq/engineering",
+      "**/CLAUDE.md @re-cinq/engineering",
+      "**/AGENTS.md @re-cinq/engineering",
+      "**/GEMINI.md @re-cinq/engineering",
+      "**/.claude/** @re-cinq/engineering",
+      "**/.gemini/** @re-cinq/engineering",
+      "/.github/ @re-cinq/engineering",
+    ].join("\n"),
+  );
+  const sensitive = [
+    "CODEOWNERS",
+    "CLAUDE.md",
+    "apps/web/CLAUDE.md",
+    "libs/x/AGENTS.md",
+    "apps/y/GEMINI.md",
+    ".claude/settings.json",
+    "apps/web/.claude/hooks/a.sh",
+    "libs/x/.gemini/rules.md",
+    ".github/workflows/ci.yml",
+  ];
+  const routine = [
+    "apps/web/src/a.ts",
+    "libs/shared/src/a.test.ts",
+    "docs/CODEOWNERS",
+  ];
+
+  it("owns CODEOWNERS, nested instruction files and .claude/.gemini dirs, and leaves routine source unowned", () => {
+    for (const p of sensitive) {
+      expect(ownersOfPath(p, rows), p).toEqual(["@re-cinq/engineering"]);
+    }
+
+    for (const p of routine) {
+      expect(ownersOfPath(p, rows), p).toEqual([]);
+    }
+    expect(ownedPaths([...sensitive, ...routine], rows)).toEqual(sensitive);
+  });
+});

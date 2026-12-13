@@ -40,6 +40,72 @@ describe("Repository CODEOWNERS sensitive-path coverage (T020)", () => {
   });
 });
 
+const REPO_ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../../..",
+);
+
+const SENSITIVE_PATHS = [
+  "CODEOWNERS",
+  ".github/workflows/ci.yml",
+  "CLAUDE.md",
+  "apps/web-ui/CLAUDE.md",
+  "AGENTS.md",
+  "libs/shared/AGENTS.md",
+  "GEMINI.md",
+  "apps/stations/GEMINI.md",
+  ".claude/settings.json",
+  "apps/web-ui/.claude/hooks/pre-tool.sh",
+  ".gemini/settings.json",
+  "libs/shared/.gemini/rules.md",
+  "teams/platform/team.yaml",
+  "adrs/ADR-051-protected-branch-approver.md",
+  "runbooks/station-consolidation-cutover.md",
+  "mcp-server/index.ts",
+  "scripts/lore-init.sh",
+  "scripts/infra/seed-content.sh",
+  "scripts/graphiti/ontology.yaml",
+] as const;
+
+const ROUTINE_PATHS = [
+  "apps/lore-api/src/index.ts",
+  "apps/stations/src/auto-merge/station.ts",
+  "apps/web-ui/src/app/page.tsx",
+  "libs/shared/src/domain/codeowners.ts",
+  "libs/shared/src/domain/codeowners.test.ts",
+  "specs/protected-branch-merge/spec.md",
+] as const;
+
+describe("Repository CODEOWNERS sensitive-path coverage", () => {
+  it("owns CODEOWNERS, workflow files, root and nested agent-instruction paths, and escalate paths while leaving routine source and test paths unowned", async () => {
+    const rows = await codeownersOf({
+      read: async (relativePath) => readRepoFile(REPO_ROOT, relativePath),
+    });
+
+    const resolvedOwners = Object.fromEntries(
+      [...SENSITIVE_PATHS, ...ROUTINE_PATHS].map((filePath) => [
+        filePath,
+        ownersOfPath(filePath, rows),
+      ]),
+    );
+    const expectedOwners = Object.fromEntries([
+      ...SENSITIVE_PATHS.map((filePath) => [
+        filePath,
+        ["@re-cinq/engineering"],
+      ]),
+      ...ROUTINE_PATHS.map((filePath) => [filePath, []]),
+    ]);
+
+    expect({
+      owned: ownedPaths([...SENSITIVE_PATHS, ...ROUTINE_PATHS], rows),
+      ownersByPath: resolvedOwners,
+    }).toEqual({
+      owned: [...SENSITIVE_PATHS],
+      ownersByPath: expectedOwners,
+    });
+  });
+});
+
 function readRepoFile(repoRoot: string, relativePath: string): string | null {
   const fullPath = path.join(repoRoot, relativePath);
 

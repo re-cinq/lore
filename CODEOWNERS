@@ -1,8 +1,5 @@
 /CODEOWNERS @re-cinq/engineering
 
-/CLAUDE.md @re-cinq/engineering
-/AGENTS.md @re-cinq/engineering
-
 **/CLAUDE.md @re-cinq/engineering
 **/AGENTS.md @re-cinq/engineering
 **/GEMINI.md @re-cinq/engineering
