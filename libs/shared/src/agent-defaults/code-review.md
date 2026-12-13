@@ -8,6 +8,7 @@ execution_mode: claude-code
 # structured REVIEW_RESULT marker goes missing, the runner parser defaults to
 # changes-requested, which is the safe fallback.
 model: gemini-4-argon
+model_fallback: claude-sonnet-5-5
 image: ${LORE_AGENT_IMAGE}
 timeout_minutes: 25
 prices:

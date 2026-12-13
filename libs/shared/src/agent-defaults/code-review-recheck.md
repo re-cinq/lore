@@ -1,6 +1,7 @@
 ---
 # The code-review-recheck line's `code-review-recheck` agent: the whole definition the floor is seeded with, settings here and the prompt below.
 model: gemini-4-argon
+model_fallback: claude-sonnet-5-5
 image: ${LORE_AGENT_IMAGE}
 timeout_minutes: 20
 prices:

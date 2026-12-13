@@ -3,6 +3,7 @@ review_required: false
 execution_mode: claude-code
 # Gemini since 2026-12-09, set on the floor by hand; this file follows what the floor runs.
 model: gemini-4-argon
+model_fallback: claude-sonnet-5-5
 image: ${LORE_AGENT_IMAGE}
 timeout_minutes: 15
 config:

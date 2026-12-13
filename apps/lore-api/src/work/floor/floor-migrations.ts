@@ -1,4 +1,4 @@
-// Floor migrations: one file each under ./migrations, run once at boot after seeding, in version order, and recorded in lore.schema_migrations as `floor/<file>` beside the SQL migrations. Boot seeding never overwrites an agent the floor holds (#3995), so a changed shipped prompt reaches the floor as a one-line `updatePrompt(agent, file)` here, and a changed shipped timeout as `updateTimeout(agent, file)`.
+// Floor migrations: one file each under ./migrations, run once at boot after seeding, in version order, and recorded in lore.schema_migrations as `floor/<file>` beside the SQL migrations. Boot seeding never overwrites an agent the floor holds (#3995), so a changed shipped prompt reaches the floor as a one-line `updatePrompt(agent, file)` here, a changed shipped timeout as `updateTimeout(agent, file)`, and a changed shipped fallback model as `updateModelFallback(agent, file)`.
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,8 @@ export interface FloorMigrationApi {
   updateSkills(agent: string, file: string): Promise<void>;
   /** Writes the `model` and `prices` of libs/shared/src/agent-defaults/<file> as the agent's org default on the floor; a file with no prices drops the floor's. */
   updateModel(agent: string, file: string): Promise<void>;
+  /** Writes the `model_fallback` of libs/shared/src/agent-defaults/<file> as the agent's org default on the floor, and nothing else, so prices set on the floor stay. */
+  updateModelFallback(agent: string, file: string): Promise<void>;
   /** Merges the `config.env` of libs/shared/src/agent-defaults/<file>, its ${NAME} placeholders filled from the environment, into the agent's org default on the floor. */
   updateEnv(agent: string, file: string): Promise<void>;
 }
@@ -150,6 +152,11 @@ export function floorApiFor(
       await updateOrgSkills(agentDefs, agent, skillsOf(shipped, file)),
     updateModel: async (agent, file) =>
       await agentDefs.updateOrgModel(agent, ...modelOf(shipped, file)),
+    updateModelFallback: async (agent, file) => {
+      await agentDefs.updateOrg(agent, {
+        model_fallback: modelFallbackOf(shipped, file),
+      });
+    },
     updateEnv: async (agent, file) =>
       await updateOrgEnv(agentDefs, agent, filledEnvOf(shipped, file, env)),
   };
@@ -197,6 +204,18 @@ function modelOf(
     settings.model,
     settings.prices ? floorPricesOf(settings.prices) : null,
   ];
+}
+
+function modelFallbackOf(shipped: ShippedAgents, file: string): string {
+  const fallback = shipped.get(path.basename(file, ".md"))?.model_fallback;
+
+  enforceTrue(
+    fallback,
+    Error,
+    `no shipped agent file ${file} has a model_fallback`,
+  );
+
+  return fallback;
 }
 
 function timeoutOf(shipped: ShippedAgents, file: string): number {

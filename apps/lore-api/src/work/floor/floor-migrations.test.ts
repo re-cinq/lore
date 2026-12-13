@@ -42,6 +42,7 @@ function deps(
       updateSkills: () => Promise.resolve(),
       updateEnv: () => Promise.resolve(),
       updateModel: () => Promise.resolve(),
+      updateModelFallback: () => Promise.resolve(),
     },
     markApplied: (version) => {
       marked.push(version);
@@ -150,6 +151,7 @@ describe("readFloorMigrations", () => {
         "floor/0029_answered_questions_are_settled",
         "floor/0030_review_reports_cost_access_and_failure",
         "floor/0031_agents_find_the_default_branch",
+        "floor/0032_review_agents_fall_back_to_sonnet",
       ],
       unshipped: [],
     });
@@ -700,6 +702,68 @@ describe("updateModel", () => {
   });
 });
 
+describe("updateModelFallback", () => {
+  it("writes review-story's shipped fallback claude-sonnet-5-5 and keeps the model, prices and every repo's variant", async () => {
+    const saved = {
+      settings: {
+        model: "gemini-4-argon",
+        prompt: "Read the tests.",
+        image: "ghcr.io/re-cinq/agent:1",
+        timeoutMinutes: 15,
+        prices: {
+          "gemini-4-argon": { inputPerMillion: 2, outputPerMillion: 10 },
+        },
+      },
+      variants: { "github.com/re-cinq/lore": { timeoutMinutes: 30 } },
+    };
+    const floor = new InMemoryAgentDefinitions();
+
+    await floor.put("review-story", saved);
+    await floorApiFor(new FloorAgentDefs(floor)).updateModelFallback(
+      "review-story",
+      "review-story.md",
+    );
+
+    expect((await floor.get("review-story"))?.body).toEqual({
+      ...saved,
+      settings: { ...saved.settings, modelFallback: "claude-sonnet-5-5" },
+    });
+  });
+
+  it("throws no shipped agent file loop-sync.md has a model_fallback for a file that names none", async () => {
+    const api = floorApiFor(new FloorAgentDefs(new InMemoryAgentDefinitions()));
+
+    await expect(
+      api.updateModelFallback("loop-sync", "loop-sync.md"),
+    ).rejects.toThrow(
+      new Error("no shipped agent file loop-sync.md has a model_fallback"),
+    );
+  });
+});
+
+describe("floor/0032_review_agents_fall_back_to_sonnet", () => {
+  it("writes the shipped fallback claude-sonnet-5-5 of the six review agents, and nothing else", async () => {
+    const shipped = shippedFloorAgents();
+    const { writes } = await everyWrite(
+      "floor/0032_review_agents_fall_back_to_sonnet",
+    );
+
+    expect(
+      writes.map(
+        ({ field, agent, file }) =>
+          `${field} ${agent} ${String(shippedValue(shipped, field, file))}`,
+      ),
+    ).toEqual([
+      "model_fallback review-story claude-sonnet-5-5",
+      "model_fallback review-implementation claude-sonnet-5-5",
+      "model_fallback review-issue claude-sonnet-5-5",
+      "model_fallback review-docs claude-sonnet-5-5",
+      "model_fallback code-review claude-sonnet-5-5",
+      "model_fallback code-review-recheck claude-sonnet-5-5",
+    ]);
+  });
+});
+
 describe("updateEnv", () => {
   const author = {
     LORE_COMMIT_AUTHOR_NAME: "Acme Bot",
@@ -768,7 +832,13 @@ describe("updateEnv", () => {
 });
 
 interface Write {
-  field: "prompt" | "timeout_minutes" | "skills" | "env" | "model";
+  field:
+    | "prompt"
+    | "timeout_minutes"
+    | "skills"
+    | "env"
+    | "model"
+    | "model_fallback";
   agent: string;
   file: string;
 }
@@ -803,6 +873,7 @@ async function everyWrite(only?: string) {
       updateSkills: record("skills"),
       updateEnv: record("env"),
       updateModel: record("model"),
+      updateModelFallback: record("model_fallback"),
     });
   }
 
