@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   edgeStatesOf,
+  heldEdgeStatesOf,
   parseEdgePhases,
   parseEdgeStates,
   readsFromEdges,
@@ -136,6 +137,26 @@ describe("where each relation stands on its way to edges", () => {
       reported: [
         "validated_by: a object is no state; it is one of statements, draining, writing, edges",
       ],
+    });
+  });
+
+  it("reads the rows of two repositories named apart only in case as all statements and reports it once, and the one row of a repository as its states", () => {
+    const reported: string[] = [];
+    const report = (problem: string) => reported.push(problem);
+
+    expect({
+      ambiguous: heldEdgeStatesOf(
+        [{ states: { covers: "edges" } }, { states: { covers: "writing" } }],
+        report,
+      ),
+      one: heldEdgeStatesOf([{ states: { covers: "edges" } }], report),
+      none: heldEdgeStatesOf([], report),
+      reported,
+    }).toEqual({
+      ambiguous: {},
+      one: { covers: "edges" },
+      none: {},
+      reported: ["2 repositories have this name apart only in case"],
     });
   });
 });

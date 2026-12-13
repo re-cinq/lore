@@ -69,11 +69,13 @@ export interface SettingsPort {
   rawSettings(repo: string): Promise<Record<string, unknown> | null>;
   /** The private repo whose `public_mirror` is `name`, compared without regard to case, or null when no repo names it. */
   mirrorOwner(name: string): Promise<string | null>;
-  /** Overwrite the settings JSONB for a repo. */
+  /** Overwrite the settings JSONB for a repo. A writer that read the settings before a change made since puts the old value back (`utopia.edge_relations` among them, specs/utopia-graph-mirror FR22.1): one that changes a single key sets it with {@link setSetting}. */
   updateSettings(
     repo: string,
     settings: Record<string, unknown>,
   ): Promise<void>;
+  /** Sets one top-level key of the repo's settings JSONB and leaves every other key as stored, so a change another writer made since this one read the settings stays; a repo with no row is left without one. A value JSON cannot hold, such as `undefined` or a function, throws before anything is written. */
+  setSetting(repo: string, key: string, value: unknown): Promise<void>;
   /** Flips one loop's switch, merging into the repo's other settings and the block's other keys. */
   switchLoop(repo: string, change: LoopSwitch): Promise<void>;
   /** Holds one loop without touching its switch (`settings.loop_pauses.<key>`), replacing any pause it had; the repo's other settings are merged, never overwritten. */

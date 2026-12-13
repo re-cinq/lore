@@ -23,6 +23,7 @@ import {
   sweepKindSource,
 } from "../kind-source.js";
 import { settled } from "../repo-mirror.js";
+import { utopiaRepoName } from "../../../outbound/utopia/utopia-repo-name.js";
 
 export interface MirroredDoc {
   path: string;
@@ -40,7 +41,9 @@ export async function mirrorDocFor(
     : null;
 
   if (targets) {
-    settled(await mirrorDocument(targets, { repo, ...doc }));
+    const named = await utopiaRepoName(getPool(), repo);
+
+    settled(await mirrorDocument(targets, { repo: named, ...doc }));
   }
 }
 

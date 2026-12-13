@@ -6,6 +6,20 @@ export function storedBlock(block: string): string {
   return `(CASE WHEN jsonb_typeof(settings->'${block}') = 'object' THEN settings->'${block}' ELSE '{}'::jsonb END)`;
 }
 
+/** One top-level key set, the others kept as stored, a column that is no object counting as empty. */
+export const SET_KEY_SQL = `UPDATE lore.repos SET settings = jsonb_set(${STORED_SETTINGS}, ARRAY[$2::text], $3::jsonb)
+  WHERE full_name = $1`;
+
+/** Merges rather than replaces at BOTH levels — the repo's other settings and the block's own other keys must survive a switch. */
+export function blockSwitchSql(block: string): string {
+  return `UPDATE lore.repos
+            SET settings = ${STORED_SETTINGS}
+              || jsonb_build_object('${block}',
+                   ${storedBlock(block)}
+                     || jsonb_build_object('enabled', $2::boolean))
+          WHERE full_name = $1`;
+}
+
 /** True for a repo another repo names as its `public_mirror`; `fullNameColumn` is the outer row's name, qualified so the subquery cannot capture it. */
 export function isMirrorSql(fullNameColumn: string): string {
   return `EXISTS (SELECT 1 FROM lore.repos publisher WHERE lower(publisher.settings->>'public_mirror') = lower(${fullNameColumn}))`;

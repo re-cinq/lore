@@ -74,6 +74,31 @@ describe("lore.utopia_bases and the utopia settings block", () => {
     });
   });
 
+  it("keeps covers at writing, as a switch-over set it after the upgrade read the settings, when the upgrade saves the block it read with covers at draining", async () => {
+    await pool.query(
+      `INSERT INTO lore.repos (owner, name, full_name, onboarding_pr_merged, settings)
+       VALUES ('it-utopia', 'moved', 'it-utopia/moved', true,
+               '{"utopia": {"kb_id": "kb-1", "ontology_version": 3, "commits_head": "c2", "edge_relations": {"covers": "writing"}}}')`,
+    );
+    await saveUtopiaMirrorSettings(pool, "it-utopia/moved", {
+      kb_id: "kb-1",
+      ontology_version: 4,
+      edge_relations: { covers: "draining" },
+    });
+    const { rows } = await pool.query<{ settings: unknown }>(
+      "SELECT settings FROM lore.repos WHERE full_name = 'it-utopia/moved'",
+    );
+
+    expect(rows[0]?.settings).toEqual({
+      utopia: {
+        kb_id: "kb-1",
+        ontology_version: 4,
+        commits_head: "c2",
+        edge_relations: { covers: "writing" },
+      },
+    });
+  });
+
   it("reads the kb-2 saved for it-utopia/Lore back as it-utopia/lore after a first save of kb-1, and null for it-utopia/ghost", async () => {
     await saveUtopiaBase(pool, "it-utopia/Lore", "kb-1");
     await saveUtopiaBase(pool, "it-utopia/Lore", "kb-2");

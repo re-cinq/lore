@@ -24,7 +24,9 @@ import {
   resumeRow,
   switchRow,
   renameRowInPlace,
+  replaceRowSettings,
   repointCrossRepoLinks,
+  setRowKey,
   toRepoRecord,
   toUtopiaBackfillRepo,
 } from "./seeded-repo.js";
@@ -159,14 +161,11 @@ export class InMemorySettings implements SettingsPort {
     repo: string,
     settings: Record<string, unknown>,
   ): Promise<void> {
-    const row = this.row(repo);
+    replaceRowSettings(this.repos, repo, settings);
+  }
 
-    if (row) {
-      row.settings = settings;
-
-      return;
-    }
-    this.repos.push({ full_name: repo, settings });
+  async setSetting(repo: string, key: string, value: unknown): Promise<void> {
+    setRowKey(repo, this.row(repo), { key, value });
   }
 
   async team(repo: string): Promise<string | null> {

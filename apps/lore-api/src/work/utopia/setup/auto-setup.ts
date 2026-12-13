@@ -35,7 +35,7 @@ export function autoSetUpRepo(
   return sharedPerRepo(settingUp, repo, () => setUpAndStore(pool, repo, env));
 }
 
-/** Re-imports the ontology into the repo's base and stores the version it now holds; two ingests of one repo in this process share one upgrade. */
+/** Re-imports the ontology into the repo's base and stores the version it now holds, and no other key of the block it read before the import, so a cursor or an edge state written meanwhile stays; two ingests of one repo in this process share one upgrade. */
 export function autoUpgradeOntology(
   pool: Pool,
   repo: string,
@@ -45,7 +45,7 @@ export function autoUpgradeOntology(
   return sharedPerRepo(upgrading, repo, async () => {
     await installOntology(loreSession(env), mirror.kb_id);
     await saveUtopiaMirrorSettings(pool, repo, {
-      ...mirror,
+      kb_id: mirror.kb_id,
       ontology_version: LORE_ONTOLOGY_VERSION,
     });
   });

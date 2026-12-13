@@ -9,6 +9,10 @@ import {
   type EdgePlan,
 } from "../../../domain/utopia/edges/edge-plan.js";
 import {
+  NO_EDGE_PHASES,
+  type EdgePhases,
+} from "../../../domain/utopia/edges/edge-phases.js";
+import {
   edgeSetsKeyOf,
   edgeSetsSettled,
   writeEdgeSets,
@@ -21,35 +25,43 @@ import type { DocTargets, PushedItemLedger } from "./mirror-document.js";
 export async function writeDocEdges(
   targets: DocTargets,
   path: string,
-  { planOf, deleted = false }: DocEdgeWrite,
+  how: DocEdgeWrite,
 ): Promise<MirrorOutcome> {
   const { edges } = targets;
 
   if (!edges) {
+    await how.landed?.(NO_EDGE_PHASES, targets.ledger);
+
     return NOTHING_WRITTEN;
   }
+  const locked = { ...how, path, deleted: how.deleted ?? false };
   const write = (
     beforePush?: () => Promise<void>,
     ledger: PushedItemLedger = targets.ledger,
-  ) => writeUnderLock(edges, ledger, { path, planOf, deleted, beforePush });
+  ) => writeUnderLock(edges, ledger, { ...locked, beforePush });
 
   return targets.withDocEdgeWrite?.(path, write) ?? write();
 }
 
-/** The set as the phases the ledger's lock reads plan it; nothing once no document relation is moved there. */
+/** The set as the phases the ledger's lock reads plan it, nothing once no document relation is moved there; once it landed, or none was written, the caller is told the phases the lock read, through the lock's ledger, before the lock is let go. */
 async function writeUnderLock(
   edges: EdgeWriterDeps,
   ledger: PushedItemLedger,
-  { path, planOf, deleted, beforePush }: LockedDocWrite,
+  { path, planOf, deleted, beforePush, landed }: LockedDocWrite,
 ): Promise<MirrorOutcome> {
   const now = await phasesUnderLock(edges, ledger);
   const plan = { key: docEdgeSetKey(path), plan: planOf(now) };
   const writes =
     docRelationMoved(now) || (deleted && (await holdsSets(ledger, plan.key)));
-
-  return writes
-    ? writeEdgeSets(now, ledger, plan, beforePush)
+  const written = writes
+    ? await writeEdgeSets(now, ledger, plan, beforePush)
     : NOTHING_WRITTEN;
+
+  if (written.failed.length === 0) {
+    await landed?.(now.phases, ledger);
+  }
+
+  return written;
 }
 
 /** Deletes a deleted document's sets, landed or open, under its write lock, whatever the states say. */
@@ -73,10 +85,11 @@ async function holdsSets(
   return landed.length > 0 || !(await edgeSetsSettled(ledger, key));
 }
 
-/** How a document's set is planned, and whether the document is deleted, so its sets go whatever the states. */
+/** How a document's set is planned, whether the document is deleted, so its sets go whatever the states, and who is told, once the set landed, the phases its lock read and the ledger the lock holds. */
 export interface DocEdgeWrite {
   planOf: (edges: EdgeWriterDeps) => EdgePlan;
   deleted?: boolean;
+  landed?: (phases: EdgePhases, ledger: PushedItemLedger) => Promise<void>;
 }
 
 interface LockedDocWrite extends DocEdgeWrite {

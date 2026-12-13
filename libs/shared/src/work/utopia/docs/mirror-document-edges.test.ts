@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { mirrorDocument, unmirrorDocument } from "./mirror-document.js";
+import {
+  mirrorDocument,
+  unmirrorDocument,
+  type PushedItemLedger,
+} from "./mirror-document.js";
 import { parseEdgePhases } from "../../../domain/utopia/edges/edge-phases.js";
 import type { EdgeSetRequest } from "../../../domain/utopia/edges/edge-sets.js";
 import type { PushItem } from "../../../domain/utopia/statements.js";
@@ -227,6 +231,47 @@ describe("a document's set under a lock that reads the repository's states", () 
     return mirrored.steps.filter((step) => !step.startsWith("item"));
   };
 
+  it("records the phases its lock read through the ledger the lock holds, after the set it wrote and before it lets the lock go", async () => {
+    const mirrored = targets("");
+    const recordThrough =
+      (by: string) => async (key: string, ids: string[]) => {
+        mirrored.steps.push(`${by} records ${key}`);
+        mirrored.rows.set(key, ids);
+      };
+
+    await mirrorDocument(
+      {
+        ...mirrored.targets,
+        ledger: { ...mirrored.targets.ledger, record: recordThrough("push") },
+        withDocEdgeWrite: async (_path, write) => {
+          mirrored.steps.push("lock");
+          const written = await write(async () => {}, {
+            ...mirrored.targets.ledger,
+            record: recordThrough("lock"),
+            edgePhases: async () => parseEdgePhases("validated_by:edges"),
+          });
+
+          mirrored.steps.push("unlock");
+
+          return written;
+        },
+      },
+      input,
+    );
+
+    expect(
+      mirrored.steps.filter((step) => !/^(item|push records [^/])/.test(step)),
+    ).toEqual([
+      "lock",
+      "lock records /edge-sets-open:doc:specs/runs/spec.md",
+      "put doc:specs/runs/spec.md 1",
+      "lock records /edge-sets:doc:specs/runs/spec.md",
+      "lock records /edge-sets-open:doc:specs/runs/spec.md",
+      "lock records /edge-phases:doc:specs/runs/spec.md",
+      "unlock",
+    ]);
+  });
+
   it("writes the document's set from the phases its lock reads, not those the push began with", async () => {
     expect({
       drainingThenWriting: await writtenUnder(
@@ -237,6 +282,64 @@ describe("a document's set under a lock that reads the repository's states", () 
     }).toEqual({
       drainingThenWriting: ["put doc:specs/runs/spec.md 1"],
       writingThenStatements: [],
+    });
+  });
+
+  const backfillAfter = async (began: string, now: string, at: string) => {
+    const mirrored = targets(began);
+    const underLock = (phases: string) => ({
+      withDocEdgeWrite: <Result>(
+        _path: string,
+        write: (
+          beforePush: () => Promise<void>,
+          ledger: PushedItemLedger,
+        ) => Promise<Result>,
+      ) =>
+        write(async () => {}, {
+          ...mirrored.targets.ledger,
+          edgePhases: async () => parseEdgePhases(phases),
+        }),
+    });
+
+    await mirrorDocument({ ...mirrored.targets, ...underLock(now) }, input);
+    const recorded = mirrored.rows.get("/edge-phases:doc:specs/runs/spec.md");
+
+    mirrored.steps.length = 0;
+    await mirrorDocument(
+      {
+        ...mirrored.targets,
+        edges: { ...mirrored.targets.edges, phases: parseEdgePhases(at) },
+        ...underLock(at),
+      },
+      input,
+      { skipMirroredStatements: true },
+    );
+
+    return {
+      recorded,
+      backfill: mirrored.steps.map((step) => step.split(" ")[0]),
+    };
+  };
+
+  it("records the phases its lock read for a document whose push began at edges and whose set was deleted at drain, so a backfill at edges writes it again", async () => {
+    expect(
+      await backfillAfter(
+        "validated_by:edges",
+        "validated_by:drain",
+        "validated_by:edges",
+      ),
+    ).toEqual({
+      recorded: ["validated_by:drain"],
+      backfill: ["item", "put"],
+    });
+  });
+
+  it("records phases no backfill finds in force for a document whose items carried its relation and whose set its lock wrote, so a backfill at the phases its lock read writes it again", async () => {
+    expect(
+      await backfillAfter("", "validated_by:edges", "validated_by:edges"),
+    ).toEqual({
+      recorded: ["validated_by:edges (items: none)"],
+      backfill: ["item", "put"],
     });
   });
 });

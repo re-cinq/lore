@@ -56,7 +56,7 @@ export async function promoteTrust(targetRepo: string): Promise<void> {
   }
 }
 
-// Moves the repo's trust one merge forward. A repo with no settings row and a decision that holds are both no-ops: trust is banked, not inferred, so a repo Lore knows nothing about does not start climbing.
+// Moves the repo's trust one merge forward, writing the `trust` key alone, so a change to another key made after the read, such as a relation's edge state, stays. A repo with no settings row and a decision that holds are both no-ops: trust is banked, not inferred, so a repo Lore knows nothing about does not start climbing.
 async function bankMerge(targetRepo: string): Promise<void> {
   const repoSettings = await settings().rawSettings(targetRepo);
 
@@ -70,10 +70,9 @@ async function bankMerge(targetRepo: string): Promise<void> {
     return;
   }
 
-  await settings().updateSettings(targetRepo, {
-    ...repoSettings,
-    trust: promotedTrust(trust, decision),
-  });
+  const banked = promotedTrust(trust, decision);
+
+  await settings().setSetting(targetRepo, "trust", banked);
 
   if (decision.promoted) {
     console.log(

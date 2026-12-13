@@ -134,6 +134,26 @@ describe("mirrorDocFor", () => {
     });
   });
 
+  it("names the document and its statement re-cinq/Lore, as Lore holds the repo, for an ingest that spells it re-cinq/lore", async () => {
+    const query = pool.query.getMockImplementation();
+
+    pool.query.mockImplementation(async (sql: string, params: string[]) =>
+      /SELECT full_name FROM lore\.repos WHERE lower\(full_name\)/.test(sql)
+        ? { rows: [{ full_name: "re-cinq/Lore" }] }
+        : query?.(sql, params),
+    );
+
+    await mirrorDocFor("re-cinq/lore", DOC);
+
+    expect([
+      ...new Set(
+        bodies.flatMap(
+          (body) => JSON.stringify(body).match(/re-cinq\/lore/gi) ?? [],
+        ),
+      ),
+    ]).toEqual(["re-cinq/Lore"]);
+  });
+
   it("creates the api source docs and the statements source test-coverage in kb-1 first when re-cinq/lore has neither", async () => {
     held = [];
 

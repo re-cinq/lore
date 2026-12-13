@@ -53,10 +53,11 @@ export function testKey(path: string, title: string): string {
   return `${path}::${title}`.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-/** A Utopia Test entity is named `<owner/repo>:<path>::<title>`. */
+/** A Utopia Test entity is named `<owner/repo>:<path>::<title>`; its repo prefix is dropped in any case, as Utopia names the repo as Lore holds it, which the comparison's repo may spell otherwise, and the rest is keyed as {@link testKey} keys a test. */
 export function testKeyOfEntity(repo: string, name: string): string {
-  const local = name.startsWith(`${repo}:`)
-    ? name.slice(repo.length + 1)
+  const prefix = `${repo}:`;
+  const local = name.toLowerCase().startsWith(prefix.toLowerCase())
+    ? name.slice(prefix.length)
     : name;
 
   return local.toLowerCase().replace(/\s+/g, " ").trim();

@@ -142,6 +142,20 @@ export function edgeStatesOf(
   return parsed.states;
 }
 
+/** The states of the one repository a name finds in any case, from the rows that name finds: two rows, of repositories named apart only in case, read as every relation at `statements`, as no name may pick one of them, and so does none; `report` is told once of rows that are ambiguous or states that are impossible. */
+export function heldEdgeStatesOf(
+  rows: readonly { states: unknown }[],
+  report: (problem: string) => void,
+): EdgeStates {
+  if (rows.length > 1) {
+    report(`${rows.length} repositories have this name apart only in case`);
+
+    return ALL_STATEMENTS;
+  }
+
+  return edgeStatesOf(rows.at(0)?.states, report);
+}
+
 function entryProblem([relation, state]: [string, unknown]): string[] {
   if (!(EDGE_RELATIONS as readonly string[]).includes(relation)) {
     return [

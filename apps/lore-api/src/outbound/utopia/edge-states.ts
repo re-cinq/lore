@@ -3,7 +3,7 @@
 import type { Pool } from "pg";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import {
-  edgeStatesOf,
+  heldEdgeStatesOf,
   parseEdgeStates,
   writePhasesOf,
   type EdgePhases,
@@ -25,14 +25,14 @@ export function edgeStateLockKey(repo: string): [string, string] {
 const STATES_SQL = `SELECT settings->'utopia'->'edge_relations' AS states
   FROM lore.repos WHERE lower(full_name) = lower($1)`;
 
-/** The states stored for the repository, whatever case its name is given in; impossible ones read as all statements and are logged with its name. */
+/** The states stored for the repository, whatever case its name is given in; impossible ones read as all statements and are logged with its name, and so does a name two repositories hold apart only in case: its writes then run as every relation's are at `statements`. */
 export async function storedEdgeStates(
   db: Queryable,
   repo: string,
 ): Promise<EdgeStates> {
   const { rows } = await db.query<{ states: unknown }>(STATES_SQL, [repo]);
 
-  return edgeStatesOf(rows.at(0)?.states, (problem) =>
+  return heldEdgeStatesOf(rows, (problem) =>
     console.warn(
       `[utopia-edges] ${repo}: edge_relations read as all statements: ${problem}`,
     ),

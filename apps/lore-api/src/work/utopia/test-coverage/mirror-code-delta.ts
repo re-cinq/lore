@@ -9,6 +9,7 @@ import {
 } from "@re-cinq/lore-shared/utopia/mirror-code.js";
 import { settled } from "../repo-mirror.js";
 import { coverageDepsFor, ledgerUpkeep } from "./mirror-coverage.js";
+import { utopiaRepoName } from "../../../outbound/utopia/utopia-repo-name.js";
 
 /** A code delta's files as the delta route received them. */
 export type MirroredCode = Omit<CodeDeltaInput, "repo">;
@@ -21,10 +22,12 @@ export async function mirrorCodeFor(
   const deps = await coverageDepsFor(repo, pool);
 
   if (deps) {
+    const named = await utopiaRepoName(pool, repo);
+
     settled(
       await mirrorCodeFiles(
         { ...deps, ...ledgerUpkeep(repo, pool) },
-        { repo, ...code },
+        { repo: named, ...code },
       ),
     );
   }

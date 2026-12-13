@@ -88,6 +88,21 @@ const SOURCES: Record<string, string> = {
 vi.mock("@re-cinq/lore-server-core/platform/db.js", () => ({
   getPool: () => pool,
 }));
+
+const graph: { client: object | null; readFor: string[] } = {
+  client: null,
+  readFor: [],
+};
+
+vi.mock("@re-cinq/lore-shared", async (original) => ({
+  ...(await original<object>()),
+  createDgraphClient: () => graph.client,
+  codeDefinitionsOf: async (_client: object, repo: string) => {
+    graph.readFor.push(repo);
+
+    return new Map();
+  },
+}));
 vi.mock("../../../outbound/project-boot.js", () => ({
   projectFor: async () => ({
     repo: {
@@ -351,6 +366,24 @@ async function linkedWhenReportNames(commit: string | undefined) {
   };
 }
 
+const holdingTheRepoAs = (held: string) => {
+  const query = pool.query.getMockImplementation();
+
+  pool.query.mockImplementation(async (sql: string, params: unknown[] = []) =>
+    /SELECT full_name FROM lore\.repos WHERE lower\(full_name\)/.test(sql)
+      ? { rows: [{ full_name: held }] }
+      : query?.(sql, params),
+  );
+};
+
+const spellingsSent = () => [
+  ...new Set(
+    bodies.flatMap(
+      (body) => JSON.stringify(body).match(/re-cinq\/lore/gi) ?? [],
+    ),
+  ),
+];
+
 const CODE = {
   files: [
     {
@@ -433,6 +466,34 @@ describe("mirrorReportFor", () => {
           null,
         ],
       ],
+    });
+  });
+
+  it("names the test and the statement it validates re-cinq/Lore, as Lore holds the repo, for a report sent as re-cinq/lore, and keeps re-cinq/lore for the report's coverage ledger and the code graph's definitions", async () => {
+    holdingTheRepoAs("re-cinq/Lore");
+    graph.client = {};
+    graph.readFor.length = 0;
+
+    await mirrorReportFor(
+      "re-cinq/lore",
+      anchoredReport("specs/count/spec.md#1"),
+    );
+    graph.client = null;
+
+    expect({
+      sent: spellingsSent(),
+      ledger: [
+        ...new Set(
+          pool.query.mock.calls
+            .filter(([sql]) => /pipeline\.ingest_state/.test(String(sql)))
+            .map(([, params]) => (params as unknown[])[0]),
+        ),
+      ],
+      graph: graph.readFor,
+    }).toEqual({
+      sent: ["re-cinq/Lore"],
+      ledger: ["re-cinq/lore"],
+      graph: ["re-cinq/lore"],
     });
   });
 
@@ -976,6 +1037,30 @@ describe("mirrorReportFor a part whose lease another worker took", () => {
     }).toEqual({ failure: LEASE_LOST, pushes: 0, began: undefined });
   });
 
+  it("begins no report ccc… and pushes nothing when the part was taken while the repo's name was read, after the fence before it had passed", async () => {
+    const namesRead = () =>
+      pool.query.mock.calls.filter(([sql]) =>
+        /FROM lore\.repos WHERE lower\(full_name\)/.test(String(sql)),
+      ).length;
+    const readBefore = namesRead();
+
+    const failure = await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 1, total: 2 },
+      arrivedAt: 0,
+      fence: () =>
+        namesRead() > readBefore
+          ? Promise.reject(LEASE_LOST)
+          : Promise.resolve(),
+    }).catch((error: unknown) => error);
+
+    expect({
+      failure,
+      pushes: bodies.length,
+      began: ingestState.get("utopia-coverage-began"),
+    }).toEqual({ failure: LEASE_LOST, pushes: 0, began: undefined });
+  });
+
   it("keeps report ccc… pending and records neither part 1 nor its pushed ids when the part was taken during its push", async () => {
     const saved = () =>
       pool.query.mock.calls.filter(([sql]) =>
@@ -1323,6 +1408,16 @@ describe("mirrorCodeFor", () => {
       seen: ["POST /api/v1/sources/src-cov/statements Bearer utp_cov"],
       pushed: ["code:src/x/b.ts"],
     });
+  });
+});
+
+describe("mirrorCodeFor a repo Lore holds in another case", () => {
+  it("names src/x/b.ts's items re-cinq/Lore, as Lore holds the repo, for a delta sent as re-cinq/lore", async () => {
+    holdingTheRepoAs("re-cinq/Lore");
+
+    await mirrorCodeFor("re-cinq/lore", CODE);
+
+    expect(spellingsSent()).toEqual(["re-cinq/Lore"]);
   });
 });
 

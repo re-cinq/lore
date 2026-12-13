@@ -20,6 +20,10 @@ import {
 import type { Pool } from "pg";
 import { projectFor } from "../../outbound/project-boot.js";
 import {
+  heldRepo,
+  logAmbiguous,
+} from "../../outbound/utopia/utopia-repo-name.js";
+import {
   autoSetUpRepo,
   autoExtractHistory,
   autoSilenceExtraction,
@@ -27,15 +31,23 @@ import {
   autoUpgradeOntology,
 } from "./setup/auto-setup.js";
 
-/** The id of the knowledge base a repo's mirrors push to, the repo set up first where the deployment may; null when it has none. */
+/** The id of the knowledge base a repo's mirrors push to, the repo set up first where the deployment may; null when it has none. Its settings are read from the one `lore.repos` row the name matches in any case, and a setup or upgrade is stored under that row's name (FR22.15); a name two rows hold apart only in case has none, logged, and is never set up. */
 export async function repoKnowledgeBase(
   pool: Pool,
   repo: string,
   env: UtopiaEnv = process.env,
 ): Promise<string | null> {
-  const settings = await (await projectFor(repo)).settings.rawSettings();
+  const held = await heldRepo(pool, repo);
 
-  return knowledgeBaseToMirror(pool, repo, settings, env);
+  if (held.name === null && held.rows > 1) {
+    logAmbiguous(repo, held.rows, "it is not mirrored");
+
+    return null;
+  }
+  const name = held.name ?? repo;
+  const settings = await (await projectFor(name)).settings.rawSettings();
+
+  return knowledgeBaseToMirror(pool, name, settings, env);
 }
 
 /** The knowledge base the repo's settings name, its ontology upgraded first where the base holds an older one, else a fresh setup where the deployment may run one itself, else null; null too on a deployment with no Utopia. A failed setup throws, so the ingest logs and counts it as a failed mirror. */

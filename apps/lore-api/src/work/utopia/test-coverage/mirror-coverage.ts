@@ -20,6 +20,7 @@ import {
 } from "../../../outbound/utopia/pushed-items.js";
 import { settled } from "../repo-mirror.js";
 import { owedAgain } from "./part-retry.js";
+import { utopiaRepoName } from "../../../outbound/utopia/utopia-repo-name.js";
 import { coverageWriteLedger } from "./coverage-write-ledger.js";
 import { NO_FENCE, watchedFence, type Fence } from "./part-lease.js";
 import {
@@ -74,11 +75,12 @@ async function mirrorPart(
   const { commit, part = WHOLE, upload, fence: given } = mirrored;
   const ledger = coverageLedger(getPool(), repo, commit, { upload });
   const fence = watchedFence(given ?? NO_FENCE);
+  const named = await utopiaRepoName(getPool(), repo);
 
   await fence();
 
   if (await ledger.mayPush(part.seq)) {
-    await pushPart(repo, mirrored, { ledger, fence, clock });
+    await pushPart(repo, mirrored, { ledger, fence, clock, named });
 
     return;
   }
@@ -88,20 +90,21 @@ async function mirrorPart(
   );
 }
 
-/** What a part's push writes through: its report's ledger, the fence of its lease and the mirror's clock. */
+/** What a part's push writes through: its report's ledger, the fence of its lease, the mirror's clock and the repo's name as Lore holds it, read before the fence's last check so no await lies between that check and the ledger's first write. */
 interface PartSend {
   ledger: CoverageLedger;
   fence: Fence;
   clock: MirrorClock;
+  named: string;
 }
 
-/** Begins the report on its part 1, pushes the part and records it in the ledger. */
+/** Begins the report on its part 1, pushes the part and records it in the ledger. Its items are named with the repo's name as Lore holds it; the ledger, the stored report and the code graph are read by the name the report came with. */
 async function pushPart(
   repo: string,
   { report, commit, part = WHOLE, arrivedAt }: MirroredReport,
-  { ledger, fence, clock }: PartSend,
+  { ledger, fence, clock, named }: PartSend,
 ): Promise<void> {
-  const run = { repo, ...reportRuns(report) };
+  const run = { repo: named, ...reportRuns(report) };
   const arrived = arrivedAt ?? clock.now();
 
   await (part.seq === 1 ? ledger.begin(arrivedAt) : Promise.resolve());

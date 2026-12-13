@@ -242,6 +242,20 @@ describe("knowledgeBaseToMirror on a base set up at ontology version 1", () => {
     });
   });
 
+  it("stores only version 13 beside kb-1 after the import, not the commit cursor or the edge states it read before it", async () => {
+    const pool = makePool();
+
+    await mirrorOf(pool, "re-cinq/lore", {
+      utopia: {
+        ...SETTINGS_V1.utopia,
+        commits_head: "c1",
+        edge_relations: { covers: "draining" },
+      },
+    });
+
+    expect(writesOf(pool)).toEqual([SETTINGS]);
+  });
+
   it("answers kb-1 and calls Utopia for nothing when the deployment has no UTOPIA_TOKEN, leaving version 1 stored", async () => {
     const pool = makePool();
     const kbId = await mirrorOf(pool, "re-cinq/lore", SETTINGS_V1, {
@@ -404,11 +418,11 @@ describe("knowledgeBaseToMirror on a base whose git-history and github sources a
           ["re-cinq/lore", "github"],
         ],
         [
-          "UPDATE lore.repos SET settings = settings #- '{utopia,commits_head}' #- '{utopia,tracker_since}' WHERE full_name = $1 AND jsonb_typeof(settings -> 'utopia') = 'object'",
+          "UPDATE lore.repos SET settings = settings #- '{utopia,commits_head}' #- '{utopia,tracker_since}' WHERE (full_name = $1 OR (lower(full_name) = lower($1) AND NOT EXISTS (SELECT 1 FROM lore.repos exact WHERE exact.full_name = $1) AND (SELECT count(*) FROM lore.repos twin WHERE lower(twin.full_name) = lower($1)) = 1)) AND jsonb_typeof(settings -> 'utopia') = 'object'",
           ["re-cinq/lore"],
         ],
         [
-          "UPDATE lore.repos SET settings = jsonb_set(COALESCE(settings, '{}'), '{utopia}', COALESCE(settings->'utopia', '{}') || $1::jsonb) WHERE full_name = $2",
+          "UPDATE lore.repos SET settings = jsonb_set(COALESCE(settings, '{}'), '{utopia}', COALESCE(settings->'utopia', '{}') || ($1::jsonb - 'edge_relations')) WHERE (full_name = $2 OR (lower(full_name) = lower($2) AND NOT EXISTS (SELECT 1 FROM lore.repos exact WHERE exact.full_name = $2) AND (SELECT count(*) FROM lore.repos twin WHERE lower(twin.full_name) = lower($2)) = 1))",
           [
             JSON.stringify({ kb_id: "kb-1", history_sources_split: true }),
             "re-cinq/lore",

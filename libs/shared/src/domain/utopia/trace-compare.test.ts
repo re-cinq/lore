@@ -9,6 +9,7 @@ import {
   dgraphSpecTrace,
   statedOrdinalOf,
   statementOrdinalOf,
+  testKey,
   testKeyOfEntity,
   type SpecTrace,
 } from "./trace-compare.js";
@@ -210,5 +211,23 @@ describe("testKeyOfEntity", () => {
         `re-cinq/lore:${TEST_PATH}::Returns  null on a 404`,
       ),
     ).toBe(`${TEST_PATH}::returns null on a 404`);
+  });
+
+  it("drops the repo prefix re-cinq/Lore of a Test entity's name for a comparison asked for as re-cinq/lore", () => {
+    expect(
+      testKeyOfEntity(
+        "re-cinq/lore",
+        `re-cinq/Lore:${TEST_PATH}::Returns null on a 404`,
+      ),
+    ).toBe(`${TEST_PATH}::returns null on a 404`);
+  });
+
+  it("keys a Test entity re-cinq/Lore whose test path begins with a blank as Dgraph keys that test", () => {
+    expect(
+      testKeyOfEntity(
+        "re-cinq/lore",
+        `re-cinq/Lore: ${TEST_PATH}::Returns null on a 404`,
+      ),
+    ).toBe(testKey(` ${TEST_PATH}`, "Returns null on a 404"));
   });
 });

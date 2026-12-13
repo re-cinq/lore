@@ -31,6 +31,7 @@ import {
 } from "../../../domain/utopia/docs/doc-edges.js";
 import {
   leftOutOfItems,
+  NO_EDGE_PHASES,
   type EdgePhases,
 } from "../../../domain/utopia/edges/edge-phases.js";
 import {
@@ -39,8 +40,17 @@ import {
   type EdgePlan,
 } from "../../../domain/utopia/edges/edge-plan.js";
 import type { EdgeRelation } from "../../../domain/utopia/edges/edge-assumptions.js";
-import { docPhasesOf, pushedUnder, recordPhases } from "./doc-phases-ledger.js";
-import { deleteDocEdges, writeDocEdges } from "./doc-edge-write.js";
+import {
+  docPhasesOf,
+  pushedUnder,
+  recordPhases,
+  writtenPhasesOf,
+} from "./doc-phases-ledger.js";
+import {
+  deleteDocEdges,
+  writeDocEdges,
+  type DocEdgeWrite,
+} from "./doc-edge-write.js";
 import {
   edgeSetsSettled,
   type EdgeWriterDeps,
@@ -157,19 +167,17 @@ async function keptByBackfill(
   );
 }
 
-/** The document's items and set, and, once they landed, the phases they were written under. */
+/** The document's items and set, and, once both landed, the phases they were written under ({@link writtenPhasesOf}), recorded under the set's write lock through the ledger it holds, so a later push's record is never overwritten by this one's. */
 async function pushUnderPhases(
   targets: DocTargets,
   input: DocStatementsInput,
-  { previous, phases }: { previous: string[]; phases: string },
+  { previous }: { previous: string[] },
 ): Promise<MirrorOutcome> {
-  const statements = await pushStatements(targets, input, previous);
+  const began = targets.edges?.phases ?? NO_EDGE_PHASES;
 
-  if (statements.failed.length === 0) {
-    await recordPhases(targets, input.path, phases);
-  }
-
-  return statements;
+  return pushStatements(targets, input, previous, (read, ledger) =>
+    recordPhases({ ledger }, input.path, writtenPhasesOf(began, read)),
+  );
 }
 
 /** A backfill keeps a document's statements as pushed once the ledger holds them under the items' current, statement-keyed ids; ids keyed by position, as items were pushed before 2026-11-26, are pushed again once, which tombstones them and closes their facts. */
@@ -182,16 +190,19 @@ async function pushStatements(
   targets: DocTargets,
   input: DocStatementsInput,
   previous: string[],
+  landed: NonNullable<DocEdgeWrite["landed"]>,
 ): Promise<MirrorOutcome> {
   const testSources = await readTestSources(targets.statements, input);
   const read = { ...input, testSources };
   const current = statementItems(read, leftOutWith(targets.edges));
   const outcome = await pushAndSettle(targets, input.path, current, previous);
+  const itemsLanded = outcome.failed.length === 0;
 
   return combineOutcomes(
     outcome,
     await writeDocEdges(targets, input.path, {
       planOf: (edges) => docPlan(edges, read),
+      landed: itemsLanded ? landed : undefined,
     }),
   );
 }

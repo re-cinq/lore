@@ -9,7 +9,7 @@ import { PgTestReports } from "../test-reports/test-reports-pg.js";
 import { NO_COVERAGE_BASELINE, type CoverageBaseline } from "./trace-port.js";
 import type { TestReportsRepository } from "../test-reports/test-reports-port.js";
 import {
-  edgeStatesOf,
+  heldEdgeStatesOf,
   type EdgeStates,
 } from "../../../domain/utopia/edges/edge-phases.js";
 
@@ -219,7 +219,7 @@ export class PgMirroredDocRecords implements MirroredDocRecords {
       [repo],
     );
 
-    return edgeStatesOf(rows.at(0)?.states, (problem) =>
+    return heldEdgeStatesOf(rows, (problem) =>
       console.warn(
         `[utopia-edges] ${repo}: edge_relations read as all statements: ${problem}`,
       ),

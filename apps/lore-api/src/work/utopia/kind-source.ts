@@ -17,11 +17,9 @@ import type {
 } from "@re-cinq/lore-shared/utopia/push-items.js";
 import type { EdgeWriterDeps } from "@re-cinq/lore-shared/utopia/write-edge-sets.js";
 import {
-  edgeStatesOf,
   parseEdgePhases,
   writePhasesOf,
   type EdgePhases,
-  type EdgeStates,
 } from "@re-cinq/lore-shared/utopia/edge-phases.js";
 import type { Pool } from "pg";
 import {
@@ -33,8 +31,9 @@ import {
   type MirrorKind,
 } from "../../outbound/utopia/kind-sources.js";
 import { projectFor } from "../../outbound/project-boot.js";
-import { onboardedRepo } from "../../outbound/memory-rows.js";
+import { heldRepo } from "../../outbound/utopia/utopia-repo-name.js";
 import { saveUtopiaDocsSourceId } from "../../outbound/utopia/sources.js";
+import { storedEdgeStates } from "../../outbound/utopia/edge-states.js";
 import { loreSession, sharedPerRepo } from "./setup/auto-setup.js";
 import { repoKnowledgeBase } from "./repo-mirror.js";
 
@@ -92,7 +91,11 @@ export async function coverageMirrorDeps(
 
   return (
     source &&
-    coverageDepsOf(source, writePhasesOf(await edgeStatesIn(pool, repo)), env)
+    coverageDepsOf(
+      source,
+      writePhasesOf(await storedEdgeStates(pool, repo)),
+      env,
+    )
   );
 }
 
@@ -111,17 +114,6 @@ function coverageDepsOf(
   };
 
   return phases.size > 0 ? { push, edges } : { push };
-}
-
-/** Where each relation stands in the repo's mirror; states that are impossible are logged with the repo's name and read as all statements, so a bad setting never stops a mirror. */
-async function edgeStatesIn(pool: Pool, repo: string): Promise<EdgeStates> {
-  const mirror = await mirrorSettingsOf(pool, repo);
-
-  return edgeStatesOf(mirror?.edge_relations, (problem) =>
-    console.warn(
-      `[utopia-edges] ${repo}: edge_relations read as all statements: ${problem}`,
-    ),
-  );
 }
 
 /** {@link kindMirrorDeps} for a kind whose source takes whole text documents. */
@@ -276,13 +268,19 @@ async function historyExtractOn(pool: Pool, repo: string): Promise<boolean> {
   return (await mirrorSettingsOf(pool, repo))?.history_extract === true;
 }
 
-/** The repo's mirror settings (`settings.utopia`), or null when it has none that parse; its row is found whatever case the caller spelled the name in, and only this read uses the name Lore holds. */
+/** The repo's mirror settings (`settings.utopia`), or null when it has none that parse; read from the one row the name matches in any case, none for a name two rows hold apart only in case (FR22.15). */
 async function mirrorSettingsOf(
   pool: Pool,
   repo: string,
 ): Promise<UtopiaMirrorSettings | null> {
-  const held = (await onboardedRepo(pool, repo)) ?? repo;
-  const settings = await (await projectFor(held)).settings.rawSettings();
+  const held = await heldRepo(pool, repo);
+
+  if (held.name === null && held.rows > 1) {
+    return null;
+  }
+  const settings = await (
+    await projectFor(held.name ?? repo)
+  ).settings.rawSettings();
   const mirror = UtopiaMirrorSettingsSchema.safeParse(settings?.utopia);
 
   return mirror.success ? mirror.data : null;

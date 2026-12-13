@@ -341,6 +341,34 @@ describe("POST /api/repos/{owner}/{repo}/utopia/setup", () => {
     });
   });
 
+  it("answers 404 for re-cinq/lore when Lore holds the repo only as re-cinq/Lore, and sets up nothing", async () => {
+    const pool = makePool();
+    const held = "re-cinq/Lore";
+
+    pool.query.mockImplementation(
+      async (sql: string, params: string[] = []) => {
+        const named = /lower\(full_name\)/.test(sql)
+          ? held.toLowerCase() === String(params[0]).toLowerCase()
+          : held === params[0];
+
+        return {
+          rows:
+            /FROM lore\.repos/.test(sql) && named ? [{ full_name: held }] : [],
+        };
+      },
+    );
+    const res = await setup(pool, "ws-1");
+
+    expect({
+      status: res.statusCode,
+      calls: seen,
+      writes: paramsOf(
+        pool,
+        /UPDATE lore\.repos|INSERT INTO lore\.utopia_bases/,
+      ),
+    }).toEqual({ status: 404, calls: [], writes: [] });
+  });
+
   it("answers 503 when UTOPIA_API_URL is unset", async () => {
     delete process.env.UTOPIA_API_URL;
     const res = await setup(poolWith({}), "ws-1");

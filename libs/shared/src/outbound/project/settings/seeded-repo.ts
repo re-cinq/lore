@@ -1,3 +1,4 @@
+import { settingJson } from "./setting-json.js";
 import type { UtopiaBackfillRepo } from "./settings-port.js";
 import { randomUUID } from "node:crypto";
 import type { LoopPause } from "../../../domain/loops/loop-pause.js";
@@ -13,6 +14,35 @@ export function pausesOf(
   return typeof pauses === "object" && pauses !== null
     ? (pauses as Record<string, unknown>)
     : {};
+}
+
+/** The settings of the repo's row replaced whole, or a new row holding them. */
+export function replaceRowSettings(
+  repos: SeedRepo[],
+  repo: string,
+  settings: Record<string, unknown>,
+): void {
+  const row = repos.find((held) => held.full_name === repo);
+
+  if (row) {
+    row.settings = settings;
+
+    return;
+  }
+  repos.push({ full_name: repo, settings });
+}
+
+/** One key of the row's settings set, every other key kept, stored as its JSON; no row, no write; a value JSON cannot hold throws first. */
+export function setRowKey(
+  repo: string,
+  row: SeedRepo | undefined,
+  { key, value }: { key: string; value: unknown },
+): void {
+  const stored: unknown = JSON.parse(settingJson(repo, key, value));
+
+  if (row) {
+    row.settings = { ...(row.settings ?? {}), [key]: stored };
+  }
 }
 
 /** Cross-repo links are stored on both sides by name, so every list naming the old repo is pointed at the new one. */

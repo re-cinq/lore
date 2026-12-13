@@ -1,6 +1,7 @@
 // The Utopia knowledge base of each base by name (lore.utopia_bases): a repo's full name, or the org memory base's name, which has no repo row to keep settings in.
 
 import type { Pool } from "pg";
+import { heldRowSql } from "./utopia-repo-name.js";
 import type { UtopiaMirrorSettings } from "@re-cinq/lore-shared/models/repo-settings.js";
 
 /** One row per base, matched without regard to case, so a re-run of setup overwrites the knowledge base it holds. */
@@ -42,7 +43,7 @@ export async function listUtopiaBases(pool: Pool): Promise<StoredBase[]> {
   return rows;
 }
 
-/** Merged at both levels, not replaced: the settings block carries everything else the repo was configured with, and the utopia block carries the walks' cursors, which a setup or an ontology upgrade must not wipe. */
+/** Merged at both levels, not replaced: the settings block carries everything else the repo was configured with, and the utopia block carries the walks' cursors, which a setup or an ontology upgrade must not wipe. The edge states (`edge_relations`, specs/utopia-graph-mirror FR22.1) stay as stored, even when the block given carries them as its caller read them: only `changeEdgeStates` changes them. */
 export async function saveUtopiaMirrorSettings(
   pool: Pool,
   repo: string,
@@ -50,8 +51,8 @@ export async function saveUtopiaMirrorSettings(
 ): Promise<void> {
   await pool.query(
     `UPDATE lore.repos
-        SET settings = jsonb_set(COALESCE(settings, '{}'), '{utopia}', COALESCE(settings->'utopia', '{}') || $1::jsonb)
-      WHERE full_name = $2`,
+        SET settings = jsonb_set(COALESCE(settings, '{}'), '{utopia}', COALESCE(settings->'utopia', '{}') || ($1::jsonb - 'edge_relations'))
+      WHERE ${heldRowSql("$2")}`,
     [JSON.stringify(utopia), repo],
   );
 }
@@ -81,7 +82,7 @@ export async function markUtopiaBackfilled(
 ): Promise<void> {
   await pool.query(
     `UPDATE lore.repos SET utopia_backfilled_at = GREATEST(utopia_backfilled_at, now())
-      WHERE full_name = $1`,
+      WHERE ${heldRowSql("$1")}`,
     [repo],
   );
 }
@@ -95,7 +96,7 @@ export async function clearUtopiaCursors(
 ): Promise<string[]> {
   await pool.query(
     `UPDATE lore.repos SET settings = settings #- '{utopia,commits_head}' #- '{utopia,tracker_since}'
-      WHERE full_name = $1 AND jsonb_typeof(settings -> 'utopia') = 'object'`,
+      WHERE ${heldRowSql("$1")} AND jsonb_typeof(settings -> 'utopia') = 'object'`,
     [repo],
   );
 
@@ -118,7 +119,7 @@ async function saveUtopiaCursor(
   value: string,
 ): Promise<void> {
   await pool.query(
-    `UPDATE lore.repos SET settings = jsonb_set(COALESCE(settings, '{}'), ARRAY['utopia', $3::text], to_jsonb($1::text)) WHERE full_name = $2`,
+    `UPDATE lore.repos SET settings = jsonb_set(COALESCE(settings, '{}'), ARRAY['utopia', $3::text], to_jsonb($1::text)) WHERE ${heldRowSql("$2")}`,
     [value, repo, key],
   );
 }

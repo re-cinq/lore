@@ -1,3 +1,4 @@
+import { settingJson } from "./setting-json.js";
 import { enforceTrue } from "../../../lib/enforce.js";
 import type { LoopKey, LoopSwitch } from "../../../domain/loops/loop-kinds.js";
 import type { LoopPause } from "../../../domain/loops/loop-pause.js";
@@ -5,7 +6,9 @@ import {
   ACTIVE_INSTALLATION_SQL,
   INSTALLATION_JOIN_SQL,
   NOT_A_MIRROR_SQL,
+  SET_KEY_SQL,
   STORED_SETTINGS,
+  blockSwitchSql,
   storedBlock,
 } from "./settings-sql.js";
 import { selectList, fromRow } from "../../../lib/row.js";
@@ -55,16 +58,6 @@ const SWITCH_SQL: Record<LoopKey, string> = {
   digest: blockSwitchSql("digest"),
   tickets: blockSwitchSql("spec_tickets"),
 };
-
-/** Merges rather than replaces at BOTH levels — the repo's other settings and the block's own other keys must survive a switch. */
-function blockSwitchSql(block: string): string {
-  return `UPDATE lore.repos
-            SET settings = ${STORED_SETTINGS}
-              || jsonb_build_object('${block}',
-                   ${storedBlock(block)}
-                     || jsonb_build_object('enabled', $2::boolean))
-          WHERE full_name = $1`;
-}
 
 /** Reads lore.repos.settings JSONB; delegates var/secret writes to GitHub adapter. */
 export class PgSettings implements SettingsPort {
@@ -147,6 +140,12 @@ export class PgSettings implements SettingsPort {
       "UPDATE lore.repos SET settings = $1 WHERE full_name = $2",
       [JSON.stringify(settings), repo],
     );
+  }
+
+  async setSetting(repo: string, key: string, value: unknown): Promise<void> {
+    const json = settingJson(repo, key, value);
+
+    await this.pool.query(SET_KEY_SQL, [repo, key, json]);
   }
 
   async mirrorOwner(name: string): Promise<string | null> {
