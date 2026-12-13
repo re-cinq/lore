@@ -3,6 +3,7 @@ import {
   ciJudgedSha,
   externalCheckRuns,
 } from "@re-cinq/lore-shared";
+import type { PeopleReview, PeopleThread } from "./people-threads.js";
 import {
   explainFailedChecks,
   loreCheckName,
@@ -35,9 +36,32 @@ export async function prReportForRun(
   }
   const evidence = await prEvidence(run, deps, judged);
 
-  return parkedReport(decidePrReady(evidence), (reason) =>
-    feedbackFor(reason, { run, deps, judged, checks: evidence.checks }),
+  return parkedReport(decidePrReady(decisionInput(evidence)), (reason) =>
+    feedbackFor(reason, {
+      run,
+      deps,
+      judged,
+      checks: evidence.checks,
+      peopleThreads: evidence.peopleThreads,
+      peopleReviews: evidence.peopleReviews,
+    }),
   );
+}
+
+/** The verdict reads a review's submission as the time a person last spoke. */
+function decisionInput({
+  peopleReviews,
+  ...evidence
+}: PrEvidence): PrReadyInput {
+  return {
+    ...evidence,
+    peopleThreads: [
+      ...evidence.peopleThreads,
+      ...peopleReviews.map(({ submittedAt }) => ({
+        lastCommentAt: submittedAt,
+      })),
+    ],
+  };
 }
 
 interface FeedbackRead {
@@ -45,6 +69,8 @@ interface FeedbackRead {
   deps: PrReadyCheckDeps;
   judged: { prNumber: number; headSha: string };
   checks: CheckRun[];
+  peopleThreads: readonly PeopleThread[];
+  peopleReviews: readonly PeopleReview[];
 }
 
 /** What the fix is handed for the reason it was sent: the failed checks of a red build, or the findings of Lore's review and the sha it judged. */
@@ -56,7 +82,25 @@ async function feedbackFor(
     return { ...redFeedback(read.checks, read.judged.headSha) };
   }
 
+  if (reason === "review_changes_requested_by_people") {
+    return {
+      people_threads: JSON.stringify(read.peopleThreads.map(forFix)),
+      people_reviews: JSON.stringify(read.peopleReviews),
+    };
+  }
+
   return reason === "review_changes_requested" ? reviewFeedbackOf(read) : {};
+}
+
+function forFix({
+  threadId,
+  commentId,
+  lastCommentId,
+  path,
+  line,
+  comments,
+}: PeopleThread) {
+  return { threadId, commentId, lastCommentId, path, line, comments };
 }
 
 async function reviewFeedbackOf({
@@ -71,11 +115,17 @@ async function reviewFeedbackOf({
 }
 
 /** The six independent reads a settled pull request is judged on, as the verdict takes them, with the checks explained. */
+type PrEvidence = Omit<PrReadyInput, "peopleThreads"> & {
+  checks: CheckRun[];
+  peopleThreads: readonly PeopleThread[];
+  peopleReviews: readonly PeopleReview[];
+};
+
 async function prEvidence(
   run: LoopRunSlice,
   deps: PrReadyCheckDeps,
   judged: { prNumber: number; headSha: string },
-): Promise<PrReadyInput & { checks: CheckRun[] }> {
+): Promise<PrEvidence> {
   const read = await readPrFacts(run, deps, judged);
   const checks = await explainedChecks(
     run.repo,
@@ -96,12 +146,13 @@ async function readPrFacts(
   deps: PrReadyCheckDeps,
   judged: { prNumber: number; headSha: string },
 ) {
-  const [build, branch] = await Promise.all([
+  const [build, branch, people] = await Promise.all([
     readBuild(run, deps, judged),
     readBranch(run, deps, judged.prNumber),
+    readPeople(run, deps, judged.prNumber),
   ]);
 
-  return { ...build, ...branch };
+  return { ...build, ...branch, ...people };
 }
 
 async function readBuild(
@@ -128,12 +179,45 @@ async function readBranch(
   deps: PrReadyCheckDeps,
   prNumber: number,
 ) {
-  const [mergeable, mergeState] = await Promise.all([
+  const [mergeable, mergeState, behindBy, draft] = await Promise.all([
     deps.prMergeable(run.repo, prNumber),
     deps.prMergeState(run.repo, prNumber),
+    deps.prBehindBy?.(run.repo, prNumber),
+    deps.prDraft?.(run.repo, prNumber),
   ]);
 
-  return { mergeable, mergeState };
+  return { mergeable, mergeState, behindBy, draft };
+}
+
+/** The threads a person left last, and the time they are judged at. */
+async function readPeople(
+  run: LoopRunSlice,
+  deps: PrReadyCheckDeps,
+  prNumber: number,
+) {
+  const [peopleThreads = [], peopleReviews = []] = await Promise.all([
+    deps.prPeopleThreads?.(run.repo, prNumber),
+    deps.prPeopleReviews?.(run.repo, prNumber, readReviewIds(run.args)),
+  ]);
+
+  return {
+    peopleThreads,
+    peopleReviews,
+    now: judgedAt(deps),
+  };
+}
+
+/** The reviews an earlier brief of this run carried to a fix, by id. */
+function readReviewIds(args: Record<string, unknown>): number[] {
+  const ids = args.read_review_ids;
+
+  return Array.isArray(ids)
+    ? ids.filter((id): id is number => typeof id === "number")
+    : [];
+}
+
+function judgedAt(deps: PrReadyCheckDeps): string {
+  return deps.now?.() ?? new Date().toISOString();
 }
 
 /** A verdict as the parked node hears it: ready, blocked with its reason and what the fix needs, or nothing while the pull request is still moving. */

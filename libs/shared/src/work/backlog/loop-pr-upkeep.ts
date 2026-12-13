@@ -80,19 +80,36 @@ export function upkeepExhausted(
     : null;
 }
 
-/** When Lore last parked the ticket, read off its own parking comments (a person quoting one is not a park), or null when it never did. */
-export function lastParkedAt(
-  comments: readonly Pick<IssueComment, "user" | "body" | "created_at">[],
-): string | null {
-  const parks = comments
+type ParkComment = Pick<IssueComment, "user" | "body" | "created_at">;
+
+/** When Lore last parked the ticket, read off its own parking comments (a person quoting one is not a park), or null when it never did. A park by a spent run budget is left out: upkeep takes the pull request over past it (`parkedBySpentBudget`), so its runs go on being counted from the park before, and the give-up rule still ends them. */
+export function lastParkedAt(comments: readonly ParkComment[]): string | null {
+  const parks = parkComments(comments).filter(
+    (comment) => !isSpentBudgetPark(comment),
+  );
+
+  return parks.at(-1)?.created_at ?? null;
+}
+
+/** Whether the ticket's newest park is a run that spent its budget: a ready pull request it left behind main is then the upkeep's to keep, label or not. */
+export function parkedBySpentBudget(comments: readonly ParkComment[]): boolean {
+  const newest = parkComments(comments).at(-1);
+
+  return newest !== undefined && isSpentBudgetPark(newest);
+}
+
+function parkComments(comments: readonly ParkComment[]): ParkComment[] {
+  return comments
     .filter(
       ({ user, body }) =>
         user.endsWith("[bot]") && body.startsWith(LOOP_PARKING_PREFIX),
     )
-    .map(({ created_at: at }) => at)
-    .sort();
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
 
-  return parks.at(-1) ?? null;
+/** A park by a run that ended `iteration_max`: its sync or fix budget was spent, which says nothing against the ticket. */
+function isSpentBudgetPark({ body }: ParkComment): boolean {
+  return body.startsWith(`${LOOP_PARKING_PREFIX} the run ended iteration_max`);
 }
 
 /** The comment that parks the ticket: why no further upkeep run starts, and that the label's removal lets one. */
@@ -147,6 +164,12 @@ export interface UpkeepFacts {
   ci: CiConclusion;
   /** Lore's review verdict on the head, from its `lore/code-review` check. */
   review: "approved" | "changes_requested" | "none";
+  /** True while the pull request is a draft: its red build is the author's own work in progress. */
+  draft?: boolean;
+  /** Open review threads people (not Lore) started. */
+  peopleThreads?: number;
+  /** Commits the branch is behind its base. */
+  behindBy?: number;
 }
 
 /** `judge_parked`: a loop run is open on the branch, so its parked wait is judged now instead of at the next tick. `start`: no run is open and the pull request needs a rebase or a fix. `none`: nothing to do. */
@@ -163,19 +186,41 @@ export function decideUpkeep(input: {
   return needsUpkeep(input.facts) ? "start" : "none";
 }
 
-/** A conflict, a red build, a branch GitHub calls behind, or changes Lore's own review asked for, which only the loop makes: GitHub refuses Lore's request for changes on a pull request it opened. A branch merely behind main is left alone: GitHub merges it as it is unless a branch rule asks it to be up to date, and rebasing it on every push to main gave lore #2879 24 upkeep runs in two days. */
-function needsUpkeep({
-  mergeState,
-  mergeable,
-  ci,
-  review,
-}: UpkeepFacts): boolean {
+/** A conflict, a red build, a branch GitHub calls behind, or changes Lore's own review asked for, which only the loop makes: GitHub refuses Lore's request for changes on a pull request it opened. A branch merely behind main is left alone while it is not ready (rebasing it on every push to main gave lore #2879 24 upkeep runs in two days), but a READY one that is behind is taken over, so a spent sync budget never leaves it unwatched. */
+function needsUpkeep(facts: UpkeepFacts): boolean {
   return (
-    mergeState === "behind" ||
-    mergeable === false ||
-    ci === "failure" ||
-    review === "changes_requested"
+    facts.mergeState === "behind" ||
+    facts.mergeable === false ||
+    isRedAndReady(facts) ||
+    hasOpenFeedback(facts) ||
+    isReadyAndBehind(facts)
   );
+}
+
+function hasOpenFeedback(facts: UpkeepFacts): boolean {
+  return facts.review === "changes_requested" || hasPeopleThreads(facts);
+}
+
+function hasPeopleThreads({ peopleThreads }: UpkeepFacts): boolean {
+  return (peopleThreads ?? 0) > 0;
+}
+
+function isReadyAndBehind(facts: UpkeepFacts): boolean {
+  return (facts.behindBy ?? 0) > 0 && isReady(facts);
+}
+
+/** Green, out of draft, unconflicted and with no feedback open: nothing but a rebase stands between the pull request and its merge. */
+export function isReady(facts: UpkeepFacts): boolean {
+  return (
+    facts.ci === "success" &&
+    facts.draft !== true &&
+    facts.mergeable !== false &&
+    !hasOpenFeedback(facts)
+  );
+}
+
+function isRedAndReady({ ci, draft }: UpkeepFacts): boolean {
+  return ci === "failure" && draft !== true;
 }
 
 /** The open loop run working the branch, if any: the repository's backlog run or an upkeep run, both carry the branch in their `repo` start item. */

@@ -11,6 +11,7 @@ import {
   openRunOnBranch,
   startUpkeepRun,
   lastParkedAt,
+  parkedBySpentBudget,
   upkeepExhausted,
   upkeepExhaustedComment,
   UPKEEP_RUNS_PER_PULL,
@@ -54,6 +55,28 @@ describe("decideUpkeep", () => {
         (facts) => decideUpkeep({ openRun: false, facts }),
       ),
     ).toEqual(["none", "none"]);
+  });
+});
+
+describe("decideUpkeep on ready-for-review and people's threads", () => {
+  it("starts nothing for a draft pull request whose CI is red, and starts upkeep once it is ready for review", () => {
+    expect(
+      [true, false].map((draft) =>
+        decideUpkeep({
+          openRun: false,
+          facts: { ...ON_MAIN, ci: "failure", draft },
+        }),
+      ),
+    ).toEqual(["none", "start"]);
+  });
+
+  it("starts upkeep for a green, clean pull request with one pending person's thread", () => {
+    expect(
+      decideUpkeep({
+        openRun: false,
+        facts: { ...ON_MAIN, peopleThreads: 1 },
+      }),
+    ).toEqual("start");
   });
 });
 
@@ -162,6 +185,28 @@ describe("decideUpkeep on a pull request behind main that no rule needs up to da
         facts: { ...ON_MAIN, mergeState: "clean" },
       }),
     ).toEqual("none");
+  });
+});
+
+describe("decideUpkeep on a ready pull request behind main by commit count", () => {
+  it("starts upkeep for a ready pull request 3 commits behind main, so a spent sync budget never leaves it unwatched", () => {
+    const ready = { ...ON_MAIN, behindBy: 3 };
+
+    expect({
+      readyBehind: decideUpkeep({ openRun: false, facts: ready }),
+      readyCurrent: decideUpkeep({
+        openRun: false,
+        facts: { ...ready, behindBy: 0 },
+      }),
+      redBehind: decideUpkeep({
+        openRun: false,
+        facts: { ...ready, ci: "failure", draft: true },
+      }),
+    }).toEqual({
+      readyBehind: "start",
+      readyCurrent: "none",
+      redBehind: "none",
+    });
   });
 });
 
@@ -279,6 +324,38 @@ describe("lastParkedAt", () => {
     expect([lastParkedAt(comments), lastParkedAt([])]).toEqual([
       "2026-10-25T09:54:48Z",
       null,
+    ]);
+  });
+});
+
+describe("a park by a spent run budget", () => {
+  const bot = (created_at: string, why: string) => ({
+    user: "lore-agent[bot]",
+    created_at,
+    body: `Lore's implementation loop is parking this ticket: ${why}.`,
+  });
+
+  it("is the newest park for parkedBySpentBudget, but not for lastParkedAt, which stays at the park before so the upkeep's runs are counted across it", () => {
+    const comments = [
+      bot("2026-10-24T09:00:00Z", "its last two upkeep runs gave up"),
+      bot("2026-10-25T09:00:00Z", "the run ended iteration_max: sync-pr"),
+    ];
+
+    expect([parkedBySpentBudget(comments), lastParkedAt(comments)]).toEqual([
+      true,
+      "2026-10-24T09:00:00Z",
+    ]);
+  });
+
+  it("is not the newest park once another park follows it, or when there is none", () => {
+    const comments = [
+      bot("2026-10-25T09:00:00Z", "the run ended iteration_max"),
+      bot("2026-10-25T10:00:00Z", "the `dod` step reported it was stuck"),
+    ];
+
+    expect([parkedBySpentBudget(comments), parkedBySpentBudget([])]).toEqual([
+      false,
+      false,
     ]);
   });
 });

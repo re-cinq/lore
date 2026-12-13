@@ -608,6 +608,14 @@ export class PlatformGitHub
     return actionsReads.failedJob(await this.octo(repo), repo, jobId);
   }
 
+  async jobRun(repo: string, jobId: number) {
+    return actionsReads.jobRun(await this.octo(repo), repo, jobId);
+  }
+
+  async rerunFailedJobs(repo: string, runId: number) {
+    return actionsReads.rerunFailedJobs(await this.octo(repo), repo, runId);
+  }
+
   async jobLog(repo: string, jobId: number): Promise<string | null> {
     return actionsReads.jobLog(await this.octo(repo), repo, jobId);
   }

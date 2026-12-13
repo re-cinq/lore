@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Tools } from "@re-cinq/floor-station";
 import type {
   BranchUpdate,
+  BranchUpdateMethod,
   Mergeability,
 } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { syncCheckHandle } from "./station.js";
@@ -32,6 +33,7 @@ function checkWith(
   rebase: BranchUpdate = { updated: false, reason: "no pull request" },
 ) {
   const rebased: string[] = [];
+  const methods: (BranchUpdateMethod | undefined)[] = [];
   const handle = syncCheckHandle({
     behindBy: (repo, branch) =>
       repo === "re-cinq/app" && branch === BRANCH
@@ -39,14 +41,15 @@ function checkWith(
         : Promise.reject(new Error(`Not Found: ${repo}@${branch}`)),
     openPull: () =>
       Promise.resolve(pull && { number: 12, headSha: "abc", ...pull }),
-    rebaseOnGitHub: (_repo, number, headSha) => {
+    rebaseOnGitHub: (_repo, number, headSha, method) => {
       rebased.push(`#${number}@${headSha}`);
+      methods.push(method);
 
       return Promise.resolve(rebase);
     },
   });
 
-  return Object.assign(handle, { rebased });
+  return Object.assign(handle, { rebased, methods });
 }
 
 describe("loop-sync-check", () => {
@@ -82,9 +85,9 @@ describe("loop-sync-check", () => {
 });
 
 describe("loop-sync-check on a branch with an open pull request", () => {
-  it("reports success for a pull request 4 commits behind main that GitHub calls clean, since no branch rule asks for it up to date", async () => {
+  it("reports success for a clean pull request no commits behind main", async () => {
     expect(
-      await checkWith(4, { mergeable: true, state: "clean" })(brief(), TOOLS),
+      await checkWith(0, { mergeable: true, state: "clean" })(brief(), TOOLS),
     ).toEqual({ outcome: "success" });
   });
 
@@ -95,7 +98,7 @@ describe("loop-sync-check on a branch with an open pull request", () => {
     ]).toEqual([
       {
         outcome: "changes_requested",
-        error: "GitHub could not rebase it: no pull request",
+        error: "GitHub could not merge main into it: no pull request",
       },
       { outcome: "changes_requested" },
     ]);
@@ -107,6 +110,41 @@ describe("loop-sync-check rebasing a pull request GitHub calls behind without a 
     const check = checkWith(
       4,
       { mergeable: true, state: "behind" },
+      { updated: true },
+    );
+
+    expect({
+      verdict: await check(brief(), TOOLS),
+      rebased: check.rebased,
+    }).toEqual({
+      verdict: { outcome: "rebased" },
+      rebased: ["#12@abc"],
+    });
+  });
+
+  it("brings pull request 12, behind main, up to date by merging main into it, never rebasing its trailered commits", async () => {
+    const check = checkWith(
+      4,
+      { mergeable: true, state: "behind" },
+      { updated: true },
+    );
+
+    expect({
+      verdict: await check(brief(), TOOLS),
+      updates: check.rebased.map((update, index) => [
+        update,
+        check.methods[index],
+      ]),
+    }).toEqual({
+      verdict: { outcome: "rebased" },
+      updates: [["#12@abc", "MERGE"]],
+    });
+  });
+
+  it("rebases an open pull request GitHub calls clean but that is 3 commits behind main, and reports rebased", async () => {
+    const check = checkWith(
+      3,
+      { mergeable: true, state: "clean" },
       { updated: true },
     );
 
@@ -133,7 +171,7 @@ describe("loop-sync-check rebasing a pull request GitHub calls behind without a 
       verdict: {
         outcome: "changes_requested",
         error:
-          "GitHub could not rebase it: merge conflict between base and head",
+          "GitHub could not merge main into it: merge conflict between base and head",
       },
       rebased: ["#12@abc"],
     });

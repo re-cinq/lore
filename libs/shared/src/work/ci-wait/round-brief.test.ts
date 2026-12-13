@@ -81,9 +81,63 @@ describe("roundBriefOf", () => {
     );
   });
 
+  it("writes a person's thread on src/a.ts:12 with its ids and every comment under People's review comments", () => {
+    expect(
+      roundBriefOf({
+        feedback: null,
+        review: null,
+        handoff: null,
+        people: [
+          {
+            threadId: "PRRT_9",
+            commentId: 41,
+            lastCommentId: 57,
+            path: "src/a.ts",
+            line: 12,
+            comments: [
+              { author: "alice", body: "Rename this to totalCost." },
+              { author: "lore-agent[bot]", body: "Done in abc123." },
+              { author: "alice", body: "Also add a test for zero." },
+            ],
+          },
+        ],
+      }),
+    ).toEqual(
+      [
+        "## People's review comments",
+        "",
+        "### src/a.ts:12 (thread PRRT_9, reply to comment 41, last comment 57)",
+        "",
+        "- alice: Rename this to totalCost.",
+        "- lore-agent[bot]: Done in abc123.",
+        "- alice: Also add a test for zero.",
+        "",
+      ].join("\n"),
+    );
+  });
+
   it("renders an empty brief, with no CI failure section, when there is no feedback, review or hand-off", () => {
     const brief = roundBriefOf({ feedback: null, review: null, handoff: null });
 
     expect(brief).toBe("");
+  });
+
+  it("writes alice's review body under People's review comments as a quoted block", () => {
+    expect(
+      roundBriefOf({
+        feedback: null,
+        review: null,
+        handoff: null,
+        peopleReviews: [
+          {
+            reviewId: 900,
+            author: "alice",
+            body: "Please split this function.\nAnd name it parseBrief.",
+          },
+        ],
+      }),
+    ).toBe(
+      "## People's review comments\n\n### Review 900 by alice\n\n> Please split this function.\n> And name it parseBrief.\n",
+    );
   });
 });

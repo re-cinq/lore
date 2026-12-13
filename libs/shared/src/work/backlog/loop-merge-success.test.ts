@@ -1,8 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { RunView } from "@re-cinq/floor-client";
-import type { RunsOf } from "../../outbound/project/runs/runs.js";
-import { inMemoryRunsOf } from "../../outbound/project/runs/runs-memory.js";
-import type { RunsPort } from "../../outbound/project/runs/runs-port.js";
 import { LORE_BLOCKED_LABEL } from "../../domain/backlog/labels.js";
 import {
   issueNumberFromLoopBranch,
@@ -22,36 +18,7 @@ describe("issueNumberFromLoopBranch", () => {
   });
 });
 
-function run(overrides: Partial<RunView> = {}): RunView {
-  return {
-    id: "run-1",
-    lineId: "implementation-loop",
-    lineHash: "hash-1",
-    repo: "github.com/acme/widgets",
-    subjectKey: "backlog:tickets",
-    startItems: {
-      task_id: { kind: "value", ref: "task-1", by: "lore" },
-      backlog: { kind: "value", ref: "tickets", by: "lore" },
-    },
-    createdAt: "2026-10-21T10:00:00.000Z",
-    outcome: null,
-    reason: null,
-    finishedAt: null,
-    ...overrides,
-  };
-}
-
-function runsOver(
-  runs: Pick<RunsPort["runs"], "list" | "cancel">,
-): RunsOf<"every" | "cancel"> {
-  return async (repo) =>
-    inMemoryRunsOf(repo, {
-      runs: { ...runs, get: async () => ({ run: run(), bag: {} }) },
-    });
-}
-
 function deps(overrides: Partial<MergeSuccessDeps> = {}) {
-  const cancelled: Array<{ runId: string; reason: string }> = [];
   const flipped: Array<{ id: string; status: string }> = [];
   const events: Array<{ id: string; from: string; to: string }> = [];
   const labelsRemoved: Array<{
@@ -64,14 +31,6 @@ function deps(overrides: Partial<MergeSuccessDeps> = {}) {
   const closed: Array<{ repo: string; issueNumber: number }> = [];
   const ticked: string[] = [];
   const base: MergeSuccessDeps = {
-    runsOf: runsOver({
-      list: async () => ({ items: [], nextCursor: null }),
-      cancel: async (runId: string, reason: string) => {
-        cancelled.push({ runId, reason });
-
-        return run();
-      },
-    }),
     tasks: {
       latestLoopTaskByIssue: async () => ({ id: "task-1", status: "running" }),
       setStatusIf: async (id, _from, status) => {
@@ -100,7 +59,6 @@ function deps(overrides: Partial<MergeSuccessDeps> = {}) {
 
   return {
     deps: base,
-    cancelled,
     flipped,
     events,
     labelsRemoved,
@@ -147,76 +105,6 @@ describe("settleMergedLoopTicket", () => {
       ticked: [REPO],
     });
     expect(result).toContain("merged");
-  });
-
-  it("cancels the still-open floor run carrying this task's id before settling it", async () => {
-    const { deps: d, cancelled } = deps({
-      runsOf: runsOver({
-        list: async () => ({ items: [run()], nextCursor: null }),
-        cancel: async (runId: string, reason: string) => {
-          cancelled.push({ runId, reason });
-
-          return run();
-        },
-      }),
-    });
-
-    await settleMergedLoopTicket(d, REPO, BRANCH);
-
-    expect(cancelled).toEqual([{ runId: "run-1", reason: "pr-merged" }]);
-  });
-
-  it.each(["ticket-7", "tickets"])(
-    "cancels the open run of task-1 keyed backlog:%s when its pull request merges",
-    async (backlog) => {
-      const keyed = run({
-        subjectKey: `backlog:${backlog}`,
-        startItems: {
-          task_id: { kind: "value", ref: "task-1", by: "lore" },
-          backlog: { kind: "value", ref: backlog, by: "lore" },
-        },
-      });
-      const { deps: d, cancelled } = deps({
-        runsOf: runsOver({
-          list: async (filter) => ({
-            items: [keyed].filter(
-              ({ subjectKey }) =>
-                !("subject" in filter) || filter.subject === subjectKey,
-            ),
-            nextCursor: null,
-          }),
-          cancel: async (runId: string, reason: string) => {
-            cancelled.push({ runId, reason });
-
-            return run();
-          },
-        }),
-      });
-
-      await settleMergedLoopTicket(d, REPO, BRANCH);
-
-      expect(cancelled).toEqual([{ runId: "run-1", reason: "pr-merged" }]);
-    },
-  );
-
-  it("leaves other tickets' open runs alone", async () => {
-    const otherTaskRun = run({
-      startItems: { task_id: { kind: "value", ref: "task-2", by: "lore" } },
-    });
-    const { deps: d, cancelled } = deps({
-      runsOf: runsOver({
-        list: async () => ({ items: [otherTaskRun], nextCursor: null }),
-        cancel: async (runId: string, reason: string) => {
-          cancelled.push({ runId, reason });
-
-          return run();
-        },
-      }),
-    });
-
-    await settleMergedLoopTicket(d, REPO, BRANCH);
-
-    expect(cancelled).toEqual([]);
   });
 
   it("does nothing for a branch that is not a loop ticket's", async () => {
@@ -289,6 +177,34 @@ describe("settleMergedLoopTicket", () => {
       expect(flipped).toEqual([{ id: "task-1", status: "merged" }]);
     },
   );
+
+  it("marks task 7 merged from running and closes issue 12 without cancelling the run the sweep will finish", async () => {
+    const {
+      deps: d,
+      flipped,
+      closed,
+    } = deps({
+      tasks: {
+        latestLoopTaskByIssue: async () => ({
+          id: "task-7",
+          status: "running",
+        }),
+        setStatusIf: async (id, _from, status) => {
+          flipped.push({ id, status });
+
+          return true;
+        },
+        recordEvent: async () => {},
+      },
+    });
+
+    await settleMergedLoopTicket(d, REPO, "lore/implementation-loop/issue-12");
+
+    expect({ flipped, closed }).toEqual({
+      flipped: [{ id: "task-7", status: "merged" }],
+      closed: [{ repo: REPO, issueNumber: 12 }],
+    });
+  });
 
   it("stops without side effects when another caller already won the status flip", async () => {
     const {

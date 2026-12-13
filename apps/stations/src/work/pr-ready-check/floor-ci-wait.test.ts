@@ -5,6 +5,7 @@ import {
   planVisit,
   recordedPlanFloor,
 } from "@re-cinq/lore-shared/floor/recorded-plan-floor.js";
+import { recordedFloor } from "@re-cinq/lore-shared/floor/recorded-floor.js";
 import { floorCiWaitSweep, type FloorCiWaitDeps } from "./floor-ci-wait.js";
 import type { LoopRunSlice } from "./sweep-contract.js";
 
@@ -272,7 +273,7 @@ describe("floorCiWaitSweep", () => {
     expect(writes()).toEqual([reportedOn("visit-await-pr", SUCCESS)]);
   });
 
-  it("stores Lore's findings on cafe1234 as the round brief file when Lore's review sends await-pr to the fix", async () => {
+  it("stores Lore's findings on cafe1234 as the round brief file and reports review when Lore's review sends await-pr to the fix", async () => {
     const { deps, writes, requests } = scene(PARKED_ON_PR, {
       judgePr: () =>
         Promise.resolve({
@@ -293,7 +294,47 @@ describe("floorCiWaitSweep", () => {
     );
     expect(writes()).toEqual([
       reportedOn("visit-await-pr", {
-        outcome: "changes_requested",
+        outcome: "review",
+        produced: { round_brief: PLAN_BLOB_HASH },
+      }),
+    ]);
+  });
+
+  it("writes alice's thread into the round brief under People's review comments when a person's review sends await-pr to the fix", async () => {
+    const { deps, writes, requests } = scene(PARKED_ON_PR, {
+      judgePr: () =>
+        Promise.resolve({
+          outcome: "changes_requested",
+          args: {
+            reason: "review_changes_requested_by_people",
+            people_threads: JSON.stringify([
+              {
+                threadId: "PRRT_9",
+                commentId: 41,
+                lastCommentId: 57,
+                path: "src/a.ts",
+                line: 12,
+                comments: [
+                  { author: "alice", body: "Rename this to totalCost." },
+                ],
+              },
+            ]),
+          },
+        }),
+    });
+
+    await floorCiWaitSweep(deps);
+    const brief = String(
+      requests.find((request) => request.path === "/blobs")?.body,
+    );
+
+    expect(brief).toContain(
+      "### src/a.ts:12 (thread PRRT_9, reply to comment 41, last comment 57)",
+    );
+    expect(brief).toContain("- alice: Rename this to totalCost.");
+    expect(writes()).toEqual([
+      reportedOn("visit-await-pr", {
+        outcome: "review",
         produced: { round_brief: PLAN_BLOB_HASH },
       }),
     ]);
@@ -313,6 +354,78 @@ describe("floorCiWaitSweep", () => {
     expect(writes()).toEqual([
       reportedOn("visit-await-pr", { outcome: "failed" }),
     ]);
+  });
+
+  it("reports red CI on a parked await-pr as the ci_red outcome the router sends to the re-run", async () => {
+    const recorded = recordedPlanFloor({
+      runs: [
+        planRun({
+          id: "run-loop",
+          lineId: "implementation-loop",
+          repo: "github.com/re-cinq/app",
+        }),
+      ],
+      visits: { "run-loop": PARKED_ON_PR },
+    });
+
+    await floorCiWaitSweep({
+      floor: recorded.floor,
+      judge: () => Promise.resolve(null),
+      judgePr: () => Promise.resolve(RED),
+      judgeMerge: () => Promise.resolve(null),
+      prState: () => Promise.resolve("open"),
+    });
+    const reported = recorded.requests.find(
+      ({ method, path }) => method === "POST" && path === "/events",
+    );
+
+    expect(reported?.body).toMatchObject({
+      payload: { visitId: "visit-await-pr", report: { outcome: "ci_red" } },
+    });
+  });
+
+  it("reports red CI as changes_requested to a run whose line version has no ci_red edge out of await-pr", async () => {
+    const run = planRun({
+      id: "run-loop",
+      lineId: "implementation-loop",
+      repo: "github.com/re-cinq/app",
+    });
+    const oldLineEdges = ["success", "changes_requested", "failed"].map(
+      (on) => ({ from: "await-pr", to: "sync-pr", on }),
+    );
+    const recorded = recordedFloor(({ path }) => {
+      if (path.includes("/versions/")) {
+        return {
+          body: { nodes: [{ id: "await-pr" }], edges: oldLineEdges },
+        };
+      }
+
+      if (path.startsWith("/assembly-runs")) {
+        return { items: [run], nextCursor: null };
+      }
+
+      return path.startsWith("/station-runs")
+        ? { items: PARKED_ON_PR }
+        : { id: "event-1" };
+    });
+
+    await floorCiWaitSweep({
+      floor: recorded.floor,
+      judge: () => Promise.resolve(null),
+      judgePr: () => Promise.resolve(RED),
+      judgeMerge: () => Promise.resolve(null),
+      prState: () => Promise.resolve("open"),
+    });
+    const reported = recorded.requests.find(
+      ({ method, path }) => method === "POST" && path === "/events",
+    );
+
+    expect(reported?.body).toMatchObject({
+      payload: {
+        visitId: "visit-await-pr",
+        report: { outcome: "changes_requested" },
+      },
+    });
   });
 
   it("judges an auto-merge run parked on await-merge as the pull request its start item names, and reports its success with nothing produced", async () => {

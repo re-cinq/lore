@@ -105,19 +105,15 @@ function deps(overrides: Partial<PrReadyCheckDeps> = {}) {
 }
 
 describe("prReadyCheckSweep", () => {
-  it("resumes a green thread-clean parked run with success", async () => {
+  it("keeps a green thread-clean parked run waiting for the merge", async () => {
     const d = deps();
 
     const summary = await prReadyCheckSweep(d.deps);
 
-    expect(d.reported).toEqual([
-      {
-        target: { lineId: "run-1", nodeId: "await-pr", iteration: 1 },
-        outcome: "success",
-        args: {},
-      },
-    ]);
-    expect(summary).toBe("checked 1, resumed 1, blocked 0, waiting 0");
+    expect({ reported: d.reported, summary }).toEqual({
+      reported: [],
+      summary: "checked 1, resumed 0, blocked 0, waiting 1",
+    });
   });
 
   it("resumes with changes_requested when CI is red", async () => {
@@ -161,7 +157,7 @@ describe("prReadyCheckSweep", () => {
     expect(summary).toBe("checked 1, resumed 0, blocked 0, waiting 1");
   });
 
-  it("resumes a repo that runs no checks at all, so it cannot wedge its loop", async () => {
+  it("keeps a repo that runs no checks at all waiting for the merge", async () => {
     const d = deps({
       listChecks: async () => [],
       hasCiHistory: async () => false,
@@ -169,7 +165,10 @@ describe("prReadyCheckSweep", () => {
 
     const summary = await prReadyCheckSweep(d.deps);
 
-    expect(summary).toBe("checked 1, resumed 1, blocked 0, waiting 0");
+    expect({ reported: d.reported, summary }).toEqual({
+      reported: [],
+      summary: "checked 1, resumed 0, blocked 0, waiting 1",
+    });
   });
 
   it("waits on unresolved threads while a review-family run is open", async () => {
@@ -217,7 +216,7 @@ describe("prReadyCheckSweep", () => {
     expect(d.reported).toEqual([]);
   });
 
-  it("keeps sweeping when one run's PR read throws", async () => {
+  it("keeps sweeping and reports the red run when another run's PR read throws", async () => {
     const d = deps({
       listOpenLoopRuns: async () => [
         {
@@ -248,19 +247,20 @@ describe("prReadyCheckSweep", () => {
           },
         ];
       },
+      listChecks: async () => [redCheck],
     });
 
     const summary = await prReadyCheckSweep(d.deps);
 
-    expect(d.reported).toEqual([
+    expect(d.reported).toMatchObject([
       {
         target: { lineId: "run-ok", nodeId: "await-pr", iteration: 1 },
-        outcome: "success",
-        args: {},
+        outcome: "changes_requested",
+        args: { reason: "ci_red", ci_feedback_sha: "cafebabe" },
       },
     ]);
     expect(summary).toBe(
-      "checked 2, resumed 1, blocked 0, waiting 0, errors 1",
+      "checked 2, resumed 0, blocked 1, waiting 0, errors 1",
     );
   });
 
@@ -396,7 +396,7 @@ describe("prReadyCheckSweep", () => {
     expect(d.reported).toMatchObject([{ outcome: "success" }]);
   });
 
-  it("resumes a green await-pr run whose only unfinished check is the loop's own lore/implementation-loop", async () => {
+  it("keeps a green await-pr run waiting for the merge when its only unfinished check is the loop's own lore/implementation-loop", async () => {
     const d = deps({
       listChecks: async () => [
         { name: "test", status: "completed", conclusion: "success" },
@@ -408,9 +408,12 @@ describe("prReadyCheckSweep", () => {
       ],
     });
 
-    await prReadyCheckSweep(d.deps);
+    const summary = await prReadyCheckSweep(d.deps);
 
-    expect(d.reported).toMatchObject([{ outcome: "success" }]);
+    expect({ reported: d.reported, summary }).toEqual({
+      reported: [],
+      summary: "checked 1, resumed 0, blocked 0, waiting 1",
+    });
   });
 
   it("sends a conflicted pull request back to a round instead of waiting on a build GitHub will never run", async () => {
@@ -426,6 +429,147 @@ describe("prReadyCheckSweep", () => {
       target: { nodeId: "await-ci" },
       outcome: "changes_requested",
       args: { reason: "pr_conflicting" },
+    });
+  });
+
+  it("reports pr_behind for a green, reviewed pull request whose branch is 3 commits behind main", async () => {
+    const d = deps({
+      listChecks: async () => [
+        { name: "test", status: "completed", conclusion: "success" },
+        {
+          name: "lore/code-review",
+          status: "completed",
+          conclusion: "success",
+        },
+      ],
+      prBehindBy: async () => 3,
+    });
+
+    await prReadyCheckSweep(d.deps);
+
+    expect(d.reported[0]).toMatchObject({
+      target: { nodeId: "await-pr" },
+      outcome: "changes_requested",
+      args: { reason: "pr_behind" },
+    });
+  });
+
+  it("reports review_changes_requested_by_people for a person's thread last commented 10 minutes ago", async () => {
+    const d = deps({
+      listChecks: async () => [
+        { name: "test", status: "completed", conclusion: "success" },
+        {
+          name: "lore/code-review",
+          status: "completed",
+          conclusion: "success",
+        },
+      ],
+      prPeopleThreads: async () => [
+        {
+          threadId: "PRRT_1",
+          commentId: 7,
+          lastCommentId: 7,
+          path: "src/a.ts",
+          line: 3,
+          comments: [{ author: "alice", body: "Please rename this." }],
+          lastCommentAt: "2026-12-01T11:50:00Z",
+        },
+      ],
+      now: () => "2026-12-01T12:00:00Z",
+    });
+
+    await prReadyCheckSweep(d.deps);
+
+    expect(d.reported[0]).toMatchObject({
+      target: { nodeId: "await-pr" },
+      outcome: "changes_requested",
+      args: { reason: "review_changes_requested_by_people" },
+    });
+  });
+
+  it("hands alice's thread on src/a.ts:12 to the fix as people_threads with its ids and comments", async () => {
+    const d = deps({
+      listChecks: async () => [
+        { name: "test", status: "completed", conclusion: "success" },
+        {
+          name: "lore/code-review",
+          status: "completed",
+          conclusion: "success",
+        },
+      ],
+      prPeopleThreads: async () => [
+        {
+          threadId: "PRRT_9",
+          commentId: 41,
+          lastCommentId: 41,
+          path: "src/a.ts",
+          line: 12,
+          comments: [{ author: "alice", body: "Rename this to totalCost." }],
+          lastCommentAt: "2026-12-01T11:50:00Z",
+        },
+      ],
+      now: () => "2026-12-01T12:00:00Z",
+    });
+
+    await prReadyCheckSweep(d.deps);
+
+    expect(JSON.parse(String(d.reported[0]?.args?.people_threads))).toEqual([
+      {
+        threadId: "PRRT_9",
+        commentId: 41,
+        lastCommentId: 41,
+        path: "src/a.ts",
+        line: 12,
+        comments: [{ author: "alice", body: "Rename this to totalCost." }],
+      },
+    ]);
+  });
+
+  it("hands alice's request for changes in the review body to the fix as people_reviews", async () => {
+    const peopleReviews = [
+      {
+        reviewId: 900,
+        author: "alice",
+        body: "Please split this function.",
+        submittedAt: "2026-12-01T11:50:00Z",
+      },
+    ];
+    const d = deps({
+      listChecks: async () => [
+        { name: "test", status: "completed", conclusion: "success" },
+        {
+          name: "lore/code-review",
+          status: "completed",
+          conclusion: "success",
+        },
+      ],
+      prPeopleThreads: async () => [],
+      prPeopleReviews: async () => peopleReviews,
+      now: () => "2026-12-01T12:00:00Z",
+    });
+
+    await prReadyCheckSweep(d.deps);
+
+    expect({
+      reason: d.reported[0]?.args?.reason,
+      peopleReviews: JSON.parse(String(d.reported[0]?.args?.people_reviews)),
+    }).toEqual({
+      reason: "review_changes_requested_by_people",
+      peopleReviews,
+    });
+  });
+
+  it("keeps a draft pull request with red CI waiting instead of sending it to the fix", async () => {
+    const d = deps({
+      listChecks: async () => [redCheck],
+      prDraft: async () => true,
+    });
+
+    const summary = await prReadyCheckSweep(d.deps);
+
+    expect({ reported: d.reported, summary }).toEqual({
+      reported: [],
+      summary: "checked 1, resumed 0, blocked 0, waiting 1",
     });
   });
 
@@ -626,7 +770,7 @@ describe("prReadyCheckSweep on review threads a later commit answered", () => {
     return { ...d, replies, resolved };
   }
 
-  it("resolves the lore-reviewer thread on src/a.ts once a commit after it changed src/a.ts and resumes the run", async () => {
+  it("resolves the lore-reviewer thread on src/a.ts once a commit after it changed src/a.ts and keeps the run waiting for the merge", async () => {
     const d = threadDeps(findingOn("src/a.ts", "lore-reviewer"), ["src/a.ts"]);
 
     await prReadyCheckSweep(d.deps);
@@ -645,44 +789,62 @@ describe("prReadyCheckSweep on review threads a later commit answered", () => {
           "Answered by deadbeef, which changed src/a.ts after this finding.",
         ],
       ],
-      outcomes: ["success"],
+      outcomes: [],
     });
   });
 
-  it("leaves the lore-reviewer thread on src/a.ts open and blocks the run when the commits after it changed only src/b.ts", async () => {
+  it("leaves the lore-reviewer thread on src/a.ts open and keeps the run waiting for the merge when the commits after it changed only src/b.ts", async () => {
     const d = threadDeps(findingOn("src/a.ts", "lore-reviewer"), ["src/b.ts"]);
 
-    await prReadyCheckSweep(d.deps);
+    const summary = await prReadyCheckSweep(d.deps);
 
     expect({
       resolved: d.resolved,
       replies: d.replies,
-      reasons: d.reported.map((r) => r.args?.reason),
-    }).toEqual({ resolved: [], replies: [], reasons: ["unresolved_threads"] });
+      reported: d.reported,
+      summary,
+    }).toEqual({
+      resolved: [],
+      replies: [],
+      reported: [],
+      summary: "checked 1, resumed 0, blocked 0, waiting 1",
+    });
   });
 
   it("leaves a person's thread on src/a.ts open even when a later commit changed src/a.ts", async () => {
     const d = threadDeps(findingOn("src/a.ts", "gedaiu"), ["src/a.ts"]);
 
-    await prReadyCheckSweep(d.deps);
+    const summary = await prReadyCheckSweep(d.deps);
 
     expect({
       resolved: d.resolved,
       replies: d.replies,
-      reasons: d.reported.map((r) => r.args?.reason),
-    }).toEqual({ resolved: [], replies: [], reasons: ["unresolved_threads"] });
+      reported: d.reported,
+      summary,
+    }).toEqual({
+      resolved: [],
+      replies: [],
+      reported: [],
+      summary: "checked 1, resumed 0, blocked 0, waiting 1",
+    });
   });
 
   it("leaves the lore-reviewer thread on src/a.ts open when GitHub cannot compare the commits", async () => {
     const d = threadDeps(findingOn("src/a.ts", "lore-reviewer"), null);
 
-    await prReadyCheckSweep(d.deps);
+    const summary = await prReadyCheckSweep(d.deps);
 
     expect({
       resolved: d.resolved,
       replies: d.replies,
-      reasons: d.reported.map((r) => r.args?.reason),
-    }).toEqual({ resolved: [], replies: [], reasons: ["unresolved_threads"] });
+      reported: d.reported,
+      summary,
+    }).toEqual({
+      resolved: [],
+      replies: [],
+      reported: [],
+      summary: "checked 1, resumed 0, blocked 0, waiting 1",
+    });
   });
 
   it("does not reply to or resolve an outdated lore-reviewer thread even when a later commit changed its file", async () => {
@@ -705,13 +867,19 @@ describe("prReadyCheckSweep on review threads a later commit answered", () => {
       ["src/a.ts"],
     );
 
-    await prReadyCheckSweep(d.deps);
+    const summary = await prReadyCheckSweep(d.deps);
 
     expect({
       resolved: d.resolved,
       replies: d.replies,
-      reasons: d.reported.map((r) => r.args?.reason),
-    }).toEqual({ resolved: [], replies: [], reasons: ["unresolved_threads"] });
+      reported: d.reported,
+      summary,
+    }).toEqual({
+      resolved: [],
+      replies: [],
+      reported: [],
+      summary: "checked 1, resumed 0, blocked 0, waiting 1",
+    });
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReviewThread } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
-import { decidePrReady } from "./decide-ready.js";
+import { awaitPrOutcome, decidePrReady } from "./decide-ready.js";
 
 const thread = (over: Partial<ReviewThread> = {}): ReviewThread => ({
   id: "PRRT_1",
@@ -11,7 +11,7 @@ const thread = (over: Partial<ReviewThread> = {}): ReviewThread => ({
 });
 
 describe("decidePrReady", () => {
-  it("sends a branch GitHub calls behind, because a rule wants it up to date, to the sync as changes_requested, before CI is even read", () => {
+  it("waits for pending CI on a branch GitHub calls behind, bringing it up to date only once it is otherwise ready", () => {
     expect(
       decidePrReady({
         ci: "pending",
@@ -22,11 +22,7 @@ describe("decidePrReady", () => {
         mergeState: "behind",
         review: "none",
       }),
-    ).toEqual({
-      kind: "blocked",
-      reason: "pr_behind",
-      outcome: "changes_requested",
-    });
+    ).toEqual({ kind: "wait", reason: "ci_pending" });
   });
 
   it("sends a branch that conflicts with main to the sync as changes_requested, even with no checks on it", () => {
@@ -47,7 +43,7 @@ describe("decidePrReady", () => {
     });
   });
 
-  it("is ready on green CI when GitHub has not computed mergeability yet", () => {
+  it("waits for the merge on green CI when GitHub has not computed mergeability yet", () => {
     expect(
       decidePrReady({
         ci: "success",
@@ -58,7 +54,7 @@ describe("decidePrReady", () => {
         mergeState: "unknown",
         review: "none",
       }),
-    ).toEqual({ kind: "ready" });
+    ).toEqual({ kind: "wait", reason: "ready_awaiting_merge" });
   });
 
   it("waits while CI is pending, whatever the threads say", () => {
@@ -93,7 +89,22 @@ describe("decidePrReady", () => {
     });
   });
 
-  it("is ready on green CI with zero unresolved threads", () => {
+  it("waits with ci_red_draft on red CI while the pull request is a draft", () => {
+    expect(
+      decidePrReady({
+        ci: "failure",
+        draft: true,
+        threads: [],
+        openReviewRunCount: 0,
+        hasCiHistory: true,
+        mergeable: true,
+        mergeState: "clean",
+        review: "none",
+      }),
+    ).toEqual({ kind: "wait", reason: "ci_red_draft" });
+  });
+
+  it("waits for the merge on green CI when every thread is resolved or outdated", () => {
     expect(
       decidePrReady({
         ci: "success",
@@ -104,10 +115,10 @@ describe("decidePrReady", () => {
         mergeState: "clean",
         review: "none",
       }),
-    ).toEqual({ kind: "ready" });
+    ).toEqual({ kind: "wait", reason: "ready_awaiting_merge" });
   });
 
-  it("treats a repo with no checks configured as green", () => {
+  it("treats a repo with no checks configured as green and waits for the merge", () => {
     expect(
       decidePrReady({
         ci: "none",
@@ -118,7 +129,7 @@ describe("decidePrReady", () => {
         mergeState: "clean",
         review: "none",
       }),
-    ).toEqual({ kind: "ready" });
+    ).toEqual({ kind: "wait", reason: "ready_awaiting_merge" });
   });
 
   it("waits when a repo that runs CI reports no checks yet", () => {
@@ -147,24 +158,6 @@ describe("decidePrReady", () => {
         review: "none",
       }),
     ).toEqual({ kind: "wait", reason: "address_in_flight" });
-  });
-
-  it("blocks on unresolved threads once no review-family run is open", () => {
-    expect(
-      decidePrReady({
-        ci: "success",
-        threads: [thread()],
-        openReviewRunCount: 0,
-        hasCiHistory: true,
-        mergeable: true,
-        mergeState: "clean",
-        review: "none",
-      }),
-    ).toEqual({
-      kind: "blocked",
-      reason: "unresolved_threads",
-      outcome: "failed",
-    });
   });
 });
 
@@ -200,6 +193,20 @@ describe("decidePrReady on Lore's own review verdict", () => {
       }),
     ).toEqual({ kind: "wait", reason: "address_in_flight" });
   });
+
+  it("waits with ready_awaiting_merge for a green, reviewed PR with no open threads", () => {
+    expect(
+      decidePrReady({
+        ci: "success",
+        threads: [],
+        openReviewRunCount: 0,
+        hasCiHistory: true,
+        mergeable: true,
+        mergeState: "clean",
+        review: "approved",
+      }),
+    ).toEqual({ kind: "wait", reason: "ready_awaiting_merge" });
+  });
 });
 
 describe("the two blocked reasons resume differently", () => {
@@ -216,24 +223,10 @@ describe("the two blocked reasons resume differently", () => {
       }),
     ).toMatchObject({ outcome: "changes_requested" });
   });
-
-  it("unresolved threads resume failed, which the line routes to a human", () => {
-    expect(
-      decidePrReady({
-        ci: "success",
-        threads: [thread()],
-        openReviewRunCount: 0,
-        hasCiHistory: true,
-        mergeable: true,
-        mergeState: "clean",
-        review: "none",
-      }),
-    ).toMatchObject({ outcome: "failed" });
-  });
 });
 
 describe("decidePrReady with no checks configured", () => {
-  it("blocks on unresolved threads even when ci is none — green covers only the CI half", () => {
+  it("waits for the merge on an unresolved thread when ci is none, judging the threads like on green CI", () => {
     expect(
       decidePrReady({
         ci: "none",
@@ -244,16 +237,12 @@ describe("decidePrReady with no checks configured", () => {
         mergeState: "clean",
         review: "none",
       }),
-    ).toEqual({
-      kind: "blocked",
-      reason: "unresolved_threads",
-      outcome: "failed",
-    });
+    ).toEqual({ kind: "wait", reason: "ready_awaiting_merge" });
   });
 });
 
 describe("decidePrReady on a branch behind main that no rule needs up to date", () => {
-  it("is ready on green CI when GitHub calls the pull request clean, however far main has moved (lore #2876 was rebased 6 times in one run)", () => {
+  it("waits for the merge on green CI when GitHub calls the pull request clean, however far main has moved (lore #2876 was rebased 6 times in one run)", () => {
     expect(
       decidePrReady({
         ci: "success",
@@ -264,7 +253,7 @@ describe("decidePrReady on a branch behind main that no rule needs up to date", 
         mergeState: "clean",
         review: "none",
       }),
-    ).toEqual({ kind: "ready" });
+    ).toEqual({ kind: "wait", reason: "ready_awaiting_merge" });
   });
 
   it("sends red CI on such a branch straight to the fix as ci_red, not to a rebase", () => {
@@ -282,6 +271,105 @@ describe("decidePrReady on a branch behind main that no rule needs up to date", 
       kind: "blocked",
       reason: "ci_red",
       outcome: "changes_requested",
+    });
+  });
+
+  it("sends a green, reviewed pull request 3 commits behind main to the sync as pr_behind", () => {
+    expect(
+      decidePrReady({
+        ci: "success",
+        hasCiHistory: true,
+        threads: [],
+        peopleThreads: [],
+        now: "2026-12-01T12:00:00Z",
+        openReviewRunCount: 0,
+        mergeable: true,
+        mergeState: "clean",
+        review: "approved",
+        behindBy: 3,
+      }),
+    ).toEqual({
+      kind: "blocked",
+      reason: "pr_behind",
+      outcome: "changes_requested",
+    });
+  });
+});
+
+describe("decidePrReady on a person's review threads", () => {
+  it("sends a person's thread last commented 6 minutes ago to the fix as review_changes_requested_by_people", () => {
+    expect(
+      decidePrReady({
+        ci: "success",
+        threads: [],
+        openReviewRunCount: 0,
+        hasCiHistory: true,
+        mergeable: true,
+        mergeState: "clean",
+        review: "approved",
+        now: "2026-12-01T12:00:00Z",
+        peopleThreads: [{ lastCommentAt: "2026-12-01T11:54:00Z" }],
+      }),
+    ).toEqual({
+      kind: "blocked",
+      reason: "review_changes_requested_by_people",
+      outcome: "changes_requested",
+    });
+  });
+
+  it("waits with review_settling while a person's thread was last commented 4 minutes ago", () => {
+    expect(
+      decidePrReady({
+        ci: "success",
+        threads: [],
+        openReviewRunCount: 0,
+        hasCiHistory: true,
+        mergeable: true,
+        mergeState: "clean",
+        review: "approved",
+        now: "2026-12-01T12:00:00Z",
+        peopleThreads: [{ lastCommentAt: "2026-12-01T11:56:00Z" }],
+      }),
+    ).toEqual({ kind: "wait", reason: "review_settling" });
+  });
+
+  it("keeps waiting for the merge on an unresolved thread the loop already answered, instead of ending the run", () => {
+    expect(
+      decidePrReady({
+        ci: "success",
+        threads: [thread()],
+        openReviewRunCount: 0,
+        hasCiHistory: true,
+        mergeable: true,
+        mergeState: "clean",
+        review: "approved",
+        now: "2026-12-01T12:00:00Z",
+        peopleThreads: [],
+      }),
+    ).toEqual({ kind: "wait", reason: "ready_awaiting_merge" });
+  });
+});
+
+describe("awaitPrOutcome", () => {
+  it("routes each blocked reason of await-pr to its own fix outcome", () => {
+    const reasons = [
+      "pr_conflicting",
+      "pr_behind",
+      "ci_red",
+      "review_changes_requested",
+      "review_changes_requested_by_people",
+    ] as const;
+
+    expect(
+      Object.fromEntries(
+        reasons.map((reason) => [reason, awaitPrOutcome(reason)]),
+      ),
+    ).toEqual({
+      pr_conflicting: "conflicting",
+      pr_behind: "behind",
+      ci_red: "ci_red",
+      review_changes_requested: "review",
+      review_changes_requested_by_people: "review",
     });
   });
 });

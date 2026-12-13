@@ -25,10 +25,9 @@ export interface CapRoom {
   reached?: string;
 }
 
-const NO_CAP: CapRoom = { room: Infinity, counted: new Set() };
 const UNREAD: CapRoom = { room: 0, counted: new Set() };
 
-/** The room `implementation_loop.max_open_prs` leaves over the open ticket pull requests and the open ticket runs that have none yet; no cap when the setting is absent, and no room at all when GitHub cannot list the pull requests, since an unread count could overshoot the cap. */
+/** The room `implementation_loop.max_open_prs` leaves over the open ticket pull requests and the open ticket runs that have none yet; 20 when the setting is absent, and no room at all when GitHub cannot list the pull requests, since an unread count could overshoot the cap. */
 export async function capRoomOf(
   repo: string,
   { settings, runIssues }: OpenWork,
@@ -36,9 +35,6 @@ export async function capRoomOf(
 ): Promise<CapRoom> {
   const cap = implementationLoopMaxOpenPrs(settings);
 
-  if (cap === null) {
-    return NO_CAP;
-  }
   const prIssues = await openTicketPrIssuesOrNull(repo, deps);
 
   if (prIssues === null) {

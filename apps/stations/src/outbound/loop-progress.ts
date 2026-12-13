@@ -13,6 +13,8 @@ import {
   checkDisplayName,
   loreCheckName,
 } from "@re-cinq/lore-shared/project/pulls/check-runs.js";
+import { READY_TO_MERGE } from "./loop-head-checks.js";
+import { headReadyOfPull } from "./loop-head-ready.js";
 import { projectFor } from "./project-boot.js";
 import { LOOP_STEP_DESCRIPTIONS } from "./loop-step-descriptions.js";
 
@@ -29,6 +31,8 @@ export type LoopVisitView = Pick<
 
 export interface LoopCheckContext {
   liveHeadSha?: string | null;
+  /** Whether the pull request's head is ready to merge, as `headReady` judges it. */
+  headReady?: boolean;
   uiUrl?: string;
   stepDescriptions?: Readonly<Record<string, string>>;
 }
@@ -38,6 +42,8 @@ export interface LoopProgressDeps {
   visits(runId: string): Promise<LoopVisitView[]>;
   openLoopRuns?(repo?: string): Promise<LoopRunView[]>;
   pullHeadSha(repo: string, prNumber: number): Promise<string | null>;
+  /** Whether the pull request's head is ready to merge; absent, it never is. */
+  headReady?(repo: string, prNumber: number): Promise<boolean>;
   upsertCheckRun(repo: string, input: CheckRunInput): Promise<void>;
   mergeArgs?(runId: string, patch: { pr_check_sha: string }): Promise<void>;
   readArgs?(runId: string): Record<string, unknown> | undefined;
@@ -59,13 +65,13 @@ export async function publishLoopRunProgress(
   const liveHeadSha = await deps.pullHeadSha(repo, prNumber);
   const check = loopProgressCheck(run, visits, {
     liveHeadSha,
+    headReady: (await deps.headReady?.(repo, prNumber)) ?? false,
     uiUrl: deps.uiUrl,
   });
 
-  if (!check) {
-    return;
+  if (check) {
+    await publishWithSuperseded(deps, run, repo, check);
   }
-  await publishWithSuperseded(deps, run, repo, check);
 }
 
 /** Maps an implementation-loop run and its visits to its GitHub check on the PR's live head, or null while the PR or its head is unknown. */
@@ -83,7 +89,7 @@ export function loopProgressCheck(
 
   return {
     ...checkIdentity(run, headSha, context.uiUrl),
-    ...checkState(run, visits, context.stepDescriptions),
+    ...checkState(run, visits, context),
   };
 }
 
@@ -154,14 +160,35 @@ function checkIdentity(
 function checkState(
   run: LoopRunView,
   visits: readonly LoopVisitView[],
-  stepDescriptions: Readonly<Record<string, string>> = LOOP_STEP_DESCRIPTIONS,
+  context: LoopCheckContext,
 ): Pick<CheckRunInput, "status" | "conclusion" | "summary"> &
   Partial<Pick<CheckRunInput, "title">> {
   if (run.finishedAt === null && run.outcome === null) {
-    return { ...runningText(visits, stepDescriptions), status: "in_progress" };
+    return openRunState(visits, context);
   }
 
   return { ...terminalResult(run), status: "completed" };
+}
+
+function openRunState(
+  visits: readonly LoopVisitView[],
+  {
+    stepDescriptions = LOOP_STEP_DESCRIPTIONS,
+    headReady = false,
+  }: LoopCheckContext,
+): Pick<CheckRunInput, "status" | "conclusion" | "summary"> &
+  Partial<Pick<CheckRunInput, "title">> {
+  const step = newestOpenVisit(visits);
+
+  return step?.nodeId === "await-pr" && headReady
+    ? READY_TO_MERGE
+    : { ...runningText(visits, stepDescriptions), status: "in_progress" };
+}
+
+function newestOpenVisit(
+  visits: readonly LoopVisitView[],
+): LoopVisitView | undefined {
+  return visits.filter((visit) => visit.report === null).at(-1);
 }
 
 function runningText(
@@ -169,7 +196,7 @@ function runningText(
   stepDescriptions: Readonly<Record<string, string>>,
 ): Pick<CheckRunInput, "summary"> & Partial<Pick<CheckRunInput, "title">> {
   const running = `Running — ${LOOP_LINE}.`;
-  const step = visits.filter((visit) => visit.report === null).at(-1);
+  const step = newestOpenVisit(visits);
 
   if (!step) {
     return { summary: running };
@@ -319,6 +346,7 @@ export const loopProgressProductionDeps: LoopProgressDeps = {
 
     return (await pulls.get(prNumber))?.headSha ?? null;
   },
+  headReady: headReadyOfPull,
   upsertCheckRun: async (repo, input) => {
     const { repo: repository } = await projectFor(repo);
 

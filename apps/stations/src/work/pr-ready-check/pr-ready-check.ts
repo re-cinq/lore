@@ -9,6 +9,7 @@ import {
   type ParkedTarget,
 } from "@re-cinq/lore-shared/project/assembly-runs/parked-node.js";
 import { floorCiWaitSweep, type FloorCiWaitDeps } from "./floor-ci-wait.js";
+import { PlatformGitHub } from "@re-cinq/lore-shared/project/lib/platform-github.js";
 import { prReads, sweepRepoCache } from "./sweep-reads.js";
 import { ciReportForRun, prReportForRun } from "./park-readers.js";
 import { mergeReads, mergeReportForRun } from "./merge-readers.js";
@@ -104,11 +105,27 @@ async function sweepDeps(): Promise<{
   const { projectOf, hasCiHistory } = sweepRepoCache(projectFor);
   const deps: PrReadyCheckDeps = {
     ...(await runSideDeps()),
-    ...prReads(projectOf),
+    ...productionPrReads(projectOf),
     hasCiHistory,
   };
 
   return { deps, projectOf };
+}
+
+/** The PR-side reads with the production reviewer trust: a login's permission as GitHub says it. */
+export function productionPrReads(
+  projectOf: SweepProjectOf,
+): ReturnType<typeof prReads> {
+  return prReads(projectOf, {
+    permissionOf: async (repo, login) => {
+      const { githubInstallations } = await import("../../outbound/queues.js");
+
+      return new PlatformGitHub(
+        process.env,
+        githubInstallations(),
+      ).permissionOfLogin(repo, login);
+    },
+  });
 }
 
 /** The run reads and the report, bound to this process's queues. */

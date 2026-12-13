@@ -1,6 +1,4 @@
 import { createServer, type AddressInfo, type Server } from "node:net";
-import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
-import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { metrics } from "@opentelemetry/api";
 import {
@@ -382,7 +380,6 @@ function createMergeHandler(
 
 function settleDeps() {
   return {
-    runsOf: emptyRunsOf,
     tasks: {
       latestLoopTaskByIssue: async (_repo: string, issueNumber: number) => ({
         id: `task-${issueNumber}`,
@@ -396,10 +393,6 @@ function settleDeps() {
     closeIssue: async () => {},
     emitTick: async () => {},
   };
-}
-
-function emptyRunsOf(repo: string) {
-  return Promise.resolve(new FloorRuns(repo, new InMemoryFloorRuns()));
 }
 
 function closedPull(

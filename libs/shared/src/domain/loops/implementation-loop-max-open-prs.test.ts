@@ -6,14 +6,26 @@ import {
 } from "./implementation-loop-max-open-prs.js";
 
 describe("implementationLoopMaxOpenPrs", () => {
-  it("returns null, no limit, when implementation_loop.max_open_prs is absent or null", () => {
-    expect(implementationLoopMaxOpenPrs({})).toBeNull();
-    expect(implementationLoopMaxOpenPrs(null)).toBeNull();
-    expect(
+  it("returns 20 when implementation_loop.max_open_prs is absent or null", () => {
+    expect([
+      implementationLoopMaxOpenPrs({}),
+      implementationLoopMaxOpenPrs(null),
       implementationLoopMaxOpenPrs({
         implementation_loop: { enabled: true, max_open_prs: null },
       }),
-    ).toBeNull();
+    ]).toEqual([20, 20, 20]);
+  });
+
+  it("caps open ticket pull requests at 20 when unset, accepts 50, and falls back to 20 for 101", () => {
+    expect({
+      unset: implementationLoopMaxOpenPrs({}),
+      fifty: implementationLoopMaxOpenPrs({
+        implementation_loop: { max_open_prs: 50 },
+      }),
+      tooMany: implementationLoopMaxOpenPrs({
+        implementation_loop: { max_open_prs: 101 },
+      }),
+    }).toEqual({ unset: 20, fifty: 50, tooMany: 20 });
   });
 
   it("returns 4 when implementation_loop.max_open_prs is 4, also from a JSON string", () => {
@@ -29,21 +41,21 @@ describe("implementationLoopMaxOpenPrs", () => {
     ).toBe(4);
   });
 
-  it("returns null when max_open_prs is 0, 21, 2.5 or the text 3", () => {
+  it("returns 20 when max_open_prs is 0, 101, 2.5 or the text 3", () => {
     expect(
-      [0, 21, 2.5, "3"].map((bad) =>
+      [0, 101, 2.5, "3"].map((bad) =>
         implementationLoopMaxOpenPrs({
           implementation_loop: { max_open_prs: bad },
         }),
       ),
-    ).toEqual([null, null, null, null]);
+    ).toEqual([20, 20, 20, 20]);
   });
 });
 
 describe("isMaxOpenPrs", () => {
-  it("accepts the whole numbers 1 to 20 and refuses 0, 21, 2.5, null and text", () => {
-    expect([1, 2, 10, 20].every(isMaxOpenPrs)).toBe(true);
-    expect([0, 21, 2.5, "3", null].some(isMaxOpenPrs)).toBe(false);
+  it("accepts the whole numbers 1 to 100 and refuses 0, 101, 2.5, null and text", () => {
+    expect([1, 2, 20, 21, 100].every(isMaxOpenPrs)).toBe(true);
+    expect([0, 101, 2.5, "3", null].some(isMaxOpenPrs)).toBe(false);
   });
 });
 

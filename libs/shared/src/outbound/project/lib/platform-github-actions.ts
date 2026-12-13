@@ -153,3 +153,32 @@ export async function jobLog(
     throw err;
   }
 }
+
+/** The workflow run a job belongs to, and which attempt of it the job ran in. */
+export async function jobRun(
+  ok: Octokit,
+  repo: string,
+  jobId: number,
+): Promise<{ runId: number; runAttempt: number }> {
+  const [owner, name] = split(repo);
+  const { data: job } = await ok.request(
+    "GET /repos/{owner}/{repo}/actions/jobs/{job_id}",
+    { owner, repo: name, job_id: jobId },
+  );
+
+  return { runId: Number(job.run_id), runAttempt: Number(job.run_attempt) };
+}
+
+/** Asks GitHub to run again only the failed jobs of a workflow run. */
+export async function rerunFailedJobs(
+  ok: Octokit,
+  repo: string,
+  runId: number,
+): Promise<void> {
+  const [owner, name] = split(repo);
+
+  await ok.request(
+    "POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs",
+    { owner, repo: name, run_id: runId },
+  );
+}

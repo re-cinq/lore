@@ -137,7 +137,7 @@ function enforceImplementationLoopValid(block: unknown): void {
   enforceTrue(
     maxOpenPrs === undefined || maxOpenPrs === null || isMaxOpenPrs(maxOpenPrs),
     apiError(400),
-    "implementation_loop.max_open_prs must be a whole number from 1 to 20, or null for no limit",
+    "implementation_loop.max_open_prs must be a whole number from 1 to 100, or null for the default of 20",
   );
   enforceTrue(
     implementationLoop.safeParse(block).success,

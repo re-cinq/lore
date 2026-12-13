@@ -152,6 +152,7 @@ describe("readFloorMigrations", () => {
         "floor/0030_review_reports_cost_access_and_failure",
         "floor/0031_agents_find_the_default_branch",
         "floor/0032_review_agents_fall_back_to_sonnet",
+        "floor/0033_loop_fix_ci_ci_only",
       ],
       unshipped: [],
     });
@@ -551,6 +552,16 @@ describe("floor/0029_answered_questions_are_settled", () => {
       "prompt spec-draft",
       "prompt spec-write",
       "prompt spec-rework",
+    ]);
+  });
+});
+
+describe("floor/0033_loop_fix_ci_ci_only", () => {
+  it("0033 re-seeds loop-fix-ci's prompt so the floor's copy stops fixing review findings", async () => {
+    const { writes } = await everyWrite("floor/0033_loop_fix_ci_ci_only");
+
+    expect(writes.map(({ field, agent }) => `${field} ${agent}`)).toEqual([
+      "prompt loop-fix-ci",
     ]);
   });
 });

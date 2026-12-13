@@ -4,6 +4,7 @@ import type {
   PullCommit,
   ReviewThread,
 } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
+import type { PeopleReview, PeopleThread } from "./people-threads.js";
 import type { RunGraph } from "@re-cinq/lore-shared/project/assembly-runs/run-graph.js";
 import type {
   ParkedNode,
@@ -49,6 +50,23 @@ export interface PrReadyCheckDeps {
   prMergeable(repo: string, number: number): Promise<boolean | null>;
   /** GitHub's `mergeable_state` for the PR. It is `behind` only when a branch rule asks the PR to be up to date with its base, which is the one case a branch behind main must be rebased before it can merge. */
   prMergeState(repo: string, number: number): Promise<string>;
+  /** Commits the default branch has that the pull request's head branch lacks; undefined when GitHub cannot compare. */
+  prBehindBy?(repo: string, number: number): Promise<number | undefined>;
+  /** Whether the pull request is a draft; red CI is acted on only once it is ready for review. */
+  prDraft?(repo: string, number: number): Promise<boolean | undefined>;
+  /** The pull request's unresolved, current review threads whose last comment is by a trusted person, each with that comment's time. */
+  prPeopleThreads?(
+    repo: string,
+    number: number,
+  ): Promise<readonly PeopleThread[]>;
+  /** The pull request's requests for changes in a review body, by a trusted person, that no fix has read: `readIds` are the reviews the run's earlier briefs carried. Without them (no run is followed) a review counts while it is newer than the head commit. */
+  prPeopleReviews?(
+    repo: string,
+    number: number,
+    readIds?: readonly number[],
+  ): Promise<readonly PeopleReview[]>;
+  /** The ISO time of the judgement. */
+  now?(): string;
   /** Does this repo run checks at all? A repo fact, not a clock. */
   hasCiHistory(repo: string): Promise<boolean>;
   listReviewThreads(repo: string, number: number): Promise<ReviewThread[]>;

@@ -121,6 +121,8 @@ function fakePulls(
     listBranchCommits: async () => [],
     jobLog: async () => null,
     checksOf: async () => ({ checkRuns: [], statuses: [] }),
+    jobRun: async () => ({ runId: 0, runAttempt: 1 }),
+    rerunFailedJobs: async () => {},
   };
 }
 

@@ -8,6 +8,7 @@ const EXPECTED_LORE_AGENTS = [
   "code-review-refine",
   "loop-dod",
   "loop-fix-ci",
+  "loop-fix-review",
   "loop-sync",
   "loop-tdd-round",
   "loop-test-review",

@@ -828,7 +828,7 @@ describe("implementation_loop.max_open_prs caps the open ticket pull requests", 
     ]);
   });
 
-  it("starts tickets 21, 23 and 25 with max_parallel 5 and reads no pull requests when max_open_prs is null, beside 4 open ticket pull requests", async () => {
+  it("starts tickets 21, 23 and 25 with max_parallel 5 when max_open_prs is null, the default cap of 20, beside 4 open ticket pull requests", async () => {
     const d = cappedDeps(null, {
       openTicketPrIssues: async () => [5, 7, 9, 11],
     });
@@ -836,7 +836,7 @@ describe("implementation_loop.max_open_prs caps the open ticket pull requests", 
     await createImplementationLoopTickHandler(d.deps)({});
 
     expect(startedIssues(d.started)).toEqual([21, 23, 25]);
-    expect(d.prReads).toEqual([]);
+    expect(d.prReads).toEqual(["acme/widgets"]);
   });
 
   it("reads no pull requests when max_parallel 1 is already taken by ticket 9's run and max_open_prs is 3", async () => {

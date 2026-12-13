@@ -19,6 +19,23 @@ export interface RoundHandoff {
   next: string;
 }
 
+/** A review thread a person wrote on the pull request, with every comment in it. */
+export interface BriefPeopleThread {
+  threadId: string;
+  commentId: number;
+  lastCommentId: number;
+  path: string;
+  line: number | null;
+  comments: readonly { author: string; body: string }[];
+}
+
+/** A request for changes a person made in the body of a review. */
+export interface BriefPeopleReview {
+  reviewId: number;
+  author: string;
+  body: string;
+}
+
 export interface RoundBriefInput {
   /** Null when the build is not what the next agent is sent for. */
   feedback: CiFeedback | null;
@@ -26,6 +43,8 @@ export interface RoundBriefInput {
   review: ReviewFeedback | null;
   /** Null when no round has run yet, or the last one reported nothing. */
   handoff: RoundHandoff | null;
+  people?: readonly BriefPeopleThread[];
+  peopleReviews?: readonly BriefPeopleReview[];
 }
 
 /** How much of a CI report the brief carries. */
@@ -35,11 +54,14 @@ export function roundBriefOf({
   feedback,
   review,
   handoff,
+  people = [],
+  peopleReviews = [],
 }: RoundBriefInput): string {
   const sections = [
     ...(feedback ? [ciFeedbackSection(feedback)] : []),
     ...(review ? [reviewSection(review)] : []),
     ...(handoff ? [handoffSection(handoff)] : []),
+    ...peopleSections(people, peopleReviews),
   ];
 
   return sections.join("\n");
@@ -88,4 +110,40 @@ function handoffSection(handoff: RoundHandoff): string {
 
 ${doneLine}- Next: ${handoff.next}
 `;
+}
+
+function peopleSections(
+  threads: readonly BriefPeopleThread[],
+  reviews: readonly BriefPeopleReview[],
+): string[] {
+  const blocks = [
+    ...threads.map(peopleThreadBlock),
+    ...reviews.map(peopleReviewBlock),
+  ];
+
+  return blocks.length === 0
+    ? []
+    : [`## People's review comments\n\n${blocks.join("\n")}`];
+}
+
+function peopleReviewBlock(review: BriefPeopleReview): string {
+  return `### Review ${review.reviewId} by ${review.author}
+
+${review.body.replace(/^/gm, "> ")}
+`;
+}
+
+function peopleThreadBlock(thread: BriefPeopleThread): string {
+  const place =
+    thread.line === null ? thread.path : `${thread.path}:${thread.line}`;
+  const { comments } = thread;
+  const commentLines = comments.map(peopleCommentLine).join("");
+
+  return `### ${place} (thread ${thread.threadId}, reply to comment ${thread.commentId}, last comment ${thread.lastCommentId})
+
+${commentLines}`;
+}
+
+function peopleCommentLine(comment: { author: string; body: string }): string {
+  return `- ${comment.author}: ${comment.body}\n`;
 }

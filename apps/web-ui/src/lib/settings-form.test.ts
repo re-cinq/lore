@@ -169,7 +169,7 @@ describe("parseSettingsForm implementation_loop.max_open_prs", () => {
     ).toEqual({ done_check: false, max_open_prs: 4 });
   });
 
-  it("sends max_open_prs null, no limit, when the field is blank", () => {
+  it("sends max_open_prs null, the default of 20, when the field is blank", () => {
     expect(
       parseSettingsForm(form({ implementation_loop_max_open_prs: " " }))
         .implementation_loop,

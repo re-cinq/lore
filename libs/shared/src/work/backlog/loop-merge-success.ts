@@ -1,11 +1,8 @@
 // A merged pull request is the loop's own definition of success, whoever merged it: a ticket the run left blocked or still open on the floor must not stay that way once a human has already closed out the work by merging its branch.
 import { recordLoopTicket } from "../../outbound/otel/metrics.js";
-import { startValueOf } from "../../outbound/floor/run-start-items.js";
-import { openFloorTicketRuns } from "./floor-loop.js";
 import { LORE_BLOCKED_LABEL } from "../../domain/backlog/labels.js";
 import { linkedIssueNumber } from "../../domain/pr-body.js";
 import type { TaskTransitionDeps } from "./task-transition-deps.js";
-import type { RunsOf } from "../../outbound/project/runs/runs.js";
 
 const LOOP_BRANCH_ISSUE = /^lore\/implementation-loop\/issue-(\d+)$/;
 
@@ -22,7 +19,6 @@ export interface LoopTask {
 }
 
 export interface MergeSuccessDeps {
-  runsOf: RunsOf<"every" | "cancel">;
   tasks: TaskTransitionDeps & {
     /** The newest loop task for the issue, any status — a `failed` (loop-reap'd) or `completed` (parked at `await-pr`) task is exactly the kind a human merging the branch by hand should be able to settle. */
     latestLoopTaskByIssue(
@@ -36,7 +32,7 @@ export interface MergeSuccessDeps {
   emitTick(repo: string): Promise<void>;
 }
 
-/** Settles a loop ticket's task as merged once its branch's pull request merges, regardless of what the floor run itself reported, or whether it ever closed. */
+/** Settles a loop ticket's task as merged once its branch's pull request merges and closes its issue. It leaves the floor run alone: the run waits at `await-pr` and the pr-ready-check sweep resumes it with success. */
 export async function settleMergedLoopTicket(
   deps: MergeSuccessDeps,
   repo: string,
@@ -57,7 +53,6 @@ export async function settleMergedLoopTicket(
   if (task.status === "merged") {
     return "task already settled";
   }
-  await cancelOpenRun(deps.runsOf, repo, task.id);
 
   return markMerged(deps, repo, issueNumber, { task, prBody });
 }
@@ -108,21 +103,6 @@ function isPartialLorePr(prBody?: string | null): boolean {
   }
 
   return linkedIssueNumber(prBody) === null;
-}
-
-async function cancelOpenRun(
-  runsOf: MergeSuccessDeps["runsOf"],
-  repo: string,
-  taskId: string,
-): Promise<void> {
-  const runs = await runsOf(repo);
-  const run = (await openFloorTicketRuns(runs)).find(
-    (candidate) => startValueOf(candidate, "task_id") === taskId,
-  );
-
-  if (run) {
-    await runs.cancel(run.id, "pr-merged");
-  }
 }
 
 async function settleIssue(

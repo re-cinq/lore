@@ -59,7 +59,7 @@ export interface ImplementationLoopReads {
   runIndex(taskRows: readonly LoopTaskRow[]): Promise<RunIndex>;
 }
 
-/** The implementation loop in the shared loop sections: Current, every ticket a task or a live run is working; Backlog, the queue in the picker's order; Parked, the open tickets the picker leaves out; Awaiting merge, settled tickets whose loop branch still has an open pull request; Recently addressed, the other settled ones. Beside them, every open ticket run. */
+/** The implementation loop in the shared loop sections: Current, every ticket a task or a live run is working; Backlog, the queue in the picker's order; Parked, the open tickets the picker leaves out; Awaiting merge, tickets whose loop branch still has an open pull request and whose task settled or whose run waits at await-pr for the merge; Recently addressed, the other settled ones. Beside them, every open ticket run. */
 export interface ImplementationLoop extends LoopSections<Ticket> {
   current_run_ids: string[];
 }
@@ -128,9 +128,7 @@ async function readTickets(
 }
 
 export function implementationBuckets(state: BoardState): LoopSections<Ticket> {
-  const currentRows = state.taskRows.filter((t) =>
-    isCurrentTask(t, state.runByTask),
-  );
+  const currentRows = state.taskRows.filter((t) => isCurrentTask(t, state));
   const currentIds = new Set(currentRows.map((t) => t.id));
   const parkedIssues = heldBacklog(state.openIssues);
   const parkedIssueNumbers = new Set(parkedIssues.map((issue) => issue.number));
@@ -158,9 +156,7 @@ function awaitingMergeTickets(
   currentIds: ReadonlySet<string>,
 ): Ticket[] {
   return taskTickets(
-    settledTaskRows(state, currentIds).filter((t) =>
-      isAwaitingMerge(t, state.openPrBranches),
-    ),
+    settledTaskRows(state, currentIds).filter((t) => isAwaitingMerge(t, state)),
     state,
   );
 }
@@ -184,7 +180,7 @@ function recentTickets(
   parkedIssueNumbers: ReadonlySet<number>,
 ): Ticket[] {
   const settled = settledTaskRows(state, currentIds)
-    .filter((t) => !isAwaitingMerge(t, state.openPrBranches))
+    .filter((t) => !isAwaitingMerge(t, state))
     .filter((t) => !parkedIssueNumbers.has(t.issue_number ?? -1));
 
   return taskTickets(settled.slice(0, state.recentLimit), state);

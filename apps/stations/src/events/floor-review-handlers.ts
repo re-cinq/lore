@@ -29,6 +29,7 @@ import {
   recordOpenBlockingFindingsAtMerge,
   type ClosedPullRequest,
 } from "./merge-findings-metrics.js";
+import { issueNumberFromLoopBranch } from "@re-cinq/lore-shared/backlog/loop-merge-success.js";
 
 export interface FloorReviewDeps {
   autoReview(repo: string): Promise<boolean>;
@@ -269,6 +270,7 @@ async function ordersWork(
 ): Promise<boolean> {
   if (
     !submitted.review_id ||
+    isLoopBranch(submitted.branch) ||
     !isChangesRequestedReview(submitted.review_state)
   ) {
     return false;
@@ -278,6 +280,10 @@ async function ordersWork(
     login: submitted.review_author ?? "",
     association: submitted.review_author_association ?? "",
   });
+}
+
+function isLoopBranch(branch: string | undefined): boolean {
+  return issueNumberFromLoopBranch(branch ?? "") !== null;
 }
 
 function onClose(deps: FloorReviewDeps): EventHandler {

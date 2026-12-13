@@ -5,7 +5,10 @@ import { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { projectFor, runsOf } from "../outbound/project-boot.js";
 import { eventProxy, pipeline, taskStore } from "../outbound/queues.js";
 import { tickDeps } from "../work/loop-tick/run.js";
-import { judgeFloorPullRequest } from "../work/pr-ready-check/pr-ready-check.js";
+import {
+  judgeFloorPullRequest,
+  productionPrReads,
+} from "../work/pr-ready-check/pr-ready-check.js";
 import { addHandlers } from "./compose-handlers.js";
 import {
   floorReviewHandlers,
@@ -37,7 +40,6 @@ const floorPlanDeps: FloorPlanDeps = {
 
 const loopMergeDeps: LoopMergeDeps = withProjectIssues(
   {
-    runsOf,
     tasks: {
       latestLoopTaskByIssue: (repo, issueNumber) =>
         pipeline().taskQueue.latestLoopTaskByIssue(repo, issueNumber),
@@ -66,6 +68,15 @@ const loopUpkeepDeps: LoopUpkeepDeps = {
   latestLoopTaskByIssue: (repo, issueNumber) =>
     pipeline().taskQueue.latestLoopTaskByIssue(repo, issueNumber),
   judgeParked: judgeFloorPullRequest,
+  peopleThreads: async (repo, prNumber) => {
+    const reads = productionPrReads(projectFor);
+    const [threads, reviews] = await Promise.all([
+      reads.prPeopleThreads!(repo, prNumber),
+      reads.prPeopleReviews!(repo, prNumber),
+    ]);
+
+    return threads.length + reviews.length;
+  },
 };
 
 export function addFloorHandlers(handlers: Map<string, EventHandler>): void {

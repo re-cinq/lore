@@ -282,12 +282,14 @@ describe("the floor pipelines shipped in this folder", () => {
       "sync-final-rebase>mark-ready",
       "mark-ready>await-pr",
       "await-pr>done",
-      "sync-pr>fix-ci",
+      "sync-pr>await-pr",
       "sync-pr-rebase>await-pr",
+      "fix-review>reply-threads",
+      "reply-threads>await-pr",
     ]);
   });
 
-  it("gives the loop twelve rounds and two repairs on a red await-ci, fourteen sync-pr visits on a blocked await-pr and eight fix-ci visits", () => {
+  it("gives the loop twelve rounds and two repairs on a red await-ci, the await-pr router's budgets of six conflict rebases, twenty behind syncs, eight CI reruns and eight review fixes", () => {
     const { line } = pipelineOf("implementation-loop");
     const budgets = line.edges
       .filter((edge) => ["await-ci", "await-pr", "sync-pr"].includes(edge.from))
@@ -301,8 +303,10 @@ describe("the floor pipelines shipped in this folder", () => {
       "await-ci>tdd-round on changes_requested: 12",
       "await-ci>repair-build on failed: 2",
       "await-ci>dod on test_broken: 2",
-      "await-pr>sync-pr on changes_requested: 14",
-      "sync-pr>fix-ci on success: 8",
+      "await-pr>sync-pr-rebase on conflicting: 6",
+      "await-pr>sync-pr on behind: 20",
+      "await-pr>rerun-ci on ci_red: 8",
+      "await-pr>fix-review on review: 8",
       "sync-pr>sync-pr-rebase on changes_requested: 6",
       "sync-pr>sync-pr on failed: 1",
     ]);
@@ -350,6 +354,7 @@ describe("the floor pipelines shipped in this folder", () => {
       "sync-pr:1",
       "sync-pr-rebase:1",
       "fix-ci:1",
+      "fix-review:1",
     ]);
   });
 
@@ -373,6 +378,116 @@ describe("the floor pipelines shipped in this folder", () => {
       "sync-final>sync-final-rebase",
       "sync-pr>sync-pr-rebase",
     ]);
+  });
+
+  it("routes await-pr to done, sync-pr-rebase, sync-pr, rerun-ci, fix-review and done by outcome, and gives rerun-ci, fix-review and reply-threads their outcomes, edges and needs", () => {
+    const { line, stations } = pipelineOf("implementation-loop");
+    const routes = (from: string) =>
+      edgesOn(line, from).map(
+        ({ on, to, iteration_max }) =>
+          `${on}>${to}${iteration_max === undefined ? "" : ` x${iteration_max}`}`,
+      );
+    const shape = (name: string) => ({
+      kind: stations[name].kind,
+      agent_definition: stations[name].agent_definition,
+      outcomes: stations[name].outcomes,
+      needs: stations[name].needs.map((need) => need.name),
+      produces: stations[name].produces.map((output) => output.name),
+    });
+
+    expect({
+      awaitPr: routes("await-pr"),
+      syncPr: routes("sync-pr"),
+      syncPrRebase: routes("sync-pr-rebase"),
+      rerunCi: routes("rerun-ci"),
+      fixCi: routes("fix-ci"),
+      fixReview: routes("fix-review"),
+      replyThreads: routes("reply-threads"),
+      awaitPrOutcomes: stations["loop-await-pr"].outcomes,
+      rerunCiStation: shape("loop-rerun-ci"),
+      fixReviewStation: shape("loop-fix-review"),
+      replyThreadsStation: shape("loop-reply-threads"),
+      fixReviewTarget: needOf(stations["loop-fix-review"], "target"),
+      fixReviewBrief: needOf(stations["loop-fix-review"], "round_brief"),
+      rerunCiTarget: needOf(stations["loop-rerun-ci"], "target"),
+      replyThreadsTarget: needOf(stations["loop-reply-threads"], "target"),
+    }).toEqual({
+      awaitPr: [
+        "success>done",
+        "conflicting>sync-pr-rebase x6",
+        "behind>sync-pr x20",
+        "ci_red>rerun-ci x8",
+        "review>fix-review x8",
+        "failed>done",
+      ],
+      syncPr: [
+        "rebased>await-pr",
+        "success>await-pr",
+        "changes_requested>sync-pr-rebase x6",
+        "failed>sync-pr x1",
+      ],
+      syncPrRebase: ["success>await-pr", "failed>sync-pr-rebase x1"],
+      rerunCi: ["rerun>await-pr", "changes_requested>fix-ci", "failed>fix-ci"],
+      fixCi: [
+        "success>await-pr",
+        "changes_requested>await-pr",
+        "failed>fix-ci x1",
+      ],
+      fixReview: [
+        "success>reply-threads",
+        "changes_requested>reply-threads",
+        "failed>fix-review x1",
+      ],
+      replyThreads: ["success>await-pr", "failed>await-pr"],
+      awaitPrOutcomes: [
+        "success",
+        "conflicting",
+        "behind",
+        "ci_red",
+        "review",
+        "failed",
+      ],
+      rerunCiStation: {
+        kind: "service",
+        agent_definition: undefined,
+        outcomes: ["rerun", "changes_requested", "failed"],
+        needs: ["target"],
+        produces: [],
+      },
+      fixReviewStation: {
+        kind: "agent",
+        agent_definition: "loop-fix-review",
+        outcomes: ["success", "changes_requested", "failed"],
+        needs: ["target", "ticket", "round_brief"],
+        produces: ["thread_replies"],
+      },
+      replyThreadsStation: {
+        kind: "service",
+        agent_definition: undefined,
+        outcomes: ["success", "failed"],
+        needs: ["target", "thread_replies"],
+        produces: [],
+      },
+      fixReviewTarget: {
+        name: "target",
+        kind: "git",
+        path: "target",
+        access: "write",
+      },
+      fixReviewBrief: ROUND_BRIEF,
+      rerunCiTarget: {
+        name: "target",
+        kind: "git",
+        path: "target",
+        access: "read",
+      },
+      replyThreadsTarget: {
+        name: "target",
+        kind: "git",
+        path: "target",
+        access: "read",
+      },
+    });
   });
 
   it("sends a rebased red pull request back to await-pr, so CI judges the rebased head before any repair", () => {
@@ -417,7 +532,7 @@ describe("the floor pipelines shipped in this folder", () => {
     });
   });
 
-  it("makes both loop waits human stations that produce the three CI values and the round brief as a file, and await-ci the dod feedback beside them", () => {
+  it("makes both loop waits human stations that produce the three CI values and the round brief as a file, await-ci the dod feedback beside them and await-pr the people's reviews its brief hands the fix", () => {
     const { stations } = pipelineOf("implementation-loop");
     const waits = ["loop-await-ci", "loop-await-pr"].map((name) => ({
       kind: stations[name].kind,
@@ -432,7 +547,14 @@ describe("the floor pipelines shipped in this folder", () => {
           { name: "dod_feedback", kind: "file" },
         ],
       },
-      LOOP_WAIT,
+      {
+        ...LOOP_WAIT,
+        produces: [
+          ...LOOP_WAIT.produces.slice(0, 3),
+          { name: "people_review_ids", kind: "value" },
+          { name: "round_brief", kind: "file" },
+        ],
+      },
     ]);
   });
 
@@ -527,6 +649,18 @@ describe("the floor pipelines shipped in this folder", () => {
 
     expect(prompt("loop-tdd-round")).toContain("/workspace/round-brief.md");
     expect(prompt("loop-fix-ci")).toContain("/workspace/round-brief.md");
+  });
+
+  it("leaves Lore's review findings to loop-fix-review, so loop-fix-ci's prompt names CI failures only", () => {
+    const prompt = (agent: string) =>
+      pipelineOf("implementation-loop").agent_definitions![agent].settings
+        .prompt;
+    const reviewSection = "Lore's review asked for changes";
+
+    expect({
+      fixCi: prompt("loop-fix-ci").includes(reviewSection),
+      fixReview: prompt("loop-fix-review").includes(reviewSection),
+    }).toEqual({ fixCi: false, fixReview: true });
   });
 
   it("reviews the loop's tests after a green await-ci: success and a failed review go to ready-for-review, missing tests go back to tdd-round twice at most", () => {

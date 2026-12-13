@@ -13,6 +13,8 @@ import { startDoneCheckStation } from "./done-check/station.js";
 import { startMarkReadyStation } from "./mark-ready/station.js";
 import { startOpenLoopPrStation } from "./open-pr/station.js";
 import { startReadyForReviewStation } from "./ready-for-review/station.js";
+import { startReplyThreadsStation } from "./reply-threads/station.js";
+import { startRerunCiStation } from "./rerun-ci/station.js";
 import { startSyncCheckStation } from "./sync-check/station.js";
 import { startTestWrongCheckStation } from "./test-wrong-check/station.js";
 
@@ -37,6 +39,8 @@ export function startImplementationLoopStations(): RunningStation[] {
     startDoneCheckStation(),
     startBriefStation(),
     startTestWrongCheckStation(),
+    startRerunCiStation(),
+    startReplyThreadsStation(),
     startLoopProgressStation(),
   ];
 }

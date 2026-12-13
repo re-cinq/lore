@@ -1,7 +1,7 @@
 # One backlog ticket per run (specs/implementation-loop FR3, specs/external-floor
 # FR12): acceptance tests first, then one red-green-refactor round per visit,
 # each judged by the pull request's own CI, behind a draft pull request, and a
-# wait until it is green with no unresolved review threads, the tests the rounds
+# wait until it is green with no unresolved review threads, routed by blocker (conflict, behind, red CI, review), the tests the rounds
 # wrote reviewed once CI is green. It never merges.
 #
 # The two waits are human stations nobody answers by hand: Lore's
@@ -113,8 +113,20 @@ line:
       station: loop-sync
       bind:
         target: repo
+    - id: rerun-ci
+      station: loop-rerun-ci
+      bind:
+        target: repo
     - id: fix-ci
       station: loop-fix-ci
+      bind:
+        target: repo
+    - id: fix-review
+      station: loop-fix-review
+      bind:
+        target: repo
+    - id: reply-threads
+      station: loop-reply-threads
       bind:
         target: repo
     - id: done
@@ -300,25 +312,39 @@ line:
     - from: await-pr
       to: done
       on: success
-    # Red CI, changes Lore's own review asked for, a conflict and a branch
-    # behind main are the blocking conditions this line acts on: GitHub keeps
-    # Lore from requesting changes on a pull request it opened, so no reply
-    # line answers its review, and the fix is handed the findings instead. A conflicted pull request gets no CI at all, so the
-    # branch is put on main first; a rebase alone is cheap and a long-lived pull
-    # request falls behind many times, so the sync has twice the fix's budget.
+    # The pull request's blockers each have one road: a conflict is rebased by
+    # an agent, a branch behind main by the sync, red CI by a rerun that only
+    # fixes what stays red, and the review's findings by an agent that also
+    # answers the threads. A conflicted pull request gets no CI at all, so a
+    # rebase alone is cheap and a long-lived pull request falls behind often.
+    - from: await-pr
+      to: sync-pr-rebase
+      on: conflicting
+      iteration_max: 6
     - from: await-pr
       to: sync-pr
-      on: changes_requested
-      iteration_max: 14
-    # Eight fixes: review findings and red CI share them, and a fix that
-    # answers the review often leaves the coverage gate red for one more.
-    - from: sync-pr
-      to: fix-ci
-      on: success
+      on: behind
+      iteration_max: 20
+    - from: await-pr
+      to: rerun-ci
+      on: ci_red
       iteration_max: 8
+    - from: await-pr
+      to: fix-review
+      on: review
+      iteration_max: 8
+    # Unresolved threads the review round-trip did not clear: a human
+    # conversation, not a build and not a failure of the machine, so the run
+    # ends here with the pull request open for the people in it.
+    - from: await-pr
+      to: done
+      on: failed
     - from: sync-pr
       to: await-pr
       on: rebased
+    - from: sync-pr
+      to: await-pr
+      on: success
     - from: sync-pr
       to: sync-pr-rebase
       on: changes_requested
@@ -327,8 +353,7 @@ line:
       to: sync-pr
       on: failed
       iteration_max: 1
-    # The push is a new head: the wait reads CI on it and sends the branch back
-    # for a repair only if that is red too.
+    # The push is a new head: the wait reads CI on it and routes again.
     - from: sync-pr-rebase
       to: await-pr
       on: success
@@ -336,11 +361,16 @@ line:
       to: sync-pr-rebase
       on: failed
       iteration_max: 1
-    # Unresolved threads the review round-trip did not clear: a human
-    # conversation, not a build and not a failure of the machine, so the run
-    # ends here with the pull request open for the people in it.
-    - from: await-pr
-      to: done
+    # A red check that may be a flake is run again first; only a check that
+    # stays red goes to the fix.
+    - from: rerun-ci
+      to: await-pr
+      on: rerun
+    - from: rerun-ci
+      to: fix-ci
+      on: changes_requested
+    - from: rerun-ci
+      to: fix-ci
       on: failed
     - from: fix-ci
       to: await-pr
@@ -352,6 +382,24 @@ line:
       to: fix-ci
       on: failed
       iteration_max: 1
+    - from: fix-review
+      to: reply-threads
+      on: success
+    - from: fix-review
+      to: reply-threads
+      on: changes_requested
+    - from: fix-review
+      to: fix-review
+      on: failed
+      iteration_max: 1
+    # Replies are a courtesy to the people in the threads: the wait judges the
+    # pull request whether or not they were posted.
+    - from: reply-threads
+      to: await-pr
+      on: success
+    - from: reply-threads
+      to: await-pr
+      on: failed
 stations:
   loop-sync-check:
     description: Checks whether the branch lacks commits of the default branch. A branch on current main goes straight on; a clean pull request GitHub calls behind is rebased by GitHub here; a conflict goes to the sync round.
@@ -758,16 +806,22 @@ stations:
         optional: true
     produces: []
   loop-await-pr:
-    description: Waits on the pull request until it is on current main, CI is green, Lore's review asks for no changes and no review thread is open. A branch behind or in conflict goes to the sync, red CI and Lore's requested changes to a fix, while a person's open threads end the run for people to settle.
+    description: Waits on the pull request until it is merged and routes each blocker on the way. A conflict goes to the rebase, red CI to a rerun, a review to the fix, and a branch behind main to the sync once everything else is clear.
     kind: human
     outcomes:
       - success
-      - changes_requested
+      - conflicting
+      - behind
+      - ci_red
+      - review
       - failed
     outcome_descriptions:
-      success: The pull request is on main, CI is green, and the review asks for nothing.
-      changes_requested: CI is red, Lore's review asked for changes, or the branch is behind or conflicted.
-      failed: A person's review threads are still open.
+      success: The pull request was merged.
+      conflicting: The branch conflicts with the default branch.
+      behind: CI is green, the review and every thread are clear, and the branch lacks commits of the default branch.
+      ci_red: A check on the head failed and the pull request is ready for review.
+      review: Lore's review asked for changes, or a person's review comment has had no reply for five minutes.
+      failed: The loop's wait no longer reports it; a run that does ends with its pull request left open.
     needs: []
     # Written only on a red report: the sha the build judged, the checks that
     # failed and what they printed, and the same as one file for the next agent.
@@ -781,11 +835,81 @@ stations:
       - name: ci_failure_summary
         kind: value
         description: What the failed checks printed, in a few lines.
+      # The body reviews of people the brief hands the fix: a later wait counts
+      # them as read, so a push of its own never drops a review unhandled.
+      - name: people_review_ids
+        kind: value
+        description: The ids of the people's body reviews the brief hands the fix, as a JSON array such as [3504021, 3504188].
       - name: round_brief
         kind: file
-        description: The failed checks and what they printed, as a markdown file for the next agent.
+        description: The failed checks, Lore's findings and people's review comments, as a markdown file for the next agent.
+  loop-rerun-ci:
+    description: Runs the pull request's red checks again once, in case they failed by chance. A check that passes moves on to the wait; one that stays red goes to the fix.
+    kind: service
+    outcomes:
+      - rerun
+      - changes_requested
+      - failed
+    outcome_descriptions:
+      rerun: GitHub was asked to run the failed jobs again.
+      changes_requested: A failed job already ran again, or a red check is not a GitHub Actions job, so the failure goes to the fix.
+      failed: The station could not read or re-run the failed jobs.
+    needs:
+      - name: target
+        kind: git
+        path: target
+        access: read
+    produces: []
+  loop-reply-threads:
+    description: Posts the replies the review fix wrote under the pull request's review threads and resolves the threads whose code changed.
+    kind: service
+    outcomes:
+      - success
+      - failed
+    outcome_descriptions:
+      success: Each answer was posted in its thread, and the threads fixed in code were resolved.
+      failed: The answers could not be posted.
+    needs:
+      - name: target
+        kind: git
+        path: target
+        access: read
+      - name: thread_replies
+        kind: value
+    produces: []
+  loop-fix-review:
+    description: An AI agent makes the changes Lore's review and people's review comments asked for on the ready pull request, answers questions without code changes, and writes a reply for each thread.
+    kind: agent
+    agent_definition: loop-fix-review
+    conversation: new
+    outcomes:
+      - success
+      - changes_requested
+      - failed
+    outcome_descriptions:
+      success: The agent fixed the findings and comments, answered the questions and pushed.
+      changes_requested: The agent could not finish the fix.
+      failed: The agent died or ended without a verdict.
+    result_required: true
+    needs:
+      - name: target
+        kind: git
+        path: target
+        access: write
+      - name: ticket
+        kind: file
+        path: ticket.md
+      # Absent when the wait wrote no brief.
+      - name: round_brief
+        kind: file
+        path: round-brief.md
+        optional: true
+    produces:
+      - name: thread_replies
+        kind: value
+        description: The answer to each review thread as JSON, naming the thread, the last comment the fix read and whether the code changed.
   loop-fix-ci:
-    description: An AI agent makes the red build green, or makes the changes Lore's review asked for, on the pull request after it was marked ready, changing only what CI or the review reported.
+    description: An AI agent makes the red build green on the pull request after it was marked ready, changing only what CI reported.
     kind: agent
     agent_definition: loop-fix-ci
     conversation: new
@@ -794,7 +918,7 @@ stations:
       - changes_requested
       - failed
     outcome_descriptions:
-      success: The agent fixed the red build or the review's changes and pushed.
+      success: The agent fixed the red build and pushed.
       changes_requested: The agent could not finish the fix.
       failed: The agent died or ended without a verdict.
     result_required: true

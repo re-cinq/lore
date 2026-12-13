@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { IssueRef } from "../../issue-ref.js";
-import type { LoopRunRow, LoopTaskRow } from "./implementation-loop-ticket.js";
+import type {
+  LoopRunRow,
+  LoopTaskRow,
+  NodeRow,
+} from "./implementation-loop-ticket.js";
 import {
   readImplementationLoop,
   type ImplementationLoopReads,
@@ -38,6 +42,7 @@ interface Scene {
   tasks?: LoopTaskRow[];
   branches?: string[];
   runs?: LoopRunRow[];
+  nodeRows?: NodeRow[];
   get?: (number: number) => Promise<IssueRef | null>;
 }
 
@@ -74,7 +79,7 @@ function sceneReads(scene: Scene) {
 
       return {
         runByTask: new Map((scene.runs ?? []).map((run) => [run.task_id, run])),
-        nodeRows: [],
+        nodeRows: scene.nodeRows ?? [],
       };
     },
   };
@@ -215,6 +220,49 @@ describe("readImplementationLoop", () => {
       backlog: numbers(loop.backlog),
       recent: numbers(loop.recent),
     }).toEqual({ current: [[3, "run-3"]], backlog: [], recent: [] });
+  });
+
+  it("puts ticket 12, whose run waits at await-pr for the merge, under Awaiting merge instead of Current, reading no pull requests", async () => {
+    const { asked, reads } = sceneReads({
+      issues: [issue(12, ["priority:high"])],
+      tasks: [{ ...task(12, "running"), pr_url: "https://gh/p/12" }],
+      runs: [
+        {
+          id: "run-12",
+          task_id: "task-12",
+          status: "running",
+          reason: null,
+          graph: {
+            nodes: [
+              { id: "tdd-round", type: "agent" },
+              { id: "await-pr", type: "pr_review" },
+            ],
+          },
+        },
+      ],
+      nodeRows: [
+        {
+          assembly_run_id: "run-12",
+          node_id: "tdd-round",
+          iteration: 1,
+          outcome: "success",
+        },
+        {
+          assembly_run_id: "run-12",
+          node_id: "await-pr",
+          iteration: 1,
+          outcome: null,
+        },
+      ],
+    });
+
+    const loop = await readImplementationLoop(reads, {});
+
+    expect({
+      current: numbers(loop.current),
+      awaitingMerge: numbers(loop.awaiting_merge),
+      pullReads: asked.pullReads,
+    }).toEqual({ current: [], awaitingMerge: [12], pullReads: 0 });
   });
 
   it("leaves a completed task with no issue out of recent, holds queued #5 on its failed attempt's 403, and dates #6, which has no url or creation time, nowhere", async () => {

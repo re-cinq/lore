@@ -29,9 +29,15 @@ export const LOOP_STEP_DESCRIPTIONS: Readonly<Record<string, string>> = {
   "mark-ready":
     "Applies the written title and description and marks the draft pull request ready for review.",
   "await-pr":
-    "Waits on the pull request until it is on current main, CI is green, Lore's review asks for no changes and no review thread is open. A branch behind or in conflict goes to the sync, red CI and Lore's requested changes to a fix, while a person's open threads end the run for people to settle.",
+    "Waits on the pull request until it is on current main, CI is green and no review is open, then routes the blocker. A conflict or a branch behind goes to the sync, red CI to a rerun, a review to a fix, and unsettled threads end the run.",
   "sync-pr": SYNC_DESC,
   "sync-pr-rebase": REBASE_DESC,
+  "rerun-ci":
+    "Runs the pull request's red checks again once, in case they failed by chance. A check that passes moves on to the wait; one that stays red goes to the fix.",
+  "fix-review":
+    "An AI agent makes the changes Lore's review and people's review comments asked for on the ready pull request, answers questions without code changes, and writes a reply for each thread.",
+  "reply-threads":
+    "Posts the replies the review fix wrote under the pull request's review threads and resolves the threads whose code changed.",
   "fix-ci":
     "An AI agent makes the red build green, or makes the changes Lore's review asked for, on the pull request after it was marked ready, changing only what CI or the review reported.",
 };

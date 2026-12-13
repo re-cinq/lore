@@ -80,6 +80,48 @@ describe("loopProgressCheck and publishLoopRunProgress", () => {
     expect(check?.summary).toContain("Now at `await-ci` (visit 3)");
   });
 
+  it("completes the loop's check as Ready to merge while run-1 waits at await-pr for the merge", () => {
+    const visits: LoopVisitView[] = [
+      openPrVisit(),
+      planVisit("await-ci", { outcome: "success" }),
+      planVisit("await-pr", null),
+    ];
+
+    expect(
+      loopProgressCheck(loopRun(), visits, {
+        liveHeadSha: LIVE_SHA,
+        headReady: true,
+      }),
+    ).toMatchObject({
+      status: "completed",
+      conclusion: "success",
+      title: "Ready to merge",
+      summary:
+        "Waiting for the merge at `await-pr`. Lore keeps the pull request current until it merges.",
+    });
+  });
+
+  it("keeps the loop's check in progress while run-1 waits at await-pr and the head is not ready to merge", async () => {
+    const { checks, deps, run } = publishScene({
+      liveHeadSha: LIVE_SHA,
+      visits: [
+        openPrVisit(),
+        planVisit("await-ci", { outcome: "success" }),
+        planVisit("await-pr", null),
+      ],
+      headReady: false,
+    });
+
+    await publishLoopRunProgress(deps, run, await deps.visits(run.id));
+
+    expect(checks).toHaveLength(1);
+    expect(checks[0]).toMatchObject({
+      headSha: LIVE_SHA,
+      name: "lore/implementation-loop",
+      status: "in_progress",
+    });
+  });
+
   it("publishes a green completed check when the run completed even though rounds recorded changes_requested", () => {
     const run = loopRun({
       outcome: "success",
@@ -193,11 +235,19 @@ function loopRun(overrides: Partial<LoopRunView> = {}): LoopRunView {
   };
 }
 
-function publishScene(opts: { liveHeadSha: string | null }) {
+function publishScene(opts: {
+  liveHeadSha: string | null;
+  visits?: LoopVisitView[];
+  headReady?: boolean;
+}) {
   const checks: CheckRunInput[] = [];
   const run = loopRun();
-  const visits: LoopVisitView[] = [openPrVisit(), planVisit("tdd-round", null)];
+  const visits: LoopVisitView[] = opts.visits ?? [
+    openPrVisit(),
+    planVisit("tdd-round", null),
+  ];
   const deps: LoopProgressDeps = {
+    headReady: () => Promise.resolve(opts.headReady ?? false),
     run: () => Promise.resolve(run),
     visits: () => Promise.resolve(visits),
     openLoopRuns: () => Promise.resolve([run]),

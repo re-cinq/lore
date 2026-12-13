@@ -84,7 +84,7 @@ function implementationLoopBlock(formData: FormData): {
 
 const MAX_OPEN_PRS_FIELD = "implementation_loop_max_open_prs";
 
-/** The cap on open ticket pull requests: a blank field sends null, no limit, a whole number is sent as typed for lore-api to refuse outside 1 to 20, and a form without the field, or with text that is no whole number, sends nothing, so a typo never clears the stored limit. */
+/** The cap on open ticket pull requests: a blank field sends null, the default of 20, a whole number is sent as typed for lore-api to refuse outside 1 to 100, and a form without the field, or with text that is no whole number, sends nothing, so a typo never clears the stored limit. */
 function maxOpenPrsField(formData: FormData): { max_open_prs?: number | null } {
   const raw = maxOpenPrsText(formData);
 
@@ -112,7 +112,7 @@ export function settingsFormError(formData: FormData): string | null {
     raw !== null && raw !== "" && !Number.isInteger(Number(raw));
 
   return unreadable
-    ? "Implementation loop: ticket pull requests open at once must be a whole number from 1 to 20, or empty for no limit"
+    ? "Implementation loop: ticket pull requests open at once must be a whole number from 1 to 100, or empty for the default of 20"
     : null;
 }
 

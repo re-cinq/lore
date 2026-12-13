@@ -1,7 +1,7 @@
 // Binds the implementation loop's backlog tick to the ports this process holds (composition root).
 import { tickPortsOf } from "@re-cinq/lore-shared/backlog/driver-ports.js";
 import {
-  openFloorTicketRuns,
+  slotHoldingTicketRuns,
   openTicketRunIssues,
   startTicketOnFloor,
   type FloorTicketDeps,
@@ -13,10 +13,17 @@ import {
 import {
   floorClient,
   floorConfigured,
+  type RunView,
 } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { ensureBranch } from "@re-cinq/lore-shared/project/repo/ensure-branch.js";
 import { backlogSubject } from "@re-cinq/lore-shared/project/assembly-runs/subject-keys.js";
 import { projectFor, runsOf } from "../../outbound/project-boot.js";
+import { loopPrNumberOf } from "../../outbound/loop-progress.js";
+import {
+  headReadReads,
+  headReadyOf,
+  type HeadReadReads,
+} from "../pr-ready-check/head-ready.js";
 import { pipeline, settings, taskStore } from "../../outbound/queues.js";
 
 export const NO_FLOOR =
@@ -62,10 +69,29 @@ async function openTicketRunIssuesOf(repo: string): Promise<(number | null)[]> {
     backlogSubject(),
   );
 
+  const reads = headReadReads();
+
   return openTicketRunIssues(
     legacy,
-    await openFloorTicketRuns(await runsOf(repo)),
+    await slotHoldingTicketRuns(
+      {
+        runs: await runsOf(repo),
+        visits: (runId) => floorClient().stationRuns.list({ run: runId }),
+      },
+      (run, visits) => headReadyOfRun({ repo, reads }, run, visits),
+    ),
   );
+}
+
+/** Whether the run's pull request head is ready to merge: the pull request is the one its start items or `open-pr`'s output name, and no pull request to read means not ready. */
+async function headReadyOfRun(
+  { repo, reads }: { repo: string; reads: HeadReadReads },
+  run: RunView,
+  visits: Parameters<typeof loopPrNumberOf>[1],
+): Promise<boolean> {
+  const prNumber = loopPrNumberOf(run, visits);
+
+  return prNumber ? headReadyOf(repo, prNumber, reads) : false;
 }
 
 function floorTicketDeps(): FloorTicketDeps {

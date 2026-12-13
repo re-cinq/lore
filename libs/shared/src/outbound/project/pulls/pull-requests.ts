@@ -185,6 +185,16 @@ export class PullRequests {
     return this.pulls.failedJob(this.repo, jobId);
   }
 
+  /** The workflow run a job on this repo belongs to and its attempt. */
+  jobRun(jobId: number): Promise<{ runId: number; runAttempt: number }> {
+    return this.pulls.jobRun(this.repo, jobId);
+  }
+
+  /** Asks GitHub to run again only the failed jobs of a run on this repo. */
+  rerunFailedJobs(runId: number): Promise<void> {
+    return this.pulls.rerunFailedJobs(this.repo, runId);
+  }
+
   /** A job's raw log on this repo; null when GitHub will not show it. */
   jobLog(jobId: number): Promise<string | null> {
     return this.pulls.jobLog(this.repo, jobId);

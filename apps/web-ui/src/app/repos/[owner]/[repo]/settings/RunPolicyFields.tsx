@@ -100,9 +100,9 @@ function MaxParallelField({ settings }: FieldProps) {
 }
 
 const MAX_OPEN_PRS_HINT =
-  "From 1 to 20, or empty for no limit. While this many ticket pull requests are open, no new ticket starts.";
+  "From 1 to 100, 20 when empty. While this many ticket pull requests are open, no new ticket starts.";
 
-/** How many ticket pull requests of this repository may wait for review at once before the implementation loop starts another ticket; blank is no limit. */
+/** How many ticket pull requests of this repository may wait for review at once before the implementation loop starts another ticket; blank is the default of 20. */
 function MaxOpenPrsField({ settings }: FieldProps) {
   return (
     <div className={styles.field}>
@@ -114,8 +114,8 @@ function MaxOpenPrsField({ settings }: FieldProps) {
         name="implementation_loop_max_open_prs"
         type="number"
         min={1}
-        max={20}
-        placeholder="No limit"
+        max={100}
+        placeholder="20"
         defaultValue={settings.implementation_loop?.max_open_prs ?? ""}
       />
       <span className={styles.hint}>{MAX_OPEN_PRS_HINT}</span>

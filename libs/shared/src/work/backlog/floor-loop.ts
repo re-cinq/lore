@@ -1,5 +1,5 @@
 // The implementation loop on the external floor (ADR-049): how a ticket the tick has minted a task for becomes a run there, and how the tick asks whether a repository already has one open.
-import type { FloorClient, RunView } from "@re-cinq/floor-client";
+import type { FloorClient, RunView, VisitView } from "@re-cinq/floor-client";
 import { errorMessage } from "../../lib/error-classify.js";
 import {
   scheduleStart,
@@ -141,6 +141,31 @@ export async function openFloorTicketRuns(
   const openRuns = await runs.every({ line: LOOP_LINE, open: true });
 
   return openRuns.filter(isTicketRun);
+}
+
+const MERGE_WAIT_NODE = "await-pr";
+
+/** The open ticket runs that hold a `max_parallel` slot: a run waiting at await-pr for its merge on a head that is ready to merge holds none (its pull request still counts toward max_open_prs); one waiting on a head that is not green keeps its slot. */
+export async function slotHoldingTicketRuns(
+  floor: {
+    runs: Pick<FloorRuns, "every">;
+    visits: (runId: string) => Promise<VisitView[]>;
+  },
+  headGreen: (run: RunView, visits: VisitView[]) => Promise<boolean>,
+): Promise<RunView[]> {
+  const openRuns = await openFloorTicketRuns(floor.runs);
+  const waitingForMerge = await Promise.all(
+    openRuns.map(async (run) => {
+      const visits = await floor.visits(run.id);
+
+      return (
+        visits.findLast((visit) => visit.finishedAt === null)?.nodeId ===
+          MERGE_WAIT_NODE && (await headGreen(run, visits))
+      );
+    }),
+  );
+
+  return openRuns.filter((_run, index) => !waitingForMerge[index]);
 }
 
 /** The issue an open ticket run works on, or null for a run that names none, such as one keyed `backlog:tickets`. */

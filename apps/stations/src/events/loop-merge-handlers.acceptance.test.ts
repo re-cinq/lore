@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
-import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
 import { mapGitHubEvent } from "@re-cinq/lore-shared/project/events/github-map.js";
 import { loopMergeHandlers } from "./loop-merge-handlers.js";
 
@@ -12,7 +10,6 @@ function scene(loopTask: { id: string; status: string } | null) {
   const ticked: string[] = [];
   const handlers = loopMergeHandlers({
     settle: {
-      runsOf: async (repo) => new FloorRuns(repo, new InMemoryFloorRuns()),
       tasks: {
         latestLoopTaskByIssue: async () => loopTask,
         setStatusIf: async (id, _from, status) => {

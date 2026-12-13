@@ -84,26 +84,39 @@ export interface TaskTicketContext {
   openPrBranches: ReadonlySet<string>;
 }
 
-/** A settled task (`completed`/`merged`) whose loop branch still has an open pull request — the reason a ticket a human has not merged yet still holds its backlog slot. */
+/** A task whose pull request waits for its merge and which is no longer being worked: settled while its loop branch still has an open pull request, or its run parked at `await-pr`, which a run reaches only with its pull request open and leaves when it closes. It still holds its backlog slot. */
 export function isAwaitingMerge(
   row: LoopTaskRow,
-  openPrBranches: ReadonlySet<string>,
+  context: TaskTicketContext,
 ): boolean {
   return (
-    isSettledTask(row.status) &&
     row.issue_number !== null &&
-    openPrBranches.has(implementationLoopBranch(row.issue_number))
+    (isWaitingForMerge(row, context) ||
+      (isSettledTask(row.status) &&
+        context.openPrBranches.has(implementationLoopBranch(row.issue_number))))
   );
 }
 
-/** A task counts as "being worked" either by its own stored status, or because its run is live on the floor right now — a ticket someone revived by hand after its task had already settled as `failed`. */
-export function isCurrentTask(
-  t: LoopTaskRow,
-  runByTask: ReadonlyMap<string, LoopRunRow>,
+function isWaitingForMerge(
+  row: LoopTaskRow,
+  { runByTask, nodeRows }: TaskTicketContext,
 ): boolean {
   return (
-    (OPEN_TASK_STATES as readonly string[]).includes(t.status) ||
-    isLiveRun(runByTask.get(t.id))
+    pipelineOf(runByTask.get(row.id), nodeRows)?.some(
+      (node) => node.node_id === "await-pr" && node.state === "waiting",
+    ) ?? false
+  );
+}
+
+/** A task counts as "being worked" either by its own stored status, or because its run is live on the floor right now — a ticket someone revived by hand after its task had already settled as `failed`. A run parked at `await-pr` for the merge is awaiting that merge instead. */
+export function isCurrentTask(
+  t: LoopTaskRow,
+  context: TaskTicketContext,
+): boolean {
+  return (
+    ((OPEN_TASK_STATES as readonly string[]).includes(t.status) ||
+      isLiveRun(context.runByTask.get(t.id))) &&
+    !isAwaitingMerge(t, context)
   );
 }
 
@@ -138,14 +151,14 @@ export function taskTicket(
   if (!issue_number) {
     return null;
   }
-  const { openIssues, runByTask, nodeRows, openPrBranches } = context;
+  const { openIssues, runByTask, nodeRows } = context;
   const issue = openIssues.find((i) => i.number === issue_number);
   const run = runByTask.get(row.id);
 
   return {
     ...ticketIssueFields(row, issue_number, issue),
     ...ticketTaskFields(row),
-    hold: pickedHold(row, issue, run, openPrBranches),
+    hold: pickedHold(row, issue, run, context),
     run_id: run?.id ?? null,
     pipeline: pipelineOf(run, nodeRows),
   };
@@ -156,14 +169,14 @@ function pickedHold(
   row: LoopTaskRow,
   issue: IssueRef | undefined,
   run: LoopRunRow | undefined,
-  openPrBranches: ReadonlySet<string>,
+  context: TaskTicketContext,
 ) {
   return ticketHold({
     issue,
     openBlockers: [],
     lastAttempt: attemptOf(row, run),
     picked: true,
-    openPr: isAwaitingMerge(row, openPrBranches),
+    openPr: isAwaitingMerge(row, context),
   });
 }
 

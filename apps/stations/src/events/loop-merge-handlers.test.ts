@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { FloorRuns } from "@re-cinq/lore-shared/project/runs/runs.js";
-import { InMemoryFloorRuns } from "@re-cinq/lore-shared/project/runs/runs-memory.js";
 import { LOOP_MERGE_EVENTS, loopMergeHandlers } from "./loop-merge-handlers.js";
 
 function scene(loopTask: { id: string; status: string } | null) {
   const flipped: Array<{ id: string; status: string }> = [];
   const handlers = loopMergeHandlers({
     settle: {
-      runsOf: async (repo) => new FloorRuns(repo, new InMemoryFloorRuns()),
       tasks: {
         latestLoopTaskByIssue: async () => loopTask,
         setStatusIf: async (id, _from, status) => {

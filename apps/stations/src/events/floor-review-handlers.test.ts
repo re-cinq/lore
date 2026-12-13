@@ -244,6 +244,20 @@ describe("floorReviewHandlers", () => {
     expect(requests).toEqual([]);
   });
 
+  it("leaves alice's request for changes on the loop's pull request for issue 12 to the loop, starting no reply run", async () => {
+    const { deliver, requests } = scene();
+
+    await deliver("github.pull_request_review.submitted", {
+      review_id: 99,
+      review_state: "changes_requested",
+      review_author: "alice",
+      review_author_association: "MEMBER",
+      branch: "lore/implementation-loop/issue-12",
+    });
+
+    expect(writes(requests)).toEqual([]);
+  });
+
   it("cancels the open review of a closed pull request even with auto_review off", async () => {
     const { deliver, requests } = scene({
       autoReview: false,

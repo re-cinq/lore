@@ -58,6 +58,7 @@ interface SceneInput {
   ticketComments?: Array<{ created_at: string; body: string }>;
   runsPerPage?: number;
   visits?: Record<string, ReturnType<typeof planVisit>[]>;
+  peopleThreads?: number;
   judgeOn?: (floor: CiWaitFloor) => LoopUpkeepDeps["judgeParked"];
 }
 
@@ -140,6 +141,7 @@ function scene(input: SceneInput = {}) {
     project: async () => project,
     latestLoopTaskByIssue: async () => ({ id: "task-1" }),
     judgeParked: judgeParkedOf(input, recorded.floor, judged),
+    peopleThreads: async () => input.peopleThreads ?? 0,
   });
   const starts = () =>
     recorded.requests
@@ -165,12 +167,27 @@ function scene(input: SceneInput = {}) {
       pr_numbers: numbers,
     });
 
+  const reviewComment = (prNumber: number) =>
+    handlers.get("github.pull_request_review_comment.created")!({
+      repo: REPO,
+      pr_number: prNumber,
+    });
+
   const reports = () =>
     recorded.requests
       .filter(({ path }) => path === "/events")
       .map(({ body }) => body as { payload: { visitId: string } });
 
-  return { push, suite, starts, judged, parked, handlers, reports };
+  return {
+    push,
+    suite,
+    reviewComment,
+    starts,
+    judged,
+    parked,
+    handlers,
+    reports,
+  };
 }
 
 function recordedFloorOf(input: SceneInput) {
@@ -233,7 +250,7 @@ const judgedGreenOn =
     });
 
 describe("loopUpkeepHandlers", () => {
-  it("answers github.push and github.check_suite.completed, the two events it asks the bus for", () => {
+  it("answers github.push, github.check_suite.completed and the three pull request review events, the five events it asks the bus for", () => {
     expect([...scene().handlers.keys()]).toEqual([...LOOP_UPKEEP_EVENTS]);
   });
 
@@ -248,6 +265,20 @@ describe("loopUpkeepHandlers", () => {
       ],
       judged: [],
     });
+  });
+
+  it("starts an upkeep run for pull request 12 when alice comments on it after its run settled", async () => {
+    const { reviewComment, starts } = scene({
+      pulls: [pull({ branch: "lore/implementation-loop/issue-12" })],
+      loreReview: "success",
+      peopleThreads: 1,
+    });
+
+    await reviewComment(12);
+
+    expect(starts()).toEqual([
+      ["sync-pr", "upkeep-12", "https://github.com/acme/widgets/pull/12"],
+    ]);
   });
 
   it("judges the parked wait of the open run on issue 7's branch instead of starting a second run", async () => {
@@ -405,6 +436,62 @@ describe("loop upkeep on a parked ticket", () => {
     await parked.push("main");
 
     expect(parked.starts()).toEqual([]);
+  });
+
+  const park = (why: string) => ({
+    created_at: "2026-11-30T10:00:00Z",
+    body: `Lore's implementation loop is parking this ticket: ${why}.`,
+  });
+
+  it("starts an upkeep run at sync-pr for ready pull request 12 behind main whose ticket a run parked by ending iteration_max, its sync budget spent", async () => {
+    const spent = scene({
+      mergeState: "behind",
+      ticketLabels: ["lore:blocked"],
+      ticketComments: [park("the run ended iteration_max")],
+    });
+
+    await spent.push("main");
+
+    expect(spent.starts()).toEqual([
+      ["sync-pr", "upkeep-12", "https://github.com/acme/widgets/pull/12"],
+    ]);
+  });
+
+  it("leaves the parked ticket alone when the park was any other, or the pull request is not ready, or its newest park is the upkeep's own give-up", async () => {
+    const other = scene({
+      mergeState: "behind",
+      ticketLabels: ["lore:blocked"],
+      ticketComments: [park("the `dod` step reported it was stuck")],
+    });
+    const red = scene({
+      mergeState: "behind",
+      ci: "failure",
+      ticketLabels: ["lore:blocked"],
+      ticketComments: [park("the run ended iteration_max")],
+    });
+    const gaveUp = scene({
+      mergeState: "behind",
+      ticketLabels: ["lore:blocked"],
+      ticketComments: [
+        park("the run ended iteration_max"),
+        {
+          created_at: "2026-11-30T11:00:00Z",
+          body: "Lore's implementation loop is parking this ticket: its last two upkeep runs gave up.",
+        },
+      ],
+    });
+
+    await Promise.all([
+      other.push("main"),
+      red.push("main"),
+      gaveUp.push("main"),
+    ]);
+
+    expect([other.starts(), red.starts(), gaveUp.starts()]).toEqual([
+      [],
+      [],
+      [],
+    ]);
   });
 });
 

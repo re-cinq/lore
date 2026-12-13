@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   PLAN_BLOB_HASH,
   planRun,
+  planVisit,
   recordedPlanFloor,
 } from "../../outbound/floor/recorded-plan-floor.js";
 import { FloorRuns } from "../../outbound/project/runs/runs.js";
 import {
   openFloorTicketRuns,
+  slotHoldingTicketRuns,
   openRunOfTicket,
   openTicketRunIssues,
   startTicketOnFloor,
@@ -225,6 +227,89 @@ describe("openFloorTicketRuns", () => {
     expect(
       await openFloorTicketRuns(new FloorRuns("acme/widgets", floor)),
     ).toEqual([]);
+  });
+
+  it("leaves a run waiting at await-pr for its merge out of max_parallel, so issue 12's run at tdd-round alone holds the one slot", async () => {
+    const { floor } = recordedPlanFloor({
+      runs: [loopRun("run-11", "ticket-11"), loopRun("run-12", "ticket-12")],
+      visits: {
+        "run-11": [
+          planVisit("tdd-round", null, { finishedAt: "t" }),
+          planVisit("await-pr", null),
+        ],
+        "run-12": [planVisit("tdd-round", null)],
+      },
+    });
+
+    const open = await slotHoldingTicketRuns(
+      {
+        runs: new FloorRuns("acme/widgets", floor),
+        visits: (runId) => floor.stationRuns.list({ run: runId }),
+      },
+      async () => true,
+    );
+
+    expect(open.map(({ id }) => id)).toEqual(["run-12"]);
+  });
+
+  it("keeps run-13 in max_parallel while it waits at await-pr on a head whose CI is not green, freeing only run-11's slot", async () => {
+    const { floor } = recordedPlanFloor({
+      runs: [
+        loopRun("run-11", "ticket-11"),
+        loopRun("run-12", "ticket-12"),
+        loopRun("run-13", "ticket-13"),
+      ],
+      visits: {
+        "run-11": [planVisit("await-pr", null)],
+        "run-12": [planVisit("tdd-round", null)],
+        "run-13": [planVisit("await-pr", null)],
+      },
+    });
+
+    const open = await slotHoldingTicketRuns(
+      {
+        runs: new FloorRuns("acme/widgets", floor),
+        visits: (runId) => floor.stationRuns.list({ run: runId }),
+      },
+      async (run) => run.id === "run-11",
+    );
+
+    expect(open.map(({ id }) => id)).toEqual(["run-12", "run-13"]);
+  });
+
+  it("hands the readiness read run-11's visits, so the pull request open-pr produced is found though a ticket run starts with no pr_url", async () => {
+    const { floor } = recordedPlanFloor({
+      runs: [loopRun("run-11", "ticket-11")],
+      visits: {
+        "run-11": [
+          planVisit("open-pr", {
+            outcome: "success",
+            produced: { pr_url: "https://github.com/acme/widgets/pull/41" },
+          }),
+          planVisit("await-pr", null),
+        ],
+      },
+    });
+    const seen: unknown[] = [];
+
+    const open = await slotHoldingTicketRuns(
+      {
+        runs: new FloorRuns("acme/widgets", floor),
+        visits: (runId) => floor.stationRuns.list({ run: runId }),
+      },
+      async (_run, visits) => {
+        seen.push(
+          visits.flatMap(({ report }) => report?.produced?.pr_url ?? []),
+        );
+
+        return true;
+      },
+    );
+
+    expect([seen, open]).toEqual([
+      [["https://github.com/acme/widgets/pull/41"]],
+      [],
+    ]);
   });
 });
 

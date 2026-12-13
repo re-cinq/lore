@@ -44,6 +44,7 @@ import {
   startAutoMergeStations,
 } from "./auto-merge/station.js";
 import { useAutoMergeArmer } from "./outbound/auto-merge-arm.js";
+import { wireHeadReady } from "./events/head-ready-wiring.js";
 import { startDigestStations } from "./digest/index.js";
 import { startChangelogStations } from "./changelog/index.js";
 import { startReleaseStations } from "./release/index.js";
@@ -103,6 +104,7 @@ async function initDatabaseWiring(): Promise<void> {
   initPool();
   configureFloorGuards();
   useAutoMergeArmer(armAutoMergeFor);
+  wireHeadReady();
   await reportServiceStart(new PgServiceVersions(getPool()), STATIONS_REPORT);
   observeBusQueueDepth(() => deliveries().pendingCount(STATIONS_SUBSCRIBER));
   configureLlm();

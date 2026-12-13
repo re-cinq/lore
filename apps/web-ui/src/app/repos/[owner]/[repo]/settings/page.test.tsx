@@ -93,7 +93,7 @@ describe("saveSettings action open pull request cap", () => {
       state: {
         saved: false,
         error:
-          "Implementation loop: ticket pull requests open at once must be a whole number from 1 to 20, or empty for no limit",
+          "Implementation loop: ticket pull requests open at once must be a whole number from 1 to 100, or empty for the default of 20",
       },
       puts: 0,
     });

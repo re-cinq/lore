@@ -3,7 +3,6 @@ import {
   LOOP_LINE,
   type LoopFloor,
 } from "@re-cinq/lore-shared/backlog/floor-loop.js";
-import { LORE_BLOCKED_LABEL } from "@re-cinq/lore-shared";
 import { issueNumberFromLoopBranch } from "@re-cinq/lore-shared/backlog/loop-merge-success.js";
 import {
   decideUpkeep,
@@ -23,7 +22,12 @@ import {
 } from "@re-cinq/lore-shared/project/pulls/check-runs.js";
 import { implementationLoopEnabled } from "@re-cinq/lore-shared/loops/implementation-loop-enabled.js";
 import type { EventHandler } from "@re-cinq/lore-shared/project/events/drain-loop.js";
-import { freshOf, judgeExhaustion, parks } from "./loop-upkeep-exhaustion.js";
+import {
+  freshOf,
+  judgeExhaustion,
+  parks,
+  ticketHeld,
+} from "./loop-upkeep-exhaustion.js";
 import type { IssueRef } from "@re-cinq/lore-shared/project/lib/github-port.js";
 import type {
   CheckRun,
@@ -44,6 +48,7 @@ export interface UpkeepProject {
   };
   repo: {
     defaultBranch(): Promise<string>;
+    branchBehindBy?(branch: string): Promise<number | undefined>;
   };
   issues: {
     get(number: number): Promise<IssueRef | null>;
@@ -69,12 +74,24 @@ export interface LoopUpkeepDeps {
   ): Promise<{ id: string } | null>;
   /** Judges the parked wait of the open loop run on the pull request now. */
   judgeParked(repo: string, prNumber: number): Promise<string>;
+  /** Open review threads people (not Lore) started on the pull request. */
+  peopleThreads(repo: string, prNumber: number): Promise<number>;
 }
 
 const PUSH = "github.push";
 const CHECK_SUITE = "github.check_suite.completed";
 
-export const LOOP_UPKEEP_EVENTS: readonly string[] = [PUSH, CHECK_SUITE];
+const REVIEW_SUBMITTED = "github.pull_request_review.submitted";
+const REVIEW_COMMENT = "github.pull_request_review_comment.created";
+const READY_FOR_REVIEW = "github.pull_request.ready_for_review";
+
+export const LOOP_UPKEEP_EVENTS: readonly string[] = [
+  PUSH,
+  CHECK_SUITE,
+  REVIEW_SUBMITTED,
+  REVIEW_COMMENT,
+  READY_FOR_REVIEW,
+];
 
 export function loopUpkeepHandlers(
   deps: LoopUpkeepDeps,
@@ -82,6 +99,9 @@ export function loopUpkeepHandlers(
   return new Map<string, EventHandler>([
     [PUSH, onPush(deps)],
     [CHECK_SUITE, onCheckSuite(deps)],
+    [REVIEW_SUBMITTED, onPullRequestEvent(deps)],
+    [REVIEW_COMMENT, onPullRequestEvent(deps)],
+    [READY_FOR_REVIEW, onPullRequestEvent(deps)],
   ]);
 }
 
@@ -121,6 +141,24 @@ function onCheckSuite(deps: LoopUpkeepDeps): EventHandler {
 
     if (scope) {
       await upkeepEach(scope, await loopPulls(scope, params, headSha ?? ""));
+    }
+  };
+}
+
+/** A person's review, review comment or a draft made ready: the one pull request it names may now owe a fix. */
+function onPullRequestEvent(deps: LoopUpkeepDeps): EventHandler {
+  return async (params) => {
+    const { repo, pr_number: prNumber } = params as {
+      repo?: string;
+      pr_number?: number;
+    };
+    const scope = repo && prNumber ? await scopeOf(deps, repo) : null;
+
+    if (scope) {
+      await upkeepEach(
+        scope,
+        await loopPulls(scope, { pr_numbers: [prNumber] }, ""),
+      );
     }
   };
 }
@@ -252,39 +290,33 @@ async function startOutcome(scope: Scope, pull: PullRef): Promise<string> {
 }
 
 async function needsUpkeep(scope: Scope, pull: PullRef): Promise<boolean> {
-  const [facts, parked] = await Promise.all([
-    factsOf(scope.project, pull),
-    ticketParked(scope.project, pull),
-  ]);
+  const facts = await factsOf(scope, pull);
 
-  return !parked && decideUpkeep({ openRun: false, facts }) === "start";
+  return (
+    decideUpkeep({ openRun: false, facts }) === "start" &&
+    !(await ticketHeld(scope.project, pull, facts))
+  );
 }
 
-/** The loop parked the pull request's ticket: a run on it ended blocked, and the ticket is a person's until they take the label off. Upkeep that ignored the label started a run on lore #2879 after every push to main, each ending in the same place. */
-async function ticketParked(
-  { issues }: UpkeepProject,
-  pull: PullRef,
-): Promise<boolean> {
-  const number = issueNumberFromLoopBranch(pull.branch);
-  const ticket = number === null ? null : await issues.get(number);
-
-  return ticket?.labels.includes(LORE_BLOCKED_LABEL) ?? false;
-}
-
-async function factsOf(
-  { pulls }: UpkeepProject,
-  pull: PullRef,
-): Promise<UpkeepFacts> {
-  const [{ mergeable, state }, checks] = await Promise.all([
-    pulls.getMergeability(pull.number),
-    judgedChecks(pulls, pull.number),
-  ]);
+async function factsOf(scope: Scope, pull: PullRef): Promise<UpkeepFacts> {
+  const { project, repo, deps } = scope;
+  const { pulls } = project;
+  const [{ mergeable, state }, checks, peopleThreads, behindBy] =
+    await Promise.all([
+      pulls.getMergeability(pull.number),
+      judgedChecks(pulls, pull.number),
+      deps.peopleThreads(repo, pull.number),
+      project.repo.branchBehindBy?.(pull.branch),
+    ]);
 
   return {
     mergeState: state,
     mergeable,
     ci: checks ? ciConclusionOf(externalCheckRuns(checks)) : "none",
     review: loreReviewVerdict(checks ?? []),
+    draft: pull.draft,
+    peopleThreads,
+    behindBy,
   };
 }
 

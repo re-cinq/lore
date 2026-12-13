@@ -295,6 +295,13 @@ export interface PullRequestsPort {
   failedJob(repo: string, jobId: number): Promise<JobFailure | null>;
   /** A ref's check runs and commit statuses as two lists. */
   checksOf(repo: string, ref: string): Promise<CommitChecks>;
+  /** The workflow run a job belongs to and the attempt it ran in. */
+  jobRun(
+    repo: string,
+    jobId: number,
+  ): Promise<{ runId: number; runAttempt: number }>;
+  /** Asks GitHub to run again only the failed jobs of a workflow run. */
+  rerunFailedJobs(repo: string, runId: number): Promise<void>;
   /** The newest `limit` commits on a branch, oldest first as listCommits orders them — so a verdict on a branch with no pull request finds its judged sha the same way. */
   listBranchCommits(
     repo: string,

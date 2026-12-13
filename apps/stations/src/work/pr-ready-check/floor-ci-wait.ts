@@ -12,17 +12,15 @@ import {
   AWAIT_PR,
 } from "@re-cinq/lore-shared/loops/answered-stations.js";
 import type { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
-import {
-  roundBriefOf,
-  type CiFeedback,
-  type ReviewFeedback,
-  type RoundHandoff,
-} from "@re-cinq/lore-shared/ci-wait/round-brief.js";
+import { type RoundHandoff } from "@re-cinq/lore-shared/ci-wait/round-brief.js";
 import { loreRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
 import { walkFloorRuns } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
 import { reportToVisit } from "@re-cinq/lore-shared/floor/floor-report.js";
 import { errorMessage } from "@re-cinq/lore-shared/lib/error-classify.js";
 import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
+import { awaitPrEdgesReader, type AwaitPrEdges } from "./await-pr-edges.js";
+import { producedOf, type BriefRound } from "./wait-produced.js";
+import { awaitPrOutcome, isAwaitPrReason } from "./decide-ready.js";
 import type { LoopRunSlice, ParkedReport } from "./sweep-contract.js";
 
 /** The per-push wait: CI alone decides. */
@@ -49,6 +47,7 @@ type Report = Parameters<typeof reportToVisit>[2];
 
 export interface CiWaitFloor {
   runs: Pick<Floor["runs"], "list" | "cancel">;
+  lines: Pick<Floor["lines"], "version">;
   stationRuns: Pick<Floor["stationRuns"], "list">;
   events: Pick<Floor["events"], "post">;
   blobs: Pick<Floor["blobs"], "put">;
@@ -74,6 +73,8 @@ interface CiWait {
   visitId: string;
   nodeId: string;
   prNumber: number;
+  lineId: string;
+  lineHash: string;
   handoff: RoundHandoff | null;
   /** An earlier visit produced a round_brief that a green verdict must clear. */
   staleBrief: boolean;
@@ -86,11 +87,12 @@ export async function floorCiWaitSweep(deps: FloorCiWaitDeps): Promise<string> {
     (wait) =>
       deps.only?.({ repo: wait.run.repo, prNumber: wait.prNumber }) ?? true,
   );
+  const awaitPrEdges = awaitPrEdgesReader(deps.floor.lines);
   const tally = { resumed: 0, blocked: 0, waiting: 0, closed: 0, errors: 0 };
 
   for (const wait of waits) {
     try {
-      tally[await settle(deps, wait)]++;
+      tally[await settle(deps, wait, awaitPrEdges)]++;
     } catch (err) {
       tally.errors++;
       console.error(
@@ -141,9 +143,23 @@ function ciWaitOf(run: RunView, visits: VisitView[]): CiWait | null {
     visitId: newest.id,
     nodeId: newest.nodeId,
     prNumber,
+    lineId: run.lineId,
+    lineHash: run.lineHash,
     handoff: handoffOf(visits),
     staleBrief: producedLast(visits, "round_brief") !== undefined,
-    run: sliceOf(run, { pr_number: prNumber, ...lastRedSha(visits) }),
+    run: sliceOf(run, waitArgsOf(prNumber, visits)),
+  };
+}
+
+/** What the judge reads beside the run: its pull request, the reviews an earlier brief handed a fix, and the sha CI last reported red. */
+function waitArgsOf(
+  prNumber: number,
+  visits: VisitView[],
+): Record<string, unknown> {
+  return {
+    pr_number: prNumber,
+    ...readReviewsOf(visits),
+    ...lastRedSha(visits),
   };
 }
 
@@ -182,6 +198,29 @@ function lastRedSha(visits: VisitView[]): { ci_feedback_sha?: string } {
   return sha ? { ci_feedback_sha: sha } : {};
 }
 
+/** The body reviews an earlier wait of this run handed a fix in its brief: a review is settled by the fix that read it, not by a later push. */
+function readReviewsOf(visits: VisitView[]): { read_review_ids?: number[] } {
+  const ids = readReviewIds(visits);
+
+  return ids.length > 0 ? { read_review_ids: ids } : {};
+}
+
+function readReviewIds(visits: VisitView[]): number[] {
+  return visits
+    .flatMap(({ report }) => report?.produced?.people_review_ids ?? [])
+    .flatMap((raw) => {
+      try {
+        const ids: unknown = JSON.parse(raw);
+
+        return Array.isArray(ids)
+          ? ids.filter((id): id is number => typeof id === "number")
+          : [];
+      } catch {
+        return [];
+      }
+    });
+}
+
 /** What the last round said it did and left, when a round has reported one. */
 function handoffOf(visits: VisitView[]): RoundHandoff | null {
   const next = producedLast(visits, "tdd_next");
@@ -193,7 +232,11 @@ function producedLast(visits: VisitView[], name: string): string | undefined {
   return visits.flatMap(({ report }) => report?.produced?.[name] ?? []).at(-1);
 }
 
-async function settle(deps: FloorCiWaitDeps, wait: CiWait): Promise<Settled> {
+async function settle(
+  deps: FloorCiWaitDeps,
+  wait: CiWait,
+  awaitPrEdges: AwaitPrEdges,
+): Promise<Settled> {
   const { floor } = deps;
   const state = await deps.prState(wait.run.repo, wait.prNumber);
 
@@ -202,7 +245,8 @@ async function settle(deps: FloorCiWaitDeps, wait: CiWait): Promise<Settled> {
 
     return "closed";
   }
-  const report = state === "merged" ? MERGED : await verdictOf(deps, wait);
+  const report =
+    state === "merged" ? MERGED : await verdictOf(deps, wait, awaitPrEdges);
 
   if (!report) {
     return "waiting";
@@ -218,23 +262,38 @@ const MERGED: Report = { outcome: "success" };
 async function verdictOf(
   deps: FloorCiWaitDeps,
   wait: CiWait,
+  awaitPrEdges: AwaitPrEdges,
 ): Promise<Report | null> {
-  const judge = judgeFor(deps, wait.nodeId);
-  const judged = await judge(wait.run);
+  const judged = await judgeFor(deps, wait.nodeId)(wait.run);
 
   if (!judged) {
     return null;
   }
-  const produced = await producedOf(deps.floor, judged, wait);
+  const produced = await producedOf(deps.floor, judged, roundOf(wait, judged));
   const broken = brokenTestOf(wait, judged);
 
   if (broken) {
     return brokenTestReport(deps.floor, broken, produced);
   }
+  const outcome = await outcomeOf(wait, judged, awaitPrEdges);
 
-  return Object.keys(produced).length > 0
-    ? { outcome: judged.outcome, produced }
-    : { outcome: judged.outcome };
+  return Object.keys(produced).length > 0 ? { outcome, produced } : { outcome };
+}
+
+/** await-pr routes each blocked reason to its own fix station when the run's line version has an edge for it; a run on an older version, and every other wait, keeps the judged outcome. */
+async function outcomeOf(
+  wait: CiWait,
+  judged: ParkedReport,
+  awaitPrEdges: AwaitPrEdges,
+): Promise<string> {
+  const { reason } = judged.args;
+
+  if (wait.nodeId !== PR_NODE || !isAwaitPrReason(reason)) {
+    return judged.outcome;
+  }
+  const routed = awaitPrOutcome(reason);
+
+  return (await awaitPrEdges(wait)).has(routed) ? routed : judged.outcome;
 }
 
 /** On the loop's per-push wait, the CI line that shows an acceptance test which could not run (specs/external-floor FR12.24); the line's await-ci sends that back to the definition of done, and no other line has one. */
@@ -275,39 +334,8 @@ function judgeFor(deps: FloorCiWaitDeps, nodeId: string): Judge {
   return nodeId === PR_NODE ? deps.judgePr : deps.judge;
 }
 
-/** The feedback values a wait station declares, and the round brief stored as a file; the reason stays with the outcome that routes on it. A verdict that names no failed check and carries no review findings produces nothing unless a prior brief in the bag must be cleared. */
-async function producedOf(
-  floor: CiWaitFloor,
-  judged: ParkedReport,
-  wait: CiWait,
-): Promise<Record<string, string>> {
-  const values = feedbackValuesOf(judged);
-  const brief = briefTextOf(values, judged, wait);
-
-  if (brief === null) {
-    return values;
-  }
-  const stored = await floor.blobs.put(
-    new TextEncoder().encode(brief),
-    "text/markdown",
-  );
-
-  return { ...values, round_brief: stored.hash };
-}
-
-function briefTextOf(
-  values: FeedbackValues,
-  judged: ParkedReport,
-  wait: CiWait,
-): string | null {
-  const feedback = feedbackOf(values);
-  const review = reviewOf(judged);
-
-  if (feedback || review) {
-    return roundBriefOf({ feedback, review, handoff: wait.handoff });
-  }
-
-  return clearsBrief(wait, judged) ? "" : null;
+function roundOf(wait: CiWait, judged: ParkedReport): BriefRound {
+  return { handoff: wait.handoff, clearsBrief: clearsBrief(wait, judged) };
 }
 
 /** A green verdict on a per-push or end-of-line wait overwrites a brief an earlier red verdict left in the run bag. */
@@ -320,38 +348,6 @@ function clearsBrief(
     judged.outcome === "success" &&
     (nodeId === CI_NODE || nodeId === PR_NODE)
   );
-}
-
-const FEEDBACK_VALUES = [
-  "ci_feedback_sha",
-  "ci_failed_checks",
-  "ci_failure_summary",
-] as const;
-
-type FeedbackValues = Partial<Record<(typeof FEEDBACK_VALUES)[number], string>>;
-
-function feedbackValuesOf(judged: ParkedReport): FeedbackValues {
-  return Object.fromEntries(
-    FEEDBACK_VALUES.flatMap((name) =>
-      typeof judged.args[name] === "string" ? [[name, judged.args[name]]] : [],
-    ),
-  );
-}
-
-function feedbackOf(values: FeedbackValues): CiFeedback | null {
-  const { ci_feedback_sha: sha, ci_failed_checks: failedChecks } = values;
-
-  return sha && failedChecks
-    ? { sha, failedChecks, summary: values.ci_failure_summary ?? "" }
-    : null;
-}
-
-function reviewOf({ args }: ParkedReport): ReviewFeedback | null {
-  const { review_feedback_sha: sha, review_feedback: findings } = args;
-
-  return typeof sha === "string" && typeof findings === "string"
-    ? { sha, findings }
-    : null;
 }
 
 function summaryOf(

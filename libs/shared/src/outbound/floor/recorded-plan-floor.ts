@@ -15,7 +15,18 @@ export interface PlanFloorScene {
   lineNodes?: string[];
   /** Runs per page of the run list, handing out `page-<n>` cursors; one page holds them all when absent. */
   runsPerPage?: number;
+  /** The edges of the line version every run walks; the line router's edges out of `await-pr` when absent. */
+  lineEdges?: { from: string; to: string; on: string }[];
 }
+
+const ROUTER_EDGES = [
+  ["success", "done"],
+  ["conflicting", "sync-pr-rebase"],
+  ["behind", "sync-pr"],
+  ["ci_red", "rerun-ci"],
+  ["review", "fix-review"],
+  ["failed", "done"],
+].map(([on, to]) => ({ from: "await-pr", to, on }));
 
 const PLANNING_NODES = ["analyze", "sketch", "author"];
 
@@ -107,7 +118,7 @@ const eventPosted: Answer = () => ({ id: "event-1" });
 const lineVersionOf: Answer = (_url, scene) => ({
   body: {
     nodes: (scene.lineNodes ?? PLANNING_NODES).map((id) => ({ id })),
-    edges: [],
+    edges: scene.lineEdges ?? ROUTER_EDGES,
   },
 });
 

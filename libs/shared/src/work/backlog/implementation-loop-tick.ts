@@ -30,7 +30,7 @@ export interface LoopTickDeps {
   isOnboarded(repo: string): Promise<boolean>;
   /** The issue of each of the repository's open ticket runs, under either key a ticket's run has had, null for a run that names none; upkeep runs and plan tasks are not listed. */
   openTicketRunIssues(repo: string): Promise<(number | null)[]>;
-  /** The issues whose ticket branch has an open pull request, draft or ready, from one read of the repository's open pull requests; throws when GitHub cannot answer. Asked only when `implementation_loop.max_open_prs` is set. */
+  /** The issues whose ticket branch has an open pull request, draft or ready, from one read of the repository's open pull requests; throws when GitHub cannot answer. Asked for the cap `implementation_loop.max_open_prs` sets, 20 when unset, once a slot is free. */
   openTicketPrIssues(repo: string): Promise<number[]>;
   activeTaskByIssue(
     repo: string,
