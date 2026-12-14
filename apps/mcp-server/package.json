@@ -52,7 +52,7 @@
   "devDependencies": {
     "@re-cinq/lore-server-core": "*",
     "@re-cinq/lore-shared": "*",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.2",
     "esbuild": "^0.28.2",
