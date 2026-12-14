@@ -19,17 +19,49 @@ echo "[smoke] Running post-deploy smoke tests against $API_URL"
 # briefly route to a pod that hasn't passed its readiness probe yet. A single
 # shot here false-failed otherwise-healthy deploys (the checks below pass a
 # moment later). Poll up to 5×/3s before declaring it down.
+#
+# Every try says what came back: the HTTP status, how long the answer took, and
+# the body. A health check that failed used to print nothing at all for a
+# refused connection, a 5xx or a timeout alike, so a red run could not say
+# which of them it was. Status 000 is curl's own: a refused connection, or no
+# HTTP answer within the wait.
+HEALTH_WAIT="${SMOKE_HEALTH_WAIT:-5}"
+HEALTH_TRIES="${SMOKE_HEALTH_TRIES:-5}"
+HEALTH_PAUSE="${SMOKE_HEALTH_PAUSE:-3}"
 echo "[smoke] Health..."
+# A try passes only on a transfer curl finished (exit 0), status 200 and a
+# body that says ok. curl's exit code is named when it is not 0: 28 is its
+# timeout, also one that hits after the headers came. The try lines show the
+# first 300 bytes of the body; the check and the failure line use all of it.
 HEALTH=""
-for _ in $(seq 1 5); do
-  HEALTH=$(curl -sf --max-time 5 "$API_URL/healthz" 2>/dev/null || echo "")
-  echo "$HEALTH" | jq -e '.status == "ok"' >/dev/null 2>&1 && break
-  sleep 3
+HEALTH_SEEN="no answer"
+HEALTH_EXIT=0
+health_ok() {
+  [ "$HEALTH_EXIT" -eq 0 ] && [ "${HEALTH_SEEN%% *}" = "200" ] &&
+    echo "$HEALTH" | jq -e '.status == "ok"' >/dev/null 2>&1
+}
+health_line() {
+  local exit_note=""
+
+  [ "$HEALTH_EXIT" -eq 0 ] || exit_note=" (curl exit $HEALTH_EXIT)"
+  echo "HTTP $HEALTH_SEEN$exit_note ${1:-<no body>}"
+}
+for try in $(seq 1 "$HEALTH_TRIES"); do
+  : >"$TMP_BODY"
+  if HEALTH_SEEN=$(curl -s --max-time "$HEALTH_WAIT" -o "$TMP_BODY" -w "%{http_code} after %{time_total}s" "$API_URL/healthz" 2>/dev/null); then
+    HEALTH_EXIT=0
+  else
+    HEALTH_EXIT=$?
+  fi
+  HEALTH=$(cat "$TMP_BODY")
+  echo "  try $try/$HEALTH_TRIES: $(health_line "$(head -c 300 "$TMP_BODY")")"
+  health_ok && break
+  [ "$try" -lt "$HEALTH_TRIES" ] && sleep "$HEALTH_PAUSE"
 done
-if echo "$HEALTH" | jq -e '.status == "ok"' >/dev/null 2>&1; then
+if health_ok; then
   pass "healthz"
 else
-  fail "healthz: $HEALTH"
+  fail "healthz: $(health_line "$HEALTH")"
 fi
 
 # 2. Repo status — retried for the same reason as healthz: right after a rolling
