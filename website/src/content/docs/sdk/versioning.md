@@ -28,6 +28,13 @@ These methods call routes that Lore has from release 2.7.0. Against an older Lor
 - `issues.addLabels`, `issues.removeLabel`, `issues.comments`, `issues.comment`, `issues.canWrite`, and `issues.update` with `labels` or `state`
 - every method of `project(repo).git`, and `projects.organisation`
 
+## What needs Lore 3.0.0
+
+These options and methods arrived in release 3.0.0. Against an older Lore the new methods are answered `not_found`, and the new options are ignored or refused with `bad_request`:
+
+- `issues.list` with `creator` or `detail`, `issues.get` with `detail`, and `lore.issues.search`
+- `git.compare` with `commits`, `git.commitInfo`, `git.resetBranch` with `backupTag`, and `projects.organisation` with `archived`
+
 The package's [changelog](https://github.com/re-cinq/lore/blob/main/libs/sdk/CHANGELOG.md) names the release each other method needs. [Move to the SDK](/lore/station-services/migrate-to-the-sdk/) maps the floor client's and GitHub's calls to these methods.
 
 ## When the versions differ

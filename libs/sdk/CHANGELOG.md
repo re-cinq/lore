@@ -47,6 +47,7 @@ version is the Lore release it ships with.
 
 ### Fixed
 
+- `project(repo).git.resetBranch` with `backupTag` is refused with `conflict` when the branch moved or the tag exists, where it was answered with a server error: GitHub answers that refusal with an HTTP 500, so Lore now reads the branch and the tag to tell a refusal from a failure.
 - `startFakeLore` takes a seed of the type `Seed`, as `createTestLore` does, rather than `unknown`.
 - `npm pack` of a clean checkout builds `dist` first, rather than packing a package with no code.
 - The README names floor 0.15, the range the package is tested with, and links files outside the package by their address on GitHub.

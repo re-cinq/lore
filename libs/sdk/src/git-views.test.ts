@@ -114,3 +114,41 @@ describe("LoreClient git pulls and login", () => {
     expect(await git().login()).toBeNull();
   });
 });
+
+describe("LoreClient git reset with a backup tag", () => {
+  let stub: StubLore;
+
+  beforeAll(async () => {
+    stub = await startStubLore();
+  });
+  afterAll(() => stub.close());
+
+  const reset = () =>
+    new LoreClient({ url: stub.url, token: TOKEN })
+      .project("acme/payments")
+      .git.resetBranch("lore/412", "def456", {
+        expectedSha: "abc123",
+        backupTag: "backup/412",
+      });
+
+  it("puts backup/412 with expected head abc123 and rejects with conflict when Lore answers 409", async () => {
+    stub.answer({ status: 409, body: { error: "the branch moved" } });
+
+    const refusal = await reset().catch((err: unknown) => err);
+    const { method, url, body } = stub.received.at(-1) ?? {};
+
+    expect({ refusal, request: { method, url, body } }).toEqual({
+      refusal: expect.objectContaining({ code: "conflict", status: 409 }),
+      request: {
+        method: "PUT",
+        url: "/api/repos/acme/payments/git/branch",
+        body: {
+          name: "lore/412",
+          sha: "def456",
+          expectedSha: "abc123",
+          backupTag: "backup/412",
+        },
+      },
+    });
+  });
+});

@@ -18,6 +18,7 @@ interface TreeEntry {
 }
 
 const UNPROCESSABLE = 422;
+const NOT_FOUND = 404;
 
 type Target = { owner: string; repo: string };
 
@@ -74,7 +75,7 @@ async function moveBranch(
   });
 }
 
-/** One GraphQL mutation makes the tag and moves the branch only while it still ends at expectedSha; GitHub answers a refusal as errors in a 200, which leaves no tag behind. */
+/** One GraphQL mutation makes the tag and moves the branch only while it still ends at expectedSha; a refusal leaves no tag behind. */
 async function moveBranchWithBackup(
   ok: Octokit,
   repo: string,
@@ -91,7 +92,44 @@ async function moveBranchWithBackup(
         refUpdates: backupRefUpdates(name, reset),
       },
     })
-    .catch(conflictOnGraphqlErrors);
+    .catch((err: unknown) => refusalOf(ok, repo, { name, ...reset }, err));
+}
+
+/** GitHub answers a moved branch or a taken tag with an HTTP 500 and no GraphQL errors, so the refs say whether it was a refusal. */
+async function refusalOf(
+  ok: Octokit,
+  repo: string,
+  { name, expectedSha, backupTag }: { name: string } & ResetGuard,
+  err: unknown,
+): Promise<never> {
+  enforceTrue(!("errors" in (err as object)), conflict, (err as Error).message);
+  await headOf(ok, repo, name, expectedSha);
+  enforceTrue(
+    !(await tagExists(ok, repo, String(backupTag))),
+    conflict,
+    `the tag ${backupTag} already exists`,
+  );
+
+  throw err;
+}
+
+async function tagExists(
+  ok: Octokit,
+  repo: string,
+  tag: string,
+): Promise<boolean> {
+  const { git } = ok.rest;
+
+  return git.getRef({ ...repoTarget(repo), ref: `tags/${tag}` }).then(
+    () => true,
+    (err: { status?: number }) => {
+      if (err.status !== NOT_FOUND) {
+        throw err;
+      }
+
+      return false;
+    },
+  );
 }
 
 function backupRefUpdates(
@@ -243,12 +281,6 @@ function conflictOn422(err: unknown): never {
     conflict,
     (err as Error).message,
   );
-
-  throw err;
-}
-
-function conflictOnGraphqlErrors(err: unknown): never {
-  enforceTrue(!("errors" in (err as object)), conflict, (err as Error).message);
 
   throw err;
 }

@@ -14,11 +14,15 @@ const state: {
   failing?: { method: string; status: number; message: string };
   graphqlCalls: Array<{ query: string; variables: Record<string, unknown> }>;
   graphqlRefusal?: string;
+  graphqlFailureStatus?: number;
+  tags: Record<string, string>;
+  tagReadFailureStatus?: number;
   pullUpdateCall?: Record<string, unknown>;
   updatedPull?: Record<string, unknown>;
 } = {
   gitCalls: [],
   graphqlCalls: [],
+  tags: {},
   headSha: "head-sha",
   baseTree: "base-tree",
   blobCount: 0,
@@ -54,6 +58,12 @@ vi.mock("octokit", () => ({
         });
       }
 
+      if (state.graphqlFailureStatus) {
+        throw Object.assign(new Error("Something went wrong"), {
+          status: state.graphqlFailureStatus,
+        });
+      }
+
       return { updateRefs: { clientMutationId: null } };
     };
     rest = {
@@ -68,7 +78,25 @@ vi.mock("octokit", () => ({
         },
       },
       git: {
-        getRef: recorded("getRef", () => ({ object: { sha: state.headSha } })),
+        getRef: recorded("getRef", ({ ref }) => {
+          const tag = String(ref).replace(/^tags\//, "");
+
+          if (tag === ref) {
+            return { object: { sha: state.headSha } };
+          }
+
+          if (state.tagReadFailureStatus) {
+            throw Object.assign(new Error("Bad Gateway"), {
+              status: state.tagReadFailureStatus,
+            });
+          }
+
+          if (!(tag in state.tags)) {
+            throw Object.assign(new Error("Not Found"), { status: 404 });
+          }
+
+          return { object: { sha: state.tags[tag] } };
+        }),
         getCommit: recorded("getCommit", () => ({
           tree: { sha: state.baseTree },
         })),
@@ -94,6 +122,9 @@ describe("PlatformGitHub git writes", () => {
     state.gitCalls = [];
     state.graphqlCalls = [];
     state.graphqlRefusal = undefined;
+    state.graphqlFailureStatus = undefined;
+    state.tags = {};
+    state.tagReadFailureStatus = undefined;
     state.headSha = "head-sha";
     state.baseTree = "base-tree";
     state.blobCount = 0;
@@ -246,7 +277,52 @@ describe("PlatformGitHub git writes", () => {
         })
         .catch(statusOf);
 
-      expect(outcome).toEqual({ status: 409 });
+      expect({ outcome, gitCalls: state.gitCalls }).toEqual({
+        outcome: { status: 409 },
+        gitCalls: [],
+      });
+    });
+
+    const resetWithBackup = () =>
+      gh()
+        .resetBranch("re-cinq/lore", "feature/x", "abc123", {
+          expectedSha: "head-sha",
+          backupTag: "backup-1",
+        })
+        .catch(statusOf);
+    const readsOnly = () => state.gitCalls.map(({ params }) => params.ref);
+
+    it("rejects with status 409 when GitHub answers 500 and heads/feature/x ends at moved-sha, not head-sha", async () => {
+      state.graphqlFailureStatus = 500;
+      state.headSha = "moved-sha";
+
+      expect({ outcome: await resetWithBackup(), reads: readsOnly() }).toEqual({
+        outcome: { status: 409 },
+        reads: ["heads/feature/x"],
+      });
+    });
+
+    it("rejects with status 409 when GitHub answers 500 and refs/tags/backup-1 already exists", async () => {
+      state.graphqlFailureStatus = 500;
+      state.tags = { "backup-1": "old-sha" };
+
+      expect({ outcome: await resetWithBackup(), reads: readsOnly() }).toEqual({
+        outcome: { status: 409 },
+        reads: ["heads/feature/x", "tags/backup-1"],
+      });
+    });
+
+    it("passes GitHub's 500 on when heads/feature/x still ends at head-sha and backup-1 is free", async () => {
+      state.graphqlFailureStatus = 500;
+
+      expect(await resetWithBackup()).toEqual({ status: 500 });
+    });
+
+    it("passes on a 502 from reading refs/tags/backup-1 after GitHub answers 500", async () => {
+      state.graphqlFailureStatus = 500;
+      state.tagReadFailureStatus = 502;
+
+      expect(await resetWithBackup()).toEqual({ status: 502 });
     });
   });
 
