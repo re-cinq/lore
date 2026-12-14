@@ -27,6 +27,8 @@ export const DOMAIN_BODIES: Record<string, DomainBody> = {
 export const OPTIONAL_BODIES = new Set<string>([
   // The repo is the path param; `github_repo` is sent only for a repository GitHub renamed, and a station of an earlier build sends no body.
   "POST /api/repos/{owner}/{repo}/onboarding/webhook",
+  // No body asks for the deployment's target.
+  "POST /api/repos/{owner}/{repo}/utopia/edge-switch",
 ]);
 
 /** Write routes with no request body: action driven by path params + server state. */

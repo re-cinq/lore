@@ -600,7 +600,7 @@ describe("mirrorReportFor with no graph store", () => {
       ),
       ledger: pool.query.mock.calls.some(
         ([sql, params]) =>
-          String(sql).startsWith("INSERT INTO lore.utopia_pushed_items") &&
+          String(sql).includes("INSERT INTO lore.utopia_pushed_items") &&
           params?.[1] === "test:src/a.test.ts" &&
           params[2]?.length > 0,
       ),

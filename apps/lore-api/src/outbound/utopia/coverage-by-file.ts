@@ -44,7 +44,19 @@ const RECORD_SQL = `WITH coverage AS (
   ON CONFLICT (repo, test_key, source_path) DO UPDATE
     SET ranges = EXCLUDED.ranges, recorded_at = EXCLUDED.recorded_at`;
 
-/** Publishes a complete projection and the exact mirror ledger revision together. */
+/** The ledger row written with the ids given as `ids` in SQL, and no projection left beside it. */
+const withoutProjection = (ids: string) => `WITH removed AS (
+    DELETE FROM lore.utopia_coverage_by_file WHERE repo = lower($1) AND test_key = $2
+  )
+  INSERT INTO lore.utopia_pushed_items (repo, path, external_ids, updated_at)
+  VALUES ($1, $2, ${ids}, clock_timestamp())
+  ON CONFLICT ((lower(repo)), path) DO UPDATE
+    SET external_ids = EXCLUDED.external_ids, updated_at = clock_timestamp()`;
+
+const UNINDEXED_SQL = withoutProjection("$3");
+const CLEAR_SQL = withoutProjection("'{}'");
+
+/** Publishes a complete projection and the exact mirror ledger revision together. A file written without a projection, as every file is while the index is off, drops the one an earlier write published: it would differ from the ledger for good, as the projection of a write that has not landed does. */
 export async function recordIndexedCoverage(
   pool: Pick<Pool, "query">,
   repo: string,
@@ -52,15 +64,15 @@ export async function recordIndexedCoverage(
   statements: readonly StatementItem[],
 ): Promise<void> {
   const ids = statements.map(({ externalId }) => externalId);
-  const saveLegacy = () => savePushedItems(pool, repo, key, ids);
   const ranges = encodedCoverage(repo, key, statements);
+  const recorded =
+    ranges === null
+      ? pool.query(UNINDEXED_SQL, [repo, key, ids])
+      : pool.query(RECORD_SQL, [repo, key, ids, ranges]);
 
-  return ranges === null
-    ? saveLegacy()
-    : tolerateMissingIndex(
-        pool.query(RECORD_SQL, [repo, key, ids, ranges]),
-        saveLegacy,
-      );
+  return tolerateMissingIndex(recorded, () =>
+    savePushedItems(pool, repo, key, ids),
+  );
 }
 
 function encodedCoverage(
@@ -91,14 +103,6 @@ function indexablePaths(
     [...paths].every((path) => size + Buffer.byteLength(path) < 2400)
   );
 }
-
-const CLEAR_SQL = `WITH removed AS (
-    DELETE FROM lore.utopia_coverage_by_file WHERE repo = lower($1) AND test_key = $2
-  )
-  INSERT INTO lore.utopia_pushed_items (repo, path, external_ids, updated_at)
-  VALUES ($1, $2, '{}', clock_timestamp())
-  ON CONFLICT ((lower(repo)), path) DO UPDATE
-    SET external_ids = EXCLUDED.external_ids, updated_at = clock_timestamp()`;
 
 /** A removed test file has no live projection and an empty ledger. */
 export async function clearIndexedCoverage(

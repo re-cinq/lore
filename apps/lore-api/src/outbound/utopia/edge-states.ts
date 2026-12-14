@@ -70,12 +70,35 @@ const CHANGE_SQL = `UPDATE lore.repos
 const NAMED_SQL =
   "SELECT full_name FROM lore.repos WHERE lower(full_name) = lower($1)";
 
-/** Sets the repository's states to `states`, whole, once they are possible (FR22.1): it takes the edge-state lock exclusive, so it waits for every edge write running, and lets it go once they are written. Impossible states, a repository Lore does not hold, or a name two rows hold apart only in case throw and change nothing. */
-export async function changeEdgeStates(
+/** What a change writes beside the states, on the connection that holds the lock and in the states' transaction, given the repository's name as Lore holds it: both are written, or neither. It runs once every edge write that was running has ended, and may refuse the change by answering why: then nothing is written. */
+export type WrittenWithStates<Refusal extends string = never> = (
+  db: Queryable,
+  repo: string,
+) => Promise<Refusal | void>;
+
+/** Sets the repository's states to `states`, whole, once they are possible (FR22.1): it takes the edge-state lock exclusive, so it waits for every edge write running, and lets it go once they are written. Answers the refusal of `also` when it refused, having changed nothing. Impossible states, a repository Lore does not hold, or a name two rows hold apart only in case throw and change nothing. */
+export async function changeEdgeStates<Refusal extends string = never>(
   pool: Pool,
   repo: string,
   states: EdgeStates,
-): Promise<void> {
+  also?: WrittenWithStates<Refusal>,
+): Promise<Refusal | null> {
+  enforcePossible(repo, states);
+  const client = await pool.connect();
+  let failed = true;
+
+  try {
+    const refused = await changeHoldingLock(client, repo, { states, also });
+
+    failed = false;
+
+    return refused;
+  } finally {
+    client.release(failed);
+  }
+}
+
+function enforcePossible(repo: string, states: EdgeStates): void {
   const parsed = parseEdgeStates(states);
 
   enforceTrue(
@@ -83,22 +106,18 @@ export async function changeEdgeStates(
     Error,
     `${repo}: ${"problem" in parsed ? parsed.problem : ""}`,
   );
-  const client = await pool.connect();
-  let failed = true;
-
-  try {
-    await changeHoldingLock(client, repo, states);
-    failed = false;
-  } finally {
-    client.release(failed);
-  }
 }
 
-async function changeHoldingLock(
+interface Change<Refusal extends string> {
+  states: EdgeStates;
+  also?: WrittenWithStates<Refusal>;
+}
+
+async function changeHoldingLock<Refusal extends string>(
   db: Queryable,
   repo: string,
-  states: EdgeStates,
-): Promise<void> {
+  change: Change<Refusal>,
+): Promise<Refusal | null> {
   const key = edgeStateLockKey(repo);
 
   await db.query(`SELECT pg_advisory_lock${LOCK_ARGS}`, key);
@@ -111,6 +130,26 @@ async function changeHoldingLock(
       ? `${repo} is no repository Lore holds`
       : `${repo} names ${rows.length} repositories apart only in case; no state was changed`,
   );
-  await db.query(CHANGE_SQL, [rows[0].full_name, JSON.stringify(states)]);
+  const refused = await writeChange(db, rows[0].full_name, change);
+
   await db.query(`SELECT pg_advisory_unlock${LOCK_ARGS}`, key);
+
+  return refused;
+}
+
+/** The states and what goes with them, in one transaction, or neither when what goes with them refuses; a failure leaves it to the connection, which the caller destroys. */
+async function writeChange<Refusal extends string>(
+  db: Queryable,
+  name: string,
+  { states, also }: Change<Refusal>,
+): Promise<Refusal | null> {
+  await db.query("BEGIN");
+  const refused = (await also?.(db, name)) ?? null;
+
+  if (refused === null) {
+    await db.query(CHANGE_SQL, [name, JSON.stringify(states)]);
+  }
+  await db.query(refused === null ? "COMMIT" : "ROLLBACK");
+
+  return refused;
 }

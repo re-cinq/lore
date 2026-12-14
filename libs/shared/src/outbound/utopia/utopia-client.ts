@@ -12,6 +12,7 @@ import { baseCallsOf } from "./utopia-base-requests.js";
 import { wireBody, type PushItem } from "../../domain/utopia/statements.js";
 import type { IngestDocument } from "../../domain/utopia/memory/memory-documents.js";
 import { edgeSetPushes, type EdgeSetPushes } from "./utopia-edge-sets.js";
+import { moveCallsOf, type MoveCalls } from "./utopia-move-requests.js";
 
 /** `GITHUB_ORG` names the base memories and episodes with no onboarded repo are mirrored into, `<org>/memory`. */
 export type UtopiaEnv = Partial<
@@ -59,7 +60,7 @@ export interface KnowledgeBaseMember {
   role: string;
 }
 
-export interface UtopiaSession {
+export interface UtopiaSession extends MoveCalls {
   listKnowledgeBases(workspaceId: string): Promise<KnowledgeBase[]>;
   /** Restricted unless told otherwise: its creator is its admin and no one else of the workspace sees it. */
   createKnowledgeBase(
@@ -305,37 +306,14 @@ function sessionOf(request: Requester, bearer: string): UtopiaSession {
   const call: SessionCall = { request, bearer };
 
   return {
-    listKnowledgeBases: (workspaceId) => listKnowledgeBases(call, workspaceId),
-    createKnowledgeBase: (workspaceId, name, visibility = "restricted") =>
-      createKnowledgeBase(call, workspaceId, { name, visibility }),
     ...baseCallsOf(call),
     importOntology: (kbId, turtle, filename) =>
       importOntology(call, kbId, { turtle, filename }),
     bindKindWord: (kbId, word, classKey) =>
       bindKindWord(call, kbId, word, classKey),
     ...sourceCallsOf(call),
+    ...moveCallsOf(call),
   };
-}
-
-function listKnowledgeBases(
-  { request, bearer }: SessionCall,
-  workspaceId: string,
-): Promise<KnowledgeBase[]> {
-  return request(`/workspaces/${workspaceId}/kbs`, {
-    token: bearer,
-    method: "GET",
-  });
-}
-
-function createKnowledgeBase(
-  { request, bearer }: SessionCall,
-  workspaceId: string,
-  wanted: { name: string; visibility: KnowledgeBaseVisibility },
-): Promise<KnowledgeBase> {
-  return request<KnowledgeBase>(`/workspaces/${workspaceId}/kbs`, {
-    token: bearer,
-    json: { ...wanted, kind: "knowledge", ontology_packs: [] },
-  });
 }
 
 async function bindKindWord(

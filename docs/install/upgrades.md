@@ -76,6 +76,21 @@ From the release after 2.8.0, the Utopia that Lore installs (`0.1.0-re.104`) run
 
 Nothing changes in what Lore writes or reads: Lore writes a repository's links as edge sets only once that repository's relations are moved, which no install does by default.
 
+## Utopia's token routes and review changes after 3.0.0
+
+From the release after 3.0.0, the Utopia that Lore installs (`0.1.0-re.112`) runs three more migrations when it starts. None needs a quiet window:
+
+- **A column for the fingerprint of what the model was shown** of each candidate class (`type_bindings.basis_content`). Nothing is filled in by the migration: a decision gets its fingerprint the next time its word is looked at, without the model being asked where the old fingerprint still matches.
+- **A table for a base's glossary** of what speech-to-text mishears (`glossary_terms`), empty until a person adds a term.
+- **Duplicate pairs an earlier rule closed without a person** (kept apart because one side has an identity name) go back to the review queue as pending. A pair a person kept stays kept. On a base with governance on, the governor then judges the pairs whose identity name ends with the other name, twelve pairs to a model call; an install that comes from `0.1.0-re.104` has no such pairs and the migration changes nothing.
+
+What changes in Utopia's behaviour:
+
+- A service that holds a personal token with `write` scope, whose owner is an Editor of the base, can decide where a phrase binds, and a token can read a phrase's bindings, what the base still has queued, and a relation's facts by what wrote them. Lore's switch-over of a repository's relations (`POST /api/repos/{owner}/{repo}/utopia/edge-switch`) needs these routes; against an older Utopia it changes nothing and fails.
+- A name is embedded once per base, not once per chunk that lists it.
+- A fact the errata reply gives no verdict on is not asked again, and the ontology agent waits while people have its proposals to decide.
+- An entity with an identity name is a duplicate candidate only of a name its identity name ends with, and two different names meet by their name vectors from a similarity of 0.80.
+
 ## A service of your own that starts lines
 
 Coming from a release before 2.0.0, a run that a service of your own starts directly on the floor, with the floor's service token, gets no git credential any more: every agent of such a run is refused at clone with `403 run_start_unknown`, because Lore has no record of who started the run. From the release after 2.3.0 your service starts its lines through lore-api instead, which takes the author of the run's GitHub issue as its starter. Read [Start a line from your service](https://re-cinq.github.io/lore/station-services/start-a-line/), and switch the service over as soon as the upgrade is done: until then the runs it starts fail at clone.

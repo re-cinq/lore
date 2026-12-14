@@ -15204,6 +15204,104 @@
         }
       }
     },
+    "/api/repos/{owner}/{repo}/utopia/edge-switch": {
+      "post": {
+        "operationId": "post_api_repos_owner_repo_utopia_edge-switch",
+        "summary": "POST /api/repos/{owner}/{repo}/utopia/edge-switch",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "Where each relation stands now, the target, the changes this call made in order, and what the switch-over waits for when it is not done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UtopiaEdgeSwitchReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "admin",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "enum": ["statements", "draining", "writing", "edges"]
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/repos/{owner}/{repo}/utopia/memory": {
       "post": {
         "operationId": "post_api_repos_owner_repo_utopia_memory",
@@ -34505,6 +34603,45 @@
           }
         },
         "required": ["commit", "report_commit", "code", "tests", "failed"],
+        "additionalProperties": false
+      },
+      "UtopiaEdgeSwitchReport": {
+        "type": "object",
+        "properties": {
+          "states": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "enum": ["statements", "draining", "writing", "edges"]
+            }
+          },
+          "target": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "enum": ["statements", "draining", "writing", "edges"]
+            }
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "waiting": {
+            "type": ["string", "null"]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["states", "target", "done", "waiting", "steps"],
         "additionalProperties": false
       },
       "UtopiaMemorySummary": {

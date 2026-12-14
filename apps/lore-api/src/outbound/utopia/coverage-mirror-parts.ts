@@ -206,7 +206,10 @@ const OWES_SQL = `SELECT 1 FROM pipeline.coverage_mirror_parts
   WHERE lower(repo) = lower($1) LIMIT 1`;
 
 /** Whether the repo still owes a part. */
-export async function owesParts(pool: Pool, repo: string): Promise<boolean> {
+export async function owesParts(
+  pool: Pick<Pool, "query">,
+  repo: string,
+): Promise<boolean> {
   const { rows } = await pool.query(OWES_SQL, [repo]);
 
   return rows.length > 0;

@@ -3336,6 +3336,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/{owner}/{repo}/utopia/edge-switch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/repos/{owner}/{repo}/utopia/edge-switch */
+    post: operations["post_api_repos_owner_repo_utopia_edge-switch"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/repos/{owner}/{repo}/utopia/memory": {
     parameters: {
       query?: never;
@@ -8487,6 +8504,17 @@ export interface components {
         unchanged: number;
       };
       failed: string[];
+    };
+    UtopiaEdgeSwitchReport: {
+      states: {
+        [key: string]: "statements" | "draining" | "writing" | "edges";
+      };
+      target: {
+        [key: string]: "statements" | "draining" | "writing" | "edges";
+      };
+      done: boolean;
+      waiting: string | null;
+      steps: string[];
     };
     UtopiaMemorySummary: {
       memories: {
@@ -15437,6 +15465,45 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["UtopiaCommitsSummary"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
+      409: components["responses"]["Conflict"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "post_api_repos_owner_repo_utopia_edge-switch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": {
+          target?: {
+            [key: string]: "statements" | "draining" | "writing" | "edges";
+          };
+        } | null;
+      };
+    };
+    responses: {
+      /** @description Where each relation stands now, the target, the changes this call made in order, and what the switch-over waits for when it is not done */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UtopiaEdgeSwitchReport"];
         };
       };
       400: components["responses"]["BadRequest"];
