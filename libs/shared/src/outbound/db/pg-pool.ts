@@ -5,6 +5,8 @@ import { enforceTrue } from "../../lib/enforce.js";
 import { requiredEnv, requiredPort } from "../../lib/required-env.js";
 
 let pool: pg.Pool | null = null;
+/** One connection of its own for `isDbAvailable`, so a health probe never queues behind handlers holding every connection of `pool` (#4668: the stations' liveness probe missed its 1 s timeout that way and the pod was killed every ~90 s). */
+let probePool: pg.Pool | null = null;
 
 export interface DbConfig {
   host: string;
@@ -28,14 +30,21 @@ export function dbConfigFromEnv(
 }
 
 export function initPool(env: NodeJS.ProcessEnv = process.env): pg.Pool {
-  pool = new pg.Pool({ ...dbConfigFromEnv(env), max: 5 });
+  const config = dbConfigFromEnv(env);
 
-  // Without this handler an idle client error takes the process down (unhandled 'error' event).
-  pool.on("error", (err) => {
+  pool = withIdleErrorLogged(new pg.Pool({ ...config, max: 5 }));
+  probePool = withIdleErrorLogged(new pg.Pool({ ...config, max: 1 }));
+
+  return pool;
+}
+
+// Without this handler an idle client error takes the process down (unhandled 'error' event).
+function withIdleErrorLogged(created: pg.Pool): pg.Pool {
+  created.on("error", (err) => {
     console.error("[db] pg pool error (idle client):", err);
   });
 
-  return pool;
+  return created;
 }
 
 export function getPool(): pg.Pool {
@@ -47,7 +56,12 @@ export function getPool(): pg.Pool {
 /** Whether Postgres answers — what a readiness probe actually asks. */
 export async function isDbAvailable(): Promise<boolean> {
   try {
-    await getPool().query("SELECT 1");
+    enforceTrue(
+      probePool,
+      Error,
+      "DB pool not initialized — call initPool() first",
+    );
+    await probePool.query("SELECT 1");
 
     return true;
   } catch {
@@ -55,7 +69,14 @@ export async function isDbAvailable(): Promise<boolean> {
   }
 }
 
-/** Test seam: drop the pool so a fresh `initPool` can run. */
+/** Closes both pools, at shutdown. */
+export async function endPools(): Promise<void> {
+  await Promise.all([pool?.end(), probePool?.end()]);
+  resetPool();
+}
+
+/** Test seam: drop the pools so a fresh `initPool` can run. */
 export function resetPool(): void {
   pool = null;
+  probePool = null;
 }

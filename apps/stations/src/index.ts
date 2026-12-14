@@ -4,7 +4,11 @@ import {
   onTerminationSignals,
   runEntrypoint,
 } from "@re-cinq/lore-shared/lib/process-entry.js";
-import { getPool, initPool } from "@re-cinq/lore-shared/db/pg-pool.js";
+import {
+  endPools,
+  getPool,
+  initPool,
+} from "@re-cinq/lore-shared/db/pg-pool.js";
 import { Llm } from "@re-cinq/lore-shared/llm/llm.js";
 import { watchLlmHealth } from "@re-cinq/lore-shared/llm/llm-health.js";
 import { PgRunStartStore } from "@re-cinq/lore-shared/floor/run-starts-pg.js";
@@ -196,7 +200,7 @@ function shutdownHandler(
         `[stations] exiting with ${undrained} undelivered event(s) — the reconcile pass is what re-emits them`,
       );
     }
-    await getPool().end();
+    await endPools();
     process.exit(0);
   };
 }

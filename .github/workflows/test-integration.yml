@@ -172,6 +172,16 @@ jobs:
           LORE_TEST_DATABASE: "1"
         run: npx vitest run --root libs/shared src/outbound/project/plans/plan-records.contract.test.ts
 
+      - name: Database probe on its own connection against real Postgres
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: lore
+          PGPASSWORD: test
+          PGDATABASE: lore
+          LORE_TEST_DATABASE: "1"
+        run: npx vitest run --root libs/shared src/outbound/db/pg-pool-probe.test.ts
+
       - name: Installation-pause repo filter against real Postgres
         env:
           PGHOST: localhost
