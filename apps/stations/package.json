@@ -27,7 +27,7 @@
     "zod": "^4.5.4"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.0.2",
