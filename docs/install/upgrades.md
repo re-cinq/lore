@@ -78,7 +78,7 @@ Nothing changes in what Lore writes or reads: Lore writes a repository's links a
 
 ## Utopia's token routes and review changes after 3.0.0
 
-From the release after 3.0.0, the Utopia that Lore installs (`0.1.0-re.112`) runs three more migrations when it starts. None needs a quiet window:
+From the release after 3.0.0, the Utopia that Lore installs (`0.1.0-re.113`) runs three more migrations when it starts. None needs a quiet window:
 
 - **A column for the fingerprint of what the model was shown** of each candidate class (`type_bindings.basis_content`). Nothing is filled in by the migration: a decision gets its fingerprint the next time its word is looked at, without the model being asked where the old fingerprint still matches.
 - **A table for a base's glossary** of what speech-to-text mishears (`glossary_terms`), empty until a person adds a term.

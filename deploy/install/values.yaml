@@ -204,9 +204,9 @@ secrets:
 
 # ---- The floor, with the agent subsystem it bundles ---------------------------
 # Any value of the floor chart can be set here:
-#   helm show values oci://ghcr.io/re-cinq/charts/floor --version 0.18.0
+#   helm show values oci://ghcr.io/re-cinq/charts/floor --version 0.20.1
 floor:
-  version: "0.18.0"
+  version: "0.20.1"
   # The floor api's public address, e.g. https://floor.example.com, for an agent
   # in another cluster. Empty: none. Also set lore-platform.lore-api.floor.publicUrl
   # to it so lore-api carries LORE_FLOOR_PUBLIC_URL.
@@ -279,8 +279,8 @@ utopia:
     allowedDomains: ""
   image:
     repository: ghcr.io/re-cinq/utopia
-    tag: 0.1.0-re.112
-    digest: sha256:7931c32e263859c81356f7a2e85a64f533c54994c26f4b370a723b788eb37ebf
+    tag: 0.1.0-re.113
+    digest: sha256:76a96ff0d337e84efc7b51ea8ad9df0bf7b69ac40ca3a96054c17f9efe997143
   # This chart renders Utopia's Secrets from secrets.utopia above.
   secrets:
     external: false

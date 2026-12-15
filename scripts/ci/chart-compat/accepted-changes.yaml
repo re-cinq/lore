@@ -915,13 +915,49 @@
   - install-utopia-off
   - install-custom-service-namespaces
   - install-floor-no-git-credential
-  - install-floor-cluster-agent-only
   reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
     each by name, and delete its own RoleBinding so a failed check gives its rights
     up. It allows nothing else: no list, no write, no other Secret. Without it a
     missing Secret is found only after lore-api was stopped. It is a pre-upgrade
     hook, created before the check runs and deleted after it, so no stored object
     changes.'
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/lore-upgrade-check-install-secrets
+  change: added
+  after:
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: lore-upgrade-check-install-secrets
+      namespace: lore-floor
+      annotations:
+        helm.sh/hook: pre-upgrade
+        helm.sh/hook-weight: '-6'
+        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    rules:
+    - apiGroups:
+      - ''
+      resources:
+      - secrets
+      resourceNames:
+      - floor-api
+      verbs:
+      - get
+    - apiGroups:
+      - rbac.authorization.k8s.io
+      resources:
+      - rolebindings
+      resourceNames:
+      - lore-upgrade-check-install-secrets
+      verbs:
+      - delete
+  fixtures:
+  - install-floor-cluster-agent-only
+  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
+    each by name, and delete its own RoleBinding so a failed check gives its rights
+    up. A cluster agent without the floor''s api reads no database, so the floor''s
+    database Secret is not among them. It allows nothing else: no list, no write,
+    no other Secret. It is a pre-upgrade hook, created before the check runs and
+    deleted after it, so no stored object changes.'
 - object: v1 ConfigMap lore-api/lore-upgrade-check-install-secrets
   change: added
   after:
@@ -1409,14 +1445,6 @@
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
     rules:
     - apiGroups:
-      - ''
-      resources:
-      - secrets
-      resourceNames:
-      - floor-postgres
-      verbs:
-      - get
-    - apiGroups:
       - rbac.authorization.k8s.io
       resources:
       - rolebindings
@@ -1426,12 +1454,11 @@
       - delete
   fixtures:
   - install-floor-workloads-off
-  reason: 'Lets the pre-upgrade check get the Secrets it checks in this namespace,
-    each by name, and delete its own RoleBinding so a failed check gives its rights
-    up. It allows nothing else: no list, no write, no other Secret. Without it a
-    missing Secret is found only after lore-api was stopped. It is a pre-upgrade
-    hook, created before the check runs and deleted after it, so no stored object
-    changes.'
+  reason: 'Lets the pre-upgrade check delete its own RoleBinding so a failed check
+    gives its rights up. With the floor''s api and cluster agent both off, the check
+    reads no Secret in this namespace, so the Role holds no rule on Secrets: a rule
+    without names would read every one. It is a pre-upgrade hook, created before
+    the check runs and deleted after it, so no stored object changes.'
 - object: v1 ConfigMap lore-api/lore-upgrade-check-install-secrets
   change: added
   after:
@@ -1445,7 +1472,7 @@
         helm.sh/hook-weight: '-6'
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
     data:
-      secrets: '[{"key":"connectionString","name":"floor-postgres","namespace":"lore-floor"}]'
+      secrets: '[]'
   fixtures:
   - install-floor-workloads-off
   reason: The Secrets and keys the floor and Utopia cannot start without, by name,
@@ -1465,7 +1492,7 @@
         helm.sh/hook-weight: '-6'
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
     data:
-      secrets: '[{"key":"connectionString","name":"floor-postgres","namespace":"lore-floor"},{"key":"serviceToken","name":"floor-api","namespace":"lore-floor"}]'
+      secrets: '[{"key":"serviceToken","name":"floor-api","namespace":"lore-floor"}]'
   fixtures:
   - install-floor-cluster-agent-only
   reason: The Secrets and keys the floor and Utopia cannot start without, by name,
@@ -3284,3 +3311,25 @@
     The additive migration creates lore.clusters, one row per cluster Lore knows,
     keyed by the floor it joined (FR9). The migrations ConfigMap gains one key;
     the migrate hook applies it once and no existing object or key changes.
+- object: batch/v1 Job /lore-floor-migrate
+  change: removed
+  fixtures:
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: >-
+    From floor 0.19.0 the floor's chart renders its migration Job only while
+    the floor's api is on, the one workload that uses the floor's database. An
+    install with the api off has no floor database to migrate, and a cluster
+    agent that runs alone may now hold a token of its own and no database
+    connection at all. The Job is a hook Helm deletes after it ran, so no
+    stored object goes away.
+- object: v1 ServiceAccount /lore-floor-hooks
+  change: removed
+  fixtures:
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: >-
+    The account of the floor's migration Job, which from floor 0.19.0 the
+    floor's chart renders only while the floor's api is on, together with the
+    Job. It is a hook object Helm deletes after the hooks ran, and nothing else
+    runs as it.
