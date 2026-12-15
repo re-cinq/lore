@@ -29,7 +29,7 @@ timeout_minutes: 40
 
 `config` is merged one key at a time, and each key's value is replaced whole. A file that sets `config.env` replaces the whole inherited `env` map and keeps the inherited `config.skills`. A file that sets `config.skills` replaces the whole list, so list every skill the agent should keep.
 
-The file may set any field an organization pack agent file may set: `model`, [`model_fallback`](/lore/packs/layout/#a-fallback-model), `image`, `timeout_minutes`, `prices` and `config`, with `config.mcp_servers` and `config.env` among them, and Lore's own keys `execution_mode` and `review_required`. An unknown key is refused, so a misspelt `modle:` shows instead of doing nothing. A `config` the floor would not store is refused too, such as an MCP server with both `visit_token` and `headers_secret`. A file with no frontmatter block is refused.
+The file may set any field an organization pack agent file may set: `model`, [`model_fallback`](/lore/packs/layout/#a-fallback-model), `image`, `timeout_minutes`, `prices` and `config`, with `config.mcp_servers`, `config.env` and `config.secrets` among them, and Lore's own keys `execution_mode` and `review_required`. An unknown key is refused, so a misspelt `modle:` shows instead of doing nothing. A `config` the floor would not store is refused too, such as an MCP server with both `visit_token` and `headers_secret`. A file with no frontmatter block is refused.
 
 ## Append to an agent's prompt
 
@@ -56,6 +56,21 @@ Read the open issues labelled bug and group them by the component they name.
 ```
 
 Only the repository's own lines can name a new agent. It reaches the floor with the first line that names it, as `<owner>-<repo>-<name>`. A new agent no line names is recorded and nothing else. See [Lines](/lore/repository-packs/lines/).
+
+## Give an agent a secret
+
+`config.secrets` gives the agent a token as an environment variable, read from a Kubernetes Secret kept for this repository:
+
+```markdown
+---
+config:
+  secrets:
+    - name: NPM_TOKEN
+      ref: npm-token
+---
+```
+
+The file names the variable and the key. It cannot name the Secret, so it reaches only this repository's own. Whoever runs the cluster creates that Secret first. See [Pass secrets to agents](/lore/run/agent-secrets/).
 
 ## Lore's own values
 
@@ -94,7 +109,7 @@ These five names are the only ones a repository's agent file may use. Lore's env
 
 The repository's override holds exactly what its file sets. Each apply replaces the whole override, so a field you delete from the file comes from the layers below again. Deleting the file removes the override, and the agent goes back to what the layers below say.
 
-A change of `image`, `config.mcp_servers` or `config.env` needs no approval beyond the pull request. The repository's own branch rules decide who can merge it. Lore reads no branch rule.
+A change of `image`, `config.mcp_servers`, `config.env` or `config.secrets` needs no approval beyond the pull request. The repository's own branch rules decide who can merge it. Lore reads no branch rule.
 
 An override the floor holds for an agent the folder does not name stays as it is. One for an agent the folder names is replaced on the next apply.
 
