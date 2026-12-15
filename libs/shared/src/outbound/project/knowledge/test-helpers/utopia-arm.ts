@@ -19,6 +19,7 @@ export interface MirrorFixture {
   historySourceId?: string;
   memories?: UtopiaMemoryRead;
   linked?: Record<string, LinkedMirrorFixture>;
+  linkedBases?: { kbId: string; name: string }[];
 }
 
 export interface LinkedMirrorFixture {
@@ -59,6 +60,7 @@ export function utopiaArmOver(mirror: MirrorFixture): UtopiaArm {
     held: new Set(Object.keys(sourcesOf(mirror)) as KnowledgeKind[]),
     memories: mirror.memories,
     linked: Object.keys(mirror.linked ?? {}).map((repo) => ({ repo })),
+    linkedBases: mirror.linkedBases ?? [],
   };
 }
 

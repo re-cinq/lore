@@ -58,16 +58,15 @@ async function engineOptions(
   pool: Pool,
   opts: AssembleOptions & AssemblyScope,
 ) {
-  const repo = opts.repo || undefined;
-
   return {
     templateName: opts.template,
     maxTokens: opts.maxTokens,
-    repo,
+    repo: opts.repo || undefined,
     agentId: opts.agentId,
     crossRepo:
       !opts.confined && (opts.crossRepoRequested || opts.settings.crossRepo),
     linkedRepos: opts.settings.linkedRepos,
+    linkedBases: opts.settings.linkedBases,
     debug: true,
     graph: contextTrace("lore-api", () => pool, opts.settings.knowledgeLayer),
     backend: opts.backend,

@@ -88,6 +88,22 @@ describe("templateAssembly", () => {
     });
   });
 
+  it("hands the assembly the settings' linked base kb-docs / Team docs when crossRepo is on", async () => {
+    await templateAssembly(poolLogging([]), "engine jobs", {
+      repo: "re-cinq/the-expert-ui",
+      crossRepoRequested: false,
+      settings: {
+        crossRepo: true,
+        linkedBases: [{ kbId: "kb-docs", name: "Team docs" }],
+      },
+      backend: "utopia",
+    });
+
+    expect(vi.mocked(assembleContext).mock.calls[0][2]).toMatchObject({
+      linkedBases: [{ kbId: "kb-docs", name: "Team docs" }],
+    });
+  });
+
   it("hands the assembly no coupling port under lore with no Dgraph, so the section answers disabled", async () => {
     delete process.env.LORE_DGRAPH_HTTP;
     delete process.env.LORE_TRACE_BACKEND;

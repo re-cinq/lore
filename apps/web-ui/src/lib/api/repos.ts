@@ -18,6 +18,13 @@ export function getRepo(
   return apiFetch("lore-api", `/api/repos/${fullName}`, options);
 }
 
+/** The Utopia knowledge bases a repository may link for cross-repo context; none when lore-api has no Utopia access. */
+export function listLinkableBases(
+  fullName: string,
+): Promise<ApiResult<components["schemas"]["UtopiaLinkableBases"]>> {
+  return apiFetch("lore-api", `/api/repos/${fullName}/utopia/linkable-bases`);
+}
+
 /** ONE page of onboarded repos, newest first, at most `MAX_PAGE_LIMIT` rows — see {@link listAllRepos}. */
 export function listRepos(
   limit?: number,

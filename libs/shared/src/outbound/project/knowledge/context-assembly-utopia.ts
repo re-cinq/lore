@@ -1,4 +1,4 @@
-// The knowledge-layer arm of context assembly (specs/utopia-graph-mirror FR13), read through the knowledge port: the `repo` and `adrs` sections read from a search over the whole documents of the repo's `docs` kind (specs, ADRs and every other markdown document), one item per document widened to the statements its hits were cut from, the `code` section from the `coverage` kind, the `history` section from the `history` kind, the `memories` and `episodes` sections from the memory search, the `cross_repo` section from the `docs` kind of each repository linked in settings, every other section left out of the block.
+// The knowledge-layer arm of context assembly (specs/utopia-graph-mirror FR13), read through the knowledge port: the `repo` and `adrs` sections read from a search over the whole documents of the repo's `docs` kind (specs, ADRs and every other markdown document), one item per document widened to the statements its hits were cut from, the `code` section from the `coverage` kind, the `history` section from the `history` kind, the `memories` and `episodes` sections from the memory search, the `cross_repo` section from the `docs` kind of each repository and the whole of each knowledge base linked in settings, every other section left out of the block.
 
 import type { SourceItem } from "./context-assembly-format.js";
 import {
@@ -26,6 +26,7 @@ import {
 } from "./context-assembly-utopia-coverage.js";
 import {
   LINKED_REPO_LIMIT,
+  baseDocuments,
   linkedRepoItems,
 } from "./context-assembly-linked.js";
 import type { SectionReader } from "./context-assembly-types.js";
@@ -34,6 +35,7 @@ import type {
   KnowledgeKind,
   KnowledgeLayer,
   KnowledgePage,
+  KnowledgeSearch,
   KnowledgeScope,
 } from "./knowledge-port.js";
 
@@ -44,6 +46,8 @@ export interface UtopiaArm {
   held: ReadonlySet<KnowledgeKind>;
   /** The linked repositories whose store holds `docs`: what the `cross_repo` section reads. */
   linked: { repo: string }[];
+  /** The knowledge bases linked in settings: what the `cross_repo` section reads beside the linked repositories. */
+  linkedBases: { kbId: string; name: string }[];
   /** The memory search behind the `memories` and `episodes` sections; without it they say there is no reader. */
   memories?: UtopiaMemoryRead;
 }
@@ -69,34 +73,46 @@ interface UtopiaArmOptions {
   memories?: UtopiaMemoryRead;
   /** The repositories linked in settings; those whose store holds no `docs` are left out of the arm. */
   linkedRepos?: string[];
+  linkedBases?: { kbId: string; name: string }[];
 }
 
 /** The arm when the layer holds the repository's documents, else null: the caller then answers with no sections. */
 export async function utopiaArmOf(
   layer: KnowledgeLayer | null | undefined,
   repo: string | undefined,
-  { memories, linkedRepos = [] }: UtopiaArmOptions = {},
+  options: UtopiaArmOptions = {},
 ): Promise<UtopiaArm | null> {
-  if (!layer || !repo) {
+  if (!layer || !repo || !(await holdsDocs(layer, { repo }))) {
     return null;
   }
-  const scope = { repo };
 
-  if (!(await holdsDocs(layer, scope))) {
-    return null;
-  }
+  return armOver(layer, { repo }, options);
+}
+
+async function armOver(
+  layer: KnowledgeLayer,
+  scope: { repo: string },
+  { memories, linkedRepos, linkedBases }: UtopiaArmOptions,
+): Promise<UtopiaArm> {
   const [heldKinds, linked] = await Promise.all([
     layer.holds(scope, SEARCHED_KINDS),
     linkedWithDocs(layer, linkedRepos),
   ]);
 
-  return { layer, scope, held: new Set(heldKinds), linked, memories };
+  return {
+    layer,
+    scope,
+    held: new Set(heldKinds),
+    linked,
+    linkedBases: linkedBases ?? [],
+    memories,
+  };
 }
 
 /** The linked repositories whose store holds documents, in the order settings list them. */
 async function linkedWithDocs(
   layer: KnowledgeLayer,
-  linkedRepos: string[],
+  linkedRepos: string[] = [],
 ): Promise<{ repo: string }[]> {
   const scopes = linkedRepos.map((repo) => ({ repo }));
   const holding = await Promise.all(
@@ -201,15 +217,17 @@ async function fetchedText(
 
 /** The `cross_repo` section: the best documents of each linked repository's `docs`, interleaved by rank. */
 async function crossRepoSection(
-  { layer, linked }: UtopiaArm,
+  { layer, linked, linkedBases }: UtopiaArm,
   query: string,
 ): ReturnType<SectionReader> {
-  if (linked.length === 0) {
+  if (linked.length === 0 && linkedBases.length === 0) {
     return { sources: [], status: "disabled" };
   }
-  const sources = linkedRepoItems(
-    await Promise.all(linked.map((scope) => linkedItems(layer, scope, query))),
-  );
+  const [repos, bases] = await Promise.all([
+    Promise.all(linked.map((scope) => linkedItems(layer, scope, query))),
+    Promise.all(linkedBases.map((base) => baseItems(layer, base, query))),
+  ]);
+  const sources = linkedRepoItems([...repos, ...bases]);
 
   return { sources, status: sources.length > 0 ? "ok" : "empty" };
 }
@@ -233,6 +251,19 @@ async function linkedItems(
     repo: scope.repo,
     documents: await widenedDocuments(pageOf(answer).hits, filter, stored),
   };
+}
+
+/** A linked base's best passage per document, in score order; a base that cannot be searched contributes nothing. */
+async function baseItems(
+  layer: KnowledgeLayer,
+  { kbId, name }: { kbId: string; name: string },
+  query: string,
+): Promise<{ repo: string; documents: SourceItem[] }> {
+  const answer = await layer
+    .searchBase(kbId, query, { topK: PAGE_SIZE, offset: 0 })
+    .catch((): KnowledgeSearch => ({ status: "not_set_up" }));
+
+  return { repo: name, documents: baseDocuments(pageOf(answer).hits) };
 }
 
 function hitsReader(

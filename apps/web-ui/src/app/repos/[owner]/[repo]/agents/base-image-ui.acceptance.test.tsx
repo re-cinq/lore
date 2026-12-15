@@ -62,6 +62,7 @@ describe("Base Image UI Controls (Acceptance)", () => {
         team="platform"
         settings={{ base_image: "ghcr.io/re-cinq/lore-agent-node:latest" }}
         allRepos={[]}
+        allBases={[]}
         saveAction={vi.fn(async () => INITIAL_SAVE_STATE)}
         moveMirror={vi.fn(async () => ({ ok: false as const, said: "unused" }))}
       />,

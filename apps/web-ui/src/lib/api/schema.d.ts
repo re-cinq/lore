@@ -3353,6 +3353,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/{owner}/{repo}/utopia/linkable-bases": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/utopia/linkable-bases */
+    get: operations["get_api_repos_owner_repo_utopia_linkable-bases"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/repos/{owner}/{repo}/utopia/memory": {
     parameters: {
       query?: never;
@@ -6833,6 +6850,10 @@ export interface components {
             };
             cross_repo?: boolean;
             cross_repo_repos?: string[];
+            cross_repo_kbs?: {
+              kb_id: string;
+              name: string;
+            }[];
             slack_channel_id?: string;
             digest?: {
               enabled?: boolean;
@@ -7017,6 +7038,10 @@ export interface components {
               };
               cross_repo?: boolean;
               cross_repo_repos?: string[];
+              cross_repo_kbs?: {
+                kb_id: string;
+                name: string;
+              }[];
               slack_channel_id?: string;
               digest?: {
                 enabled?: boolean;
@@ -8515,6 +8540,12 @@ export interface components {
       done: boolean;
       waiting: string | null;
       steps: string[];
+    };
+    UtopiaLinkableBases: {
+      bases: {
+        kb_id: string;
+        name: string;
+      }[];
     };
     UtopiaMemorySummary: {
       memories: {
@@ -15512,6 +15543,33 @@ export interface operations {
       404: components["responses"]["NotFound"];
       409: components["responses"]["Conflict"];
       413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "get_api_repos_owner_repo_utopia_linkable-bases": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The Utopia knowledge bases Lore's token can read that no repository mirrors and that are not the org memory base: what a repository's cross-repo context may link (settings.cross_repo_kbs). Empty when lore-api has no Utopia token or workspace. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UtopiaLinkableBases"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
     };

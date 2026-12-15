@@ -92,6 +92,12 @@ export interface KnowledgeLayer {
     kind: KnowledgeKind,
     key: string,
   ): Promise<KnowledgeFetch>;
+  /** A whole knowledge base no Lore scope names, searched as it stands: its hits carry no kind. */
+  searchBase(
+    kbId: string,
+    query: string,
+    window: KnowledgeWindow,
+  ): Promise<KnowledgeSearch>;
 }
 
 /** The layer of a deployment that has none: it holds nothing anywhere. */
@@ -99,6 +105,7 @@ export const NO_KNOWLEDGE_LAYER: KnowledgeLayer = {
   holds: async () => [],
   search: async () => ({ status: "not_set_up" }),
   fetch: async () => ({ status: "not_set_up" }),
+  searchBase: async () => ({ status: "not_set_up" }),
 };
 
 export interface KnowledgePort extends KnowledgeLayer {

@@ -15302,6 +15302,62 @@
         }
       }
     },
+    "/api/repos/{owner}/{repo}/utopia/linkable-bases": {
+      "get": {
+        "operationId": "get_api_repos_owner_repo_utopia_linkable-bases",
+        "summary": "GET /api/repos/{owner}/{repo}/utopia/linkable-bases",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The Utopia knowledge bases Lore's token can read that no repository mirrors and that are not the org memory base: what a repository's cross-repo context may link (settings.cross_repo_kbs). Empty when lore-api has no Utopia token or workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UtopiaLinkableBases"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/repos/{owner}/{repo}/utopia/memory": {
       "post": {
         "operationId": "post_api_repos_owner_repo_utopia_memory",
@@ -28291,6 +28347,22 @@
                       "type": "string"
                     }
                   },
+                  "cross_repo_kbs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kb_id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["kb_id", "name"],
+                      "additionalProperties": false
+                    }
+                  },
                   "slack_channel_id": {
                     "type": "string"
                   },
@@ -28893,6 +28965,22 @@
                           "type": "array",
                           "items": {
                             "type": "string"
+                          }
+                        },
+                        "cross_repo_kbs": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kb_id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["kb_id", "name"],
+                            "additionalProperties": false
                           }
                         },
                         "slack_channel_id": {
@@ -34642,6 +34730,29 @@
           }
         },
         "required": ["states", "target", "done", "waiting", "steps"],
+        "additionalProperties": false
+      },
+      "UtopiaLinkableBases": {
+        "type": "object",
+        "properties": {
+          "bases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kb_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": ["kb_id", "name"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["bases"],
         "additionalProperties": false
       },
       "UtopiaMemorySummary": {

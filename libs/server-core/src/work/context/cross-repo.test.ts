@@ -59,4 +59,33 @@ describe("repoContextSettings", () => {
       linkedRepos: ["re-cinq/HALEngine", "re-cinq/bowman-ui"],
     });
   });
+
+  it("returns the linked base kb-docs / Team docs from settings.cross_repo_kbs and drops malformed entries", async () => {
+    const settings = await repoContextSettings(
+      poolWith({
+        cross_repo: true,
+        cross_repo_kbs: [
+          { kb_id: "kb-docs", name: "Team docs" },
+          { kb_id: 7 },
+          "junk",
+          { name: "no id" },
+        ],
+      }),
+      "re-cinq/Otto",
+    );
+
+    expect(settings).toEqual({
+      crossRepo: true,
+      linkedBases: [{ kbId: "kb-docs", name: "Team docs" }],
+    });
+  });
+
+  it("returns no linkedBases field when settings has no cross_repo_kbs", async () => {
+    const settings = await repoContextSettings(
+      poolWith({ cross_repo: true }),
+      "re-cinq/Otto",
+    );
+
+    expect(settings).toEqual({ crossRepo: true });
+  });
 });

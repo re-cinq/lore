@@ -10,6 +10,7 @@ interface RepoSettingsRow {
   settings?: {
     cross_repo?: boolean;
     cross_repo_repos?: unknown;
+    cross_repo_kbs?: unknown;
     context_backend?: unknown;
     knowledge_layer?: unknown;
   };
@@ -20,6 +21,8 @@ export interface RepoContextSettings {
   crossRepo: boolean;
   /** The repos `settings.cross_repo_repos` links, read beside this one when cross-repo context is on. */
   linkedRepos?: string[];
+  /** The Utopia knowledge bases `settings.cross_repo_kbs` links, searched beside this repo when cross-repo context is on. */
+  linkedBases?: { kbId: string; name: string }[];
   contextBackend?: KnowledgeBackend;
   /** The project's knowledge layer (#4100): its trace reads follow it too. */
   knowledgeLayer?: KnowledgeLayerName;
@@ -57,6 +60,7 @@ function contextSettingsOf(
   return {
     crossRepo: settings.cross_repo === true,
     ...linkedReposOf(settings.cross_repo_repos),
+    ...linkedBasesOf(settings.cross_repo_kbs),
     ...(backend.success ? { contextBackend: backend.data } : {}),
     ...(layer.success ? { knowledgeLayer: layer.data } : {}),
   };
@@ -73,4 +77,21 @@ function linkedReposOf(
     : [];
 
   return linkedRepos.length > 0 ? { linkedRepos } : {};
+}
+
+/** The knowledge bases the setting lists, dropping entries without a string `kb_id` and `name`; no field at all when none are left. */
+function linkedBasesOf(
+  value: unknown,
+): Pick<RepoContextSettings, "linkedBases"> {
+  const linkedBases = (Array.isArray(value) ? value : []).flatMap(
+    (entry: unknown) => {
+      const { kb_id: kbId, name } = (entry ?? {}) as Record<string, unknown>;
+
+      return typeof kbId === "string" && typeof name === "string"
+        ? [{ kbId, name }]
+        : [];
+    },
+  );
+
+  return linkedBases.length > 0 ? { linkedBases } : {};
 }

@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import {
   getRepo,
   listAllRepos,
+  listLinkableBases,
   reposOrThrow,
   putRepoSettings,
 } from "@/lib/api/repos";
@@ -27,19 +28,32 @@ export default async function RepoSettings(props: RepoSettingsProps) {
   if (record.status !== "ok") {
     return <div>Repo not found</div>;
   }
-  const { team, settings } = record.data;
-  const { repos } = reposOrThrow(await listAllRepos());
+  const { allRepos, allBases } = await linkTargets(fullName);
 
   return (
     <SettingsView
       fullName={fullName}
-      team={team ?? ""}
-      settings={(settings as RepoSettingsShape | null) ?? {}}
-      allRepos={linkCandidates(repos, fullName)}
+      team={record.data.team ?? ""}
+      settings={(record.data.settings as RepoSettingsShape | null) ?? {}}
+      allRepos={allRepos}
+      allBases={allBases}
       saveAction={saveSettings}
       {...boundActions(fullName, record.data)}
     />
   );
+}
+
+/** What this repository may link: every onboarded repo, and the Utopia bases, which are none when they cannot be read. */
+async function linkTargets(fullName: string) {
+  const [repos, linkable] = await Promise.all([
+    listAllRepos(),
+    listLinkableBases(fullName),
+  ]);
+
+  return {
+    allRepos: linkCandidates(reposOrThrow(repos).repos, fullName),
+    allBases: linkable.status === "ok" ? linkable.data.bases : [],
+  };
 }
 
 /** The server actions the settings page offers, bound to this repository; marking it onboarded is offered only until it is. */

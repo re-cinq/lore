@@ -6,6 +6,7 @@ import type { SaveState } from "./SaveResultBanner";
 
 const getRepo = vi.fn();
 const listAllRepos = vi.fn();
+const listLinkableBases = vi.fn();
 const putRepoSettings = vi.fn();
 const moveMirror = vi.fn();
 const revalidatePath = vi.fn();
@@ -13,6 +14,7 @@ const revalidatePath = vi.fn();
 vi.mock("@/lib/api/repos", () => ({
   getRepo,
   listAllRepos,
+  listLinkableBases,
   putRepoSettings,
   moveMirror,
   reposOrThrow: (result: { data: unknown }) => result.data,
@@ -39,6 +41,7 @@ async function saveSettingsAction(): Promise<Action> {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  listLinkableBases.mockResolvedValue({ status: "ok", data: { bases: [] } });
 });
 
 describe("saveSettings action", () => {
@@ -139,6 +142,7 @@ describe("saveSettings action sent settings", () => {
   const baseSettings = {
     cross_repo: false,
     cross_repo_repos: [],
+    cross_repo_kbs: [],
     digest: {
       time: "09:00",
       days: [],

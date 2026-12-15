@@ -38,6 +38,7 @@ function layerOver(
       };
     },
     fetch: async () => ({ status: "not_found" }),
+    searchBase: async () => ({ status: "not_set_up" }),
   };
 }
 

@@ -186,6 +186,39 @@ describe("repository guard route coverage and GitHub permission levels", () => {
     });
   });
 
+  it("refuses GET /api/repos/acme/app/utopia/linkable-bases with 403 for a person GitHub reports only read on acme/app, and asks Utopia nothing", async () => {
+    process.env.UTOPIA_API_URL = "https://utopia.test";
+    process.env.UTOPIA_TOKEN = "utp_pat_test";
+    process.env.UTOPIA_WORKSPACE_ID = "ws-1";
+    const { call } = createLoreServer({
+      "acme/app:ben": { status: 200, permission: "read" },
+    });
+    const githubStub = globalThis.fetch;
+    const utopiaRequests: string[] = [];
+
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(typeof input === "string" ? input : input.toString());
+
+      if (url.host === "utopia.test") {
+        utopiaRequests.push(url.pathname);
+
+        return jsonResponse({ items: [] });
+      }
+
+      return githubStub(input, init);
+    };
+    const response = await call(
+      "GET",
+      "/api/repos/acme/app/utopia/linkable-bases",
+      BEN_TOKEN,
+    );
+
+    expect({ status: response.statusCode, utopiaRequests }).toEqual({
+      status: 403,
+      utopiaRequests: [],
+    });
+  });
+
   it("learns a person's level by asking GitHub, as the App, about that person", async () => {
     const { call, githubCalls } = createLoreServer({
       "acme/app:ben": { status: 200, permission: "write" },

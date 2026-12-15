@@ -78,6 +78,7 @@ describe("assembleContext default template facts section", () => {
         hasMore: false,
       }),
       fetch: async () => ({ status: "not_found" }),
+      searchBase: async () => ({ status: "not_set_up" }),
     };
     const assembled = await assembleContext(
       emptyPool,
@@ -125,6 +126,7 @@ describe("assembleContext default template facts section", () => {
         hasMore: false,
       }),
       fetch: async () => ({ status: "not_found" }),
+      searchBase: async () => ({ status: "not_set_up" }),
     };
     const { text } = await assembleContext(
       emptyPool,

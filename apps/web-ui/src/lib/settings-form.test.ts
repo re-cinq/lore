@@ -32,6 +32,25 @@ describe("parseSettingsForm", () => {
     });
   });
 
+  it("cross_repo enabled with cross_repo_kbs kb-handbook / Handbook when only that base is picked", () => {
+    expect(
+      parseSettingsForm(
+        form({
+          cross_repo_kbs: ["kb-handbook"],
+          "cross_repo_kb_name:kb-handbook": "Handbook",
+        }),
+      ),
+    ).toMatchObject({
+      cross_repo: true,
+      cross_repo_repos: [],
+      cross_repo_kbs: [{ kb_id: "kb-handbook", name: "Handbook" }],
+    });
+  });
+
+  it("cross_repo_kbs empty when no base is picked", () => {
+    expect(parseSettingsForm(form({}))).toMatchObject({ cross_repo_kbs: [] });
+  });
+
   it("trust set with auto_promote_threshold when trust_level present", () => {
     expect(parseSettingsForm(form({ trust_level: "full" })).trust).toEqual({
       level: "full",

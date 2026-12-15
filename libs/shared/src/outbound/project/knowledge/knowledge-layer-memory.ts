@@ -112,6 +112,11 @@ export class InMemoryKnowledgeLayer implements KnowledgeLayer, KnowledgeWriter {
       : { status: "found", content };
   }
 
+  /** No base lives outside a scope here. */
+  async searchBase(): Promise<KnowledgeSearch> {
+    return { status: "not_set_up" };
+  }
+
   /** A memory written as no longer live is removed, as Utopia tombstones it. */
   private async writeEntry(
     scope: KnowledgeScope,

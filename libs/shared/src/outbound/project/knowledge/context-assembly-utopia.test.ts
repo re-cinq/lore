@@ -1029,9 +1029,16 @@ describe("utopiaSectionReader cross_repo", () => {
   const crossRepoOf = (
     reads: UtopiaReads,
     linked: Record<string, { kbId: string; docsSourceId: string }>,
+    linkedBases: { kbId: string; name: string }[] = [],
   ) =>
     utopiaSectionReader(
-      utopiaArmOver({ reads, kbId: "kb", docsSourceId: DOCS, linked }),
+      utopiaArmOver({
+        reads,
+        kbId: "kb",
+        docsSourceId: DOCS,
+        linked,
+        linkedBases,
+      }),
       "hal engine",
     )({ source: "cross_repo" } as Parameters<
       ReturnType<typeof utopiaSectionReader>
@@ -1152,5 +1159,113 @@ describe("utopiaSectionReader cross_repo", () => {
         [HAL]: { kbId: LINKED_KB, docsSourceId: LINKED_DOCS },
       }),
     ).rejects.toThrow(new Error("utopia answered 503"));
+  });
+
+  const TEAM_DOCS_KB = "kb-team-docs";
+  const teamDocs = [{ kbId: TEAM_DOCS_KB, name: "Team docs" }];
+  const baseHits = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      hit(
+        `doc:handbook/page${index + 1}.md`,
+        `handbook page ${index + 1}`,
+        0.04 - index * 0.005,
+        { sourceId: "team-source" },
+      ),
+    );
+
+  it("fills cross_repo with the passages of the linked base Team docs, tagged Team docs, when no repo is linked", async () => {
+    const crossRepo = await crossRepoOf(
+      readsAnswering((kbId) =>
+        kbId === TEAM_DOCS_KB
+          ? [hit("doc:handbook/onboarding.md", "Ask the buddy first.", 0.03)]
+          : [],
+      ),
+      {},
+      teamDocs,
+    );
+
+    expect(crossRepo).toMatchObject({
+      status: "ok",
+      sources: [
+        {
+          text: "Ask the buddy first.",
+          content_type: "doc",
+          repo: "Team docs",
+        },
+      ],
+    });
+  });
+
+  it("keeps one passage per external id of kb-team-docs when two hits share one", async () => {
+    const crossRepo = await crossRepoOf(
+      readsAnswering(() => [
+        hit("doc:handbook/onboarding.md", "first passage", 0.04, { seq: 0 }),
+        hit("doc:handbook/onboarding.md", "second passage", 0.03, { seq: 1 }),
+      ]),
+      {},
+      teamDocs,
+    );
+
+    expect(crossRepo.sources.map(({ text }) => text)).toEqual([
+      "first passage",
+    ]);
+  });
+
+  it("interleaves re-cinq/HALEngine and Team docs by rank and keeps five", async () => {
+    const crossRepo = await crossRepoOf(
+      readsAnswering((kbId) =>
+        kbId === TEAM_DOCS_KB ? baseHits(4) : specHits("hal", LINKED_DOCS, 4),
+      ),
+      { [HAL]: { kbId: LINKED_KB, docsSourceId: LINKED_DOCS } },
+      teamDocs,
+    );
+
+    expect(crossRepo.sources.map(({ repo, text }) => ({ repo, text }))).toEqual(
+      [
+        { repo: HAL, text: "hal document 1" },
+        { repo: "Team docs", text: "handbook page 1" },
+        { repo: HAL, text: "hal document 2" },
+        { repo: "Team docs", text: "handbook page 2" },
+        { repo: HAL, text: "hal document 3" },
+      ],
+    );
+  });
+
+  it("answers from re-cinq/HALEngine alone when the search of kb-team-docs fails", async () => {
+    const reads: UtopiaReads = {
+      ...readsAnswering(() => []),
+      search: async (kbId): Promise<SearchPage> =>
+        kbId === TEAM_DOCS_KB
+          ? Promise.reject(new Error("utopia answered 503"))
+          : {
+              hits: specHits("hal", LINKED_DOCS, 1),
+              hasMore: false,
+              vectorUsed: true,
+            },
+    };
+    const crossRepo = await crossRepoOf(
+      reads,
+      { [HAL]: { kbId: LINKED_KB, docsSourceId: LINKED_DOCS } },
+      teamDocs,
+    );
+
+    expect(crossRepo).toMatchObject({
+      status: "ok",
+      sources: [{ repo: HAL, text: "hal document 1" }],
+    });
+  });
+
+  it("answers disabled and searches nothing when neither a repo nor a base is linked", async () => {
+    const searched: string[] = [];
+    const crossRepo = await crossRepoOf(
+      readsAnswering(() => [], searched),
+      {},
+      [],
+    );
+
+    expect({ crossRepo, searched }).toEqual({
+      crossRepo: { sources: [], status: "disabled" },
+      searched: [],
+    });
   });
 });

@@ -11,6 +11,7 @@ import type {
   KnowledgeScope,
   KnowledgeSearch,
   KnowledgeSearchOptions,
+  KnowledgeWindow,
 } from "./knowledge-port.js";
 
 /** Where a scope keeps a kind: the knowledge base and the source Lore pushed it to. */
@@ -48,6 +49,26 @@ export function utopiaKnowledge(
     search: (scope, query, options) =>
       searchScope(reads, locate, { scope, query, options }),
     fetch: (scope, kind, key) => fetchItem(reads, locate, { scope, kind, key }),
+    searchBase: (kbId, query, window) =>
+      searchWholeBase(reads, { kbId, query, window }),
+  };
+}
+
+async function searchWholeBase(
+  reads: UtopiaReads,
+  {
+    kbId,
+    query,
+    window,
+  }: { kbId: string; query: string; window: KnowledgeWindow },
+): Promise<KnowledgeSearch> {
+  const page = await reads.search(kbId, query, window);
+
+  return {
+    status: "ok",
+    store: kbId,
+    hits: page.hits.map((hit) => knowledgeHit(hit, new Map())),
+    hasMore: page.hasMore,
   };
 }
 

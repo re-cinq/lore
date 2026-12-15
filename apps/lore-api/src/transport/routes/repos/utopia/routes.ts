@@ -10,8 +10,9 @@ import { utopiaReleasesRoute } from "./releases.js";
 import { utopiaResetRoute } from "./reset.js";
 import { utopiaMemoryRoute, utopiaOrgMemoryRoute } from "./memory.js";
 import { utopiaRestrictBasesRoute } from "./bases.js";
+import { utopiaLinkableBasesRoute } from "./linkable-bases.js";
 
-/** The repo's Utopia knowledge base: set it up, fill it with what was ingested before the mirror, its source files and tests among it, move its relations between statement items and edges, and walk its commits, issues, pull requests, tags, releases, memories and episodes; and restrict every base Lore set up (specs/utopia-graph-mirror). */
+/** The repo's Utopia knowledge base: set it up, fill it with what was ingested before the mirror, its source files and tests among it, move its relations between statement items and edges, and walk its commits, issues, pull requests, tags, releases, memories and episodes; restrict every base Lore set up, and list the bases a repo may link for cross-repo context (specs/utopia-graph-mirror). */
 export function utopiaRoutes(getPool: () => Pool | null): ServerRoute[] {
   return [
     utopiaSetupRoute(getPool),
@@ -25,5 +26,6 @@ export function utopiaRoutes(getPool: () => Pool | null): ServerRoute[] {
     utopiaMemoryRoute(getPool),
     utopiaOrgMemoryRoute(getPool),
     utopiaRestrictBasesRoute(getPool),
+    utopiaLinkableBasesRoute(getPool),
   ];
 }

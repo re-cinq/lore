@@ -14,6 +14,7 @@ import {
   type KnowledgeLayer,
   type KnowledgeScope,
   type KnowledgeSearch,
+  type KnowledgeWindow,
   type KnowledgeSearchOptions,
 } from "./knowledge-port.js";
 
@@ -49,6 +50,14 @@ export class PgKnowledge implements KnowledgePort {
     key: string,
   ): Promise<KnowledgeFetch> {
     return this.layer.fetch(scope, kind, key);
+  }
+
+  searchBase(
+    kbId: string,
+    query: string,
+    window: KnowledgeWindow,
+  ): Promise<KnowledgeSearch> {
+    return this.layer.searchBase(kbId, query, window);
   }
   /* eslint-enable re-lint/no-duplicate-code */
 

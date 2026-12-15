@@ -79,6 +79,8 @@ export interface AssembleOptions {
   crossRepo?: boolean;
   /** The repositories linked in the repo's settings, which the Utopia store reads its `cross_repo` section from; Lore's own store reads the setting itself. */
   linkedRepos?: string[];
+  /** The knowledge bases linked in the repo's settings, read for the `cross_repo` section beside the linked repositories. */
+  linkedBases?: { kbId: string; name: string }[];
   /** Per-source retrieval deadline in ms; a source still reading when it passes is reported as "timeout". Unbounded when omitted or not positive. */
   sectionTimeoutMs?: number;
   includeIds?: boolean;
@@ -213,9 +215,15 @@ function sectionContextOf(
 }
 
 /** The arm over the repository's store, its memory sections reading the repo's memories ahead of the org's. */
-function utopiaArmFrom({ knowledge, repo, linkedRepos }: AssembleOptions) {
+function utopiaArmFrom({
+  knowledge,
+  repo,
+  linkedRepos,
+  linkedBases,
+}: AssembleOptions) {
   return utopiaArmOf(knowledge, repo, {
     linkedRepos,
+    linkedBases,
     memories: knowledge
       ? (query, limit) =>
           searchLayerMemories(knowledge, {

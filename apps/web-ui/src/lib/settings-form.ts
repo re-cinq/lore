@@ -25,10 +25,12 @@ function settingsFields(
   stored: StoredSettings,
 ): Record<string, unknown> {
   const selectedRepos = formData.getAll("cross_repo_repos") as string[];
+  const linkedBases = linkedBasesOf(formData);
 
   return {
-    cross_repo: selectedRepos.length > 0,
+    cross_repo: selectedRepos.length > 0 || linkedBases.length > 0,
     cross_repo_repos: selectedRepos,
+    cross_repo_kbs: linkedBases,
     slack_channel_id: optionalText(formData, "slack_channel_id"),
     dispatch_label: optionalText(formData, "dispatch_label"),
     digest: parseDigestBlock(formData),
@@ -38,6 +40,14 @@ function settingsFields(
     public_mirror: parsePublicMirror(formData, stored.public_mirror),
     release: parseReleasePatch(formData, stored.release),
   };
+}
+
+/** The Utopia bases picked for cross-repo context, each with the name the form carried beside it (the id when it carried none). */
+function linkedBasesOf(formData: FormData): { kb_id: string; name: string }[] {
+  return (formData.getAll("cross_repo_kbs") as string[]).map((kbId) => ({
+    kb_id: kbId,
+    name: (formData.get(`cross_repo_kb_name:${kbId}`) as string | null) || kbId,
+  }));
 }
 
 /** A chosen base image sets the key, an empty selection clears it to null, and a form without the control leaves it undefined. */

@@ -17,11 +17,15 @@ export type RepoSettingsShape = NonNullable<
 
 import MarkOnboardedButton from "./MarkOnboardedButton";
 
+type LinkedBase = { kb_id: string; name: string };
+
 export interface SettingsViewProps {
   fullName: string;
   team: string;
   settings: RepoSettingsShape;
   allRepos: { full_name: string }[];
+  /** Utopia knowledge bases no repository mirrors, which this repository may link. */
+  allBases: LinkedBase[];
   saveAction: SaveAction;
   moveMirror: MirrorMove;
   /** Present only while the repository is not onboarded. */
@@ -63,7 +67,7 @@ export default function SettingsView(props: SettingsViewProps) {
 
 type SettingsSectionsProps = Pick<
   SettingsViewProps,
-  "team" | "settings" | "allRepos" | "moveMirror" | "markOnboarded"
+  "team" | "settings" | "allRepos" | "allBases" | "moveMirror" | "markOnboarded"
 >;
 
 /** The form's five section cards, top to bottom. */
@@ -76,7 +80,9 @@ function SettingsSections(props: SettingsSectionsProps) {
       <RunPolicyFields settings={settings} />
       <CrossRepoField
         allRepos={allRepos}
+        allBases={props.allBases}
         selectedRepos={settings.cross_repo_repos ?? []}
+        selectedBases={settings.cross_repo_kbs ?? []}
       />
       <ScheduleCards settings={settings} moveMirror={props.moveMirror} />
       {props.markOnboarded && (
@@ -175,29 +181,49 @@ function TextField({ label, name, value, placeholder }: TextFieldProps) {
   );
 }
 
-type CrossRepoFieldProps = Pick<SettingsViewProps, "allRepos"> & {
+type CrossRepoFieldProps = Pick<SettingsViewProps, "allRepos" | "allBases"> & {
   selectedRepos: string[];
+  selectedBases: LinkedBase[];
 };
 
-/** Links are bidirectional — adding a repo here adds this repo to theirs — so this is a two-sided edit wearing a one-sided control. */
-function CrossRepoField({ allRepos, selectedRepos }: CrossRepoFieldProps) {
+const CROSS_REPO_HINT =
+  "Hold Cmd/Ctrl to select multiple. Linked repos automatically get this repo added to their cross-repo list; knowledge bases are linked one way and come from Utopia bases no repository mirrors.";
+
+/** Repository links are bidirectional — adding a repo here adds this repo to theirs — so that is a two-sided edit wearing a one-sided control; base links go one way. */
+function CrossRepoField(props: CrossRepoFieldProps) {
+  const { allRepos, allBases, selectedRepos, selectedBases } = props;
+
   return (
     <SettingsCard
       id="set-cross-repo"
       title="Cross-repo context"
-      description="Repositories whose context sessions in this one also search."
+      description="Repositories and Utopia knowledge bases whose context sessions in this one also search."
       headingLevel={3}
     >
       <CrossRepoSelect allRepos={allRepos} selectedRepos={selectedRepos} />
-      <span className={styles.hint}>
-        Hold Cmd/Ctrl to select multiple. Linked repos automatically get this
-        repo added to their cross-repo list.
-      </span>
+      <BaseSelect
+        offered={offeredBases(allBases, selectedBases)}
+        selected={selectedBases}
+      />
+      <span className={styles.hint}>{CROSS_REPO_HINT}</span>
     </SettingsCard>
   );
 }
 
-function CrossRepoSelect({ allRepos, selectedRepos }: CrossRepoFieldProps) {
+/** The workspace's bases plus any stored base the workspace no longer lists, so saving does not drop it. */
+function offeredBases(
+  allBases: LinkedBase[],
+  selected: LinkedBase[],
+): LinkedBase[] {
+  const listed = new Set(allBases.map((base) => base.kb_id));
+
+  return [...allBases, ...selected.filter((base) => !listed.has(base.kb_id))];
+}
+
+function CrossRepoSelect({
+  allRepos,
+  selectedRepos,
+}: Pick<CrossRepoFieldProps, "allRepos" | "selectedRepos">) {
   return (
     <div className={styles.field}>
       <label htmlFor="setting-cross_repo_repos">Repos to include</label>
@@ -211,6 +237,56 @@ function CrossRepoSelect({ allRepos, selectedRepos }: CrossRepoFieldProps) {
         <RepoOptions allRepos={allRepos} />
       </select>
     </div>
+  );
+}
+
+/** Carries each base's name in a hidden field beside the select, because the form posts only the ids. */
+function BaseSelect(props: { offered: LinkedBase[]; selected: LinkedBase[] }) {
+  const { offered, selected } = props;
+
+  return offered.length === 0 ? null : (
+    <div className={styles.field}>
+      <label htmlFor="setting-cross_repo_kbs">
+        Utopia knowledge bases to include
+      </label>
+      <select
+        id="setting-cross_repo_kbs"
+        name="cross_repo_kbs"
+        multiple
+        size={Math.min(Math.max(offered.length, 1), 6)}
+        defaultValue={selected.map((base) => base.kb_id)}
+      >
+        <BaseOptions offered={offered} />
+      </select>
+      <BaseNames offered={offered} />
+    </div>
+  );
+}
+
+function BaseOptions({ offered }: { offered: LinkedBase[] }) {
+  return (
+    <>
+      {offered.map((base) => (
+        <option key={base.kb_id} value={base.kb_id}>
+          {base.name}
+        </option>
+      ))}
+    </>
+  );
+}
+
+function BaseNames({ offered }: { offered: LinkedBase[] }) {
+  return (
+    <>
+      {offered.map((base) => (
+        <input
+          key={base.kb_id}
+          type="hidden"
+          name={`cross_repo_kb_name:${base.kb_id}`}
+          value={base.name}
+        />
+      ))}
+    </>
   );
 }
 

@@ -112,6 +112,10 @@ export const RepoSettingsSchema = z
       .optional(),
     cross_repo: z.boolean().optional(),
     cross_repo_repos: z.array(z.string()).optional(),
+    // Utopia knowledge bases no repository mirrors, searched by cross-repo context; one-way, unlike cross_repo_repos.
+    cross_repo_kbs: z
+      .array(z.object({ kb_id: z.string(), name: z.string() }))
+      .optional(),
     slack_channel_id: z.string().optional(),
     // The daily Slack digest (specs/daily-digest FR1); posts to slack_channel_id.
     digest: DigestSettingsSchema.nullable().optional(),

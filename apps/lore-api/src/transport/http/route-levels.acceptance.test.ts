@@ -207,6 +207,12 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
     defaultLevel: "read",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/onboarded` }),
   },
+  "GET /api/repos/{owner}/{repo}/utopia/linkable-bases": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/utopia/linkable-bases`,
+    }),
+  },
   "GET /api/repos/{owner}/{repo}/issues": {
     defaultLevel: "read",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/issues` }),

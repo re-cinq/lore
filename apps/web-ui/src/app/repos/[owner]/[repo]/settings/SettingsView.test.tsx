@@ -7,13 +7,17 @@ import { INITIAL_SAVE_STATE, type SaveState } from "./SaveResultBanner";
 const noMove = () => Promise.resolve({ ok: false as const, said: "unused" });
 const action = vi.fn(async (): Promise<SaveState> => INITIAL_SAVE_STATE);
 
-function renderView(settings: RepoSettingsShape = {}) {
+function renderView(
+  settings: RepoSettingsShape = {},
+  allBases: { kb_id: string; name: string }[] = [],
+) {
   return render(
     <SettingsView
       fullName="re-cinq/lore"
       team="platform"
       settings={settings}
       allRepos={[{ full_name: "re-cinq/a" }, { full_name: "re-cinq/b" }]}
+      allBases={allBases}
       saveAction={action}
       moveMirror={noMove}
     />,
@@ -148,6 +152,51 @@ describe("SettingsView (general only)", () => {
       ["set-policy", ""],
       ["set-policy", "4"],
     ]);
+  });
+});
+
+describe("SettingsView Utopia knowledge bases", () => {
+  const kbOptions = (container: HTMLElement) =>
+    Array.from(
+      container.querySelectorAll<HTMLOptionElement>(
+        'select[name="cross_repo_kbs"] option',
+      ),
+    ).map((option) => ({
+      value: option.value,
+      text: option.textContent,
+      selected: option.selected,
+    }));
+
+  it("offers Handbook and team-docs in the Utopia knowledge bases select with team-docs pre-selected when settings link it", () => {
+    const { container } = renderView(
+      { cross_repo_kbs: [{ kb_id: "kb-team", name: "team-docs" }] },
+      [
+        { kb_id: "kb-handbook", name: "Handbook" },
+        { kb_id: "kb-team", name: "team-docs" },
+      ],
+    );
+
+    expect(kbOptions(container)).toEqual([
+      { value: "kb-handbook", text: "Handbook", selected: false },
+      { value: "kb-team", text: "team-docs", selected: true },
+    ]);
+  });
+
+  it("keeps offering a stored base Old docs that the workspace no longer lists", () => {
+    const { container } = renderView(
+      { cross_repo_kbs: [{ kb_id: "kb-old", name: "Old docs" }] },
+      [],
+    );
+
+    expect(kbOptions(container)).toEqual([
+      { value: "kb-old", text: "Old docs", selected: true },
+    ]);
+  });
+
+  it("renders no Utopia knowledge bases select when there are no bases and none stored", () => {
+    const { container } = renderView({}, []);
+
+    expect(container.querySelector('select[name="cross_repo_kbs"]')).toBeNull();
   });
 });
 
