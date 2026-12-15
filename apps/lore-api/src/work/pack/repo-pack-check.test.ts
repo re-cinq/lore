@@ -28,6 +28,7 @@ function fakeCheck(files: Record<string, string>, changed: string[]) {
   const checks: { repo: string; input: CheckRunInput }[] = [];
   const asked: string[] = [];
   const deps: RepoPackCheckDeps = {
+    loreValues: {},
     headOf: async (repo, pullNumber) => {
       asked.push(`pull ${repo} ${pullNumber}`);
 
@@ -102,6 +103,36 @@ describe("checkRepoPack", () => {
           },
         },
       ],
+    });
+  });
+
+  it("passes .lore/agents/reviewer.md naming ${LORE_AGENT_IMAGE} when Lore sets it, and fails it naming the unset value when Lore does not", async () => {
+    const path = ".lore/agents/reviewer.md";
+    const files = { [path]: "---\nimage: ${LORE_AGENT_IMAGE}\n---\n" };
+    const set = fakeCheck(files, [path]);
+    const unset = fakeCheck(files, [path]);
+
+    const passed = await checkRepoPack(
+      {
+        ...set.deps,
+        loreValues: { LORE_AGENT_IMAGE: "ghcr.io/re-cinq/lore-agent:3ef9f8a" },
+      },
+      PULL,
+    );
+    const failed = await checkRepoPack(unset.deps, PULL);
+
+    expect({ passed, failed }).toEqual({
+      passed: { status: "passed", refused: [] },
+      failed: {
+        status: "failed",
+        refused: [
+          {
+            path,
+            reason:
+              "${LORE_AGENT_IMAGE} is not set on this Lore install, so Lore has no value to fill in",
+          },
+        ],
+      },
     });
   });
 

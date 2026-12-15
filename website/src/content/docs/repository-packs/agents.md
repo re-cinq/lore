@@ -49,7 +49,7 @@ A file whose name no layer below supplies is a new agent of the repository. It h
 
 ```markdown
 ---
-image: ghcr.io/re-cinq/lore-agent:vX.Y.Z
+image: ${LORE_AGENT_IMAGE}
 timeout_minutes: 20
 ---
 Read the open issues labelled bug and group them by the component they name.
@@ -57,9 +57,38 @@ Read the open issues labelled bug and group them by the component they name.
 
 Only the repository's own lines can name a new agent. It reaches the floor with the first line that names it, as `<owner>-<repo>-<name>`. A new agent no line names is recorded and nothing else. See [Lines](/lore/repository-packs/lines/).
 
-## No placeholders in the settings
+## Lore's own values
 
-The organization pack fills `${NAME}` from Lore's own environment. That environment holds secrets no repository may read, so a `${NAME}` in a repository agent's frontmatter is refused. Write the value itself. In the body, `${NAME}` is plain text of the prompt. A placeholder that a layer below wrote, such as the shipped agents' `image: ${LORE_AGENT_IMAGE}`, is still filled in when you inherit it.
+A new agent needs the agent image, and to reach Lore it needs the address of Lore's MCP gateway and of its skills. Those depend on the install and change with each release, so don't write them out. Name them, and Lore fills in its own values when it applies the file:
+
+| Name | What Lore fills in |
+| --- | --- |
+| `${LORE_AGENT_IMAGE}` | the agent image of this Lore release |
+| `${LORE_MCP_URL}` | the address of Lore's MCP gateway |
+| `${LORE_SKILLS_URL}` | the address the agent's skills are downloaded from |
+| `${LORE_COMMIT_AUTHOR_NAME}` | the name Lore's commits carry |
+| `${LORE_COMMIT_AUTHOR_EMAIL}` | the email address Lore's commits carry |
+
+A new agent that reads Lore's context and gets its skills the way the shipped agents do:
+
+```markdown
+---
+image: ${LORE_AGENT_IMAGE}
+timeout_minutes: 20
+config:
+  skills:
+    - sandbox-pricing
+  skills_source: ${LORE_SKILLS_URL}
+  mcp_servers:
+    - name: lore
+      transport: http
+      url: ${LORE_MCP_URL}
+      visit_token: { audience: lore, scopes: [context:read] }
+---
+Answer the question in the issue from the pricing skill.
+```
+
+These five names are the only ones a repository's agent file may use. Lore's environment also holds secrets, so any other `${NAME}` in the frontmatter is refused, and so is one of the five that this install does not set. In the body, `${NAME}` is plain text of the prompt and is never filled in. A placeholder that a layer below wrote, such as the shipped agents' `image: ${LORE_AGENT_IMAGE}`, is filled in when you inherit it. A line file refuses any `${NAME}`. In a skill file, `${NAME}` is plain text and is never filled in.
 
 ## The file is applied whole
 

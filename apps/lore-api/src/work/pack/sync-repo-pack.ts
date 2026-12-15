@@ -1,4 +1,4 @@
-import type { Refusal } from "@re-cinq/floor-pipeline";
+import type { Environment, Refusal } from "@re-cinq/floor-pipeline";
 import type { LeaseBackend } from "@re-cinq/lore-shared/project/leases/lease-backends.js";
 import type { RepoPackSync } from "@re-cinq/lore-shared/models/repo-pack-sync.js";
 import type { RepoSkillsPort } from "@re-cinq/lore-shared/project/skills/skill-defs-port.js";
@@ -41,6 +41,8 @@ export interface RepoPackSyncDeps {
   belowVersion(): Promise<string>;
   /** What Lore ships with the organisation pack over it. */
   below(): Promise<ShippedCatalog>;
+  /** Lore's values a repository's agent file may name, filled in where it names them. */
+  loreValues: Environment;
   floor: VariantFloor;
   /** The floor's lines, stations and agent definitions, where the repository's own lines go. */
   lines: RepoLinesFloor;
@@ -167,6 +169,7 @@ async function readOverlay(deps: RepoPackSyncDeps, held: HeldSync) {
     repoPackOverlay({
       files: pack.files,
       below: await deps.below(),
+      loreValues: deps.loreValues,
       floorStations: await floorStationIds(deps.lines, pack.files),
     }),
   );

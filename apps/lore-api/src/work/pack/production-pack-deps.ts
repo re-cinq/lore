@@ -108,6 +108,7 @@ export function repoPackSyncDeps(
     belowVersion: async () =>
       belowVersionOf(env.LORE_BUILD_SHA, await packHeadCommit(reader, env)),
     below: () => layersBelowRepositories(pool, env),
+    loreValues: env,
     floor: floorAgentDefs(env),
     lines: repoLinesFloor(env),
     skills: new PgSkillDefs(pool),
@@ -228,6 +229,7 @@ export function repoPackCheckDeps(
     changedPaths: (repo, pullNumber) => github.listFiles(repo, pullNumber),
     reader: githubPackReader(pool, env),
     below: () => layersBelowRepositories(pool, env),
+    loreValues: env,
     upsertCheckRun: (repo, input) => github.upsertCheckRun(repo, input),
   };
 }

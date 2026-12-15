@@ -1,5 +1,5 @@
 // The check a pull request gets when it changes a file of its repository's pack: the pack linter over `.lore/` at the pull request's head, published as `lore/pack`. It reads text and writes one check run; nothing of a pull request's head reaches the floor.
-import type { Refusal } from "@re-cinq/floor-pipeline";
+import type { Environment, Refusal } from "@re-cinq/floor-pipeline";
 import type { CheckRunInput } from "@re-cinq/lore-shared/project/lib/github-port.js";
 import { loreCheckName } from "@re-cinq/lore-shared/project/pulls/check-runs.js";
 import { fetchRepoPackToLint, type PackReader } from "./fetch-pack.js";
@@ -18,6 +18,8 @@ export interface RepoPackCheckDeps {
   reader: PackReader;
   /** What Lore ships with the organisation pack over it. */
   below(): Promise<ShippedCatalog>;
+  /** Lore's values a repository's agent file may name, so the check refuses what the sync would. */
+  loreValues: Environment;
   upsertCheckRun(repo: string, input: CheckRunInput): Promise<void>;
 }
 
@@ -58,7 +60,11 @@ async function lintAt(
     fetchRepoPackToLint(deps.reader, repo, headSha),
     deps.below(),
   ]);
-  const overlay = repoPackOverlay({ files: pack.files, below });
+  const overlay = repoPackOverlay({
+    files: pack.files,
+    below,
+    loreValues: deps.loreValues,
+  });
   const refused = byPath([...pack.refused, ...overlay.refused]);
 
   await deps.upsertCheckRun(repo, checkOf(headSha, overlay, refused));

@@ -136,5 +136,6 @@ function loadedAs(file: ExportedFile, row: FloorAgentRow) {
       agents: new Map([[row.id, packSettingsOf(row.body.settings)]]),
       skills: new Map(),
     },
+    loreValues: {},
   });
 }

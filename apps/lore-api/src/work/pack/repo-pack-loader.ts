@@ -1,6 +1,7 @@
 // A repository's pack is its `.lore/` folder: the organisation pack's file formats under `agents/`, `skills/` and `lines/`. The lines and the skills go through the organisation pack's loader; an agent file holds only what it changes, which that loader has no word for.
 import {
   agentFileOf,
+  type Environment,
   type Pipeline,
   type Refusal,
 } from "@re-cinq/floor-pipeline";
@@ -45,6 +46,8 @@ export interface RepoPackInput {
   files: readonly PackFile[];
   /** What Lore ships with the organisation pack over it. */
   below: ShippedCatalog;
+  /** Lore's values a repository's agent file may name (`REPO_AGENT_LORE_VALUES`); any other key is never read. */
+  loreValues: Environment;
   /** The ids of the stations the floor holds, which a new line may name beside the ones its file declares. Left out, a line's stations are not checked: a reader with no floor in reach. */
   floorStations?: ReadonlySet<string>;
 }
@@ -63,7 +66,10 @@ export interface RepoPackOverlay {
 /** What a repository's `.lore/` folder supplies over the layers below, and each file it refuses with the reason. */
 export function repoPackOverlay(input: RepoPackInput): RepoPackOverlay {
   const folder = folderOf(input.files);
-  const own = ownAgents(folder.agents, input.below.agents);
+  const own = ownAgents(folder.agents, {
+    below: input.below.agents,
+    loreValues: input.loreValues,
+  });
   const rest = linesAndSkills(folder, input, own);
   const linesBelow = input.below.pipelines;
 

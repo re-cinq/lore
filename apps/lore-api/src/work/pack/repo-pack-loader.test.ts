@@ -47,12 +47,44 @@ function lineText(line: string, agent: string): string {
   );
 }
 
-function overlayOf(files: Record<string, string>) {
+const LORE_VALUES = {
+  LORE_AGENT_IMAGE: "ghcr.io/re-cinq/lore-agent:3ef9f8a",
+  LORE_MCP_URL: "http://lore-mcp-gateway.lore-api.svc.cluster.local:8080/mcp",
+  LORE_SKILLS_URL:
+    "http://lore-mcp-gateway.lore-api.svc.cluster.local:8080/skills",
+  LORE_COMMIT_AUTHOR_NAME: "Lore",
+  LORE_COMMIT_AUTHOR_EMAIL: "lore@example.com",
+  LORE_DB_PASSWORD: "never-read",
+};
+
+function overlayOf(
+  files: Record<string, string>,
+  loreValues: Record<string, string> = LORE_VALUES,
+) {
   return repoPackOverlay({
     files: Object.entries(files).map(([path, text]) => ({ path, text })),
     below: BELOW,
+    loreValues,
   });
 }
+
+const GATEWAY_AGENT_TEXT = [
+  "---",
+  "image: ${LORE_AGENT_IMAGE}",
+  "timeout_minutes: 10",
+  "config:",
+  "  skills_source: ${LORE_SKILLS_URL}",
+  "  mcp_servers:",
+  "    - name: lore",
+  "      transport: http",
+  "      url: ${LORE_MCP_URL}",
+  "  env:",
+  "    GIT_AUTHOR_NAME: ${LORE_COMMIT_AUTHOR_NAME}",
+  "    GIT_AUTHOR_EMAIL: ${LORE_COMMIT_AUTHOR_EMAIL}",
+  "---",
+  "Read the skill.",
+  "",
+].join("\n");
 
 describe("repoPackOverlay", () => {
   it("loads .lore/agents/reviewer.md, .lore/skills/acme-review.md and the line triage-experiment as exactly one agent, one skill and one line", () => {
@@ -184,13 +216,65 @@ describe("repoPackOverlay", () => {
           refused: [
             {
               path: ".lore/agents/reviewer.md",
-              reason: `\${${name}} is filled in from Lore's own environment, which a repository file cannot read: write the value itself`,
+              reason: `\${${name}} is not a value Lore fills into a repository's agent file, which may name only \${LORE_AGENT_IMAGE}, \${LORE_MCP_URL}, \${LORE_SKILLS_URL}, \${LORE_COMMIT_AUTHOR_NAME} and \${LORE_COMMIT_AUTHOR_EMAIL}: write the value itself`,
             },
           ],
         },
       );
     },
   );
+
+  it("fills ${LORE_AGENT_IMAGE}, ${LORE_SKILLS_URL}, ${LORE_MCP_URL} and the commit author into the new agent .lore/agents/skill-reader.md from Lore's values", () => {
+    const overlay = overlayOf({
+      ".lore/agents/skill-reader.md": GATEWAY_AGENT_TEXT,
+    });
+
+    expect({
+      settings: overlay.agents.get("skill-reader")?.settings,
+      refused: overlay.refused,
+    }).toEqual({
+      settings: {
+        image: "ghcr.io/re-cinq/lore-agent:3ef9f8a",
+        timeout_minutes: 10,
+        prompt: "Read the skill.\n",
+        config: {
+          skills_source:
+            "http://lore-mcp-gateway.lore-api.svc.cluster.local:8080/skills",
+          mcp_servers: [
+            {
+              name: "lore",
+              transport: "http",
+              url: "http://lore-mcp-gateway.lore-api.svc.cluster.local:8080/mcp",
+            },
+          ],
+          env: {
+            GIT_AUTHOR_NAME: "Lore",
+            GIT_AUTHOR_EMAIL: "lore@example.com",
+          },
+        },
+      },
+      refused: [],
+    });
+  });
+
+  it("refuses .lore/agents/skill-reader.md naming ${LORE_MCP_URL} when this install sets no LORE_MCP_URL", () => {
+    const { LORE_MCP_URL: _unset, ...withoutGateway } = LORE_VALUES;
+    const overlay = overlayOf(
+      { ".lore/agents/skill-reader.md": GATEWAY_AGENT_TEXT },
+      withoutGateway,
+    );
+
+    expect({ agents: overlay.agents.size, refused: overlay.refused }).toEqual({
+      agents: 0,
+      refused: [
+        {
+          path: ".lore/agents/skill-reader.md",
+          reason:
+            "${LORE_MCP_URL} is not set on this Lore install, so Lore has no value to fill in",
+        },
+      ],
+    });
+  });
 
   it("keeps ${LORE_DB_PASSWORD} in the body of .lore/agents/reviewer.md as the text of the prompt", () => {
     const overlay = overlayOf({
@@ -884,6 +968,7 @@ function overlayWithFloor(files: Record<string, string>) {
   return repoPackOverlay({
     files: Object.entries(files).map(([path, text]) => ({ path, text })),
     below: BELOW,
+    loreValues: LORE_VALUES,
     floorStations: FLOOR_STATIONS,
   });
 }
@@ -982,6 +1067,7 @@ describe("repoPackOverlay of a repository's new lines", () => {
         },
       ],
       below: { ...BELOW, pipelines: ["code-review", "implementation-loop"] },
+      loreValues: LORE_VALUES,
     });
 
     expect({ lineIds: overlay.lineIds, refused: overlay.refused }).toEqual({

@@ -158,6 +158,7 @@ describe("repoVariantFiles", () => {
           path: file.path,
           text: file.content,
         })),
+        loreValues: {},
         below: {
           pipelines: [],
           agents: new Map([["reviewer", SHIPPED_REVIEWER]]) as never,

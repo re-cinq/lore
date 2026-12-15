@@ -70,6 +70,7 @@ async function fakeSync(files: Record<string, string>) {
   await lines.stations.put("post-comment", POST_COMMENT_STATION);
   const deps: RepoPackSyncDeps = {
     now: () => state.now,
+    loreValues: {},
     reader: {
       headCommit: async () => {
         if (state.headFailure) {
@@ -146,6 +147,7 @@ describe("syncRepoPack", () => {
         "belowVersion",
         "floor",
         "lines",
+        "loreValues",
         "now",
         "reader",
         "skills",
@@ -966,6 +968,30 @@ describe("syncRepoPack lines", () => {
       station: "acme-widgets-triager",
       listed: ["triage-experiment"],
     });
+  });
+
+  it("puts acme-widgets-triager on the floor with image ghcr.io/re-cinq/lore-agent:3ef9f8a when its file names ${LORE_AGENT_IMAGE}", async () => {
+    const { deps, lines } = await fakeSync({
+      [TRIAGER_FILE]: TRIAGE_AGENT_TEXT.replace(
+        "acme/agent:2",
+        "${LORE_AGENT_IMAGE}",
+      ),
+      ...filesOf(TRIAGE_EXPERIMENT),
+    });
+
+    const result = await syncRepoPack(
+      {
+        ...deps,
+        loreValues: { LORE_AGENT_IMAGE: "ghcr.io/re-cinq/lore-agent:3ef9f8a" },
+      },
+      "acme/widgets",
+    );
+
+    expect({
+      refused: result.status === "applied" ? result.refused : result,
+      image: (await lines.agentDefinitions.get("acme-widgets-triager"))?.body
+        .settings.image,
+    }).toEqual({ refused: [], image: "ghcr.io/re-cinq/lore-agent:3ef9f8a" });
   });
 
   it("holds a line triage-experiment for acme/widgets and another for acme/gadgets under two ids", async () => {
