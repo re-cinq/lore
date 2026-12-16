@@ -6,8 +6,8 @@
 | Status     | In Progress                                                 |
 | Created    | 2026-11-13                                                  |
 | Owner      | Platform Engineering                                        |
-| Route      | `GET /api/versions`, `POST /api/service-versions`           |
-| Auth scope | `read` (GET), `write` (POST)                                |
+| Route      | `GET /api/versions`, `GET /api/version`, `POST /api/service-versions` |
+| Auth scope | `read` (both GETs), `write` (POST)                           |
 | Module     | `apps/lore-api/src/transport/routes/platform/versions.ts`   |
 
 `GET /api/versions` answers which build of every Lore part runs: the four services, the floor and each of its live clusters (with the AI subsystem there), the database schema, what is on the floor and the agent image. Issue #4581, story #4583.
@@ -48,6 +48,12 @@ The web UI holds no service credential, so lore-api reads the build and the plan
   onFloor: { pipelines: [{id, hash}], agentDefinitions },
   agentImage }
 ```
+
+`GET /api/version` *(added 2026-12-16)* answers `{build}`, the answering process's `LORE_BUILD_SHA`, or `dev` without one, and nothing else. It reads no database. ([validated by answers its LORE_BUILD_SHA abc1234 and nothing else, with no database @d380583e](apps/lore-api/src/transport/routes/platform/versions.test.ts#L78), [validated by answers dev for a process given no LORE_BUILD_SHA @8794286a](apps/lore-api/src/transport/routes/platform/versions.test.ts#L87))
+
+It refuses a caller without a token with 401. ([validated by refuses a caller without a token with 401 and names no build @7813f8ef](apps/lore-api/src/transport/routes/platform/versions.test.ts#L96))
+
+A deploy workflow reads it with the GitHub identity token of its run, so it stores no credential (FR-734 of [`specs/machine-callers-own-credentials/spec.md`](../../machine-callers-own-credentials/spec.md)).
 
 ## Behavior
 

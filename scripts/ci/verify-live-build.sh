@@ -15,7 +15,8 @@
 # contains the expected one. When the check cannot work at all (exit 2 of
 # live-build.sh: no URL or token, HTTP 401/403) it exits 2, or with
 # VERIFY_UNREADABLE=warn it warns and exits 0, so the deploy is not reported
-# as failed for a check that could not run.
+# as failed for a check that could not run. An identity token refused three times
+# in a row (exit 3 of live-build.sh) counts as such a check too.
 set -uo pipefail
 
 SERVICE="${1:?service: lore-api | stations | lore-mcp | lore-ui}"
@@ -49,15 +50,17 @@ contains_expected() {
 
 live=""
 seen=""
+refusals=0
 for attempt in $(seq 1 "$ATTEMPTS"); do
   live=$(bash "$HERE/live-build.sh" "$SERVICE" 2>"$ERR")
   code=$?
-  if [ "$code" -eq 2 ]; then
+  if [ "$code" -eq 3 ]; then refusals=$((refusals + 1)); else refusals=0; fi
+  if [ "$code" -eq 2 ] || [ "$refusals" -ge 3 ]; then
     cat "$ERR" >&2
     if [ "$UNREADABLE" = warn ]; then
       # A deploy workflow on main: the smoke test after this job still judges the
       # deploy by its health check, as it does without LORE_SMOKE_TOKEN (FR-522).
-      echo "::warning::The rollout of ${EXPECTED} to ${SERVICE} is not confirmed: this check cannot read which build runs (LORE_SMOKE_TOKEN unset or without the read scope)."
+      echo "::warning::The rollout of ${EXPECTED} to ${SERVICE} is not confirmed: this check cannot read which build runs ($(tr '\n' ' ' <"$ERR"))."
       exit 0
     fi
     echo "[lore] cannot read which build ${SERVICE} runs; fix this check's URL or token. This says nothing about the deploy itself." >&2

@@ -123,6 +123,10 @@ jobs:
     if: vars.LORE_MIRROR != 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      # lore-api tells its build to a run GitHub vouches for, so no token is stored.
+      id-token: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -131,7 +135,6 @@ jobs:
         run: bash scripts/ci/verify-live-build.sh lore-api "${{ needs.build.outputs.image_tag }}"
         env:
           LORE_API_URL: ${{ vars.LORE_API_URL }}
-          LORE_SMOKE_TOKEN: ${{ secrets.LORE_SMOKE_TOKEN }}
           VERIFY_UNREADABLE: warn
 
   smoke:
@@ -155,6 +158,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      id-token: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -162,7 +166,6 @@ jobs:
       - name: File or update the deploy-failed issue
         env:
           LORE_API_URL: ${{ vars.LORE_API_URL }}
-          LORE_SMOKE_TOKEN: ${{ secrets.LORE_SMOKE_TOKEN }}
           REASON: 'build ${{ needs.build.result }}, tag bump ${{ needs.deploy.result }}, rollout check ${{ needs.verify.result }}'
         run: |
           running=$(bash scripts/ci/live-build.sh lore-api 2>/dev/null || echo unknown)

@@ -137,11 +137,12 @@ function mintedCredentials({ minted, tokenName }: Principal) {
   return { ...(minted && { minted: true }), ...(tokenName && { tokenName }) };
 }
 
-// The routes a CI identity token or a repository's stored CI token may reach (a stored token has no ref, so FR-314 admits it on all of them): ingest only from the default branch (FR-156, FR-157), checks and the covering-tests read from any ref (FR-287, FR-536); every other route is refused.
+// The routes a CI identity token or a repository's stored CI token may reach (a stored token has no ref, so FR-314 admits it on all of them): ingest and the build lore-api runs only from the default branch (FR-156, FR-157, FR-734), checks and the covering-tests read from any ref (FR-287, FR-536); every other route is refused.
 const CI_ROUTE_REFS: Partial<Record<string, "default" | "any">> = {
   "POST /api/repos/{owner}/{repo}/ingest": "default",
   "GET /api/repos/{owner}/{repo}/ingest-state": "default",
   "POST /api/ingest": "default",
+  "GET /api/version": "default",
   "POST /api/repos/{owner}/{repo}/impact": "any",
   "GET /api/repos/{owner}/{repo}/impact/base": "any",
   "POST /api/spec-links/parse": "any",

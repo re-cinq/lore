@@ -279,6 +279,32 @@ describe("GitHub Actions identity token authorization per route and ref", () => 
     });
   });
 
+  it("answers a default-branch identity token with the build lore-api runs and nothing else, and refuses a pull request's token and a caller without a token", async () => {
+    process.env.LORE_BUILD_SHA = "abc1234";
+    const nowSec = Math.floor(currentNowMs / 1000);
+    const { server } = createServer();
+    const version = { method: "GET" as const, url: "/api/version" };
+    const pullRequestToken = signJwt({
+      ...baseClaims(nowSec),
+      sub: "repo:acme/app:pull_request",
+      ref: "refs/pull/42/merge",
+      event_name: "pull_request",
+    });
+
+    expect({
+      defaultBranch: answerOf(
+        await callJson(server, signJwt(baseClaims(nowSec)), version),
+      ),
+      pullRequest: (await callJson(server, pullRequestToken, version))
+        .statusCode,
+      noToken: (await server.inject(version)).statusCode,
+    }).toEqual({
+      defaultBranch: { status: 200, body: { build: "abc1234" } },
+      pullRequest: 403,
+      noToken: 401,
+    });
+  });
+
   it("accepts an identity token from any workflow file of the repository with access determined by its ref", async () => {
     const nowSec = Math.floor(currentNowMs / 1000);
     const { server } = createServer();

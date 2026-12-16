@@ -1,7 +1,12 @@
 import Hapi from "@hapi/hapi";
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { makePool } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
-import { serviceVersionsRoute, versionsRoute } from "./versions.js";
+import { buildServer } from "../../../app/build-server.js";
+import {
+  serviceVersionsRoute,
+  versionRoute,
+  versionsRoute,
+} from "./versions.js";
 import type { VersionSources } from "../../../work/versions/versions-answer.js";
 
 const failing = async (): Promise<never> => {
@@ -32,6 +37,7 @@ function serve(pool: ReturnType<typeof makePool> | null) {
     ),
   );
   server.route(serviceVersionsRoute(() => pool as never));
+  server.route(versionRoute());
 
   return server;
 }
@@ -56,6 +62,45 @@ describe("GET /api/versions", () => {
         agentImage: null,
       },
     });
+  });
+});
+
+describe("GET /api/version", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const answer = async (res: { statusCode: number; payload: string }) => ({
+    status: res.statusCode,
+    body: JSON.parse(res.payload) as unknown,
+  });
+
+  it("answers its LORE_BUILD_SHA abc1234 and nothing else, with no database", async () => {
+    vi.stubEnv("LORE_BUILD_SHA", "abc1234");
+
+    expect(await answer(await serve(null).inject("/api/version"))).toEqual({
+      status: 200,
+      body: { build: "abc1234" },
+    });
+  });
+
+  it("answers dev for a process given no LORE_BUILD_SHA", async () => {
+    vi.stubEnv("LORE_BUILD_SHA", "");
+
+    expect(await answer(await serve(null).inject("/api/version"))).toEqual({
+      status: 200,
+      body: { build: "dev" },
+    });
+  });
+
+  it("refuses a caller without a token with 401 and names no build", async () => {
+    vi.stubEnv("LORE_BUILD_SHA", "abc1234");
+    const refused = await buildServer(() => null).inject("/api/version");
+
+    expect({
+      status: refused.statusCode,
+      namesBuild: refused.payload.includes("abc1234"),
+    }).toEqual({ status: 401, namesBuild: false });
   });
 });
 

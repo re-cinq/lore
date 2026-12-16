@@ -147,8 +147,7 @@ test("pull requests that change the install chart check the pins of the v0.0.0 a
   assert.equal(stepRuns(job, "check-install-pins.sh v0.0.0 "), true);
 });
 
-// The services that report their build on lore-api's GET /api/versions, by
-// the key they report under there.
+// The services whose running build live-build.sh can read, by the name it takes.
 const LIVE_BUILD_KEYS = {
   ".github/workflows/build-lore-api.yml": "lore-api",
   ".github/workflows/build-stations.yml": "stations",

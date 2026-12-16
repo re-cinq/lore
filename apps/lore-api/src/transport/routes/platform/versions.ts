@@ -36,6 +36,22 @@ export function versionsRoute(
   };
 }
 
+const BuildSchema = z.object({ build: z.string() });
+
+/** The build this instance runs and nothing else: a deploy workflow waits on it, with GitHub's identity token of its run, until a rollout has arrived. GET /api/versions lists every part. */
+export function versionRoute(): ServerRoute {
+  return {
+    method: "GET",
+    path: "/api/version",
+    options: zodResponse(bearerScope("read"), BuildSchema, {
+      name: "LoreApiBuild",
+      description:
+        "The build the answering lore-api runs, or `dev` outside an image",
+    }),
+    handler: () => ({ build: process.env.LORE_BUILD_SHA || "dev" }),
+  };
+}
+
 // Only the lore-mcp gateway reports through this route: lore-api and stations write their own rows on their pools.
 const ServiceVersionBody = z.object({
   service: z.literal("lore-mcp"),

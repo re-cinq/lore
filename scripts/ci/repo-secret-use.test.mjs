@@ -97,6 +97,37 @@ test("the UI and API builds hand their smoke test LORE_SMOKE_TOKEN and no other 
   }
 });
 
+test("the API build's rollout check and failure report may ask GitHub for the run's identity token and get lore-api's URL and no LORE_SMOKE_TOKEN, while the stations and gateway builds still hand theirs the token", () => {
+  const tokenOf = (workflow, script) =>
+    stepEnv(`${WORKFLOWS}/${workflow}`, script).LORE_SMOKE_TOKEN;
+  const secret = "${{ secrets.LORE_SMOKE_TOKEN }}";
+  const { jobs } = workflow(`${WORKFLOWS}/build-lore-api.yml`);
+
+  assert.deepEqual(
+    stepEnv(`${WORKFLOWS}/build-lore-api.yml`, "verify-live-build.sh"),
+    { LORE_API_URL: "${{ vars.LORE_API_URL }}", VERIFY_UNREADABLE: "warn" },
+  );
+  assert.deepEqual(
+    [jobs.verify.permissions, jobs["report-failure"].permissions],
+    [
+      { contents: "read", "id-token": "write" },
+      { contents: "read", issues: "write", "id-token": "write" },
+    ],
+  );
+
+  for (const script of ["ci/verify-live-build.sh", "ci/live-build.sh"]) {
+    assert.deepEqual(
+      [
+        tokenOf("build-lore-api.yml", script),
+        tokenOf("build-stations.yml", script),
+        tokenOf("build-mcp-server.yml", script),
+      ],
+      [undefined, secret, secret],
+      script,
+    );
+  }
+});
+
 test("no workflow of this repository reads the LORE_INGEST_TOKEN secret", () => {
   const readers = readdirSync(WORKFLOWS).filter((file) =>
     /secrets\.LORE_INGEST_TOKEN/.test(

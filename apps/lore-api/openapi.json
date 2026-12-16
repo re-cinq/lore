@@ -17753,6 +17753,44 @@
         "x-required-scope": "admin"
       }
     },
+    "/api/version": {
+      "get": {
+        "operationId": "get_api_version",
+        "summary": "GET /api/version",
+        "tags": ["Analytics"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The build the answering lore-api runs, or `dev` outside an image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreApiBuild"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read"
+      }
+    },
     "/api/versions": {
       "get": {
         "operationId": "get_api_versions",
@@ -26337,6 +26375,16 @@
           }
         },
         "required": ["ok", "issue_number"],
+        "additionalProperties": false
+      },
+      "LoreApiBuild": {
+        "type": "object",
+        "properties": {
+          "build": {
+            "type": "string"
+          }
+        },
+        "required": ["build"],
         "additionalProperties": false
       },
       "MemoryAuditPage": {

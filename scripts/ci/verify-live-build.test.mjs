@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, chmodSync, readFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -31,22 +37,43 @@ function repo() {
   return { dir, older, newer, side };
 }
 
-/** A PATH whose `curl` answers with `body` and HTTP `status`, logging the URLs it was asked for. */
-function fakeCurl(body, status) {
+const OIDC_URL = "https://github.example/oidc?api-version=2";
+
+/** A PATH whose `curl` gives the `answers` in turn, the last one for every later call, logging the URLs and the Authorization headers it was asked with (a header given as `@file` is read from the file). A call to GitHub's identity-token URL is no turn: it answers `oidc`, by default a token numbered by the call, and logs the audience asked for. */
+function fakeCurl(answers, oidc = {}) {
   const dir = mkdtempSync(join(tmpdir(), "verify-live-build-bin-"));
 
-  writeFileSync(join(dir, "answer.json"), JSON.stringify(body));
+  answers.forEach(({ body, status }, index) => {
+    writeFileSync(join(dir, `answer-${index + 1}.json`), JSON.stringify(body));
+    writeFileSync(join(dir, `status-${index + 1}`), String(status));
+  });
   writeFileSync(
     join(dir, "curl"),
     `#!/usr/bin/env bash
-out=""
+out="" url="" auth="" audience=""
 for arg in "$@"; do
   [ "$prev" = "-o" ] && out="$arg"
-  case "$arg" in http*) echo "$arg" >> "${dir}/urls.log" ;; esac
+  case "$arg" in
+    http*) url="$arg" ;;
+    Authorization:*) auth="$arg" ;;
+    @*) auth="$(cat "\${arg#@}")" ;;
+    audience=*) audience="$arg" ;;
+  esac
   prev="$arg"
 done
-cp "${dir}/answer.json" "$out"
-printf '%s' "${status}"
+if [ "$url" = "${OIDC_URL}" ]; then
+  echo "$auth $audience" >> "${dir}/oidc.log"
+  issued=$(wc -l < "${dir}/oidc.log" | tr -d ' ')
+  echo '${JSON.stringify(oidc.body ?? { value: "run-token-ISSUED" })}' | sed "s/ISSUED/$issued/" > "$out"
+  echo ${oidc.status ?? 200}
+  exit 0
+fi
+echo "$url" >> "${dir}/urls.log"
+[ -n "$auth" ] && echo "$auth" >> "${dir}/auth.log"
+call=$(wc -l < "${dir}/urls.log" | tr -d ' ')
+[ "$call" -gt ${answers.length} ] && call=${answers.length}
+cp "${dir}/answer-$call.json" "$out"
+cat "${dir}/status-$call"
 `,
   );
   chmodSync(join(dir, "curl"), 0o755);
@@ -59,10 +86,12 @@ function verify({
   service = "stations",
   body,
   status = 200,
+  answers = [{ body, status }],
+  oidc,
   expected,
   env = {},
 }) {
-  const bin = fakeCurl(body, status);
+  const bin = fakeCurl(answers, oidc);
   const result = spawnSync("bash", [SCRIPT, service, expected], {
     cwd,
     encoding: "utf8",
@@ -71,21 +100,23 @@ function verify({
       PATH: `${bin}:${process.env.PATH}`,
       LORE_API_URL: "https://lore.example",
       LORE_SMOKE_TOKEN: "t",
+      ACTIONS_ID_TOKEN_REQUEST_URL: OIDC_URL,
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request-token",
       VERIFY_ATTEMPTS: "2",
       VERIFY_INTERVAL: "0",
       VERIFY_MAIN_REF: "main",
       ...env,
     },
   });
-  let urls = "";
+  const logged = (file) =>
+    existsSync(join(bin, file)) ? readFileSync(join(bin, file), "utf8") : "";
 
-  try {
-    urls = readFileSync(join(bin, "urls.log"), "utf8");
-  } catch {
-    urls = "";
-  }
-
-  return { ...result, urls };
+  return {
+    ...result,
+    urls: logged("urls.log"),
+    auth: logged("auth.log"),
+    oidc: logged("oidc.log"),
+  };
 }
 
 const stationsOn = (build) => ({ lore: { stations: { build } } });
@@ -186,17 +217,216 @@ test("says it got no answer, not that the deploy failed, when the endpoint never
   assert.match(result.stderr, /stations never answered which build it runs/);
 });
 
-test("reads lore-api's build from the instance that answered, not from its last recorded start", () => {
-  const { dir, older, newer } = repo();
-  const body = {
-    latest: { build: newer },
-    lore: { "lore-api": { build: older } },
-  };
+test("confirms lore-api on /api/version with the run's GitHub identity token addressed to LORE_API_URL, and with no LORE_SMOKE_TOKEN", () => {
+  const { dir, newer } = repo();
+  const result = verify({
+    cwd: dir,
+    service: "lore-api",
+    body: { build: newer },
+    expected: newer,
+    env: {
+      LORE_API_URL: "https://lore.example/",
+      LORE_SMOKE_TOKEN: "",
+      VERIFY_UNREADABLE: "warn",
+    },
+  });
 
-  assert.equal(
-    verify({ cwd: dir, service: "lore-api", body, expected: newer }).status,
-    0,
+  assert.deepEqual(
+    [result.status, result.urls, result.auth, result.oidc],
+    [
+      0,
+      "https://lore.example/api/version\n",
+      "Authorization: Bearer run-token-1\n",
+      "Authorization: Bearer request-token audience=https://lore.example/\n",
+    ],
   );
+  assert.doesNotMatch(result.stdout, /::warning::/);
+});
+
+test("never sends lore-api the LORE_SMOKE_TOKEN, and asks GitHub for a new identity token on every attempt", () => {
+  const { dir, older, newer } = repo();
+  const result = verify({
+    cwd: dir,
+    service: "lore-api",
+    answers: [
+      { body: { build: older }, status: 200 },
+      { body: { build: newer }, status: 200 },
+    ],
+    expected: newer,
+  });
+
+  assert.deepEqual(
+    [result.status, result.auth],
+    [
+      0,
+      "Authorization: Bearer run-token-1\nAuthorization: Bearer run-token-2\n",
+    ],
+  );
+});
+
+test("in a job with no identity token to ask for, warns that lore-api's rollout is not confirmed, names the missing id-token permission and asks lore-api nothing", () => {
+  const { dir, newer } = repo();
+  const result = verify({
+    cwd: dir,
+    service: "lore-api",
+    body: { build: newer },
+    expected: newer,
+    env: { ACTIONS_ID_TOKEN_REQUEST_URL: "", VERIFY_UNREADABLE: "warn" },
+  });
+
+  assert.deepEqual([result.status, result.urls], [0, ""]);
+  assert.match(
+    result.stdout,
+    /::warning::The rollout of .* is not confirmed: .*id-token: write/,
+  );
+});
+
+test("asks again when GitHub issues no identity token, and fails when it never does, asking lore-api nothing", () => {
+  const { dir, newer } = repo();
+  const result = verify({
+    cwd: dir,
+    service: "lore-api",
+    body: { build: newer },
+    oidc: { status: 503, body: {} },
+    expected: newer,
+    env: { VERIFY_UNREADABLE: "warn" },
+  });
+
+  assert.deepEqual([result.status, result.urls], [1, ""]);
+  assert.equal(result.oidc.trim().split("\n").length, 2);
+  assert.match(result.stderr, /GitHub issued no identity token/);
+});
+
+test("warns and passes when lore-api refuses the identity token with 401 three times in a row, naming what lore-api accepts", () => {
+  const { dir, newer } = repo();
+  const result = verify({
+    cwd: dir,
+    service: "lore-api",
+    body: { error: "invalid token" },
+    status: 401,
+    expected: newer,
+    env: { VERIFY_UNREADABLE: "warn", VERIFY_ATTEMPTS: "9" },
+  });
+
+  assert.equal(result.status, 0);
+  assert.equal(result.urls.trim().split("\n").length, 3);
+  assert.match(
+    result.stdout,
+    /::warning::.*did not accept this run's GitHub identity token/,
+  );
+});
+
+test("asks again with a new identity token after two 401s, as of a lore-api that cannot fetch GitHub's keys yet, and counts anew after any other answer", () => {
+  const { dir, older, newer } = repo();
+  const refused = { body: { error: "invalid token" }, status: 401 };
+  const result = verify({
+    cwd: dir,
+    service: "lore-api",
+    answers: [
+      refused,
+      refused,
+      { body: { build: older }, status: 200 },
+      refused,
+      refused,
+      { body: { build: newer }, status: 200 },
+    ],
+    expected: newer,
+    env: { VERIFY_UNREADABLE: "warn", VERIFY_ATTEMPTS: "9" },
+  });
+
+  assert.equal(result.status, 0);
+  assert.match(
+    result.stdout,
+    new RegExp(`attempt 6/9: lore-api runs ${newer}`),
+  );
+  assert.match(result.auth, /run-token-6\n$/);
+  assert.doesNotMatch(result.stdout, /::warning::/);
+});
+
+test("waits through a 404 of a lore-api that does not serve /api/version yet, then through the older build, until the deployed one answers", () => {
+  const { dir, older, newer } = repo();
+  const result = verify({
+    cwd: dir,
+    service: "lore-api",
+    answers: [
+      { body: { error: "Not Found" }, status: 404 },
+      { body: { build: older }, status: 200 },
+      { body: { build: newer }, status: 200 },
+    ],
+    expected: newer,
+    env: {
+      LORE_SMOKE_TOKEN: "",
+      VERIFY_UNREADABLE: "warn",
+      VERIFY_ATTEMPTS: "5",
+    },
+  });
+
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /attempt 1\/5: lore-api runs <no answer: .*404/);
+  assert.match(
+    result.stdout,
+    new RegExp(`attempt 2/5: lore-api runs ${older}, expected ${newer}`),
+  );
+  assert.match(
+    result.stdout,
+    new RegExp(`attempt 3/5: lore-api runs ${newer}`),
+  );
+});
+
+test("fails a lore-api that answers 404 on /api/version until the last attempt, even with VERIFY_UNREADABLE=warn", () => {
+  const { dir, newer } = repo();
+  const result = verify({
+    cwd: dir,
+    service: "lore-api",
+    body: {},
+    status: 404,
+    expected: newer,
+    env: { LORE_SMOKE_TOKEN: "", VERIFY_UNREADABLE: "warn" },
+  });
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /lore-api never answered which build it runs/);
+});
+
+test("without LORE_API_URL, warns that lore-api's rollout is not confirmed and names the URL, not a stored token, as missing", () => {
+  const { dir, newer } = repo();
+  const result = verify({
+    cwd: dir,
+    service: "lore-api",
+    body: {},
+    expected: newer,
+    env: {
+      LORE_API_URL: "",
+      LORE_SMOKE_TOKEN: "",
+      VERIFY_UNREADABLE: "warn",
+    },
+  });
+
+  assert.equal(result.status, 0);
+  assert.match(
+    result.stdout,
+    /::warning::The rollout of .* is not confirmed: .*LORE_API_URL must be set/,
+  );
+  assert.doesNotMatch(result.stdout, /LORE_SMOKE_TOKEN/);
+});
+
+test("reads stations and lore-mcp from /api/versions with the token", () => {
+  const { dir, newer } = repo();
+
+  for (const service of ["stations", "lore-mcp"]) {
+    const result = verify({
+      cwd: dir,
+      service,
+      body: { lore: { [service]: { build: newer } } },
+      expected: newer,
+    });
+
+    assert.deepEqual(
+      [result.status, result.urls, result.auth],
+      [0, "https://lore.example/api/versions\n", "Authorization: Bearer t\n"],
+      service,
+    );
+  }
 });
 
 test("checks lore-ui on its public URL when one is set", () => {

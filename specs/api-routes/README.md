@@ -66,5 +66,5 @@ that's plumbing, not duplication.
 | Route | Spec | Auth | Purpose |
 |-------|------|------|---------|
 | `GET /healthz` | [spec](healthz/spec.md) | none | Liveness probe. |
-| `GET /api/versions` | [spec](versions/spec.md) | read | Which build of every Lore part runs; `POST /api/service-versions` (write) records the gateway's start. |
+| `GET /api/versions` | [spec](versions/spec.md) | read | Which build of every Lore part runs; `POST /api/service-versions` (write) records the gateway's start, and `GET /api/version` (read, or a default-branch run's GitHub identity token) answers the build of lore-api alone. |
 | `/api/tokens` | [spec](tokens/spec.md) | admin | API token create / list / revoke. |

@@ -78,6 +78,7 @@ const ORG_WIDE_ROUTES = new Set<string>([
   "* /api/tokens",
   "GET /api/shared-token/readiness",
   "GET /api/platform/llm-status",
+  "GET /api/version",
   "GET /api/versions",
   "GET /api/release",
   "GET /api/service-versions",

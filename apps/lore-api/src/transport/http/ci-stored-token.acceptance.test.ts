@@ -206,6 +206,7 @@ describe("Repository stored CI token kind and authorization", () => {
       impact: 200,
       testsCovering: 200,
       specLinksParse: 200,
+      version: 200,
       caseInsensitiveIngest: 200,
     });
   });
@@ -333,6 +334,7 @@ describe("Repository stored CI token kind and authorization", () => {
         impact: 401,
         testsCovering: 401,
         specLinksParse: 401,
+        version: 401,
       },
       mutations: [],
     });
@@ -454,7 +456,15 @@ async function probeCiRoutes(
     })
   ).statusCode;
 
-  return { ...repoStatuses, specLinksParse };
+  const version = (
+    await server.inject({
+      method: "GET",
+      url: "/api/version",
+      headers: { authorization: `Bearer ${token}` },
+    })
+  ).statusCode;
+
+  return { ...repoStatuses, specLinksParse, version };
 }
 
 async function probeRepoCiRoutes(

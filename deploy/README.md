@@ -62,9 +62,11 @@ with the UI, so the session cookie rides the socket's upgrade.
    first sync of the move to this cluster.
 4. The build workflow's `verify` job waits (up to 20 minutes) until the
    service reports the new build, or a newer build of `main` that contains it
-   (`scripts/ci/verify-live-build.sh`): lore-api through the instance that
-   answers `GET /api/versions`, lore-ui through its public `/api/version`,
-   stations and the MCP gateway through the start they last recorded there.
+   (`scripts/ci/verify-live-build.sh`): lore-ui through its public
+   `/api/version`, lore-api through its own `/api/version`, which it answers
+   to the run's GitHub identity token (no stored token), stations and the MCP
+   gateway through the start they last recorded on `GET /api/versions`, which
+   needs a read token.
    Only then do the smoke tests run.
 
 A change that is not an image (an env var, a hostname, a resource request, a
