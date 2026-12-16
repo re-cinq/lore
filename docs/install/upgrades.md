@@ -121,7 +121,10 @@ Up to release 2.5.1, every onboarding, **Update setup** and run of the `ingest-s
 
 From the release that runs the floor 0.21.1 and the agent subsystem v0.23.0, an agent can read secrets from a Kubernetes Secret kept for its repository. See [Pass secrets to agents](https://re-cinq.github.io/lore/run/agent-secrets/).
 
-- **Apply the custom resource definitions once after the upgrade.** Helm installs them with a new install and never changes them on an upgrade. Run `helm show crds oci://ghcr.io/re-cinq/charts/lore-install | kubectl apply --server-side -f -`.
+- **With Argo CD, the sync applies the new custom resource definitions.** Argo CD applies the definitions in the chart like every other object, so there is nothing to run. After the sync, check them with the command below.
+- **With Helm, apply them once after the upgrade.** Helm installs them with a new install and never changes them on an upgrade. Run `helm show crds oci://ghcr.io/re-cinq/charts/lore-install | kubectl apply --server-side -f -`.
+- **With Flux, set `spec.upgrade.crds: CreateReplace` on the `HelmRelease`**, or apply them once as with Helm. Flux leaves the definitions alone on an upgrade unless that is set.
+- **Check that the cluster has them.** `kubectl get crd agents.agents.re-cinq.com -o jsonpath='{.spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.secrets.items.properties.secret.type}'` prints `string` once the new definitions are in place, and nothing before.
 - **Nothing else changes if you skip it.** Agents that name no secret run as before. A run whose agent names one fails when that agent starts, and says the field `spec.secrets[0].secret` is unknown.
 - **A secret is never read from another Secret.** The floor refuses such a run on a cluster whose agent subsystem is older than v0.23.0, and on one whose definitions are older, instead of reading the key from `agent-secrets`.
 
