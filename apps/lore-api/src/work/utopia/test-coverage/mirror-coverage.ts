@@ -62,9 +62,14 @@ export async function mirrorReportFor(
   mirrored: MirroredReport,
   clock: MirrorClock = REAL_CLOCK,
 ): Promise<void> {
-  if (utopiaConfigured()) {
+  if (utopiaConfigured() && !namesNoTest(mirrored)) {
     await mirrorPart(repo, mirrored, clock);
   }
+}
+
+/** A whole report that names no test, as CI sends when a change affects no test file: it pushes nothing, so the mirror holds what it held and the report leaves the ledger alone. Beginning it would withdraw the published commit, which only a part that covered lines publishes again, and would hold back the parts of a report still being sent. Dgraph's stamp stays as well: a report with no result writes no coverage record, and only a record stamps it. */
+function namesNoTest({ report, part = WHOLE }: MirroredReport): boolean {
+  return part.total === 1 && reportRuns(report).tests.length === 0;
 }
 
 async function mirrorPart(

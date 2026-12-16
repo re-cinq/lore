@@ -770,6 +770,35 @@ describe("mirrorReportFor with no graph store", () => {
     expect(publishedCoverage()).toBe("c".repeat(40));
   });
 
+  it("keeps ccc… as the coverage commit when a report at ddd… that names no test follows the covering report", async () => {
+    await mirrorReportFor("re-cinq/lore", COVERING_REPORT);
+
+    await mirrorReportFor("re-cinq/lore", {
+      commit: "d".repeat(40),
+      report: { tests: [], results: [] },
+    });
+
+    expect(publishedCoverage()).toBe("c".repeat(40));
+  });
+
+  it("records ccc… for a report sent in two parts when a report at ddd… that names no test arrived between them", async () => {
+    await mirrorReportFor("re-cinq/lore", {
+      ...COVERING_REPORT,
+      part: { seq: 1, total: 2 },
+    });
+    await mirrorReportFor("re-cinq/lore", {
+      commit: "d".repeat(40),
+      report: { tests: [], results: [] },
+    });
+
+    await mirrorReportFor("re-cinq/lore", {
+      ...REPORT,
+      part: { seq: 2, total: 2 },
+    });
+
+    expect(publishedCoverage()).toBe("c".repeat(40));
+  });
+
   it("records no coverage commit for a report that covered no line", async () => {
     await mirrorReportFor("re-cinq/lore", REPORT);
 
