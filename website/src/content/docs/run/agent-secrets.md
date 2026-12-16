@@ -16,6 +16,18 @@ Two people are involved:
 | Whoever runs the cluster | creates one Secret for the repository and puts the values in it |
 | Whoever merges to the repository, or to the organization pack | names the secret in an agent file |
 
+## Before you start
+
+Secrets for agents need the floor 0.21.1 and the agent subsystem v0.23.0, which the `lore-install` chart runs from the release that first carries this page.
+
+An install that was **upgraded** to that release needs one more step. Helm does not change custom resource definitions that are already in the cluster, and the older ones have no place for the name of a repository's Secret. Apply the new ones once:
+
+```bash
+helm show crds oci://ghcr.io/re-cinq/charts/lore-install | kubectl apply --server-side -f -
+```
+
+Until then a run whose agent names a secret fails when that agent starts. It never falls back to another Secret.
+
 ## How it works
 
 1. An agent file lists the secrets the agent needs under `config.secrets`. Each entry is the name of an environment variable and the key that holds its value.
@@ -124,6 +136,8 @@ Agent pods reach only public addresses on port 443. A registry on a private addr
 | The agent's pod never starts and the visit fails | the Secret does not exist in the agents' namespace, or it has no such key | check the name against step 1 and the keys with `kubectl describe secret` |
 | The variable is empty or old | the pod started before you changed the Secret | start the run again. A pod reads its secrets once, when it starts |
 | The agent file is refused on the repository's **Agents** tab | a `name` that is no environment variable name, an entry without a `ref`, or two entries of one `name` | fix the file. The **Last sync of .lore** card shows the reason |
+| The visit fails and its error names an unknown field, `spec.secrets[0].secret` | the cluster's custom resource definitions are older than the agent subsystem v0.23.0 | apply the new ones, see [Before you start](#before-you-start) |
+| The visit fails with `this cluster runs ai-agent-subsystem …, which reads every secret from agent-secrets` | the cluster's agent subsystem is older than v0.23.0, or its version cannot be read | upgrade Lore, or the subsystem where you run it yourself |
 | A run that has no repository cannot start the agent | there is no repository whose Secret could be read | name secrets only on agents that run for a repository |
 
 ## What an agent can do with a secret

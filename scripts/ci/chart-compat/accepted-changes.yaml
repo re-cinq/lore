@@ -2862,7 +2862,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/10/resourceNames
@@ -2885,7 +2885,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/10/resources/0
@@ -2908,7 +2908,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/10/verbs/1
@@ -2930,7 +2930,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/10/verbs/2
@@ -2952,7 +2952,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/11
@@ -2982,7 +2982,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/7/apiGroups/0
@@ -3005,7 +3005,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/7/resources/0
@@ -3028,7 +3028,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/7/verbs/0
@@ -3051,7 +3051,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/7/verbs/1
@@ -3073,7 +3073,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/7/verbs/2
@@ -3095,7 +3095,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/8/resources/0
@@ -3118,7 +3118,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/8/verbs/1
@@ -3140,7 +3140,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/8/verbs/2
@@ -3162,7 +3162,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/9/apiGroups/0
@@ -3185,7 +3185,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/9/resources/0
@@ -3208,7 +3208,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/9/verbs/1
@@ -3230,7 +3230,7 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: rbac.authorization.k8s.io/v1 Role lore-floor/agent-controller
   path: /rules/9/verbs/2
@@ -3252,13 +3252,13 @@
     Role gains one rule, create on poddisruptionbudgets in its own namespace.
     The rule stands before the one for pods, so every later rule moves down one
     place and this comparison by place reports each. No rule is lost or
-    narrowed. The v0.21.9 controller an install runs uses it to keep evictions off a run's
+    narrowed. The v0.23.0 controller an install runs uses it to keep evictions off a run's
     pod.
 - object: apps/v1 Deployment lore-floor/agent-controller
   path: /spec/template/spec/containers/name=controller/env/name=AGENT_IMAGE/value
   change: changed
   before: ghcr.io/re-cinq/ai-agent:v0.21.5
-  after: ghcr.io/re-cinq/ai-agent:v0.21.9
+  after: ghcr.io/re-cinq/ai-agent:v0.23.0
   fixtures:
     - install-aks
     - install-gke
@@ -3271,11 +3271,12 @@
     - install-floor-no-git-credential
     - install-floor-workloads-off
     - install-floor-cluster-agent-only
-  reason: The install chart runs ai-agent-subsystem v0.21.9 instead of v0.21.5. The
+  reason: The install chart runs ai-agent-subsystem v0.23.0 instead of v0.21.5. The
     controller and the agent image are one release and move together, and the
     agent image's tag is in an environment value, which the check compares. A run
-    of v0.21.9 also restarts once on its agent's fallback model. An agent that
-    names none runs as before.
+    of v0.23.0 also restarts once on its agent's fallback model, and reads a
+    secrets entry that names a Secret from that Secret. An agent that names
+    neither runs as before.
 - object: v1 ConfigMap lore-ui/lore-ui-migrations
   path: /data/0162_clusters.sql
   change: added
@@ -3333,3 +3334,91 @@
     floor's chart renders only while the floor's api is on, together with the
     Job. It is a hook object Helm deletes after the hooks ran, and nothing else
     runs as it.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition
+    /agentdefinitions.agents.re-cinq.com
+  path: /spec/versions/name=v1alpha1/schema/openAPIV3Schema/properties/spec/properties/resources/properties/mcp_servers/items/properties/env/items/properties/secret
+  change: added
+  after: &a1
+    type: string
+    pattern: ^agent-secrets(-[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$
+    maxLength: 253
+    description: "The Secret in the run's namespace that holds the key:
+      agent-secrets, or a name that starts with agent-secrets-. Empty means
+      agent-secrets. An entry of resources.secrets or of an Agent's secrets
+      takes it; an MCP server's env does not."
+  fixtures: &a2
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Floor 0.21.1 (re-cinq/floor#458, re-cinq/floor#460) gives an agent the
+    secrets its config.secrets names from a Secret of the run's repository, and the CRDs of
+    ai-agent-subsystem v0.23.0 hold that Secret's name in this optional field of
+    a secrets entry. No stored object has it, and an entry without it reads
+    agent-secrets as before. Helm does not touch an installed CRD on an upgrade,
+    so only a new install gets it.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition
+    /agentdefinitions.agents.re-cinq.com
+  path: /spec/versions/name=v1beta1/schema/openAPIV3Schema/properties/spec/properties/resources/properties/mcp_servers/items/properties/env/items/properties/secret
+  change: added
+  after: *a1
+  fixtures: *a2
+  reason: Floor 0.21.1 (re-cinq/floor#458, re-cinq/floor#460) gives an agent the
+    secrets its config.secrets names from a Secret of the run's repository, and the CRDs of
+    ai-agent-subsystem v0.23.0 hold that Secret's name in this optional field of
+    a secrets entry. No stored object has it, and an entry without it reads
+    agent-secrets as before. Helm does not touch an installed CRD on an upgrade,
+    so only a new install gets it.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition
+    /agentdefinitions.agents.re-cinq.com
+  path: /spec/versions/name=v1alpha1/schema/openAPIV3Schema/properties/spec/properties/resources/properties/secrets/items/properties/secret
+  change: added
+  after: *a1
+  fixtures: *a2
+  reason: Floor 0.21.1 (re-cinq/floor#458, re-cinq/floor#460) gives an agent the
+    secrets its config.secrets names from a Secret of the run's repository, and the CRDs of
+    ai-agent-subsystem v0.23.0 hold that Secret's name in this optional field of
+    a secrets entry. No stored object has it, and an entry without it reads
+    agent-secrets as before. Helm does not touch an installed CRD on an upgrade,
+    so only a new install gets it.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition
+    /agentdefinitions.agents.re-cinq.com
+  path: /spec/versions/name=v1beta1/schema/openAPIV3Schema/properties/spec/properties/resources/properties/secrets/items/properties/secret
+  change: added
+  after: *a1
+  fixtures: *a2
+  reason: Floor 0.21.1 (re-cinq/floor#458, re-cinq/floor#460) gives an agent the
+    secrets its config.secrets names from a Secret of the run's repository, and the CRDs of
+    ai-agent-subsystem v0.23.0 hold that Secret's name in this optional field of
+    a secrets entry. No stored object has it, and an entry without it reads
+    agent-secrets as before. Helm does not touch an installed CRD on an upgrade,
+    so only a new install gets it.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition /agents.agents.re-cinq.com
+  path: /spec/versions/name=v1alpha1/schema/openAPIV3Schema/properties/spec/properties/secrets/items/properties/secret
+  change: added
+  after: *a1
+  fixtures: *a2
+  reason: Floor 0.21.1 (re-cinq/floor#458, re-cinq/floor#460) gives an agent the
+    secrets its config.secrets names from a Secret of the run's repository, and the CRDs of
+    ai-agent-subsystem v0.23.0 hold that Secret's name in this optional field of
+    a secrets entry. No stored object has it, and an entry without it reads
+    agent-secrets as before. Helm does not touch an installed CRD on an upgrade,
+    so only a new install gets it.
+- object: apiextensions.k8s.io/v1 CustomResourceDefinition /agents.agents.re-cinq.com
+  path: /spec/versions/name=v1beta1/schema/openAPIV3Schema/properties/spec/properties/secrets/items/properties/secret
+  change: added
+  after: *a1
+  fixtures: *a2
+  reason: Floor 0.21.1 (re-cinq/floor#458, re-cinq/floor#460) gives an agent the
+    secrets its config.secrets names from a Secret of the run's repository, and the CRDs of
+    ai-agent-subsystem v0.23.0 hold that Secret's name in this optional field of
+    a secrets entry. No stored object has it, and an entry without it reads
+    agent-secrets as before. Helm does not touch an installed CRD on an upgrade,
+    so only a new install gets it.
