@@ -45,7 +45,7 @@ The agents namespace is the namespace the floor's release runs agents in. What t
 
 The `/agents` page lists the organization's agents and has no Edit link, and `PUT` and `DELETE /api/agent-definitions/{name}` answer `410`: an organization default changes in the pack. A repository's **Agents** tab lists its agents the same way, and `POST` and `PUT` on `/api/repos/{owner}/{repo}/agent-definitions` and `DELETE` on `/api/repos/{owner}/{repo}/agent-definitions/{name}` answer `410`: a repository's agents change in its `.lore/agents/` folder. See [Pack layout reference](/lore/packs/layout/#agents-and-skills-the-pack-manages-are-read-only).
 
-An agent that needs a credential for its work, such as a private package registry's token, gets it from a Kubernetes Secret kept for its repository. See [Pass secrets to agents](/lore/run/agent-secrets/).
+An agent that needs a credential for its work, such as a private package registry's token, gets it from the repository's agent secrets, which a repository admin sets on its Settings page under **Agent secrets**. See [Pass secrets to agents](/lore/run/agent-secrets/).
 
 A skill that names a model of another vendor's CLI runs on the agent's own model instead, unless the agent's `config.skills_source` ends in `/verbatim`, which serves its skills unchanged.
 

@@ -79,6 +79,7 @@ What to know about this layout:
 - **The source with `ref` and no `path` produces no manifests.** It only supplies files.
 - **Each source has its own `targetRevision`.** As written, the chart follows version tags and your values follow `main` of your repository, so a values change is deployed without a Lore tag. To gate values on tags as well, give that source a tag or a constraint too.
 - **The AppProject must allow both repositories** in `sourceRepos`, and Argo CD needs credentials for both.
+- **The AppProject must allow the floor's admission policy.** The floor chart installs a `ValidatingAdmissionPolicy` and a `ValidatingAdmissionPolicyBinding` (group `admissionregistration.k8s.io`), which a project that lists its cluster-scoped kinds refuses with "not permitted in project". Add both to `clusterResourceWhitelist`, by name where your Argo CD takes one, or set `clusterAgent.manageRepositorySecrets: false` for the floor. See [Pass secrets to agents](/lore/run/agent-secrets/).
 - **Deleting an Application the ApplicationSet generated removes its resources** unless the ApplicationSet preserves them. When moving an existing installation to a standalone Application, set `spec.syncPolicy.preserveResourcesOnDeletion: true` on the ApplicationSet first, then add the selector, then create the Application above.
 
 Check what was resolved for each source:

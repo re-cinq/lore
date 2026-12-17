@@ -53,6 +53,9 @@ const SPEC_ADMIN_ROUTES: readonly string[] = [
   "PUT /api/repos/{owner}/{repo}/onboarded",
   "POST /api/repos/{owner}/{repo}/pack/check",
   "POST /api/repos/{owner}/{repo}/pack/sync",
+  "GET /api/repos/{owner}/{repo}/secrets",
+  "PUT /api/repos/{owner}/{repo}/secrets/{key}",
+  "DELETE /api/repos/{owner}/{repo}/secrets/{key}",
 ];
 
 const ORG_WIDE_ROUTES = new Set<string>([
@@ -643,6 +646,21 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
     buildRequest: (repo) => ({
       url: `/api/repos/${repo}/lines/triage-experiment/start`,
     }),
+  },
+  "GET /api/repos/{owner}/{repo}/secrets": {
+    defaultLevel: "admin",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/secrets` }),
+  },
+  "PUT /api/repos/{owner}/{repo}/secrets/{key}": {
+    defaultLevel: "admin",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/secrets/npm-token`,
+      payload: { value: "npm_s3cret" },
+    }),
+  },
+  "DELETE /api/repos/{owner}/{repo}/secrets/{key}": {
+    defaultLevel: "admin",
+    buildRequest: (repo) => ({ url: `/api/repos/${repo}/secrets/npm-token` }),
   },
   "POST /api/repos/{owner}/{repo}/workflow-update": {
     defaultLevel: "write",

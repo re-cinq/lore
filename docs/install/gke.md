@@ -146,6 +146,8 @@ unset ANTHROPIC_API_KEY
 
 It prints `secret/agent-secrets patched`. A Gemini key goes under `GEMINI_API_KEY`. A Claude Code OAuth token goes under `CLAUDE_CODE_OAUTH_TOKEN`, with `floor.clusterAgent.modelSecretKeys: claude=CLAUDE_CODE_OAUTH_TOKEN` in your values file. A change reaches new runs only. Every agent's model must be one your key serves: `node scripts/list-agent-models.mjs` lists the model ids the shipped agents name and how many agents name each, and `/agents` changes an agent's model.
 
+This Secret holds the model key only. A credential one repository's agents need, such as a package registry's token, is set in Lore on that repository's Settings page, with no `kubectl`. See [Pass secrets to agents](https://re-cinq.github.io/lore/run/agent-secrets/).
+
 Check which models the cluster can run. The subsystem keeps a model catalog, refreshed every hour, and the floor reports it:
 
 ```bash

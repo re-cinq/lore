@@ -3098,6 +3098,41 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/repos/{owner}/{repo}/secrets": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/repos/{owner}/{repo}/secrets */
+    get: operations["get_api_repos_owner_repo_secrets"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/repos/{owner}/{repo}/secrets/{key}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** PUT /api/repos/{owner}/{repo}/secrets/{key} */
+    put: operations["put_api_repos_owner_repo_secrets_key"];
+    post?: never;
+    /** DELETE /api/repos/{owner}/{repo}/secrets/{key} */
+    delete: operations["delete_api_repos_owner_repo_secrets_key"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/repos/{owner}/{repo}/sessions": {
     parameters: {
       query?: never;
@@ -7249,6 +7284,26 @@ export interface components {
       ci_auth: "kept" | "set" | "failed";
       errors: string[];
       shared_token_withdrawn: boolean;
+    };
+    RepoSecretDeleted: {
+      /** @constant */
+      ok: true;
+      skipped_clusters: string[];
+    };
+    RepoSecretSet: {
+      /** @constant */
+      ok: true;
+      skipped_clusters: string[];
+    };
+    RepoSecrets: {
+      secret_name: string;
+      available: boolean;
+      keys: {
+        key: string;
+        /** @enum {string} */
+        state: "set" | "setting" | "removing" | "failed";
+        error: string | null;
+      }[];
     };
     RepoSessions: {
       devs: number;
@@ -15055,6 +15110,99 @@ export interface operations {
       404: components["responses"]["NotFound"];
       409: components["responses"]["Conflict"];
       413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  get_api_repos_owner_repo_secrets: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The repository's agent secrets: the keys of the Kubernetes Secret its agents read (`secret_name`), which an agent file names under `config.secrets`. Each key is `set`, `setting` or `removing` while a change is on its way to a cluster, or `failed` with the cluster's reason. No value is ever answered. `available` is false when no cluster can take a secret now. 503 `no_floor` on an install with no floor, or with a floor that has no secrets API. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RepoSecrets"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  put_api_repos_owner_repo_secrets_key: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          value: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Set one key of the repository's agent secrets, replacing the value it had. The value is handed to the floor, sealed for each cluster and written there within seconds; Lore stores none of it. `skipped_clusters` names the clusters that could not take it now. A key takes letters, digits, `-`, `_` and `.`; a value is up to 64 KiB. 409 with the reason when no cluster can take a secret. The change is recorded in the audit log by key, never by value. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RepoSecretSet"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      409: components["responses"]["Conflict"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  delete_api_repos_owner_repo_secrets_key: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        owner: string;
+        repo: string;
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Remove one key of the repository's agent secrets from every cluster. An agent whose file still names the key cannot start until the key is set again or the entry is removed. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RepoSecretDeleted"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
     };

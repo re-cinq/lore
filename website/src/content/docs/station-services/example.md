@@ -45,8 +45,8 @@ Run `npm install` once to write `package-lock.json`, then build the image from t
     "start": "node dist/index.js"
   },
   "dependencies": {
-    "@re-cinq/floor-client": "^0.21.1",
-    "@re-cinq/floor-station": "^0.21.1",
+    "@re-cinq/floor-client": "^0.22.0",
+    "@re-cinq/floor-station": "^0.22.0",
     "@re-cinq/lore-sdk": "^2.4.0"
   },
   "devDependencies": {

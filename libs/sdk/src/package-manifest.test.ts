@@ -24,7 +24,7 @@ const FLOOR = ["@re-cinq/floor-station", "@re-cinq/floor-studio"];
 const README = readFileSync(new URL("../README.md", import.meta.url), "utf8");
 
 describe("the package's manifest", () => {
-  it("names ^0.21.1 of floor-station and floor-studio as optional peers, is tested with 0.21.1 of both, and installs zod alone", () => {
+  it("names ^0.22.0 of floor-station and floor-studio as optional peers, is tested with 0.22.0 of both, and installs zod alone", () => {
     const { dependencies, peerDependencies, peerDependenciesMeta } = MANIFEST;
 
     expect({
@@ -35,11 +35,11 @@ describe("the package's manifest", () => {
     }).toEqual({
       installed: ["zod"],
       peers: {
-        "@re-cinq/floor-station": "^0.21.1",
-        "@re-cinq/floor-studio": "^0.21.1",
+        "@re-cinq/floor-station": "^0.22.0",
+        "@re-cinq/floor-studio": "^0.22.0",
       },
       optional: [true, true],
-      tested: ["0.21.1", "0.21.1"],
+      tested: ["0.22.0", "0.22.0"],
     });
   });
 

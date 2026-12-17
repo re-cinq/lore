@@ -127,6 +127,8 @@ unset ANTHROPIC_API_KEY
 
 The first command waits for you to paste the key and press Enter. The patch prints `secret/agent-secrets patched`. A change reaches new runs only.
 
+This Secret holds the model key only. A credential one repository's agents need, such as a package registry's token, is set in Lore on that repository's Settings page, with no `kubectl`. See [Pass secrets to agents](https://re-cinq.github.io/lore/run/agent-secrets/).
+
 ## Verify the install
 
 ```bash

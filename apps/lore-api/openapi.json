@@ -13995,6 +13995,220 @@
         ]
       }
     },
+    "/api/repos/{owner}/{repo}/secrets": {
+      "get": {
+        "operationId": "get_api_repos_owner_repo_secrets",
+        "summary": "GET /api/repos/{owner}/{repo}/secrets",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "The repository's agent secrets: the keys of the Kubernetes Secret its agents read (`secret_name`), which an agent file names under `config.secrets`. Each key is `set`, `setting` or `removing` while a change is on its way to a cluster, or `failed` with the cluster's reason. No value is ever answered. `available` is false when no cluster can take a secret now. 503 `no_floor` on an install with no floor, or with a floor that has no secrets API.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoSecrets"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "admin",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/repos/{owner}/{repo}/secrets/{key}": {
+      "put": {
+        "operationId": "put_api_repos_owner_repo_secrets_key",
+        "summary": "PUT /api/repos/{owner}/{repo}/secrets/{key}",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "202": {
+            "description": "Set one key of the repository's agent secrets, replacing the value it had. The value is handed to the floor, sealed for each cluster and written there within seconds; Lore stores none of it. `skipped_clusters` names the clusters that could not take it now. A key takes letters, digits, `-`, `_` and `.`; a value is up to 64 KiB. 409 with the reason when no cluster can take a secret. The change is recorded in the audit log by key, never by value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoSecretSet"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "admin",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-._a-zA-Z0-9]{1,253}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["value"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_api_repos_owner_repo_secrets_key",
+        "summary": "DELETE /api/repos/{owner}/{repo}/secrets/{key}",
+        "tags": ["Repositories"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "202": {
+            "description": "Remove one key of the repository's agent secrets from every cluster. An agent whose file still names the key cannot start until the key is set again or the entry is removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoSecretDeleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "admin",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-._a-zA-Z0-9]{1,253}$"
+            }
+          }
+        ]
+      }
+    },
     "/api/repos/{owner}/{repo}/sessions": {
       "get": {
         "operationId": "get_api_repos_owner_repo_sessions",
@@ -29711,6 +29925,73 @@
           }
         },
         "required": ["webhook", "ci_auth", "errors", "shared_token_withdrawn"],
+        "additionalProperties": false
+      },
+      "RepoSecretDeleted": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "skipped_clusters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["ok", "skipped_clusters"],
+        "additionalProperties": false
+      },
+      "RepoSecretSet": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "skipped_clusters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["ok", "skipped_clusters"],
+        "additionalProperties": false
+      },
+      "RepoSecrets": {
+        "type": "object",
+        "properties": {
+          "secret_name": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": ["set", "setting", "removing", "failed"]
+                },
+                "error": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": ["key", "state", "error"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["secret_name", "available", "keys"],
         "additionalProperties": false
       },
       "RepoSessions": {

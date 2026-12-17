@@ -128,6 +128,15 @@ From the release that runs the floor 0.21.1 and the agent subsystem v0.23.0, an 
 - **Nothing else changes if you skip it.** Agents that name no secret run as before. A run whose agent names one fails when that agent starts, and says the field `spec.secrets[0].secret` is unknown.
 - **A secret is never read from another Secret.** The floor refuses such a run on a cluster whose agent subsystem is older than v0.23.0, and on one whose definitions are older, instead of reading the key from `agent-secrets`.
 
+## Agent secrets are set in Lore
+
+From the release that runs the floor 0.22.0, an admin of a repository sets its agent secrets on the repository's Settings page. See [Pass secrets to agents](https://re-cinq.github.io/lore/run/agent-secrets/).
+
+- **The upgrade adds two cluster-scoped objects.** A `ValidatingAdmissionPolicy` and its binding let the floor's cluster agent write only the Secrets it made itself, in the namespace agents run in. Whoever runs the upgrade needs the right to create them.
+- **The floor's cluster agent may now create and patch Secrets** in the namespace agents run in. It cannot read or list them, and the policy above limits what it writes.
+- **On Kubernetes older than 1.30, switch it off.** The policy needs 1.30. Set `floor.clusterAgent.manageRepositorySecrets: false` in your values file: the upgrade then adds neither the policy nor the rights, and the Agent secrets card says that no cluster can take a secret.
+- **A Secret you created with `kubectl` is left alone.** The floor changes only Secrets it made. To move such a repository to the card, delete its Secret once and save the keys again on the card.
+
 ## A person with write access can onboard a repository
 
 Up to release 2.5.1, onboarding a repository needed an administrator of it. From release 2.6.0, a person with write access can onboard a repository the Lore GitHub App is installed on. There is no setting for this: it holds on every install.

@@ -5,6 +5,11 @@ import SettingsView, { type RepoSettingsShape } from "./SettingsView";
 import { INITIAL_SAVE_STATE, type SaveState } from "./SaveResultBanner";
 
 const noMove = () => Promise.resolve({ ok: false as const, said: "unused" });
+const noSecrets = {
+  read: noMove,
+  save: noMove,
+  remove: noMove,
+};
 const action = vi.fn(async (): Promise<SaveState> => INITIAL_SAVE_STATE);
 
 function renderView(
@@ -20,11 +25,20 @@ function renderView(
       allBases={allBases}
       saveAction={action}
       moveMirror={noMove}
+      secrets={noSecrets}
     />,
   );
 }
 
 describe("SettingsView (general only)", () => {
+  it("offers the Agent secrets card", () => {
+    const { container } = renderView();
+
+    expect(container.querySelector("#set-secrets-title")?.textContent).toBe(
+      "Agent secrets",
+    );
+  });
+
   it("renders the General section prefilled from settings", () => {
     const { container } = renderView({
       slack_channel_id: "C123",
@@ -76,7 +90,7 @@ describe("SettingsView (general only)", () => {
     ]);
   });
 
-  it("links the sub-navigation to the five section cards", () => {
+  it("links the sub-navigation to the six section cards", () => {
     const { container } = renderView();
     const hrefs = Array.from(
       container.querySelectorAll('nav[aria-label="Settings sections"] a'),
@@ -88,6 +102,7 @@ describe("SettingsView (general only)", () => {
       "#set-cross-repo",
       "#set-digest",
       "#set-release",
+      "#set-secrets",
     ]);
   });
 

@@ -3422,3 +3422,93 @@
     a secrets entry. No stored object has it, and an entry without it reads
     agent-secrets as before. Helm does not touch an installed CRD on an upgrade,
     so only a new install gets it.
+- object: admissionregistration.k8s.io/v1 ValidatingAdmissionPolicy /lore-floor-cluster-agent-lore-floor-repository-secrets
+  change: added
+  afterFile: accepted/floor-repository-secrets-policy.yaml
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-cluster-agent-only
+  reason: >-
+    Floor 0.22.0 (re-cinq/floor#462) lets a repository's agent secrets be set
+    through the floor, which Lore's Agent secrets card uses. This policy is what
+    keeps that narrow: the floor's cluster agent may write only Opaque Secrets
+    named agent-secrets-... that carry the floor's label. It is a new
+    cluster-scoped object that checks writes by that one service account in the
+    agents' namespace, so an upgrade adds it and changes no stored object. It
+    needs Kubernetes 1.30 and the right to install a cluster-scoped object;
+    floor.clusterAgent.manageRepositorySecrets false leaves it out.
+- object: admissionregistration.k8s.io/v1 ValidatingAdmissionPolicyBinding /lore-floor-cluster-agent-lore-floor-repository-secrets
+  change: added
+  afterFile: accepted/floor-repository-secrets-policy-binding.yaml
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-cluster-agent-only
+  reason: >-
+    The binding of the policy above, limited to the namespace agents run in, so
+    a fault in the policy cannot hold up a write anywhere else in the cluster.
+- object: apps/v1 Deployment /lore-floor-cluster-agent
+  path: /spec/template/spec/containers/name=cluster-agent/env/name=FLOOR_REPOSITORY_SECRETS
+  change: added
+  index: 9
+  after:
+    name: FLOOR_REPOSITORY_SECRETS
+    value: "1"
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-cluster-agent-only
+  reason: >-
+    Floor 0.22.0 switches on the cluster agent's loop that asks the floor for
+    the repository secrets it should write. With no secret set from Lore the
+    loop writes nothing, so an upgrade only restarts the cluster agent as any
+    floor version does.
+- object: rbac.authorization.k8s.io/v1 Role lore-floor/lore-floor-cluster-agent
+  path: /rules/2
+  change: added
+  after:
+    apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - create
+      - patch
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - install-custom-service-namespaces
+    - install-floor-no-git-credential
+    - install-floor-cluster-agent-only
+  reason: >-
+    The cluster agent of floor 0.22.0 creates a repository's Secret and patches
+    one key of it, and reads none: the rule grants no get, list or delete. The
+    admission policy added with it cuts these two verbs down to the Secrets the
+    floor made itself.

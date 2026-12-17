@@ -70,7 +70,7 @@ config:
 ---
 ```
 
-The file names the variable and the key. It cannot name the Secret, so it reaches only this repository's own. Whoever runs the cluster creates that Secret first. See [Pass secrets to agents](/lore/run/agent-secrets/).
+The file names the variable and the key. It cannot name the Secret, so it reaches only this repository's own. A repository admin adds the key first, on the repository's Settings page under **Agent secrets**. See [Pass secrets to agents](/lore/run/agent-secrets/).
 
 ## Lore's own values
 

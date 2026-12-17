@@ -65,6 +65,11 @@ describe("Base Image UI Controls (Acceptance)", () => {
         allBases={[]}
         saveAction={vi.fn(async () => INITIAL_SAVE_STATE)}
         moveMirror={vi.fn(async () => ({ ok: false as const, said: "unused" }))}
+        secrets={{
+          read: async () => ({ ok: false as const, said: "unused" }),
+          save: async () => ({ ok: false as const, said: "unused" }),
+          remove: async () => ({ ok: false as const, said: "unused" }),
+        }}
       />,
     );
 

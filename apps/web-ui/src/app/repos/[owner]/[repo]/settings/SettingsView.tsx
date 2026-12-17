@@ -16,6 +16,7 @@ export type RepoSettingsShape = NonNullable<
 >;
 
 import MarkOnboardedButton from "./MarkOnboardedButton";
+import SecretsCard, { type SecretsActions } from "./SecretsCard";
 
 type LinkedBase = { kb_id: string; name: string };
 
@@ -28,6 +29,8 @@ export interface SettingsViewProps {
   allBases: LinkedBase[];
   saveAction: SaveAction;
   moveMirror: MirrorMove;
+  /** Reads and changes the repository's agent secrets. */
+  secrets: SecretsActions;
   /** Present only while the repository is not onboarded. */
   markOnboarded?: () => Promise<string | null>;
 }
@@ -43,6 +46,7 @@ const SETTINGS_NAV: SettingsNavItem[] = [
   { id: "set-cross-repo", label: "Cross-repo context" },
   { id: "set-digest", label: "Daily digest" },
   { id: "set-release", label: "Mirror and releases" },
+  { id: "set-secrets", label: "Agent secrets" },
 ];
 
 export default function SettingsView(props: SettingsViewProps) {
@@ -67,10 +71,16 @@ export default function SettingsView(props: SettingsViewProps) {
 
 type SettingsSectionsProps = Pick<
   SettingsViewProps,
-  "team" | "settings" | "allRepos" | "allBases" | "moveMirror" | "markOnboarded"
+  | "team"
+  | "settings"
+  | "allRepos"
+  | "allBases"
+  | "moveMirror"
+  | "secrets"
+  | "markOnboarded"
 >;
 
-/** The form's five section cards, top to bottom. */
+/** The form's section cards, top to bottom. */
 function SettingsSections(props: SettingsSectionsProps) {
   const { team, settings, allRepos } = props;
 
@@ -85,6 +95,7 @@ function SettingsSections(props: SettingsSectionsProps) {
         selectedBases={settings.cross_repo_kbs ?? []}
       />
       <ScheduleCards settings={settings} moveMirror={props.moveMirror} />
+      <SecretsCard {...props.secrets} />
       {props.markOnboarded && (
         <MarkOnboardedButton mark={props.markOnboarded} />
       )}

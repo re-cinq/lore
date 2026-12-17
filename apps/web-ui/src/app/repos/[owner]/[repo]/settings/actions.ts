@@ -3,6 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { markRepoOnboarded, moveMirror } from "@/lib/api/repos";
 import {
+  deleteRepoSecret,
+  listRepoSecrets,
+  setRepoSecret,
+} from "@/lib/api/repo-secrets";
+import { secretsOutcome, type SecretsOutcome } from "./repo-secrets-outcome";
+import {
   mirrorMoveOutcome,
   type MirrorMoveOutcome,
   type MirrorMoveRequest,
@@ -29,4 +35,30 @@ export async function markOnboardedAction(
   }
 
   return `Could not mark the repository onboarded: ${result.status === "error" ? result.message : "Lore API unconfigured"}.`;
+}
+
+/** The repository's agent secrets by key, or the sentence that says why they cannot be read (specs/repository-secrets). */
+export async function readSecretsAction(repo: string): Promise<SecretsOutcome> {
+  return secretsOutcome(null, await listRepoSecrets(repo));
+}
+
+/** Sets one key and answers the secrets as they read after it. The value goes to lore-api and is kept nowhere here. */
+export async function saveSecretAction(
+  repo: string,
+  key: string,
+  value: string,
+): Promise<SecretsOutcome> {
+  const changed = await setRepoSecret(repo, key, value);
+
+  return secretsOutcome(changed, await listRepoSecrets(repo));
+}
+
+/** Removes one key and answers the secrets as they read after it. */
+export async function removeSecretAction(
+  repo: string,
+  key: string,
+): Promise<SecretsOutcome> {
+  const changed = await deleteRepoSecret(repo, key);
+
+  return secretsOutcome(changed, await listRepoSecrets(repo));
 }

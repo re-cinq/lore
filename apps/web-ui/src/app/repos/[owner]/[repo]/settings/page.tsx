@@ -10,7 +10,13 @@ import { revalidatePath } from "next/cache";
 import { parseSettingsForm, settingsFormError } from "@/lib/settings-form";
 import SettingsView, { type RepoSettingsShape } from "./SettingsView";
 import type { SaveState } from "./SaveResultBanner";
-import { markOnboardedAction, moveMirrorAction } from "./actions";
+import {
+  markOnboardedAction,
+  moveMirrorAction,
+  readSecretsAction,
+  removeSecretAction,
+  saveSecretAction,
+} from "./actions";
 
 interface Repo {
   full_name: string;
@@ -63,6 +69,11 @@ function boundActions(
 ) {
   return {
     moveMirror: moveMirrorAction.bind(null, fullName),
+    secrets: {
+      read: readSecretsAction.bind(null, fullName),
+      save: saveSecretAction.bind(null, fullName),
+      remove: removeSecretAction.bind(null, fullName),
+    },
     markOnboarded: repo.onboarding_pr_merged
       ? undefined
       : markOnboardedAction.bind(null, fullName),

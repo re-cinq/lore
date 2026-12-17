@@ -128,6 +128,15 @@ lore-api's Secret is harmless once lore-api no longer reads it, but remove the c
 
 `agent-secrets` in `lore-floor` belongs to the floor chart (it holds the agents' model key).
 
+The Secrets named `agent-secrets-<owner>-<name>-<hash>` in the same namespace hold one
+repository's agent secrets each. The floor's cluster agent creates them when a repository admin
+saves a key on the repository's Settings page; do not create or edit them by hand. The floor
+chart limits that agent to these Secrets with a `ValidatingAdmissionPolicy` and its binding,
+both named `lore-floor-cluster-agent-lore-floor-repository-secrets` on an install in the
+namespace `lore-floor` (`kubectl get validatingadmissionpolicy` lists it). They are cluster-scoped and need Kubernetes 1.30, so whoever installs
+needs the right to create them. `floor.clusterAgent.manageRepositorySecrets: false` leaves them
+and the agent's rights out, and the Settings page then says that no cluster can take a secret.
+
 ### What an upgrade checks first
 
 Before an upgrade replaces anything, the job `lore-api-upgrade-check` reads the Secrets below

@@ -85,6 +85,17 @@ The digest posts to the Slack Channel ID set under General. Without one, the set
 | Release on the schedule below | releases everything merged since the last release on a schedule. With a public mirror, a release also pushes the default branch there. **Release now** is on the Changelog tab | off |
 | Time, days and time zone | when the scheduled release runs | 09:00, Monday, `Europe/Berlin` |
 
+### Agent secrets
+
+Credentials this repository's agents need for their work, such as a private package registry's token. The card saves each key by itself, not with **Save Settings**, and only a repository admin can use it.
+
+| Control | What it does |
+| --- | --- |
+| **Save secret** with a key and a value | stores the value under that key, or replaces the value of a key that exists. The value is never shown again |
+| **Remove** | deletes the key after you confirm |
+
+Each key shows **On its way to the cluster…**, **Set**, **Being removed…** or **Failed** with the reason. An agent gets a key only when its agent file names it. See [Pass secrets to agents](/lore/run/agent-secrets/).
+
 ### This repository is onboarded
 
 The button shows only while the repository is not onboarded. An administrator uses it for a repository set up by hand. See [When onboarding fails](/lore/run/onboard/#when-onboarding-fails).
