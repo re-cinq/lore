@@ -141,6 +141,12 @@ jobs:
     needs: verify
     if: vars.LORE_MIRROR != 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # id-token: without LORE_SMOKE_TOKEN the smoke test checks the database
+    # behind lore-api with the run's identity token, as the verify job reads
+    # the build; no stored credential is involved.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v5
       - name: Run smoke tests

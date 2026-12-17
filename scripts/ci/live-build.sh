@@ -23,7 +23,8 @@
 # cannot work (unset URL or token, no identity token to ask for, HTTP 401/403),
 # retrying will not help. Exit 3: lore-api answered the run's identity token with
 # 401, which it also does while it cannot fetch GitHub's signing keys: worth a
-# few more tries, not the whole wait.
+# few more tries, not the whole wait. Exit 4: GitHub issued no identity token,
+# so lore-api was not asked: worth retrying, and it says nothing about lore-api.
 set -uo pipefail
 
 SERVICE="${1:?service: lore-api | stations | lore-mcp | lore-ui}"
@@ -55,7 +56,7 @@ identity_header() {
   token=$(jq -r '.value // empty' "$BODY" 2>/dev/null)
   if [ "$status" != 200 ] || [ -z "$token" ]; then
     echo "[lore] GitHub issued no identity token for this run (HTTP ${status})" >&2
-    return 1
+    return 4
   fi
   printf 'Authorization: Bearer %s\n' "$token" >"$AUTH"
 }

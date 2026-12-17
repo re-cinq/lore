@@ -198,3 +198,211 @@ test("an ok body longer than 300 bytes passes, a try line shows only its first 3
     /try 1\/1: [^\n]*model 11 is not configured/,
   );
 });
+
+/** Runs the smoke test as a job that may ask for an identity token, against one local server that plays GitHub's token issuer (/oidc), /healthz and lore-api's routes; `version` gives the answers of GET /api/version in turn, the last one for every later try. */
+async function smokeWithIdentity({ version, oidcStatus = 200, env = {} }) {
+  const oidcStatuses = [oidcStatus].flat();
+
+  const seen = { oidc: [], version: [], repoStatus: 0 };
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, "http://local");
+
+    if (url.pathname === "/healthz") {
+      res.end('{"status":"ok"}');
+    } else if (url.pathname === "/oidc") {
+      const status =
+        oidcStatuses[Math.min(seen.oidc.length, oidcStatuses.length - 1)];
+
+      seen.oidc.push(url.searchParams.get("audience"));
+      res.writeHead(status).end('{"value":"run-token"}');
+    } else if (url.pathname === "/api/version") {
+      const {
+        status = 200,
+        body = "",
+        drop = false,
+      } = version[Math.min(seen.version.length, version.length - 1)];
+
+      seen.version.push(req.headers.authorization ?? "");
+
+      if (drop) {
+        req.socket.destroy();
+
+        return;
+      }
+      res.writeHead(status).end(body);
+    } else {
+      seen.repoStatus += 1;
+      res.end('{"onboarded":true}');
+    }
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const apiUrl = `http://127.0.0.1:${server.address().port}`;
+  const out = [];
+  const code = await new Promise((resolve) => {
+    const child = spawn("bash", ["scripts/smoke-test.sh"], {
+      env: {
+        PATH: process.env.PATH,
+        LORE_API_URL: apiUrl,
+        ACTIONS_ID_TOKEN_REQUEST_URL: `${apiUrl}/oidc`,
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request-token",
+        SMOKE_DB_PAUSE: "0",
+        ...env,
+      },
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+
+    child.stdout.on("data", (chunk) => out.push(chunk));
+    child.on("close", resolve);
+  });
+
+  server.closeAllConnections();
+  server.close();
+
+  return { code, apiUrl, seen, stdout: Buffer.concat(out).toString("utf-8") };
+}
+
+const BUILD = { body: '{"build":"abc1234"}' };
+const DB_ERROR = { status: 500, body: '{"error":"internal"}' };
+
+test("without LORE_SMOKE_TOKEN, a job that may ask for an identity token checks the database by reading lore-api's build with that token, addressed to LORE_API_URL", async () => {
+  const { code, apiUrl, seen, stdout } = await smokeWithIdentity({
+    version: [BUILD],
+  });
+
+  assert.equal(code, 0);
+  assert.deepEqual(seen, {
+    oidc: [apiUrl],
+    version: ["Bearer run-token"],
+    repoStatus: 0,
+  });
+  assert.match(stdout, /try 1\/5: build abc1234\n {2}✓ database/);
+  assert.doesNotMatch(stdout, /::warning::/);
+});
+
+test("a lore-api that answers the identity read with 500 on every try fails the smoke test and names the status", async () => {
+  const { code, seen, stdout } = await smokeWithIdentity({
+    version: [DB_ERROR],
+  });
+
+  assert.deepEqual([code, seen.version.length], [1, 5]);
+  assert.match(stdout, /✗ database: [^\n]*\/api\/version \(HTTP 500\)/);
+});
+
+test("an identity read answered 500 twice and then with a build passes on the third try", async () => {
+  const { code, seen, stdout } = await smokeWithIdentity({
+    version: [DB_ERROR, DB_ERROR, BUILD],
+  });
+
+  assert.deepEqual([code, seen.version.length], [0, 3]);
+  assert.match(stdout, /try 2\/5: [^\n]*HTTP 500[^\n]*\n {2}try 3\/5: build/);
+});
+
+test("a lore-api that refuses the identity token with 401 on every try warns that the database was not checked and does not fail the deploy", async () => {
+  const { code, seen, stdout } = await smokeWithIdentity({
+    version: [{ status: 401 }],
+  });
+
+  assert.deepEqual([code, seen.version.length], [0, 5]);
+  assert.match(
+    stdout,
+    /::warning::The database behind lore-api was NOT checked: [^\n]*HTTP 401/,
+  );
+  assert.doesNotMatch(stdout, /✓ database/);
+});
+
+test("a 403 on the identity read stops after one try with the same warning", async () => {
+  const { code, seen, stdout } = await smokeWithIdentity({
+    version: [{ status: 403 }],
+  });
+
+  assert.deepEqual([code, seen.version.length], [0, 1]);
+  assert.match(
+    stdout,
+    /::warning::The database behind lore-api was NOT checked/,
+  );
+});
+
+test("when GitHub issues no identity token, warns that the database was not checked, asks lore-api nothing and does not fail the deploy", async () => {
+  const { code, seen, stdout } = await smokeWithIdentity({
+    version: [BUILD],
+    oidcStatus: 503,
+  });
+
+  assert.deepEqual([code, seen.version, seen.oidc.length], [0, [], 5]);
+  assert.match(
+    stdout,
+    /::warning::The database behind lore-api was NOT checked: [^\n]*GitHub issued no identity token/,
+  );
+});
+
+test("with LORE_SMOKE_TOKEN the smoke test reads repo status and asks for no identity token", async () => {
+  const { code, seen, stdout } = await smokeWithIdentity({
+    version: [BUILD],
+    env: { LORE_SMOKE_TOKEN: "smoke-token" },
+  });
+
+  assert.equal(code, 0);
+  assert.deepEqual(seen, { oidc: [], version: [], repoStatus: 1 });
+  assert.match(stdout, /✓ repo-status/);
+});
+
+test("one error from lore-api fails the smoke test whether GitHub issued no token before it or after it", async () => {
+  const errorLast = await smokeWithIdentity({
+    version: [DB_ERROR],
+    oidcStatus: [503, 503, 503, 503, 200],
+  });
+  const errorFirst = await smokeWithIdentity({
+    version: [DB_ERROR],
+    oidcStatus: [200, 503],
+  });
+
+  assert.deepEqual([errorLast.code, errorLast.seen.version.length], [1, 1]);
+  assert.deepEqual([errorFirst.code, errorFirst.seen.version.length], [1, 1]);
+  assert.match(errorFirst.stdout, /✗ database: [^\n]*HTTP 500/);
+});
+
+test("without LORE_SMOKE_TOKEN and with no identity token to ask for, passes on health alone and warns that the repo-status check was not run", async () => {
+  const { code, asked, stdout } = await smokeAgainst([
+    { body: '{"status":"ok"}' },
+  ]);
+
+  assert.deepEqual([code, asked], [0, 1]);
+  assert.match(
+    stdout,
+    /::warning::LORE_SMOKE_TOKEN is not set - the repo-status check \(the database behind lore-api\) was NOT run\n {2}- repo-status skipped/,
+  );
+});
+
+test("a lore-api that drops the connection of the identity read on every try fails the smoke test as HTTP 000", async () => {
+  const { code, seen, stdout } = await smokeWithIdentity({
+    version: [{ drop: true }],
+  });
+
+  assert.deepEqual([code, seen.version.length], [1, 5]);
+  assert.match(stdout, /✗ database: [^\n]*\/api\/version \(HTTP 000\)/);
+});
+
+test("a lore-api that answers the identity read with 200 and no build on every try fails the smoke test", async () => {
+  const { code, seen, stdout } = await smokeWithIdentity({
+    version: [{ body: "{}" }],
+  });
+
+  assert.deepEqual([code, seen.version.length], [1, 5]);
+  assert.match(stdout, /✗ database: [^\n]*names no build for lore-api/);
+});
+
+test("one error from lore-api fails the smoke test whether lore-api refused the token before it or after it", async () => {
+  const refused = { status: 401 };
+  const errorLast = await smokeWithIdentity({
+    version: [refused, refused, refused, refused, DB_ERROR],
+  });
+  const errorFirst = await smokeWithIdentity({
+    version: [DB_ERROR, refused],
+  });
+
+  assert.deepEqual([errorLast.code, errorLast.seen.version.length], [1, 5]);
+  assert.deepEqual([errorFirst.code, errorFirst.seen.version.length], [1, 5]);
+  assert.match(errorFirst.stdout, /✗ database: [^\n]*HTTP 500/);
+  assert.doesNotMatch(errorFirst.stdout, /::warning::/);
+});

@@ -188,3 +188,13 @@ test("the onboard workflow calls /api/onboard with LORE_ADMIN_TOKEN and never re
     /secrets\.LORE_INGEST_TOKEN/,
   );
 });
+
+test("the API build's smoke job may ask GitHub for the run's identity token, the UI build's may not", () => {
+  const permissionsOf = (file) =>
+    workflow(`${WORKFLOWS}/${file}`).jobs.smoke.permissions;
+
+  assert.deepEqual(
+    [permissionsOf("build-lore-api.yml"), permissionsOf("build-ui.yml")],
+    [{ contents: "read", "id-token": "write" }, undefined],
+  );
+});

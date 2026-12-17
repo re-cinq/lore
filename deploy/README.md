@@ -67,7 +67,9 @@ with the UI, so the session cookie rides the socket's upgrade.
    to the run's GitHub identity token (no stored token), stations and the MCP
    gateway through the start they last recorded on `GET /api/versions`, which
    needs a read token.
-   Only then do the smoke tests run.
+   Only then do the smoke tests run. After a lore-api build they also check
+   the database behind lore-api: with `LORE_SMOKE_TOKEN` where the repository
+   stores one, and with the run's GitHub identity token where it stores none.
 
 A change that is not an image (an env var, a hostname, a resource request, a
 new ExternalSecret) is an edit to the values file or the chart, merged like
