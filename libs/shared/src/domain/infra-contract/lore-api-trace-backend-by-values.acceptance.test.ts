@@ -99,6 +99,23 @@ describe("lore-api LORE_TRACE_BACKEND by chart values", () => {
       "--max-old-space-size=1536",
     );
   });
+
+  it("turns the coverage index and the lag probe on for the internal cluster and leaves both off by default", () => {
+    const values = parse(
+      read("deploy/chart/charts/lore-api-helm/values.yaml"),
+    ) as LoreApiChartValues;
+    const cluster = parse(
+      read("deploy/clusters/internal-cluster.values.yaml"),
+    ) as ClusterValues;
+
+    expect({
+      chartDefault: values.utopia,
+      internalCluster: cluster["lore-api"]?.utopia,
+    }).toMatchObject({
+      chartDefault: { coverageIndexEnabled: false, lagProbeEnabled: false },
+      internalCluster: { coverageIndexEnabled: true, lagProbeEnabled: true },
+    });
+  });
 });
 
 function read(relativePath: string): string {

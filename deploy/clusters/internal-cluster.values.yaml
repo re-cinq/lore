@@ -338,6 +338,15 @@ lore-api:
     # background and each difference is logged as "[trace] lore and utopia
     # differ on ...". Empty goes back to Dgraph alone.
     traceBackend: both
+    # "Which tests cover this file" reads the covered ranges by source file from
+    # Lore's database instead of every covering test's item in Utopia. A file is
+    # indexed when its test file is next mirrored; a full test report of the
+    # default branch fills the index, until then the old read answers.
+    coverageIndexEnabled: true
+    # Measures how long after a CI post Utopia's graph reads show a marker pushed
+    # behind it (Grafana, "Graph reads Lore makes"). On for the week of
+    # measurement before production reads Utopia alone; off again after it.
+    lagProbeEnabled: true
 # ---- MCP gateway (lore-api namespace)
 lore-mcp-gateway:
   # The gateway holds no shared admin token: it forwards an agent visit's floor-signed gateway token, and its own calls carry the token below.
