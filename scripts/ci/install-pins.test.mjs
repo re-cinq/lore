@@ -223,3 +223,23 @@ test("stamping a Lore version leaves the Utopia pin as committed", () => {
     committed,
   );
 });
+
+test("deploy/install runs floor chart 0.23.0 at image 0.23.0, with agent subsystem v0.24.0 and no CLI version set", () => {
+  const chart = parse(
+    readFileSync(join(REPO, "deploy/install/Chart.yaml"), "utf-8"),
+  );
+  const { floor } = parse(readFileSync(COMMITTED_VALUES, "utf-8"));
+
+  assert.deepEqual(
+    {
+      chart: chart.dependencies.find(({ name }) => name === "floor").version,
+      image: floor.version,
+      subsystem: floor.subsystem,
+    },
+    {
+      chart: "0.23.0",
+      image: "0.23.0",
+      subsystem: { enabled: true, version: "v0.24.0" },
+    },
+  );
+});

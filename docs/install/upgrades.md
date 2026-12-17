@@ -137,6 +137,22 @@ From the release that runs the floor 0.22.0, an admin of a repository sets its a
 - **On Kubernetes older than 1.30, switch it off.** The policy needs 1.30. Set `floor.clusterAgent.manageRepositorySecrets: false` in your values file: the upgrade then adds neither the policy nor the rights, and the Agent secrets card says that no cluster can take a secret.
 - **A Secret you created with `kubectl` is left alone.** The floor changes only Secrets it made. To move such a repository to the card, delete its Secret once and save the keys again on the card.
 
+## An install chooses its agent CLI versions
+
+From the release that runs the floor 0.23.0 and the agent subsystem v0.24.0, your values file can name the version of each agent CLI (Claude Code, Codex, Gemini CLI, OpenCode) a run installs. Nothing changes until you set one: a run installs the version the subsystem's release was tested with.
+
+```yaml
+floor:
+  subsystem:
+    cli:
+      claude: "2.1.311"
+```
+
+- **A change reaches the next run.** Nothing restarts. The version holds for the whole install, not for one agent or repository.
+- **The upgrade stops over a value that is not a version**, and names it. [Choose the agent CLI versions](https://re-cinq.github.io/ai-agent-subsystem/tasks/choose-cli-versions/) lists what is accepted and how each download is verified.
+- **Agents that name a secret now run.** The upgrade adds the ConfigMap `agent-subsystem-versions` to the namespace agents run in. Without it the floor did not know which subsystem the cluster runs, and refused every run whose agent names a secret.
+- **If you created that ConfigMap yourself, delete it before a Helm upgrade.** Helm stops over an object it did not create. Argo CD takes it over.
+
 ## A person with write access can onboard a repository
 
 Up to release 2.5.1, onboarding a repository needed an administrator of it. From release 2.6.0, a person with write access can onboard a repository the Lore GitHub App is installed on. There is no setting for this: it holds on every install.

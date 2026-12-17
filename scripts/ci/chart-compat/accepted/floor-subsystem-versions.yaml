@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agent-subsystem-versions
+  namespace: lore-floor
+  labels:
+    agents.re-cinq.com/component: versions
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: floor
+    app.kubernetes.io/instance: lore
+data:
+  version: 0.24.0
