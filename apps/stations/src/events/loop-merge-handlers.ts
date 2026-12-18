@@ -5,6 +5,13 @@ import {
   settleMergedLoopTicket,
   type MergeSuccessDeps,
 } from "@re-cinq/lore-shared/backlog/loop-merge-success.js";
+import {
+  firstPassReadsOf,
+  recordMergedFirstPass,
+  type FirstPassReads,
+} from "./first-pass-metric.js";
+
+export type { FirstPassReads } from "./first-pass-metric.js";
 
 export interface LeadTimeIssueEvent {
   event: string;
@@ -14,6 +21,8 @@ export interface LeadTimeIssueEvent {
 
 export interface LoopMergeDeps {
   settle: MergeSuccessDeps;
+  /** The repository's runs and reviews; without it no first-pass outcome is recorded. */
+  firstPassReads?: (repo: string) => Promise<FirstPassReads | undefined>;
   /** The issue's event history; without it the lead time is not recorded. */
   listIssueEvents?: (
     repo: string,
@@ -34,21 +43,31 @@ export interface LoopMergeIssueOps {
 /** Wires a repository project's issue port into both ticket settlement and lead-time lookup. */
 export function withProjectIssues(
   settle: Omit<MergeSuccessDeps, "comment" | "removeLabel" | "closeIssue">,
-  projectFor: (repo: string) => Promise<{ issues: LoopMergeIssueOps }>,
+  projectFor: (
+    repo: string,
+  ) => Promise<{ issues: LoopMergeIssueOps } & Partial<FirstPassReads>>,
 ): LoopMergeDeps {
   return {
-    settle: {
-      ...settle,
-      comment: async (repo, issueNumber, body) => {
-        await (await projectFor(repo)).issues.comment(issueNumber, body);
-      },
-      removeLabel: async (repo, issueNumber, label) =>
-        (await projectFor(repo)).issues.removeLabel(issueNumber, label),
-      closeIssue: async (repo, issueNumber) =>
-        (await projectFor(repo)).issues.close(issueNumber, "completed"),
-    },
+    settle: projectSettleDeps(settle, projectFor),
     listIssueEvents: async (repo, issueNumber) =>
       (await projectFor(repo)).issues.listEvents(issueNumber),
+    firstPassReads: async (repo) => firstPassReadsOf(await projectFor(repo)),
+  };
+}
+
+function projectSettleDeps(
+  settle: Omit<MergeSuccessDeps, "comment" | "removeLabel" | "closeIssue">,
+  projectFor: (repo: string) => Promise<{ issues: LoopMergeIssueOps }>,
+): MergeSuccessDeps {
+  return {
+    ...settle,
+    comment: async (repo, issueNumber, body) => {
+      await (await projectFor(repo)).issues.comment(issueNumber, body);
+    },
+    removeLabel: async (repo, issueNumber, label) =>
+      (await projectFor(repo)).issues.removeLabel(issueNumber, label),
+    closeIssue: async (repo, issueNumber) =>
+      (await projectFor(repo)).issues.close(issueNumber, "completed"),
   };
 }
 
@@ -69,6 +88,7 @@ export function loopMergeHandlers(
 interface MergedPull {
   repo: string;
   branch: string;
+  prNumber: number | undefined;
   body: string | null | undefined;
   window: PullWindow | undefined;
 }
@@ -86,6 +106,7 @@ function onPullRequestClosed(deps: LoopMergeDeps): EventHandler {
       return;
     }
     await recordLeadTime(deps, pull);
+    await recordMergedFirstPass(deps.firstPassReads, pull);
     const outcome = await settleMergedLoopTicket(
       deps.settle,
       pull.repo,
@@ -107,6 +128,8 @@ function mergedPullOf(params: Record<string, unknown>): MergedPull | undefined {
   return {
     repo: String(params.repo),
     branch: String(params.branch),
+    prNumber:
+      typeof params.pr_number === "number" ? params.pr_number : undefined,
     body: typeof params.body === "string" ? params.body : null,
     window: pullWindowOf(params.created_at, params.merged_at),
   };

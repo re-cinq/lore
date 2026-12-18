@@ -27,6 +27,7 @@ import {
   recordReviewChangesRequested,
   recordReviewRejectedAfterPass,
   recordReviewResponse,
+  recordTicketFirstPass,
   recordWebhookEvent,
   traceHttp,
 } from "./metrics.js";
@@ -139,6 +140,17 @@ describe("lore metrics", () => {
 
     expect(point).toMatchObject({
       attributes: { repo: "github.com/re-cinq/otto" },
+      value: 1,
+    });
+  });
+
+  it("counts a first-pass merged ticket of re-cinq/Otto as passed false under github.com/re-cinq/otto", async () => {
+    recordTicketFirstPass("re-cinq/Otto", { passed: false });
+
+    const [point] = points("lore.tickets.first_pass", await collected());
+
+    expect(point).toMatchObject({
+      attributes: { repo: "github.com/re-cinq/otto", passed: "false" },
       value: 1,
     });
   });

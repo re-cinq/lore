@@ -139,6 +139,17 @@ export function recordReviewRejectedAfterPass(repo: string): void {
   instruments().reviewRejectedAfterPass.add(1, { repo: floorRepoOf(repo) });
 }
 
+/** A loop ticket merged: `passed` only when it took one run, no test-review send-back, no CI fix and no request for changes. */
+export function recordTicketFirstPass(
+  repo: string,
+  outcome: { passed: boolean },
+): void {
+  instruments().ticketsFirstPass.add(1, {
+    repo: floorRepoOf(repo),
+    passed: String(outcome.passed),
+  });
+}
+
 export type LeadTimePhase = "queued_to_pr" | "pr_to_merged" | "total";
 
 /** One phase of a loop ticket's lead time, in seconds, under the floor's repository name. */

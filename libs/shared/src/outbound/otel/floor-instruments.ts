@@ -36,6 +36,10 @@ function loopCounters(meter: Meter) {
       description:
         "Implementation loop tickets settled, by repository and result (merged, closed_done, parked, deferred, requeued)",
     }),
+    ticketsFirstPass: meter.createCounter("lore.tickets.first_pass", {
+      description:
+        "Merged loop tickets by repo and whether they passed every checkpoint on the first attempt",
+    }),
     humanInterventions: meter.createCounter("lore.human.interventions", {
       description:
         "Human actions the factory needed per story, by repository and kind (pr_closed_unmerged, human_commit, park_answered, ticket_edited)",
