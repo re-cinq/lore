@@ -154,4 +154,31 @@ describe("connectedInstallationRepos refusals", () => {
       asked: fetchRepos.mock.calls.map((call) => call[1]),
     }).toEqual({ repos: ["acme/a"], asked: ["999"] });
   });
+
+  it("reads at most a bounded number of installations at once and still returns every organization's repositories", async () => {
+    const orgs = Array.from({ length: 12 }, (_, i) => `org${i}`);
+
+    vi.stubEnv("GITHUB_ORGS", orgs.join(","));
+    vi.stubEnv("GITHUB_APP_INSTALLATION_ID", "");
+    const pool = poolWith(
+      orgs.map((org, i) => installationRow(String(i), org)),
+    );
+    let inFlight = 0;
+    let peak = 0;
+    const fetchRepos = vi.fn(async (_token: string, id: string) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      inFlight -= 1;
+
+      return [repo(`org${id}/r`)];
+    });
+
+    const repos = await connectedInstallationRepos(pool, "ghu_x", fetchRepos);
+
+    expect({ count: repos.length, bounded: peak < orgs.length }).toEqual({
+      count: orgs.length,
+      bounded: true,
+    });
+  });
 });

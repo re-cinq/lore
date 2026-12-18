@@ -37,8 +37,8 @@ export async function configuredInstallationRepos(
   if (!ids) {
     return null;
   }
-  const lists = await Promise.all(
-    ids.map((id) => readOne(fetchRepos, token, id)),
+  const lists = await readInstallationsBounded(ids, (id) =>
+    readOne(fetchRepos, token, id),
   );
   const byName = new Map<string, GithubRepo>();
 
@@ -68,6 +68,45 @@ async function installationIds(pool: Pool | null): Promise<string[] | null> {
         orgs.length === 0 || orgs.includes(entry.accountLogin.toLowerCase()),
     )
     .map((entry) => entry.installationId);
+}
+
+/** How many installations are read from GitHub at once, so a refresh across many organizations stays inside its rate limits (FR-563). */
+const MAX_CONCURRENT_INSTALLATIONS = 4;
+
+/** Reads every installation with at most `MAX_CONCURRENT_INSTALLATIONS` running at once; the first failure rejects and no further installation starts. */
+async function readInstallationsBounded(
+  ids: string[],
+  readInstallation: (id: string) => Promise<GithubRepo[]>,
+): Promise<GithubRepo[][]> {
+  const repoLists = new Array<GithubRepo[]>(ids.length);
+  const cursor = { next: 0 };
+  const workerCount = Math.min(MAX_CONCURRENT_INSTALLATIONS, ids.length);
+
+  await Promise.all(
+    Array.from({ length: workerCount }, () =>
+      drainInstallationQueue(ids, cursor, repoLists, readInstallation),
+    ),
+  );
+
+  return repoLists;
+}
+
+async function drainInstallationQueue(
+  ids: string[],
+  cursor: { next: number },
+  repoLists: GithubRepo[][],
+  readInstallation: (id: string) => Promise<GithubRepo[]>,
+): Promise<void> {
+  try {
+    while (cursor.next < ids.length) {
+      const index = cursor.next++;
+
+      repoLists[index] = await readInstallation(ids[index]);
+    }
+  } catch (err) {
+    cursor.next = ids.length;
+    throw err;
+  }
 }
 
 async function readOne(

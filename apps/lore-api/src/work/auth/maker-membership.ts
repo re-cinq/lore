@@ -71,8 +71,27 @@ async function askedOrInstallFault(
   }
 }
 
-/** Active in any connected organization with an active installation; one failure to ask throws, so a fault is never read as a removal. */
-async function activeMemberOfOrg(pool: Pool, login: string): Promise<boolean> {
+const inFlightAnswers = new WeakMap<Pool, Map<string, Promise<boolean>>>();
+
+/** Active in any connected organization with an active installation; one failure to ask throws, so a fault is never read as a removal. Concurrent askers for the same person on one pool share one lookup, which is forgotten once settled so the next refresh asks again (FR-563). */
+function activeMemberOfOrg(pool: Pool, login: string): Promise<boolean> {
+  const pending =
+    inFlightAnswers.get(pool) ?? new Map<string, Promise<boolean>>();
+
+  inFlightAnswers.set(pool, pending);
+  const shared = pending.get(login);
+
+  if (shared) {
+    return shared;
+  }
+  const asked = askEveryOrg(pool, login).finally(() => pending.delete(login));
+
+  pending.set(login, asked);
+
+  return asked;
+}
+
+async function askEveryOrg(pool: Pool, login: string): Promise<boolean> {
   for (const { org, installationId } of await activeConnectedOrgs(pool)) {
     if (await activeMemberOf(org, installationId, login)) {
       return true;

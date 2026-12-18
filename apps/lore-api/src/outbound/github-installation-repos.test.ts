@@ -54,4 +54,23 @@ describe("fetchInstallationRepos", () => {
       fetchInstallationRepos("ghu_x", "42", fetchImpl),
     ).rejects.toThrow(`GitHub answered 500 for ${pageUrl(2)}`);
   });
+
+  it("throws a 429 without reading the next page when GitHub reports no requests remaining", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      jsonResponse(
+        { repositories: [] },
+        {
+          headers: {
+            link: '<https://api.github.com/x?page=2>; rel="next"',
+            "x-ratelimit-remaining": "0",
+          },
+        },
+      ),
+    );
+
+    await expect(
+      fetchInstallationRepos("ghu_x", "101", fetchImpl),
+    ).rejects.toMatchObject({ status: 429 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
 });

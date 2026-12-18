@@ -239,11 +239,15 @@ async function readInstallationPage(
     });
   }
   const body = (await res.json()) as { repositories?: GithubRepo[] };
+  const next = nextPageUrl(res.headers.get("link"));
 
-  return {
-    repos: body.repositories ?? [],
-    next: nextPageUrl(res.headers.get("link")),
-  };
+  if (next && res.headers.get("x-ratelimit-remaining") === "0") {
+    throw Object.assign(new Error(`GitHub rate limit exhausted at ${url}`), {
+      status: 429,
+    });
+  }
+
+  return { repos: body.repositories ?? [], next };
 }
 
 async function reposFrom(
