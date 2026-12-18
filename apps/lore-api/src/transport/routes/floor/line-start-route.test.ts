@@ -66,6 +66,7 @@ function depsWith(
     repos: ["acme/app"],
     lineOwners: touch("lineOwners", () => NO_OWNERS),
     shippedLines: touch("shippedLines", () => new Set(["implementation-loop"])),
+    packLines: touch("packLines", () => new Set<string>()),
     floorConfigured: true,
     isOnboarded: touch("isOnboarded", () => true),
     repoRecord: touch("repoRecord", () => ({ githubId: 77, settings: {} })),

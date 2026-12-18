@@ -1,4 +1,4 @@
-// The live wiring of a line start an outside service asks for: its tokens and repositories from the environment, Lore's own lines from the pipeline files it ships, GitHub as the App, Postgres, and the floor through the repository's runs, so every start is recorded.
+// The live wiring of a line start an outside service asks for: its tokens and repositories from the environment, Lore's own lines from the pipeline files it ships, the organisation pack's lines from its last sync, GitHub as the App, Postgres, and the floor through the repository's runs, so every start is recorded.
 import type { Pool } from "pg";
 import { parse } from "yaml";
 import {
@@ -27,6 +27,7 @@ import {
   runStartOf,
   starterAccessReaders,
 } from "./git-credential-deps.js";
+import { packManagedNames } from "@re-cinq/lore-shared/project/settings/pack-sync-store.js";
 import { NOT_A_MIRROR_SQL } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
 import { repoScopeOf } from "../../../work/pack/repo-line-ids.js";
 import {
@@ -218,6 +219,7 @@ function floorRefusalOf(error: unknown): unknown {
 function poolLineStartDeps(pool: Pool | null) {
   return {
     isOnboarded: (repo: string) => isOnboarded(pool, repo),
+    packLines: async () => new Set(await packManagedNames(pool, "pipelines")),
     lineOwners: (repo: string) => lineOwnersOf(pool, repo, floorOwnVersions),
     repoRecord: (repo: string) => repoRecordOf(pool, repo),
     runStart: (runId: string) => runStartOf(pool, runId),

@@ -15,7 +15,7 @@ The examples use the organization `acme`, the repository `acme/shop` on the GitH
 ## What you need first
 
 - **The repository is onboarded to Lore.** A start for a repository Lore does not know is refused.
-- **The line is one of yours, in your pack.** Its id is lowercase letters, digits and hyphens, and it is not the name of a line Lore ships (`code-review`, `implementation-loop`, `issue-triage` and the others), even where your pack replaces that line.
+- **The line is one of yours, in your pack.** Its id is lowercase letters, digits and hyphens. A line Lore ships (`code-review`, `implementation-loop`, `issue-triage` and the others) can be started only where your pack replaces it, and then your version runs.
 - **The line has an `issue_url` argument.** Every start names the issue it is for. Make it the line's subject, so a second start for the same issue joins the open run instead of opening another:
 
   ```yaml

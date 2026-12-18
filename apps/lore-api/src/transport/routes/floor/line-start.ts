@@ -19,6 +19,7 @@ import { WRITE_LEVELS } from "./git-credential-starter-gate.js";
 import type { RecordedRunStart, RepoRecord } from "./git-credential-deps.js";
 import { readStart, type AskedStart } from "./line-start-body.js";
 import { refuse, type Problem, type Refusal } from "./line-start-problem.js";
+import { lineIdRefusal, type LineIdDeps } from "./line-start-line-id.js";
 
 export { LineStartBody } from "./line-start-body.js";
 export type { Problem } from "./line-start-problem.js";
@@ -47,13 +48,11 @@ export interface LineOwners {
   ownVersions: string[];
 }
 
-export interface LineStartDeps {
+export interface LineStartDeps extends LineIdDeps {
   tokens: string[];
   /** Lowercased `owner/name` of every repository an outside service may start lines on. */
   repos: string[];
   lineOwners(repo: string): Promise<LineOwners>;
-  /** Lore's own lines, which an outside service may not start; read only once every earlier check passed, and a rejection is thrown on. */
-  shippedLines(): Promise<ReadonlySet<string>>;
   floorConfigured: boolean;
   isOnboarded(repo: string): Promise<boolean>;
   repoRecord(repo: string): Promise<RepoRecord | null>;
@@ -68,9 +67,6 @@ export interface LineStartDeps {
 
 export type LineStartResult =
   { code: 200; body: StartedRun } | { code: number; body: Problem };
-
-/** A line id the floor's path takes as one segment: no slash, dot, percent sign, space or capital letter can reach a shipped line by another spelling. */
-const LINE_ID = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Raised for a GitHub read that failed, so the decision can tell it from any other throw. */
 class GithubUnavailable extends Error {}
@@ -143,25 +139,6 @@ function placeRefusal(deps: LineStartDeps, repo: string): Refusal | null {
         "repo_not_allowed",
         "The repository is not on the list of repositories an outside service may start lines on.",
       );
-}
-
-async function lineIdRefusal(
-  deps: LineStartDeps,
-  lineId: string,
-): Promise<Refusal | null> {
-  if (!LINE_ID.test(lineId)) {
-    return refuse(
-      "line_not_allowed",
-      "The line id must be lowercase letters, digits and dashes.",
-    );
-  }
-
-  return (await deps.shippedLines()).has(lineId)
-    ? refuse(
-        "line_not_allowed",
-        "The line is one Lore ships, which an outside service may not start.",
-      )
-    : null;
 }
 
 /** A line of the starting repository named by its short name or its full id, or any other line the route may start; a line of another repository is refused. */

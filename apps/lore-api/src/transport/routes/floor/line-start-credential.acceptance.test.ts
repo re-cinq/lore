@@ -68,6 +68,7 @@ function installation({ reviewBelowWrite }: { reviewBelowWrite: boolean }) {
     repos: ["acme/app"],
     lineOwners: async () => NO_OWNERS,
     shippedLines: async () => new Set(["implementation-loop"]),
+    packLines: async () => new Set<string>(),
     floorConfigured: true,
     isOnboarded: async () => true,
     starterOf: async (_repo, issue) => ({

@@ -11,6 +11,7 @@ import {
   issueStarterOn,
   lineOwnersOf,
   lineStartTokensReader,
+  liveLineStartDeps,
   shippedLinesReader,
   starterFrom,
 } from "./line-start-deps.js";
@@ -89,6 +90,7 @@ describe("lineStartTokensReader", () => {
           ownVersions: [],
         }),
         shippedLines: async () => new Set<string>(),
+        packLines: async () => new Set<string>(),
         floorConfigured: true,
         isOnboarded: async () => true,
         repoRecord: async () => null,
@@ -279,6 +281,7 @@ describe("handleLineStart over issueStarterOn", () => {
           ownVersions: [],
         }),
         shippedLines: async () => new Set(["implementation-loop"]),
+        packLines: async () => new Set<string>(),
         floorConfigured: true,
         isOnboarded: async () => true,
         repoRecord: async () => ({ githubId: 77, settings: {} }),
@@ -321,6 +324,57 @@ describe("handleLineStart over issueStarterOn", () => {
       "503 github_unavailable",
       "503 github_unavailable",
     ]);
+  });
+});
+
+describe("liveLineStartDeps packLines", () => {
+  const poolHoldingPackSync = {
+    query: async (sql: string, params: unknown[]) => ({
+      rows:
+        sql.includes("lore.settings") && params[0] === "pack.sync"
+          ? [
+              {
+                value: JSON.stringify({
+                  repo: "acme/lore-pack",
+                  ref: null,
+                  commit: "9a7b72d96c4cbaadf77c7bcdc9f885dfb099c36d",
+                  applied_at: "2026-12-18T08:00:00.000Z",
+                  agent_count: 0,
+                  line_count: 1,
+                  extra_count: 0,
+                  refused_files: [],
+                  agents: [],
+                  agent_files: [],
+                  pipelines: ["implementation-loop"],
+                  skill_count: 0,
+                  skills: [],
+                  error: null,
+                  error_at: null,
+                }),
+              },
+            ]
+          : [],
+    }),
+  } as unknown as Pool;
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("lists implementation-loop, the pipeline pack.sync records, while LORE_PACK_REPO is set", async () => {
+    vi.stubEnv("LORE_PACK_REPO", "acme/lore-pack");
+
+    expect(
+      await liveLineStartDeps(() => poolHoldingPackSync).packLines(),
+    ).toEqual(new Set(["implementation-loop"]));
+  });
+
+  it("lists no line while LORE_PACK_REPO is unset, whatever pack.sync records", async () => {
+    vi.stubEnv("LORE_PACK_REPO", "");
+
+    expect(
+      await liveLineStartDeps(() => poolHoldingPackSync).packLines(),
+    ).toEqual(new Set());
   });
 });
 

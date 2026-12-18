@@ -77,6 +77,7 @@ function depsWith(overrides: Partial<LineStartDeps>): LineStartDeps & Asked {
     repos: ["acme/app"],
     lineOwners: async () => NO_OWNERS,
     shippedLines: async () => new Set(["implementation-loop"]),
+    packLines: async () => new Set<string>(),
     floorConfigured: true,
     isOnboarded: async (repo) => {
       asked.onboardedAsked.push(repo);
@@ -654,6 +655,46 @@ describe("handleLineStart, a line start an outside service asks for", () => {
           "The line id must be lowercase letters, digits and dashes.",
         ),
       ),
+      started: [],
+      audits: [],
+    });
+  });
+
+  it("starts implementation-loop, a shipped line the organisation pack replaced, under its own id", async () => {
+    const attempts = await attemptsOf([
+      {
+        deps: { packLines: async () => new Set(["implementation-loop"]) },
+        lineId: "implementation-loop",
+      },
+    ]);
+
+    expect({
+      results: attempts.results,
+      lines: attempts.started.map(([lineId]) => lineId),
+      audited: attempts.audits.map(({ line }) => line),
+    }).toEqual({
+      results: [STARTED],
+      lines: ["implementation-loop"],
+      audited: ["implementation-loop"],
+    });
+  });
+
+  it("refuses 403 line_not_allowed for implementation-loop while the organisation pack replaces only code-review", async () => {
+    const attempts = await attemptsOf([
+      {
+        deps: { packLines: async () => new Set(["code-review"]) },
+        lineId: "implementation-loop",
+      },
+    ]);
+
+    expect(attempts).toEqual({
+      results: [
+        refused(
+          403,
+          "line_not_allowed",
+          "The line is one Lore ships, which an outside service may not start.",
+        ),
+      ],
       started: [],
       audits: [],
     });
