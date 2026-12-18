@@ -88,9 +88,10 @@ describe("OnboardingBanner when the repo is not onboarded", () => {
     const sentence = getByText(/won't pick tickets/);
 
     expect({
-      linkClass: mergeLink.classList.contains("btn"),
+      classes: Array.from(mergeLink.classList),
+      inRegion: getByRole("status").contains(mergeLink),
       sentenceHoldsLink: sentence.contains(mergeLink),
-    }).toEqual({ linkClass: true, sentenceHoldsLink: false });
+    }).toEqual({ classes: ["btn"], inRegion: true, sentenceHoldsLink: false });
   });
 
   it("links to the running onboarding task instead of offering a retry", () => {
@@ -144,9 +145,11 @@ describe("OnboardingBanner when the repo is not onboarded", () => {
 
     expect({
       classes: Array.from(runLink.classList),
+      inRegion: getByRole("status").contains(runLink),
       sentenceHoldsLink: sentence.contains(runLink),
     }).toEqual({
       classes: ["btn", "btn-secondary"],
+      inRegion: true,
       sentenceHoldsLink: false,
     });
   });
@@ -172,8 +175,15 @@ describe("OnboardingBanner when the repo is not onboarded", () => {
       reasonInSentence: sentence.textContent?.includes(
         "Onboarding failed: Git Repository is empty.",
       ),
+      classes: Array.from(retryButton.classList),
+      inRegion: getByRole("status").contains(retryButton),
       sentenceHoldsButton: sentence.contains(retryButton),
-    }).toEqual({ reasonInSentence: true, sentenceHoldsButton: false });
+    }).toEqual({
+      reasonInSentence: true,
+      classes: ["btn"],
+      inRegion: true,
+      sentenceHoldsButton: false,
+    });
   });
 
   it("says no reason was recorded when the failed onboarding has no failure reason", () => {
@@ -208,7 +218,14 @@ describe("OnboardingBanner when the repo is not onboarded", () => {
       sentenceSaysSo: sentence.textContent?.includes(
         "This repo has not been onboarded yet.",
       ),
+      classes: Array.from(onboardButton.classList),
+      inRegion: getByRole("status").contains(onboardButton),
       sentenceHoldsButton: sentence.contains(onboardButton),
-    }).toEqual({ sentenceSaysSo: true, sentenceHoldsButton: false });
+    }).toEqual({
+      sentenceSaysSo: true,
+      classes: ["btn"],
+      inRegion: true,
+      sentenceHoldsButton: false,
+    });
   });
 });
