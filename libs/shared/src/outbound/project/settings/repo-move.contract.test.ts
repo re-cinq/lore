@@ -263,6 +263,34 @@ describe.skipIf(!pg)("moveRepoKnowledge", () => {
     });
   });
 
+  it("moves part 1 of both uploads run-a and run-b of commit abc, keeping neither behind", async () => {
+    const scene = await newScene();
+
+    await pool.query(
+      `INSERT INTO pipeline.coverage_mirror_parts (repo, commit_sha, upload_id, seq, total, delta) VALUES
+         ($1, 'abc', 'run-a', 1, 2, '{}'), ($2, 'abc', 'run-b', 1, 2, '{}')`,
+      [scene.target, scene.mirror],
+    );
+
+    const counts = await moveRepoKnowledge(pool, scene.mirror, scene.target, {
+      dryRun: false,
+    });
+    const { rows } = await pool.query(
+      `SELECT repo, upload_id FROM pipeline.coverage_mirror_parts WHERE repo = ANY($1) ORDER BY upload_id`,
+      [[scene.mirror, scene.target]],
+    );
+
+    expect({ counts: movedOrKept(counts), rows }).toEqual({
+      counts: [
+        { table: "pipeline.coverage_mirror_parts", moved: 1, kept_conflict: 0 },
+      ],
+      rows: [
+        { repo: scene.target, upload_id: "run-a" },
+        { repo: scene.target, upload_id: "run-b" },
+      ],
+    });
+  });
+
   it("moves one row of each of the 11 keyed tables, skipping none, and leaves the mirror's 2 pipeline.tasks where they are", async () => {
     const scene = await newScene();
     const planId = randomUUID();

@@ -44,6 +44,12 @@ describe("pipeline.coverage_mirror_parts", () => {
     await pool.query(migration("0158_coverage_mirror_parts.sql"));
     await pool.query(migration("0160_coverage_mirror_parts_upload.sql"));
     await pool.query(migration("0160_coverage_mirror_parts_upload.sql"));
+    await pool.query(
+      migration("0164_coverage_mirror_parts_drop_commit_idx.sql"),
+    );
+    await pool.query(
+      migration("0164_coverage_mirror_parts_drop_commit_idx.sql"),
+    );
     await pool.query(migration("0059_ingest_state.sql"));
   });
 
@@ -133,7 +139,7 @@ describe("pipeline.coverage_mirror_parts", () => {
     });
   });
 
-  it("hands out run-b's part 1 of commit ccc… before run-a's part 2, which CI sent first, while the index per commit stands and ccc…'s report is in progress by its commit alone", async () => {
+  it("hands out run-a's part 2 of commit ccc…, which CI sent first, before run-b's part 1, while ccc…'s report is in progress by its commit alone", async () => {
     await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-a" });
     await oweReportPart(pool, "it-owed/lore", { ...part(1), upload: "run-b" });
     await pool.query(
@@ -143,23 +149,6 @@ describe("pipeline.coverage_mirror_parts", () => {
     );
 
     const head = await claimOwedPart(pool, "pod-a", 180);
-
-    expect({ upload: head?.delta.upload, seq: head?.delta.seq }).toEqual({
-      upload: "run-b",
-      seq: 1,
-    });
-  });
-
-  it("hands out run-a's part 2 of commit ccc…, which CI sent first, before run-b's part 1 once reports are told apart by upload, while ccc…'s report is in progress by its commit alone", async () => {
-    await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-a" });
-    await oweReportPart(pool, "it-owed/lore", { ...part(1), upload: "run-b" });
-    await pool.query(
-      `INSERT INTO pipeline.ingest_state (repo, kind, commit_sha)
-        VALUES ('it-owed/lore', 'utopia-coverage-pending', $1)`,
-      [C],
-    );
-
-    const head = await claimOwedPart(pool, "pod-a", 180, { byUpload: true });
 
     expect({ upload: head?.delta.upload, seq: head?.delta.seq }).toEqual({
       upload: "run-a",
@@ -193,12 +182,53 @@ describe("pipeline.coverage_mirror_parts", () => {
     ]);
   });
 
-  it("keeps run-b's part 2 of it-owed/lore once beside run-a's while the index per commit stands", async () => {
+  it("keeps run-b's part 2 of it-owed/lore beside run-a's part 2 of the same commit", async () => {
     await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-a" });
     await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-b" });
 
     expect(await owedByRepo(pool)).toEqual([
-      { repo: "it-owed/lore", parts: 1, oldestSeconds: expect.any(Number) },
+      { repo: "it-owed/lore", parts: 2, oldestSeconds: expect.any(Number) },
+    ]);
+  });
+
+  it("hands pod-b nothing of it-owed/lore while pod-a holds run-a's part 2, though run-b's part 1 of the same commit is owed and no report is recorded in progress", async () => {
+    await oweReportPart(pool, "it-owed/lore", { ...part(2), upload: "run-a" });
+    const held = await claimOwedPart(pool, "pod-a", 180);
+
+    await oweReportPart(pool, "it-owed/lore", { ...part(1), upload: "run-b" });
+
+    expect({
+      held: held?.delta.upload,
+      next: await claimOwedPart(pool, "pod-b", 180),
+    }).toEqual({ held: "run-a", next: null });
+  });
+
+  it("hands out commit ddd…'s report, sent again as run-d2 after a 409, after ccc…'s whole report, though part 1 of its first upload run-d1 came before it", async () => {
+    await oweReportPart(pool, "it-owed/lore", {
+      ...part(1, 2, D),
+      upload: "run-d1",
+    });
+
+    for (const seq of [1, 2]) {
+      await oweReportPart(pool, "it-owed/lore", {
+        ...part(seq),
+        upload: "run-c",
+      });
+    }
+
+    for (const seq of [1, 2]) {
+      await oweReportPart(pool, "it-owed/lore", {
+        ...part(seq, 2, D),
+        upload: "run-d2",
+      });
+    }
+
+    expect(await uploadAndPartHandedOutInOrder(pool)).toEqual([
+      "run-d1 1/2",
+      "run-c 1/2",
+      "run-c 2/2",
+      "run-d2 1/2",
+      "run-d2 2/2",
     ]);
   });
 
@@ -358,6 +388,21 @@ describe("pipeline.coverage_mirror_parts", () => {
     expect(Math.floor(owed.oldestSeconds)).toBe(90);
   });
 });
+
+async function uploadAndPartHandedOutInOrder(pool: pg.Pool): Promise<string[]> {
+  const order: string[] = [];
+  let claimed = await claimOwedPart(pool, "pod-a", 180);
+
+  while (claimed) {
+    const { upload, seq, total } = claimed.delta;
+
+    order.push(`${upload} ${seq}/${total}`);
+    await partDone(pool, claimed);
+    claimed = await claimOwedPart(pool, "pod-a", 180);
+  }
+
+  return order;
+}
 
 async function forgetOwed(pool: pg.Pool): Promise<void> {
   await pool.query(

@@ -46,6 +46,7 @@ export const REPO_KEYED_TABLES: readonly RepoKeyedTable[] = [
   movedWith("pipeline.ingest_state", "repo", ["kind"]),
   movedWith("pipeline.coverage_mirror_parts", "repo", [
     "commit_sha",
+    "upload_id",
     "total",
     "seq",
   ]),

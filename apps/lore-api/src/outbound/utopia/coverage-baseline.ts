@@ -93,28 +93,20 @@ export interface CoverageLedger {
   mayPush(seq: number): Promise<boolean>;
 }
 
-/** Whether a report begins under its commit and upload. Off while the unique index per commit of the owed parts stands: a lore-api from before the upload reads progress named by the commit alone, and two uploads of one commit cannot both be owed. Every ledger reads progress under either name, so turning this on later leaves no running lore-api unable to go on with a report. */
-export const BEGIN_UNDER_UPLOAD = false;
-
-/** The ledger of the report at `commit` that CI sent in `upload`; `beginUnderUpload` overrides {@link BEGIN_UNDER_UPLOAD}; `exact` reads its progress under that one name only, as a sealed report read by its name is finished. Without an upload, the commit's report as a runner from before the upload id sent it. */
+/** The ledger of the report at `commit` that CI sent in `upload`; `exact` reads its progress under that one name only, as a sealed report read by its name is finished. Without an upload, the commit's report as a runner from before the upload id sent it. */
 export function coverageLedger(
   pool: Pool,
   repo: string,
   commit: string,
-  {
-    upload,
-    beginUnderUpload = BEGIN_UNDER_UPLOAD,
-    exact = false,
-  }: { upload?: string; beginUnderUpload?: boolean; exact?: boolean } = {},
+  { upload, exact = false }: { upload?: string; exact?: boolean } = {},
 ): CoverageLedger {
   return new PgCoverageLedger(pool, repo, commit, {
     key: reportKey(commit, upload),
-    beginUnderUpload,
     exact,
   });
 }
 
-/** The report's progress is read under its commit and upload or under its commit alone, and written under the name it began with. */
+/** The report begins under its commit and upload. Its progress is read under its commit alone, too, and written under the name it began with: a lore-api from before reports began under their upload may have begun it so. */
 class PgCoverageLedger implements CoverageLedger {
   private readonly names: string[];
   /** The name a report begins under. */
@@ -124,13 +116,9 @@ class PgCoverageLedger implements CoverageLedger {
     private readonly pool: Pool,
     private readonly repo: string,
     private readonly commit: string,
-    {
-      key,
-      beginUnderUpload,
-      exact,
-    }: { key: string; beginUnderUpload: boolean; exact: boolean },
+    { key, exact }: { key: string; exact: boolean },
   ) {
-    this.beginName = beginUnderUpload ? key : commit;
+    this.beginName = key;
     this.names = key === commit || exact ? [key] : [key, commit];
   }
 

@@ -784,7 +784,7 @@ describe("lore.utopia_pushed_items", () => {
     }).toEqual({ before: true, after: false, overtaken: true });
   });
 
-  it("begins it-pushed/plain's report ccc… of upload run-a under its commit alone, records its parts so, and publishes ccc… after its last part", async () => {
+  it("begins it-pushed/plain's report ccc… of upload run-a under its commit and upload, records its parts so, and publishes ccc… after its last part", async () => {
     const C3 = "c".repeat(40);
     const ledger = coverageLedger(pool, "it-pushed/plain", C3, {
       upload: "run-a",
@@ -809,8 +809,8 @@ describe("lore.utopia_pushed_items", () => {
       )?.commit,
     }).toEqual({
       rows: [
-        { kind: "utopia-coverage-part", commit_sha: `${C3}@1` },
-        { kind: "utopia-coverage-pending", commit_sha: C3 },
+        { kind: "utopia-coverage-part", commit_sha: `${C3}~run-a@1` },
+        { kind: "utopia-coverage-pending", commit_sha: `${C3}~run-a` },
       ],
       mayPush: true,
       published: C3,
@@ -906,11 +906,10 @@ describe("lore.utopia_pushed_items", () => {
     expect(rows).toEqual([{ kind: "utopia-coverage-pending", commit_sha: C3 }]);
   });
 
-  it("begins it-pushed/by-upload's report ccc… of upload run-a under its commit and upload once reports begin under their upload, and records its parts so", async () => {
+  it("begins it-pushed/by-upload's report ccc… of upload run-a under its commit and upload, and names the time it began by the commit alone", async () => {
     const C3 = "c".repeat(40);
     const ledger = coverageLedger(pool, "it-pushed/by-upload", C3, {
       upload: "run-a",
-      beginUnderUpload: true,
     });
 
     await ledger.begin();
@@ -924,6 +923,36 @@ describe("lore.utopia_pushed_items", () => {
       { kind: "utopia-coverage-began-report", commit_sha: `${C3}~run-a` },
       { kind: "utopia-coverage-part", commit_sha: `${C3}~run-a@1` },
       { kind: "utopia-coverage-pending", commit_sha: `${C3}~run-a` },
+    ]);
+  });
+
+  it("drops it-pushed/resealed's sealed report ccc… of upload run-a once run-b of the same commit begins, so run-a publishes nothing", async () => {
+    const C3 = "c".repeat(40);
+
+    await pool.query(
+      `INSERT INTO pipeline.ingest_state (repo, kind, commit_sha) VALUES
+        ('it-pushed/resealed', 'utopia-coverage-sealed', $1 || '~run-a'),
+        ('it-pushed/resealed', 'utopia-coverage-began', $1),
+        ('it-pushed/resealed', 'utopia-coverage-began-report', $1 || '~run-a'),
+        ('it-pushed/resealed', 'utopia-coverage-pending', $1 || '~run-a'),
+        ('it-pushed/resealed', 'utopia-coverage-covered', $1 || '~run-a')`,
+      [C3],
+    );
+
+    await coverageLedger(pool, "it-pushed/resealed", C3, {
+      upload: "run-b",
+    }).begin();
+    await coverageLedger(pool, "it-pushed/resealed", C3, {
+      upload: "run-a",
+      exact: true,
+    }).finish();
+    const { rows } = await pool.query(
+      "SELECT kind, commit_sha FROM pipeline.ingest_state WHERE repo = 'it-pushed/resealed' AND kind <> 'utopia-coverage-began' ORDER BY kind",
+    );
+
+    expect(rows).toEqual([
+      { kind: "utopia-coverage-began-report", commit_sha: `${C3}~run-b` },
+      { kind: "utopia-coverage-pending", commit_sha: `${C3}~run-b` },
     ]);
   });
 

@@ -2075,6 +2075,45 @@
     The additive migration adds the sequence lore.utopia_doc_push_order, which
     orders a document's pushes across lore-api processes, and grants it to
     lore. The hook applies it once. Existing ConfigMap keys stay intact.
+- object: v1 ConfigMap lore-ui/lore-ui-migrations
+  path: /data/0164_coverage_mirror_parts_drop_commit_idx.sql
+  change: added
+  afterFile: accepted/0164_coverage_mirror_parts_drop_commit_idx.yaml
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - platform-defaults
+    - platform-ci-shape
+    - platform-ingress-variants
+    - platform-plain-http
+    - platform-database
+    - platform-database-restore
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: The migration that drops the unique index per commit of
+    pipeline.coverage_mirror_parts and leaves the one per upload, so a test
+    report CI sends again after a conflict waits behind the report that
+    overtook it. The migrations ConfigMap gains one key; the migrate hook
+    applies it once and records it in lore.schema_migrations, and no existing
+    object or key changes.
+- object: v1 ConfigMap acme-ui/lore-ui-migrations
+  path: /data/0164_coverage_mirror_parts_drop_commit_idx.sql
+  change: added
+  afterFile: accepted/0164_coverage_mirror_parts_drop_commit_idx.yaml
+  fixtures:
+    - install-custom-service-namespaces
+  reason: The migration that drops the unique index per commit of
+    pipeline.coverage_mirror_parts and leaves the one per upload, so a test
+    report CI sends again after a conflict waits behind the report that
+    overtook it. The migrations ConfigMap gains one key; the migrate hook
+    applies it once and records it in lore.schema_migrations, and no existing
+    object or key changes.
 - object: apps/v1 Deployment /utopia
   path: /spec/template/spec/containers/name=utopia/livenessProbe/failureThreshold
   change: added
