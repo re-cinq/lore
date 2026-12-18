@@ -6,19 +6,35 @@ import styles from "./Alert.module.scss";
 export function Alert({
   variant = "info",
   children,
+  action,
 }: {
   variant?: "info" | "secondary" | "warning";
   children: ReactNode;
+  action?: ReactNode;
 }) {
   const isWarning = variant === "warning";
 
-  return (
-    <p
-      role={isWarning ? "alert" : "status"}
-      className={`${styles.alert} ${styles[variant]}`}
-    >
+  const role = isWarning ? "alert" : "status";
+  const className = `${styles.alert} ${styles[variant]}`;
+  const message = (
+    <>
       {isWarning && <Icon name="warning" size={16} />}
       {children}
+    </>
+  );
+
+  if (action) {
+    return (
+      <div role={role} className={`${className} ${styles.withAction}`}>
+        <span className={styles.message}>{message}</span>
+        <span className={styles.action}>{action}</span>
+      </div>
+    );
+  }
+
+  return (
+    <p role={role} className={className}>
+      {message}
     </p>
   );
 }

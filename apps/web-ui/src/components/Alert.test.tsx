@@ -24,6 +24,31 @@ describe("Alert", () => {
   });
 });
 
+describe("Alert action", () => {
+  it("renders the action in the status region beside the message, not inside it", () => {
+    render(
+      <Alert
+        action={
+          <a href="https://x/pr/1" className="btn">
+            Merge the onboarding PR
+          </a>
+        }
+      >
+        The loop is on.
+      </Alert>,
+    );
+
+    const region = screen.getByRole("status");
+    const link = screen.getByRole("link", { name: "Merge the onboarding PR" });
+    const message = screen.getByText("The loop is on.", { exact: true });
+
+    expect({
+      regionHoldsLink: region.contains(link),
+      messageHoldsLink: message.contains(link),
+    }).toEqual({ regionHoldsLink: true, messageHoldsLink: false });
+  });
+});
+
 describe("Alert warning", () => {
   it("renders the warning variant as an alert region led by a warning icon", () => {
     render(<Alert variant="warning">The agent could not refine Scope.</Alert>);
