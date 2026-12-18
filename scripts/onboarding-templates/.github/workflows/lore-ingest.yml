@@ -1,4 +1,4 @@
-# lore-ingest-version: 12
+# lore-ingest-version: 13
 # Canonical source: shared/src/ingest-workflow.ts (LORE_INGEST_WORKFLOW_CONTENT).
 # This file is reference-only; the agent installs the workflow from that constant.
 name: Lore Context Ingest
@@ -31,24 +31,27 @@ jobs:
       - name: Get changed files
         id: changes
         run: |
+          # The list goes to the next step as a file: a step output reaches it
+          # through an env var, and an env var or argument over 128 KiB stops
+          # the step before it runs.
+          FILE_LIST="${RUNNER_TEMP}/lore-ingest-files.json"
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             # A dispatch run has no diff to read: it posts every tracked file
             # under the push paths above (keep the two lists identical).
-            FILES=$(git ls-files -- 'CLAUDE.md' 'AGENTS.md' 'adrs/**' 'runbooks/**' 'specs/**' 'teams/**' '.specify/**' | jq -R -s -c 'split("\n") | map(select(. != ""))')
+            git ls-files -- 'CLAUDE.md' 'AGENTS.md' 'adrs/**' 'runbooks/**' 'specs/**' 'teams/**' '.specify/**' | jq -R -s -c 'split("\n") | map(select(. != ""))' > "${FILE_LIST}"
           else
             # --no-renames: a moved file must arrive as its old path (a delete)
             # plus its new path, or the old path's chunks outlive the file.
-            FILES=$(git diff --name-only --no-renames HEAD~1 HEAD | jq -R -s -c 'split("\n") | map(select(. != ""))')
+            git diff --name-only --no-renames HEAD~1 HEAD | jq -R -s -c 'split("\n") | map(select(. != ""))' > "${FILE_LIST}"
           fi
-          echo "files=${FILES}" >> "$GITHUB_OUTPUT"
+          echo "count=$(jq length "${FILE_LIST}")" >> "$GITHUB_OUTPUT"
 
       - name: Notify Lore to ingest
-        if: steps.changes.outputs.files != '[]'
+        if: steps.changes.outputs.count != '0'
         env:
           LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}
           LORE_INGEST_TOKEN: ${{ secrets.LORE_INGEST_TOKEN }}
           LORE_INGEST_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
-          FILES: ${{ steps.changes.outputs.files }}
         run: |
           # Misconfiguration (unset URL) is a hard error - a missing var must
           # never silently fall back and report success.
@@ -83,8 +86,12 @@ jobs:
           # processes, so this narrows the exposure, not eliminates it).
           AUTH_FILE="$(mktemp)"
           BODY_FILE="$(mktemp)"
-          trap 'rm -f "${AUTH_FILE}" "${BODY_FILE}"' EXIT
+          REQUEST_FILE="$(mktemp)"
+          trap 'rm -f "${AUTH_FILE}" "${BODY_FILE}" "${REQUEST_FILE}"' EXIT
           printf 'Authorization: Bearer %s\n' "${LORE_INGEST_TOKEN}" > "${AUTH_FILE}"
+          jq -n --slurpfile files "${RUNNER_TEMP}/lore-ingest-files.json" \
+            --arg repo "${{ github.repository }}" --arg commit "${{ github.sha }}" \
+            '{files: $files[0], repo: $repo, commit: $commit}' > "${REQUEST_FILE}"
           # Capture the HTTP status instead of curl -f: a blanket warning once
           # masked a permanent 401 (unset token) as transient for a repo's
           # entire history. curl exits non-zero here only when no HTTP
@@ -93,11 +100,7 @@ jobs:
           HTTP_STATUS=$(curl -s -o "${BODY_FILE}" -w "%{http_code}" -X POST \
             -H @"${AUTH_FILE}" \
             -H "Content-Type: application/json" \
-            -d "{
-              \"files\": ${FILES},
-              \"repo\": \"${{ github.repository }}\",
-              \"commit\": \"${{ github.sha }}\"
-            }" \
+            --data-binary @"${REQUEST_FILE}" \
             "${LORE_INGEST_URL}/api/ingest") || CURL_EXIT=$?
           echo "Lore ingest endpoint returned HTTP ${HTTP_STATUS:-000} (curl exit ${CURL_EXIT})"
           # Prefix each body line with '| ': the runner strips leading

@@ -4,12 +4,12 @@ import { enforceTrue } from "../lib/enforce.js";
 
 export const LORE_INGEST_WORKFLOW_PATH = ".github/workflows/lore-ingest.yml";
 
-export const LORE_INGEST_WORKFLOW_VERSION = 12;
+export const LORE_INGEST_WORKFLOW_VERSION = 13;
 
-// v4 (#1545): fail loudly on misconfiguration/4xx, warn only on transient 5xx; v5: `--no-renames`, because rename detection lists only a moved file's destination, so its old path was never posted, never deleted, and (since #1880) never swept — as a delete + add it takes /api/ingest's existing 404→delete branch. The v5 URL binding also reads secrets.LORE_INGEST_URL ahead of the vars, so a repo can keep the endpoint hostname out of its public run logs (the runner masks secrets, not variables) without deviating from this template; the binding is additive (an unset secret falls through to the vars), so v5 installs need no re-projection and the marker stays 5. v6 (#2327): the graph job posts changed specs and ADRs as a delta through `lore-code-trace docs --post` instead of asking `ingest-graph` for a pod that clones the repo. v7: treats lore-code-trace exit 75 as a transient projection failure. v8: the graph job runs one at a time, because uploads stacked beside each other could never finish a large delta. v9: the fetch of lore-code-trace retries any error, 7 attempts 30 seconds apart, because one dropped connection from a runner skipped the projection while the run stayed green. v10: a `workflow_dispatch` trigger lets onboarding start a repo's first ingestion; a dispatch run posts every tracked file under the push paths (`git ls-files`) instead of the last commit's diff, and the graph job already sends everything when Lore has ingested no commit yet. v11 (FR-316, FR-450): the workflow grants `id-token: write`, passes `vars.LORE_CI_AUTH` to the steps that call Lore, and the ingest step trades GitHub's identity token (audience: the install address) for its bearer when that variable is `identity`, so it needs no `LORE_INGEST_TOKEN` then. v12: the push trigger names the repository's default branch instead of always `main` (`ingestWorkflowContent(defaultBranch)`; `LORE_INGEST_WORKFLOW_CONTENT` is the `main` rendering, the v11 body but for its marker and one comment), because `branches: [main]` never ingested a push on a repository whose default branch has another name. A repository whose default branch is renamed after the install keeps the old name in its workflow until Update setup writes it again.
+// v4 (#1545): fail loudly on misconfiguration/4xx, warn only on transient 5xx; v5: `--no-renames`, because rename detection lists only a moved file's destination, so its old path was never posted, never deleted, and (since #1880) never swept — as a delete + add it takes /api/ingest's existing 404→delete branch. The v5 URL binding also reads secrets.LORE_INGEST_URL ahead of the vars, so a repo can keep the endpoint hostname out of its public run logs (the runner masks secrets, not variables) without deviating from this template; the binding is additive (an unset secret falls through to the vars), so v5 installs need no re-projection and the marker stays 5. v6 (#2327): the graph job posts changed specs and ADRs as a delta through `lore-code-trace docs --post` instead of asking `ingest-graph` for a pod that clones the repo. v7: treats lore-code-trace exit 75 as a transient projection failure. v8: the graph job runs one at a time, because uploads stacked beside each other could never finish a large delta. v9: the fetch of lore-code-trace retries any error, 7 attempts 30 seconds apart, because one dropped connection from a runner skipped the projection while the run stayed green. v10: a `workflow_dispatch` trigger lets onboarding start a repo's first ingestion; a dispatch run posts every tracked file under the push paths (`git ls-files`) instead of the last commit's diff, and the graph job already sends everything when Lore has ingested no commit yet. v11 (FR-316, FR-450): the workflow grants `id-token: write`, passes `vars.LORE_CI_AUTH` to the steps that call Lore, and the ingest step trades GitHub's identity token (audience: the install address) for its bearer when that variable is `identity`, so it needs no `LORE_INGEST_TOKEN` then. v12: the push trigger names the repository's default branch instead of always `main` (`ingestWorkflowContent(defaultBranch)`; `LORE_INGEST_WORKFLOW_CONTENT` is the `main` rendering, the v11 body but for its marker and one comment), because `branches: [main]` never ingested a push on a repository whose default branch has another name. A repository whose default branch is renamed after the install keeps the old name in its workflow until Update setup writes it again. v13: the changed-files step writes its list to `$RUNNER_TEMP/lore-ingest-files.json` and outputs only its `count`, and the ingest step builds the request body from that file with `jq` and posts it with `--data-binary @file`, because the list used to travel as a step output, an env var and a `curl -d` argument, each capped at 128 KiB: a dispatch over a large docs tree then never started curl, and the empty status read as a transient failure.
 const DEFAULT_BRANCH_SLOT = "<default-branch>";
 
-const TEMPLATE = `# lore-ingest-version: 12
+const TEMPLATE = `# lore-ingest-version: 13
 name: Lore Context Ingest
 
 on:
@@ -40,24 +40,27 @@ jobs:
       - name: Get changed files
         id: changes
         run: |
+          # The list goes to the next step as a file: a step output reaches it
+          # through an env var, and an env var or argument over 128 KiB stops
+          # the step before it runs.
+          FILE_LIST="\${RUNNER_TEMP}/lore-ingest-files.json"
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             # A dispatch run has no diff to read: it posts every tracked file
             # under the push paths above (keep the two lists identical).
-            FILES=$(git ls-files -- 'CLAUDE.md' 'AGENTS.md' 'adrs/**' 'runbooks/**' 'specs/**' 'teams/**' '.specify/**' | jq -R -s -c 'split("\\n") | map(select(. != ""))')
+            git ls-files -- 'CLAUDE.md' 'AGENTS.md' 'adrs/**' 'runbooks/**' 'specs/**' 'teams/**' '.specify/**' | jq -R -s -c 'split("\\n") | map(select(. != ""))' > "\${FILE_LIST}"
           else
             # --no-renames: a moved file must arrive as its old path (a delete)
             # plus its new path, or the old path's chunks outlive the file.
-            FILES=$(git diff --name-only --no-renames HEAD~1 HEAD | jq -R -s -c 'split("\\n") | map(select(. != ""))')
+            git diff --name-only --no-renames HEAD~1 HEAD | jq -R -s -c 'split("\\n") | map(select(. != ""))' > "\${FILE_LIST}"
           fi
-          echo "files=\${FILES}" >> "$GITHUB_OUTPUT"
+          echo "count=$(jq length "\${FILE_LIST}")" >> "$GITHUB_OUTPUT"
 
       - name: Notify Lore to ingest
-        if: steps.changes.outputs.files != '[]'
+        if: steps.changes.outputs.count != '0'
         env:
           LORE_CI_AUTH: \${{ vars.LORE_CI_AUTH }}
           LORE_INGEST_TOKEN: \${{ secrets.LORE_INGEST_TOKEN }}
           LORE_INGEST_URL: \${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
-          FILES: \${{ steps.changes.outputs.files }}
         run: |
           # Misconfiguration (unset URL) is a hard error - a missing var must
           # never silently fall back and report success.
@@ -92,8 +95,12 @@ jobs:
           # processes, so this narrows the exposure, not eliminates it).
           AUTH_FILE="$(mktemp)"
           BODY_FILE="$(mktemp)"
-          trap 'rm -f "\${AUTH_FILE}" "\${BODY_FILE}"' EXIT
+          REQUEST_FILE="$(mktemp)"
+          trap 'rm -f "\${AUTH_FILE}" "\${BODY_FILE}" "\${REQUEST_FILE}"' EXIT
           printf 'Authorization: Bearer %s\\n' "\${LORE_INGEST_TOKEN}" > "\${AUTH_FILE}"
+          jq -n --slurpfile files "\${RUNNER_TEMP}/lore-ingest-files.json" \\
+            --arg repo "\${{ github.repository }}" --arg commit "\${{ github.sha }}" \\
+            '{files: $files[0], repo: $repo, commit: $commit}' > "\${REQUEST_FILE}"
           # Capture the HTTP status instead of curl -f: a blanket warning once
           # masked a permanent 401 (unset token) as transient for a repo's
           # entire history. curl exits non-zero here only when no HTTP
@@ -102,11 +109,7 @@ jobs:
           HTTP_STATUS=$(curl -s -o "\${BODY_FILE}" -w "%{http_code}" -X POST \\
             -H @"\${AUTH_FILE}" \\
             -H "Content-Type: application/json" \\
-            -d "{
-              \\"files\\": \${FILES},
-              \\"repo\\": \\"\${{ github.repository }}\\",
-              \\"commit\\": \\"\${{ github.sha }}\\"
-            }" \\
+            --data-binary @"\${REQUEST_FILE}" \\
             "\${LORE_INGEST_URL}/api/ingest") || CURL_EXIT=$?
           echo "Lore ingest endpoint returned HTTP \${HTTP_STATUS:-000} (curl exit \${CURL_EXIT})"
           # Prefix each body line with '| ': the runner strips leading

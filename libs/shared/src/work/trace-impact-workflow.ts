@@ -3,9 +3,9 @@
 export const TRACE_IMPACT_WORKFLOW_PATH =
   ".github/workflows/lore-trace-impact.yml";
 
-export const TRACE_IMPACT_WORKFLOW_VERSION = 3;
+export const TRACE_IMPACT_WORKFLOW_VERSION = 4;
 
-export const TRACE_IMPACT_WORKFLOW_CONTENT = `# lore-trace-impact-version: 3
+export const TRACE_IMPACT_WORKFLOW_CONTENT = `# lore-trace-impact-version: 4
 name: Lore Spec Impact
 
 on:
@@ -138,13 +138,19 @@ jobs:
                   const m = entry.match(/^\\d+ \\w+ ([0-9a-f]+)\\t(.+)$/);
                   if (m) out[m[2]] = m[1];
                 }
-              } catch (e) { console.error("ls-tree failed for " + rev + ": " + e.message); }
+              } catch (e) {
+                // An unread tree proves nothing: two failed reads would compare
+                // as equal and pass every file off as unmoved.
+                console.error("ls-tree failed for " + rev + ": " + e.message);
+                return null;
+              }
               return out;
             };
             const atGraph = oidsAt(graph);
             const atBase = oidsAt(mergeBase);
             for (const f of files) {
-              f.aligned = graphUsable && (atGraph[f.path] || null) === (atBase[f.path] || null);
+              f.aligned = graphUsable && atGraph !== null && atBase !== null
+                && (atGraph[f.path] || null) === (atBase[f.path] || null);
             }
             // Statements carry no line position in the graph, so a changed spec
             // is coupled by content identity instead. Send the head text; the

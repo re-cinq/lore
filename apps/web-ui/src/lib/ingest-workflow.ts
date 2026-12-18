@@ -2,7 +2,7 @@
 
 export const LORE_INGEST_WORKFLOW_PATH = ".github/workflows/lore-ingest.yml";
 
-export const LORE_INGEST_WORKFLOW_VERSION = 12;
+export const LORE_INGEST_WORKFLOW_VERSION = 13;
 
 export type IngestWorkflowStatus = "missing" | "stale" | "aligned";
 

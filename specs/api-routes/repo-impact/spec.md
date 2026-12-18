@@ -56,7 +56,9 @@ this route's answers untrustworthy:
 - **`deleted` → orphan detection.** Old-side deletions.
 
 `aligned` records whether the file is byte-identical at `graphCommit` and at
-`base`. Only then is `baseRanges` exactly graph coordinates.
+`base`. Only then is `baseRanges` exactly graph coordinates. A tree the
+workflow could not read (`git ls-tree` failed) proves nothing, so then no
+file is aligned. *(added 2026-12-18, workflow version 4)* ([validated by marks src/a.ts aligned when its blob is the same at the graph baseline and the merge base @3a09917a](libs/shared/src/work/trace-impact-workflow.test.ts#L172), [validated by marks src/a.ts not aligned when git ls-tree fails at both revisions @78b4441f](libs/shared/src/work/trace-impact-workflow.test.ts#L178))
 
 ### Response
 

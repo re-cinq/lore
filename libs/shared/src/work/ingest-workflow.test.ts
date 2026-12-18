@@ -43,14 +43,14 @@ describe("LORE_INGEST_WORKFLOW_CONTENT", () => {
     ).toBe(true);
   });
 
-  it("exposes FILES as a step-level env var, not inside the run block", () => {
-    expect(LORE_INGEST_WORKFLOW_CONTENT).toContain(
-      "FILES: ${{ steps.changes.outputs.files }}",
-    );
-  });
-
-  it("sends a literal-escaped JSON body referencing the FILES env var", () => {
-    expect(LORE_INGEST_WORKFLOW_CONTENT).toContain('\\"files\\": ${FILES}');
+  it("hands the file list to the ingest step in a file under RUNNER_TEMP, never in a step output or an env var", () => {
+    expect({
+      listFile: LORE_INGEST_WORKFLOW_CONTENT.includes(
+        '"${RUNNER_TEMP}/lore-ingest-files.json"',
+      ),
+      outputsFiles: LORE_INGEST_WORKFLOW_CONTENT.includes("outputs.files"),
+      filesEnv: /^\s+FILES:/m.test(LORE_INGEST_WORKFLOW_CONTENT),
+    }).toEqual({ listFile: true, outputsFiles: false, filesEnv: false });
   });
 
   it("posts to the ingest endpoint without a self-referential url fallback", () => {
@@ -69,8 +69,8 @@ describe("LORE_INGEST_WORKFLOW_CONTENT", () => {
     );
   });
 
-  it("is version 12 — the template whose push trigger names the repository's default branch", () => {
-    expect(LORE_INGEST_WORKFLOW_VERSION).toBe(12);
+  it("is version 13 — the template that hands its file list over in a file", () => {
+    expect(LORE_INGEST_WORKFLOW_VERSION).toBe(13);
   });
 
   it("triggers on workflow_dispatch beside the push to main", () => {
@@ -290,6 +290,7 @@ out=""
 prev=""
 for arg in "$@"; do
   if [ "$prev" = "-o" ]; then out="$arg"; fi
+  if [ "$prev" = "--data-binary" ] && [ -n "\${CURL_STUB_REQUEST:-}" ]; then cp "\${arg#@}" "\${CURL_STUB_REQUEST}"; fi
   prev="$arg"
 done
 if [ -n "$out" ]; then printf '%s' "\${CURL_STUB_BODY:-}" > "$out"; fi
@@ -305,13 +306,20 @@ fi
 exit "\${LORE_CODE_TRACE_POST_EXIT:-0}"
 `;
 
-const runScript = (script: string, env: Record<string, string>) => {
+const runScript = (
+  script: string,
+  { LORE_INGEST_FILE_LIST: fileList, ...env }: Record<string, string>,
+) => {
   const workDir = mkdtempSync(join(tmpdir(), "lore-ingest-test-"));
   const scriptPath = join(workDir, "step.sh");
   const stubPath = join(workDir, "curl");
   const loreCodeTracePath = join(workDir, "lore-code-trace");
 
   writeFileSync(scriptPath, script);
+  writeFileSync(
+    join(workDir, "lore-ingest-files.json"),
+    fileList ?? '["README.md"]',
+  );
   writeFileSync(stubPath, curlStub);
   chmodSync(stubPath, 0o755);
 
@@ -328,7 +336,7 @@ const runScript = (script: string, env: Record<string, string>) => {
       env: {
         PATH: `${workDir}:${process.env.PATH}`,
         TMPDIR: workDir,
-        FILES: '["README.md"]',
+        RUNNER_TEMP: workDir,
         LORE_INGEST_URL: "https://lore-ingest.example.test",
         LORE_INGEST_TOKEN: "test-ingest-token",
         ...env,
@@ -369,16 +377,18 @@ describe("the ingest job's changed-files step", () => {
         PATH: process.env.PATH ?? "",
         GITHUB_EVENT_NAME: eventName,
         GITHUB_OUTPUT: outputFile,
+        RUNNER_TEMP: repoDir,
       },
     });
 
     expect(stepResult.status).toBe(0);
-
-    return JSON.parse(
-      readFileSync(outputFile, "utf8")
-        .replace(/^files=/, "")
-        .trim(),
+    const files: unknown[] = JSON.parse(
+      readFileSync(join(repoDir, "lore-ingest-files.json"), "utf8"),
     );
+
+    expect(readFileSync(outputFile, "utf8")).toBe(`count=${files.length}\n`);
+
+    return files;
   };
 
   it("lists only the files of the last commit on a push", () => {
@@ -545,6 +555,28 @@ describe("the ingest job's run block", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("| ::error::forged");
     expect(result.stdout).not.toMatch(/^::error::/m);
+  });
+
+  it("posts 4000 paths, more than one argument or env var can hold (128 KiB), in the request body", () => {
+    const workDir = mkdtempSync(join(tmpdir(), "lore-ingest-request-"));
+    const requestFile = join(workDir, "request.json");
+    const paths = Array.from(
+      { length: 4000 },
+      (_, index) =>
+        `specs/a-long-directory-name-${index}/spec-with-a-long-name.md`,
+    );
+    const { result } = runScript(script, {
+      CURL_STUB_STATUS: "200",
+      CURL_STUB_REQUEST: requestFile,
+      LORE_INGEST_FILE_LIST: JSON.stringify(paths),
+    });
+
+    expect(result.status).toBe(0);
+    expect(JSON.parse(readFileSync(requestFile, "utf8"))).toEqual({
+      files: paths,
+      repo: "re-cinq/example",
+      commit: "f".repeat(40),
+    });
   });
 
   it("never passes the bearer token on the curl command line", () => {

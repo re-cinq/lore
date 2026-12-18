@@ -88,6 +88,12 @@ describe("LORE_TESTS_INSTRUCTION", () => {
     expect(LORE_TESTS_INSTRUCTION).toContain("fetch-depth: 0");
   });
 
+  it("has the draft job warn and skip when the Lore URL is unset or the download fails, failing only on a failed test", () => {
+    expect(LORE_TESTS_INSTRUCTION).toMatch(
+      /draft job[^]*When `LORE_INGEST_URL` is empty or the download still fails, it warns and skips its remaining steps instead of failing: only a failed selected test fails a draft/,
+    );
+  });
+
   it("gives each download 7 attempts 30 seconds apart, and skips the run when one still fails", () => {
     expect({
       retriesDownload: LORE_TESTS_INSTRUCTION.includes(

@@ -14,12 +14,12 @@ import {
 const TWO_MODE = ingestWorkflowContent("main");
 const IDENTITY = identityWorkflow(TWO_MODE);
 const STALE_TWO_MODE = TWO_MODE.replace(
+  "# lore-ingest-version: 13",
   "# lore-ingest-version: 12",
-  "# lore-ingest-version: 11",
 );
 const STALE_IDENTITY = IDENTITY.replace(
+  "# lore-ingest-version: 13",
   "# lore-ingest-version: 12",
-  "# lore-ingest-version: 11",
 );
 
 const MOVING: WorkflowContext = { mode: "identity", movesOn: true };

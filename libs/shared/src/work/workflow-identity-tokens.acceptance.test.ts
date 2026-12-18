@@ -77,7 +77,6 @@ describe("Workflow identity tokens (T008)", () => {
         LORE_INGEST_TOKEN: "",
         ACTIONS_ID_TOKEN_REQUEST_URL: `${harness.baseUrl}/oidc?api-version=2.0`,
         ACTIONS_ID_TOKEN_REQUEST_TOKEN: "actions-req-token",
-        FILES: '["specs/example.md"]',
       });
 
       expect({
@@ -385,7 +384,6 @@ describe("Workflow identity tokens (T008)", () => {
         LORE_INGEST_TOKEN: "",
         ACTIONS_ID_TOKEN_REQUEST_URL: `${harness.baseUrl}/oidc?api-version=2.0`,
         ACTIONS_ID_TOKEN_REQUEST_TOKEN: "actions-req-token",
-        FILES: '["specs/example.md"]',
       });
 
       expect({
@@ -414,7 +412,6 @@ describe("Workflow identity tokens (T008)", () => {
         LORE_INGEST_TOKEN: "",
         ACTIONS_ID_TOKEN_REQUEST_URL: `${harness.baseUrl}/oidc?api-version=2.0`,
         ACTIONS_ID_TOKEN_REQUEST_TOKEN: "actions-req-token",
-        FILES: '["specs/example.md"]',
       });
 
       expect({
@@ -438,7 +435,6 @@ describe("Workflow identity tokens (T008)", () => {
         LORE_CI_AUTH: "identity",
         LORE_INGEST_URL: harness.baseUrl,
         LORE_INGEST_TOKEN: "",
-        FILES: '["specs/example.md"]',
       });
 
       expect({
@@ -650,6 +646,10 @@ function runStepScriptInDir(
   const scriptPath = join(workDir, "step.sh");
 
   writeFileSync(scriptPath, script);
+  writeFileSync(
+    join(workDir, "lore-ingest-files.json"),
+    '["specs/example.md"]',
+  );
 
   return new Promise((resolve, reject) => {
     const child = spawn("bash", ["-e", scriptPath], {
@@ -658,6 +658,7 @@ function runStepScriptInDir(
       env: {
         PATH: process.env.PATH ?? "",
         TMPDIR: workDir,
+        RUNNER_TEMP: workDir,
         ...extraEnv,
       },
     });

@@ -1,4 +1,4 @@
-# lore-trace-impact-version: 3
+# lore-trace-impact-version: 4
 name: Lore Spec Impact
 
 on:
@@ -22,7 +22,7 @@ jobs:
       - name: Read graph baseline
         id: baseline
         env:
-          LORE_CI_AUTH: identity
+          LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}
           LORE_INGEST_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
         run: |
           # Which commit the graph's line ranges belong to. Needed BEFORE the
@@ -131,13 +131,19 @@ jobs:
                   const m = entry.match(/^\d+ \w+ ([0-9a-f]+)\t(.+)$/);
                   if (m) out[m[2]] = m[1];
                 }
-              } catch (e) { console.error("ls-tree failed for " + rev + ": " + e.message); }
+              } catch (e) {
+                // An unread tree proves nothing: two failed reads would compare
+                // as equal and pass every file off as unmoved.
+                console.error("ls-tree failed for " + rev + ": " + e.message);
+                return null;
+              }
               return out;
             };
             const atGraph = oidsAt(graph);
             const atBase = oidsAt(mergeBase);
             for (const f of files) {
-              f.aligned = graphUsable && (atGraph[f.path] || null) === (atBase[f.path] || null);
+              f.aligned = graphUsable && atGraph !== null && atBase !== null
+                && (atGraph[f.path] || null) === (atBase[f.path] || null);
             }
             // Statements carry no line position in the graph, so a changed spec
             // is coupled by content identity instead. Send the head text; the
@@ -160,7 +166,7 @@ jobs:
       - name: Query Lore impact
         id: query
         env:
-          LORE_CI_AUTH: identity
+          LORE_CI_AUTH: ${{ vars.LORE_CI_AUTH }}
           LORE_INGEST_URL: ${{ secrets.LORE_INGEST_URL || vars.LORE_INGEST_URL || vars.LORE_API_URL }}
           COMMIT: ${{ github.event.pull_request.head.sha }}
           GRAPH_COMMIT: ${{ steps.baseline.outputs.graph_commit }}

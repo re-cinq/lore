@@ -6,8 +6,8 @@ import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const STALE = ingestWorkflowContent("develop").replace(
+  "# lore-ingest-version: 13",
   "# lore-ingest-version: 12",
-  "# lore-ingest-version: 11",
 );
 
 const world = {
