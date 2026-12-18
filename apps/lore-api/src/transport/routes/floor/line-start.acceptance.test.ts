@@ -61,6 +61,7 @@ interface Asked {
   audits: LineStartAudit[];
   onboardedAsked: string[];
   starterAsked: string[];
+  notices: [string, string][];
 }
 
 function depsWith(overrides: Partial<LineStartDeps>): LineStartDeps & Asked {
@@ -69,6 +70,7 @@ function depsWith(overrides: Partial<LineStartDeps>): LineStartDeps & Asked {
     audits: [],
     onboardedAsked: [],
     starterAsked: [],
+    notices: [],
   };
 
   return {
@@ -92,6 +94,12 @@ function depsWith(overrides: Partial<LineStartDeps>): LineStartDeps & Asked {
     },
     permissionOf: async () => "write",
     isLoreApp: async () => false,
+    commentOf: async () => null,
+    commentDays: 14,
+    now: () => new Date("2026-12-18T12:00:00Z"),
+    notice: async (repo, issue, body) => {
+      asked.notices.push([`${repo}#${issue}`, body]);
+    },
     start: async (lineId, starting) => {
       asked.started.push([lineId, starting]);
 
@@ -166,7 +174,7 @@ function withGitItem(ref: string) {
 }
 
 const NO_ISSUE_URL =
-  "The start items must carry an issue_url value naming an issue or pull request on this GitHub host.";
+  "The start items must carry an issue_url value naming an issue or pull request on this GitHub host, or a comment on one by its #issuecomment-<id> link.";
 const BELOW_WRITE = refused(
   403,
   "starter_below_write",

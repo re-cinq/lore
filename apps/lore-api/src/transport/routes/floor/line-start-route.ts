@@ -51,8 +51,8 @@ const ROUTE_DOC = {
     statuses: {
       400: "invalid_body: the body is not JSON, or not a start lore-api takes; the detail says which part",
       401: "unauthorized: the bearer is not a line-start token this deployment accepts",
-      403: "repo_not_allowed, line_not_allowed, issue_closed or starter_below_write",
-      404: "repo_not_onboarded or issue_not_found; a request that came through a proxy is answered hapi's own 404, before its bearer is read",
+      403: "repo_not_allowed, line_not_allowed, issue_closed, starter_below_write, comment_edited or comment_stale",
+      404: "repo_not_onboarded, issue_not_found or comment_not_found; a request that came through a proxy is answered hapi's own 404, before its bearer is read",
       409: "run_not_recorded: the floor joined an open run whose start Lore did not record",
       413: "invalid_body: the body is larger than the size limit",
       500: "internal_error: lore-api could not finish the start; its log says why",

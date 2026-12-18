@@ -8,6 +8,7 @@ import {
 import { searchCode } from "./platform-github-code-search.js";
 import { listHooks } from "./platform-github-hooks.js";
 import { listEveryIssueComment } from "./platform-github-issue-comments.js";
+import { getIssueCommentStrict } from "./platform-github-comment-strict.js";
 import {
   getFileContentStrict,
   getIssueStrict,
@@ -38,6 +39,7 @@ import type {
   ReleaseEdit,
   ReleaseInput,
   ReleaseRecord,
+  IssueCommentFacts,
   IssueRef,
   IssueFilter,
   IssueState,
@@ -142,6 +144,14 @@ export class PlatformGitHub
   /** `getIssue` that throws every failure but GitHub's 404 and 410, for a caller that must not take an outage for a missing issue. */
   async getIssueStrict(repo: string, number: number): Promise<IssueRef | null> {
     return getIssueStrict(await this.octo(repo), repo, number);
+  }
+
+  /** One issue comment, null only for GitHub's 404 or 410; any other failure throws. */
+  async getIssueCommentStrict(
+    repo: string,
+    commentId: number,
+  ): Promise<IssueCommentFacts | null> {
+    return getIssueCommentStrict(await this.octo(repo), repo, commentId);
   }
 
   async getIssueLabels(repo: string, number: number): Promise<string[]> {

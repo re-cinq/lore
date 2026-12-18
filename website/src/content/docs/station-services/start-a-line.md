@@ -167,7 +167,7 @@ The body is the floor's start body with two fields fewer:
 
 - **`repo`** names the repository on your install's GitHub host, as `<host>/owner/name` or `https://<host>/owner/name`. Letter case does not matter. A bare `owner/name` is refused.
 - **`startItems`** are the run's start items as the floor takes them, each `{ kind, ref, by }` with `kind` one of `value`, `file` and `git`.
-- **`issue_url`** is required: a `value` item holding the address of an issue, or of a pull request, in that same repository on that host (`https://ghe.acme.example/acme/shop/issues/42` or `…/pull/42`). The letter case of its scheme, host and repository does not matter; a user, a port, a query or a fragment in it is refused. Its author is the run's starter.
+- **`issue_url`** is required: a `value` item holding the address of an issue, or of a pull request, in that same repository on that host (`https://ghe.acme.example/acme/shop/issues/42` or `…/pull/42`). The letter case of its scheme, host and repository does not matter; a user, a port, a query or a fragment in it is refused, except a comment link (see [Starting as a comment's author](#starting-as-a-comments-author)). Its author is the run's starter.
 - **Every `git` item** names that same repository and a branch git takes, as `<host>/owner/name@branch` or `https://<host>/owner/name@branch`.
 - **A `pr_url` value, a `repo` value and a value whose name ends in `_repo`** name that same repository too: `pr_url` as the address of a pull request on your host, `https://<host>/owner/name/pull/<n>` with the scheme and host in lower case, the others as `owner/name`. Lore's own service stations act on these items with Lore's App, whoever started the run, so a start that names another repository is refused.
 - **No `started_by`**, in any letter case. Lore adds it: `event:<the author's GitHub id>`.
@@ -176,6 +176,20 @@ The body is the floor's start body with two fields fewer:
 What lore-api does, in order: it checks the token, the body, the repository against `lineStart.repos`, that the repository is onboarded and that the line is not one of Lore's. It reads the issue from GitHub: it must be open, and its author must have `write` access to the repository or above, or the repository's setting `review_below_write` must be on, in which case the run's agents get read-only access. It then starts the line on the floor, records who started the run and writes an audit record. The first check that fails ends the request, and nothing is started.
 
 The answer is the floor's: `{ run, joined }`. `joined` is `true` when the floor already had an open run on the line's subject, the same issue, and joined it. A refusal is thrown as a `FloorProblem`, as the floor's own refusals are, with `status`, `title` (the refusal code) and `detail`. [When a start is refused](/lore/station-services/troubleshooting/) lists every code.
+
+### Starting as a comment's author
+
+When the person who asked for the work is not the issue's author, for example someone who approved a plan in a comment, name their comment instead: GitHub's own link to it, `https://<host>/owner/name/issues/42#issuecomment-<id>`. The run's starter is then the comment's author, `event:<their GitHub id>`. Every check above still applies to that person. The issue must be open, and the comment must:
+
+- be on that issue or pull request's conversation (a review comment on a diff is not taken),
+- never have been edited, since anyone with `write` access can edit someone else's comment,
+- be at most 14 days old (`LORE_LINE_START_COMMENT_DAYS` on lore-api changes this),
+- be written by a person, not by Lore's App or another bot,
+- start a line your pack supplies. A line Lore runs as its own is never started this way.
+
+lore-api records the comment's link in the audit record and writes a comment on the issue: "Lore started run `<id>` of line `<line>` as the author of `<comment link>`." A run the floor joined gets no such comment.
+
+The token lets your service pick any recent, unedited comment by someone with `write` access. Keep the token as safe as the access it stands for.
 
 ### With the SDK
 

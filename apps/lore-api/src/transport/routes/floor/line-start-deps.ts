@@ -30,6 +30,7 @@ import {
 import { packManagedNames } from "@re-cinq/lore-shared/project/settings/pack-sync-store.js";
 import { NOT_A_MIRROR_SQL } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
 import { repoScopeOf } from "../../../work/pack/repo-line-ids.js";
+import { commentDaysFrom } from "./line-start-comment.js";
 import {
   floorOwnVersions,
   ownVersionsAmong,
@@ -62,6 +63,11 @@ export function liveLineStartDeps(getPool: () => Pool | null): LineStartDeps {
     floorConfigured: floorConfigured(),
     ...starterAccessReaders(github),
     starterOf: issueStarterOn(github),
+    commentOf: (repo, commentId) =>
+      github.getIssueCommentStrict(repo, commentId),
+    commentDays: commentDaysFrom(process.env.LORE_LINE_START_COMMENT_DAYS),
+    now: () => new Date(),
+    notice: (repo, issue, body) => github.comment(repo, issue, body),
     ...poolLineStartDeps(pool),
     start: startThroughRuns(runsOf),
   };
@@ -272,7 +278,7 @@ async function otherScopesOf(
 
 async function auditLineStart(
   pool: Pool | null,
-  { repo, line, issue, starterGithubId, runId }: LineStartAudit,
+  { repo, line, issue, starterGithubId, runId, comment }: LineStartAudit,
 ): Promise<void> {
   await pool?.query(
     "INSERT INTO pipeline.audit_log (event_type, repo, actor, payload) VALUES ('line_start', $1, 'line-start', $2)",
@@ -283,6 +289,7 @@ async function auditLineStart(
         issue,
         starter_github_id: starterGithubId,
         run_id: runId,
+        ...(comment ? { comment_url: comment } : {}),
       }),
     ],
   );

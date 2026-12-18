@@ -57,6 +57,10 @@ function installation({ reviewBelowWrite }: { reviewBelowWrite: boolean }) {
     permissionOf: async (_repo: string, userId: number) =>
       levels.get(userId) ?? "none",
     isLoreApp: async () => false,
+    commentOf: async () => null,
+    commentDays: 14,
+    now: () => new Date("2026-12-18T12:00:00Z"),
+    notice: async () => {},
     repoRecord: async () => ({
       githubId: REPO_GITHUB_ID,
       settings: { review_below_write: reviewBelowWrite },

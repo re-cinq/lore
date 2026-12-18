@@ -10873,7 +10873,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["LineStartProblem"];
         };
       };
-      /** @description repo_not_allowed, line_not_allowed, issue_closed or starter_below_write */
+      /** @description repo_not_allowed, line_not_allowed, issue_closed, starter_below_write, comment_edited or comment_stale */
       403: {
         headers: {
           [name: string]: unknown;
@@ -10882,7 +10882,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["LineStartProblem"];
         };
       };
-      /** @description repo_not_onboarded or issue_not_found; a request that came through a proxy is answered hapi's own 404, before its bearer is read */
+      /** @description repo_not_onboarded, issue_not_found or comment_not_found; a request that came through a proxy is answered hapi's own 404, before its bearer is read */
       404: {
         headers: {
           [name: string]: unknown;

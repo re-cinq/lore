@@ -55,6 +55,20 @@ export interface IssueCommentWithAuthor {
   updatedAt: string;
 }
 
+/** One issue comment as a line start reads it to take its author as the starter. */
+export interface IssueCommentFacts {
+  /** The number of the issue or pull request the comment is on. */
+  issue: number;
+  authorId: number | null;
+  authorLogin: string | null;
+  /** True when the author is an App or another bot. */
+  authorIsBot: boolean;
+  createdAt: string;
+  /** True once anyone edited the comment after it was written. */
+  edited: boolean;
+  url: string;
+}
+
 export interface IssueFilter {
   state?: IssueState | "all";
   labels?: string[];

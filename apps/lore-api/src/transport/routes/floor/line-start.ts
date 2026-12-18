@@ -20,6 +20,13 @@ import type { RecordedRunStart, RepoRecord } from "./git-credential-deps.js";
 import { readStart, type AskedStart } from "./line-start-body.js";
 import { refuse, type Problem, type Refusal } from "./line-start-problem.js";
 import { lineIdRefusal, type LineIdDeps } from "./line-start-line-id.js";
+import {
+  commentLineRefusal,
+  commentStarterOf,
+  noticeCommentStart,
+} from "./line-start-comment.js";
+import { answerGithubUnavailable, fromGithub } from "./line-start-github.js";
+import type { IssueCommentFacts } from "@re-cinq/lore-shared/project/lib/github-port.js";
 
 export { LineStartBody } from "./line-start-body.js";
 export type { Problem } from "./line-start-problem.js";
@@ -36,6 +43,8 @@ export interface LineStartAudit {
   issue: number;
   starterGithubId: number;
   runId: string;
+  /** The comment whose author started the run, when the start named one. */
+  comment?: string;
 }
 
 /** Which lines of the floor belong to which repository, as far as a start needs to tell. */
@@ -60,6 +69,13 @@ export interface LineStartDeps extends LineIdDeps {
   starterOf(repo: string, issue: number): Promise<IssueStarter | null>;
   permissionOf(repo: string, userId: number): Promise<string>;
   isLoreApp(repo: string, userId: number): Promise<boolean>;
+  /** One issue comment; null only when GitHub has none of that id. */
+  commentOf(repo: string, commentId: number): Promise<IssueCommentFacts | null>;
+  /** How many days old a comment may be when it starts a line. */
+  commentDays: number;
+  now(): Date;
+  /** Writes a comment on the issue. */
+  notice(repo: string, issue: number, body: string): Promise<void>;
   start(lineId: string, starting: StartRun): Promise<StartedRun>;
   runStart(runId: string): Promise<RecordedRunStart | null>;
   audit(entry: LineStartAudit): Promise<void>;
@@ -67,9 +83,6 @@ export interface LineStartDeps extends LineIdDeps {
 
 export type LineStartResult =
   { code: 200; body: StartedRun } | { code: number; body: Problem };
-
-/** Raised for a GitHub read that failed, so the decision can tell it from any other throw. */
-class GithubUnavailable extends Error {}
 
 /** Checks the caller, the body, the repository, the line and the issue's author in that order, and starts the line only when each passes. Returns every refusal; throws only what neither GitHub nor the floor answered. */
 export async function handleLineStart(
@@ -88,7 +101,7 @@ export async function handleLineStart(
   if ("code" in asked) {
     return asked;
   }
-  const line = await lineOfStart(deps, asked.repo, lineId);
+  const line = await lineOfStart(deps, asked, lineId);
 
   return "code" in line ? line : decideStarter(deps, line.floorId, asked);
 }
@@ -109,10 +122,10 @@ export function bearerRefusal(
       );
 }
 
-/** In order: a floor is configured, the repository is on the list and onboarded, and the line may be started; then the floor id to start. */
+/** In order: a floor is configured, the repository is on the list and onboarded, the line may be started, and, for a start from a comment, is the pack's; then the floor id to start. */
 async function lineOfStart(
   deps: LineStartDeps,
-  repo: string,
+  { repo, comment }: AskedStart,
   lineId: string,
 ): Promise<{ floorId: string } | Refusal> {
   const denied =
@@ -123,7 +136,8 @@ async function lineOfStart(
           "repo_not_onboarded",
           "The repository is not onboarded to Lore.",
         )) ??
-    (await lineIdRefusal(deps, lineId));
+    (await lineIdRefusal(deps, lineId)) ??
+    (await commentLineRefusal(deps.packLines, lineId, comment));
 
   return denied ?? floorIdOf(deps, repo, lineId);
 }
@@ -180,18 +194,26 @@ async function decideStarter(
     : starter;
 }
 
-/** The issue author's GitHub id when they may start the line, else the refusal. */
+/** The starter's GitHub id when they may start the line, else the refusal: the comment's author when the start names a comment, else the issue's. */
 async function starterAllowed(
   deps: LineStartDeps,
-  { repo, issue }: AskedStart,
+  asked: AskedStart,
 ): Promise<number | Refusal> {
-  const author = authorOf(await fromGithub(deps.starterOf(repo, issue)));
+  const issue = await fromGithub(deps.starterOf(asked.repo, asked.issue));
+  const starter =
+    asked.comment && issue?.open
+      ? await commentStarterOf(deps, asked, asked.comment.id)
+      : authorOf(issue);
 
-  if (typeof author !== "number") {
-    return author;
+  if (isRefusal(starter)) {
+    return starter;
   }
 
-  return (await authorRefusal(deps, repo, author)) ?? author;
+  return (await authorRefusal(deps, asked, starter)) ?? starter;
+}
+
+function isRefusal(starter: number | Refusal): starter is Refusal {
+  return typeof starter !== "number";
 }
 
 function authorOf(starter: IssueStarter | null): number | Refusal {
@@ -217,13 +239,13 @@ function authorOf(starter: IssueStarter | null): number | Refusal {
 
 async function authorRefusal(
   deps: LineStartDeps,
-  repo: string,
+  { repo, comment }: AskedStart,
   author: number,
 ): Promise<Refusal | null> {
   if (await fromGithub(deps.isLoreApp(repo, author))) {
     return refuse(
       "starter_below_write",
-      "The issue was opened by Lore's own App, which starts no line for an outside service.",
+      `The ${comment ? "comment was written" : "issue was opened"} by Lore's own App, which starts no line for an outside service.`,
     );
   }
 
@@ -231,7 +253,7 @@ async function authorRefusal(
     ? null
     : refuse(
         "starter_below_write",
-        "The issue's author has no write access to the repository.",
+        `The ${comment ? "comment" : "issue"}'s author has no write access to the repository.`,
       );
 }
 
@@ -246,23 +268,6 @@ async function authorMayStart(
   }
 
   return reviewBelowWriteOn((await deps.repoRecord(repo))?.settings);
-}
-
-function fromGithub<T>(reading: Promise<T>): Promise<T> {
-  return reading.catch((cause: unknown) => {
-    throw new GithubUnavailable("GitHub could not be read", { cause });
-  });
-}
-
-function answerGithubUnavailable(error: unknown): Promise<Refusal> {
-  return error instanceof GithubUnavailable
-    ? Promise.resolve(
-        refuse(
-          "github_unavailable",
-          "GitHub could not be read to decide who starts the line.",
-        ),
-      )
-    : Promise.reject(error);
 }
 
 async function startAndAudit(
@@ -282,6 +287,7 @@ async function startAndAudit(
     return unrecorded;
   }
   await deps.audit(auditEntry(asked, lineId, author, started.run.id));
+  await noticeCommentStart(deps, asked, lineId, started);
 
   return { code: 200, body: started };
 }
@@ -336,10 +342,17 @@ async function joinedUnrecorded(
 }
 
 function auditEntry(
-  { repo, issue }: AskedStart,
+  { repo, issue, comment }: AskedStart,
   line: string,
   starterGithubId: number,
   runId: string,
 ): LineStartAudit {
-  return { repo, line, issue, starterGithubId, runId };
+  return {
+    repo,
+    line,
+    issue,
+    starterGithubId,
+    runId,
+    ...(comment ? { comment: comment.url } : {}),
+  };
 }

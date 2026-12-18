@@ -15,6 +15,11 @@ function startWith(startItems: Record<string, unknown>) {
   };
 }
 
+const withIssueUrl = (ref: string) => ({
+  repo: "ghe.example.com/acme/app",
+  startItems: { issue_url: { kind: "value", ref, by: "poller" } },
+});
+
 function verdictOf(body: unknown): string {
   const read = readStart(body, HOST);
 
@@ -142,11 +147,6 @@ describe("readStart, the repositories value start items name", () => {
 });
 
 describe("readStart, the issue_url", () => {
-  const withIssueUrl = (ref: string) => ({
-    repo: "ghe.example.com/acme/app",
-    startItems: { issue_url: { kind: "value", ref, by: "poller" } },
-  });
-
   it("reads the scheme and host of issue_url in any letter case, as the issue of the checked repository", () => {
     const read = readStart(
       withIssueUrl("HTTPS://GHE.Example.com/Acme/App/issues/7"),
@@ -168,7 +168,37 @@ describe("readStart, the issue_url", () => {
     "http://ghe.example.com/acme/app/issues/7",
   ])("still refuses 400 invalid_body for the look-alike %s", (ref) => {
     expect(verdictOf(withIssueUrl(ref))).toBe(
-      "400 The start items must carry an issue_url value naming an issue or pull request on this GitHub host.",
+      "400 The start items must carry an issue_url value naming an issue or pull request on this GitHub host, or a comment on one by its #issuecomment-<id> link.",
+    );
+  });
+});
+
+describe("readStart, a comment the issue_url names", () => {
+  it("reads https://ghe.example.com/acme/app/issues/7#issuecomment-901 as issue 7 and comment 901, keeping its link", () => {
+    const ref = "https://ghe.example.com/acme/app/issues/7#issuecomment-901";
+    const read = readStart(withIssueUrl(ref), HOST);
+
+    expect(
+      "code" in read ? read : { issue: read.issue, comment: read.comment },
+    ).toEqual({ issue: 7, comment: { id: 901, url: ref } });
+  });
+
+  it("reads an issue_url with no fragment as naming no comment", () => {
+    const read = readStart(withIssueUrl(ISSUE_URL.ref), HOST);
+
+    expect("comment" in read && read.comment).toBeNull();
+  });
+
+  it.each([
+    "https://ghe.example.com/acme/app/issues/7#issue-901",
+    "https://ghe.example.com/acme/app/issues/7#issuecomment-",
+    "https://ghe.example.com/acme/app/issues/7#issuecomment-0901",
+    "https://ghe.example.com/acme/app/issues/7#issuecomment-901#issuecomment-902",
+    "https://ghe.example.com/acme/app/pull/7#discussion_r901",
+    "https://ghe.example.com/acme/app/issues/7#issuecomment-1234567890123456",
+  ])("refuses 400 invalid_body for the fragment of %s", (ref) => {
+    expect(verdictOf(withIssueUrl(ref))).toBe(
+      "400 The start items must carry an issue_url value naming an issue or pull request on this GitHub host, or a comment on one by its #issuecomment-<id> link.",
     );
   });
 });
