@@ -90,6 +90,26 @@ describe("RepoContextView", () => {
     ).toBeInTheDocument();
   });
 
+  it("holds the no-match message for query widgets in an empty-state block, not a status region", () => {
+    render(
+      <RepoContextView
+        owner="o"
+        repo="r"
+        q="widgets"
+        types={["doc"]}
+        chunks={[]}
+      />,
+    );
+
+    expect({
+      emptyState:
+        screen
+          .getByText("No context matches “widgets”.")
+          .closest(".empty-state") !== null,
+      statusRegions: screen.queryAllByRole("status").length,
+    }).toEqual({ emptyState: true, statusRegions: 0 });
+  });
+
   it("shows the type-scoped empty state when a type filter yields nothing", () => {
     render(
       <RepoContextView

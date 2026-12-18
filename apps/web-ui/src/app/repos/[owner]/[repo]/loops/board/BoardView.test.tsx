@@ -176,6 +176,19 @@ describe("BoardView for the implementation loop", () => {
     expect(getByText("Nothing is being worked right now.")).toBeTruthy();
   });
 
+  it("renders the Current empty text in an empty-state block inside the Current panel, with no status or alert region", () => {
+    const { getByRole, queryAllByRole } = renderView();
+    const panel = getByRole("heading", { name: "Current" }).closest("section");
+
+    expect({
+      emptyText: panel?.querySelector(".empty-state")?.textContent,
+      regions: [...queryAllByRole("status"), ...queryAllByRole("alert")].length,
+    }).toEqual({
+      emptyText: "Nothing is being worked right now.",
+      regions: 0,
+    });
+  });
+
   it("lists two current tickets together, the loop's own pick and a by-hand-revived one", () => {
     const { getAllByTestId } = renderView({
       current: [

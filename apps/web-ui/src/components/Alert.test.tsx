@@ -25,7 +25,7 @@ describe("Alert", () => {
 });
 
 describe("Alert action", () => {
-  it("renders the action in the status region beside the message, not inside it", () => {
+  it("renders the action in the status region after the message, not inside it", () => {
     render(
       <Alert
         action={
@@ -45,7 +45,18 @@ describe("Alert action", () => {
     expect({
       regionHoldsLink: region.contains(link),
       messageHoldsLink: message.contains(link),
-    }).toEqual({ regionHoldsLink: true, messageHoldsLink: false });
+      childOrder: Array.from(region.children).map((child) => [
+        child === message,
+        child.contains(link),
+      ]),
+    }).toEqual({
+      regionHoldsLink: true,
+      messageHoldsLink: false,
+      childOrder: [
+        [true, false],
+        [false, true],
+      ],
+    });
   });
 });
 

@@ -124,4 +124,91 @@ describe("OnboardingBanner when the repo is not onboarded", () => {
     fireEvent.click(getByRole("button", { name: "Onboard this repo" }));
     expect(retryOnboarding).toHaveBeenCalledTimes(1);
   });
+
+  it("shows the running link as a secondary button outside the sentence while onboarding runs", () => {
+    const { getByRole, getByText } = renderView({
+      enabled: true,
+      onboarding: {
+        merged: false,
+        pr_url: null,
+        last_task: {
+          id: "t3",
+          status: "running",
+          failure_reason: null,
+          in_flight: true,
+        },
+      },
+    });
+    const runLink = getByRole("link", { name: "Onboarding is running" });
+    const sentence = getByText(/won't pick tickets/);
+
+    expect({
+      classes: Array.from(runLink.classList),
+      sentenceHoldsLink: sentence.contains(runLink),
+    }).toEqual({
+      classes: ["btn", "btn-secondary"],
+      sentenceHoldsLink: false,
+    });
+  });
+
+  it("keeps the failure reason in the sentence and the retry button outside it", () => {
+    const { getByRole, getByText } = renderView({
+      enabled: true,
+      onboarding: {
+        merged: false,
+        pr_url: null,
+        last_task: {
+          id: "d5602eb8",
+          status: "failed",
+          failure_reason: "Git Repository is empty.",
+          in_flight: false,
+        },
+      },
+    });
+    const sentence = getByText(/won't pick tickets/);
+    const retryButton = getByRole("button", { name: "Retry onboarding" });
+
+    expect({
+      reasonInSentence: sentence.textContent?.includes(
+        "Onboarding failed: Git Repository is empty.",
+      ),
+      sentenceHoldsButton: sentence.contains(retryButton),
+    }).toEqual({ reasonInSentence: true, sentenceHoldsButton: false });
+  });
+
+  it("says no reason was recorded when the failed onboarding has no failure reason", () => {
+    const { getByText } = renderView({
+      enabled: true,
+      onboarding: {
+        merged: false,
+        pr_url: null,
+        last_task: {
+          id: "t4",
+          status: "failed",
+          failure_reason: null,
+          in_flight: false,
+        },
+      },
+    });
+
+    expect(getByText(/won't pick tickets/).textContent).toContain(
+      "Onboarding failed: no reason was recorded.",
+    );
+  });
+
+  it("keeps the not-onboarded sentence apart from the onboard button for a never onboarded repo", () => {
+    const { getByRole, getByText } = renderView({
+      enabled: true,
+      onboarding: { merged: false, pr_url: null, last_task: null },
+    });
+    const sentence = getByText(/won't pick tickets/);
+    const onboardButton = getByRole("button", { name: "Onboard this repo" });
+
+    expect({
+      sentenceSaysSo: sentence.textContent?.includes(
+        "This repo has not been onboarded yet.",
+      ),
+      sentenceHoldsButton: sentence.contains(onboardButton),
+    }).toEqual({ sentenceSaysSo: true, sentenceHoldsButton: false });
+  });
 });

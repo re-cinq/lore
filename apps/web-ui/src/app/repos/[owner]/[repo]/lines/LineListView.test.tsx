@@ -35,10 +35,12 @@ describe("LineListView", () => {
     render(<LineListView repo="acme/widgets" lines={[]} />);
 
     expect({
-      said: screen.getByRole("status").textContent,
+      said: document.querySelector(".empty-state")?.textContent,
+      statusRegions: screen.queryAllByRole("status").length,
       starts: screen.queryAllByRole("button").length,
     }).toEqual({
       said: "This repository has no .lore/lines/ yet. A folder there with an assembly-line.yaml becomes a line of its own, which you can start from this page.",
+      statusRegions: 0,
       starts: 0,
     });
   });
