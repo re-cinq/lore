@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Alert } from "@/components/Alert";
+import { EmptyState } from "@/components/EmptyState";
 import LinkPending from "@/components/LinkPending";
 import type { PlanSummary } from "@/lib/api/plans";
 import PlanStatusBadge from "./PlanStatusBadge";
@@ -29,14 +29,7 @@ export default function PlanListView({ base, plans }: PlanListViewProps) {
 /** The plans, or an invitation to write one, naming the control by its label. */
 function PlanGrid({ base, plans }: PlanListViewProps) {
   if (plans.length === 0) {
-    return (
-      <div className="spec-card">
-        <Alert variant="secondary">
-          No plans yet. Click <strong>+ Plan</strong> to write one with the
-          planning agent.
-        </Alert>
-      </div>
-    );
+    return <FirstPlanInvite />;
   }
 
   return (
@@ -45,6 +38,19 @@ function PlanGrid({ base, plans }: PlanListViewProps) {
         <PlanCard key={plan.id} base={base} plan={plan} />
       ))}
     </div>
+  );
+}
+
+function FirstPlanInvite() {
+  return (
+    <EmptyState
+      title="No plans yet."
+      description={
+        <>
+          Click <strong>+ Plan</strong> to write one with the planning agent.
+        </>
+      }
+    />
   );
 }
 

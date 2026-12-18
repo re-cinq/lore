@@ -1,4 +1,4 @@
-import { Alert } from "@/components/Alert";
+import { EmptyState } from "@/components/EmptyState";
 import HelpPopover from "@/components/HelpPopover";
 import ContextFilters from "./ContextFilters";
 import ContextCard from "./ContextCard";
@@ -112,7 +112,7 @@ function ChunkSection({ hasMore = false, ...props }: ChunkSectionProps) {
       <ChunkCount count={chunks.length} q={q} more={hasMore} />
 
       {chunks.length === 0 ? (
-        <Alert variant="secondary">{emptyMessage(q, type)}</Alert>
+        <EmptyState title={emptyMessage(q, type)} />
       ) : (
         <ChunkList {...props} hasMore={hasMore} />
       )}

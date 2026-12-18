@@ -28,11 +28,16 @@ const PLAN = {
 
 describe("PlanListView", () => {
   it("invites a first plan with + Plan when the repo has none", () => {
-    render(<PlanListView base={BASE} plans={[]} />);
+    const { container } = render(<PlanListView base={BASE} plans={[]} />);
 
-    expect(screen.getByText(/No plans yet/)).toHaveTextContent(
-      "No plans yet. Click + Plan to write one with the planning agent.",
-    );
+    const emptyState = container.querySelector(".empty-state");
+
+    expect(
+      [...(emptyState?.querySelectorAll("p") ?? [])].map((p) => p.textContent),
+    ).toEqual([
+      "No plans yet.",
+      "Click + Plan to write one with the planning agent.",
+    ]);
   });
 
   it("links Faster checkout to its plan page with its Approved status", () => {

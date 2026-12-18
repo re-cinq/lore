@@ -100,6 +100,23 @@ describe("LoopTable", () => {
     ]).toEqual(["No ticket yet.", null]);
   });
 
+  it("draws the empty text as the shared empty state, not a status alert, for no rows", () => {
+    const { getByText, queryByRole } = render(
+      <LoopTable
+        subject="Ticket"
+        emptyText="Nothing is being worked right now."
+        rows={[]}
+      />,
+    );
+
+    expect({
+      emptyState: getByText("Nothing is being worked right now.").closest(
+        ".empty-state",
+      )?.className,
+      status: queryByRole("status"),
+    }).toEqual({ emptyState: "empty-state", status: null });
+  });
+
   it("badges triage's needs-triage neutral, needs-priority success and needs-reproduction danger, not every triage label red", () => {
     const { getAllByTestId } = render(
       <LoopTable

@@ -1,6 +1,7 @@
 "use client";
 
 import { Alert } from "@/components/Alert";
+import { EmptyState } from "@/components/EmptyState";
 import { useState } from "react";
 import HelpPopover from "@/components/HelpPopover";
 import Markdown from "@/components/Markdown";
@@ -214,9 +215,7 @@ function assemblyEmptyState(
 
   if (result.text === null) {
     return (
-      <Alert variant="secondary">
-        No context assembled — the repo may not be onboarded or ingested yet.
-      </Alert>
+      <EmptyState title="No context assembled — the repo may not be onboarded or ingested yet." />
     );
   }
 
