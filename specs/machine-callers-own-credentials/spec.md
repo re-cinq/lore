@@ -115,7 +115,7 @@ A test report is a write of that repository's test results. It runs on the defau
 - **FR-451**: The client never chooses its credential by whether Actions offers the request URL ([validated by TestIdentityTransportIsNilWhenLoreCIAuthIsUnsetEvenWithActionsEndpoint @6e747571](apps/lore-code-trace/ci_identity_test.go#L64)).
 - **FR-452**: When `LORE_CI_AUTH` is not set, the repository has not been moved, and the client reads `LORE_INGEST_TOKEN` as it does today ([validated by TestStaticIngestTokenIsSentAsBearerWhenLoreCIAuthIsUnset @32b38a10](apps/lore-code-trace/ci_identity_test.go#L166), [validated by TestRunDocsPostRefusesWithNoStoredTokenAndNoIdentityEndpoint @ea09d8b3](apps/lore-code-trace/docs_run_test.go#L268)).
 - **FR-079**: The first Step 4 release accepts an ingest request with either the stored token or the identity token ([validated by accepts ingest requests with either the repository's stored ci token or a valid default-branch identity token @9d061706](apps/lore-api/src/transport/http/ci-stored-token.acceptance.test.ts#L354)).
-- **FR-159**: After a rollback to the first Step 4 release, a workflow already moved to the identity token still ingests.
+- **FR-159**: After a rollback to the first Step 4 release, a workflow already moved to the identity token still ingests ([validated by still ingests a workflow that moved to the identity token when the shared token is configured, as after a rollback to the first Step 4 release, and records no use of the shared token @d687db1c](apps/lore-api/src/transport/http/step4-upgrade-withdrawal.acceptance.test.ts#L125)).
 
 Lore's own repository runs workflows of its own beside the two Lore installs, and they follow the same rules:
 

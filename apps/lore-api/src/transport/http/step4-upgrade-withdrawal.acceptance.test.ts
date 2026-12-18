@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createSign, generateKeyPairSync } from "node:crypto";
 import { setPool } from "@re-cinq/lore-server-core/platform/db.js";
 import { useMirrorOwner } from "@re-cinq/lore-shared/floor/floor-client.js";
 import {
@@ -37,6 +37,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DAY_0 = new Date("2026-11-01T00:00:00.000Z");
 const dayAt = (day: number) => new Date(DAY_0.getTime() + day * DAY_MS);
 const ORIGINAL_ENV = { ...process.env };
+const ORIGINAL_FETCH = globalThis.fetch;
+const ISSUER = "https://token.actions.githubusercontent.com";
+const API_URL = "https://lore-api.example";
+const OIDC_KEYS = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const OIDC_JWK = {
+  ...OIDC_KEYS.publicKey.export({ format: "jwk" }),
+  kid: "k1",
+  alg: "RS256",
+  use: "sig",
+};
 
 const MOVED: RepoFixture = {
   id: "repo-moved",
@@ -66,6 +76,7 @@ describe("Upgrade, withdrawal and a caller that has not moved (User Story 2)", (
   afterEach(() => {
     vi.useRealTimers();
     process.env = { ...ORIGINAL_ENV };
+    globalThis.fetch = ORIGINAL_FETCH;
     setPool(null as never);
     useMirrorOwner(null);
   });
@@ -110,7 +121,89 @@ describe("Upgrade, withdrawal and a caller that has not moved (User Story 2)", (
       readiness: readiness({ ready: true, withdrawn: true }),
     });
   });
+
+  it("still ingests a workflow that moved to the identity token when the shared token is configured, as after a rollback to the first Step 4 release, and records no use of the shared token", async () => {
+    installOidcFetch();
+    process.env.LORE_API_URL = API_URL;
+    const { server, install } = serveInstall();
+    const token = signIdentityToken(MOVED);
+    const headers = {
+      authorization: `Bearer ${token}`,
+      "user-agent": CUSTOM_WORKFLOW,
+    };
+
+    const state = await server.inject({
+      method: "GET",
+      url: `/api/repos/${MOVED.full_name}/ingest-state?kind=specs`,
+      headers,
+    });
+    const ingest = await server.inject({
+      method: "POST",
+      url: "/api/ingest",
+      headers,
+      payload: { repo: MOVED.full_name, files: [] },
+    });
+
+    expect({
+      state: state.statusCode,
+      ingest: ingest.statusCode,
+      usesRecorded: install.uses.length,
+    }).toEqual({ state: 200, ingest: 200, usesRecorded: 0 });
+  });
 });
+
+function installOidcFetch(): void {
+  const oidcDocuments: Record<string, unknown> = {
+    [`${ISSUER}/.well-known/openid-configuration`]: {
+      jwks_uri: `${ISSUER}/.well-known/jwks`,
+    },
+    [`${ISSUER}/.well-known/jwks`]: { keys: [OIDC_JWK] },
+  };
+
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = typeof input === "string" ? input : input.toString();
+    const body = oidcDocuments[url];
+
+    return body
+      ? new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      : new Response("not found", { status: 404 });
+  }) as typeof fetch;
+}
+
+function signIdentityToken(repo: RepoFixture): string {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const claims = {
+    iss: ISSUER,
+    aud: API_URL,
+    sub: `repo:${repo.full_name}:ref:refs/heads/main`,
+    repository: repo.full_name,
+    repository_id: repo.github_id,
+    repository_owner: repo.full_name.split("/")[0],
+    repository_owner_id: "42",
+    ref: "refs/heads/main",
+    ref_type: "branch",
+    event_name: "push",
+    repository_visibility: "private",
+    workflow: "Lore Ingest",
+    workflow_ref: `${repo.full_name}/.github/workflows/lore.yml@refs/heads/main`,
+    job_workflow_ref: `${repo.full_name}/.github/workflows/lore.yml@refs/heads/main`,
+    iat: nowSec - 30,
+    nbf: nowSec - 30,
+    exp: nowSec + 300,
+  };
+  const encode = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const input = `${encode({ alg: "RS256", typ: "JWT", kid: "k1" })}.${encode(claims)}`;
+  const signature = createSign("RSA-SHA256")
+    .update(input)
+    .sign(OIDC_KEYS.privateKey)
+    .toString("base64url");
+
+  return `${input}.${signature}`;
+}
 
 async function atDay<T>(day: number, act: () => Promise<T>): Promise<T> {
   vi.setSystemTime(dayAt(day));
