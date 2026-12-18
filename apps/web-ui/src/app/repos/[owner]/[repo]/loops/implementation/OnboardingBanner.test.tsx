@@ -70,6 +70,29 @@ describe("OnboardingBanner when the repo is not onboarded", () => {
     expect(queryByRole("button", { name: "Retry onboarding" })).toBeNull();
   });
 
+  it("shows the merge link as a button action apart from the sentence when the onboarding PR is open", () => {
+    const { getByRole, getByText } = renderView({
+      enabled: true,
+      onboarding: {
+        merged: false,
+        pr_url: "https://github.com/re-cinq/Otto/pull/216",
+        last_task: {
+          id: "t2",
+          status: "pr-created",
+          failure_reason: null,
+          in_flight: true,
+        },
+      },
+    });
+    const mergeLink = getByRole("link", { name: "Merge the onboarding PR" });
+    const sentence = getByText(/won't pick tickets/);
+
+    expect({
+      linkClass: mergeLink.classList.contains("btn"),
+      sentenceHoldsLink: sentence.contains(mergeLink),
+    }).toEqual({ linkClass: true, sentenceHoldsLink: false });
+  });
+
   it("links to the running onboarding task instead of offering a retry", () => {
     const { getByRole, queryByRole } = renderView({
       enabled: true,
