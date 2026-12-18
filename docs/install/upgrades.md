@@ -139,7 +139,7 @@ From the release that runs the floor 0.22.0, an admin of a repository sets its a
 
 ## An install chooses its agent CLI versions
 
-From the release that runs the floor 0.23.0 and the agent subsystem v0.24.0, your values file can name the version of each agent CLI (Claude Code, Codex, Gemini CLI, OpenCode) a run installs. Nothing changes until you set one: a run installs the version the subsystem's release was tested with.
+From the release that runs the floor 0.23.1 and the agent subsystem v0.24.1, your values file can name the version of each agent CLI (Claude Code, Codex, Gemini CLI, OpenCode) a run installs. Nothing changes until you set one: a run installs the version the subsystem's release was tested with.
 
 ```yaml
 floor:

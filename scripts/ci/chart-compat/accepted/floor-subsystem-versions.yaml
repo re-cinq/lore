@@ -9,4 +9,4 @@ metadata:
     app.kubernetes.io/name: floor
     app.kubernetes.io/instance: lore
 data:
-  version: 0.24.0
+  version: 0.24.1
