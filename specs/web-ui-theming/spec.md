@@ -121,6 +121,9 @@ interruptive `role="alert"` (that stays FormError's job).
 
 - It defaults to the `info` variant. ([validated by @07514c2e](apps/web-ui/src/components/Alert.test.tsx#L11))
 - It offers a muted `secondary` variant for ambient notes. ([validated by @cff5b617](apps/web-ui/src/components/Alert.test.tsx#L20))
+- An `action` renders in the alert's region after its message, in an element of its own and never inside the sentence, so a page's next step is a button rather than a link in mid-text. ([validated by @79f3bffe](apps/web-ui/src/components/Alert.test.tsx#L28))
+- An alert keeps a standard bottom margin, so whatever follows it never touches it; the last child of its container keeps none.
+- An empty list is the shared `EmptyState` (`web-ui/src/components/EmptyState.tsx`), not an `Alert`: an alert is a note about the page, an empty state says a list holds nothing. ([validated by @22e4140b](apps/web-ui/src/app/repos/[owner]/[repo]/RepoOverviewView.test.tsx#L201), [validated by @85cd2751](apps/web-ui/src/app/repos/[owner]/[repo]/events/EventsView.test.tsx#L54), [validated by @3cc7c086](apps/web-ui/src/app/repos/[owner]/[repo]/assembled/AssembledContextView.test.tsx#L175), [validated by @3899fb94](apps/web-ui/src/app/repos/[owner]/[repo]/context/RepoContextView.test.tsx#L93), [validated by @4d4e785d](apps/web-ui/src/app/repos/[owner]/[repo]/lines/LineListView.test.tsx#L34))
 
 The `CollapsibleCard` atom (`specs/7-feature-planning` documents its folding
 behaviour) is also the card chrome other views extract into — the run page's

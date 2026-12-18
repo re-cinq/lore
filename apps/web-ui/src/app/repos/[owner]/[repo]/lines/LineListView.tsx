@@ -1,4 +1,4 @@
-import { Alert } from "@/components/Alert";
+import { EmptyState } from "@/components/EmptyState";
 import type { RepoLine } from "@/lib/api/repo-lines";
 import StartLineButton from "./StartLineButton";
 import styles from "./LineListView.module.scss";
@@ -25,13 +25,15 @@ export default function LineListView({ repo, lines }: LineListViewProps) {
 
 function EmptyLines() {
   return (
-    <div className="spec-card">
-      <Alert variant="secondary">
-        This repository has no <code>.lore/lines/</code> yet. A folder there
-        with an <code>assembly-line.yaml</code> becomes a line of its own, which
-        you can start from this page.
-      </Alert>
-    </div>
+    <EmptyState
+      title={
+        <>
+          This repository has no <code>.lore/lines/</code> yet. A folder there
+          with an <code>assembly-line.yaml</code> becomes a line of its own,
+          which you can start from this page.
+        </>
+      }
+    />
   );
 }
 

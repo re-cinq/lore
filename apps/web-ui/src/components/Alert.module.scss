@@ -1,9 +1,30 @@
 .alert {
-  margin: 0;
+  margin: 0 0 var(--space-5);
   padding: var(--space-4) var(--space-5);
   border: none;
   border-radius: var(--radius);
   font-size: var(--fs-sm);
+}
+
+.alert:last-child {
+  margin-bottom: 0;
+}
+
+.withAction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.message {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.action {
+  flex: none;
 }
 
 .info {

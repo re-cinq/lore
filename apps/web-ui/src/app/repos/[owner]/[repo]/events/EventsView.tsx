@@ -1,4 +1,4 @@
-import { Alert } from "@/components/Alert";
+import { EmptyState } from "@/components/EmptyState";
 import Panel, { PanelTable } from "@/components/Panel";
 import EventRow, { EventsTableHead } from "./EventRow";
 import InfiniteEvents from "./InfiniteEvents";
@@ -23,7 +23,7 @@ export default function EventsView(props: EventsViewProps) {
         Event-bus activity for {owner}/{repo}, newest first.
       </p>
       {events.length === 0 ? (
-        <Alert variant="secondary">No events yet.</Alert>
+        <EmptyState title="No events yet." />
       ) : (
         <EventsTable {...props} />
       )}

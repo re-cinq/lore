@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Alert } from "@/components/Alert";
+import { EmptyState } from "@/components/EmptyState";
 import { PanelTable } from "@/components/Panel";
 import styles from "./LoopTable.module.scss";
 
@@ -60,7 +60,7 @@ export default function LoopTable(props: LoopTableProps) {
   const { subject, rows, emptyText, testId } = props;
 
   if (rows.length === 0) {
-    return <Alert variant="secondary">{emptyText}</Alert>;
+    return <EmptyState title={emptyText} />;
   }
 
   return (

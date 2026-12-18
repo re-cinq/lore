@@ -198,6 +198,24 @@ describe("RepoOverviewView", () => {
     );
   });
 
+  it("holds No tasks yet and No events yet in empty-state blocks, not status regions, when both lists are empty", () => {
+    render(
+      <RepoOverviewView {...baseProps} recentTasks={[]} latestEvents={[]} />,
+    );
+
+    expect({
+      tasksEmptyState:
+        screen.getByText("No tasks yet.").closest(".empty-state") !== null,
+      eventsEmptyState:
+        screen.getByText("No events yet.").closest(".empty-state") !== null,
+      statusRegions: screen.queryAllByRole("status").length,
+    }).toEqual({
+      tasksEmptyState: true,
+      eventsEmptyState: true,
+      statusRegions: 0,
+    });
+  });
+
   it("renders a row per latest event with a status badge and a Show all link", () => {
     render(
       <RepoOverviewView

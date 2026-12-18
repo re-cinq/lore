@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 interface EmptyStateProps {
-  title: string;
+  title: ReactNode;
   description?: ReactNode;
   action?: { href: string; label: string };
 }

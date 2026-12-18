@@ -50,4 +50,16 @@ describe("EventsView", () => {
     expect(screen.getByText("No events yet.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
+
+  it("holds No events yet in an empty-state block, not a status region, when there are no events", () => {
+    render(
+      <EventsView owner="re-cinq" repo="lore" events={[]} hasMore={false} />,
+    );
+
+    expect({
+      emptyState:
+        screen.getByText("No events yet.").closest(".empty-state") !== null,
+      statusRegions: screen.queryAllByRole("status").length,
+    }).toEqual({ emptyState: true, statusRegions: 0 });
+  });
 });

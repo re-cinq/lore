@@ -3,22 +3,66 @@ import type { ReactNode } from "react";
 import Icon from "@/components/Icon";
 import styles from "./Alert.module.scss";
 
-export function Alert({
-  variant = "info",
+type AlertVariant = "info" | "secondary" | "warning";
+
+interface AlertProps {
+  variant?: AlertVariant;
+  children: ReactNode;
+  action?: ReactNode;
+}
+
+export function Alert({ variant = "info", children, action }: AlertProps) {
+  const region = alertRegion(variant);
+  const message = (
+    <AlertMessage isWarning={variant === "warning"}>{children}</AlertMessage>
+  );
+
+  return action ? (
+    <AlertWithAction {...region} action={action}>
+      {message}
+    </AlertWithAction>
+  ) : (
+    <p {...region}>{message}</p>
+  );
+}
+
+function alertRegion(variant: AlertVariant) {
+  return {
+    role: variant === "warning" ? "alert" : "status",
+    className: `${styles.alert} ${styles[variant]}`,
+  };
+}
+
+function AlertMessage({
+  isWarning,
   children,
 }: {
-  variant?: "info" | "secondary" | "warning";
+  isWarning: boolean;
   children: ReactNode;
 }) {
-  const isWarning = variant === "warning";
-
   return (
-    <p
-      role={isWarning ? "alert" : "status"}
-      className={`${styles.alert} ${styles[variant]}`}
-    >
+    <>
       {isWarning && <Icon name="warning" size={16} />}
       {children}
-    </p>
+    </>
+  );
+}
+
+function AlertWithAction({
+  role,
+  className,
+  action,
+  children,
+}: {
+  role: string;
+  className: string;
+  action: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div role={role} className={`${className} ${styles.withAction}`}>
+      <span className={styles.message}>{children}</span>
+      <span className={styles.action}>{action}</span>
+    </div>
   );
 }

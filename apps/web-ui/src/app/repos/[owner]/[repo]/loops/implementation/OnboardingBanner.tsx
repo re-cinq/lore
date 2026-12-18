@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { Alert } from "@/components/Alert";
 import PendingActionButton from "@/components/PendingActionButton";
@@ -17,60 +18,78 @@ export default function OnboardingBanner({
     return null;
   }
 
+  const { note, action } = onboardingStep(loop.onboarding, retry);
+
   return (
-    <Alert>
+    <Alert action={action}>
       The loop is on but won&apos;t pick tickets: Lore only works repos whose
-      onboarding PR has merged.{" "}
-      <OnboardingNextStep onboarding={loop.onboarding} retry={retry} />
+      onboarding PR has merged. {note}
     </Alert>
   );
 }
 
-interface OnboardingStepProps {
-  onboarding: ImplementationLoop["onboarding"];
-  retry: () => Promise<void>;
+interface OnboardingStep {
+  note?: string;
+  action: ReactNode;
 }
 
 /** The one action that moves onboarding forward: merge the PR it already opened, follow the run already under way, or queue it. Retrying while a PR waits or a run is in flight would only be refused by the onboard guard. */
-function OnboardingNextStep({ onboarding, retry }: OnboardingStepProps) {
+function onboardingStep(
+  onboarding: ImplementationLoop["onboarding"],
+  retry: () => Promise<void>,
+): OnboardingStep {
+  const task = onboarding.last_task;
+
   if (onboarding.pr_url) {
-    return <a href={onboarding.pr_url}>Merge the onboarding PR</a>;
+    return mergeStep(onboarding.pr_url);
   }
 
-  if (onboarding.last_task?.in_flight) {
-    return (
-      <Link href={`/assembly-runs/${onboarding.last_task.id}`}>
+  if (task?.in_flight) {
+    return runningStep(task.id);
+  }
+
+  if (task) {
+    return failedStep(task.failure_reason, retry);
+  }
+
+  return freshStep(retry);
+}
+
+function mergeStep(prUrl: string): OnboardingStep {
+  return {
+    action: (
+      <a href={prUrl} className="btn">
+        Merge the onboarding PR
+      </a>
+    ),
+  };
+}
+
+function runningStep(taskId: string): OnboardingStep {
+  return {
+    action: (
+      <Link href={`/assembly-runs/${taskId}`} className="btn btn-secondary">
         Onboarding is running
       </Link>
-    );
-  }
-
-  return onboarding.last_task ? (
-    <OnboardingFailure onboarding={onboarding} retry={retry} />
-  ) : (
-    <NeverOnboarded retry={retry} />
-  );
+    ),
+  };
 }
 
-/** The failed onboarding's reason and the button that queues it again. */
-function OnboardingFailure({ onboarding, retry }: OnboardingStepProps) {
-  return (
-    <>
-      Onboarding failed:{" "}
-      {onboarding.last_task?.failure_reason ?? "no reason was recorded."}{" "}
-      <OnboardButton label="Retry onboarding" retry={retry} />
-    </>
-  );
+function failedStep(
+  failureReason: string | null | undefined,
+  retry: () => Promise<void>,
+): OnboardingStep {
+  return {
+    note: `Onboarding failed: ${failureReason ?? "no reason was recorded."}`,
+    action: <OnboardButton label="Retry onboarding" retry={retry} />,
+  };
 }
 
-/** A repo nobody has tried to onboard yet: not a failure, just a step not taken. */
-function NeverOnboarded({ retry }: Pick<OnboardingStepProps, "retry">) {
-  return (
-    <>
-      This repo has not been onboarded yet.{" "}
-      <OnboardButton label="Onboard this repo" retry={retry} />
-    </>
-  );
+function freshStep(retry: () => Promise<void>): OnboardingStep {
+  return {
+    note: "This repo has not been onboarded yet.",
+    action: <OnboardButton label="Onboard this repo" retry={retry} />,
+  };
 }
 
 interface OnboardButtonProps {

@@ -171,6 +171,21 @@ describe("AssembledContextView — form + state", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("holds the no-context message in an empty-state block, not a status region, when a result has null text", () => {
+    render(
+      <AssembledContextView
+        {...baseProps({ result: { text: null, sections: [] } })}
+      />,
+    );
+
+    expect({
+      emptyState:
+        screen.getByText(/^No context assembled/).closest(".empty-state") !==
+        null,
+      statusRegions: screen.queryAllByRole("status").length,
+    }).toEqual({ emptyState: true, statusRegions: 0 });
+  });
 });
 
 describe("AssembledContextView — assembly trace", () => {

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Alert } from "@/components/Alert";
+import { EmptyState } from "@/components/EmptyState";
 import Link from "next/link";
 import EnrollmentSection from "@/components/EnrollmentSection";
 import EventRow, { EventsTableHead } from "./events/EventRow";
@@ -141,7 +141,7 @@ function RecentTasks({ owner, repo, recentTasks }: RecentTasksProps) {
       className={styles.mainPanel}
     >
       {recentTasks.length === 0 ? (
-        <Alert variant="secondary">No tasks yet.</Alert>
+        <EmptyState title="No tasks yet." />
       ) : (
         <TaskList tasks={recentTasks} />
       )}
@@ -291,7 +291,7 @@ function EventsTable({
   events: RepoOverviewViewProps["latestEvents"];
 }) {
   if (events.length === 0) {
-    return <Alert variant="secondary">No events yet.</Alert>;
+    return <EmptyState title="No events yet." />;
   }
 
   return (
