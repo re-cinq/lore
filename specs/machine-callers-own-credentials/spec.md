@@ -481,7 +481,7 @@ Until the withdrawal, the job does not delete a repository's `LORE_INGEST_TOKEN`
 - **SC-028**: After a developer signs in from the terminal or the editor, no copy of the shared admin token is left in their git config or editor settings, and their calls reach Lore as themselves.
 - **SC-029**: An operator can read, for each repository, whether its webhook and its workflows are moved, when it last used the shared token and the last error of its move.
 - **SC-030**: A webhook move stopped at any step and run again ends with the repository on its own secret and no delivery refused.
-- **SC-033**: From the first Step 4 release, no signed-in member can read the shared admin token on the settings page or through the settings route.
+- **SC-033**: From the first Step 4 release, no signed-in member can read the shared admin token on the settings page or through the settings route. ([validated by SC-033: the settings route never returns the shared admin token, even when it is stored as a setting @078aaf29](apps/lore-api/src/transport/routes/auth/step4-sign-in-report.acceptance.test.ts#L27))
 - **SC-034**: A developer signs in from the terminal and from the editor against an install on a GitHub host without the device flow, and no session is left in their editor settings, git config or environment.
 
 ## Assumptions
