@@ -27,6 +27,84 @@ check "MCP adapter built" \
   test -f "$LORE_DIR/apps/mcp-server/dist/index.js" || \
   echo "     Fix: cd $LORE_DIR && npm ci --ignore-scripts && npm run build -w @re-cinq/lore-sdk -w @re-cinq/lore-shared -w @re-cinq/lore-server-core -w @re-cinq/lore-mcp"
 
+# Node 22 or newer (the npx-installed adapter runs on it)
+node_major() {
+  local v
+  v="$(node -v 2>/dev/null)" || return 1
+  NODE_FOUND="${v#v}"
+  [ "${NODE_FOUND%%.*}" -ge 22 ] 2>/dev/null
+}
+NODE_FOUND="not found"
+if node_major; then
+  printf '  \xe2\x9c\x93  %s\n' "Node $NODE_FOUND (22 or newer)"
+  PASS=$((PASS + 1))
+else
+  printf '  \xe2\x9c\x97  %s\n' "Node 22 or newer required (found: $NODE_FOUND)"
+  echo "     Fix: install Node 22+ (https://nodejs.org)"
+  FAIL=$((FAIL + 1))
+fi
+
+# The node and npx paths registered for lore-context (LORE_NODE, LORE_NPX in ~/.claude.json)
+for var in LORE_NODE LORE_NPX; do
+  [ -f "$HOME/.claude.json" ] || break
+  path="$(node -e 'try{const e=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).mcpServers["lore-context"].env;process.stdout.write(e[process.argv[2]]||"")}catch{}' "$HOME/.claude.json" "$var" 2>/dev/null || true)"
+  [ -n "$path" ] || continue
+  if [ -f "$path" ] && [ -x "$path" ]; then
+    printf '  \xe2\x9c\x93  %s\n' "$var exists ($path)"
+    PASS=$((PASS + 1))
+  else
+    printf '  \xe2\x9c\x97  %s\n' "$var is registered but missing: $path"
+    echo "     Fix: re-run: npx -y @re-cinq/lore-mcp setup"
+    FAIL=$((FAIL + 1))
+  fi
+done
+
+# A user's .npmrc can send the @re-cinq scope to a private registry (spec edge case)
+if command -v npm >/dev/null 2>&1; then
+  if SCOPE_REGISTRY="$(npm config get @re-cinq:registry 2>/dev/null)"; then
+    SCOPE_OK=1
+  else
+    SCOPE_OK=0
+    SCOPE_REGISTRY="(npm config get @re-cinq:registry failed)"
+  fi
+  case "$SCOPE_OK:${SCOPE_REGISTRY%/}" in
+    1:|1:undefined|1:null|1:https://registry.npmjs.org)
+      printf '  \xe2\x9c\x93  %s\n' "@re-cinq registry is npmjs.org (or unset)"
+      PASS=$((PASS + 1))
+      ;;
+    *)
+      printf '  \xe2\x9c\x97  %s\n' "@re-cinq registry points elsewhere: $SCOPE_REGISTRY"
+      echo "     Fix: remove the @re-cinq:registry line from your .npmrc"
+      FAIL=$((FAIL + 1))
+      ;;
+  esac
+fi
+
+# The installed version (~/.lore/installed.json) must match the adapter's
+if [ -f "$HOME/.lore/installed.json" ] && command -v npm >/dev/null 2>&1; then
+  INSTALLED_VERSION="$(node -e 'try{process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).version||""))}catch{}' "$HOME/.lore/installed.json" 2>/dev/null || true)"
+  ADAPTER_VERSION="$(npm view @re-cinq/lore-mcp version 2>/dev/null | tr -d '[:space:]"' || true)"
+  if [ -n "$INSTALLED_VERSION" ] && [ -n "$ADAPTER_VERSION" ]; then
+    if [ "$INSTALLED_VERSION" = "$ADAPTER_VERSION" ]; then
+      printf '  \xe2\x9c\x93  %s\n' "Installed version matches the adapter ($ADAPTER_VERSION)"
+      PASS=$((PASS + 1))
+    else
+      printf '  \xe2\x9c\x97  %s\n' "Installed version $INSTALLED_VERSION differs from the adapter's $ADAPTER_VERSION (installed.json)"
+      echo "     Fix: re-run: npx -y @re-cinq/lore-mcp setup"
+      FAIL=$((FAIL + 1))
+    fi
+  else
+    printf '  \xe2\x9c\x97  %s\n' "Could not read the version from installed.json or the adapter's version (npm view)"
+    echo "     Fix: re-run: npx -y @re-cinq/lore-mcp setup"
+    FAIL=$((FAIL + 1))
+  fi
+fi
+
+# The old git checkout is no longer used by the npx install (informational, never a fail)
+if [ -d "$HOME/.re-cinq/lore" ]; then
+  printf '  \xe2\x97\x8b  %s\n' "The old checkout at ~/.re-cinq/lore can be deleted (the npx install does not use it)"
+fi
+
 # 2. specify CLI (optional — warn but don't count as failure)
 if command -v specify >/dev/null 2>&1; then
   printf '  \xe2\x9c\x93  %s\n' "specify CLI installed"
