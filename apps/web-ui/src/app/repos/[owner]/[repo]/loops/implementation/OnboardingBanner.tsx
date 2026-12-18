@@ -38,36 +38,54 @@ function onboardingStep(
   onboarding: ImplementationLoop["onboarding"],
   retry: () => Promise<void>,
 ): OnboardingStep {
+  const task = onboarding.last_task;
+
   if (onboarding.pr_url) {
-    return {
-      action: (
-        <a href={onboarding.pr_url} className="btn">
-          Merge the onboarding PR
-        </a>
-      ),
-    };
+    return mergeStep(onboarding.pr_url);
   }
 
-  if (onboarding.last_task?.in_flight) {
-    return {
-      action: (
-        <Link
-          href={`/assembly-runs/${onboarding.last_task.id}`}
-          className="btn btn-secondary"
-        >
-          Onboarding is running
-        </Link>
-      ),
-    };
+  if (task?.in_flight) {
+    return runningStep(task.id);
   }
 
-  if (onboarding.last_task) {
-    return {
-      note: `Onboarding failed: ${onboarding.last_task.failure_reason ?? "no reason was recorded."}`,
-      action: <OnboardButton label="Retry onboarding" retry={retry} />,
-    };
+  if (task) {
+    return failedStep(task.failure_reason, retry);
   }
 
+  return freshStep(retry);
+}
+
+function mergeStep(prUrl: string): OnboardingStep {
+  return {
+    action: (
+      <a href={prUrl} className="btn">
+        Merge the onboarding PR
+      </a>
+    ),
+  };
+}
+
+function runningStep(taskId: string): OnboardingStep {
+  return {
+    action: (
+      <Link href={`/assembly-runs/${taskId}`} className="btn btn-secondary">
+        Onboarding is running
+      </Link>
+    ),
+  };
+}
+
+function failedStep(
+  failureReason: string | null | undefined,
+  retry: () => Promise<void>,
+): OnboardingStep {
+  return {
+    note: `Onboarding failed: ${failureReason ?? "no reason was recorded."}`,
+    action: <OnboardButton label="Retry onboarding" retry={retry} />,
+  };
+}
+
+function freshStep(retry: () => Promise<void>): OnboardingStep {
   return {
     note: "This repo has not been onboarded yet.",
     action: <OnboardButton label="Onboard this repo" retry={retry} />,

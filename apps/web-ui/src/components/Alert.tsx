@@ -3,38 +3,66 @@ import type { ReactNode } from "react";
 import Icon from "@/components/Icon";
 import styles from "./Alert.module.scss";
 
-export function Alert({
-  variant = "info",
-  children,
-  action,
-}: {
-  variant?: "info" | "secondary" | "warning";
+type AlertVariant = "info" | "secondary" | "warning";
+
+interface AlertProps {
+  variant?: AlertVariant;
   children: ReactNode;
   action?: ReactNode;
-}) {
-  const isWarning = variant === "warning";
+}
 
-  const role = isWarning ? "alert" : "status";
-  const className = `${styles.alert} ${styles[variant]}`;
+export function Alert({ variant = "info", children, action }: AlertProps) {
+  const region = alertRegion(variant);
   const message = (
+    <AlertMessage isWarning={variant === "warning"}>{children}</AlertMessage>
+  );
+
+  return action ? (
+    <AlertWithAction {...region} action={action}>
+      {message}
+    </AlertWithAction>
+  ) : (
+    <p {...region}>{message}</p>
+  );
+}
+
+function alertRegion(variant: AlertVariant) {
+  return {
+    role: variant === "warning" ? "alert" : "status",
+    className: `${styles.alert} ${styles[variant]}`,
+  };
+}
+
+function AlertMessage({
+  isWarning,
+  children,
+}: {
+  isWarning: boolean;
+  children: ReactNode;
+}) {
+  return (
     <>
       {isWarning && <Icon name="warning" size={16} />}
       {children}
     </>
   );
+}
 
-  if (action) {
-    return (
-      <div role={role} className={`${className} ${styles.withAction}`}>
-        <span className={styles.message}>{message}</span>
-        <span className={styles.action}>{action}</span>
-      </div>
-    );
-  }
-
+function AlertWithAction({
+  role,
+  className,
+  action,
+  children,
+}: {
+  role: string;
+  className: string;
+  action: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <p role={role} className={className}>
-      {message}
-    </p>
+    <div role={role} className={`${className} ${styles.withAction}`}>
+      <span className={styles.message}>{children}</span>
+      <span className={styles.action}>{action}</span>
+    </div>
   );
 }

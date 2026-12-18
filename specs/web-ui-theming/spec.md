@@ -121,6 +121,9 @@ interruptive `role="alert"` (that stays FormError's job).
 
 - It defaults to the `info` variant. ([validated by @07514c2e](apps/web-ui/src/components/Alert.test.tsx#L11))
 - It offers a muted `secondary` variant for ambient notes. ([validated by @cff5b617](apps/web-ui/src/components/Alert.test.tsx#L20))
+- An `action` renders at the alert's right end, beside its message and never inside the sentence, so a page's next step is a button rather than a link in mid-text. ([validated by @113938af](apps/web-ui/src/components/Alert.test.tsx#L28))
+- An alert keeps a standard bottom margin, so whatever follows it never touches it; the last child of its container keeps none.
+- An empty list is the shared `EmptyState` (`web-ui/src/components/EmptyState.tsx`), not an `Alert`: an alert is a note about the page, an empty state says a list holds nothing.
 
 The `CollapsibleCard` atom (`specs/7-feature-planning` documents its folding
 behaviour) is also the card chrome other views extract into — the run page's
