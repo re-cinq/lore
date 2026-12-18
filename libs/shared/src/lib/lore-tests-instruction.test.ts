@@ -129,4 +129,10 @@ describe("LORE_TESTS_INSTRUCTION", () => {
     );
     expect(LORE_TESTS_INSTRUCTION).not.toMatch(/\bchunk/i);
   });
+
+  it("gives each ingest job its own concurrency group that cancels no running upload", () => {
+    expect(LORE_TESTS_INSTRUCTION).toMatch(
+      /each ingest job a `concurrency` group of its own[^\n]*`cancel-in-progress: false`/,
+    );
+  });
 });

@@ -295,7 +295,15 @@ type deltaDeps struct {
 	// is what clears the rows of test files that went away before anything named
 	// them.
 	full bool
+	// Says whether a recorded commit is a later one of this run's branch; nil
+	// means never.
+	superseded func(sha string) bool
 }
+
+// errSuperseded ends a run whose commit is older than the one Lore recorded: the
+// newer merge's report already covers it, and sending this one would put the
+// older state back.
+var errSuperseded = errors.New("a newer commit's report is already recorded")
 
 // runDeltaFlow is FR5 end to end. No state ⇒ full ingest against null. A state
 // whose commit is UNREACHABLE (force-pushed main, over-shallow clone) ⇒ full
@@ -304,11 +312,22 @@ type deltaDeps struct {
 // Otherwise the diff decides. A delta no diff describes, or a --full one, also
 // names the tree. One 409 earns one re-fetch and re-diff; a second fails the step
 // out loud.
+//
+// A recorded commit that is a later one of the same branch ends the flow with
+// errSuperseded, but only while this run has sent nothing. A 409 can follow a
+// chunk lore-api took: stopping there would leave it under the newer commit's
+// pointer, where the next merge's diff does not see it. Sending the whole older
+// report moves the pointer back instead, and the next merge repairs it. A --full
+// run is sent too, as somebody or a schedule asked for everything.
 func runDeltaFlow(ctx context.Context, deps deltaDeps, report TestReport) error {
+	sent := false
 	return retryOnceOnStale(func() error {
 		state, err := deps.fetchState(ctx)
 		if err != nil {
 			return err
+		}
+		if state != nil && !sent && !deps.full && deps.superseded != nil && deps.superseded(*state) {
+			return errSuperseded
 		}
 		delta := ingestDelta{Kind: testReportKind, Commit: report.Commit, BaseCommit: state, Report: report}
 		diffable := state != nil && deps.reachable(*state)
@@ -327,6 +346,7 @@ func runDeltaFlow(ctx context.Context, deps deltaDeps, report TestReport) error 
 				return err
 			}
 		}
+		sent = true
 		return postDeltaChunked(ctx, deps, delta)
 	})
 }

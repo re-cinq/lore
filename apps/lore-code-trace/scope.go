@@ -87,8 +87,9 @@ func scopeFor(ctx context.Context, m Manifest, cwd, base string, logw io.Writer)
 // against: the delta it posts is diffed from the same commit. A failed fetch or
 // a base this checkout cannot reach (a force-push, a shallow clone) gives no
 // base, and the run covers every test. A repository lore-api has not onboarded
-// stops the run here, before any test runs.
-func scopeBase(ctx context.Context, root string, fetchState func(context.Context) (*string, error), logw io.Writer) (string, error) {
+// stops the run here, before any test runs, and so does a recorded commit that
+// is a later one of this run's branch (errSuperseded).
+func scopeBase(ctx context.Context, root string, fetchState func(context.Context) (*string, error), superseded func(sha string) bool, logw io.Writer) (string, error) {
 	state, err := fetchState(ctx)
 	if errors.Is(err, errRepoNotOnboarded) {
 		return "", err
@@ -97,7 +98,13 @@ func scopeBase(ctx context.Context, root string, fetchState func(context.Context
 		fmt.Fprintf(logw, "[lore-code-trace] ingest state unreadable — running every test: %v\n", err)
 		return "", nil
 	}
-	if state == nil || !commitReachable(root, *state) {
+	if state == nil {
+		return "", nil
+	}
+	if superseded(*state) {
+		return "", errSuperseded
+	}
+	if !commitReachable(root, *state) {
 		return "", nil
 	}
 	return *state, nil

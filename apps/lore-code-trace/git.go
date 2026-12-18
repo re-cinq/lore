@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // matches the trailing owner/repo of an SSH or HTTPS git remote, with optional
@@ -49,9 +53,51 @@ func gitMeta(dir string) (commit, branch, repo string, err error) {
 // after a force-push or from an over-shallow clone, either of which makes the
 // recorded state unusable as a diff basis.
 func commitReachable(dir, sha string) bool {
-	cmd := exec.Command("git", "merge-base", "--is-ancestor", sha, "HEAD")
+	return isAncestor(dir, sha, "HEAD")
+}
+
+// isAncestor is false, too, when the checkout does not hold one of the commits.
+func isAncestor(dir, ancestor, descendant string) bool {
+	cmd := exec.Command("git", "merge-base", "--is-ancestor", ancestor, descendant)
 	cmd.Dir = dir
 	return cmd.Run() == nil
+}
+
+// commitSuperseded reports whether sha is a later commit of branch than HEAD: a
+// newer merge's run recorded it first. Both halves count. A checkout of the
+// older merge does not hold sha, so the branch is fetched; and a branch reset to
+// an older commit no longer holds sha, so HEAD is its newest state and not
+// superseded. A branch that cannot be fetched answers false, which sends the
+// report as before.
+func commitSuperseded(ctx context.Context, dir, branch, sha string, logw io.Writer) bool {
+	if commitReachable(dir, sha) {
+		return false
+	}
+	tip, err := fetchBranchTip(ctx, dir, branch)
+	if err != nil {
+		fmt.Fprintf(logw, "[lore-code-trace] cannot fetch %s to see whether %s is a later commit, so the report is sent: %v\n", branch, shortSHA(sha), err)
+		return false
+	}
+	return isAncestor(dir, "HEAD", sha) && isAncestor(dir, sha, tip)
+}
+
+// branchFetchTimeout bounds the one fetch commitSuperseded makes.
+const branchFetchTimeout = 2 * time.Minute
+
+// fetchBranchTip fetches branch from origin and answers its commit. The empty
+// --refmap leaves the checkout's own origin/<branch> where it was, and no
+// terminal prompt means a checkout without credentials fails instead of waiting
+// for a password.
+func fetchBranchTip(ctx context.Context, dir, branch string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, branchFetchTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "fetch", "--quiet", "--no-tags", "--refmap=", "origin", branch)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("git fetch origin %s: %w: %s", branch, err, strings.TrimSpace(string(out)))
+	}
+	return gitOutput(dir, "rev-parse", "FETCH_HEAD")
 }
 
 // changedSince lists paths changed and deleted between base and HEAD.

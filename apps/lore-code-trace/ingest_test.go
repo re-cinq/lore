@@ -902,7 +902,7 @@ func TestScopeBaseStopsTheTestRunForARepositoryLoreHasNotOnboarded(t *testing.T)
 
 	base, err := scopeBase(context.Background(), t.TempDir(), func(ctx context.Context) (*string, error) {
 		return fetchIngestState(ctx, srv.URL, "tok", "e2e-other/unknown-repo", testReportKind, srv.Client())
-	}, &logw)
+	}, func(string) bool { return false }, &logw)
 	if !errors.Is(err, errRepoNotOnboarded) || base != "" {
 		t.Fatalf("base = %q, err = %v, want the not-onboarded error", base, err)
 	}
@@ -913,7 +913,7 @@ func TestScopeBaseRunsEveryTestWhenTheStateIsUnreadable(t *testing.T) {
 
 	base, err := scopeBase(context.Background(), t.TempDir(), func(context.Context) (*string, error) {
 		return nil, errors.New("ingest state returned 503")
-	}, &logw)
+	}, func(string) bool { return false }, &logw)
 	if err != nil || base != "" || !strings.Contains(logw.String(), "running every test") {
 		t.Fatalf("base = %q, err = %v, log = %q, want no base, no error and the warning", base, err, logw.String())
 	}

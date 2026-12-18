@@ -158,6 +158,7 @@ func run(startDir string, post, full bool, affectedBase string, stdout io.Writer
 	deltaClient := &http.Client{Timeout: deltaRequestTimeout, Transport: identity}
 
 	ctx := context.Background()
+	superseded := func(sha string) bool { return commitSuperseded(ctx, root, branch, sha, os.Stderr) }
 	ingestedBase := ""
 	if post && apiBase != "" {
 		fetchState := func(ctx context.Context) (*string, error) {
@@ -167,7 +168,10 @@ func run(startDir string, post, full bool, affectedBase string, stdout io.Writer
 		if full {
 			err = refuseIfNotOnboarded(ctx, fetchState)
 		} else {
-			ingestedBase, err = scopeBase(ctx, root, fetchState, os.Stderr)
+			ingestedBase, err = scopeBase(ctx, root, fetchState, superseded, os.Stderr)
+		}
+		if errors.Is(err, errSuperseded) {
+			return reportSuperseded(repo, commit)
 		}
 		if err != nil {
 			return err
@@ -200,11 +204,23 @@ func run(startDir string, post, full bool, affectedBase string, stdout io.Writer
 		},
 		reportIsScoped: reportIsScoped,
 		full:           full,
+		superseded:     superseded,
 	}, combined)
+	if errors.Is(err, errSuperseded) {
+		return reportSuperseded(repo, commit)
+	}
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "lore-code-trace: posted incremental test report for %s@%s\n",
+		repo, shortSHA(commit))
+	return nil
+}
+
+// reportSuperseded says why a run posted nothing. It is no failure: what the run
+// would have sent is in Lore already, from the newer commit.
+func reportSuperseded(repo, commit string) error {
+	fmt.Fprintf(os.Stderr, "lore-code-trace: no test report posted for %s@%s: a newer commit's report is already recorded\n",
 		repo, shortSHA(commit))
 	return nil
 }
