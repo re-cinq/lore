@@ -243,12 +243,14 @@ export interface UpkeepStart {
   pull: UpkeepPull;
   issue: { number: number; title: string; body?: string };
   taskId: string;
+  /** GitHub's id of the person who queued the ticket; null when no one is known. */
+  ownerId: number | null;
 }
 
 /** Starts the line at `sync-pr` for the pull request, with the ticket's text and task as the agents expect them. */
 export async function startUpkeepRun(
   floor: LoopFloor,
-  { repo, pull, issue, taskId }: UpkeepStart,
+  { repo, pull, issue, taskId, ownerId }: UpkeepStart,
 ): Promise<void> {
   await startLoopRun(floor, {
     repo,
@@ -259,5 +261,6 @@ export async function startUpkeepRun(
     backlog: upkeepBacklog(pull.number),
     openPr: { number: pull.number, url: pull.url },
     entry: UPKEEP_ENTRY,
+    ownerId,
   });
 }

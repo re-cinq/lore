@@ -2,7 +2,7 @@
 import type { FloorClient, RunView, VisitView } from "@re-cinq/floor-client";
 import { errorMessage } from "../../lib/error-classify.js";
 import {
-  scheduleStart,
+  eventStart,
   fileItem,
   gitItem,
   valueItem,
@@ -89,6 +89,8 @@ export interface LoopRunStart {
   openPr?: OpenPr | null;
   /** The node the run starts at; left out, the line's entry. An upkeep run of a settled pull request starts at `sync-pr`. */
   entry?: string;
+  /** GitHub's id of the person who queued the ticket, the run's starter; null starts it as an event that names no one, which the floor cancels as below write. */
+  ownerId: number | null;
 }
 
 export async function startLoopRun(
@@ -109,7 +111,7 @@ export async function startLoopRun(
 }
 
 function loopStartItems(
-  { repo, branch, taskId, issue, backlog, openPr }: LoopRunStart,
+  { repo, branch, taskId, issue, backlog, openPr, ownerId }: LoopRunStart,
   ticketHash: string,
 ) {
   return {
@@ -118,7 +120,7 @@ function loopStartItems(
     task_id: valueItem(taskId),
     ticket: fileItem(ticketHash),
     issue_title: valueItem(issue.title),
-    ...scheduleStart(),
+    ...eventStart(ownerId ?? undefined),
     ...(issue.number ? { issue_number: valueItem(issue.number) } : {}),
     ...(openPr ? { pr_url: valueItem(openPr.url) } : {}),
   };

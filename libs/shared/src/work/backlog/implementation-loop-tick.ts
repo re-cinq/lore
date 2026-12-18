@@ -1,5 +1,8 @@
 import type { EventHandler } from "../../outbound/project/events/drain-loop.js";
-import type { IssueRef } from "../../outbound/project/lib/github-port.js";
+import type {
+  IssueEvent,
+  IssueRef,
+} from "../../outbound/project/lib/github-port.js";
 import {
   capAdmits,
   logCapReached,
@@ -57,6 +60,8 @@ export interface LoopTickDeps {
   openBlockers(repo: string, issueNumber: number): Promise<number[]>;
   /** One issue as GitHub holds it; null when it is not there. A rejection means GitHub could not answer. */
   getIssue(repo: string, issueNumber: number): Promise<IssueRef | null>;
+  /** The issue's event history, oldest first: who queued the ticket. A rejection means GitHub could not answer, and the ticket waits for the next tick. */
+  issueEvents(repo: string, issueNumber: number): Promise<IssueEvent[]>;
   /** What happens once the ticket's task exists. Where Lore's own Floor walks the loop this does nothing, because its worker claims the pending task; where the external floor does, this starts the run. */
   started(ticket: StartedTicket): Promise<void>;
 }
@@ -73,6 +78,8 @@ export interface StartedTicket {
   openPr: OpenPr | null;
   /** Where the run starts; left out, the line's entry. */
   entry?: string;
+  /** GitHub's id of the person the run belongs to: who queued the ticket, else its author; null when neither is known. */
+  ownerId: number | null;
 }
 
 /** One tick of the self-re-arming backlog loop (FR2): serialized per repo by the open-run subject key, per issue by `activeTaskByIssue` (FR1's "no open PR already referencing it"); a cross-issue race settles via the unique `(repo, subject_key)` index. */

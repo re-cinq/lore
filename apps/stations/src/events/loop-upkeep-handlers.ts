@@ -20,6 +20,7 @@ import {
   externalCheckRuns,
   loreReviewVerdict,
 } from "@re-cinq/lore-shared/project/pulls/check-runs.js";
+import { ownerOfIssue } from "@re-cinq/lore-shared/backlog/ticket-owner.js";
 import { implementationLoopEnabled } from "@re-cinq/lore-shared/loops/implementation-loop-enabled.js";
 import type { EventHandler } from "@re-cinq/lore-shared/project/events/drain-loop.js";
 import {
@@ -28,7 +29,10 @@ import {
   parks,
   ticketHeld,
 } from "./loop-upkeep-exhaustion.js";
-import type { IssueRef } from "@re-cinq/lore-shared/project/lib/github-port.js";
+import type {
+  IssueEvent,
+  IssueRef,
+} from "@re-cinq/lore-shared/project/lib/github-port.js";
 import type {
   CheckRun,
   IssueComment,
@@ -53,6 +57,7 @@ export interface UpkeepProject {
   issues: {
     get(number: number): Promise<IssueRef | null>;
     listComments(number: number): Promise<IssueComment[]>;
+    listEvents(number: number): Promise<IssueEvent[]>;
     addLabel(number: number, label: string): Promise<void>;
     comment(number: number, body: string): Promise<unknown>;
   };
@@ -333,22 +338,21 @@ async function judgedChecks(
 /** The ticket's text and task ride along as on any loop run; a pull request whose ticket or task cannot be found is left for the next event. */
 async function startFor(scope: Scope, pull: PullRef): Promise<string> {
   const issueNumber = issueNumberFromLoopBranch(pull.branch);
-  const { issues } = scope.project;
+  const { repo, project, deps } = scope;
   const [issue, task] = await Promise.all([
-    issueNumber === null ? null : issues.get(issueNumber),
-    issueNumber === null
-      ? null
-      : scope.deps.latestLoopTaskByIssue(scope.repo, issueNumber),
+    issueNumber === null ? null : project.issues.get(issueNumber),
+    issueNumber === null ? null : deps.latestLoopTaskByIssue(repo, issueNumber),
   ]);
 
   if (!issue || !task) {
     return `no ${issue ? "task" : "ticket"} for ${pull.branch}: not started`;
   }
-  await startUpkeepRun(scope.deps.floor(), {
-    repo: scope.repo,
+  await startUpkeepRun(deps.floor(), {
+    repo,
     pull,
     issue: { number: issue.number, title: issue.title, body: issue.body },
     taskId: task.id,
+    ownerId: await ownerOfIssue(project, issue),
   });
 
   return "upkeep run started at sync-pr";

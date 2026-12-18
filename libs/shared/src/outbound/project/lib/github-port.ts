@@ -69,6 +69,10 @@ export interface IssueEvent {
   event: string;
   label?: string;
   createdAt: string;
+  /** GitHub's id of whoever caused the event; absent when GitHub names no one. */
+  actorId?: number;
+  /** True when that actor is an App or another bot, not a person. */
+  actorIsBot?: boolean;
 }
 
 export type CheckStatus = "queued" | "in_progress" | "completed";

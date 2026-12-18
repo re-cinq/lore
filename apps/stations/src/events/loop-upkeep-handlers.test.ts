@@ -56,6 +56,7 @@ interface SceneInput {
   loreReview?: "failure" | "neutral" | "success";
   pastRuns?: ReturnType<typeof planRun>[];
   ticketComments?: Array<{ created_at: string; body: string }>;
+  ticketLabeledBy?: number;
   runsPerPage?: number;
   visits?: Record<string, ReturnType<typeof planVisit>[]>;
   peopleThreads?: number;
@@ -119,6 +120,18 @@ function scene(input: SceneInput = {}) {
           user: "lore-agent[bot]",
           ...comment,
         })),
+      listEvents: async () =>
+        input.ticketLabeledBy === undefined
+          ? []
+          : [
+              {
+                event: "labeled",
+                label: "lore",
+                createdAt: "2026-12-01T00:00:00Z",
+                actorId: input.ticketLabeledBy,
+                actorIsBot: false,
+              },
+            ],
       addLabel: async (number, label) => {
         parked.push(["label", number, label]);
       },
@@ -158,6 +171,14 @@ function scene(input: SceneInput = {}) {
         body.startItems.backlog?.ref,
         body.startItems.pr_url?.ref,
       ]);
+  const starters = () =>
+    recorded.requests
+      .filter(({ path }) => path.endsWith("/start"))
+      .map(
+        ({ body }) =>
+          (body as { startItems: Record<string, { ref: string }> }).startItems
+            .started_by?.ref,
+      );
   const push = (branch: string) =>
     handlers.get("github.push")!({ repo: REPO, branch });
   const suite = (numbers: number[]) =>
@@ -183,6 +204,7 @@ function scene(input: SceneInput = {}) {
     suite,
     reviewComment,
     starts,
+    starters,
     judged,
     parked,
     handlers,
@@ -265,6 +287,17 @@ describe("loopUpkeepHandlers", () => {
       ],
       judged: [],
     });
+  });
+
+  it("starts the upkeep run of pull request 12 as event:4242, who added lore to ticket 7", async () => {
+    const { push, starters } = scene({
+      mergeState: "behind",
+      ticketLabeledBy: 4242,
+    });
+
+    await push("main");
+
+    expect(starters()).toEqual(["event:4242"]);
   });
 
   it("starts an upkeep run for pull request 12 when alice comments on it after its run settled", async () => {

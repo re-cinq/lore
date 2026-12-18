@@ -24,6 +24,7 @@ const TICKET: StartedTicket = {
   issue: { number: 7, title: "Add the export button" },
   description: "Add the export button\n\nAs a user I want to export.",
   openPr: null,
+  ownerId: 4242,
 };
 
 function scene(overrides: Partial<Omit<FloorTicketDeps, "floor">> = {}) {
@@ -72,7 +73,7 @@ describe("startTicketOnFloor", () => {
     ]);
   });
 
-  it("starts the run on the branch keyed on backlog ticket-7, with the task, the ticket as a file and the issue's title and number", async () => {
+  it("starts the run on the branch keyed on backlog ticket-7, with the task, the ticket as a file, the issue's title and number, and event:4242 for the person who queued it as starter", async () => {
     const { deps, started } = scene();
 
     await startTicketOnFloor(deps, TICKET);
@@ -88,7 +89,7 @@ describe("startTicketOnFloor", () => {
         backlog: { kind: "value", ref: "ticket-7", by: "lore" },
         task_id: { kind: "value", ref: "task-1", by: "lore" },
         ticket: { kind: "file", ref: PLAN_BLOB_HASH, by: "lore" },
-        started_by: { kind: "value", ref: "schedule", by: "lore" },
+        started_by: { kind: "value", ref: "event:4242", by: "lore" },
         issue_title: {
           kind: "value",
           ref: "Add the export button",
@@ -114,6 +115,18 @@ describe("startTicketOnFloor", () => {
           ref: "https://github.com/acme/widgets/pull/9",
           by: "lore",
         },
+      },
+    });
+  });
+
+  it("starts the run as event: when nobody is known to have queued the ticket", async () => {
+    const { deps, started } = scene();
+
+    await startTicketOnFloor(deps, { ...TICKET, ownerId: null });
+
+    expect(started()[0].body).toMatchObject({
+      startItems: {
+        started_by: { kind: "value", ref: "event:", by: "lore" },
       },
     });
   });

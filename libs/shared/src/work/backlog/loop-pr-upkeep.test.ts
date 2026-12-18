@@ -136,6 +136,7 @@ describe("startUpkeepRun", () => {
         pull: PULL,
         issue: { number: 7, title: "Add the export button", body: "Export." },
         taskId: "task-1",
+        ownerId: 4242,
       },
     );
 
@@ -158,7 +159,7 @@ describe("startUpkeepRun", () => {
             backlog: { kind: "value", ref: "upkeep-12", by: "lore" },
             task_id: { kind: "value", ref: "task-1", by: "lore" },
             ticket: { kind: "file", ref: PLAN_BLOB_HASH, by: "lore" },
-            started_by: { kind: "value", ref: "schedule", by: "lore" },
+            started_by: { kind: "value", ref: "event:4242", by: "lore" },
             issue_title: {
               kind: "value",
               ref: "Add the export button",

@@ -16,15 +16,18 @@ vi.mock("octokit", () => ({
           event: "labeled",
           label: { name: "priority:high" },
           created_at: "2026-11-27T08:00:00Z",
+          actor: { id: 4242, type: "User" },
         },
         {
           event: "labeled",
           label: { name: null },
           created_at: "2026-11-27T08:30:00Z",
+          actor: { id: 77, type: "Bot" },
         },
         {
           event: "closed",
           created_at: "2026-11-27T12:00:00Z",
+          actor: null,
         },
       ];
     };
@@ -54,10 +57,14 @@ describe("PlatformGitHub.listIssueEvents", () => {
         event: "labeled",
         label: "priority:high",
         createdAt: "2026-11-27T08:00:00Z",
+        actorId: 4242,
+        actorIsBot: false,
       },
       {
         event: "labeled",
         createdAt: "2026-11-27T08:30:00Z",
+        actorId: 77,
+        actorIsBot: true,
       },
       {
         event: "closed",

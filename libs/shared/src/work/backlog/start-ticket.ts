@@ -4,6 +4,7 @@ import type { LoopTickDeps } from "./implementation-loop-tick.js";
 import { UPKEEP_ENTRY } from "./loop-pr-upkeep.js";
 import { decideBranchResume } from "./resume-branch.js";
 import { implementationTicketDescription } from "../../domain/backlog/ticket-description.js";
+import { readTicketOwner } from "./ticket-owner.js";
 
 /** Mints the ticket's task and hands it to whoever starts it, on its own branch and continuing the work the branch already has. */
 export async function startTicket(
@@ -12,9 +13,18 @@ export async function startTicket(
   deps: LoopTickDeps,
 ): Promise<void> {
   const branch = implementationLoopBranch(picked.number);
-  const resume = await resolveResume(repo, picked, branch, deps);
+  const [resume, ownerId] = await Promise.all([
+    resolveResume(repo, picked, branch, deps),
+    readTicketOwner(
+      {
+        events: () => deps.issueEvents(repo, picked.number),
+        rawSettings: () => deps.rawSettings(repo),
+      },
+      picked.authorId,
+    ),
+  ]);
 
-  await dispatchLoopTask({ repo, picked, branch, resume }, deps);
+  await dispatchLoopTask({ repo, picked, branch, resume, ownerId }, deps);
 }
 
 interface LoopDispatchInput {
@@ -22,6 +32,7 @@ interface LoopDispatchInput {
   picked: IssueRef;
   branch: string;
   resume: ReturnType<typeof decideBranchResume>;
+  ownerId: number | null;
 }
 
 /** Creates the backlog task, stamps the issue link onto it, and hands it to whoever starts it. A ticket whose pull request is open and ready for review continues at `sync-pr`, where its pull request is: starting it at the line's entry made `dod` judge the finished branch and close re-cinq/Otto #326 as "already resolved" while its pull request still had review findings to address (2026-10-25). */
@@ -29,7 +40,7 @@ async function dispatchLoopTask(
   input: LoopDispatchInput,
   deps: LoopTickDeps,
 ): Promise<void> {
-  const { repo, picked, branch, resume } = input;
+  const { repo, picked, branch, resume, ownerId } = input;
   const description = implementationTicketDescription(picked);
   const taskId = await mintTask(input, description, deps);
   const openPr = resume.resume ? resume.openPr : null;
@@ -42,6 +53,7 @@ async function dispatchLoopTask(
     issue: picked,
     description,
     openPr,
+    ownerId,
     ...(openPr?.draft === false ? { entry: UPKEEP_ENTRY } : {}),
   });
 }

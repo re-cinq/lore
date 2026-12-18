@@ -51,6 +51,7 @@ function deps(overrides: Partial<LoopTickDeps> = {}) {
     openPrForBranch: async () => null,
     openBlockers: async () => [],
     getIssue: async () => null,
+    issueEvents: async () => [],
   };
 
   return { deps: { ...base, ...overrides }, minted, columns, started };
@@ -519,7 +520,17 @@ describe("a ticket whose blockers are still open", () => {
   });
 
   it("hands the minted task, its branch, issue 7 and the ticket text to started", async () => {
-    const d = deps();
+    const d = deps({
+      issueEvents: async () => [
+        {
+          event: "labeled",
+          label: "lore",
+          createdAt: "2026-08-01T00:00:00Z",
+          actorId: 4242,
+          actorIsBot: false,
+        },
+      ],
+    });
 
     await createImplementationLoopTickHandler(d.deps)({});
 
@@ -531,8 +542,24 @@ describe("a ticket whose blockers are still open", () => {
         issue: issue(7, ["priority:high"]),
         description: "Ticket 7",
         openPr: null,
+        ownerId: 4242,
       },
     ]);
+  });
+
+  it("mints no task for issue 7 when GitHub cannot list its events", async () => {
+    const d = deps({
+      issueEvents: async () => {
+        throw new Error("GitHub answered 502");
+      },
+    });
+
+    await createImplementationLoopTickHandler(d.deps)({});
+
+    expect({ minted: d.minted, started: d.started }).toEqual({
+      minted: [],
+      started: [],
+    });
   });
 
   it("starts nothing when no ticket is picked", async () => {

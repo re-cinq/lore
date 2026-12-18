@@ -24,6 +24,7 @@ function toIssueEvent(row: {
   event: string;
   label?: { name: string | null };
   created_at: string;
+  actor?: GitHubActor | null;
 }): IssueEvent {
   const label = row.label?.name ?? undefined;
 
@@ -31,5 +32,16 @@ function toIssueEvent(row: {
     event: row.event,
     ...(label ? { label } : {}),
     createdAt: row.created_at,
+    ...(row.actor ? actorOf(row.actor) : {}),
   };
+}
+
+function actorOf({ id, type }: GitHubActor) {
+  return { actorId: Number(id), actorIsBot: type === "Bot" };
+}
+
+/** GitHub types a user id as possibly a bigint; every id it hands out fits a number. */
+interface GitHubActor {
+  id: number | bigint;
+  type?: string;
 }

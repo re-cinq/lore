@@ -104,6 +104,18 @@ export function infraDeferralsFromEnv(env: NodeJS.ProcessEnv): number {
     : DEFAULT_INFRA_DEFERRALS;
 }
 
+/** The floor's cancel reason when the run's starter cannot write to the repository (FR-081): for a ticket, the person who queued it. */
+const STARTER_BELOW_WRITE = "starter_below_write";
+
+/** Why the ticket is parked, in words its reader can act on. */
+export function endedWhy(outcome: string, reason: string | undefined): string {
+  if (reason === STARTER_BELOW_WRITE) {
+    return "the person who queued this ticket cannot write to the repository, so its run was cancelled. Someone with write access can queue it again";
+  }
+
+  return `the run ended ${outcome}${reason ? `: ${reason}` : ""}`;
+}
+
 /** An errored run parks the ticket — unless the cluster, not the work, failed, in which case the ticket is deferred to the next tick, up to `maxInfraDeferrals` times a day. Six tickets parked in a row on 2026-09-12 (13:26–16:01) while no cluster-agent claimed anything; none of them was wrong. */
 export async function erroredVerdict(
   run: ClosedLoopRun,
@@ -111,7 +123,7 @@ export async function erroredVerdict(
   reason: string | undefined,
   deps: LoopRunClosedDeps,
 ): Promise<ParkVerdict> {
-  const why = `the run ended ${outcome}${reason ? `: ${reason}` : ""}`;
+  const why = endedWhy(outcome, reason);
   const visits = await deps.listStationRuns(run.id);
 
   if (isCreditFailure(run, visits)) {

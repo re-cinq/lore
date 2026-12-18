@@ -47,6 +47,7 @@ function ticketStart(gate: (repo: string) => Promise<boolean>) {
     openPrForBranch: async () => null,
     openBlockers: async () => [],
     getIssue: async () => issue,
+    issueEvents: async () => [],
   };
   const handler = loopTicketStartHandlers({
     tick,

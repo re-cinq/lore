@@ -630,6 +630,7 @@ function dispatchGithubRepoRoute(
       () => [1, 5, 7].map((n) => githubIssuePayload(repo, n)),
     ],
     ["GET", /^issues\/(\d+)$/, (m) => githubIssuePayload(repo, Number(m[1]))],
+    ["GET", /^issues\/\d+\/events$/, () => []],
     ["POST", /^issues\/\d+\/comments$/, () => ({ id: 501 }), 201],
     ["GET", /^pulls$/, () => [githubPullPayload(repo, 2)]],
     ["GET", /^pulls\/(\d+)$/, (m) => githubPullPayload(repo, Number(m[1]))],

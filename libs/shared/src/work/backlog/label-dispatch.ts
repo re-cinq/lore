@@ -43,7 +43,7 @@ function asksForLore(label: string, rawSettings: unknown): boolean {
 }
 
 /** The repository's own dispatch label, else `lore`. */
-function dispatchLabelOf(rawSettings: unknown): string {
+export function dispatchLabelOf(rawSettings: unknown): string {
   const parsed = (
     typeof rawSettings === "string" ? JSON.parse(rawSettings) : rawSettings
   ) as { dispatch_label?: string } | null;
