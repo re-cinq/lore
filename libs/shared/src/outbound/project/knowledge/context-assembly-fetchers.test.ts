@@ -89,4 +89,65 @@ describe("fetchers.graph", () => {
       "lore-api",
     ]);
   });
+
+  it("returns cross-organization graph edges and linked cross-repository docs across acme-corp/web and re-cinq/shared-auth without tenant separation", async () => {
+    const pool = scriptedPool((sql) => {
+      if (sql.includes("SELECT settings FROM lore.repos")) {
+        return [{ settings: { cross_repo_repos: ["re-cinq/shared-auth"] } }];
+      }
+
+      if (sql.includes("FROM org_shared.chunks")) {
+        return [
+          {
+            content: "Shared OAuth handshake",
+            file_path: "docs/auth.md",
+            content_type: "doc",
+            score: 0.9,
+          },
+        ];
+      }
+
+      if (sql.includes("FROM memory.edges")) {
+        return [
+          {
+            entity: "checkout",
+            entity_type: "service",
+            relation: "uses",
+            related_entity: "shared-auth",
+            related_type: "service",
+            direction: "outgoing",
+            properties: {},
+            valid_from: "2026-11-17T00:00:00.000Z",
+          },
+        ];
+      }
+
+      return [];
+    });
+    const crossRepo = await fetchers.cross_repo(
+      pool,
+      "oauth handshake",
+      "acme-corp/web",
+    );
+    const graph = await fetchers.graph(pool, "checkout", undefined, {
+      readableRepos: ["acme-corp/web", "re-cinq/shared-auth"],
+    });
+
+    expect({
+      crossStatus: crossRepo.status,
+      crossRepos: crossRepo.sources.map(({ repo, source_path }) => ({
+        repo,
+        source_path,
+      })),
+      graphStatus: graph.status,
+      graphLines: graph.sources.map(({ text }) => text),
+    }).toEqual({
+      crossStatus: "ok",
+      crossRepos: [
+        { repo: "re-cinq/shared-auth", source_path: "docs/auth.md" },
+      ],
+      graphStatus: "ok",
+      graphLines: ["checkout (service) --uses--> shared-auth (service)"],
+    });
+  });
 });

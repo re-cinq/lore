@@ -242,4 +242,47 @@ describe("searchUtopiaMemories", () => {
 
     expect(searched).toEqual([{ kbId: "kb-repo", q: "gotchas" }]);
   });
+
+  it("reads the single shared <GITHUB_ORG>/memory base beside each connected organization's repository base for acme-corp/app and re-cinq/lore", async () => {
+    const held: Held = {
+      ...REPO_AND_ORG_HELD,
+      "acme-corp/app": {
+        memories: stored("mem-acme", "kb-acme"),
+        episodes: stored("epi-acme", "kb-acme"),
+      },
+    };
+    const { reads, searched } = readsAnswering({
+      "kb-acme": [hit("memory:a/acme-note", "acme-note\n\nv", 0.5, "mem-acme")],
+      "kb-repo": [hit("memory:a/lore-note", "lore-note\n\nv", 0.5, "mem-repo")],
+      "kb-org": [hit("memory:a/org-note", "org-note\n\nv", 0.9, "mem-org")],
+    });
+    const env = { GITHUB_ORG: "re-cinq", GITHUB_ORGS: "re-cinq,acme-corp" };
+    const acmeAnswer = await searchUtopiaMemories(
+      poolHolding(held),
+      reads,
+      ask({ repo: "acme-corp/app" }),
+      env,
+    );
+    const loreAnswer = await searchUtopiaMemories(
+      poolHolding(held),
+      reads,
+      ask({ repo: "re-cinq/lore" }),
+      env,
+    );
+
+    expect({
+      searched,
+      acmeKeys: acmeAnswer?.map(({ key }) => key),
+      loreKeys: loreAnswer?.map(({ key }) => key),
+    }).toEqual({
+      searched: [
+        { kbId: "kb-acme", q: "gotchas" },
+        { kbId: "kb-org", q: "gotchas" },
+        { kbId: "kb-repo", q: "gotchas" },
+        { kbId: "kb-org", q: "gotchas" },
+      ],
+      acmeKeys: ["org-note", "acme-note"],
+      loreKeys: ["org-note", "lore-note"],
+    });
+  });
 });

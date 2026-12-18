@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { createHash } from "node:crypto";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { buildServer } from "../../../app/build-server.js";
 import {
   makePool,
@@ -106,6 +107,88 @@ function poolOfPack(skills: string[], rows: unknown[]) {
   );
 
   return pool;
+}
+
+const FIXED_NOW = new Date("2026-11-17T10:00:00.000Z");
+
+const ORG_SESSIONS = [
+  {
+    token: "session-acme-ada",
+    login: "ada",
+    githubId: 101,
+    repo: "acme-corp/app",
+  },
+  {
+    token: "session-recinq-bob",
+    login: "bob",
+    githubId: 202,
+    repo: "re-cinq/lore",
+  },
+] as const;
+
+function sessionSkillPool(skills: string[], rows: unknown[]) {
+  const pool = makePool();
+
+  pool.query.mockImplementation(async (sql: string, params: unknown[] = []) =>
+    answerSkillSessionQuery(sql, params, skills, rows),
+  );
+
+  return pool;
+}
+
+function answerSkillSessionQuery(
+  sql: string,
+  params: unknown[],
+  skills: string[],
+  rows: unknown[],
+) {
+  if (sql.includes("api_tokens SET last_used")) {
+    return skillSessionLookup(String(params[0]));
+  }
+
+  if (sql.includes("lore.settings")) {
+    return { rows: [{ value: packSyncOf(skills) }], rowCount: 1 };
+  }
+
+  if (sql.includes("skill_definitions")) {
+    return { rows, rowCount: rows.length };
+  }
+
+  return { rows: [], rowCount: 0 };
+}
+
+function skillSessionLookup(tokenHash: string) {
+  const member = ORG_SESSIONS.find(
+    (entry) =>
+      createHash("sha256").update(entry.token).digest("hex") === tokenHash,
+  );
+
+  if (!member) {
+    return { rows: [], rowCount: 0 };
+  }
+
+  return {
+    rows: [
+      {
+        id: `session-${member.login}`,
+        scopes: ["read", "write", "task"],
+        kind: "user",
+        login: member.login,
+        displayName: member.login,
+        avatarUrl: null,
+        repos: [member.repo],
+        github_repo_ids: [],
+        github_id: member.githubId,
+        githubRepoId: null,
+        membership_checked_at: FIXED_NOW,
+        reposRefreshedAt: FIXED_NOW,
+        encryptedTokens: null,
+        startedAt: FIXED_NOW,
+        expiresAt: null,
+      },
+    ],
+    rowCount: 1,
+  };
 }
 
 describe("skill-definitions routes", () => {
@@ -289,5 +372,34 @@ describe("skill-definitions routes", () => {
     );
 
     expect(res.statusCode).toBe(200);
+  });
+
+  it("returns identical skill catalogue entries to sessions of two different connected organizations", async () => {
+    vi.setSystemTime(FIXED_NOW);
+    process.env.GITHUB_ORG = "re-cinq";
+    process.env.GITHUB_ORGS = "re-cinq,acme-corp";
+    process.env.LORE_PACK_REPO = "re-cinq/lore-pack";
+    const pool = sessionSkillPool(["tdd-loop"], [storedRow]);
+    const server = buildServer(() => pool as never);
+    const acmeRes = await server.inject({
+      method: "GET",
+      url: BASE,
+      headers: { authorization: "Bearer session-acme-ada" },
+    });
+    const recinqRes = await server.inject({
+      method: "GET",
+      url: BASE,
+      headers: { authorization: "Bearer session-recinq-bob" },
+    });
+
+    expect({
+      statuses: [acmeRes.statusCode, recinqRes.statusCode],
+      acme: JSON.parse(acmeRes.payload),
+      recinq: JSON.parse(recinqRes.payload),
+    }).toEqual({
+      statuses: [200, 200],
+      acme: { skills: [{ ...storedSkill, pack_managed: true }] },
+      recinq: { skills: [{ ...storedSkill, pack_managed: true }] },
+    });
   });
 });

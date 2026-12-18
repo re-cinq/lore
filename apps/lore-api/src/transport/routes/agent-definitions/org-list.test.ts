@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { Pool } from "pg";
 import Hapi from "@hapi/hapi";
 import { registerBearerScope } from "../../http/bearer-scope.js";
@@ -8,6 +8,7 @@ import {
   AUTH,
   LEGACY_TOKEN,
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
+import { hashToken } from "../../../work/tokens/mint-token.js";
 
 const originalEnv = { ...process.env };
 
@@ -67,11 +68,54 @@ async function listedAgents(
     .agents;
 }
 
+const FIXED_NOW = new Date("2026-11-20T10:00:00.000Z");
+
+const ORG_SESSIONS = [
+  { token: "acme-member-session", login: "ada", repo: "acme-corp/app" },
+  { token: "recinq-member-session", login: "bob", repo: "re-cinq/lore" },
+];
+
+const sessionPool = () =>
+  ({
+    query: async (sql: string, params: unknown[] = []) => {
+      const member = ORG_SESSIONS.find((m) => hashToken(m.token) === params[0]);
+
+      if (!String(sql).includes("api_tokens SET last_used") || !member) {
+        return { rows: [], rowCount: 0 };
+      }
+
+      return {
+        rows: [
+          {
+            id: `session-${member.login}`,
+            scopes: ["admin"],
+            kind: "user",
+            login: member.login,
+            displayName: member.login,
+            avatarUrl: null,
+            repos: [member.repo],
+            github_repo_ids: [],
+            github_id: member.login,
+            githubRepoId: null,
+            membership_checked_at: FIXED_NOW,
+            reposRefreshedAt: FIXED_NOW,
+            encryptedTokens: null,
+            startedAt: FIXED_NOW,
+            expiresAt: null,
+          },
+        ],
+        rowCount: 1,
+      };
+    },
+  }) as unknown as Pool;
+
 describe("GET /api/agent-definitions", () => {
   beforeEach(() => {
+    vi.useFakeTimers({ now: FIXED_NOW.getTime(), toFake: ["Date"] });
     process.env.LORE_INGEST_TOKEN = LEGACY_TOKEN;
   });
   afterEach(() => {
+    vi.useRealTimers();
     process.env = { ...originalEnv };
   });
 
@@ -124,5 +168,39 @@ describe("GET /api/agent-definitions", () => {
     });
 
     expect(res.statusCode).toBe(503);
+  });
+
+  it("returns identical agent definitions to sessions of two different connected organizations", async () => {
+    const floor = new InMemoryAgentDefinitions();
+
+    await floor.put("loop-tdd", {
+      settings: {
+        model: "claude-opus-4-7",
+        prompt: "Make the test pass.",
+        image: "ghcr.io/re-cinq/agent:1",
+        timeoutMinutes: 60,
+      },
+    });
+    const s = await server(floor, sessionPool());
+    const lists: Array<Array<Record<string, unknown>>> = [];
+
+    for (const { token } of ORG_SESSIONS) {
+      const res = await s.inject({
+        method: "GET",
+        url: "/api/agent-definitions",
+        headers: { authorization: `Bearer ${token}` },
+      });
+
+      expect(res.statusCode).toBe(200);
+      lists.push(
+        (JSON.parse(res.payload) as { agents: Array<Record<string, unknown>> })
+          .agents,
+      );
+    }
+
+    expect(lists[0]).toMatchObject([
+      { name: "loop-tdd", model: "claude-opus-4-7", project_id: null },
+    ]);
+    expect(lists[1]).toEqual(lists[0]);
   });
 });

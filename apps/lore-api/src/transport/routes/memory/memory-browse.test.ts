@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { buildServer } from "../../../app/build-server.js";
 import {
@@ -8,6 +9,83 @@ import {
 } from "@re-cinq/lore-server-core/test-helpers/http-mock.js";
 
 const originalEnv = { ...process.env };
+const FIXED_NOW = new Date("2026-11-17T10:00:00.000Z");
+
+const ORG_SESSIONS = [
+  {
+    token: "session-acme-ada",
+    login: "ada",
+    githubId: 101,
+    repo: "acme-corp/app",
+  },
+  {
+    token: "session-recinq-bob",
+    login: "bob",
+    githubId: 202,
+    repo: "re-cinq/lore",
+  },
+] as const;
+
+function poolForOrgSessions() {
+  const pool = makePool();
+
+  pool.query.mockImplementation(async (sql: unknown, params: unknown[] = []) =>
+    answerPoolSessionQuery(String(sql), params),
+  );
+
+  return pool;
+}
+
+function answerPoolSessionQuery(sql: string, params: unknown[]) {
+  if (sql.includes("api_tokens SET last_used")) {
+    return lookupOrgSession(String(params[0]));
+  }
+
+  if (sql.includes("FROM memory.shared_pools")) {
+    return { rows: [{ id: "p1", name: "platform" }] };
+  }
+
+  if (sql.includes("FROM memory.memories")) {
+    return {
+      rows: [{ id: "m1", key: "shared-convention", value: "use enforceTrue" }],
+    };
+  }
+
+  return { rows: [] };
+}
+
+function lookupOrgSession(tokenHash: string) {
+  const member = ORG_SESSIONS.find(
+    (entry) =>
+      createHash("sha256").update(entry.token).digest("hex") === tokenHash,
+  );
+
+  if (!member) {
+    return { rows: [] };
+  }
+
+  return {
+    rows: [
+      {
+        id: `session-${member.login}`,
+        scopes: ["read", "write", "task"],
+        kind: "user",
+        login: member.login,
+        displayName: member.login,
+        avatarUrl: null,
+        repos: [member.repo],
+        github_repo_ids: [],
+        github_id: member.githubId,
+        githubRepoId: null,
+        membership_checked_at: FIXED_NOW,
+        reposRefreshedAt: FIXED_NOW,
+        encryptedTokens: null,
+        startedAt: FIXED_NOW,
+        expiresAt: null,
+      },
+    ],
+  };
+}
 
 describe("memory browse reads", () => {
   useRateLimitSafeClock();
@@ -133,6 +211,43 @@ describe("memory browse reads", () => {
       pool.query.mockResolvedValue({ rows: [] });
 
       expect((await get("/api/pools/nope", pool)).statusCode).toBe(404);
+    });
+
+    it("returns identical shared memory pools and pool entries to sessions of two different connected organizations", async () => {
+      vi.setSystemTime(FIXED_NOW);
+      process.env.GITHUB_ORG = "re-cinq";
+      process.env.GITHUB_ORGS = "re-cinq,acme-corp";
+      const server = buildServer(() => poolForOrgSessions() as never);
+      const acmeRes = await server.inject({
+        method: "GET",
+        url: "/api/pools/platform",
+        headers: { authorization: "Bearer session-acme-ada" },
+      });
+      const recinqRes = await server.inject({
+        method: "GET",
+        url: "/api/pools/platform",
+        headers: { authorization: "Bearer session-recinq-bob" },
+      });
+
+      expect({
+        statuses: [acmeRes.statusCode, recinqRes.statusCode],
+        acme: acmeRes.result,
+        recinq: recinqRes.result,
+      }).toEqual({
+        statuses: [200, 200],
+        acme: {
+          pool: { id: "p1", name: "platform" },
+          entries: [
+            { id: "m1", key: "shared-convention", value: "use enforceTrue" },
+          ],
+        },
+        recinq: {
+          pool: { id: "p1", name: "platform" },
+          entries: [
+            { id: "m1", key: "shared-convention", value: "use enforceTrue" },
+          ],
+        },
+      });
     });
   });
 

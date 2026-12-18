@@ -27,6 +27,91 @@ async function signIn(deps: ReturnType<typeof testDeps>) {
 }
 
 describe("GET /api/auth/callback with several connected organizations", () => {
+  it("admits a member of either connected organization with a redeem code and install session scopes when orgs names acme and globex", async () => {
+    const config = { ...CONFIG, org: "acme", orgs: ["acme", "globex"] };
+    const acmeDeps = testDeps({
+      config,
+      github: {
+        fetchViewer: async () => ({
+          id: 101,
+          login: "ada",
+          name: "Ada",
+          avatar_url: "https://a/ada",
+        }),
+        fetchOrgRole: async (_token, org) => (org === "acme" ? "member" : null),
+        fetchUserRepos: async () => [
+          { full_name: "acme/app", owner: { login: "acme" } },
+        ],
+      },
+    });
+    const globexDeps = testDeps({
+      config,
+      github: {
+        fetchViewer: async () => ({
+          id: 202,
+          login: "bob",
+          name: "Bob",
+          avatar_url: "https://a/bob",
+        }),
+        fetchOrgRole: async (_token, org) =>
+          org === "globex" ? "member" : null,
+        fetchUserRepos: async () => [
+          { full_name: "globex/api", owner: { login: "globex" } },
+        ],
+      },
+    });
+    const acmeOutcome = await signIn(acmeDeps);
+    const globexOutcome = await signIn(globexDeps);
+    const acmeRedeem = await acmeDeps.handoffs.take(
+      acmeOutcome.code ?? "",
+      "redeem",
+    );
+    const globexRedeem = await globexDeps.handoffs.take(
+      globexOutcome.code ?? "",
+      "redeem",
+    );
+
+    expect({
+      acme: {
+        status: acmeOutcome.status,
+        authError: acmeOutcome.authError,
+        grant: acmeRedeem?.grant,
+      },
+      globex: {
+        status: globexOutcome.status,
+        authError: globexOutcome.authError,
+        grant: globexRedeem?.grant,
+      },
+    }).toEqual({
+      acme: {
+        status: 302,
+        authError: null,
+        grant: {
+          githubId: 101,
+          login: "ada",
+          name: "Ada",
+          avatarUrl: "https://a/ada",
+          scopes: ["admin"],
+          repos: ["acme/app"],
+          repoIds: [],
+        },
+      },
+      globex: {
+        status: 302,
+        authError: null,
+        grant: {
+          githubId: 202,
+          login: "bob",
+          name: "Bob",
+          avatarUrl: "https://a/bob",
+          scopes: ["admin"],
+          repos: ["globex/api"],
+          repoIds: [],
+        },
+      },
+    });
+  });
+
   it("sends a person in none of the connected organizations back with auth_error=not_in_org and no redeem code, after asking each", async () => {
     const asked: string[] = [];
     const outcome = await signIn(

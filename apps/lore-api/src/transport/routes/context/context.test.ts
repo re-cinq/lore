@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { metrics } from "@opentelemetry/api";
 import {
   AggregationTemporality,
@@ -24,6 +25,72 @@ import { assembleContext } from "@re-cinq/lore-server-core/features/context/cont
 
 const originalEnv = { ...process.env };
 const CONVENTIONS = { header: "Conventions", tokens: 400, truncated: false };
+const FIXED_NOW = new Date("2026-11-17T10:00:00.000Z");
+const SHARED_REPOS = ["acme-corp/web", "re-cinq/shared-auth"];
+const ORG_SESSIONS = [
+  { token: "session-acme-ada", login: "ada", githubId: 101 },
+  { token: "session-recinq-bob", login: "bob", githubId: 202 },
+] as const;
+
+function contextSessionPool(settings: Record<string, unknown>) {
+  const pool = makePool();
+
+  pool.query.mockImplementation(async (sql: unknown, params: unknown[] = []) =>
+    answerContextSessionQuery(String(sql), params, settings),
+  );
+
+  return pool;
+}
+
+function answerContextSessionQuery(
+  sql: string,
+  params: unknown[],
+  settings: Record<string, unknown>,
+) {
+  if (sql.includes("api_tokens SET last_used")) {
+    return lookupContextSession(String(params[0]));
+  }
+
+  if (sql.includes("SELECT settings FROM lore.repos")) {
+    return { rows: [{ settings }] };
+  }
+
+  return { rows: [] };
+}
+
+function lookupContextSession(tokenHash: string) {
+  const member = ORG_SESSIONS.find(
+    (entry) =>
+      createHash("sha256").update(entry.token).digest("hex") === tokenHash,
+  );
+
+  if (!member) {
+    return { rows: [] };
+  }
+
+  return {
+    rows: [
+      {
+        id: `session-${member.login}`,
+        scopes: ["read", "write", "task"],
+        kind: "user",
+        login: member.login,
+        displayName: member.login,
+        avatarUrl: null,
+        repos: SHARED_REPOS,
+        github_repo_ids: [],
+        github_id: member.githubId,
+        githubRepoId: null,
+        membership_checked_at: FIXED_NOW,
+        reposRefreshedAt: FIXED_NOW,
+        encryptedTokens: null,
+        startedAt: FIXED_NOW,
+        expiresAt: null,
+      },
+    ],
+  };
+}
+
 const get = (pool: unknown, url: string) =>
   buildServer(() => pool as any).inject({ method: "GET", url, headers: AUTH });
 const post = (pool: unknown, payload: Record<string, unknown>) =>
@@ -373,6 +440,76 @@ describe("GET /api/context", () => {
     expect(
       log.mock.calls.filter(([line]) => String(line).includes("builder=")),
     ).toEqual([]);
+  });
+
+  it("returns identical cross-organization assembled context to sessions of two different connected organizations when acme-corp/web links re-cinq/shared-auth", async () => {
+    vi.setSystemTime(FIXED_NOW);
+    process.env.GITHUB_ORG = "re-cinq";
+    process.env.GITHUB_ORGS = "re-cinq,acme-corp";
+    delete process.env.UTOPIA_API_URL;
+    delete process.env.UTOPIA_TOKEN;
+    vi.mocked(assembleContext).mockResolvedValue({
+      text: "cross-org ctx",
+      sections: [CONVENTIONS],
+      template: "default",
+    });
+    const pool = contextSessionPool({
+      cross_repo: true,
+      cross_repo_repos: ["re-cinq/shared-auth"],
+    });
+    const server = buildServer(() => pool as never);
+    const acmeRes = await server.inject({
+      method: "GET",
+      url: "/api/context?query=oauth+handshake&repo=acme-corp/web",
+      headers: { authorization: "Bearer session-acme-ada" },
+    });
+    const recinqRes = await server.inject({
+      method: "GET",
+      url: "/api/context?query=oauth+handshake&repo=acme-corp/web",
+      headers: { authorization: "Bearer session-recinq-bob" },
+    });
+
+    expect({
+      statuses: [acmeRes.statusCode, recinqRes.statusCode],
+      acme: acmeRes.result,
+      recinq: recinqRes.result,
+      assemblyOptions: vi
+        .mocked(assembleContext)
+        .mock.calls.map(([, , opts]) => ({
+          repo: opts?.repo,
+          crossRepo: opts?.crossRepo,
+          linkedRepos: opts?.linkedRepos,
+          readableRepos: opts?.readableRepos,
+        })),
+    }).toEqual({
+      statuses: [200, 200],
+      acme: {
+        text: "cross-org ctx",
+        sections: [CONVENTIONS],
+        template: "default",
+        builder: "off",
+      },
+      recinq: {
+        text: "cross-org ctx",
+        sections: [CONVENTIONS],
+        template: "default",
+        builder: "off",
+      },
+      assemblyOptions: [
+        {
+          repo: "acme-corp/web",
+          crossRepo: true,
+          linkedRepos: ["re-cinq/shared-auth"],
+          readableRepos: null,
+        },
+        {
+          repo: "acme-corp/web",
+          crossRepo: true,
+          linkedRepos: ["re-cinq/shared-auth"],
+          readableRepos: null,
+        },
+      ],
+    });
   });
 });
 
