@@ -76,11 +76,7 @@ test("reads no chain from a script with no npm run build line", () => {
   assert.deepEqual(scriptChain("echo nothing\n"), []);
 });
 
-for (const script of [
-  "scripts/install.sh",
-  "scripts/lore-update.sh",
-  "scripts/lore-doctor.sh",
-]) {
+for (const script of ["scripts/lore-update.sh", "scripts/lore-doctor.sh"]) {
   test(`${script} builds every workspace the adapter imports, each after the ones it imports`, () => {
     assert.deepEqual(
       chainProblems(scriptChain(read(script)), {

@@ -14,270 +14,29 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
-// Drift detector: pins the documented behaviour of scripts/install.sh so a
-// refactor that silently drops a step (clone / build / team / settings / skills
-// / health check) or breaks an idempotency guard turns this file red.
+// Drift detector: pins scripts/install.sh as a shim over the npx setup command,
+// and the lore-doctor.sh contract.
 const scriptPath = join(dirname(fileURLToPath(import.meta.url)), "install.sh");
 const script = readFileSync(scriptPath, "utf8");
 
-test("clones the context repo with a depth-1 shallow clone into LORE_DIR", () => {
+// lore:validates specs/npx-install/spec.md#FR-015
+test("runs the npx setup command and nothing else of the old install", () => {
   assert.match(
     script,
-    /git clone --depth 1 "\$clone_src" "\$LORE_DIR"/,
-    "install_context must shallow-clone the context repo into $LORE_DIR",
+    /npx -y @re-cinq\/lore-mcp@latest setup "\$@"/,
+    "install.sh hands everything to the published setup command",
   );
-  assert.match(
-    script,
-    /clone_src="\$\(git -C "\$REPO_DIR" remote get-url origin/,
-    "clone source resolves from the local checkout's origin remote",
-  );
-});
+  assert.match(script, /command -v node/, "install.sh checks node is present");
 
-test("falls back to the canonical repo URL when origin is unavailable", () => {
-  assert.match(
-    script,
-    /LORE_REPO_URL:-git@github\.com:re-cinq\/lore\.git/,
-    "LORE_REPO_URL defaults to the canonical re-cinq/lore git URL",
-  );
-  assert.match(
-    script,
-    /\[ -z "\$clone_src" \] && clone_src="\$LORE_REPO_URL"/,
-    "empty clone_src falls back to LORE_REPO_URL",
-  );
-});
-
-test("clones only when the context directory is absent, otherwise updates", () => {
-  assert.match(
-    script,
-    /if \[ ! -d "\$LORE_DIR" \]; then\n\s*echo "\[lore\] Installing to \$LORE_DIR/,
-    "the clone path is guarded by the absent-directory check",
-  );
-  assert.match(
-    script,
-    /else\n\s*echo "\[lore\] Updating \.\.\."\n\s*git -c http\.timeout=10 -C "\$LORE_DIR" pull --quiet --ff-only/,
-    "an existing directory is updated via a fast-forward-only pull, not re-cloned",
-  );
-});
-
-test("builds the sdk, shared, server-core and the MCP adapter in one workspace build", () => {
-  assert.match(
-    script,
-    /npm run build -w @re-cinq\/lore-sdk -w @re-cinq\/lore-shared -w @re-cinq\/lore-server-core -w @re-cinq\/lore-mcp/,
-    "build_mcp_server compiles sdk + shared + server-core + mcp adapter together",
-  );
-  assert.match(
-    script,
-    // --ignore-scripts on BOTH: a dependency's install hook is the supply-chain
-    // seam the keyv/cache-manager compromise came through (#1062). Dropping it
-    // from either half of the fallback reopens it.
-    /npm ci --ignore-scripts --silent 2>&1 \|\| npm install --ignore-scripts --silent 2>&1/,
-    "dependencies install via npm ci with an npm install fallback",
-  );
-});
-
-test("detects the team from git config and defaults to platform when unset", () => {
-  assert.match(
-    script,
-    /TEAM="\$\(git config --global lore\.team 2>\/dev\/null \|\| true\)"/,
-    "team is read from the global lore.team git config",
-  );
-  assert.match(
-    script,
-    /if \[ -z "\$TEAM" \]; then\n\s*TEAM="platform"\n\s*git config --global lore\.team "\$TEAM"/,
-    "an unset team defaults to 'platform' and is persisted back to git config",
-  );
-});
-
-test("registers the MCP server with the claude CLI pointing at the built adapter", () => {
-  assert.match(
-    script,
-    /claude mcp remove -s local lore-context[^\n]*\|\| true\n\s*claude mcp remove -s user lore-context[^\n]*\|\| true/,
-    "a stale local or user lore-context registration is removed before re-adding",
-  );
-  assert.match(
-    script,
-    /claude mcp add -s user lore-context \\\n(\s*-e "[A-Z_]+=\$[A-Za-z_]+" \\\n)+\s*-- node "\$LORE_DIR\/apps\/mcp-server\/dist\/index\.js"/,
-    "the name precedes every -e, which would take it as a variable, and -- precedes the command running the built dist/index.js",
-  );
-});
-
-test("registers at user scope so Lore works in every repo, never the cwd-bound local scope", () => {
-  assert.doesNotMatch(
-    script,
-    /claude mcp add (?!-s user)/,
-    "every claude mcp add names the user scope",
-  );
-  assert.match(
-    script,
-    /-e "CONTEXT_PATH=\$LORE_DIR"/,
-    "the adapter learns where the context checkout lives",
-  );
-  assert.match(
-    script,
-    /-e "LORE_API_URL=\$LORE_API_URL"/,
-    "the adapter receives the API URL",
-  );
-  assert.doesNotMatch(
-    script,
-    /LORE_INGEST_TOKEN/,
-    "the adapter is not handed the shared token",
-  );
-});
-
-test("does not pass LORE_TEAM, which nothing reads", () => {
-  assert.doesNotMatch(
-    script,
-    /LORE_TEAM/,
-    "no LORE_TEAM env var is registered",
-  );
-});
-
-test("fails with a clear error when claude is missing or registration fails", () => {
-  assert.match(
-    script,
-    /if ! command -v claude &>\/dev\/null; then\n\s*echo "\[lore\] Error: 'claude' is required[^\n]*\n[^\n]*\n\s*return 1/,
-    "a missing claude CLI is an error, not a silent skip",
-  );
-  assert.match(
-    script,
-    /else\n\s*echo "\[lore\] Error: 'claude mcp add -s user lore-context' failed[^\n]*\n[^\n]*\n\s*return 1/,
-    "a failed claude mcp add is an error",
-  );
-  assert.doesNotMatch(
-    script,
-    /falling back to settings\.json/,
-    "the settings.json fallback never existed and is not promised",
-  );
-});
-
-test("an env-provided API URL wins over git config", () => {
-  assert.match(
-    script,
-    /LORE_API_URL="\$\{LORE_API_URL:-\$\(git config --global lore\.api-url 2>\/dev\/null \|\| true\)\}"/,
-    "LORE_API_URL from the environment is kept; git config is only the fallback",
-  );
-});
-
-test("prompts for the API URL on the tty and never writes an empty value to git config", () => {
-  assert.match(
-    script,
-    /read -r -p "\[lore\] Lore API URL: " LORE_API_URL < \/dev\/tty/,
-    "the URL prompt reads the terminal like the token prompt",
-  );
-  const urlGuard = script.indexOf(
-    'if [ -z "$LORE_API_URL" ]; then\n    echo "[lore] Error: no Lore API URL',
-  );
-  const urlWrite = script.indexOf(
-    'git config --global lore.api-url "$LORE_API_URL"',
-  );
-
-  assert.ok(urlGuard !== -1, "the URL is guarded");
-  assert.ok(urlGuard < urlWrite, "the write follows its non-empty guard");
-  assert.equal(
-    script.split('git config --global lore.api-url "$LORE_API_URL"').length - 1,
-    1,
-    "the URL is written to git config in exactly one place",
-  );
-});
-
-test("merges Claude Code settings by delegating to lore-merge-settings.js with the team", () => {
-  assert.match(
-    script,
-    /node "\$LORE_DIR\/scripts\/lore-merge-settings\.js" "\$TEAM"/,
-    "env vars, hooks and status line are merged via lore-merge-settings.js with $TEAM",
-  );
-});
-
-test("installs each platform skill into the user's global skills directory", () => {
-  assert.match(
-    script,
-    /mkdir -p "\$HOME\/\.claude\/skills"/,
-    "the global skills directory is created before copying",
-  );
-  assert.match(
-    script,
-    /for skill_dir in "\$LORE_DIR\/\.claude\/skills\/"\*\/; do/,
-    "every skill directory under the context repo is iterated",
-  );
-  assert.match(
-    script,
-    /dest="\$HOME\/\.claude\/skills\/\$name"/,
-    "skills copy to $HOME/.claude/skills/<name>",
-  );
-});
-
-test("refreshes a changed platform skill rather than skipping it", () => {
-  // Deliberately NOT a skip: a stale installed copy makes /lore-help describe
-  // behaviour that is not installed, and lore-doctor fails on the difference.
-  // Three outcomes, one per state — absent, identical, changed.
-  assert.match(
-    script,
-    /if \[ ! -d "\$dest" \]; then\n\s*cp -r "\$skill_dir" "\$dest"/,
-    "an absent skill is installed",
-  );
-  assert.match(
-    script,
-    /elif diff -rq "\$skill_dir" "\$dest" >\/dev\/null 2>&1; then\n\s*echo "  Up to date/,
-    "an identical skill is left alone and reported up to date",
-  );
-  assert.match(
-    script,
-    /else\n\s*cp -r "\$skill_dir\/\." "\$dest\/"\n\s*echo "  Updated/,
-    "a CHANGED skill is refreshed in place, not skipped",
-  );
-});
-
-test("generates the agent id only when the id file does not yet exist", () => {
-  assert.match(
-    script,
-    /if \[ ! -f "\$AGENT_ID_FILE" \]; then\n\s*uuidgen > "\$AGENT_ID_FILE"/,
-    "a new agent id is generated only when the id file is absent",
-  );
-  assert.match(
-    script,
-    /echo "\[lore\] Agent ID exists: \$\(cat "\$AGENT_ID_FILE"\)"/,
-    "an existing agent id file is reported, not regenerated",
-  );
-});
-
-test("runs the lore-doctor health check as the final diagnostic step", () => {
-  assert.match(
-    script,
-    /"\$LORE_DIR\/scripts\/lore-doctor\.sh" \|\| true/,
-    "diagnostics run lore-doctor.sh (non-fatal) at the end of install",
-  );
-  assert.match(
-    script,
-    /echo "\[lore\] Installation complete\."/,
-    "install finishes by reporting completion",
-  );
-});
-
-test("runs the install steps in the documented order", () => {
-  const order = [
-    "install_context",
-    "build_mcp_server",
-    "select_team",
-    "merge_settings",
-    "install_skills",
-    "install_specify",
-    "generate_agent_id",
-    "install_agentdb",
-  ];
-  const runSection = script.slice(script.indexOf("# --- Run all steps"));
-  const positions = order.map((step) => runSection.indexOf(`\n${step}\n`));
-
-  assert.ok(
-    positions.every((p) => p !== -1),
-    "every documented step is invoked in the run block",
-  );
-  const sorted = [...positions].sort((a, b) => a - b);
-
-  assert.deepEqual(
-    positions,
-    sorted,
-    "steps are invoked in the documented order",
-  );
+  for (const gone of [
+    /git clone/,
+    /npm ci/,
+    /npm run build/,
+    /claude mcp add/,
+    /\.re-cinq\/lore/,
+  ]) {
+    assert.doesNotMatch(script, gone, `install.sh must not mention ${gone}`);
+  }
 });
 
 const doctorPath = join(

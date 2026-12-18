@@ -9,7 +9,6 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
-  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
@@ -19,7 +18,6 @@ import { fileURLToPath } from "node:url";
 
 const NL = String.fromCharCode(10);
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
-const installScriptPath = join(scriptsDir, "install.sh");
 const doctorScriptPath = join(scriptsDir, "lore-doctor.sh");
 const statusCacheScriptPath = join(scriptsDir, "lore-status-cache.sh");
 
@@ -69,16 +67,6 @@ function makeSandboxEnv(root, { pathPrefix = [] } = {}) {
   };
 
   return { home, bin, loreDir, gitConfig, env };
-}
-
-async function readGitConfig(gitConfig, key, env) {
-  const res = await execAsync(
-    "git",
-    ["config", "--file", gitConfig, "--get", key],
-    { env },
-  );
-
-  return res.code === 0 ? res.stdout.trim() : null;
 }
 
 async function setGitConfig(gitConfig, key, value, env) {
@@ -172,37 +160,6 @@ async function startFakeLoreApi({ activeToken, repoStatusBody = null } = {}) {
   };
 }
 
-function seedMinimalLoreCheckout(loreDir) {
-  mkdirSync(join(loreDir, "node_modules"), { recursive: true });
-  mkdirSync(join(loreDir, "scripts"), { recursive: true });
-  mkdirSync(join(loreDir, ".claude", "skills", "lore-help"), {
-    recursive: true,
-  });
-  writeFileSync(
-    join(loreDir, ".claude", "skills", "lore-help", "SKILL.md"),
-    `# help${NL}`,
-  );
-  writeFileSync(join(loreDir, "package-lock.json"), "{}");
-  writeFileSync(join(loreDir, "node_modules", ".package-lock.json"), "{}");
-
-  const past = new Date(Date.now() - 10_000);
-  const future = new Date(Date.now() + 10_000);
-
-  utimesSync(join(loreDir, "package-lock.json"), past, past);
-  utimesSync(
-    join(loreDir, "node_modules", ".package-lock.json"),
-    future,
-    future,
-  );
-
-  writeStub(join(loreDir, "scripts"), "lore-vscode-install.sh", "exit 0");
-  writeFileSync(
-    join(loreDir, "scripts", "lore-merge-settings.js"),
-    `process.exit(0);${NL}`,
-  );
-  writeStub(join(loreDir, "scripts"), "lore-doctor.sh", "exit 0");
-}
-
 function seedDoctorEnvironment({ home, bin, loreDir }) {
   mkdirSync(join(loreDir, "apps", "mcp-server", "dist"), { recursive: true });
   writeFileSync(join(loreDir, "apps", "mcp-server", "dist", "index.js"), "");
@@ -238,65 +195,6 @@ function seedDoctorEnvironment({ home, bin, loreDir }) {
     'echo "Hi! You have successfully authenticated" >&2; exit 1',
   );
 }
-
-test("install.sh installs without a token, never tells the person to read lore-ingest-token, and never writes lore.ingest-token to git config", async () => {
-  const root = mkdtempSync(join(tmpdir(), "lore-install-fr358-"));
-
-  try {
-    const { home, bin, loreDir, gitConfig, env } = makeSandboxEnv(root);
-    const claudeLog = join(home, "claude-calls.log");
-
-    seedMinimalLoreCheckout(loreDir);
-    writeStub(bin, "npm", "exit 0");
-    writeStub(bin, "specify", "exit 0");
-    writeStub(bin, "agentdb", "exit 0");
-    writeStub(bin, "uuidgen", 'echo "11111111-1111-1111-1111-111111111111"');
-    writeStub(bin, "claude", [`echo "$*" >> "${claudeLog}"`, "exit 0"]);
-
-    const noTokenRun = await execAsync("bash", [installScriptPath], {
-      env: { ...env, LORE_API_URL: "https://lore-api.example.test" },
-    });
-    const combinedOutput = `${noTokenRun.stdout}${NL}${noTokenRun.stderr}`;
-
-    assert.equal(
-      noTokenRun.code,
-      0,
-      `install.sh should succeed without LORE_INGEST_TOKEN; got exit ${noTokenRun.code}:${NL}${combinedOutput}`,
-    );
-    assert.doesNotMatch(combinedOutput, /lore-ingest-token/i);
-    assert.doesNotMatch(combinedOutput, /kubectl get secret/i);
-    assert.equal(
-      await readGitConfig(gitConfig, "lore.api-url", env),
-      "https://lore-api.example.test",
-    );
-    assert.equal(
-      await readGitConfig(gitConfig, "lore.ingest-token", env),
-      null,
-      "install.sh must not write lore.ingest-token to git config",
-    );
-
-    const claudeCalls = readFileSync(claudeLog, "utf8");
-
-    assert.match(claudeCalls, /mcp add -s user .*lore-context/);
-
-    const envTokenRun = await execAsync("bash", [installScriptPath], {
-      env: {
-        ...env,
-        LORE_API_URL: "https://lore-api.example.test",
-        LORE_INGEST_TOKEN: "legacy-token-should-not-persist",
-      },
-    });
-
-    assert.equal(envTokenRun.code, 0);
-    assert.equal(
-      await readGitConfig(gitConfig, "lore.ingest-token", env),
-      null,
-      "install.sh must not write lore.ingest-token to git config even when LORE_INGEST_TOKEN is set",
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
 
 test("lore-doctor.sh authenticates with the stored pairing session and ignores lore.ingest-token", async () => {
   const root = mkdtempSync(join(tmpdir(), "lore-doctor-fr359-"));
