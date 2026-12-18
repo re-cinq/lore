@@ -23,7 +23,7 @@ const STATUS: Record<CheckStatus, { icon: IconName; color: string }> = {
   unknown: { icon: "unknown", color: "var(--text-muted)" },
 };
 
-interface EnrollmentSectionProps {
+export interface EnrollmentSectionProps {
   checks: Check[];
   reonboardAction?: () => Promise<{ error?: string } | void>;
   setupWebhookAction?: () => Promise<{ error?: string } | void>;
@@ -31,6 +31,8 @@ interface EnrollmentSectionProps {
   updateWorkflowsAction?: () => Promise<{ error?: string } | void>;
   /** Where the workflow update stands, read where the page offers it; drawn as one line under the button, and kept once the button was pressed. */
   workflowUpdateStatus?: WorkflowUpdateStatus | null;
+  /** This install's API URL, filled into the install command; absent when none is configured. */
+  apiUrl?: string | null;
 }
 
 export default function EnrollmentSection(props: EnrollmentSectionProps) {
@@ -50,7 +52,7 @@ export default function EnrollmentSection(props: EnrollmentSectionProps) {
         <CheckRows {...props} />
       </div>
 
-      <LocalSetupSteps />
+      <LocalSetupSteps apiUrl={props.apiUrl} />
     </div>
   );
 }

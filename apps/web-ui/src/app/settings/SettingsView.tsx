@@ -1,5 +1,6 @@
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 import CopyButton from "@/components/CopyButton";
+import { npxSetupCommand } from "@/components/LocalSetupSteps";
 import { SubmitButton } from "@/components/SubmitButton";
 import SettingsLayout, {
   type SettingsNavItem,
@@ -203,7 +204,7 @@ function ApiUrlField({ apiUrl }: Pick<SettingsViewProps, "apiUrl">) {
 }
 
 function InstallCommand({ apiUrl }: Pick<SettingsViewProps, "apiUrl">) {
-  const command = installCommand(apiUrl);
+  const command = npxSetupCommand(apiUrl);
 
   return (
     <SettingsCard
@@ -212,13 +213,9 @@ function InstallCommand({ apiUrl }: Pick<SettingsViewProps, "apiUrl">) {
       action={<CopyButton text={command} />}
     >
       <pre className={styles.installPre}>{command}</pre>
+      <p className="meta">
+        Needs Node.js 22 or newer, git, and the Claude Code CLI.
+      </p>
     </SettingsCard>
   );
-}
-
-function installCommand(apiUrl: string): string {
-  return `git clone git@github.com:re-cinq/lore.git
-cd lore && scripts/install.sh
-
-git config --global lore.api-url ${apiUrl || "https://your-lore-api.example.com"}`;
 }

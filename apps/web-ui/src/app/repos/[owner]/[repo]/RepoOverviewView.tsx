@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import Link from "next/link";
-import EnrollmentSection from "@/components/EnrollmentSection";
+import EnrollmentSection, {
+  type EnrollmentSectionProps,
+} from "@/components/EnrollmentSection";
 import EventRow, { EventsTableHead } from "./events/EventRow";
 import { type RepoEvent } from "./events/pagination";
 import { type Check } from "@/lib/enrollment";
-import type { WorkflowUpdateStatus } from "@/lib/workflow-update-status";
 import { formatRelativeTime } from "@/lib/assembly-run-presenter";
 import { StatusPillFor } from "@/components/status-tone";
 import { conventionFileRole } from "./convention-file-role";
@@ -22,7 +23,10 @@ export interface RecentTask {
   created_at: string | Date;
 }
 
-export interface RepoOverviewViewProps {
+export interface RepoOverviewViewProps extends Pick<
+  EnrollmentSectionProps,
+  "updateWorkflowsAction" | "workflowUpdateStatus" | "apiUrl"
+> {
   owner: string;
   repo: string;
   enrollmentChecks: Check[];
@@ -39,10 +43,6 @@ export interface RepoOverviewViewProps {
   reonboardAction: () => Promise<{ error?: string } | void>;
   /** Server action wired to the enrollment webhook "set up" button. */
   setupWebhookAction: () => Promise<{ error?: string } | void>;
-  /** Server action behind **Update workflows**; absent when the page does not offer it (#4340). */
-  updateWorkflowsAction?: () => Promise<{ error?: string } | void>;
-  /** Where the workflow update stands; null when the page does not offer the update or could not read it (#4340). */
-  workflowUpdateStatus?: WorkflowUpdateStatus | null;
 }
 
 /** Repo overview: pure render with reonboardAction callback (no data access). */
@@ -72,6 +72,7 @@ function Enrollment(props: RepoOverviewViewProps) {
       setupWebhookAction={props.setupWebhookAction}
       updateWorkflowsAction={props.updateWorkflowsAction}
       workflowUpdateStatus={props.workflowUpdateStatus}
+      apiUrl={props.apiUrl}
     />
   );
 }

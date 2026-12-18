@@ -5,7 +5,11 @@ import {
   isoTimestamp,
   overviewSettings,
 } from "@/lib/repo-overview";
-import { getRepo, getWorkflowUpdateStatus } from "@/lib/api/repos";
+import {
+  getOrgSettings,
+  getRepo,
+  getWorkflowUpdateStatus,
+} from "@/lib/api/repos";
 import {
   getRepoActivityCounts,
   getRepoEvents,
@@ -60,6 +64,7 @@ async function loadRepoOverview(fullName: string) {
   return {
     ...(await workflowUpdateFor(fullName, panels.repoInfo)),
     enrollmentChecks: buildEnrollmentChecks(panels, chunkSummary),
+    apiUrl: await installApiUrl(),
     trustLevel: settings.trustLevel,
     tasksWeek: panels.activityCounts.tasks ?? 0,
     chunkCount: chunkSummary.count,
@@ -67,6 +72,19 @@ async function loadRepoOverview(fullName: string) {
     recentTasks: panels.recentTasks as unknown as RecentTask[],
     latestEvents: panels.latestEvents,
   };
+}
+
+/** This install's API URL (org setting `api_url`) for the install command; null when unset or unreadable, which shows the bare command. */
+async function installApiUrl(): Promise<string | null> {
+  const result = await getOrgSettings();
+
+  if (result.status !== "ok") {
+    return null;
+  }
+
+  const { settings } = result.data;
+
+  return settings.find(({ key }) => key === "api_url")?.value ?? null;
 }
 
 /** Whether the workflow update is offered here, and where it stands (#4340): the status is lore-api's to answer a person with write, so it is asked only where the update is offered. */

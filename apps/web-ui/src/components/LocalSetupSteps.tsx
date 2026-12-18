@@ -2,28 +2,30 @@
 import CopyButton from "./CopyButton";
 import styles from "./EnrollmentSection.module.css";
 
-const INSTALL_CMD =
-  "git clone git@github.com:re-cinq/lore.git && cd lore && scripts/install.sh";
-const CURL_CMD =
-  "curl -fsSL https://raw.githubusercontent.com/re-cinq/lore/main/scripts/install.sh | bash";
+const NPX_SETUP = "npx -y @re-cinq/lore-mcp@latest setup";
 
-const INSTALL_STEP = {
-  label:
-    "Install Lore (once per machine) — configures the MCP server, skills, hooks, statusline, and agent ID.",
-  note: "Needs git, Node.js ≥18, and the Claude Code CLI. Clones into ~/.re-cinq/lore, builds the MCP server, and registers it in your Claude config. Idempotent — safe to re-run.",
-  command: INSTALL_CMD,
-  alt: {
-    label: "…or without cloning (private repo needs SSH/token access):",
-    command: CURL_CMD,
-  },
-};
+/** The one command that installs Lore: this install's API URL filled in when known, otherwise bare, since `setup` asks for it. */
+export function npxSetupCommand(apiUrl?: string | null): string {
+  return apiUrl ? `LORE_API_URL=${shellQuote(apiUrl)} ${NPX_SETUP}` : NPX_SETUP;
+}
+
+/** The stored URL is free text: leave plain URLs readable, single-quote anything the shell would interpret. */
+function shellQuote(value: string): string {
+  return /^[A-Za-z0-9._~:/@%+=,-]+$/.test(value)
+    ? value
+    : `'${value.replaceAll("'", "'\\''")}'`;
+}
 
 /** Step 2 is what eventually flips the MCP check green. */
-export default function LocalSetupSteps() {
+export default function LocalSetupSteps({
+  apiUrl,
+}: {
+  apiUrl?: string | null;
+}) {
   return (
     <>
       <div className={`meta ${styles.groupLabel}`}>Your local setup</div>
-      <SetupSteps />
+      <SetupSteps apiUrl={apiUrl} />
       <p className={`meta ${styles.footnote}`}>
         These run on your machine and aren&apos;t auto-verified — completing
         step 2 flips <strong>Used locally via MCP</strong> green once a session
@@ -34,10 +36,10 @@ export default function LocalSetupSteps() {
 }
 
 /** The three commands a developer runs once per machine. Ordered because they depend on each other — the install registers the MCP server the second step then loads. */
-function SetupSteps() {
+function SetupSteps({ apiUrl }: { apiUrl?: string | null }) {
   return (
     <ol className={styles.steps}>
-      <Step {...INSTALL_STEP} />
+      <Step {...installStep(apiUrl)} />
       <Step
         label="Open this repo and start Claude Code — org context loads automatically."
         command="claude"
@@ -50,25 +52,27 @@ function SetupSteps() {
   );
 }
 
+function installStep(apiUrl?: string | null): StepProps {
+  return {
+    label:
+      "Install Lore (once per machine) — configures the MCP server, skills, hooks, statusline, and agent ID.",
+    note: "Needs Node.js 22 or newer, git, and the Claude Code CLI. Idempotent — safe to re-run.",
+    command: npxSetupCommand(apiUrl),
+  };
+}
+
 interface StepProps {
   label: string;
   note?: string;
   command: string;
-  alt?: { label: string; command: string };
 }
 
-function Step({ label, note, command, alt }: StepProps) {
+function Step({ label, note, command }: StepProps) {
   return (
     <li className={styles.step}>
       <div className={styles.stepLabel}>{label}</div>
       {note && <div className={`meta ${styles.stepNote}`}>{note}</div>}
       <CommandRow command={command} />
-      {alt && (
-        <>
-          <div className={`meta ${styles.altLabel}`}>{alt.label}</div>
-          <CommandRow command={alt.command} />
-        </>
-      )}
     </li>
   );
 }

@@ -137,23 +137,22 @@ describe("SettingsView", () => {
     expect(container.querySelector('input[name="api_url"]')).toHaveValue("");
   });
 
-  it("renders the install command with the api url and no token", () => {
+  it("renders the npx install command with the api url and no token", () => {
     renderView();
-    const pre = screen.getByText(/git clone git@github.com:re-cinq\/lore.git/);
+    const pre = screen.getByText(/npx -y @re-cinq\/lore-mcp@latest setup/);
 
-    expect(pre.textContent).toContain(
-      "git config --global lore.api-url https://lore-api.example.com",
+    expect(pre.textContent).toBe(
+      "LORE_API_URL=https://lore-api.example.com npx -y @re-cinq/lore-mcp@latest setup",
     );
+    expect(pre.textContent).not.toContain("git clone");
     expect(pre.textContent).not.toContain("ingest-token");
   });
 
-  it("renders the install command with a placeholder when api url is blank", () => {
+  it("renders the bare npx install command when api url is blank", () => {
     renderView({ apiUrl: "" });
-    const pre = screen.getByText(/git clone git@github.com:re-cinq\/lore.git/);
+    const pre = screen.getByText(/npx -y @re-cinq\/lore-mcp@latest setup/);
 
-    expect(pre.textContent).toContain(
-      "git config --global lore.api-url https://your-lore-api.example.com",
-    );
+    expect(pre.textContent).toBe("npx -y @re-cinq/lore-mcp@latest setup");
   });
 
   it("renders the GitHub section with the connected re-cinq organization", () => {
