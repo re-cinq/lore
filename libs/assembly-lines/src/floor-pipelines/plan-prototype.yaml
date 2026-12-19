@@ -1,0 +1,99 @@
+# Started by the plan page's Generate prototype button (specs/7-feature-planning
+# FR-27): the sketch agent draws the Prototype section and sketch-pass-end tells
+# its person if the round died.
+line:
+  id: plan-prototype
+  entry: sketch
+  exit: done
+  # A step that broke ends the run here, as failed, so the run list and the digest
+  # stop reporting a broken planning run as done. A person ending it (the author
+  # walking away, the spec PR closed) still settles at `done`: nothing broke.
+  fail: failed
+  args:
+    # How the run began: person:<id>, event:<id>, event: or schedule (specs/machine-callers-own-credentials FR-215).
+    started_by:
+      kind: value
+    repo:
+      kind: git
+    plan_id:
+      kind: value
+      subject: true
+    # The repository at its default branch, which plan-grounding and validate
+    # clone: a git item carrying no sha clones the branch as it stands when the
+    # visit opens. `repo` is the spec branch, cut from main when the run started,
+    # so a Validate days later would read deleted code from it. #2886 removed
+    # this arg with the ticketing tail that also read it, and the floor refused
+    # the line on every boot until #3487 put it back.
+    base:
+      kind: git
+  nodes:
+    # The sketch agent draws the Prototype section, and writes a section a
+    # resolved thread on it asks for. Reached from sketch-due, by
+    # hand with `node.sketch.start` (the plan page's Generate prototype, or a
+    # Refine of that section), or as the entry of a run opened for it.
+    - id: sketch
+      station: plan-sketch
+      bind:
+        target: base
+    # The same station as plan-pass-end: a Refine of the Prototype section is
+    # settled from the sketch visit, so its person is told when the round died.
+    - id: sketch-pass-end
+      station: plan-pass-end
+    - id: done
+    - id: failed
+  edges:
+    - from: sketch
+      to: sketch-pass-end
+      on: always
+    - from: sketch-pass-end
+      to: done
+      on: success
+    - from: sketch-pass-end
+      to: failed
+      on: failed
+stations:
+  plan-sketch:
+    description: An AI agent draws the plan's Prototype section, diagrams of its architecture, flows and data and sketches of the screens it changes, and writes a section of text only where a resolved comment thread on that section asks for one.
+    kind: agent
+    agent_definition: plan-sketch
+    outcomes:
+      - success
+      - changes_requested
+      - failed
+    outcome_descriptions:
+      success: The Prototype section is drawn.
+      changes_requested: The agent needs a person to decide something before it can sketch.
+      failed: The agent could not draw the Prototype section.
+    result_required: true
+    needs:
+      - name: target
+        kind: git
+        path: target
+        access: read
+      - name: plan_id
+        kind: value
+      # Present only after a Refine round; the ask itself is read live through
+      # lore_plan_read, since a start by hand carries no items.
+      - name: refine
+        kind: value
+        optional: true
+    produces: []
+  plan-pass-end:
+    description: Closes one planning pass before the author is asked again. If the Refine round died, it tells the person instead of leaving them waiting.
+    kind: service
+    outcomes:
+      - success
+      - failed
+    outcome_descriptions:
+      success: The planning pass is closed and the author may be asked again.
+      failed: The pass could not be closed or told its person.
+    needs:
+      - name: plan_id
+        kind: value
+      # Present only on a Refine round — the person who clicked Refine on the plan
+      # page produced it when `author` answered changes_requested; a first draft
+      # has none.
+      - name: refine
+        kind: value
+        optional: true
+    produces: []

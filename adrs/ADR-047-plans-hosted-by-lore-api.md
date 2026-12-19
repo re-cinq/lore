@@ -70,7 +70,7 @@ This supersedes the 2026-09-23 amendment's "a line parked on its author is hande
 
 - **Each button runs a line of its own, which ends when its work is done.** Create and Regenerate run `plan-create`, a Refine and Refine all run `plan-refine`, Validate runs `plan-validate`, Generate prototype runs `plan-prototype`, and Approve runs `plan-approve`, which writes the spec, opens its PR, waits on its merge and hands the plan back through a `plan-handback` station when the spec work cannot go on ([specs/7-feature-planning](../specs/7-feature-planning/spec.md) FR-27, FR-28).
 - **A plan has one planning run open at a time.** All five lines take `plan_id` as their subject, and the floor holds one open run per repository and subject, so a button pressed while one is open is refused. Between runs the plan waits on its people on its own page, not on a station.
-- **The lines live in the organisation pack**, `re-cinq/lore-assembly-lines`, and Lore ships none of them. A version of a planning line, the organisation pack's or a repository's, that leaves out a step Lore starts at or reads by name (`ANSWERED_STATIONS`) is refused, and the floor keeps the version it holds.
+- **The lines are Lore's floor pipeline files**, published to the organisation pack `re-cinq/lore-assembly-lines` with every other line Lore ships, so a pack may replace each one. A version of a planning line, the organisation pack's or a repository's, that leaves out a step Lore starts at or reads by name (`ANSWERED_STATIONS`) is refused, and the floor keeps the version it holds.
 
 ### Rationale
 

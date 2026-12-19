@@ -1,0 +1,103 @@
+# Started by the plan page's Validate button (specs/7-feature-planning FR-27): the
+# validator reads the plan against the repository and plan-findings writes what
+# it found into the plan.
+line:
+  id: plan-validate
+  entry: validate
+  exit: done
+  # A step that broke ends the run here, as failed, so the run list and the digest
+  # stop reporting a broken planning run as done. A person ending it (the author
+  # walking away, the spec PR closed) still settles at `done`: nothing broke.
+  fail: failed
+  args:
+    # How the run began: person:<id>, event:<id>, event: or schedule (specs/machine-callers-own-credentials FR-215).
+    started_by:
+      kind: value
+    repo:
+      kind: git
+    plan_id:
+      kind: value
+      subject: true
+    # The repository at its default branch, which plan-grounding and validate
+    # clone: a git item carrying no sha clones the branch as it stands when the
+    # visit opens. `repo` is the spec branch, cut from main when the run started,
+    # so a Validate days later would read deleted code from it. #2886 removed
+    # this arg with the ticketing tail that also read it, and the floor refused
+    # the line on every boot until #3487 put it back.
+    base:
+      kind: git
+  nodes:
+    # No inbound edge — the plan page's own Validate button fires this event while
+    # the line waits on `author`; every outcome goes through plan-findings back to
+    # the author. It reads `base`, cloned as the default branch stands when the
+    # visit opens: `repo` is the spec branch, cut from main when the run started
+    # and untouched until `write` pushes, so a Validate days later read deleted code.
+    - id: validate
+      station: plan-validate
+      bind:
+        target: base
+    # Writes the validator's findings into the plan, or a blocker when the visit
+    # delivered none. See the plan-findings station.
+    - id: plan-findings
+      station: plan-findings
+    - id: done
+    - id: failed
+  edges:
+    # Validate reports only `success` in practice (the findings are the delivery,
+    # not the outcome) but a pod can still fail outright, so `always` catches both.
+    # plan-findings tells the two apart by whether the visit produced its file.
+    - from: validate
+      to: plan-findings
+      on: always
+    - from: plan-findings
+      to: done
+      on: success
+    - from: plan-findings
+      to: failed
+      on: failed
+stations:
+  plan-validate:
+    description: An AI agent run when someone clicks Validate on the plan page. It reads the plan against the repository and reports contradictions and gaps without fixing them.
+    kind: agent
+    agent_definition: plan-validate
+    outcomes:
+      - success
+      - failed
+    outcome_descriptions:
+      success: The validator read the plan against the repository and reported its findings.
+      failed: The validator could not complete its reading.
+    result_required: true
+    needs:
+      - name: target
+        kind: git
+        path: target
+        access: read
+      # The plan is read live through lore_plan_read, not from a file: a person
+      # clicks Validate after editing, and the bag's plan.md is only as fresh as
+      # the last Draft, Refine or approval. A hand-started node cannot be handed a
+      # new blob, so a snapshot here would validate text nobody is looking at.
+      - name: plan_id
+        kind: value
+    produces:
+      - name: plan_validation
+        kind: file
+        path: plan-validation.json
+        description: The validator's findings on the plan, as JSON.
+  plan-findings:
+    description: Writes the validator's findings into the plan for its people to read. If the validator delivered nothing, it puts a blocker on the plan instead.
+    kind: service
+    outcomes:
+      - success
+      - failed
+    outcome_descriptions:
+      success: The validator's findings, or a blocker for missing ones, were written into the plan.
+      failed: The findings could not be written into the plan.
+    needs:
+      - name: plan_id
+        kind: value
+      # Optional: a visit that wrote nothing leaves the bag without one, or with
+      # an earlier visit's, which the station refuses to read as this one's.
+      - name: plan_validation
+        kind: file
+        optional: true
+    produces: []

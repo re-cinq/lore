@@ -114,7 +114,7 @@ const ONBOARD_AGENT_NEEDS = [
 ];
 
 describe("the floor pipelines shipped in this folder", () => {
-  it("ships exactly the pipelines auto-merge, code-review, code-review-recheck, code-review-reply, daily-digest, feature-planning, implementation-loop, issue-triage, lore-run-settled, merge, onboard, spec-tickets, spec-upkeep and weekly-changelog", () => {
+  it("ships exactly the pipelines auto-merge, code-review, code-review-recheck, code-review-reply, daily-digest, feature-planning, implementation-loop, issue-triage, lore-run-settled, merge, onboard, plan-approve, plan-create, plan-prototype, plan-refine, plan-validate, release, spec-tickets, spec-upkeep and weekly-changelog", () => {
     expect(
       [...PIPELINES.values()].map((pipeline) => pipeline.line.id).sort(),
     ).toEqual([
@@ -129,6 +129,11 @@ describe("the floor pipelines shipped in this folder", () => {
       "lore-run-settled",
       "merge",
       "onboard",
+      "plan-approve",
+      "plan-create",
+      "plan-prototype",
+      "plan-refine",
+      "plan-validate",
       "release",
       "spec-tickets",
       "spec-upkeep",
@@ -1920,6 +1925,227 @@ describe("the feature-planning pipeline", () => {
       .map(([name]) => name);
 
     expect(subjectArgs).toEqual(["plan_id"]);
+  });
+
+  it("walks plan-create, plan-refine, plan-validate, plan-prototype and plan-approve from their own entry to done or failed, each taking plan_id as its subject", () => {
+    const lines: [string, string, string[]][] = [
+      [
+        "plan-create",
+        "analyze",
+        ["analyze", "done", "failed", "plan-grounding"],
+      ],
+      [
+        "plan-refine",
+        "analyze",
+        ["analyze", "done", "failed", "plan-grounding", "plan-pass-end"],
+      ],
+      [
+        "plan-validate",
+        "validate",
+        ["done", "failed", "plan-findings", "validate"],
+      ],
+      [
+        "plan-prototype",
+        "sketch",
+        ["done", "failed", "sketch", "sketch-pass-end"],
+      ],
+      [
+        "plan-approve",
+        "analyse-specs",
+        [
+          "analyse-specs",
+          "assemble",
+          "done",
+          "draft",
+          "failed",
+          "merged",
+          "open-spec-pr",
+          "plan-handback",
+          "qa-answer",
+          "qa-gate",
+          "qa-generate",
+          "qa-questions",
+          "qa-recheck",
+          "rework",
+          "spec-findings",
+          "split-sections",
+          "write",
+        ],
+      ],
+    ];
+    const shapeOf = (id: string) => {
+      const { line } = pipelineOf(id);
+
+      return {
+        entry: line.entry,
+        exit: line.exit,
+        fail: line.fail,
+        nodeIds: line.nodes.map((node) => node.id).sort(),
+        args: Object.keys(line.args).sort(),
+        subjects: subjectsOf(line),
+      };
+    };
+
+    expect(Object.fromEntries(lines.map(([id]) => [id, shapeOf(id)]))).toEqual(
+      Object.fromEntries(
+        lines.map(([id, entry, nodeIds]) => [
+          id,
+          {
+            entry,
+            exit: "done",
+            fail: "failed",
+            nodeIds,
+            args:
+              id === "plan-approve"
+                ? ["base", "plan_id", "plan_md", "repo", "started_by"]
+                : ["base", "plan_id", "repo", "started_by"],
+            subjects: ["plan_id"],
+          },
+        ]),
+      ),
+    );
+  });
+
+  it("routes plan-create analyze to plan-grounding then done, plan-refine analyze through plan-pass-end and plan-grounding to done, plan-validate validate to plan-findings then done, and plan-prototype sketch to sketch-pass-end then done, with no step that waits on a person", () => {
+    const routeOf = (id: string) => {
+      const { line, stations } = pipelineOf(id);
+      const kinds = line.nodes.flatMap((node) =>
+        node.station ? [stations[node.station]?.kind] : [],
+      );
+
+      return {
+        edges: line.edges
+          .map((edge) => `${edge.from}:${edge.on}->${edge.to}`)
+          .sort(),
+        binds: Object.fromEntries(
+          line.nodes.map((node) => [node.id, node.bind?.["target"] ?? null]),
+        ),
+        stationKinds: [...new Set(kinds)].sort(),
+        humanSteps: kinds.filter((kind) => kind === "human"),
+      };
+    };
+    const analyze = pipelineOf("plan-refine").stations["plan-analyze"];
+
+    expect({
+      create: routeOf("plan-create"),
+      refine: routeOf("plan-refine"),
+      validate: routeOf("plan-validate"),
+      prototype: routeOf("plan-prototype"),
+      refineConversation: {
+        conversation: analyze?.conversation,
+        conversationKey: (analyze as { conversation_key?: string } | undefined)
+          ?.conversation_key,
+      },
+    }).toEqual({
+      create: {
+        edges: [
+          "analyze:changes_requested->plan-grounding",
+          "analyze:failed->failed",
+          "analyze:success->plan-grounding",
+          "plan-grounding:always->done",
+        ],
+        binds: {
+          analyze: "repo",
+          "plan-grounding": "base",
+          done: null,
+          failed: null,
+        },
+        stationKinds: ["agent", "service"],
+        humanSteps: [],
+      },
+      refine: {
+        edges: [
+          "analyze:changes_requested->plan-pass-end",
+          "analyze:failed->plan-pass-end",
+          "analyze:success->plan-pass-end",
+          "plan-grounding:always->done",
+          "plan-pass-end:failed->failed",
+          "plan-pass-end:success->plan-grounding",
+        ],
+        binds: {
+          analyze: "repo",
+          "plan-pass-end": null,
+          "plan-grounding": "base",
+          done: null,
+          failed: null,
+        },
+        stationKinds: ["agent", "service"],
+        humanSteps: [],
+      },
+      validate: {
+        edges: [
+          "plan-findings:failed->failed",
+          "plan-findings:success->done",
+          "validate:always->plan-findings",
+        ],
+        binds: {
+          validate: "base",
+          "plan-findings": null,
+          done: null,
+          failed: null,
+        },
+        stationKinds: ["agent", "service"],
+        humanSteps: [],
+      },
+      prototype: {
+        edges: [
+          "sketch-pass-end:failed->failed",
+          "sketch-pass-end:success->done",
+          "sketch:always->sketch-pass-end",
+        ],
+        binds: {
+          sketch: "base",
+          "sketch-pass-end": null,
+          done: null,
+          failed: null,
+        },
+        stationKinds: ["agent", "service"],
+        humanSteps: [],
+      },
+      refineConversation: {
+        conversation: "continue",
+        conversationKey: "plan_id",
+      },
+    });
+  });
+
+  it("sends plan-approve's three hand-backs, analyse-specs changes_requested, spec-findings success and merged changes_requested, to plan-handback, a service station taking plan_id, which ends at done or failed, and takes the plan as the plan_md file", () => {
+    const { line, stations } = pipelineOf("plan-approve");
+    const handback = stations["plan-handback"];
+
+    expect({
+      handbackIn: line.edges
+        .filter((edge) => edge.to === "plan-handback")
+        .map((edge) => `${edge.from}:${edge.on}`)
+        .sort(),
+      handbackOut: line.edges
+        .filter((edge) => edge.from === "plan-handback")
+        .map((edge) => `${edge.on}->${edge.to}`)
+        .sort(),
+      station: {
+        kind: handback?.kind,
+        outcomes: handback?.outcomes,
+        needs: handback?.needs.map(({ name, kind }) => ({ name, kind })),
+      },
+      planMd: line.args["plan_md"]?.kind,
+      authorNodes: line.nodes.filter((node) => node.station === "author"),
+      fanout: line.nodes.find((node) => node.id === "split-sections")?.fanout,
+    }).toEqual({
+      handbackIn: [
+        "analyse-specs:changes_requested",
+        "merged:changes_requested",
+        "spec-findings:success",
+      ],
+      handbackOut: ["failed->failed", "success->done"],
+      station: {
+        kind: "service",
+        outcomes: ["success", "failed"],
+        needs: [{ name: "plan_id", kind: "value" }],
+      },
+      planMd: "file",
+      authorNodes: [],
+      fanout: { over: "sections", to: "write" },
+    });
   });
 
   it("gives spec-rework git write access to target, guarded by the author node on every path in, and tells it to push its own commit", () => {

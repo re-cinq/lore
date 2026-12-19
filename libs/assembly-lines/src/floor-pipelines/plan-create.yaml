@@ -1,0 +1,108 @@
+# Started by the plan page's Draft button (specs/7-feature-planning FR-27): the
+# agent drafts a created plan, then grounding writes the names it cannot find onto it.
+line:
+  id: plan-create
+  entry: analyze
+  exit: done
+  # A step that broke ends the run here, as failed, so the run list and the digest
+  # stop reporting a broken planning run as done. A person ending it (the author
+  # walking away, the spec PR closed) still settles at `done`: nothing broke.
+  fail: failed
+  args:
+    # How the run began: person:<id>, event:<id>, event: or schedule (specs/machine-callers-own-credentials FR-215).
+    started_by:
+      kind: value
+    repo:
+      kind: git
+    plan_id:
+      kind: value
+      subject: true
+    # The repository at its default branch, which plan-grounding and validate
+    # clone: a git item carrying no sha clones the branch as it stands when the
+    # visit opens. `repo` is the spec branch, cut from main when the run started,
+    # so a Validate days later would read deleted code from it. #2886 removed
+    # this arg with the ticketing tail that also read it, and the floor refused
+    # the line on every boot until #3487 put it back.
+    base:
+      kind: git
+  nodes:
+    - id: analyze
+      station: plan-analyze
+      bind:
+        target: repo
+    # Deterministic and modelless, so it runs on every pass rather than when
+    # someone clicks Validate: a stale name costs nothing to find and reaches the
+    # plan while its people are still writing it. It reads the plan live rather
+    # than from the bag: a Refine starts `analyze` by hand, a start by hand stores
+    # no fresh markdown, and grounding last round's copy re-reported every finding
+    # the pass had just fixed.
+    - id: plan-grounding
+      station: plan-grounding
+      bind:
+        target: base
+    - id: done
+    - id: failed
+  edges:
+    - from: analyze
+      to: plan-grounding
+      on: success
+    - from: analyze
+      to: plan-grounding
+      on: changes_requested
+    - from: analyze
+      to: failed
+      on: failed
+    - from: plan-grounding
+      to: done
+      on: always
+stations:
+  plan-analyze:
+    description: An AI agent drafts or refines the plan together with its people, saying what the change is for and what it touches, and asking what only a person can decide.
+    kind: agent
+    agent_definition: plan-analyze
+    # Each Refine continues the previous round's conversation for the SAME plan, so
+    # the agent keeps what it read and decided instead of being re-briefed.
+    conversation: continue
+    conversation_key: plan_id
+    outcomes:
+      - success
+      - changes_requested
+      - failed
+    outcome_descriptions:
+      success: The plan is drafted or the asked section refined and is ready for its people.
+      changes_requested: The agent needs a person to decide something before the plan can go on.
+      failed: The agent could not draft or refine the plan.
+    result_required: true
+    needs:
+      - name: target
+        kind: git
+        path: target
+        access: read
+      - name: plan_id
+        kind: value
+      # What THIS round asks for: the first draft's brief with what its author
+      # already knows, or the one section a Refine names. Reading the plan cannot
+      # tell the agent which of its sections a person just asked about.
+      - name: description
+        kind: value
+        optional: true
+    produces: []
+  plan-grounding:
+    description: Checks without AI that the files and names the plan mentions exist on the default branch, and writes any it cannot find onto the plan as findings.
+    kind: service
+    outcomes:
+      - success
+      - failed
+    outcome_descriptions:
+      success: The grounding check finished and wrote any findings onto the plan.
+      failed: The check could not read the plan or clone the default branch.
+    needs:
+      - name: plan_id
+        kind: value
+      # The default branch as it stands when the visit opens, never the plan's spec
+      # branch: that one is cut when the run starts and a name may have gone since.
+      - name: target
+        kind: git
+        path: target
+        access: read
+    produces: []

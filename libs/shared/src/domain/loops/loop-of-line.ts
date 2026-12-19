@@ -16,6 +16,11 @@ const LOOP_BY_LINE: Record<string, LoopKey> = {
 export const NOT_A_LOOP: readonly string[] = [
   "onboard",
   "feature-planning",
+  "plan-create",
+  "plan-refine",
+  "plan-validate",
+  "plan-prototype",
+  "plan-approve",
   "lore-run-settled",
   "merge",
   "weekly-changelog",
