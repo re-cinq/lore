@@ -5,8 +5,7 @@ Lore needs a GitHub App before it is installed, and a GitHub organization owner 
 | What | Who creates it | What Lore uses it for |
 | ---- | -------------- | --------------------- |
 | [A GitHub App](#1-the-github-app) | an owner of your GitHub organization | reading and writing repositories, issues and pull requests as Lore, and [signing people in to the web UI](#2-sign-in-through-the-app) |
-
-Optional, later: [a second App that approves pull requests](#3-optional-the-reviewer-app).
+| [The reviewer App](#3-the-reviewer-app) | an owner of your GitHub organization | reviewing the pull requests Lore opens itself, with comments on the changed lines, and approving pull requests for the auto-merge loop |
 
 You need the hostnames of the install first. This page writes them as:
 
@@ -120,15 +119,20 @@ People sign in to the web UI through the App's own OAuth client, not through a s
 
 Only members of the organization named in `global.github.org` (`GITHUB_ORG`), or of one in the `global.github.orgs` list (`GITHUB_ORGS`), can sign in. A person signs in with the App's permissions on the repositories they can open themselves; GitHub, not Lore, decides which those are.
 
-Lore needs one GitHub App, plus the optional reviewer App below. It needs no separate OAuth App.
+Lore needs one GitHub App, plus the reviewer App below once it opens pull requests of its own. It needs no separate OAuth App.
 
 Earlier releases asked for a separate OAuth App as well (`secrets.githubOAuth`, Secret `lore-github-oauth`). Nothing reads it: no release from 1.2.0 on signs anyone in through it. If you made one, you can delete it on GitHub, under your organization's **Settings → Developer settings → OAuth Apps**.
 
 From release 2.2.0 on, the chart and lore-api no longer ask for `secrets.githubOAuth` or the Secret `lore-github-oauth`. After the upgrade to 2.2.0 you can remove the values and delete the Secret; an upgrade never deletes the Secret for you. Keep the Secret, with any non-empty text in `client-id` and `client-secret`, for as long as you might roll back to release 2.1.0 or older: those releases do not install or start without it, although they do not use what it holds.
 
-## 3. Optional: the reviewer App
+## 3. The reviewer App
 
-Lore's own App cannot approve the pull requests it opened, because GitHub refuses an approval from the author. A second App, `lore-reviewer`, exists only to approve them, for the auto-merge loop. Without it, Lore still approves people's pull requests and leaves its own waiting.
+Lore opens pull requests itself: the implementation loop, onboarding and spec upkeep each open one as Lore's App. GitHub refuses an approval or a request for changes from the account that opened a pull request, so a second App, `lore-reviewer`, reviews and approves them:
+
+- **Code review.** On a pull request Lore opened, the review is posted as `lore-reviewer`, with a comment on each changed line it is about. Without the App, GitHub refuses a review that requests changes from Lore's App, so Lore posts it as a comment-only review holding every finding in its body, with nothing on the changed lines. The verdict is on the `lore/code-review` check either way.
+- **Auto-merge.** The auto-merge loop approves pull requests as `lore-reviewer` where it is installed, people's and Lore's own. Without the App, Lore's own App approves people's pull requests, and Lore's own wait for a person's approval where the base branch's rule asks for one; where no rule asks for an approval, the loop merges them without one.
+
+An install that never runs a line which opens pull requests, such as the implementation loop, can leave it out.
 
 Create it like the App in section 1, named `lore-reviewer`, with the webhook off, no events, and these repository permissions:
 
