@@ -1,10 +1,19 @@
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { testLaptop, type TestLaptop } from "./setup/test-laptop.js";
 import { npmPack } from "./test-pack.js";
 
 const CONTEXT_BLOCK = "## Conventions\n\nSmoke: tests are written first.";
@@ -74,12 +83,14 @@ interface Session {
   answers: Map<number, JsonRpcAnswer>;
 }
 
-function sessionWith(packed: string, env: NodeJS.ProcessEnv) {
+function sessionWith(
+  command: string,
+  args: string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv },
+) {
   return new Promise<Session>((finished, failed) => {
-    const [tarball] = readdirSync(packed);
-    const adapter = spawn("npx", ["-y", "--loglevel=error", `./${tarball}`], {
-      cwd: packed,
-      env,
+    const adapter = spawn(command, args, {
+      ...options,
       stdio: ["pipe", "pipe", "pipe"],
     });
     const session: Session = { stdout: "", stderr: "", answers: new Map() };
@@ -184,13 +195,23 @@ describe("the packed tarball started with npx", () => {
 
     expect(pack.status, pack.stderr).toBe(0);
 
-    session = await sessionWith(packed, {
-      PATH: process.env.PATH,
-      HOME: home,
-      npm_config_cache: process.env.npm_config_cache ?? join(homedir(), ".npm"),
-      LORE_API_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
-      LORE_INGEST_TOKEN: "smoke-token",
-    });
+    const [tarball] = readdirSync(packed);
+
+    session = await sessionWith(
+      "npx",
+      ["-y", "--loglevel=error", `./${tarball}`],
+      {
+        cwd: packed,
+        env: {
+          PATH: process.env.PATH,
+          HOME: home,
+          npm_config_cache:
+            process.env.npm_config_cache ?? join(homedir(), ".npm"),
+          LORE_API_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
+          LORE_INGEST_TOKEN: "smoke-token",
+        },
+      },
+    );
   }, 300_000);
 
   afterAll(async () => {
@@ -251,3 +272,137 @@ describe("the packed tarball started with npx", () => {
     expect(strayLines(session.stdout)).toEqual([]);
   });
 });
+
+describe("setup run from the packed tarball, then the launcher it registered", () => {
+  const LATEST = "@re-cinq/lore-mcp@latest";
+  const requests: ApiRequest[] = [];
+  let laptop: TestLaptop;
+  let api: Server;
+  let apiUrl: string;
+  let setup: SpawnSyncReturns<string>;
+  let registered: { env: Record<string, string>; command: string };
+  let session: Session;
+
+  beforeAll(async () => {
+    api = await startFakeLoreApi(requests);
+    apiUrl = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
+    laptop = testLaptop();
+    laptop.command("specify");
+    laptop.command("agentdb");
+
+    const packed = join(laptop.context.home, "..", "packed");
+
+    mkdirSync(packed);
+
+    const pack = npmPack(["--pack-destination", packed]);
+
+    expect(pack.status, pack.stderr).toBe(0);
+
+    const tarball = join(packed, readdirSync(packed)[0] ?? "");
+    const npmCache = process.env.npm_config_cache ?? join(homedir(), ".npm");
+
+    setup = spawnSync(
+      "npx",
+      ["-y", "--loglevel=error", `--package=${tarball}`, "lore-mcp", "setup"],
+      {
+        cwd: packed,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        env: {
+          PATH: `${laptop.bin}:${process.env.PATH ?? ""}`,
+          HOME: laptop.context.home,
+          npm_config_cache: npmCache,
+          LORE_API_URL: apiUrl,
+          LORE_SKIP_VSCODE: "1",
+        },
+      },
+    );
+    registered = registrationOf(
+      laptop.callsOf("claude").find((call) => call[1] === "add") ?? [],
+    );
+    const npxResolvingLatestToTarball = join(packed, "npx");
+
+    writeFileSync(
+      npxResolvingLatestToTarball,
+      [
+        "#!/bin/bash",
+        'args=(); for arg in "$@"; do',
+        `  if [ "$arg" = "${LATEST}" ]; then args+=("--package=${tarball}" lore-mcp); else args+=("$arg"); fi`,
+        "done",
+        `exec "${registered.env.LORE_NPX ?? "npx"}" "\${args[@]}"`,
+        "",
+      ].join("\n"),
+    );
+    chmodSync(npxResolvingLatestToTarball, 0o755);
+
+    session = await sessionWith(registered.command, [], {
+      cwd: laptop.context.home,
+      env: {
+        PATH: "/usr/bin:/bin",
+        HOME: laptop.context.home,
+        npm_config_cache: npmCache,
+        ...registered.env,
+        LORE_NPX: npxResolvingLatestToTarball,
+        LORE_INGEST_TOKEN: "smoke-token",
+      },
+    });
+  }, 300_000);
+
+  afterAll(async () => {
+    await new Promise((closed) => api.close(closed));
+    laptop.remove();
+  });
+
+  it("exits 0 and registers lore-context with the launcher it wrote and the API URL it was given", () => {
+    expect(setup.status, setup.stderr).toBe(0);
+    expect({
+      command: registered.command,
+      launcherExists: existsSync(registered.command),
+      apiUrl: registered.env.LORE_API_URL,
+    }).toEqual({
+      command: join(laptop.context.home, ".lore/bin/lore-mcp"),
+      launcherExists: true,
+      apiUrl,
+    });
+  });
+
+  it("answers the MCP initialize through the registered launcher and serves lore_assemble_context from lore-api", () => {
+    expect(connectionOf(session)).toEqual({
+      serverInfo: { name: "@re-cinq/lore-mcp", version: "0.0.0-dev" },
+      context: true,
+      stray: [],
+    });
+  });
+});
+
+function registrationOf(call: string[]): {
+  env: Record<string, string>;
+  command: string;
+} {
+  const separator = call.indexOf("--");
+  const options = call.slice(0, separator);
+  const env = Object.fromEntries(
+    options
+      .filter((_, index) => options[index - 1] === "-e")
+      .map((pair) => [
+        pair.slice(0, pair.indexOf("=")),
+        pair.slice(pair.indexOf("=") + 1),
+      ]),
+  );
+
+  return { env, command: call[separator + 1] ?? "" };
+}
+
+function connectionOf(session: Session) {
+  return {
+    serverInfo: session.answers.get(1)?.result?.serverInfo,
+    context: assembledText(session).includes(CONTEXT_BLOCK),
+    stray: strayLines(session.stdout),
+  };
+}
+
+function assembledText(session: Session): string {
+  const [content] = session.answers.get(ASSEMBLE_ID)?.result?.content ?? [];
+
+  return content?.text ?? "";
+}
