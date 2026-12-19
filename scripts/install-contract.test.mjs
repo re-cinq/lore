@@ -206,3 +206,72 @@ test("lore-doctor prints the Results line last", () => {
     );
   }
 });
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+const installDocs = [
+  "CLAUDE.md",
+  "website/src/content/docs/use/connect-claude-code.md",
+  "apps/mcp-server/README.md",
+  "scripts/onboarding-templates/AGENTS.md",
+];
+
+// lore:validates specs/npx-install/spec.md#FR-031
+test("install docs name the npx setup command and not the clone install", () => {
+  for (const doc of installDocs) {
+    const text = readFileSync(join(repoRoot, doc), "utf8");
+
+    assert.ok(
+      text.includes("npx -y @re-cinq/lore-mcp@latest setup"),
+      `${doc} names the npx setup command`,
+    );
+    assert.ok(
+      !text.includes("git clone git@github.com:re-cinq/lore.git"),
+      `${doc} has no git clone of lore`,
+    );
+    assert.ok(
+      !text.includes("git -C ~/.re-cinq/lore"),
+      `${doc} has no pull of ~/.re-cinq/lore`,
+    );
+  }
+});
+
+// lore:validates specs/npx-install/spec.md#FR-031
+test("CLAUDE.md Developer Setup and Running Locally name the npx setup command and not the clone install", () => {
+  const claudeMd = readFileSync(join(repoRoot, "CLAUDE.md"), "utf8");
+
+  for (const heading of ["Developer Setup", "Running Locally"]) {
+    const section = markdownSection(claudeMd, heading);
+
+    assert.deepEqual(
+      {
+        npx: section.includes("npx -y @re-cinq/lore-mcp@latest setup"),
+        clone: section.includes("git clone"),
+        checkout: section.includes("~/.re-cinq/lore"),
+      },
+      { npx: true, clone: false, checkout: false },
+      heading,
+    );
+  }
+});
+
+/** The text under a `## heading` up to the next level-two heading; empty when the heading is missing. */
+function markdownSection(markdown, heading) {
+  const start = markdown.indexOf(`\n## ${heading}\n`);
+
+  if (start < 0) {
+    return "";
+  }
+  const end = markdown.indexOf("\n## ", start + 1);
+
+  return markdown.slice(start, end < 0 ? undefined : end);
+}
+
+// lore:validates specs/npx-install/spec.md#FR-031
+test("mcp-self-update spec Status row reads Retired", () => {
+  const spec = readFileSync(
+    join(repoRoot, "specs/mcp-self-update/spec.md"),
+    "utf8",
+  );
+
+  assert.match(spec, /^\| Status\s+\| Retired\s+\|$/m);
+});

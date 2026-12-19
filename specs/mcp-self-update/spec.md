@@ -8,6 +8,8 @@
 | Created | 2026-08-06            |
 | Owner   | Platform Engineering  |
 
+Superseded by [specs/npx-install](../npx-install/spec.md): the adapter now starts from the published package, so nothing updates a checkout.
+
 The local `lore-context` MCP adapter runs from an installed checkout and can serve stale code long after Lore has moved on. This feature lets the adapter notice when it is behind the build deployed on lore-api and offer, on the user's consent, to rebuild itself through the audited `lore-update.sh` (which never runs dependency install scripts — the re-cinq/lore#1062 supply-chain vector). Amended 2026-11-13 (#4582): the latest build is lore-api's `latest.build` from [`GET /api/versions`](../api-routes/versions/spec.md), no longer git's `origin/main`, which runs ahead of what is deployed.
 
 > **Retired 2026-12-18.** `lore_update`, `scripts/lore-update.sh`, and the `~/.lore/mcp-build-head` marker are removed (`specs/npx-install` FR-023); npx installs refresh themselves at session start. What follows is the record of what the feature did.

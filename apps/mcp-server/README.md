@@ -13,10 +13,10 @@ transports; `src/index.ts` picks one at boot from `LORE_MCP_HTTP`.
 ### stdio — the developer machine (default)
 
 The MCP server runs on the developer's machine, registered by
-`scripts/install.sh`, and speaks the MCP protocol to Claude Code over stdio. It
+`npx -y @re-cinq/lore-mcp@latest setup`, and speaks the MCP protocol to Claude Code over stdio. It
 holds no database pool: it auto-detects the current repo from the git remote and
 **proxies** every data operation to the shared backend over `LORE_API_URL`
-(bearer `LORE_INGEST_TOKEN`), with a `~/.lore` file fallback for a subset of
+(bearer: the session token `lore_sign_in` pairs, or `LORE_INGEST_TOKEN` where lore-api offers no pairing), with a `~/.lore` file fallback for a subset of
 memory tools. Proxied reads pass through a read-through cache; writes invalidate
 the caches they affect. The remote backend it talks to is `@re-cinq/lore-api`, a
 plain REST service that owns the direct PostgreSQL + pgvector access behind
@@ -103,10 +103,12 @@ backend it proxies to).
 
 ## Deploy
 
-**Local (stdio):** `scripts/install.sh` builds the `@re-cinq/lore-shared`,
-`@re-cinq/lore-server-core`, and `@re-cinq/lore-mcp` workspaces and configures
-Claude Code to launch `apps/mcp-server/dist/index.js`, which proxies to the
-shared backend. Most developers only ever run this mode.
+**Local (stdio):** `npx -y @re-cinq/lore-mcp@latest setup` registers the published package with
+Claude Code, which launches it over stdio and proxies to the shared backend.
+Most developers only ever run this mode. To run a checkout instead, build it
+with `npm run prepack -w @re-cinq/lore-mcp` and run
+`node apps/mcp-server/dist/index.js setup --local .` from it, which registers
+that checkout's `apps/mcp-server/dist/index.js`.
 
 **Cluster (HTTP gateway):** the same image runs as the `lore-mcp` gateway for
 agent pods — built by `.github/workflows/build-mcp-server.yml`

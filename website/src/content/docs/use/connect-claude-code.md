@@ -41,11 +41,9 @@ Claude Code starts the newest release of the package at each session, so you do 
 
 ### Install from a checkout instead
 
-If you work on Lore itself, or cannot reach npm, bundle the package in a clone of the repository and register that checkout with `setup --local`:
+If you work on Lore itself, or cannot reach npm, bundle the package in your checkout of the repository and register that checkout with `setup --local`:
 
 ```bash
-git clone git@github.com:re-cinq/lore.git
-cd lore
 npm ci --ignore-scripts
 npm run prepack -w @re-cinq/lore-mcp
 node apps/mcp-server/dist/index.js setup --local .

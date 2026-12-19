@@ -8,7 +8,7 @@
 
 ## Context
 - Org and team context are loaded automatically via Lore MCP
-- If context seems stale, run: `git -C ~/.re-cinq/lore pull`
+- If the Lore tools are missing or old, run: `npx -y @re-cinq/lore-mcp@latest setup` (Node 22 or newer), then restart Claude Code
 
 ## Workflow
 - For new features: use `/lore-feature`
