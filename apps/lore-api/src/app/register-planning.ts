@@ -40,13 +40,10 @@ import {
 } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { planFloorIfConfigured } from "../work/plans/plan-floor.js";
 import { planAgentPresenceOn } from "../work/plans/plan-agent-presence-floor.js";
-import type {
-  PlanAgentPresenceDeps,
-  PresenceWriter,
-} from "../work/plans/plan-agent-presence.js";
-import { openPlanForAuthor } from "../work/plans/plan-author-wait.js";
+import type { PresenceWriter } from "../work/plans/plan-agent-presence.js";
 import { planRouteGuard } from "../transport/http/plan-route-guard.js";
 import { planRepoOf } from "../work/plans/plan-repo.js";
+import { servedPersonGithubId } from "../transport/http/person-request-context.js";
 
 export { PLANS_PREFIX } from "../transport/http/plan-route-guard.js";
 
@@ -75,7 +72,7 @@ export function registerPlanning(
   seams.service = sync.service as PlanLifecyclePorts["service"];
   seams.clearStaleAsks = staleAskCheck(sync, seams);
   routePlans(server, sync, seams, { pool });
-  followPlanAgents(server, sync.writer, authorWaitsOf(pool, sync));
+  followPlanAgents(server, sync.writer);
 
   return { collab: sync.collab, plans: seams };
 }
@@ -101,26 +98,14 @@ function routePlans(
 }
 
 // The agent is shown on its plan from the floor's own runs, so a deployment with no floor shows it nowhere.
-function followPlanAgents(
-  server: Server,
-  writer: PresenceWriter,
-  authorWaits: PlanAgentPresenceDeps["authorWaits"],
-): void {
+function followPlanAgents(server: Server, writer: PresenceWriter): void {
   if (!floorConfigured()) {
     return;
   }
-  const presence = planAgentPresenceOn(floorClient(), writer, authorWaits);
+  const presence = planAgentPresenceOn(floorClient(), writer);
 
   server.ext("onPostStart", () => presence.start());
   server.ext("onPreStop", () => presence.stop());
-}
-
-// A line waiting on its plan's author opens an approved plan for writing, with the same reopen the author-waiting route runs.
-function authorWaitsOf(pool: () => Pool, sync: PlanningSync) {
-  return openPlanForAuthor({
-    planOf: (planId) => pgPlanStore(pool).getMeta(planId),
-    reopen: (planId) => sync.service.reopenPlan(planId),
-  });
 }
 
 // A stale ask is only judged where a floor can say whether an agent holds the plan.
@@ -161,12 +146,12 @@ function livePool(getPool: () => Pool | null): () => Pool {
   };
 }
 
-/** Approval ends the plan and starts its spec work on the same planning line — or, with no line waiting, on a fresh one entered at the spec analysis. */
+/** Approval starts the plan's spec work on a `plan-approve` run, in the name of the person who approved it. */
 export async function startSpecWork(
   meta: Parameters<NonNullable<PlanLifecycleHooks["onApproved"]>>[0],
   seams: PlanVerbSeams,
 ): Promise<void> {
-  const verbs = await planVerbsFor(meta.repo, seams);
+  const verbs = await planVerbsFor(meta.repo, seams, servedPersonGithubId());
 
   await verbs.handOverApproved(
     meta,

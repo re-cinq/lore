@@ -1,7 +1,12 @@
 import type { FloorClient, RunView, VisitView } from "@re-cinq/floor-client";
 import { parseGitRef } from "../../floor/floor-items.js";
 import type { ParkedTarget } from "../assembly-runs/parked-node.js";
-import { PLANNING_DEFINITION, type PlanLine } from "./plan-run.js";
+import {
+  PLAN_APPROVE,
+  PLANNING_DEFINITION,
+  PLANNING_LINES_IN_USE,
+  type PlanLine,
+} from "./plan-run.js";
 import type { RunsOf } from "../runs/runs.js";
 import { isOpen } from "../../floor/floor-run-pages.js";
 import { startValueOf } from "../../floor/run-start-items.js";
@@ -48,12 +53,9 @@ export interface PlanKey {
   planId: string;
 }
 
-/** What the floor is asked for a plan's planning runs, newest first. */
+/** What the floor is asked for a plan's planning runs, newest first: `plan_id:<id>` belongs to the planning lines alone, so no line is named. */
 export function planRunsFilter({ planId }: PlanKey) {
-  return {
-    line: PLANNING_DEFINITION,
-    subject: floorPlanSubject(planId),
-  };
+  return { subject: floorPlanSubject(planId) };
 }
 
 /** The floor's subject key for a plan: the line marks its `plan_id` argument as the subject, and the floor keys a run `<argument>:<value>`. Lore spells the same subject `plan:<id>` (`planSubject`), so a query crossing to the floor is translated rather than passed through. */
@@ -66,10 +68,20 @@ export async function floorPlanLineState(
   floor: PlanLineFloor,
   key: PlanKey,
 ): Promise<FloorPlanLine | null> {
-  const { items: runs } = await (
-    await floor.runsOf(key.repo)
-  ).page(planRunsFilter(key));
+  const runs = await planRunsOf(floor, key);
   const run = runs.find(isOpen) ?? runs.at(0);
+
+  return run ? lineOfRun(floor, run) : null;
+}
+
+/** The plan's newest run that wrote specs, whichever line: the one whose spec PR a later pass amends. */
+export async function floorSpecLineState(
+  floor: PlanLineFloor,
+  key: PlanKey,
+): Promise<FloorPlanLine | null> {
+  const run = (await planRunsOf(floor, key)).find((candidate) =>
+    [PLAN_APPROVE, PLANNING_DEFINITION].includes(candidate.lineId),
+  );
 
   return run ? lineOfRun(floor, run) : null;
 }
@@ -79,14 +91,14 @@ export async function openPlanLines(
   floor: PlanLineFloor,
   repo: string,
 ): Promise<FloorPlanLine[]> {
-  const { items: open } = await (
-    await floor.runsOf(repo)
-  ).page({
-    line: PLANNING_DEFINITION,
-    open: true,
-  });
+  const runs = await floor.runsOf(repo);
+  const pages = await Promise.all(
+    PLANNING_LINES_IN_USE.map((line) => runs.page({ line, open: true })),
+  );
 
-  return Promise.all(open.map((run) => lineOfRun(floor, run)));
+  return Promise.all(
+    pages.flatMap((page) => page.items).map((run) => lineOfRun(floor, run)),
+  );
 }
 
 /** The visit parked on `merged` in the run whose spec PR this is. */
@@ -98,6 +110,18 @@ export async function visitParkedOnSpecPr(
   const waiting = lines.find((line) => line.prNumber === pr.prNumber);
 
   return waiting?.parkedMerged ?? null;
+}
+
+/** The plan's runs on every planning line, newest first. */
+async function planRunsOf(
+  floor: PlanLineFloor,
+  key: PlanKey,
+): Promise<RunView[]> {
+  const { items: runs } = await (
+    await floor.runsOf(key.repo)
+  ).page(planRunsFilter(key));
+
+  return runs;
 }
 
 async function lineOfRun(

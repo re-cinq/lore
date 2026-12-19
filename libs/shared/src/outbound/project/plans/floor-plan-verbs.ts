@@ -116,7 +116,6 @@ function draftingVerbs(
       startFloorDrafting(
         deps,
         await briefed(plan, draftBriefOf(plan, request.known)),
-        request.createdBy,
       ),
     refine: async (plan, refine) =>
       askFloorRefine(deps, {
@@ -155,11 +154,10 @@ function approvalVerbs(
   briefed: Briefed,
 ): Pick<PlanContentVerbs, "handOverApproved" | "startSpecWork"> {
   return {
-    handOverApproved: async (plan, approvedBy) => {
+    handOverApproved: async (plan) => {
       await approveFloorPlan(
         deps,
         await briefed(plan, () => approvedBrief(plan)),
-        approvedBy,
       );
     },
     startSpecWork: async (plan) =>

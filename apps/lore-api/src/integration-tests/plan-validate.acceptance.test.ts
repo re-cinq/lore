@@ -158,7 +158,7 @@ describe("Validate the plan before approval (Part 1)", () => {
     expect(response.status).toBe(409);
   });
 
-  it("answers 409 to validating a plan with no planning line yet", async () => {
+  it("answers 202 with a new plan-validate run when validating a draft plan no planning run has touched", async () => {
     const planId = await createPlan();
 
     const response = await call(
@@ -168,7 +168,10 @@ describe("Validate the plan before approval (Part 1)", () => {
       { actor: "ana" },
     );
 
-    expect(response.status).toBe(409);
+    expect(response).toMatchObject({
+      status: 202,
+      body: { run_id: "run-new" },
+    });
   });
 
   it("answers 409 to validating a plan whose agent is still working", async () => {

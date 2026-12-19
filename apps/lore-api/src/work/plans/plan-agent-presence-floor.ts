@@ -1,10 +1,9 @@
 // The planning agent's presence following the external floor this process is configured with.
 import type { FloorClient } from "@re-cinq/floor-client";
 import { everyFloorRun } from "@re-cinq/lore-shared/floor/floor-run-pages.js";
+import { PLANNING_LINES_IN_USE } from "@re-cinq/lore-shared/project/plans/plan-run.js";
 import {
-  PLANNING_LINE,
   PlanAgentPresence,
-  type PlanAgentPresenceDeps,
   type PresenceWriter,
 } from "./plan-agent-presence.js";
 
@@ -13,14 +12,12 @@ const RUNS_PER_PAGE = 100;
 export function planAgentPresenceOn(
   floor: Pick<FloorClient, "runs" | "stationRuns">,
   writer: PresenceWriter,
-  authorWaits: PlanAgentPresenceDeps["authorWaits"],
 ): PlanAgentPresence {
   return new PlanAgentPresence({
     watchFloor: () => floor.runs.watchFloor(),
     readRun: (runId) => runWithVisits(floor, runId),
     openPlanningRuns: () => openPlanningRunIds(floor),
     writer,
-    authorWaits,
   });
 }
 
@@ -38,11 +35,11 @@ async function runWithVisits(
 async function openPlanningRunIds(
   floor: Pick<FloorClient, "runs">,
 ): Promise<string[]> {
-  const openRuns = await everyFloorRun(
-    floor.runs,
-    { line: PLANNING_LINE, open: true },
-    { limit: RUNS_PER_PAGE },
+  const openRuns = await Promise.all(
+    PLANNING_LINES_IN_USE.map((line) =>
+      everyFloorRun(floor.runs, { line, open: true }, { limit: RUNS_PER_PAGE }),
+    ),
   );
 
-  return openRuns.map((run) => run.id);
+  return openRuns.flat().map((run) => run.id);
 }

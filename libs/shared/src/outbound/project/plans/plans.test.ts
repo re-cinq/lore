@@ -154,7 +154,7 @@ describe("Plans", () => {
     expect(await plans.currentRun("p1")).toBeNull();
   });
 
-  it("drafts p1 by starting re-cinq/lore's planning line on lore/feature-planning/p1 from main, answering run-new", async () => {
+  it("drafts p1 by starting re-cinq/lore's plan-create line on lore/feature-planning/p1 from main, answering run-new", async () => {
     const { plans, requests } = scene();
     const run = await plans
       .verbs({ snapshotOf: PLAN_MD, github: async () => ON_MAIN })
@@ -164,7 +164,7 @@ describe("Plans", () => {
       run: "run-new",
       starts: [
         {
-          path: "/assembly-lines/feature-planning/start",
+          path: "/assembly-lines/plan-create/start",
           body: {
             repo: "github.com/re-cinq/lore",
             startItems: {
@@ -249,7 +249,7 @@ describe("Plans", () => {
       verbs.handOverApproved(p9, "gedaiu"),
       verbs.reopen(p9, "gedaiu"),
       verbs.openForAuthor(p9, async () => undefined),
-      verbs.startSpecWork(p9, "gedaiu"),
+      verbs.startSpecWork(p9),
       verbs.reworkSpec(p9, "gedaiu"),
       verbs.validate(p9, "gedaiu"),
       verbs.sketch(p9, "gedaiu"),
@@ -353,7 +353,7 @@ describe("Plans", () => {
 
       await plans
         .verbs({ snapshotOf: PLAN_MD, github })
-        .startSpecWork(subject({ ...P1, status: "approved" }), "gedaiu");
+        .startSpecWork(subject({ ...P1, status: "approved" }));
       const [start] = startsOf(requests);
       const description = (
         start?.body as { startItems: { description: { ref: string } } }

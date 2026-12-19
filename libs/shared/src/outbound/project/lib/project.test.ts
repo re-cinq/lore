@@ -326,7 +326,7 @@ describe("Project wiring", () => {
       stored: ["# Plan p1"],
       runs: [
         {
-          lineId: "feature-planning",
+          lineId: "plan-create",
           startItems: { plan_md: { ref: planMd }, plan_id: { ref: "p1" } },
         },
       ],

@@ -40,23 +40,17 @@ describe("approvalDecisionOf", () => {
     ]);
   });
 
-  it("refuses with 'still refining' on analyze and with 'specs are being written' on write", () => {
+  it("refuses with 'another planning run of this plan is open' on analyze, write and plan-findings", () => {
     expect(
-      [lineOn("analyze"), lineOn("write")].map(approvalDecisionOf),
-    ).toEqual([
-      {
+      [lineOn("analyze"), lineOn("write"), lineOn("plan-findings")].map(
+        approvalDecisionOf,
+      ),
+    ).toEqual(
+      Array(3).fill({
         kind: "refused",
-        reason: "the planning agent is still refining a section",
-      },
-      { kind: "refused", reason: "the specs are being written" },
-    ]);
-  });
-
-  it("refuses with 'still refining' while plan-findings writes the validator's findings, which come before any spec work", () => {
-    expect(approvalDecisionOf(lineOn("plan-findings"))).toEqual({
-      kind: "refused",
-      reason: "the planning agent is still refining a section",
-    });
+        reason: "another planning run of this plan is open",
+      }),
+    );
   });
 });
 
@@ -123,7 +117,7 @@ describe("reopenWhenAuthorWaits", () => {
 });
 
 describe("approvalDecisionOf while the sketch agent draws", () => {
-  it("refuses with 'still refining' while sketch-due, sketch or sketch-pass-end is open", () => {
+  it("refuses with 'another planning run of this plan is open' while sketch-due, sketch or sketch-pass-end is open", () => {
     expect(
       ["sketch-due", "sketch", "sketch-pass-end"].map(
         (node) =>
@@ -133,7 +127,7 @@ describe("approvalDecisionOf while the sketch agent draws", () => {
     ).toEqual(
       Array(3).fill({
         kind: "refused",
-        reason: "the planning agent is still refining a section",
+        reason: "another planning run of this plan is open",
       }),
     );
   });

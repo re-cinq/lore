@@ -19,6 +19,15 @@ export function servedPersonRequest(): Request | null {
   return servingPerson.getStore() ?? null;
 }
 
+/** The GitHub numeric id of the person whose request the running code is serving; undefined for any other caller. */
+export function servedPersonGithubId(): number | undefined {
+  const request = servedPersonRequest();
+
+  return request
+    ? (principalOf(request).user?.githubId ?? undefined)
+    : undefined;
+}
+
 /** FR-311: while a handler serves a person's session, a GitHub write through the App's client throws instead of acting as the App. */
 export function registerPersonAppClientGuard(server: Server): void {
   setAppClientWriteGuard(refusePersonAppWrite);

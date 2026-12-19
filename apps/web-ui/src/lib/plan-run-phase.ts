@@ -8,6 +8,7 @@ interface Visit {
   nodeId: string;
   iteration: number;
   outcome: string | null;
+  failureDetail?: string | null;
 }
 
 // What each node of the feature-planning line means to the plan's people while it is the open one.
@@ -65,7 +66,7 @@ export function planRunPhase(
   if (endedInFailure(run)) {
     return {
       tone: "failed",
-      text: `The run failed: ${run.reason ?? "no reason was recorded"}`,
+      text: `The run failed: ${failureReason(run, visits)}`,
     };
   }
 
@@ -78,6 +79,12 @@ export function planRunPhase(
     : openNodePhase(visits);
 }
 
+function failureReason(run: RunState, visits: readonly Visit[]): string {
+  const failedVisit = visits.findLast((visit) => visit.outcome === "failed");
+
+  return run.reason ?? failedVisit?.failureDetail ?? "no reason was recorded";
+}
+
 // `status` only says the walk ended; a finished run failed unless its outcome says it completed.
 function endedInFailure(run: RunState): boolean {
   return (
@@ -86,12 +93,16 @@ function endedInFailure(run: RunState): boolean {
   );
 }
 
-/** Whether a person may ask for a fresh draft: after a failure, or while the line waits on them at `author` — never while the agent is at work, nor once the plan is past approval, where a redraft would only race the spec work. */
+/** Whether a person may ask for a fresh draft: once the run has ended, or while a legacy line waits on them at `author` — never while the agent is at work, nor once the plan is past approval, where a redraft would only race the spec work. */
 export function canRegenerate(
   run: RunState,
   visits: readonly Visit[],
 ): boolean {
-  return endedInFailure(run) || openVisit(visits)?.nodeId === "author";
+  return (
+    run.status === "finished" ||
+    run.status === "failed" ||
+    openVisit(visits)?.nodeId === "author"
+  );
 }
 
 /** Whether the planning agent is still writing the first draft, which replaces whatever the plan holds now; a Refine only proposes one section, so the plan stays open then. */

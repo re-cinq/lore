@@ -124,10 +124,10 @@ describe("PlanToolbar", () => {
     );
   });
 
-  it("says no run has started for a plan without one", () => {
+  it("says Waiting for you for a draft plan without a run", () => {
     renderToolbar({ run: null });
 
-    expect(screen.getByText("No planning run yet.")).toBeInTheDocument();
+    expect(screen.getByText(/Waiting for you/)).toBeInTheDocument();
   });
 
   it("links Open the run to /assembly-runs/r1", () => {

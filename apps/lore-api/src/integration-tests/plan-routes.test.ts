@@ -242,7 +242,7 @@ describe("/api/plans on lore-api", () => {
     }).toEqual({ status: 404, tokens: 0 });
   });
 
-  it("starts the planning agent's draft of Ana's plan as a feature-planning run on the floor", async () => {
+  it("starts the planning agent's draft of Ana's plan as a plan-create run on the floor", async () => {
     const planId = await createPlan();
     const started = await call(
       "POST",
@@ -256,7 +256,7 @@ describe("/api/plans on lore-api", () => {
 
     expect({ started, writes: floorWrites() }).toEqual({
       started: { status: 202, body: { task_id: "run-new" } },
-      writes: ["/blobs", "/assembly-lines/feature-planning/start"],
+      writes: ["/blobs", "/assembly-lines/plan-create/start"],
     });
   });
 
@@ -315,7 +315,7 @@ describe("/api/plans on lore-api", () => {
     });
   });
 
-  it("starts a fresh spec pass on the floor for Ana's approved plan whose line is not running", async () => {
+  it("starts a fresh spec pass on the floor for Ana's approved plan as a plan-approve run", async () => {
     const planId = await approvedPlan();
     const started = await call(
       "POST",
@@ -326,7 +326,7 @@ describe("/api/plans on lore-api", () => {
 
     expect({ started, writes: floorWrites() }).toEqual({
       started: { status: 202, body: { task_id: "run-new" } },
-      writes: ["/blobs", "/assembly-lines/feature-planning/start"],
+      writes: ["/blobs", "/assembly-lines/plan-approve/start"],
     });
   });
 

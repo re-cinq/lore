@@ -39,6 +39,12 @@ const MARKDOWN = "# Faster checkout\n\nCheckout is slow.\n";
 const BRIEF = 'Draft the plan "Widget" in plan.md.';
 const BRIEFED = `repo: "re-cinq/lore"\n${BRIEF}`;
 const SUCCESS: Report = { outcome: "success" };
+const PLANNING_RUN_OPEN = "another planning run of this plan is open";
+const REDRAWN_CANCEL = {
+  method: "POST",
+  path: "/assembly-runs/run-open/cancel",
+  body: { reason: "redrawn on the current planning line" },
+};
 const SPEC_PR_URL = "https://github.com/re-cinq/lore/pull/12";
 
 const REFINE = {
@@ -106,13 +112,11 @@ function scene(
     pulls?: SpecReviewReads;
     specPrState?: "open" | "closed" | "merged" | null;
     savedStory?: SavedStory;
-    lineNodes?: string[];
   } = {},
 ) {
   const recorded = recordedPlanFloor({
     runs: given.runs ?? [planRun()],
     visits: { "run-open": given.visits ?? [] },
-    lineNodes: given.lineNodes,
   });
   const branchesFor: string[] = [];
   const asks: RefineAsk[] = [];
@@ -167,16 +171,6 @@ function startedDescription(requests: FloorRequest[]): string {
   return body?.startItems?.description?.ref ?? "";
 }
 
-function reportedProduced(
-  requests: FloorRequest[],
-): Record<string, string | undefined> {
-  const last = posts(requests).at(-1)?.body as {
-    payload?: { report?: { produced?: Record<string, string> } };
-  };
-
-  return last?.payload?.report?.produced ?? {};
-}
-
 function reported(visitId: string, report: Report, by?: string): FloorRequest {
   return {
     method: "POST",
@@ -194,10 +188,10 @@ function reported(visitId: string, report: Report, by?: string): FloorRequest {
   };
 }
 
-function started(entry?: string): FloorRequest {
+function started(entry?: string, line = "plan-create"): FloorRequest {
   return {
     method: "POST",
-    path: "/assembly-lines/feature-planning/start",
+    path: `/assembly-lines/${line}/start`,
     body: {
       repo: "github.com/re-cinq/lore",
       startItems: {
@@ -223,22 +217,21 @@ function started(entry?: string): FloorRequest {
 }
 
 describe("startFloorDrafting", () => {
-  it("reports changes_requested on the author visit with the plan.md a draft answers with", async () => {
+  it("cancels a legacy run waiting on author as redrawn and starts plan-create in its place", async () => {
     const { deps, requests } = scene({ visits: ON_AUTHOR });
 
-    const runId = await startFloorDrafting(deps, {
+    await startFloorDrafting(deps, {
       plan: DRAFT,
       planMarkdown: MARKDOWN,
       brief: BRIEF,
     });
 
-    expect(runId).toBe("run-open");
-    expect(posts(requests).at(-1)).toEqual(
-      reported("visit-author", {
-        outcome: "changes_requested",
-        produced: { plan_md: PLAN_BLOB_HASH, description: BRIEFED },
-      }),
-    );
+    expect(posts(requests).map((post) => post.path)).toEqual([
+      REDRAWN_CANCEL.path,
+      "/blobs",
+      "/assembly-lines/plan-create/start",
+    ]);
+    expect(posts(requests).at(0)).toEqual(REDRAWN_CANCEL);
   });
 
   it("stores the plan's markdown as the plan.md blob the agent downloads", async () => {
@@ -250,13 +243,14 @@ describe("startFloorDrafting", () => {
       brief: BRIEF,
     });
 
-    expect(posts(requests)[0]).toMatchObject({
-      path: "/blobs",
+    expect(
+      posts(requests).find((post) => post.path === "/blobs"),
+    ).toMatchObject({
       body: MARKDOWN,
     });
   });
 
-  it("starts feature-planning on the plan's spec branch with its id, title and plan.md when no run exists", async () => {
+  it("starts plan-create on the plan's spec branch with its id, title and plan.md when no run exists", async () => {
     const { deps, requests, branchesFor } = scene(NO_RUN);
 
     const runId = await startFloorDrafting(deps, {
@@ -282,21 +276,25 @@ describe("startFloorDrafting", () => {
     expect(posts(requests).at(-1)).toEqual(started());
   });
 
-  it("answers the open run it joined while its agent is at work", async () => {
-    const { deps } = scene({ visits: WHILE_ANALYZING });
+  it("refuses with 409 and starts nothing while its agent is at work", async () => {
+    const { deps, requests } = scene({ visits: WHILE_ANALYZING });
 
-    const runId = await startFloorDrafting(deps, {
-      plan: DRAFT,
-      planMarkdown: MARKDOWN,
-      brief: BRIEF,
+    await expect(
+      startFloorDrafting(deps, {
+        plan: DRAFT,
+        planMarkdown: MARKDOWN,
+        brief: BRIEF,
+      }),
+    ).rejects.toMatchObject({
+      output: { statusCode: 409 },
+      message: PLANNING_RUN_OPEN,
     });
-
-    expect(runId).toBe("run-open");
+    expect(posts(requests)).toEqual([]);
   });
 });
 
 describe("askFloorRefine", () => {
-  it("posts a bare analyze start on the plan's run and records the ask, with the author waiting", async () => {
+  it("starts plan-refine and records the ask, cancelling a legacy run waiting on author", async () => {
     const { deps, requests, asks } = scene({ visits: ON_AUTHOR });
 
     await askFloorRefine(deps, {
@@ -307,15 +305,15 @@ describe("askFloorRefine", () => {
       actor: "ana",
     });
 
-    expect({ post: posts(requests).at(-1), asks }).toEqual({
-      post: {
-        method: "POST",
-        path: "/events",
-        body: {
-          name: "node.analyze.start",
-          payload: { runId: "run-open", requestedBy: "ana" },
-        },
-      },
+    expect({
+      posts: posts(requests).map((post) => post.path),
+      asks,
+    }).toEqual({
+      posts: [
+        REDRAWN_CANCEL.path,
+        "/blobs",
+        "/assembly-lines/plan-refine/start",
+      ],
       asks: [
         {
           planId: "p1",
@@ -357,12 +355,12 @@ describe("askFloorRefine", () => {
       }),
     ).rejects.toMatchObject({
       output: { statusCode: 409 },
-      message: "the planning agent is still working on this plan",
+      message: PLANNING_RUN_OPEN,
     });
     expect({ posts: posts(requests), asks }).toEqual({ posts: [], asks: [] });
   });
 
-  it("sends a Refine of the Prototype section to the sketch node", async () => {
+  it("sends a Refine of the Prototype section to a plan-prototype run at sketch", async () => {
     const { deps, requests, asks } = scene({ visits: ON_AUTHOR });
 
     await askFloorRefine(deps, {
@@ -374,14 +372,7 @@ describe("askFloorRefine", () => {
     });
 
     expect({ post: posts(requests).at(-1), asked: asks.at(0)?.slot }).toEqual({
-      post: {
-        method: "POST",
-        path: "/events",
-        body: {
-          name: "node.sketch.start",
-          payload: { runId: "run-open", requestedBy: "ana" },
-        },
-      },
+      post: started("sketch", "plan-prototype"),
       asked: "prototype",
     });
   });
@@ -401,12 +392,12 @@ describe("askFloorRefine", () => {
       started: posts(requests).at(-1)?.path,
       recorded: asks.length,
     }).toEqual({
-      started: "/assembly-lines/feature-planning/start",
+      started: "/assembly-lines/plan-refine/start",
       recorded: 1,
     });
   });
 
-  it("starts the station in every state but an approved plan and a drafting pass still holding it, on draft plan p1", async () => {
+  it("starts a run in every state but an approved plan and an open planning run, on draft plan p1", async () => {
     const scenes = {
       noRun: NO_RUN,
       specWorkFailed: { runs: [FAILED], visits: AFTER_FAILED_SPECS },
@@ -420,7 +411,7 @@ describe("askFloorRefine", () => {
       writingSpecs: { visits: WHILE_WRITING },
       decomposing: { visits: DECOMPOSING },
     };
-    const held = "409: the planning agent is still working on this plan";
+    const held = `409: ${PLANNING_RUN_OPEN}`;
 
     expect(await refusalsOf(DRAFT, scenes)).toMatchObject({
       refusals: {
@@ -428,13 +419,13 @@ describe("askFloorRefine", () => {
         specWorkFailed: "resumed",
         cancelled: "resumed",
         delivered: "resumed",
-        specPrOpen: "resumed",
+        specPrOpen: held,
         whileAnalyzing: held,
         settlingThePass: held,
         whileValidating: held,
         writingFindings: held,
-        writingSpecs: "resumed",
-        decomposing: "resumed",
+        writingSpecs: held,
+        decomposing: held,
       },
     });
   });
@@ -535,33 +526,23 @@ const CITABLE = {
 };
 
 describe("approveFloorPlan", () => {
-  it("reports success on the author visit with the approved plan.md, in gedaiu's name, when the run waits on author", async () => {
+  it("cancels a legacy run waiting on author as redrawn and starts plan-approve at analyse-specs", async () => {
     const { deps, requests } = scene({ visits: ON_AUTHOR });
 
-    const decision = await approveFloorPlan(
-      deps,
-      {
-        plan: APPROVED,
-        planMarkdown: MARKDOWN,
-        brief: BRIEF,
-      },
-      "gedaiu",
-    );
+    const decision = await approveFloorPlan(deps, {
+      plan: APPROVED,
+      planMarkdown: MARKDOWN,
+      brief: BRIEF,
+    });
 
     expect(decision).toEqual({ kind: "hand-over" });
-    expect(posts(requests).at(-1)).toEqual(
-      reported(
-        "visit-author",
-        {
-          outcome: "success",
-          produced: { plan_md: PLAN_BLOB_HASH, description: BRIEFED },
-        },
-        "gedaiu",
-      ),
-    );
+    expect([posts(requests).at(0), posts(requests).at(-1)]).toEqual([
+      REDRAWN_CANCEL,
+      started("analyse-specs", "plan-approve"),
+    ]);
   });
 
-  it("hands the author visit the plan's citable blocks as plan_blocks beside plan.md", async () => {
+  it("starts plan-approve with the plan's citable blocks as plan_blocks beside plan.md", async () => {
     const { deps, requests } = scene({ visits: ON_AUTHOR });
 
     await approveFloorPlan(deps, {
@@ -575,14 +556,12 @@ describe("approveFloorPlan", () => {
       blobs: posts(requests)
         .filter((request) => request.path === "/blobs")
         .map((request) => request.body),
-      produced: reportedProduced(requests),
+      planMd: startedItem(requests, "plan_md"),
+      planBlocks: startedItem(requests, "plan_blocks"),
     }).toEqual({
       blobs: [MARKDOWN, JSON.stringify(CITABLE)],
-      produced: {
-        plan_md: PLAN_BLOB_HASH,
-        plan_blocks: PLAN_BLOB_HASH,
-        description: BRIEFED,
-      },
+      planMd: { kind: "file", ref: PLAN_BLOB_HASH, by: "lore" },
+      planBlocks: { kind: "file", ref: PLAN_BLOB_HASH, by: "lore" },
     });
   });
 
@@ -613,7 +592,9 @@ describe("approveFloorPlan", () => {
     });
 
     expect(decision).toEqual({ kind: "start-spec-work" });
-    expect(posts(requests).at(-1)).toEqual(started("analyse-specs"));
+    expect(posts(requests).at(-1)).toEqual(
+      started("analyse-specs", "plan-approve"),
+    );
   });
 
   it("starts a fresh run entered at analyse-specs when the last run finished", async () => {
@@ -625,7 +606,9 @@ describe("approveFloorPlan", () => {
       brief: BRIEF,
     });
 
-    expect(posts(requests).at(-1)).toEqual(started("analyse-specs"));
+    expect(posts(requests).at(-1)).toEqual(
+      started("analyse-specs", "plan-approve"),
+    );
   });
 
   it("sends nothing and answers refused while the agent refines a section", async () => {
@@ -639,7 +622,7 @@ describe("approveFloorPlan", () => {
 
     expect(decision).toEqual({
       kind: "refused",
-      reason: "the planning agent is still refining a section",
+      reason: PLANNING_RUN_OPEN,
     });
     expect(posts(requests)).toEqual([]);
   });
@@ -660,7 +643,7 @@ describe("approveFloorPlan", () => {
     expect(startedDescription(requests)).toContain("spec PR #7");
   });
 
-  it("hands the author visit the amendment brief while spec PR #9 is still open on the branch", async () => {
+  it("starts plan-approve with the amendment brief while spec PR #9 is still open on the branch", async () => {
     const { deps, requests } = scene({
       visits: REOPENED_WITH_OPEN_PR,
       specPrState: "open",
@@ -672,9 +655,7 @@ describe("approveFloorPlan", () => {
       brief: BRIEF,
     });
 
-    expect(reportedProduced(requests).description).toContain(
-      "Spec PR #9 is open",
-    );
+    expect(startedDescription(requests)).toContain("Spec PR #9 is open");
   });
 
   it("keeps the approved brief and asks GitHub nothing when the plan reaches its specs for the first time", async () => {
@@ -743,7 +724,7 @@ describe("the round's brief the floor's planning agent is given", () => {
 
     expect([
       refined.asks.at(0)?.brief,
-      reportedProduced(drafted.requests).description,
+      startedDescription(drafted.requests),
     ]).toEqual([
       expect.stringContaining("- Finding f-ground-9k2 on `scope` (warning):"),
       expect.stringContaining("- Finding f-ground-9k2 on `scope` (warning):"),
@@ -761,19 +742,17 @@ describe("the round's brief the floor's planning agent is given", () => {
       createdBy: "gedaiu",
     });
 
-    expect(reportedProduced(requests).description).toContain(
-      "checkout drops carts",
-    );
+    expect(startedDescription(requests)).toContain("checkout drops carts");
   });
 });
 
 describe("decideFloorApproval", () => {
-  it("refuses with the specs are being written while the run is on write", async () => {
+  it("refuses while the run is on write", async () => {
     const { deps } = scene({ visits: WHILE_WRITING });
 
     expect(await decideFloorApproval(deps, APPROVED)).toEqual({
       kind: "refused",
-      reason: "the specs are being written",
+      reason: PLANNING_RUN_OPEN,
     });
   });
 
@@ -798,7 +777,9 @@ describe("startFloorSpecWork", () => {
     });
 
     expect(runId).toBe("run-new");
-    expect(posts(requests).at(-1)).toEqual(started("analyse-specs"));
+    expect(posts(requests).at(-1)).toEqual(
+      started("analyse-specs", "plan-approve"),
+    );
   });
 
   it("briefs the pass as an amendment to the specs on main when an earlier spec PR merged", async () => {
@@ -872,7 +853,7 @@ describe("startFloorSpecWork", () => {
     }).toEqual({ approved: true, amending: false });
   });
 
-  it("refuses with 409 the spec work is already running while the run is on write", async () => {
+  it("refuses with 409 while the run is on write", async () => {
     const { deps } = scene({ visits: WHILE_WRITING });
 
     await expect(
@@ -883,7 +864,7 @@ describe("startFloorSpecWork", () => {
       }),
     ).rejects.toMatchObject({
       output: { statusCode: 409 },
-      message: "the spec work is already running",
+      message: PLANNING_RUN_OPEN,
     });
   });
 
@@ -949,69 +930,59 @@ describe("reopenFloorPlan", () => {
 });
 
 describe("validateFloorPlan", () => {
-  it("posts manual.plan.validate naming run-open and gedaiu when the draft plan waits on author", async () => {
-    const { deps, requests } = scene({ visits: ON_AUTHOR });
+  it("starts plan-validate for the draft plan, carrying no markdown since the validator reads the plan live", async () => {
+    const { deps, requests } = scene(NO_RUN);
 
     const runId = await validateFloorPlan(deps, {
       plan: DRAFT,
       actor: "gedaiu",
     });
 
-    expect(runId).toBe("run-open");
-    expect(posts(requests)).toEqual([
-      {
-        method: "POST",
-        path: "/events",
-        body: {
-          name: "manual.plan.validate",
-          payload: { runId: "run-open", requestedBy: "gedaiu" },
-        },
-      },
-    ]);
+    expect({
+      runId,
+      start: posts(requests).map((post) => post.path),
+      planMd: startedItem(requests, "plan_md"),
+    }).toEqual({
+      runId: "run-new",
+      start: ["/assembly-lines/plan-validate/start"],
+      planMd: undefined,
+    });
   });
 
-  it("refuses with 409 while the planning agent is still working", async () => {
+  it("refuses with 409 while a planning run of the plan is open", async () => {
     const { deps, requests } = scene({ visits: WHILE_ANALYZING });
-
-    await expect(
-      validateFloorPlan(deps, { plan: DRAFT, actor: "gedaiu" }),
-    ).rejects.toMatchObject({ output: { statusCode: 409 } });
-    expect(posts(requests)).toEqual([]);
-  });
-
-  it("refuses with 409 a plan with no run on the floor", async () => {
-    const { deps } = scene(NO_RUN);
 
     await expect(
       validateFloorPlan(deps, { plan: DRAFT, actor: "gedaiu" }),
     ).rejects.toMatchObject({
       output: { statusCode: 409 },
-      message: "the plan has no planning line yet",
+      message: PLANNING_RUN_OPEN,
     });
+    expect(posts(requests)).toEqual([]);
+  });
+
+  it("refuses with 409 an approved plan", async () => {
+    const { deps } = scene(NO_RUN);
+
+    await expect(
+      validateFloorPlan(deps, { plan: APPROVED, actor: "gedaiu" }),
+    ).rejects.toMatchObject({ output: { statusCode: 409 } });
   });
 });
 
 describe("sketchFloorPlan", () => {
   const ASK = { plan: DRAFT, planMarkdown: MARKDOWN, brief: BRIEF };
 
-  it("starts the sketch node on plan p1's open run", async () => {
+  it("cancels a legacy run waiting on author and starts plan-prototype at sketch", async () => {
     const { deps, requests } = scene({ visits: ON_AUTHOR });
 
-    const runId = await sketchFloorPlan(deps, { ...ASK, actor: "gedaiu" });
+    await sketchFloorPlan(deps, { ...ASK, actor: "gedaiu" });
 
-    expect({ runId, posts: posts(requests) }).toEqual({
-      runId: "run-open",
-      posts: [
-        {
-          method: "POST",
-          path: "/events",
-          body: {
-            name: "node.sketch.start",
-            payload: { runId: "run-open", requestedBy: "gedaiu" },
-          },
-        },
-      ],
-    });
+    expect(posts(requests)).toEqual([
+      REDRAWN_CANCEL,
+      expect.objectContaining({ path: "/blobs" }),
+      started("sketch", "plan-prototype"),
+    ]);
   });
 
   it("starts a run at sketch for a plan with no run", async () => {
@@ -1021,27 +992,8 @@ describe("sketchFloorPlan", () => {
 
     expect({ runId, start: posts(requests).at(-1) }).toEqual({
       runId: "run-new",
-      start: started("sketch"),
+      start: started("sketch", "plan-prototype"),
     });
-  });
-
-  it("cancels plan p1's run on a line version without sketch and starts a run at sketch", async () => {
-    const { deps, requests } = scene({
-      visits: ON_AUTHOR,
-      lineNodes: ["analyze", "author"],
-    });
-
-    await sketchFloorPlan(deps, { ...ASK, actor: "gedaiu" });
-
-    expect(posts(requests)).toEqual([
-      {
-        method: "POST",
-        path: "/assembly-runs/run-open/cancel",
-        body: { reason: "redrawn on the current planning line" },
-      },
-      expect.objectContaining({ path: "/blobs" }),
-      started("sketch"),
-    ]);
   });
 
   it("refuses to sketch an approved plan", async () => {
@@ -1062,7 +1014,7 @@ describe("sketchFloorPlan", () => {
       sketchFloorPlan(deps, { ...ASK, actor: "gedaiu" }),
     ).rejects.toMatchObject({
       output: { statusCode: 409 },
-      message: "the planning agent is still working on this plan",
+      message: PLANNING_RUN_OPEN,
     });
   });
 });
@@ -1141,7 +1093,11 @@ describe("floorPlanVerbs", () => {
 
     await verbs.handOverApproved(APPROVED, "gedaiu");
 
-    expect(reportedProduced(requests).plan_blocks).toBe(PLAN_BLOB_HASH);
+    expect(startedItem(requests, "plan_blocks")).toEqual({
+      kind: "file",
+      ref: PLAN_BLOB_HASH,
+      by: "lore",
+    });
   });
 
   it("reopens an approved plan whose run waits on its author and says it did", async () => {

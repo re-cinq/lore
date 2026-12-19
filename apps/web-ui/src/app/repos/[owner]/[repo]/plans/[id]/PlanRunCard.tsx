@@ -44,6 +44,8 @@ const STATE_TEXT: Partial<Record<PlanPageState, string>> = {
     "The spec work did not deliver. Retry it from the approved plan, or reopen the plan to change it first.",
 };
 
+const WAITING_FOR_YOU = "Waiting for you: refine sections or approve the plan.";
+
 /** The question the spec work has for the author, quoted under the toolbar since answering it is the plan's next step: in the plan the line reopened, or, if that reopen never landed, with Reopen beside it. The toolbar says what the run is doing. */
 export default function PlanRunCard({ run, state, reopen }: PlanRunCardProps) {
   return <AuthorQuestion run={run} state={state} reopen={reopen} />;
@@ -126,7 +128,11 @@ export function planRunSummary(
   state: PlanPageState,
 ): string {
   if (!run) {
-    return "No planning run yet.";
+    return WAITING_FOR_YOU;
+  }
+
+  if (state === "writing" && run.outcome === "completed") {
+    return WAITING_FOR_YOU;
   }
 
   return STATE_TEXT[state] ?? planRunPhase(run, run.nodes).text;

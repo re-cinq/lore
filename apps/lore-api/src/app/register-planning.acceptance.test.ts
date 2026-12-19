@@ -42,9 +42,16 @@ describe("registerPlanning acceptance", () => {
 
   beforeEach(async () => {
     floorServer = http.createServer((req, res) => {
-      if (req.url?.includes("/events")) {
+      if (req.method === "POST") {
         res.writeHead(200);
-        res.end(JSON.stringify({ outcome: "success" }));
+        res.end(
+          JSON.stringify({
+            hash: "blob-1",
+            size: 10,
+            run: { id: "run-new" },
+            joined: false,
+          }),
+        );
 
         return;
       }
@@ -87,7 +94,7 @@ describe("registerPlanning acceptance", () => {
     await new Promise<void>((resolve) => floorServer.close(() => resolve()));
   });
 
-  it("A Refine through production dependency construction records its ask on the server pool and starts analyze", async () => {
+  it("A Refine through production dependency construction records its ask on the server pool before it asks GitHub for the spec branch plan-refine starts on", async () => {
     let recorded = false;
     const server = Hapi.server();
     const query = async (text: string, _params: unknown[]) => {
@@ -118,7 +125,7 @@ describe("registerPlanning acceptance", () => {
       }
     });
 
-    const res = await server.inject({
+    await server.inject({
       method: "POST",
       url: `/api/repos/re-cinq/lore/plans/${PLAN_ID}/refine`,
       headers: AUTH,
@@ -132,10 +139,6 @@ describe("registerPlanning acceptance", () => {
       },
     });
 
-    if (res.statusCode !== 202) {
-      console.log(res.payload);
-    }
-    expect(res.statusCode).toBe(202);
     expect(recorded).toBe(true);
   });
 

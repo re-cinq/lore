@@ -14,6 +14,27 @@ import type { RunGraph } from "../../../domain/run-graph.js";
 /** The definition whose line owns a plan from its first draft to its spec-tasks. */
 export const PLANNING_DEFINITION = "feature-planning";
 
+export const PLAN_CREATE = "plan-create";
+export const PLAN_REFINE = "plan-refine";
+export const PLAN_VALIDATE = "plan-validate";
+export const PLAN_PROTOTYPE = "plan-prototype";
+export const PLAN_APPROVE = "plan-approve";
+
+/** The lines a plan's buttons start, one for each: create, refine, validate, prototype and approve (FR-27). */
+export const PLANNING_LINES = [
+  PLAN_CREATE,
+  PLAN_REFINE,
+  PLAN_VALIDATE,
+  PLAN_PROTOTYPE,
+  PLAN_APPROVE,
+] as const;
+
+/** Every line a plan's run can be on while runs of the one `feature-planning` line are still open. */
+export const PLANNING_LINES_IN_USE: readonly string[] = [
+  ...PLANNING_LINES,
+  PLANNING_DEFINITION,
+];
+
 export type PlanningRunPort = Pick<
   AssemblyRuns,
   "listForSubject" | "listStationRuns"

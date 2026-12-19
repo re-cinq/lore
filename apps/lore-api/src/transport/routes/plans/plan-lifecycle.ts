@@ -228,11 +228,8 @@ async function serveSpecWork(
   h: ResponseToolkit,
 ) {
   const { plan, verbs } = await planWithVerbs(ports, pool, request);
-  const { createdBy } = request.payload as z.infer<typeof SpecWorkBody>;
 
-  return h
-    .response({ task_id: await verbs.startSpecWork(plan, createdBy) })
-    .code(202);
+  return h.response({ task_id: await verbs.startSpecWork(plan) }).code(202);
 }
 
 // The routes that ask for a run by hand answer the same way: the run's id once it is asked for.

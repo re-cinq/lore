@@ -62,7 +62,7 @@ function draftState(run: RunFacts): PlanPageState {
   }
 
   // With nothing open the draft is one reopened after its line delivered, and the spec PR that line merged is what the next approval amends.
-  return open ? (DRAFT_STATES[open] ?? "writing") : prState(run);
+  return open ? (DRAFT_STATES[open] ?? "refining") : prState(run);
 }
 
 // The line waits on the plan's people: to answer the spec analysis's question, to revise an open spec PR, or to write.

@@ -43,7 +43,7 @@ const PARKED_ON_MERGED = [
 const PLAN_KEY = { repo: REPO, planId: "p1" };
 
 describe("floorPlanLineState", () => {
-  it("asks the floor for the feature-planning runs of github.com/re-cinq/lore on subject plan_id:p1", async () => {
+  it("asks the floor for the runs of github.com/re-cinq/lore on subject plan_id:p1, whatever their line", async () => {
     const { floor, requests } = recordedPlanFloor({ runs: [], visits: {} });
 
     await floorPlanLineState(planLineOver(floor), PLAN_KEY);
@@ -51,7 +51,7 @@ describe("floorPlanLineState", () => {
     expect(requests).toEqual([
       {
         method: "GET",
-        path: "/assembly-runs?repo=github.com%2Fre-cinq%2Flore&line=feature-planning&subject=plan_id%3Ap1",
+        path: "/assembly-runs?repo=github.com%2Fre-cinq%2Flore&subject=plan_id%3Ap1",
         body: null,
       },
     ]);
@@ -234,7 +234,7 @@ describe("floorPlanLineState", () => {
 });
 
 describe("visitParkedOnSpecPr", () => {
-  it("asks the floor for the open feature-planning runs of github.com/re-cinq/lore", async () => {
+  it("asks the floor for the open runs of each planning line of github.com/re-cinq/lore, the legacy feature-planning included", async () => {
     const { floor, requests } = recordedPlanFloor({ runs: [], visits: {} });
 
     await visitParkedOnSpecPr(planLineOver(floor), {
@@ -242,9 +242,19 @@ describe("visitParkedOnSpecPr", () => {
       prNumber: 12,
     });
 
-    expect(requests.map((request) => request.path)).toEqual([
-      "/assembly-runs?repo=github.com%2Fre-cinq%2Flore&line=feature-planning&open=true",
-    ]);
+    expect(requests.map((request) => request.path)).toEqual(
+      [
+        "plan-create",
+        "plan-refine",
+        "plan-validate",
+        "plan-prototype",
+        "plan-approve",
+        "feature-planning",
+      ].map(
+        (line) =>
+          `/assembly-runs?repo=github.com%2Fre-cinq%2Flore&line=${line}&open=true`,
+      ),
+    );
   });
 
   it("finds the visit parked on merged in the run whose spec PR is 12", async () => {

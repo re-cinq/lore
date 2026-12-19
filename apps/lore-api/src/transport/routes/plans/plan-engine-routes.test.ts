@@ -152,7 +152,7 @@ describe("the plan routes on a plan the floor holds", () => {
     expect(answer(res)).toEqual({ status: 202, body: { task_id: "run-new" } });
     expect(writes(requests)).toEqual([
       "/blobs",
-      "/assembly-lines/feature-planning/start",
+      "/assembly-lines/plan-create/start",
     ]);
   });
 
@@ -173,55 +173,70 @@ describe("the plan routes on a plan the floor holds", () => {
     });
   });
 
-  it("answers refine with 202 and starts the analyze node, writing no blob since the ask travels in no bag", async () => {
+  it("answers refine with 202 and starts plan-refine in place of the legacy run waiting on author", async () => {
     const { server, requests } = subject({ visits: ON_AUTHOR });
 
     const res = await post(server, "refine", REFINE);
 
     expect(answer(res)).toEqual({ status: 202, body: { slot: "intent" } });
-    expect(writes(requests)).toEqual(["/events"]);
+    expect(writes(requests)).toEqual([
+      "/assembly-runs/run-open/cancel",
+      "/blobs",
+      "/assembly-lines/plan-refine/start",
+    ]);
   });
 
-  it("answers refine with 409 while the planning agent is still working on the plan", async () => {
+  it("answers refine with 409 while a planning run of the plan is open", async () => {
     const { server, requests } = subject({ visits: WHILE_ANALYZING });
 
     const res = await post(server, "refine", REFINE);
 
     expect(answer(res)).toEqual({
       status: 409,
-      body: { error: "the planning agent is still working on this plan" },
+      body: {
+        error: "another planning run of this plan is open",
+        runId: "run-open",
+        run_id: "run-open",
+      },
     });
     expect(writes(requests)).toEqual([]);
   });
 
-  it("answers approve with 409 while the agent is refining a section, before the plan's status could flip", async () => {
+  it("answers approve with 409 while a planning run is open, before the plan's status could flip", async () => {
     const { server } = subject({ visits: WHILE_ANALYZING });
 
     const res = await post(server, "approve", { approvedBy: "ana" });
 
     expect(answer(res)).toEqual({
       status: 409,
-      body: { error: "the planning agent is still refining a section" },
+      body: { error: "another planning run of this plan is open" },
     });
   });
 
-  it("answers validate with 202 and the run the floor is asked to validate in", async () => {
+  it("answers validate with 202 and the plan-validate run it started", async () => {
     const { server, requests } = subject({ visits: ON_AUTHOR });
 
     const res = await post(server, "validate", { actor: "gedaiu" });
 
     expect(answer(res)).toEqual({ status: 202, body: { run_id: "run-open" } });
-    expect(writes(requests)).toEqual(["/events"]);
+    expect(writes(requests)).toEqual([
+      "/assembly-runs/run-open/cancel",
+      "/assembly-lines/plan-validate/start",
+    ]);
   });
 
-  it("answers prototype with 202 and run-open, where the floor is asked to start the sketch node", async () => {
+  it("answers prototype with 202 and starts plan-prototype in place of the legacy run waiting on author", async () => {
     const { server, requests } = subject({ visits: ON_AUTHOR });
 
     const res = await post(server, "prototype", { actor: "gedaiu" });
 
     expect({ answer: answer(res), writes: writes(requests) }).toEqual({
       answer: { status: 202, body: { run_id: "run-open" } },
-      writes: ["/events"],
+      writes: [
+        "/assembly-runs/run-open/cancel",
+        "/blobs",
+        "/assembly-lines/plan-prototype/start",
+      ],
     });
   });
 
@@ -238,7 +253,7 @@ describe("the plan routes on a plan the floor holds", () => {
     );
   });
 
-  it("answers prototype with 409 while the planning agent is still working on the plan", async () => {
+  it("answers prototype with 409 while a planning run of the plan is open", async () => {
     const { server, requests } = subject({ visits: WHILE_ANALYZING });
 
     const res = await post(server, "prototype", { actor: "gedaiu" });
@@ -246,7 +261,11 @@ describe("the plan routes on a plan the floor holds", () => {
     expect({ answer: answer(res), writes: writes(requests) }).toEqual({
       answer: {
         status: 409,
-        body: { error: "the planning agent is still working on this plan" },
+        body: {
+          error: "another planning run of this plan is open",
+          runId: "run-open",
+          run_id: "run-open",
+        },
       },
       writes: [],
     });

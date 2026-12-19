@@ -1,4 +1,4 @@
-// A spec PR's close, told to the feature-planning run waiting on it: a merge sends the run on to decompose, a close without one ends it. The retry and dead-lettering are the bus's, so a floor out of reach costs a late answer and not a lost one.
+// A spec PR's close, told to the plan-approve run (or a legacy feature-planning run) waiting on it: a merge sends the run on to decompose, a close without one ends it. The retry and dead-lettering are the bus's, so a floor out of reach costs a late answer and not a lost one.
 import type { EventHandler } from "@re-cinq/lore-shared/project/events/drain-loop.js";
 import { decideResumeFromClosedPr } from "@re-cinq/lore-shared/project/assembly-runs/decompose-resume.js";
 import {
