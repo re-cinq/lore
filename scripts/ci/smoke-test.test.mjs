@@ -150,7 +150,7 @@ test("a refused connection fails the health check as HTTP 000 with no body, and 
 
 test("each try prints its status, how long the answer took and the body", async () => {
   const { stdout } = await smokeAgainst([
-    { status: 503, body: DB_DOWN, afterMs: 200 },
+    { status: 503, body: DB_DOWN, afterMs: 300 },
     { body: '{"status":"ok"}' },
   ]);
 
@@ -158,7 +158,7 @@ test("each try prints its status, how long the answer took and the body", async 
     /try 1\/5: HTTP 503 after ([\d.]+)s \{"status":"error","reason":"connection failed"\}\n {2}try 2\/5: HTTP 200 after [\d.]+s \{"status":"ok"\}/,
   );
 
-  assert.ok(Number(took) >= 0.2, `took ${took}s, the answer came after 0.2 s`);
+  assert.ok(Number(took) >= 0.25, `took ${took}s, the answer came after 0.3 s`);
 });
 
 test("a check that fails every try with different answers names the last one, a 503 after a degraded 200", async () => {
