@@ -183,6 +183,18 @@ check "Lore API token configured" \
   test -n "$LORE_TOKEN" || \
   echo "     Fix: sign in with the lore_sign_in tool of the lore-context MCP server"
 
+# The installed release must not be below the oldest one lore-api serves (X-Lore-Oldest-Adapter, on every /api answer, a 401 too)
+if [ -n "$LORE_API_URL" ] && [ -f "$HOME/.lore/installed.json" ]; then
+  OLDEST_SERVED="$(curl -s -o /dev/null -D - -m 10 ${LORE_TOKEN:+-H "Authorization: Bearer $LORE_TOKEN"} "${LORE_API_URL%/}/api/agent-stats" 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Ll]ore-[Oo]ldest-[Aa]dapter: *//p' | head -1 || true)"
+  INSTALLED_NOW="$(node -e 'try{process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).version||""))}catch{}' "$HOME/.lore/installed.json" 2>/dev/null || true)"
+  RELEASE_RE='^[0-9]+\.[0-9]+\.[0-9]+$'
+  if [[ "$OLDEST_SERVED" =~ $RELEASE_RE && "$INSTALLED_NOW" =~ $RELEASE_RE && "$INSTALLED_NOW" != "$OLDEST_SERVED" ]] \
+    && [ "$(printf '%s\n%s\n' "$INSTALLED_NOW" "$OLDEST_SERVED" | sort -V | head -1)" = "$INSTALLED_NOW" ]; then
+    printf '  \xe2\x9c\x97  %s\n' "Lore adapter $INSTALLED_NOW is older than $OLDEST_SERVED, the oldest release this server serves: run \`npx -y @re-cinq/lore-mcp@latest setup\`, or \`setup --local <checkout>\` from a checkout of Lore."
+    FAIL=$((FAIL + 1))
+  fi
+fi
+
 if [ -n "$LORE_API_URL" ] && [ -n "$LORE_TOKEN" ]; then
   API_STATUS="$(curl -s -o /dev/null -m 10 -w '%{http_code}' -H "Authorization: Bearer $LORE_TOKEN" "${LORE_API_URL%/}/api/agent-stats" 2>/dev/null || true)"
   case "$API_STATUS" in

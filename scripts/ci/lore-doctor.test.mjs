@@ -291,3 +291,65 @@ test("names a registered LORE_NPX that exists but is not executable", () => {
   assert.doesNotMatch(out, /✓.*LORE_NPX/);
   assert.match(out, /✗.*LORE_NPX.*npx-not-exec/);
 });
+
+function doctorAgainstApiNaming(installed, oldest) {
+  const root = mkdtempSync(join(tmpdir(), "lore-doctor-"));
+
+  try {
+    const bin = join(root, "bin");
+    const home = join(root, "home");
+    const header = oldest ? `X-Lore-Oldest-Adapter: ${oldest}\\r\\n` : "";
+
+    mkdirSync(bin);
+    mkdirSync(join(home, ".lore"), { recursive: true });
+    writeFileSync(
+      join(home, ".lore", "installed.json"),
+      JSON.stringify({ version: installed }),
+    );
+    writeFileSync(
+      join(bin, "curl"),
+      `#!/bin/sh\ncase " $* " in *" -D "*) printf 'HTTP/1.1 401 Unauthorized\\r\\n${header}\\r\\n';; esac\n`,
+      { mode: 0o755 },
+    );
+
+    return spawnSync("bash", [doctor], {
+      encoding: "utf8",
+      env: {
+        PATH: `${bin}:${process.env.PATH}`,
+        HOME: home,
+        LORE_API_URL: "https://lore-api.example.test",
+      },
+    }).stdout;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// lore:validates specs/npx-install/spec.md#FR-034
+test("fails with the adapter-too-old line when installed 2.3.0 is below the oldest 2.4.0 a 401 names", () => {
+  assert.match(
+    doctorAgainstApiNaming("2.3.0", "2.4.0"),
+    /✗ {2}Lore adapter 2\.3\.0 is older than 2\.4\.0, the oldest release this server serves: run `npx -y @re-cinq\/lore-mcp@latest setup`, or `setup --local <checkout>` from a checkout of Lore\./,
+  );
+});
+
+// lore:validates specs/npx-install/spec.md#FR-034
+test("does not fail the oldest-adapter check for installed 2.4.0, equal to the oldest", () => {
+  assert.doesNotMatch(
+    doctorAgainstApiNaming("2.4.0", "2.4.0"),
+    /is older than/,
+  );
+});
+
+// lore:validates specs/npx-install/spec.md#FR-034
+test("does not fail the oldest-adapter check for installed 0.0.0-dev", () => {
+  assert.doesNotMatch(
+    doctorAgainstApiNaming("0.0.0-dev", "2.4.0"),
+    /is older than/,
+  );
+});
+
+// lore:validates specs/npx-install/spec.md#FR-034
+test("says nothing about an oldest release when the API sends no header", () => {
+  assert.doesNotMatch(doctorAgainstApiNaming("2.3.0", ""), /is older than/);
+});

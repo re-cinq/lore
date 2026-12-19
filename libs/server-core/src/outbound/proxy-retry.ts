@@ -1,4 +1,6 @@
 /** The HTTP retry engine behind proxy.ts's proxyToApi/proxyGetApi: classifies a response as ok/denied/non-retriable/retriable and drives the backoff loop. */
+import { OLDEST_ADAPTER_HEADER } from "@re-cinq/lore-shared/oldest-served-adapter.js";
+import { recordOldestAdapter } from "./oldest-adapter.js";
 import type { ProxyResult } from "./proxy.js";
 
 export const PROXY_RETRY_DELAYS_MS = [200, 600, 1800]; // ~2.6s total budget before giving up
@@ -95,6 +97,9 @@ function exhausted(
 async function attemptRequest(attempt: Attempt): Promise<RequestOutcome> {
   try {
     const res = await attempt.makeRequest();
+
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a fetch stand-in that answers a bare { ok, status } carries no headers
+    recordOldestAdapter(res.headers?.get(OLDEST_ADAPTER_HEADER) ?? null);
 
     if (res.ok) {
       return {

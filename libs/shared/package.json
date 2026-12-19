@@ -295,6 +295,10 @@
       "types": "./dist/domain/pack-sync-result-line.d.ts",
       "default": "./dist/domain/pack-sync-result-line.js"
     },
+    "./oldest-served-adapter.js": {
+      "types": "./dist/domain/oldest-served-adapter.d.ts",
+      "default": "./dist/domain/oldest-served-adapter.js"
+    },
     "./session-length.js": {
       "types": "./dist/domain/session-length.d.ts",
       "default": "./dist/domain/session-length.js"

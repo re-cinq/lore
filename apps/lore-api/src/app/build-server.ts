@@ -21,6 +21,7 @@ import { traceHttp } from "@re-cinq/lore-server-core/platform/otel.js";
 import { rateLimit, resolvePrincipal } from "../transport/http/auth.js";
 import { trustedClientAddress } from "../transport/http/client-ip.js";
 import { registerRateLimit } from "../transport/http/rate-limit.js";
+import { registerOldestAdapterHeader } from "../transport/http/oldest-adapter-header.js";
 import { registerBearerScope } from "../transport/http/bearer-scope.js";
 import { registerRunRepoGuard } from "../transport/http/run-repo-guard.js";
 import {
@@ -106,6 +107,7 @@ function registerRequestGuards(
   getPool: () => Pool | null,
   mirrorOwnerOf: MirrorOwnerOf,
 ): void {
+  registerOldestAdapterHeader(server);
   registerRateLimit(server);
   registerBearerScope(server, getPool);
   registerRepoAlias(server, mirrorOwnerOf);

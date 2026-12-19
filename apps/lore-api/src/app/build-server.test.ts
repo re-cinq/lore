@@ -8,6 +8,7 @@ import {
   announceSessionEnded,
   onSessionEnded,
 } from "../work/auth/session-ended.js";
+import { OLDEST_SERVED_ADAPTER } from "@re-cinq/lore-shared/oldest-served-adapter.js";
 import { buildServer } from "./build-server.js";
 
 describe("lore-api request-error logging (#1324)", () => {
@@ -175,5 +176,54 @@ describe("buildServer route authentication", () => {
     expect(unguarded.map((r): unknown => r.settings.auth)).toEqual(
       SELF_AUTHENTICATING_ROUTES.map(() => false),
     );
+  });
+});
+
+describe("buildServer oldest adapter header (specs/npx-install FR-033)", () => {
+  async function headerOf(url: string, authorization?: string) {
+    const server = buildServer(() => null);
+
+    server.route({
+      method: "GET",
+      path: "/api/probe-ok",
+      options: { auth: false },
+      handler: () => ({ ok: true }),
+    });
+    const res = await server.inject({
+      method: "GET",
+      url,
+      headers: authorization ? { authorization } : {},
+    });
+
+    await server.stop();
+
+    return {
+      status: res.statusCode,
+      oldest: res.headers["x-lore-oldest-adapter"],
+    };
+  }
+
+  it("names the oldest served release on a 200 answer of /api/*", async () => {
+    expect(await headerOf("/api/probe-ok")).toEqual({
+      status: 200,
+      oldest: OLDEST_SERVED_ADAPTER,
+    });
+  });
+
+  it("names the oldest served release on a 401 answer of /api/*", async () => {
+    expect(await headerOf("/api/agent-stats")).toEqual({
+      status: 401,
+      oldest: OLDEST_SERVED_ADAPTER,
+    });
+  });
+
+  it("names the oldest served release on a 404 answer of /api/*", async () => {
+    expect(await headerOf("/api/no-such-route", "Bearer x")).toMatchObject({
+      oldest: OLDEST_SERVED_ADAPTER,
+    });
+  });
+
+  it("sets no header on /healthz, which is no /api/* route", async () => {
+    expect((await headerOf("/healthz")).oldest).toBeUndefined();
   });
 });

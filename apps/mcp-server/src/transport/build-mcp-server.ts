@@ -16,6 +16,7 @@ import { registerRunTools } from "./tools/runs/index.js";
 import { registerAuthTools } from "./tools/auth/index.js";
 import { setApiTokenSource } from "@re-cinq/lore-server-core/outbound/proxy.js";
 import { enforceToolScope } from "./caller-scopes.js";
+import { refuseOldAdapter } from "./refuse-old-adapter.js";
 import { gatewayApiToken } from "./gateway-own-token.js";
 import type { ServerMode } from "./tools/shared/repo-scope.js";
 
@@ -55,6 +56,7 @@ export function buildMcpServer(
     registerLaptopOnlyTools(server);
   }
   enforceToolScope(server);
+  refuseOldAdapter(server, bakedBuild()?.version);
 
   return server;
 }
