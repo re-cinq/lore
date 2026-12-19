@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # lore-doctor — health check for the Lore platform installation
-# Run standalone or as part of install.sh
+# Run standalone or as part of setup
 
 PASS=0
 FAIL=0
@@ -17,15 +17,13 @@ check() {
   fi
 }
 
-LORE_DIR="$HOME/.re-cinq/lore"
-
 echo "[lore] Running diagnostics..."
 echo ""
 
 # 1. MCP adapter entry point (local stdio; proxies to the Lore API)
-check "MCP adapter built" \
-  test -f "$LORE_DIR/apps/mcp-server/dist/index.js" || \
-  echo "     Fix: cd $LORE_DIR && npm ci --ignore-scripts && npm run build -w @re-cinq/lore-sdk -w @re-cinq/lore-shared -w @re-cinq/lore-server-core -w @re-cinq/lore-mcp"
+check "MCP adapter installed (~/.lore/bin/lore-mcp)" \
+  test -f "$HOME/.lore/bin/lore-mcp" || \
+  echo "     Fix: npx -y @re-cinq/lore-mcp@latest setup"
 
 # Node 22 or newer (the npx-installed adapter runs on it)
 node_major() {
@@ -124,32 +122,40 @@ check "Git can reach ${GITHUB_HOST:-github.com} (SSH)" \
   git_ssh_ok || \
   echo "     Fix: check SSH key config (ssh -T git@${GITHUB_HOST:-github.com})"
 
-# 5. Platform hooks
+# 5. Platform hooks (run from ~/.lore/bin)
 check "Platform hooks installed" \
-  grep -q "re-cinq/lore" "$HOME/.claude/settings.json" 2>/dev/null || \
-  echo "     Fix: node $LORE_DIR/scripts/lore-merge-settings.js"
+  grep -q "\.lore/bin" "$HOME/.claude/settings.json" 2>/dev/null || \
+  echo "     Fix: npx -y @re-cinq/lore-mcp@latest setup"
 
-# 6. Platform skills — every skill the checkout ships must be installed AND match
-# it. A stale copy is worse than a missing one: /lore-help would document
-# behaviour the installed skill does not have.
+# 6. Platform skills — every skill ~/.lore/installed.json lists must be installed AND
+# match its digest there. A stale copy is worse than a missing one: /lore-help
+# would document behaviour the installed skill does not have.
 check_skills() {
-  local src="$LORE_DIR/.claude/skills" name
-  [ -d "$src" ] || return 1
-  for skill_dir in "$src"/*/; do
-    [ -d "$skill_dir" ] || continue
-    name="$(basename "$skill_dir")"
-    [ -d "$HOME/.claude/skills/$name" ] || return 1
-    diff -rq "$skill_dir" "$HOME/.claude/skills/$name" >/dev/null 2>&1 || return 1
-  done
+  node -e '
+    const fs = require("fs"), path = require("path"), crypto = require("crypto");
+    const [installedFile, skillsDir] = process.argv.slice(1);
+    const walk = (dir, base = "") => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(path.join(dir, e.name), base + e.name + "/") : [base + e.name]);
+    const info = JSON.parse(fs.readFileSync(installedFile, "utf8"));
+    const skills = info.skills || [];
+    if (!skills.length) process.exit(1);
+    for (const name of skills) {
+      const dir = path.join(skillsDir, name);
+      if (!fs.existsSync(dir)) process.exit(1);
+      const hash = crypto.createHash("sha256");
+      for (const f of walk(dir).sort()) hash.update(f + "\0").update(fs.readFileSync(path.join(dir, f)));
+      if (hash.digest("hex") !== (info.digests || {})[name]) process.exit(1);
+    }
+  ' "$HOME/.lore/installed.json" "$HOME/.claude/skills"
 }
 check "Platform skills installed and current (/lore-help lists them)" \
   check_skills || \
-  echo "     Fix: $LORE_DIR/scripts/install.sh (refreshes changed skills)"
+  echo "     Fix: npx -y @re-cinq/lore-mcp@latest setup (refreshes changed skills)"
 
 # 7. Agent ID
 check "Agent ID configured" \
   test -f "$HOME/.lore/agent-id" || \
-  echo "     Fix: run install.sh or: mkdir -p ~/.lore && uuidgen > ~/.lore/agent-id"
+  echo "     Fix: npx -y @re-cinq/lore-mcp@latest setup or: mkdir -p ~/.lore && uuidgen > ~/.lore/agent-id"
 
 mcp_registered() {
   command -v claude >/dev/null 2>&1 || return 1
@@ -157,7 +163,7 @@ mcp_registered() {
 }
 check "lore-context MCP server registered for every repo (claude mcp get from \$HOME)" \
   mcp_registered || \
-  echo "     Fix: $LORE_DIR/scripts/install.sh (registers lore-context at user scope)"
+  echo "     Fix: npx -y @re-cinq/lore-mcp@latest setup (registers lore-context at user scope)"
 
 LORE_API_URL="${LORE_API_URL:-$(git config --global lore.api-url 2>/dev/null || true)}"
 # The person's pairing session (FR-359): OS credential store, then ~/.lore/session.json.
@@ -178,7 +184,7 @@ resolve_session() {
 LORE_TOKEN="$(resolve_session "$LORE_API_URL")"
 check "Lore API URL configured" \
   test -n "$LORE_API_URL" || \
-  echo "     Fix: LORE_API_URL=https://LORE_API_DOMAIN $LORE_DIR/scripts/install.sh"
+  echo "     Fix: LORE_API_URL=https://LORE_API_DOMAIN npx -y @re-cinq/lore-mcp@latest setup"
 check "Lore API token configured" \
   test -n "$LORE_TOKEN" || \
   echo "     Fix: sign in with the lore_sign_in tool of the lore-context MCP server"

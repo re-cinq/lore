@@ -33,19 +33,27 @@ Run these first. They are cheap and every mode needs them.
 # 1. Installed Lore skills — what the developer can actually invoke.
 ls -d "$HOME"/.claude/skills/lore-*/ 2>/dev/null
 
-# 2. The repo copies, for the drift check. The install checkout is canonical;
-#    fall back to the cwd repo when you are sitting in the lore checkout.
-SRC="$HOME/.re-cinq/lore/.claude/skills"
-[ -d "$SRC" ] || SRC="$(git rev-parse --show-toplevel 2>/dev/null)/.claude/skills"
-ls -d "$SRC"/lore-*/ 2>/dev/null
+# 2. What setup recorded: the skills Lore installed and the release they came from.
+cat "$HOME/.lore/installed.json" 2>/dev/null && echo
 
-# 3. Drift: which installed skills differ from the repo, and which are missing.
-for d in "$SRC"/lore-*/; do
-  name=$(basename "$d")
-  if [ ! -d "$HOME/.claude/skills/$name" ]; then echo "MISSING $name"
-  elif ! diff -rq "$d" "$HOME/.claude/skills/$name" >/dev/null 2>&1; then echo "STALE $name"
-  fi
-done
+# 3. Drift: which recorded skills are missing or differ from ~/.lore/installed.json.
+if [ -f "$HOME/.lore/installed.json" ]; then
+  node -e '
+    const fs = require("fs"), path = require("path"), crypto = require("crypto");
+    const [installedFile, skillsDir] = process.argv.slice(1);
+    const walk = (dir, base = "") => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(path.join(dir, e.name), base + e.name + "/") : e.isFile() && !/\.\d+\.tmp$/.test(e.name) ? [base + e.name] : []);
+    let info;
+    try { info = JSON.parse(fs.readFileSync(installedFile, "utf8")); } catch { process.exit(0); }
+    for (const name of info.skills || []) {
+      const dir = path.join(skillsDir, name);
+      if (!fs.existsSync(dir)) { console.log("MISSING " + name); continue; }
+      const hash = crypto.createHash("sha256");
+      for (const f of walk(dir).sort()) hash.update(f + "\0").update(fs.readFileSync(path.join(dir, f)));
+      if (hash.digest("hex") !== (info.digests || {})[name]) console.log("STALE " + name);
+    }
+  ' "$HOME/.lore/installed.json" "$HOME/.claude/skills" 2>/dev/null
+fi
 ```
 
 Then read each installed skill's `SKILL.md` and extract its Help block. Anchor
@@ -129,9 +137,9 @@ https://re-cinq.github.io/lore/run/onboard/ (the people who run the install).
 **7. Health footer — only when something is wrong.** Nothing to say means say
 nothing; do not print a green tick list.
 
-- `MISSING <name>` → *"`/<name>` ships with Lore but is not installed — run `scripts/install.sh`."*
-- `STALE <name>` → *"your installed `/<name>` differs from the repo copy — run `scripts/install.sh` to update it."*
-- No `$SRC` at all → *"no Lore checkout found at `~/.re-cinq/lore`, so I cannot check whether your skills are current."*
+- `MISSING <name>` → *"`/<name>` ships with Lore but is not installed — run `npx -y @re-cinq/lore-mcp@latest setup`."*
+- `STALE <name>` → *"your installed `/<name>` differs from the digest in `~/.lore/installed.json` — run `npx -y @re-cinq/lore-mcp@latest setup` to update it."*
+- No `~/.lore/installed.json` → *"no `~/.lore/installed.json` found, so I cannot check whether your skills are current — run `npx -y @re-cinq/lore-mcp@latest setup`."*
 
 ## Detail mode — `/lore-help <skill>`
 
@@ -157,8 +165,9 @@ would run.
 
 - **Never invent skill documentation.** Every per-skill line you print comes
   from that skill's own Help block or its frontmatter description.
-- **Read the installed copy, report against the repo copy.** The developer runs
-  what is in `~/.claude/skills`; the drift warning is what makes that honest.
+- **Read the installed copy, report against `~/.lore/installed.json`.** The
+  developer runs what is in `~/.claude/skills`; the drift warning is what makes
+  that honest.
 - **Only `lore-*` skills.** Other skills in `~/.claude/skills` belong to the
   developer or another tool; Lore does not document them.
 - **No network, no DB, no writes.** This skill only reads files. It never opens

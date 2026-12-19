@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   chainProblems,
   scriptChain,
   workspaceManifests,
 } from "./adapter-build-chain.mjs";
 
+const REPO_ROOT = new URL("../../", import.meta.url);
+const read = (path) => readFileSync(new URL(path, REPO_ROOT), "utf8");
 const ADAPTER = "@re-cinq/lore-mcp";
-const read = (path) =>
-  readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const manifests = [
   { name: "@re-cinq/lore-sdk", dependencies: {} },
   {
@@ -76,14 +76,31 @@ test("reads no chain from a script with no npm run build line", () => {
   assert.deepEqual(scriptChain("echo nothing\n"), []);
 });
 
-for (const script of ["scripts/lore-doctor.sh"]) {
-  test(`${script} builds every workspace the adapter imports, each after the ones it imports`, () => {
-    assert.deepEqual(
-      chainProblems(scriptChain(read(script)), {
-        manifests: workspaceManifests(new URL("../../", import.meta.url)),
-        adapter: ADAPTER,
-      }),
-      [],
-    );
-  });
-}
+test("install.sh and lore-doctor.sh run no workspace build chain, and lore-update.sh is absent", () => {
+  assert.deepEqual(scriptChain(read("scripts/install.sh")), []);
+  assert.deepEqual(scriptChain(read("scripts/lore-doctor.sh")), []);
+  assert.equal(existsSync(new URL("scripts/lore-update.sh", REPO_ROOT)), false);
+});
+
+test("workspaceManifests reads repository workspace dependencies and chainProblems validates build order against them", () => {
+  const repoManifests = workspaceManifests(REPO_ROOT);
+
+  assert.deepEqual(
+    chainProblems(
+      [
+        "@re-cinq/lore-sdk",
+        "@re-cinq/lore-shared",
+        "@re-cinq/lore-server-core",
+      ],
+      { manifests: repoManifests, adapter: "@re-cinq/lore-server-core" },
+    ),
+    [],
+  );
+  assert.deepEqual(
+    chainProblems(["@re-cinq/lore-shared", "@re-cinq/lore-server-core"], {
+      manifests: repoManifests,
+      adapter: "@re-cinq/lore-server-core",
+    }),
+    ["@re-cinq/lore-sdk is never built, and @re-cinq/lore-shared imports it"],
+  );
+});

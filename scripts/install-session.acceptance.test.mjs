@@ -160,28 +160,38 @@ async function startFakeLoreApi({ activeToken, repoStatusBody = null } = {}) {
   };
 }
 
-function seedDoctorEnvironment({ home, bin, loreDir }) {
-  mkdirSync(join(loreDir, "apps", "mcp-server", "dist"), { recursive: true });
-  writeFileSync(join(loreDir, "apps", "mcp-server", "dist", "index.js"), "");
-  mkdirSync(join(loreDir, ".claude", "skills", "lore-help"), {
-    recursive: true,
-  });
-  writeFileSync(
-    join(loreDir, ".claude", "skills", "lore-help", "SKILL.md"),
-    `# help${NL}`,
-  );
+function seedDoctorEnvironment({ home, bin }) {
+  const skillBody = `# help${NL}`;
 
   mkdirSync(join(home, ".claude", "skills", "lore-help"), { recursive: true });
   writeFileSync(
     join(home, ".claude", "skills", "lore-help", "SKILL.md"),
-    `# help${NL}`,
+    skillBody,
   );
   writeFileSync(
     join(home, ".claude", "settings.json"),
-    JSON.stringify({ hooks: { SessionStart: [{ command: "re-cinq/lore" }] } }),
+    JSON.stringify({
+      hooks: {
+        SessionStart: [{ command: join(home, ".lore", "bin", "hook.sh") }],
+      },
+    }),
   );
 
-  mkdirSync(join(home, ".lore"), { recursive: true });
+  mkdirSync(join(home, ".lore", "bin"), { recursive: true });
+  writeFileSync(join(home, ".lore", "bin", "lore-mcp"), "");
+  writeFileSync(
+    join(home, ".lore", "installed.json"),
+    JSON.stringify({
+      version: "1.0.0",
+      skills: ["lore-help"],
+      digests: {
+        "lore-help": createHash("sha256")
+          .update("SKILL.md\0")
+          .update(skillBody)
+          .digest("hex"),
+      },
+    }),
+  );
   writeFileSync(
     join(home, ".lore", "agent-id"),
     `11111111-1111-1111-1111-111111111111${NL}`,
@@ -189,6 +199,12 @@ function seedDoctorEnvironment({ home, bin, loreDir }) {
 
   writeStub(bin, "claude", "exit 0");
   writeStub(bin, "specify", "exit 0");
+  writeStub(bin, "npm", [
+    'case " $* " in',
+    '  *" view "*) echo "1.0.0" ;;',
+    '  *) echo "undefined" ;;',
+    "esac",
+  ]);
   writeStub(
     bin,
     "ssh",
@@ -203,7 +219,7 @@ test("lore-doctor.sh authenticates with the stored pairing session and ignores l
   try {
     const { home, bin, loreDir, gitConfig, env } = makeSandboxEnv(root);
 
-    seedDoctorEnvironment({ home, bin, loreDir });
+    seedDoctorEnvironment({ home, bin });
     writeStub(bin, "secret-tool", [
       `if [ "$1" = "lookup" ] && [ "$2" = "service" ] && [ "$3" = "lore-session" ] && [ "$4" = "account" ] && [ "$5" = "${api.url}" ]; then`,
       '  echo "session-from-keychain"',

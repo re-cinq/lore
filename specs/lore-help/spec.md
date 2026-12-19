@@ -61,18 +61,21 @@ cannot ship invisible to the index. The web UI editor for org-managed skills
 also validates or prompts for the Help block on create and update, so a
 DB-managed skill satisfies the `skill-help` CI check before it is stored.
 
-## Reading installed, reporting against the repo
+## Reading installed, reporting against `installed.json`
 
 `/lore-help` reads `~/.claude/skills` — what the developer can actually invoke —
-and compares each skill against the checkout at `~/.re-cinq/lore/.claude/skills`
-(falling back to the current repo when that is the lore checkout). Skills that
-are missing or that differ are reported in a health footer, and only then.
+and compares each skill against the SHA-256 digests recorded in
+`~/.lore/installed.json`. Skills that are missing (`MISSING <name>`), skills
+whose contents differ from their recorded digest (`STALE <name>`), or a missing
+`~/.lore/installed.json` are reported in a health footer pointing to
+`npx -y @re-cinq/lore-mcp@latest setup`, and only then.
 
-This closes a real trap: `install.sh` used to skip any skill directory that
+This closes a real trap: an older install used to skip any skill directory that
 already existed, so a skill edited upstream never reached a machine that had
-installed once. Install now refreshes a changed skill (`Updated /x`) instead of
-skipping it, and `lore-doctor` fails its skills check when any installed skill
-is absent or differs.
+installed once. `npx -y @re-cinq/lore-mcp@latest setup` and the adapter's
+session-start refresh now overwrite changed skills and record their digests in
+`~/.lore/installed.json`, and `scripts/lore-doctor.sh` fails its skills check
+when any recorded skill is absent or differs from its digest.
 
 ## Out of Scope
 

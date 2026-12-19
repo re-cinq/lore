@@ -4,9 +4,9 @@
 # Line 2: Lore repo status (conditional on onboarded repo)
 #
 # Configure: add to ~/.claude/settings.json:
-#   "statusLine": { "type": "command", "command": "~/.re-cinq/lore/scripts/lore-statusline.sh" }
+#   "statusLine": { "type": "command", "command": "~/.lore/bin/lore-statusline.sh" }
 #
-# Cache file is written by the SessionStart hook in install.sh
+# Cache file is written by the SessionStart hook that `npx -y @re-cinq/lore-mcp@latest setup` installs
 
 input=$(cat)
 
@@ -43,6 +43,10 @@ REPO=$(cd "$DIR" 2>/dev/null && git remote get-url origin 2>/dev/null | sed -E '
 HASH=$(echo -n "$REPO" | md5 2>/dev/null || echo -n "$REPO" | md5sum 2>/dev/null | cut -d' ' -f1)
 CACHE="/tmp/lore-status-${HASH}.json"
 
+# Installed version, from the file `setup` writes (~/.lore/installed.json)
+VERSION=$(jq -r '.version // empty' "$HOME/.lore/installed.json" 2>/dev/null)
+[ -n "$VERSION" ] && VERSION=" ${DIM}v${VERSION}${RESET}"
+
 if [ -f "$CACHE" ]; then
   ONBOARDED=$(jq -r '.onboarded // false' "$CACHE" 2>/dev/null)
 
@@ -61,7 +65,7 @@ if [ -f "$CACHE" ]; then
     [ "$AUTO_REVIEW" = "true" ] && PARTS="${PARTS:+$PARTS · }auto-review"
     PARTS="${PARTS:+$PARTS · }${DIM}${MEMORIES} memories${RESET}"
 
-    echo -e "${PURPLE}◉ Lore${RESET} ${PARTS}"
+    echo -e "${PURPLE}◉ Lore${RESET}${VERSION} ${PARTS}"
   else
     echo -e "${DIM}○ Lore: not onboarded${RESET}"
   fi
