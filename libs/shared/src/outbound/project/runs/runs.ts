@@ -74,6 +74,13 @@ export class FloorRuns {
     );
   }
 
+  /** What a run cost, for a run id read from this repository's own run list; null when the floor has no cost row for it. */
+  async runCost(runId: string): Promise<CostsRow | null> {
+    const rows = await this.floor.costs.summary({ run: runId }, "run");
+
+    return rows.find((row) => row.key === runId) ?? null;
+  }
+
   /** One page of the repository's runs matching the filter, newest first. */
   page(filter: RepoRunFilter = {}, at: PageAt = {}): Promise<RunPage> {
     return this.floor.runs.list(this.scoped(filter), at);

@@ -4,6 +4,8 @@ const LEAD_TIME_BUCKETS = [
   60, 300, 900, 1800, 3600, 7200, 14400, 28800, 43200, 86400, 172800, 604800,
 ];
 
+const CHANGE_COST_BUCKETS = [0.1, 0.5, 1, 2, 5, 10, 20, 50, 100, 250];
+
 export function floorInstruments(meter: Meter) {
   return {
     ...floorCoreInstruments(meter),
@@ -76,10 +78,23 @@ function loopHistograms(meter: Meter) {
         explicitBucketBoundaries: LEAD_TIME_BUCKETS,
       },
     }),
+    ...changeCostHistogram(meter),
     reviewResponse: meter.createHistogram("lore.review.response_seconds", {
       description: "Seconds a requested review waited for a person",
       advice: {
         explicitBucketBoundaries: LEAD_TIME_BUCKETS,
+      },
+    }),
+  };
+}
+
+function changeCostHistogram(meter: Meter) {
+  return {
+    changeCost: meter.createHistogram("lore.change.cost_usd", {
+      description:
+        "Floor cost in US dollars of every run keyed on a merged loop ticket, by repo; a change with any run of unknown cost is not observed",
+      advice: {
+        explicitBucketBoundaries: CHANGE_COST_BUCKETS,
       },
     }),
   };

@@ -5,6 +5,8 @@ import {
   settleMergedLoopTicket,
   type MergeSuccessDeps,
 } from "@re-cinq/lore-shared/backlog/loop-merge-success.js";
+import type { TicketCostRuns } from "@re-cinq/lore-shared/backlog/ticket-cost.js";
+import { recordMergedChangeCost } from "./change-cost-metric.js";
 import {
   firstPassReadsOf,
   recordMergedFirstPass,
@@ -23,6 +25,8 @@ export interface LoopMergeDeps {
   settle: MergeSuccessDeps;
   /** The repository's runs and reviews; without it no first-pass outcome is recorded. */
   firstPassReads?: (repo: string) => Promise<FirstPassReads | undefined>;
+  /** The repository's runs and what each cost; without it no change cost is recorded. */
+  costedRuns?: (repo: string) => Promise<TicketCostRuns | undefined>;
   /** The issue's event history; without it the lead time is not recorded. */
   listIssueEvents?: (
     repo: string,
@@ -43,15 +47,19 @@ export interface LoopMergeIssueOps {
 /** Wires a repository project's issue port into both ticket settlement and lead-time lookup. */
 export function withProjectIssues(
   settle: Omit<MergeSuccessDeps, "comment" | "removeLabel" | "closeIssue">,
-  projectFor: (
-    repo: string,
-  ) => Promise<{ issues: LoopMergeIssueOps } & Partial<FirstPassReads>>,
+  projectFor: (repo: string) => Promise<
+    {
+      issues: LoopMergeIssueOps;
+      runs?: TicketCostRuns;
+    } & Partial<FirstPassReads>
+  >,
 ): LoopMergeDeps {
   return {
     settle: projectSettleDeps(settle, projectFor),
     listIssueEvents: async (repo, issueNumber) =>
       (await projectFor(repo)).issues.listEvents(issueNumber),
     firstPassReads: async (repo) => firstPassReadsOf(await projectFor(repo)),
+    costedRuns: async (repo) => (await projectFor(repo)).runs,
   };
 }
 
@@ -107,6 +115,7 @@ function onPullRequestClosed(deps: LoopMergeDeps): EventHandler {
     }
     await recordLeadTime(deps, pull);
     await recordMergedFirstPass(deps.firstPassReads, pull);
+    await recordMergedChangeCost(deps.costedRuns, pull);
     const outcome = await settleMergedLoopTicket(
       deps.settle,
       pull.repo,

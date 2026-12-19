@@ -28,6 +28,7 @@ import {
   recordReviewRejectedAfterPass,
   recordReviewResponse,
   recordTicketFirstPass,
+  recordChangeCost,
   recordWebhookEvent,
   traceHttp,
 } from "./metrics.js";
@@ -375,6 +376,29 @@ describe("lore metrics", () => {
     expect(point).toMatchObject({
       attributes: { repo: "github.com/re-cinq/otto" },
       value: { count: 1, sum: 5400 },
+    });
+  });
+
+  it("observes 5.25 dollars of change cost for re-cinq/Otto under github.com/re-cinq/otto", async () => {
+    recordChangeCost("re-cinq/Otto", 5.25);
+
+    const [point] = points("lore.change.cost_usd", await collected());
+
+    expect(point).toMatchObject({
+      attributes: { repo: "github.com/re-cinq/otto" },
+      value: { count: 1, sum: 5.25 },
+    });
+  });
+
+  it("buckets change costs from 0.10 to 250 dollars", async () => {
+    recordChangeCost("re-cinq/Otto", 5.25);
+
+    const [cost] = points("lore.change.cost_usd", await collected());
+
+    expect(cost).toMatchObject({
+      value: {
+        buckets: { boundaries: [0.1, 0.5, 1, 2, 5, 10, 20, 50, 100, 250] },
+      },
     });
   });
 

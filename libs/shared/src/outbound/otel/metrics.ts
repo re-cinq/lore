@@ -164,6 +164,11 @@ export function recordTicketLeadTime(
   });
 }
 
+/** The floor cost in dollars of a merged change, under the repository as the floor names it. */
+export function recordChangeCost(repo: string, costUsd: number): void {
+  instruments().changeCost.record(costUsd, { repo: floorRepoOf(repo) });
+}
+
 /** How long a requested review waited for a person, in seconds, under the repository as the floor names it. */
 export function recordReviewResponse(repo: string, seconds: number): void {
   instruments().reviewResponse.record(seconds, { repo: floorRepoOf(repo) });
