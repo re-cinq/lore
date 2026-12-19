@@ -22,6 +22,8 @@ export interface PlanActions {
   reworkSpecs: () => Outcome;
   /** Runs the outline's validation again ahead of approval. */
   validate: () => Outcome;
+  /** Every section with settled input goes to the planning agent in one run; an error is the refusal to show under the button. */
+  refineAll: () => Outcome;
   /** The sketch agent draws the Prototype section; an error is the refusal to show under the button. */
   generatePrototype: () => Outcome;
 }

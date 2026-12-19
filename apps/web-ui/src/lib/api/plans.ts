@@ -134,6 +134,18 @@ export function validatePlan(
   });
 }
 
+/** Sends every section with settled input to the planning agent in one run; lore-api refuses when nothing waits or another run of the plan is open. */
+export function refineAllSections(
+  repo: string,
+  planId: string,
+  actor: string,
+): Promise<ApiResult<{ run_id: string; sections: string[] }>> {
+  return apiFetch("lore-api", `/api/repos/${repo}/plans/${planId}/refine-all`, {
+    method: "POST",
+    body: { actor },
+  });
+}
+
 /** Asks the sketch agent to draw the plan's Prototype section; lore-api refuses an approved plan and one an agent is working on. */
 export function askPrototype(
   repo: string,

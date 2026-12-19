@@ -6,6 +6,7 @@ import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import type { StalePlan } from "../../../work/plans/stale-refine-asks.js";
 import { mintCollabToken } from "../../../work/plans/collab-tokens.js";
+import { refineAllSections } from "../../../work/plans/refine-all-sections.js";
 import { planVerbsFor, type PlanVerbSeams } from "./plan-verbs-for.js";
 import type { PlanVerbs } from "@re-cinq/lore-shared/project/plans/plan-engine.js";
 import { pathPlans, pathRepo, repoPlan } from "./repo-plan.js";
@@ -43,6 +44,7 @@ export function plansRoutes(
     collabTokenRoute(getPool, seams),
     draftingRoute(getPool, seams),
     refineRoute(getPool, seams),
+    refineAllRoute(getPool, seams),
   ];
 }
 
@@ -238,6 +240,72 @@ const REFINE_OPTIONS = zodResponse(
     name: "PlanRefineAsked",
     status: 202,
     description: "The planning agent has been asked to refine one section",
+    errors: [404, 409],
+  },
+);
+
+// Every section with settled input no Refine has written in yet, in one run; with none, a 409 that says so and starts nothing.
+function refineAllRoute(
+  getPool: () => Pool | null,
+  seams: PlanVerbSeams,
+): ServerRoute {
+  return {
+    method: "POST",
+    path: `${BASE}/{id}/refine-all`,
+    options: REFINE_ALL_OPTIONS,
+    handler: withPool(getPool, async (pool, request, h) =>
+      h
+        .response(
+          await refineAll(await repoPlan(pool, request), request, seams),
+        )
+        .code(202),
+    ),
+  };
+}
+
+async function refineAll(
+  plan: Awaited<ReturnType<typeof repoPlan>>,
+  request: Request,
+  seams: PlanVerbSeams,
+) {
+  const { actor } = request.payload as z.infer<typeof RefineAllBody>;
+  const sections = await settledSections(plan.id, seams);
+  const verbs = await pathVerbs(request, seams);
+
+  return {
+    run_id: await verbs.refineAll(plan, { actor, sections }),
+    sections: sections.map(({ slot }) => slot),
+  };
+}
+
+async function settledSections(planId: string, { livePlan }: PlanVerbSeams) {
+  enforceTrue(livePlan, Error, "Refine all needs the live plan");
+  const { meta, blocks } = await livePlan(planId);
+  const sections = refineAllSections(meta.type, blocks);
+
+  enforceTrue(sections.length > 0, apiError(409), NOTHING_TO_REFINE);
+
+  return sections;
+}
+
+const NOTHING_TO_REFINE =
+  "nothing to refine: no answered question or resolved thread is waiting";
+
+const RefineAllBody = z.object({ actor: z.string().min(1) });
+
+const RefineAllSchema = z.object({
+  run_id: z.string(),
+  sections: z.array(z.string()),
+});
+
+const REFINE_ALL_OPTIONS = zodResponse(
+  { ...WRITE_OPTIONS, validate: { payload: zodValidate(RefineAllBody) } },
+  RefineAllSchema,
+  {
+    name: "PlanRefineAllAsked",
+    status: 202,
+    description:
+      "The planning agent has been asked to refine, in one run, every section with an answered question or resolved thread no Refine has written in yet",
     errors: [404, 409],
   },
 );

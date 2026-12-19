@@ -25,6 +25,7 @@ const actions = {
   retrySpecWork: vi.fn(async () => ({})),
   reworkSpecs: vi.fn(async () => ({})),
   validate: vi.fn(async () => ({})),
+  refineAll: vi.fn(async () => ({})),
 };
 
 interface OutlineOptions {
@@ -44,6 +45,7 @@ const outline = (
     <PlanOutlineActions
       state={state}
       canApprove
+      sectionsWaiting={0}
       prUrl={pr ? `https://github.com/re-cinq/lore/pull/${pr}` : null}
       prNumber={pr}
       prTitle={prTitle}
@@ -59,7 +61,11 @@ describe("PlanOutlineActions", () => {
   it("offers Validate the plan above Approve plan while the plan is being written", () => {
     outline("writing");
 
-    expect(buttons()).toEqual(["Validate the plan", "Approve plan"]);
+    expect(buttons()).toEqual([
+      "Refine all (0)",
+      "Validate the plan",
+      "Approve plan",
+    ]);
   });
 
   it("holds Approve plan while the planning agent is refining a section", () => {
@@ -83,9 +89,10 @@ describe("PlanOutlineActions", () => {
       disabled: buttonElements.map((button) => button.hasAttribute("disabled")),
       titles: buttonElements.map((button) => button.getAttribute("title")),
     }).toEqual({
-      buttons: ["Validate the plan", "Approve plan"],
-      disabled: [true, true],
+      buttons: ["Refine all (0)", "Validate the plan", "Approve plan"],
+      disabled: [true, true, true],
       titles: [
+        "The validator is reading the plan",
         "The validator is reading the plan",
         "The validator is reading the plan",
       ],
@@ -102,7 +109,11 @@ describe("PlanOutlineActions", () => {
   it("offers Validate the plan above Approve plan while the plan's people answer the spec analysis's question", () => {
     outline("answering");
 
-    expect(buttons()).toEqual(["Validate the plan", "Approve plan"]);
+    expect(buttons()).toEqual([
+      "Refine all (0)",
+      "Validate the plan",
+      "Approve plan",
+    ]);
   });
 
   it("offers Reopen plan while the specs are being written", () => {
@@ -255,6 +266,7 @@ describe("PlanOutlineActions", () => {
       <PlanOutlineActions
         state="writing"
         canApprove
+        sectionsWaiting={0}
         prUrl={null}
         prNumber={null}
         prTitle={null}

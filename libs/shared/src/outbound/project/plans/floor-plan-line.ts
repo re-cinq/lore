@@ -20,12 +20,7 @@ import { enforceTrue } from "../../../lib/enforce.js";
 import { PLAN_APPROVE, PLAN_CREATE } from "./plan-run.js";
 import type { CitablePlan } from "../../../domain/feature-planning/plan-coverage.js";
 import type { RunsOf } from "../runs/runs.js";
-import {
-  briefFor,
-  openPrBrief,
-  revisedBrief,
-  type RefineRequest,
-} from "./plan-briefs.js";
+import { briefFor, openPrBrief, revisedBrief } from "./plan-briefs.js";
 import type { PlanSubject } from "./plan-engine.js";
 import {
   NOT_APPROVED,
@@ -37,7 +32,7 @@ import {
   type PlanRef,
   type SpecPrState,
 } from "./planning-line.js";
-import type { RefineAsk } from "./refine-asks.js";
+import type { RefineAsk, RefineSection } from "./refine-asks.js";
 import type { PlanStories } from "./plan-stories.js";
 import { storyOf } from "./plan-story.js";
 import { type SpecReviewReads } from "./spec-rework.js";
@@ -80,7 +75,8 @@ export interface FloorPlanMarkdown {
 }
 
 export interface FloorRefineInput extends FloorPlanMarkdown {
-  refine: RefineRequest;
+  /** The sections the ask names: one for a Refine, several for Refine all. */
+  sections: RefineSection[];
   /** Who asked, as the floor records it on the visit the ask opens. */
   actor: string;
 }

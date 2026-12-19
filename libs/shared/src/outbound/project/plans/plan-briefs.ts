@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { RefineSection } from "./refine-asks.js";
 
 /* What the planning line's agents are told about a plan. The plan itself reaches them as the plan.md their pod downloads, so a brief names the file and never carries its content — a plan of any size keeps the prompt small. Output formats live in the recipes, not here. */
 
@@ -17,12 +18,7 @@ export interface OpenFinding {
 }
 
 /** The editor's Refine ask: one section, what is settled in it, and its hash at the time of asking. */
-export interface RefineRequest {
-  slot: string;
-  title: string;
-  baseHash: string;
-  inputs: unknown;
-  uses: unknown;
+export interface RefineRequest extends RefineSection {
   /** Who asked, as the floor records it on the visit the ask opens. */
   actor: string;
 }
@@ -51,15 +47,49 @@ export function refineBrief(
   request: RefineRequest,
   findings: readonly OpenFinding[] = [],
 ): string {
-  const ask = `Refine the section "${request.title}" (<!-- slot:${request.slot} -->) of the live plan "${plan.title}", building on its answered questions and resolved comments. Where a settled answer asks for structure the plan lacks — a section per item, say — add those sections with \`add-section\`, placed after this one, rather than writing them into this section. Where a settled comment or answered question asks for this section to go, remove it with \`remove-section\` instead of emptying it. Change another existing section ONLY where one of those settled answers makes what it says wrong, or where a finding listed below is on it. Your edits land in the live plan as you make them, and nobody accepts them first: never write a claim that another section or a settled answer contradicts, and ask with \`add-question\` where you disagree with one. Leave every other section exactly as it is.`;
-  const settled = settledLines(request.inputs);
+  const ask = `Refine the section "${request.title}" (<!-- slot:${request.slot} -->) of the live plan "${plan.title}", building on its answered questions and resolved comments. ${rulesFor({ after: "this one", leaving: "this section" })}`;
 
+  return briefed(ask, settledLines(request.inputs), findings);
+}
+
+/** Refine all: every section with settled input, in one pass. Each input is listed under the section it came from, since an id alone does not say where to look. */
+export function refineAllBrief(
+  plan: PlanView,
+  sections: readonly RefineSection[],
+  findings: readonly OpenFinding[] = [],
+): string {
+  const named = sections
+    .map(({ title, slot }) => `"${title}" (<!-- slot:${slot} -->)`)
+    .join(", ");
+  const ask = `Refine these sections of the live plan "${plan.title}" in this one pass: ${named}, building on their answered questions and resolved comments. ${rulesFor({ after: "the section it came from", leaving: "one of these sections" })}`;
+  const settled = sections.flatMap(({ slot, inputs }) =>
+    settledLines(inputs, slot),
+  );
+
+  return briefed(ask, settled, findings);
+}
+
+function briefed(
+  ask: string,
+  settled: readonly string[],
+  findings: readonly OpenFinding[],
+): string {
   return withFindings(
     settled.length === 0
       ? ask
       : [ask, [SETTLED_RULE, ...settled].join("\n")].join("\n\n"),
     findings,
   );
+}
+
+function rulesFor({
+  after,
+  leaving,
+}: {
+  after: string;
+  leaving: string;
+}): string {
+  return `Where a settled answer asks for structure the plan lacks — a section per item, say — add those sections with \`add-section\`, placed after ${after}, rather than writing them into ${leaving}. Where a settled comment or answered question asks for ${leaving} to go, remove it with \`remove-section\` instead of emptying it. Change another existing section ONLY where one of those settled answers makes what it says wrong, or where a finding listed below is on it. Your edits land in the live plan as you make them, and nobody accepts them first: never write a claim that another section or a settled answer contradicts, and ask with \`add-question\` where you disagree with one. Leave every other section exactly as it is.`;
 }
 
 /** Findings are not the conversation: nobody resolves them by hand on an approved plan, whose editor is read-only, so they are work for the pass. The block itself stays — the check that wrote it reconciles its own on the next pass, which is what makes a finding disappear when its cause is gone. */
@@ -103,22 +133,23 @@ const settledInputsSchema = z.object({
 });
 
 /** The settled inputs the editor handed the ask, one line each; a shape this does not know lists none rather than refusing the Refine. */
-function settledLines(inputs: unknown): string[] {
+function settledLines(inputs: unknown, onSlot?: string): string[] {
   const parsed = settledInputsSchema.safeParse(inputs);
 
   if (!parsed.success) {
     return [];
   }
   const { answered, resolved } = parsed.data;
+  const where = onSlot === undefined ? "" : ` on \`${onSlot}\``;
 
   return [
     ...answered.map(
       (one) =>
-        `- Answered ${one.questionId}: "${oneLine(one.question)}" — ${oneLine(one.answer)}`,
+        `- Answered ${one.questionId}${where}: "${oneLine(one.question)}" — ${oneLine(one.answer)}`,
     ),
     ...resolved.map(
       ({ commentId, said }) =>
-        `- Resolved thread ${commentId}: ${said.map(({ author, text }) => `${author}: "${oneLine(text)}"`).join(" ")}`,
+        `- Resolved thread ${commentId}${where}: ${said.map(({ author, text }) => `${author}: "${oneLine(text)}"`).join(" ")}`,
     ),
   ];
 }

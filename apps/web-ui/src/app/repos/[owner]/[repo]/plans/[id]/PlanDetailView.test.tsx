@@ -55,6 +55,7 @@ const actions = {
   retrySpecWork: async () => ({}),
   reworkSpecs: async () => ({}),
   validate: async () => ({}),
+  refineAll: async () => ({}),
   generatePrototype: async () => ({}),
   deletePlan: vi.fn(async () => ({})),
   story: null,

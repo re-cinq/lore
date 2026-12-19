@@ -2,13 +2,25 @@ import { describe, expect, it } from "vitest";
 import { settleRefine, type RefineSettlePorts } from "./refine-settled.js";
 import type { RefineAsk } from "@re-cinq/lore-shared/project/plans/refine-asks.js";
 
-const ASK: RefineAsk = {
-  planId: "p1",
+const INTENT = {
   slot: "intent",
   title: "Intent",
   baseHash: "3f9a",
   inputs: {},
   uses: { answers: ["a1"] },
+};
+
+const SCOPE = {
+  slot: "scope",
+  title: "Scope",
+  baseHash: "77b1",
+  inputs: {},
+  uses: { comments: ["c1"] },
+};
+
+const ASK: RefineAsk = {
+  planId: "p1",
+  sections: [INTENT],
   brief: 'Refine the section "Intent" (<!-- slot:intent -->)',
 };
 
@@ -42,10 +54,36 @@ describe("settleRefine", () => {
     const settled = await settleRefine("p1", { outcome: "success" }, ports);
 
     expect({ settled, calls, cleared }).toEqual({
-      settled: { settled: true, slot: "intent" },
+      settled: { settled: true, slots: ["intent"] },
       calls: ['finish intent {"answers":["a1"]}'],
       cleared: ["p1"],
     });
+  });
+
+  it("finishes both the intent and scope sections with their own uses when a Refine all pass succeeded, and clears the ask once", async () => {
+    const { ports, calls, cleared } = scene({
+      ...ASK,
+      sections: [INTENT, SCOPE],
+    });
+
+    const settled = await settleRefine("p1", { outcome: "success" }, ports);
+
+    expect({ settled, calls, cleared }).toEqual({
+      settled: { settled: true, slots: ["intent", "scope"] },
+      calls: [
+        'finish intent {"answers":["a1"]}',
+        'finish scope {"comments":["c1"]}',
+      ],
+      cleared: ["p1"],
+    });
+  });
+
+  it("fails both the intent and scope sections with the reason the pass stopped for", async () => {
+    const { ports, calls } = scene({ ...ASK, sections: [INTENT, SCOPE] });
+
+    await settleRefine("p1", { outcome: "failed", reason: "pod died" }, ports);
+
+    expect(calls).toEqual(["fail intent pod died", "fail scope pod died"]);
   });
 
   it("fails the pending ask with the reason the pass stopped for, so the section says why", async () => {

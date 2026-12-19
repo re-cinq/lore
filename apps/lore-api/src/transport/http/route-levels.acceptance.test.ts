@@ -1219,6 +1219,13 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
       payload: { known: "context", createdBy: "ben" },
     }),
   },
+  "POST /api/repos/{owner}/{repo}/plans/{id}/refine-all": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/repos/${repo}/plans/${PLAN_FOR_REPO[repo]}/refine-all`,
+      payload: { actor: "ben" },
+    }),
+  },
   "POST /api/repos/{owner}/{repo}/plans/{id}/refine": {
     defaultLevel: "write",
     buildRequest: (repo) => ({

@@ -7,6 +7,7 @@ import { StatusPill } from "@/components/StatusPill";
 import type { PlanStory } from "@/lib/api/plans";
 import type { PlanPageState } from "@/lib/plan-page-state";
 import ApprovePlanButton from "./ApprovePlanButton";
+import RefineAllButton from "./RefineAllButton";
 import ReopenPlanButton from "./ReopenPlanButton";
 import ValidatePlanButton from "./ValidatePlanButton";
 import type { PlanActions } from "./plan-actions";
@@ -14,11 +15,18 @@ import styles from "./PlanOutlineActions.module.scss";
 
 interface PlanOutlineActionsProps extends Pick<
   PlanActions,
-  "approve" | "reopen" | "retrySpecWork" | "reworkSpecs" | "validate"
+  | "approve"
+  | "reopen"
+  | "retrySpecWork"
+  | "reworkSpecs"
+  | "validate"
+  | "refineAll"
 > {
   state: PlanPageState;
   /** The outline's validation verdict; approval waits on it. */
   canApprove: boolean;
+  /** How many sections hold settled input no refine has used. */
+  sectionsWaiting: number;
   prUrl: string | null;
   prNumber: number | null;
   /** The PR's title as GitHub reports it; null names the PR by its number. */
@@ -204,24 +212,34 @@ function StateAction(props: PlanOutlineActionsProps) {
   );
 }
 
-function DraftActions({
-  state,
-  canApprove,
-  approve,
-  validate,
-  prNumber,
-}: PlanOutlineActionsProps) {
+function DraftActions(props: PlanOutlineActionsProps) {
+  const { state, canApprove, approve, prNumber } = props;
   const waitingOn = draftWaitingOn(state);
 
   return (
     <>
-      <ValidatePlanButton validate={validate} waitingOn={waitingOn} />
+      <SectionTools {...props} waitingOn={waitingOn} />
       <ApprovePlanButton
         canApprove={canApprove}
         approve={approve}
         waitingOn={waitingOn}
         updatesPr={state === "reopened" ? prNumber : null}
       />
+    </>
+  );
+}
+
+function SectionTools(props: PlanOutlineActionsProps & { waitingOn?: string }) {
+  const { sectionsWaiting, refineAll, validate, waitingOn } = props;
+
+  return (
+    <>
+      <RefineAllButton
+        count={sectionsWaiting}
+        refineAll={refineAll}
+        waitingOn={waitingOn}
+      />
+      <ValidatePlanButton validate={validate} waitingOn={waitingOn} />
     </>
   );
 }

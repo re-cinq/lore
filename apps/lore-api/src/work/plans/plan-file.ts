@@ -132,22 +132,34 @@ export async function planAgentView(
     ports.story(planId),
   ]);
 
+  const asked = refine ? askedOf(refine) : null;
+
   return {
     ...readView(blocks),
-    ...(refine ? { refine: askedOf(refine) } : {}),
+    ...(asked ? { refine: asked } : {}),
     ...(story ? { story } : {}),
   };
 }
 
-/** What a pass is asked to refine: the section and what the agent is told to do with it. */
+/** What a pass is asked to refine: its sections and what the agent is told to do with them. `slot` and `title` are the first section, which an agent prompt that reads one section keeps reading. */
 export interface PendingRefine {
+  sections: { slot: string; title: string }[];
   slot: string;
   title: string;
   brief: string;
 }
 
-function askedOf({ slot, title, brief }: RefineAsk): PendingRefine {
-  return { slot, title, brief };
+function askedOf({ sections, brief }: RefineAsk): PendingRefine | null {
+  const first = sections.at(0);
+
+  return first
+    ? {
+        sections: sections.map(({ slot, title }) => ({ slot, title })),
+        slot: first.slot,
+        title: first.title,
+        brief,
+      }
+    : null;
 }
 
 /** Writes what the edited file changed. A file with problems and nothing writable is refused whole, so a broken pass reads as a failure rather than as a silent no-op. */

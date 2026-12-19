@@ -15,6 +15,7 @@ import {
   startSpecWork,
   type RefineAsk,
   reworkSpecs,
+  refineAllSections,
   validatePlan,
 } from "@/lib/api/plans";
 import type { ApiResult } from "@/lib/api/result";
@@ -162,6 +163,14 @@ export async function validatePlanAction(
   planId: string,
 ): Promise<{ error?: string }> {
   return inUsersName(fullName, planId, validatePlan);
+}
+
+/** Sends every section with settled input to the planning agent in one run. */
+export async function refineAllAction(
+  fullName: string,
+  planId: string,
+): Promise<{ error?: string }> {
+  return inUsersName(fullName, planId, refineAllSections);
 }
 
 /** The sketch agent draws the plan's Prototype section. */

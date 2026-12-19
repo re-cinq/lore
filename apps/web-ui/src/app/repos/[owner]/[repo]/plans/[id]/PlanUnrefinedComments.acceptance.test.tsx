@@ -91,6 +91,7 @@ describe("PlanEditorPanel", () => {
         retrySpecWork={async () => ({})}
         reworkSpecs={async () => ({})}
         validate={async () => ({})}
+        refineAll={async () => ({})}
         generatePrototype={async () => ({})}
       />,
     );

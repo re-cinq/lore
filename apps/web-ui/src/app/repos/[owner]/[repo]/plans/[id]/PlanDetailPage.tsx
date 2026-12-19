@@ -18,6 +18,7 @@ import {
   retrySpecWorkAction,
   reworkSpecsAction,
   savePlanStoryAction,
+  refineAllAction,
   validatePlanAction,
 } from "./actions";
 
@@ -54,6 +55,7 @@ function boundActions(fullName: string, id: string) {
     retrySpecWork: retrySpecWorkAction.bind(null, fullName, id),
     reworkSpecs: reworkSpecsAction.bind(null, fullName, id),
     validate: validatePlanAction.bind(null, fullName, id),
+    refineAll: refineAllAction.bind(null, fullName, id),
     generatePrototype: generatePrototypeAction.bind(null, fullName, id),
     deletePlan: deletePlanAction.bind(null, fullName, id),
     saveStory: savePlanStoryAction.bind(null, fullName, id),

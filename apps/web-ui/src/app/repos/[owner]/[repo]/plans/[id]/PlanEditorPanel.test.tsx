@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ComponentProps } from "react";
 import { render, waitFor } from "@testing-library/react";
 import type { PlanEditorAdapters } from "@re-cinq/planning-editor";
+import { Doc } from "yjs";
 import type { PlanMeta } from "@re-cinq/planning-document";
 import PlanEditorPanel from "./PlanEditorPanel";
 
@@ -30,7 +31,7 @@ vi.mock("@/lib/live-socket/plan-provider", () => ({
   ) => {
     collab.token = token;
 
-    return { provider: {}, destroy: vi.fn() };
+    return { provider: { document: new Doc() }, destroy: vi.fn() };
   },
 }));
 vi.mock("@re-cinq/planning-editor", () => ({

@@ -3,6 +3,7 @@ import {
   approvedBrief,
   draftBrief,
   openPrBrief,
+  refineAllBrief,
   refineBrief,
   revisedBrief,
 } from "./plan-briefs.js";
@@ -133,6 +134,31 @@ describe("plan briefs", () => {
     expect(refineBrief(PLAN, THREAD_BEN_DID_IT)).toContain(
       "One whose outcome is unclear, or that you cannot use, ask about with `add-question` rather than guess",
     );
+  });
+
+  it("names the Intent and Scope sections by slot marker in one brief, each with its own settled answers, and keeps the rules of a single Refine", () => {
+    const scope = {
+      slot: "scope",
+      title: "In and out of scope",
+      baseHash: "77b1",
+      inputs: {
+        answered: [
+          { questionId: "q-out", question: "Is mobile in?", answer: "Yes" },
+        ],
+        resolved: [],
+      },
+      uses: { questions: ["q-out"], comments: [] },
+    };
+    const sections = [{ ...REQUEST }, scope];
+
+    expect(refineAllBrief(PLAN, sections).split("\n\n")).toEqual([
+      expect.stringMatching(
+        /^Refine these sections of the live plan "Faster checkout" in this one pass: "Intent" \(<!-- slot:intent -->\), "In and out of scope" \(<!-- slot:scope -->\), building on their answered questions and resolved comments\. .*remove-section.*Leave every other section exactly as it is\.$/,
+      ),
+      [SETTLED_RULE, '- Answered q-out on `scope`: "Is mobile in?" — Yes'].join(
+        "\n",
+      ),
+    ]);
   });
 
   it("briefs a spec pass after spec PR #7 merged as an amendment of what is on main", () => {

@@ -14,9 +14,7 @@ import {
   type FloorRefineInput,
 } from "./floor-plan-line.js";
 import type { PlanSubject } from "./plan-engine.js";
-import type { RefineRequest } from "./plan-briefs.js";
-import type { PlanRef } from "./planning-line.js";
-import type { RefineAsk } from "./refine-asks.js";
+import type { RefineSection } from "./refine-asks.js";
 import { approvedRefineRefusal } from "./refine-refusal.js";
 import { storeMarkdown } from "./plan-blobs.js";
 import { PLAN_PROTOTYPE, PLAN_REFINE, PLAN_VALIDATE } from "./plan-run.js";
@@ -82,22 +80,23 @@ export async function sketchFloorPlan(
   });
 }
 
-/** Writes the Refine ask down and starts its run: `plan-prototype` for the Prototype section, `plan-refine` for any other. Refused for an approved plan, whose sections its approval settled, and while a planning run of the plan is open, since two agents would edit the same blocks. */
+/** Writes the Refine ask down and starts its run: `plan-prototype` for a Refine of the Prototype section alone, `plan-refine` for any other, one section or several. Refused for an approved plan, whose sections its approval settled, and while a planning run of the plan is open, since two agents would edit the same blocks. The run's id. */
 export async function askFloorRefine(
   deps: FloorPlanDeps,
-  { plan, planMarkdown, brief, refine }: FloorRefineInput,
-): Promise<void> {
+  { plan, planMarkdown, brief, sections }: FloorRefineInput,
+): Promise<string> {
   const previous = await refinableLine(deps, plan);
   const run = { plan, planMarkdown, brief };
 
-  await deps.recordRefineAsk(askOf(plan, refine, brief));
+  await deps.recordRefineAsk({
+    planId: plan.id,
+    sections: sections.map(sectionOf),
+    brief,
+  });
 
-  if (refine.slot === PROTOTYPE_SLOT) {
-    await startPrototype(deps, previous, run);
-
-    return;
-  }
-  await startRefine(deps, previous, run);
+  return sections.length === 1 && sections[0]?.slot === PROTOTYPE_SLOT
+    ? startPrototype(deps, previous, run)
+    : startRefine(deps, previous, run);
 }
 
 /** The plan's line, once neither its approval nor an open planning run refuses a person's ask for an agent. */
@@ -150,8 +149,12 @@ async function handedPlan(
   };
 }
 
-function askOf(plan: PlanRef, refine: RefineRequest, brief: string): RefineAsk {
-  const { slot, title, baseHash, inputs, uses } = refine;
-
-  return { planId: plan.id, slot, title, baseHash, inputs, uses, brief };
+function sectionOf({
+  slot,
+  title,
+  baseHash,
+  inputs,
+  uses,
+}: RefineSection): RefineSection {
+  return { slot, title, baseHash, inputs, uses };
 }

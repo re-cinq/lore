@@ -23,6 +23,7 @@ const {
   refinePlanAction,
   draftAgainAction,
   generatePrototypeAction,
+  refineAllAction,
   reopenPlanAction,
   retrySpecWorkAction,
   reworkSpecsAction,
@@ -286,6 +287,36 @@ describe("generatePrototypeAction", () => {
 
     expect(await generatePrototypeAction("re-cinq/lore", "p1")).toEqual({
       error: "The planning agent is still working on this plan.",
+    });
+  });
+});
+
+describe("refineAllAction", () => {
+  it("sends plan p1's settled sections to the planning agent in gedaiu's name", async () => {
+    answer(202, { run_id: "r1", sections: ["intent", "scope"] });
+
+    expect({
+      result: await refineAllAction("re-cinq/lore", "p1"),
+      url: String(fetchMock.mock.calls[0][0]),
+      body: JSON.parse(
+        String((fetchMock.mock.calls[0][1] as RequestInit).body),
+      ) as unknown,
+    }).toEqual({
+      result: {},
+      url: "http://api:3000/api/repos/re-cinq/lore/plans/p1/refine-all",
+      body: { actor: "gedaiu" },
+    });
+  });
+
+  it("reports lore-api's reason when plan p1 has nothing waiting to refine", async () => {
+    answer(409, {
+      error:
+        "nothing to refine: no answered question or resolved thread is waiting",
+    });
+
+    expect(await refineAllAction("re-cinq/lore", "p1")).toEqual({
+      error:
+        "Nothing to refine: no answered question or resolved thread is waiting.",
     });
   });
 });

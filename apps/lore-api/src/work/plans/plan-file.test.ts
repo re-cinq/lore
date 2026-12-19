@@ -17,6 +17,7 @@ import {
   planSnapshot,
   type PlanFilePorts,
 } from "./plan-file.js";
+import type { RefineAsk } from "@re-cinq/lore-shared/project/plans/refine-asks.js";
 import type { PlanStoryContext } from "@re-cinq/lore-shared/project/plans/plan-story.js";
 
 const META = { ...planMeta("feature", "Faster checkout"), id: "p1" };
@@ -26,18 +27,16 @@ const BLOCKS = planWith("feature", {
 });
 const PLAN_MD = planToMarkdown(BLOCKS, templateFor("feature"));
 
-const PENDING_ASK = {
+const PENDING_ASK: RefineAsk = {
   planId: "p1",
-  slot: "intent",
-  title: "Intent",
-  baseHash: "3f9a",
-  inputs: {},
-  uses: {},
+  sections: [
+    { slot: "intent", title: "Intent", baseHash: "3f9a", inputs: {}, uses: {} },
+  ],
   brief: 'Refine the section "Intent" (<!-- slot:intent -->) of the live plan',
 };
 
 function recordingPorts(
-  pendingAsk: typeof PENDING_ASK | null = null,
+  pendingAsk: RefineAsk | null = null,
   story: PlanStoryContext | null = null,
 ) {
   const writes: Array<{ call: string; request: unknown }> = [];
@@ -370,6 +369,35 @@ describe("planAgentView — the pending Refine", () => {
     const view = await planAgentView("p1", ports);
 
     expect(view.refine).toEqual({
+      sections: [{ slot: "intent", title: "Intent" }],
+      slot: "intent",
+      title: "Intent",
+      brief: PENDING_ASK.brief,
+    });
+  });
+
+  it("lists the intent and scope sections of a Refine all, the first also as slot and title", async () => {
+    const { ports } = recordingPorts({
+      ...PENDING_ASK,
+      sections: [
+        ...PENDING_ASK.sections,
+        {
+          slot: "scope",
+          title: "Scope",
+          baseHash: "77b1",
+          inputs: {},
+          uses: {},
+        },
+      ],
+    });
+
+    const view = await planAgentView("p1", ports);
+
+    expect(view.refine).toEqual({
+      sections: [
+        { slot: "intent", title: "Intent" },
+        { slot: "scope", title: "Scope" },
+      ],
       slot: "intent",
       title: "Intent",
       brief: PENDING_ASK.brief,

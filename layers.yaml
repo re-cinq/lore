@@ -401,6 +401,8 @@ layers:
       - "@re-cinq/lore-shared"
       - "@re-cinq/planning-document"
       - "@re-cinq/planning-editor"
+      # The live plan document the editor holds: the plan page counts its sections waiting for a refine.
+      - "@re-cinq/planning-yjs"
       # The run graph is UI, like the editor: only the run page that mounts it may.
       - "@re-cinq/floor-graph"
 

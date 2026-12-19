@@ -3,6 +3,7 @@
 import {
   approvedBrief,
   draftBrief,
+  refineAllBrief,
   refineBrief,
   sketchBrief,
   type OpenFinding,
@@ -14,6 +15,7 @@ import {
   sketchFloorPlan,
   validateFloorPlan,
 } from "./floor-plan-by-hand.js";
+import type { RefineSection } from "./refine-asks.js";
 import { floorPlanLineState } from "./floor-plan-runs.js";
 import { reopenWhenAuthorWaits } from "./planning-line.js";
 import type {
@@ -52,12 +54,17 @@ export function repoPlanVerbs(
   deps: FloorPlanDeps,
   snapshotOf: SnapshotOf,
 ): PlanVerbs {
-  const verbs = floorPlanVerbs(deps, snapshotOf);
-  const own = ownedBy(repo);
+  return ownedVerbs(floorPlanVerbs(deps, snapshotOf), ownedBy(repo));
+}
 
+function ownedVerbs(
+  verbs: PlanVerbs,
+  own: ReturnType<typeof ownedBy>,
+): PlanVerbs {
   return {
     draft: own(verbs.draft),
     refine: own(verbs.refine),
+    refineAll: own(verbs.refineAll),
     approvalDecision: own(verbs.approvalDecision),
     handOverApproved: own(verbs.handOverApproved),
     reopen: own(verbs.reopen),
@@ -101,27 +108,44 @@ function markdownVerbs(
 
   return {
     ...draftingVerbs(deps, briefed),
+    ...refiningVerbs(deps, briefed),
     sketch: sketchVerb(deps, briefed),
     ...approvalVerbs(deps, briefed),
   };
 }
 
-/** The two verbs a plan still being written serves: the draft, and one section's Refine. */
+/** The verb a plan still being written serves first: the draft. */
 function draftingVerbs(
   deps: FloorPlanDeps,
   briefed: Briefed,
-): Pick<PlanContentVerbs, "draft" | "refine"> {
+): Pick<PlanContentVerbs, "draft"> {
   return {
     draft: async (plan, request) =>
       startFloorDrafting(
         deps,
         await briefed(plan, draftBriefOf(plan, request.known)),
       ),
-    refine: async (plan, refine) =>
-      askFloorRefine(deps, {
+  };
+}
+
+/** One section's Refine, and Refine all over the sections a person's answers settled. */
+function refiningVerbs(
+  deps: FloorPlanDeps,
+  briefed: Briefed,
+): Pick<PlanContentVerbs, "refine" | "refineAll"> {
+  return {
+    refine: async (plan, refine) => {
+      await askFloorRefine(deps, {
         ...(await briefed(plan, refineBriefOf(plan, refine))),
-        refine,
+        sections: [refine],
         actor: refine.actor,
+      });
+    },
+    refineAll: async (plan, { actor, sections }) =>
+      askFloorRefine(deps, {
+        ...(await briefed(plan, refineAllBriefOf(plan, sections))),
+        sections,
+        actor,
       }),
   };
 }
@@ -147,6 +171,11 @@ const refineBriefOf =
   (plan: PlanSubject, refine: RefineRequest): BriefOf =>
   (seen) =>
     refineBrief(plan, refine, seen.openFindings);
+
+const refineAllBriefOf =
+  (plan: PlanSubject, sections: RefineSection[]): BriefOf =>
+  (seen) =>
+    refineAllBrief(plan, sections, seen.openFindings);
 
 /** The two verbs an approved plan's own brief serves: handing it over, and a fresh pass over specs it already has. */
 function approvalVerbs(

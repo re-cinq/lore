@@ -1,8 +1,8 @@
-// An analyze pass has ended: the section a person asked about is marked answered, or told why it was not, and the ask is cleared either way (specs/7-feature-planning FR-18).
+// An analyze pass has ended: every section a person asked about is marked answered, or told why it was not, and the ask is cleared either way (specs/7-feature-planning FR-18).
 
 import type {
-  RefineAsk,
   RefineAsks,
+  RefineSection,
 } from "@re-cinq/lore-shared/project/plans/refine-asks.js";
 
 export interface RefineSettlePorts {
@@ -29,7 +29,7 @@ export interface PassEnd {
 
 export interface RefineSettled {
   settled: boolean;
-  slot?: string;
+  slots?: string[];
 }
 
 const STOPPED = "the planning agent stopped before it answered";
@@ -45,22 +45,25 @@ export async function settleRefine(
   if (!ask) {
     return { settled: false };
   }
-  await answer(ask, pass, ports);
+
+  // One after another: every answer writes the same live document.
+  for (const section of ask.sections) {
+    await answer(ask.planId, section, pass, ports);
+  }
   // Cleared even when the pass stopped: a second Refine must not read the first's failure as its own.
   await ports.refineAsks.clear(planId);
 
-  return { settled: true, slot: ask.slot };
+  return { settled: true, slots: ask.sections.map(({ slot }) => slot) };
 }
 
 function answer(
-  ask: RefineAsk,
+  planId: string,
+  { slot, uses }: RefineSection,
   pass: PassEnd,
   ports: RefineSettlePorts,
 ): Promise<unknown> {
-  const { planId, slot } = ask;
-
   return pass.outcome === "success"
-    ? ports.writer.finishRefine({ planId, slot, uses: ask.uses })
+    ? ports.writer.finishRefine({ planId, slot, uses })
     : ports.writer.failRefine({
         planId,
         slot,

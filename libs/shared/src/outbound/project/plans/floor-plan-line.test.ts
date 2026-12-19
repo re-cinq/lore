@@ -301,7 +301,7 @@ describe("askFloorRefine", () => {
       plan: DRAFT,
       planMarkdown: MARKDOWN,
       brief: BRIEF,
-      refine: REFINE,
+      sections: [REFINE],
       actor: "ana",
     });
 
@@ -317,11 +317,15 @@ describe("askFloorRefine", () => {
       asks: [
         {
           planId: "p1",
-          slot: "intent",
-          title: "Intent",
-          baseHash: "3f9a",
-          inputs: {},
-          uses: { answers: ["a1"] },
+          sections: [
+            {
+              slot: "intent",
+              title: "Intent",
+              baseHash: "3f9a",
+              inputs: {},
+              uses: { answers: ["a1"] },
+            },
+          ],
           brief: BRIEF,
         },
       ],
@@ -335,7 +339,7 @@ describe("askFloorRefine", () => {
       plan: DRAFT,
       planMarkdown: MARKDOWN,
       brief: BRIEF,
-      refine: REFINE,
+      sections: [REFINE],
       actor: "ana",
     });
 
@@ -350,7 +354,7 @@ describe("askFloorRefine", () => {
         plan: DRAFT,
         planMarkdown: MARKDOWN,
         brief: BRIEF,
-        refine: REFINE,
+        sections: [REFINE],
         actor: "ana",
       }),
     ).rejects.toMatchObject({
@@ -367,13 +371,46 @@ describe("askFloorRefine", () => {
       plan: DRAFT,
       planMarkdown: MARKDOWN,
       brief: BRIEF,
-      refine: { ...REFINE, slot: "prototype", title: "Prototype" },
+      sections: [{ ...REFINE, slot: "prototype", title: "Prototype" }],
       actor: "ana",
     });
 
-    expect({ post: posts(requests).at(-1), asked: asks.at(0)?.slot }).toEqual({
+    expect({
+      post: posts(requests).at(-1),
+      asked: asks.at(0)?.sections.map(({ slot }) => slot),
+    }).toEqual({
       post: started("sketch", "plan-prototype"),
-      asked: "prototype",
+      asked: ["prototype"],
+    });
+  });
+
+  it("starts one plan-refine run and records one ask naming the intent and scope sections, when refine all hands it both", async () => {
+    const { deps, requests, asks } = scene(NO_RUN);
+    const scope = {
+      ...REFINE,
+      slot: "scope",
+      title: "Scope",
+      baseHash: "77b1",
+    };
+
+    const runId = await askFloorRefine(deps, {
+      plan: DRAFT,
+      planMarkdown: MARKDOWN,
+      brief: BRIEF,
+      sections: [REFINE, scope],
+      actor: "ana",
+    });
+
+    expect({
+      runId,
+      starts: posts(requests)
+        .map((post) => post.path)
+        .filter((path) => path.endsWith("/start")),
+      slots: asks.map((ask) => ask.sections.map(({ slot }) => slot)),
+    }).toEqual({
+      runId: "run-new",
+      starts: ["/assembly-lines/plan-refine/start"],
+      slots: [["intent", "scope"]],
     });
   });
 
@@ -384,7 +421,7 @@ describe("askFloorRefine", () => {
       plan: DRAFT,
       planMarkdown: MARKDOWN,
       brief: BRIEF,
-      refine: REFINE,
+      sections: [REFINE],
       actor: "ana",
     });
 
@@ -490,7 +527,7 @@ async function refusalsOf(
         plan,
         planMarkdown: MARKDOWN,
         brief: BRIEF,
-        refine: REFINE,
+        sections: [REFINE],
         actor: "ana",
       })
         .then(() => "resumed")
@@ -698,6 +735,25 @@ describe("the round's brief the floor's planning agent is given", () => {
     await verbs.refine(DRAFT, REFINE);
 
     expect(asks.at(0)?.brief).toContain("<!-- slot:intent -->");
+  });
+
+  it("names the intent and scope sections in the one brief refine all gives the agent, and answers the run it started", async () => {
+    const { deps, asks } = scene(NO_RUN);
+    const verbs = floorPlanVerbs(deps, async () => ({
+      planMarkdown: MARKDOWN,
+    }));
+
+    const runId = await verbs.refineAll(DRAFT, {
+      actor: "ana",
+      sections: [REFINE, { ...REFINE, slot: "scope", title: "Scope" }],
+    });
+
+    expect({ runId, brief: asks.at(0)?.brief }).toEqual({
+      runId: "run-new",
+      brief: expect.stringMatching(
+        /slot:intent -->\), "Scope" \(<!-- slot:scope -->\)/,
+      ),
+    });
   });
 
   it("lists the plan's unresolved finding in the brief a Refine gives the agent, and in a draft's", async () => {

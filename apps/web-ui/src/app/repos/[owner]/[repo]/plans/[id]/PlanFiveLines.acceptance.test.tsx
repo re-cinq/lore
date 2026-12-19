@@ -53,6 +53,7 @@ const OUTLINE_ACTIONS = {
   retrySpecWork: async () => ({}),
   reworkSpecs: async () => ({}),
   validate: async () => ({}),
+  refineAll: async () => ({}),
   story: null,
 };
 
@@ -149,6 +150,7 @@ describe("Plan page across the five planning lines (FR-4.7, FR-17, FR-27)", () =
             <PlanOutlineActions
               state={state}
               canApprove
+              sectionsWaiting={0}
               prUrl={null}
               prNumber={null}
               prTitle={null}

@@ -29,7 +29,7 @@ const RefineSettledBody = z.object({
 
 const RefineSettledSchema = z.object({
   settled: z.boolean(),
-  slot: z.string().optional(),
+  slots: z.array(z.string()).optional(),
 });
 
 const REFINE_SETTLED_OPTIONS = {
@@ -59,7 +59,12 @@ function refineSettledRoute(ports: PlanFilePorts): ServerRoute {
 
 const PlanAgentViewSchema = z.object({
   refine: z
-    .object({ slot: z.string(), title: z.string(), brief: z.string() })
+    .object({
+      sections: z.array(z.object({ slot: z.string(), title: z.string() })),
+      slot: z.string(),
+      title: z.string(),
+      brief: z.string(),
+    })
     .optional(),
   sections: z.array(
     z.object({

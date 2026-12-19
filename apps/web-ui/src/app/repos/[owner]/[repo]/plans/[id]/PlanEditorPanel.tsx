@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import type { PlanMeta } from "@re-cinq/planning-document";
+import type { Doc } from "yjs";
 import {
   PlanEditor,
   transportFor,
@@ -20,7 +21,7 @@ import type { PlanActions } from "./plan-actions";
 import PlanBlockAnchor from "./PlanBlockAnchor";
 import PlanMockup from "./PlanMockup";
 import { PlanBodyLoading } from "./PlanDetailSkeleton";
-import PlanOutlineActions from "./PlanOutlineActions";
+import PlanOutlineFooter from "./PlanOutlineFooter";
 import { useRefineAsk } from "./useRefineAsk";
 import { reloadingWhenStale } from "@/lib/live-socket/stale-deployment";
 import styles from "./PlanEditorPanel.module.scss";
@@ -41,9 +42,11 @@ interface PlanEditorPanelProps extends PlanActions {
 
 interface ConnectedPlanProps extends PlanEditorPanelProps {
   transport: ProviderTransport;
+  document: Doc;
 }
 
-type Connection = { transport: ProviderTransport } | { error: string };
+type Connection =
+  { transport: ProviderTransport; document: Doc } | { error: string };
 
 export default function PlanEditorPanel(props: PlanEditorPanelProps) {
   const connection = usePlanConnection(props.meta, props.openSocket);
@@ -55,16 +58,20 @@ export default function PlanEditorPanel(props: PlanEditorPanelProps) {
   return "error" in connection ? (
     <FormError message={connection.error} />
   ) : (
-    <ConnectedPlan {...props} transport={connection.transport} />
+    <ConnectedPlan
+      {...props}
+      transport={connection.transport}
+      document={connection.document}
+    />
   );
 }
 
 // An approved plan is read-only: lore-api's socket refuses writes to it already, and the editor says so instead of swallowing them.
 function ConnectedPlan(props: ConnectedPlanProps) {
   const [canApprove, setCanApprove] = useState(false);
-  const { meta, user, transport, refine, ...actions } = props;
+  const { meta, user, transport, document, refine, ...actions } = props;
   const { refusal, ask } = useRefineAsk(refine, props.state);
-  const outline = { ...actions, canApprove, refusal };
+  const outline = { ...actions, canApprove, refusal, document };
   const onGeneratePrototype = () => rejectingRefusal(actions.generatePrototype);
 
   return (
@@ -76,7 +83,7 @@ function ConnectedPlan(props: ConnectedPlanProps) {
         validationPhase="approval"
         onValidation={(report) => setCanApprove(report.passed)}
         onRefineFailures={actions.onRefineFailures}
-        outlineFooter={<PlanOutlineActions {...outline} />}
+        outlineFooter={<PlanOutlineFooter {...outline} type={meta.type} />}
       />
     </>
   );
@@ -175,7 +182,7 @@ async function connectPlan(
   }
   const token = tokenSource(socket.token, openSocketOrReload);
 
-  return { transport: planTransport(client, socket.documentName, meta, token) };
+  return planTransport(client, socket.documentName, meta, token);
 }
 
 /** `first` once, then a fresh token from `openSocket` on every call after. */
@@ -205,16 +212,19 @@ function planTransport(
   documentName: string,
   meta: PlanMeta,
   token: () => Promise<string>,
-): ProviderTransport {
+): { transport: ProviderTransport; document: Doc } {
   const plan = planProvider(client, documentName, token);
   const transport = transportFor(plan.provider, meta);
 
   // The editor's own teardown first (its subscriptions on the provider), then the provider and its channel; Hocuspocus's destroy tolerates the second call.
   return {
-    ...transport,
-    destroy: () => {
-      transport.destroy();
-      plan.destroy();
+    document: plan.provider.document,
+    transport: {
+      ...transport,
+      destroy: () => {
+        transport.destroy();
+        plan.destroy();
+      },
     },
   };
 }
