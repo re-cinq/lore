@@ -41,14 +41,17 @@ Claude Code starts the newest release of the package at each session, so you do 
 
 ### Install from a checkout instead
 
-If you work on Lore itself, or cannot reach npm, run the installer from a clone of the repository:
+If you work on Lore itself, or cannot reach npm, bundle the package in a clone of the repository and register that checkout with `setup --local`:
 
 ```bash
 git clone git@github.com:re-cinq/lore.git
-cd lore && scripts/install.sh
+cd lore
+npm ci --ignore-scripts
+npm run prepack -w @re-cinq/lore-mcp
+node apps/mcp-server/dist/index.js setup --local .
 ```
 
-It needs the same tools. It clones Lore into `~/.re-cinq/lore` (or pulls it when it is there), builds the Lore program there, installs the VS Code extension when an editor command is on your `PATH`, sets `git config --global lore.team` to `platform` when you have none, registers the server with Claude Code, installs the skills, and ends by running `lore-doctor`. It reads the API address the same way and writes it to `git config --global lore.api-url`. You can run it again at any time. An install made this way is updated with the `lore_update` tool, which pulls and rebuilds the checkout after you agree.
+`setup --local <checkout>` registers Node with `<checkout>/apps/mcp-server/dist/index.js` instead of the `npx` launcher, and still installs the scripts, skills, hooks and VS Code extension and stores `lore.api-url` and `lore.team` in `git config --global` (`scripts/install.sh` forwards straight to `npx -y @re-cinq/lore-mcp@latest setup`). To update an install made from a checkout, pull, run `npm run prepack -w @re-cinq/lore-mcp` and `node apps/mcp-server/dist/index.js setup --local .` again, and restart Claude Code.
 
 ## Sign in
 

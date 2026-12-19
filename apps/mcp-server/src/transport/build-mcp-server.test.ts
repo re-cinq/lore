@@ -34,12 +34,13 @@ describe("buildMcpServer", () => {
     expect(client.getServerVersion()?.version).toBe("dev");
   });
 
-  it("carries the session rules, the self-update offer among them, in its instructions", async () => {
+  it("carries the session rules in its instructions, with no self-update offer", async () => {
     const client = await connected("full");
 
     expect(client.getInstructions()).toEqual(
-      expect.stringContaining("lore_mcp_update_available"),
+      expect.stringContaining("lore_assemble_context"),
     );
+    expect(client.getInstructions()).not.toContain("lore_update");
   });
 
   it("serves lore_versions on the gateway too", async () => {
@@ -71,11 +72,9 @@ describe("buildMcpServer", () => {
     expect(fullNames).toContain("lore_get_pipeline_status");
     expect(
       agentNames.filter((name) =>
-        [
-          "lore_create_pipeline_task",
-          "lore_get_pipeline_status",
-          "lore_update",
-        ].includes(name),
+        ["lore_create_pipeline_task", "lore_get_pipeline_status"].includes(
+          name,
+        ),
       ),
     ).toEqual([]);
   });

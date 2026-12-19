@@ -16,7 +16,6 @@ export const SIGN_IN_PROMPT =
 const UNGATED = new Set([
   "lore_sign_in",
   "lore_sign_out",
-  "lore_update",
   "lore_list_tests",
   "lore_run_test",
 ]);

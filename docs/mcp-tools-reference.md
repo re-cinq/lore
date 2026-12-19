@@ -476,35 +476,20 @@ One-line purpose: run one station of a run again (the run page's "Run this stati
 - **Guard:** on the agent gateway a queued or running run is refused with `{refused}`: the gateway cannot tell a pod's run, and an agent's own run is always open.
 - **Cache/mutation:** mutation; spawns a station visit.
 
-### Update
-
-#### `lore_update`
-
-One-line purpose: rebuild the installed local MCP adapter (`~/.re-cinq/lore`) from the latest `origin/main`.
-
-- **When to use:** only after the user consents — `lore_assemble_context` prefixes `lore_mcp_update_available`, and the SessionStart hook prints `[lore] Your Lore MCP is behind the deployed version (<built> → <latest>)`, when the running adapter is behind the build deployed on lore-api (`latest.build` of `GET /api/versions`). The hook no longer pulls the checkout.
-- **When not to use:** unprompted, or on the shared gateway — the tool is not registered in `agent` server mode, and an agent pod has no checkout to rebuild.
-
-| Parameter | Required | Default | Description |
-|---|---|---|---|
-| _(none)_ | — | — | Takes no input. |
-
-- **Returns:** the updater's combined output plus `Restart Claude Code to load the rebuilt MCP.` — a running process cannot hot-swap its own code. When the updater fails, the output plus a line saying the update failed, with no request to restart.
-- **Where it runs:** local machine; asks `GET /api/versions` for the deployed build, then runs the audited `scripts/lore-update.sh` (`git pull` + `npm ci --ignore-scripts` + build shared→server-core→mcp). No DB.
-- **Cache/mutation:** rewrites the installed `dist/` and the `~/.lore/mcp-build-head` marker; resets the cached update status.
+### Versions
 
 #### `lore_versions`
 
 One-line purpose: list which build of every Lore part runs.
 
-- **When to use:** to answer "which version of Lore is running": lore-api, stations, the lore-mcp gateway, the web UI, the floor and each live cluster's agent and AI subsystem, the database migrations, the pipelines and agent definitions on the floor, and the agent image. On a laptop the last line says whether this adapter is the deployed build.
-- **When not to use:** to update the adapter → `lore_update`.
+- **When to use:** to answer "which version of Lore is running": lore-api, stations, the lore-mcp gateway, the web UI, the floor and each live cluster's agent and AI subsystem, the database migrations, the pipelines and agent definitions on the floor, and the agent image. On a laptop it also names this adapter's build.
+- **When not to use:** to update the adapter — npx installs refresh themselves at session start.
 
 | Parameter | Required | Default | Description |
 |---|---|---|---|
 | _(none)_ | — | — | Takes no input. |
 
-- **Returns:** a short list, one part per line, headed `Latest Lore build: <sha>`; a part that failed prints `error: <reason>`.
+- **Returns:** a short list, one part per line, headed `Latest Lore build: <sha>` (with `- this adapter: <version> (<7-char commit>)` or `- this adapter: <7-char commit>` at the end when baked into the adapter); a part that failed prints `error: <reason>`.
 - **Where it runs:** proxies `GET /api/versions` (read scope); shared, so also on the gateway.
 - **Cache/mutation:** read-only.
 

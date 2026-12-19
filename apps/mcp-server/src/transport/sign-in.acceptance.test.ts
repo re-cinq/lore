@@ -282,7 +282,6 @@ describe("Local MCP server pairing sign-in and session storage (FR-102, FR-417, 
       memoryReply: SIGN_IN_PROMPT,
       tasksReply: SIGN_IN_PROMPT,
       ingestReply: SIGN_IN_PROMPT,
-      updateHasPrompt: false,
       listTestsHasPrompt: false,
       runTestHasPrompt: false,
       availableCount: 1,
@@ -732,14 +731,12 @@ async function callGatedAndLocalTools(client: Client) {
 }
 
 async function callLocalOnlyTools(client: Client) {
-  const updateReply = await callToolText(client, "lore_update", {});
   const listTestsReply = await callToolText(client, "lore_list_tests", {});
   const runTestReply = await callToolText(client, "lore_run_test", {
     selector: "a.test.ts",
   });
 
   return {
-    updateHasPrompt: updateReply.includes(SIGN_IN_PROMPT),
     listTestsHasPrompt: listTestsReply.includes(SIGN_IN_PROMPT),
     runTestHasPrompt: runTestReply.includes(SIGN_IN_PROMPT),
   };

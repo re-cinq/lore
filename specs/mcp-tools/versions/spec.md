@@ -3,14 +3,14 @@
 | Field   | Value                    |
 |---------|--------------------------|
 | Feature | `lore_versions` MCP tool |
-| Status  | In Progress              |
+| Status  | Shipped                  |
 | Created | 2026-11-13               |
 | Owner   | Platform Engineering     |
 | Tool    | `lore_versions`          |
 | Module  | versions                 |
 | Scope   | shared                   |
 
-`lore_versions` prints which build of every Lore part runs, read from [`GET /api/versions`](../../api-routes/versions/spec.md), as a short list; on a laptop it also says whether this adapter is the deployed build. Issue #4581.
+`lore_versions` prints which build of every Lore part runs, read from [`GET /api/versions`](../../api-routes/versions/spec.md), as a short list; on a laptop it also names this adapter's build. Issue #4581.
 
 ## Interface
 
@@ -24,10 +24,10 @@ The tool proxies `GET /api/versions` and prints the answer, one part per line, h
 
 Each service line names its build, its start and its bundled packages, the floor line its build and schema, then one line per live cluster with the floor agent's build and the AI subsystem's version and CLI pins; then the database migrations, the pipelines and agent definitions on the floor (naming any shipped pipeline the floor lacks) and the agent image, while a part that failed prints `error: <its error>`. ([validated by prints each part on its own line, an error where a part failed @9a7d01d4](apps/mcp-server/src/transport/tools/versions/versions.test.ts#L65), [validated by prints a cluster with no subsystem and errors for the floor's other parts @e628d94c](apps/mcp-server/src/transport/tools/versions/versions.test.ts#L104))
 
-On a laptop, where `~/.lore/mcp-build-head` holds the adapter's build, a last line says whether this adapter is the latest build or is behind it and should run `lore_update`. The line uses the same check as the update offer: it compares the adapter's full build with the deployed short one by prefix, and an adapter ahead of the deployed build, as right after `lore_update`, reads as the latest. ([validated by adds this adapter's build and that it matches the latest @c433b7f1](apps/mcp-server/src/transport/tools/versions/versions.test.ts#L82), [validated by tells an adapter behind the latest to run lore_update @310bf594](apps/mcp-server/src/transport/tools/versions/versions.test.ts#L93))
+- When the adapter carries a baked build commit, a last line prints `- this adapter: <version> (<7-char commit>)` when a baked version is present or `- this adapter: <7-char commit>` when only the commit is given, and omits the line when nothing was baked. ([validated by prints each part on its own line, an error where a part failed @9a7d01d4](apps/mcp-server/src/transport/tools/versions/versions.test.ts#L65), [validated by adds this adapter's build and that it matches the latest @c433b7f1](apps/mcp-server/src/transport/tools/versions/versions.test.ts#L82), [validated by names release 2.5.0 before the commit for a bundled adapter @246a53af](apps/mcp-server/src/transport/tools/versions/versions.test.ts#L92), [validated by answers the baked commit feed123 @84685d02](apps/mcp-server/src/work/versions/versions-api.test.ts#L31), [validated by answers null for no bundle @2c60fb57](apps/mcp-server/src/work/versions/versions-api.test.ts#L37))
 
 An unconfigured API, a denied token and an unreachable API answer the shared refusal texts. ([validated by reports a missing API configuration @fe59fc7c](apps/mcp-server/src/transport/tools/versions/versions.test.ts#L146))
 
 ## Out of Scope
 
-- Updating the adapter: [`lore_update`](../../mcp-self-update/spec.md).
+- Updating the adapter: [`npx-install`](../../npx-install/spec.md) refreshes npx installs at session start.

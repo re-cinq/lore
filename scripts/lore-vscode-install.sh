@@ -3,8 +3,7 @@
 # lore-vscode-install.sh — build the Lore VS Code extension from the installed
 # checkout and install it into every editor CLI found on PATH.
 #
-# Run by install.sh and lore-update.sh (so the lore_update MCP tool installs it
-# too). Never runs dependency install scripts: lore-update.sh / install.sh
+# Run by install.sh. Never runs dependency install scripts: install.sh
 # already did `npm ci --ignore-scripts`.
 #
 # Idempotent: skips the build when the extension's sources have not changed

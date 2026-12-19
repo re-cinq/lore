@@ -111,5 +111,4 @@ No tool creates a task. Code is implemented from a ticket in the backlog: see [H
 | --- | --- | --- | --- | --- |
 | `lore_sign_in` | signs you in: answers with a code and a link to confirm it | Lore API | no | laptop |
 | `lore_sign_out` | ends your session in Lore and removes it from your computer | Lore API | no | laptop |
-| `lore_versions` | which build of every part of Lore runs, and on a laptop whether your Lore program is the newest | Lore API | no | no |
-| `lore_update` | for an install made from a checkout: pulls and rebuilds it, and reinstalls the VS Code extension. Claude calls it only after you agree, and you restart Claude Code after. An npx install updates itself at each session | Your computer | no | laptop |
+| `lore_versions` | which build of every part of Lore runs, and on a laptop this adapter's build | Lore API | no | no |

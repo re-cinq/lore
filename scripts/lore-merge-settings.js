@@ -183,8 +183,7 @@ function mergeLoreSettings(
 
   // Context sync on session start. It no longer pulls the checkout: a pull
   // without a rebuild hid how far the built adapter is behind. It prints one
-  // line instead when the adapter is behind the deployed build; lore_update
-  // pulls and rebuilds. Older installs' pulling hook is replaced.
+  // line instead when npm has a newer release. Older installs' pulling hook is replaced.
   removeHooksMatching(settings.hooks, "SessionStart", SYNC_HOOK_PATTERN);
 
   if (!Array.isArray(settings.hooks.SessionStart)) {

@@ -57,7 +57,7 @@ A deploy workflow reads it with the GitHub identity token of its run, so it stor
 
 ## Behavior
 
-Every source answers, and `latest.build` is lore-api's own build: what `lore_update` compares the laptop adapter with. ([validated by answers every source, with lore-api's build as the latest @915b0da3](apps/lore-api/src/work/versions/versions-answer.test.ts#L50))
+Every source answers, and `latest.build` is lore-api's own build. ([validated by answers every source, with lore-api's build as the latest @915b0da3](apps/lore-api/src/work/versions/versions-answer.test.ts#L50))
 
 Each source fails alone: its part answers `{error}` and the rest still answer, so the route answers 200 even with every source down. ([validated by answers an error for each lore service when the service table fails, and the rest whole @8c042198](apps/lore-api/src/work/versions/versions-answer.test.ts#L87), [validated by answers an error for the ui, the floor, the database and the floor's contents each alone @6b02bf9e](apps/lore-api/src/work/versions/versions-answer.test.ts#L109), [validated by answers 200 with every source's error and the latest build when all are down @e048f638](apps/lore-api/src/transport/routes/platform/versions.test.ts#L40))
 

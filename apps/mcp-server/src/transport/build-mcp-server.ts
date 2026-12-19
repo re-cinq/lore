@@ -7,7 +7,6 @@ import { registerRepoTools } from "./tools/repo/index.js";
 import { registerUsageTools } from "./tools/usage/index.js";
 import { registerSpecTraceTools } from "./tools/spec-trace/index.js";
 import { registerSpecTraceLocalTools } from "./tools/spec-trace/index.local.js";
-import { registerUpdateTools } from "./tools/update/index.js";
 import { registerCiTools } from "./tools/ci/index.js";
 import { registerTicketTools } from "./tools/tickets/index.js";
 import { registerVersionsTools } from "./tools/versions/index.js";
@@ -33,7 +32,6 @@ Session rules:
 2. Before planning or building: call lore_search_memory, with several queries (exact terms, likely key names, broader descriptions); one empty search does not mean nothing exists.
 3. During work: lore_search_context for patterns and history, lore_query_graph for entity relationships, lore_get_run and lore_get_run_node_logs for an assembly-line run's state and logs.
 4. Before the session ends: lore_write_memory with key "session-summary/{repo}/{date}" for decisions, corrections and non-obvious learnings, and lore_write_episode with raw observations.
-5. Self-update: when lore_assemble_context output contains "lore_mcp_update_available", or the session started with "[lore] Your Lore MCP is behind the deployed version", tell the user and offer lore_update. Call lore_update ONLY after the user agrees; they restart Claude Code afterwards. lore_versions shows which build of every Lore part runs.
 
 For full return shapes, path-specific argument behavior, and a "choosing between similar tools" matrix, see docs/mcp-tools-reference.md.`;
 
@@ -42,7 +40,7 @@ const SIGN_IN_INSTRUCTION =
 
 export type { ServerMode };
 
-// Builds the McpServer; in `agent` mode the pipeline tools, local spec-trace runners, and lore_update are NOT registered.
+// Builds the McpServer; in `agent` mode the pipeline tools, local spec-trace runners are NOT registered.
 export function buildMcpServer(
   opts: { serverMode?: ServerMode } = {},
 ): McpServer {
@@ -108,6 +106,4 @@ function registerSharedTools(server: McpServer, mode: ServerMode): void {
 function registerLaptopOnlyTools(server: McpServer): void {
   registerPipelineTools(server);
   registerSpecTraceLocalTools(server);
-  // lore_update rebuilds ~/.re-cinq/lore, a laptop-only checkout the gateway's agent pods do not have.
-  registerUpdateTools(server);
 }

@@ -7,7 +7,6 @@ import {
   fetchVersions,
 } from "../../../work/versions/versions-api.js";
 import { bakedBuild } from "../../../work/versions/baked-build.js";
-import { getUpdateStatus } from "../../../work/update/mcp-update.js";
 
 /** lore-api's GET /api/versions answer: which build of every Lore part runs. */
 export type LoreVersions = ApiAnswer<"/api/versions">;
@@ -15,7 +14,7 @@ export type LoreVersions = ApiAnswer<"/api/versions">;
 export function registerVersionsTool(server: McpServer) {
   server.tool(
     "lore_versions",
-    `Lists which build of every Lore part runs: lore-api, stations, the lore-mcp gateway and the web UI, the floor with each live cluster's agent and AI subsystem, the database migrations, the pipelines and agent definitions on the floor, and the agent image. On a laptop it also says whether this adapter is the latest build. Instead: lore_update to install the latest build.`,
+    `Lists which build of every Lore part runs: lore-api, stations, the lore-mcp gateway and the web UI, the floor with each live cluster's agent and AI subsystem, the database migrations, the pipelines and agent definitions on the floor, and the agent image. On a laptop it also names this adapter's build.`,
     {},
     versionsHandler,
   );
@@ -40,10 +39,9 @@ async function versionsHandler() {
   );
 }
 
-/** This laptop adapter's build, and whether the update check finds it behind the deployed build: a full sha against a short one, and a checkout ahead of it reads as current. */
+/** This laptop adapter's build, and the release a bundle is. */
 export interface AdapterState {
   build: string;
-  behind: boolean;
   /** The release a bundled adapter is; absent for a checkout install. */
   version?: string;
 }
@@ -54,7 +52,6 @@ async function adapterState(): Promise<AdapterState | null> {
   return build
     ? {
         build,
-        behind: (await getUpdateStatus()).updateAvailable,
         version: bakedBuild()?.version,
       }
     : null;
@@ -75,7 +72,7 @@ export function renderVersions(
     `- database: ${orError(versions.database, databaseText)}`,
     `- on the floor: ${orError(versions.onFloor, onFloorText)}`,
     `- agent image: ${versions.agentImage ?? "none"}`,
-    ...adapterLines(adapter, versions.latest.build),
+    ...adapterLines(adapter),
   ].join("\n");
 }
 
@@ -154,16 +151,14 @@ function onFloorText(onFloor: {
   return `${onFloor.pipelines.length} pipelines${gap}, ${onFloor.agentDefinitions} agent definitions`;
 }
 
-function adapterLines(adapter: AdapterState | null, latest: string): string[] {
+function adapterLines(adapter: AdapterState | null): string[] {
   if (!adapter) {
     return [];
   }
   const commit = adapter.build.slice(0, SHORT_SHA);
   const build = adapter.version ? `${adapter.version} (${commit})` : commit;
 
-  return adapter.behind
-    ? [`- this adapter: ${build}, behind ${latest}: run lore_update`]
-    : [`- this adapter: ${build}, the latest`];
+  return [`- this adapter: ${build}`];
 }
 
 const SHORT_SHA = 7;

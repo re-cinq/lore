@@ -19,12 +19,12 @@ Highlights source lines that fulfil a spec statement and links them to the
 
 ## Install
 
-`scripts/install.sh` builds the extension from the Lore checkout and installs
-it into every editor CLI on `PATH` (`code`, `code-insiders`, `cursor`,
-`codium`); the `lore_update` MCP tool (`scripts/lore-update.sh`) reinstalls it
-whenever its sources change. Both run `scripts/lore-vscode-install.sh`, which
-does nothing when no editor CLI is found. Set `LORE_SKIP_VSCODE=1` to opt out.
-Reload the VS Code window after an update.
+`npx -y @re-cinq/lore-mcp@latest setup` (which `scripts/install.sh` forwards
+to) installs the packaged `lore-vscode.vsix` into every editor CLI on `PATH`
+(`code`, `code-insiders`, `cursor`, `codium`), and does nothing when no editor
+CLI is found; in a Lore checkout, `LORE_DIR="$PWD" scripts/lore-vscode-install.sh`
+builds and installs it from source. Set `LORE_SKIP_VSCODE=1` to opt out. Reload
+the VS Code window to load an updated extension.
 
 ## Configuration
 

@@ -234,7 +234,7 @@ MCP memory tools for persistent agent memory:
 - **lore_query_graph** — query the live knowledge graph for entities and relationships
 - **lore_assemble_context** — retrieve and assemble context from all sources into a structured, token-budgeted block
 - **lore_agent_stats** — health, memory count, episode count, facts, searches, daily breakdown
-- **lore_versions** — which build of every Lore part runs (`GET /api/versions`, read from `lore.service_versions`, which lore-api, stations and the lore-mcp gateway write at start, plus the UI's `/api/version`, the floor's `/version` with its live clusters' subsystem, the migrations and what is on the floor); `lore_update` and the SessionStart hook compare the laptop adapter with its `latest.build`
+- **lore_versions** — which build of every Lore part runs (`GET /api/versions`, read from `lore.service_versions`, which lore-api, stations and the lore-mcp gateway write at start, plus the UI's `/api/version`, the floor's `/version` with its live clusters' subsystem, the migrations and what is on the floor, and a bundled laptop adapter's own build)
 
 Memory is stored in the PostgreSQL `memory` schema (tables:
 `memories`, `memory_versions`, `facts`, `fact_conflicts`, `episodes`,

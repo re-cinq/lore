@@ -16,37 +16,11 @@ import { afterEach, beforeEach, test } from "node:test";
 
 import {
   SETTLE_MS,
-  behindLine,
   isAbove,
   releaseBehindLine,
 } from "./lore-version-check.mjs";
 
 const SCRIPT = resolve(import.meta.dirname, "lore-version-check.mjs");
-const BUILT = "0ld0000aaaabbbbccccddddeeeeffff0000111122";
-
-test("behindLine names the built and latest builds when the adapter is behind", () => {
-  assert.equal(
-    behindLine(BUILT, "abc1234", "behind"),
-    "[lore] Your Lore MCP is behind the deployed version (0ld0000 → abc1234). Ask Claude to run lore_update.",
-  );
-});
-
-test("behindLine treats an unknown relation as behind", () => {
-  assert.match(behindLine(BUILT, "abc1234", "unknown"), /behind the deployed/);
-});
-
-test("behindLine prints nothing for an adapter built from the latest short sha", () => {
-  assert.equal(behindLine(BUILT, "0ld0000", "unknown"), "");
-});
-
-test("behindLine prints nothing for an adapter ahead of the deployed build", () => {
-  assert.equal(behindLine(BUILT, "abc1234", "ahead"), "");
-});
-
-test("behindLine prints nothing without a built or latest build", () => {
-  assert.equal(behindLine("", "abc1234", "unknown"), "");
-  assert.equal(behindLine(BUILT, null, "unknown"), "");
-});
 
 const BEHIND_LINE =
   "[lore] Lore 2.5.0 is out and this laptop still runs 2.4.0. Restart Claude Code; if the line stays, run: npx -y @re-cinq/lore-mcp@latest setup";
@@ -356,7 +330,6 @@ test("does not ask npm for an installed 0.0.0-dev", async () => {
 
 test("prints nothing for an installed.json with no version, and asks neither npm nor lore-api", async () => {
   writeInstalled("{}");
-  writeFileSync(join(home, ".lore/mcp-build-head"), `${BUILT}\n`);
 
   const run = await check(apiEnv());
 
@@ -370,7 +343,6 @@ test("prints nothing for an installed.json with no version, and asks neither npm
 
 test("prints nothing for an installed.json that is not JSON, and asks neither npm nor lore-api", async () => {
   writeInstalled("{ half a file");
-  writeFileSync(join(home, ".lore/mcp-build-head"), `${BUILT}\n`);
 
   const run = await check(apiEnv());
 
@@ -384,25 +356,11 @@ test("prints nothing for an installed.json that is not JSON, and asks neither np
 
 test("does not ask lore-api for latest.build when installed.json exists", async () => {
   writeInstalled('{"version":"2.4.0"}');
-  writeFileSync(join(home, ".lore/mcp-build-head"), `${BUILT}\n`);
 
   const run = await check(apiEnv());
 
   assert.equal(run.stdout, "");
   assert.deepEqual(apiRequests, []);
-});
-
-test("an install with no installed.json is still compared with lore-api's latest.build, and npm is not asked", async () => {
-  writeFileSync(join(home, ".lore/mcp-build-head"), `${BUILT}\n`);
-
-  const run = await check(apiEnv());
-
-  assert.equal(
-    run.stdout,
-    "[lore] Your Lore MCP is behind the deployed version (0ld0000 → abc1234). Ask Claude to run lore_update.\n",
-  );
-  assert.deepEqual(apiRequests, ["/api/versions"]);
-  assert.equal(npmWasCalled(), false);
 });
 
 test("prints nothing and exits 0 with neither installed.json nor a build marker", async () => {

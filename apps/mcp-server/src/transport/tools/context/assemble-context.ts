@@ -13,7 +13,6 @@ import {
   type ProxyResult,
 } from "../shared/deps.js";
 import { repoParam, withRepo, type ServerMode } from "../shared/repo-scope.js";
-import { updateBanner } from "../../../work/update/mcp-update.js";
 import {
   ContextBackendSchema,
   type ContextBackend,
@@ -89,11 +88,11 @@ async function assembleForMode(
   args: Omit<AssembleContextArgs, "repo"> & { repo?: string },
   mode: ServerMode,
 ) {
-  return withRepo(args, mode, (scoped) => assembleContext(scoped, mode));
+  return withRepo(args, mode, (scoped) => assembleContext(scoped));
 }
 
 /** The mandatory first call: proxies entirely to the API — without LORE_API_URL there is nothing to degrade to. */
-async function assembleContext(args: AssembleContextArgs, mode: ServerMode) {
+async function assembleContext(args: AssembleContextArgs) {
   const { query, template, repo } = args;
   const proxied = await cachedAssemble(
     { query, template, repo },
@@ -107,7 +106,7 @@ async function assembleContext(args: AssembleContextArgs, mode: ServerMode) {
 
     logAssembleAudit(query, resolvedTemplate ?? template, sections);
 
-    return textResult((await bannerFor(mode)) + text);
+    return textResult(text);
   }
 
   return assemblyFailure(proxied);
@@ -191,11 +190,6 @@ function logAssembleAudit(
   console.error(
     `[lore] lore_assemble_context: query: ${query}, template: ${template}, sources hit: ${sources}, tokens: ${tokens}`,
   );
-}
-
-/** The gateway is no adapter a person updates, and asking lore-api which build is deployed is a route no visit token reaches (visit-gateway-token FR-059). */
-function bannerFor(mode: ServerMode): Promise<string> | string {
-  return mode === "agent" ? "" : updateBanner();
 }
 
 function assemblyFailure(proxied: Exclude<ProxyResult, { ok: true }>): {
