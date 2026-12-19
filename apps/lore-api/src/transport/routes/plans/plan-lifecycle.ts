@@ -16,9 +16,10 @@ import {
   type PlanApprover,
 } from "../../../work/plans/plan-approval.js";
 import { NOT_APPROVED } from "@re-cinq/lore-shared/project/plans/planning-line.js";
-import { planVerbsFor, type PlanVerbSeams } from "./plan-verbs-for.js";
-import { pathRepo, repoPlan } from "./repo-plan.js";
-import { bearerScope, principalOf } from "../../http/bearer-scope.js";
+import type { PlanVerbSeams } from "./plan-verbs-for.js";
+import { pathRepo, planInRepoWithVerbs } from "./repo-plan.js";
+import { authorWaitingRoutes } from "./plan-author-waiting.js";
+import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { zodValidate } from "../../http/zod-validate.js";
@@ -49,7 +50,7 @@ export function planLifecycleRoutes(ports: PlanLifecyclePorts): ServerRoute[] {
     lifecycle("spec-rework", SPEC_REWORK_OPTIONS, serveSpecRework),
     lifecycle("validate", VALIDATE_OPTIONS, serveValidate),
     lifecycle("prototype", PROTOTYPE_OPTIONS, servePrototype),
-    lifecycle("author-waiting", AUTHOR_WAITING_OPTIONS, serveAuthorWaiting),
+    ...authorWaitingRoutes(ports),
   ];
 }
 
@@ -186,33 +187,6 @@ const PROTOTYPE_OPTIONS = zodResponse(
   },
 );
 
-const AuthorWaitingSchema = z.object({ reopened: z.boolean() });
-
-const AUTHOR_WAITING_OPTIONS = zodResponse(
-  { ...bearerScope("write"), ...repoLevel("write") },
-  AuthorWaitingSchema,
-  {
-    name: "PlanOpenedForAuthor",
-    description:
-      "The planning line parked on the plan's author: an approved plan is reopened so its people can answer; any other plan is left as it is",
-    errors: [404],
-  },
-);
-
-async function serveAuthorWaiting(
-  ports: PlanLifecyclePorts,
-  pool: Pool,
-  request: Request,
-  h: ResponseToolkit,
-) {
-  const { plan, verbs } = await planWithVerbs(ports, pool, request);
-  const reopened = await verbs.openForAuthor(plan, (planId) =>
-    ports.service.reopenPlan(planId),
-  );
-
-  return h.response({ reopened });
-}
-
 async function serveApprove(
   ports: PlanLifecyclePorts,
   pool: Pool,
@@ -278,19 +252,10 @@ const serveValidate = servesRun("validate");
 const servePrototype = servesRun("sketch");
 
 // The plan the path names, with the verbs of the engine that holds its planning line.
-async function planWithVerbs(
+function planWithVerbs(
   ports: PlanLifecyclePorts,
   pool: Pool,
   request: Request,
 ) {
-  const plan = await repoPlan(pool, request);
-
-  return {
-    plan,
-    verbs: await planVerbsFor(
-      pathRepo(request),
-      ports,
-      principalOf(request).user?.githubId ?? undefined,
-    ),
-  };
+  return planInRepoWithVerbs(ports, pool, request, pathRepo(request));
 }

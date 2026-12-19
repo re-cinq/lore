@@ -1470,6 +1470,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/plans/{id}/author-waiting": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/plans/{id}/author-waiting */
+    post: operations["post_api_plans_id_author-waiting"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/platform/llm-status": {
     parameters: {
       query?: never;
@@ -6740,6 +6757,9 @@ export interface components {
     PlanOpenedForAuthor: {
       reopened: boolean;
     };
+    PlanOpenedForHandback: {
+      reopened: boolean;
+    };
     PlanPrototypeStarted: {
       run_id: string;
     };
@@ -11672,6 +11692,35 @@ export interface operations {
       400: components["responses"]["BadRequest"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  "post_api_plans_id_author-waiting": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A plan-approve run handed its plan back: an approved plan is reopened so its people can answer; any other plan is left as it is */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlanOpenedForHandback"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["NotFound"];
       413: components["responses"]["PayloadTooLarge"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];

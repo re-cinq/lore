@@ -62,6 +62,7 @@ function line(lineId: string, facts: Partial<PlanLine> = {}): PlanLine {
     branch: "lore/feature-planning/faster-checkout-abcd1234",
     open: "merged",
     parkedAuthor: null,
+    handingBack: false,
     parkedMerged: { lineId, nodeId: "merged", iteration: 1 },
     merged: false,
     ...facts,

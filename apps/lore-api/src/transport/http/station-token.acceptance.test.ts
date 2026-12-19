@@ -129,6 +129,10 @@ const ROUTE_PROBE_OVERRIDES: Record<string, RouteProbe> = {
     url: `/api/plans/${PLAN_ID}/refine-settled`,
     payload: { outcome: "success" },
   },
+  "POST /api/plans/{id}/author-waiting": {
+    url: `/api/plans/${PLAN_ID}/author-waiting`,
+    payload: {},
+  },
   "POST /api/plans/{id}/story": {
     url: `/api/plans/${PLAN_ID}/story`,
     payload: { issueNumber: 1, setBy: "stations" },
@@ -462,6 +466,7 @@ const PLAN_SUFFIX_ROUTES: ReadonlyArray<[string, string]> = [
   ["/markdown", "GET /api/plans/{id}/markdown"],
   ["/agent-edits", "POST /api/plans/{planId}/agent-edits"],
   ["/refine-settled", "POST /api/plans/{id}/refine-settled"],
+  ["/author-waiting", "POST /api/plans/{id}/author-waiting"],
   ["/story", "POST /api/plans/{id}/story"],
 ];
 

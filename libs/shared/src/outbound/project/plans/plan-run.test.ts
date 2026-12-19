@@ -131,6 +131,7 @@ describe("planLineState", () => {
       open: "merged",
       parkedAuthor: null,
       parkedMerged: { lineId: "r-1", nodeId: "merged", iteration: 1 },
+      handingBack: false,
       merged: false,
     });
   });

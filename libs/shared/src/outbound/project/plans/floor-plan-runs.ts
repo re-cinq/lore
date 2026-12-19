@@ -7,11 +7,13 @@ import { isOpen } from "../../floor/floor-run-pages.js";
 import { startValueOf } from "../../floor/run-start-items.js";
 import {
   PLAN_AUTHOR,
+  PLAN_HANDBACK,
   PLAN_MERGED,
 } from "../../../domain/loops/answered-stations.js";
 
 export const AUTHOR_NODE = PLAN_AUTHOR;
 export const MERGED_NODE = PLAN_MERGED;
+const HANDBACK_NODE = PLAN_HANDBACK;
 const SPEC_PR_NODE = "open-spec-pr";
 const ENTRY_NODE = "analyze";
 const PULL_NUMBER = /\/pull\/(\d+)\/?$/;
@@ -117,12 +119,22 @@ export function planLineOf(run: RunView, visits: VisitView[]): FloorPlanLine {
     prUrl,
     branch: branchOf(run),
     open: open ? openNodeOf(visits) : null,
-    parkedAuthor: open ? parkedVisit(visits, AUTHOR_NODE) : null,
-    parkedMerged: open ? parkedVisit(visits, MERGED_NODE) : null,
+    ...waitsOf(run, visits),
     merged: visits.some(mergedSucceeded),
     storyIssue: storyIssueOf(run),
     starter: startValueOf(run, "started_by") ?? null,
     lineHash: run.lineHash,
+  };
+}
+
+// Where an open run waits on a person: the author, the spec PR's merge, or a hand-back of the plan.
+function waitsOf(run: RunView, visits: VisitView[]) {
+  const open = isOpen(run);
+
+  return {
+    parkedAuthor: open ? parkedVisit(visits, AUTHOR_NODE) : null,
+    parkedMerged: open ? parkedVisit(visits, MERGED_NODE) : null,
+    handingBack: open && parkedVisit(visits, HANDBACK_NODE) !== null,
   };
 }
 

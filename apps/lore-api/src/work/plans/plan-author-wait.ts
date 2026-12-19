@@ -22,7 +22,11 @@ export function openPlanForAuthor(
     const plan = await deps.planOf(planId);
 
     return plan
-      ? reopenWhenAuthorWaits({ parkedAuthor: parked }, plan, deps.reopen)
+      ? reopenWhenAuthorWaits(
+          { parkedAuthor: parked, handingBack: false },
+          plan,
+          deps.reopen,
+        )
       : false;
   };
 }

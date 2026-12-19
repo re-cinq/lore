@@ -1158,6 +1158,25 @@ describe("floorPlanVerbs", () => {
     expect(locked).toBe(true);
     expect(reopened).toEqual(["p1"]);
   });
+
+  it("reopens an approved plan whose run has an open plan-handback visit", async () => {
+    const { deps } = scene({
+      visits: [
+        planVisit("plan-approve", SUCCESS),
+        planVisit("plan-handback", null),
+      ],
+    });
+    const reopened: string[] = [];
+    const verbs = floorPlanVerbs(deps, async () => ({
+      planMarkdown: MARKDOWN,
+    }));
+
+    const locked = await verbs.openForAuthor(APPROVED, async (planId) =>
+      reopened.push(planId),
+    );
+
+    expect({ locked, reopened }).toEqual({ locked: true, reopened: ["p1"] });
+  });
 });
 
 function startedStoryIssue(requests: FloorRequest[]): string | undefined {

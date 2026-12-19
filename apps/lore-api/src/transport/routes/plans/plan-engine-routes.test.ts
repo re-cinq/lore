@@ -288,6 +288,25 @@ describe("the plan routes on a plan the floor holds", () => {
     expect(answer(res)).toEqual({ status: 200, body: { reopened: true } });
     expect(reopened).toEqual([PLAN_ID]);
   });
+
+  it("reopens an approved plan whose floor run waits on its author when author-waiting is asked by plan id alone", async () => {
+    const { server, reopened } = subject({
+      visits: ON_AUTHOR,
+      status: "approved",
+    });
+
+    const res = await server.inject({
+      method: "POST",
+      url: `/api/plans/${PLAN_ID}/author-waiting`,
+      headers: AUTH,
+      payload: {},
+    });
+
+    expect({ answer: answer(res), reopened }).toEqual({
+      answer: { status: 200, body: { reopened: true } },
+      reopened: [PLAN_ID],
+    });
+  });
 });
 
 describe("the plan verbs of re-cinq/lore", () => {

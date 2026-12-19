@@ -3,11 +3,11 @@
 import {
   defineStation,
   type Handle,
-  type Report,
   type RunningStation,
 } from "@re-cinq/floor-station";
 import { floorClient } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { requestPlan } from "../plan-api.js";
+import { settled } from "../settled.js";
 
 interface AgentVisit {
   nodeId: string;
@@ -26,8 +26,6 @@ export interface PlanPassEndDeps {
   }): Promise<void>;
 }
 
-const SUCCESS: Report = { outcome: "success" };
-
 export function planPassEndHandle(deps: PlanPassEndDeps): Handle {
   return async (brief) => {
     const outcome = await agentOutcomeOf(deps, brief.visitId);
@@ -40,17 +38,6 @@ export function planPassEndHandle(deps: PlanPassEndDeps): Handle {
       }),
     );
   };
-}
-
-// A post that will not go through fails the node with what lore-api said: the person's section would otherwise be left with no answer and nothing to show why.
-async function settled(post: () => Promise<void>): Promise<Report> {
-  try {
-    await post();
-
-    return SUCCESS;
-  } catch (err) {
-    return { outcome: "failed", error: (err as Error).message };
-  }
 }
 
 function stopped(outcome: string | undefined): string {

@@ -5746,6 +5746,63 @@
         "x-required-scope": "admin"
       }
     },
+    "/api/plans/{id}/author-waiting": {
+      "post": {
+        "operationId": "post_api_plans_id_author-waiting",
+        "summary": "POST /api/plans/{id}/author-waiting",
+        "tags": ["Plans"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "A plan-approve run handed its plan back: an approved plan is reopened so its people can answer; any other plan is left as it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanOpenedForHandback"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/platform/llm-status": {
       "get": {
         "operationId": "get_api_platform_llm-status",
@@ -28078,6 +28135,16 @@
         "additionalProperties": false
       },
       "PlanOpenedForAuthor": {
+        "type": "object",
+        "properties": {
+          "reopened": {
+            "type": "boolean"
+          }
+        },
+        "required": ["reopened"],
+        "additionalProperties": false
+      },
+      "PlanOpenedForHandback": {
         "type": "object",
         "properties": {
           "reopened": {

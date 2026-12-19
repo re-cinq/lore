@@ -1393,6 +1393,13 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
       payload: { outcome: "success" },
     }),
   },
+  "POST /api/plans/{id}/author-waiting": {
+    defaultLevel: "write",
+    buildRequest: (repo) => ({
+      url: `/api/plans/${PLAN_FOR_REPO[repo]}/author-waiting`,
+      payload: {},
+    }),
+  },
   "GET /api/plans/{id}/story": {
     defaultLevel: "read",
     buildRequest: (repo) => ({

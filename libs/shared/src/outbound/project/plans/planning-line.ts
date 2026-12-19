@@ -83,13 +83,15 @@ export function reopenActionOf<Parked extends ParkedTarget>(
     : { kind: "cancel", runId: line.lineId };
 }
 
-/** `openForAuthor` for a line already read, whichever engine read it. */
+/** `openForAuthor` for a line already read, whichever engine read it; an approved plan is reopened while the author waits or the approval is handing it back. */
 export async function reopenWhenAuthorWaits(
-  line: Pick<PlanLine, "parkedAuthor"> | null,
+  line: Pick<PlanLine, "parkedAuthor" | "handingBack"> | null,
   plan: { id: string; status: string },
   reopen: (planId: string) => Promise<unknown>,
 ): Promise<boolean> {
-  const locked = plan.status === "approved" && Boolean(line?.parkedAuthor);
+  const locked =
+    plan.status === "approved" &&
+    Boolean(line?.parkedAuthor || line?.handingBack);
 
   if (locked) {
     await reopen(plan.id);

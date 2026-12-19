@@ -20,6 +20,7 @@ const lineOn = (
   branch: null,
   open,
   parkedAuthor: null,
+  handingBack: false,
   parkedMerged: null,
   merged: false,
   ...over,
@@ -89,7 +90,7 @@ describe("reopenWhenAuthorWaits", () => {
     const reopened: string[] = [];
 
     const answer = await reopenWhenAuthorWaits(
-      { parkedAuthor: PARK as never },
+      { parkedAuthor: PARK as never, handingBack: false },
       { id: "p1", status: "approved" },
       async (planId) => void reopened.push(planId),
     );
@@ -103,7 +104,7 @@ describe("reopenWhenAuthorWaits", () => {
 
     const answers = [
       await reopenWhenAuthorWaits(
-        { parkedAuthor: PARK as never },
+        { parkedAuthor: PARK as never, handingBack: false },
         { id: "p1", status: "draft" },
         reopen,
       ),

@@ -38,6 +38,8 @@ export interface PlanLine {
   open: string | null;
   parkedAuthor: ParkedTarget | null;
   parkedMerged: ParkedTarget | null;
+  /** The approval is handing the plan back: its people may not write until that visit ends. */
+  handingBack: boolean;
   /** The spec PR merged: the specs this plan produced are on main. */
   merged: boolean;
 }
@@ -113,6 +115,7 @@ function lineState(line: AssemblyRunRecord, visits: ParkedNode[]): PlanLine {
     open: openNode(line.status, visits),
     parkedAuthor: parked(AUTHOR_STATION),
     parkedMerged: parked(MERGED_STATION),
+    handingBack: false,
     merged: mergedNodeSucceeded(visits, line.graph),
   };
 }
