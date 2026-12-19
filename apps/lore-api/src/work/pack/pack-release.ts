@@ -2,7 +2,9 @@
 import { satisfies, valid, validRange } from "semver";
 import { parseDocument } from "yaml";
 import { z } from "zod";
+import { pipelineFolderOf } from "@re-cinq/floor-pipeline";
 import type { PackOverlay } from "./pack-loader.js";
+import { leftOutStations } from "./repo-line-refusals.js";
 
 export type PackReleaseCheck =
   | { verdict: "accepted" }
@@ -95,6 +97,53 @@ export function withReleaseRefusal(
     counts: { ...overlay.counts, pipelines: 0 },
     refused: [...overlay.refused, ...lineRefusals].sort(byPath),
   };
+}
+
+/** The overlay without each line that leaves out a station Lore answers by name, its file refused naming the stations. */
+export function withAnsweredStationRefusal(
+  overlay: PackOverlay,
+  files: { path: string }[],
+): PackOverlay {
+  const { pipelines, refusals } = answeredStationJudgement(overlay, files);
+
+  return {
+    ...overlay,
+    pipelines,
+    lineIds: pipelines.map((pipeline) => pipeline.line?.id ?? ""),
+    counts: { ...overlay.counts, pipelines: pipelines.length },
+    refused: [...overlay.refused, ...refusals].sort(byPath),
+  };
+}
+
+function answeredStationJudgement(
+  overlay: PackOverlay,
+  files: { path: string }[],
+) {
+  const judged = overlay.pipelines.map((pipeline) => ({
+    pipeline,
+    reason: leftOutStations(pipeline).join("; "),
+  }));
+
+  return {
+    pipelines: judged
+      .filter(({ reason }) => reason === "")
+      .map(({ pipeline }) => pipeline),
+    refusals: judged.flatMap(({ pipeline, reason }) =>
+      reason === "" ? [] : lineRefusalsOf(files, pipeline.line?.id, reason),
+    ),
+  };
+}
+
+function lineRefusalsOf(
+  files: { path: string }[],
+  lineId: string | undefined,
+  reason: string,
+): { path: string; reason: string }[] {
+  return files
+    .filter(
+      ({ path }) => LINE_FILE.test(path) && pipelineFolderOf(path) === lineId,
+    )
+    .map(({ path }) => ({ path, reason }));
 }
 
 function byPath(left: { path: string }, right: { path: string }): number {

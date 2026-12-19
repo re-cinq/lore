@@ -77,8 +77,8 @@ function lineIdOf(pipeline: Pipeline): string {
   return pipeline.line?.id ?? "";
 }
 
-/** The stations Lore answers by name for a shipped line that the repository's version of it leaves out. */
-function leftOutStations(pipeline: Pipeline): string[] {
+/** One clause per station Lore answers by name for a shipped line that the given version of it leaves out. */
+export function leftOutStations(pipeline: Pipeline): string[] {
   const line = lineIdOf(pipeline);
 
   return missingAnsweredStations(line, nodeIdsOf(pipeline)).map(

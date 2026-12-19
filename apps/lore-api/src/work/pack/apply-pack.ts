@@ -9,7 +9,11 @@ import { PackSyncStateSchema, type PackSyncState } from "@re-cinq/lore-shared";
 import type { FloorAgentSettings } from "@re-cinq/lore-shared/project/agents/pipeline-agents.js";
 import type { FetchedPack } from "./fetch-pack.js";
 import type { PackConfig } from "@re-cinq/lore-shared/pack-config.js";
-import { packReleaseCheck, withReleaseRefusal } from "./pack-release.js";
+import {
+  packReleaseCheck,
+  withAnsweredStationRefusal,
+  withReleaseRefusal,
+} from "./pack-release.js";
 import { droppedBy } from "./pack-dropped.js";
 import { putSkills, type SkillPorts } from "./apply-skills.js";
 import {
@@ -120,7 +124,10 @@ async function releaseCheckedOverlay(
     console.warn(`[lore-api] pack: ${check.reason}`);
   }
 
-  return withReleaseRefusal(overlay, check, pack.files);
+  return withAnsweredStationRefusal(
+    withReleaseRefusal(overlay, check, pack.files),
+    pack.files,
+  );
 }
 
 /** The pack's agents, then the shipped definition of each agent the pack no longer sets, as `agent/<name>` for each put. */

@@ -13,6 +13,23 @@ import {
   CODE_REVIEW_PIPELINE_TEXT,
 } from "./pack-fakes.fixtures.js";
 
+function lineText(id: string, steps: readonly string[]): string {
+  const nodes = steps.map(
+    (step) =>
+      `    - id: ${step}\n      station: ${step}\n      bind:\n        target: repo\n`,
+  );
+  const edges = steps.map(
+    (step, index) =>
+      `    - from: ${step}\n      to: ${steps[index + 1] ?? "done"}\n      on: success\n    - from: ${step}\n      to: ${step}\n      on: failed\n      iteration_max: 1\n`,
+  );
+  const stations = steps.map(
+    (step) =>
+      `  ${step}:\n    description: Works the ticket.\n    kind: agent\n    agent_definition: triager\n    conversation: new\n    outcomes:\n      - success\n      - failed\n    result_required: true\n    needs:\n      - name: target\n        kind: git\n        path: target\n    produces: []\n`,
+  );
+
+  return `line:\n  id: ${id}\n  entry: ${steps[0]}\n  exit: done\n  args:\n    repo:\n      kind: git\n      subject: true\n  nodes:\n${nodes.join("")}    - id: done\n  edges:\n${edges.join("")}stations:\n${stations.join("")}`;
+}
+
 describe("applyPack", () => {
   it("puts the extended agent on the floor and records the commit it applied", async () => {
     const pack = fakePack();
@@ -543,6 +560,180 @@ describe("applyPack", () => {
         },
       ],
     });
+  });
+
+  it("refuses a pack plan-validate line without plan-findings, naming the step, and keeps the floor's version", async () => {
+    const pack = fakePack();
+    const withoutFindings = TRIAGE_PIPELINE_TEXT.replaceAll(
+      "work",
+      "validate",
+    ).replace("id: triage", "id: plan-validate");
+
+    pack.files = [
+      { path: "plan-validate/assembly-line.yaml", text: withoutFindings },
+      { path: "plan-validate/agents/triager.md", text: TRIAGE_AGENT_TEXT },
+    ];
+
+    await applyPack(pack.deps());
+
+    expect({
+      floor: [...pack.floorPipelines],
+      listed: pack.sync?.pipelines,
+      refused: pack.sync?.refused_files,
+    }).toEqual({
+      floor: [],
+      listed: [],
+      refused: [
+        {
+          path: "plan-validate/assembly-line.yaml",
+          reason:
+            "the line leaves out the station plan-findings, which Lore answers by name for plan-validate",
+        },
+      ],
+    });
+  });
+
+  it("applies a pack plan-validate line that keeps validate and plan-findings", async () => {
+    const pack = fakePack();
+
+    pack.files = [
+      {
+        path: "plan-validate/assembly-line.yaml",
+        text: lineText("plan-validate", ["validate", "plan-findings"]),
+      },
+      { path: "plan-validate/agents/triager.md", text: TRIAGE_AGENT_TEXT },
+    ];
+
+    await applyPack(pack.deps());
+
+    expect({
+      floor: [...pack.floorPipelines],
+      listed: pack.sync?.pipelines,
+      refused: pack.sync?.refused_files,
+    }).toEqual({
+      floor: ["plan-validate"],
+      listed: ["plan-validate"],
+      refused: [],
+    });
+  });
+
+  it("keeps the first plan-validate version when a later pack version leaves out plan-findings", async () => {
+    const pack = fakePack();
+
+    pack.files = [
+      {
+        path: "plan-validate/assembly-line.yaml",
+        text: lineText("plan-validate", ["validate", "plan-findings"]),
+      },
+      { path: "plan-validate/agents/triager.md", text: TRIAGE_AGENT_TEXT },
+    ];
+    await applyPack(pack.deps());
+    const firstVersion = [...pack.floorPipelines];
+
+    pack.files = [
+      {
+        path: "plan-validate/assembly-line.yaml",
+        text: lineText("plan-validate", ["validate"]),
+      },
+      { path: "plan-validate/agents/triager.md", text: TRIAGE_AGENT_TEXT },
+    ];
+
+    await applyPack(pack.deps());
+
+    expect({
+      archived: pack.archived,
+      floor: [...pack.floorPipelines],
+      firstVersion,
+      listed: pack.sync?.pipelines,
+      refused: pack.sync?.refused_files.map((file) => file.path),
+    }).toEqual({
+      archived: [],
+      floor: ["plan-validate"],
+      firstVersion: ["plan-validate"],
+      listed: ["plan-validate"],
+      refused: ["plan-validate/assembly-line.yaml"],
+    });
+  });
+
+  it("applies a pack plan-validate line that keeps its steps and adds extra-check", async () => {
+    const pack = fakePack();
+
+    pack.files = [
+      {
+        path: "plan-validate/assembly-line.yaml",
+        text: lineText("plan-validate", [
+          "validate",
+          "extra-check",
+          "plan-findings",
+        ]),
+      },
+      { path: "plan-validate/agents/triager.md", text: TRIAGE_AGENT_TEXT },
+    ];
+
+    await applyPack(pack.deps());
+
+    expect({
+      floor: [...pack.floorPipelines],
+      refused: pack.sync?.refused_files,
+    }).toEqual({ floor: ["plan-validate"], refused: [] });
+  });
+
+  it("refuses a pack implementation-loop line without await-pr, naming the step", async () => {
+    const pack = fakePack();
+
+    pack.files = [
+      {
+        path: "implementation-loop/assembly-line.yaml",
+        text: lineText("implementation-loop", ["await-ci", "sync-pr"]),
+      },
+      {
+        path: "implementation-loop/agents/triager.md",
+        text: TRIAGE_AGENT_TEXT,
+      },
+    ];
+
+    await applyPack(pack.deps());
+
+    expect({
+      floor: [...pack.floorPipelines],
+      listed: pack.sync?.pipelines,
+      refused: pack.sync?.refused_files,
+    }).toEqual({
+      floor: [],
+      listed: [],
+      refused: [
+        {
+          path: "implementation-loop/assembly-line.yaml",
+          reason:
+            "the line leaves out the station await-pr, which Lore answers by name for implementation-loop",
+        },
+      ],
+    });
+  });
+
+  it("refuses a pack implementation-loop line holding only await-ci, naming await-pr and sync-pr in one reason", async () => {
+    const pack = fakePack();
+
+    pack.files = [
+      {
+        path: "implementation-loop/assembly-line.yaml",
+        text: lineText("implementation-loop", ["await-ci"]),
+      },
+      {
+        path: "implementation-loop/agents/triager.md",
+        text: TRIAGE_AGENT_TEXT,
+      },
+    ];
+
+    await applyPack(pack.deps());
+
+    expect(pack.sync?.refused_files).toEqual([
+      {
+        path: "implementation-loop/assembly-line.yaml",
+        reason:
+          "the line leaves out the station await-pr, which Lore answers by name for implementation-loop; the line leaves out the station sync-pr, which Lore answers by name for implementation-loop",
+      },
+    ]);
   });
 
   it("imports the triage line of a pack written for Lore >=1.2.0 on Lore v1.2.0", async () => {
