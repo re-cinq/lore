@@ -14,6 +14,7 @@ import {
   withAnsweredStationRefusal,
   withReleaseRefusal,
 } from "./pack-release.js";
+import { archivedUnlessBusy } from "./archived-unless-busy.js";
 import { droppedBy } from "./pack-dropped.js";
 import { putSkills, type SkillPorts } from "./apply-skills.js";
 import {
@@ -96,19 +97,41 @@ async function applyFetched(
   const pack = await deps.fetch();
   const shipped = await deps.shipped();
   const overlay = await releaseCheckedOverlay(deps, pack, shipped);
-  const dropped = droppedBy(overlay, previous);
-  const changed = [
-    ...(await putAgents(deps, overlay, dropped.agents, shipped)),
-    ...(await importPipelines(deps, overlay.pipelines)),
-    ...(await dropPipelines(deps, dropped.pipelines, shipped)),
-    ...(await putSkills(deps, overlay, dropped.skills, shipped)),
-  ];
+  const { changed, dropped } = await applyOverlay(deps, {
+    overlay,
+    shipped,
+    dropped: droppedBy(overlay, previous),
+  });
 
   await deps.writeSync(
     syncStateOf(deps, { config, pack, overlay, dropped }, previous),
   );
 
   return { status: "applied", commit: pack.commit, changed };
+}
+
+type Drop = ReturnType<typeof droppedBy>;
+
+/** Puts what the pack holds and takes away what it dropped. A line still busy is kept, so it stays listed and the next sync tries again. */
+async function applyOverlay(
+  deps: PackDeps,
+  plan: { overlay: PackOverlay; shipped: ShippedCatalog; dropped: Drop },
+): Promise<{ changed: string[]; dropped: Drop }> {
+  const { overlay, shipped, dropped } = plan;
+  const put = [
+    ...(await putAgents(deps, overlay, dropped.agents, shipped)),
+    ...(await importPipelines(deps, overlay.pipelines)),
+  ];
+  const lines = await dropPipelines(deps, dropped.pipelines, shipped);
+  const skills = await putSkills(deps, overlay, dropped.skills, shipped);
+
+  return {
+    changed: [...put, ...lines.changed, ...skills],
+    dropped: {
+      ...dropped,
+      keptPipelines: [...dropped.keptPipelines, ...lines.busy],
+    },
+  };
 }
 
 async function releaseCheckedOverlay(
@@ -182,32 +205,52 @@ async function importPipelines(
     .map((put) => `${put.kind}/${put.id}`);
 }
 
-/** A line Lore ships goes back to Lore's own file; a line only the pack had is archived. */
+interface DroppedPipelines {
+  changed: string[];
+  /** Lines the floor would not archive for their open runs. */
+  busy: string[];
+}
+
 async function dropPipelines(
   deps: PackDeps,
   names: string[],
   shipped: ShippedCatalog,
-): Promise<string[]> {
-  const isShipped = (name: string) => shipped.pipelines.includes(name);
-  const restored = names.filter(isShipped);
-  const archived = names.filter((name) => !isShipped(name));
+): Promise<DroppedPipelines> {
+  const drops = await Promise.all(
+    names.map(async (name) => ({
+      name,
+      change: await dropPipeline(deps, name, shipped),
+    })),
+  );
 
-  await Promise.all([
-    ...restored.map((name) => deps.putShippedPipeline(name)),
-    ...archived.map((name) => deps.archivePipeline(name)),
-  ]);
+  return {
+    changed: drops.flatMap(({ change }) => change ?? []),
+    busy: drops.filter(({ change }) => change === null).map(({ name }) => name),
+  };
+}
 
-  return [
-    ...restored.map((name) => `shipped/${name}`),
-    ...archived.map((name) => `archived/${name}`),
-  ];
+/** A line Lore ships goes back to Lore's own file; a line only the pack had is archived. Null when the floor refuses for the line's open runs. */
+async function dropPipeline(
+  deps: PackDeps,
+  name: string,
+  shipped: ShippedCatalog,
+): Promise<string | null> {
+  if (shipped.pipelines.includes(name)) {
+    await deps.putShippedPipeline(name);
+
+    return `shipped/${name}`;
+  }
+
+  return (await archivedUnlessBusy(() => deps.archivePipeline(name)))
+    ? `archived/${name}`
+    : null;
 }
 
 interface Applied {
   config: PackConfig;
   pack: FetchedPack;
   overlay: PackOverlay;
-  dropped: ReturnType<typeof droppedBy>;
+  dropped: Drop;
 }
 
 function syncStateOf(
@@ -247,7 +290,7 @@ function namesOf(
 function agentFilesOf(
   pack: FetchedPack,
   overlay: PackOverlay,
-  dropped: ReturnType<typeof droppedBy>,
+  dropped: Drop,
   previous: PackSyncState | null,
 ): PackSyncState["agent_files"] {
   const kept = (previous?.agent_files ?? []).filter((file) =>

@@ -12,6 +12,7 @@ import {
   TRIAGE_PIPELINE_TEXT,
   CODE_REVIEW_PIPELINE_TEXT,
 } from "./pack-fakes.fixtures.js";
+import { openRunsProblem } from "./repo-lines-floor.fixtures.js";
 
 function lineText(id: string, steps: readonly string[]): string {
   const nodes = steps.map(
@@ -230,6 +231,57 @@ describe("applyPack", () => {
       archived: ["triage"],
       floor: [],
       listed: [],
+    });
+  });
+
+  it("keeps the triage line listed while the floor refuses its archive for open runs, still puts the acme-review skill, and archives triage at the next sync", async () => {
+    const pack = fakePack();
+
+    pack.files = [
+      { path: "triage/assembly-line.yaml", text: TRIAGE_PIPELINE_TEXT },
+      { path: "triage/agents/triager.md", text: TRIAGE_AGENT_TEXT },
+    ];
+    await applyPack(pack.deps());
+    pack.files = [{ path: "skills/acme-review.md", text: ACME_REVIEW_TEXT }];
+
+    const busy = await applyPack({
+      ...pack.deps(),
+      archivePipeline: (name) => Promise.reject(openRunsProblem(name)),
+    });
+    const listedWhileBusy = pack.sync;
+    const settled = await applyPack(pack.deps());
+
+    expect({
+      busy,
+      listedWhileBusy,
+      settled,
+      listed: pack.sync?.pipelines,
+    }).toMatchObject({
+      busy: { status: "applied", changed: ["skill/acme-review"] },
+      listedWhileBusy: { pipelines: ["triage"], error: null, error_at: null },
+      settled: { status: "applied", changed: ["archived/triage"] },
+      listed: [],
+    });
+  });
+
+  it("records the error when the floor refuses to archive triage for another reason than open runs", async () => {
+    const pack = fakePack();
+
+    pack.files = [
+      { path: "triage/assembly-line.yaml", text: TRIAGE_PIPELINE_TEXT },
+      { path: "triage/agents/triager.md", text: TRIAGE_AGENT_TEXT },
+    ];
+    await applyPack(pack.deps());
+    pack.files = [];
+
+    const result = await applyPack({
+      ...pack.deps(),
+      archivePipeline: () => Promise.reject(new Error("floor is down")),
+    });
+
+    expect({ result, listed: pack.sync?.pipelines }).toEqual({
+      result: { status: "failed", error: "floor is down" },
+      listed: ["triage"],
     });
   });
 

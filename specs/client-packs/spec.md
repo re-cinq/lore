@@ -60,6 +60,7 @@ Every change to the pack reaches the running install automatically — on a push
 - **FR-014**: The pack documentation covers pack layout and includes an example of a custom stations service for pipelines that need client-owned code. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore/plans/eccd0780-db5e-4dc4-be8a-5d7f059b1197#scope-p-10))
 
 - **FR-007**: A client pipeline folder removed from the pack is archived on the Floor via an archive operation on `libs/shared/src/outbound/floor/floor-client.ts`; it is not deleted. ([from plan](https://lore.gcp.re-cinq.com/repos/re-cinq/lore/plans/eccd0780-db5e-4dc4-be8a-5d7f059b1197#delivery-p-5)) ([validated by archives a pipeline the pack no longer has @45952316](../../apps/lore-api/src/work/pack/apply-pack.test.ts#L138))
+- **FR-007a** *(added 2026-12-20)*: A line the Floor refuses to archive for its open runs (HTTP 409) stays listed in `pack.sync`, and the next sync tries again; the rest of the sync goes on and it is no error, as for a repository's own line (FR-RP-21b of `specs/repo-packs/spec.md`). Any other refusal fails the sync as FR-018 says. ([validated by keeps the triage line listed while the floor refuses its archive for open runs, still puts the acme-review skill, and archives triage at the next sync @5cdc0e01](../../apps/lore-api/src/work/pack/apply-pack.test.ts#L237), [validated by records the error when the floor refuses to archive triage for another reason than open runs @39bccfe7](../../apps/lore-api/src/work/pack/apply-pack.test.ts#L267))
 
 ## Pack Status Card
 

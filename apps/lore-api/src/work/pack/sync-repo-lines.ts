@@ -1,6 +1,7 @@
-import { isFloorProblem, type FloorClient } from "@re-cinq/floor-client";
+import type { FloorClient } from "@re-cinq/floor-client";
 import type { Pipeline, Put, Refusal } from "@re-cinq/floor-pipeline";
 import { floorRepoOf } from "@re-cinq/lore-shared/floor/floor-items.js";
+import { archivedUnlessBusy } from "./archived-unless-busy.js";
 import { putOwnVersion } from "./own-line-versions.js";
 import type { RepoPackSync } from "@re-cinq/lore-shared/models/repo-pack-sync.js";
 import type { PackFile } from "./fetch-pack.js";
@@ -230,22 +231,6 @@ async function heldLineOf(
     row: await floor.lines.get(id),
     archive: () => floor.lines.archive(id),
   };
-}
-
-/** False when the floor refuses for the line's open runs. */
-async function archivedUnlessBusy(
-  archive: () => Promise<void>,
-): Promise<boolean> {
-  try {
-    await archive();
-
-    return true;
-  } catch (error) {
-    if (isFloorProblem(error) && error.status === 409) {
-      return false;
-    }
-    throw error;
-  }
 }
 
 function keptParts(
