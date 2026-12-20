@@ -14,6 +14,7 @@ export interface FirstPassPull {
   repo: string;
   branch: string;
   prNumber: number | undefined;
+  lineHash?: string;
 }
 
 const FIRST_PASS_LINE = "implementation-loop";
@@ -62,7 +63,7 @@ async function tryRecordFirstPass(
   const passed = await firstPassed(reads, issue, prNumber);
 
   if (passed !== undefined) {
-    recordTicketFirstPass(pull.repo, { passed });
+    recordTicketFirstPass(pull.repo, { passed, lineHash: pull.lineHash });
   }
 }
 

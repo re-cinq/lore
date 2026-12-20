@@ -27,6 +27,7 @@ import {
   recordReviewChangesRequested,
   recordReviewRejectedAfterPass,
   recordReviewResponse,
+  recordOpenBlockingFindings,
   recordTicketFirstPass,
   recordChangeCost,
   recordWebhookEvent,
@@ -168,7 +169,10 @@ describe("lore metrics", () => {
   });
 
   it("records a 7200 second queued_to_pr lead time of re-cinq/Otto under github.com/re-cinq/otto", async () => {
-    recordTicketLeadTime("re-cinq/Otto", "queued_to_pr", 7200);
+    recordTicketLeadTime("re-cinq/Otto", {
+      phase: "queued_to_pr",
+      seconds: 7200,
+    });
 
     const [lead] = points("lore.ticket.lead_time_seconds", await collected());
 
@@ -179,7 +183,7 @@ describe("lore metrics", () => {
   });
 
   it("buckets lead times with explicit boundaries from one minute to one week", async () => {
-    recordTicketLeadTime("re-cinq/Otto", "total", 7200);
+    recordTicketLeadTime("re-cinq/Otto", { phase: "total", seconds: 7200 });
 
     const lead = points(
       "lore.ticket.lead_time_seconds",
@@ -264,13 +268,13 @@ describe("lore metrics", () => {
     });
   });
 
-  it("counts a rework after merge of re-cinq/lore", async () => {
-    recordReworkAfterMerge("re-cinq/lore");
+  it("counts a rework after merge of re-cinq/Lore under github.com/re-cinq/lore", async () => {
+    recordReworkAfterMerge("re-cinq/Lore");
 
     const [rework] = points("lore.rework_after_merge", await collected());
 
     expect(rework).toMatchObject({
-      attributes: { repo: "re-cinq/lore" },
+      attributes: { repo: "github.com/re-cinq/lore" },
       value: 1,
     });
   });
@@ -403,21 +407,118 @@ describe("lore metrics", () => {
   });
 
   it("records nothing for a negative count of open blocking findings", async () => {
-    const { recordOpenBlockingFindings } = await import("./metrics.js");
-
     recordOpenBlockingFindings("re-cinq/neg", -1);
 
     const all = await collected();
 
     expect(
       points("lore.open_blocking_findings", all).filter(
-        (point) => point.attributes.repo === "re-cinq/neg",
+        (point) => point.attributes.repo === "github.com/re-cinq/neg",
       ),
     ).toEqual([]);
     expect(
       points("lore.open_blocking_findings.at_merge", all).filter(
-        (point) => point.attributes.repo === "re-cinq/neg",
+        (point) => point.attributes.repo === "github.com/re-cinq/neg",
       ),
     ).toEqual([]);
   });
+
+  it("records 2 open blocking findings of re-cinq/Open under github.com/re-cinq/open", async () => {
+    recordOpenBlockingFindings("re-cinq/Open", 2);
+
+    const found = points("lore.open_blocking_findings", await collected());
+
+    expect(found).toContainEqual(
+      expect.objectContaining({
+        attributes: { repo: "github.com/re-cinq/open" },
+        value: 2,
+      }),
+    );
+  });
+
+  it("labels the ticket, first pass, lead time and change cost of line hash 0123456789abcdef with pipeline_version 0123456789ab", async () => {
+    const lineHash = "0123456789abcdef";
+
+    recordLoopTicket("acme/versioned", "merged", lineHash);
+    recordTicketFirstPass("acme/versioned", { passed: true, lineHash });
+    recordTicketLeadTime(
+      "acme/versioned",
+      { phase: "total", seconds: 60 },
+      lineHash,
+    );
+    recordChangeCost("acme/versioned", 1, lineHash);
+    const all = await collected();
+
+    expect(
+      RUN_SERIES.map((name) => attributesOf(name, "acme/versioned", all)),
+    ).toEqual([
+      [{ ...VERSIONED, result: "merged" }],
+      [{ ...VERSIONED, passed: "true" }],
+      [{ ...VERSIONED, phase: "total" }],
+      [VERSIONED],
+    ]);
+  });
+
+  it("leaves pipeline_version off the ticket, first pass, lead time and change cost of a run whose line hash is not known", async () => {
+    const repo = "github.com/acme/unversioned";
+
+    recordLoopTicket("acme/unversioned", "merged");
+    recordTicketFirstPass("acme/unversioned", { passed: true });
+    recordTicketLeadTime("acme/unversioned", { phase: "total", seconds: 60 });
+    recordChangeCost("acme/unversioned", 1);
+    const all = await collected();
+
+    expect(
+      RUN_SERIES.map((name) => attributesOf(name, "acme/unversioned", all)),
+    ).toEqual([
+      [{ repo, result: "merged" }],
+      [{ repo, passed: "true" }],
+      [{ repo, phase: "total" }],
+      [{ repo }],
+    ]);
+  });
+
+  it.each([NaN, Infinity, -1])(
+    "records nothing for a change cost, lead time, review response or open findings of %d",
+    async (unknown) => {
+      recordChangeCost("acme/unknown", unknown);
+      recordTicketLeadTime("acme/unknown", {
+        phase: "total",
+        seconds: unknown,
+      });
+      recordReviewResponse("acme/unknown", unknown);
+      recordOpenBlockingFindings("acme/unknown", unknown);
+      const all = await collected();
+
+      expect(
+        MEASURED_SERIES.flatMap((name) =>
+          attributesOf(name, "acme/unknown", all),
+        ),
+      ).toEqual([]);
+    },
+  );
 });
+
+const VERSIONED = {
+  repo: "github.com/acme/versioned",
+  pipeline_version: "0123456789ab",
+};
+const RUN_SERIES = [
+  "lore.loop.tickets",
+  "lore.tickets.first_pass",
+  "lore.ticket.lead_time_seconds",
+  "lore.change.cost_usd",
+];
+const MEASURED_SERIES = [
+  "lore.change.cost_usd",
+  "lore.ticket.lead_time_seconds",
+  "lore.review.response_seconds",
+  "lore.open_blocking_findings",
+  "lore.open_blocking_findings.at_merge",
+];
+
+function attributesOf(name: string, repo: string, all: ResourceMetrics) {
+  return points(name, all)
+    .map((point) => point.attributes)
+    .filter((attributes) => attributes.repo === `github.com/${repo}`);
+}

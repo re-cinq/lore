@@ -18,6 +18,12 @@ export interface LoopTask {
   status: string;
 }
 
+/** What the caller knows of the merge: the pull request's body, and the line version the ticket was worked on. */
+export interface MergedWork {
+  prBody?: string | null;
+  lineHash?: string;
+}
+
 export interface MergeSuccessDeps {
   tasks: TaskTransitionDeps & {
     /** The newest loop task for the issue, any status — a `failed` (loop-reap'd) or `completed` (parked at `await-pr`) task is exactly the kind a human merging the branch by hand should be able to settle. */
@@ -37,7 +43,7 @@ export async function settleMergedLoopTicket(
   deps: MergeSuccessDeps,
   repo: string,
   branch: string,
-  prBody?: string | null,
+  work: MergedWork = {},
 ): Promise<string> {
   const issueNumber = issueNumberFromLoopBranch(branch);
 
@@ -54,22 +60,23 @@ export async function settleMergedLoopTicket(
     return "task already settled";
   }
 
-  return markMerged(deps, repo, issueNumber, { task, prBody });
+  return markMerged(deps, repo, issueNumber, { task, ...work });
 }
 
 async function markMerged(
   deps: MergeSuccessDeps,
   repo: string,
   issueNumber: number,
-  opts: { task: LoopTask; prBody?: string | null },
+  opts: { task: LoopTask } & MergedWork,
 ): Promise<string> {
-  const { task, prBody } = opts;
+  const { task, prBody, lineHash } = opts;
   const won = await deps.tasks.setStatusIf(task.id, task.status, "merged");
 
   if (!won) {
     return "lost the status race";
   }
   await recordTaskMerged(deps, repo, task);
+  recordLoopTicket(repo, "merged", lineHash);
 
   if (!isPartialLorePr(prBody)) {
     await settleIssue(deps, repo, issueNumber);
@@ -87,7 +94,6 @@ async function recordTaskMerged(
   await deps.tasks.recordEvent(task.id, task.status, "merged", {
     settled_by: "pr-merged",
   });
-  recordLoopTicket(repo, "merged");
 }
 
 const HAS_LORE_TASK = /^Lore-Task:/im;

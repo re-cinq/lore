@@ -1,5 +1,6 @@
 // Instruments are resolved against the CURRENT global provider on every record, never at import: the metrics API has no proxy meter, so one created before a provider registers is a no-op for good (ADR-050).
 
+import { pipelineVersionOf } from "./pipeline-version.js";
 import { floorRepoOf } from "../floor/floor-items.js";
 import { instruments } from "./instruments.js";
 import { modelVendor } from "../llm/model-vendor.js";
@@ -125,8 +126,20 @@ export function recordFloorStart(
 export type LoopTicketResult =
   "merged" | "closed_done" | "parked" | "deferred" | "requeued";
 
-export function recordLoopTicket(repo: string, result: LoopTicketResult): void {
-  instruments().loopTickets.add(1, { repo: floorRepoOf(repo), result });
+export function recordLoopTicket(
+  repo: string,
+  result: LoopTicketResult,
+  lineHash?: string,
+): void {
+  instruments().loopTickets.add(1, { ...runLabels(repo, lineHash), result });
+}
+
+/** The labels of a series tied to a run: the repository as the floor names it, and the floor's pipeline version, left off when the run's line hash is not known. */
+function runLabels(repo: string, lineHash: string | undefined) {
+  return {
+    repo: floorRepoOf(repo),
+    ...(lineHash ? { pipeline_version: pipelineVersionOf(lineHash) } : {}),
+  };
 }
 
 /** A changes-requested review landed on a loop pull request: a Gate 2 rejection. The repository is named as the floor names it. */
@@ -142,10 +155,10 @@ export function recordReviewRejectedAfterPass(repo: string): void {
 /** A loop ticket merged: `passed` only when it took one run, no test-review send-back, no CI fix and no request for changes. */
 export function recordTicketFirstPass(
   repo: string,
-  outcome: { passed: boolean },
+  outcome: { passed: boolean; lineHash?: string },
 ): void {
   instruments().ticketsFirstPass.add(1, {
-    repo: floorRepoOf(repo),
+    ...runLabels(repo, outcome.lineHash),
     passed: String(outcome.passed),
   });
 }
@@ -155,34 +168,50 @@ export type LeadTimePhase = "queued_to_pr" | "pr_to_merged" | "total";
 /** One phase of a loop ticket's lead time, in seconds, under the floor's repository name. */
 export function recordTicketLeadTime(
   repo: string,
-  phase: LeadTimePhase,
-  seconds: number,
+  { phase, seconds }: { phase: LeadTimePhase; seconds: number },
+  lineHash?: string,
 ): void {
-  instruments().ticketLeadTime.record(seconds, {
-    repo: floorRepoOf(repo),
-    phase,
-  });
+  if (isKnownAmount(seconds)) {
+    instruments().ticketLeadTime.record(seconds, {
+      ...runLabels(repo, lineHash),
+      phase,
+    });
+  }
 }
 
 /** The floor cost in dollars of a merged change, under the repository as the floor names it. */
-export function recordChangeCost(repo: string, costUsd: number): void {
-  instruments().changeCost.record(costUsd, { repo: floorRepoOf(repo) });
+export function recordChangeCost(
+  repo: string,
+  costUsd: number,
+  lineHash?: string,
+): void {
+  if (isKnownAmount(costUsd)) {
+    instruments().changeCost.record(costUsd, runLabels(repo, lineHash));
+  }
+}
+
+/** Unknown is not zero: a cost, duration or count that is not a real amount is left out of its series. */
+function isKnownAmount(amount: number): boolean {
+  return Number.isFinite(amount) && amount >= 0;
 }
 
 /** How long a requested review waited for a person, in seconds, under the repository as the floor names it. */
 export function recordReviewResponse(repo: string, seconds: number): void {
-  instruments().reviewResponse.record(seconds, { repo: floorRepoOf(repo) });
+  if (isKnownAmount(seconds)) {
+    instruments().reviewResponse.record(seconds, { repo: floorRepoOf(repo) });
+  }
 }
 
 /** Lore's blocking findings still open when a pull request merged: the gauge holds the newest merge's count for the repository (including zero), and the counter sums every open finding across merges. */
 export function recordOpenBlockingFindings(repo: string, open: number): void {
-  if (open < 0) {
+  if (!isKnownAmount(open)) {
     return;
   }
+  const labels = { repo: floorRepoOf(repo) };
   const { openBlockingFindings, openBlockingFindingsAtMerge } = instruments();
 
-  openBlockingFindings.record(open, { repo });
-  openBlockingFindingsAtMerge.add(open, { repo });
+  openBlockingFindings.record(open, labels);
+  openBlockingFindingsAtMerge.add(open, labels);
 }
 
 /** The human actions the factory needed for a story, each read from one GitHub event. */
@@ -305,7 +334,7 @@ export function observeCoverageOwed(
 }
 
 export function recordReworkAfterMerge(repo: string): void {
-  instruments().reworkAfterMerge.add(1, { repo });
+  instruments().reworkAfterMerge.add(1, { repo: floorRepoOf(repo) });
 }
 
 export type ContextAssemblyRecord = {

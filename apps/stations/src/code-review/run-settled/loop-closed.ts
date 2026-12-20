@@ -156,6 +156,7 @@ function ticketRunOf(run: RunView, visits: VisitView[]): ClosedLoopRun {
     blueprintName: run.lineId,
     taskId: startValueOf(run, "task_id") ?? null,
     branch: branchOf(run),
+    lineHash: run.lineHash,
     args: pullRequestOf(visits),
     graph: LOOP_GRAPH,
     source: sourceOf(run),

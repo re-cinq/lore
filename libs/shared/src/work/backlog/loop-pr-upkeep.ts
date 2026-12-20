@@ -26,6 +26,10 @@ export function upkeepBacklog(prNumber: number): string {
 
 const UPKEEP_SUBJECT = new RegExp(`^backlog:${UPKEEP_BACKLOG}(\\d+)$`);
 
+export function isUpkeepRun(run: RunView): boolean {
+  return UPKEEP_SUBJECT.test(run.subjectKey ?? "");
+}
+
 /** When each pull request's newest upkeep run started, by pull request number, read from the loop line's runs. */
 export function lastUpkeepStarts(
   runs: readonly RunView[],

@@ -522,3 +522,13 @@ describe("settlingLoopTickets", () => {
     ]);
   });
 });
+
+describe("closedLoopRunOf line version", () => {
+  it("keeps line hash 0123456789abcdef of the floor run", () => {
+    const { run } = closedLoopRunOf(loopRun({ lineHash: "0123456789abcdef" }), [
+      OPENED,
+    ]);
+
+    expect(run.lineHash).toBe("0123456789abcdef");
+  });
+});

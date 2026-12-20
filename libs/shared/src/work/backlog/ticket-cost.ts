@@ -1,29 +1,44 @@
-// What a loop ticket cost on the floor: every implementation-loop run keyed on it, failed, parked and upkeep runs included.
+// The floor runs of a loop ticket, failed, parked and upkeep runs included: what they cost, and the line version that did the work.
 import type { CostsRow, RunView } from "@re-cinq/floor-client";
 import { implementationLoopBranch } from "../../domain/subject-keys.js";
 import { floorRepoOf } from "../../outbound/floor/floor-items.js";
 import { startValueOf } from "../../outbound/floor/run-start-items.js";
 import type { FloorRuns } from "../../outbound/project/runs/runs.js";
 import { LOOP_LINE, ticketBacklog } from "./floor-loop.js";
+import { isUpkeepRun } from "./loop-pr-upkeep.js";
 
 export type TicketCostRuns = Pick<FloorRuns, "every" | "runCost">;
 
-/** Unknown is not zero: null when the ticket has no run, or when the cost of any of its runs is not known in full. */
-export async function ticketCostUsd(
-  runs: TicketCostRuns,
+/** Every loop run keyed on the ticket, newest first as the floor lists them. */
+export async function ticketRunsOf(
+  runs: Pick<FloorRuns, "every">,
   { repo, issueNumber }: { repo: string; issueNumber: number },
-): Promise<number | null> {
-  const ticketRuns = (await runs.every({ line: LOOP_LINE })).filter(
+): Promise<RunView[]> {
+  return (await runs.every({ line: LOOP_LINE })).filter(
     (run) =>
       run.repo === floorRepoOf(repo) &&
       run.lineId === LOOP_LINE &&
       isKeyedOnTicket(run, issueNumber),
   );
+}
+
+/** Unknown is not zero: null when there is no run, or when the cost of any of them is not known in full. */
+export async function runsCostUsd(
+  runs: Pick<FloorRuns, "runCost">,
+  ticketRuns: readonly RunView[],
+): Promise<number | null> {
   const rows = await Promise.all(ticketRuns.map((run) => runs.runCost(run.id)));
 
   return rows.length > 0 && rows.every(isFullyPriced)
     ? rows.reduce((total, row) => total + row.costUsd, 0)
     : null;
+}
+
+/** The line version the ticket was worked on: its newest run's, upkeep left out, as that only keeps a finished pull request mergeable. */
+export function workedLineHash(
+  ticketRuns: readonly RunView[],
+): string | undefined {
+  return ticketRuns.find((run) => !isUpkeepRun(run))?.lineHash;
 }
 
 /** An upkeep run is keyed on its pull request and a plan's run on its task, so both are told by the issue or the branch they started with. */

@@ -242,12 +242,9 @@ describe("settleMergedLoopTicket", () => {
       ticked,
     } = deps();
 
-    await settleMergedLoopTicket(
-      d,
-      REPO,
-      BRANCH,
-      "Adds half the route.\n\nRefs #7\nLore-Task: task-1",
-    );
+    await settleMergedLoopTicket(d, REPO, BRANCH, {
+      prBody: "Adds half the route.\n\nRefs #7\nLore-Task: task-1",
+    });
 
     expect({
       flipped,

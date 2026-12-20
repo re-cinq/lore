@@ -212,6 +212,38 @@ describe("lore_change_cost_usd acceptance", () => {
     });
   });
 
+  it("labels the merged ticket, its first pass, lead time and cost with pipeline_version 59aaaaaaaaaa of the newest ticket run, not of the upkeep run after it", async () => {
+    const upkeep = upkeepRun("run-59-upkeep", 59, 118, 1);
+    const newest = ticketRun("run-59-new", 59, { outcome: "ok", costUsd: 1 });
+    const oldest = ticketRun("run-59-old", 59, { outcome: "ok", costUsd: 1 });
+    const recorded = recordedFloor(
+      answerForSeededRuns([
+        withLineHash(upkeep, "59cccccccccccccc"),
+        withLineHash(newest, "59aaaaaaaaaaaaaa"),
+        withLineHash(oldest, "59bbbbbbbbbbbbbb"),
+      ]),
+    );
+    const closePull = createFullMergeHandler(recorded);
+    const port = await startMetrics();
+
+    await closePull(
+      closedPull(118, "lore/implementation-loop/issue-59", "merged"),
+    );
+    const body = await fetchMetrics(port);
+
+    expect({
+      tickets: pipelineVersions(body, "lore_loop_tickets_total"),
+      firstPass: pipelineVersions(body, "lore_tickets_first_pass_total"),
+      leadTime: pipelineVersions(body, "lore_ticket_lead_time_seconds_count"),
+      cost: pipelineVersions(body, "lore_change_cost_usd_count"),
+    }).toEqual({
+      tickets: ["59aaaaaaaaaa"],
+      firstPass: ["59aaaaaaaaaa"],
+      leadTime: ["59aaaaaaaaaa", "59aaaaaaaaaa", "59aaaaaaaaaa"],
+      cost: ["59aaaaaaaaaa"],
+    });
+  });
+
   it("records nothing on lore_change_cost_usd when the floor answers a negative run cost", async () => {
     const port = await startMetrics();
     const recorded = recordedFloor(
@@ -374,6 +406,30 @@ function createMergeHandler(
   const onClosed = handlers.get("github.pull_request.closed")!;
 
   return (params) => onClosed(params, { eventId: "del-1" });
+}
+
+function createFullMergeHandler(recorded: RecordedFloor) {
+  const github: GitHubPort = {
+    ...fakeProjectGitHub(),
+    listIssueEvents: async () => [
+      {
+        event: "labeled",
+        label: "priority:high",
+        createdAt: "2026-12-01T08:00:00Z",
+      },
+    ],
+  };
+  const handlers = loopMergeHandlers(
+    withProjectIssues(settleDeps([]), async (repo) => ({
+      issues: new IssueCollection(repo, github),
+      runs: new FloorRuns(repo, recorded.floor),
+      pulls: { listReviews: async () => [] },
+    })),
+  );
+  const onClosed = handlers.get("github.pull_request.closed")!;
+
+  return (params: Record<string, unknown>) =>
+    onClosed(params, { eventId: "del-1" });
 }
 
 function settleDeps(settled: string[]) {
@@ -549,6 +605,17 @@ function reviewRun(id: string, prNumber: number, costUsd: number): SeededRun {
   return { run, cost: costRowFor(id, { costUsd }) };
 }
 
+function withLineHash(seeded: SeededRun, lineHash: string): SeededRun {
+  return { ...seeded, run: { ...seeded.run, lineHash } };
+}
+
+function pipelineVersions(metricsText: string, series: string): string[] {
+  return metricsText
+    .split("\n")
+    .filter((line) => line.startsWith(`${series}{`))
+    .map((line) => parseLabels(line).pipeline_version);
+}
+
 function costRowFor(
   runId: string,
   options: {
@@ -585,6 +652,17 @@ function answerForSeededRuns(runs: readonly SeededRun[]) {
           .map((entry) => entry.run),
         nextCursor: null,
       };
+    }
+
+    if (parsedUrl.pathname === "/station-runs") {
+      return { items: [] };
+    }
+    const asked = runs.find(
+      ({ run }) => parsedUrl.pathname === `/assembly-runs/${run.id}`,
+    );
+
+    if (asked) {
+      return { run: asked.run, bag: {} };
     }
 
     if (parsedUrl.pathname === "/costs") {

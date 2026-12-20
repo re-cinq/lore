@@ -88,7 +88,7 @@ describe("lore_rework_after_merge_total weekly sweep", () => {
       ).text();
 
       expect(body).toMatch(
-        /lore_rework_after_merge_total\{[^}]*repo="re-cinq\/lore"[^}]*\} 1/,
+        /lore_rework_after_merge_total\{[^}]*repo="github\.com\/re-cinq\/lore"[^}]*\} 1/,
       );
     } finally {
       await started.stop();
@@ -157,9 +157,7 @@ describe("lore_rework_after_merge_total weekly sweep", () => {
         })
       ).text();
 
-      expect(body).not.toMatch(
-        /lore_rework_after_merge_total\{[^}]*repo="re-cinq\/other"/,
-      );
+      expect(body).not.toContain("lore_rework_after_merge_total{");
     } finally {
       await started.stop();
     }

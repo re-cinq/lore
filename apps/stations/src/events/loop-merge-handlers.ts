@@ -5,8 +5,14 @@ import {
   settleMergedLoopTicket,
   type MergeSuccessDeps,
 } from "@re-cinq/lore-shared/backlog/loop-merge-success.js";
-import type { TicketCostRuns } from "@re-cinq/lore-shared/backlog/ticket-cost.js";
-import { recordMergedChangeCost } from "./change-cost-metric.js";
+import {
+  workedLineHash,
+  type TicketCostRuns,
+} from "@re-cinq/lore-shared/backlog/ticket-cost.js";
+import {
+  readMergedChange,
+  recordMergedChangeCost,
+} from "./change-cost-metric.js";
 import {
   firstPassReadsOf,
   recordMergedFirstPass,
@@ -25,7 +31,7 @@ export interface LoopMergeDeps {
   settle: MergeSuccessDeps;
   /** The repository's runs and reviews; without it no first-pass outcome is recorded. */
   firstPassReads?: (repo: string) => Promise<FirstPassReads | undefined>;
-  /** The repository's runs and what each cost; without it no change cost is recorded. */
+  /** The repository's runs and what each cost; without it no change cost is recorded, and no metric of the merge names a pipeline version. */
   costedRuns?: (repo: string) => Promise<TicketCostRuns | undefined>;
   /** The issue's event history; without it the lead time is not recorded. */
   listIssueEvents?: (
@@ -99,6 +105,8 @@ interface MergedPull {
   prNumber: number | undefined;
   body: string | null | undefined;
   window: PullWindow | undefined;
+  /** The line version the ticket was worked on; left out when its runs are not known. */
+  lineHash?: string;
 }
 
 interface PullWindow {
@@ -108,25 +116,36 @@ interface PullWindow {
 
 function onPullRequestClosed(deps: LoopMergeDeps): EventHandler {
   return async (params) => {
-    const pull = mergedPullOf(params);
+    const merged = mergedPullOf(params);
 
-    if (!pull) {
+    if (!merged) {
       return;
     }
-    await recordLeadTime(deps, pull);
-    await recordMergedFirstPass(deps.firstPassReads, pull);
-    await recordMergedChangeCost(deps.costedRuns, pull);
-    const outcome = await settleMergedLoopTicket(
-      deps.settle,
-      pull.repo,
-      pull.branch,
-      pull.body,
-    );
+    const { repo, branch, body } = merged;
+    const lineHash = await recordMergeMetrics(deps, merged);
+    const outcome = await settleMergedLoopTicket(deps.settle, repo, branch, {
+      prBody: body,
+      lineHash,
+    });
 
-    console.log(
-      `[stations] loop-merge: ${pull.repo} ${pull.branch}: ${outcome}`,
-    );
+    console.log(`[stations] loop-merge: ${repo} ${branch}: ${outcome}`);
   };
+}
+
+/** Answers the line hash the metrics were recorded under, so the settled ticket is counted under the same one. */
+async function recordMergeMetrics(
+  deps: LoopMergeDeps,
+  merged: MergedPull,
+): Promise<string | undefined> {
+  const change = await readMergedChange(deps.costedRuns, merged);
+  const lineHash = change && workedLineHash(change.ticketRuns);
+  const pull = { ...merged, lineHash };
+
+  await recordLeadTime(deps, pull);
+  await recordMergedFirstPass(deps.firstPassReads, pull);
+  await recordMergedChangeCost(change, pull);
+
+  return lineHash;
 }
 
 function mergedPullOf(params: Record<string, unknown>): MergedPull | undefined {
@@ -189,7 +208,7 @@ async function recordLeadTime(
     const queuedMs = lastPriorityLabelBefore(events, pull.window.openedMs);
 
     if (queuedMs !== undefined) {
-      recordLeadTimePhases(pull.repo, queuedMs, pull.window);
+      recordLeadTimePhases(pull, queuedMs, pull.window);
     }
   } catch (error) {
     console.warn(
@@ -264,19 +283,15 @@ function applyPriorityChange(
 }
 
 function recordLeadTimePhases(
-  repo: string,
+  { repo, lineHash }: MergedPull,
   queuedMs: number,
-  window: PullWindow,
+  { openedMs, mergedMs }: PullWindow,
 ): void {
-  recordTicketLeadTime(
-    repo,
-    "queued_to_pr",
-    (window.openedMs - queuedMs) / 1000,
-  );
-  recordTicketLeadTime(
-    repo,
-    "pr_to_merged",
-    (window.mergedMs - window.openedMs) / 1000,
-  );
-  recordTicketLeadTime(repo, "total", (window.mergedMs - queuedMs) / 1000);
+  const phases = [
+    { phase: "queued_to_pr", seconds: (openedMs - queuedMs) / 1000 },
+    { phase: "pr_to_merged", seconds: (mergedMs - openedMs) / 1000 },
+    { phase: "total", seconds: (mergedMs - queuedMs) / 1000 },
+  ] as const;
+
+  phases.forEach((lead) => recordTicketLeadTime(repo, lead, lineHash));
 }

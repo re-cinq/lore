@@ -25,6 +25,8 @@ export interface ClosedLoopRun {
   taskId?: string | null;
   /** The ticket's branch (FR11) — what every attempt on one ticket shares, so an infrastructure deferral can be counted across runs. */
   branch?: string | null;
+  /** The version of the line the run started on, as the floor hashes it. */
+  lineHash?: string;
   args: Record<string, unknown>;
   graph: RunGraph | null;
   /** Where the ticket came from: the repository's backlog (the default), or a plan, whose task the executor starts once and no tick picks again. */
@@ -98,7 +100,7 @@ async function settleIssue(
   if (!verdict) {
     return;
   }
-  recordLoopTicket(run.repo, ticketResultOf(verdict));
+  recordLoopTicket(run.repo, ticketResultOf(verdict), run.lineHash);
 
   if (verdict.resolved) {
     await closeResolvedIssue(run, verdict.resolved, deps);

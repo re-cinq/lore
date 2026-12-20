@@ -1,46 +1,67 @@
 // What a merged loop pull request cost: the floor cost of every run keyed on its ticket.
 import { issueNumberFromLoopBranch } from "@re-cinq/lore-shared/backlog/loop-merge-success.js";
 import {
-  ticketCostUsd,
+  runsCostUsd,
+  ticketRunsOf,
   type TicketCostRuns,
 } from "@re-cinq/lore-shared/backlog/ticket-cost.js";
 import { recordChangeCost } from "@re-cinq/lore-shared/otel/metrics.js";
 
-export interface ChangeCostPull {
+/** The runs behind a merged pull request, read once for every metric of the merge. */
+export interface MergedChange {
+  runs: TicketCostRuns;
+  ticketRuns: Awaited<ReturnType<typeof ticketRunsOf>>;
+}
+
+interface LoopPull {
   repo: string;
   branch: string;
 }
 
-type RunsFor = (repo: string) => Promise<TicketCostRuns | undefined>;
+/** Undefined for a branch of no ticket, and when the floor's runs cannot be read: a failed lookup never blocks the settle. */
+export async function readMergedChange(
+  runsFor: ((repo: string) => Promise<TicketCostRuns | undefined>) | undefined,
+  { repo, branch }: LoopPull,
+): Promise<MergedChange | undefined> {
+  const issueNumber = issueNumberFromLoopBranch(branch);
 
-/** A failed lookup never blocks the settle. */
-export async function recordMergedChangeCost(
-  runsFor: RunsFor | undefined,
-  pull: ChangeCostPull,
-): Promise<void> {
+  if (!runsFor || issueNumber === null) {
+    return undefined;
+  }
+
   try {
-    const costUsd = runsFor ? await changeCostUsd(runsFor, pull) : null;
+    const runs = await runsFor(repo);
+    const ticketRuns =
+      runs && (await ticketRunsOf(runs, { repo, issueNumber }));
 
-    if (costUsd !== null) {
-      recordChangeCost(pull.repo, costUsd);
-    }
+    return ticketRuns && { runs, ticketRuns };
   } catch (error) {
-    console.warn(
-      `[stations] loop-merge: change cost of ${pull.repo} ${pull.branch}: ${String(error)}`,
-    );
+    warn({ repo, branch }, `runs not read: ${String(error)}`);
+
+    return undefined;
   }
 }
 
-async function changeCostUsd(
-  runsFor: RunsFor,
-  { repo, branch }: ChangeCostPull,
-): Promise<number | null> {
-  const issueNumber = issueNumberFromLoopBranch(branch);
-
-  if (issueNumber === null) {
-    return null;
+/** A change of unknown cost records nothing, and a failed lookup never blocks the settle. */
+export async function recordMergedChangeCost(
+  change: MergedChange | undefined,
+  pull: LoopPull & { lineHash?: string },
+): Promise<void> {
+  if (!change) {
+    return;
   }
-  const runs = await runsFor(repo);
 
-  return runs ? ticketCostUsd(runs, { repo, issueNumber }) : null;
+  try {
+    const costUsd = await runsCostUsd(change.runs, change.ticketRuns);
+
+    if (costUsd !== null) {
+      recordChangeCost(pull.repo, costUsd, pull.lineHash);
+    }
+  } catch (error) {
+    warn(pull, `cost not read: ${String(error)}`);
+  }
+}
+
+function warn({ repo, branch }: LoopPull, what: string): void {
+  console.warn(`[stations] loop-merge: ${repo} ${branch}: ${what}`);
 }
