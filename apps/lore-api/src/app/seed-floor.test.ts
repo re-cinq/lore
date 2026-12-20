@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Pool } from "pg";
-import { seedFloor, syncPackAtBoot, type FloorSeeding } from "./seed-floor.js";
+import {
+  seedAndMigrateFloor,
+  seedFloor,
+  syncPackAtBoot,
+  type FloorSeeding,
+} from "./seed-floor.js";
 import type { PackSyncResult } from "../work/pack/sync-pack.js";
 import type { SeedDeps } from "../work/floor/seed-floor-pipelines.js";
 
@@ -344,5 +349,62 @@ describe("syncPackAtBoot", () => {
     await syncPackAtBoot(POOL, { ...floorSeeding, configured: () => false });
 
     expect(logged).toEqual([]);
+  });
+});
+
+describe("seedAndMigrateFloor", () => {
+  const POOL = {} as Pool;
+
+  it("seeds the floor first and then runs pending floor migrations once when a database pool is connected", async () => {
+    const order: string[] = [];
+    const appliedVersions: string[] = [];
+    const { floorSeeding, logged } = seeding({
+      importPipeline: (pipeline) => {
+        const id = pipeline.line?.id ?? "";
+
+        order.push(`seed:${id}`);
+
+        return Promise.resolve([{ kind: "assembly-lines", id, changed: true }]);
+      },
+    });
+    const withMigrations: FloorSeeding = {
+      ...floorSeeding,
+      migrationDeps: () => ({
+        migrations: () =>
+          Promise.resolve([
+            {
+              version: "floor/0001_a",
+              migrate: async () => {
+                order.push("migrate:floor/0001_a");
+              },
+            },
+          ]),
+        applied: () => Promise.resolve([...appliedVersions]),
+        floor: {
+          updatePrompt: () => Promise.resolve(),
+          updateTimeout: () => Promise.resolve(),
+          updateSkills: () => Promise.resolve(),
+          updateModel: () => Promise.resolve(),
+          updateModelFallback: () => Promise.resolve(),
+          updateEnv: () => Promise.resolve(),
+        },
+        markApplied: async (version) => {
+          appliedVersions.push(version);
+        },
+      }),
+    };
+
+    await seedAndMigrateFloor(POOL, withMigrations);
+    await seedAndMigrateFloor(null, withMigrations);
+
+    expect({ order, appliedVersions, logged }).toEqual({
+      order: ["seed:walk", "migrate:floor/0001_a", "seed:walk"],
+      appliedVersions: ["floor/0001_a"],
+      logged: [
+        "floor pipelines put: assembly-lines/walk",
+        "floor migrations applied: floor/0001_a",
+        "floor pipelines put: assembly-lines/walk",
+      ],
+    });
   });
 });

@@ -5,9 +5,11 @@ import { InMemoryAgentDefinitions } from "@re-cinq/lore-shared/project/agents/ag
 import { FloorAgentDefs } from "@re-cinq/lore-shared/project/agents/agent-defs-floor.js";
 import {
   floorApiFor,
+  productionFloorMigrationDeps,
   readFloorMigrations,
   runFloorMigrations,
   type FloorMigrationDeps,
+  type FloorMigrationPool,
   type NamedFloorMigration,
 } from "./floor-migrations.js";
 
@@ -153,6 +155,7 @@ describe("readFloorMigrations", () => {
         "floor/0031_agents_find_the_default_branch",
         "floor/0032_review_agents_fall_back_to_sonnet",
         "floor/0033_loop_fix_ci_ci_only",
+        "floor/0034_plan_analyze_refines_listed_sections",
       ],
       unshipped: [],
     });
@@ -915,3 +918,69 @@ describe("floor/0024_decompose_names_only_real_files", () => {
     ]);
   });
 });
+
+describe("productionFloorMigrationDeps", () => {
+  it("reads applied floor/* versions from lore.schema_migrations and inserts each newly applied migration once as floor/<file>", async () => {
+    const { pool, queries, versions } = schemaMigrationsPool(["floor/0001_a"]);
+    const floor = new InMemoryAgentDefinitions();
+
+    await floor.put("loop-fix-ci", {
+      settings: { model: "gemini-4-carbon", prompt: "old" },
+    });
+    const productionDeps = productionFloorMigrationDeps(pool, {
+      FLOOR_API_URL: "https://floor.example",
+      FLOOR_SERVICE_TOKEN: "test-token",
+    });
+    const wiredDeps: FloorMigrationDeps = {
+      ...productionDeps,
+      migrations: () =>
+        Promise.resolve([
+          migration("floor/0001_a", "loop-dod"),
+          migration("floor/0002_b", "loop-fix-ci"),
+        ]),
+      floor: floorApiFor(new FloorAgentDefs(floor)),
+    };
+    const first = await runFloorMigrations(wiredDeps);
+    const second = await runFloorMigrations(wiredDeps);
+
+    expect({ first, second, versions, queries }).toEqual({
+      first: { applied: ["floor/0002_b"], failed: null },
+      second: { applied: [], failed: null },
+      versions: ["floor/0001_a", "floor/0002_b"],
+      queries: [
+        {
+          text: "SELECT version FROM lore.schema_migrations WHERE version LIKE 'floor/%'",
+          values: undefined,
+        },
+        {
+          text: "INSERT INTO lore.schema_migrations (version) VALUES ($1)",
+          values: ["floor/0002_b"],
+        },
+        {
+          text: "SELECT version FROM lore.schema_migrations WHERE version LIKE 'floor/%'",
+          values: undefined,
+        },
+      ],
+    });
+  });
+});
+
+function schemaMigrationsPool(initial: string[]) {
+  const versions = [...initial];
+  const queries: Array<{ text: string; values: unknown[] | undefined }> = [];
+  const pool: FloorMigrationPool = {
+    query: async (text, values) => {
+      queries.push({ text, values });
+
+      if (text.startsWith("INSERT")) {
+        versions.push(String(values?.[0] ?? ""));
+
+        return { rows: [] };
+      }
+
+      return { rows: versions.map((version) => ({ version })) };
+    },
+  };
+
+  return { pool, queries, versions };
+}

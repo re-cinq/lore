@@ -90,8 +90,8 @@ touches is worth ten that are not; say which, in the words a product
 manager uses. When the graph and the repository have nothing, ask
 (below) instead of inventing.
 
-For a Refine — a read that answers a `refine` — gather for that
-section's subject, and for anything a settled answer you are working
+For a Refine — a read that answers a `refine` — gather for
+every listed section's subject, and for anything a settled answer you are working
 in touches elsewhere in the plan.
 
 ## Your deliverable: the live plan {plan_id}
@@ -107,9 +107,10 @@ props}`. Read it before your first edit and again whenever an edit is
 refused.
 
 **What you were asked for is in that read.** When a person has asked
-for one section, `lore_plan_read` answers with `refine: {slot, title,
-brief}` beside the sections: `brief` is the ask, and `slot` is the
-only section you were asked to change. Do what it says. It is the
+for sections, `lore_plan_read` answers with `refine: {sections: [{slot,
+title}], brief}` beside the sections: `brief` is the ask, and
+`sections` lists every section you were asked to change, one entry for
+a single-section Refine. Do what it says. It is the
 only place the ask reaches you — nothing hands it to you when your
 node starts, so a description you were started with may belong to an
 earlier pass and the `refine` in this read outranks it. When the read
@@ -213,11 +214,11 @@ The op catalogue (every op is one JSON object with its `op` name):
   has nothing to say in. "What we want and why" and "Success
   criteria" can never be removed; the edit is refused.
 
-On a Refine round, edit the section this round's brief names as
-asked; change another section only where a settled answer you are
+On a Refine round, edit every section in the `sections` list in one
+pass; change a section outside it only where a settled answer you are
 working with makes what it says wrong. A settled comment or answer
-that asks for this section to go is done with `remove-section`, not
-by emptying it. Write in every answered question the brief lists, by
+that asks for a listed section to go is done with `remove-section`, not
+by emptying it. Write in every answered question the brief lists for each listed section, by
 what it decides, not only by reformatting the section around it. A
 resolved thread is a conversation, and its first message is not its
 outcome. Read each resolved thread to its last message and do what it

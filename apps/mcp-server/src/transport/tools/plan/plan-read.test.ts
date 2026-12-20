@@ -84,4 +84,40 @@ describe("lore_plan_read", () => {
       "denied access for lore_plan_read",
     );
   });
+
+  it("answers refine with sections and brief beside the plan's sections when pending, and omits refine when none is", async () => {
+    const withRefine = {
+      refine: {
+        sections: [{ slot: "intent", title: "Intent" }],
+        slot: "intent",
+        title: "Intent",
+        brief: "Refine Intent.",
+      },
+      sections: [{ slot: "intent", title: "Intent", blocks: [] }],
+    };
+    const withoutRefine = {
+      sections: [{ slot: "intent", title: "Intent", blocks: [] }],
+    };
+
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, json: async () => withRefine })
+      .mockResolvedValueOnce({ ok: true, json: async () => withoutRefine });
+
+    const pending = JSON.parse(
+      (await planRead({ plan_id: planId })).content[0].text,
+    ) as Record<string, unknown>;
+    const idle = JSON.parse(
+      (await planRead({ plan_id: planId })).content[0].text,
+    ) as Record<string, unknown>;
+
+    expect({
+      calledUrl: fetchMock.mock.calls[0]?.[0],
+      pending,
+      idle,
+    }).toEqual({
+      calledUrl: `https://lore-api.example.com/api/plans/${planId}/agent-view`,
+      pending: withRefine,
+      idle: withoutRefine,
+    });
+  });
 });

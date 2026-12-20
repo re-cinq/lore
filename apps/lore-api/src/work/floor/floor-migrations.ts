@@ -2,7 +2,6 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Pool } from "pg";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { floorClientFrom } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { FloorAgentDefs } from "@re-cinq/lore-shared/project/agents/agent-defs-floor.js";
@@ -100,8 +99,15 @@ export async function readFloorMigrations(): Promise<NamedFloorMigration[]> {
   );
 }
 
+export interface FloorMigrationPool {
+  query(
+    text: string,
+    values?: unknown[],
+  ): Promise<{ rows: { version: string }[] }>;
+}
+
 export function productionFloorMigrationDeps(
-  pool: Pool,
+  pool: FloorMigrationPool,
   env: Record<string, string | undefined> = process.env,
 ): FloorMigrationDeps {
   return {
@@ -112,12 +118,12 @@ export function productionFloorMigrationDeps(
 }
 
 function ledgerOf(
-  pool: Pool,
+  pool: FloorMigrationPool,
 ): Pick<FloorMigrationDeps, "applied" | "markApplied"> {
   return {
     applied: async () =>
       (
-        await pool.query<{ version: string }>(
+        await pool.query(
           "SELECT version FROM lore.schema_migrations WHERE version LIKE 'floor/%'",
         )
       ).rows.map((row) => row.version),

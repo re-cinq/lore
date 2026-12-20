@@ -21,7 +21,7 @@ import { enforceCiAuthModeRowsFromEnv } from "./app/ci-auth-mode-at-boot.js";
 import { startHttpServer } from "./app/http-server.js";
 import { listenThenRefresh } from "./app/listen-then-refresh.js";
 import { dbConfigFromEnv } from "@re-cinq/lore-shared/db/pg-pool.js";
-import { seedFloor, migrateFloor, syncPackAtBoot } from "./app/seed-floor.js";
+import { seedAndMigrateFloor, syncPackAtBoot } from "./app/seed-floor.js";
 import { packManagedNames } from "@re-cinq/lore-shared/project/settings/pack-sync-store.js";
 import type { SkillFile } from "@re-cinq/lore-shared/agent-defaults/skill-file.js";
 import { loadSkillDefaults } from "@re-cinq/lore-shared/agent-defaults/skill-defaults-files.js";
@@ -72,7 +72,7 @@ async function main() {
   if (state.pool) {
     await seedShippedSkills(state.pool);
   }
-  await seedFloor(state.pool);
+  await seedAndMigrateFloor(state.pool);
 
   if (state.pool) {
     await migrateAndReport(state.pool);
@@ -125,9 +125,8 @@ function watchWebhooksAtBoot(pool: Pool): Promise<() => void> {
   });
 }
 
-/** The floor's migrations and the repository rows' GitHub ids, then lore-api's row in lore.service_versions: the build it runs. Who can read Lore's Utopia bases is checked in the background. */
+/** The repository rows' GitHub ids and pack sync, then lore-api's row in lore.service_versions: the build it runs. Who can read Lore's Utopia bases is checked in the background. */
 async function migrateAndReport(pool: Pool): Promise<void> {
-  await migrateFloor(pool);
   await enforceCiAuthModeRowsFromEnv(pool, process.env);
   await backfillRepoIdentitiesAtBoot(pool);
   await syncPackAtBoot(pool);

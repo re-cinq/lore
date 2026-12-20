@@ -137,4 +137,78 @@ describe("GET /api/plans/{id}/agent-view", () => {
       ],
     });
   });
+
+  it("carries refine with sections and brief beside the plan's sections while an ask is pending, and omits refine when none is", async () => {
+    const withAsk = await injectAgentView({
+      planId: "p1",
+      sections: [
+        {
+          slot: "intent",
+          title: "Intent",
+          baseHash: "a1b2",
+          inputs: {},
+          uses: {},
+        },
+      ],
+      brief: "Refine Intent.",
+    });
+    const withoutAsk = await injectAgentView(null);
+
+    expect({
+      status: [withAsk.statusCode, withoutAsk.statusCode],
+      pendingRefine: withAsk.body.refine,
+      pendingSlots: withAsk.body.sections.map((section) => section.slot),
+      idleHasRefine: "refine" in withoutAsk.body,
+    }).toEqual({
+      status: [200, 200],
+      pendingRefine: {
+        sections: [{ slot: "intent", title: "Intent" }],
+        slot: "intent",
+        title: "Intent",
+        brief: "Refine Intent.",
+      },
+      pendingSlots: expect.arrayContaining(["intent"]),
+      idleHasRefine: false,
+    });
+  });
 });
+
+type PendingAsk = Awaited<ReturnType<PlanFilePorts["refineAsks"]["pending"]>>;
+
+async function injectAgentView(pending: PendingAsk) {
+  const meta = { ...planMeta("feature", "Faster checkout"), id: "p1" };
+  const blocks = planWith("feature", {
+    intent: [textBlock("paragraph", {}, "Checkout is slow.")],
+  });
+  const server = Hapi.server();
+
+  server.route(
+    planFileRoutes({
+      livePlan: async () => ({ meta, blocks }),
+      story: async () => null,
+      refineAsks: {
+        pending: () => Promise.resolve(pending),
+        clear: () => Promise.resolve(),
+      },
+      writer: {
+        applyOps: async () => [],
+        proposeChanges: async () => [],
+        finishRefine: () => Promise.resolve(),
+        failRefine: async () => {},
+      },
+    }),
+  );
+
+  const res = await server.inject({
+    method: "GET",
+    url: "/api/plans/p1/agent-view",
+  });
+
+  return {
+    statusCode: res.statusCode,
+    body: res.result as {
+      refine?: unknown;
+      sections: Array<{ slot: string }>;
+    },
+  };
+}

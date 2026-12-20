@@ -20,11 +20,13 @@ import type {
 import {
   productionFloorMigrationDeps,
   runFloorMigrations,
+  type FloorMigrationDeps,
 } from "../work/floor/floor-migrations.js";
 
 export interface FloorSeeding {
   configured(): boolean;
   deps(pool: Pool | null): SeedDeps;
+  migrationDeps?(pool: Pool): FloorMigrationDeps;
   pack(pool: Pool): Promise<PackSyncResult>;
   presence(): Promise<Record<string, Pick<AgentPresence, "modelAvailable">>>;
   log(message: string, cause?: unknown): void;
@@ -36,6 +38,7 @@ export interface FloorSeeding {
 const production: FloorSeeding = {
   configured: () => floorConfigured(),
   deps: (pool) => productionSeedDeps(process.env, pool),
+  migrationDeps: (pool) => productionFloorMigrationDeps(pool),
   pack: (pool) => syncProductionPack(pool),
   presence: async () => {
     const definitions: FloorPresence | undefined =
@@ -55,6 +58,18 @@ const production: FloorSeeding = {
 
 /** The waits before each retry of a put the floor did not answer: eight minutes in all, longer than a floor takes to restart during an upgrade. */
 export const RETRY_WAITS_MS = [5_000, 15_000, 45_000, 120_000, 300_000];
+
+/** Seeds the floor, then runs each pending floor migration once when a database is connected, so an agent a migration names already exists on the floor. */
+export async function seedAndMigrateFloor(
+  pool: Pool | null,
+  seeding: FloorSeeding = production,
+): Promise<void> {
+  await seedFloor(pool, seeding);
+
+  if (pool) {
+    await migrateFloor(pool, seeding);
+  }
+}
 
 export async function seedFloor(
   pool: Pool | null,
@@ -185,7 +200,7 @@ export async function migrateFloor(
 
   try {
     const { applied, failed } = await runFloorMigrations(
-      productionFloorMigrationDeps(pool),
+      migrationDepsOf(pool, seeding),
     );
 
     seeding.log(`floor migrations applied: ${applied.join(", ") || "none"}`);
@@ -193,6 +208,13 @@ export async function migrateFloor(
   } catch (err) {
     seeding.log("floor migrations FAILED — they run again next boot:", err);
   }
+}
+
+function migrationDepsOf(
+  pool: Pool,
+  seeding: FloorSeeding,
+): FloorMigrationDeps {
+  return (seeding.migrationDeps ?? productionFloorMigrationDeps)(pool);
 }
 
 /** After the migrations, so a pack's extension is appended to the prompt this release ships. A pack that cannot be applied leaves the floor as it is; the push and the tick try again. */

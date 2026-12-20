@@ -406,9 +406,16 @@ describe("the feature-planning recipe", () => {
 
     expect({
       inTheRead: prompt.includes(
-        "`lore_plan_read` answers with `refine: {slot, title, brief}`",
+        "`lore_plan_read` answers with `refine: {sections: [{slot, title}], brief}`",
       ),
-      onlySection: prompt.includes("the only section you were asked to change"),
+      onlySection: prompt.includes(
+        "`sections` lists every section you were asked to change",
+      ),
+      singleEntry: prompt.includes("one entry for a single-section Refine"),
+      noOtherSection: prompt.includes(
+        "change a section outside it only where a settled answer you are working with makes what it says wrong",
+      ),
+      inOnePass: prompt.includes("in one pass"),
       outranks: prompt.includes("the `refine` in this read outranks it"),
       noneIsADraft: prompt.includes(
         "answers no `refine`, nobody asked for a section and this is a draft",
@@ -416,6 +423,9 @@ describe("the feature-planning recipe", () => {
     }).toEqual({
       inTheRead: true,
       onlySection: true,
+      singleEntry: true,
+      noOtherSection: true,
+      inOnePass: true,
       outranks: true,
       noneIsADraft: true,
     });
