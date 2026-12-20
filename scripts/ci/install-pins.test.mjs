@@ -224,7 +224,7 @@ test("stamping a Lore version leaves the Utopia pin as committed", () => {
   );
 });
 
-test("deploy/install runs floor chart 0.24.0 at image 0.24.0, with agent subsystem v0.24.1 and no CLI version set", () => {
+test("deploy/install runs floor chart 0.24.1 at image 0.24.1, with agent subsystem v0.25.0 and no CLI version set", () => {
   const chart = parse(
     readFileSync(join(REPO, "deploy/install/Chart.yaml"), "utf-8"),
   );
@@ -237,9 +237,9 @@ test("deploy/install runs floor chart 0.24.0 at image 0.24.0, with agent subsyst
       subsystem: floor.subsystem,
     },
     {
-      chart: "0.24.0",
-      image: "0.24.0",
-      subsystem: { enabled: true, version: "v0.24.1" },
+      chart: "0.24.1",
+      image: "0.24.1",
+      subsystem: { enabled: true, version: "v0.25.0" },
     },
   );
 });
