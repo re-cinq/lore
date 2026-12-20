@@ -29,7 +29,7 @@ The factory has to show whether it improves over time, comparing each run only w
 
 ## FR3 — The floor
 
-- A failed visit is counted as `floor_visit_failures_total` by line, station and kind (service, agent, human), so the share of failures caught by deterministic stations can be read. ([floor#148](https://github.com/re-cinq/floor/issues/148))
+- A failed visit is counted in `floor_visits_total` under `outcome="failed"`, by line, station and `kind` (service, agent, human or none), so the share caught by deterministic stations needs no series of its own *(amended 2026-12-20)*. ([floor#148](https://github.com/re-cinq/floor/issues/148))
 - The wait at a human station is observed as `floor_human_wait_seconds` by line and station, from waiting since to answered at. ([floor#149](https://github.com/re-cinq/floor/issues/149))
 - A human station's answer is counted as `floor_human_verdicts_total` by line, station and verdict. ([floor#150](https://github.com/re-cinq/floor/issues/150))
 - Settled-run counters, run duration and cost carry `pipeline_version`, so values before and after a change of the pipeline compare. ([floor#151](https://github.com/re-cinq/floor/issues/151))
@@ -55,6 +55,8 @@ The factory has to show whether it improves over time, comparing each run only w
 ## Derived in PromQL and Grafana
 
 These need no new series: median and P85 by `histogram_quantile`, the number of runs by a histogram's `_count` with a "not enough runs" threshold, the weekly trend by `offset 1w`, the comparison with the previous version by `pipeline_version`, and cost at constant prices by a recording rule over tokens per model and the baseline price list. ([validated by defines a PrometheusRule recording rule in monitoring.yaml computing constant-price cost from per-model token counters and baseline Anthropic/Gemini rates @ce1c073a](libs/shared/src/domain/infra-contract/factory-metrics-dashboard.acceptance.test.ts#L60), [validated by includes Grafana dashboard panels for median and P85 quantiles, _count with a not-enough-runs threshold, offset 1w weekly trend, pipeline_version comparison, and the constant-price recording rule @cb7dca07](libs/shared/src/domain/infra-contract/factory-metrics-dashboard.acceptance.test.ts#L75))
+
+The factory dashboard also shows the average cost per merged change, the runs stopped for a person by line and reason, and the tickets parked as unclear by repo and reason, each over the last 7 days *(added 2026-12-20)*. Their queries add up what each pod counted, because `increase` misses a series that starts with its first count and Lore's pods are replaced on every deploy; the floor's parks are read from one pod, because every floor pod reports the same database. ([validated by shows the average cost per merged change, the runs stopped for a person and the unclear tickets, reading no series with increase(), which misses what a replaced pod counted @dee4c74e](libs/shared/src/domain/infra-contract/factory-metrics-dashboard.acceptance.test.ts#L100))
 
 ## Out of scope
 

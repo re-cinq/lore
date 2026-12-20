@@ -231,6 +231,108 @@ data:
         "overrides": []
        },
        "options": {}
+      },
+      {
+       "type": "timeseries",
+       "title": "Average cost per merged change, last 7 days",
+       "description": "Floor cost of every run of a ticket, failed runs included, for the loop pull requests merged in the last 7 days. A change with a run of unknown cost is left out.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (repo) (max_over_time(lore_change_cost_usd_sum[1w]) - (lore_change_cost_usd_sum offset 1w or max_over_time(lore_change_cost_usd_sum[1w]) * 0)) / (sum by (repo) (max_over_time(lore_change_cost_usd_count[1w]) - (lore_change_cost_usd_count offset 1w or max_over_time(lore_change_cost_usd_count[1w]) * 0)) > 0)",
+         "legendFormat": "{{repo}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "currencyUSD",
+         "min": 0
+        },
+        "overrides": []
+       },
+       "options": {}
+      },
+      {
+       "type": "timeseries",
+       "title": "Runs stopped for a person, last 7 days",
+       "description": "By line and the outcome that stopped the run. The outcome success is left out: it is the normal hand-over to a person. Empty until the floor has reported this series for 7 days.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "(max by (line_id, reason) (sum by (pod, line_id, reason) (floor_parks_total{reason!=\"success\"})) - (max by (line_id, reason) (sum by (pod, line_id, reason) (floor_parks_total{reason!=\"success\"} offset 1w)) or max by (line_id, reason) (sum by (pod, line_id, reason) (floor_parks_total{reason!=\"success\"})) * 0)) and on () count(floor_parks_total offset 1w)",
+         "legendFormat": "{{line_id}} \u00b7 {{reason}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short",
+         "min": 0
+        },
+        "overrides": []
+       },
+       "options": {}
+      },
+      {
+       "type": "timeseries",
+       "title": "Tickets parked as unclear, last 7 days",
+       "description": "Tickets the definition-of-done step handed back, by repository and by what was unclear: the story, a rule, or a decision a person must take.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (repo, reason) (max_over_time(lore_tickets_parked_unclear_total[1w]) - (lore_tickets_parked_unclear_total offset 1w or max_over_time(lore_tickets_parked_unclear_total[1w]) * 0))",
+         "legendFormat": "{{repo}} \u00b7 {{reason}}",
+         "refId": "A"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short",
+         "min": 0
+        },
+        "overrides": []
+       },
+       "options": {}
       }
      ]
     }

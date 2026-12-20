@@ -96,6 +96,35 @@ describe("factory metrics constant-price recording rule and derived Grafana pane
       queriesConstantPriceRule: true,
     });
   });
+
+  it("shows the average cost per merged change, the runs stopped for a person and the unclear tickets, reading no series with increase(), which misses what a replaced pod counted", () => {
+    const factoryMetrics = loadDashboards().find(
+      (board) => board.file === "factory-metrics.json",
+    );
+    const queries = new Map(
+      collectPanels(factoryMetrics?.panels ?? []).map((panel) => [
+        panel.title,
+        targetExprs(panel).join("\n"),
+      ]),
+    );
+    const added = [
+      "Average cost per merged change, last 7 days",
+      "Runs stopped for a person, last 7 days",
+      "Tickets parked as unclear, last 7 days",
+    ].map((title) => queries.get(title) ?? "");
+
+    expect({
+      series: added.map((expr) => /(?:lore|floor)_\w+/.exec(expr)?.[0]),
+      usesIncrease: added.some((expr) => expr.includes("increase(")),
+    }).toEqual({
+      series: [
+        "lore_change_cost_usd_sum",
+        "floor_parks_total",
+        "lore_tickets_parked_unclear_total",
+      ],
+      usesIncrease: false,
+    });
+  });
 });
 
 function loadRecordingRules(): RecordingRule[] {
