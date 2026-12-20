@@ -241,8 +241,7 @@ line:
       on: success
     # The change set was unusable — a spec path that does not exist, or an
     # instruction to amend a spec that does not cover the area. One correction:
-    # unlike the author's loop, which is unbounded because a person decides each
-    # pass, two agents disagreeing without a referee will do so all day.
+    # two agents disagreeing without a referee will do so all day.
     - from: rework
       to: analyse-specs
       on: changes_requested
@@ -262,10 +261,8 @@ line:
       on: success
     # A reviewer asked for changes on the spec PR — the same shape as the spec
     # analysis having a question: an objection to a plan a PERSON accepted,
-    # answerable only by that person. Unbounded like the author's own loop, and
-    # legal without iteration_max because BOTH ends are human stations: leaving one
-    # a person has just decided, entering one a person decides before anything else
-    # runs. Two agents still cannot argue forever through it.
+    # answerable only by that person: plan-handback reopens the plan and the run
+    # ends.
     - from: merged
       to: plan-handback
       on: changes_requested

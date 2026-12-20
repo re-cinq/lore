@@ -236,6 +236,22 @@ describe("PlanOutlineActions", () => {
     );
   });
 
+  it("calls validate right away when Validate the plan is clicked", async () => {
+    actions.validate.mockClear();
+    outline("writing");
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Validate the plan" }),
+      );
+    });
+
+    expect({
+      calls: actions.validate.mock.calls,
+      dialog: screen.queryByRole("dialog"),
+    }).toEqual({ calls: [[]], dialog: null });
+  });
+
   it("retries the spec work only after the confirmation popup", async () => {
     outline("spec-work-failed");
     fireEvent.click(

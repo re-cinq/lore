@@ -185,3 +185,64 @@ describe("planPageState while the sketch agent draws", () => {
     ]).toEqual(["refining", "refining"]);
   });
 });
+
+describe("planPageState after plan-approve hands the plan back", () => {
+  it("is answering when plan-approve ended after analyse-specs answered changes_requested, and not after other hand-backs", () => {
+    expect([
+      planPageState(
+        "draft",
+        run(
+          "finished",
+          [
+            visit("analyse-specs", "changes_requested"),
+            visit("plan-handback", "success"),
+          ],
+          { outcome: "completed" },
+        ),
+      ),
+      planPageState(
+        "draft",
+        run(
+          "finished",
+          [
+            visit("analyse-specs", "success"),
+            visit("spec-findings", "success"),
+            visit("plan-handback", "success"),
+          ],
+          { outcome: "completed" },
+        ),
+      ),
+      planPageState(
+        "draft",
+        run(
+          "finished",
+          [
+            visit("merged", "changes_requested"),
+            visit("plan-handback", "success"),
+          ],
+          {
+            outcome: "completed",
+            prUrl: "https://github.com/re-cinq/lore/pull/7",
+          },
+        ),
+      ),
+    ]).toEqual(["answering", "writing", "reopened"]);
+  });
+
+  it("stays answering when the finished run also records the terminal done visit after plan-handback", () => {
+    expect(
+      planPageState(
+        "draft",
+        run(
+          "finished",
+          [
+            visit("analyse-specs", "changes_requested"),
+            visit("plan-handback", "success"),
+            visit("done", "success"),
+          ],
+          { outcome: "completed" },
+        ),
+      ),
+    ).toBe("answering");
+  });
+});

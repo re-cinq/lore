@@ -6,7 +6,11 @@ import {
   recordedPlanFloor,
 } from "@re-cinq/lore-shared/floor/recorded-plan-floor.js";
 import { recordedFloor } from "@re-cinq/lore-shared/floor/recorded-floor.js";
-import { floorCiWaitSweep, type FloorCiWaitDeps } from "./floor-ci-wait.js";
+import {
+  FLOOR_CI_WAIT_LINES,
+  floorCiWaitSweep,
+  type FloorCiWaitDeps,
+} from "./floor-ci-wait.js";
 import type { LoopRunSlice } from "./sweep-contract.js";
 
 const PR_URL = "https://github.com/re-cinq/app/pull/42";
@@ -549,5 +553,14 @@ describe("floorCiWaitSweep", () => {
         }),
       ]);
     });
+  });
+
+  it("lists every line ANSWERED_STATIONS gives await-ci, await-pr or await-merge in FLOOR_CI_WAIT_LINES", () => {
+    expect(FLOOR_CI_WAIT_LINES).toEqual([
+      "onboard",
+      "implementation-loop",
+      "spec-upkeep",
+      "auto-merge",
+    ]);
   });
 });

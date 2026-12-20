@@ -11,16 +11,18 @@ import type { RunsOf } from "../runs/runs.js";
 import { isOpen } from "../../floor/floor-run-pages.js";
 import { startValueOf } from "../../floor/run-start-items.js";
 import {
+  PLAN_ANALYZE,
   PLAN_AUTHOR,
   PLAN_HANDBACK,
   PLAN_MERGED,
+  PLAN_OPEN_SPEC_PR,
 } from "../../../domain/loops/answered-stations.js";
 
 export const AUTHOR_NODE = PLAN_AUTHOR;
 export const MERGED_NODE = PLAN_MERGED;
 const HANDBACK_NODE = PLAN_HANDBACK;
-const SPEC_PR_NODE = "open-spec-pr";
-const ENTRY_NODE = "analyze";
+const SPEC_PR_NODE = PLAN_OPEN_SPEC_PR;
+const ENTRY_NODE = PLAN_ANALYZE;
 const PULL_NUMBER = /\/pull\/(\d+)\/?$/;
 
 export interface PlanLineFloor {

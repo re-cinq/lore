@@ -5,7 +5,7 @@
 | Owner     | Lore Platform Team                                                                 |
 | Builds on | [external-floor](../external-floor/spec.md), [7-feature-planning](../7-feature-planning/spec.md) |
 
-Tickets come from a spec, not from the plan that happened to write it. The `spec-tickets` assembly line runs on the external floor every time a pull request merges a `specs/<name>/spec.md` into the default branch. It splits the spec into one user story and the task tickets under it, and a later merge of the same spec rewrites the tickets the earlier run filed instead of filing a second set. The feature-planning line stops at the merge of its spec pull request.
+Tickets come from a spec, not from the plan that happened to write it. The `spec-tickets` assembly line runs on the external floor every time a pull request merges a `specs/<name>/spec.md` into the default branch. It splits the spec into one user story and the task tickets under it, and a later merge of the same spec rewrites the tickets the earlier run filed instead of filing a second set. The `plan-approve` line stops at the merge of its spec pull request.
 
 ## Requirements
 

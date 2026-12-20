@@ -40,7 +40,7 @@ Click **Create plan**. The plan opens as a shared document.
 
 ## 2. Write the plan with the agent
 
-Creating the plan starts its planning line, the `feature-planning` [assembly line](https://re-cinq.github.io/floor/concepts/assembly-line/). The planning agent reads the repository's context and drafts each section into the plan while you watch. Anyone with access to the repository can open the same plan and write in it beside you.
+Creating the plan starts its `plan-create` [assembly line](https://re-cinq.github.io/floor/concepts/assembly-line/). The planning agent reads the repository's context and drafts each section into the plan while you watch. Anyone with access to the repository can open the same plan and write in it beside you.
 
 Where the agent cannot decide something alone, it adds a question to the plan. Answer it in the plan. When a section is not right yet, use that section's **Refine** to send it back to the agent, which edits it in place.
 
@@ -56,7 +56,7 @@ To change it later, click **Reopen plan**. The plan goes back to drafting, and t
 
 ## 5. Review the spec pull request
 
-Approval moves the same planning line on. It works out which specs in the repository the plan changes, writes them under `specs/`, and opens a spec pull request. If the spec writer hits a decision only people can make, the plan page shows its question with the steps to answer it: reopen the plan, write the answer into it, and approve again.
+Approval starts the `plan-approve` assembly line. It works out which specs in the repository the plan changes, writes them under `specs/`, and opens a spec pull request. If the spec writer hits a decision only people can make, the line reopens the plan and the plan page shows its question with the steps to answer it: write the answer into it, and approve again.
 
 An engineer reviews the spec pull request like any other: are the scenarios right, are edge cases missing? They fix what the agent got wrong and merge it. The spec now lives on the default branch.
 

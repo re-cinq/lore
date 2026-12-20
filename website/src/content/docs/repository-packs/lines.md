@@ -80,7 +80,11 @@ These are the stations a replacement must keep:
 | `spec-upkeep` | `await-ci` |
 | `auto-merge` | `await-merge` |
 | `issue-triage` | `human-gate` |
-| `feature-planning` | `author`, `merged`, `sketch` |
+| `plan-create` | `analyze` |
+| `plan-refine` | `analyze`, `plan-pass-end` |
+| `plan-validate` | `validate`, `plan-findings` |
+| `plan-prototype` | `sketch`, `sketch-pass-end` |
+| `plan-approve` | `analyse-specs`, `open-spec-pr`, `merged`, `rework`, `plan-handback` |
 
 Every other shipped line, `code-review` among them, has no station Lore answers by name.
 

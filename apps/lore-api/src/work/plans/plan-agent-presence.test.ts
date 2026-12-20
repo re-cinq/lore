@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { readPipelineFile } from "@re-cinq/floor-pipeline";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
+import { PLANNING_LINES } from "@re-cinq/lore-shared/project/plans/plan-run.js";
 import type { RunView, VisitView } from "@re-cinq/floor-client";
 import { controllableWatch, until } from "../floor/floor-runs-feed.fixtures.js";
 import {
@@ -44,31 +45,55 @@ function reported(nodeId: string): VisitView {
   return { ...visit(nodeId), report: { outcome: "success" } } as VisitView;
 }
 
-const PLANNING_FILE = path.resolve(
+const PIPELINES_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../../../../../libs/assembly-lines/src/floor-pipelines/feature-planning.yaml",
+  "../../../../../libs/assembly-lines/src/floor-pipelines",
 );
 
-function agentNodesOfPlanningLine(): string[] {
-  const file = readPipelineFile(
-    readFileSync(PLANNING_FILE, "utf-8"),
-  ) as unknown as {
-    line: { nodes: { id: string; station: string }[] };
-    stations: Record<string, { kind: string }>;
-  };
-
-  return file.line.nodes
-    .filter((node) => file.stations[node.station]?.kind === "agent")
-    .map((node) => node.id);
-}
-
 describe("AGENT_STEPS", () => {
-  it("names a step for every agent node of the feature-planning line, and for nothing else", () => {
+  it("names a step for every agent node of the planning lines, and for nothing else", () => {
     expect(Object.keys(AGENT_STEPS).sort()).toEqual(
-      agentNodesOfPlanningLine().sort(),
+      agentNodesOfPlanningLines().sort(),
     );
   });
 });
+
+function agentNodesOfPlanningLines(): string[] {
+  return [...new Set(PLANNING_LINES.flatMap(agentNodesOfLine))];
+}
+
+function agentNodesOfLine(line: string): string[] {
+  const file = readPipelineFile(
+    readFileSync(path.join(PIPELINES_DIR, `${line}.yaml`), "utf-8"),
+  );
+  const rawNodes = Array.isArray(file.line?.nodes) ? file.line.nodes : [];
+  const stations = file.stations ?? {};
+
+  return rawNodes.flatMap((raw) => agentNodeId(raw, stations));
+}
+
+function agentNodeId(
+  raw: unknown,
+  stations: Record<string, Record<string, unknown>>,
+): string[] {
+  const id = stringProp(raw, "id");
+  const station = stringProp(raw, "station");
+
+  if (!id || !station) {
+    return [];
+  }
+
+  return stations[station]?.kind === "agent" ? [id] : [];
+}
+
+function stringProp(raw: unknown, key: string): string | undefined {
+  if (typeof raw !== "object" || raw === null) {
+    return undefined;
+  }
+  const found = Object.entries(raw).find(([name]) => name === key)?.[1];
+
+  return typeof found === "string" ? found : undefined;
+}
 
 describe("agentShownOn", () => {
   it("names the plan step an open analyze visit works on", () => {

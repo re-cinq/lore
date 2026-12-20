@@ -19,7 +19,10 @@ import { approvedRefineRefusal } from "./refine-refusal.js";
 import { storeMarkdown } from "./plan-blobs.js";
 import { PLAN_PROTOTYPE, PLAN_REFINE, PLAN_VALIDATE } from "./plan-run.js";
 import { assertValidatable } from "./plan-validate.js";
-import { PLAN_SKETCH } from "../../../domain/loops/answered-stations.js";
+import {
+  PLAN_REWORK,
+  PLAN_SKETCH,
+} from "../../../domain/loops/answered-stations.js";
 import {
   SPEC_PR_NOT_WAITING,
   assertReworkable,
@@ -29,7 +32,7 @@ import {
 /** The section the sketch agent owns: its Refine goes to that agent rather than the planning agent. */
 const PROTOTYPE_SLOT = "prototype";
 
-const REWRITE_EVENT = "node.rework.start";
+const REWRITE_EVENT = `node.${PLAN_REWORK}.start`;
 
 export interface FloorPlanAsk {
   plan: PlanSubject;

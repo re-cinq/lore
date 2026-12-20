@@ -308,14 +308,13 @@ describe("the pipeline files shipped in libs/assembly-lines", () => {
   const edgeTarget = (line: LineBody, from: string, outcome: string) =>
     line.edges.find((edge) => edge.from === from && edge.on === outcome)?.to;
 
-  it("declare the lines auto-merge, code-review, code-review-recheck, code-review-reply, daily-digest, feature-planning, implementation-loop, issue-triage, lore-run-settled, merge, onboard, plan-approve, plan-create, plan-prototype, plan-refine, plan-validate, release, spec-tickets, spec-upkeep and weekly-changelog", () => {
+  it("declare the lines auto-merge, code-review, code-review-recheck, code-review-reply, daily-digest, implementation-loop, issue-triage, lore-run-settled, merge, onboard, plan-approve, plan-create, plan-prototype, plan-refine, plan-validate, release, spec-tickets, spec-upkeep and weekly-changelog", () => {
     expect(pipelines.map((pipeline) => pipeline.line?.id).sort()).toEqual([
       "auto-merge",
       "code-review",
       "code-review-recheck",
       "code-review-reply",
       "daily-digest",
-      "feature-planning",
       "implementation-loop",
       "issue-triage",
       "lore-run-settled",
@@ -537,17 +536,17 @@ describe("the pipeline files shipped in libs/assembly-lines", () => {
     expect(prompts.every((prompt) => prompt.length > 0)).toBe(true);
   });
 
-  it("put feature-planning exactly as a file carrying the same prompts inline would, trailing newline included", () => {
-    const featurePlanning = pipelines.find(
-      (pipeline) => pipeline.line?.id === "feature-planning",
+  it("puts plan-approve exactly as a file carrying the same prompts inline would, trailing newline included", () => {
+    const planApprove = pipelines.find(
+      (pipeline) => pipeline.line?.id === "plan-approve",
     );
 
-    enforceTrue(featurePlanning, Error, "no feature-planning pipeline");
+    enforceTrue(planApprove, Error, "no plan-approve pipeline");
     const inline = pipelineOf(
-      readPipelineFile(writePipelineFile(fileOf(featurePlanning))),
+      readPipelineFile(writePipelineFile(fileOf(planApprove))),
     );
 
-    expect(featurePlanning).toEqual(inline);
+    expect(planApprove).toEqual(inline);
   });
 
   it("builds code-review-refine from its file alone: gemini-4-hydrogen, 20 minutes, the agent image and the MCP url the environment names", () => {

@@ -4,7 +4,6 @@ import { startPlanPassEndStation } from "./plan-pass-end/station.js";
 import { startPlanHandbackStation } from "./plan-handback/station.js";
 import { startPlanFindingsStation } from "./plan-findings/station.js";
 import { startPlanGroundingStation } from "./plan-grounding/station.js";
-import { startPlanSketchDueStation } from "./plan-sketch-due/station.js";
 import { startOpenSpecPrStation } from "./open-spec-pr/station.js";
 import { startAssembleStation } from "./assemble/station.js";
 import { startSpecFindingsStation } from "./spec-findings/station.js";
@@ -18,7 +17,6 @@ export function startPlanningStations(): RunningStation[] {
     startPlanHandbackStation(),
     startPlanFindingsStation(),
     startPlanGroundingStation(),
-    startPlanSketchDueStation(),
     startSpecFindingsStation(),
     startSplitSectionsStation(),
     startAssembleStation(),

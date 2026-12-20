@@ -34,6 +34,7 @@ interface Station {
   agent_definition?: string;
   result_required?: boolean;
   conversation?: string;
+  conversation_key?: string;
   outcomes: string[];
   needs: Need[];
   produces: Array<{
@@ -114,7 +115,7 @@ const ONBOARD_AGENT_NEEDS = [
 ];
 
 describe("the floor pipelines shipped in this folder", () => {
-  it("ships exactly the pipelines auto-merge, code-review, code-review-recheck, code-review-reply, daily-digest, feature-planning, implementation-loop, issue-triage, lore-run-settled, merge, onboard, plan-approve, plan-create, plan-prototype, plan-refine, plan-validate, release, spec-tickets, spec-upkeep and weekly-changelog", () => {
+  it("ships exactly the pipelines auto-merge, code-review, code-review-recheck, code-review-reply, daily-digest, implementation-loop, issue-triage, lore-run-settled, merge, onboard, plan-approve, plan-create, plan-prototype, plan-refine, plan-validate, release, spec-tickets, spec-upkeep and weekly-changelog", () => {
     expect(
       [...PIPELINES.values()].map((pipeline) => pipeline.line.id).sort(),
     ).toEqual([
@@ -123,7 +124,6 @@ describe("the floor pipelines shipped in this folder", () => {
       "code-review-recheck",
       "code-review-reply",
       "daily-digest",
-      "feature-planning",
       "implementation-loop",
       "issue-triage",
       "lore-run-settled",
@@ -522,7 +522,7 @@ describe("the floor pipelines shipped in this folder", () => {
   });
 
   it("has open-spec-pr read the spec plan and produce spec_path as a value beside pr_url", () => {
-    const { stations } = pipelineOf("feature-planning");
+    const { stations } = pipelineOf("plan-approve");
     const openSpecPr = stations["open-spec-pr"];
 
     expect({
@@ -1495,51 +1495,9 @@ describe("the floor pipelines shipped in this folder", () => {
   });
 });
 
-describe("the feature-planning pipeline", () => {
-  it("grounds the plan between plan-pass-end and sketch-due, reading the default branch and nothing from the bag", () => {
-    const { line, stations } = pipelineOf("feature-planning");
-    const node = line.nodes.find((each) => each.id === "plan-grounding");
-
-    expect({
-      station: node?.station,
-      base: node?.bind,
-      from: edgesOn(line, "plan-pass-end").map((edge) => [edge.to, edge.on]),
-      to: edgesOn(line, "plan-grounding").map((edge) => [edge.to, edge.on]),
-      planMd: needOf(stations["plan-grounding"], "plan_md"),
-      target: needOf(stations["plan-grounding"], "target"),
-    }).toEqual({
-      station: "plan-grounding",
-      base: { target: "base" },
-      from: [["plan-grounding", "always"]],
-      to: [["sketch-due", "always"]],
-      planMd: undefined,
-      target: { name: "target", kind: "git", path: "target", access: "read" },
-    });
-  });
-
-  it("sends a plan from sketch-due to the sketch agent on changes_requested and to author on success or failed", () => {
-    const { line } = pipelineOf("feature-planning");
-
-    expect({
-      due: edgesOn(line, "sketch-due").map((edge) => [edge.to, edge.on]),
-      sketch: edgesOn(line, "sketch").map((edge) => [edge.to, edge.on]),
-      passEnd: edgesOn(line, "sketch-pass-end").map((edge) => [
-        edge.to,
-        edge.on,
-      ]),
-    }).toEqual({
-      due: [
-        ["author", "success"],
-        ["sketch", "changes_requested"],
-        ["author", "failed"],
-      ],
-      sketch: [["sketch-pass-end", "always"]],
-      passEnd: [["author", "always"]],
-    });
-  });
-
+describe("the planning pipelines", () => {
   it("runs the sketch agent on the default branch, fresh on every visit, with refine optional", () => {
-    const { line, stations } = pipelineOf("feature-planning");
+    const { line, stations } = pipelineOf("plan-prototype");
     const node = line.nodes.find((each) => each.id === "sketch");
     const station = stations["plan-sketch"];
 
@@ -1561,52 +1519,8 @@ describe("the feature-planning pipeline", () => {
     });
   });
 
-  it("walks feature-planning from analyze through author's waits to done, with validate entered only by its own start event", () => {
-    const { line } = pipelineOf("feature-planning");
-
-    expect({
-      entry: line.entry,
-      exit: line.exit,
-      fail: line.fail,
-      nodes: line.nodes.map((node) => node.id).sort(),
-      validateStart: line.nodes.find((node) => node.id === "validate")?.station,
-    }).toEqual({
-      entry: "analyze",
-      exit: "done",
-      fail: "failed",
-      nodes: [
-        "analyse-specs",
-        "analyze",
-        "assemble",
-        "author",
-        "done",
-        "draft",
-        "failed",
-        "merged",
-        "open-spec-pr",
-        "plan-findings",
-        "plan-grounding",
-        "plan-pass-end",
-        "qa-answer",
-        "qa-gate",
-        "qa-generate",
-        "qa-questions",
-        "qa-recheck",
-        "rework",
-        "sketch",
-        "sketch-due",
-        "sketch-pass-end",
-        "spec-findings",
-        "split-sections",
-        "validate",
-        "write",
-      ].sort(),
-      validateStart: "plan-validate",
-    });
-  });
-
-  it("ends the run failed when split-sections, assemble, qa-questions, qa-gate, spec-findings or open-spec-pr fails, and done when the author walks away or the spec PR closes", () => {
-    const { line } = pipelineOf("feature-planning");
+  it("ends the run failed when split-sections, assemble, qa-questions, qa-gate, spec-findings, open-spec-pr or plan-handback fails, and done when the spec PR closes", () => {
+    const { line } = pipelineOf("plan-approve");
     const settledBy = (to: string) =>
       line.edges
         .filter((edge) => edge.to === to && edge.on !== "success")
@@ -1617,17 +1531,18 @@ describe("the feature-planning pipeline", () => {
       failed: [
         "assemble:failed",
         "open-spec-pr:failed",
+        "plan-handback:failed",
         "qa-gate:failed",
         "qa-questions:failed",
         "spec-findings:failed",
         "split-sections:failed",
       ],
-      done: ["author:failed", "merged:failed"],
+      done: ["merged:failed"],
     });
   });
 
   it("retries every failed planning agent but the write branches once before the run fails, and no service station", () => {
-    const { line } = pipelineOf("feature-planning");
+    const { line } = pipelineOf("plan-approve");
     const retried = line.edges
       .filter((edge) => edge.on === "failed" && edge.from === edge.to)
       .map((edge) => `${edge.from}:${edge.iteration_max}`)
@@ -1644,7 +1559,7 @@ describe("the feature-planning pipeline", () => {
   });
 
   it("freezes the questions first, then drafts the spec from the intent, lists the sections, fans a write pod out over them and joins them at assemble", () => {
-    const { line } = pipelineOf("feature-planning");
+    const { line } = pipelineOf("plan-approve");
     const success = (node: string) =>
       edgesOn(line, node).find((edge) => edge.on === "success");
 
@@ -1681,7 +1596,7 @@ describe("the feature-planning pipeline", () => {
   });
 
   it("freezes the plan's questions once, checks them against the plan, answers them blind, and sends only the failing sections back through split-sections at most SPEC_QA_ROUNDS times before open-spec-pr", () => {
-    const { line } = pipelineOf("feature-planning");
+    const { line } = pipelineOf("plan-approve");
 
     expect(
       [
@@ -1735,7 +1650,7 @@ describe("the feature-planning pipeline", () => {
   });
 
   it("gives qa-gate the spec branch, the spec plan, the citable blocks, the frozen questions, the answers, a second pod's answers and its own history, and has it produce the briefs the writer and the pull request read", () => {
-    const gate = pipelineOf("feature-planning").stations["qa-gate"];
+    const gate = pipelineOf("plan-approve").stations["qa-gate"];
 
     expect({
       needs: gate.needs.map((need) => need.name),
@@ -1765,7 +1680,7 @@ describe("the feature-planning pipeline", () => {
   });
 
   it("has spec-analysis produce repo-context.md, and hands it to draft and write as an optional file", () => {
-    const { stations } = pipelineOf("feature-planning");
+    const { stations } = pipelineOf("plan-approve");
     const context = {
       name: "repo_context",
       kind: "file",
@@ -1785,7 +1700,7 @@ describe("the feature-planning pipeline", () => {
   });
 
   it("fans split-sections out over its sections list to write, and sends a retry and a failing gate back through it on separate counters", () => {
-    const { line } = pipelineOf("feature-planning");
+    const { line } = pipelineOf("plan-approve");
     const intoSplit = line.edges
       .filter((edge) => edge.to === "split-sections")
       .map((edge) => `${edge.from}:${edge.on}:${edge.iteration_max ?? "-"}`);
@@ -1806,7 +1721,7 @@ describe("the feature-planning pipeline", () => {
   });
 
   it("has write read the target without writing it, take its section as the item, and produce a section patch the assemble join collects", () => {
-    const { stations } = pipelineOf("feature-planning");
+    const { stations } = pipelineOf("plan-approve");
     const assemble = stations.assemble;
 
     expect({
@@ -1831,7 +1746,7 @@ describe("the feature-planning pipeline", () => {
   });
 
   it("has split-sections read the plan blocks, its state and the gate's redo request, and produce the sections value it fans out over and its state", () => {
-    const split = pipelineOf("feature-planning").stations["split-sections"];
+    const split = pipelineOf("plan-approve").stations["split-sections"];
 
     expect({
       outcomes: split.outcomes,
@@ -1848,7 +1763,7 @@ describe("the feature-planning pipeline", () => {
   });
 
   it("has qa-recheck answer only the questions the gate failed, for a second opinion, and hand them back through qa_recheck_answers", () => {
-    const { stations } = pipelineOf("feature-planning");
+    const { stations } = pipelineOf("plan-approve");
     const recheck = stations["spec-qa-recheck"];
 
     expect({
@@ -1876,7 +1791,7 @@ describe("the feature-planning pipeline", () => {
   });
 
   it("hands open-spec-pr the checks that still fail and the advisory ones as optional files for its body", () => {
-    const pr = pipelineOf("feature-planning").stations["open-spec-pr"];
+    const pr = pipelineOf("plan-approve").stations["open-spec-pr"];
 
     expect(
       ["qa_failures", "qa_advisory", "plan_coverage"].map((name) =>
@@ -1892,7 +1807,7 @@ describe("the feature-planning pipeline", () => {
   });
 
   it("hands spec-rework the citable plan blocks and the last coverage as optional files its prompt names", () => {
-    const write = pipelineOf("feature-planning").stations["spec-rework"];
+    const write = pipelineOf("plan-approve").stations["spec-rework"];
     const prompt = promptOnOneLine("spec-rework");
 
     expect({
@@ -1917,14 +1832,6 @@ describe("the feature-planning pipeline", () => {
         optional: true,
       },
     });
-  });
-
-  it("marks plan_id as the only subject of feature-planning", () => {
-    const subjectArgs = Object.entries(pipelineOf("feature-planning").line.args)
-      .filter(([, arg]) => arg.subject)
-      .map(([name]) => name);
-
-    expect(subjectArgs).toEqual(["plan_id"]);
   });
 
   it("walks plan-create, plan-refine, plan-validate, plan-prototype and plan-approve from their own entry to done or failed, each taking plan_id as its subject", () => {
@@ -2033,8 +1940,7 @@ describe("the feature-planning pipeline", () => {
       prototype: routeOf("plan-prototype"),
       refineConversation: {
         conversation: analyze?.conversation,
-        conversationKey: (analyze as { conversation_key?: string } | undefined)
-          ?.conversation_key,
+        conversationKey: analyze?.conversation_key,
       },
     }).toEqual({
       create: {
@@ -2148,8 +2054,8 @@ describe("the feature-planning pipeline", () => {
     });
   });
 
-  it("gives spec-rework git write access to target, guarded by the author node on every path in, and tells it to push its own commit", () => {
-    const { stations } = pipelineOf("feature-planning");
+  it("gives spec-rework git write access to target and tells it to push its own commit", () => {
+    const { stations } = pipelineOf("plan-approve");
 
     expect({
       target: needOf(stations["spec-rework"], "target"),
@@ -2163,15 +2069,15 @@ describe("the feature-planning pipeline", () => {
   });
 
   it("has validate read the default branch as it stands when the visit opens, not the spec branch cut when the run started", () => {
-    const { line } = pipelineOf("feature-planning");
+    const { line } = pipelineOf("plan-validate");
 
     expect(line.nodes.find((node) => node.id === "validate")?.bind).toEqual({
       target: "base",
     });
   });
 
-  it("sends a gate that gave up back to the author through spec-findings, which writes the checks the spec could not uphold into the plan, and ends the run failed when that write fails", () => {
-    const { line, stations } = pipelineOf("feature-planning");
+  it("sends a gate that gave up to plan-handback through spec-findings, which writes the checks the spec could not uphold into the plan, and ends the run failed when that write fails", () => {
+    const { line, stations } = pipelineOf("plan-approve");
 
     expect({
       fromFindings: edgesOn(line, "spec-findings"),
@@ -2179,7 +2085,7 @@ describe("the feature-planning pipeline", () => {
       findings: stations["spec-findings"],
     }).toMatchObject({
       fromFindings: [
-        { from: "spec-findings", to: "author", on: "success" },
+        { from: "spec-findings", to: "plan-handback", on: "success" },
         { from: "spec-findings", to: "failed", on: "failed" },
       ],
       station: "spec-findings",
@@ -2195,32 +2101,8 @@ describe("the feature-planning pipeline", () => {
     });
   });
 
-  it("hands every validate visit to plan-findings, which writes the findings into the plan before the author waits again", () => {
-    const { line, stations } = pipelineOf("feature-planning");
-
-    expect({
-      fromValidate: edgesOn(line, "validate"),
-      fromFindings: edgesOn(line, "plan-findings"),
-      station: line.nodes.find((node) => node.id === "plan-findings")?.station,
-      findings: stations["plan-findings"],
-    }).toMatchObject({
-      fromValidate: [{ from: "validate", to: "plan-findings", on: "always" }],
-      fromFindings: [{ from: "plan-findings", to: "author", on: "always" }],
-      station: "plan-findings",
-      findings: {
-        kind: "service",
-        outcomes: ["success", "failed"],
-        needs: [
-          { name: "plan_id", kind: "value" },
-          { name: "plan_validation", kind: "file", optional: true },
-        ],
-        produces: [],
-      },
-    });
-  });
-
   it("has the validation read the live plan through lore_plan_read rather than a plan.md snapshot", () => {
-    const { stations } = pipelineOf("feature-planning");
+    const { stations } = pipelineOf("plan-validate");
 
     expect({
       planId: needOf(stations["plan-validate"], "plan_id")?.kind,
@@ -2231,7 +2113,7 @@ describe("the feature-planning pipeline", () => {
     }).toEqual({ planId: "value", snapshot: undefined, readsLive: true });
   });
 
-  it("tells every feature-planning agent to pass repo on every lore call", () => {
+  it("tells every planning agent to pass repo on every lore call", () => {
     const agents = [
       "plan-analyze",
       "plan-sketch",
@@ -2256,13 +2138,13 @@ describe("the feature-planning pipeline", () => {
       "spec-qa-answer",
       "spec-qa-recheck",
     ];
-    const { agent_definitions } = pipelineOf("feature-planning");
+    const { agent_definitions } = pipelineOf("plan-approve");
 
     expect(
       agents.map((agent) => ({
         agent,
-        model: agent_definitions![agent]!.settings.model,
-        prices: agent_definitions![agent]!.settings.prices,
+        model: agent_definitions?.[agent]?.settings.model,
+        prices: agent_definitions?.[agent]?.settings.prices,
       })),
     ).toEqual(
       agents.map((agent) => ({
@@ -3086,7 +2968,7 @@ it("routes rejected implementation evidence back three times, gives filing the d
 });
 
 it("sends a write pod that failed to the assemble join, and never back to write, whose retried visit would have no item", () => {
-  const { line } = pipelineOf("feature-planning");
+  const { line } = pipelineOf("plan-approve");
   const fromWrite = edgesOn(line, "write");
 
   expect({
@@ -3114,5 +2996,72 @@ it("routes dod to open-pr only on success, retries dod once on failed, and sends
       { from: "open-pr", to: "tdd-round", on: "success" },
       { from: "open-pr", to: "open-pr", on: "failed", iteration_max: 1 },
     ],
+  });
+});
+
+it("walks plan-approve from open-spec-pr through merged to done, and sends merged rework through rework back to qa-answer", () => {
+  const { line } = pipelineOf("plan-approve");
+
+  expect(
+    ["open-spec-pr", "merged", "rework"].flatMap((node) => edgesOn(line, node)),
+  ).toEqual([
+    { from: "open-spec-pr", to: "merged", on: "success" },
+    { from: "open-spec-pr", to: "failed", on: "failed" },
+    { from: "merged", to: "done", on: "success" },
+    { from: "merged", to: "plan-handback", on: "changes_requested" },
+    { from: "merged", to: "rework", on: "rework" },
+    { from: "merged", to: "done", on: "failed" },
+    { from: "rework", to: "qa-answer", on: "success" },
+    {
+      from: "rework",
+      to: "analyse-specs",
+      on: "changes_requested",
+      iteration_max: 1,
+    },
+    { from: "rework", to: "rework", on: "failed", iteration_max: 1 },
+  ]);
+});
+
+it("bounds every edge between two different nodes of plan-approve and spec-tickets that no person decides, keeps merged as plan-approve's only human step, and enters rework only from merged", () => {
+  const boundedOf = (id: string) =>
+    pipelineOf(id)
+      .line.edges.filter(
+        (edge) => edge.from !== edge.to && edge.iteration_max !== undefined,
+      )
+      .map((edge) => `${edge.from}->${edge.to}=${edge.iteration_max}`)
+      .sort();
+  const approve = pipelineOf("plan-approve");
+
+  expect({
+    approveBounds: boundedOf("plan-approve"),
+    ticketBounds: boundedOf("spec-tickets"),
+    humanSteps: approve.line.nodes
+      .filter(
+        (node) =>
+          node.station !== undefined &&
+          approve.stations[node.station]?.kind === "human",
+      )
+      .map((node) => node.id),
+    reworkEntries: approve.line.edges
+      .filter((edge) => edge.to === "rework" && edge.from !== "rework")
+      .map((edge) => `${edge.from}:${edge.on}`),
+  }).toEqual({
+    approveBounds: [
+      "assemble->split-sections=5",
+      "draft->analyse-specs=1",
+      "qa-gate->qa-recheck=5",
+      "qa-gate->split-sections=5",
+      "qa-questions->qa-generate=2",
+      "qa-recheck->qa-gate=5",
+      "rework->analyse-specs=1",
+    ],
+    ticketBounds: [
+      "issue-coverage->decompose=3",
+      "issue-coverage->issues=1",
+      "issues->decompose=1",
+      "verify-implementation->decompose=3",
+    ],
+    humanSteps: ["merged"],
+    reworkEntries: ["merged:rework"],
   });
 });

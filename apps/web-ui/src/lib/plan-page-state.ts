@@ -57,12 +57,12 @@ function draftState(run: RunFacts): PlanPageState {
   }
   const open = openNode(run.nodes);
 
-  if (open === "author") {
+  // With nothing open (a plan-approve hand-back or an ended run) or waiting on author, the draft answers the spec analysis's question, revises an existing spec PR, or is being written.
+  if (!open || open === "author") {
     return authorState(run);
   }
 
-  // With nothing open the draft is one reopened after its line delivered, and the spec PR that line merged is what the next approval amends.
-  return open ? (DRAFT_STATES[open] ?? "refining") : prState(run);
+  return DRAFT_STATES[open] ?? "refining";
 }
 
 // The line waits on the plan's people: to answer the spec analysis's question, to revise an open spec PR, or to write.
@@ -79,9 +79,15 @@ function prState(run: RunFacts): PlanPageState {
   return run.prUrl ? "reopened" : "writing";
 }
 
-// The line reopens the plan when the spec analysis sends it back to the author (specs/7-feature-planning FR-18), so a draft can be waiting on an answer to that question.
+const HAND_BACK_TAIL: ReadonlySet<string> = new Set(["plan-handback", "done"]);
+
+// The line reopens the plan through plan-handback (or parks on author on an earlier run) when the spec analysis answers changes_requested (specs/7-feature-planning FR-18), so a draft can be waiting on an answer to that question.
 function askedBySpecAnalysis(visits: readonly Visit[]): boolean {
-  const last = visits.filter((visit) => visit.outcome !== null).at(-1);
+  const last = visits
+    .filter(
+      (visit) => visit.outcome !== null && !HAND_BACK_TAIL.has(visit.nodeId),
+    )
+    .at(-1);
 
   return (
     last?.nodeId === "analyse-specs" && last.outcome === "changes_requested"

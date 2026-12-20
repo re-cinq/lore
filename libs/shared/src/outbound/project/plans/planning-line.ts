@@ -1,5 +1,6 @@
 import { type PlanLine } from "./plan-run.js";
 import { type ParkedTarget } from "../assembly-runs/parked-node.js";
+import { PLAN_ANALYSE_SPECS } from "../../../domain/loops/answered-stations.js";
 
 /* A plan's planning line (ADR-047): the agent drafts, people refine and approve, and approval moves the plan on to its spec PR and spec-tasks. */
 
@@ -13,7 +14,7 @@ export interface PlanRef {
 }
 
 /** The node the spec work enters when a plan is approved with no line waiting on its author: the draft is settled, so the line skips it. */
-export const SPEC_WORK_ENTRY = "analyse-specs";
+export const SPEC_WORK_ENTRY = PLAN_ANALYSE_SPECS;
 
 export const NOT_APPROVED = "the plan is not approved";
 
@@ -42,7 +43,7 @@ export function approvalDecisionOf(line: PlanLine | null): ApprovalDecision {
 /** A line for `reopenActionOf`, whichever engine read it: the park it may report to is typed by that engine. */
 export interface ReopenableLine<Parked extends ParkedTarget> extends Pick<
   PlanLine,
-  "lineId" | "open" | "parkedAuthor" | "merged"
+  "lineId" | "open" | "parkedAuthor"
 > {
   parkedMerged: Parked | null;
 }

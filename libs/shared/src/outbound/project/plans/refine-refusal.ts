@@ -1,19 +1,27 @@
-import type { PlanLine } from "./plan-run.js";
+import { ANSWERED_STATIONS } from "../../../domain/loops/answered-stations.js";
+import {
+  PLAN_CREATE,
+  PLAN_PROTOTYPE,
+  PLAN_REFINE,
+  PLAN_VALIDATE,
+  type PlanLine,
+} from "./plan-run.js";
 
 /** What a refusal reads of a line, whichever engine read it: the floor spells an open line `open` and a delivered one `success`, where Postgres says `running` and `completed`. */
 export type RefinableLine = Pick<PlanLine, "status" | "outcome" | "open">;
 
 const OPEN_STATUSES = new Set(["queued", "running", "open"]);
 const SUCCESS_OUTCOMES = new Set(["completed", "success"]);
+const DRAFTING_LINES = [
+  PLAN_CREATE,
+  PLAN_REFINE,
+  PLAN_VALIDATE,
+  PLAN_PROTOTYPE,
+] as const;
 // The nodes of a drafting pass: the agent writing, the pass settling, a validation someone asked for and the findings it delivers, and the sketch agent drawing with the pass that settles it. Each of them is editing the plan, so none of them may be joined.
-const DRAFTING_NODES = new Set([
-  "analyze",
-  "plan-pass-end",
-  "validate",
-  "plan-findings",
-  "sketch",
-  "sketch-pass-end",
-]);
+const DRAFTING_NODES = new Set(
+  DRAFTING_LINES.flatMap((line) => ANSWERED_STATIONS[line] ?? []),
+);
 
 /** Whether a drafting pass has the plan right now, which is the one thing that stops a Refine starting its own. */
 export function agentHasThePlan(line: RefinableLine | null): boolean {

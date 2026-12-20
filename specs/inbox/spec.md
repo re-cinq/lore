@@ -80,11 +80,10 @@ folder, `apps/lore-api/src/transport/routes/inbox/`, registered in
 Each kind has one source and one definition of "waiting since". Kinds are
 decided by what the step waits on, never by a run being open.
 
-- FR2.1 `plan_review`: a `draft` plan in `lore.plans` whose feature-planning
-  run has an open `author` visit (`waiting_since` is that visit's `openedAt`),
-  or a plan whose status is `in-review` (`waiting_since` is the plan's
-  `updated_at`). This needs a cross-repo plan query; the store gains one
-  beside `listPlanMetas`. `open_url` is `/repos/{owner}/{repo}/plans/{id}`. ([validated by returns eligible plans across the given authorized repositories @a99ab792](apps/lore-api/src/integration-tests/plan-store-pg.acceptance.test.ts#L26))
+- FR2.1 `plan_review`: a plan in `lore.plans` whose status is `in-review`
+  (`waiting_since` is the plan's `updated_at`). This needs a cross-repo plan
+  query; the store's `listCrossRepoPlanMetas` answers it. `open_url` is
+  `/repos/{owner}/{repo}/plans/{id}`. ([validated by returns eligible plans across the given authorized repositories @a99ab792](apps/lore-api/src/integration-tests/plan-store-pg.acceptance.test.ts#L26), [validated by successfully returns 200 and mapped Plan and Onboarding PR items @fa9c427a](../../apps/lore-api/src/transport/routes/inbox/inbox.acceptance.test.ts#L24))
 - FR2.4 `onboarding_pr`: a repo with `onboarding_pr_url` set and
   `onboarding_pr_merged` false, read through
   `SettingsPort.pendingOnboardingRepos()`. `waiting_since` is the pull
@@ -103,12 +102,6 @@ decided by what the step waits on, never by a run being open.
   (`loop-await-ci` produces `ci_feedback_sha`) is drawn as `running` rather
   than `waiting` on the run list. Fixing that
   classification is in scope, because FR2.6 depends on it. ([validated by reads the station kind from the station body the line version names @fc90431b](apps/lore-api/src/work/floor/inbox-eligibility.acceptance.test.ts#L41))
-- FR2.8: Reading the waiting visits must not cost one floor call per run per
-  request. lore-api lists open runs of the lines that have person-waiting
-  stations (`feature-planning`) with `runs.list({line,
-  open: true})` and their open visits with `stationRuns.list({run, open:
-  true})`, and caches the result briefly (seconds). If the floor contract
-  offers a cross-run open-visit query, use it instead.
 
 ## FR3 — Per-person state: handled and snoozed
 

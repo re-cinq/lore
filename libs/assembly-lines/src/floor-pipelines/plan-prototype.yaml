@@ -28,9 +28,8 @@ line:
       kind: git
   nodes:
     # The sketch agent draws the Prototype section, and writes a section a
-    # resolved thread on it asks for. Reached from sketch-due, by
-    # hand with `node.sketch.start` (the plan page's Generate prototype, or a
-    # Refine of that section), or as the entry of a run opened for it.
+    # resolved thread on it asks for. It is the entry of a run opened for it:
+    # the plan page's Generate prototype, or a Refine of that section.
     - id: sketch
       station: plan-sketch
       bind:

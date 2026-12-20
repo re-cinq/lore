@@ -27,6 +27,7 @@ const {
   reopenPlanAction,
   retrySpecWorkAction,
   reworkSpecsAction,
+  validatePlanAction,
   mintPlanRunTokenAction,
   savePlanStoryAction,
   removePlanStoryAction,
@@ -525,6 +526,36 @@ describe("removePlanStoryAction", () => {
 
     expect({
       result: await removePlanStoryAction("re-cinq/lore", "p1"),
+      fetched: fetchMock.mock.calls.length,
+    }).toEqual({
+      result: { error: "You do not have access to this repo." },
+      fetched: 0,
+    });
+  });
+});
+
+describe("validatePlanAction", () => {
+  it("asks lore-api to validate plan p1 in gedaiu's name", async () => {
+    answer(202, { run_id: "run-validate-1" });
+
+    expect({
+      result: await validatePlanAction("re-cinq/lore", "p1"),
+      url: String(fetchMock.mock.calls[0][0]),
+      body: JSON.parse(
+        String((fetchMock.mock.calls[0][1] as RequestInit).body),
+      ) as unknown,
+    }).toEqual({
+      result: {},
+      url: "http://api:3000/api/repos/re-cinq/lore/plans/p1/validate",
+      body: { actor: "gedaiu" },
+    });
+  });
+
+  it("validates nothing for someone GitHub does not let see the repo", async () => {
+    canAccess.mockResolvedValue(false);
+
+    expect({
+      result: await validatePlanAction("re-cinq/lore", "p1"),
       fetched: fetchMock.mock.calls.length,
     }).toEqual({
       result: { error: "You do not have access to this repo." },
