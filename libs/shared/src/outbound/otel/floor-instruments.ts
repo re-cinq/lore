@@ -42,11 +42,21 @@ function loopCounters(meter: Meter) {
       description:
         "Merged loop tickets by repo and whether they passed every checkpoint on the first attempt",
     }),
+    ...parkedCounter(meter),
     humanInterventions: meter.createCounter("lore.human.interventions", {
       description:
         "Human actions the factory needed per story, by repository and kind (pr_closed_unmerged, human_commit, park_answered, ticket_edited)",
     }),
     ...reviewCounters(meter),
+  };
+}
+
+function parkedCounter(meter: Meter) {
+  return {
+    ticketsParkedUnclear: meter.createCounter("lore.tickets.parked_unclear", {
+      description:
+        "Loop tickets parked because the definition of done found them unclear, by repository and reason (story_unclear, rule_unclear, decision_needed)",
+    }),
   };
 }
 

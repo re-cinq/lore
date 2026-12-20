@@ -136,11 +136,11 @@ reading of it:
   test and read its failure output against the quote: failing for a
   reason the ticket never states means you have redefined the ticket,
   and a merged PR built on it closes the report without fixing it.
-  That is `changes_requested`, not a DoD.
+  That is `story_unclear`, not a DoD.
 - A neighbouring problem you notice on the way is a finding for your
   final message, never a substitute subject for the tests.
 - A bulk mechanical fix across hundreds of sites is "really several
-  tickets": park it via the `changes_requested` line below rather than
+  tickets": park it via the `story_unclear` line below rather than
   shrinking it into the slice you can express.
 
 TRIAGE — pick exactly one strategy and say which:
@@ -300,8 +300,17 @@ on its own line, as the final thing in your message:
   stated reason — it is ambiguous, it is really several tickets (a bulk
   mechanical fix included), it asks for something unobservable, or every
   honest red test you can write fails for a reason the ticket never
-  states. Say precisely what you would need, then:
-  LORE_NODE_RESULT: {"outcome":"changes_requested","extras":{"dod_blocked":"<one line: what is missing>"}}
+  states. Say precisely what you would need, then print the line with the
+  ONE outcome that names what is missing:
+  LORE_NODE_RESULT: {"outcome":"story_unclear","extras":{"dod_blocked":"<one line: what is missing>"}}
+  - `story_unclear`: the ticket does not say what is observably true once
+    it is done, or it is really several tickets.
+  - `rule_unclear`: the wanted behaviour is clear, but a rule it depends on
+    (a limit, an edge case, a statement in the spec) is missing or
+    contradicts another.
+  - `decision_needed`: a person must choose between options, find a cause
+    or do something outside the code before anything can be built.
+  When more than one fits, pick the one to settle first.
   This parks the ticket for a human. It is the right answer for a bad
   ticket and the wrong answer for a hard one. The dod_blocked line is
   posted verbatim on the issue as the request for a rewrite, so write it

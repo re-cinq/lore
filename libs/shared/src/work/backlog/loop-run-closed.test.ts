@@ -713,3 +713,38 @@ describe("ticketResultOf", () => {
     ).toBe("requeued");
   });
 });
+
+describe("handleLoopRunClosed on an unclear ticket", () => {
+  it.each([
+    [
+      "story_unclear",
+      "the definition-of-done step found the ticket's story unclear: which page?",
+    ],
+    [
+      "rule_unclear",
+      "the definition-of-done step found a rule the ticket depends on unclear: which page?",
+    ],
+    [
+      "decision_needed",
+      "the definition-of-done step needs a decision before the ticket can be built: which page?",
+    ],
+  ])(
+    "parks a %s ticket for a person, says why and asks for a rewrite",
+    async (outcome, why) => {
+      const { d, labeled, comments, closedIssues, whys } = deps([
+        { nodeId: "dod", iteration: 1, outcome, failureDetail: "which page?" },
+        { nodeId: "retrospective", iteration: 1, outcome: "success" },
+      ]);
+
+      await handleLoopRunClosed(run(), "completed", undefined, d);
+
+      expect({ labels: labeled.length, closedIssues, whys }).toEqual({
+        labels: 1,
+        closedIssues: [],
+        whys: [expect.objectContaining({ why })],
+      });
+      expect(comments[0]?.body).toContain(why);
+      expect(comments[0]?.body).toContain("fails today");
+    },
+  );
+});

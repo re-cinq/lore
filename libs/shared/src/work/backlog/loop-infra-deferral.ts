@@ -1,5 +1,6 @@
 // The implementation loop's answer to a failure that was the CLUSTER's, not the ticket's (specs/implementation-loop FR8, 2026-09-13): defer the ticket to the next tick a bounded number of times before parking it.
 
+import type { UnclearReason } from "../../domain/dod-verdict.js";
 import type { AssemblyRunsPort } from "../../outbound/project/assembly-runs/assembly-runs-port.js";
 import type {
   ClosedLoopRun,
@@ -17,6 +18,8 @@ export interface Deferral {
 export interface ParkVerdict {
   why: string;
   askForRewrite: boolean;
+  /** What the definition-of-done step found unclear, when that is why the ticket is parked. */
+  unclear?: UnclearReason;
   deferral?: Deferral;
   /** The definition-of-done step found the ticket's claim already true on the base branch: close, do not park. */
   resolved?: string;

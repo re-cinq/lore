@@ -1385,3 +1385,10 @@ describe("the spec tickets decompose on work outside the repository", () => {
     );
   });
 });
+
+it.each(["story_unclear", "rule_unclear", "decision_needed"])(
+  "tells the definition-of-done step when to end an unclear ticket on %s",
+  (outcome) => {
+    expect(promptOf("loop-dod")).toContain(`  - \`${outcome}\`: `);
+  },
+);

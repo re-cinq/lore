@@ -35,6 +35,23 @@ describe("AgentProse", () => {
     expect(screen.queryByText(/LORE_NODE_RESULT/)).toBeNull();
   });
 
+  it.each(["story_unclear", "rule_unclear", "decision_needed"])(
+    "draws a %s result as a card in the changes_requested tint, with what is missing",
+    (outcome) => {
+      const { container } = render(
+        <AgentProse
+          text={`LORE_NODE_RESULT: {"outcome":"${outcome}","extras":{"dod_blocked":"which page?"}}`}
+        />,
+      );
+      const card = container.querySelector(`[data-node-result="${outcome}"]`);
+
+      expect(card?.textContent).toBe(
+        `Node result${outcome}dod_blockedwhich page?`,
+      );
+      expect(card?.outerHTML).toContain("changesRequested");
+    },
+  );
+
   it("flags an unparseable LORE_NODE_RESULT payload on the card, quoting it", () => {
     const { container } = render(
       <AgentProse text={'LORE_NODE_RESULT: {"outcome":"done"}'} />,

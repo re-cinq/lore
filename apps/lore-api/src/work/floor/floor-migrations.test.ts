@@ -156,6 +156,7 @@ describe("readFloorMigrations", () => {
         "floor/0032_review_agents_fall_back_to_sonnet",
         "floor/0033_loop_fix_ci_ci_only",
         "floor/0034_plan_analyze_refines_listed_sections",
+        "floor/0035_dod_names_what_is_unclear",
       ],
       unshipped: [],
     });
@@ -565,6 +566,16 @@ describe("floor/0033_loop_fix_ci_ci_only", () => {
 
     expect(writes.map(({ field, agent }) => `${field} ${agent}`)).toEqual([
       "prompt loop-fix-ci",
+    ]);
+  });
+});
+
+describe("floor/0035_dod_names_what_is_unclear", () => {
+  it("writes the shipped prompt of loop-dod, which names what is unclear, and nothing else", async () => {
+    const { writes } = await everyWrite("floor/0035_dod_names_what_is_unclear");
+
+    expect(writes.map(({ field, agent }) => `${field} ${agent}`)).toEqual([
+      "prompt loop-dod",
     ]);
   });
 });

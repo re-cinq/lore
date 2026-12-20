@@ -1,5 +1,6 @@
 // Instruments are resolved against the CURRENT global provider on every record, never at import: the metrics API has no proxy meter, so one created before a provider registers is a no-op for good (ADR-050).
 
+import type { UnclearReason } from "../../domain/dod-verdict.js";
 import { pipelineVersionOf } from "./pipeline-version.js";
 import { floorRepoOf } from "../floor/floor-items.js";
 import { instruments } from "./instruments.js";
@@ -132,6 +133,17 @@ export function recordLoopTicket(
   lineHash?: string,
 ): void {
   instruments().loopTickets.add(1, { ...runLabels(repo, lineHash), result });
+}
+
+/** The loop parked a ticket its definition-of-done step found unclear. The repository is named as the floor names it. */
+export function recordTicketParkedUnclear(
+  repo: string,
+  reason: UnclearReason,
+): void {
+  instruments().ticketsParkedUnclear.add(1, {
+    repo: floorRepoOf(repo),
+    reason,
+  });
 }
 
 /** The labels of a series tied to a run: the repository as the floor names it, and the floor's pipeline version, left off when the run's line hash is not known. */

@@ -12,6 +12,9 @@ type Tone = NodeOutcome | "unparseable";
 const TONE_CLASS: Record<Tone, string> = {
   success: styles.success,
   changes_requested: styles.changesRequested,
+  story_unclear: styles.changesRequested,
+  rule_unclear: styles.changesRequested,
+  decision_needed: styles.changesRequested,
   failed: styles.failed,
   unparseable: styles.failed,
 };

@@ -1,6 +1,12 @@
-import { dodResolvedReason } from "../../domain/dod-verdict.js";
+import {
+  describeUnclear,
+  dodResolvedReason,
+  unclearReasonOf,
+  type UnclearReason,
+} from "../../domain/dod-verdict.js";
 import {
   recordLoopTicket,
+  recordTicketParkedUnclear,
   type LoopTicketResult,
 } from "../../outbound/otel/metrics.js";
 import type { RunGraph } from "../../domain/run-graph.js";
@@ -108,6 +114,10 @@ async function settleIssue(
     return;
   }
 
+  if (verdict.unclear) {
+    recordTicketParkedUnclear(run.repo, verdict.unclear);
+  }
+
   await holdTicket(run, verdict, deps);
 }
 
@@ -163,6 +173,7 @@ async function parkVerdict(
     ? {
         why: describeParked(run, routed),
         askForRewrite: declined(routed),
+        unclear: unclearOf(routed),
         resolved: dodResolvedReason(routed.failureDetail) ?? undefined,
       }
     : null;
@@ -193,8 +204,8 @@ function describeReviewNotReady(
 function describeDeclined(routed: StationVisit): string {
   const detail = routed.failureDetail ? `: ${routed.failureDetail}` : "";
 
-  if (routed.nodeId === "dod" && routed.outcome === "changes_requested") {
-    return `the definition-of-done step could not express this ticket as acceptance tests${detail}`;
+  if (declined(routed)) {
+    return `the definition-of-done step ${describeUnclear(unclearOf(routed))}${detail}`;
   }
 
   return routed.outcome === "failed"
@@ -220,7 +231,14 @@ async function parkedVisit(
 }
 
 function declined(routed: StationVisit): boolean {
-  return routed.nodeId === "dod" && routed.outcome === "changes_requested";
+  return (
+    unclearOf(routed) !== undefined ||
+    (routed.nodeId === "dod" && routed.outcome === "changes_requested")
+  );
+}
+
+function unclearOf(routed: StationVisit): UnclearReason | undefined {
+  return routed.nodeId === "dod" ? unclearReasonOf(routed.outcome) : undefined;
 }
 
 async function markIssueBlocked(

@@ -18,6 +18,7 @@ interface Edge {
   to: string;
   on: string;
   iteration_max?: number;
+  park?: boolean;
 }
 
 interface Need {
@@ -343,6 +344,9 @@ describe("the floor pipelines shipped in this folder", () => {
     expect(toExit).toEqual([
       "done-check on changes_requested",
       "dod on changes_requested",
+      "dod on story_unclear",
+      "dod on rule_unclear",
+      "dod on decision_needed",
       "await-pr on failed",
     ]);
     expect(retried).toEqual([
@@ -2980,7 +2984,7 @@ it("sends a write pod that failed to the assemble join, and never back to write,
   });
 });
 
-it("routes dod to open-pr only on success, retries dod once on failed, and sends changes_requested straight to done", () => {
+it("routes dod to open-pr only on success, retries dod once on failed, and sends changes_requested and the three parked unclear outcomes straight to done", () => {
   const { line } = pipelineOf("implementation-loop");
 
   expect({
@@ -2991,6 +2995,9 @@ it("routes dod to open-pr only on success, retries dod once on failed, and sends
       { from: "dod", to: "open-pr", on: "success" },
       { from: "dod", to: "dod", on: "failed", iteration_max: 1 },
       { from: "dod", to: "done", on: "changes_requested" },
+      { from: "dod", to: "done", on: "story_unclear", park: true },
+      { from: "dod", to: "done", on: "rule_unclear", park: true },
+      { from: "dod", to: "done", on: "decision_needed", park: true },
     ],
     openPr: [
       { from: "open-pr", to: "tdd-round", on: "success" },

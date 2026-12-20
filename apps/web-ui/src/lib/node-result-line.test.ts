@@ -62,4 +62,19 @@ describe("splitNodeResult", () => {
       payload: "{oops",
     });
   });
+
+  it.each(["story_unclear", "rule_unclear", "decision_needed"])(
+    "reads the definition of done's %s as an outcome with what is missing",
+    (outcome) => {
+      expect(
+        splitNodeResult(
+          `LORE_NODE_RESULT: {"outcome":"${outcome}","extras":{"dod_blocked":"which page?"}}`,
+        ).nodeResult,
+      ).toEqual({
+        valid: true,
+        outcome,
+        extras: { dod_blocked: "which page?" },
+      });
+    },
+  );
 });

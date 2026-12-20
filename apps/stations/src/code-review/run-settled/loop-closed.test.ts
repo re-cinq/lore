@@ -157,6 +157,24 @@ describe("closedLoopRunOf", () => {
     });
   });
 
+  it.each([
+    [{ dod_blocked: "which page?" }, "which page?"],
+    [{ dod_resolved: "merged in #2064" }, "already resolved: merged in #2064"],
+  ])(
+    "takes %o over the error exit code 1 of the same visit, as %s",
+    (produced, failureDetail) => {
+      const { visits } = closedLoopRunOf(loopRun(), [
+        planVisit("dod", {
+          outcome: "changes_requested",
+          produced,
+          error: "exit code 1",
+        }),
+      ]);
+
+      expect(visits[0].failureDetail).toBe(failureDetail);
+    },
+  );
+
   it("takes a visit's own blocked line as its failure detail, and its error when it reported none", () => {
     const { visits } = closedLoopRunOf(loopRun({ outcome: "failed" }), [
       planVisit("dod", {
@@ -464,6 +482,34 @@ describe("settlingLoopTickets", () => {
     expect(comments).toEqual([expect.stringContaining("no observable claim")]);
     expect(comments[0]).not.toMatch(/pull\/\d+|pull request/i);
   });
+
+  it.each([
+    ["story_unclear", "found the ticket's story unclear"],
+    ["rule_unclear", "found a rule the ticket depends on unclear"],
+    ["decision_needed", "needs a decision before the ticket can be built"],
+  ])(
+    "parks issue 7 with lore:blocked after one dod pod that ended %s, commenting that the step %s: which page?",
+    async (outcome, finding) => {
+      const { settle, steps, comments } = scene(loopRun(), [
+        planVisit("dod", {
+          outcome,
+          produced: { dod_blocked: "which page?" },
+        }),
+      ]);
+
+      await settle();
+
+      expect({ steps, comments }).toEqual({
+        steps: [
+          `why task-1: the definition-of-done step ${finding}: which page?`,
+          "label #7 lore:blocked",
+          "comment #7",
+          "tick acme/widgets",
+        ],
+        comments: [expect.stringContaining(`${finding}: which page?`)],
+      });
+    },
+  );
 
   it("closes issue 7 quoting merged in #2064 after one dod pod that ended changes_requested with dod_resolved and pushed nothing", async () => {
     const { settle, steps, comments } = scene(loopRun(), [

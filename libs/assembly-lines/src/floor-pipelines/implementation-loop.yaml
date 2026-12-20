@@ -179,16 +179,29 @@ line:
       to: dod
       on: failed
       iteration_max: 1
-    # "This ticket cannot be expressed as acceptance tests", or "it is already
-    # resolved": a scoping verdict, not a failure. A retry cannot make an
-    # unclear ticket clear, so the run ends and Lore reads `dod_blocked` or
-    # `dod_resolved` off the visit to say so on the ticket.
+    # The ticket is already resolved: a scoping verdict, not a failure, so the
+    # run ends and Lore reads `dod_resolved` off the visit to say so on the
+    # ticket.
     # The run itself settles as success, as the Postgres-walked line settles it
     # `completed`: the floor has no failing exit yet (re-cinq/floor#20), and
     # these edges move to it when it has one.
     - from: dod
       to: done
       on: changes_requested
+    # The ticket is unclear, and the outcome says what is. A retry cannot make
+    # it clear, so the run stops for a person, with `dod_blocked` as the words.
+    - from: dod
+      to: done
+      on: story_unclear
+      park: true
+    - from: dod
+      to: done
+      on: rule_unclear
+      park: true
+    - from: dod
+      to: done
+      on: decision_needed
+      park: true
     - from: open-pr
       to: tdd-round
       on: success
@@ -452,10 +465,16 @@ stations:
     outcomes:
       - success
       - changes_requested
+      - story_unclear
+      - rule_unclear
+      - decision_needed
       - failed
     outcome_descriptions:
       success: Acceptance tests that fail today were written and pushed.
-      changes_requested: The ticket cannot be expressed as acceptance tests, or is already resolved.
+      changes_requested: The ticket is already resolved.
+      story_unclear: The ticket does not say what is observably true once it is done, or it is really several tickets.
+      rule_unclear: The wanted behaviour is clear, but a rule it depends on is missing or contradicts another.
+      decision_needed: A person must decide, diagnose or act before anything can be built.
       failed: The agent died or ended without a verdict.
     result_required: true
     needs:

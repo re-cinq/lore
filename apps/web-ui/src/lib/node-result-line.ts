@@ -2,7 +2,14 @@
 import { isRecord } from "./agent-log-format";
 
 const MARKER = /^LORE_NODE_RESULT:[ \t]*(.*)$/gm;
-const OUTCOMES = ["success", "changes_requested", "failed"] as const;
+const OUTCOMES = [
+  "success",
+  "changes_requested",
+  "story_unclear",
+  "rule_unclear",
+  "decision_needed",
+  "failed",
+] as const;
 
 export type NodeOutcome = (typeof OUTCOMES)[number];
 
