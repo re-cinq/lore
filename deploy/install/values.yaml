@@ -204,9 +204,9 @@ secrets:
 
 # ---- The floor, with the agent subsystem it bundles ---------------------------
 # Any value of the floor chart can be set here:
-#   helm show values oci://ghcr.io/re-cinq/charts/floor --version 0.23.1
+#   helm show values oci://ghcr.io/re-cinq/charts/floor --version 0.24.0
 floor:
-  version: "0.23.1"
+  version: "0.24.0"
   # The floor api's public address, e.g. https://floor.example.com, for an agent
   # in another cluster. Empty: none. Also set lore-platform.lore-api.floor.publicUrl
   # to it so lore-api carries LORE_FLOOR_PUBLIC_URL.
