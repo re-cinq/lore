@@ -85,3 +85,4 @@ The route is registered as `GET /api/analytics`. ([implemented by](../../../apps
 - The MCP tool's rendering and failure copy — owned by [`lore_get_analytics`](../../mcp-tools/get-analytics/spec.md).
 - Per-agent footprint — owned by [`GET /api/usage`](../usage/spec.md).
 - The web UI analytics dashboard (its own queries, its own page).
+- The Scorecard page and its sibling 30-day request — owned by [`PDLC Scorecard`](../../pdlc-scorecard/spec.md); `GET /api/analytics` and its `period` enum remain unchanged.

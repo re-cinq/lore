@@ -1,0 +1,41 @@
+<div class="sketch"><style>
+.sketch{width:720px;box-sizing:border-box;display:flex;background:#f5f5f7;font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#1d1d1f}
+.sketch *{box-sizing:border-box}
+.sketch .nav{width:140px;flex:none;background:#fff;border-right:1px solid #d2d2d7;padding:16px 0}
+.sketch .nav span{display:block;padding:6px 16px;color:#6e6e73}
+.sketch .nav span.on{color:#0071e3;background:#eaf3fe;font-weight:600}
+.sketch .main{flex:1;padding:16px;min-width:0}
+.sketch h2{margin:0;font-size:18px;font-weight:600}
+.sketch .scope{font-size:12px;color:#6e6e73;margin:0 0 16px}
+.sketch .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:12px}
+.sketch .card{background:#fff;border:1px solid #d2d2d7;border-radius:10px;padding:16px}
+.sketch .lbl{font-size:12px;color:#6e6e73}
+.sketch .big{font-size:25px;font-weight:600;margin:2px 0}
+.sketch .sub{font-size:12px;color:#6e6e73}
+.sketch .ok{color:#1a7f37}.sketch .na{color:#6e6e73}
+.sketch .nm{font-size:16px;font-weight:600;color:#6e6e73;margin:2px 0}
+.sketch a{color:#0071e3;font-size:12px;text-decoration:none}
+.sketch .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.sketch h3{margin:0 0 8px;font-size:14px;font-weight:600}
+.sketch .row{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #ececee;font-size:13px}
+.sketch .row:last-child{border:0}
+</style>
+<div class="nav"><span>Analytics</span><span>Spend</span><span class="on">Scorecard</span></div>
+<div class="main">
+<h2>Scorecard</h2><p class="scope">Last 30 days · repositories you can read</p>
+<div class="grid">
+<div class="card"><div class="lbl">Plan gate</div><div class="nm">not measured</div><div class="sub">Lore does not record whether a plan was approved first time · target &gt; 80%</div></div>
+<div class="card"><div class="lbl">Spec gate</div><div class="nm">not measured</div><div class="sub">Lore does not record whether the spec writer stopped for a person · target &gt; 80%</div></div>
+<div class="card"><div class="lbl">Quality gate</div><div class="big ok">74%</div><div class="sub">37 of 50 items · target &gt; 70%</div><a>View runs</a></div>
+<div class="card"><div class="lbl">Security gate</div><div class="nm">not measured</div><div class="sub">No security scanner chosen, first-push result not recorded · target &gt; 80%</div></div>
+</div>
+<div class="card"><div class="lbl">Straight-through processing</div><div class="nm">not measured</div><div class="sub">Needs all four gates · target at least 40%</div></div>
+<div class="two">
+<div class="card"><h3>Lead time, queued to merged</h3><div class="row"><span>Median</span><span>3 h 20 min</span></div><div class="row"><span>P85</span><span>9 h 05 min</span></div><div class="sub">50 items · <a>View runs</a></div><div class="row" style="margin-top:8px"><span>Idea to ticket queued</span><span class="na">not measured</span></div><div class="row"><span>Merge to deploy</span><span class="na">not measured</span></div><div class="sub">Idea to production target: one week, not judged</div></div>
+<div class="card"><h3>Cost per merged change</h3><div class="big">$4.20</div><div class="sub">average · 50 items · <a>View runs</a></div></div>
+</div>
+<div class="two">
+<div class="card"><h3>Interventions per merged change</h3><div class="row"><span>Pull request closed unmerged</span><span class="na">not measured</span></div><div class="row"><span>Human commit on a loop branch</span><span class="na">not measured</span></div><div class="row"><span>Parked ticket answered</span><span class="na">not measured</span></div><div class="row"><span>Ticket edited after queued</span><span class="na">not measured</span></div><div class="sub">Counted only as totals, no list of items</div></div>
+<div class="card"><h3>Context-eval answered rate</h3><div class="nm">not measured</div><div class="sub">Results are kept per document, not by time window</div></div>
+</div>
+</div></div>
