@@ -107,4 +107,33 @@ describe("a signed-in person at a full-mode gateway", () => {
       bearers: api.repoBearers,
     }).toEqual({ text: false, bearers: ["Bearer lore-exchanged"] });
   });
+
+  it("is listed the people tools only, while the static token's caller keeps every tool of the gateway", async () => {
+    const url = gatewayFor((await fakeApi()).url);
+    const [person, operator] = await Promise.all(
+      ["person-token", STATIC_TOKEN].map((bearer) =>
+        toolsListedTo(url, bearer),
+      ),
+    );
+
+    expect({
+      person: WRITING.filter((name) => person.includes(name)),
+      personPlans: person.includes("lore_plan_read"),
+      operator: WRITING.filter((name) => operator.includes(name)),
+    }).toEqual({ person: [], personPlans: true, operator: WRITING });
+  });
 });
+
+const WRITING = ["lore_write_memory", "lore_onboard_repo"];
+
+async function toolsListedTo(url: string, bearer: string): Promise<string[]> {
+  const client = new Client({ name: "caller", version: "1" });
+
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(url), {
+      requestInit: { headers: { authorization: `Bearer ${bearer}` } },
+    }),
+  );
+
+  return (await client.listTools()).tools.map((tool) => tool.name);
+}

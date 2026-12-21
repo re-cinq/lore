@@ -21,6 +21,26 @@ const LAPTOP_TOOLS = [
   "lore_update",
 ];
 
+const FOR_PEOPLE = [
+  "lore_plan_read",
+  "lore_plan_edit",
+  "lore_list_repos",
+  "lore_list_runs",
+  "lore_search_tickets",
+  "lore_get_pr_status",
+];
+const NOT_FOR_PEOPLE = [
+  "lore_write_memory",
+  "lore_write_episode",
+  "lore_delete_memory",
+  "lore_onboard_repo",
+  "lore_ingest_files",
+  "lore_retry_station",
+  "lore_get_analytics",
+  "lore_agent_stats",
+  "lore_my_usage",
+];
+
 const servers: Server[] = [];
 
 afterEach(async () => {
@@ -160,7 +180,7 @@ describe("a gateway in people mode", () => {
     }).toEqual({ refused: [401, 401, 401], person: 200 });
   });
 
-  it("offers the agent tool set and none of a laptop's tools", async () => {
+  it("offers none of a laptop's tools", async () => {
     const client = await personClient(peopleGateway((await fakeApi()).url));
     const names = (await client.listTools()).tools.map((tool) => tool.name);
 
@@ -168,6 +188,40 @@ describe("a gateway in people mode", () => {
       laptop: LAPTOP_TOOLS.filter((name) => names.includes(name)),
       repos: names.includes("lore_list_repos"),
     }).toEqual({ laptop: [], repos: true });
+  });
+
+  it("offers a person the plan tools and reading, and neither lists nor serves a tool that writes memories, onboards, ingests or retries", async () => {
+    const api = await fakeApi();
+    const client = await personClient(peopleGateway(api.url));
+    const names = (await client.listTools()).tools.map((tool) => tool.name);
+    const refused = await client.callTool({
+      name: "lore_write_memory",
+      arguments: { key: "k", value: "v" },
+    });
+
+    expect({
+      offered: FOR_PEOPLE.filter((name) => !names.includes(name)),
+      hidden: NOT_FOR_PEOPLE.filter((name) => names.includes(name)),
+      count: names.length,
+      refused: refused.isError,
+      reachedLoreApi: api.bearers.length,
+    }).toEqual({
+      offered: [],
+      hidden: [],
+      count: 23,
+      refused: true,
+      reachedLoreApi: 0,
+    });
+  });
+
+  it("tells a person's client of no tool it does not offer", async () => {
+    const client = await personClient(peopleGateway((await fakeApi()).url));
+    const told = client.getInstructions() ?? "";
+
+    expect({
+      named: NOT_FOR_PEOPLE.filter((name) => told.includes(name)),
+      plans: told.includes("lore_plan_read"),
+    }).toEqual({ named: [], plans: true });
   });
 
   it("sends lore-api the person's exchanged token and never the install's shared token", async () => {

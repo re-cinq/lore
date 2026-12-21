@@ -19,6 +19,7 @@ import Hapi, { type ServerRoute } from "@hapi/hapi";
 import { registerRequestTracing } from "@re-cinq/lore-shared/http/tracing.js";
 import { traceHttp } from "@re-cinq/lore-server-core/platform/otel.js";
 import { rateLimit, resolvePrincipal } from "../transport/http/auth.js";
+import { ownTokenPrincipal } from "../transport/http/own-token-principal.js";
 import { trustedClientAddress } from "../transport/http/client-ip.js";
 import { registerRateLimit } from "../transport/http/rate-limit.js";
 import { registerOldestAdapterHeader } from "../transport/http/oldest-adapter-header.js";
@@ -285,7 +286,7 @@ function registerLiveSocket(
     planRun: planRunChannelDepsFromPool(getPool, run),
     collab,
     person: async (token) =>
-      (await resolvePrincipal(getPool(), token))?.user ?? null,
+      ownTokenPrincipal(await resolvePrincipal(getPool(), token))?.user ?? null,
     inject: (options) => server.inject(options),
     limits: LIVE_SOCKET_LIMITS,
   });

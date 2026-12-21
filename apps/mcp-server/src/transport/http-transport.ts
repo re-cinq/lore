@@ -24,6 +24,7 @@ import { setApiTokenSource } from "@re-cinq/lore-server-core/outbound/proxy.js";
 import { apiTokenSourceFor, asGatewayItself } from "./gateway-own-token.js";
 import * as signInDoor from "./protected-resource.js";
 import { admittedBy, requireADoor } from "./gateway-door.js";
+import { asPersonCaller } from "./people-tools.js";
 import { handledUnauthenticated, type OpenRouteWiring } from "./open-routes.js";
 import { reportGatewayVersion } from "../work/versions/report-gateway-version.js";
 
@@ -188,7 +189,7 @@ function withCallerContext<T>(
   }
 
   if (check.caller === "person") {
-    return withCallerBearer(check.bearer, work);
+    return asPersonCaller(() => withCallerBearer(check.bearer, work));
   }
   const scoped = () => withCallerScopes(check.scopes, work);
   const bearer = extractBearer(req.headers.authorization);

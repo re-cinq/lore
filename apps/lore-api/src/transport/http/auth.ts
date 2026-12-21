@@ -149,6 +149,8 @@ export interface Principal extends Minted {
   sharedTokenUseId?: number | null;
   /** The visit behind a gateway token, which may reach only the context routes of its run's repository; null for every other principal. */
   gateway?: GatewayVisit | null;
+  /** True for the token the people gateway got for a person, which only the routes of its list accept (specs/mcp-gateway-sign-in FR-055). */
+  peopleGateway?: boolean;
 }
 
 /** What a verified CI identity token says about its run, with the default branch read from the onboarded repository. */
@@ -252,7 +254,10 @@ async function lookupPrincipal(
   if (rows.length === 0) {
     const grant = await grantRowByExchange<TokenRow>(pool, tokenHash);
 
-    return grant ? principalFromRow(pool, grant.row, grant.subjectHash) : null;
+    const person =
+      grant && (await principalFromRow(pool, grant.row, grant.subjectHash));
+
+    return person ? { ...person, peopleGateway: true } : null;
   }
 
   return principalFromRow(pool, rows[0], tokenHash);
@@ -376,9 +381,7 @@ export async function validateClientToken(
   return scopes.includes("admin") || scopes.includes(requiredScope);
 }
 
-// The stations token and the gateway's own token reach only the routes of their lists, and a visit's gateway token only the context routes of its run: no probe is on any (FR-161).
-function boundToRoutes(principal: Principal): boolean {
-  return Boolean(
-    principal.stations || principal.gatewayOwn || principal.gateway,
-  );
+// The stations token, the gateway's own token and a person's people-gateway token reach only the routes of their lists, and a visit's gateway token only the context routes of its run: no probe is on any (FR-161).
+function boundToRoutes(p: Principal): boolean {
+  return Boolean(p.stations || p.gatewayOwn || p.gateway || p.peopleGateway);
 }

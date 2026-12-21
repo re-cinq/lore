@@ -25,6 +25,7 @@ import {
 } from "./auth.js";
 import { READINESS_PATH } from "./shared-token-use.js";
 import { gatewayMayReach, type GatewayVisit } from "./gateway-principal.js";
+import { peopleGatewayMayReach } from "@re-cinq/lore-shared/http/people-gateway-routes.js";
 import { repoDeclarationOf } from "./repo-declaration.js";
 import { stationMayReach } from "./station-token.js";
 import { gatewayOwnMayReach } from "./gateway-own-token.js";
@@ -97,6 +98,19 @@ function enforceAllowedRoute(request: Request, principal: Principal): void {
     );
   }
   enforceGatewayOwnRoute(request, principal);
+  enforcePeopleGatewayRoute(request, principal);
+}
+
+function enforcePeopleGatewayRoute(
+  request: Request,
+  principal: Principal,
+): void {
+  enforceTrue(
+    !principal.peopleGateway ||
+      peopleGatewayMayReach(request.route.method, request.route.path),
+    denied(403, "insufficient_scope"),
+    "a person's gateway token not allowed on this route",
+  );
 }
 
 function enforceGatewayOwnRoute(request: Request, principal: Principal): void {
@@ -129,6 +143,7 @@ function credentialsOf(principal: Principal) {
       gateway: principal.gateway ?? null,
       sharedTokenUseId: principal.sharedTokenUseId ?? null,
       stations: principal.stations === true,
+      peopleGateway: principal.peopleGateway === true,
     },
   };
 }
@@ -172,6 +187,7 @@ interface HeldApp {
   gateway?: GatewayVisit | null;
   sharedTokenUseId?: number | null;
   stations?: boolean;
+  peopleGateway?: boolean;
 }
 
 /** The principal an authenticated request carries; read it only in a route guarded by `bearerScope`. */
@@ -195,16 +211,7 @@ export function principalOfCredentials(
 }
 
 function heldAppOf(app: unknown): Required<HeldApp> {
-  if (!app) {
-    return {
-      tokenHash: null,
-      ciIdentity: null,
-      gateway: null,
-      sharedTokenUseId: null,
-      stations: false,
-    };
-  }
-  const held = app as HeldApp;
+  const held = (app ?? { tokenHash: null }) as HeldApp;
 
   return {
     tokenHash: held.tokenHash,
@@ -212,6 +219,7 @@ function heldAppOf(app: unknown): Required<HeldApp> {
     gateway: held.gateway ?? null,
     sharedTokenUseId: held.sharedTokenUseId ?? null,
     stations: held.stations === true,
+    peopleGateway: held.peopleGateway === true,
   };
 }
 

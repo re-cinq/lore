@@ -97,7 +97,7 @@ gatewayTokenSecret:
 # (ADR-057, specs/mcp-gateway-sign-in FR-045 to FR-048). Off by default: nothing
 # below renders, and the agent gateway above is the same either way. On, it is
 # its own Deployment and Service, lore-mcp-people, in LORE_MCP_SERVER_MODE=people:
-# it admits only signed-in people, offers the agent tool set, and carries no
+# it admits only signed-in people, offers them the plan tools and reading, and carries no
 # shared admin token. Turning it on also needs, in the cluster's values:
 #   - an entry in platform.ingresses for publicUrl's host, to Service
 #     lore-mcp-people port 8080;

@@ -31,7 +31,9 @@ import {
   scheduleFactExtraction,
   scheduleMemoryMirror,
 } from "./write-effects.js";
-import { bearerScope } from "../../http/bearer-scope.js";
+import { bearerScope, principalOf } from "../../http/bearer-scope.js";
+import { peopleGatewayMayAskMemory } from "@re-cinq/lore-shared/http/people-gateway-routes.js";
+import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { mirrorWritable } from "../../http/repo-alias.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
@@ -212,6 +214,8 @@ async function serveMemoryAction(
   const pool = getPool();
   const body = redactedBody(request.payload as MemoryBody);
 
+  readOnlyThroughPeopleGateway(request, body);
+
   try {
     const result =
       body.action === "search"
@@ -221,6 +225,16 @@ async function serveMemoryAction(
     return h.response(result);
   } catch (err) {
     return h.response({ error: errorMessage(err) }).code(500);
+  }
+}
+
+/** A person's people-gateway token reads memories and changes none (specs/mcp-gateway-sign-in FR-057). */
+function readOnlyThroughPeopleGateway(request: Request, body: MemoryBody) {
+  if (
+    principalOf(request).peopleGateway &&
+    !peopleGatewayMayAskMemory(body.action)
+  ) {
+    throw apiError(403)("a person's gateway token may only read memories");
   }
 }
 

@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { gatewayRoutes } from "./gateway-routes.js";
+import {
+  peopleGatewayMayAskMemory,
+  peopleGatewayMayReach,
+  peopleGatewayRoutes,
+} from "./people-gateway-routes.js";
+
+describe("the routes a person's people-gateway token may reach", () => {
+  it("are an agent visit's routes without the episode write, and the repository list and the versions beside them", () => {
+    const visit = gatewayRoutes();
+
+    expect({
+      added: peopleGatewayRoutes().filter((route) => !visit.includes(route)),
+      left: visit.filter((route) => !peopleGatewayRoutes().includes(route)),
+    }).toEqual({
+      added: ["GET /api/repos", "GET /api/versions"],
+      left: ["POST /api/episode"],
+    });
+  });
+
+  it("reach reading and the plan, by method and exact path, and no onboarding, ingest, retry, token or analytics route", () => {
+    expect({
+      reached: [
+        peopleGatewayMayReach("get", "/api/repos"),
+        peopleGatewayMayReach("GET", "/api/plans/{id}/agent-view"),
+        peopleGatewayMayReach("POST", "/api/plans/{planId}/agent-edits"),
+        peopleGatewayMayReach("GET", "/api/assembly-runs/{id}"),
+      ],
+      refused: [
+        peopleGatewayMayReach("POST", "/api/repos"),
+        peopleGatewayMayReach("POST", "/api/onboard"),
+        peopleGatewayMayReach("POST", "/api/ingest"),
+        peopleGatewayMayReach("POST", "/api/episode"),
+        peopleGatewayMayReach("POST", "/api/tokens"),
+        peopleGatewayMayReach("GET", "/api/analytics"),
+        peopleGatewayMayReach("POST", "/api/assembly-runs/{id}/cancel"),
+      ],
+    }).toEqual({
+      reached: [true, true, true, true],
+      refused: [false, false, false, false, false, false, false],
+    });
+  });
+
+  it("ask the memory route to read, search and list, and never to write or delete", () => {
+    expect(
+      ["read", "search", "list", "write", "delete", undefined, 7].map(
+        peopleGatewayMayAskMemory,
+      ),
+    ).toEqual([true, true, true, false, false, false, false]);
+  });
+});

@@ -83,7 +83,7 @@ Claude's clients do the following (Claude connector documentation, Authenticatio
 | T005 | lore-api | `POST /api/oauth/token` | `authorization_code` with `code_verifier` and `resource`; `refresh_token` with `resource`; form-encoded; answers `access_token`, `token_type` `Bearer`, `expires_in` 3600, `refresh_token` |
 | T006 | lore-api | `POST /api/oauth/token`, token exchange | the gateway's own token only, section 3 |
 | T006 | gateway | caller check | a third kind of caller, `person`, after the static token and the visit token |
-| T009 | gateway | `LORE_MCP_SERVER_MODE=people` | the gateway for people, section 3: signed-in people only, the agent tool set |
+| T009 | gateway | `LORE_MCP_SERVER_MODE=people` | the gateway for people, section 3: signed-in people only, the plan tools and reading |
 
 `/healthz` and `/skills` stay open as today, and any other path answers `404` as today.
 
