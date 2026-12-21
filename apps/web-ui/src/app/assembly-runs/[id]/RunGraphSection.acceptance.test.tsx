@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AssemblyLineDefinition } from "@re-cinq/floor-graph";
+import type { AssemblyLineDefinition as LoreLine } from "@/lib/assembly-line-definition";
+import type { AssemblyRunNode } from "@/lib/assembly-run-rows";
 import { RunGraphSection } from "./RunGraphSection";
+import { floorLineOf, visitsOf } from "./floor-graph-line";
 import styles from "./RunVisualizationPanel.module.css";
 
 const emptyDefinition: AssemblyLineDefinition = {
@@ -226,6 +230,133 @@ describe("RunGraphSection", () => {
   });
 });
 
+describe("RunGraphSection station visits", () => {
+  const loreLine: LoreLine = {
+    name: "two-stations",
+    description: "Write, then review.",
+    version: 1,
+    entry: "write",
+    exit: "done",
+    nodes: [
+      { id: "write", type: "agent" },
+      { id: "review", type: "agent" },
+    ],
+    edges: [{ from: "write", to: "review", on: "success" }],
+  };
+
+  it("reads a station with one closed visit as 'agent' without a visit count or open marker and strokes its border with --success", async () => {
+    const singleClosedRows = visitRows([
+      { nodeId: "write", iteration: 1, outcome: "success" },
+    ]);
+
+    render(
+      <RunGraphSection
+        {...sectionProps}
+        floorDefinition={floorLineOf(loreLine)}
+        floorRun={{ visits: visitsOf(singleClosedRows) }}
+      />,
+    );
+    const station = await screen.findByRole("button", { name: /^write,/ });
+
+    expect({
+      subtitle: stationSubtitleOf(station),
+      outcome: station.getAttribute("data-outcome"),
+      borderStroke: stationBorderStrokeOf(station),
+    }).toEqual({
+      subtitle: "agent",
+      outcome: "success",
+      borderStroke: "var(--success)",
+    });
+  });
+
+  it("reads a station on its first open visit as 'agent · open' without a visit count and keeps its family border", async () => {
+    const singleOpenRows = visitRows([
+      { nodeId: "write", iteration: 1, outcome: null },
+    ]);
+
+    render(
+      <RunGraphSection
+        {...sectionProps}
+        floorDefinition={floorLineOf(loreLine)}
+        floorRun={{ visits: visitsOf(singleOpenRows) }}
+      />,
+    );
+    const station = await screen.findByRole("button", { name: /^write,/ });
+
+    expect({
+      subtitle: stationSubtitleOf(station),
+      outcome: station.getAttribute("data-outcome"),
+      borderStroke: stationBorderStrokeOf(station),
+    }).toEqual({
+      subtitle: "agent · open",
+      outcome: null,
+      borderStroke: "url(#rgv-agent-border)",
+    });
+  });
+
+  it("reads a station with two closed visits as 'agent · 2 visits' without '· open' and strokes its border with --danger from its last closed outcome", async () => {
+    const twoClosedRows = visitRows([
+      { nodeId: "write", iteration: 1, outcome: "success" },
+      { nodeId: "write", iteration: 2, outcome: "failed" },
+    ]);
+
+    render(
+      <RunGraphSection
+        {...sectionProps}
+        floorDefinition={floorLineOf(loreLine)}
+        floorRun={{ visits: visitsOf(twoClosedRows) }}
+      />,
+    );
+    const station = await screen.findByRole("button", { name: /^write,/ });
+
+    expect({
+      subtitle: stationSubtitleOf(station),
+      outcome: station.getAttribute("data-outcome"),
+      borderStroke: stationBorderStrokeOf(station),
+    }).toEqual({
+      subtitle: "agent · 2 visits",
+      outcome: "failed",
+      borderStroke: "var(--danger)",
+    });
+  });
+
+  it("reads a station with two closed visits and one open as 'agent · 3 visits · open' and strokes its border with --success from its last closed outcome", async () => {
+    const revisitedRows = visitRows([
+      { nodeId: "write", iteration: 1, outcome: "changes_requested" },
+      { nodeId: "write", iteration: 2, outcome: "success" },
+      { nodeId: "write", iteration: 3, outcome: null },
+    ]);
+
+    render(
+      <RunGraphSection
+        {...sectionProps}
+        floorDefinition={floorLineOf(loreLine)}
+        floorRun={{ visits: visitsOf(revisitedRows) }}
+      />,
+    );
+    const station = await screen.findByRole("button", { name: /^write,/ });
+
+    expect({
+      subtitle: stationSubtitleOf(station),
+      outcome: station.getAttribute("data-outcome"),
+      borderStroke: stationBorderStrokeOf(station),
+    }).toEqual({
+      subtitle: "agent · 3 visits · open",
+      outcome: "success",
+      borderStroke: "var(--success)",
+    });
+  });
+
+  it("presses only the selected station", async () => {
+    render(<RunGraphSection {...sectionProps} selectedNodeId="review" />);
+    const selected = await screen.findByRole("button", { name: /^review,/ });
+    const other = await screen.findByRole("button", { name: /^write,/ });
+
+    expect(selected).toHaveAttribute("aria-pressed", "true");
+    expect(other).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
 function canvasHeightOf(container: HTMLElement) {
   const canvas = container.querySelector<HTMLElement>("[data-graph-canvas]");
 
@@ -239,21 +370,112 @@ function drawingHeightOf(container: HTMLElement) {
 }
 
 function declarationOfRule(className: string, property: string) {
-  const stylesheet = readFileSync(
+  return stylesheetRules(
     path.join(__dirname, "RunVisualizationPanel.module.css"),
-    "utf8",
-  ).replace(/\/\*[\s\S]*?\*\//g, "");
-  const declarations = [...stylesheet.matchAll(/([^{}]+)\{([^}]*)\}/g)]
-    .filter(([, selectors]) =>
-      selectors
-        .split(",")
-        .some((selector) => selector.trim() === `.${className}`),
-    )
-    .map(([, , body]) => body);
-
-  return declarations
-    .map(
-      (body) => body.match(new RegExp(`(^|\\s)${property}:\\s*([^;]+);`))?.[2],
-    )
+  )
+    .filter(({ selectors }) => selectors.includes(`.${className}`))
+    .map(({ body }) => propertyValueOf(body, property))
     .find(Boolean);
+}
+
+function visitRows(
+  entries: ReadonlyArray<{
+    nodeId: string;
+    iteration: number;
+    outcome: string | null;
+  }>,
+): AssemblyRunNode[] {
+  return entries.map((entry) => ({
+    ...entry,
+    agentCrName: null,
+    commitSha: null,
+    durationSeconds: null,
+  }));
+}
+
+function stationSubtitleOf(station: HTMLElement) {
+  const [, subtitle] = [...station.children].filter(
+    (child) => child.tagName.toLowerCase() === "text",
+  );
+
+  return subtitle?.textContent;
+}
+
+function stationBorderStrokeOf(station: HTMLElement) {
+  const box = normalizedStationBox(station);
+
+  if (!box) {
+    return undefined;
+  }
+
+  return stylesheetRules(floorGraphStylesheetPath())
+    .map(({ selectors, body }) => ({
+      selectors,
+      stroke: propertyValueOf(body, "stroke"),
+    }))
+    .filter(
+      ({ selectors, stroke }) =>
+        Boolean(stroke) &&
+        selectors.some((selector) => matchesSelector(box, selector)),
+    )
+    .map(({ stroke }) => stroke)
+    .at(-1);
+}
+
+function normalizedStationBox(station: HTMLElement) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+
+  svg.innerHTML = station.outerHTML;
+
+  for (const element of svg.querySelectorAll("[class]")) {
+    element.setAttribute(
+      "class",
+      moduleClassNames(element.getAttribute("class") ?? ""),
+    );
+  }
+
+  return [...(svg.firstElementChild?.children ?? [])].find(
+    (child) => child.tagName.toLowerCase() === "rect",
+  );
+}
+
+function moduleClassNames(classAttribute: string) {
+  return classAttribute
+    .split(/\s+/)
+    .map((classToken) => classToken.replace(/^_(.+)_[a-z0-9]+$/i, "$1"))
+    .join(" ");
+}
+
+function floorGraphStylesheetPath() {
+  const entryPath = createRequire(import.meta.url).resolve(
+    "@re-cinq/floor-graph",
+  );
+
+  return path.join(path.dirname(entryPath), "run-graph.module.css");
+}
+
+function stylesheetRules(stylesheetPath: string) {
+  const stylesheet = readFileSync(stylesheetPath, "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+
+  return [...stylesheet.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(
+    ([, selectorList, body]) => ({
+      selectors: selectorList.split(",").map((selector) => selector.trim()),
+      body,
+    }),
+  );
+}
+
+function propertyValueOf(body: string, property: string) {
+  return body.match(new RegExp(`(^|\\s)${property}:\\s*([^;]+);`))?.[2];
+}
+
+function matchesSelector(element: Element, selector: string) {
+  try {
+    return element.matches(selector);
+  } catch {
+    return false;
+  }
 }
