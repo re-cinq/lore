@@ -15,6 +15,8 @@ const WITHHELD = [
   "lore_list_repos",
   "lore_my_usage",
   "lore_onboard_repo",
+  "lore_plan_create",
+  "lore_plan_list",
   "lore_retry_station",
   "lore_versions",
 ];
@@ -114,7 +116,7 @@ describe("the tools the gateway offers a visit token and the lore-api routes the
     vi.unstubAllGlobals();
   });
 
-  it("offers a token granted context:read and context:write every tool of the agent gateway but the eight whose routes lore-api refuses a visit token, lore_ingest_files among them", async () => {
+  it("offers a token granted context:read and context:write every tool of the agent gateway but the ten withheld from a visit token, lore_ingest_files and the making of a plan among them", async () => {
     const client = await agentGateway();
     const every = namesOf(await client.listTools());
     const offered = namesOf(
@@ -129,7 +131,7 @@ describe("the tools the gateway offers a visit token and the lore-api routes the
     }).toEqual({ withheld: WITHHELD, offeredButNeverCalledHere: [] });
   });
 
-  it("offers a laptop, which binds no visit scopes, every one of the eight tools withheld from a visit token", async () => {
+  it("offers a laptop, which binds no visit scopes, every one of the ten tools withheld from a visit token", async () => {
     const laptop = namesOf(await (await connected("full")).listTools());
 
     expect(WITHHELD.filter((name) => !laptop.includes(name))).toEqual([]);
@@ -156,6 +158,31 @@ describe("the tools the gateway offers a visit token and the lore-api routes the
           },
         ],
       },
+      requested: [],
+    });
+  });
+
+  it("refuses a visit token a call of each of the ten withheld tools, the plan list and the making of a plan among them, before lore-api is asked", async () => {
+    const client = await agentGateway();
+
+    requested = [];
+    const refused: string[] = [];
+
+    for (const name of WITHHELD) {
+      const answer = await withCallerScopes(VISIT_SCOPES, () =>
+        client.callTool({ name, arguments: { repo: "acme/app" } }),
+      );
+
+      if (
+        answer.isError &&
+        JSON.stringify(answer.content).includes("Refused")
+      ) {
+        refused.push(name);
+      }
+    }
+
+    expect({ refused, requested }).toEqual({
+      refused: WITHHELD,
       requested: [],
     });
   });

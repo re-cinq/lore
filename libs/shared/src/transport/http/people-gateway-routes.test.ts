@@ -7,14 +7,20 @@ import {
 } from "./people-gateway-routes.js";
 
 describe("the routes a person's people-gateway token may reach", () => {
-  it("are an agent visit's routes without the episode write, and the repository list and the versions beside them", () => {
+  it("are an agent visit's routes without the episode write, and beside them the repository list, the versions, a repository's plans and the making of a plan", () => {
     const visit = gatewayRoutes();
 
     expect({
       added: peopleGatewayRoutes().filter((route) => !visit.includes(route)),
       left: visit.filter((route) => !peopleGatewayRoutes().includes(route)),
     }).toEqual({
-      added: ["GET /api/repos", "GET /api/versions"],
+      added: [
+        "GET /api/repos",
+        "GET /api/versions",
+        "GET /api/repos/{owner}/{repo}/plans",
+        "POST /api/plans",
+        "POST /api/plans/{id}/story",
+      ],
       left: ["POST /api/episode"],
     });
   });
@@ -35,10 +41,12 @@ describe("the routes a person's people-gateway token may reach", () => {
         peopleGatewayMayReach("POST", "/api/tokens"),
         peopleGatewayMayReach("GET", "/api/analytics"),
         peopleGatewayMayReach("POST", "/api/assembly-runs/{id}/cancel"),
+        peopleGatewayMayReach("DELETE", "/api/repos/{owner}/{repo}/plans/{id}"),
+        peopleGatewayMayReach("POST", "/api/plans/{planId}/approve"),
       ],
     }).toEqual({
       reached: [true, true, true, true],
-      refused: [false, false, false, false, false, false, false],
+      refused: [false, false, false, false, false, false, false, false, false],
     });
   });
 

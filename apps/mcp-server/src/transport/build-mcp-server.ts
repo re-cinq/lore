@@ -86,7 +86,7 @@ function resolveServerMode(): GatewayMode {
 function registerSharedTools(server: McpServer, mode: ServerMode): void {
   registerContextTools(server, mode);
   registerMemoryTools(server, mode);
-  registerPlanTools(server);
+  registerPlanTools(server, mode);
   registerSpecTraceTools(server, mode);
   registerUsageTools(server);
   registerRepoTools(server, mode);

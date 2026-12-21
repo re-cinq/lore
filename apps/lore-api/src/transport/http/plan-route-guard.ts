@@ -5,6 +5,7 @@ import { apiError } from "@re-cinq/lore-shared/http/api-error.js";
 import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import type { Principal, TokenScope } from "./auth.js";
 import { principalOfCredentials } from "./bearer-scope.js";
+import { nameThePerson } from "./plan-actor.js";
 import {
   repoAccessOf,
   repoDeclarationOf,
@@ -13,6 +14,7 @@ import {
 } from "./repo-guard.js";
 
 export const PLANS_PREFIX = "/api/plans";
+const REPO_PLANS_PREFIX = "/api/repos/{owner}/{repo}/plans";
 
 /** The repository a plan belongs to, or null when there is no such plan. */
 export type PlanRepoOf = (planId: string) => Promise<string | null>;
@@ -27,6 +29,13 @@ export function planRouteGuard(
   return async (request, h) => {
     if (request.path.startsWith(PLANS_PREFIX)) {
       await checkPlanRoute(server, repoOf, request);
+
+      return h.continue;
+    }
+
+    // Lore's own plan routes of a repository are authenticated by their route; who acts is named the same way (FR-061, FR-062).
+    if (isAuthedRepoPlanRoute(request)) {
+      nameThePerson(request, principalOfCredentials(request.auth.credentials));
     }
 
     return h.continue;
@@ -42,6 +51,7 @@ async function checkPlanRoute(
   const principal = principalOfCredentials(credentials);
 
   carryPrincipal(request, credentials);
+  nameThePerson(request, principal);
   await enforceVisitPlan(request, principal, repoOf);
   const repo = principal.user ? await planRepoNamed(request, repoOf) : null;
 
@@ -146,6 +156,10 @@ function isRead(request: { method: string }): boolean {
 
 function mayChange(scopes: TokenScope[]): boolean {
   return scopes.includes("write") || scopes.includes("admin");
+}
+
+function isAuthedRepoPlanRoute({ auth, route }: Request): boolean {
+  return auth.isAuthenticated && route.path.startsWith(REPO_PLANS_PREFIX);
 }
 
 function declarePlanRoutes(server: Server, repoOf: PlanRepoOf): void {

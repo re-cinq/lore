@@ -22,12 +22,31 @@ const LAPTOP_TOOLS = [
 ];
 
 const FOR_PEOPLE = [
-  "lore_plan_read",
-  "lore_plan_edit",
+  "lore-query-trace",
+  "lore_assemble_context",
+  "lore_explain_code",
+  "lore_get_ci_failures",
+  "lore_get_ci_job_log",
+  "lore_get_pr_status",
+  "lore_get_run",
+  "lore_get_run_assets",
+  "lore_get_run_blob",
+  "lore_get_run_node_logs",
+  "lore_get_run_transcript",
+  "lore_list_memories",
   "lore_list_repos",
   "lore_list_runs",
+  "lore_next_ready_issue",
+  "lore_plan_create",
+  "lore_plan_edit",
+  "lore_plan_list",
+  "lore_plan_read",
+  "lore_query_graph",
+  "lore_read_memory",
+  "lore_search_context",
+  "lore_search_memory",
   "lore_search_tickets",
-  "lore_get_pr_status",
+  "lore_versions",
 ];
 const NOT_FOR_PEOPLE = [
   "lore_write_memory",
@@ -194,22 +213,23 @@ describe("a gateway in people mode", () => {
     const api = await fakeApi();
     const client = await personClient(peopleGateway(api.url));
     const names = (await client.listTools()).tools.map((tool) => tool.name);
-    const refused = await client.callTool({
-      name: "lore_write_memory",
-      arguments: { key: "k", value: "v" },
-    });
+    const refused: string[] = [];
+
+    for (const name of NOT_FOR_PEOPLE) {
+      const answer = await client.callTool({ name, arguments: {} });
+
+      if (answer.isError) {
+        refused.push(name);
+      }
+    }
 
     expect({
-      offered: FOR_PEOPLE.filter((name) => !names.includes(name)),
-      hidden: NOT_FOR_PEOPLE.filter((name) => names.includes(name)),
-      count: names.length,
-      refused: refused.isError,
+      offered: [...names].sort(),
+      refused,
       reachedLoreApi: api.bearers.length,
     }).toEqual({
-      offered: [],
-      hidden: [],
-      count: 23,
-      refused: true,
+      offered: FOR_PEOPLE,
+      refused: NOT_FOR_PEOPLE,
       reachedLoreApi: 0,
     });
   });

@@ -15,7 +15,10 @@ vi.mock("@re-cinq/lore-server-core/features/memory/memory.js", () => ({
   writeMemory: vi.fn(),
   readMemory: vi.fn(async () => ({ key: "k", value: "v" })),
   deleteMemory: vi.fn(),
-  listMemories: vi.fn(),
+  listMemories: vi.fn(async () => ({ memories: [], total: 0 })),
+}));
+vi.mock("@re-cinq/lore-shared/project/knowledge/memory-search.js", () => ({
+  searchMemories: vi.fn(async () => []),
 }));
 vi.mock("../../../work/memory/fact-extraction.js", () => ({
   extractFactsForMemory: vi.fn(),
@@ -48,14 +51,24 @@ describe("POST /api/memory with the token the people gateway got for a person", 
     vi.clearAllMocks();
   });
 
-  it("reads a memory, and refuses a write and a delete with 403 before either reaches the store", async () => {
+  it("reads, searches and lists memories, and refuses a write and a delete with 403 before either reaches the store", async () => {
     expect({
       read: await ask({ action: "read", key: "k" }),
+      search: await ask({ action: "search", query: "q", backend: "lore" }),
+      list: await ask({ action: "list" }),
       write: await ask({ action: "write", key: "k", value: "v" }),
       delete: await ask({ action: "delete", key: "k" }),
       stored: vi.mocked(writeMemory).mock.calls.length,
       deleted: vi.mocked(deleteMemory).mock.calls.length,
-    }).toEqual({ read: 200, write: 403, delete: 403, stored: 0, deleted: 0 });
+    }).toEqual({
+      read: 200,
+      search: 200,
+      list: 200,
+      write: 403,
+      delete: 403,
+      stored: 0,
+      deleted: 0,
+    });
   });
 });
 

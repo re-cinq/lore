@@ -5,8 +5,14 @@ import { gatewayRoutes } from "./gateway-routes.js";
 /** What an agent's visit may reach and a person may not: an episode is an agent's own note of its work. */
 const NOT_FOR_PEOPLE: ReadonlySet<string> = new Set(["POST /api/episode"]);
 
-/** What a person reads beside an agent's routes: the repositories to choose from and which build runs. */
-const ONLY_FOR_PEOPLE = ["GET /api/repos", "GET /api/versions"];
+/** What a person reaches beside an agent's routes: the repositories to choose from, which build runs, and a repository's plans with the making of a new one (its record, then its user story; its intent is an agent edit, an agent's route already). */
+const ONLY_FOR_PEOPLE = [
+  "GET /api/repos",
+  "GET /api/versions",
+  "GET /api/repos/{owner}/{repo}/plans",
+  "POST /api/plans",
+  "POST /api/plans/{id}/story",
+];
 
 const PEOPLE_GATEWAY_ROUTES: ReadonlySet<string> = new Set([
   ...gatewayRoutes().filter((route) => !NOT_FOR_PEOPLE.has(route)),

@@ -10,6 +10,8 @@ export function asPersonCaller<T>(work: () => T): T {
 
 /** What a gateway offers a signed-in person (specs/mcp-gateway-sign-in FR-055): the plan tools, and reading to follow a plan's run to its pull request. Every other tool of the agent set is hidden from the list and refused when called; lore-api holds the person's token to the matching routes (FR-056). */
 const PEOPLE_TOOLS: ReadonlySet<string> = new Set([
+  "lore_plan_list",
+  "lore_plan_create",
   "lore_plan_read",
   "lore_plan_edit",
   "lore_assemble_context",

@@ -33,7 +33,8 @@ export function registerListReposTool(server: McpServer) {
   );
 }
 
-async function walkRepoPages(): Promise<
+/** Every onboarded repository, read page by page. */
+export async function walkRepoPages(): Promise<
   { repos: Repo[]; total: number } | { failure: ToolTextResult }
 > {
   const pageSize = 100;

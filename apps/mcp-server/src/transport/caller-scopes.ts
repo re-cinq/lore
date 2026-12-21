@@ -8,7 +8,7 @@ export function withCallerScopes<T>(scopes: string[], work: () => T): T {
   return callerScopes.run(scopes, work);
 }
 
-// A tool is listed only when lore-api lets a visit token reach every route it calls (visit-gateway-token FR-056). Left out, so hidden from and refused to a visit token: lore_list_repos, lore_get_analytics, lore_my_usage, lore_agent_stats and lore_versions (organisation-wide answers), lore_onboard_repo (an admin's act), lore_retry_station (its route asks for the task scope, which no visit token holds) and lore_ingest_files (a repository's CI ingests what merges; no visit does).
+// A tool is listed only when lore-api lets a visit token reach every route it calls (visit-gateway-token FR-056). Left out, so hidden from and refused to a visit token: lore_list_repos, lore_get_analytics, lore_my_usage, lore_agent_stats and lore_versions (organisation-wide answers), lore_onboard_repo (an admin's act), lore_retry_station (its route asks for the task scope, which no visit token holds) lore_ingest_files (a repository's CI ingests what merges; no visit does), and lore_plan_list and lore_plan_create (a person starts a plan; an agent's visit works on the one plan of its run).
 const TOOL_SCOPES: Partial<Record<string, string>> = {
   lore_search_context: "context:read",
   lore_assemble_context: "context:read",
