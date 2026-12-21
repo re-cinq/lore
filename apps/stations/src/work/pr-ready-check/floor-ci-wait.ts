@@ -160,7 +160,24 @@ function waitArgsOf(
     pr_number: prNumber,
     ...readReviewsOf(visits),
     ...lastRedSha(visits),
+    ...declinedSha(visits),
   };
+}
+
+/** The head fix-review last answered changes_requested on, read from the await-pr visit that sent it there: a wait on that same head has nothing new for another visit. */
+function declinedSha(visits: VisitView[]): {
+  fix_review_declined_sha?: string;
+} {
+  const at = visits.findLastIndex(
+    ({ nodeId, report }) =>
+      nodeId === "fix-review" && report?.outcome === "changes_requested",
+  );
+  const priorWaits = visits
+    .slice(0, Math.max(at, 0))
+    .filter(({ nodeId }) => nodeId === PR_NODE);
+  const sha = producedLast(priorWaits, "review_feedback_sha");
+
+  return at >= 0 && sha ? { fix_review_declined_sha: sha } : {};
 }
 
 /** A floor run as the readers that judge a Postgres-walked run take it. */

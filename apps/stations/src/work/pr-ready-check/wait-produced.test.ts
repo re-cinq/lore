@@ -27,7 +27,7 @@ describe("producedOf", () => {
     });
   });
 
-  it("records none for Lore's own findings, which carry no body review", async () => {
+  it("records the judged head and no body review ids for Lore's own findings", async () => {
     const produced = await producedOf(
       { blobs },
       {
@@ -41,6 +41,9 @@ describe("producedOf", () => {
       round,
     );
 
-    expect(produced).toEqual({ round_brief: "blob-1" });
+    expect(produced).toEqual({
+      review_feedback_sha: "abc",
+      round_brief: "blob-1",
+    });
   });
 });

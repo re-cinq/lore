@@ -299,7 +299,10 @@ describe("floorCiWaitSweep", () => {
     expect(writes()).toEqual([
       reportedOn("visit-await-pr", {
         outcome: "review",
-        produced: { round_brief: PLAN_BLOB_HASH },
+        produced: {
+          review_feedback_sha: "cafe1234",
+          round_brief: PLAN_BLOB_HASH,
+        },
       }),
     ]);
   });

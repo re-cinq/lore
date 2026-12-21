@@ -16,6 +16,8 @@ export type PrReadyVerdict =
         | "review_settling"
         | "ready_awaiting_merge";
     }
+  // fix-review already answered changes_requested on this very head: another visit would see nothing new, so the pull request is left open for people
+  | { kind: "parked"; reason: "review_declined"; outcome: "failed" }
   // outcome routes the walk (selectEdge), reason populates run.args; blocked reasons must have DIFFERENT outcomes (specs/implementation-loop FR3)
   | {
       kind: "blocked";
@@ -66,6 +68,8 @@ export interface PrReadyInput {
   behindBy?: number;
   /** Lore's review verdict on the head, from its `lore/code-review` check. */
   review: "approved" | "changes_requested" | "none";
+  /** fix-review already answered changes_requested on this head, so Lore's review alone no longer sends the pull request back to it. */
+  fixReviewDeclined?: boolean;
   /** Red CI is acted on only once the pull request is ready for review; absent means not a draft. */
   draft?: boolean;
   /** Unresolved, current review threads whose last comment is by a trusted person; the reader computes them. */
@@ -139,10 +143,19 @@ export function ciWait(
 
 /** Lore asked for changes on the head: the fix, unless a re-check of a newer push is still judging it. */
 function reviewVerdict(
-  input: Pick<PrReadyInput, "review" | "openReviewRunCount">,
+  input: Pick<
+    PrReadyInput,
+    "review" | "openReviewRunCount" | "fixReviewDeclined" | "peopleThreads"
+  >,
 ): PrReadyVerdict | null {
   if (input.review !== "changes_requested") {
     return null;
+  }
+
+  if (input.fixReviewDeclined) {
+    return (input.peopleThreads ?? []).length > 0
+      ? null
+      : { kind: "parked", reason: "review_declined", outcome: "failed" };
   }
 
   return input.openReviewRunCount > 0

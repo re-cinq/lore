@@ -848,6 +848,9 @@ stations:
       - name: ci_feedback_sha
         kind: value
         description: The commit sha the build judged, such as 9fceb02d0ae598e95dc970b74767f19372d61724.
+      - name: review_feedback_sha
+        kind: value
+        description: The commit sha Lore's review judged when it asked for changes, such as 9fceb02d0ae598e95dc970b74767f19372d61724; a later wait on that same head after fix-review answered changes_requested parks the pull request for people.
       - name: ci_failed_checks
         kind: value
         description: The names of the checks that failed, separated by commas, such as lint, unit-tests.

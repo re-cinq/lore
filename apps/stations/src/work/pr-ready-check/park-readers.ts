@@ -37,14 +37,7 @@ export async function prReportForRun(
   const evidence = await prEvidence(run, deps, judged);
 
   return parkedReport(decidePrReady(decisionInput(evidence)), (reason) =>
-    feedbackFor(reason, {
-      run,
-      deps,
-      judged,
-      checks: evidence.checks,
-      peopleThreads: evidence.peopleThreads,
-      peopleReviews: evidence.peopleReviews,
-    }),
+    feedbackFor(reason, { run, deps, judged, ...evidence }),
   );
 }
 
@@ -138,6 +131,7 @@ async function prEvidence(
     checks,
     ci: ciConclusionOf(checks),
     review: loreReviewVerdict(checks),
+    fixReviewDeclined: run.args.fix_review_declined_sha === judged.headSha,
   };
 }
 
@@ -220,15 +214,23 @@ function judgedAt(deps: PrReadyCheckDeps): string {
   return deps.now?.() ?? new Date().toISOString();
 }
 
+type ParkableVerdict =
+  | { kind: "ready" }
+  | { kind: "wait" }
+  | {
+      kind: "blocked" | "parked";
+      reason: string;
+      outcome: ParkedReport["outcome"];
+    };
+
+type FeedbackByReason = (
+  reason: string,
+) => Record<string, unknown> | Promise<Record<string, unknown>>;
+
 /** A verdict as the parked node hears it: ready, blocked with its reason and what the fix needs, or nothing while the pull request is still moving. */
 export async function parkedReport(
-  verdict:
-    | { kind: "ready" }
-    | { kind: "wait" }
-    | { kind: "blocked"; reason: string; outcome: ParkedReport["outcome"] },
-  feedback: (
-    reason: string,
-  ) => Record<string, unknown> | Promise<Record<string, unknown>>,
+  verdict: ParkableVerdict,
+  feedback: FeedbackByReason,
 ): Promise<ParkedReport | null> {
   if (verdict.kind === "ready") {
     return { outcome: "success", args: {} };

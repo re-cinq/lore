@@ -100,6 +100,7 @@ const FEEDBACK_VALUES = [
   "ci_feedback_sha",
   "ci_failed_checks",
   "ci_failure_summary",
+  "review_feedback_sha",
 ] as const;
 
 type FeedbackValues = Partial<Record<(typeof FEEDBACK_VALUES)[number], string>>;

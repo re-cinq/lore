@@ -559,7 +559,9 @@ describe("the floor pipelines shipped in this folder", () => {
       {
         ...LOOP_WAIT,
         produces: [
-          ...LOOP_WAIT.produces.slice(0, 3),
+          LOOP_WAIT.produces[0],
+          { name: "review_feedback_sha", kind: "value" },
+          ...LOOP_WAIT.produces.slice(1, 3),
           { name: "people_review_ids", kind: "value" },
           { name: "round_brief", kind: "file" },
         ],
@@ -3070,5 +3072,70 @@ it("bounds every edge between two different nodes of plan-approve and spec-ticke
     ],
     humanSteps: ["merged"],
     reworkEntries: ["merged:rework"],
+  });
+});
+
+it("tells fix-review's loop-fix-review agent to read Lore findings and people's review comments from round-brief.md, fix every finding, answer questions from the code alone, push without force, and hand thread_replies with resolve and last_comment_id to the reply-threads service station", () => {
+  const {
+    line,
+    stations,
+    agent_definitions: agents,
+  } = pipelineOf("implementation-loop");
+  const stationOf = (nodeId: string) =>
+    line.nodes.find((node) => node.id === nodeId)!.station!;
+  const fixReview = stations[stationOf("fix-review")];
+  const replyThreads = stations[stationOf("reply-threads")];
+  const prompt = agents![fixReview.agent_definition!].settings.prompt.replace(
+    /\s+/g,
+    " ",
+  );
+
+  expect({
+    fixReviewKind: fixReview.kind,
+    fixReviewProduces: fixReview.produces.map(({ name, kind }) => ({
+      name,
+      kind,
+    })),
+    replyThreadsKind: replyThreads.kind,
+    replyThreadsNeeds: needOf(replyThreads, "thread_replies"),
+    readsRoundBrief: prompt.includes("Read `/workspace/round-brief.md`."),
+    readsLoreFindings: prompt.includes(
+      "`Lore's review asked for changes`: findings, each at the file and line it names.",
+    ),
+    readsPeopleComments: prompt.includes(
+      "`People's review comments`: one heading per review thread, carrying the thread id, the id of the comment to reply to and the id of its last comment, then what was written.",
+    ),
+    fixesEachFinding: prompt.includes(
+      "A finding or comment that asks for a change: make it. Fix EVERY one in this visit.",
+    ),
+    answersQuestionFromCode: prompt.includes(
+      "A comment that asks a question: answer it from the code. Do NOT change code for it.",
+    ),
+    pushesHead: prompt.includes(
+      "`git -C /workspace/target push origin HEAD`. Never force.",
+    ),
+    resolvesFixedThreadsOnly: prompt.includes(
+      "Set `resolve` to true only where a commit you pushed does what the thread asked; an answer or a question leaves it false.",
+    ),
+    namesLastCommentRead: prompt.includes(
+      'Each entry also carries `last_comment_id`, the "last comment" id of its heading.',
+    ),
+    emitsThreadReplies: prompt.includes(
+      "`thread_replies` a JSON string of the list:",
+    ),
+  }).toEqual({
+    fixReviewKind: "agent",
+    fixReviewProduces: [{ name: "thread_replies", kind: "value" }],
+    replyThreadsKind: "service",
+    replyThreadsNeeds: { name: "thread_replies", kind: "value" },
+    readsRoundBrief: true,
+    readsLoreFindings: true,
+    readsPeopleComments: true,
+    fixesEachFinding: true,
+    answersQuestionFromCode: true,
+    pushesHead: true,
+    resolvesFixedThreadsOnly: true,
+    namesLastCommentRead: true,
+    emitsThreadReplies: true,
   });
 });

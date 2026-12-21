@@ -372,4 +372,58 @@ describe("awaitPrOutcome", () => {
       review_changes_requested_by_people: "review",
     });
   });
+
+  it("parks instead of sending Lore's review back to fix-review when fix-review already answered it on this head", () => {
+    const input = {
+      ci: "success" as const,
+      threads: [],
+      openReviewRunCount: 0,
+      hasCiHistory: true,
+      mergeable: true,
+      mergeState: "clean",
+      review: "changes_requested" as const,
+    };
+
+    expect(decidePrReady({ ...input, fixReviewDeclined: true })).toEqual({
+      kind: "parked",
+      reason: "review_declined",
+      outcome: "failed",
+    });
+    expect(decidePrReady(input)).toEqual({
+      kind: "blocked",
+      reason: "review_changes_requested",
+      outcome: "changes_requested",
+    });
+  });
+
+  it("falls through to people's threads when fix-review already declined Lore's review on this head", () => {
+    const input = {
+      ci: "success" as const,
+      threads: [],
+      openReviewRunCount: 0,
+      hasCiHistory: true,
+      mergeable: true,
+      mergeState: "clean",
+      review: "changes_requested" as const,
+      fixReviewDeclined: true,
+      now: "2026-12-01T12:00:00Z",
+    };
+
+    expect(
+      decidePrReady({
+        ...input,
+        peopleThreads: [{ lastCommentAt: "2026-12-01T11:54:00Z" }],
+      }),
+    ).toEqual({
+      kind: "blocked",
+      reason: "review_changes_requested_by_people",
+      outcome: "changes_requested",
+    });
+    expect(
+      decidePrReady({
+        ...input,
+        peopleThreads: [{ lastCommentAt: "2026-12-01T11:56:00Z" }],
+      }),
+    ).toEqual({ kind: "wait", reason: "review_settling" });
+  });
 });
