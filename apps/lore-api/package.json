@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@google-cloud/opentelemetry-cloud-trace-exporter": "^3.1.0",
-    "@google-cloud/storage": "^9.0.0",
+    "@google-cloud/storage": "^9.1.0",
     "@hapi/boom": "^10.0.1",
     "@hapi/hapi": "21.4.14",
     "@octokit/auth-app": "^8.3.1",
@@ -46,21 +46,21 @@
     "semver": "^7.8.6",
     "tree-sitter-wasms": "^0.1.11",
     "web-tree-sitter": "^0.24.7",
-    "ws": "^8.23.1",
+    "ws": "^8.23.3",
     "yaml": "^2.9.1",
     "yjs": "^13.6.33",
     "zod": "^4.5.4",
     "zod-to-json-schema": "^3.25.1"
   },
   "devDependencies": {
-    "@hocuspocus/common": "^4.10.0",
-    "@types/node": "^22.20.7",
+    "@hocuspocus/common": "^4.11.0",
+    "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@types/semver": "^7.8.0",
     "@types/ws": "^8.18.2",
     "@vitest/coverage-v8": "^5.1.2",
-    "lib0": "^0.2.117",
-    "typescript": "^7.0.2",
+    "lib0": "^0.2.121",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
 }
