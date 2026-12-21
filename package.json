@@ -37,24 +37,24 @@
     "@eslint/markdown": "^9.0.0",
     "@re-cinq/eslint-plugin-re-lint": "^1.15.1",
     "@stylistic/eslint-plugin": "^6.1.0",
-    "@types/react": "^19.3.3",
-    "eslint": "^10.16.0",
+    "@types/react": "^19.3.4",
+    "eslint": "^10.17.0",
     "eslint-import-resolver-typescript": "^4.4.6",
-    "eslint-plugin-import-x": "^4.19.0",
+    "eslint-plugin-import-x": "^4.20.3",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "ink": "^8.0.0",
-    "jscpd": "^5.4.3",
-    "prettier": "^3.10.2",
+    "jscpd": "^5.4.4",
+    "prettier": "^3.10.3",
     "react": "^19.3.1",
-    "tsx": "^4.23.15",
-    "typescript-eslint": "^8.75.0",
+    "tsx": "^4.23.16",
+    "typescript-eslint": "^8.76.0",
     "yaml": "^2.9.1"
   },
   "optionalDependencies": {
-    "@typescript/typescript-darwin-arm64": "^7.0.2",
-    "@typescript/typescript-darwin-x64": "^7.0.2",
-    "@typescript/typescript-linux-arm64": "^7.0.2",
-    "@typescript/typescript-linux-x64": "^7.0.2"
+    "@typescript/typescript-darwin-arm64": "^7.1.2",
+    "@typescript/typescript-darwin-x64": "^7.1.2",
+    "@typescript/typescript-linux-arm64": "^7.1.2",
+    "@typescript/typescript-linux-x64": "^7.1.2"
   }
 }
