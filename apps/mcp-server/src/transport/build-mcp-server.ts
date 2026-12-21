@@ -16,7 +16,7 @@ import { registerAuthTools } from "./tools/auth/index.js";
 import { setApiTokenSource } from "@re-cinq/lore-server-core/outbound/proxy.js";
 import { enforceToolScope } from "./caller-scopes.js";
 import { refuseOldAdapter } from "./refuse-old-adapter.js";
-import { gatewayApiToken } from "./gateway-own-token.js";
+import { apiTokenSourceFor } from "./gateway-own-token.js";
 import type { ServerMode } from "./tools/shared/repo-scope.js";
 
 // Conventions that hold for every lore_ tool, stated once here instead of in each tool description to keep the always-loaded tool schema small. The session rules ride here too: the MCP client delivers instructions every session, where the systemPromptSuffix install.sh once wrote was never read.
@@ -40,23 +40,36 @@ const SIGN_IN_INSTRUCTION =
 
 export type { ServerMode };
 
+/** How a gateway runs: `full` on a laptop, `agent` for the agent pods, `people` for signed-in people (ADR-057). People mode serves the agent tool set. */
+export type GatewayMode = ServerMode | "people";
+
+/** The mode LORE_MCP_SERVER_MODE names; anything else is `full`. */
+export function gatewayModeOf(value: string | undefined): GatewayMode {
+  return value === "agent" || value === "people" ? value : "full";
+}
+
 // Builds the McpServer; in `agent` mode the pipeline tools, local spec-trace runners are NOT registered.
 export function buildMcpServer(
-  opts: { serverMode?: ServerMode } = {},
+  opts: { serverMode?: GatewayMode } = {},
 ): McpServer {
-  const serverMode = opts.serverMode ?? resolveServerMode();
+  const gatewayMode = opts.serverMode ?? resolveServerMode();
+  const serverMode = toolModeOf(gatewayMode);
   const server = createMcpInstance(serverMode);
 
-  configureModeAuth(server, serverMode);
+  configureModeAuth(server, gatewayMode);
   registerSharedTools(server, serverMode);
 
-  if (serverMode !== "agent") {
+  if (serverMode === "full") {
     registerLaptopOnlyTools(server);
   }
   enforceToolScope(server);
   refuseOldAdapter(server, bakedBuild()?.version);
 
   return server;
+}
+
+function toolModeOf(mode: GatewayMode): ServerMode {
+  return mode === "full" ? "full" : "agent";
 }
 
 function createMcpInstance(serverMode: ServerMode): McpServer {
@@ -74,9 +87,9 @@ function createMcpInstance(serverMode: ServerMode): McpServer {
   );
 }
 
-function configureModeAuth(server: McpServer, serverMode: ServerMode): void {
-  if (serverMode === "agent") {
-    setApiTokenSource(gatewayApiToken);
+function configureModeAuth(server: McpServer, serverMode: GatewayMode): void {
+  if (serverMode !== "full") {
+    setApiTokenSource(apiTokenSourceFor(serverMode));
 
     return;
   }
@@ -85,8 +98,8 @@ function configureModeAuth(server: McpServer, serverMode: ServerMode): void {
 }
 
 // `agent` mode (the shared HTTP gateway for headless agent pods) omits tools that only make sense on a developer's machine or let an agent spawn more work.
-function resolveServerMode(): ServerMode {
-  return process.env.LORE_MCP_SERVER_MODE === "agent" ? "agent" : "full";
+function resolveServerMode(): GatewayMode {
+  return gatewayModeOf(process.env.LORE_MCP_SERVER_MODE);
 }
 
 function registerSharedTools(server: McpServer, mode: ServerMode): void {

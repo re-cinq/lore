@@ -8,30 +8,34 @@ import { randomUUID } from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { resolve } from "node:path";
-import { buildMcpServer, type ServerMode } from "./build-mcp-server.js";
-import { handleSkillsRequest } from "./skills-registry.js";
+import {
+  buildMcpServer,
+  gatewayModeOf,
+  type GatewayMode,
+} from "./build-mcp-server.js";
 import { extractBearer } from "@re-cinq/lore-shared/http/bearer.js";
-import { enforceTrue } from "@re-cinq/lore-shared/lib/enforce.js";
 import { requiredPort } from "@re-cinq/lore-shared/lib/required-env.js";
 import { withCallerBearer } from "@re-cinq/lore-shared/http/caller-bearer.js";
-import {
-  callerCheck,
-  type CallerCheck,
-  type CallerCheckFn,
-} from "./caller-check.js";
+import { callerCheck, type CallerCheck } from "./caller-check.js";
+import { personExchangeFor } from "./person-exchange.js";
 import { withCallerScopes } from "./caller-scopes.js";
 import { recordStaticAuthUse, runNamedBy } from "./static-auth-use.js";
 import { setApiTokenSource } from "@re-cinq/lore-server-core/outbound/proxy.js";
-import { asGatewayItself, gatewayApiToken } from "./gateway-own-token.js";
+import { apiTokenSourceFor, asGatewayItself } from "./gateway-own-token.js";
+import * as signInDoor from "./protected-resource.js";
+import { admittedBy, requireADoor } from "./gateway-door.js";
+import { handledUnauthenticated, type OpenRouteWiring } from "./open-routes.js";
 import { reportGatewayVersion } from "../work/versions/report-gateway-version.js";
 
 export interface HttpGatewayOptions {
   port: number;
   /** Required Bearer token for /mcp; the gateway refuses to start without one. */
   authToken?: string;
-  serverMode?: ServerMode;
+  serverMode?: GatewayMode;
   /** The floor's base URL; in agent mode a bearer that is not the static token is verified as an EdDSA gateway token against its JWKS. */
   floorApiUrl?: string;
+  /** Set, an /mcp refusal tells a person's client where to sign in (ADR-057); agent mode ignores it. */
+  signIn?: signInDoor.SignInAddresses;
 }
 
 /** Match the lore-api ingress cap so an authenticated-but-rogue pod can't OOM the gateway. */
@@ -82,23 +86,21 @@ interface McpContext {
   opts: HttpGatewayOptions;
 }
 
-/** The per-process wiring every request needs but no request carries: where the skills bundle lives and how a caller proves it may reach /mcp. */
-interface GatewayWiring {
-  skillsRoot: string;
-  check: CallerCheckFn;
-}
+/** The per-process wiring every request needs but no request carries: where the skills bundle lives, how a caller proves it may reach /mcp, and where a person signs in. */
+type GatewayWiring = OpenRouteWiring;
 
 /** The gateway as the chart configures it: LORE_MCP_PORT is required, LORE_MCP_SERVER_MODE=agent drops the laptop-only tools. It reports its build to lore-api at start; the laptop adapter never does. */
 export function startHttpGatewayFromEnv(env: NodeJS.ProcessEnv): Server {
   void startGatewayMetrics(env);
-  setApiTokenSource(gatewayApiToken);
+  setApiTokenSource(apiTokenSourceFor(env.LORE_MCP_SERVER_MODE));
   void asGatewayItself(() => reportGatewayVersion(env));
 
   return startHttpGateway({
     port: requiredPort(env, "LORE_MCP_PORT"),
     authToken: env.LORE_MCP_AUTH_TOKEN,
-    serverMode: env.LORE_MCP_SERVER_MODE === "agent" ? "agent" : "full",
+    serverMode: gatewayModeOf(env.LORE_MCP_SERVER_MODE),
     floorApiUrl: env.FLOOR_API_URL,
+    signIn: signInDoor.protectedResourceFrom(env),
   });
 }
 
@@ -134,22 +136,17 @@ export function startHttpGateway(opts: HttpGatewayOptions): Server {
 
 // The agent-skills bundle baked into this gateway image; the subsystem init fetches it over /skills, which is not part of MCP.
 function gatewayWiring(opts: HttpGatewayOptions): GatewayWiring {
-  const agentMode = opts.serverMode === "agent";
-  // Agent mode admits only EdDSA gateway tokens: the static bearer is refused (specs/visit-gateway-token FR-046).
-  const authToken = agentMode ? "" : (opts.authToken ?? "");
-  const floorApiUrl = agentMode ? opts.floorApiUrl : undefined;
+  const { authToken, floorApiUrl } = admittedBy(opts);
+  const signIn = signInDoor.signInFor(opts.serverMode, opts.signIn);
 
-  enforceTrue(
-    authToken || floorApiUrl,
-    Error,
-    "LORE_MCP_AUTH_TOKEN must be set to run the MCP HTTP gateway",
-  );
+  requireADoor(opts.serverMode, authToken || floorApiUrl, signIn);
 
   return {
     skillsRoot:
       process.env.LORE_AGENT_SKILLS_DIR ??
       resolve(process.cwd(), "agent-skills"),
-    check: callerCheck(floorApiUrl, authToken),
+    check: callerCheck(floorApiUrl, authToken, personExchangeFor(signIn)),
+    signIn,
   };
 }
 
@@ -189,28 +186,14 @@ function withCallerContext<T>(
 
     return work();
   }
+
+  if (check.caller === "person") {
+    return withCallerBearer(check.bearer, work);
+  }
   const scoped = () => withCallerScopes(check.scopes, work);
   const bearer = extractBearer(req.headers.authorization);
 
   return bearer ? withCallerBearer(bearer, scoped) : scoped();
-}
-
-/** Health and skills, both deliberately open: the probe cannot hold a token, and the skills bundle is org conventions rather than secrets. Returns whether the request was answered here. */
-async function handledUnauthenticated(
-  req: IncomingMessage,
-  res: ServerResponse,
-  url: string,
-  wiring: GatewayWiring,
-): Promise<boolean> {
-  if (req.method === "GET" && url === "/healthz") {
-    res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
-
-    return true;
-  }
-
-  return asGatewayItself(() =>
-    handleSkillsRequest(req, res, wiring.skillsRoot, wiring.check),
-  );
 }
 
 /** A 404 rather than a 401 on an unknown path, so an unauthenticated scan cannot map what exists here. Returns which kind of caller passed, or undefined when the request was already refused. */
@@ -229,6 +212,7 @@ async function admittedCaller(
   const check = await wiring.check(req);
 
   if ("refused" in check) {
+    signInDoor.setSignInChallenge(res, req, wiring.signIn);
     jsonRpcError(res, 401, check.refused);
 
     return undefined;

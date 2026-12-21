@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { withCallerBearer } from "@re-cinq/lore-shared/http/caller-bearer.js";
 import {
   buildKey,
   isCacheEnabled,
@@ -151,6 +152,23 @@ describe("disabled mode", () => {
     store(policy(), "x");
     expect(existsSync(join(dir, "entries"))).toBe(false);
     expect(readFresh(policy())).toBeNull();
+  });
+});
+
+describe("a call made for a caller of the HTTP gateway", () => {
+  it("is neither answered from nor kept in the cache other callers share, while a call without one is", () => {
+    process.env.LORE_CACHE_ENABLED = "true";
+    store(policy(), "another caller's answer");
+
+    expect({
+      forACaller: withCallerBearer("a-person-token", () => readFresh(policy())),
+      enabledForACaller: withCallerBearer("a-person-token", isCacheEnabled),
+      without: readFresh(policy())?.body,
+    }).toEqual({
+      forACaller: null,
+      enabledForACaller: false,
+      without: "another caller's answer",
+    });
   });
 });
 

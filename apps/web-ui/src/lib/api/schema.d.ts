@@ -1385,6 +1385,75 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/oauth/authorize": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/oauth/authorize */
+    get: operations["get_api_oauth_authorize"];
+    put?: never;
+    /** POST /api/oauth/authorize */
+    post: operations["post_api_oauth_authorize"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/oauth/github-return": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/oauth/github-return */
+    get: operations["get_api_oauth_github-return"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/oauth/register": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/oauth/register */
+    post: operations["post_api_oauth_register"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/oauth/token": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /api/oauth/token */
+    post: operations["post_api_oauth_token"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/onboard": {
     parameters: {
       query?: never;
@@ -6478,6 +6547,29 @@ export interface components {
     NodeRunAsked: {
       run_id: string;
       pending: boolean;
+    };
+    OAuthClientRegistration: {
+      client_id: string;
+      client_id_issued_at: number;
+      client_name: string;
+      redirect_uris: string[];
+      /** @constant */
+      token_endpoint_auth_method: "none";
+      grant_types: ("authorization_code" | "refresh_token")[];
+      response_types: "code"[];
+    };
+    OAuthConsentAnswer: null;
+    OAuthConsentPage: string;
+    OAuthGithubReturn: null;
+    OAuthToken: {
+      access_token: string;
+      /** @constant */
+      token_type: "Bearer";
+      expires_in: number;
+      refresh_token?: string;
+      /** @constant */
+      scope?: "offline_access";
+      issued_token_type?: string;
     };
     OnboardResult:
       | {
@@ -11577,6 +11669,160 @@ export interface operations {
       403: components["responses"]["Forbidden"];
       429: components["responses"]["RateLimited"];
       503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  get_api_oauth_authorize: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The consent page of a client's sign-in */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/html": components["schemas"]["OAuthConsentPage"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  post_api_oauth_authorize: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          request: string;
+          /** @enum {string} */
+          decision: "approve" | "deny";
+        };
+      };
+    };
+    responses: {
+      /** @description Sends an approved sign-in to GitHub, a declined one back to the client */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OAuthConsentAnswer"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      404: components["responses"]["NotFound"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  "get_api_oauth_github-return": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Sends the client its one-time code, or the reason the sign-in failed */
+      302: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OAuthGithubReturn"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      404: components["responses"]["NotFound"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  post_api_oauth_register: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          redirect_uris: string[];
+          /** @default Unnamed client */
+          client_name?: string;
+          /** @constant */
+          token_endpoint_auth_method?: "none";
+          grant_types?: ("authorization_code" | "refresh_token")[];
+          response_types?: "code"[];
+        };
+      };
+    };
+    responses: {
+      /** @description A client of the MCP gateway registers itself (RFC 7591) */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OAuthClientRegistration"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      404: components["responses"]["NotFound"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
+    };
+  };
+  post_api_oauth_token: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          grant_type: string;
+          client_id?: string;
+          code?: string;
+          redirect_uri?: string;
+          code_verifier?: string;
+          refresh_token?: string;
+          resource?: string;
+          scope?: string;
+          subject_token?: string;
+          subject_token_type?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Trades a one-time code or a refresh token for the person's tokens */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OAuthToken"];
+        };
+      };
+      400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      404: components["responses"]["NotFound"];
+      413: components["responses"]["PayloadTooLarge"];
+      429: components["responses"]["RateLimited"];
     };
   };
   post_api_onboard: {

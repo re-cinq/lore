@@ -67,7 +67,11 @@ export function testDeps(
 /** Routes behind a strategy that trusts the principal named in `x-test-principal`; none named means the legacy token. */
 export function serve(routes: ServerRoute[]): Hapi.Server {
   const server = Hapi.server({
-    routes: { validate: { failAction: zodFailAction } },
+    // As build-server: every body is parsed as JSON unless a route says otherwise (ADR-034).
+    routes: {
+      payload: { override: "application/json" },
+      validate: { failAction: zodFailAction },
+    },
   });
 
   server.auth.scheme("stub", () => ({

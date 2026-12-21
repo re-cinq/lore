@@ -85,8 +85,11 @@ const ERROR_SCHEMA: JsonSchema = {
   required: ["error"],
 };
 
+// The OAuth metadata at /.well-known/ is a standard document, not Lore's API (ADR-057).
 const isExcludedPath = (path: string): boolean =>
-  path === "/healthz" || path.startsWith("/dist/");
+  path === "/healthz" ||
+  path.startsWith("/dist/") ||
+  path.startsWith("/.well-known/");
 
 const isPublic = (route: ServerRoute): boolean =>
   optionsOf(route).auth === false;

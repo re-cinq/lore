@@ -38,6 +38,26 @@ describe("rate-limit ext", () => {
     expect(rateLimit("default")).toBe(true);
   });
 
+  it("routes /api/oauth/register to its own 10/min bucket, so one address cannot fill the client table", async () => {
+    const { bucketFor } = await import("./rate-limit.js");
+    const { rateLimit } = await import("./auth.js");
+    const firstTen = Array.from({ length: 10 }, () =>
+      rateLimit("register", "203.0.113.7"),
+    );
+
+    expect({
+      bucket: bucketFor("/api/oauth/register"),
+      firstTen: firstTen.every(Boolean),
+      eleventh: rateLimit("register", "203.0.113.7"),
+      otherAddress: rateLimit("register", "203.0.113.8"),
+    }).toEqual({
+      bucket: "register",
+      firstTen: true,
+      eleventh: false,
+      otherAddress: true,
+    });
+  });
+
   it("routes a person's session token on /api/repos/re-cinq/otto/loops to the 600/min session bucket, and a service token to the 200/min default", async () => {
     const { bucketFor, personBucketFor } = await import("./rate-limit.js");
     const { rateLimit } = await import("./auth.js");

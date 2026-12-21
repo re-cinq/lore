@@ -13,6 +13,7 @@ import {
   createPairingRoute,
 } from "./pairings.js";
 import { redeemRoute } from "./redeem.js";
+import { oauthRoutes } from "../oauth/oauth-routes.js";
 import { accessRoute, logoutRoute, meRoute } from "./session.js";
 
 export function authRoutes(
@@ -33,5 +34,6 @@ export function authRoutes(
     meRoute(),
     accessRoute(),
     logoutRoute(getPool),
+    ...oauthRoutes(getPool, { config: deps.config, handoffs: deps.handoffs }),
   ];
 }

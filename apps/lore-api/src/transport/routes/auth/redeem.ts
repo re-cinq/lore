@@ -85,7 +85,7 @@ async function redeemHandoff(
   return { token: minted.token, expiresAt, grant: handoff.grant };
 }
 
-async function storeSealedTokens(
+export async function storeSealedTokens(
   tx: PgPool,
   sessionId: string,
   handoff: HandoffContent,
@@ -115,7 +115,7 @@ async function lockAtGeneration(
 }
 
 /** How long a sign-in started now lasts, from the org settings. */
-async function sessionLength(pool: PgPool): Promise<number> {
+export async function sessionLength(pool: PgPool): Promise<number> {
   const { rows } = await pool.query<{ value: string }>(
     `SELECT value FROM lore.settings WHERE key = $1`,
     [SESSION_LENGTH_KEY],
@@ -124,7 +124,7 @@ async function sessionLength(pool: PgPool): Promise<number> {
   return sessionLengthMs(rows[0]?.value);
 }
 
-function sessionToken(
+export function sessionToken(
   grant: UserGrant,
   generation: number | null | undefined,
   expiresAt: Date,

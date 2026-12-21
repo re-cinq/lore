@@ -30,6 +30,7 @@ const BUCKET_RULES: ReadonlyArray<{
     matches: (path) => path === "/api/embeddings",
     bucket: "embed",
   },
+  { matches: (path) => path === "/api/oauth/register", bucket: "register" },
 ];
 
 /** The single path→bucket rule, shared by the ext and the OpenAPI generator (ADR-035). */

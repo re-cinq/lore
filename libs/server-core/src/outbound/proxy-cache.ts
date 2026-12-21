@@ -1,5 +1,6 @@
 /** Local read-through cache for stdio proxy (derived data, never authority; see local-read-cache spec). */
 
+import { currentCallerBearer } from "@re-cinq/lore-shared/http/caller-bearer.js";
 import {
   readFileSync,
   writeFileSync,
@@ -42,6 +43,11 @@ const DEFAULT_CONFIG: CacheConfig = {
 };
 
 export function isCacheEnabled(): boolean {
+  // The cache key names no caller: a call made for a caller the HTTP gateway admitted with a bearer of their own is never answered from, or kept in, a cache other callers share (ADR-057).
+  if (currentCallerBearer()) {
+    return false;
+  }
+
   if (process.env.LORE_CACHE_ENABLED === "false") {
     return false;
   }

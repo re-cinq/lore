@@ -20,7 +20,8 @@ export const LOGIN_HANDOFF_TABLE = "lore.login_handoffs";
 
 export const LoginHandoffSchema = z.object({
   codeHash: z.string(),
-  phase: z.enum(["state", "redeem"]),
+  /** `oauth`: a signed-in person waiting for a client of the MCP gateway to trade the code at the token endpoint (ADR-057); /api/auth/redeem never takes it. */
+  phase: z.enum(["state", "redeem", "oauth"]),
   returnUrl: z.string(),
   grant: UserGrantSchema.nullable(),
   encryptedTokens: z.string().nullable(),

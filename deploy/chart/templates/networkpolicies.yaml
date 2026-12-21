@@ -62,6 +62,10 @@ spec:
   (dict "app" "lore-mcp-gateway" "namespace" "lore-api" "port" 8080 "metrics" true "from" (list $ingress $floor $agents | compact | uniq))
   (dict "app" "lore-ui" "namespace" "lore-ui" "port" 3000 "from" (list $ingress "lore-api"))
   (dict "app" "lore-stations" "namespace" "lore-stations" "port" 8080 "metrics" true "sameNamespace" true "from" (list "lore-api" $floor)) }}
+{{- /* The gateway for people (ADR-057), when on: only the ingress controller reaches it. */ -}}
+{{- if (index .Values "lore-mcp-gateway" "people").enabled }}
+{{- $services = append $services (dict "app" "lore-mcp-people" "namespace" "lore-api" "port" 8080 "metrics" true "from" (list $ingress | compact)) }}
+{{- end }}
 {{- range $services }}
 ---
 apiVersion: networking.k8s.io/v1

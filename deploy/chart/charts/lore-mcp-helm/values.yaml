@@ -92,3 +92,27 @@ ingestTokenSecret:
 gatewayTokenSecret:
   name: ""
   key: token
+
+# A second gateway for people who connect Claude to Lore and sign in with GitHub
+# (ADR-057, specs/mcp-gateway-sign-in FR-045 to FR-048). Off by default: nothing
+# below renders, and the agent gateway above is the same either way. On, it is
+# its own Deployment and Service, lore-mcp-people, in LORE_MCP_SERVER_MODE=people:
+# it admits only signed-in people, offers the agent tool set, and carries no
+# shared admin token. Turning it on also needs, in the cluster's values:
+#   - an entry in platform.ingresses for publicUrl's host, to Service
+#     lore-mcp-people port 8080;
+#   - lore-api-helm env LORE_MCP_PUBLIC_URL set to publicUrl, which turns on
+#     lore-api's sign-in endpoints;
+#   - gatewayTokenSecret above, which the token exchange needs.
+# Turning it off again removes the Deployment; the agent gateway and every
+# existing token are untouched.
+people:
+  enabled: false
+  # Keep at 1: an MCP session lives in the pod that opened it, and nothing routes
+  # a session's next call back to that pod.
+  replicaCount: 1
+  # The address people paste into Claude: this gateway's /mcp over https
+  # (LORE_MCP_PUBLIC_URL), e.g. https://lore-connect.example.com/mcp.
+  publicUrl: ""
+  # lore-api's public address, where people sign in (LORE_API_PUBLIC_URL).
+  apiPublicUrl: ""

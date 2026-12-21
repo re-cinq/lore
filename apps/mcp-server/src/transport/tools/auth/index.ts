@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { execFile } from "node:child_process";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { setApiTokenSource } from "@re-cinq/lore-server-core/outbound/proxy.js";
+import { currentCallerBearer } from "@re-cinq/lore-shared/http/caller-bearer.js";
 import {
   createSessionManager,
   type CredentialState,
@@ -100,6 +101,10 @@ function wrapWithSessionGate(
   judged: AsyncLocalStorage<CredentialState>,
 ) {
   return async (...handlerArgs: unknown[]) => {
+    // A caller the HTTP gateway admitted with a bearer of its own (a signed-in person, a visit) calls lore-api with that bearer; the laptop's pairing session is not theirs to need (ADR-057).
+    if (currentCallerBearer()) {
+      return handler(...handlerArgs);
+    }
     const current = await manager.state();
 
     if (current.mode === "sign-in-required") {

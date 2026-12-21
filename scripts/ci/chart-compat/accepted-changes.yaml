@@ -3610,3 +3610,151 @@
     every run whose agent names a secret. A run's init container reads the
     version of its agent CLI from it. No CLI version is set by default, so each
     run installs the version its subsystem release was tested with.
+- object: v1 ConfigMap lore-ui/lore-ui-migrations
+  path: /data/0166_oauth_clients.sql
+  change: added
+  afterFile: accepted/0166_oauth_clients.yaml
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - platform-defaults
+    - platform-ci-shape
+    - platform-ingress-variants
+    - platform-plain-http
+    - platform-database
+    - platform-database-restore
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: The table of clients that register for the MCP gateway sign-in
+    (ADR-057). It is empty until a client registers, which needs
+    LORE_MCP_PUBLIC_URL set. The migrations ConfigMap gains one key; the migrate
+    hook applies it once and records it in lore.schema_migrations, and no
+    existing object or key changes.
+- object: v1 ConfigMap acme-ui/lore-ui-migrations
+  path: /data/0166_oauth_clients.sql
+  change: added
+  afterFile: accepted/0166_oauth_clients.yaml
+  fixtures:
+    - install-custom-service-namespaces
+  reason: The table of clients that register for the MCP gateway sign-in
+    (ADR-057). It is empty until a client registers, which needs
+    LORE_MCP_PUBLIC_URL set. The migrations ConfigMap gains one key; the migrate
+    hook applies it once and records it in lore.schema_migrations, and no
+    existing object or key changes.
+- object: v1 ConfigMap lore-ui/lore-ui-migrations
+  path: /data/0167_oauth_authorizations.sql
+  change: added
+  afterFile: accepted/0167_oauth_authorizations.yaml
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - platform-defaults
+    - platform-ci-shape
+    - platform-ingress-variants
+    - platform-plain-http
+    - platform-database
+    - platform-database-restore
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: The table of pending MCP gateway sign-ins and one more allowed phase of
+    lore.login_handoffs (ADR-057). Both stay unused until LORE_MCP_PUBLIC_URL is
+    set; the existing phases and rows are unchanged. The migrations ConfigMap
+    gains one key; the migrate hook applies it once and records it in
+    lore.schema_migrations, and no existing object or key changes.
+- object: v1 ConfigMap acme-ui/lore-ui-migrations
+  path: /data/0167_oauth_authorizations.sql
+  change: added
+  afterFile: accepted/0167_oauth_authorizations.yaml
+  fixtures:
+    - install-custom-service-namespaces
+  reason: The table of pending MCP gateway sign-ins and one more allowed phase of
+    lore.login_handoffs (ADR-057). Both stay unused until LORE_MCP_PUBLIC_URL is
+    set; the existing phases and rows are unchanged. The migrations ConfigMap
+    gains one key; the migrate hook applies it once and records it in
+    lore.schema_migrations, and no existing object or key changes.
+- object: v1 ConfigMap lore-ui/lore-ui-migrations
+  path: /data/0168_oauth_grants.sql
+  change: added
+  afterFile: accepted/0168_oauth_grants.yaml
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - platform-defaults
+    - platform-ci-shape
+    - platform-ingress-variants
+    - platform-plain-http
+    - platform-database
+    - platform-database-restore
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: Two nullable columns on pipeline.api_tokens (audience, oauth_client_id)
+    and the tables of MCP gateway grants and spent refresh tokens (ADR-057).
+    Every existing token keeps a null audience and is served as before. The
+    migrations ConfigMap gains one key; the migrate hook applies it once and
+    records it in lore.schema_migrations, and no existing object or key changes.
+- object: v1 ConfigMap acme-ui/lore-ui-migrations
+  path: /data/0168_oauth_grants.sql
+  change: added
+  afterFile: accepted/0168_oauth_grants.yaml
+  fixtures:
+    - install-custom-service-namespaces
+  reason: Two nullable columns on pipeline.api_tokens (audience, oauth_client_id)
+    and the tables of MCP gateway grants and spent refresh tokens (ADR-057).
+    Every existing token keeps a null audience and is served as before. The
+    migrations ConfigMap gains one key; the migrate hook applies it once and
+    records it in lore.schema_migrations, and no existing object or key changes.
+- object: v1 ConfigMap lore-ui/lore-ui-migrations
+  path: /data/0169_oauth_exchanged.sql
+  change: added
+  afterFile: accepted/0169_oauth_exchanged.yaml
+  fixtures:
+    - install-aks
+    - install-gke
+    - install-local
+    - install-minimal
+    - install-secrets-from-outside
+    - install-utopia-off
+    - install-monitoring-and-network-policies
+    - platform-defaults
+    - platform-ci-shape
+    - platform-ingress-variants
+    - platform-plain-http
+    - platform-database
+    - platform-database-restore
+    - install-floor-no-git-credential
+    - install-floor-workloads-off
+    - install-floor-cluster-agent-only
+  reason: The table of lore-api tokens the MCP gateway gets by token exchange for
+    a signed-in person (ADR-057). It is empty until a person signs in through
+    the gateway. The migrations ConfigMap gains one key; the migrate hook
+    applies it once and records it in lore.schema_migrations, and no existing
+    object or key changes.
+- object: v1 ConfigMap acme-ui/lore-ui-migrations
+  path: /data/0169_oauth_exchanged.sql
+  change: added
+  afterFile: accepted/0169_oauth_exchanged.yaml
+  fixtures:
+    - install-custom-service-namespaces
+  reason: The table of lore-api tokens the MCP gateway gets by token exchange for
+    a signed-in person (ADR-057). It is empty until a person signs in through
+    the gateway. The migrations ConfigMap gains one key; the migrate hook
+    applies it once and records it in lore.schema_migrations, and no existing
+    object or key changes.

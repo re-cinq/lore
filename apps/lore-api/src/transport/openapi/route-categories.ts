@@ -90,7 +90,7 @@ const TAG_RULES: Array<[RegExp, string]> = [
   [/^\/api\/embeddings$/, "Ingestion"],
   [/\/events\/\{id\}\/payload$/, "Ingestion"],
   [/\/webhook/, "Webhooks"],
-  [/^\/api\/(tokens|auth|shared-token)\b/, "Tokens"],
+  [/^\/api\/(tokens|auth|oauth|shared-token)\b/, "Tokens"],
   // Connecting GitHub decides which orgs' repos Lore can serve.
   [/^\/api\/github\/installations\b/, "Repositories"],
   [/^\/api\/github\/app-health$/, "Repositories"],

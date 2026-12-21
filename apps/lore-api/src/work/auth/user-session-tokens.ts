@@ -29,10 +29,12 @@ export async function storeUserSessionTokens(
   ]);
 }
 
+// A gateway grant's row lapses every hour between refreshes; its pair stays until the grant ends (ADR-057 section 2).
 const DELETE_EXPIRED = `DELETE FROM ${TABLE}
-  WHERE ${COLUMNS.tokenId} IN (SELECT id FROM pipeline.api_tokens WHERE expires_at < $1)`;
+  WHERE ${COLUMNS.tokenId} IN (SELECT id FROM pipeline.api_tokens WHERE expires_at < $1)
+    AND ${COLUMNS.tokenId} NOT IN (SELECT token_id FROM lore.oauth_grants WHERE ends_at > $1)`;
 
-/** Drops the stored pair of every session whose token row has expired; running it again changes nothing more (FR-021). */
+/** Drops the stored pair of every session whose token row has expired, but not of a gateway grant still running; running it again changes nothing more (FR-021). */
 export async function deleteExpiredSessionTokens(db: PgPool): Promise<void> {
   await db.query(DELETE_EXPIRED, [new Date()]);
 }

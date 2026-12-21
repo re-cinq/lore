@@ -128,6 +128,28 @@ if ! grep -q '^  replicas: 0$' <<<"$rollback"; then
   say "FAIL rollbackCleanup.enabled does not leave lore-api at zero replicas"; failed=1
 fi
 
+# The gateway for people (ADR-057): off by default, and when on a Deployment of
+# its own in people mode that never carries the shared admin token, while the
+# agent gateway renders exactly as with it off.
+say "assert lore-mcp people gateway"
+mcp_off="$(helm template ci "$charts_dir/lore-mcp-helm" 2>/dev/null || true)"
+if grep -q 'lore-mcp-people' <<<"$mcp_off"; then
+  say "FAIL the people gateway renders without people.enabled"; failed=1
+fi
+people_on=(--set people.enabled=true,people.publicUrl=https://connect.example.com/mcp,people.apiPublicUrl=https://lore-api.example.com,gatewayTokenSecret.name=lore-gateway-token)
+people="$(helm template ci "$charts_dir/lore-mcp-helm" "${people_on[@]}" -s templates/people.yaml 2>/dev/null || true)"
+if ! grep -A1 'name: LORE_MCP_SERVER_MODE$' <<<"$people" | grep -q 'value: people$' || grep -q 'LORE_INGEST_TOKEN\|FLOOR_API_URL\|LORE_MCP_AUTH_TOKEN' <<<"$people"; then
+  say "FAIL the people gateway is not in people mode, or carries a shared token or the floor"; failed=1
+fi
+agent_on="$(helm template ci "$charts_dir/lore-mcp-helm" "${people_on[@]}" -s templates/deployment.yaml 2>/dev/null || true)"
+agent_off="$(helm template ci "$charts_dir/lore-mcp-helm" --set gatewayTokenSecret.name=lore-gateway-token -s templates/deployment.yaml 2>/dev/null || true)"
+if [[ -z "$agent_on" || "$agent_on" != "$agent_off" ]]; then
+  say "FAIL people.enabled changes the agent gateway"; failed=1
+fi
+if helm template ci "$charts_dir/lore-mcp-helm" --set people.enabled=true >/dev/null 2>&1; then
+  say "FAIL the people gateway renders without its addresses"; failed=1
+fi
+
 databases="$root/deploy/databases"
 check "$databases"
 

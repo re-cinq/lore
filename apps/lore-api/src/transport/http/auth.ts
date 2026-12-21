@@ -23,13 +23,14 @@ import {
 } from "./gateway-principal.js";
 import { isStationToken, STATION_SCOPES } from "./station-token.js";
 import { gatewayOwnPrincipal } from "./gateway-own-token.js";
+import {
+  grantRowByExchange,
+  LOOKUP_PRINCIPAL_SQL,
+} from "./principal-lookup-sql.js";
 
 // ── Rate limiter (in-memory sliding window) ─────────────────────────
 
-export type RateBucket =
-  "webhook" | "task" | "embed" | "ws" | "wsOpen" | "session" | "default";
-
-const RATE_LIMITS: Record<RateBucket, number> = {
+const RATE_LIMITS = {
   webhook: 30,
   task: 60,
   embed: 1200,
@@ -37,8 +38,12 @@ const RATE_LIMITS: Record<RateBucket, number> = {
   wsOpen: 30,
   // A person's web session: one page render reads many routes, and every tab shares the one token.
   session: 600,
+  // A client of the MCP gateway's sign-in registers with no credential, so one address adds few rows (ADR-057).
+  register: 10,
   default: 200,
-};
+} satisfies Record<string, number>;
+
+export type RateBucket = keyof typeof RATE_LIMITS;
 
 const WINDOW_MS = 60_000;
 const MAX_WINDOWS = 20_000;
@@ -236,17 +241,6 @@ export async function resolveTokenScopes(
   return (await resolvePrincipal(pool, bearerToken))?.scopes ?? null;
 }
 
-// One UPDATE…RETURNING so a lookup also stamps last_used
-const LOOKUP_PRINCIPAL_SQL = `UPDATE pipeline.api_tokens SET last_used = now()
-       WHERE token_hash = $1 AND revoked_at IS NULL
-         AND (expires_at IS NULL OR expires_at > now())
-       RETURNING id, scopes, kind, name, login, display_name AS "displayName",
-                 avatar_url AS "avatarUrl", repos, github_repo_ids, github_id, github_repo_id AS "githubRepoId", handed_to_person AS "handedToPerson", membership_checked_at,
-                 repos_refreshed_at AS "reposRefreshedAt",
-                 (SELECT encrypted_tokens FROM pipeline.user_session_tokens
-                   WHERE token_id = pipeline.api_tokens.id) AS "encryptedTokens",
-                 created_at AS "startedAt", expires_at AS "expiresAt"`;
-
 async function lookupPrincipal(
   pool: Pool,
   tokenHash: string,
@@ -256,7 +250,9 @@ async function lookupPrincipal(
   ]);
 
   if (rows.length === 0) {
-    return null;
+    const grant = await grantRowByExchange<TokenRow>(pool, tokenHash);
+
+    return grant ? principalFromRow(pool, grant.row, grant.subjectHash) : null;
   }
 
   return principalFromRow(pool, rows[0], tokenHash);

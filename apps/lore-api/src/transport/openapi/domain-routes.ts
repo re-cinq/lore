@@ -2,6 +2,11 @@
 
 import type { ZodType } from "zod";
 import { LineStartBody } from "../routes/floor/line-start-body.js";
+import {
+  ClientMetadataBody,
+  ConsentAnswer,
+  TokenRequestBody,
+} from "../routes/oauth/oauth-schemas.js";
 
 /** Concrete verbs for method:"*" routes (currently empty: split routes to per-verb + 405 fallback). */
 export const WILDCARD_METHODS: Record<string, string[]> = {};
@@ -18,6 +23,10 @@ export type DomainBody =
 export const DOMAIN_BODIES: Record<string, DomainBody> = {
   // The line start an outside station service asks for: the handler validates it, so a bad body is a problem document rather than hapi's 400.
   "POST /api/floor/assembly-lines/{lineId}/start": { schema: LineStartBody },
+  // A client registration: the handler validates it, so a bad body is answered as RFC 7591 says, not with hapi's 400 (ADR-057).
+  "POST /api/oauth/register": { schema: ClientMetadataBody },
+  "POST /api/oauth/authorize": { schema: ConsentAnswer },
+  "POST /api/oauth/token": { schema: TokenRequestBody },
 
   // tokens — a plain TS interface + residual checks; no single zod schema.
   "POST /api/tokens": { freeform: true },
