@@ -200,3 +200,16 @@ describe("plan briefs", () => {
     );
   });
 });
+
+describe("the first draft's brief", () => {
+  it("asks for a draft from the title, and to ask what is needed, when the author's brief is empty", () => {
+    expect(draftBrief(PLAN, "  ")).toEqual(
+      [
+        'Draft the plan "Faster checkout" in plan.md.',
+        "",
+        "What the author already knows:",
+        "(nothing yet — draft from the title and ask what you need)",
+      ].join("\n"),
+    );
+  });
+});

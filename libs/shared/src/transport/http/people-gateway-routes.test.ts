@@ -20,6 +20,12 @@ describe("the routes a person's people-gateway token may reach", () => {
         "GET /api/repos/{owner}/{repo}/plans",
         "POST /api/plans",
         "POST /api/plans/{id}/story",
+        "POST /api/repos/{owner}/{repo}/plans/{id}/drafting",
+        "POST /api/repos/{owner}/{repo}/plans/{id}/refine-all",
+        "POST /api/repos/{owner}/{repo}/plans/{id}/prototype",
+        "POST /api/repos/{owner}/{repo}/plans/{id}/validate",
+        "POST /api/repos/{owner}/{repo}/plans/{id}/approve",
+        "POST /api/repos/{owner}/{repo}/plans/{id}/reopen",
       ],
       left: ["POST /api/episode"],
     });
@@ -43,10 +49,30 @@ describe("the routes a person's people-gateway token may reach", () => {
         peopleGatewayMayReach("POST", "/api/assembly-runs/{id}/cancel"),
         peopleGatewayMayReach("DELETE", "/api/repos/{owner}/{repo}/plans/{id}"),
         peopleGatewayMayReach("POST", "/api/plans/{planId}/approve"),
+        peopleGatewayMayReach(
+          "POST",
+          "/api/repos/{owner}/{repo}/plans/{id}/spec-work",
+        ),
+        peopleGatewayMayReach(
+          "POST",
+          "/api/repos/{owner}/{repo}/plans/{id}/collab-token",
+        ),
       ],
     }).toEqual({
       reached: [true, true, true, true],
-      refused: [false, false, false, false, false, false, false, false, false],
+      refused: [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+      ],
     });
   });
 

@@ -40,6 +40,34 @@ describe("a new plan asked for with the token the people gateway got for a perso
 });
 
 describe("an approval on Lore's own plan route of a repository", () => {
+  it("is recorded under the signed-in person's login for the token the people gateway got for them, whoever the call names", async () => {
+    const res = await lore(GRANT_ROWS).inject({
+      method: "POST",
+      url: "/api/repos/re-cinq/lore/plans/p1/approve",
+      headers: { authorization: "Bearer exchanged-token" },
+      payload: { approvedBy: "ben" },
+    });
+
+    expect({ status: res.statusCode, body: JSON.parse(res.payload) }).toEqual({
+      status: 200,
+      body: { approvedBy: "ana" },
+    });
+  });
+
+  it("reopens under the signed-in person's login for the token the people gateway got for them, whoever the call names", async () => {
+    const res = await lore(GRANT_ROWS).inject({
+      method: "POST",
+      url: "/api/repos/re-cinq/lore/plans/p1/reopen",
+      headers: { authorization: "Bearer exchanged-token" },
+      payload: { reopenedBy: "ben" },
+    });
+
+    expect({ status: res.statusCode, body: JSON.parse(res.payload) }).toEqual({
+      status: 200,
+      body: { reopenedBy: "ana" },
+    });
+  });
+
   it("is recorded under the signed-in person's login where their own token writes @me", async () => {
     const res = await lore(OWN_ROWS).inject({
       method: "POST",
@@ -83,6 +111,14 @@ function lore(rows: Array<[string, unknown[]]>): Hapi.Server {
       options: bearerScope("write"),
       handler: (request) => ({
         approvedBy: (request.payload as { approvedBy: string }).approvedBy,
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/repos/{owner}/{repo}/plans/{id}/reopen",
+      options: bearerScope("write"),
+      handler: (request) => ({
+        reopenedBy: (request.payload as { reopenedBy: string }).reopenedBy,
       }),
     },
   ]);
