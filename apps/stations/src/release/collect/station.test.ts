@@ -324,4 +324,66 @@ describe("the release-collect station", () => {
 
     expect(report.produced).not.toHaveProperty("adopted_tag");
   });
+
+  it("counts pull request 8, whose merge made bbb222 one second before GitHub recorded it merged, and ends the range at that merge", async () => {
+    const landing = {
+      ...PR_7,
+      number: 8,
+      mergedAt: "2026-11-20T09:30:01Z",
+      mergeSha: HEAD.sha,
+    };
+    const { handle, tools, produced } = scene({
+      closedWork: () =>
+        Promise.resolve({ merged: [PR_7, landing], closed: [] }),
+    });
+    const report = await handle(brief(NEEDS), tools);
+
+    expect({
+      range_to: report.produced?.range_to,
+      numbers: (
+        JSON.parse(produced.release_changes ?? "{}") as {
+          changes: { number: number }[];
+        }
+      ).changes.map((change) => change.number),
+    }).toEqual({ range_to: "2026-11-20T09:30:01.000Z", numbers: [8, 7] });
+  });
+
+  it("ends the range at the bbb222 commit time when GitHub recorded pull request 8, whose merge made it, as merged one second earlier", async () => {
+    const landing = {
+      ...PR_7,
+      number: 8,
+      mergedAt: "2026-11-20T09:29:59Z",
+      mergeSha: HEAD.sha,
+    };
+    const { handle, tools } = scene({
+      closedWork: () =>
+        Promise.resolve({ merged: [PR_7, landing], closed: [] }),
+    });
+    const report = await handle(brief(NEEDS), tools);
+
+    expect(report.produced?.range_to).toBe("2026-11-20T09:30:00.000Z");
+  });
+
+  it("leaves out pull request 6, whose merge made the v1.2.0 commit, and starts the range at that merge", async () => {
+    const released = {
+      ...PR_7,
+      number: 6,
+      mergedAt: "2026-11-02T08:00:01Z",
+      mergeSha: TAGGED.sha,
+    };
+    const { handle, tools, produced } = scene({
+      closedWork: () =>
+        Promise.resolve({ merged: [PR_7, released], closed: [] }),
+    });
+    const report = await handle(brief(NEEDS), tools);
+
+    expect({
+      range_from: report.produced?.range_from,
+      numbers: (
+        JSON.parse(produced.release_changes ?? "{}") as {
+          changes: { number: number }[];
+        }
+      ).changes.map((change) => change.number),
+    }).toEqual({ range_from: "2026-11-02T08:00:01.000Z", numbers: [7] });
+  });
 });

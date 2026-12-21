@@ -72,6 +72,8 @@ export interface PullRef {
   mergeable?: boolean | null;
   /** ISO merge time; present on a merged PR read from octokit, absent on open PRs and legacy doubles. */
   mergedAt?: string;
+  /** The commit the merge made on the base branch; only on a merged PR read from octokit. GitHub records `mergedAt` up to seconds after that commit's own time. */
+  mergeSha?: string;
   /** ISO time the PR was closed or merged; absent while open. */
   closedAt?: string;
   /** ISO time the PR was opened: the auto-merge loop's minimum age counts from it. Absent on legacy doubles. */

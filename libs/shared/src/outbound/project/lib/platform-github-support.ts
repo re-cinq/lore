@@ -21,6 +21,7 @@ interface OctokitPull {
   node_id?: string;
   state: string;
   merged_at?: string | null;
+  merge_commit_sha?: string | null;
   closed_at?: string | null;
   created_at?: string;
   html_url: string;
@@ -60,6 +61,8 @@ function optionalFieldsOf(
     ...whenPresent("nodeId", pr.node_id),
     ...whenPresent("baseBranch", pr.base?.ref),
     ...whenPresent("mergedAt", pr.merged_at),
+    // On an unmerged pull request this is GitHub's test merge, which is on no branch.
+    ...whenPresent("mergeSha", pr.merged_at ? pr.merge_commit_sha : null),
     ...whenPresent("closedAt", pr.closed_at),
     ...whenPresent("createdAt", pr.created_at),
     ...whenPresent("headRepo", headRepo?.full_name),
@@ -70,6 +73,7 @@ function optionalFieldsOf(
 
 type OptionalPullField =
   | "mergedAt"
+  | "mergeSha"
   | "closedAt"
   | "createdAt"
   | "headRepo"

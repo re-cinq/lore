@@ -123,15 +123,42 @@ async function adoptRelease(
 async function collectRange(
   deps: ReleaseCollectDeps,
   repo: string,
-  bounds: { previous: TagEntry | null; head: CommitAt },
+  { previous: tag, head }: { previous: TagEntry | null; head: CommitAt },
 ): Promise<CollectedRelease> {
-  const range = await rangeOf(deps, repo, bounds);
-  const changes = releaseChanges(
-    await deps.closedWork(repo, { from: range.rangeFrom ?? BEGINNING }),
-    { since: range.rangeFrom, until: range.rangeTo },
-  );
+  const previous = tag && (await deps.commit(repo, tag.sha));
+  const work = await deps.closedWork(repo, {
+    from: previous?.committedAt ?? BEGINNING,
+  });
+  const range = rangeOf(work, { tag, previous, head });
+  const window = { since: range.rangeFrom, until: range.rangeTo };
 
-  return { release: { sha: bounds.head.sha, ...range }, changes };
+  return {
+    release: { sha: head.sha, ...range },
+    changes: releaseChanges(work, window),
+  };
+}
+
+function rangeOf(
+  work: ClosedWork,
+  ends: { tag: TagEntry | null; previous: CommitAt | null; head: CommitAt },
+): ReleaseRange {
+  return {
+    previousTag: ends.tag?.name ?? null,
+    rangeFrom: ends.previous && landedAt(ends.previous, work),
+    rangeTo: landedAt(ends.head, work),
+  };
+}
+
+/** When a commit reached the branch: the merge time of the pull request whose merge made it, which GitHub records up to seconds after the commit's own time, or else that time. A range bounded by the commit's time alone leaves the pull request that made a release's commit out of that release. */
+function landedAt(commit: CommitAt, { merged }: ClosedWork): string {
+  const mergedAt = merged.find(
+    (pull) => pull.mergeSha === commit.sha,
+  )?.mergedAt;
+
+  return mergedAt !== undefined &&
+    Date.parse(mergedAt) > Date.parse(commit.committedAt)
+    ? mergedAt
+    : commit.committedAt;
 }
 
 async function releaseTags(
@@ -143,20 +170,6 @@ async function releaseTags(
   const tags = await Promise.all(owners.map((owner) => deps.tags(owner)));
 
   return tags.flat();
-}
-
-async function rangeOf(
-  deps: ReleaseCollectDeps,
-  repo: string,
-  { previous, head }: { previous: TagEntry | null; head: CommitAt },
-): Promise<ReleaseRange> {
-  const previousCommit = previous && (await deps.commit(repo, previous.sha));
-
-  return {
-    previousTag: previous?.name ?? null,
-    rangeFrom: previousCommit?.committedAt ?? null,
-    rangeTo: head.committedAt,
-  };
 }
 
 export function startReleaseCollectStation(): RunningStation {
