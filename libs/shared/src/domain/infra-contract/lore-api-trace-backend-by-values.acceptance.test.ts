@@ -100,7 +100,7 @@ describe("lore-api LORE_TRACE_BACKEND by chart values", () => {
     );
   });
 
-  it("turns the coverage index and the lag probe on for the internal cluster and leaves both off by default", () => {
+  it("turns the coverage index on for the internal cluster, keeps its lag probe off and leaves both off by default", () => {
     const values = parse(
       read("deploy/chart/charts/lore-api-helm/values.yaml"),
     ) as LoreApiChartValues;
@@ -113,7 +113,7 @@ describe("lore-api LORE_TRACE_BACKEND by chart values", () => {
       internalCluster: cluster["lore-api"]?.utopia,
     }).toMatchObject({
       chartDefault: { coverageIndexEnabled: false, lagProbeEnabled: false },
-      internalCluster: { coverageIndexEnabled: true, lagProbeEnabled: true },
+      internalCluster: { coverageIndexEnabled: true, lagProbeEnabled: false },
     });
   });
 });

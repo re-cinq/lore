@@ -356,9 +356,10 @@ lore-api:
     # default branch fills the index, until then the old read answers.
     coverageIndexEnabled: true
     # Measures how long after a CI post Utopia's graph reads show a marker pushed
-    # behind it (Grafana, "Graph reads Lore makes"). On for the week of
-    # measurement before production reads Utopia alone; off again after it.
-    lagProbeEnabled: true
+    # behind it (Grafana, "Graph reads Lore makes"). It was on from 17 to 21 Dec
+    # 2026; off since, because its reads add to Utopia's read load while a test
+    # report fills Utopia's queue.
+    lagProbeEnabled: false
 # ---- MCP gateway (lore-api namespace)
 lore-mcp-gateway:
   # The gateway holds no shared admin token: it forwards an agent visit's floor-signed gateway token, and its own calls carry the token below.
