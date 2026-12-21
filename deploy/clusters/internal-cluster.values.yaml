@@ -66,6 +66,16 @@ platform:
       host: lore-mcp.gcp.re-cinq.com
       service: lore-mcp-gateway
       port: 8080
+    # The gateway people connect Claude to and sign in at with GitHub (ADR-057).
+    - name: lore-connect
+      namespace: lore-api
+      host: lore-connect.gcp.re-cinq.com
+      service: lore-mcp-people
+      port: 8080
+      # A tool call answers only when it is done, and assembling context may take up to two minutes.
+      annotations:
+        nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+        nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
     - name: lore-ui
       namespace: lore-ui
       host: lore.gcp.re-cinq.com
@@ -300,6 +310,8 @@ lore-api:
     LORE_MCP_URL: http://lore-mcp-gateway.lore-api.svc.cluster.local:8080/mcp
     LORE_WEBHOOK_URL: https://lore-events.gcp.re-cinq.com/api/events
     LORE_API_URL: https://lore-api.gcp.re-cinq.com
+    # The people gateway's address: with it set, lore-api offers that gateway's sign-in (ADR-057).
+    LORE_MCP_PUBLIC_URL: https://lore-connect.gcp.re-cinq.com/mcp
     LORE_UI_URL: https://lore.gcp.re-cinq.com
     # GET /api/versions reads the UI's build from its public /api/version in-cluster.
     LORE_UI_INTERNAL_URL: http://lore-ui.lore-ui.svc.cluster.local:3000
@@ -359,6 +371,11 @@ lore-mcp-gateway:
   # rule and the gateway's NetworkPolicy both read it from here.
   agentPods:
     namespace: ai-agents
+  # People connect Claude here and sign in with GitHub (ADR-057); the agent gateway above is unchanged.
+  people:
+    enabled: true
+    publicUrl: https://lore-connect.gcp.re-cinq.com/mcp
+    apiPublicUrl: https://lore-api.gcp.re-cinq.com
 # ---- Web UI (lore-ui namespace)
 lore-ui:
   serviceAccount:

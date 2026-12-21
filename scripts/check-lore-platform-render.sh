@@ -414,9 +414,11 @@ for holder in lore-api lore-mcp-gateway; do
 		'.kind == "Deployment" and .metadata.name == "'"$holder"'" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_GATEWAY_TOKEN") | .valueFrom.secretKeyRef | "\(.name)/\(.key)"] == ["lore-gateway-token/token"])'
 done
 for rendered_name in installed internal; do
-	every_workload "${!rendered_name}" "only lore-api and lore-mcp-gateway read the gateway's own token Secret in the ${rendered_name} render (FR-529)" \
-		'(.kind == "Deployment" and (.name == "lore-api" or .name == "lore-mcp-gateway")) or (([((.pod.containers + (.pod.initContainers // []))[] | (.env[]?.valueFrom.secretKeyRef.name?, .envFrom[]?.secretRef.name?)), .pod.volumes[]?.secret.secretName?] | index("lore-gateway-token")) == null)'
+	every_workload "${!rendered_name}" "only lore-api, lore-mcp-gateway and the people gateway read the gateway's own token Secret in the ${rendered_name} render (FR-529)" \
+		'(.kind == "Deployment" and (.name == "lore-api" or .name == "lore-mcp-gateway" or .name == "lore-mcp-people")) or (([((.pod.containers + (.pod.initContainers // []))[] | (.env[]?.valueFrom.secretKeyRef.name?, .envFrom[]?.secretRef.name?)), .pod.volumes[]?.secret.secretName?] | index("lore-gateway-token")) == null)'
 done
+rendered_has "$internal" "the internal cluster's people gateway reads LORE_GATEWAY_TOKEN from lore-gateway-token, for the token exchange (ADR-057)" \
+	'.kind == "Deployment" and .metadata.namespace == "lore-api" and .metadata.name == "lore-mcp-people" and ([.spec.template.spec.containers[0].env[] | select(.name == "LORE_GATEWAY_TOKEN") | .valueFrom.secretKeyRef | "\(.name)/\(.key)"] == ["lore-gateway-token/token"])'
 rendered_count "$internal" "the internal cluster fills lore-gateway-token in lore-api from the Secret Manager key of the same name, once" \
 	'.kind == "ExternalSecret" and .metadata.namespace == "lore-api" and .spec.target.name == "lore-gateway-token" and ([.spec.data[] | "\(.secretKey)=\(.remoteRef.key)"] == ["token=lore-gateway-token"])' 1
 rendered_count "$(render_install_secrets --set secrets.gatewayToken=the-gateway-own-token-of-32-chars)" "the install writes the gateway's own token to one Secret, in lore-api (FR-529)" \
