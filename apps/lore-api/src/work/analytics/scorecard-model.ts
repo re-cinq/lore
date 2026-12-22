@@ -1,0 +1,23 @@
+import { z } from "zod";
+
+/** Whether a tile has a figure: live, not measurable yet, or too few runs behind it. */
+export const SCORECARD_STATUSES = [
+  "live",
+  "not_measured",
+  "not_enough_runs",
+] as const;
+
+export const ScorecardTileSchema = z.object({
+  id: z.string(),
+  status: z.enum(SCORECARD_STATUSES),
+  value: z.number().nullable().optional(),
+});
+
+/** The Scorecard over its fixed 30-day window. */
+export const ScorecardSchema = z.object({
+  window_days: z.literal(30),
+  tiles: z.array(ScorecardTileSchema),
+  items: z.object({ total: z.number(), merged: z.number() }),
+});
+
+export type Scorecard = z.infer<typeof ScorecardSchema>;

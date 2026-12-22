@@ -6,6 +6,7 @@ import { activityRoutes } from "./activity.js";
 import { analyticsOverviewRoute } from "./spend.js";
 import { spendWindowRoute } from "./spend-window.js";
 import { agentStatsRoute } from "./agent-stats.js";
+import { scorecardRoute } from "./scorecard.js";
 
 /** What the platform cost and what it did. */
 export function analyticsRoutes(getPool: () => Pool | null): ServerRoute[] {
@@ -16,5 +17,6 @@ export function analyticsRoutes(getPool: () => Pool | null): ServerRoute[] {
     spendWindowRoute(getPool),
     analyticsOverviewRoute(getPool),
     agentStatsRoute(getPool),
+    scorecardRoute(getPool),
   ];
 }

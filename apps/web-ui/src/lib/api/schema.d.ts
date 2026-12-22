@@ -192,6 +192,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/analytics/scorecard": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /api/analytics/scorecard */
+    get: operations["get_api_analytics_scorecard"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/analytics/spend-window": {
     parameters: {
       query?: never;
@@ -7794,6 +7811,20 @@ export interface components {
         } | null;
       }[];
     };
+    Scorecard: {
+      /** @constant */
+      window_days: 30;
+      tiles: {
+        id: string;
+        /** @enum {string} */
+        status: "live" | "not_measured" | "not_enough_runs";
+        value?: number | null;
+      }[];
+      items: {
+        total: number;
+        merged: number;
+      };
+    };
     SearchContextResults: {
       results: {
         content: string;
@@ -9347,6 +9378,30 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AnalyticsOverview"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      429: components["responses"]["RateLimited"];
+      503: components["responses"]["ServiceUnavailable"];
+    };
+  };
+  get_api_analytics_scorecard: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description PDLC Scorecard, last 30 days */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Scorecard"];
         };
       };
       401: components["responses"]["Unauthorized"];

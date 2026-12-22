@@ -596,6 +596,44 @@
         "x-required-scope": "read"
       }
     },
+    "/api/analytics/scorecard": {
+      "get": {
+        "operationId": "get_api_analytics_scorecard",
+        "summary": "GET /api/analytics/scorecard",
+        "tags": ["Analytics"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-rate-limit-bucket": "default",
+        "responses": {
+          "200": {
+            "description": "PDLC Scorecard, last 30 days",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scorecard"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-required-scope": "read"
+      }
+    },
     "/api/analytics/spend-window": {
       "get": {
         "operationId": "get_api_analytics_spend-window",
@@ -31810,6 +31848,50 @@
           }
         },
         "required": ["visits"],
+        "additionalProperties": false
+      },
+      "Scorecard": {
+        "type": "object",
+        "properties": {
+          "window_days": {
+            "type": "number",
+            "const": 30
+          },
+          "tiles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["live", "not_measured", "not_enough_runs"]
+                },
+                "value": {
+                  "type": ["number", "null"]
+                }
+              },
+              "required": ["id", "status"],
+              "additionalProperties": false
+            }
+          },
+          "items": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "number"
+              },
+              "merged": {
+                "type": "number"
+              }
+            },
+            "required": ["total", "merged"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["window_days", "tiles", "items"],
         "additionalProperties": false
       },
       "SearchContextResults": {

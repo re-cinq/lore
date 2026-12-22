@@ -148,6 +148,7 @@ const MULTI_REPO_ROUTES = new Set<string>([
   "GET /api/analytics",
   "GET /api/analytics-overview",
   "GET /api/analytics/spend-window",
+  "GET /api/analytics/scorecard",
   "GET /api/trace/adrs",
   "GET /api/trace/specs",
   "GET /api/episodes",
