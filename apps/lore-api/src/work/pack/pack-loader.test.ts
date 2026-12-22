@@ -205,5 +205,52 @@ describe("packOverlay", () => {
         refused: overlay.refused,
       }).toEqual({ skills: 0, lines: 0, refused: [] });
     });
+
+    it("refuses acme-flow/pipeline.yaml when the folder also holds assembly-line.yaml, and applies assembly-line.yaml", () => {
+      const overlay = overlayOf({
+        "acme-flow/assembly-line.yaml": pipelineYaml("acme-flow", "reviewer"),
+        "acme-flow/pipeline.yaml": pipelineYaml("acme-flow", "merger"),
+      });
+
+      expect({
+        lineIds: overlay.lineIds,
+        pipelines: overlay.pipelines,
+        agent: overlay.pipelines[0]?.stations[0]?.body.agentDefinition,
+        refused: overlay.refused,
+      }).toEqual({
+        lineIds: ["acme-flow"],
+        pipelines: overlayOf({
+          "acme-flow/assembly-line.yaml": pipelineYaml("acme-flow", "reviewer"),
+        }).pipelines,
+        agent: "reviewer",
+        refused: [
+          {
+            path: "acme-flow/pipeline.yaml",
+            reason:
+              "the folder acme-flow holds its line twice: assembly-line.yaml is read, so remove pipeline.yaml",
+          },
+        ],
+      });
+    });
+
+    it("still reads acme-flow/pipeline.yaml as the line acme-flow when it is alone", () => {
+      const overlay = overlayOf({
+        "acme-flow/pipeline.yaml": pipelineYaml("acme-flow", "reviewer"),
+      });
+
+      expect({
+        lineIds: overlay.lineIds,
+        pipelines: overlay.pipelines,
+        agent: overlay.pipelines[0]?.stations[0]?.body.agentDefinition,
+        refused: overlay.refused,
+      }).toEqual({
+        lineIds: ["acme-flow"],
+        pipelines: overlayOf({
+          "acme-flow/assembly-line.yaml": pipelineYaml("acme-flow", "reviewer"),
+        }).pipelines,
+        agent: "reviewer",
+        refused: [],
+      });
+    });
   });
 });
