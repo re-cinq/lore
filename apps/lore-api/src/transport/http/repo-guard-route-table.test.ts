@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import { routeList } from "../route-list.js";
 import { repoDeclarationOf } from "./repo-guard.js";
 
-const FACTORY_ROUTES = [
-  "POST /api/repos/{owner}/{repo}/utopia/commits",
-  "POST /api/repos/{owner}/{repo}/utopia/memory",
-  "POST /api/repos/{owner}/{repo}/utopia/releases",
-  "POST /api/repos/{owner}/{repo}/utopia/tracker",
-  "PUT /api/repos/{owner}/{repo}/loops/{key}",
-  "DELETE /api/repos/{owner}/{repo}/loops/{key}/pause",
-];
+const FACTORY_ROUTES = {
+  "POST /api/repos/{owner}/{repo}/utopia/commits": "admin",
+  "POST /api/repos/{owner}/{repo}/utopia/memory": "admin",
+  "POST /api/repos/{owner}/{repo}/utopia/releases": "admin",
+  "POST /api/repos/{owner}/{repo}/utopia/tracker": "admin",
+  "PUT /api/repos/{owner}/{repo}/loops/{key}": "maintain",
+  "DELETE /api/repos/{owner}/{repo}/loops/{key}/pause": "maintain",
+};
 
 function declaredLevels() {
   return Object.fromEntries(
@@ -26,11 +26,13 @@ function optionsOf(route: ServerRoute): RouteOptions {
 }
 
 describe("the routes lore-api registers", () => {
-  it("lists routes made by a factory under their own path with the admin level they declare", () => {
+  it("lists routes made by a factory under their own path with the level they declare", () => {
     const levels = declaredLevels();
 
     expect(
-      Object.fromEntries(FACTORY_ROUTES.map((key) => [key, levels[key]])),
-    ).toEqual(Object.fromEntries(FACTORY_ROUTES.map((key) => [key, "admin"])));
+      Object.fromEntries(
+        Object.keys(FACTORY_ROUTES).map((key) => [key, levels[key]]),
+      ),
+    ).toEqual(FACTORY_ROUTES);
   });
 });

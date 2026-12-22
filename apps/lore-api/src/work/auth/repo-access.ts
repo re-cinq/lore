@@ -1,4 +1,4 @@
-// Whether the person behind a session may reach a repository at the level a route declares: every level needs the repository on the sign-in installation list (FR-031), and write and admin then ask GitHub as Lore's App (ADR-053, ADR-054).
+// Whether the person behind a session may reach a repository at the level a route declares: every level needs the repository on the sign-in installation list (FR-031), and write, maintain and admin then ask GitHub as Lore's App (ADR-053, ADR-054).
 
 import {
   PersonTokenUnavailable,
@@ -8,7 +8,7 @@ import {
 import { repoAllowed } from "./login-grant.js";
 
 /** GitHub's permission level on a repository (FR-001). */
-export type RepoLevel = "read" | "write" | "admin";
+export type RepoLevel = "read" | "write" | "maintain" | "admin";
 
 /** Who is asking: a person's session with its sign-in list, or a service token, which has no person. */
 export interface Asker {
@@ -43,8 +43,9 @@ export function createRepoAccess(ports: RepoAccessPorts): RepoAccess {
 }
 
 const MEETS_LEVEL: Record<RepoLevel, readonly RepoPermission[]> = {
-  read: ["admin", "write", "read"],
-  write: ["admin", "write"],
+  read: ["admin", "maintain", "write", "read"],
+  write: ["admin", "maintain", "write"],
+  maintain: ["admin", "maintain"],
   admin: ["admin"],
 };
 

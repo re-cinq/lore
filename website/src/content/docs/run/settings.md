@@ -87,7 +87,7 @@ The digest posts to the Slack Channel ID set under General. Without one, the set
 
 ### Agent secrets
 
-Credentials this repository's agents need for their work, such as a private package registry's token. The card saves each key by itself, not with **Save Settings**, and only a repository admin can use it.
+Credentials this repository's agents need for their work, such as a private package registry's token. The card saves each key by itself, not with **Save Settings**, and a maintainer or an admin of the repository can use it.
 
 | Control | What it does |
 | --- | --- |

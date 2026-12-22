@@ -14,7 +14,7 @@ export type SecretsOutcome =
 export const SECRET_KEY_PATTERN = /^[-._a-zA-Z0-9]{1,253}$/;
 
 const SAID_FOR_CODE: Record<number, string> = {
-  403: "Only an admin of this repository can see and set its secrets.",
+  403: "Only a maintainer or an admin of this repository can see and set its secrets.",
   503: "Secrets cannot be set from Lore on this install: its floor does not offer it.",
 };
 

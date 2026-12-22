@@ -21,7 +21,7 @@ export async function getMe(
 }
 
 /** The repository level asked about (ADR-054); left out, the question is whether the person can open the repository at all. */
-export type RepoAccessLevel = "read" | "write" | "admin";
+export type RepoAccessLevel = "read" | "write" | "maintain" | "admin";
 
 export async function repoAccess(
   repo: string,

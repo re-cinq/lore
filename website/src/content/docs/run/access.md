@@ -12,7 +12,8 @@ This page is for the person who runs a Lore install and decides who and what may
 People sign in to the web UI with GitHub, through the Lore GitHub App's own OAuth client. lore-api runs the sign-in, checks that the person belongs to your GitHub organization, and mints a session token for them. The web UI keeps that token in an httpOnly cookie and holds no service token or OAuth secret of its own. How to set up the App is in [Create the GitHub App](/lore/install/github-app/). The design is [ADR-053](https://github.com/re-cinq/lore/blob/main/adrs/ADR-053-lore-api-is-the-identity-provider.md).
 
 - A session lasts the organization setting **Sign-in session**: 8 hours by default, or 1 day, 7 days or 30 days. See [Settings](/lore/run/settings/#the-organizations-settings-page).
-- Every member of the organization gets the `admin` scope. What a person may see and change in a repository is decided by GitHub: a route about one repository asks GitHub whether the person has the read, write or admin permission on it that the route needs.
+- Every member of the organization gets the `admin` scope. What a person may see and change in a repository is decided by GitHub: a route about one repository asks GitHub whether the person has the read, write, maintain or admin permission on it that the route needs.
+- Someone with the maintain role switches and resumes loops, auto-merge included, changes everyday settings and sets agent secrets. The public mirror, the base image, agent definitions and **Update setup** need the admin role.
 - Someone removed from the GitHub organization keeps access until their session ends.
 - When a session ends, the web UI shows "Your session has ended" with the way back to sign in.
 

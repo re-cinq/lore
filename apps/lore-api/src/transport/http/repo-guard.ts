@@ -194,6 +194,19 @@ export async function enforceRepoOpen(
   );
 }
 
+/** For a change only an administrator may make on a route a maintainer reaches: refuses anyone below `admin` with 403, naming the change. */
+export async function enforceAdminFor(
+  request: Request,
+  repo: string,
+  change: string,
+): Promise<void> {
+  enforceTrue(
+    await repoAccessOf(request).canOpen(principalOf(request), repo, "admin"),
+    refusedRepo,
+    `only an administrator of the repository can change ${change}`,
+  );
+}
+
 /** The server's repo access; a server built without the guard answers from the sign-in list alone. */
 export function repoAccessOf(request: Request): RepoAccess {
   const held = (request.server.app as Record<string, unknown>)[KEY];

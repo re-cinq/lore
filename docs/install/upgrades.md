@@ -137,6 +137,13 @@ From the release that runs the floor 0.22.0, an admin of a repository sets its a
 - **On Kubernetes older than 1.30, switch it off.** The policy needs 1.30. Set `floor.clusterAgent.manageRepositorySecrets: false` in your values file: the upgrade then adds neither the policy nor the rights, and the Agent secrets card says that no cluster can take a secret.
 - **A Secret you created with `kubectl` is left alone.** The floor changes only Secrets it made. To move such a repository to the card, delete its Secret once and save the keys again on the card.
 
+## Maintainers run loops and settings after 4.0.0
+
+From release 2.0.0 to 4.0.0, switching a loop, changing a repository's settings and setting its agent secrets needed the admin role on GitHub. From the release after 4.0.0, the maintain role is enough. There is no setting for this: it holds on every install.
+
+- **What still needs an administrator:** the public mirror, the base image, agent definitions, the Utopia setup, CI tokens and **Update setup**.
+- **Check who has the maintain role.** Those people can now switch auto-merge on, which lets Lore merge pull requests without a person, and set and remove the secrets your agents use. Lore never shows a value, and the audit log records who changed which key.
+
 ## An install chooses its agent CLI versions
 
 From the release that runs the floor 0.23.1 and the agent subsystem v0.24.1, your values file can name the version of each agent CLI (Claude Code, Codex, Gemini CLI, OpenCode) a run installs. Nothing changes until you set one: a run installs the version the subsystem's release was tested with.

@@ -200,13 +200,13 @@ describe("repository guard route level declarations (FR-002..FR-004, FR-166..FR-
     });
   });
 
-  it("refuses a person below admin on repo settings, webhook ensure, and utopia setup, backfill, and reset, and admits admin", async () => {
+  it("refuses a person below admin on webhook ensure, and utopia setup, backfill, and reset, and admits admin", async () => {
     expect(await adminLevelOutcomes(ADMIN_ROUTES)).toEqual(
       adminLevelExpected(ADMIN_ROUTES),
     );
   });
 
-  it("refuses a person below admin on utopia commits, memory, releases and tracker, loop switch and resume, and agent definition create and update, and admits admin", async () => {
+  it("refuses a person below admin on utopia commits, memory, releases and tracker, and agent definition create and update, and admits admin", async () => {
     expect(await adminLevelOutcomes(ADMIN_ROUTES_PART_4)).toEqual(
       adminLevelExpected(ADMIN_ROUTES_PART_4),
     );
@@ -222,6 +222,65 @@ describe("repository guard route level declarations (FR-002..FR-004, FR-166..FR-
     expect(await adminLevelOutcomes(ONBOARDING_WEBHOOK_ROUTE)).toEqual(
       adminLevelExpected(ONBOARDING_WEBHOOK_ROUTE),
     );
+  });
+
+  it("refuses a person with write on loop switch and resume, repository settings and agent secrets, writing nothing, and admits a person with maintain", async () => {
+    const { call, sqlCalls } = createLoreServer(MAINTAINER_AND_WRITER);
+    const denied = await statusesOf(call, DANA_TOKEN, MAINTAIN_ROUTES);
+    const writesOnDenial = sqlCalls.filter(isDataWrite);
+    const admitted = await statusesOf(call, ALICE_TOKEN, MAINTAIN_ROUTES);
+
+    expect({
+      denied,
+      writesOnDenial,
+      refusedToMaintain: Object.entries(admitted).filter(
+        ([, status]) => status === 403,
+      ),
+    }).toEqual({
+      denied: Object.fromEntries(
+        MAINTAIN_ROUTES.map(({ name }) => [name, 403]),
+      ),
+      writesOnDenial: [],
+      refusedToMaintain: [],
+    });
+  });
+
+  it("lets a person with maintain switch auto-merge on and off, by its loop and by the settings", async () => {
+    const { call } = createLoreServer(MAINTAINER_AND_WRITER);
+    const statuses = await statusesOf(call, ALICE_TOKEN, AUTO_MERGE_SWITCHES);
+
+    expect(
+      Object.entries(statuses).filter(([, status]) => status === 403),
+    ).toEqual([]);
+  });
+
+  it("refuses a person with maintain who changes the base image or the public mirror, naming both, and writes nothing", async () => {
+    const { call, sqlCalls } = createLoreServer(MAINTAINER_AND_WRITER);
+    const refused = await call(
+      "PUT",
+      "/api/repos/acme/app/settings",
+      ALICE_TOKEN,
+      {
+        settings: {
+          base_image: "ghcr.io/re-cinq/lore-agent:latest",
+          public_mirror: "acme/public",
+        },
+      },
+    );
+
+    expect({
+      answer: [refused.statusCode, refused.result],
+      writes: sqlCalls.filter(isDataWrite),
+    }).toEqual({
+      answer: [
+        403,
+        {
+          error:
+            "only an administrator of the repository can change base_image, public_mirror",
+        },
+      ],
+      writes: [],
+    });
   });
 
   it("asks GitHub again on every admin request, refusing a person whose level fell since the last one", async () => {
@@ -428,6 +487,20 @@ describe("repository guard route level declarations (FR-002..FR-004, FR-166..FR-
     });
   });
 });
+
+async function statusesOf(
+  call: ReturnType<typeof createLoreServer>["call"],
+  token: string,
+  routes: RouteProbe[],
+): Promise<Record<string, number>> {
+  const statuses: Record<string, number> = {};
+
+  for (const { name, method, url, payload } of routes) {
+    statuses[name] = (await call(method, url, token, payload)).statusCode;
+  }
+
+  return statuses;
+}
 
 async function adminLevelOutcomes(routes: RouteProbe[]) {
   const { call, sqlCalls, githubCalls } = createLoreServer({
@@ -637,12 +710,6 @@ const WRITE_ALLOWED_CHECKS: RouteProbe[] = [
 
 const ADMIN_ROUTES: RouteProbe[] = [
   {
-    name: "repo-settings",
-    method: "PUT",
-    url: "/api/repos/acme/app/settings",
-    payload: { settings: { auto_merge: { enabled: true, min_age_hours: 0 } } },
-  },
-  {
     name: "webhook-ensure",
     method: "POST",
     url: "/api/repos/acme/app/webhook/ensure",
@@ -687,17 +754,6 @@ const ADMIN_ROUTES_PART_4: RouteProbe[] = [
     url: "/api/repos/acme/app/utopia/tracker",
   },
   {
-    name: "loop-switch",
-    method: "PUT",
-    url: "/api/repos/acme/app/loops/review",
-    payload: { enabled: true },
-  },
-  {
-    name: "loop-resume",
-    method: "DELETE",
-    url: "/api/repos/acme/app/loops/review/pause",
-  },
-  {
     name: "agent-definition-create",
     method: "POST",
     url: "/api/repos/acme/app/agent-definitions",
@@ -710,6 +766,66 @@ const ADMIN_ROUTES_PART_4: RouteProbe[] = [
     payload: { prompt: "Review it again" },
   },
 ];
+
+const MAINTAIN_ROUTES: RouteProbe[] = [
+  {
+    name: "repo-settings",
+    method: "PUT",
+    url: "/api/repos/acme/app/settings",
+    payload: { settings: { slack_channel_id: "C123" } },
+  },
+  {
+    name: "loop-switch",
+    method: "PUT",
+    url: "/api/repos/acme/app/loops/review",
+    payload: { enabled: true },
+  },
+  {
+    name: "loop-resume",
+    method: "DELETE",
+    url: "/api/repos/acme/app/loops/review/pause",
+  },
+  {
+    name: "secrets-list",
+    method: "GET",
+    url: "/api/repos/acme/app/secrets",
+  },
+  {
+    name: "secret-set",
+    method: "PUT",
+    url: "/api/repos/acme/app/secrets/npm-token",
+    payload: { value: "npm_s3cret" },
+  },
+  {
+    name: "secret-delete",
+    method: "DELETE",
+    url: "/api/repos/acme/app/secrets/npm-token",
+  },
+];
+
+const AUTO_MERGE_SWITCHES: RouteProbe[] = [true, false].flatMap((enabled) => [
+  {
+    name: `loop ${enabled}`,
+    method: "PUT" as const,
+    url: "/api/repos/acme/app/loops/merge",
+    payload: { enabled },
+  },
+  {
+    name: `settings ${enabled}`,
+    method: "PUT" as const,
+    url: "/api/repos/acme/app/settings",
+    payload: { settings: { auto_merge: { enabled } } },
+  },
+]);
+
+const MAINTAINER_AND_WRITER: Record<string, PermissionReply> = {
+  "acme/app:dana": { status: 200, permission: "write" },
+  "acme/app:alice": {
+    status: 200,
+    permission: "write",
+    role_name: "maintain",
+  },
+};
 
 const ONBOARDING_WEBHOOK_ROUTE: RouteProbe[] = [
   {
@@ -730,6 +846,7 @@ const ADMIN_ROUTES_PART_5: RouteProbe[] = [
 interface PermissionReply {
   status: number;
   permission?: "admin" | "write" | "read" | "none";
+  role_name?: string;
 }
 
 interface RecordedGithubCall {
@@ -833,7 +950,10 @@ function permissionResponse(
     return jsonResponse({ message: "not found" }, reply?.status ?? 404);
   }
 
-  return jsonResponse({ permission: reply.permission ?? "none" });
+  return jsonResponse({
+    permission: reply.permission ?? "none",
+    role_name: reply.role_name,
+  });
 }
 
 function headerValue(headers: HeadersInit | undefined, name: string): string {

@@ -1,4 +1,4 @@
-// A repository's agent secrets (specs/repository-secrets): a person with admin on the repository lists the keys, sets one and removes one. The values go to the floor, which seals each for the cluster that will hold it; Lore stores none and answers none.
+// A repository's agent secrets (specs/repository-secrets): a person with maintain on the repository lists the keys, sets one and removes one. The values go to the floor, which seals each for the cluster that will hold it; Lore stores none and answers none.
 import type { Pool } from "pg";
 import type {
   Request,
@@ -66,9 +66,9 @@ const ChangedSchema = z.object({
   skipped_clusters: z.array(z.string()),
 });
 
-const ADMIN = { ...bearerScope("admin"), ...repoLevel("admin") };
+const MAINTAIN = { ...bearerScope("admin"), ...repoLevel("maintain") };
 
-const LIST_OPTIONS = zodResponse(ADMIN, RepoSecretsSchema, {
+const LIST_OPTIONS = zodResponse(MAINTAIN, RepoSecretsSchema, {
   name: "RepoSecrets",
   description:
     "The repository's agent secrets: the keys of the Kubernetes Secret its agents read (`secret_name`), which an agent file names under `config.secrets`. Each key is `set`, `setting` or `removing` while a change is on its way to a cluster, or `failed` with the cluster's reason. No value is ever answered. `available` is false when no cluster can take a secret now. 503 `no_floor` on an install with no floor, or with a floor that has no secrets API.",
@@ -76,7 +76,7 @@ const LIST_OPTIONS = zodResponse(ADMIN, RepoSecretsSchema, {
 
 const SET_OPTIONS = zodResponse(
   {
-    ...ADMIN,
+    ...MAINTAIN,
     validate: {
       params: zodValidate(KeyParams),
       payload: zodValidate(SetBody),
@@ -93,7 +93,7 @@ const SET_OPTIONS = zodResponse(
 );
 
 const DELETE_OPTIONS = zodResponse(
-  { ...ADMIN, validate: { params: zodValidate(KeyParams) } },
+  { ...MAINTAIN, validate: { params: zodValidate(KeyParams) } },
   ChangedSchema,
   {
     name: "RepoSecretDeleted",

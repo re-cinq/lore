@@ -42,6 +42,7 @@ version is the Lore release it ships with.
 
 ### Changed
 
+- The contract follows Lore's new `maintain` level: a person needs `maintain` on the repository, no longer `admin`, to switch and resume loops, to change its everyday settings and to set its agent secrets, and `GET /api/auth/access` takes `level=maintain`. A token keeps the scopes it needed.
 - `project(repo).context.build` takes any template name, and its answer may carry `template`, the name of the template Lore assembled with; an unknown name falls back to `default`.
 - The optional peers `@re-cinq/floor-station` and `@re-cinq/floor-studio` are now `^0.24.0`.
 

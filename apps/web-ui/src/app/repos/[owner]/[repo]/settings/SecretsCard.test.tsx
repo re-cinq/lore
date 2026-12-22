@@ -98,7 +98,7 @@ describe("SecretsCard", () => {
   it("shows why the secrets cannot be read, and offers no fields", async () => {
     shown({
       ok: false,
-      said: "Only an admin of this repository can see and set its secrets.",
+      said: "Only a maintainer or an admin of this repository can see and set its secrets.",
     });
     const alert = await screen.findByRole("alert");
 
@@ -106,7 +106,7 @@ describe("SecretsCard", () => {
       said: alert.textContent,
       fields: screen.queryAllByLabelText("Value").length,
     }).toEqual({
-      said: "Only an admin of this repository can see and set its secrets.",
+      said: "Only a maintainer or an admin of this repository can see and set its secrets.",
       fields: 0,
     });
   });

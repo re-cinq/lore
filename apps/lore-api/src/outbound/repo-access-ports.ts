@@ -7,8 +7,8 @@ import {
   installationIdFor,
 } from "@re-cinq/lore-shared/project/lib/platform-github-auth.js";
 
-/** GitHub's legacy base roles: `maintain` reads as write and `triage` as read. */
-export type RepoPermission = "admin" | "write" | "read" | "none";
+/** GitHub's base roles with `maintain` told apart from write; `triage` reads as read. */
+export type RepoPermission = "admin" | "maintain" | "write" | "read" | "none";
 
 export interface RepoAccessPorts {
   /** What GitHub says the person may do in the repo today, asked with the person's own Step 3 token when one is stored, else Lore's own App. */
@@ -22,7 +22,8 @@ export interface RepoAccessPorts {
   now(): number;
 }
 
-const PERMISSIONS: readonly RepoPermission[] = [
+/** What GitHub answers in `permission`, where `maintain` reads as write. */
+const BASE_PERMISSIONS: readonly RepoPermission[] = [
   "admin",
   "write",
   "read",
@@ -76,7 +77,7 @@ async function askingEnv(
   }
 }
 
-/** `GET /repos/{owner}/{repo}/collaborators/{username}/permission` with the installation's token (Metadata: read). An answer that is not one of GitHub's four roles is `none`. */
+/** `GET /repos/{owner}/{repo}/collaborators/{username}/permission` with the installation's token (Metadata: read). An answer that is not one of GitHub's four base permissions is `none`. */
 async function permissionOnGitHub(
   env: NodeJS.ProcessEnv,
   login: string,
@@ -95,7 +96,25 @@ async function permissionOnGitHub(
     username: login,
   });
 
-  return PERMISSIONS.find((known) => known === level.permission) ?? "none";
+  return permissionIn(level);
+}
+
+interface CollaboratorLevel {
+  permission: string;
+  role_name?: string;
+  user?: { permissions?: { maintain?: boolean } } | null;
+}
+
+/** A maintainer is `write` in the base permission, which only `maintains` tells apart. */
+function permissionIn(level: CollaboratorLevel): RepoPermission {
+  const base = BASE_PERMISSIONS.find((known) => known === level.permission);
+
+  return base === "write" && maintains(level) ? "maintain" : (base ?? "none");
+}
+
+/** The role's name says so, or for a custom role, which has a name of its own, the person's `maintain` flag. */
+function maintains({ role_name, user }: CollaboratorLevel): boolean {
+  return role_name === "maintain" || user?.permissions?.maintain === true;
 }
 
 const REPO_NAME_FORMAT = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;

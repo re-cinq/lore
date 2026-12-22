@@ -36,7 +36,7 @@ export const MeSchema = z.object({
 /** `level` is the repository level asked about (ADR-054); left out, the question is whether the person can open the repository at all. */
 export const AccessQuery = z.object({
   repo: z.string().min(1),
-  level: z.enum(["read", "write", "admin"]).optional(),
+  level: z.enum(["read", "write", "maintain", "admin"]).optional(),
 });
 
 export const AccessSchema = z.object({ allowed: z.boolean() });

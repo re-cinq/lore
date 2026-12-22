@@ -106,12 +106,7 @@ describe("repository guard with the person's own Step 3 token (FR-009)", () => {
       statuses: [403, 200, 403, 200],
       chunkQueriesOnDeny: [],
       appTokenMints: [],
-      permissionTokens: [
-        USER_ACCESS_TOKEN,
-        USER_ACCESS_TOKEN,
-        USER_ACCESS_TOKEN,
-        USER_ACCESS_TOKEN,
-      ],
+      permissionTokens: Array(5).fill(USER_ACCESS_TOKEN),
     });
   }, 15_000);
 
@@ -255,7 +250,7 @@ function callAdminRoute(
     method: "PUT",
     url: "/api/repos/acme/app/settings",
     headers: { authorization: `Bearer ${sessionToken}` },
-    payload: { settings: { auto_merge: { enabled: true, min_age_hours: 0 } } },
+    payload: { settings: { review_below_write: true } },
   });
 }
 
@@ -944,7 +939,7 @@ function handleReposSql(
     return { rows: [{ team: null }] };
   }
 
-  if (sql.includes("AS base_image FROM lore.repos")) {
+  if (sql.includes("AS base_image, settings FROM lore.repos")) {
     const found = repos.find((repo) => repo.full_name === params[0]);
 
     return {

@@ -216,7 +216,12 @@ describe("the repo guard on declared levels", () => {
 
 type DeclaredLevel = Parameters<typeof repoLevel>[0];
 
-const RANK: Record<DeclaredLevel, number> = { read: 1, write: 2, admin: 3 };
+const RANK: Record<DeclaredLevel, number> = {
+  read: 1,
+  write: 2,
+  maintain: 3,
+  admin: 4,
+};
 
 function leveledLore(grantedOnAcme: DeclaredLevel) {
   const askedLevels: Array<[string, DeclaredLevel]> = [];

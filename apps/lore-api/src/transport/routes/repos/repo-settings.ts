@@ -10,7 +10,7 @@ import type {
 } from "@hapi/hapi";
 import { z } from "zod";
 import { zodResponse } from "../../http/zod-response.js";
-import { bearerScope, principalOf } from "../../http/bearer-scope.js";
+import { bearerScope } from "../../http/bearer-scope.js";
 import { repoLevel } from "../../http/repo-guard.js";
 import { zodValidate } from "../../http/zod-validate.js";
 import { storedBlock } from "@re-cinq/lore-shared/project/settings/settings-sql.js";
@@ -23,6 +23,12 @@ import {
   PublicMirrorSchema,
   ReleaseSettingsSchema,
 } from "@re-cinq/lore-shared/models/repo-settings.js";
+import { loadRepoRow } from "./stored-repo.js";
+import {
+  actorOf,
+  enforceMayChange,
+  settingsRepoOf,
+} from "./settings-change-gate.js";
 import { enforcedBaseImageChange, saveAudited } from "./repo-base-image.js";
 import { enforceNotAMirror } from "../../../work/repo/enforce-not-a-mirror.js";
 import { PgSettings } from "@re-cinq/lore-shared/project/settings/settings-pg.js";
@@ -44,13 +50,14 @@ export function repoSettingsRoute(getPool: () => Pool | null): ServerRoute {
     options: zodResponse(
       {
         ...bearerScope("admin"),
-        ...repoLevel("admin"),
+        ...repoLevel("maintain"),
         validate: { payload: zodValidate(RepoSettingsBody) },
       },
       OkSchema,
       {
         name: "RepoSettingsSaved",
-        description: "The repo settings were written",
+        description:
+          "The repo settings were written. A person needs maintain on the repository, and admin to change a setting maintainers are not given, such as base_image or public_mirror: 403 names what was refused.",
       },
     ),
     handler: withPool(getPool, serveRepoSettings),
@@ -63,7 +70,7 @@ async function serveRepoSettings(
   request: Request,
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
-  const repo = `${request.params.owner}/${request.params.repo}`;
+  const repo = settingsRepoOf(request);
   const body = request.payload as RepoSettingsBody;
   const stored = await loadRepoRow(pool, repo);
   const change = enforcedBaseImageChange(
@@ -71,10 +78,9 @@ async function serveRepoSettings(
     stored.base_image,
   );
 
-  const actor = principalOf(request).user?.login ?? "service";
-
+  await enforceMayChange(request, body.settings, stored.settings);
   await enforcePatchValid(pool, repo, body);
-  await saveAudited(pool, { repo, change, actor }, (db) =>
+  await saveAudited(pool, { repo, change, actor: actorOf(request) }, (db) =>
     applyRepoUpdates(db, repo, body),
   );
   await handleTeamChange(pool, repo, body.team, stored.team);
@@ -152,23 +158,6 @@ function enforceNoDarkFactory(body: RepoSettingsBody): void {
     apiError(400),
     "dark_factory settings were removed on 2026-10-02",
   );
-}
-
-interface StoredRepo {
-  team: string | null;
-  base_image: string | null;
-}
-
-/** The stored team and base image of a repo, refusing when the repo was never onboarded. */
-async function loadRepoRow(pool: Pool, repo: string): Promise<StoredRepo> {
-  const { rows } = await pool.query<StoredRepo>(
-    `SELECT team, settings->'base_image' AS base_image FROM lore.repos WHERE full_name = $1`,
-    [repo],
-  );
-
-  enforceTrue(rows.length !== 0, apiError(404), "Repo not found");
-
-  return { team: rows[0].team, base_image: rows[0].base_image ?? null };
 }
 
 /** The digest block is read by a station with no user in front of it, so a malformed one (a weekday of 9, a time of "9am") is refused here rather than stored (specs/daily-digest FR1). */

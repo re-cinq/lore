@@ -11,7 +11,7 @@ When you are done, the agent has each secret as an environment variable, such as
 
 ## What you need
 
-- The admin role on the repository, on GitHub.
+- The maintain or admin role on the repository, on GitHub.
 - The right to merge to the repository.
 - Lore at the release that first carries this page, or later. If you upgraded to it with Helm or Flux, do [the one-time upgrade step](#if-you-upgraded-lore) first.
 
@@ -116,7 +116,7 @@ An agent can read its whole environment. So can every command it runs and every 
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| The card says only an admin can see and set the secrets | you do not have the admin role on the repository on GitHub | ask an admin of the repository |
+| The card says only a maintainer or an admin can see and set the secrets | you have neither the maintain nor the admin role on the repository on GitHub | ask a maintainer or an admin of the repository |
 | The card says no cluster can take a secret right now | the cluster that runs the agents is not connected at the moment | try again in a minute. If it stays, ask whoever runs your Lore install |
 | The card says secrets cannot be set from Lore on this install | the install is older than this page | upgrade Lore |
 | A key shows **Failed** and says the Secret was made outside the floor | the repository's Secret was created by hand before, with `kubectl` | see [If you created the Secret by hand](#if-you-created-the-secret-by-hand) |

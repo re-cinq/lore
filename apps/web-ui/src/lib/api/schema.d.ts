@@ -10184,7 +10184,7 @@ export interface operations {
     parameters: {
       query: {
         repo: string;
-        level?: "read" | "write" | "admin";
+        level?: "read" | "write" | "maintain" | "admin";
       };
       header?: never;
       path?: never;
@@ -14466,7 +14466,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Switch one of the repository's loops on or off. The auto-merge loop's minimum age is a repository setting (PUT /api/repos/{owner}/{repo}/settings, auto_merge.min_age_hours). */
+      /** @description Switch one of the repository's loops on or off. A person needs maintain on the repository. The auto-merge loop's minimum age is a repository setting (PUT /api/repos/{owner}/{repo}/settings, auto_merge.min_age_hours). */
       200: {
         headers: {
           [name: string]: unknown;
@@ -15609,7 +15609,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description The repo settings were written */
+      /** @description The repo settings were written. A person needs maintain on the repository, and admin to change a setting maintainers are not given, such as base_image or public_mirror: 403 names what was refused. */
       200: {
         headers: {
           [name: string]: unknown;

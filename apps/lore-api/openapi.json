@@ -2435,7 +2435,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": ["read", "write", "admin"]
+              "enum": ["read", "write", "maintain", "admin"]
             }
           }
         ]
@@ -11986,7 +11986,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "Switch one of the repository's loops on or off. The auto-merge loop's minimum age is a repository setting (PUT /api/repos/{owner}/{repo}/settings, auto_merge.min_age_hours).",
+            "description": "Switch one of the repository's loops on or off. A person needs maintain on the repository. The auto-merge loop's minimum age is a repository setting (PUT /api/repos/{owner}/{repo}/settings, auto_merge.min_age_hours).",
             "content": {
               "application/json": {
                 "schema": {
@@ -14700,7 +14700,7 @@
         "x-rate-limit-bucket": "default",
         "responses": {
           "200": {
-            "description": "The repo settings were written",
+            "description": "The repo settings were written. A person needs maintain on the repository, and admin to change a setting maintainers are not given, such as base_image or public_mirror: 403 names what was refused.",
             "content": {
               "application/json": {
                 "schema": {

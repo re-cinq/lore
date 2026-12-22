@@ -29,7 +29,6 @@ const APP_PRIVATE_KEY = generateKeyPairSync("rsa", {
 }).privateKey;
 
 const SPEC_ADMIN_ROUTES: readonly string[] = [
-  "PUT /api/repos/{owner}/{repo}/settings",
   "POST /api/repos/{owner}/{repo}/webhook/ensure",
   "POST /api/repos/{owner}/{repo}/onboarding/webhook",
   "POST /api/repos/{owner}/{repo}/onboarding/validate",
@@ -44,8 +43,6 @@ const SPEC_ADMIN_ROUTES: readonly string[] = [
   "POST /api/repos/{owner}/{repo}/utopia/memory",
   "POST /api/repos/{owner}/{repo}/utopia/releases",
   "POST /api/repos/{owner}/{repo}/utopia/tracker",
-  "PUT /api/repos/{owner}/{repo}/loops/{key}",
-  "DELETE /api/repos/{owner}/{repo}/loops/{key}/pause",
   "POST /api/repos/{owner}/{repo}/agent-definitions",
   "PUT /api/repos/{owner}/{repo}/agent-definitions/{name}",
   "DELETE /api/repos/{owner}/{repo}/agent-definitions/{name}",
@@ -53,6 +50,12 @@ const SPEC_ADMIN_ROUTES: readonly string[] = [
   "PUT /api/repos/{owner}/{repo}/onboarded",
   "POST /api/repos/{owner}/{repo}/pack/check",
   "POST /api/repos/{owner}/{repo}/pack/sync",
+];
+
+const SPEC_MAINTAIN_ROUTES: readonly string[] = [
+  "PUT /api/repos/{owner}/{repo}/settings",
+  "PUT /api/repos/{owner}/{repo}/loops/{key}",
+  "DELETE /api/repos/{owner}/{repo}/loops/{key}/pause",
   "GET /api/repos/{owner}/{repo}/secrets",
   "PUT /api/repos/{owner}/{repo}/secrets/{key}",
   "DELETE /api/repos/{owner}/{repo}/secrets/{key}",
@@ -197,7 +200,7 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
     buildRequest: (repo) => ({ url: `/api/repo-status?repo=${repo}` }),
   },
   "PUT /api/repos/{owner}/{repo}/settings": {
-    defaultLevel: "admin",
+    defaultLevel: "maintain",
     buildRequest: (repo) => ({
       url: `/api/repos/${repo}/settings`,
       payload: {
@@ -619,14 +622,14 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/loops` }),
   },
   "PUT /api/repos/{owner}/{repo}/loops/{key}": {
-    defaultLevel: "admin",
+    defaultLevel: "maintain",
     buildRequest: (repo) => ({
       url: `/api/repos/${repo}/loops/implementation`,
       payload: { enabled: true },
     }),
   },
   "DELETE /api/repos/{owner}/{repo}/loops/{key}/pause": {
-    defaultLevel: "admin",
+    defaultLevel: "maintain",
     buildRequest: (repo) => ({
       url: `/api/repos/${repo}/loops/implementation/pause`,
     }),
@@ -654,18 +657,18 @@ const ROUTE_PROBES: Record<string, RouteProbeSpec> = {
     }),
   },
   "GET /api/repos/{owner}/{repo}/secrets": {
-    defaultLevel: "admin",
+    defaultLevel: "maintain",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/secrets` }),
   },
   "PUT /api/repos/{owner}/{repo}/secrets/{key}": {
-    defaultLevel: "admin",
+    defaultLevel: "maintain",
     buildRequest: (repo) => ({
       url: `/api/repos/${repo}/secrets/npm-token`,
       payload: { value: "npm_s3cret" },
     }),
   },
   "DELETE /api/repos/{owner}/{repo}/secrets/{key}": {
-    defaultLevel: "admin",
+    defaultLevel: "maintain",
     buildRequest: (repo) => ({ url: `/api/repos/${repo}/secrets/npm-token` }),
   },
   "POST /api/repos/{owner}/{repo}/workflow-update": {
@@ -1470,24 +1473,11 @@ describe("route level declarations, admin route list, and GitHub permission enfo
   });
 
   it("declares admin on the exact set of routes listed in the spec's Levels section and no others", () => {
-    const { server } = createLoreServer({});
-    const actualAdmin = server
-      .table()
-      .filter((route) => repoDeclarationOf({ route })?.level === "admin")
-      .map(routeKey);
-    const actualSet = new Set(actualAdmin);
-    const expectedSet = new Set(SPEC_ADMIN_ROUTES);
-    const extraAdmin = actualAdmin
-      .filter((key) => !expectedSet.has(key))
-      .sort();
-    const absentAdmin = [...expectedSet]
-      .filter((key) => !actualSet.has(key))
-      .sort();
+    expect(declaredAt("admin")).toEqual([...SPEC_ADMIN_ROUTES].sort());
+  });
 
-    expect({ extraAdmin, absentAdmin }).toEqual({
-      extraAdmin: [],
-      absentAdmin: [],
-    });
+  it("declares maintain on the exact set of routes listed in the spec's Levels section and no others", () => {
+    expect(declaredAt("maintain")).toEqual([...SPEC_MAINTAIN_ROUTES].sort());
   });
 
   it(
@@ -1498,6 +1488,11 @@ describe("route level declarations, admin route list, and GitHub permission enfo
         "other/secret:ben": { status: 404 },
         "acme/app:ben": { status: 200, permission: "read" },
         "acme/app:dana": { status: 200, permission: "write" },
+        "acme/app:mia": {
+          status: 200,
+          permission: "write",
+          role_name: "maintain",
+        },
       });
       const routes = singleRepoRoutes(server.table());
       const unprobed = routes
@@ -2071,6 +2066,14 @@ function singleRepoRoutes(routes: RequestRoute[]): RequestRoute[] {
   });
 }
 
+function declaredAt(level: RepoLevel): string[] {
+  return createLoreServer({})
+    .server.table()
+    .filter((route) => repoDeclarationOf({ route })?.level === level)
+    .map(routeKey)
+    .sort();
+}
+
 async function probeAllOneLevelBelow(
   routes: RequestRoute[],
   call: ReturnType<typeof createLoreServer>["call"],
@@ -2132,11 +2135,13 @@ function injectWithDeadline(
 }
 
 const BEN_TOKEN = "ben-session";
+const MIA_TOKEN = "mia-session";
 
 const CALLER_BY_LEVEL: Record<RepoLevel, { repo: string; token: string }> = {
   read: { repo: "other/secret", token: BEN_TOKEN },
   write: { repo: "acme/app", token: BEN_TOKEN },
-  admin: { repo: "acme/app", token: DANA_TOKEN },
+  maintain: { repo: "acme/app", token: DANA_TOKEN },
+  admin: { repo: "acme/app", token: MIA_TOKEN },
 };
 
 function callerOneLevelBelow(level: RepoLevel): {
@@ -2149,6 +2154,7 @@ function callerOneLevelBelow(level: RepoLevel): {
 interface PermissionReply {
   status: number;
   permission?: "admin" | "write" | "read" | "none";
+  role_name?: string;
 }
 
 interface RecordedGithubCall {
@@ -2251,7 +2257,10 @@ function permissionResponse(
     return jsonResponse({ message: "not found" }, reply?.status ?? 404);
   }
 
-  return jsonResponse({ permission: reply.permission ?? "none" });
+  return jsonResponse({
+    permission: reply.permission ?? "none",
+    role_name: reply.role_name,
+  });
 }
 
 function headerValue(headers: HeadersInit | undefined, name: string): string {
@@ -2431,6 +2440,7 @@ const sha256 = (raw: string): string =>
 const TOKENS_BY_HASH: Record<string, unknown> = {
   [sha256(BEN_TOKEN)]: personToken("Ben", ["acme/app"], "ben"),
   [sha256(DANA_TOKEN)]: personToken("Dana", ["acme/app"], "dana"),
+  [sha256(MIA_TOKEN)]: personToken("Mia", ["acme/app"], "mia"),
 };
 
 function tokenRows(params: unknown[] | undefined): unknown[] {

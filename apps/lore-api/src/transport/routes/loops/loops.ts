@@ -93,7 +93,7 @@ function readLoopsRoute(getPool: () => Pool | null): ServerRoute {
 const SWITCH_OPTIONS = zodResponse(
   {
     ...bearerScope("admin"),
-    ...repoLevel("admin"),
+    ...repoLevel("maintain"),
     validate: {
       params: zodValidate(SwitchParams),
       payload: zodValidate(LoopSwitchBodySchema),
@@ -103,7 +103,7 @@ const SWITCH_OPTIONS = zodResponse(
   {
     name: "LoopSwitch",
     description:
-      "Switch one of the repository's loops on or off. The auto-merge loop's minimum age is a repository setting (PUT /api/repos/{owner}/{repo}/settings, auto_merge.min_age_hours).",
+      "Switch one of the repository's loops on or off. A person needs maintain on the repository. The auto-merge loop's minimum age is a repository setting (PUT /api/repos/{owner}/{repo}/settings, auto_merge.min_age_hours).",
     errors: [400, 404],
   },
 );
@@ -120,7 +120,7 @@ function switchLoopRoute(getPool: () => Pool | null): ServerRoute {
 const RESUME_OPTIONS = zodResponse(
   {
     ...bearerScope("admin"),
-    ...repoLevel("admin"),
+    ...repoLevel("maintain"),
     validate: { params: zodValidate(SwitchParams) },
   },
   LoopResumeResultSchema,

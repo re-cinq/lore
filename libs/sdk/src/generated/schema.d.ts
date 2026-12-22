@@ -1794,7 +1794,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Switch one of the repository's loops on or off. The auto-merge loop's minimum age is a repository setting (PUT /api/repos/{owner}/{repo}/settings, auto_merge.min_age_hours). */
+      /** @description Switch one of the repository's loops on or off. A person needs maintain on the repository. The auto-merge loop's minimum age is a repository setting (PUT /api/repos/{owner}/{repo}/settings, auto_merge.min_age_hours). */
       200: {
         headers: {
           [name: string]: unknown;

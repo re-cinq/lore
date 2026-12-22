@@ -45,7 +45,7 @@ describe("secretsOutcome", () => {
   it.each([
     {
       code: 403,
-      said: "Only an admin of this repository can see and set its secrets.",
+      said: "Only a maintainer or an admin of this repository can see and set its secrets.",
     },
     {
       code: 503,

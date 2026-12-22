@@ -114,6 +114,24 @@ describe("repo access", () => {
     });
   });
 
+  it.each([
+    { has: "write", opens: { write: true, maintain: false, admin: false } },
+    { has: "maintain", opens: { write: true, maintain: true, admin: false } },
+    { has: "admin", opens: { write: true, maintain: true, admin: true } },
+  ] as const)(
+    "opens the levels up to $has for a person GitHub gives $has",
+    async ({ has, opens }) => {
+      const lore = access(has);
+      const listed = person(["acme/app"]);
+
+      expect({
+        write: await lore.canOpen(listed, "acme/app", "write"),
+        maintain: await lore.canOpen(listed, "acme/app", "maintain"),
+        admin: await lore.canOpen(listed, "acme/app", "admin"),
+      }).toEqual(opens);
+    },
+  );
+
   it("refuses write and admin on acme/new-repo, outside the sign-in list, though GitHub reports admin", async () => {
     const lore = access("admin");
     const unlisted = person([]);

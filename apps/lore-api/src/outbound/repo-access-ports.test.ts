@@ -38,6 +38,50 @@ describe("repo access ports", () => {
     },
   );
 
+  it.each([
+    {
+      label: "role_name maintain",
+      collaborator: { permission: "write", role_name: "maintain" },
+      answer: "maintain",
+    },
+    {
+      label: "a custom role built on maintain",
+      collaborator: {
+        permission: "write",
+        role_name: "release-captain",
+        user: { permissions: { maintain: true, push: true } },
+      },
+      answer: "maintain",
+    },
+    {
+      label: "an administrator, who has the maintain permission too",
+      collaborator: {
+        permission: "admin",
+        role_name: "admin",
+        user: { permissions: { admin: true, maintain: true, push: true } },
+      },
+      answer: "admin",
+    },
+    {
+      label: "plain write",
+      collaborator: {
+        permission: "write",
+        role_name: "write",
+        user: { permissions: { maintain: false, push: true } },
+      },
+      answer: "write",
+    },
+    {
+      label: "a base permission below write, whatever the role is called",
+      collaborator: { permission: "read", role_name: "maintain" },
+      answer: "read",
+    },
+  ])("reads $label as $answer", async ({ collaborator, answer }) => {
+    getCollaboratorPermissionLevel.mockResolvedValue({ data: collaborator });
+
+    expect(await ports.permissionOf("ana", "acme/app")).toBe(answer);
+  });
+
   it("reads a repo or person GitHub does not know as none", async () => {
     getCollaboratorPermissionLevel.mockRejectedValue({ status: 404 });
 
