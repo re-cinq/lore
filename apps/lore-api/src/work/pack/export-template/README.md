@@ -31,15 +31,16 @@ skills/tdd-start.md           a catalogue skill
 agent-skills/                 a reference copy, not read by Lore from a pack
 floor-collection.yaml         the keys of an agent file that are Lore's own
 docs/setup.md                 not read by Lore
+docs/custom-stations-service.md  not read by Lore
 .github/workflows/pack-lint.yml
 ```
 
 The line and agent files follow floor's collection format: see the [agent file reference](https://re-cinq.github.io/floor/specs/agent-file/). `floor-collection.yaml` tells floor that `execution_mode` and `review_required` are Lore's own keys. Lore adds two folders floor does not read:
 
-| Path | What it is |
-| --- | --- |
+| Path               | What it is                                                                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | `skills/<name>.md` | A catalogue skill. It replaces Lore's skill of that name, or adds one. It is read-only in the web UI while the pack is set. |
-| `agent-skills/` | A reference copy of the skills and hook bundles baked into Lore's gateway image. Lore does not read it from a pack. |
+| `agent-skills/`    | A reference copy of the skills and hook bundles baked into Lore's gateway image. Lore does not read it from a pack.         |
 
 Any other markdown or YAML file inside a line folder is refused, so a misspelt name shows up on the Pack card instead of quietly doing nothing. Files at the top of the repository, under `docs/` and under `.github/` are ignored.
 
@@ -63,6 +64,7 @@ image: ghcr.io/acme/agent:2
 timeout_minutes: 10
 model: claude-sonnet-5-5
 ---
+
 Work the ticket. Follow the Acme naming rules.
 ```
 
@@ -70,7 +72,7 @@ An agent may also name `model_fallback`, a second model the floor runs the visit
 
 A setting may name an environment variable of the install as `${NAME}`, which Lore fills in when it applies the pack. The shipped agents use `${LORE_AGENT_IMAGE}` this way. Variables are never filled into a prompt.
 
-A new line is a new folder with an `assembly-line.yaml`, in the same format as the others here. A step that runs your own code is a `kind: service` station served by a process you deploy. The [pack layout reference](https://re-cinq.github.io/lore/packs/layout/) covers it.
+A new line is a new folder with an `assembly-line.yaml`, in the same format as the others here. A step that runs your own code is a `kind: service` station served by a process you deploy. The [pack layout reference](https://re-cinq.github.io/lore/packs/layout/) covers it, and [a custom stations service](docs/custom-stations-service.md) shows an example. Lore runs no client code.
 
 ## Seeing the lines
 

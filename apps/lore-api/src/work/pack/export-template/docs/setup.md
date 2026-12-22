@@ -68,6 +68,8 @@ A line's `assembly-line.yaml` lists its steps (stations), the start and end, and
 
 Be careful with Lore's own steps (the ones with `kind: service`). Lore's code answers them and expects their names, inputs and outputs as shipped. Changing an agent step's prompt or outcomes is safe ground; renaming or removing a service step can stop the line.
 
+To add a step that runs your own code, deploy a stations service of your own: see [A custom stations service](custom-stations-service.md).
+
 A step with the same name in two lines is one step on the floor. If you change a step that another line also uses, keep the two `assembly-line.yaml` files in agreement.
 
 ## When a file is refused

@@ -13,7 +13,7 @@ export interface PackExportSources {
   agents: NamedText[];
   skills: NamedText[];
   agentSkills: { path: string; text: string }[];
-  templates: { readme: string; setup: string };
+  templates: { readme: string; setup: string; customStations: string };
 }
 
 /** Tells floor which frontmatter keys of an agent file are Lore's own. */
@@ -45,6 +45,7 @@ export function packExport(sources: PackExportSources): Map<string, string> {
     COLLECTION_SETTINGS,
     fileOf("README.md", sources.templates.readme),
     fileOf("docs/setup.md", sources.templates.setup),
+    fileOf("docs/custom-stations-service.md", sources.templates.customStations),
   ]);
 }
 

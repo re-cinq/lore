@@ -45,6 +45,7 @@ const SOURCES: PackExportSources = {
   templates: {
     readme: "# Pack\n",
     setup: "# Setup\n",
+    customStations: "# Custom stations\n",
   },
 };
 
@@ -96,5 +97,11 @@ describe("packExport", () => {
       readme: exported.get("README.md"),
       setup: exported.get("docs/setup.md"),
     }).toEqual({ readme: "# Pack\n", setup: "# Setup\n" });
+  });
+
+  it("writes the custom stations service guide as its template", () => {
+    expect(exported.get("docs/custom-stations-service.md")).toEqual(
+      "# Custom stations\n",
+    );
   });
 });

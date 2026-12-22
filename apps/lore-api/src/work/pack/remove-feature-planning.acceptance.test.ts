@@ -68,6 +68,10 @@ describe("Removing the feature-planning line (T010)", () => {
             join(EXPORT_TEMPLATE_DIR, "docs/setup.md"),
             "utf8",
           ),
+          customStations: readFileSync(
+            join(EXPORT_TEMPLATE_DIR, "docs/custom-stations-service.md"),
+            "utf8",
+          ),
         },
       });
       const exportedKeys = [...exported.keys()].sort();
