@@ -72,3 +72,14 @@ export function githubPullUrl(
 ): string {
   return `${githubUrls(host).web}/${repo}/pull/${number}`;
 }
+
+/** The `iss` of the identity tokens GitHub Actions issues on this host. */
+export function actionsTokenIssuer(host: string): string {
+  if (host === DEFAULT_GITHUB_HOST) {
+    return "https://token.actions.githubusercontent.com";
+  }
+
+  return host.endsWith(DATA_RESIDENCY_SUFFIX)
+    ? `https://token.actions.${host}`
+    : `https://${host}/_services/token`;
+}

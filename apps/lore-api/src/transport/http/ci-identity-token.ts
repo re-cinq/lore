@@ -2,9 +2,11 @@
 
 import type { Pool } from "pg";
 import { createPublicKey, createVerify } from "node:crypto";
+import {
+  actionsTokenIssuer,
+  githubHost,
+} from "@re-cinq/lore-shared/github-host.js";
 import { findKey, type Jwk } from "./ci-key-set.js";
-
-const GITHUB_COM_ISSUER = "https://token.actions.githubusercontent.com";
 
 export type IdentityTokenClaims = Record<string, unknown> & { iss: string };
 
@@ -15,11 +17,9 @@ export interface IdentityTokenEnv {
   fetch?: typeof fetch;
 }
 
-/** The only issuer lore-api trusts: github.com's, or the configured GitHub Enterprise host's. */
-export function expectedIssuer(githubHost?: string): string {
-  return githubHost
-    ? `https://${githubHost}/_services/token`
-    : GITHUB_COM_ISSUER;
+/** The only issuer lore-api trusts: that of the configured GitHub host, github.com when none is set. */
+export function expectedIssuer(configuredHost?: string): string {
+  return actionsTokenIssuer(githubHost({ GITHUB_HOST: configuredHost }));
 }
 
 /** Returns the token's claims when its issuer is the configured one and its RS256 signature matches a key the issuer publishes; null otherwise. */

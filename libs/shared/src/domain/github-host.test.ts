@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_GITHUB_HOST,
+  actionsTokenIssuer,
   githubBlobUrl,
   githubHost,
   githubHostPattern,
@@ -71,6 +72,17 @@ describe("githubUrls", () => {
 
   it("returns the github.com urls when no host is given", () => {
     expect(githubUrls().web).toEqual("https://github.com");
+  });
+});
+
+describe("actionsTokenIssuer", () => {
+  it.each([
+    ["github.com", "https://token.actions.githubusercontent.com"],
+    ["acme.ghe.com", "https://token.actions.acme.ghe.com"],
+    ["ghe.example.com", "https://ghe.example.com/_services/token"],
+    ["myghe.com", "https://myghe.com/_services/token"],
+  ])("returns for host %s the issuer %s", (host, issuer) => {
+    expect(actionsTokenIssuer(host)).toEqual(issuer);
   });
 });
 

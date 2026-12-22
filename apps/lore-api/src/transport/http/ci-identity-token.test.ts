@@ -60,6 +60,28 @@ describe("verifyIdentityTokenSignature", () => {
     });
   });
 
+  it.each([
+    ["acme.ghe.com", "https://token.actions.acme.ghe.com"],
+    ["Acme.GHE.com", "https://token.actions.acme.ghe.com"],
+    ["ghe.example.com", "https://ghe.example.com/_services/token"],
+    ["github.com", ISSUER],
+  ])(
+    "accepts on GITHUB_HOST %s only the token %s issued",
+    async (githubHost, issuer) => {
+      const verify = (iss: string) =>
+        verifyIdentityTokenSignature(sign({ iss }), {
+          githubHost,
+          fetch: fetchKeys,
+        });
+
+      expect({
+        own: (await verify(issuer))?.iss,
+        otherTenant: await verify("https://token.actions.other.ghe.com"),
+        otherForm: await verify(`${issuer}/_services/token`),
+      }).toEqual({ own: issuer, otherTenant: null, otherForm: null });
+    },
+  );
+
   it("returns claims only when the signature matches a key of the issuer key set", async () => {
     const good = sign({ iss: ISSUER, repository_id: "1" });
     const [header, , signature] = good.split(".");
