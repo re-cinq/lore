@@ -11,7 +11,11 @@ export const ScorecardTileSchema = z.object({
   id: z.string(),
   status: z.enum(SCORECARD_STATUSES),
   value: z.number().nullable().optional(),
+  /** Plain-words reason a tile has no figure. */
+  reason: z.string().optional(),
 });
+
+export type ScorecardTile = z.infer<typeof ScorecardTileSchema>;
 
 /** The Scorecard over its fixed 30-day window. */
 export const ScorecardSchema = z.object({

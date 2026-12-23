@@ -17,6 +17,7 @@ import {
   ScorecardSchema,
   type Scorecard,
 } from "../../../work/analytics/scorecard-model.js";
+import { NOT_MEASURED_TILES } from "../../../work/analytics/scorecard-unmeasured.js";
 import { withPool } from "../with-pool.js";
 
 /** The PDLC Scorecard: read-only, over a fixed 30-day window, limited to repositories the viewer can read. */
@@ -46,7 +47,7 @@ async function serveScorecard(
   const row = result.rows[0] ?? {};
   const body: Scorecard = {
     window_days: 30,
-    tiles: [],
+    tiles: [...NOT_MEASURED_TILES],
     items: { total: Number(row.total ?? 0), merged: Number(row.merged ?? 0) },
   };
 

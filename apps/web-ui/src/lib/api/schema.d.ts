@@ -7819,6 +7819,7 @@ export interface components {
         /** @enum {string} */
         status: "live" | "not_measured" | "not_enough_runs";
         value?: number | null;
+        reason?: string;
       }[];
       items: {
         total: number;

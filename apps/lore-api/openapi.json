@@ -31871,6 +31871,9 @@
                 },
                 "value": {
                   "type": ["number", "null"]
+                },
+                "reason": {
+                  "type": "string"
                 }
               },
               "required": ["id", "status"],
