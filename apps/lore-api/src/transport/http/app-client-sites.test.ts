@@ -16,7 +16,7 @@ const REVIEWED_APP_CLIENT_SITES: Record<string, number> = {
   "transport/routes/agent-definitions/activity.ts": 1,
   "transport/routes/agent-definitions/agents.ts": 1,
   "transport/routes/analytics/activity.ts": 2,
-  "transport/routes/analytics/scorecard.ts": 1,
+  "transport/routes/analytics/scorecard.ts": 4,
   "transport/routes/assembly-lines/run-dod.ts": 1,
   "transport/routes/auto-merge/auto-merge.ts": 1,
   "transport/routes/backlog/backlog.ts": 1,

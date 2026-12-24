@@ -11,6 +11,11 @@ export const ScorecardTileSchema = z.object({
   id: z.string(),
   status: z.enum(SCORECARD_STATUSES),
   value: z.number().nullable().optional(),
+  /** How many items the figure was computed from. */
+  item_count: z.number().optional(),
+  /** Median and P85 lead time, in seconds, on the lead-time tile. */
+  median_seconds: z.number().nullable().optional(),
+  p85_seconds: z.number().nullable().optional(),
   /** Plain-words reason a tile has no figure. */
   reason: z.string().optional(),
 });

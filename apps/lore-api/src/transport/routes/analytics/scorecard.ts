@@ -10,6 +10,7 @@ import type {
   PipelineTaskSchema,
   PIPELINE_TASK_COLUMNS,
 } from "@re-cinq/lore-shared/models/pipeline-task.js";
+import type { PullRef } from "@re-cinq/lore-shared/project/pulls/pull-requests-port.js";
 import { floorConfigured } from "@re-cinq/lore-shared/floor/floor-client.js";
 import { zodResponse } from "../../http/zod-response.js";
 import { bearerScope } from "../../http/bearer-scope.js";
@@ -29,6 +30,11 @@ import {
   type MergedLoopTicket,
   type QualityGate,
 } from "../../../work/analytics/scorecard-quality.js";
+import {
+  computeScorecardLeadCost,
+  type ScorecardLeadCostResult,
+  type ScorecardPullRecord,
+} from "../../../work/analytics/scorecard-lead-cost.js";
 import { NOT_MEASURED_TILES } from "../../../work/analytics/scorecard-unmeasured.js";
 import { projectOn } from "../../../outbound/project-boot.js";
 import { withPool } from "../with-pool.js";
@@ -53,18 +59,29 @@ async function serveScorecard(
   h: ResponseToolkit,
 ): Promise<ResponseObject> {
   const readable = readableReposOf(request);
-  const result = await pool.query(
-    itemCountsSql(readable ? "lower(target_repo) = ANY($1)" : "TRUE"),
-    readable ? [lowerRepos(readable)] : [],
-  );
-  const row = result.rows[0] ?? {};
-  const body: Scorecard = {
-    window_days: 30,
-    tiles: [await qualityTile(pool, readable), ...NOT_MEASURED_TILES],
-    items: { total: Number(row.total ?? 0), merged: Number(row.merged ?? 0) },
-  };
+  const taskCounts = await queryItemCounts(pool, readable);
+  const rows = floorConfigured()
+    ? await queryMergedLoopRows(pool, readable)
+    : [];
+  const tiles = [
+    await qualityTile(pool, rows),
+    ...(await leadCostTiles(pool, rows)),
+    ...NOT_MEASURED_TILES,
+  ];
+  const body: Scorecard = { window_days: 30, tiles, items: taskCounts };
 
   return h.response(body);
+}
+
+async function queryItemCounts(
+  pool: Pool,
+  readable: string[] | null,
+): Promise<Scorecard["items"]> {
+  const { clause, params } = readableWhere(readable);
+  const result = await pool.query(itemCountsSql(clause), params);
+  const row = result.rows[0] ?? {};
+
+  return { total: Number(row.total ?? 0), merged: Number(row.merged ?? 0) };
 }
 
 const itemCountsSql = (scope: string) => `SELECT
@@ -78,36 +95,13 @@ type MergedLoopRow = Pick<
   "target_repo" | "issue_number" | "pr_number"
 >;
 
-/** The Quality gate, recomputed from floor runs and PR reviews each time the page opens; nothing is stored at merge time. */
-async function qualityTile(
-  pool: Pool,
-  readable: string[] | null,
-): Promise<ScorecardTile> {
-  if (!floorConfigured()) {
-    return { id: "quality", status: "not_measured" };
-  }
-  const rows = await queryMergedLoopRows(pool, readable);
-  const gates = await Promise.all(
-    [...groupRowsByRepo(rows)].map(([repo, repoRows]) =>
-      repoQualityGate(pool, repo, repoRows),
-    ),
-  );
-  const total = gates.reduce((sum, gate) => sum + gate.items.length, 0);
-  const passed = gates.reduce((sum, gate) => sum + gate.passed, 0);
-
-  return total === 0
-    ? { id: "quality", status: "not_enough_runs", value: null }
-    : { id: "quality", status: "live", value: passed / total };
-}
-
 async function queryMergedLoopRows(
   pool: Pool,
   readable: string[] | null,
 ): Promise<MergedLoopRow[]> {
-  const scope = readable ? "lower(target_repo) = ANY($1)" : "TRUE";
-  const params = readable ? [lowerRepos(readable)] : [];
+  const { clause, params } = readableWhere(readable);
   const result = await pool.query<MergedLoopRow>(
-    mergedLoopTicketsSql(scope),
+    mergedLoopTicketsSql(clause),
     params,
   );
 
@@ -121,16 +115,34 @@ const mergedLoopTicketsSql = (scope: string) => `SELECT
           AND issue_number IS NOT NULL AND pr_number IS NOT NULL
           AND created_at > now() - interval '30 days' AND ${scope}`;
 
-function groupRowsByRepo(
+function readableWhere(readable: string[] | null): {
+  clause: string;
+  params: string[][];
+} {
+  return readable
+    ? { clause: "lower(target_repo) = ANY($1)", params: [lowerRepos(readable)] }
+    : { clause: "TRUE", params: [] };
+}
+
+/** The Quality gate, recomputed from floor runs and PR reviews each time the page opens; nothing is stored at merge time. */
+async function qualityTile(
+  pool: Pool,
   rows: readonly MergedLoopRow[],
-): Map<string, MergedLoopRow[]> {
-  const byRepo = new Map<string, MergedLoopRow[]>();
-
-  for (const row of rows) {
-    byRepo.set(row.target_repo, [...(byRepo.get(row.target_repo) ?? []), row]);
+): Promise<ScorecardTile> {
+  if (!floorConfigured()) {
+    return { id: "quality", status: "not_measured" };
   }
+  const gates = await Promise.all(
+    [...groupRowsByRepo(rows)].map(([repo, repoRows]) =>
+      repoQualityGate(pool, repo, repoRows),
+    ),
+  );
+  const total = gates.reduce((sum, gate) => sum + gate.items.length, 0);
+  const passed = gates.reduce((sum, gate) => sum + gate.passed, 0);
 
-  return byRepo;
+  return total === 0
+    ? { id: "quality", status: "not_enough_runs", value: null }
+    : { id: "quality", status: "live", value: passed / total };
 }
 
 async function repoQualityGate(
@@ -145,4 +157,104 @@ async function repoQualityGate(
   }));
 
   return qualityGateOf({ runs, pulls }, tickets);
+}
+
+/** Median/P85 lead time and average cost per merged loop change, recomputed on each open from the readable repositories' merged pulls, issue events and floor runs. */
+async function leadCostTiles(
+  pool: Pool,
+  rows: readonly MergedLoopRow[],
+): Promise<ScorecardTile[]> {
+  if (!floorConfigured()) {
+    return [
+      { id: "lead_time", status: "not_measured" },
+      { id: "cost", status: "not_measured" },
+    ];
+  }
+  const { leadTime, cost } = await recomputeLeadCost(pool, rows);
+
+  return [leadTimeTile(leadTime), costTile(cost)];
+}
+
+const DAY_MS = 86_400_000;
+
+async function recomputeLeadCost(
+  pool: Pool,
+  rows: readonly MergedLoopRow[],
+): Promise<ScorecardLeadCostResult> {
+  const now = new Date();
+  const since = new Date(now.getTime() - 30 * DAY_MS).toISOString();
+  const repos = [...groupRowsByRepo(rows).keys()];
+  const pulls = (
+    await Promise.all(repos.map((repo) => mergedPullsOf(pool, repo, since)))
+  ).flat();
+
+  return computeScorecardLeadCost({
+    pulls,
+    now,
+    listIssueEvents: async (repo, issueNumber) =>
+      (await projectOn(pool, repo)).issues.listEvents(issueNumber),
+    runsFor: async (repo) => (await projectOn(pool, repo)).runs,
+  });
+}
+
+function leadTimeTile(
+  leadTime: ScorecardLeadCostResult["leadTime"],
+): ScorecardTile {
+  return {
+    id: "lead_time",
+    status: leadTime.itemCount === 0 ? "not_enough_runs" : "live",
+    value: leadTime.medianSeconds,
+    median_seconds: leadTime.medianSeconds,
+    p85_seconds: leadTime.p85Seconds,
+    item_count: leadTime.itemCount,
+  };
+}
+
+function costTile(cost: ScorecardLeadCostResult["cost"]): ScorecardTile {
+  return {
+    id: "cost",
+    status: cost.itemCount === 0 ? "not_enough_runs" : "live",
+    value: cost.averageUsd,
+    item_count: cost.itemCount,
+  };
+}
+
+async function mergedPullsOf(
+  pool: Pool,
+  repo: string,
+  since: string,
+): Promise<ScorecardPullRecord[]> {
+  const { pulls } = await projectOn(pool, repo);
+  const merged = await pulls.listMergedSince(since);
+
+  return merged.flatMap((pull) => toScorecardPull(repo, pull));
+}
+
+function toScorecardPull(repo: string, pull: PullRef): ScorecardPullRecord[] {
+  if (pull.mergedAt === undefined) {
+    return [];
+  }
+
+  return [
+    {
+      repo,
+      prNumber: pull.number,
+      branch: pull.branch,
+      merged: true,
+      openedAt: pull.createdAt ?? pull.mergedAt,
+      mergedAt: pull.mergedAt,
+    },
+  ];
+}
+
+function groupRowsByRepo(
+  rows: readonly MergedLoopRow[],
+): Map<string, MergedLoopRow[]> {
+  const byRepo = new Map<string, MergedLoopRow[]>();
+
+  for (const row of rows) {
+    byRepo.set(row.target_repo, [...(byRepo.get(row.target_repo) ?? []), row]);
+  }
+
+  return byRepo;
 }

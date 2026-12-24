@@ -31872,6 +31872,15 @@
                 "value": {
                   "type": ["number", "null"]
                 },
+                "item_count": {
+                  "type": "number"
+                },
+                "median_seconds": {
+                  "type": ["number", "null"]
+                },
+                "p85_seconds": {
+                  "type": ["number", "null"]
+                },
                 "reason": {
                   "type": "string"
                 }
