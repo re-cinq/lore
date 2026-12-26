@@ -39,6 +39,7 @@ export type IconName =
   | "navPools"
   | "navAnalytics"
   | "navSpend"
+  | "navScorecard"
   | "navGaps"
   | "navAudit"
   | "signOut"
@@ -91,6 +92,7 @@ const PIXELART: Record<IconName, string> = {
   navPools: "pixelarticons:database",
   navAnalytics: "pixelarticons:chart-bar",
   navSpend: "pixelarticons:coin",
+  navScorecard: "pixelarticons:clipboard",
   navGaps: "pixelarticons:zap",
   navAudit: "pixelarticons:script",
   signOut: "pixelarticons:logout",
@@ -144,6 +146,7 @@ const LUCIDE: Record<IconName, string> = {
   navPools: "lucide:database",
   navAnalytics: "lucide:chart-column",
   navSpend: "lucide:wallet",
+  navScorecard: "lucide:clipboard-check",
   navGaps: "lucide:scan-search",
   navAudit: "lucide:scroll-text",
   signOut: "lucide:log-out",

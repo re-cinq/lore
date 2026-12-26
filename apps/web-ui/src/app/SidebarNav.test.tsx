@@ -38,6 +38,7 @@ const PRIMARY_LINKS = [
   { href: "/pools", label: "Pools" },
   { href: "/analytics", label: "Analytics" },
   { href: "/spend", label: "Spend" },
+  { href: "/scorecard", label: "Scorecard" },
   { href: "/gaps", label: "Gaps" },
   { href: "/audit", label: "Audit" },
 ];
@@ -362,7 +363,7 @@ describe("SidebarNav accordion groups", () => {
 
     expect(insights).toHaveAttribute("aria-expanded", "false");
 
-    for (const label of ["Analytics", "Spend", "Gaps", "Audit"]) {
+    for (const label of ["Analytics", "Spend", "Scorecard", "Gaps", "Audit"]) {
       expect(screen.queryByRole("link", { name: label })).toBeNull();
     }
     expect(linkByLabel("Repos")).toBeInTheDocument();

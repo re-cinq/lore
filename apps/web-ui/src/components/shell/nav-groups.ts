@@ -40,6 +40,7 @@ export const navGroups: NavGroup[] = [
     links: [
       { href: "/analytics", label: "Analytics", icon: "navAnalytics" },
       { href: "/spend", label: "Spend", icon: "navSpend" },
+      { href: "/scorecard", label: "Scorecard", icon: "navScorecard" },
       { href: "/gaps", label: "Gaps", icon: "navGaps" },
       { href: "/audit", label: "Audit", icon: "navAudit" },
     ],
