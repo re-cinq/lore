@@ -1,0 +1,86 @@
+*** User story 1: a bug is reproduced in a sandbox. Holds the issues, labels and runs the other parts share.
+*** @spec issue-triage spec.md#User+Story+1
+mod ISSUE-TRIAGE-REPRODUCTION is
+  including SOUP .
+  protecting PHRASES .
+
+  sorts Issue Label Stage .
+  ops first second : -> Issue [ctor] .
+  op childOf : Issue -> Issue [ctor] .
+  ops noLabel needsTriage needsRepro reproducedLabel unableLabel diagnosedLabel skippedLabel : -> Label [ctor] .
+  ops notActionable failedLabel needsPriority implementationLabel priorityLabel : -> Label [ctor] .
+  ops atReproduce atDiagnose atVerify atClose atDecompose atFiling atGate : -> Stage [ctor] .
+
+  op label : Issue Label -> Fact [ctor] .
+  op run : Issue Stage -> Fact [ctor] .
+  op repo : Issue -> Fact [ctor] .
+  op ranInPod : Issue -> Fact [ctor] .
+  op tries : Issue Nat -> Fact [ctor] .
+  *** bookkeeping: a run took this issue up
+  op ran : Issue -> Fact [ctor] .
+
+  vars ISSUE : Issue .
+  vars LABEL : Label .
+  vars STAGE : Stage .
+  vars SOUP : Soup .
+  vars COUNT : Nat .
+
+  eq label(ISSUE, LABEL) label(ISSUE, LABEL) = label(ISSUE, LABEL) .
+  eq ranInPod(ISSUE) ranInPod(ISSUE) = ranInPod(ISSUE) .
+  eq ran(ISSUE) ran(ISSUE) = ran(ISSUE) .
+
+  op running : Issue Soup -> Bool .
+  eq running(ISSUE, run(ISSUE, STAGE) SOUP) = true .
+  eq running(ISSUE, SOUP) = false [owise] .
+
+  op clearTries : Issue Soup -> Soup .
+  eq clearTries(ISSUE, tries(ISSUE, COUNT) SOUP) = SOUP .
+  eq clearTries(ISSUE, SOUP) = SOUP [owise] .
+
+  *** @stmt S1 @fc3f1d81 a new issue with a reproduction repository is reproduced in a pod and labelled reproduced
+  op reproduce : Issue Soup -> Soup .
+  eq reproduce(ISSUE, run(ISSUE, atReproduce) SOUP) =
+    run(ISSUE, atDiagnose) label(ISSUE, reproducedLabel) ranInPod(ISSUE) clearTries(ISSUE, SOUP) .
+  rl [reproduce-succeeds] : { run(ISSUE, atReproduce) repo(ISSUE) SOUP } =>
+    { reproduce(ISSUE, run(ISSUE, atReproduce) repo(ISSUE) SOUP) } .
+  eq scenario("issue-triage:S1") =
+    reproduce(first, label(first, needsTriage) repo(first) run(first, atReproduce))
+    == label(first, needsTriage) repo(first) run(first, atDiagnose) label(first, reproducedLabel) ranInPod(first) .
+
+  op called : Issue -> String .
+  eq called(first) = "issue 1" .
+  eq called(second) = "issue 2" .
+  eq called(childOf(ISSUE)) = "the child of " + called(ISSUE) .
+
+  op named : Label -> String .
+  eq named(needsTriage) = "needs-triage" .
+  eq named(needsRepro) = "needs-reproduction" .
+  eq named(reproducedLabel) = "reproduced" .
+  eq named(unableLabel) = "unable-to-reproduce" .
+  eq named(diagnosedLabel) = "diagnosed" .
+  eq named(skippedLabel) = "skipped" .
+  eq named(notActionable) = "not-actionable" .
+  eq named(failedLabel) = "failed" .
+  eq named(needsPriority) = "needs-priority" .
+  eq named(implementationLabel) = "lore:implementation" .
+  eq named(priorityLabel) = "priority" .
+
+  op station : Stage -> String .
+  eq station(atReproduce) = "reproduce" .
+  eq station(atDiagnose) = "diagnose" .
+  eq station(atVerify) = "verify" .
+  eq station(atClose) = "close-obsolete" .
+  eq station(atDecompose) = "decompose" .
+  eq station(atFiling) = "file-issues" .
+  eq station(atGate) = "human-gate" .
+
+  eq say(label(ISSUE, LABEL)) = called(ISSUE) + " is labelled " + named(LABEL) + "." .
+  eq unsay(label(ISSUE, LABEL), SOUP) = called(ISSUE) + " loses the label " + named(LABEL) + "." .
+  eq say(run(ISSUE, STAGE)) = "The run of " + called(ISSUE) + " is at " + station(STAGE) + "." .
+  eq unsay(run(ISSUE, STAGE), SOUP) = "The run of " + called(ISSUE) + " leaves " + station(STAGE) + "." .
+  eq say(repo(ISSUE)) = called(ISSUE) + " comes with a reproduction repository." .
+  eq say(ranInPod(ISSUE)) = "" .
+  eq say(ran(ISSUE)) = "" .
+  eq say(tries(ISSUE, COUNT)) = "Failed attempts at " + called(ISSUE) + ": " + string(COUNT, 10) + "." .
+  eq act('reproduce-succeeds) = "The reproduction confirms the bug." .
+endm

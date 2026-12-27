@@ -1,0 +1,51 @@
+*** Acting from the inbox: approve a plan, open an onboarding pull request, and what comes back.
+*** @spec inbox spec.md#FR4
+mod INBOX-ACTIONS is
+  including INBOX-READ .
+
+  *** bookkeeping for FR4.4: an approval this person tried was refused
+  op refused : Member -> Fact [ctor] .
+
+  vars MEMBER : Member .
+  vars SOUP : Soup .
+
+  *** @stmt FR4.4 @b5024471 an action's outcome is reported on the item; an accepted one marks it handled
+  crl [plan-approved] : { member(MEMBER) plan(inReview) SOUP } =>
+    { member(MEMBER) plan(approved) handled(MEMBER, planItem) SOUP }
+    if listed(MEMBER, planItem, plan(inReview) SOUP) .
+  crl [approval-refused] : { member(MEMBER) plan(inReview) SOUP } =>
+    { refused(MEMBER) member(MEMBER) plan(inReview) SOUP }
+    if MEMBER == anna /\ listed(MEMBER, planItem, plan(inReview) SOUP) /\ not has(refused(MEMBER), SOUP) .
+
+  *** @stmt FR4.1 @aa5e151d a plan_review item offers Approve and Open plan
+  *** @stmt FR4.3 @8e87e8ce an onboarding_pr item offers Open on GitHub only
+  op actionsSaid : Soup -> Sayings .
+  eq actionsSaid(SOUP) = offers(SOUP, SOUP) ;; refusals(SOUP) .
+
+  op offers : Soup Soup -> Sayings .
+  eq offers(member(MEMBER) REST:Soup, SOUP) = offered(MEMBER, SOUP) ;; offers(REST:Soup, SOUP) .
+  eq offers(REST:Soup, SOUP) = nothingSaid [owise] .
+
+  op refusals : Soup -> Sayings .
+  eq refusals(refused(MEMBER) SOUP) =
+    shows("inbox:FR4.4", "outcome for " + called(MEMBER), "label", "refused, with the reason") ;;
+    refusals(SOUP) .
+  eq refusals(SOUP) = nothingSaid [owise] .
+
+  op offered : Member Soup -> Sayings .
+  eq offered(MEMBER, SOUP) =
+    (if listed(MEMBER, planItem, SOUP)
+     then shows("inbox:FR4.1", "approve for " + called(MEMBER), "action", "plan-approved") ;;
+       shows("inbox:FR4.1", "open plan for " + called(MEMBER), "label", "Open plan")
+     else nothingSaid fi) ;;
+    (if listed(MEMBER, onboardingItem, SOUP)
+     then shows("inbox:FR4.3", "open PR for " + called(MEMBER), "label", "Open on GitHub") ;;
+       hides("inbox:FR4.3", "approve onboarding for " + called(MEMBER))
+     else nothingSaid fi) .
+
+  *** @skip @f658640a the OpenAPI document and generated types are outside what the model walks
+
+  eq say(refused(MEMBER)) = called(MEMBER) + "'s approval is refused." .
+  eq act('plan-approved) = "A member approves the plan from the inbox." .
+  eq act('approval-refused) = "Lore refuses the approval." .
+endm

@@ -1,0 +1,25 @@
+*** Compliance requirements: where untrusted reproduction code runs. The rest is platform plumbing.
+*** @spec issue-triage spec.md#Compliance+Requirements
+mod ISSUE-TRIAGE-COMPLIANCE is
+  including ISSUE-TRIAGE-REPRODUCTION .
+
+  vars ISSUE : Issue .
+  vars SOUP : Soup .
+
+  *** @skip @9a1bfe9d which event bus and webhook ingress carry events is outside what the model walks
+  *** @skip @2807bb94 the floor's own run records are outside what the model walks
+  *** @skip @3c24341a the floor's schema validation of the YAML is outside what the model walks
+  *** @skip @a2908963 where the floor stores and recovers its position is outside what the model walks
+
+  *** @stmt CR3 @0c62d713 reproduction repositories run in a dedicated agent pod
+  *** @stmt CR6 @99c721f6 reproduction code never runs on the coordinator or the stations service
+  eq holds("issue-triage:CR3", label(ISSUE, reproducedLabel) SOUP) = has(ranInPod(ISSUE), SOUP) .
+  eq holds("issue-triage:CR3", label(ISSUE, unableLabel) SOUP) = has(ranInPod(ISSUE), SOUP) .
+  eq holds("issue-triage:CR3", SOUP) = true [owise] .
+  eq holds("issue-triage:CR6", label(ISSUE, reproducedLabel) SOUP) = has(ranInPod(ISSUE), SOUP) .
+  eq holds("issue-triage:CR6", label(ISSUE, unableLabel) SOUP) = has(ranInPod(ISSUE), SOUP) .
+  eq holds("issue-triage:CR6", SOUP) = true [owise] .
+
+  eq claim("issue-triage:CR3") = "a reproduction that ran, ran in a dedicated agent pod." .
+  eq claim("issue-triage:CR6") = "reproduction code runs nowhere but in its pod." .
+endm

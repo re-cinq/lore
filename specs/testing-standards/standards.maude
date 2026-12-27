@@ -1,0 +1,76 @@
+*** How tests are named, written, placed, and what they cover.
+*** @spec testing-standards spec.md#Standards,Naming,Spec-sentence,Assertions,Placement,Structure,What+to+test
+mod TESTING-STANDARDS-STANDARDS is
+  including SOUP .
+  protecting AGREEMENT .
+  protecting PHRASES .
+
+  sorts Subproject TestKind Label .
+  ops shared mcpServer agent webUi : -> Subproject [ctor] .
+  ops pureUnit acceptance : -> TestKind [ctor] .
+  ops behavioural unitForm : -> Label [ctor] .
+
+  op testToWrite : TestKind -> Fact [ctor] .
+  *** a written test: its kind and the form of its label
+  op written : TestKind Label -> Fact [ctor] .
+  op linked : TestKind -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars KIND : TestKind .
+  vars LABEL : Label .
+
+  *** @stmt S1 @8b49d64d the behavioural form: given, when, then
+  rl [author-names-behaviourally] : { testToWrite(KIND) SOUP } => { written(KIND, behavioural) SOUP } .
+  *** @stmt S2 @50c7b3a8 the unit form: function returns expected when condition
+  rl [author-names-as-unit] : { testToWrite(KIND) SOUP } => { written(KIND, unitForm) SOUP } .
+
+  *** @stmt S3 @78119831 only an acceptance test may opt into the describe chain that links it to a statement
+  crl [author-links-acceptance-test] : { written(acceptance, LABEL) SOUP } =>
+    { written(acceptance, LABEL) linked(acceptance) SOUP }
+    if not has(linked(acceptance), SOUP) .
+  eq holds("testing-standards:S3", linked(pureUnit) SOUP) = false .
+  eq holds("testing-standards:S3", SOUP) = true [owise] .
+
+  op placement : Subproject -> String .
+  eq placement(agent) = "src/__tests__" .
+  eq placement(mcpServer) = "src/__tests__" .
+  eq placement(shared) = "next to the source" .
+  eq placement(webUi) = "next to the source" .
+
+  *** @stmt S4 @bb2323f7 prefer one whole-object assertion over many single-field ones
+  *** @stmt S5 @bb24a4d3 no toBeDefined before toMatch or toMatchObject
+  *** @stmt S6 @4cc40f38 exception checks are one rejects.toThrow expectation
+  *** @stmt S7 @01c51ab6 optional chaining in assertions
+  *** @stmt S8 @53c7e833 agent and mcp-server keep tests in src/__tests__
+  *** @stmt S9 @0f3a7cf6 shared and web-ui keep tests next to the source
+  *** @stmt S10 @5ba20fde extract pure functions so logic is testable without IO or components
+  *** @stmt S11 @e446fc01 mocks are vi.fn, filesystem work uses a tmpdir made and removed around each test
+  *** @stmt S12 @273532a2 duplicated test structure is removed with test.each, beforeEach or helpers
+  *** @stmt S13 @1795e350 test pure logic, not thin wrappers around an external API or the database
+  op standardsSaid : Soup -> Sayings .
+  eq standardsSaid(SOUP) =
+    says("testing-standards:S4", "asserting many fields", "use", "toEqual or toMatchObject") ;;
+    says("testing-standards:S5", "toBeDefined before toMatch", "use", "never") ;;
+    says("testing-standards:S6", "asserting an exception", "use", "one rejects.toThrow") ;;
+    says("testing-standards:S7", "asserting a nested field", "use", "optional chaining") ;;
+    says("testing-standards:S8", "tests of agent", "place", placement(agent)) ;;
+    says("testing-standards:S8", "tests of mcp-server", "place", placement(mcpServer)) ;;
+    says("testing-standards:S9", "tests of shared", "place", placement(shared)) ;;
+    says("testing-standards:S9", "tests of web-ui", "place", placement(webUi)) ;;
+    says("testing-standards:S10", "testable logic", "form", "pure function") ;;
+    says("testing-standards:S11", "a mock", "use", "vi.fn") ;;
+    says("testing-standards:S11", "filesystem work", "use", "a tmpdir per test") ;;
+    says("testing-standards:S12", "duplicated test structure", "use", "test.each, beforeEach or helpers") ;;
+    says("testing-standards:S13", "pure logic", "tested", "yes") ;;
+    says("testing-standards:S13", "a thin wrapper", "tested", "no") .
+
+  eq say(testToWrite(pureUnit)) = "A pure unit test is to be written." .
+  eq say(testToWrite(acceptance)) = "An acceptance test is to be written." .
+  eq say(written(KIND, behavioural)) = "The test is named given, when, then." .
+  eq say(written(KIND, unitForm)) = "The test is named returns, when." .
+  eq say(linked(KIND)) = "The test links to a spec statement." .
+  eq act('author-names-behaviourally) = "The author uses the behavioural form." .
+  eq act('author-names-as-unit) = "The author uses the unit form." .
+  eq act('author-links-acceptance-test) = "The author opts into the spec-sentence link." .
+  eq claim("testing-standards:S3") = "a pure unit test never links to a spec statement." .
+endm

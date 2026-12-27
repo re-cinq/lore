@@ -1,0 +1,22 @@
+*** User story 5: a person hands a diagnosed issue to the implementation loop.
+*** @spec issue-triage spec.md#User+Story+5
+mod ISSUE-TRIAGE-HANDOFF is
+  including ISSUE-TRIAGE-REPRODUCTION .
+
+  op implementing : Issue -> Fact [ctor] .
+
+  vars ISSUE : Issue .
+  vars SOUP : Soup .
+
+  *** @stmt S5 @75b159cc the implementation loop starts only once a person applies lore:implementation
+  op handOff : Issue Soup -> Soup .
+  eq handOff(ISSUE, run(ISSUE, atGate) SOUP) = implementing(ISSUE) SOUP .
+  rl [maintainer-applies-implementation] : { run(ISSUE, atGate) SOUP } =>
+    { label(ISSUE, implementationLabel) handOff(ISSUE, run(ISSUE, atGate) SOUP) } .
+  eq holds("issue-triage:S5", implementing(ISSUE) SOUP) = has(label(ISSUE, implementationLabel), SOUP) .
+  eq holds("issue-triage:S5", SOUP) = true [owise] .
+
+  eq say(implementing(ISSUE)) = "The implementation loop starts on " + called(ISSUE) + "." .
+  eq act('maintainer-applies-implementation) = "A maintainer applies lore:implementation." .
+  eq claim("issue-triage:S5") = "the implementation loop starts only after a person applies lore:implementation." .
+endm

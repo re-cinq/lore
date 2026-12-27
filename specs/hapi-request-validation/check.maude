@@ -1,0 +1,21 @@
+*** What the check of the hapi request validation spec runs: the kernel, the model, where a search starts.
+load ../../kernel/all.maude
+load requirements.maude
+load solution.maude
+load criteria.maude
+load spec.maude
+
+mod HAPI-REQUEST-VALIDATION-CHECK is
+  including HAPI-REQUEST-VALIDATION .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "hapi-request-validation" .
+  eq start("lore-api") = idle
+    offer(goesTo(memoryRoute)) offer(goesTo(taskRoute)) offer(goesTo(ingestRoute)) offer(goesTo(slackWebhook))
+    offer(bearer(noToken)) offer(bearer(weakToken)) offer(bearer(writeToken))
+    offer(body(goodBody)) offer(body(goodAsText)) offer(body(badField)) offer(body(noIssues))
+    offer(body(badJson)) offer(body(hugeBody)) .
+  eq said(SOUP) = hapiSaid .
+endm

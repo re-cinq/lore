@@ -1,0 +1,41 @@
+*** What the documentation and the web UI tell a developer about installing.
+*** @spec npx-install spec.md#Documentation
+mod NPX-INSTALL-DOCUMENTATION is
+  including SOUP .
+  protecting SCREEN .
+
+  sorts ApiSetting .
+  ops urlSet urlUnset : -> ApiSetting [ctor] .
+
+  op webSettings : ApiSetting -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars SETTING : ApiSetting .
+
+  op commandFor : ApiSetting -> String .
+  eq commandFor(urlSet) = "LORE_API_URL=<api_url> npx -y @re-cinq/lore-mcp@latest setup" .
+  eq commandFor(urlUnset) = "npx -y @re-cinq/lore-mcp@latest setup" .
+
+  op documentationSaid : Soup -> Sayings .
+  *** @stmt M1 @932bc6ea the docs describe npx and not the clone; the self-update spec reads Retired
+  *** @stmt M2 @407ea3b5 the web UI shows the npx command and Node 22, and drops the clone steps
+  eq documentationSaid(webSettings(SETTING) SOUP) =
+    shows("npx-install:M1", "CLAUDE.md", "install", "npx") ;;
+    shows("npx-install:M1", "connect-claude-code page", "install", "npx") ;;
+    shows("npx-install:M1", "mcp-server README", "install", "npx") ;;
+    shows("npx-install:M1", "onboarding AGENTS.md", "install", "npx") ;;
+    shows("npx-install:M1", "mcp-self-update spec", "status", "Retired") ;;
+    webCard("repository overview install", SETTING) ;;
+    webCard("settings developer install card", SETTING) .
+  eq documentationSaid(SOUP) = nothingSaid [owise] .
+
+  op webCard : String ApiSetting -> Sayings .
+  vars PART : String .
+  eq webCard(PART, SETTING) =
+    shows("npx-install:M2", PART, "command", commandFor(SETTING)) ;;
+    shows("npx-install:M2", PART, "requires", "Node 22 or newer") ;;
+    hides("npx-install:M2", PART + " clone steps") .
+
+  eq say(webSettings(urlSet)) = "The settings hold an api_url." .
+  eq say(webSettings(urlUnset)) = "The settings hold no api_url." .
+endm

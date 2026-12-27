@@ -1,0 +1,22 @@
+*** Assumptions: who triggers triage, what it hands on, and the order of its stations.
+*** @spec issue-triage spec.md#Assumptions
+mod ISSUE-TRIAGE-ASSUMPTIONS is
+  including ISSUE-TRIAGE-REQUIREMENTS .
+
+  vars ISSUE : Issue .
+  vars SOUP : Soup .
+
+  *** @skip @50945e15 which agent subsystem hosts the models is outside what the model walks
+  *** @skip @f74e29f3 which team owns the services is outside what the model walks
+
+  *** @stmt A2 @503e90f1 fixing is out of scope; triage hands off to the implementation loop
+  eq scenario("issue-triage:A2") = handOff(first, run(first, atGate)) == implementing(first) .
+  *** @stmt A4 @1eafd018 maintainers trigger triage by adding lore:triage or needs-triage
+  eq scenario("issue-triage:A4") = running(first, start(first, repo(first) label(first, needsTriage))) .
+  *** @stmt A5 @48188d76 the pipeline goes reproduce, then diagnose, then verify
+  eq holds("issue-triage:A5", run(ISSUE, atDiagnose) SOUP) = has(label(ISSUE, reproducedLabel), SOUP) .
+  eq holds("issue-triage:A5", run(ISSUE, atVerify) SOUP) = has(diagnosis(ISSUE), SOUP) .
+  eq holds("issue-triage:A5", SOUP) = true [owise] .
+
+  eq claim("issue-triage:A5") = "diagnosis follows reproduction, and verification follows diagnosis." .
+endm

@@ -1,0 +1,140 @@
+*** Implementation reconciliation: every issue is assessed against main and CI before it is reproduced.
+*** @spec issue-triage spec.md#Implementation+reconciliation
+mod ISSUE-TRIAGE-RECONCILIATION is
+  including ISSUE-TRIAGE-REQUIREMENTS .
+
+  op atAssess : -> Stage [ctor] .
+  ops assessed partly personOnly blocked narrowed archived edited prioritised queued : Issue -> Fact [ctor] .
+  op handbacks : Issue Nat -> Fact [ctor] .
+  *** bookkeeping: an issue was rewritten without passing proof
+  op unprovenWrite : -> Fact [ctor] .
+
+  vars ISSUE : Issue .
+  vars STAGE : Stage .
+  vars SOUP : Soup .
+  vars COUNT : Nat .
+
+  eq assessed(ISSUE) assessed(ISSUE) = assessed(ISSUE) .
+  eq blocked(ISSUE) blocked(ISSUE) = blocked(ISSUE) .
+  eq narrowed(ISSUE) narrowed(ISSUE) = narrowed(ISSUE) .
+  eq archived(ISSUE) archived(ISSUE) = archived(ISSUE) .
+  eq edited(ISSUE) edited(ISSUE) = edited(ISSUE) .
+  *** an assessment can close an issue still labelled only needs-triage, which the sweep then takes up again
+  eq closed(ISSUE) closed(ISSUE) = closed(ISSUE) .
+  eq evidence(ISSUE) evidence(ISSUE) = evidence(ISSUE) .
+
+  *** an assessment that ends moves the run on and forgets its corrections
+  op assessedTo : Issue Stage Soup -> Soup .
+  eq assessedTo(ISSUE, STAGE, handbacks(ISSUE, COUNT) SOUP) = assessedTo(ISSUE, STAGE, SOUP) .
+  eq assessedTo(ISSUE, STAGE, run(ISSUE, atAssess) SOUP) = run(ISSUE, STAGE) assessed(ISSUE) SOUP [owise] .
+
+  *** @skip @38bfe543 how CI reports are ingested and stored is outside what the model walks
+  *** @skip @065dbb56 what the decompose recipe tells its agent to search for is outside what the model walks
+
+  *** @stmt FR34 @477a5098 every issue is assessed before reproduction, as missing, partial or present
+  ceq start(ISSUE, SOUP) = run(ISSUE, atAssess) ran(ISSUE) SOUP
+    if not running(ISSUE, SOUP) /\ not has(switchOff, SOUP) /\ not withdrawn("issue-triage:FR17", SOUP) .
+  eq amendedBy("issue-triage:FR17") = "issue-triage:FR34" .
+  eq holds("issue-triage:FR34", run(ISSUE, atReproduce) SOUP) = has(assessed(ISSUE), SOUP) .
+  eq holds("issue-triage:FR34", SOUP) = true [owise] .
+
+  op present : Issue Soup -> Bool .
+  eq present(ISSUE, SOUP) = has(implemented(ISSUE), SOUP) and has(proven(ISSUE), SOUP) .
+  op partial : Issue Soup -> Bool .
+  eq partial(ISSUE, SOUP) = has(partly(ISSUE), SOUP) and has(proven(ISSUE), SOUP) .
+
+  *** @stmt FR35 @138da2ab nothing is completed or narrowed without passing proof; else it goes to reproduction
+  crl [assess-finds-present] : { run(ISSUE, atAssess) SOUP } =>
+    { assessedTo(ISSUE, atClose, run(ISSUE, atAssess) SOUP) }
+    if present(ISSUE, SOUP) /\ not has(personOnly(ISSUE), SOUP) .
+  crl [assess-leaves-unchanged] : { run(ISSUE, atAssess) SOUP } =>
+    { assessedTo(ISSUE, atReproduce, run(ISSUE, atAssess) SOUP) }
+    if not present(ISSUE, SOUP) /\ not partial(ISSUE, SOUP) /\ not has(personOnly(ISSUE), SOUP) .
+  eq holds("issue-triage:FR35", unprovenWrite SOUP) = false .
+  eq holds("issue-triage:FR35", closed(ISSUE) SOUP) = has(proven(ISSUE), SOUP) .
+  eq holds("issue-triage:FR35", SOUP) = true [owise] .
+
+  *** @stmt FR36 @56f36c2c partial work narrows the original issue; three handbacks at most; person work stays blocked
+  op narrow : Issue Soup -> Soup .
+  eq narrow(ISSUE, SOUP) = narrowed(ISSUE) archived(ISSUE)
+    (if has(proven(ISSUE), SOUP) then none else unprovenWrite fi) assessedTo(ISSUE, atReproduce, SOUP) .
+  crl [assess-finds-partial] : { run(ISSUE, atAssess) SOUP } => { narrow(ISSUE, run(ISSUE, atAssess) SOUP) }
+    if partial(ISSUE, SOUP) /\ not has(personOnly(ISSUE), SOUP) .
+  crl [assess-finds-person-only] : { run(ISSUE, atAssess) SOUP } =>
+    { blocked(ISSUE) assessedTo(ISSUE, atReproduce, run(ISSUE, atAssess) SOUP) } if has(personOnly(ISSUE), SOUP) .
+  op handBack : Issue Soup -> Soup .
+  eq handBack(ISSUE, handbacks(ISSUE, 3) run(ISSUE, atAssess) SOUP) = label(ISSUE, failedLabel) SOUP .
+  eq handBack(ISSUE, handbacks(ISSUE, 2) SOUP) = handbacks(ISSUE, 3) SOUP .
+  eq handBack(ISSUE, handbacks(ISSUE, 1) SOUP) = handbacks(ISSUE, 2) SOUP .
+  eq handBack(ISSUE, SOUP) = handbacks(ISSUE, 1) SOUP [owise] .
+  crl [assessment-proof-is-invalid] : { run(ISSUE, atAssess) SOUP } =>
+    { handBack(ISSUE, run(ISSUE, atAssess) SOUP) } if has(implemented(ISSUE), SOUP) or has(partly(ISSUE), SOUP) .
+  eq holds("issue-triage:FR36", handbacks(ISSUE, COUNT) SOUP) = COUNT <= 3 .
+  eq holds("issue-triage:FR36", unprovenWrite SOUP) = false .
+  eq holds("issue-triage:FR36", narrowed(ISSUE) SOUP) = has(archived(ISSUE), SOUP) .
+  eq holds("issue-triage:FR36", blocked(ISSUE) closed(ISSUE) SOUP) = false .
+  eq holds("issue-triage:FR36", SOUP) = true [owise] .
+
+  *** @stmt FR37 @1bf38e14 an edited report, an advanced main or a red CI rerun keeps the issue open
+  crl [report-is-edited] : { assessed(ISSUE) proven(ISSUE) run(ISSUE, STAGE) SOUP } =>
+    { edited(ISSUE) assessed(ISSUE) run(ISSUE, STAGE) SOUP } if not has(closed(ISSUE), SOUP) .
+  crl [ci-rerun-turns-red] : { assessed(ISSUE) proven(ISSUE) run(ISSUE, STAGE) SOUP } =>
+    { assessed(ISSUE) run(ISSUE, STAGE) SOUP } if not has(closed(ISSUE), SOUP) .
+  eq holds("issue-triage:FR37", closed(ISSUE) SOUP) = has(proven(ISSUE), SOUP) and not has(edited(ISSUE), SOUP) .
+  eq holds("issue-triage:FR37", SOUP) = true [owise] .
+
+  *** @stmt FR38 @ef67e81f an obsolete verdict without behavioral proof reaches the human gate, not closure
+  eq holds("issue-triage:FR38", closed(ISSUE) SOUP) = present(ISSUE, SOUP) .
+  eq holds("issue-triage:FR38", SOUP) = true [owise] .
+  eq scenario("issue-triage:FR38") = closeObsolete(first, run(first, atClose)) == run(first, atGate) .
+
+  *** @stmt FR39 @0ead0a42 a person-only filed task stays blocked, so a priority cannot queue it
+  op prioritise : Issue Soup -> Soup .
+  eq prioritise(ISSUE, SOUP) =
+    prioritised(ISSUE) (if has(personOnly(ISSUE), SOUP) then none else queued(ISSUE) fi) SOUP .
+  crl [person-prioritises-child] : { label(childOf(ISSUE), needsPriority) SOUP } =>
+    { prioritise(childOf(ISSUE), label(childOf(ISSUE), needsPriority) SOUP) }
+    if not has(prioritised(childOf(ISSUE)), SOUP) .
+  eq holds("issue-triage:FR39", personOnly(ISSUE) queued(ISSUE) SOUP) = false .
+  eq holds("issue-triage:FR39", SOUP) = true [owise] .
+
+  *** @stmt FR41 @62fd5abe every triage agent reads the issue from what load-implementation wrote
+  *** @stmt FR42 @7989505f every agent is handed the issue thread by load-implementation
+  eq holds("issue-triage:FR41", run(ISSUE, atReproduce) SOUP) = has(assessed(ISSUE), SOUP) .
+  eq holds("issue-triage:FR41", run(ISSUE, atDiagnose) SOUP) = has(assessed(ISSUE), SOUP) .
+  eq holds("issue-triage:FR41", SOUP) = true [owise] .
+  eq holds("issue-triage:FR42", run(ISSUE, atReproduce) SOUP) = has(assessed(ISSUE), SOUP) .
+  eq holds("issue-triage:FR42", run(ISSUE, atDiagnose) SOUP) = has(assessed(ISSUE), SOUP) .
+  eq holds("issue-triage:FR42", run(ISSUE, atVerify) SOUP) = has(assessed(ISSUE), SOUP) .
+  eq holds("issue-triage:FR42", run(ISSUE, atDecompose) SOUP) = has(assessed(ISSUE), SOUP) .
+  eq holds("issue-triage:FR42", SOUP) = true [owise] .
+
+  eq station(atAssess) = "load-implementation" .
+  eq say(assessed(ISSUE)) = "" .
+  eq say(partly(ISSUE)) = "Part of what " + called(ISSUE) + " reports is implemented." .
+  eq say(personOnly(ISSUE)) = "Only a person can do the work of " + called(ISSUE) + "." .
+  eq say(blocked(ISSUE)) = called(ISSUE) + " is blocked." .
+  eq say(narrowed(ISSUE)) = called(ISSUE) + " is narrowed to the remaining gap." .
+  eq say(archived(ISSUE)) = "" .
+  eq say(edited(ISSUE)) = "The report of " + called(ISSUE) + " is edited." .
+  eq say(prioritised(ISSUE)) = "A person adds a priority to " + called(ISSUE) + "." .
+  eq say(queued(ISSUE)) = called(ISSUE) + " is queued for implementation." .
+  eq say(handbacks(ISSUE, COUNT)) = "Corrections asked for " + called(ISSUE) + ": " + string(COUNT, 10) + "." .
+  eq say(unprovenWrite) = "An issue is rewritten without proof." .
+  eq act('assess-finds-present) = "The assessment finds the report implemented, with proof." .
+  eq act('assess-leaves-unchanged) = "The assessment leaves the report unchanged." .
+  eq act('assess-finds-partial) = "The assessment finds the report partly implemented." .
+  eq act('assess-finds-person-only) = "The assessment finds person-only work." .
+  eq act('assessment-proof-is-invalid) = "The assessment's source proof is invalid." .
+  eq act('report-is-edited) = "Someone edits the report." .
+  eq act('ci-rerun-turns-red) = "A CI rerun turns the test red." .
+  eq act('person-prioritises-child) = "A person prioritises a filed child issue." .
+  eq claim("issue-triage:FR34") = "nothing is reproduced before it is assessed." .
+  eq claim("issue-triage:FR35") = "nothing is completed or narrowed without passing proof." .
+  eq claim("issue-triage:FR36") = "partial rewrites are archived, handbacks bounded, blocked work stays open." .
+  eq claim("issue-triage:FR37") = "a closed issue has current proof and an unedited report." .
+  eq claim("issue-triage:FR38") = "nothing closes without behavioral proof." .
+  eq claim("issue-triage:FR39") = "a priority never queues person-only work." .
+  eq claim("issue-triage:FR41") = "reproduce and diagnose run on what load-implementation wrote." .
+  eq claim("issue-triage:FR42") = "every agent runs after load-implementation handed it the thread." .
+endm

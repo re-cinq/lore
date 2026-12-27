@@ -1,0 +1,71 @@
+*** What the check of the npx-install spec runs: the kernel, the parts, and the worlds a search starts from.
+load ../../kernel/all.maude
+load developer-installs.maude
+load release-publishes.maude
+load newest-release.maude
+load package.maude
+load setup.maude
+load starting.maude
+load edge-cases.maude
+load following-releases.maude
+load lore-doctor.maude
+load publishing.maude
+load documentation.maude
+load success-and-context.maude
+load spec.maude
+
+mod NPX-INSTALL-CHECK is
+  including NPX-INSTALL .
+  including STORY .
+
+  vars SOUP : Soup .
+  vars RELEASE : Release .
+
+  eq checked = "npx-install" .
+
+  op onNpm : -> Soup .
+  eq onNpm = npmHolds(v240) latest(v240) network(reachable) skill("own") .
+
+  op setUp : Release -> Soup .
+  eq setUp(RELEASE) = reg(userScope, launcher) loreNode hook(lore, inBin) statusline(inBin) files(RELEASE)
+    recorded(RELEASE) cached(RELEASE) skill("dropped") skill("own") .
+
+  eq start("fresh") = asks(plain) apiUrl(fromTerminal, httpsUrl) editorHangs onNpm .
+  eq start("clone") = installScript apiUrl(fromEnv, httpsUrl) hook(lore, inClone) hook(person, inClone)
+    statusline(inClone) cloneUntouched reg(userScope, cloneServer) reg(localScope, cloneServer) desktopApp onNpm .
+  eq start("refused-url") = asks(plain) apiUrl(fromGit, httpRemoteUrl) onNpm .
+  eq start("no-url") = asks(plain) noUrl onNpm .
+  eq start("no-claude") = asks(plain) missing(claudeTool) apiUrl(fromEnv, httpsUrl) onNpm .
+  eq start("merge-hangs") = asks(plain) mergeHangs apiUrl(fromEnv, httpLocalUrl) onNpm .
+  eq start("local") = asks(localBuilt) apiUrl(fromEnv, httpsUrl) onNpm .
+  eq start("local-unbuilt") = asks(localUnbuilt) apiUrl(fromEnv, httpsUrl) onNpm .
+  eq start("releases") = setUp(v230) npmHolds(v230) latest(v230) tagged(publicRepo, v240) network(reachable)
+    flaky mayRollBack .
+  eq start("rerun") = setUp(v230) npmHolds(v230) npmHolds(v240) latest(v240) network(reachable) asks(plain)
+    apiUrl(fromGit, httpsUrl) .
+  eq start("patch") = npmHolds(v230) npmHolds(v240) latest(v240) tagged(publicRepo, v231)
+    tagged(privateRepo, v231) .
+  eq start("old-api") = setUp(v230) npmHolds(v240) latest(v240) network(unreachable) flaky oldest(v230)
+    apiDrops mainCommit asks(localBuilt) apiUrl(fromEnv, httpsUrl) .
+  eq start("twins") = reg(userScope, launcher) loreNode onNpm twoAtOnce .
+  eq start("npm-broken") = reg(userScope, launcher) loreNode npmFails .
+  eq start("npm-broken-cached") = setUp(v230) npmFails .
+  eq start("no-npx") = reg(userScope, launcher) npxGone onNpm .
+  eq start("empty-cache") = reg(userScope, launcher) loreNode network(unreachable) .
+  eq start("package") = manifest(v240, actionsCommit) gatewayWanted arrives(pgClient) packed(staleTemplate) .
+  eq start("package-unstamped") = manifest(dev, headCommit) .
+  eq start("source") = outsideBundle .
+  eq start("doctor") = privateScope .
+
+  eq start("refresh-fails") = setUp(v230) npmHolds(v240) latest(v240) network(reachable) refreshFails .
+  eq start("leftovers") = setUp(v230) npmHolds(v240) latest(v240) network(reachable) tempFile(stillRuns)
+    tempFile(gone) .
+  eq start("checkup") = checkup oldNode npxGone privateScope cloneUntouched recorded(v230) adapterIs(v240)
+    oldest(v240) skill("own") .
+  eq start("first-publish") = tokenSecret byHand(v240) sdkFails .
+  eq start("tag") = tagged(publicRepo, v240) npmHolds(v230) latest(v230) .
+  eq start("web") = webSettings(urlSet) .
+  eq start("web-bare") = webSettings(urlUnset) .
+
+  eq said(SOUP) = newestSaid(SOUP) ;; packageSaid(SOUP) ;; followingSaid(SOUP) ;; documentationSaid(SOUP) .
+endm

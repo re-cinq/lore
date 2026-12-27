@@ -1,0 +1,16 @@
+*** Install Lore with npx: the whole, one part per section of the spec.
+*** @spec npx-install spec.md
+mod NPX-INSTALL is
+  including NPX-INSTALL-DEVELOPER-INSTALLS .
+  including NPX-INSTALL-RELEASE-PUBLISHES .
+  including NPX-INSTALL-NEWEST-RELEASE .
+  including NPX-INSTALL-PACKAGE .
+  including NPX-INSTALL-SETUP .
+  including NPX-INSTALL-STARTING .
+  including NPX-INSTALL-EDGE-CASES .
+  including NPX-INSTALL-FOLLOWING-RELEASES .
+  including NPX-INSTALL-LORE-DOCTOR .
+  including NPX-INSTALL-PUBLISHING .
+  including NPX-INSTALL-DOCUMENTATION .
+  including NPX-INSTALL-SUCCESS-AND-CONTEXT .
+endm

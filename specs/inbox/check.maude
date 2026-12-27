@@ -1,0 +1,22 @@
+*** What the check of the inbox spec runs: the kernel, the spec's parts, where a search starts.
+load ../../kernel/all.maude
+load sources.maude
+load state.maude
+load read.maude
+load actions.maude
+load screen.maude
+load spec.maude
+
+mod INBOX-CHECK is
+  including INBOX .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "inbox" .
+  eq horizon = 2 .
+  eq start("plan") = now(0) member(anna) member(ben) plan(draft) .
+  eq start("onboarding") = now(0) member(anna) member(ben) onboarding(prOpen) .
+  eq start("floor") = now(0) member(anna) plan(inReview) onboarding(prOpen) visit(awaitCi) visit(humanGate) .
+  eq said(SOUP) = sourcesSaid(SOUP) ;; stateSaid(SOUP) ;; readSaid(SOUP) ;; actionsSaid(SOUP) ;; screenSaid(SOUP) .
+endm

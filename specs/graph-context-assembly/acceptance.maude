@@ -1,0 +1,146 @@
+*** Signal, ranking, deduplication and budget of the block.
+*** @spec graph-context-assembly spec.md#Problem,Acceptance,Out
+mod GRAPH-CONTEXT-ASSEMBLY-ACCEPTANCE is
+  including SOUP .
+  including PHRASES .
+
+  *** @skip @4986d8b1 motivation: describes the retrieval this feature adds to, not its behaviour
+  *** @skip @08eeb67b motivation: describes the retrieval this feature adds to, not its behaviour
+  *** @skip @5a58a6e9 out of scope: vector seeding is not this feature
+  *** @skip @81569e60 out of scope: the code-seeded path belongs to trace-impact
+  *** @skip @55e88e9c out of scope: a live A/B measurement is outside what the model walks
+
+  sorts Stmt Stmts Signal Path Paths .
+  subsort Stmt < Stmts .
+  subsort Path < Paths .
+
+  *** four statements: violated and named, violated and unnamed, untested, untestable prose with a link
+  ops broken loud bare prose : -> Stmt [ctor] .
+  op nil : -> Stmts [ctor] .
+  op __ : Stmts Stmts -> Stmts [ctor assoc id: nil] .
+  ops violated untested normal : -> Signal [ctor] .
+  ops adrBoundary adrStore testMerge : -> Path [ctor] .
+  op noPath : -> Paths [ctor] .
+  op _&_ : Paths Paths -> Paths [ctor assoc id: noPath] .
+
+  *** reached: a seed finds the statement; again: a second seed finds it too
+  ops reached again : Stmt -> Fact [ctor] .
+
+  vars ITEM : Stmt .
+  vars BEFORE ITEMS REST : Stmts .
+  vars SOUP : Soup .
+  vars WANTED : Signal .
+  vars COUNT : Nat .
+  vars PATH : Path .
+  vars HEAD MIDDLE TAIL : Paths .
+
+  crl [seed-reaches-broken] : { SOUP } => { reached(broken) SOUP } if not has(reached(broken), SOUP) .
+  crl [seed-reaches-loud] : { SOUP } => { reached(loud) SOUP } if not has(reached(loud), SOUP) .
+  crl [seed-reaches-bare] : { SOUP } => { reached(bare) SOUP } if not has(reached(bare), SOUP) .
+  crl [seed-reaches-prose] : { SOUP } => { reached(prose) SOUP } if not has(reached(prose), SOUP) .
+  crl [second-seed-reaches-broken] : { reached(broken) SOUP } => { again(broken) reached(broken) SOUP }
+    if not has(again(broken), SOUP) .
+
+  *** @stmt A1 @f1d313be signal is the highest condition met: violated, then untested, then normal
+  *** @stmt A4 @00143100 testable without a test link is untested; untestable is normal whatever its links
+  op signal : Stmt -> Signal .
+  eq signal(broken) = violated .
+  eq signal(loud) = violated .
+  eq signal(bare) = untested .
+  eq signal(prose) = normal .
+  eq scenario("graph-context-assembly:A1") = signal(broken) == violated .
+  eq scenario("graph-context-assembly:A4") = signal(prose) == normal and signal(bare) == untested .
+
+  *** the order among equal signals is not given by the spec; the model takes one
+  op every : -> Stmts .
+  eq every = broken loud bare prose .
+
+  op found : Stmt Soup -> Bool .
+  eq found(ITEM, SOUP) = has(reached(ITEM), SOUP) or has(again(ITEM), SOUP) .
+
+  op withSignal : Signal Stmts Soup -> Stmts .
+  eq withSignal(WANTED, nil, SOUP) = nil .
+  eq withSignal(WANTED, ITEM REST, SOUP) =
+    (if signal(ITEM) == WANTED and found(ITEM, SOUP) then ITEM else nil fi) withSignal(WANTED, REST, SOUP) .
+
+  *** @stmt A2 @f859d24f statements are ranked by signal, highest first
+  op ranked : Soup -> Stmts .
+  eq ranked(SOUP) =
+    withSignal(violated, every, SOUP) withSignal(untested, every, SOUP) withSignal(normal, every, SOUP) .
+  eq scenario("graph-context-assembly:A2") = ranked(reached(bare) reached(broken)) == broken bare .
+
+  op size : Stmts -> Nat .
+  eq size(nil) = 0 .
+  eq size(ITEM REST) = s size(REST) .
+  op take : Nat Stmts -> Stmts .
+  eq take(s COUNT, ITEM REST) = ITEM take(COUNT, REST) .
+  eq take(COUNT, ITEMS) = nil [owise] .
+
+  *** stands for the block's budget and the section's cap of 12
+  op limit : -> Nat .
+  eq limit = 2 .
+
+  *** @stmt A7 @9e7c7c87 over budget the block keeps the highest-signal statements and says truncated
+  op block : Soup -> Stmts .
+  eq block(SOUP) = take(limit, ranked(SOUP)) .
+  op truncated : Soup -> Bool .
+  eq truncated(SOUP) = size(ranked(SOUP)) > limit .
+  eq scenario("graph-context-assembly:A7") =
+    block(reached(prose) reached(bare) reached(broken)) == broken bare
+    and truncated(reached(prose) reached(bare) reached(broken)) .
+
+  op adrOf : Stmt -> Path .
+  eq adrOf(broken) = adrBoundary .
+  eq adrOf(bare) = adrBoundary .
+  eq adrOf(loud) = adrStore .
+  eq adrOf(prose) = adrStore .
+  op testsOf : Stmt -> Paths .
+  eq testsOf(broken) = testMerge .
+  eq testsOf(prose) = testMerge .
+  eq testsOf(loud) = testMerge .
+  eq testsOf(bare) = noPath .
+
+  op distinct : Paths -> Paths .
+  eq distinct(HEAD & PATH & MIDDLE & PATH & TAIL) = distinct(HEAD & PATH & MIDDLE & TAIL) .
+  eq distinct(HEAD) = HEAD [owise] .
+  ops adrsIn testsIn : Stmts -> Paths .
+  eq adrsIn(nil) = noPath .
+  eq adrsIn(ITEM REST) = adrOf(ITEM) & adrsIn(REST) .
+  eq testsIn(nil) = noPath .
+  eq testsIn(ITEM REST) = testsOf(ITEM) & testsIn(REST) .
+
+  *** @stmt A5 @b7ce28c2 adrRefs are the distinct ADR paths, in first appearance after ranking
+  op adrRefs : Soup -> Paths .
+  eq adrRefs(SOUP) = distinct(adrsIn(block(SOUP))) .
+  eq scenario("graph-context-assembly:A5") = adrRefs(reached(loud) reached(broken)) == adrBoundary & adrStore .
+
+  *** @stmt A6 @fee87743 testSelectors are the distinct test paths of the ranked statements
+  op testSelectors : Soup -> Paths .
+  eq testSelectors(SOUP) = distinct(testsIn(block(SOUP))) .
+  eq scenario("graph-context-assembly:A6") = testSelectors(reached(loud) reached(broken)) == testMerge .
+
+  *** @stmt A8 @ea7b430c an empty result gives no statements, no refs, not truncated
+  eq scenario("graph-context-assembly:A8") =
+    block(none) == nil and adrRefs(none) == noPath and testSelectors(none) == noPath and not truncated(none) .
+
+  *** @stmt A3 @679f9742 a statement reached through several seeds appears once
+  op once : Stmts -> Bool .
+  eq once(BEFORE ITEM ITEMS ITEM REST) = false .
+  eq once(ITEMS) = true [owise] .
+  eq holds("graph-context-assembly:A3", SOUP) = once(block(SOUP)) .
+
+  op called : Stmt -> String .
+  eq called(broken) = "the violated statement the query barely mentions" .
+  eq called(loud) = "the violated statement the query does not mention" .
+  eq called(bare) = "the untested statement the query names fully" .
+  eq called(prose) = "the untestable statement the query names fully" .
+
+  eq say(reached(ITEM)) = "A seed reaches " + called(ITEM) + "." .
+  eq say(again(ITEM)) = "A second seed also reaches " + called(ITEM) + "." .
+  eq act('seed-reaches-broken) = "A seed finds a violated statement." .
+  eq act('seed-reaches-loud) = "A seed finds another violated statement." .
+  eq act('seed-reaches-bare) = "A seed finds an untested statement." .
+  eq act('seed-reaches-prose) = "A seed finds an untestable statement." .
+  eq act('second-seed-reaches-broken) = "A second seed finds the same statement." .
+  eq claim("graph-context-assembly:A3") = "a statement appears once in the block." .
+endm

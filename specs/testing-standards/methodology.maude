@@ -1,0 +1,89 @@
+*** Test-driven development: the Red, Green, Refactor cycle and its one exception.
+*** @spec testing-standards spec.md#Methodology
+mod TESTING-STANDARDS-METHODOLOGY is
+  including SOUP .
+  protecting AGREEMENT .
+  protecting PHRASES .
+
+  sorts Step Suite .
+  ops ready testWritten redSeen codeWritten greenSeen committed refactored : -> Step [ctor] .
+  ops passing failing : -> Suite [ctor] .
+
+  op cycle : Step -> Fact [ctor] .
+  op suite : Suite -> Fact [ctor] .
+  *** bookkeeping: the state the suite was in when new behaviour was written
+  op behaviourAddedOn : Suite -> Fact [ctor] .
+  *** bookkeeping: a refactor was made, with the suite in this state after it
+  op refactorLeft : Suite -> Fact [ctor] .
+  op preExistingCode : -> Fact [ctor] .
+  op backfilled : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars SUITE : Suite .
+
+  eq behaviourAddedOn(SUITE) behaviourAddedOn(SUITE) = behaviourAddedOn(SUITE) .
+  eq refactorLeft(SUITE) refactorLeft(SUITE) = refactorLeft(SUITE) .
+
+  *** @stmt M1 @741f7b72 production code is written only to make a failing test pass
+  eq holds("testing-standards:M1", behaviourAddedOn(passing) SOUP) = false .
+  eq holds("testing-standards:M1", SOUP) = true [owise] .
+
+  *** @stmt M2 @f4b26941 no more of a test is written than is enough to fail
+  *** @stmt M4 @7ecb6d53 red: write one failing test, run it, see it fail, no production code yet
+  rl [developer-writes-failing-test] : { cycle(ready) suite(passing) SOUP } =>
+    { cycle(testWritten) suite(failing) SOUP } .
+  rl [developer-sees-red] : { cycle(testWritten) suite(failing) SOUP } => { cycle(redSeen) suite(failing) SOUP } .
+
+  *** @stmt M3 @6949ef78 no more production code is written than passes the current test
+  *** @stmt M5 @31fb2de0 green: write the simplest code that passes and confirm the whole suite is green
+  rl [developer-writes-code] : { cycle(redSeen) suite(SUITE) SOUP } =>
+    { cycle(codeWritten) suite(passing) behaviourAddedOn(SUITE) SOUP } .
+  rl [developer-sees-green] : { cycle(codeWritten) suite(passing) SOUP } => { cycle(greenSeen) suite(passing) SOUP } .
+
+  *** @stmt M7 @7c4241a2 one test at a time, commit on green before refactoring, triangulate, delete dead tests
+  rl [developer-commits] : { cycle(greenSeen) SOUP } => { cycle(committed) SOUP } .
+  rl [developer-starts-next-test] : { cycle(committed) SOUP } => { cycle(ready) SOUP } .
+  rl [developer-finishes-refactor] : { cycle(refactored) SOUP } => { cycle(ready) SOUP } .
+
+  *** @stmt M6 @8dc9cdb6 refactor production and test code without changing behaviour, suite green throughout
+  rl [developer-refactors] : { cycle(committed) suite(SUITE) SOUP } =>
+    { cycle(refactored) suite(SUITE) refactorLeft(SUITE) SOUP } .
+  eq holds("testing-standards:M6", refactorLeft(failing) SOUP) = false .
+  eq holds("testing-standards:M6", SOUP) = true [owise] .
+
+  *** @stmt M8 @10de3133 test-after is allowed only when adding tests to pre-existing code
+  rl [developer-backfills-tests] : { preExistingCode SOUP } => { backfilled SOUP } .
+  eq holds("testing-standards:M8", backfilled preExistingCode SOUP) = false .
+  eq holds("testing-standards:M8", SOUP) = true [owise] .
+
+  op methodologySaid : Soup -> Sayings .
+  eq methodologySaid(SOUP) =
+    says("testing-standards:M7", "unit suites", "duration", "sub-second") ;;
+    says("testing-standards:M7", "dead tests", "use", "delete") .
+
+  eq say(cycle(ready)) = "The developer is ready for the next test." .
+  eq say(cycle(testWritten)) = "A failing test is written." .
+  eq say(cycle(redSeen)) = "The test is run and fails as expected." .
+  eq say(cycle(codeWritten)) = "The simplest code that passes is written." .
+  eq say(cycle(greenSeen)) = "The whole suite is green." .
+  eq say(cycle(committed)) = "The green state is committed." .
+  eq say(cycle(refactored)) = "The code is refactored." .
+  eq say(suite(passing)) = "" .
+  eq say(suite(failing)) = "" .
+  eq say(behaviourAddedOn(SUITE)) = "" .
+  eq say(refactorLeft(SUITE)) = "" .
+  eq say(preExistingCode) = "There is code that has no tests." .
+  eq say(backfilled) = "Tests are added to the pre-existing code." .
+  eq act('developer-writes-failing-test) = "The developer writes one failing test." .
+  eq act('developer-sees-red) = "The developer runs it and sees it fail." .
+  eq act('developer-writes-code) = "The developer writes production code." .
+  eq act('developer-sees-green) = "The developer runs the whole suite." .
+  eq act('developer-commits) = "The developer commits on green." .
+  eq act('developer-starts-next-test) = "The developer moves on to the next test." .
+  eq act('developer-finishes-refactor) = "The developer finishes the refactor." .
+  eq act('developer-refactors) = "The developer refactors." .
+  eq act('developer-backfills-tests) = "The developer adds tests after the fact." .
+  eq claim("testing-standards:M1") = "production code is written only to make a failing test pass." .
+  eq claim("testing-standards:M6") = "the suite stays green through a refactor." .
+  eq claim("testing-standards:M8") = "test-after is only for pre-existing code." .
+endm

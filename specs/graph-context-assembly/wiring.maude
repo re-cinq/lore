@@ -1,0 +1,120 @@
+*** The block as context items, and which port the assembly is handed.
+*** @spec graph-context-assembly spec.md#Wiring
+mod GRAPH-CONTEXT-ASSEMBLY-WIRING is
+  including GRAPH-CONTEXT-ASSEMBLY-ACCEPTANCE .
+  protecting SERVICE .
+
+  sorts Backend Question .
+  ops lore utopia both : -> Backend [ctor] .
+  ops onTopic offTopic : -> Question [ctor] .
+
+  op dgraph : -> Fact [ctor] .
+  op backend : Backend -> Fact [ctor] .
+  op asked : Question -> Fact [ctor] .
+
+  vars ITEM OTHER : Stmt .
+  vars BEFORE ITEMS REST : Stmts .
+  vars SOUP : Soup .
+  vars KIND : Backend .
+
+  rl [agent-asks-unrelated] : { asked(onTopic) SOUP } => { asked(offTopic) SOUP } .
+  crl [operator-wires-dgraph] : { SOUP } => { dgraph SOUP } if not has(dgraph, SOUP) .
+  rl [operator-selects-utopia] : { backend(lore) SOUP } => { backend(utopia) SOUP } .
+  rl [operator-selects-both] : { backend(lore) SOUP } => { backend(both) SOUP } .
+
+  *** how many of ten query terms a statement mentions; the signal weights stand for any violated > untested
+  op terms : Stmt -> Nat .
+  eq terms(broken) = 1 .
+  eq terms(loud) = 0 .
+  eq terms(bare) = 10 .
+  eq terms(prose) = 10 .
+  op weight : Signal -> Nat .
+  eq weight(violated) = 3 .
+  eq weight(untested) = 2 .
+  eq weight(normal) = 1 .
+
+  op score : Stmt Soup -> Nat .
+  eq score(ITEM, SOUP) = if has(asked(offTopic), SOUP) then 0 else weight(signal(ITEM)) * terms(ITEM) fi .
+
+  op named : Stmts Soup -> Stmts .
+  eq named(nil, SOUP) = nil .
+  eq named(ITEM REST, SOUP) = (if score(ITEM, SOUP) > 0 then ITEM else nil fi) named(REST, SOUP) .
+
+  op insert : Stmt Stmts Soup -> Stmts .
+  eq insert(ITEM, nil, SOUP) = ITEM .
+  eq insert(ITEM, OTHER REST, SOUP) =
+    if score(ITEM, SOUP) >= score(OTHER, SOUP) then ITEM OTHER REST else OTHER insert(ITEM, REST, SOUP) fi .
+  op byScore : Stmts Soup -> Stmts .
+  eq byScore(nil, SOUP) = nil .
+  eq byScore(ITEM REST, SOUP) = insert(ITEM, byScore(REST, SOUP), SOUP) .
+
+  *** the port the context assembly is handed: there is one, or there is none
+  op wired : Soup -> Bool .
+  eq wired(dgraph SOUP) = true .
+  eq wired(backend(KIND) SOUP) = KIND =/= lore [owise] .
+
+  *** @stmt W1 @f44183b2 one item per statement, scored signal x share of query terms, dropped at zero
+  *** @stmt W6 @e3ce8b62 every coupled statement is asked for, those the query names kept, then capped in rank
+  op section : Soup -> Stmts .
+  eq section(SOUP) = if wired(SOUP) then byScore(take(limit, named(ranked(SOUP), SOUP)), SOUP) else nil fi .
+
+  eq holds("graph-context-assembly:W1", SOUP) = named(section(SOUP), SOUP) == section(SOUP) .
+  eq holds("graph-context-assembly:W6", SOUP) =
+    wired(SOUP) and named(ranked(SOUP), SOUP) =/= nil implies section(SOUP) =/= nil .
+  eq scenario("graph-context-assembly:W6") =
+    section(dgraph asked(onTopic) reached(loud) reached(broken) reached(bare)) == bare broken .
+
+  op violatedAhead : Stmts -> Bool .
+  ceq violatedAhead(BEFORE ITEM ITEMS OTHER REST) = false
+    if signal(ITEM) == untested /\ signal(OTHER) == violated .
+  eq violatedAhead(ITEMS) = true [owise] .
+
+  *** @stmt W2 @f44183b2 violated outranks untested among the statements the query names
+  eq holds("graph-context-assembly:W2", SOUP) = violatedAhead(section(SOUP)) .
+  *** @stmt W3 @f44183b2 an unrelated question gets an empty section
+  eq holds("graph-context-assembly:W3", asked(offTopic) SOUP) = section(asked(offTopic) SOUP) == nil .
+  eq holds("graph-context-assembly:W3", SOUP) = true [owise] .
+  *** @stmt W5 @5e83ae7f with a graph, the coupled statements become items, the violated one first
+  eq holds("graph-context-assembly:W5", SOUP) = violatedAhead(section(SOUP)) .
+
+  *** @stmt W7 @5037ca6f an empty block gives no items
+  eq scenario("graph-context-assembly:W7") = section(dgraph asked(onTopic)) == nil .
+
+  *** @stmt W4 @617b21d0 with no graph client wired, LORE_DGRAPH_HTTP unset, the source answers disabled
+  op failSoftSaid : Soup -> Sayings .
+  eq failSoftSaid(dgraph SOUP) = nothingSaid .
+  eq failSoftSaid(SOUP) = answers("graph-context-assembly:W4", "coupling source", "status", "disabled") [owise] .
+
+  *** @stmt W8 @0d35a3ae implementation and review carry coupling; /api/context passes the port of traceFromEnv
+  op wiringSaid : -> Sayings .
+  eq wiringSaid =
+    answers("graph-context-assembly:W8", "implementation template", "coupling", "wired") ;;
+    answers("graph-context-assembly:W8", "review template", "coupling", "wired") ;;
+    answers("graph-context-assembly:W8", "/api/context", "port", "traceFromEnv") .
+  eq amendedBy("graph-context-assembly:W8") = "graph-context-assembly:W9" .
+
+  *** @stmt W9 @0aed7828 /api/context passes contextTrace: Utopia under utopia or both, none under lore without Dgraph
+  op contextSaid : Soup -> Sayings .
+  eq contextSaid(SOUP) =
+    answers("graph-context-assembly:W9", "/api/context", "port", "contextTrace") ;;
+    answers("graph-context-assembly:W9", "coupling source", "status", if wired(SOUP) then "reads" else "disabled" fi) .
+
+  op assemblySaid : Soup -> Sayings .
+  eq assemblySaid(SOUP) = failSoftSaid(SOUP) ;; wiringSaid ;; contextSaid(SOUP) .
+
+  eq say(dgraph) = "LORE_DGRAPH_HTTP is set." .
+  eq say(backend(lore)) = "The trace backend is lore." .
+  eq say(backend(utopia)) = "The trace backend is utopia." .
+  eq say(backend(both)) = "The trace backend is both." .
+  eq say(asked(onTopic)) = "The query names some of the statements." .
+  eq say(asked(offTopic)) = "The query is unrelated to every statement." .
+  eq act('agent-asks-unrelated) = "The agent asks an unrelated question instead." .
+  eq act('operator-wires-dgraph) = "The operator sets LORE_DGRAPH_HTTP." .
+  eq act('operator-selects-utopia) = "The operator sets LORE_TRACE_BACKEND to utopia." .
+  eq act('operator-selects-both) = "The operator sets LORE_TRACE_BACKEND to both." .
+  eq claim("graph-context-assembly:W1") = "every item in the section is one the query names." .
+  eq claim("graph-context-assembly:W2") = "a violated statement the query names outranks an untested one." .
+  eq claim("graph-context-assembly:W3") = "an unrelated question gets an empty section." .
+  eq claim("graph-context-assembly:W5") = "the violated statement comes first." .
+  eq claim("graph-context-assembly:W6") = "a statement the query names is not lost to the cap." .
+endm

@@ -1,0 +1,65 @@
+*** The one inbox read: items, kinds, filters, counts and unavailable sources.
+*** @spec inbox spec.md#FR1,Problem+Statement,Out+of+Scope
+mod INBOX-READ is
+  including INBOX-STATE .
+
+  *** @skip @f71d7b9d describes what Lore does today
+  *** @skip @e8c96395 describes what Lore does today
+  *** @skip @7b9560b1 describes what Lore does today
+  *** @skip @89bacfd0 describes what Lore does today
+
+  op floorDown : -> Fact [ctor] .
+
+  vars MEMBER : Member .
+  vars ITEM : Item .
+  vars SOUP : Soup .
+
+  crl [floor-fails] : { SOUP } => { floorDown SOUP } if has(visit(awaitCi), SOUP) /\ not has(floorDown, SOUP) .
+
+  op count : Member Item Soup -> Nat .
+  eq count(MEMBER, ITEM, SOUP) = if listed(MEMBER, ITEM, SOUP) then 1 else 0 fi .
+
+  *** true when the item is listed for the person, or waits no longer, or they put it away themselves
+  op seen : Member Item Soup -> Bool .
+  eq seen(MEMBER, ITEM, SOUP) =
+    not waits(ITEM, SOUP) or has(handled(MEMBER, ITEM), SOUP) or snoozedNow(MEMBER, ITEM, SOUP)
+    or listed(MEMBER, ITEM, SOUP) .
+
+  *** @stmt FR1.7 @eccc6092 every member sees the items of every repo, with no filtering by GitHub access
+  *** @stmt OS4 @b35fe991 nothing is assigned to a person or team; every member sees every item
+  eq holds("inbox:FR1.7", member(MEMBER) SOUP) =
+    seen(MEMBER, planItem, member(MEMBER) SOUP) and seen(MEMBER, onboardingItem, member(MEMBER) SOUP) .
+  eq holds("inbox:FR1.7", SOUP) = true [owise] .
+
+  *** @stmt FR1.1 @cd6588fe a page of at most 100, newest wait last; no source is cut to its own first page
+  *** @stmt FR1.2 @67cda26d what an item carries
+  *** @stmt FR1.3 @22a136cc the kinds are plan_review and onboarding_pr only
+  *** @stmt OS1 @c7b28f3e repos needing attention are not inbox items
+  *** @stmt FR1.4 @65735c41 the filters; handled and currently snoozed items are left out by default
+  *** @stmt FR1.5 @a30f0e16 a count per kind for the caller, after the default and before the kind filter
+  *** @stmt FR1.6 @e2c22e8d an unreadable source is listed in unavailable and the others are served
+  op readSaid : Soup -> Sayings .
+  eq readSaid(SOUP) =
+    answers("inbox:FR1.3", "GET /api/inbox", "kinds", "plan_review, onboarding_pr") ;;
+    answers("inbox:FR1.1", "GET /api/inbox", "limit", "at most 100") ;;
+    answers("inbox:FR1.1", "GET /api/inbox", "order", "longest wait first") ;;
+    answers("inbox:FR1.2", "GET /api/inbox", "item",
+      "id, kind, repo, title, detail, waiting_since, open_url, actions, state") ;;
+    answers("inbox:FR1.4", "GET /api/inbox", "default", "without handled and snoozed") ;;
+    countsSaid(SOUP, SOUP) ;; downSaid(SOUP) .
+
+  op countsSaid : Soup Soup -> Sayings .
+  eq countsSaid(member(MEMBER) REST:Soup, SOUP) =
+    answersTo("inbox:FR1.5", called(MEMBER), "GET /api/inbox", "count of plan_review",
+      string(count(MEMBER, planItem, SOUP), 10)) ;;
+    countsSaid(REST:Soup, SOUP) .
+  eq countsSaid(REST:Soup, SOUP) = nothingSaid [owise] .
+
+  op downSaid : Soup -> Sayings .
+  eq downSaid(floorDown SOUP) = answers("inbox:FR1.6", "GET /api/inbox", "unavailable", "floor") .
+  eq downSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(floorDown) = "The floor is unreachable." .
+  eq act('floor-fails) = "The floor stops answering." .
+  eq claim("inbox:FR1.7") = "every member sees every waiting item they have not put away." .
+endm

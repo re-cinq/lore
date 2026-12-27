@@ -1,0 +1,140 @@
+*** How the launcher starts a session: the newest release, the cached one, or one line saying why not.
+*** @spec npx-install spec.md#Starting+the+server
+mod NPX-INSTALL-STARTING is
+  including NPX-INSTALL-SETUP .
+
+  sorts Net Cause Second .
+  ops reachable unreachable : -> Net [ctor] .
+  ops noRegistry npmError noNpx stillInstalling : -> Cause [ctor] .
+  ops installing retried : -> Second [ctor] .
+
+  op network : Net -> Fact [ctor] .
+  op exitLine : Cause -> Fact [ctor] .
+  op exited : Release -> Fact [ctor] .
+  op second : Second -> Fact [ctor] .
+  op secondServer : Release -> Fact [ctor] .
+  ops flaky npxGone npmFails twoAtOnce secondExited jsonRpcOnly : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars RELEASE OTHER : Release .
+  vars CAUSE : Cause .
+  vars SECOND : Second .
+
+  *** no session is under way or ended badly
+  op quiet : Soup -> Bool .
+  eq quiet(server(RELEASE) SOUP) = false .
+  eq quiet(exited(RELEASE) SOUP) = false .
+  eq quiet(exitLine(CAUSE) SOUP) = false .
+  eq quiet(second(SECOND) SOUP) = false .
+  eq quiet(SOUP) = true [owise] .
+
+  op idle : Soup -> Bool .
+  eq idle(SOUP) = quiet(SOUP) and has(reg(userScope, launcher), SOUP) .
+
+  op noCache : Soup -> Bool .
+  eq noCache(cached(RELEASE) SOUP) = false .
+  eq noCache(SOUP) = true [owise] .
+
+  op setCache : Release Soup -> Soup .
+  eq setCache(RELEASE, cached(OTHER) SOUP) = cached(RELEASE) SOUP .
+  eq setCache(RELEASE, SOUP) = cached(RELEASE) SOUP [owise] .
+
+  *** an adapter that starts: it finds Node, writes JSON-RPC alone and brings the files to its release
+  op started : Release Soup -> Soup .
+  eq started(RELEASE, SOUP) = server(RELEASE) ensure(jsonRpcOnly, startRefresh(RELEASE,
+    if has(desktopApp, SOUP) and not has(loreNode, SOUP) then ensure(nodeMissing, SOUP) else SOUP fi)) .
+
+  *** @stmt L1 @4c73462b npx runs @latest; when npm fails the cached release runs offline; no second start of an exit
+  crl [session-starts] : { network(reachable) latest(RELEASE) SOUP } =>
+    { wanted(RELEASE) started(RELEASE, network(reachable) latest(RELEASE) setCache(RELEASE, SOUP)) }
+    if idle(SOUP) /\ not has(twoAtOnce, SOUP) /\ not has(npxGone, SOUP) .
+  crl [session-starts-offline] : { network(unreachable) cached(RELEASE) SOUP } =>
+    { offlineStart(RELEASE) started(RELEASE, network(unreachable) cached(RELEASE) SOUP) }
+    if idle(SOUP) .
+  crl [npm-fails-and-cache-starts] : { npmFails cached(RELEASE) SOUP } =>
+    { started(RELEASE, npmFails cached(RELEASE) SOUP) }
+    if idle(SOUP) .
+  crl [adapter-exits] : { flaky server(RELEASE) SOUP } => { flaky exited(RELEASE) SOUP }
+    if not has(exited(RELEASE), SOUP) .
+  crl [checkout-session-starts] : { reg(userScope, checkoutServer) SOUP } =>
+    { server(dev) reg(userScope, checkoutServer) SOUP }
+    if quiet(SOUP) .
+  op ended : Soup -> Soup .
+  eq ended(server(RELEASE) SOUP) = ended(SOUP) .
+  eq ended(secondServer(RELEASE) SOUP) = ended(SOUP) .
+  eq ended(wanted(RELEASE) SOUP) = ended(SOUP) .
+  eq ended(offlineStart(RELEASE) SOUP) = ended(SOUP) .
+  eq ended(exited(RELEASE) SOUP) = ended(SOUP) .
+  eq ended(exitLine(CAUSE) SOUP) = ended(SOUP) .
+  eq ended(toolAnswered SOUP) = ended(SOUP) .
+  eq ended(toolRefused(RELEASE, OTHER) SOUP) = ended(SOUP) .
+  eq ended(SOUP) = SOUP [owise] .
+  crl [session-ends] : { SOUP } => { ended(SOUP) } if ended(SOUP) =/= SOUP .
+  rl [network-drops] : { flaky network(reachable) SOUP } => { flaky network(unreachable) SOUP } .
+  rl [network-returns] : { flaky network(unreachable) SOUP } => { flaky network(reachable) SOUP } .
+  eq holds("npx-install:L1", exitLine(npmError) cached(RELEASE) SOUP) = false .
+  eq holds("npx-install:L1", exited(RELEASE) server(RELEASE) SOUP) = false .
+  eq holds("npx-install:L1", SOUP) = true [owise] .
+
+  *** @stmt L2 @d24c4490 with no cache and no registry, or no npx, the launcher exits 1 with one line naming the cause
+  crl [session-finds-no-release] : { network(unreachable) SOUP } =>
+    { exitLine(noRegistry) network(unreachable) SOUP }
+    if idle(SOUP) /\ noCache(SOUP) .
+  crl [npm-fails-with-no-cache] : { npmFails SOUP } => { exitLine(npmError) npmFails SOUP }
+    if idle(SOUP) /\ noCache(SOUP) .
+  crl [launcher-has-no-npx] : { npxGone SOUP } => { exitLine(noNpx) npxGone SOUP } if idle(SOUP) .
+  eq holds("npx-install:L2", npxGone server(RELEASE) SOUP) = false .
+  eq holds("npx-install:L2", SOUP) = true [owise] .
+
+  *** @stmt L3 @7e0c6abc npx failing with ENOTEMPTY is tried once more
+  crl [two-sessions-start] : { twoAtOnce network(reachable) SOUP } =>
+    { second(installing) twoAtOnce network(reachable) SOUP }
+    if idle(SOUP) /\ not has(secondExited, SOUP) .
+  rl [second-meets-enotempty] : { second(installing) SOUP } => { second(retried) SOUP } .
+  rl [first-install-finishes] : { second(SECOND) latest(RELEASE) SOUP } =>
+    { secondServer(RELEASE) server(RELEASE) latest(RELEASE) setCache(RELEASE, SOUP) } .
+  rl [retry-fails-and-cache-starts] : { second(retried) cached(RELEASE) SOUP } =>
+    { secondServer(RELEASE) server(RELEASE) cached(RELEASE) SOUP } .
+  crl [retry-fails-with-no-cache] : { second(retried) SOUP } => { secondExited exitLine(stillInstalling) SOUP }
+    if noCache(SOUP) .
+  eq holds("npx-install:L3", second(installing) exitLine(stillInstalling) SOUP) = false .
+  eq holds("npx-install:L3", SOUP) = true [owise] .
+
+  op causeName : Cause -> String .
+  eq causeName(noRegistry) = "the registry does not answer and nothing is cached" .
+  eq causeName(npmError) = "npm failed and nothing is cached" .
+  eq causeName(noNpx) = "there is no npx at the path" .
+  eq causeName(stillInstalling) = "ENOTEMPTY twice and nothing is cached" .
+  eq say(network(reachable)) = "The registry answers." .
+  eq say(network(unreachable)) = "The registry does not answer." .
+  eq say(exitLine(CAUSE)) = "The launcher exits 1: " + causeName(CAUSE) + "." .
+  eq say(exited(RELEASE)) = "The adapter has exited." .
+  eq say(second(installing)) = "A second session resolves the package while the first installs it." .
+  eq say(second(retried)) = "The second session tries @latest once more." .
+  eq say(secondServer(RELEASE)) = "The second session starts " + version(RELEASE) + "." .
+  eq say(flaky) = "" .
+  eq say(npxGone) = "There is no npx at the registered path." .
+  eq say(npmFails) = "npm fails." .
+  eq say(twoAtOnce) = "Two sessions start at once." .
+  eq say(secondExited) = "The second session does not start." .
+  eq say(jsonRpcOnly) = "" .
+  eq act('session-starts) = "A session starts." .
+  eq act('session-starts-offline) = "A session starts offline." .
+  eq act('npm-fails-and-cache-starts) = "A session starts while npm fails." .
+  eq act('adapter-exits) = "The adapter exits." .
+  eq act('checkout-session-starts) = "A session starts the checkout's server." .
+  eq act('session-ends) = "The session ends." .
+  eq act('network-drops) = "The network goes away." .
+  eq act('network-returns) = "The network comes back." .
+  eq act('session-finds-no-release) = "A session starts offline with nothing cached." .
+  eq act('npm-fails-with-no-cache) = "A session starts while npm fails, with nothing cached." .
+  eq act('launcher-has-no-npx) = "A session starts with no npx." .
+  eq act('two-sessions-start) = "Two sessions are started together." .
+  eq act('second-meets-enotempty) = "The second npx fails with ENOTEMPTY." .
+  eq act('first-install-finishes) = "The first install finishes and both go on." .
+  eq act('retry-fails-and-cache-starts) = "The second try fails too." .
+  eq act('retry-fails-with-no-cache) = "The second try fails too, with nothing cached." .
+  eq claim("npx-install:L1") = "a cached release starts when npm fails, and an exit is not restarted." .
+  eq claim("npx-install:L2") = "without an npx nothing starts." .
+  eq claim("npx-install:L3") = "ENOTEMPTY is tried once more before giving up." .
+endm

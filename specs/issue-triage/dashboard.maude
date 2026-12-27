@@ -1,0 +1,77 @@
+*** User story 6: the triage rows of the Loops tab, each in the section its label puts it in.
+*** @spec issue-triage spec.md#User+Story+6
+mod ISSUE-TRIAGE-DASHBOARD is
+  including ISSUE-TRIAGE-OBSOLETE .
+  protecting SCREEN .
+
+  vars ISSUE : Issue .
+  vars LABEL : Label .
+  vars STAGE : Stage .
+  vars SOUP : Soup .
+  vars NAME : String .
+
+  op labelled : Issue Soup Label -> Bool .
+  eq labelled(ISSUE, label(ISSUE, LABEL) SOUP, LABEL) = true .
+  eq labelled(ISSUE, SOUP, LABEL) = false [owise] .
+
+  *** the most progressed triage label, in the order FR28 lists them; noLabel when there is none
+  op top : Issue Soup -> Label .
+  eq top(ISSUE, SOUP) =
+    if labelled(ISSUE, SOUP, failedLabel) then failedLabel else
+    if labelled(ISSUE, SOUP, needsPriority) then needsPriority else
+    if labelled(ISSUE, SOUP, notActionable) then notActionable else
+    if labelled(ISSUE, SOUP, unableLabel) then unableLabel else
+    if labelled(ISSUE, SOUP, needsRepro) then needsRepro else
+    if labelled(ISSUE, SOUP, skippedLabel) then skippedLabel else
+    if labelled(ISSUE, SOUP, diagnosedLabel) then diagnosedLabel else
+    if labelled(ISSUE, SOUP, reproducedLabel) then reproducedLabel else
+    if labelled(ISSUE, SOUP, needsTriage) then needsTriage else noLabel fi fi fi fi fi fi fi fi fi .
+
+  op sectionOf : Label -> String .
+  eq sectionOf(needsTriage) = "Backlog" .
+  eq sectionOf(needsPriority) = "Recently addressed" .
+  eq sectionOf(LABEL) = "Parked" [owise] .
+
+  op row : Issue -> String .
+  eq row(ISSUE) = "row of " + called(ISSUE) .
+
+  *** @stmt S6 @9f016f76 each labelled open issue sits in the section its label gives, with title, status and active run
+  op storyRow : Issue Soup -> Sayings .
+  eq storyRow(ISSUE, SOUP) =
+    if has(closed(ISSUE), SOUP) or top(ISSUE, SOUP) == noLabel then nothingSaid else
+      shows("issue-triage:S6", row(ISSUE), "section", sectionOf(top(ISSUE, SOUP))) ;;
+      shows("issue-triage:S6", row(ISSUE), "title", called(ISSUE)) ;;
+      shows("issue-triage:S6", row(ISSUE), "status", named(top(ISSUE, SOUP))) ;; storyRun(ISSUE, SOUP)
+    fi .
+  op storyRun : Issue Soup -> Sayings .
+  eq storyRun(ISSUE, run(ISSUE, STAGE) SOUP) = opened("issue-triage:S6", ISSUE, STAGE) .
+  eq storyRun(ISSUE, SOUP) = nothingSaid [owise] .
+
+  *** the stages and the link of an open run, as a statement shows them
+  op opened : String Issue Stage -> Sayings .
+  eq opened(NAME, ISSUE, STAGE) = shows(NAME, "stages of " + called(ISSUE), "at", station(STAGE)) ;;
+    shows(NAME, "run link of " + called(ISSUE), "opens", "the floor run") .
+
+  *** a row's title, status and tone for its label
+  op badged : String Issue Label -> Sayings .
+  eq badged(NAME, ISSUE, noLabel) = nothingSaid .
+  eq badged(NAME, ISSUE, LABEL) = shows(NAME, row(ISSUE), "title", called(ISSUE)) ;;
+    shows(NAME, row(ISSUE), "status", named(LABEL)) ;; toned(NAME, ISSUE, LABEL) [owise] .
+  op toned : String Issue Label -> Sayings .
+  eq toned(NAME, ISSUE, needsTriage) = shows(NAME, row(ISSUE), "tone", "neutral") .
+  eq toned(NAME, ISSUE, needsPriority) = shows(NAME, row(ISSUE), "tone", "success") .
+  eq toned(NAME, ISSUE, needsRepro) = shows(NAME, row(ISSUE), "tone", "danger") .
+  eq toned(NAME, ISSUE, failedLabel) = shows(NAME, row(ISSUE), "tone", "danger") .
+  eq toned(NAME, ISSUE, LABEL) = nothingSaid [owise] .
+
+  *** not yet labelled or taken up
+  op fresh : Issue Soup -> Bool .
+  eq fresh(ISSUE, SOUP) = top(ISSUE, SOUP) == noLabel and not has(ran(ISSUE), SOUP) .
+  *** labelled needs-triage and nothing later, with no open run
+  op waiting : Issue Soup -> Bool .
+  eq waiting(ISSUE, SOUP) = top(ISSUE, SOUP) == needsTriage and not running(ISSUE, SOUP) .
+  *** a run holds the one slot of the sweep's cap unless it waits on a person
+  op busy : Soup -> Bool .
+  eq busy(run(ISSUE, STAGE) SOUP) = STAGE =/= atGate or busy(SOUP) .
+  eq busy(SOUP) = false [owise] .
+endm

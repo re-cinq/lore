@@ -1,0 +1,32 @@
+*** User story 2: the root cause is diagnosed and checked against the specs.
+*** @spec issue-triage spec.md#User+Story+2
+mod ISSUE-TRIAGE-DIAGNOSIS is
+  including ISSUE-TRIAGE-REPRODUCTION .
+
+  op diagnosis : Issue -> Fact [ctor] .
+  op verified : Issue -> Fact [ctor] .
+  op multiPart : Issue -> Fact [ctor] .
+
+  vars ISSUE : Issue .
+  vars SOUP : Soup .
+
+  eq diagnosis(ISSUE) diagnosis(ISSUE) = diagnosis(ISSUE) .
+  eq verified(ISSUE) verified(ISSUE) = verified(ISSUE) .
+
+  *** @stmt S2 @699d1298 a reproduced issue is diagnosed, confirmed against specs and labelled diagnosed
+  op diagnose : Issue Soup -> Soup .
+  eq diagnose(ISSUE, run(ISSUE, atDiagnose) SOUP) =
+    run(ISSUE, atVerify) diagnosis(ISSUE) label(ISSUE, diagnosedLabel) clearTries(ISSUE, SOUP) .
+  rl [diagnose-succeeds] : { run(ISSUE, atDiagnose) SOUP } => { diagnose(ISSUE, run(ISSUE, atDiagnose) SOUP) } .
+  crl [verify-confirms] : { run(ISSUE, atVerify) SOUP } =>
+    { run(ISSUE, atGate) verified(ISSUE) clearTries(ISSUE, SOUP) } if not has(multiPart(ISSUE), SOUP) .
+  eq scenario("issue-triage:S2") =
+    diagnose(first, label(first, reproducedLabel) run(first, atDiagnose))
+    == label(first, reproducedLabel) run(first, atVerify) diagnosis(first) label(first, diagnosedLabel) .
+
+  eq say(diagnosis(ISSUE)) = "The diagnosis of " + called(ISSUE) + " is written." .
+  eq say(verified(ISSUE)) = "" .
+  eq say(multiPart(ISSUE)) = called(ISSUE) + " reports several bugs." .
+  eq act('diagnose-succeeds) = "The diagnose station finds the root cause." .
+  eq act('verify-confirms) = "The verify station confirms a genuine bug." .
+endm

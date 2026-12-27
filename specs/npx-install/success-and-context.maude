@@ -1,0 +1,66 @@
+*** The success criteria, the assumptions the feature rests on and its open question.
+*** @spec npx-install spec.md#Success+Criteria,Context+and,Open+Questions
+mod NPX-INSTALL-SUCCESS-AND-CONTEXT is
+  including NPX-INSTALL-PUBLISHING .
+  including NPX-INSTALL-PACKAGE .
+  including NPX-INSTALL-SETUP .
+  including NPX-INSTALL-STARTING .
+
+  ops tokenSecret trustedPublisher : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars RELEASE OTHER OLDEST : Release .
+  vars COMMIT : Commit .
+  vars SCOPE : Scope .
+
+  *** @stmt K1 @4cd030f3 one command connects lore-context, with no clone and no build
+  eq holds("npx-install:K1", installed SOUP) = has(reg(userScope, launcher), SOUP) and not has(oldInstallRun, SOUP) .
+  eq holds("npx-install:K1", SOUP) = true [owise] .
+
+  *** @stmt K2 @58c5efa0 after setup nothing of the install reads the clone
+  op readsClone : Soup -> Bool .
+  eq readsClone(hook(lore, inClone) SOUP) = true .
+  eq readsClone(statusline(inClone) SOUP) = true .
+  eq readsClone(reg(SCOPE, cloneServer) SOUP) = true .
+  eq readsClone(SOUP) = false [owise] .
+  eq holds("npx-install:K2", installed SOUP) = not readsClone(SOUP) .
+  eq holds("npx-install:K2", installedLocal SOUP) = not readsClone(SOUP) .
+  eq holds("npx-install:K2", SOUP) = true [owise] .
+
+  *** @stmt K3 @315fd4e6 after the first publish every tag is on npm with provenance and no stored token
+  ceq holds("npx-install:K3", handed(RELEASE, npmToken) npmHolds(OTHER) SOUP) = false if RELEASE =/= OTHER .
+  eq holds("npx-install:K3", tagged(publicRepo, RELEASE) ran(publicRepo, RELEASE) SOUP) =
+    has(npmHolds(RELEASE), SOUP) and has(provenance(RELEASE), SOUP) .
+  eq holds("npx-install:K3", SOUP) = true [owise] .
+
+  *** @stmt X1 @868f7bcb a person does the first publish with a token, then trusts the workflow and removes it
+  crl [person-removes-the-token] : { tokenSecret npmHolds(RELEASE) SOUP } =>
+    { trustedPublisher npmHolds(RELEASE) SOUP }
+    if not has(trustedPublisher, SOUP) .
+  eq holds("npx-install:X1", trustedPublisher tokenSecret SOUP) = false .
+  eq holds("npx-install:X1", SOUP) = true [owise] .
+
+  *** @skip @4781a50b a person accepting two ADR amendments happens outside the laptop and the workflow
+  *** @skip @3ad8adee a check a person makes once by eye on their own laptop
+  *** @skip @a883df19 says what stays unsupported; the model holds no Windows laptop
+
+  *** @stmt X5 @7253aec5 an adapter is refused only once the oldest served release is raised above it
+  ceq holds("npx-install:X5", toolRefused(RELEASE, OLDEST) SOUP) = false if rank(RELEASE) >= rank(OLDEST) .
+  eq holds("npx-install:X5", SOUP) = true [owise] .
+
+  *** @stmt X6 @60914f80 the VS Code extension ships in the tarball
+  eq holds("npx-install:X6", built(RELEASE, COMMIT) SOUP) = has(packed(vsix), SOUP) .
+  eq holds("npx-install:X6", SOUP) = true [owise] .
+
+  *** @skip @a7630f01 an open question; what is decided for now, release tags only, is the publishing section's
+
+  eq say(tokenSecret) = "The mirror holds the secret NPM_TOKEN." .
+  eq say(trustedPublisher) = "The workflow is the trusted publisher and the token is gone." .
+  eq act('person-removes-the-token) = "The person registers the trusted publisher and deletes the token." .
+  eq claim("npx-install:K1") = "setup connects lore-context without a clone or a build." .
+  eq claim("npx-install:K2") = "after setup nothing reads the clone." .
+  eq claim("npx-install:K3") = "every tag is on npm with provenance, with no stored token after the first." .
+  eq claim("npx-install:X1") = "the token does not outlive the trusted publisher." .
+  eq claim("npx-install:X5") = "no adapter at or above the oldest served release is refused." .
+  eq claim("npx-install:X6") = "the package holds the extension." .
+endm

@@ -1,0 +1,84 @@
+*** A release tag, the publish workflow and what npm holds.
+*** @spec npx-install spec.md#User+Story+2
+mod NPX-INSTALL-RELEASE-PUBLISHES is
+  including NPX-INSTALL-DEVELOPER-INSTALLS .
+
+  sorts Repo .
+  ops publicRepo privateRepo : -> Repo [ctor] .
+
+  op tagged : Repo Release -> Fact [ctor] .
+  op npmHolds : Release -> Fact [ctor] .
+  op latest : Release -> Fact [ctor] .
+  op provenance : Release -> Fact [ctor] .
+  op ran : Repo Release -> Fact [ctor] .
+  op reran : Release -> Fact [ctor] .
+  ops publishedFromPrivate runFailed : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars RELEASE OTHER : Release .
+  vars REPO : Repo .
+
+  op rank : Release -> Nat .
+  eq rank(dev) = 0 .
+  eq rank(v230) = 1 .
+  eq rank(v231) = 2 .
+  eq rank(v240) = 3 .
+  eq rank(v250) = 4 .
+
+  op higherHeld : Release Soup -> Bool .
+  ceq higherHeld(RELEASE, npmHolds(OTHER) SOUP) = true if rank(OTHER) > rank(RELEASE) .
+  eq higherHeld(RELEASE, SOUP) = false [owise] .
+
+  op moveLatest : Release Soup -> Soup .
+  eq moveLatest(RELEASE, latest(OTHER) SOUP) = latest(RELEASE) SOUP .
+  eq moveLatest(RELEASE, SOUP) = latest(RELEASE) SOUP [owise] .
+
+  *** what one run of the workflow does; a version npm holds is skipped
+  op publish : Release Soup -> Soup .
+  ceq publish(RELEASE, SOUP) = SOUP if has(npmHolds(RELEASE), SOUP) .
+  eq publish(RELEASE, SOUP) =
+    npmHolds(RELEASE) provenance(RELEASE)
+    (if higherHeld(RELEASE, SOUP) then SOUP else moveLatest(RELEASE, SOUP) fi) [owise] .
+
+  *** @stmt B1 @63160b42 a v tag on the public repository puts that version on npm, under latest, with provenance
+  crl [publish-workflow-runs] : { tagged(publicRepo, RELEASE) SOUP } =>
+    { ran(publicRepo, RELEASE) publish(RELEASE, tagged(publicRepo, RELEASE) SOUP) }
+    if not has(ran(publicRepo, RELEASE), SOUP) .
+  eq holds("npx-install:B1", ran(publicRepo, RELEASE) SOUP) =
+    has(npmHolds(RELEASE), SOUP) and has(provenance(RELEASE), SOUP) .
+  eq holds("npx-install:B1", SOUP) = true [owise] .
+  eq scenario("npx-install:B1") =
+    publish(v240, npmHolds(v230) latest(v230)) == npmHolds(v230) npmHolds(v240) provenance(v240) latest(v240) .
+
+  *** @stmt B2 @809a96d8 a re-run for a published version skips the publish and passes
+  crl [publish-workflow-runs-again] : { ran(publicRepo, RELEASE) SOUP } =>
+    { reran(RELEASE) publish(RELEASE, ran(publicRepo, RELEASE) SOUP) }
+    if not has(reran(RELEASE), SOUP) .
+  eq holds("npx-install:B2", runFailed SOUP) = false .
+  eq holds("npx-install:B2", npmHolds(RELEASE) npmHolds(RELEASE) SOUP) = false .
+  eq holds("npx-install:B2", SOUP) = true [owise] .
+  eq scenario("npx-install:B2") = publish(v240, npmHolds(v240) latest(v240)) == npmHolds(v240) latest(v240) .
+
+  *** @stmt B3 @b28cb600 the same tag on the private repository publishes nothing
+  crl [private-workflows-run] : { tagged(privateRepo, RELEASE) SOUP } =>
+    { ran(privateRepo, RELEASE) tagged(privateRepo, RELEASE) SOUP }
+    if not has(ran(privateRepo, RELEASE), SOUP) .
+  eq holds("npx-install:B3", publishedFromPrivate SOUP) = false .
+  eq holds("npx-install:B3", SOUP) = true [owise] .
+
+  eq say(tagged(publicRepo, RELEASE)) = "The public repository is tagged v" + version(RELEASE) + "." .
+  eq say(tagged(privateRepo, RELEASE)) = "The private repository is tagged v" + version(RELEASE) + "." .
+  eq say(npmHolds(RELEASE)) = "npm holds " + version(RELEASE) + "." .
+  eq say(latest(RELEASE)) = "npm's latest is " + version(RELEASE) + "." .
+  eq say(provenance(RELEASE)) = "" .
+  eq say(ran(REPO, RELEASE)) = "" .
+  eq say(reran(RELEASE)) = "" .
+  eq say(publishedFromPrivate) = "The private repository publishes." .
+  eq say(runFailed) = "The publish run fails." .
+  eq act('publish-workflow-runs) = "The publish workflow runs." .
+  eq act('publish-workflow-runs-again) = "The publish workflow is run again." .
+  eq act('private-workflows-run) = "The private repository's workflows run." .
+  eq claim("npx-install:B1") = "a tagged release is on npm with provenance." .
+  eq claim("npx-install:B2") = "a re-run skips the publish and passes." .
+  eq claim("npx-install:B3") = "no job of the private repository publishes." .
+endm

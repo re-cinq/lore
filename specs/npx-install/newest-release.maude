@@ -1,0 +1,99 @@
+*** What a session runs, how the laptop's files follow it, and what a tool call answers.
+*** @spec npx-install spec.md#User+Story+3
+mod NPX-INSTALL-NEWEST-RELEASE is
+  including NPX-INSTALL-RELEASE-PUBLISHES .
+  protecting SERVICE .
+
+  op server : Release -> Fact [ctor] .
+  *** bookkeeping: npm's newest release when a session asked the registry, the cache when it could not
+  op wanted : Release -> Fact [ctor] .
+  op offlineStart : Release -> Fact [ctor] .
+  op writing : Release -> Fact [ctor] .
+  op recorded : Release -> Fact [ctor] .
+  op cached : Release -> Fact [ctor] .
+  op skill : String -> Fact [ctor] .
+  op oldest : Release -> Fact [ctor] .
+  op toolRefused : Release Release -> Fact [ctor] .
+  ops toolAnswered apiDrops : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars RELEASE OTHER OLDEST : Release .
+  vars NAME : String .
+
+  *** 2.4.0 no longer ships the skill called dropped
+  op shipsDropped : Release -> Bool .
+  eq shipsDropped(RELEASE) = rank(RELEASE) < rank(v240) .
+
+  *** the adapter starts rewriting when its release differs from the recorded one, either way
+  op startRefresh : Release Soup -> Soup .
+  eq startRefresh(RELEASE, writing(OTHER) SOUP) = startRefresh(RELEASE, SOUP) .
+  ceq startRefresh(RELEASE, recorded(OTHER) SOUP) = writing(RELEASE) recorded(OTHER) SOUP if RELEASE =/= OTHER .
+  eq startRefresh(RELEASE, SOUP) = SOUP [owise] .
+
+  op finishRefresh : Release Soup -> Soup .
+  eq finishRefresh(RELEASE, files(OTHER) recorded(OLDEST) SOUP) =
+    files(RELEASE) recorded(RELEASE)
+    (if shipsDropped(RELEASE) then ensure(skill("dropped"), SOUP) else drop(skill("dropped"), SOUP) fi) .
+
+  rl [refresh-renames] : { writing(RELEASE) SOUP } => { finishRefresh(RELEASE, SOUP) } .
+
+  op anyWriting : Soup -> Bool .
+  eq anyWriting(writing(RELEASE) SOUP) = true .
+  eq anyWriting(SOUP) = false [owise] .
+
+  *** the files are those of the release, or are being rewritten, or were never installed
+  op follows : Release Soup -> Bool .
+  eq follows(RELEASE, SOUP) = anyWriting(SOUP) or has(files(RELEASE), SOUP) or not anyFiles(SOUP) .
+
+  *** @stmt C1 @56c1ee6a a session after a publish runs the new release with its skills and hooks
+  eq holds("npx-install:C1", server(RELEASE) wanted(OTHER) SOUP) = RELEASE == OTHER and follows(RELEASE, SOUP) .
+  eq holds("npx-install:C1", SOUP) = true [owise] .
+
+  *** @stmt C2 @dfa0853c with no network the last cached release starts
+  ceq holds("npx-install:C2", server(RELEASE) offlineStart(OTHER) SOUP) = false if RELEASE =/= OTHER .
+  eq holds("npx-install:C2", SOUP) = true [owise] .
+
+  *** @stmt C3 @3f68996e a tool call of a release no longer served answers one line naming it, the oldest, the way on
+  op tooOld : Release Release -> Bool .
+  eq tooOld(RELEASE, OLDEST) = RELEASE =/= dev and rank(RELEASE) < rank(OLDEST) .
+  op callTool : Release Release -> Fact .
+  eq callTool(RELEASE, OLDEST) = if tooOld(RELEASE, OLDEST) then toolRefused(RELEASE, OLDEST) else toolAnswered fi .
+  op anyResult : Soup -> Bool .
+  eq anyResult(toolAnswered SOUP) = true .
+  eq anyResult(toolRefused(RELEASE, OLDEST) SOUP) = true .
+  eq anyResult(SOUP) = false [owise] .
+  crl [tool-is-called] : { server(RELEASE) oldest(OLDEST) SOUP } =>
+    { callTool(RELEASE, OLDEST) server(RELEASE) oldest(OLDEST) SOUP }
+    if not anyResult(SOUP) .
+  crl [api-stops-serving-a-release] : { apiDrops oldest(v230) SOUP } => { apiDrops oldest(v240) SOUP }
+    if not anyResult(SOUP) .
+  ceq holds("npx-install:C3", server(RELEASE) oldest(OLDEST) toolAnswered SOUP) = false
+    if tooOld(RELEASE, OLDEST) .
+  eq holds("npx-install:C3", SOUP) = true [owise] .
+  eq scenario("npx-install:C3") = callTool(v230, v240) == toolRefused(v230, v240) .
+
+  op newestSaid : Soup -> Sayings .
+  eq newestSaid(toolRefused(RELEASE, OLDEST) SOUP) =
+    answers("npx-install:C3", "tools/call", "answer",
+      "one line: own release, oldest served release, how to get a newer adapter") .
+  eq newestSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(server(RELEASE)) = "A session runs the server of " + version(RELEASE) + "." .
+  eq say(wanted(RELEASE)) = "The registry names " + version(RELEASE) + "." .
+  eq say(offlineStart(RELEASE)) = "The cached release is " + version(RELEASE) + "." .
+  eq say(writing(RELEASE)) = "The adapter is rewriting the files to " + version(RELEASE) + "." .
+  eq say(recorded(RELEASE)) = "installed.json records " + version(RELEASE) + "." .
+  eq say(cached(RELEASE)) = "npx has " + version(RELEASE) + " cached." .
+  eq say(skill(NAME)) = "The skill " + NAME + " is there." .
+  eq unsay(skill(NAME), SOUP) = "The skill " + NAME + " is removed." .
+  eq say(oldest(RELEASE)) = "The API serves no release below " + version(RELEASE) + "." .
+  eq say(toolRefused(RELEASE, OLDEST)) = "The tool answers that " + version(RELEASE) + " is too old." .
+  eq say(toolAnswered) = "The tool answers its result." .
+  eq say(apiDrops) = "" .
+  eq act('refresh-renames) = "The adapter renames the new files into place." .
+  eq act('tool-is-called) = "The session calls a tool." .
+  eq act('api-stops-serving-a-release) = "The API stops serving 2.3.0." .
+  eq claim("npx-install:C1") = "a session runs the newest release, with its skills and hooks." .
+  eq claim("npx-install:C2") = "with no network the last cached release starts." .
+  eq claim("npx-install:C3") = "a release no longer served is told so." .
+endm

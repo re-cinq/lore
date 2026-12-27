@@ -1,0 +1,5 @@
+*** The Inbox: the whole spec, made of the parts that follow its sections.
+*** @spec inbox spec.md
+mod INBOX is
+  including INBOX-SCREEN .
+endm

@@ -1,0 +1,200 @@
+*** What lore-mcp setup checks, installs and registers, and what it does when a step fails.
+*** @spec npx-install spec.md#Setup
+mod NPX-INSTALL-SETUP is
+  including NPX-INSTALL-NEWEST-RELEASE .
+
+  sorts Ask Source Url Tool Note .
+  ops plain localBuilt localUnbuilt badOption : -> Ask [ctor] .
+  ops fromEnv fromGit fromTerminal : -> Source [ctor] .
+  ops httpsUrl httpLocalUrl httpRemoteUrl : -> Url [ctor] .
+  ops gitTool claudeTool : -> Tool [ctor] .
+  ops restored noneBefore restoreFailed oneScopeOnly : -> Note [ctor] .
+
+  op asks : Ask -> Fact [ctor] .
+  op apiUrl : Source Url -> Fact [ctor] .
+  op missing : Tool -> Fact [ctor] .
+  op stored : Url -> Fact [ctor] .
+  op addNote : Note -> Fact [ctor] .
+  ops noUrl mergeHangs editorHangs warned agentId restartHint installedLocal : -> Fact [ctor] .
+  ops stoppedEarly mergeFailed localRefused ranAgain fileChanged installScript oldInstallRun : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars ASK : Ask .
+  vars SOURCE : Source .
+  vars URL : Url .
+  vars TOOL : Tool .
+  vars NOTE : Note .
+  vars RELEASE OTHER : Release .
+  vars SCOPE : Scope .
+  vars TARGET : Target .
+
+  op done : Soup -> Bool .
+  eq done(installed SOUP) = true .
+  eq done(installedLocal SOUP) = true .
+  eq done(addFailedOutcome SOUP) = true .
+  eq done(stoppedEarly SOUP) = true .
+  eq done(mergeFailed SOUP) = true .
+  eq done(localRefused SOUP) = true .
+  eq done(SOUP) = false [owise] .
+  op ready : Soup -> Bool .
+  eq ready(missing(TOOL) SOUP) = false .
+  eq ready(noUrl SOUP) = false .
+  eq ready(apiUrl(SOURCE, httpRemoteUrl) SOUP) = false .
+  eq ready(SOUP) = true [owise] .
+
+  *** each file is written under another name and renamed, so no half file is ever at its name
+  op copy : Release Soup -> Soup .
+  eq copy(RELEASE, files(OTHER) SOUP) = copy(RELEASE, SOUP) .
+  eq copy(RELEASE, recorded(OTHER) SOUP) = copy(RELEASE, SOUP) .
+  eq copy(RELEASE, SOUP) = files(RELEASE) recorded(RELEASE)
+    (if shipsDropped(RELEASE) then ensure(skill("dropped"), SOUP) else SOUP fi) [owise] .
+
+  op extras : Soup -> Soup .
+  eq extras(SOUP) = ensure(agentId, ensure(restartHint,
+    if has(editorHangs, SOUP) then ensure(warned, SOUP) else SOUP fi)) .
+
+  op install : Soup -> Soup .
+  eq install(latest(RELEASE) SOUP) =
+    latest(RELEASE) reg(userScope, launcher) ensure(loreNode, unregister(merge(copy(RELEASE, extras(SOUP))))) .
+
+  *** npx has cached the release it ran; what an earlier session start saw no longer describes the files
+  op fetched : Release Soup -> Soup .
+  eq fetched(RELEASE, wanted(OTHER) SOUP) = fetched(RELEASE, SOUP) .
+  eq fetched(RELEASE, cached(OTHER) SOUP) = fetched(RELEASE, SOUP) .
+  eq fetched(RELEASE, SOUP) = cached(RELEASE) SOUP [owise] .
+
+  op storing : Soup -> Soup .
+  eq storing(apiUrl(SOURCE, URL) SOUP) = apiUrl(SOURCE, URL) ensure(stored(URL), SOUP) .
+  eq storing(SOUP) = SOUP [owise] .
+
+  *** @stmt S1 @bb509d43 setup checks tools and URL before writing, refuses a plain http address, starts no server
+  crl [developer-runs-setup] : { asks(plain) latest(RELEASE) SOUP } =>
+    { installed asks(plain) storing(install(latest(RELEASE) fetched(RELEASE, SOUP))) }
+    if ready(SOUP) /\ not done(SOUP) /\ not has(mergeHangs, SOUP) .
+  crl [setup-stops-before-writing] : { asks(plain) SOUP } => { stoppedEarly asks(plain) SOUP }
+    if not ready(SOUP) /\ not done(SOUP) .
+  eq holds("npx-install:S1", installed SOUP) = has(restartHint, SOUP) and ready(SOUP) .
+  eq holds("npx-install:S1", stoppedEarly stored(URL) SOUP) = false .
+  eq holds("npx-install:S1", SOUP) = true [owise] .
+
+  *** @stmt S2 @e0e56a02 scripts and skills are copied and recorded, a skill Lore does not ship is left alone
+  eq holds("npx-install:S2", installed files(RELEASE) recorded(OTHER) SOUP) = RELEASE == OTHER .
+  eq holds("npx-install:S2", SOUP) = true [owise] .
+  eq scenario("npx-install:S2") =
+    copy(v240, skill("own") files(v230) recorded(v230)) == skill("own") files(v240) recorded(v240) .
+
+  *** @stmt S3 @064bff42 setup removes the earlier lore-context and registers the launcher at user scope
+  eq holds("npx-install:S3", installed SOUP) =
+    has(reg(userScope, launcher), SOUP) and has(loreNode, SOUP) and not has(reg(localScope, cloneServer), SOUP) .
+  eq holds("npx-install:S3", SOUP) = true [owise] .
+
+  *** @stmt S4 @59bd26a0 the merge replaces Lore's old commands, leaves the person's own, sets the status line
+  eq holds("npx-install:S4", installed hook(lore, inClone) SOUP) = false .
+  eq holds("npx-install:S4", installed statusline(inClone) SOUP) = false .
+  eq holds("npx-install:S4", SOUP) = true [owise] .
+  eq scenario("npx-install:S4") =
+    merge(hook(person, inClone) hook(lore, inClone)) == hook(person, inClone) hook(lore, inBin) statusline(inBin) .
+
+  *** @stmt S5 @79f89921 an editor or tool that cannot be installed only warns, never fails; an agent id is written
+  eq holds("npx-install:S5", installed SOUP) =
+    has(agentId, SOUP) and (not has(editorHangs, SOUP) or has(warned, SOUP)) .
+  eq holds("npx-install:S5", stoppedEarly editorHangs SOUP) = not ready(SOUP) .
+  eq holds("npx-install:S5", SOUP) = true [owise] .
+
+  *** @stmt S6 @79b5f075 a failed merge exits 1; a second run changes nothing; the clone is never changed
+  crl [setup-merge-does-not-answer] : { asks(plain) mergeHangs SOUP } => { mergeFailed asks(plain) mergeHangs SOUP }
+    if ready(SOUP) /\ not done(SOUP) .
+  op rerun : Soup -> Soup .
+  eq rerun(SOUP) = if install(SOUP) == SOUP then SOUP else fileChanged SOUP fi .
+  crl [setup-runs-again] : { installed latest(RELEASE) recorded(RELEASE) SOUP } =>
+    { ranAgain rerun(installed latest(RELEASE) recorded(RELEASE) SOUP) }
+    if not has(ranAgain, SOUP) /\ not has(wanted(RELEASE), SOUP) .
+  eq holds("npx-install:S6", fileChanged SOUP) = false .
+  eq holds("npx-install:S6", cloneChanged SOUP) = false .
+  eq holds("npx-install:S6", installed mergeHangs SOUP) = false .
+  eq holds("npx-install:S6", SOUP) = true [owise] .
+
+  *** @stmt S7 @1544295e setup --local registers the checkout and installs the rest; without a built file, nothing
+  crl [developer-runs-setup-local] : { asks(localBuilt) latest(RELEASE) SOUP } =>
+    { installedLocal asks(localBuilt) latest(RELEASE) reg(userScope, checkoutServer)
+      ensure(loreNode, unregister(merge(copy(RELEASE, extras(fetched(RELEASE, SOUP)))))) }
+    if ready(SOUP) /\ not done(SOUP) .
+  crl [setup-local-is-refused] : { asks(ASK) SOUP } => { localRefused asks(ASK) SOUP }
+    if (ASK == localUnbuilt or ASK == badOption) /\ not done(SOUP) .
+  eq holds("npx-install:S7", installedLocal SOUP) =
+    has(reg(userScope, checkoutServer), SOUP) and has(hook(lore, inBin), SOUP) and anyFiles(SOUP) .
+  eq holds("npx-install:S7", localRefused reg(SCOPE, checkoutServer) SOUP) = false .
+  eq holds("npx-install:S7", SOUP) = true [owise] .
+
+  *** @stmt S8 @7731c79e install.sh runs the npx setup and nothing else of the old install
+  crl [install-script-runs] : { installScript SOUP } => { installScript asks(plain) SOUP }
+    if not has(asks(plain), SOUP) .
+  eq holds("npx-install:S8", oldInstallRun SOUP) = false .
+  eq holds("npx-install:S8", SOUP) = true [owise] .
+
+  *** @stmt S9 @a0a658f2 when the add fails the old registration is put back, or the error line says it is not
+  crl [setup-add-fails] : { asks(plain) SOUP } =>
+    { addFailedOutcome addNote(if unregister(SOUP) == SOUP then noneBefore else restored fi)
+      asks(plain) remember(SOUP) }
+    if ready(SOUP) /\ not done(SOUP) .
+  crl [setup-add-and-restore-fail] : { asks(plain) SOUP } =>
+    { addFailedOutcome addNote(restoreFailed) asks(plain) unregister(remember(SOUP)) }
+    if ready(SOUP) /\ not done(SOUP) /\ unregister(SOUP) =/= SOUP .
+  crl [setup-add-fails-local-restore-refused] :
+    { asks(plain) reg(userScope, TARGET) reg(localScope, TARGET) SOUP } =>
+    { addFailedOutcome addNote(oneScopeOnly) asks(plain) reg(userScope, TARGET) held(userScope, TARGET)
+      held(localScope, TARGET) SOUP }
+    if ready(SOUP) /\ not done(SOUP) .
+  op saysWhy : Soup -> Bool .
+  eq saysWhy(addNote(NOTE) SOUP) = true .
+  eq saysWhy(SOUP) = false [owise] .
+  eq holds("npx-install:S9", addFailedOutcome SOUP) = saysWhy(SOUP) .
+  eq holds("npx-install:S9", SOUP) = true [owise] .
+
+  eq say(asks(plain)) = "The developer wants setup." .
+  eq say(asks(localBuilt)) = "The developer wants setup --local on a built checkout." .
+  eq say(asks(localUnbuilt)) = "The developer wants setup --local on an unbuilt checkout." .
+  eq say(asks(badOption)) = "The developer wants setup with an unknown option." .
+  eq say(missing(gitTool)) = "git is missing." .
+  eq say(missing(claudeTool)) = "claude is missing." .
+  eq say(addNote(restored)) = "The error line says the old registration is back." .
+  eq say(addNote(noneBefore)) = "The error line says there was none." .
+  eq say(addNote(restoreFailed)) = "The error line says putting it back failed too." .
+  eq say(addNote(oneScopeOnly)) = "The error line says it failed at one scope." .
+  eq say(apiUrl(SOURCE, URL)) = "" .
+  eq say(stored(URL)) = "" .
+  eq say(noUrl) = "No API URL is known and nobody answers." .
+  eq say(mergeHangs) = "The merge script does not answer." .
+  eq say(editorHangs) = "The editor does not answer." .
+  eq say(warned) = "Setup warns." .
+  eq say(agentId) = "" .
+  eq say(restartHint) = "" .
+  eq say(installedLocal) = "Setup --local succeeds." .
+  eq say(stoppedEarly) = "Setup exits 1 before writing." .
+  eq say(mergeFailed) = "Setup exits 1: the merge failed." .
+  eq say(localRefused) = "Setup exits 1 and registers nothing." .
+  eq say(ranAgain) = "" .
+  eq say(fileChanged) = "The second run changes a file." .
+  eq say(installScript) = "The developer has scripts/install.sh." .
+  eq say(oldInstallRun) = "The old install runs." .
+  eq act('developer-runs-setup) = "The developer runs setup." .
+  eq act('setup-stops-before-writing) = "The developer runs setup, which cannot go on." .
+  eq act('setup-merge-does-not-answer) = "The developer runs setup and the merge hangs." .
+  eq act('setup-runs-again) = "The developer runs setup again." .
+  eq act('developer-runs-setup-local) = "The developer runs setup --local." .
+  eq act('setup-local-is-refused) = "The developer runs setup with options it cannot use." .
+  eq act('install-script-runs) = "The developer runs scripts/install.sh." .
+  eq act('setup-add-fails) = "Setup runs and claude mcp add fails." .
+  eq act('setup-add-and-restore-fail) = "Setup runs; claude mcp add fails, and so does putting the old one back." .
+  eq act('setup-add-fails-local-restore-refused) =
+    "Setup runs; the add fails and claude refuses the local-scope registration." .
+  eq claim("npx-install:S1") = "setup writes nothing it should not and ends with the restart hint." .
+  eq claim("npx-install:S2") = "the record says what was installed." .
+  eq claim("npx-install:S3") = "lore-context is registered at user scope for the launcher." .
+  eq claim("npx-install:S4") = "no Lore command of the old install stays." .
+  eq claim("npx-install:S5") = "an optional tool never fails setup." .
+  eq claim("npx-install:S6") = "a second run changes nothing." .
+  eq claim("npx-install:S7") = "setup --local registers the checkout or nothing." .
+  eq claim("npx-install:S8") = "install.sh runs only the npx setup." .
+  eq claim("npx-install:S9") = "a failed add is never silent." .
+endm

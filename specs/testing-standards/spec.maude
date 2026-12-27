@@ -1,0 +1,9 @@
+*** The testing standards as a whole: the parts, one per group of sections.
+*** @spec testing-standards spec.md
+mod TESTING-STANDARDS is
+  including TESTING-STANDARDS-METHODOLOGY .
+  including TESTING-STANDARDS-STANDARDS .
+  including TESTING-STANDARDS-INTEGRATION .
+  including TESTING-STANDARDS-CI .
+  including TESTING-STANDARDS-SUMMARY .
+endm

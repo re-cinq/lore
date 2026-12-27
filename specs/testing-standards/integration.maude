@@ -1,0 +1,124 @@
+*** DB-backed tests: where they live, when they may connect, and what guards a developer's database.
+*** @spec testing-standards spec.md#Integration+tests
+mod TESTING-STANDARDS-INTEGRATION is
+  including SOUP .
+  protecting AGREEMENT .
+  protecting PHRASES .
+
+  sorts Flag Database Api Folder .
+  ops noFlag flagOne flagTrue : -> Flag [ctor] .
+  *** what PGDATABASE, a client or LORE_DB_NAME names: nothing, lore, or a name ending in _test
+  ops unnamed lore loreTest : -> Database [ctor] .
+  ops mcpSuite loreApiSuite : -> Api [ctor] .
+  ops mcpFolder loreApiFolder : -> Folder [ctor] .
+
+  op flagOpen : -> Fact [ctor] .
+  op flag : Flag -> Fact [ctor] .
+  op requirePg : -> Fact [ctor] .
+  op suiteWaiting : Database -> Fact [ctor] .
+  op clientWaiting : Database Database -> Fact [ctor] .
+  op apiWaiting : Database -> Fact [ctor] .
+  ops skipped probed reasonFailed apiStopped apiStarted refused : -> Fact [ctor] .
+  op opened : Database -> Fact [ctor] .
+  op developerDataWritten : -> Fact [ctor] .
+  op dbSuite : Api Folder -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars FLAG : Flag .
+  vars NAME OTHER : Database .
+
+  op optsIn : Flag Database -> Bool .
+  eq optsIn(FLAG, NAME) = FLAG == flagOne or NAME == loreTest .
+  *** the database a connection reaches when PGDATABASE says nothing
+  op reached : Database -> Database .
+  eq reached(NAME) = if NAME == unnamed then lore else NAME fi .
+  *** such a suite deletes and truncates, and on a laptop the database named lore is the developer's own
+  op damage : Database -> Soup .
+  eq damage(NAME) = if NAME == lore then developerDataWritten else none fi .
+
+  rl [shell-leaves-flag-unset] : { flagOpen SOUP } => { flag(noFlag) SOUP } .
+  rl [shell-sets-flag-to-one] : { flagOpen SOUP } => { flag(flagOne) SOUP } .
+  rl [shell-sets-flag-to-true] : { flagOpen SOUP } => { flag(flagTrue) SOUP } .
+
+  *** @stmt I1 @20ce4515 DB-backed tests live under the mcp-server integration folder, outside the default run
+  eq holds("testing-standards:I1", dbSuite(loreApiSuite, loreApiFolder) SOUP) = false .
+  eq holds("testing-standards:I1", SOUP) = true [owise] .
+
+  *** @stmt I2 @55b5e4f8 a test never writes to a developer's own database
+  eq holds("testing-standards:I2", developerDataWritten SOUP) = false .
+  eq holds("testing-standards:I2", SOUP) = true [owise] .
+
+  *** @stmt I3 @bac05ed7 without the opt-in a database-backed suite skips and its probe never runs
+  crl [suite-skips] : { flag(FLAG) suiteWaiting(NAME) SOUP } => { flag(FLAG) skipped SOUP }
+    if not optsIn(FLAG, NAME) .
+  eq holds("testing-standards:I3", apiStopped SOUP) = false .
+  eq holds("testing-standards:I3", SOUP) = true [owise] .
+
+  *** @stmt I4 @b4321e3e with the opt-in the suite connects where PG* say, localhost database lore by default
+  *** @stmt I5 @35f98219 a PGDATABASE ending in _test opts in on its own
+  crl [suite-connects] : { flag(FLAG) suiteWaiting(NAME) SOUP } =>
+    { flag(FLAG) probed opened(reached(NAME)) damage(reached(NAME)) SOUP }
+    if optsIn(FLAG, NAME) .
+  eq scenario("testing-standards:I4") = reached(unnamed) == lore .
+  eq scenario("testing-standards:I5") = optsIn(noFlag, loreTest) and not optsIn(flagTrue, lore) .
+
+  *** @stmt I6 @9cc664ef the reason is a test of its own, which fails when the contract is required
+  crl [required-reason-fails] : { requirePg skipped SOUP } => { requirePg skipped reasonFailed SOUP }
+    if not has(reasonFailed, SOUP) .
+
+  *** @stmt I7 @27675849 lore-api's integration suite stops in global setup without the opt-in
+  crl [api-setup-stops] : { flag(FLAG) apiWaiting(NAME) SOUP } => { flag(FLAG) apiStopped SOUP }
+    if not optsIn(FLAG, NAME) .
+  crl [api-setup-starts] : { flag(FLAG) apiWaiting(NAME) SOUP } => { flag(FLAG) apiStarted SOUP }
+    if optsIn(FLAG, NAME) .
+
+  *** @stmt I8 @8ee4b81a a client connects only with the flag or a _test database of its own, else fails at once
+  crl [client-connects] : { flag(FLAG) clientWaiting(NAME, OTHER) SOUP } => { flag(FLAG) opened(NAME) SOUP }
+    if optsIn(FLAG, NAME) .
+  crl [client-refused] : { flag(FLAG) clientWaiting(NAME, OTHER) SOUP } => { flag(FLAG) refused SOUP }
+    if not optsIn(FLAG, NAME) .
+  eq holds("testing-standards:I8", flag(FLAG) opened(NAME) SOUP) = optsIn(FLAG, NAME) .
+  eq holds("testing-standards:I8", SOUP) = true [owise] .
+
+  *** @stmt I9 @1483dc4d the guard wraps pg's client once
+  op integrationSaid : Soup -> Sayings .
+  eq integrationSaid(SOUP) =
+    says("testing-standards:I1", "integration suite", "workflow", "test-integration.yml") ;;
+    says("testing-standards:I9", "pg client guard", "wraps", "once") .
+
+  eq say(flagOpen) = "A shell on a developer's laptop." .
+  eq say(flag(noFlag)) = "LORE_TEST_DATABASE is unset." .
+  eq say(flag(flagOne)) = "LORE_TEST_DATABASE is 1." .
+  eq say(flag(flagTrue)) = "LORE_TEST_DATABASE is true." .
+  eq say(requirePg) = "LORE_REQUIRE_PG_CONTRACT is 1." .
+  eq say(suiteWaiting(unnamed)) = "A database suite is to run; PGDATABASE is unset." .
+  eq say(suiteWaiting(lore)) = "A database suite is to run; PGDATABASE is lore." .
+  eq say(suiteWaiting(loreTest)) = "A database suite is to run; PGDATABASE ends in _test." .
+  eq say(clientWaiting(NAME, OTHER)) = "A test builds its own pg client." .
+  eq say(apiWaiting(NAME)) = "lore-api's integration suite is to run." .
+  eq say(dbSuite(mcpSuite, mcpFolder)) = "mcp-server has DB tests in its integration folder." .
+  eq say(dbSuite(loreApiSuite, loreApiFolder)) = "lore-api has DB tests in apps/lore-api/src/integration-tests." .
+  eq say(skipped) = "The suite skips, naming LORE_TEST_DATABASE=1." .
+  eq say(probed) = "The suite runs its probe." .
+  eq say(opened(lore)) = "A connection opens to the database lore." .
+  eq say(opened(loreTest)) = "A connection opens to a _test database." .
+  eq say(developerDataWritten) = "The suite deletes and truncates in the developer's own database." .
+  eq say(reasonFailed) = "The test naming the reason fails." .
+  eq say(apiStopped) = "The run stops in global setup." .
+  eq say(apiStarted) = "The integration run starts." .
+  eq say(refused) = "The connection fails at once, naming the opt-in." .
+  eq act('shell-leaves-flag-unset) = "The developer sets no opt-in." .
+  eq act('shell-sets-flag-to-one) = "The developer sets LORE_TEST_DATABASE=1." .
+  eq act('shell-sets-flag-to-true) = "The developer sets LORE_TEST_DATABASE=true." .
+  eq act('suite-skips) = "The database suite is run without the opt-in." .
+  eq act('suite-connects) = "The database suite is run with the opt-in." .
+  eq act('required-reason-fails) = "The reason test runs." .
+  eq act('api-setup-stops) = "lore-api's global setup runs without the opt-in." .
+  eq act('api-setup-starts) = "lore-api's global setup runs with the opt-in." .
+  eq act('client-connects) = "The client connects." .
+  eq act('client-refused) = "The client tries to connect." .
+  eq claim("testing-standards:I1") = "DB-backed tests live under mcp-server's integration folder." .
+  eq claim("testing-standards:I2") = "a test never writes to a developer's own database." .
+  eq claim("testing-standards:I3") = "without the opt-in a database-backed suite skips." .
+  eq claim("testing-standards:I8") = "no connection opens without the opt-in or a _test database." .
+endm

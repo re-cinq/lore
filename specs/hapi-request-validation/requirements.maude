@@ -1,0 +1,167 @@
+*** The request pipeline and the functional requirements.
+*** @spec hapi-request-validation spec.md#Functional
+mod HAPI-REQUEST-VALIDATION-REQUIREMENTS is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Route Token Body Stage Answer .
+  ops memoryRoute taskRoute ingestRoute slackWebhook : -> Route [ctor] .
+  ops noToken weakToken writeToken : -> Token [ctor] .
+  ops goodBody goodAsText badField noIssues badJson hugeBody : -> Body [ctor] .
+  ops arrived authed parsed validated answered : -> Stage [ctor] .
+  ops success status400 status401 status403 status413 : -> Answer [ctor] .
+
+  op goesTo : Route -> Fact [ctor] .
+  op bearer : Token -> Fact [ctor] .
+  op body : Body -> Fact [ctor] .
+  op stage : Stage -> Fact [ctor] .
+  op reply : Answer -> Fact [ctor] .
+  ops errorOnly namesField saysInvalid : -> Fact [ctor] .
+  *** bookkeeping: which steps the request went through
+  ops idle hapiParsed schemaChecked handled keptRaw : -> Fact [ctor] .
+  op offer : Fact -> Fact [ctor] .
+
+  vars ROUTE : Route .
+  vars TOKEN : Token .
+  vars BODY : Body .
+  vars ANSWER : Answer .
+  vars FACT : Fact .
+  vars SOUP : Soup .
+
+  op native : Route -> Bool .
+  eq native(ROUTE) = ROUTE =/= slackWebhook .
+
+  *** only the ingest route forces JSON parsing; the spec says nothing of a text body elsewhere
+  op sendable : Route Body -> Bool .
+  eq sendable(ROUTE, BODY) = BODY =/= goodAsText or ROUTE == ingestRoute .
+
+  crl [client-sends] : { idle offer(goesTo(ROUTE)) offer(bearer(TOKEN)) offer(body(BODY)) SOUP } =>
+    { goesTo(ROUTE) bearer(TOKEN) body(BODY) stage(arrived) }
+    if sendable(ROUTE, BODY) .
+
+  op authenticate : Soup -> Soup .
+  eq authenticate(bearer(noToken) stage(arrived) SOUP) = bearer(noToken) stage(answered) reply(status401) SOUP .
+  eq authenticate(bearer(weakToken) stage(arrived) SOUP) = bearer(weakToken) stage(answered) reply(status403) SOUP .
+  eq authenticate(stage(arrived) SOUP) = stage(authed) SOUP [owise] .
+  crl [auth-runs] : { goesTo(ROUTE) stage(arrived) SOUP } => { authenticate(goesTo(ROUTE) stage(arrived) SOUP) }
+    if native(ROUTE) .
+
+  op parsePayload : Soup -> Soup .
+  eq parsePayload(body(hugeBody) stage(authed) SOUP) = body(hugeBody) stage(answered) reply(status413) SOUP .
+  eq parsePayload(body(badJson) stage(authed) SOUP) = body(badJson) stage(answered) reply(status400) SOUP .
+  eq parsePayload(stage(authed) SOUP) = stage(parsed) hapiParsed SOUP [owise] .
+  rl [hapi-parses] : { stage(authed) SOUP } => { parsePayload(stage(authed) SOUP) } .
+
+  op checkSchema : Soup -> Soup .
+  eq checkSchema(body(badField) stage(parsed) SOUP) =
+    body(badField) stage(answered) schemaChecked reply(status400) errorOnly namesField SOUP .
+  eq checkSchema(body(noIssues) stage(parsed) SOUP) =
+    body(noIssues) stage(answered) schemaChecked reply(status400) errorOnly saysInvalid SOUP .
+  eq checkSchema(stage(parsed) SOUP) = stage(validated) schemaChecked SOUP [owise] .
+  rl [schema-validates] : { stage(parsed) SOUP } => { checkSchema(stage(parsed) SOUP) } .
+
+  rl [handler-runs] : { stage(validated) SOUP } => { stage(answered) handled reply(success) SOUP } .
+
+  crl [webhook-handles] : { goesTo(ROUTE) stage(arrived) SOUP } =>
+    { goesTo(ROUTE) stage(answered) keptRaw handled SOUP }
+    if not native(ROUTE) .
+
+  *** @skip @082c4327 which source file holds the adapter and what getZodSchema returns are not request behaviour
+
+  *** @stmt FR2 @112eebaa every native write route declares a payload schema
+  eq holds("hapi-request-validation:FR2", goesTo(ROUTE) handled SOUP) =
+    not native(ROUTE) or has(schemaChecked, SOUP) .
+  eq holds("hapi-request-validation:FR2", SOUP) = true [owise] .
+
+  *** @stmt FR3 @d44eea54 a validation failure is 400 with the error body, naming the field or saying invalid request
+  eq holds("hapi-request-validation:FR3", schemaChecked stage(answered) body(badField) SOUP) =
+    has(reply(status400), SOUP) and has(errorOnly, SOUP) and has(namesField, SOUP) .
+  eq holds("hapi-request-validation:FR3", schemaChecked stage(answered) body(noIssues) SOUP) =
+    has(reply(status400), SOUP) and has(errorOnly, SOUP) and has(saysInvalid, SOUP) .
+  eq holds("hapi-request-validation:FR3", SOUP) = true [owise] .
+
+  *** @stmt FR4 @920b9300 hapi parses native payloads, also a JSON body sent with another content type when forced
+  eq holds("hapi-request-validation:FR4", goesTo(ROUTE) handled SOUP) = not native(ROUTE) or has(hapiParsed, SOUP) .
+  eq holds("hapi-request-validation:FR4",
+      goesTo(ingestRoute) body(goodAsText) bearer(writeToken) stage(answered) SOUP) =
+    has(handled, SOUP) .
+  eq holds("hapi-request-validation:FR4", SOUP) = true [owise] .
+
+  *** @stmt FR5 @9f173129 401 and 403 precede validation and 413 still fires at 1 MB
+  eq holds("hapi-request-validation:FR5", goesTo(ROUTE) bearer(noToken) stage(answered) SOUP) =
+    not native(ROUTE) or (has(reply(status401), SOUP) and not has(schemaChecked, SOUP)) .
+  eq holds("hapi-request-validation:FR5", goesTo(ROUTE) bearer(weakToken) stage(answered) SOUP) =
+    not native(ROUTE) or (has(reply(status403), SOUP) and not has(schemaChecked, SOUP)) .
+  eq holds("hapi-request-validation:FR5", goesTo(ROUTE) bearer(writeToken) body(hugeBody) stage(answered) SOUP) =
+    not native(ROUTE) or has(reply(status413), SOUP) .
+  eq holds("hapi-request-validation:FR5", SOUP) = true [owise] .
+
+  *** @stmt FR6 @807ad615 polymorphic routes validate through a union or a permissive schema
+  eq holds("hapi-request-validation:FR6", goesTo(memoryRoute) handled SOUP) = has(schemaChecked, SOUP) .
+  eq holds("hapi-request-validation:FR6", goesTo(taskRoute) handled SOUP) = has(schemaChecked, SOUP) .
+  eq holds("hapi-request-validation:FR6", SOUP) = true [owise] .
+
+  *** @stmt FR7 @a11dc101 webhook routes keep their raw body and own handling
+  eq holds("hapi-request-validation:FR7", goesTo(slackWebhook) handled SOUP) =
+    has(keptRaw, SOUP) and not has(hapiParsed, SOUP) and not has(schemaChecked, SOUP) .
+  eq holds("hapi-request-validation:FR7", SOUP) = true [owise] .
+
+  op called : Route -> String .
+  eq called(memoryRoute) = "/api/memory" .
+  eq called(taskRoute) = "/api/task" .
+  eq called(ingestRoute) = "the ingest route" .
+  eq called(slackWebhook) = "the Slack webhook" .
+
+  op sent : Token -> String .
+  eq sent(noToken) = "no token" .
+  eq sent(weakToken) = "an under-scoped token" .
+  eq sent(writeToken) = "a write token" .
+
+  op carried : Body -> String .
+  eq carried(goodBody) = "a good body" .
+  eq carried(goodAsText) = "a JSON body with another content type" .
+  eq carried(badField) = "a missing or mistyped field" .
+  eq carried(noIssues) = "a failure with no issues" .
+  eq carried(badJson) = "malformed JSON" .
+  eq carried(hugeBody) = "a body over 1 MB" .
+
+  op answerText : Answer -> String .
+  eq answerText(success) = "success" .
+  eq answerText(status400) = "400" .
+  eq answerText(status401) = "401" .
+  eq answerText(status403) = "403" .
+  eq answerText(status413) = "413" .
+
+  eq say(goesTo(ROUTE)) = "The request goes to " + called(ROUTE) + "." .
+  eq say(bearer(TOKEN)) = "It carries " + sent(TOKEN) + "." .
+  eq say(body(BODY)) = "It sends " + carried(BODY) + "." .
+  eq say(stage(arrived)) = "" .
+  eq say(stage(authed)) = "Auth passes." .
+  eq say(stage(parsed)) = "" .
+  eq say(stage(validated)) = "The schema accepts it." .
+  eq say(stage(answered)) = "" .
+  eq say(reply(ANSWER)) = "The answer is " + answerText(ANSWER) + "." .
+  eq say(errorOnly) = "The body is { error: message }." .
+  eq say(namesField) = "The message names the field." .
+  eq say(saysInvalid) = "The message is invalid request." .
+  eq say(idle) = "No request has been sent." .
+  eq say(hapiParsed) = "hapi parses the payload." .
+  eq say(schemaChecked) = "The schema is applied." .
+  eq say(handled) = "The handler runs." .
+  eq say(keptRaw) = "The body stays unparsed for the webhook's own handling." .
+  eq say(offer(FACT)) = "" .
+  eq act('client-sends) = "A client sends a request." .
+  eq act('auth-runs) = "Auth runs." .
+  eq act('hapi-parses) = "The payload reaches hapi's parser." .
+  eq act('schema-validates) = "The route's schema validates the payload." .
+  eq act('handler-runs) = "The request is passed to the handler." .
+  eq act('webhook-handles) = "The webhook handles its own body." .
+  eq claim("hapi-request-validation:FR2") = "every native write route declares a payload schema." .
+  eq claim("hapi-request-validation:FR3") = "a validation failure is 400 with the error body and a message." .
+  eq claim("hapi-request-validation:FR4") = "hapi parses every native payload." .
+  eq claim("hapi-request-validation:FR5") = "auth and the body cap answer as before." .
+  eq claim("hapi-request-validation:FR6") = "polymorphic routes validate with a schema." .
+  eq claim("hapi-request-validation:FR7") = "webhook routes keep their own body handling." .
+endm

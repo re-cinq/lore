@@ -1,0 +1,106 @@
+*** The edge cases: what must hold when the registry, the files, npm's tags or the server misbehave.
+*** @spec npx-install spec.md#Edge+Cases
+mod NPX-INSTALL-EDGE-CASES is
+  including NPX-INSTALL-STARTING .
+
+  sorts Read .
+  ops wholeFile halfFile : -> Read [ctor] .
+  op hookRead : Read -> Fact [ctor] .
+  ops privateScope doctorNames doctorSilent mayRollBack rolledBack mainCommit : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars RELEASE OTHER OLDEST : Release .
+
+  *** @stmt E1 @f44938e0 with no registry the cached release starts, with none the launcher exits 1 naming the cause
+  eq holds("npx-install:E1", exitLine(noRegistry) cached(RELEASE) SOUP) = false .
+  ceq holds("npx-install:E1", offlineStart(RELEASE) server(OTHER) SOUP) = false if RELEASE =/= OTHER .
+  eq holds("npx-install:E1", SOUP) = true [owise] .
+
+  *** @stmt E2 @69cc599d two sessions that start at once both start
+  eq holds("npx-install:E2", secondExited SOUP) = false .
+  eq holds("npx-install:E2", SOUP) = true [owise] .
+
+  *** @stmt E3 @439e8c33 a hook that runs during a rewrite reads a whole file
+  op readAtName : Soup -> Read .
+  eq readAtName(SOUP) = wholeFile [owise] .
+  crl [hook-runs-during-rewrite] : { writing(RELEASE) SOUP } =>
+    { hookRead(readAtName(SOUP)) writing(RELEASE) SOUP }
+    if not has(hookRead(wholeFile), SOUP) .
+  eq holds("npx-install:E3", hookRead(halfFile) SOUP) = false .
+  eq holds("npx-install:E3", SOUP) = true [owise] .
+
+  *** @stmt E4 @a607c294 after a rollback on npm the next session brings the files back to the older release
+  crl [npm-release-rolled-back] : { mayRollBack latest(v240) SOUP } => { rolledBack latest(v230) SOUP }
+    if has(npmHolds(v240), SOUP) .
+  eq holds("npx-install:E4", rolledBack wanted(v230) SOUP) = follows(v230, SOUP) .
+  eq holds("npx-install:E4", SOUP) = true [owise] .
+
+  *** @stmt E5 @76b09979 lore-doctor names a private registry set for the scope
+  op report : Soup -> Fact .
+  eq report(privateScope SOUP) = doctorNames .
+  eq report(SOUP) = doctorSilent [owise] .
+  crl [doctor-runs] : { privateScope SOUP } => { report(privateScope SOUP) privateScope SOUP }
+    if not has(doctorNames, SOUP) /\ not has(doctorSilent, SOUP) .
+  eq holds("npx-install:E5", privateScope doctorSilent SOUP) = false .
+  eq holds("npx-install:E5", SOUP) = true [owise] .
+
+  *** @stmt E6 @e9a242d7 a skill a release no longer ships is removed, one Lore never installed is never touched
+  ceq holds("npx-install:E6", recorded(RELEASE) files(RELEASE) skill("dropped") SOUP) = false
+    if not shipsDropped(RELEASE) .
+  eq holds("npx-install:E6", SOUP) = true [owise] .
+  eq scenario("npx-install:E6") =
+    finishRefresh(v240, skill("own") skill("dropped") files(v230) recorded(v230))
+    == skill("own") files(v240) recorded(v240) .
+
+  *** @stmt E7 @699108fc a patch release on an older line does not become latest
+  eq holds("npx-install:E7", npmHolds(v240) latest(v231) SOUP) = false .
+  eq holds("npx-install:E7", SOUP) = true [owise] .
+
+  *** @stmt E8 @431029b0 install progress of npx never reaches stdout
+  eq holds("npx-install:E8", server(RELEASE) wanted(RELEASE) SOUP) = has(jsonRpcOnly, SOUP) .
+  eq holds("npx-install:E8", SOUP) = true [owise] .
+
+  *** @stmt E9 @76042bc4 setup --local runs the server from the checkout
+  eq holds("npx-install:E9", installedLocal SOUP) = has(reg(userScope, checkoutServer), SOUP) .
+  eq holds("npx-install:E9", SOUP) = true [owise] .
+
+  *** @stmt E10 @c513c6c7 when the add fails after the old registration is gone, setup puts it back
+  eq holds("npx-install:E10", addFailedOutcome SOUP) = asBefore(SOUP) .
+  eq holds("npx-install:E10", SOUP) = true [owise] .
+
+  *** @stmt E11 @bce6308c a main commit that drops the newest release: every tool says so, setup --local is the way out
+  crl [api-of-main-drops-the-newest] : { mainCommit oldest(v240) SOUP } => { mainCommit oldest(v250) SOUP }
+    if not anyResult(SOUP) .
+  eq holds("npx-install:E11", server(v240) oldest(v250) toolAnswered SOUP) = false .
+  eq holds("npx-install:E11", SOUP) = true [owise] .
+  eq scenario("npx-install:E11") = callTool(dev, v250) == toolAnswered .
+
+  *** @stmt E12 @e2361f01 a checkout build is never refused as too old
+  eq holds("npx-install:E12", server(dev) toolRefused(dev, OLDEST) SOUP) = false .
+  eq holds("npx-install:E12", SOUP) = true [owise] .
+
+  eq say(hookRead(wholeFile)) = "The hook reads a whole file." .
+  eq say(hookRead(halfFile)) = "The hook reads half a file." .
+  eq say(privateScope) = "The .npmrc sends @re-cinq to a private registry." .
+  eq say(doctorNames) = "lore-doctor names the private registry." .
+  eq say(doctorSilent) = "lore-doctor says nothing of the registry." .
+  eq say(mayRollBack) = "" .
+  eq say(rolledBack) = "The release is rolled back on npm." .
+  eq say(mainCommit) = "The server runs a commit of main." .
+  eq act('hook-runs-during-rewrite) = "A hook runs during the rewrite." .
+  eq act('npm-release-rolled-back) = "2.4.0 is rolled back on npm." .
+  eq act('doctor-runs) = "The person runs lore-doctor." .
+  eq act('api-of-main-drops-the-newest) = "The API of main stops serving the newest release." .
+  eq claim("npx-install:E1") = "with no registry the cached release starts." .
+  eq claim("npx-install:E2") = "two sessions that start at once both start." .
+  eq claim("npx-install:E3") = "a hook reads a whole file." .
+  eq claim("npx-install:E4") = "after a rollback the files go back." .
+  eq claim("npx-install:E5") = "lore-doctor names a private registry." .
+  eq claim("npx-install:E6") = "a skill the release no longer ships is removed." .
+  eq claim("npx-install:E7") = "an older line's patch is never latest." .
+  eq claim("npx-install:E8") = "only JSON-RPC reaches stdout." .
+  eq claim("npx-install:E9") = "setup --local registers the checkout's server." .
+  eq claim("npx-install:E10") = "a failed add puts the old registration back." .
+  eq claim("npx-install:E11") = "a release the server no longer serves is told so by every tool." .
+  eq claim("npx-install:E12") = "a checkout build is never refused." .
+endm

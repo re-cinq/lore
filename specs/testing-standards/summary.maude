@@ -1,0 +1,63 @@
+*** The requirements, the acceptance criteria and the lists around them, over the facts of the other parts.
+*** @spec testing-standards spec.md#Problem,Requirements,File,Out,Acceptance
+mod TESTING-STANDARDS-SUMMARY is
+  including TESTING-STANDARDS-METHODOLOGY .
+  including TESTING-STANDARDS-INTEGRATION .
+  including TESTING-STANDARDS-CI .
+
+  *** @skip @a023cc8b history: how things stood before this spec
+  *** @skip @528d9a4a history: how things stood before this spec
+  *** @skip @6c35faeb history: how things stood before this spec
+
+  vars SOUP : Soup .
+  vars PROJECT : Subproject .
+  vars STAGE : Stage .
+
+  op hasJob : Subproject Soup -> Bool .
+  eq hasJob(PROJECT, job(PROJECT, STAGE) SOUP) = true .
+  eq hasJob(PROJECT, SOUP) = false [owise] .
+
+  *** @stmt Q1 @0a6c731f new behaviour is developed by the Red, Green, Refactor cycle
+  *** @stmt A1 @cfd0236d new behaviour is test-first, its test in the same or a preceding commit
+  eq holds("testing-standards:Q1", behaviourAddedOn(passing) SOUP) = false .
+  eq holds("testing-standards:Q1", SOUP) = true [owise] .
+  eq holds("testing-standards:A1", behaviourAddedOn(passing) SOUP) = false .
+  eq holds("testing-standards:A1", SOUP) = true [owise] .
+
+  *** @stmt Q3 @0a638d34 each subproject's suite runs as its own CI job
+  *** @stmt A3 @545a939f a pull request to main shows four independent test.yml runs
+  eq holds("testing-standards:Q3", prOpen SOUP) =
+    hasJob(shared, SOUP) and hasJob(mcpServer, SOUP) and hasJob(agent, SOUP) and hasJob(webUi, SOUP) .
+  eq holds("testing-standards:Q3", SOUP) = true [owise] .
+
+  *** @skip @a094ecec whether the real suites are green is not something the model can walk
+
+  *** @stmt Q2 @0a118728 vitest is the one runner, with globals and the node environment
+  *** @stmt Q4 @a9112f13 unit suites have no external dependencies; Postgres tests are isolated integration tests
+  *** @stmt Q5 @c2bfe67b tests describe behaviour, survive refactors and read as natural language
+  *** @stmt A4 @e442a463 test names follow one of the two forms, without should
+  *** @stmt A5 @e89da036 DB-dependent tests do not appear in the unit matrix
+  *** @stmt F1 @371591d7 test.yml holds the unit-test matrix
+  *** @stmt F2 @d2203d49 agent and mcp-server leave dist out of test discovery
+  *** @stmt F3 @526a6699 web-ui gets backfilled tests for its helpers
+  op summarySaid : Soup -> Sayings .
+  eq summarySaid(SOUP) =
+    says("testing-standards:Q2", "test runner", "use", "vitest, globals, node") ;;
+    says("testing-standards:Q4", "integration suite", "workflow", "test-integration.yml") ;;
+    says("testing-standards:A5", "DB-dependent tests", "in unit matrix", "no") ;;
+    says("testing-standards:Q5", "a test", "describes", "behaviour") ;;
+    says("testing-standards:A4", "a test name", "uses should", "no") ;;
+    says("testing-standards:F1", "unit-test matrix", "file", ".github/workflows/test.yml") ;;
+    says("testing-standards:F2", "vitest in agent", "discovers dist", "no") ;;
+    says("testing-standards:F2", "vitest in mcp-server", "discovers dist", "no") ;;
+    says("testing-standards:F3", "tests of web-ui", "place", placement(webUi)) .
+
+  *** @skip @2f1cf9ef names what this spec does not cover
+  *** @skip @a664e8b7 names what this spec does not cover
+  *** @skip @86d9fabf names what this spec does not cover
+  *** @skip @acb68c66 names what this spec does not cover
+
+  eq claim("testing-standards:Q1") = "new behaviour is developed test-first." .
+  eq claim("testing-standards:A1") = "new behaviour has its test first." .
+  eq claim("testing-standards:Q3") = "each subproject has its own job on a pull request." .
+endm

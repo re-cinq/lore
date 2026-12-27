@@ -1,0 +1,102 @@
+*** Per-person state: handled and snoozed, and what brings an item back.
+*** @spec inbox spec.md#FR3
+mod INBOX-STATE is
+  including INBOX-SOURCES .
+
+  op handled : Member Item -> Fact [ctor] .
+  op snoozed : Member Item Nat -> Fact [ctor] .
+  *** bookkeeping for FR3.4: the source object changed after this person marked the item handled
+  op changed : Member Item -> Fact [ctor] .
+
+  vars MEMBER : Member .
+  vars ITEM : Item .
+  vars SOUP : Soup .
+  vars TIME UNTIL OTHERTIME : Nat .
+
+  op called : Member -> String .
+  eq called(anna) = "Anna" .
+  eq called(ben) = "Ben" .
+  op named : Item -> String .
+  eq named(planItem) = "the plan" .
+  eq named(onboardingItem) = "the onboarding pull request" .
+
+  op snoozedNow : Member Item Soup -> Bool .
+  eq snoozedNow(MEMBER, ITEM, now(TIME) snoozed(MEMBER, ITEM, UNTIL) SOUP) = TIME < UNTIL .
+  eq snoozedNow(MEMBER, ITEM, SOUP) = false [owise] .
+
+  *** what the default read shows a person
+  op listed : Member Item Soup -> Bool .
+  eq listed(MEMBER, ITEM, SOUP) =
+    waits(ITEM, SOUP) and not has(handled(MEMBER, ITEM), SOUP) and not snoozedNow(MEMBER, ITEM, SOUP) .
+
+  op unsnoozed : Member Item Soup -> Soup .
+  eq unsnoozed(MEMBER, ITEM, snoozed(MEMBER, ITEM, UNTIL) SOUP) = unsnoozed(MEMBER, ITEM, SOUP) .
+  eq unsnoozed(MEMBER, ITEM, SOUP) = SOUP [owise] .
+
+  *** handled state is keyed to the item id, and a reopened plan keeps its id: the row stays
+  op reopen : Soup -> Soup .
+  eq reopen(handled(MEMBER, planItem) SOUP) = handled(MEMBER, planItem) changed(MEMBER, planItem) reopen(SOUP) .
+  eq reopen(SOUP) = SOUP [owise] .
+  eq changed(MEMBER, ITEM) changed(MEMBER, ITEM) = changed(MEMBER, ITEM) .
+
+  crl [plan-reopened] : { plan(approved) SOUP } => { plan(inReview) reopen(SOUP) }
+    if not has(changed(anna, planItem), SOUP) /\ not has(changed(ben, planItem), SOUP) .
+
+  op unchanged : Member Item Soup -> Soup .
+  eq unchanged(MEMBER, ITEM, changed(MEMBER, ITEM) SOUP) = SOUP .
+  eq unchanged(MEMBER, ITEM, SOUP) = SOUP [owise] .
+
+  crl [marked-handled] : { member(MEMBER) SOUP } => { member(MEMBER) handled(MEMBER, planItem) SOUP }
+    if listed(MEMBER, planItem, SOUP) .
+  crl [onboarding-handled] : { member(MEMBER) SOUP } => { member(MEMBER) handled(MEMBER, onboardingItem) SOUP }
+    if listed(MEMBER, onboardingItem, SOUP) .
+  rl [handled-undone] : { handled(MEMBER, ITEM) SOUP } => { unchanged(MEMBER, ITEM, SOUP) } .
+
+  crl [item-snoozed] : { member(MEMBER) now(TIME) SOUP } =>
+    { member(MEMBER) now(TIME) snoozed(MEMBER, planItem, s TIME) unsnoozed(MEMBER, planItem, SOUP) }
+    if listed(MEMBER, planItem, now(TIME) SOUP) .
+  rl [snooze-cleared] : { snoozed(MEMBER, ITEM, UNTIL) SOUP } => { SOUP } .
+
+  *** @stmt FR3.6 @d41e4db3 state rows of items that no longer exist are pruned (the 30 days are not timed)
+  crl [state-pruned] : { handled(MEMBER, ITEM) SOUP } => { unchanged(MEMBER, ITEM, SOUP) }
+    if not waits(ITEM, SOUP) .
+
+  *** @stmt FR3.1 @05f1d095 state is kept per person and item, one row for each pair
+  eq holds("inbox:FR3.1", snoozed(MEMBER, ITEM, UNTIL) snoozed(MEMBER, ITEM, OTHERTIME) SOUP) = false .
+  eq holds("inbox:FR3.1", SOUP) = true [owise] .
+
+  *** @stmt FR3.4 @89c479b1 an item whose source changes after it was marked handled comes back
+  eq holds("inbox:FR3.4", changed(MEMBER, ITEM) handled(MEMBER, ITEM) plan(inReview) SOUP) = false .
+  eq holds("inbox:FR3.4", SOUP) = true [owise] .
+
+  *** @stmt FR3.5 @f2798e9f a snooze ends by itself and the item returns with its original waiting_since
+  eq holds("inbox:FR3.5", member(MEMBER) now(TIME) snoozed(MEMBER, ITEM, UNTIL) SOUP) =
+    UNTIL > TIME or not waits(ITEM, SOUP) or has(handled(MEMBER, ITEM), SOUP)
+    or listed(MEMBER, ITEM, now(TIME) snoozed(MEMBER, ITEM, UNTIL) SOUP) .
+  eq holds("inbox:FR3.5", SOUP) = true [owise] .
+
+  *** @stmt FR3.2 @95d26142 the PUT sets handled or snoozed_until for the caller and needs the write scope
+  *** @stmt FR3.3 @3bfdb75a the caller is the signed-in GitHub login; never taken from a read-scope PUT
+  op stateSaid : Soup -> Sayings .
+  eq stateSaid(SOUP) =
+    answersTo("inbox:FR3.2", "read token", "PUT /api/inbox/items/{item_id}/state", "status", "403") ;;
+    answers("inbox:FR3.3", "PUT /api/inbox/items/{item_id}/state", "person", "signed-in GitHub login") ;;
+    answers("inbox:FR3.3", "GET /api/inbox", "person", "signed-in GitHub login") .
+
+  eq say(handled(MEMBER, ITEM)) = called(MEMBER) + " has " + named(ITEM) + " marked handled." .
+  eq unsay(handled(MEMBER, ITEM), SOUP) = called(MEMBER) + " no longer has " + named(ITEM) + " marked handled." .
+  eq say(snoozed(MEMBER, ITEM, UNTIL)) =
+    called(MEMBER) + " snoozes " + named(ITEM) + " until step " + string(UNTIL, 10) + "." .
+  eq say(changed(MEMBER, ITEM)) = "It changed after " + called(MEMBER) + " marked it handled." .
+  eq say(member(MEMBER)) = called(MEMBER) + " is a member." .
+  eq act('plan-reopened) = "The plan is reopened for review; it keeps its id." .
+  eq act('marked-handled) = "A member marks the plan handled." .
+  eq act('onboarding-handled) = "A member marks the onboarding pull request handled." .
+  eq act('handled-undone) = "A member undoes handled." .
+  eq act('item-snoozed) = "A member snoozes the plan." .
+  eq act('snooze-cleared) = "A member clears a snooze." .
+  eq act('state-pruned) = "Housekeeping prunes the state of an item that is gone." .
+  eq claim("inbox:FR3.1") = "there is one state row per person and item." .
+  eq claim("inbox:FR3.4") = "an item whose source changes after it was marked handled comes back." .
+  eq claim("inbox:FR3.5") = "a snooze that has ended no longer hides the item." .
+endm

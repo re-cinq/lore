@@ -1,0 +1,32 @@
+*** What the check of the issue triage spec runs: the kernel, the parts, where a search starts.
+load ../../kernel/all.maude
+load reproduction.maude
+load diagnosis.maude
+load obsolete.maude
+load splitting.maude
+load dashboard.maude
+load handoff.maude
+load requirements.maude
+load reconciliation.maude
+load compliance.maude
+load success.maude
+load assumptions.maude
+load spec.maude
+
+mod ISSUE-TRIAGE-CHECK is
+  including ISSUE-TRIAGE .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "issue-triage" .
+  *** one issue that is already implemented, one large one, and two side by side for the sweep
+  eq start("implemented") = repo(first) implemented(first) proven(first) .
+  eq start("large") = repo(second) multiPart(second) .
+  eq start("two") = repo(first) repo(second) .
+  *** reconciliation: a report partly implemented, work only a person can do, and such a task among the children
+  eq start("partial") = repo(first) partly(first) proven(first) .
+  eq start("person") = repo(first) personOnly(first) proven(first) .
+  eq start("person task") = repo(second) multiPart(second) personOnly(childOf(second)) .
+  eq said(SOUP) = triageSaid(SOUP) .
+endm

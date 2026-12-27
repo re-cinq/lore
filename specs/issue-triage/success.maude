@@ -1,0 +1,30 @@
+*** Success criteria: rates and durations, of which only the bounds and states they name can be walked.
+*** @spec issue-triage spec.md#Success+Criteria
+mod ISSUE-TRIAGE-SUCCESS is
+  including ISSUE-TRIAGE-REPRODUCTION .
+
+  vars ISSUE : Issue .
+  vars SOUP : Soup .
+  vars COUNT : Nat .
+
+  *** @skip @b75293f9 an automation rate over many runs is outside what the model walks
+  *** @skip @d9ce7b00 minutes between two labels are outside what the model walks
+  *** @skip @a7b8f27b a rate over many issues is outside what the model walks
+  *** @skip @4618dc90 a rate over many issues is outside what the model walks
+  *** @skip @494e8ff5 a rate over many issues is outside what the model walks
+  *** @skip @3ee453b0 a rate over many issues is outside what the model walks
+  *** @skip @e0224928 a trend in cycles per issue is outside what the model walks
+  *** @skip @0e16496f a duration from opening to verdict is outside what the model walks
+  *** @skip @d065de1b a backlog trend over time is outside what the model walks
+  *** @skip @82418985 token cost is outside what the model walks
+
+  *** @stmt SC7 @d17eeecb failed runs may be retried up to 3 times
+  eq holds("issue-triage:SC7", tries(ISSUE, COUNT) SOUP) = COUNT <= 3 .
+  eq holds("issue-triage:SC7", SOUP) = true [owise] .
+  *** @stmt SC13 @504f3ebb an issue parked at human-gate is labelled diagnosed while it awaits a person
+  eq holds("issue-triage:SC13", run(ISSUE, atGate) SOUP) = has(label(ISSUE, diagnosedLabel), SOUP) .
+  eq holds("issue-triage:SC13", SOUP) = true [owise] .
+
+  eq claim("issue-triage:SC7") = "no failed work is retried more than three times." .
+  eq claim("issue-triage:SC13") = "an issue parked at the human gate is labelled diagnosed." .
+endm

@@ -1,0 +1,200 @@
+*** The functional requirements: how runs start and end, the labels, the closing proof, the triage rows.
+*** @spec issue-triage spec.md#Functional+Requirements
+mod ISSUE-TRIAGE-REQUIREMENTS is
+  including ISSUE-TRIAGE-SPLITTING .
+  including ISSUE-TRIAGE-DASHBOARD .
+  including ISSUE-TRIAGE-HANDOFF .
+  protecting SERVICE .
+  ops switchOff jumpedQueue startedWhileOff : -> Fact [ctor] .
+  ops asked posted : Issue -> Fact [ctor] .
+  vars ISSUE : Issue .
+  vars LABEL : Label .
+  vars STAGE OTHER : Stage .
+  vars SOUP : Soup .
+  vars COUNT : Nat .
+  eq asked(ISSUE) asked(ISSUE) = asked(ISSUE) .
+  eq posted(ISSUE) posted(ISSUE) = posted(ISSUE) .
+  *** @skip @43bca46d where the pipeline file sits and how it is seeded is outside what the model walks
+  *** @skip @1310874f which records the success criteria are computed from is outside what the model walks
+  *** @skip @c3049a26 recipe files, their models and timeouts are outside what the model walks
+  *** @skip @e9201096 task rows and the trust ladder are outside what the model walks
+  *** @skip @63f7786f how the human station is declared in YAML is outside what the model walks
+  *** @skip @76373503 which recipe file decompose reads is outside what the model walks
+  *** @skip @f536e73b which client the page reads through is outside what the model walks
+
+  *** @stmt FR21 @4279bbc5 the floor refuses a second concurrent run for one issue
+  *** @stmt FR9 @ffb5bc73 the sweep starts older issues first, only needs-triage ones no run holds, under a cap
+  op start : Issue Soup -> Soup .
+  eq start(ISSUE, switchOff SOUP) = run(ISSUE, atReproduce) ran(ISSUE) startedWhileOff switchOff SOUP .
+  eq start(ISSUE, SOUP) = if running(ISSUE, SOUP) then SOUP else run(ISSUE, atReproduce) ran(ISSUE) SOUP fi [owise] .
+  op sweep : Issue Soup -> Soup .
+  eq sweep(second, SOUP) = if waiting(first, SOUP) then jumpedQueue start(second, SOUP) else start(second, SOUP) fi .
+  eq sweep(ISSUE, SOUP) = start(ISSUE, SOUP) [owise] .
+  crl [sweep-starts-run] : { label(ISSUE, needsTriage) SOUP } => { sweep(ISSUE, label(ISSUE, needsTriage) SOUP) }
+    if waiting(ISSUE, label(ISSUE, needsTriage) SOUP) /\ not has(switchOff, SOUP) /\ not busy(SOUP)
+      /\ (ISSUE == first or not waiting(first, SOUP)) .
+  eq holds("issue-triage:FR9", jumpedQueue SOUP) = false .
+  eq holds("issue-triage:FR9", SOUP) = true [owise] .
+  eq holds("issue-triage:FR21", run(ISSUE, STAGE) run(ISSUE, OTHER) SOUP) = false .
+  eq holds("issue-triage:FR21", SOUP) = true [owise] .
+  *** @stmt FR7 @74b0518e applying needs-triage or lore:triage starts a run at once
+  crl [maintainer-labels-needs-triage] : { repo(ISSUE) SOUP } =>
+    { if has(switchOff, SOUP) then repo(ISSUE) label(ISSUE, needsTriage) SOUP
+      else label(ISSUE, needsTriage) start(ISSUE, repo(ISSUE) SOUP) fi } if fresh(ISSUE, SOUP) .
+  crl [maintainer-labels-lore-triage] : { repo(ISSUE) SOUP } => { start(ISSUE, repo(ISSUE) SOUP) }
+    if fresh(ISSUE, SOUP) /\ not has(switchOff, SOUP) .
+  crl [webhook-is-missed] : { repo(ISSUE) SOUP } => { repo(ISSUE) label(ISSUE, needsTriage) SOUP }
+    if fresh(ISSUE, SOUP) .
+  *** @stmt FR33B @310ce3cb the loop switch is on unless turned off; off, nothing starts; the tab shows its button
+  op flip : Soup -> Soup .
+  eq flip(switchOff SOUP) = SOUP .
+  eq flip(SOUP) = switchOff SOUP [owise] .
+  rl [switch-is-flipped] : { SOUP } => { flip(SOUP) } .
+  eq holds("issue-triage:FR33B", startedWhileOff SOUP) = false .
+  eq holds("issue-triage:FR33B", SOUP) = true [owise] .
+  *** @stmt FR11 @15e38e5f reproduce can end unable-to-reproduce, needs-reproduction or skipped
+  *** @stmt FR19 @26e2ca54 needs-reproduction and unable-to-reproduce post what the reporter has to supply
+  op verdict : Issue Label Soup -> Soup .
+  eq verdict(ISSUE, LABEL, run(ISSUE, STAGE) SOUP) = label(ISSUE, LABEL) clearTries(ISSUE, SOUP) .
+  rl [reproduce-needs-reproduction] : { run(ISSUE, atReproduce) SOUP } =>
+    { asked(ISSUE) verdict(ISSUE, needsRepro, run(ISSUE, atReproduce) SOUP) } .
+  rl [reproduce-unable] : { run(ISSUE, atReproduce) SOUP } =>
+    { asked(ISSUE) ranInPod(ISSUE) verdict(ISSUE, unableLabel, run(ISSUE, atReproduce) SOUP) } .
+  rl [reproduce-skips] : { run(ISSUE, atReproduce) SOUP } =>
+    { verdict(ISSUE, skippedLabel, run(ISSUE, atReproduce) SOUP) } .
+  eq holds("issue-triage:FR19", label(ISSUE, needsRepro) SOUP) = has(asked(ISSUE), SOUP) .
+  eq holds("issue-triage:FR19", label(ISSUE, unableLabel) SOUP) = has(asked(ISSUE), SOUP) .
+  eq holds("issue-triage:FR19", SOUP) = true [owise] .
+  *** @stmt FR17 @a1bee023 each verdict has its label; success goes on, not-actionable and the reproduce failures end
+  *** @stmt FR22 @d8a969e1 verify can end obsolete, large-issue or not-actionable
+  *** @stmt FR23 @05fceb48 the label station applies the node's label and posts the verdict where one is owed
+  crl [verify-not-actionable] : { run(ISSUE, atVerify) SOUP } =>
+    { posted(ISSUE) verified(ISSUE) verdict(ISSUE, notActionable, run(ISSUE, atVerify) SOUP) }
+    if not has(multiPart(ISSUE), SOUP) .
+  rl [filing-objects] : { run(ISSUE, atFiling) SOUP } => { run(ISSUE, atDecompose) SOUP } .
+  eq holds("issue-triage:FR23", label(ISSUE, notActionable) SOUP) = has(posted(ISSUE), SOUP) .
+  eq holds("issue-triage:FR23", SOUP) = true [owise] .
+  *** @stmt FR33 @c0bc15fd filed child issues carry needs-priority and no priority label, so a person queues them
+  rl [children-are-filed] : { run(ISSUE, atFiling) SOUP } => { label(childOf(ISSUE), needsPriority) SOUP } .
+  eq holds("issue-triage:FR33", label(childOf(ISSUE), priorityLabel) SOUP) = false .
+  eq holds("issue-triage:FR33", implementing(childOf(ISSUE)) SOUP) = false .
+  eq holds("issue-triage:FR33", SOUP) = true [owise] .
+  *** @stmt FR25 @d8fc0df5 reproduce, diagnose and verify get three attempts, then the run ends failed
+  op attempt : Issue Soup -> Soup .
+  eq attempt(ISSUE, tries(ISSUE, 2) run(ISSUE, STAGE) SOUP) = label(ISSUE, failedLabel) SOUP .
+  eq attempt(ISSUE, tries(ISSUE, 1) SOUP) = tries(ISSUE, 2) SOUP .
+  eq attempt(ISSUE, SOUP) = tries(ISSUE, 1) SOUP [owise] .
+  crl [agent-attempt-fails] : { run(ISSUE, STAGE) SOUP } => { attempt(ISSUE, run(ISSUE, STAGE) SOUP) }
+    if STAGE == atReproduce or STAGE == atDiagnose or STAGE == atVerify .
+  eq holds("issue-triage:FR25", tries(ISSUE, COUNT) SOUP) = COUNT < 3 .
+  eq holds("issue-triage:FR25", SOUP) = true [owise] .
+  *** @stmt FR18 @cb2acc95 a run that ends without a verdict leaves triage: failed on its issue
+  rl [run-ends-without-verdict] : { run(ISSUE, STAGE) SOUP } => { label(ISSUE, failedLabel) clearTries(ISSUE, SOUP) } .
+  eq holds("issue-triage:FR18", ran(ISSUE) SOUP) = running(ISSUE, SOUP) or has(closed(ISSUE), SOUP)
+    or has(implementing(ISSUE), SOUP) or (top(ISSUE, SOUP) =/= noLabel and top(ISSUE, SOUP) =/= needsTriage) .
+  eq holds("issue-triage:FR18", SOUP) = true [owise] .
+  *** @stmt FR26 @237e0d1b a reporter comment on a waiting issue leaves needs-triage as its only triage label
+  op comment : Issue Soup -> Soup .
+  eq comment(ISSUE, label(ISSUE, LABEL) SOUP) = comment(ISSUE, SOUP) .
+  eq comment(ISSUE, ran(ISSUE) SOUP) = comment(ISSUE, SOUP) .
+  eq comment(ISSUE, SOUP) = label(ISSUE, needsTriage) SOUP [owise] .
+  crl [reporter-comments] : { label(ISSUE, LABEL) SOUP } => { comment(ISSUE, label(ISSUE, LABEL) SOUP) }
+    if (LABEL == needsRepro or LABEL == unableLabel) /\ not running(ISSUE, SOUP) .
+  *** @stmt FR8 @9cdbc9e5 lore:implementation on a parked issue ends the run and only then dispatches
+  eq holds("issue-triage:FR8", implementing(ISSUE) SOUP) =
+    has(label(ISSUE, implementationLabel), SOUP) and not running(ISSUE, SOUP) .
+  eq holds("issue-triage:FR8", SOUP) = true [owise] .
+  *** @stmt FR24 @a296c9c2 a priority label releases the gate the same way lore:implementation does
+  rl [maintainer-adds-priority] : { run(ISSUE, atGate) SOUP } =>
+    { label(ISSUE, priorityLabel) handOff(ISSUE, run(ISSUE, atGate) SOUP) } .
+  *** @stmt FR2 @7b765fad reproduction runs in a dedicated agent pod
+  eq holds("issue-triage:FR2", label(ISSUE, reproducedLabel) SOUP) = has(ranInPod(ISSUE), SOUP) .
+  eq holds("issue-triage:FR2", SOUP) = true [owise] .
+  *** @stmt FR3 @2435967b verify and decompose are handed the diagnosis as a file
+  eq holds("issue-triage:FR3", run(ISSUE, atVerify) SOUP) = has(diagnosis(ISSUE), SOUP) .
+  eq holds("issue-triage:FR3", run(ISSUE, atDecompose) SOUP) = has(diagnosis(ISSUE), SOUP) .
+  eq holds("issue-triage:FR3", SOUP) = true [owise] .
+  *** @stmt FR4 @651e628d verify judges the diagnosis against specs before anything is handed on
+  eq holds("issue-triage:FR4", run(ISSUE, atGate) SOUP) = has(verified(ISSUE), SOUP) .
+  eq holds("issue-triage:FR4", SOUP) = true [owise] .
+  *** @stmt FR5 @8f7d1865 an issue closes only with source and CI proof; a verdict alone waits for a person
+  eq holds("issue-triage:FR5", closed(ISSUE) SOUP) = has(implemented(ISSUE), SOUP) and has(proven(ISSUE), SOUP) .
+  eq holds("issue-triage:FR5", SOUP) = true [owise] .
+  *** @stmt FR15 @4074b101 closing rechecks the proof and posts the evidence comment first
+  eq holds("issue-triage:FR15", closed(ISSUE) SOUP) = has(proven(ISSUE), SOUP) and has(evidence(ISSUE), SOUP) .
+  eq holds("issue-triage:FR15", SOUP) = true [owise] .
+  *** @stmt FR6 @87fcc57a a large issue is split through decompose, from its diagnosis
+  eq holds("issue-triage:FR6", split(ISSUE) SOUP) = has(multiPart(ISSUE), SOUP) and has(diagnosis(ISSUE), SOUP) .
+  eq holds("issue-triage:FR6", SOUP) = true [owise] .
+  *** @stmt FR14 @bd556829 eight triage labels are created in each repository, and a station fails on any other
+  eq holds("issue-triage:FR14", label(ISSUE, needsPriority) SOUP) = false .
+  eq holds("issue-triage:FR14", SOUP) = true [owise] .
+  *** @stmt FR27 @8a245bae triage is an entry of the Loops tab, and the old triage address redirects there
+  *** @stmt FR30 @e3ee68ff the route lists labelled issues, each joined with its queued or running run
+  *** @stmt FR32 @33ceabc2 the triage route answers 404 for a repository that is not onboarded
+  *** @stmt FR27a @a35a6dbb an issue with no triage label and no open run gets no row
+  *** @stmt FR28 @08cb4e20 Current while a run works it, Parked at the gate, else by the most progressed label
+  *** @stmt FR31 @abeb4dbb a row shows the linked title, the label as status in its tone, and an open run
+  ops page route : -> String .
+  eq page = "GET /repos/{owner}/{repo}/loops?loop=triage" .
+  eq route = "GET /api/repos/{owner}/{repo}/triage" .
+  eq defined("GET /repos/{owner}/{repo}/loops?loop=triage") = true .
+  op triageSaid : Soup -> Sayings .
+  eq triageSaid(SOUP) =
+    shows("issue-triage:FR27", "Issue triage entry", "within", "Loops tab") ;;
+    answers("issue-triage:FR27", "GET /repos/{owner}/{repo}/triage", "redirect", page) ;;
+    answers("issue-triage:FR30", route, "lists", "labelled issues with their queued or running run") ;;
+    answersTo("issue-triage:FR32", "a repository not onboarded", route, "status", "404") ;;
+    shows("issue-triage:FR33B", "triage switch", "action", "switch-is-flipped") ;;
+    rows(first, SOUP) ;; rows(second, SOUP) ;; rows(childOf(second), SOUP) .
+  op rows : Issue Soup -> Sayings .
+  eq rows(ISSUE, SOUP) = storyRow(ISSUE, SOUP) ;;
+    if has(closed(ISSUE), SOUP) then nothingSaid
+    else if top(ISSUE, SOUP) == noLabel and not running(ISSUE, SOUP) then hides("issue-triage:FR27a", row(ISSUE))
+    else placed(ISSUE, SOUP) ;; badged("issue-triage:FR31", ISSUE, top(ISSUE, SOUP)) fi fi .
+  op placed : Issue Soup -> Sayings .
+  eq placed(ISSUE, run(ISSUE, atGate) SOUP) =
+    shows("issue-triage:FR28", row(ISSUE), "section", "Parked") ;; opened("issue-triage:FR31", ISSUE, atGate) .
+  eq placed(ISSUE, run(ISSUE, STAGE) SOUP) =
+    shows("issue-triage:FR28", row(ISSUE), "section", "Current") ;; opened("issue-triage:FR31", ISSUE, STAGE) ;;
+    (if top(ISSUE, SOUP) == noLabel then shows("issue-triage:FR28", row(ISSUE), "status", "triaging")
+     else nothingSaid fi) [owise] .
+  eq placed(ISSUE, SOUP) = shows("issue-triage:FR28", row(ISSUE), "section", sectionOf(top(ISSUE, SOUP))) [owise] .
+  eq say(switchOff) = "The triage switch is off." .
+  eq unsay(switchOff, SOUP) = "The triage switch is back on." .
+  eq say(startedWhileOff) = "A run starts although the switch is off." .
+  eq say(jumpedQueue) = "A newer issue is started before an older one." .
+  eq say(asked(ISSUE)) = "The reporter of " + called(ISSUE) + " is asked for what is missing." .
+  eq say(posted(ISSUE)) = "The verdict is posted on " + called(ISSUE) + "." .
+  eq act('sweep-starts-run) = "The sweep starts a run." .
+  eq act('maintainer-labels-needs-triage) = "A maintainer applies triage: needs-triage." .
+  eq act('maintainer-labels-lore-triage) = "A maintainer applies lore:triage." .
+  eq act('webhook-is-missed) = "A maintainer applies triage: needs-triage and the webhook is missed." .
+  eq act('switch-is-flipped) = "A maintainer flips the triage switch." .
+  eq act('reproduce-needs-reproduction) = "The reproduce station needs more from the reporter." .
+  eq act('reproduce-unable) = "The reproduce station cannot reproduce the bug." .
+  eq act('reproduce-skips) = "The reproduce station skips the issue." .
+  eq act('verify-not-actionable) = "The verify station says not actionable." .
+  eq act('filing-objects) = "The filing objects to the decomposition." .
+  eq act('children-are-filed) = "The child issues are filed." .
+  eq act('agent-attempt-fails) = "An agent attempt fails." .
+  eq act('run-ends-without-verdict) = "The run ends without a verdict." .
+  eq act('reporter-comments) = "The reporter comments." .
+  eq act('maintainer-adds-priority) = "A maintainer adds a priority label." .
+  eq claim("issue-triage:FR2") = "a reproduced issue was reproduced in a dedicated agent pod." .
+  eq claim("issue-triage:FR3") = "verify and decompose are handed the diagnosis." .
+  eq claim("issue-triage:FR4") = "nothing reaches the human gate without being verified." .
+  eq claim("issue-triage:FR5") = "an issue is closed only with source and CI proof." .
+  eq claim("issue-triage:FR6") = "only a large, diagnosed issue is split." .
+  eq claim("issue-triage:FR8") = "implementation is dispatched only after lore:implementation, the triage run ended." .
+  eq claim("issue-triage:FR9") = "the sweep starts older issues first." .
+  eq claim("issue-triage:FR14") = "every triage label applied is one of the eight the repository was given." .
+  eq claim("issue-triage:FR15") = "a closed issue has passing proof and an evidence comment." .
+  eq claim("issue-triage:FR18") = "a run that ended left a verdict on its issue." .
+  eq claim("issue-triage:FR19") = "an issue waiting on its reporter has been told what to supply." .
+  eq claim("issue-triage:FR21") = "one issue never has two runs." .
+  eq claim("issue-triage:FR23") = "a not-actionable issue has the verdict posted on it." .
+  eq claim("issue-triage:FR25") = "no station gets a fourth attempt." .
+  eq claim("issue-triage:FR33") = "a filed child issue is queued by no label of triage's." .
+  eq claim("issue-triage:FR33B") = "nothing starts while the switch is off." .
+endm

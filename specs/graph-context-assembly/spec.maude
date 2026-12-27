@@ -1,0 +1,6 @@
+*** The spec graph's statements coupled to a task, ranked into a block and projected into context items.
+*** @spec graph-context-assembly spec.md
+mod GRAPH-CONTEXT-ASSEMBLY is
+  including GRAPH-CONTEXT-ASSEMBLY-ACCEPTANCE .
+  including GRAPH-CONTEXT-ASSEMBLY-WIRING .
+endm

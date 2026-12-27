@@ -1,0 +1,126 @@
+*** What a developer's laptop holds, and what one setup command must leave on it.
+*** @spec npx-install spec.md#User+Story+1
+mod NPX-INSTALL-DEVELOPER-INSTALLS is
+  including SOUP .
+  protecting PHRASES .
+
+  sorts Release Scope Target Place Owner .
+  ops v230 v231 v240 v250 dev : -> Release [ctor] .
+  ops userScope localScope : -> Scope [ctor] .
+  ops launcher cloneServer checkoutServer : -> Target [ctor] .
+  ops inClone inBin : -> Place [ctor] .
+  ops lore person : -> Owner [ctor] .
+
+  op reg : Scope Target -> Fact [ctor] .
+  *** bookkeeping: what was registered before a setup whose add failed
+  op held : Scope Target -> Fact [ctor] .
+  op hook : Owner Place -> Fact [ctor] .
+  op statusline : Place -> Fact [ctor] .
+  ops cloneUntouched cloneChanged desktopApp loreNode nodeMissing : -> Fact [ctor] .
+  ops installed addFailedOutcome : -> Fact [ctor] .
+  op files : Release -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars FACT : Fact .
+  vars SCOPE : Scope .
+  vars TARGET : Target .
+  vars PLACE OTHER : Place .
+  vars OWNER : Owner .
+  vars RELEASE : Release .
+
+  op version : Release -> String .
+  eq version(v230) = "2.3.0" .
+  eq version(v231) = "2.3.1" .
+  eq version(v240) = "2.4.0" .
+  eq version(v250) = "2.5.0" .
+  eq version(dev) = "0.0.0-dev" .
+
+  op ensure : Fact Soup -> Soup .
+  eq ensure(FACT, SOUP) = if has(FACT, SOUP) then SOUP else FACT SOUP fi .
+
+  op drop : Fact Soup -> Soup .
+  eq drop(FACT, FACT SOUP) = SOUP .
+  eq drop(FACT, SOUP) = SOUP [owise] .
+
+  op anyFiles : Soup -> Bool .
+  eq anyFiles(files(RELEASE) SOUP) = true .
+  eq anyFiles(SOUP) = false [owise] .
+
+  *** every registration was held before, and every held one is registered
+  op matched : Soup -> Soup .
+  eq matched(reg(SCOPE, TARGET) held(SCOPE, TARGET) SOUP) = matched(SOUP) .
+  eq matched(SOUP) = SOUP [owise] .
+  op leftOver : Soup -> Bool .
+  eq leftOver(reg(SCOPE, TARGET) SOUP) = true .
+  eq leftOver(held(SCOPE, TARGET) SOUP) = true .
+  eq leftOver(SOUP) = false [owise] .
+  op asBefore : Soup -> Bool .
+  eq asBefore(SOUP) = not leftOver(matched(SOUP)) .
+
+  *** the merge replaces Lore's commands and sets the status line; a person's own command is left alone
+  op merge : Soup -> Soup .
+  eq merge(hook(lore, PLACE) SOUP) = merge(SOUP) .
+  eq merge(statusline(PLACE) SOUP) = merge(SOUP) .
+  eq merge(SOUP) = hook(lore, inBin) statusline(inBin) SOUP [owise] .
+
+  op unregister : Soup -> Soup .
+  eq unregister(reg(SCOPE, TARGET) SOUP) = unregister(SOUP) .
+  eq unregister(SOUP) = SOUP [owise] .
+
+  op remember : Soup -> Soup .
+  eq remember(reg(SCOPE, TARGET) SOUP) = reg(SCOPE, TARGET) held(SCOPE, TARGET) remember(SOUP) .
+  eq remember(SOUP) = SOUP [owise] .
+
+  *** @stmt A1 @f334bf8f setup on a fresh laptop registers lore-context at user scope with hooks, statusline and skills
+  eq holds("npx-install:A1", installed SOUP) =
+    has(reg(userScope, launcher), SOUP) and has(hook(lore, inBin), SOUP) and has(statusline(inBin), SOUP)
+    and anyFiles(SOUP) .
+  eq holds("npx-install:A1", SOUP) = true [owise] .
+
+  *** @stmt A2 @50c5da06 after setup every hook into the clone points at the new place, none twice, the clone untouched
+  eq holds("npx-install:A2", installed hook(OWNER, inClone) SOUP) = false .
+  eq holds("npx-install:A2", installed hook(OWNER, PLACE) hook(OWNER, OTHER) SOUP) = false .
+  eq holds("npx-install:A2", cloneChanged SOUP) = false .
+  eq holds("npx-install:A2", SOUP) = true [owise] .
+
+  *** @stmt A3 @8ab6c027 started from the desktop app the server finds the Node setup ran under
+  eq holds("npx-install:A3", desktopApp nodeMissing SOUP) = false .
+  eq holds("npx-install:A3", SOUP) = true [owise] .
+
+  *** @stmt A4 @11df89e1 when claude mcp add fails lore-context is registered as before
+  eq holds("npx-install:A4", addFailedOutcome SOUP) = asBefore(SOUP) .
+  eq holds("npx-install:A4", SOUP) = true [owise] .
+
+  eq say(reg(SCOPE, TARGET)) =
+    "lore-context is registered at " + scopeName(SCOPE) + " scope for " + targetName(TARGET) + "." .
+  eq unsay(reg(SCOPE, TARGET), SOUP) =
+    "lore-context is no longer registered at " + scopeName(SCOPE) + " scope for " + targetName(TARGET) + "." .
+  eq say(held(SCOPE, TARGET)) = "Before, " + scopeName(SCOPE) + " scope held " + targetName(TARGET) + "." .
+  eq say(hook(lore, PLACE)) = "A Lore hook points into " + placeName(PLACE) + "." .
+  eq say(hook(person, PLACE)) = "The person's own hook names " + placeName(PLACE) + "." .
+  eq say(statusline(PLACE)) = "The status line runs from " + placeName(PLACE) + "." .
+  eq say(cloneUntouched) = "~/.re-cinq/lore is there, untouched." .
+  eq say(cloneChanged) = "A file under ~/.re-cinq/lore is changed." .
+  eq say(desktopApp) = "Claude Code starts from the desktop app, without nvm on its PATH." .
+  eq say(loreNode) = "The registration names the Node setup ran under." .
+  eq say(nodeMissing) = "The server does not find Node." .
+  eq say(installed) = "Setup succeeds." .
+  eq say(addFailedOutcome) = "claude mcp add fails and setup exits 1." .
+  eq say(files(RELEASE)) = "The scripts and skills are those of " + version(RELEASE) + "." .
+
+  op scopeName : Scope -> String .
+  eq scopeName(userScope) = "user" .
+  eq scopeName(localScope) = "local" .
+  op targetName : Target -> String .
+  eq targetName(launcher) = "the launcher" .
+  eq targetName(cloneServer) = "the server in the clone" .
+  eq targetName(checkoutServer) = "a checkout's server" .
+  op placeName : Place -> String .
+  eq placeName(inClone) = "~/.re-cinq/lore" .
+  eq placeName(inBin) = "~/.lore/bin" .
+
+  eq claim("npx-install:A1") = "setup leaves lore-context, hooks, statusline and skills in place." .
+  eq claim("npx-install:A2") = "after setup no hook points into the clone or is listed twice." .
+  eq claim("npx-install:A3") = "the server finds the Node setup ran under." .
+  eq claim("npx-install:A4") = "when claude mcp add fails lore-context is registered as it was before." .
+endm

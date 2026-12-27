@@ -1,0 +1,26 @@
+*** What the check of the testing-standards spec runs: the kernel, the parts, where each search starts.
+load ../../kernel/all.maude
+load methodology.maude
+load standards.maude
+load integration.maude
+load ci.maude
+load summary.maude
+load spec.maude
+
+mod TESTING-STANDARDS-CHECK is
+  including TESTING-STANDARDS .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "testing-standards" .
+  eq start("development") = cycle(ready) suite(passing) preExistingCode
+    testToWrite(pureUnit) testToWrite(acceptance) .
+  eq start("suite without PGDATABASE") = flagOpen requirePg suiteWaiting(unnamed) .
+  eq start("suite on a test database") = flagOpen suiteWaiting(loreTest) .
+  eq start("own client") = flagOpen clientWaiting(lore, loreTest) .
+  eq start("lore-api") = flagOpen apiWaiting(lore) dbSuite(mcpSuite, mcpFolder) dbSuite(loreApiSuite, loreApiFolder) .
+  eq start("pull request") = prWaiting .
+  eq said(SOUP) = methodologySaid(SOUP) ;; standardsSaid(SOUP) ;; integrationSaid(SOUP) ;;
+    ciSaid(SOUP) ;; summarySaid(SOUP) .
+endm

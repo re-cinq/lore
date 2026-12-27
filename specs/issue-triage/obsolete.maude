@@ -1,0 +1,39 @@
+*** User story 3: an issue already implemented is closed, with proof.
+*** @spec issue-triage spec.md#User+Story+3
+mod ISSUE-TRIAGE-OBSOLETE is
+  including ISSUE-TRIAGE-DIAGNOSIS .
+
+  op implemented : Issue -> Fact [ctor] .
+  op proven : Issue -> Fact [ctor] .
+  op closed : Issue -> Fact [ctor] .
+  op evidence : Issue -> Fact [ctor] .
+
+  vars ISSUE : Issue .
+  vars SOUP : Soup .
+
+  *** @stmt S3 @8f355a1c an implemented issue with passing CI proof is commented and closed; without proof it stays open
+  op closeObsolete : Issue Soup -> Soup .
+  eq closeObsolete(ISSUE, run(ISSUE, atClose) implemented(ISSUE) proven(ISSUE) SOUP) =
+    implemented(ISSUE) proven(ISSUE) closed(ISSUE) evidence(ISSUE) SOUP .
+  eq closeObsolete(ISSUE, run(ISSUE, atClose) SOUP) = run(ISSUE, atGate) SOUP [owise] .
+  crl [verify-finds-obsolete] : { run(ISSUE, atVerify) SOUP } =>
+    { run(ISSUE, atClose) verified(ISSUE) clearTries(ISSUE, SOUP) } if not has(multiPart(ISSUE), SOUP) .
+  rl [close-obsolete-runs] : { run(ISSUE, atClose) SOUP } => { closeObsolete(ISSUE, run(ISSUE, atClose) SOUP) } .
+  crl [main-advances] : { proven(ISSUE) SOUP } => { SOUP } if not has(closed(ISSUE), SOUP) .
+  eq holds("issue-triage:S3", closed(ISSUE) SOUP) =
+    has(implemented(ISSUE), SOUP) and has(proven(ISSUE), SOUP) and has(evidence(ISSUE), SOUP) .
+  eq holds("issue-triage:S3", SOUP) = true [owise] .
+  eq scenario("issue-triage:S3") =
+    closeObsolete(first, implemented(first) proven(first) run(first, atClose))
+    == implemented(first) proven(first) closed(first) evidence(first) .
+
+  eq say(implemented(ISSUE)) = "The whole report of " + called(ISSUE) + " is already implemented." .
+  eq say(proven(ISSUE)) = "CI records passing tests for " + called(ISSUE) + " at the pinned commit." .
+  eq unsay(proven(ISSUE), SOUP) = "Main advances, so the proof for " + called(ISSUE) + " no longer matches." .
+  eq say(closed(ISSUE)) = called(ISSUE) + " is closed." .
+  eq say(evidence(ISSUE)) = "The evidence is commented on " + called(ISSUE) + "." .
+  eq act('verify-finds-obsolete) = "The verify station says obsolete." .
+  eq act('close-obsolete-runs) = "The close-obsolete station runs." .
+  eq act('main-advances) = "The main branch advances." .
+  eq claim("issue-triage:S3") = "an issue is closed only with proof that it is implemented, and with a comment." .
+endm

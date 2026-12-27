@@ -1,0 +1,82 @@
+*** The Inbox screen and the success criteria.
+*** @spec inbox spec.md#FR5,Success+Criteria
+mod INBOX-SCREEN is
+  including INBOX-ACTIONS .
+
+  vars MEMBER : Member .
+  vars ITEM : Item .
+  vars SOUP : Soup .
+
+  *** @stmt FR5.1 @181afc9f /inbox is first in the sidebar, with the count of open items as a badge
+  *** @stmt FR5.2 @d31c2009 chips per kind with counts, longest wait first, detail beside the list
+  *** @stmt FR5.3 @94ece733 e marks the selected item handled and s snoozes it
+  *** @stmt FR5.5 @bb83f46e an empty inbox says nothing is waiting; an unavailable source is named
+  op screenSaid : Soup -> Sayings .
+  eq screenSaid(SOUP) =
+    shows("inbox:FR5.2", "list", "order", "longest wait first") ;; perMember(SOUP, SOUP) ;; namedDown(SOUP) .
+
+  op namedDown : Soup -> Sayings .
+  eq namedDown(floorDown SOUP) = shows("inbox:FR5.5", "unavailable", "label", "floor") .
+  eq namedDown(SOUP) = nothingSaid [owise] .
+
+  op perMember : Soup Soup -> Sayings .
+  eq perMember(member(MEMBER) REST:Soup, SOUP) = screenFor(MEMBER, SOUP) ;; perMember(REST:Soup, SOUP) .
+  eq perMember(REST:Soup, SOUP) = nothingSaid [owise] .
+
+  op total : Member Soup -> Nat .
+  eq total(MEMBER, SOUP) = count(MEMBER, planItem, SOUP) + count(MEMBER, onboardingItem, SOUP) .
+
+  op screenFor : Member Soup -> Sayings .
+  eq screenFor(MEMBER, SOUP) =
+    shows("inbox:FR5.1", "badge of " + called(MEMBER), "label", string(total(MEMBER, SOUP), 10)) ;;
+    shows("inbox:FR5.2", "plan_review chip of " + called(MEMBER), "count",
+      string(count(MEMBER, planItem, SOUP), 10)) ;;
+    (if total(MEMBER, SOUP) == 0
+     then shows("inbox:FR5.5", "empty state of " + called(MEMBER), "label", "Nothing is waiting")
+     else nothingSaid fi) ;;
+    (if listed(MEMBER, planItem, SOUP)
+     then shows("inbox:FR5.3", "key e of " + called(MEMBER), "action", "marked-handled") ;;
+       shows("inbox:FR5.3", "key s of " + called(MEMBER), "action", "item-snoozed")
+     else nothingSaid fi) ;;
+    undoFor(MEMBER, SOUP) .
+
+  *** @stmt FR5.4 @29009ded what was handled this session is listed, each with Undo
+  op undoFor : Member Soup -> Sayings .
+  eq undoFor(MEMBER, handled(MEMBER, ITEM) SOUP) =
+    shows("inbox:FR5.4", "undo " + named(ITEM) + " for " + called(MEMBER), "action", "handled-undone") ;;
+    undoFor(MEMBER, SOUP) .
+  eq undoFor(MEMBER, SOUP) = nothingSaid [owise] .
+
+  *** @skip @b4670ad3 how the web code reads and types the data is outside what the model walks
+
+  *** @stmt SC1 @1826ea0f a plan in review shows in every member's inbox and leaves it when approved
+  eq holds("inbox:SC1", member(MEMBER) plan(inReview) SOUP) =
+    seen(MEMBER, planItem, member(MEMBER) plan(inReview) SOUP) .
+  eq holds("inbox:SC1", member(MEMBER) plan(approved) SOUP) =
+    not listed(MEMBER, planItem, member(MEMBER) plan(approved) SOUP) .
+  eq holds("inbox:SC1", SOUP) = true [owise] .
+
+  *** @stmt SC2 @08d0548d a run waiting at await-ci never appears
+  eq holds("inbox:SC2", SOUP) = not waitsOnPerson(awaitCi) .
+
+  *** @stmt SC3 @e1fd2c7c handled removes the item for that person only; another still sees it
+  eq holds("inbox:SC3", member(MEMBER) handled(MEMBER, ITEM) SOUP) =
+    not listed(MEMBER, ITEM, handled(MEMBER, ITEM) SOUP) .
+  eq holds("inbox:SC3", SOUP) = true [owise] .
+  eq scenario("inbox:SC3") =
+    listed(ben, planItem, now(0) plan(inReview) handled(anna, planItem)) == true .
+
+  *** @stmt SC4 @175e59bb with the floor unreachable, plans and onboarding still list and the floor is named
+  eq holds("inbox:SC4", floorDown member(MEMBER) SOUP) =
+    seen(MEMBER, planItem, member(MEMBER) SOUP) and seen(MEMBER, onboardingItem, member(MEMBER) SOUP) .
+  eq holds("inbox:SC4", SOUP) = true [owise] .
+
+  *** @skip @1b974d71 response time is outside what the model walks
+  *** @skip @5a0ade3e notifications are outside what the model walks
+  *** @skip @6023a43f the absence of a cancel route: no run is an inbox item, so there is nothing to walk
+
+  eq claim("inbox:SC1") = "a plan in review shows for every member who has not put it away." .
+  eq claim("inbox:SC2") = "a run waiting at await-ci never appears." .
+  eq claim("inbox:SC3") = "a handled item is gone for that person." .
+  eq claim("inbox:SC4") = "with the floor unreachable, plans and onboarding pull requests are still listed." .
+endm

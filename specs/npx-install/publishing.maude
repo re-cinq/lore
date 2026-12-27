@@ -1,0 +1,74 @@
+*** The publish workflow: both packages, the stamped version and dist-tag, and how a publish is authorised.
+*** @spec npx-install spec.md#Publishing
+mod NPX-INSTALL-PUBLISHING is
+  including NPX-INSTALL-RELEASE-PUBLISHES .
+
+  sorts Auth .
+  ops npmToken oidc : -> Auth [ctor] .
+
+  op byHand : Release -> Fact [ctor] .
+  op sdkHolds : Release -> Fact [ctor] .
+  op sdkRan : Release -> Fact [ctor] .
+  op handed : Release Auth -> Fact [ctor] .
+  op sdkFails : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars RELEASE OTHER : Release .
+
+  *** @stmt U1 @fa05fc6e runs on v tags and by hand, on the mirror; one package failing does not stop the other
+  crl [publish-workflow-runs-by-hand] : { byHand(RELEASE) SOUP } =>
+    { ran(publicRepo, RELEASE) publish(RELEASE, byHand(RELEASE) SOUP) }
+    if not has(ran(publicRepo, RELEASE), SOUP) .
+  crl [sdk-job-runs] : { ran(publicRepo, RELEASE) SOUP } =>
+    { sdkRan(RELEASE) ran(publicRepo, RELEASE) (if has(sdkFails, SOUP) then SOUP else sdkHolds(RELEASE) SOUP fi) }
+    if not has(sdkRan(RELEASE), SOUP) .
+  eq holds("npx-install:U1", sdkRan(RELEASE) sdkFails SOUP) = has(npmHolds(RELEASE), SOUP) .
+  eq holds("npx-install:U1", publishedFromPrivate SOUP) = false .
+  eq holds("npx-install:U1", SOUP) = true [owise] .
+
+  *** @stmt U2 @5a8c6927 the tag's version is stamped, a held version skipped, latest only for the highest release
+  op releaseLine : Release -> String .
+  eq releaseLine(RELEASE) = substr(version(RELEASE), 0, 3) .
+  op distTag : Release Soup -> String .
+  eq distTag(RELEASE, SOUP) = if higherHeld(RELEASE, SOUP) then "release-" + releaseLine(RELEASE) else "latest" fi .
+  eq holds("npx-install:U2", provenance(RELEASE) SOUP) = has(npmHolds(RELEASE), SOUP) .
+  eq holds("npx-install:U2", SOUP) = true [owise] .
+  eq scenario("npx-install:U2") =
+    distTag(v231, npmHolds(v240)) == "release-2.3" and distTag(v250, npmHolds(v240)) == "latest"
+    and publish(v240, npmHolds(v240) latest(v240)) == npmHolds(v240) latest(v240) .
+
+  *** @stmt U3 @d1faeeab published over OIDC; the stored token is handed only for a package npm never held
+  op anyHeld : Soup -> Bool .
+  eq anyHeld(npmHolds(RELEASE) SOUP) = true .
+  eq anyHeld(SOUP) = false [owise] .
+  op authFor : Soup -> Auth .
+  eq authFor(SOUP) = if anyHeld(SOUP) then oidc else npmToken fi .
+  op running : Release Soup -> Bool .
+  eq running(RELEASE, byHand(RELEASE) SOUP) = true .
+  eq running(RELEASE, tagged(publicRepo, RELEASE) SOUP) = true .
+  eq running(RELEASE, SOUP) = false [owise] .
+  op hasRun : Soup -> Bool .
+  eq hasRun(handed(RELEASE, oidc) SOUP) = true .
+  eq hasRun(handed(RELEASE, npmToken) SOUP) = true .
+  eq hasRun(SOUP) = false [owise] .
+  crl [publish-step-is-authorised] : { SOUP } => { handed(v240, authFor(SOUP)) SOUP }
+    if running(v240, SOUP) /\ not has(ran(publicRepo, v240), SOUP) /\ not hasRun(SOUP) .
+  ceq holds("npx-install:U3", handed(RELEASE, npmToken) npmHolds(OTHER) SOUP) = false if RELEASE =/= OTHER .
+  eq holds("npx-install:U3", SOUP) = true [owise] .
+  eq scenario("npx-install:U3") = authFor(none) == npmToken and authFor(npmHolds(v230)) == oidc .
+
+  *** @skip @dd0cfbef an amendment to the text of two ADRs; nothing in it for the model to walk
+
+  eq say(byHand(RELEASE)) = "A person starts the workflow by hand for v" + version(RELEASE) + "." .
+  eq say(sdkHolds(RELEASE)) = "npm holds lore-sdk " + version(RELEASE) + "." .
+  eq say(sdkRan(RELEASE)) = "" .
+  eq say(sdkFails) = "The lore-sdk publish fails." .
+  eq say(handed(RELEASE, npmToken)) = "The publish step is handed NPM_TOKEN." .
+  eq say(handed(RELEASE, oidc)) = "The publish step publishes over OIDC." .
+  eq act('publish-workflow-runs-by-hand) = "The workflow is started by hand." .
+  eq act('sdk-job-runs) = "The lore-sdk job runs." .
+  eq act('publish-step-is-authorised) = "The publish step is authorised." .
+  eq claim("npx-install:U1") = "one package's failure does not stop the other." .
+  eq claim("npx-install:U2") = "what has provenance is the version npm holds." .
+  eq claim("npx-install:U3") = "the stored token is for a first publish alone." .
+endm

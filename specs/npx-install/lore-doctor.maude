@@ -1,0 +1,64 @@
+*** What lore-doctor checks on a laptop and what it says.
+*** @spec npx-install spec.md#lore-doctor
+mod NPX-INSTALL-LORE-DOCTOR is
+  including NPX-INSTALL-EDGE-CASES .
+
+  sorts Finding .
+  ops oldNodeVersion missingPath privateRegistry versionMismatch releaseTooOld : -> Finding [ctor] .
+
+  ops checkup checkupDone oldNode deleteHint : -> Fact [ctor] .
+  op adapterIs : Release -> Fact [ctor] .
+  op doctorFails : Finding -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars RELEASE OTHER OLDEST : Release .
+  vars FINDING : Finding .
+
+  op found : Finding Soup -> Bool .
+  eq found(oldNodeVersion, SOUP) = has(oldNode, SOUP) .
+  eq found(missingPath, SOUP) = has(npxGone, SOUP) .
+  eq found(privateRegistry, SOUP) = has(privateScope, SOUP) .
+  eq found(versionMismatch, recorded(RELEASE) adapterIs(OTHER) SOUP) = RELEASE =/= OTHER .
+  eq found(releaseTooOld, recorded(RELEASE) oldest(OLDEST) SOUP) = tooOld(RELEASE, OLDEST) .
+  eq found(FINDING, SOUP) = false [owise] .
+
+  op note : Finding Soup -> Soup .
+  eq note(FINDING, SOUP) = if found(FINDING, SOUP) then doctorFails(FINDING) SOUP else SOUP fi .
+
+  op diagnose : Soup -> Soup .
+  eq diagnose(SOUP) =
+    note(oldNodeVersion, note(missingPath, note(privateRegistry, note(versionMismatch, note(releaseTooOld,
+      if has(cloneUntouched, SOUP) then deleteHint SOUP else SOUP fi))))) .
+
+  crl [doctor-checks] : { checkup SOUP } => { checkupDone diagnose(SOUP) } if not has(checkupDone, SOUP) .
+
+  *** @stmt D1 @c005b050 doctor checks Node, the registered paths, the registry and the version; names the old clone
+  eq holds("npx-install:D1", checkupDone SOUP) =
+    (not found(oldNodeVersion, SOUP) or has(doctorFails(oldNodeVersion), SOUP))
+    and (not found(missingPath, SOUP) or has(doctorFails(missingPath), SOUP))
+    and (not found(privateRegistry, SOUP) or has(doctorFails(privateRegistry), SOUP))
+    and (not found(versionMismatch, SOUP) or has(doctorFails(versionMismatch), SOUP))
+    and (not has(cloneUntouched, SOUP) or has(deleteHint, SOUP)) .
+  eq holds("npx-install:D1", SOUP) = true [owise] .
+
+  *** @stmt D2 @aa8a7afa doctor fails when the installed release is below the oldest served
+  eq holds("npx-install:D2", checkupDone SOUP) =
+    not found(releaseTooOld, SOUP) or has(doctorFails(releaseTooOld), SOUP) .
+  eq holds("npx-install:D2", SOUP) = true [owise] .
+
+  op findingName : Finding -> String .
+  eq findingName(oldNodeVersion) = "Node is older than 22" .
+  eq findingName(missingPath) = "a registered path does not exist" .
+  eq findingName(privateRegistry) = "the scope goes to a private registry" .
+  eq findingName(versionMismatch) = "the installed version is not the adapter's" .
+  eq findingName(releaseTooOld) = "the installed release is no longer served" .
+  eq say(checkup) = "The person wants lore-doctor." .
+  eq say(checkupDone) = "lore-doctor has run." .
+  eq say(oldNode) = "Node is older than 22." .
+  eq say(deleteHint) = "lore-doctor says the old clone can be deleted." .
+  eq say(adapterIs(RELEASE)) = "The adapter is " + version(RELEASE) + "." .
+  eq say(doctorFails(FINDING)) = "lore-doctor fails: " + findingName(FINDING) + "." .
+  eq act('doctor-checks) = "The person runs lore-doctor on the whole laptop." .
+  eq claim("npx-install:D1") = "lore-doctor reports everything it checks." .
+  eq claim("npx-install:D2") = "lore-doctor fails a release no longer served." .
+endm

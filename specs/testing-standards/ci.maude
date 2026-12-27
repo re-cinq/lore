@@ -1,0 +1,67 @@
+*** The unit-test matrix: one job per subproject on every pull request to main.
+*** @spec testing-standards spec.md#CI
+mod TESTING-STANDARDS-CI is
+  including TESTING-STANDARDS-STANDARDS .
+  including PROMISE .
+
+  sort Stage .
+  ops queued installed built passed failed : -> Stage [ctor] .
+
+  op prWaiting : -> Fact [ctor] .
+  op prOpen : -> Fact [ctor] .
+  op job : Subproject Stage -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars PROJECT : Subproject .
+
+  op needsShared : Subproject -> Bool .
+  eq needsShared(PROJECT) = PROJECT == mcpServer or PROJECT == agent .
+
+  *** @stmt C1 @9424969d every pull request to main runs one job per subproject, none cancelling another
+  rl [author-opens-pull-request] : { prWaiting SOUP } =>
+    { prOpen job(shared, queued) job(mcpServer, queued) job(agent, queued) job(webUi, queued) SOUP } .
+  rl [job-installs] : { job(PROJECT, queued) SOUP } => { job(PROJECT, installed) SOUP } .
+
+  *** @stmt C2 @86211e22 mcp-server and agent import compiled shared, so shared is built first
+  crl [job-builds-shared] : { job(PROJECT, installed) SOUP } => { job(PROJECT, built) SOUP }
+    if needsShared(PROJECT) .
+  crl [job-passes] : { job(PROJECT, installed) SOUP } => { job(PROJECT, passed) SOUP }
+    if not needsShared(PROJECT) .
+  crl [job-fails] : { job(PROJECT, installed) SOUP } => { job(PROJECT, failed) SOUP }
+    if not needsShared(PROJECT) .
+  rl [built-job-passes] : { job(PROJECT, built) SOUP } => { job(PROJECT, passed) SOUP } .
+  rl [built-job-fails] : { job(PROJECT, built) SOUP } => { job(PROJECT, failed) SOUP } .
+
+  op finished : Subproject Soup -> Bool .
+  eq finished(PROJECT, SOUP) = has(job(PROJECT, passed), SOUP) or has(job(PROJECT, failed), SOUP) .
+  op allFinished : -> Prop [ctor] .
+  eq { SOUP } |= allFinished =
+    finished(shared, SOUP) and finished(mcpServer, SOUP) and finished(agent, SOUP) and finished(webUi, SOUP) .
+  eq promise("testing-standards:C1") = [] (there(prOpen) -> <> allFinished) .
+
+  op ciSaid : Soup -> Sayings .
+  eq ciSaid(SOUP) =
+    says("testing-standards:C1", "test.yml", "fail-fast", "false") ;;
+    says("testing-standards:C2", "web-ui", "install", "in place") .
+
+  op called : Subproject -> String .
+  eq called(shared) = "shared" .
+  eq called(mcpServer) = "mcp-server" .
+  eq called(agent) = "agent" .
+  eq called(webUi) = "web-ui" .
+  eq say(prWaiting) = "A change is ready for a pull request." .
+  eq say(prOpen) = "A pull request to main is open." .
+  eq say(job(PROJECT, queued)) = "The " + called(PROJECT) + " job is queued." .
+  eq say(job(PROJECT, installed)) = "The " + called(PROJECT) + " job has installed." .
+  eq say(job(PROJECT, built)) = "The " + called(PROJECT) + " job has built shared." .
+  eq say(job(PROJECT, passed)) = "The " + called(PROJECT) + " job passes." .
+  eq say(job(PROJECT, failed)) = "The " + called(PROJECT) + " job fails." .
+  eq act('author-opens-pull-request) = "A pull request is opened." .
+  eq act('job-installs) = "A job installs." .
+  eq act('job-builds-shared) = "A job builds shared." .
+  eq act('job-passes) = "A job without a pre-step runs its tests, which pass." .
+  eq act('job-fails) = "A job without a pre-step runs its tests, which fail." .
+  eq act('built-job-passes) = "A job that built shared runs its tests, which pass." .
+  eq act('built-job-fails) = "A job that built shared runs its tests, which fail." .
+  eq claim("testing-standards:C1") = "every subproject's job runs to its end on a pull request." .
+endm

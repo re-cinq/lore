@@ -160,7 +160,11 @@ function judged(folder, task, last) {
   const unclaimed = (linkReport.unclaimed ?? []).filter(({ file }) => file.includes(`${task}/spec.md`)).reduce((sum, { statements }) => sum + statements, 0);
 
   if (last && unclaimed > 0) return refusal(`${unclaimed} statements in sections no part claims`);
-  const check = tool(folder, ["check", "--json", join(taskFolder, "check.maude"), `${task.toUpperCase()}-CHECK`]);
+  // a module cannot be named after a folder that starts with a digit, so the check module is read, not derived
+  const module = /^\s*mod\s+(\S+-CHECK)\s+is/m.exec(readFileSync(join(folder, taskFolder, "check.maude"), "utf8"))?.[1];
+
+  if (!module) return refusal("check.maude holds no module named <NAME>-CHECK");
+  const check = tool(folder, ["check", "--json", join(taskFolder, "check.maude"), module]);
   const report = parsedJson(check.stdout);
 
   if (!report) return refusal(`check did not run: ${(check.stderr || check.stdout).slice(0, 400)}`);

@@ -1,0 +1,7 @@
+*** The whole model of moving lore-api request validation into hapi's options.validate.
+*** @spec hapi-request-validation spec.md
+mod HAPI-REQUEST-VALIDATION is
+  including HAPI-REQUEST-VALIDATION-REQUIREMENTS .
+  including HAPI-REQUEST-VALIDATION-SOLUTION .
+  including HAPI-REQUEST-VALIDATION-CRITERIA .
+endm

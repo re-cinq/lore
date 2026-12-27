@@ -1,0 +1,16 @@
+*** What the check of the graph-context-assembly spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load acceptance.maude
+load wiring.maude
+load spec.maude
+
+mod GRAPH-CONTEXT-ASSEMBLY-CHECK is
+  including GRAPH-CONTEXT-ASSEMBLY .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "graph-context-assembly" .
+  eq start("repo") = backend(lore) asked(onTopic) .
+  eq said(SOUP) = assemblySaid(SOUP) .
+endm

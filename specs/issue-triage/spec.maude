@@ -1,0 +1,9 @@
+*** The issue triage spec as a whole: the parts written so far.
+*** @spec issue-triage spec.md
+mod ISSUE-TRIAGE is
+  including ISSUE-TRIAGE-REQUIREMENTS .
+  including ISSUE-TRIAGE-RECONCILIATION .
+  including ISSUE-TRIAGE-COMPLIANCE .
+  including ISSUE-TRIAGE-SUCCESS .
+  including ISSUE-TRIAGE-ASSUMPTIONS .
+endm

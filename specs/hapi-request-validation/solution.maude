@@ -1,0 +1,23 @@
+*** The problem and solution sections: what the polymorphic routes require.
+*** @spec hapi-request-validation spec.md#Problem,Solution
+mod HAPI-REQUEST-VALIDATION-SOLUTION is
+  including HAPI-REQUEST-VALIDATION-REQUIREMENTS .
+
+  vars SOUP : Soup .
+
+  *** @skip @39ea32fd describes how routes parsed bodies before this feature
+  *** @skip @c0c52773 describes the hand-written field checks before this feature
+  *** @skip @6fd2df11 describes the handler boilerplate before this feature
+  *** @skip @a869df03 observes what hapi offers and the old code did not use
+
+  *** @stmt P1 @73f3e435 the memory route requires different fields for each action
+  eq holds("hapi-request-validation:P1", goesTo(memoryRoute) body(badField) SOUP) = not has(handled, SOUP) .
+  eq holds("hapi-request-validation:P1", SOUP) = true [owise] .
+
+  *** @stmt P2 @8cafef92 the task route dispatches between create, retry, cancel, set-priority and status-update
+  eq holds("hapi-request-validation:P2", goesTo(taskRoute) body(badField) SOUP) = not has(handled, SOUP) .
+  eq holds("hapi-request-validation:P2", SOUP) = true [owise] .
+
+  eq claim("hapi-request-validation:P1") = "the memory route never handles a request missing a field." .
+  eq claim("hapi-request-validation:P2") = "the task route never handles a request missing a field." .
+endm

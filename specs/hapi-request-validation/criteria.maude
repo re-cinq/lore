@@ -1,0 +1,55 @@
+*** The success criteria and what stays out of scope.
+*** @spec hapi-request-validation spec.md#Success,Out
+mod HAPI-REQUEST-VALIDATION-CRITERIA is
+  including HAPI-REQUEST-VALIDATION-REQUIREMENTS .
+
+  vars ROUTE : Route .
+  vars SOUP : Soup .
+
+  *** @stmt SC1 @12a9575b no handler outside the webhooks parses a body by hand
+  eq holds("hapi-request-validation:SC1", goesTo(ROUTE) handled SOUP) = not native(ROUTE) or has(hapiParsed, SOUP) .
+  eq holds("hapi-request-validation:SC1", SOUP) = true [owise] .
+
+  *** @stmt SC2 @c127b2ce malformed JSON to a native route gives 400
+  eq holds("hapi-request-validation:SC2", goesTo(ROUTE) bearer(writeToken) body(badJson) stage(answered) SOUP) =
+    not native(ROUTE) or has(reply(status400), SOUP) .
+  eq holds("hapi-request-validation:SC2", SOUP) = true [owise] .
+
+  *** @stmt SC3 @3c87fbf4 a missing or mistyped required field gives 400 with the error body and the field named
+  eq holds("hapi-request-validation:SC3", goesTo(ROUTE) body(badField) bearer(writeToken) stage(answered) SOUP) =
+    not native(ROUTE) or (has(reply(status400), SOUP) and has(errorOnly, SOUP) and has(namesField, SOUP)) .
+  eq holds("hapi-request-validation:SC3", SOUP) = true [owise] .
+
+  *** @stmt SC4 @b4aa1c9c under-scoped gives 403 and a missing token 401, both before validation
+  eq holds("hapi-request-validation:SC4", goesTo(ROUTE) bearer(noToken) stage(answered) SOUP) =
+    not native(ROUTE) or (has(reply(status401), SOUP) and not has(schemaChecked, SOUP)) .
+  eq holds("hapi-request-validation:SC4", goesTo(ROUTE) bearer(weakToken) stage(answered) SOUP) =
+    not native(ROUTE) or (has(reply(status403), SOUP) and not has(schemaChecked, SOUP)) .
+  eq holds("hapi-request-validation:SC4", SOUP) = true [owise] .
+  op hapiSaid : -> Sayings .
+  eq hapiSaid =
+    answersTo("hapi-request-validation:SC4", "missing token", "POST /api/memory", "status", "401") ;;
+    answersTo("hapi-request-validation:SC4", "under-scoped", "POST /api/memory", "status", "403") ;;
+    answersTo("hapi-request-validation:SC4", "missing token", "POST /api/task", "status", "401") ;;
+    answersTo("hapi-request-validation:SC4", "under-scoped", "POST /api/task", "status", "403") .
+
+  *** @skip @2493dc3c typechecking, the test suite and commit layout are outside what the model walks
+  *** @skip @7122346f says that an API document generator is not built here
+  *** @skip @537d3ac1 the choice of schema library is not behaviour
+
+  *** @stmt O2 @7f309b82 webhook body handling keeps its unparsed path
+  eq holds("hapi-request-validation:O2", goesTo(slackWebhook) handled SOUP) = has(keptRaw, SOUP) .
+  eq holds("hapi-request-validation:O2", SOUP) = true [owise] .
+
+  *** @stmt O3 @4b4a4549 a good authorised request still succeeds; only malformed JSON changes its answer
+  eq holds("hapi-request-validation:O3", goesTo(ROUTE) bearer(writeToken) body(goodBody) stage(answered) SOUP) =
+    not native(ROUTE) or has(reply(success), SOUP) .
+  eq holds("hapi-request-validation:O3", SOUP) = true [owise] .
+
+  eq claim("hapi-request-validation:SC1") = "no native handler runs on a body hapi did not parse." .
+  eq claim("hapi-request-validation:SC2") = "malformed JSON to a native route gives 400." .
+  eq claim("hapi-request-validation:SC3") = "a bad field gives 400 with the field named." .
+  eq claim("hapi-request-validation:SC4") = "a bad token is refused before validation." .
+  eq claim("hapi-request-validation:O2") = "a webhook keeps its unparsed body." .
+  eq claim("hapi-request-validation:O3") = "a good authorised request still succeeds." .
+endm

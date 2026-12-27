@@ -1,0 +1,124 @@
+*** How the laptop's files, the version check and the server's oldest release follow a new release.
+*** @spec npx-install spec.md#Following+releases
+mod NPX-INSTALL-FOLLOWING-RELEASES is
+  including NPX-INSTALL-EDGE-CASES .
+
+  sorts Temp Content .
+  ops stillRuns gone : -> Temp [ctor] .
+  ops installedText editedText shippedText noDigest : -> Content [ctor] .
+
+  ops noAssets unreadableRecord refreshFails refreshFailed swept : -> Fact [ctor] .
+  op tempFile : Temp -> Fact [ctor] .
+  ops newSighting oldSighting : Release -> Fact [ctor] .
+  op behindLine : Release Release -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars RELEASE OTHER NEWEST OLDEST : Release .
+  vars HELD DIGEST SHIPPED : Content .
+
+  *** @stmt F1 @9ab58958 a start with a differing release rewrites the files; dev, no record or no assets write nothing
+  op refreshAtStart : Release Soup -> Soup .
+  eq refreshAtStart(dev, SOUP) = SOUP .
+  eq refreshAtStart(RELEASE, noAssets SOUP) = noAssets SOUP [owise] .
+  eq refreshAtStart(RELEASE, unreadableRecord files(OTHER) SOUP) = files(RELEASE) recorded(RELEASE) SOUP [owise] .
+  eq refreshAtStart(RELEASE, SOUP) = startRefresh(RELEASE, SOUP) [owise] .
+  crl [refresh-fails] : { writing(RELEASE) refreshFails SOUP } => { ensure(refreshFailed, refreshFails SOUP) }
+    if not has(writing(RELEASE), SOUP) .
+  ceq holds("npx-install:F1", server(RELEASE) recorded(OTHER) SOUP) = has(writing(RELEASE), SOUP)
+    if RELEASE =/= OTHER /\ not done(SOUP) /\ not has(refreshFailed, SOUP) .
+  eq holds("npx-install:F1", writing(dev) SOUP) = false .
+  eq holds("npx-install:F1", SOUP) = true [owise] .
+  eq scenario("npx-install:F1") =
+    refreshAtStart(v240, files(v230) recorded(v230)) == files(v230) writing(v240) recorded(v230)
+    and refreshAtStart(v230, files(v240) recorded(v240)) == files(v240) writing(v230) recorded(v240)
+    and refreshAtStart(v240, unreadableRecord files(v230)) == files(v240) recorded(v240)
+    and refreshAtStart(v240, files(v230)) == files(v230)
+    and refreshAtStart(dev, files(v230) recorded(v230)) == files(v230) recorded(v230)
+    and refreshAtStart(v240, noAssets recorded(v230)) == noAssets recorded(v230) .
+
+  *** @stmt F2 @40aeff15 files are renamed into place; a running adapter's unfinished file is kept, a dead one's deleted
+  op sweep : Soup -> Soup .
+  eq sweep(tempFile(gone) SOUP) = sweep(SOUP) .
+  eq sweep(SOUP) = SOUP [owise] .
+  crl [refresh-sweeps-leftovers] : { writing(RELEASE) tempFile(gone) SOUP } =>
+    { swept sweep(writing(RELEASE) tempFile(gone) SOUP) }
+    if not has(swept, SOUP) .
+  eq holds("npx-install:F2", swept SOUP) = has(tempFile(stillRuns), SOUP) and not has(tempFile(gone), SOUP) .
+  eq holds("npx-install:F2", hookRead(halfFile) SOUP) = false .
+  eq holds("npx-install:F2", SOUP) = true [owise] .
+
+  *** @stmt F3 @fa8045d6 the refresh deletes dropped listed skills, leaves unlisted ones, logs the edited ones
+  op editLogged : Content Content Content -> Bool .
+  eq editLogged(HELD, noDigest, SHIPPED) = false .
+  eq editLogged(HELD, DIGEST, SHIPPED) = HELD =/= DIGEST and HELD =/= SHIPPED [owise] .
+  *** bookkeeping: every world that holds a record also starts with a skill of the person's own
+  eq holds("npx-install:F3", recorded(RELEASE) SOUP) = has(skill("own"), SOUP) .
+  eq holds("npx-install:F3", SOUP) = true [owise] .
+  eq scenario("npx-install:F3") =
+    finishRefresh(v240, skill("own") skill("dropped") files(v230) recorded(v230))
+      == skill("own") files(v240) recorded(v240)
+    and editLogged(editedText, installedText, shippedText)
+    and not editLogged(installedText, installedText, shippedText)
+    and not editLogged(shippedText, installedText, shippedText)
+    and not editLogged(editedText, noDigest, shippedText) .
+
+  *** @stmt F4 @0b5ec5ce a behind line only when npm's newest is above, and an earlier session start already saw it
+  op checkVersion : Release Release Soup -> Soup .
+  ceq checkVersion(RELEASE, NEWEST, SOUP) = SOUP if RELEASE == dev or rank(NEWEST) <= rank(RELEASE) .
+  ceq checkVersion(RELEASE, NEWEST, oldSighting(NEWEST) SOUP) =
+    oldSighting(NEWEST) ensure(behindLine(RELEASE, NEWEST), SOUP)
+    if RELEASE =/= dev /\ rank(NEWEST) > rank(RELEASE) .
+  eq checkVersion(RELEASE, NEWEST, SOUP) = ensure(newSighting(NEWEST), SOUP) [owise] .
+  crl [version-check-runs] : { server(OTHER) recorded(RELEASE) latest(NEWEST) network(reachable) SOUP } =>
+    { checkVersion(RELEASE, NEWEST, server(OTHER) recorded(RELEASE) latest(NEWEST) network(reachable) SOUP) }
+    if checkVersion(RELEASE, NEWEST, SOUP) =/= SOUP .
+  rl [ten-minutes-pass] : { newSighting(RELEASE) SOUP } => { ensure(oldSighting(RELEASE), SOUP) } .
+  eq holds("npx-install:F4", behindLine(RELEASE, NEWEST) SOUP) =
+    RELEASE =/= dev and rank(NEWEST) > rank(RELEASE) and has(oldSighting(NEWEST), SOUP) .
+  eq holds("npx-install:F4", SOUP) = true [owise] .
+
+  op followingSaid : Soup -> Sayings .
+  *** @stmt F5 @463939ae lore_update, its script and the build marker are removed
+  *** @stmt F6 @6980b667 statusline, extension install, lore-help and doctor read ~/.lore, not the checkout
+  *** @stmt F7 @d7c23415 the constitution script refuses without CONTEXT_PATH; the static graph is gone
+  eq followingSaid(SOUP) =
+    answers("npx-install:F5", "tools/list", "lore_update", "absent") ;;
+    answers("npx-install:F6", "lore-statusline.sh", "reads", "~/.lore") ;;
+    answers("npx-install:F6", "lore-vscode-install.sh", "reads", "~/.lore") ;;
+    answers("npx-install:F6", "/lore-help", "reads", "~/.lore") ;;
+    answers("npx-install:F6", "lore-doctor", "reads", "~/.lore") ;;
+    answers("npx-install:F7", "lore-gen-constitution without CONTEXT_PATH", "result", "refuses, naming it") ;;
+    answers("npx-install:F7", "lore-gen-constitution with CONTEXT_PATH", "adapter", "that checkout's") ;;
+    answers("npx-install:F7", "static-graph.ts", "presence", "gone") ;;
+    headerSaid(SOUP) .
+
+  *** @stmt F8 @eeadb9dd lore-api names the oldest served release; an older adapter says so, dev is never too old
+  op headerSaid : Soup -> Sayings .
+  eq headerSaid(oldest(OLDEST) SOUP) = answers("npx-install:F8", "/api/*", "X-Lore-Oldest-Adapter", version(OLDEST)) .
+  eq headerSaid(SOUP) = nothingSaid [owise] .
+  ceq holds("npx-install:F8", server(RELEASE) oldest(OLDEST) toolAnswered SOUP) = false
+    if tooOld(RELEASE, OLDEST) .
+  ceq holds("npx-install:F8", toolRefused(RELEASE, OLDEST) SOUP) = false if not tooOld(RELEASE, OLDEST) .
+  eq holds("npx-install:F8", SOUP) = true [owise] .
+
+  eq say(noAssets) = "No assets folder sits beside the adapter." .
+  eq say(unreadableRecord) = "installed.json cannot be read." .
+  eq say(refreshFails) = "The refresh cannot write." .
+  eq say(refreshFailed) = "The refresh fails with one line on stderr." .
+  eq say(swept) = "The refresh clears up leftovers." .
+  eq say(tempFile(stillRuns)) = "An unfinished file of a running adapter is there." .
+  eq say(tempFile(gone)) = "An unfinished file of an adapter that no longer runs is there." .
+  eq say(newSighting(RELEASE)) = "A session start has just seen " + version(RELEASE) + "." .
+  eq say(oldSighting(RELEASE)) = "An earlier session start saw " + version(RELEASE) + "." .
+  eq say(behindLine(RELEASE, NEWEST)) =
+    "The developer is told " + version(RELEASE) + " is behind " + version(NEWEST) + "." .
+  eq act('refresh-fails) = "The refresh fails." .
+  eq act('refresh-sweeps-leftovers) = "The refresh deletes a dead adapter's unfinished file." .
+  eq act('version-check-runs) = "The SessionStart hook checks the version." .
+  eq act('ten-minutes-pass) = "Ten minutes pass." .
+  eq claim("npx-install:F1") = "a start with another release rewrites the files." .
+  eq claim("npx-install:F2") = "only a dead adapter's unfinished file is deleted, and no half file is read." .
+  eq claim("npx-install:F3") = "a skill installed.json does not list is left alone." .
+  eq claim("npx-install:F4") = "a behind line is printed only for a newer release seen before." .
+  eq claim("npx-install:F8") = "only a release below the oldest served one is refused." .
+endm

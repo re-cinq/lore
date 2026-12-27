@@ -1,0 +1,68 @@
+*** What waits on a person: a plan in review, an unmerged onboarding pull request, and the floor's visits.
+*** @spec inbox spec.md#FR2
+mod INBOX-SOURCES is
+  including SOUP .
+  including CLOCK .
+  protecting SCREEN .
+  protecting SERVICE .
+
+  sorts Member Item PlanStatus PrState Station .
+  ops anna ben : -> Member [ctor] .
+  ops planItem onboardingItem : -> Item [ctor] .
+  ops draft inReview approved : -> PlanStatus [ctor] .
+  ops prOpen prMerged : -> PrState [ctor] .
+  ops awaitCi awaitPr humanGate : -> Station [ctor] .
+
+  op member : Member -> Fact [ctor] .
+  op plan : PlanStatus -> Fact [ctor] .
+  op onboarding : PrState -> Fact [ctor] .
+  op visit : Station -> Fact [ctor] .
+
+  vars STATION : Station .
+  vars SOUP : Soup .
+
+  op waits : Item Soup -> Bool .
+  eq waits(planItem, SOUP) = has(plan(inReview), SOUP) .
+  eq waits(onboardingItem, SOUP) = has(onboarding(prOpen), SOUP) .
+
+  rl [plan-submitted] : { plan(draft) SOUP } => { plan(inReview) SOUP } .
+  rl [pr-merged] : { onboarding(prOpen) SOUP } => { onboarding(prMerged) SOUP } .
+
+  op humanStation : Station -> Bool .
+  eq humanStation(STATION) = true .
+  op sweepAnswered : Station -> Bool .
+  eq sweepAnswered(awaitCi) = true .
+  eq sweepAnswered(awaitPr) = true .
+  eq sweepAnswered(humanGate) = false .
+  op waitsOnPerson : Station -> Bool .
+  eq waitsOnPerson(STATION) = humanStation(STATION) and not sweepAnswered(STATION) .
+
+  *** @stmt FR2.6 @aace091c a visit waits on a person only at a human station that no sweep answers
+  eq holds("inbox:FR2.6", SOUP) = not waitsOnPerson(awaitCi) and not waitsOnPerson(awaitPr) .
+  eq scenario("inbox:FR2.6") = waitsOnPerson(awaitCi) == false .
+
+  *** @stmt FR2.1 @75ebc2d0 plan_review is a plan in review, waiting since its updated_at, opening on the plan page
+  *** @stmt FR2.4 @275d66bf onboarding_pr is a repo with an unmerged onboarding pull request
+  *** @stmt FR2.7 @5c80a7b6 the station kind is read from the station body, so an open await-ci is drawn waiting
+  op sourcesSaid : Soup -> Sayings .
+  eq sourcesSaid(SOUP) =
+    answers("inbox:FR2.1", "GET /api/inbox", "waiting_since of plan_review", "plan updated_at") ;;
+    answers("inbox:FR2.1", "GET /api/inbox", "open_url of plan_review", "/repos/{owner}/{repo}/plans/{id}") ;;
+    answers("inbox:FR2.4", "GET /api/inbox", "waiting_since of onboarding_pr", "PR opened, else URL recorded") ;;
+    visitsSaid(SOUP) .
+
+  op visitsSaid : Soup -> Sayings .
+  eq visitsSaid(visit(awaitCi) SOUP) = shows("inbox:FR2.7", "run list node await-ci", "state", "waiting") .
+  eq visitsSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(plan(draft)) = "The plan is a draft." .
+  eq say(plan(inReview)) = "The plan is in review." .
+  eq say(plan(approved)) = "The plan is approved." .
+  eq say(onboarding(prOpen)) = "The onboarding pull request is open." .
+  eq say(onboarding(prMerged)) = "The onboarding pull request is merged." .
+  eq say(visit(awaitCi)) = "A run has an open await-ci visit." .
+  eq say(visit(humanGate)) = "A run has an open human-gate visit." .
+  eq act('plan-submitted) = "The plan is put up for review." .
+  eq act('pr-merged) = "Someone merges the onboarding pull request." .
+  eq claim("inbox:FR2.6") = "a sweep-answered station never counts as waiting on a person." .
+endm

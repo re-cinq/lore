@@ -1,0 +1,120 @@
+*** The bundled npm package: what is built into it, what it says of itself, and its smoke test.
+*** @spec npx-install spec.md#The+package
+mod NPX-INSTALL-PACKAGE is
+  including NPX-INSTALL-DEVELOPER-INSTALLS .
+  protecting SERVICE .
+
+  sorts Item Commit .
+  ops sharedLib serverCore mcpSdk zod yaml glob otelApi hapi localManifest : -> Item [ctor] .
+  ops gcs dgraph treeSitter pgClient floorClient otelSdk prometheus barrel : -> Item [ctor] .
+  ops mainBundle templates skillFiles hookScripts vsix workingTree staleTemplate : -> Item [ctor] .
+  ops actionsCommit headCommit : -> Commit [ctor] .
+
+  op manifest : Release Commit -> Fact [ctor] .
+  op built : Release Commit -> Fact [ctor] .
+  ops inBundle dependency devDependency packed : Item -> Fact [ctor] .
+  ops shebang executable typesMatchEditor outsideBundle : -> Fact [ctor] .
+  op arrives : Item -> Fact [ctor] .
+  ops guardFails smokePassed templatesLoaded stdoutOther gatewaySource gatewayBundle gatewayWanted : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars RELEASE : Release .
+  vars COMMIT : Commit .
+  vars ITEM : Item .
+
+  *** @stmt P1 @dbc8c73d one bundle holds both libraries; SDK, zod, yaml, glob stay dependencies, the libraries do not
+  op build : Release Commit -> Soup .
+  eq build(RELEASE, COMMIT) =
+    built(RELEASE, COMMIT) inBundle(sharedLib) inBundle(serverCore) inBundle(otelApi) inBundle(hapi)
+    inBundle(localManifest) dependency(mcpSdk) dependency(zod) dependency(yaml) dependency(glob)
+    devDependency(sharedLib) devDependency(serverCore) packed(mainBundle) packed(templates) packed(skillFiles)
+    packed(hookScripts) packed(vsix) shebang executable typesMatchEditor [owise] .
+  crl [package-is-built] : { manifest(RELEASE, COMMIT) SOUP } =>
+    { build(RELEASE, COMMIT) manifest(RELEASE, COMMIT) drop(packed(staleTemplate), SOUP) }
+    if not has(built(RELEASE, COMMIT), SOUP) .
+  eq holds("npx-install:P1", built(RELEASE, COMMIT) SOUP) =
+    has(inBundle(sharedLib), SOUP) and has(inBundle(serverCore), SOUP)
+    and not has(dependency(sharedLib), SOUP) and not has(dependency(serverCore), SOUP) .
+  eq holds("npx-install:P1", SOUP) = true [owise] .
+
+  *** @stmt P2 @c5f0e432 the bundle holds no server-only package, and the test fails when one arrives
+  op forbidden : Item -> Bool .
+  ceq forbidden(ITEM) = true if ITEM == gcs or ITEM == dgraph or ITEM == treeSitter or ITEM == pgClient
+    or ITEM == floorClient or ITEM == otelSdk or ITEM == prometheus or ITEM == barrel .
+  eq forbidden(ITEM) = false [owise] .
+  crl [package-arrives-in-bundle] : { arrives(ITEM) SOUP } => { guardFails arrives(ITEM) SOUP }
+    if forbidden(ITEM) /\ not has(guardFails, SOUP) .
+  ceq holds("npx-install:P2", inBundle(ITEM) SOUP) = false if forbidden(ITEM) .
+  eq holds("npx-install:P2", SOUP) = true [owise] .
+
+  *** @stmt P3 @261ae9f5 the bundle finds its templates, a rebuild leaves no stale one, the report goes to stderr
+  crl [templates-are-loaded] : { packed(templates) SOUP } => { templatesLoaded packed(templates) SOUP }
+    if not has(templatesLoaded, SOUP) .
+  eq holds("npx-install:P3", built(RELEASE, COMMIT) packed(staleTemplate) SOUP) = false .
+  eq holds("npx-install:P3", templatesLoaded stdoutOther SOUP) = false .
+  eq holds("npx-install:P3", SOUP) = true [owise] .
+
+  *** @stmt P4 @f29946cf the bundle carries release and commit and answers them; outside a bundle they are null
+  op commitName : Commit -> String .
+  eq commitName(actionsCommit) = "the commit Actions names" .
+  eq commitName(headCommit) = "the checkout's HEAD" .
+  op packageSaid : Soup -> Sayings .
+  eq packageSaid(built(RELEASE, COMMIT) SOUP) =
+    answers("npx-install:P4", "initialize", "version", version(RELEASE)) ;;
+    answers("npx-install:P4", "lore_versions", "version", version(RELEASE)) ;;
+    answers("npx-install:P4", "lore_versions", "commit", commitName(COMMIT)) .
+  eq packageSaid(outsideBundle SOUP) =
+    answers("npx-install:P4", "lore_versions", "version", "null") ;;
+    answers("npx-install:P4", "lore_versions", "commit", "null") .
+  eq packageSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt P5 @41e8d727 the package holds bundle, templates, skills, scripts and vsix, and nothing else of the tree
+  eq holds("npx-install:P5", built(RELEASE, COMMIT) SOUP) =
+    has(packed(mainBundle), SOUP) and has(packed(templates), SOUP) and has(packed(skillFiles), SOUP)
+    and has(packed(hookScripts), SOUP) and has(packed(vsix), SOUP) and has(shebang, SOUP)
+    and has(executable, SOUP) and has(typesMatchEditor, SOUP) and not has(packed(workingTree), SOUP) .
+  eq holds("npx-install:P5", SOUP) = true [owise] .
+
+  *** @stmt P6 @6e447b68 with no subcommand the binary is the MCP server, JSON-RPC alone on stdout, smoke tested
+  crl [smoke-test-runs] : { packed(mainBundle) SOUP } => { smokePassed packed(mainBundle) SOUP }
+    if not has(smokePassed, SOUP) .
+  eq holds("npx-install:P6", smokePassed stdoutOther SOUP) = false .
+  eq holds("npx-install:P6", SOUP) = true [owise] .
+
+  *** @stmt P7 @536484af the gateway image keeps building from source
+  crl [gateway-image-is-built] : { gatewayWanted SOUP } => { gatewaySource gatewayWanted SOUP }
+    if not has(gatewaySource, SOUP) .
+  eq holds("npx-install:P7", gatewayBundle SOUP) = false .
+  eq holds("npx-install:P7", SOUP) = true [owise] .
+
+  eq say(manifest(RELEASE, COMMIT)) = "The manifest says " + version(RELEASE) + "." .
+  eq say(built(RELEASE, COMMIT)) = "The package holds its bundle." .
+  eq say(inBundle(ITEM)) = "" .
+  eq say(dependency(ITEM)) = "" .
+  eq say(devDependency(ITEM)) = "" .
+  eq say(packed(ITEM)) = "" .
+  eq say(shebang) = "" .
+  eq say(executable) = "" .
+  eq say(typesMatchEditor) = "" .
+  eq say(outsideBundle) = "The adapter runs outside a bundle." .
+  eq say(arrives(ITEM)) = "A server-only package finds its way into the build." .
+  eq say(guardFails) = "The bundle test fails." .
+  eq say(smokePassed) = "The smoke test passes." .
+  eq say(templatesLoaded) = "The templates are loaded and reported on stderr." .
+  eq say(stdoutOther) = "Something that is no JSON-RPC reaches stdout." .
+  eq say(gatewaySource) = "The gateway image is built from source." .
+  eq say(gatewayBundle) = "The gateway image is built from the bundle." .
+  eq say(gatewayWanted) = "" .
+  eq act('package-is-built) = "The package is built." .
+  eq act('package-arrives-in-bundle) = "A build pulls a server-only package in." .
+  eq act('templates-are-loaded) = "The adapter loads the templates." .
+  eq act('smoke-test-runs) = "The smoke test runs the tarball." .
+  eq act('gateway-image-is-built) = "The gateway image is built." .
+  eq claim("npx-install:P1") = "the bundle holds both libraries and the manifest depends on neither." .
+  eq claim("npx-install:P2") = "the bundle holds no server-only package." .
+  eq claim("npx-install:P3") = "no stale template stays, and nothing of the loader reaches stdout." .
+  eq claim("npx-install:P4") = "the adapter answers the release and commit it was built from." .
+  eq claim("npx-install:P5") = "the package holds what it lists and nothing else." .
+  eq claim("npx-install:P6") = "stdout carries JSON-RPC alone." .
+  eq claim("npx-install:P7") = "the gateway image is built from source." .
+endm

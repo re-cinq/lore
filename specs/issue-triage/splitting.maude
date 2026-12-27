@@ -1,0 +1,25 @@
+*** User story 4: a large issue is split into smaller ones.
+*** @spec issue-triage spec.md#User+Story+4
+mod ISSUE-TRIAGE-SPLITTING is
+  including ISSUE-TRIAGE-DIAGNOSIS .
+
+  op split : Issue -> Fact [ctor] .
+
+  vars ISSUE : Issue .
+  vars SOUP : Soup .
+
+  eq split(ISSUE) split(ISSUE) = split(ISSUE) .
+
+  *** @stmt S4 @e17e0e37 the decompose node splits a multi-part report into smaller issues
+  crl [verify-finds-large] : { run(ISSUE, atVerify) SOUP } =>
+    { run(ISSUE, atDecompose) verified(ISSUE) clearTries(ISSUE, SOUP) } if has(multiPart(ISSUE), SOUP) .
+  op decompose : Issue Soup -> Soup .
+  eq decompose(ISSUE, run(ISSUE, atDecompose) SOUP) = run(ISSUE, atFiling) split(ISSUE) SOUP .
+  rl [decompose-splits] : { run(ISSUE, atDecompose) SOUP } => { decompose(ISSUE, run(ISSUE, atDecompose) SOUP) } .
+  eq scenario("issue-triage:S4") =
+    decompose(first, multiPart(first) run(first, atDecompose)) == multiPart(first) run(first, atFiling) split(first) .
+
+  eq say(split(ISSUE)) = called(ISSUE) + " is split into smaller issues." .
+  eq act('verify-finds-large) = "The verify station says the issue is large." .
+  eq act('decompose-splits) = "The decompose node splits the issue." .
+endm
